@@ -261,13 +261,13 @@ Priority: S (Should) · Milestone: M8 · Ref: 11 §5 · Origin: `docs/design/03-
 - **THEN** that graph shows only the current scope
 
 ### Requirement: FR-PAR-014 Shift what-if per session
-The station SHALL change the shot delay of a stored session after the fact: each audio shot moves by the change of the delay, its position comes from the stored samples at the new time, and the scores, totals and metrics are derived again with an audit entry per changed shot.
+The station SHALL change the shot delay of a stored session after the fact, for one fire kind or for all audio shots: each audio shot of that scope moves by the change of the delay, its position comes from the stored samples at the new time, and the scores, totals and metrics are derived again with an audit entry per changed shot.
 
 Priority: S (Should) · Milestone: M8 · Ref: 09 §6.1 · Origin: `docs/design/03-analysis-feature-set.md`
 
 #### Scenario: Delay change moves the shots
-- **WHEN** a stored session used a delay of 0 µs and the owner sets 20 000 µs
-- **THEN** each audio shot time is 20 ms later, its position is the stored aim at that time, its score is computed again, and the session stores `shot_delay_us` = 20000
+- **WHEN** a stored session used a delay of 0 µs and the owner sets 20 000 µs for all audio shots
+- **THEN** each audio shot time is 20 ms later, its position is the stored aim at that time, its score is computed again, and the session stores `shot_delays_us` with `dry` and `live` 20000
 
 #### Scenario: Audit and totals
 - **WHEN** the delay change moves two shots to other scores
@@ -278,12 +278,20 @@ Priority: S (Should) · Milestone: M8 · Ref: 09 §6.1 · Origin: `docs/design/0
 - **THEN** the shot keeps its time and position, and the answer lists it as skipped
 
 #### Scenario: Refused requests
-- **WHEN** the session is active, or the delay is outside −20 000 to 20 000 µs
-- **THEN** the station answers 409 for the active session and 400 for the delay, and changes nothing
+- **WHEN** the session is active, the delay is outside −20 000 to 20 000 µs, or `fire_kind` is not `dry` or `live`
+- **THEN** the station answers 409 for the active session and 400 for the delay or the fire kind, and changes nothing
 
 #### Scenario: History control
-- **WHEN** the owner enters 20000 µs in the History "Shot delay" control and applies it
+- **WHEN** the owner enters 20000 µs in the History "Shot delay" control of the fire kind `live` and applies it
 - **THEN** the History view shows the moved shots and the new scores
+
+#### Scenario: Delay of one fire kind
+- **WHEN** a stored session has dry and live shots and the owner sends `POST /api/v1/sessions/{id}/shot-delay` with `delay_us` 20000 and `fire_kind` `live` (`crates/oosst-station/src/history/tests.rs`)
+- **THEN** only the live shots move, the dry shots are not in the answer, the session stores `shot_delays_us.live` 20000, and History shows one delay input for each fire kind of the session
+
+#### Scenario: Older session with one delay
+- **WHEN** a session stored before this change has `shot_delay_us` 1000 and the fire mode `air`
+- **THEN** its shots have the fire kind `live`, the stored delay of each fire kind reads as 1000, and a change for `live` moves all its audio shots
 
 ### Requirement: FR-PAR-015 PDF report with selectable sections
 History SHALL make a PDF session report with selectable sections: general information, all shots on one target, series with shot details, the graphs and the coach notes.

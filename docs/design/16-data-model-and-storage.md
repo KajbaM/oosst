@@ -74,7 +74,7 @@ The types use SQLite affinities. `id` columns are UUID v7, stored as TEXT, so th
 | camera_json | TEXT | Device identity (name, vendor:product, serial, bus path), format, resolution, fps, **control values** (§4.7) |
 | detection_json | TEXT | `08-vision-pipeline.md` §11 |
 | audio_json | TEXT | `09-shot-detection-and-av-sync.md` §10 |
-| fingerprints_json | TEXT | Per fire mode |
+| fingerprints_json | TEXT | Per fire kind: `{dry, live}` (FR-SHOT-005). Version 11 keeps a template that does not move under `retired.<fire_mode>`; it is not used. |
 | notes | TEXT | |
 | created_utc | TEXT | |
 | updated_utc | TEXT | |
@@ -145,7 +145,7 @@ A session keeps its own copy in `session.mode_preset_json`. A change or a delete
 | distance_m | REAL | Practice distance (snapshot) |
 | print_scale | REAL | k = distance / nominal distance (snapshot) |
 | projectile_mm | REAL | Effective projectile diameter. Precedence: session override > equipment override > discipline > target default (FR-SCO-006). |
-| fire_mode | TEXT | `dry`, `air`, `cartridge` |
+| fire_mode | TEXT | `dry`, `air`, `cartridge`, `mixed`, or NULL without a shot. Derived from the shots (FR-SHOT-015): one value when all accepted shots have it, `mixed` when they differ. |
 | mode_preset_json | TEXT | Snapshot of the preset |
 | settings_json | TEXT | Snapshot of the relevant settings. *Station (2026-11-15, FR-PAR-019):* the effective settings at `session.new`. `station.lane_name` holds the lane name of that time: the setting, else the host name. `station.lane_number` holds the lane number. A later lane change does not change them. History reads the lane from here, so no migration is necessary. |
 | started_utc | TEXT | |
@@ -186,6 +186,7 @@ A session keeps its own copy in `session.mode_preset_json`. A change or a delete
 | target_id | TEXT | Target face this shot was scored on |
 | source | TEXT | `audio`, `promoted`, `manual` |
 | sound_event_id | TEXT? | |
+| fire_mode | TEXT? | `dry`, `air` or `cartridge` (FR-SHOT-015, version 11). NULL reads as the session fire mode (older data). |
 | t_shot_us | INT | |
 | t_onset_us | INT | |
 | av_offset_us | INT | |
@@ -205,7 +206,7 @@ A session keeps its own copy in `session.mode_preset_json`. A change or a delete
 
 **episode**: id, session_id, t_start_us, t_end_us, shot_id?, kind (`shot`\|`nonshot`), stored INT, quality_json (valid fraction, gaps, rejected count).
 
-**sound_event**: id, session_id, t_onset_us, features_json, similarity REAL?, decision (`accepted`\|`rejected`), reason TEXT (enum in `09` §5.3; NULL when accepted), shot_id?, snippet_attachment_id?. *Added 2026-11-18 (FR-SHOT-010):* `features_json` of an audio decision also has `envelope: {rate_hz, t0_us, values}`, the envelope window of `09` §5.3.
+**sound_event**: id, session_id, t_onset_us, features_json, similarity REAL?, decision (`accepted`\|`rejected`), reason TEXT (enum in `09` §5.3; NULL when accepted), shot_id?, snippet_attachment_id?. *Added 2026-11-18 (FR-SHOT-010):* `features_json` of an audio decision also has `envelope: {rate_hz, t0_us, values}`, the envelope window of `09` §5.3. *Added 2026-12-17 (FR-SHOT-015, FR-SHOT-005):* `detail_json` also has `fire_kind` (`dry` or `live`), `fire_mode`, `similarity_dry` and `similarity_live` (`null` without the fingerprint of that fire kind).
 
 **annotation**: id, session_id, shot_id?, t_us?, author_role (`shooter`\|`coach`\|`viewer`), client_name, text, created_utc.
 
@@ -241,6 +242,7 @@ A session keeps its own copy in `session.mode_preset_json`. A change or a delete
 
 ### 4.5 Settings and system
 - **app_setting**: key, value_json, updated_utc. This holds global settings (`appendix-a-configuration-reference.md`).
+- **App settings file** (A12): the station keeps the app settings layer in `settings.v2.json` of the settings folder (`schema` `oosst.settings.v2`, change `simple-shot-trigger`). When the file does not exist, the station reads `settings.v1.json` (`oosst.settings.v1`) and converts the shot keys (appendix A, "Conversion"). It writes only `settings.v2.json` and keeps `settings.v1.json` unchanged for a rollback to an older station. An older station does not read `settings.v2.json`.
 - **client_profile** (optional): client_id, name, role, last_seen_utc. Per-client *view* settings live in the browser (localStorage), not here.
 - **paired_client** (FR-NET-003, FR-NET-006, ADR-012; added 2026-11-13, schema version 7): client_id TEXT PRIMARY KEY, client_name TEXT, role TEXT (`coach`\|`viewer`; never `owner`), token_hash BLOB (SHA-256 of the 128-bit client token; the token itself is never stored), created_utc, last_seen_utc. A numbered migration adds the table. A downgrade loses only the pairings. Revoke deletes the row.
   - *Station (2026-11-13):* the table refuses a role other than `coach` and `viewer`, and a `token_hash` that is not 32 bytes. `token_hash` is unique. The hash is the SHA-256 of the token text (base64url without padding). Pairing completion writes the row through the history writer. A new pairing of a known `client_id` replaces its row, so the old token stops working. `last_seen_utc` gets the pairing time. *(2026-11-15)* The station reads the table once at start and checks tokens in memory. Each use of a token updates `last_seen_utc` through the history writer, at most once per minute for each client. Revoke deletes the row (`17` §4.8).
@@ -271,7 +273,7 @@ The station keeps these columns in addition to §4.3–§4.4. They are station k
 - Shot fingerprints are stored in `fingerprints_json` of the current `equipment_profile` row (FR-SHOT-005, Q-DATA-8). Fingerprints stored before this change are in the default profile row and stay there.
 - `equipment_profile` (version 4): `projectile_mm` (REAL, NULL = no override) is the projectile override of the equipment (FR-PRO-002). `camera_json` has `device_id`, `identity`, `mode` and `controls` (§4.7). `detection_json` is a merge patch of the `equip` settings except `audio.*` and `shot.*`. `audio_json` is a merge patch of the `equip` settings in `audio.*` and `shot.*`. `gun_type` is `other` when not given.
 - The current equipment profile is saved as `selected_equipment_id` in the station settings file. At startup, an empty `camera_json` of the default profile gets the control values, mode and identity that the settings file holds for the selected camera. The settings file keeps these values.
-- `session` (version 2 columns, written since FR-SES-001): `shooter_id`, `equipment_id`, `discipline_id` and `fire_mode` come from `session.new` (`17` §4.4). `equipment_id` is the current profile when the request has none. `fire_mode` is the microphone fire mode when the request has none (Q-SHOT-5). NULL in sessions recorded before.
+- `session` (version 2 columns, written since FR-SES-001): `shooter_id`, `equipment_id` and `discipline_id` come from `session.new` (`17` §4.4). `equipment_id` is the current profile when the request has none. *Changed 2026-12-17 (change `simple-shot-trigger`, FR-SHOT-015):* `session.new` has no `fire_mode`. The session actor derives `fire_mode` from the accepted shots (`09` §5.1b); a session without a shot has NULL. NULL in sessions recorded before.
 - Calibration tables (version 5, FR-CAL-015):
   - The key of `calibration_profile` is (`equipment_id`, `target_id`, `distance_m`, `print_scale`). NULL counts as one value in this key.
   - `calibration_version` rows are never changed or deleted. Triggers refuse `UPDATE` and `DELETE`. A change adds a row whose `parent_id` is the current version, then moves `current_version_id`.
@@ -288,6 +290,8 @@ The station keeps these columns in addition to §4.3–§4.4. They are station k
   - Camera samples store `u_px`, `v_px` and `r_px` in `aim.v1`. `stream.meta_json.raw_frame` is `{width_px, height_px, auto_px_per_mm}`: the raw frame and the scale estimate of an `auto` scale that the camera path used. A stream without `raw_frame` has no raw detections.
   - A camera session writes a `calibration_event` at t = 0 and one at each version change. The first event sets `session.calibration_profile_id`. `shot.calib_version_id` and `stream_chunk.calib_version_id` are the version of the last event with `t_us` ≤ `t_shot_us` or `t0_us`. The aim writer closes the open chunk at each event. Simulator-input sessions have no events.
 - `shooter` (version 3): `handedness` and `dominant_eye` are `right` or `left` (default `right`). `prefs_json` defaults to `{}`. `archived` is 0 or 1. Archiving keeps the row, so the sessions of an archived shooter stay readable (FR-PRO-001).
+- Version 11 (change `simple-shot-trigger`, A12): in one transaction, the column `shot.fire_mode` (NULL = the session fire mode) and the fingerprints of each equipment profile by fire kind (core `migrate_fingerprints`). `dry` takes the `dry` template. `live` takes the template of the fire mode of the gun type of the profile (`09` §5.1b), else the template of the other live fire mode. A template that does not move goes to `retired.<fire_mode>` and is not used. The station logs each moved and each retired template (A10). A station of an older version refuses version 11 ("Install a newer station").
+- A stored session is converted on read only (`settings_json`, change `simple-shot-trigger`): the core function `settings::migrate_shot` converts the shot gates and delays of each fire mode with the session fire mode as the source, and keeps each value (A9). The row is not written again. A shot without `fire_mode` reads as the session fire mode. A snapshot with one `shot_delay_us` reads it as the delay of both fire kinds (`shot_delays_us`, `17` §3.4).
 
 ### 4.7 Camera control persistence
 `equipment_profile.camera_json.controls` is a map from stable control key to value. The key is the V4L2 control name normalised to snake_case, or the Media Foundation/DirectShow property name, plus the numeric id. When the device opens or reopens, the station **re-applies all stored controls in a defined order**: auto modes off first, then manual values. It then reads them back and reports any mismatch in the UI.

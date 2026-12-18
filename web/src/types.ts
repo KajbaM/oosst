@@ -39,6 +39,8 @@ export interface Shot {
   counted_int?: number;
   counted_tenths?: number;
   sound_event_id?: number | null;
+  /** `dry`, or the fire mode of the gun type for a live shot (FR-SHOT-015). */
+  fire_mode?: 'dry' | 'air' | 'cartridge' | null;
   followthrough_complete?: boolean;
   /** Shot metrics; `shot.metrics_patch` changes the MPI-relative values. */
   metrics?: Record<string, unknown> | null;
@@ -136,6 +138,14 @@ export interface SoundEvent {
   features?: Record<string, unknown>;
   /** Fingerprint similarity (G6), when a fingerprint exists. */
   similarity?: number;
+  /** The fire kind label of an audio candidate (FR-SHOT-015). */
+  fire_kind?: 'dry' | 'live';
+  /** `dry`, or the fire mode of the gun type for a live candidate (FR-SHOT-015). */
+  fire_mode?: 'dry' | 'air' | 'cartridge';
+  /** The similarity to the taught dry shot, when it exists (FR-SHOT-005). */
+  similarity_dry?: number;
+  /** The similarity to the taught live shot, when it exists (FR-SHOT-005). */
+  similarity_live?: number;
 }
 
 export interface AuditRecord {
@@ -154,8 +164,10 @@ export interface PresetSummary {
 }
 
 export interface Snapshot {
-  /** The shot delay set after the fact (FR-PAR-014). */
+  /** The one shot delay of an older session, set after the fact (FR-PAR-014). */
   shot_delay_us?: number;
+  /** The shot delay of each fire kind, set after the fact (FR-PAR-014). */
+  shot_delays_us?: { dry: number; live: number };
   session_id: string | null;
   status: 'idle' | 'created' | 'running' | 'paused' | 'ended' | 'recovered' | 'discarded';
   title: string;

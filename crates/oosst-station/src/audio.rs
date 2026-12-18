@@ -65,25 +65,21 @@ pub struct AudioConfig {
     pub threshold_dbfs: f64,
     pub refractory_ms: u32,
     pub av_offset_ms: f64,
-    /// Not used by the decision: the station labels each candidate
-    /// (FR-SHOT-015). The simulator sets it from its scenario.
-    pub fire_mode: FireMode,
 }
 
 impl Default for AudioConfig {
     fn default() -> Self {
-        Self::from_settings("auto", FireMode::default(), &Settings::default())
+        Self::from_settings("auto", &Settings::default())
     }
 }
 
 impl AudioConfig {
-    pub(crate) fn from_settings(device_id: &str, fire_mode: FireMode, settings: &Settings) -> Self {
+    pub(crate) fn from_settings(device_id: &str, settings: &Settings) -> Self {
         Self {
             device_id: device_id.to_owned(),
             threshold_dbfs: settings.audio.abs_threshold_db,
             refractory_ms: settings.audio.refractory_ms,
             av_offset_ms: f64::from(settings.av_offset_us) / 1000.0,
-            fire_mode,
         }
     }
 
@@ -655,7 +651,6 @@ impl AudioService {
                 "running": false,
                 "config": AudioConfig::from_settings(
                     settings.audio.device_id.as_deref().unwrap_or("auto"),
-                    FireMode::default(),
                     &settings,
                 ),
                 "link": link,
@@ -669,8 +664,7 @@ impl AudioService {
             // A retry after a loss installs a new run before its open
             // fails; it is not running until the input opened (FR-CAP-008).
             "running":run.running.load(Ordering::Acquire) && run.opened.load(Ordering::Acquire),
-            "config":AudioConfig::from_settings(&run.config.device_id, run.config.fire_mode, &settings),
-            "fire_mode":run.config.fire_mode,
+            "config":AudioConfig::from_settings(&run.config.device_id, &settings),
             "sample_rate":run.sample_rate.load(Ordering::Relaxed), "channels":1,
             // The stereo-to-mono step (docs/09 §2): the input channels,
             // the mode and the channel that `max` uses.
