@@ -68,10 +68,11 @@ pub struct NewSessionRequest {
     equipment_id: Option<String>,
     #[serde(default)]
     discipline_id: Option<String>,
-    /// Not used: the station labels each shot and derives the session fire
-    /// mode from its shots (FR-SHOT-015). A value is logged.
-    #[serde(default)]
-    fire_mode: Option<oosst_core::audio::FireMode>,
+    /// Removed: the station labels each shot and derives the session fire
+    /// mode from its shots (FR-SHOT-015). A value, also `null`, gives 400
+    /// (FR-SES-001 "Refused setup creates no session").
+    #[serde(default, deserialize_with = "present")]
+    fire_mode: Option<Value>,
     #[serde(default = "default_input_mode")]
     input_mode: String,
     /// Preset id; omitted = `session.default_preset` (free training).
@@ -222,6 +223,16 @@ async fn session_equipment(
     Ok((Some(id), row["projectile_mm"].as_f64()))
 }
 
+/// The message of a request with the removed field `fire_mode`.
+pub(crate) const FIRE_MODE_REMOVED: &str =
+    "The field fire_mode is removed. The station labels each shot as live or dry";
+
+/// Gives `Some` for each value of a field that is in the request, also
+/// for `null`.
+fn present<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<Value>, D::Error> {
+    Value::deserialize(deserializer).map(Some)
+}
+
 pub async fn new_session(
     State(state): State<AppState>,
     Extension(role): Extension<Role>,
@@ -229,6 +240,10 @@ pub async fn new_session(
 ) -> Response {
     if let Some(refused) = refuse(&state, role, "session.new") {
         return refused;
+    }
+    if request.fire_mode.is_some() {
+        return crate::shooters_api::ApiError::removed_field("fire_mode", FIRE_MODE_REMOVED)
+            .into_response();
     }
     if let Err(error) = request.check_meta() {
         return meta_refused(&CommandError::meta(error));
@@ -321,12 +336,9 @@ pub(crate) async fn create_session(
         }
     };
     check_shooter(&state, request.shooter_id.clone()).await?;
-    if let Some(fire_mode) = request.fire_mode {
-        // A10: the value has no effect, so the log shows it.
-        tracing::warn!(
-            fire_mode = fire_mode.as_str(),
-            "session fire_mode is not used: the station labels each shot (FR-SHOT-015)"
-        );
+    // The WebSocket `session.new` refuses the removed field too.
+    if request.fire_mode.is_some() {
+        return Err(bad_request(FIRE_MODE_REMOVED));
     }
     let (equipment_id, equipment_projectile_mm) =
         session_equipment(&state, request.equipment_id).await?;

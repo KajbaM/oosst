@@ -51,6 +51,15 @@ impl ApiError {
         }
     }
 
+    /// 400 `invalid_args` for a removed request field, with the field in
+    /// `details.field` (A10: the station does not ignore it silently).
+    pub(crate) fn removed_field(field: &str, message: impl Into<String>) -> Self {
+        Self {
+            details: json!({ "field": field }),
+            ..Self::new(StatusCode::BAD_REQUEST, "invalid_args", message)
+        }
+    }
+
     fn not_found() -> Self {
         Self::new(StatusCode::NOT_FOUND, "not_found", "Shooter not found")
     }

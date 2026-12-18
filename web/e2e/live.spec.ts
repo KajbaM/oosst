@@ -863,9 +863,10 @@ test('FR-SES-001 camera sessions require a selected scale calibration', async ({
   expect(response.status()).toBe(409);
 });
 
-// docs/13 §4: the dialog selects shooter, equipment, discipline and fire
-// mode. Archived shooters are hidden; the current equipment is preselected.
-test('FR-SES-001 new session dialog takes shooter, equipment, discipline and fire mode', async ({
+// docs/13 §4: the dialog selects shooter, equipment and discipline, and
+// has no fire mode (FR-SHOT-015). Archived shooters are hidden; the current
+// equipment is preselected.
+test('FR-SES-001 new session dialog takes shooter, equipment and discipline, and no fire mode', async ({
   page,
   request,
 }) => {
@@ -896,7 +897,8 @@ test('FR-SES-001 new session dialog takes shooter, equipment, discipline and fir
   await dialog.getByLabel('Discipline').selectOption('25m_center_fire_pistol');
   // The discipline sets the target.
   await expect(dialog.getByLabel('Target')).toHaveValue('issf_25m_precision_pistol');
-  await dialog.getByLabel('Fire mode').selectOption('air');
+  // The station labels each shot live or dry, so the dialog has no fire mode.
+  await expect(dialog.getByLabel('Fire mode')).toHaveCount(0);
   await dialog.getByRole('button', { name: 'Create session' }).click();
   await expect(page.getByText('RUNNING')).toBeVisible();
 

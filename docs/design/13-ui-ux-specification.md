@@ -138,7 +138,7 @@ All fields are prefilled from the selected preset and the shooter's last session
 
 | Section | Fields |
 |---|---|
-| Who and what | Shooter; equipment profile (shows camera and calibration status); discipline/target; practice distance and print scale (from the calibration profile); fire mode (dry / air / cartridge) |
+| Who and what | Shooter; equipment profile (shows camera and calibration status); discipline/target; practice distance and print scale (from the calibration profile) |
 | Mode | Preset (Free training, ISSF match, ISSF final, Drills…, custom). Editable preset parameters (`12-sessions-modes-and-workflow.md`): shots per series, sighters, time limits, phases, signals. "Save as new preset". |
 | Scoring and metrics | Totals in decimal or integer (preset default); control-time window (default 1.0 s); aiming-zone rule |
 | Meta | Title, notes, tags, conditions (free text) |
@@ -146,7 +146,9 @@ All fields are prefilled from the selected preset and the shooter's last session
 
 Actions: **Start**, Cancel.
 
-*Implementation (checked 2026-12-03):* the dialog has Session name, Mode (the preset), Target, Input source (Camera or Simulator), Shooter, Equipment profile, Discipline, Fire mode, Notes, Tags and Conditions. The actions are **Create session** and Cancel. Not built: the practice distance and print scale, the Scoring and metrics row (Settings → Scoring and metrics has the defaults, §7.4), editable preset parameters with "Save as new preset" (Settings → Presets has the editor), and the Checks row.
+*Implementation (checked 2026-12-03):* the dialog has Session name, Mode (the preset), Target, Input source (Camera or Simulator), Shooter, Equipment profile, Discipline, Notes, Tags and Conditions. The actions are **Create session** and Cancel. Not built: the practice distance and print scale, the Scoring and metrics row (Settings → Scoring and metrics has the defaults, §7.4), editable preset parameters with "Save as new preset" (Settings → Presets has the editor), and the Checks row.
+
+*Changed 2026-12-17 (change `simple-shot-trigger`, FR-SES-001, FR-SHOT-015):* the dialog has no fire mode field. The station labels each shot live or dry (`09` §5.1b), and the gun type of the equipment profile gives the fire mode of the live shots.
 
 ## 5. Live views
 
@@ -255,7 +257,7 @@ A **configurable grid** of panels. The layout is saved per client and includes t
   *Implementation (2026-11-19, FR-MET-004):* the statistics show the trace group values of the core for the shots in scope: `ef_trace`, `aim_stability` and `aim_accuracy` (`11` §4). The core computes them from the metric rows in `session_statistics_json`. The UI only formats them. History shows the same statistics.
 - **Live graphs.** Distance from centre vs time and speed vs time for the current episode, scrolling, with the shot marker and 10/9 ring reference lines.
 - **Notes.** Quick tags (configurable: "flinch", "good follow-through", "late", "breathing", "trigger") and free text. A note attaches to the selected shot or to the current time.
-- **Sound event log.** Candidates with their decision and reason, a mini waveform, and promote/reject buttons.
+- **Sound event log.** Candidates with their decision and reason, the fire kind ("Live shot" or "Dry shot"), the similarity to each taught fire kind (for example "live 0.93 · dry 0.12"), a mini waveform, and promote/reject buttons.
 - **Session controls.** Same as Live, plus phase management.
 - **Calibration panel.** Nudge, last-shot correction (click on the target), MPI zero, scope selection.
 
@@ -351,7 +353,7 @@ Implementation notes (FR-REP-009):
   - The legend under the chart shows the value name, and the date and the value of the point under the pointer. Without a point under the pointer, it shows the newest point; it never shows "--" while the chart has points. The line colour is the token `--chart-progress` (FR-UI-006).
   - The personal-bests table has the full width and scrolls inside its panel when it is wider; no cell clips its text. The date and the session of a best are on a second line in the cell. The training calendar has one column per week (27 columns for 26 weeks and today), and its caption is on one line.
 - *Compare (2026-11-20, FR-HIST-005):* the session view has a Compare panel. The user selects a second saved session; the panel shows the docs/11 §4 session info values and the mean of each visible metric of both sessions with the difference (open − second), from the core. "Use as model" sets the second session as the model of the scope graphs.
-- *Session page (2026-12-16, `ui-control-style`, FR-PAR-007, FR-UI-009):* the header of a saved session shows the title, the date, the duration, the discipline and the ISSF conformity. Under it, one row of controls has Shot group, "Shot delay (µs)" with its input, Apply delay, Export and Delete session. Each label is beside its control, and the controls have one height and one top edge. The row wraps as a group on a narrow screen, so a second delay input fits later. The page shows the totals and the group values only in the session info panel of the Statistics section (§6.3). The info panel also has the best shot, the worst shot, the score SD and the pace (the average time per shot). The former summary grids under the header and the tile row under the info panel are removed, and the analysis options have no switches for them. The Live and Coach statistics panels keep their tiles. Each table of the page has the full width of its panel and scrolls inside the panel when it is wider; no cell clips its text.
+- *Session page (2026-12-16, `ui-control-style`, FR-PAR-007, FR-UI-009):* the header of a saved session shows the title, the date, the duration, the discipline and the ISSF conformity. Under it, one row of controls has Shot group, the shot delay input of each fire kind of the session ("Shot delay of live shots (µs)", "Shot delay of dry shots (µs)", each with Apply delay; change `simple-shot-trigger`), Export and Delete session. Each label is beside its control, and the controls have one height and one top edge. The row wraps as a group on a narrow screen, so a second delay input fits later. The page shows the totals and the group values only in the session info panel of the Statistics section (§6.3). The info panel also has the best shot, the worst shot, the score SD and the pace (the average time per shot). The former summary grids under the header and the tile row under the info panel are removed, and the analysis options have no switches for them. The Live and Coach statistics panels keep their tiles. Each table of the page has the full width of its panel and scrolls inside the panel when it is wider; no cell clips its text.
 - *Metric presets (2026-12-16, `metric-presets`, FR-MET-011):* the "Metrics & graphs" panel (History session page and the Session graphs tab of the Live side panel) has "Reset to default" in its top row, after "Control window" and "Raw diagnostic metrics". "Reset to default" sets the control window, the visible metrics, the visible graphs and "Raw diagnostic metrics" to the core defaults (`AnalysisPreferences::default`). Above the metric check boxes, the select "Metric preset" has Default, Aiming, Shot release and Scoring (`11` §2.6). A preset sets the visible metrics only; the graphs and the control window do not change. When the selection is no preset, the select shows "Custom". The select shows a preset when the selection has the same keys in any order. The selection stays in `analysis.preferences` (§1.1). The visible metrics drive "Selected shot metrics", the metric averages and the compare panel; the shot table keeps its own columns (`live.columns`), and a preset does not change them.
 - **Delete session** (FR-REP-008): the session header has a Delete session button. A dialog asks for confirmation; Cancel changes nothing. After the confirmation, the session leaves the list at once and its detail closes. A toast offers Undo for the undo window (`session.discard_undo_s`, default 10 s) and counts down. Undo puts the session back in the list with all shots and traces. After the window, the station deletes the session with its shots, streams and audit entries (`DELETE /api/v1/history/sessions/{id}`, `17` §4.4). The station refuses to delete the running or paused session, and the view shows the reason.
 
@@ -406,7 +408,7 @@ Trend and Score-by-aiming-time charts are also available. Every graph supports *
   - **Correlation scatter** of any metric vs any metric (default: X = T, Y = score), with a regression line, Pearson r, p-value and n.
   - Time-between-shots vs score.
   - Score by aiming-time buckets.
-- *Implementation (2026-11-20, FR-PAR-006, FR-PAR-014):* the scope graphs panel has a Model select with the other saved sessions; the model's scope curves (all its valid shots) are a dashed second series on Distance, Coordination, Shift and Speed. The History session header has a "Shot delay (µs)" control for the owner role (FR-PAR-014).
+- *Implementation (2026-11-20, FR-PAR-006, FR-PAR-014):* the scope graphs panel has a Model select with the other saved sessions; the model's scope curves (all its valid shots) are a dashed second series on Distance, Coordination, Shift and Speed. The History session header has a shot delay control for each fire kind of the session for the owner role (FR-PAR-014).
 - *Implementation (2026-11-20, FR-PAR-005):* the History scope graphs panel has the tabs Distance, Coordination, Shift, Speed, Intervals and Probability for the shots of the statistics scope. The curves are scope means from the core (`11` §5). Coordination shades the last 0.2 s and shows the `coord_slope` mean and SD. Intervals shows score bars at the shot times with the 10s highlighted. Probability shows the expected total and the share of each score.
 - *Implementation (2026-11-20, FR-REP-006):* the History Charts panel uses the shots of the statistics scope. It has a histogram (score or any metric), a correlation scatter of any two metrics (default aiming time against score) with the core regression line, r, p and n, the mean score per aiming-time bucket, and the time between shots against the score. Below `analysis.min_n_correlation` shots the scatter has no line and says how many shots are needed.
 - **Export:** CSV (shots, trace), PNG/SVG (target, charts), PDF report (§8), `.oosst`.
@@ -471,8 +473,13 @@ Trend and Score-by-aiming-time charts are also available. Every graph supports *
 ### 7.2 Devices → Microphone
 - Device picker; live level meter with noise floor and threshold lines; 5 s scrolling envelope.
   *Implementation (2026-11-19, FR-SHOT-013):* the 5 s envelope plot is below the level meter. It has the noise floor, threshold, trigger and peak-hold lines and a marker at each candidate onset (`09` §9).
-- Thresholds and the gates G1–G7 per fire mode (`09-shot-detection-and-av-sync.md` §5).
-- **Learn my shot** fingerprint wizard.
+- Thresholds and the gates G1–G7 (`09-shot-detection-and-av-sync.md` §5).
+- **Teach your shots** (`09` §5.1).
+
+*Changed 2026-12-17 (change `simple-shot-trigger`, FR-SET-003, FR-SHOT-004, FR-SHOT-005):* the page has no fire mode select. The default trigger is a simple threshold setup: device, level meter, threshold and refractory time. Then the user teaches a live shot and a dry shot.
+- **Simple mode** (FR-UI-008): device, meter, threshold, refractory time, the audio preset, the select "Shots before teaching count as" (Live, the default, or Dry; `shot.untaught_fire_kind`), and "Teach your shots" with "Teach live shot" and "Teach dry shot" and the state of each fingerprint ("Taught (7 shots)" or "Not taught"). No A/V offset, gate switch or shot delay.
+- **Teach run:** a teach button needs a running capture, and only one run can be active. During a run its row shows the count, for example "Live shot: 2 of 5 shots", with **Save** (on after 5 shots) and **Cancel**. A taught row has **Forget**.
+- **Advanced mode:** also the A/V offset, the detection values, the group "Shot gates" with the seven gate switches with plain names, and "Shot delay of live shots (µs)" and "Shot delay of dry shots (µs)". The gate names are "Only during a running session", "Sound is loud and sharp", "Wait the refractory time after a shot", "Gun aims at the target", "Not much quieter than my shots", "Sounds like a taught shot" and "Target moves after the shot (recoil)". No switch label is a code such as "G4". The threshold labels use the gate words and no code: "Max rise time (ms)", "Aiming time before the shot (ms)", "Margin below my shots (dB)", "Minimum similarity to a taught shot", "Recoil window (ms)" and "Recoil speed (mm/s)". The select "Shots before teaching count as" shows Live first. A gate that the audio preset forces on is disabled, with the reason. The switch "Sounds like a taught shot" tells the user to teach both fire kinds first.
 - Event log with **what-if** re-evaluation.
 - A/V offset with the tap-test wizard launcher.
 
@@ -485,7 +492,7 @@ Trend and Score-by-aiming-time charts are also available. Every graph supports *
 
 *Implementation (2026-11-20, FR-SET-012):* each field of the generic settings form shows its source under the hint: "Source: default", "Source: app settings" or "Source: equipment profile <name>" (`17` §4.2 `sources`).
 
-*Refined 2026-12-16 (FR-SET-001, change `ui-settings-consistency`):* all settings pages use one field component (`web/src/SettingsField.tsx`): the generic forms, the D2 and D3 parameters, the tracking tolerances, the shot detection values, the preview limits, the trace behaviour and the orientation. Each field has the label, the control, an optional description, the hint and the problems of the input. The hint has one format: "Default 7. Range 0 to 50.", or "Default Target card." for an enum. An enum value, a boolean and a choice show their translated label, never the raw value. The source line shows only for a value that does not come from the default ("Source: app settings" or "Source: equipment profile <name>"). The gate switches and the shot delays per fire mode stay a table. The camera driver controls (§7.1), the detection method cards and the microphone capture row are not settings fields and keep their own widgets.
+*Refined 2026-12-16 (FR-SET-001, change `ui-settings-consistency`):* all settings pages use one field component (`web/src/SettingsField.tsx`): the generic forms, the D2 and D3 parameters, the tracking tolerances, the shot detection values, the preview limits, the trace behaviour and the orientation. Each field has the label, the control, an optional description, the hint and the problems of the input. The hint has one format: "Default 7. Range 0 to 50.", or "Default Target card." for an enum. An enum value, a boolean and a choice show their translated label, never the raw value. The source line shows only for a value that does not come from the default ("Source: app settings" or "Source: equipment profile <name>"). The gate switches and the shot delays per fire kind are fields too (change `simple-shot-trigger`). The camera driver controls (§7.1), the detection method cards and the microphone capture row are not settings fields and keep their own widgets.
 
 | Section | Content |
 |---|---|
@@ -518,11 +525,11 @@ This is a step-by-step flow, opened from Settings → Calibration or the readine
 | 5 | **Roll:** horizontal sweep, then vertical verification | φ found; vertical axis within 90° ± 5° |
 | 6 | **A/V tap test** (≥ 6 taps) | N ≥ 5 and MAD ≤ 3 ms |
 | 7 | **Zeroing:** MPI with N shots, or last-shot click, or skip | Zero stored |
-| 8 | *(optional)* **Learn my shot** (audio fingerprint) | ≥ 5 shots learned |
+| 8 | *(optional)* **Teach your shots** (audio fingerprints) | ≥ 5 shots taught |
 
 The wizard ends with a summary, then **Save**: a new version, stored in the calibration profile.
 
-*Implementation (checked 2026-12-03, `oosst_core::wizard`, `10` §6):* the wizard has the steps 2 to 7: Orientation, Image quality, Scale lock, Roll, A/V tap test and MPI zero. Step 1 and step 8 are not wizard steps. "Learn my shot" is the fingerprint control of the microphone settings (§7.2). The wizard has no Save step: each accepted result stores a calibration version at once, and the last step shows "All steps are complete."
+*Implementation (checked 2026-12-03, `oosst_core::wizard`, `10` §6):* the wizard has the steps 2 to 7: Orientation, Image quality, Scale lock, Roll, A/V tap test and MPI zero. Step 1 and step 8 are not wizard steps. "Teach your shots" is on the microphone settings page (§7.2). The wizard has no Save step: each accepted result stores a calibration version at once, and the last step shows "All steps are complete."
 
 ## 8. PDF session report
 Generated client-side from SVG renders, the same renderer used for printing.

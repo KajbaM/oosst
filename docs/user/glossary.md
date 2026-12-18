@@ -13,6 +13,8 @@
 | Dry fire | Training without ammunition. The click of the trigger marks the shot. |
 | Episode | One aiming attempt, from the moment the gun comes onto the target until it leaves it. |
 | Extreme spread | The distance between the two shots of a group that are farthest apart. |
+| Fingerprint | What OOSST learns from the sound of your shots when you teach a live shot or a dry shot. OOSST uses it to label each shot live or dry. |
+| Fire kind | **Live** or **Dry**: the label that OOSST gives each shot from its sound. |
 | Follow-through | What the gun does after the shot. OOSST records it after each shot. |
 | Follow-through window | The time after the shot that the follow-through values use (default 500 ms). |
 | Live fire | Training with ammunition on a range. |

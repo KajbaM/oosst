@@ -79,7 +79,6 @@ const COACH = [
 ];
 /** The rows of the station table that only the `owner` has. */
 const OWNER_ONLY = [
-  'audio.fingerprint.train',
   'calib.wizard.cancel',
   'calib.wizard.start',
   'calib.wizard.step',

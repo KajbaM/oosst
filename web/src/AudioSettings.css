@@ -146,37 +146,75 @@
 .audio-detection .numeric-control {
   width: 90px;
 }
-.audio-gates {
-  margin-top: 12px;
-  border-collapse: collapse;
+/* The gate switches with plain names (FR-SHOT-004): advanced mode only. */
+.audio-gate-list {
+  margin: 12px 0 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+}
+.audio-gate-list[hidden] {
+  display: none;
+}
+.audio-gate-list legend {
+  padding: 0 4px;
   color: var(--soft);
+  font-size: 12px;
+  font-weight: 600;
+}
+.audio-gate-list .settings-fields {
+  margin-top: 0;
+}
+/* Teach your shots (FR-SHOT-005, docs/13 §7.2). */
+.audio-teach {
+  margin: 10px 0 0;
+}
+.audio-teach h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 4px;
+  color: var(--paper);
+  font-size: 12px;
+  font-weight: 600;
+}
+.audio-teach-hint {
+  margin: 4px 0;
+  color: var(--muted);
   font-size: 11px;
 }
-.audio-gates th,
-.audio-gates td {
-  padding: 3px 8px;
-  border-bottom: 1px solid var(--line);
-  text-align: center;
+.audio-teach-list {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
 }
-.audio-gates tbody th {
-  text-align: left;
+.audio-teach-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--control-height);
+  font-size: 12px;
 }
-.audio-gates tr.active th {
-  color: var(--lime);
+/* "Save" before 5 shots and "Teach" without the capture are off. */
+.audio-teach-row .button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
 }
-.audio-fingerprint {
-  white-space: nowrap;
+.audio-teach-name {
+  min-width: 90px;
+  color: var(--paper);
+  font-weight: 600;
 }
-.audio-fingerprint span {
-  margin-right: 6px;
+.audio-teach-state {
+  min-width: 140px;
+  color: var(--soft);
 }
 @media (max-width: 720px) {
   .audio-candidate-track {
     margin-right: calc(67px + 8px);
-  }
-  .audio-gates {
-    display: block;
-    overflow-x: auto;
   }
 }
 /* 5 s scrolling envelope plot (FR-SHOT-013, docs/09 §9). The canvas reads
