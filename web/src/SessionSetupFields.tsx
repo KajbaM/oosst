@@ -1,17 +1,19 @@
-import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from 'react';
+import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import { errorMessage, requestJson } from './api';
-import { fireModes } from './audioDetection';
-import { t, type MessageKey } from './i18n';
+import { t } from './i18n';
 import type { Discipline, EquipmentProfile, Shooter } from './types';
 
-/** "Who and what" choices of the New session dialog (docs/13 §4, FR-SES-001). An empty string is no choice. */
+/**
+ * "Who and what" choices of the New session dialog (docs/13 §4, FR-SES-001).
+ * An empty string is no choice. The dialog has no fire mode: the station
+ * labels each shot live or dry (FR-SHOT-015).
+ */
 export interface SessionSetup {
   shooterId: string;
   equipmentId: string;
   /** The current equipment profile when the dialog opened. */
   currentEquipmentId: string;
   disciplineId: string;
-  fireMode: string;
 }
 
 export const emptySetup: SessionSetup = {
@@ -19,7 +21,6 @@ export const emptySetup: SessionSetup = {
   equipmentId: '',
   currentEquipmentId: '',
   disciplineId: '',
-  fireMode: '',
 };
 
 /**
@@ -33,15 +34,8 @@ export function setupRequest(setup: SessionSetup): Record<string, string> {
   if (setup.equipmentId && setup.equipmentId !== setup.currentEquipmentId)
     body.equipment_id = setup.equipmentId;
   if (setup.disciplineId) body.discipline_id = setup.disciplineId;
-  if (setup.fireMode) body.fire_mode = setup.fireMode;
   return body;
 }
-
-const FIRE_MODE_LABELS: Record<string, MessageKey> = {
-  dry: 'session.fire.dry',
-  air: 'session.fire.air',
-  cartridge: 'session.fire.cartridge',
-};
 
 interface Props {
   value: SessionSetup;
@@ -55,7 +49,6 @@ export default function SessionSetupFields({ value, setValue, onTarget }: Props)
   const [equipment, setEquipment] = useState<EquipmentProfile[]>([]);
   const [disciplines, setDisciplines] = useState<Discipline[]>([]);
   const [error, setError] = useState('');
-  const modes = useMemo(fireModes, []);
 
   // The lists load each time the dialog opens. Archived shooters are not in the default list.
   useEffect(() => {
@@ -75,13 +68,6 @@ export default function SessionSetupFields({ value, setValue, onTarget }: Props)
         setEquipment(body.equipment);
         const current = body.current_id ?? '';
         setValue((setup) => ({ ...setup, equipmentId: current, currentEquipmentId: current }));
-      })
-      .catch(fail);
-    // The fire mode of the microphone is the first choice (Q-SHOT-5).
-    requestJson<{ config?: { fire_mode?: string } }>('/api/v1/audio')
-      .then((body) => {
-        if (!active) return;
-        setValue((setup) => ({ ...setup, fireMode: setup.fireMode || body.config?.fire_mode || '' }));
       })
       .catch(fail);
     return () => {
@@ -132,19 +118,6 @@ export default function SessionSetupFields({ value, setValue, onTarget }: Props)
           {disciplines.map((discipline) => (
             <option key={discipline.id} value={discipline.id}>
               {discipline.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        {t('session.fireMode')}
-        <select
-          value={value.fireMode}
-          onChange={(event) => setValue({ ...value, fireMode: event.target.value })}
-        >
-          {modes.map((mode) => (
-            <option key={mode} value={mode}>
-              {mode in FIRE_MODE_LABELS ? t(FIRE_MODE_LABELS[mode]) : mode}
             </option>
           ))}
         </select>

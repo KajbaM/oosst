@@ -226,7 +226,8 @@ Until scenario files exist, simulator sessions use a built-in deterministic shoo
 - **Frames:** anti-aliased disc of the target's black area with white ring lines and numbers. Lighting gradient, Gaussian noise, motion blur integrated over the exposure, optional MJPEG compression, frame drops (probability) and timestamp jitter (σ).
 - **Audio:** the shot click is a 0.5 ms impulse plus a band-limited decaying noise burst (τ = 8 ms). Handling noise is a low-frequency thump plus rustle. Neighbour shots are attenuated with a different spectral tilt. The background is pink noise. A/V offset injection is supported.
   - The dry-fire click (`fire_mode: dry`) is a 3 kHz tone burst with a 0.1 ms rise (`audio::synth::click`). Air and cartridge shots use the shot click above.
-  - The own-shot sound starts at `t_shot − audio.av_offset_ms` (`09` §6.1). The fire-mode delay is 0.
+  - The own-shot sound starts at `t_shot − audio.av_offset_ms` (`09` §6.1). The delay of each fire kind is 0.
+  - *Changed 2026-12-17 (change `simple-shot-trigger`):* `shots.fire_mode` selects the synthetic sound only. The station labels each candidate live or dry from the taught fingerprints (`09` §5.1b), and without a fingerprint each shot is `live` (`shot.untaught_fire_kind`). A test that needs dry shots teaches a dry fingerprint or sets `shot.untaught_fire_kind` to `dry`. The golden dataset is a dry scenario without a fingerprint, so its shots are live and use `shot.delay_us.live`; its result does not change.
   - Seeds (A15, FR-SIM-003). The noise of a neighbour shot and the rustle of handling noise use a seed from the scenario seed and a variant. A sound event of the scenario file uses its onset time in µs as the variant. An injected event (`POST /api/v1/simulator/events`) uses `0x5EED1A1E` XOR its ordinal. The ordinal is the 0-based position of the event in the injected events, and each injected event, also a fault, takes one. Thus the n-th injected sound has the same samples in each run, and the time of the request does not change it.
 
 ### 4.4 Scenario file reference (FR-SIM-001, FR-CAP-011)
@@ -249,7 +250,7 @@ The §4.1 fields are required, except where a default is given. Unknown fields a
 | `shooter.follow_through_s` | `1.5` | Follow-through, s |
 | `shooter.mpi_mm` | `[0, 0]` | Hold centre, mm |
 | `shooter.corrections_per_s` | `0.3` | Mean rate of step corrections |
-| `shots.count`, `shots.fire_mode`, `shots.recoil` | `10`, `dry`, `false` | Planned shots. A shot after `duration_s` is not planned. |
+| `shots.count`, `shots.fire_mode`, `shots.recoil` | `10`, `dry`, `false` | Planned shots. A shot after `duration_s` is not planned. `shots.fire_mode` selects the synthetic sound (§4.3), not the label of the shot. |
 | `audio.drift_ppm` | `0` | Sample-clock error against the host clock |
 | `script` | none | A scripted path in place of the shooter model: `path` is a list of `{t_s, x_mm, y_mm}` waypoints of the true aim, with a raised-cosine ease between them. `shots` is a list of `{t_s, jolt_mm, jolt_delay_ms}`. A shot with `jolt_mm` is a tap: the aim moves by the offset at a constant speed in 10 ms and returns in 100 ms. The jolt starts `jolt_delay_ms` (default 0, range ±100) after the shot time; a tap scenario uses it for the jitter of the video delay. `shots.count` must equal the number of script shots. The aim is always in the hold phase. |
 
@@ -291,7 +292,7 @@ Every key in the settings schema must have:
 A generated test iterates over the schema to guarantee (1) and (2).
 
 *Implementation (2026-11-19, FR-SET-001):* the vitest `web/src/settingsCoverage.test.ts` guarantees (1).
-- Each control that changes a setting has the attribute `data-setting-key` with its dotted key. A template literal gives a pattern, for example `shot.gates.${mode}.${gate}`.
+- Each control that changes a setting has the attribute `data-setting-key` with its dotted key. A template literal gives a pattern, for example `shot.delay_us.${kind}`.
 - A control made from a field list gives its keys through the list (`DYNAMIC_CONTROLS` in the test).
 - The exemptions are one list in the test, `SETTING_EXEMPTIONS`, not a schema annotation. Each exemption has a kind (`flow`, `gap` or `fixed`) and a reason.
 - The test fails for a schema key without a control or an exemption. It also fails for an exemption of a key that has a control, and for an attribute that names no schema key.

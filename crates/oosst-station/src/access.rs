@@ -106,7 +106,6 @@ pub const COMMANDS: &[(&str, Class)] = &[
     ("camera.set_mode", O),
     ("detector.set", C),
     ("audio.set", C),
-    ("audio.fingerprint.train", O),
     ("annotation.add", C),
     ("annotation.edit", C),
     ("annotation.delete", C),
@@ -531,6 +530,30 @@ mod tests {
             Some(Class::Read)
         );
         assert_eq!(permissions(Role::Viewer), Vec::<&str>::new());
+    }
+
+    /// FR-SHOT-005: the teach routes are for the owner, as the former
+    /// command `audio.fingerprint.train` was. The command is removed.
+    #[test]
+    fn fr_shot_005_teach_routes_are_for_the_owner() {
+        for (method, path) in [
+            (Method::POST, "/api/v1/audio/fingerprint/teach"),
+            (Method::POST, "/api/v1/audio/fingerprint/teach/finish"),
+            (Method::DELETE, "/api/v1/audio/fingerprint/teach"),
+            // The router gives the matched path of the route.
+            (Method::DELETE, "/api/v1/audio/fingerprint/{fire_kind}"),
+        ] {
+            assert_eq!(
+                route_class(&method, path),
+                Some(Class::Owner),
+                "{method} {path}"
+            );
+        }
+        assert_eq!(
+            route_class(&Method::POST, "/api/v1/audio/fingerprint"),
+            None
+        );
+        assert_eq!(command_class("audio.fingerprint.train"), None);
     }
 
     /// The classes that docs/17 §4.8 gives the pairing routes: each

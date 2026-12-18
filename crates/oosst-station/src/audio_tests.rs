@@ -234,7 +234,7 @@ fn fr_shot_007_start_config_writes_through_to_settings() {
     assert_eq!(settings.audio.abs_threshold_db, -24.0);
     assert_eq!(settings.audio.refractory_ms, 700);
     assert_eq!(settings.av_offset_us, 12_500);
-    let back = AudioConfig::from_settings("x", FireMode::Air, &settings);
+    let back = AudioConfig::from_settings("x", &settings);
     assert_eq!(back.av_offset_ms, 12.5);
     assert!(AudioConfig {
         av_offset_ms: 250.0,
