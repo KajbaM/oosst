@@ -33,7 +33,8 @@ pub enum LibrarySource {
 /// The resolved folders of one station run.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Locations {
-    /// Folder of `settings.v1.json` and `station-settings.v1.json`.
+    /// Folder of `settings.v2.json` (and of a `settings.v1.json` that the
+    /// station reads when no v2 file exists) and `station-settings.v1.json`.
     pub config_dir: PathBuf,
     /// Folder of `oosst.db` (and `backups/` next to it).
     pub data_dir: PathBuf,

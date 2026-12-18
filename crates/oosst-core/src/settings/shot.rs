@@ -93,7 +93,9 @@ pub struct AudioSettings {
     pub onset_fraction: f64,
     #[schemars(range(min = 0.2, max = 20.0))]
     pub max_rise_ms: f64,
-    #[schemars(range(min = 50, max = 5000))]
+    /// Refractory time after a shot (G3). A basic setting since the change
+    /// `simple-shot-trigger` (FR-SET-003, design decision 1).
+    #[schemars(range(min = 50, max = 5000), extend("x-oosst-level" = "basic"))]
     pub refractory_ms: u32,
     #[schemars(range(min = 0.0, max = 40.0))]
     pub rel_margin_db: f64,
@@ -132,17 +134,19 @@ impl Default for AudioSettings {
 )]
 #[serde(rename_all = "snake_case")]
 pub enum FireKind {
-    Dry,
+    // `Live` comes first: the schema order gives the option order in the
+    // UI, and `live` is the default label of untaught shots.
     Live,
+    Dry,
 }
 
 impl FireKind {
-    pub const ALL: [FireKind; 2] = [FireKind::Dry, FireKind::Live];
+    pub const ALL: [FireKind; 2] = [FireKind::Live, FireKind::Dry];
 
     pub fn as_str(self) -> &'static str {
         match self {
-            FireKind::Dry => "dry",
             FireKind::Live => "live",
+            FireKind::Dry => "dry",
         }
     }
 

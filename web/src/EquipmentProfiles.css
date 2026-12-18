@@ -13,3 +13,12 @@
   color: var(--muted);
   font-size: 11px;
 }
+/* The fire mode of the live shots of the gun type (FR-PRO-002). */
+.equipment-profiles .equipment-gun {
+  display: grid;
+  gap: 4px;
+}
+.equipment-profiles .equipment-live-mode {
+  color: var(--muted);
+  font-size: 11px;
+}

@@ -852,6 +852,19 @@ pub fn print_layout_json(input_json: &str) -> String {
     )
 }
 
+/// The fire mode of a live shot with the gun type `gun_type` (FR-PRO-002,
+/// FR-SHOT-015, docs/21 Q-SHOT-10): `air` or `cartridge`. An unknown gun
+/// type gives the fire mode without a profile, `air`.
+#[wasm_bindgen]
+pub fn live_fire_mode(gun_type: &str) -> String {
+    use oosst_core::audio::GunType;
+    let gun = serde_json::from_value::<GunType>(serde_json::Value::from(gun_type)).ok();
+    serde_json::to_value(GunType::live_fire_mode_of(gun))
+        .ok()
+        .and_then(|mode| mode.as_str().map(str::to_owned))
+        .unwrap_or_default()
+}
+
 #[wasm_bindgen]
 pub fn core_version() -> String {
     env!("CARGO_PKG_VERSION").to_owned()
@@ -873,6 +886,15 @@ pub fn score_json(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn fr_pro_002_gun_type_gives_the_live_fire_mode() {
+        assert_eq!(super::live_fire_mode("air_rifle"), "air");
+        assert_eq!(super::live_fire_mode("other"), "air");
+        assert_eq!(super::live_fire_mode("pistol_22"), "cartridge");
+        assert_eq!(super::live_fire_mode("pistol_cf"), "cartridge");
+        assert_eq!(super::live_fire_mode("unknown"), "air");
+    }
+
     #[test]
     fn fr_hist_002_wasm_progress_exports() {
         let groups: serde_json::Value = serde_json::from_str(&super::progress_json(

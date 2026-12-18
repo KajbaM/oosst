@@ -141,6 +141,11 @@ This appendix lists **every setting**, with its type, default, range, scope and 
 | `shot.untaught_fire_kind` | enum | `live` | `live`, `dry` | Equip | L |
 | `av_offset_us` | int | 0 (until the tap test) | −200000…200000 | Calib | L |
 
+*Changed 2026-12-17 (change `simple-shot-trigger`, FR-SHOT-004, FR-SHOT-007, FR-SHOT-015).* One gate set `shot.gates.*` replaces the gate sets `shot.gates.dry`, `shot.gates.air` and `shot.gates.cartridge` with the codes G1 to G7. `shot.delay_us.dry` and `shot.delay_us.live` replace the delays of `dry`, `air` and `cartridge`. `shot.untaught_fire_kind` is the fire kind of a shot before the user teaches (`09` §5.1b). `audio.abs_threshold_db`, `audio.refractory_ms` and `shot.untaught_fire_kind` are basic settings (FR-UI-008); the gate switches and the delays are advanced.
+
+- **Conversion (A12).** The core function `settings::migrate_shot` converts a stored document (`09` §5.1b, design decision 6 of the change). Each gate takes the value of its stage in the gate set of the source fire mode: the fire mode of the newest session (of the library, or of the equipment profile for its layer), else `dry`. `shot.gates.recoil` always takes the G7 value of the `cartridge` set. A value equal to the former default is dropped, so the new default applies. `shot.delay_us.live` takes the delay of the fire mode of the gun type (`air` without a profile). A delay of 0 is dropped. An imported settings file uses `dry` as the source. The station logs each converted key with the old and the new value (A10).
+- **Settings file.** The app settings file is `settings.v2.json` with `schema` `oosst.settings.v2`. When it does not exist, the station reads `settings.v1.json` (`oosst.settings.v1`) and converts it. The station writes `settings.v2.json` and does not change `settings.v1.json`, so a station of an older version can still use the v1 file after a rollback. An older station does not read the v2 file. `OOSST_APP_SETTINGS_PATH` names one file; a v1 file there is kept as a copy with the extension `.v1.json` before the first save.
+
 ## Metrics (`11-metrics-and-analytics.md`)
 
 | Key | Type | Default | Range / values | Scope | Apply |
