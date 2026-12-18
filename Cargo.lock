@@ -1371,7 +1371,7 @@ dependencies = [
  "crossbeam-queue",
  "flacenc",
  "futures-util",
- "getrandom 0.3.4",
+ "getrandom 0.4.3",
  "if-addrs 0.16.0",
  "image",
  "jpeg-encoder",

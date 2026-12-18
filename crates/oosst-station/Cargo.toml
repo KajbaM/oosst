@@ -15,7 +15,7 @@ base64 = "0.23"
 bytes = "1"
 crossbeam-queue = "0.3"
 # OS random source for pairing PINs and client tokens (FR-NET-003, ADR-012).
-getrandom = "0.3"
+getrandom = "0.4"
 # Network interface list for LAN access (FR-NET-001, ADR-013).
 if-addrs = "0.16"
 image = { version = "0.25", default-features = false, features = ["jpeg"] }
