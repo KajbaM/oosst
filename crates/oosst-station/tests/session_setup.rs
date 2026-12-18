@@ -1,6 +1,7 @@
-//! The New session request with shooter, equipment, discipline and fire
-//! mode (FR-SES-001, FR-SCO-006, FR-SHOT-004; docs/17 §3.7, §4.4). The test
-//! starts the station binary with a temporary library.
+//! The New session request with shooter, equipment and discipline
+//! (FR-SES-001, FR-SCO-006, FR-SHOT-015; docs/17 §3.7, §4.4), and the
+//! removed field `fire_mode`. The test starts the station binary with a
+//! temporary library.
 
 mod common;
 
@@ -73,6 +74,42 @@ async fn fr_ses_001_new_session_takes_all_overrides() {
         assert_eq!(status, 400, "{body}: {text}");
         assert!(text.contains(message), "{body}: {text}");
     }
+    // FR-SES-001 "Refused setup creates no session": the removed field
+    // `fire_mode` gives 400 `invalid_args` with the field, also for
+    // `null` (FR-SHOT-015: the station labels each shot).
+    for body in [
+        json!({"fire_mode": "air"}),
+        json!({"fire_mode": null}),
+        json!({"title": "Setup", "fire_mode": "dry"}),
+    ] {
+        let (status, refused) =
+            json_request(port, "POST", "/api/v1/session", Some(body.clone())).await;
+        assert_eq!(status, 400, "{body}: {refused}");
+        assert_eq!(refused["error"]["code"], "invalid_args", "{refused}");
+        assert_eq!(
+            refused["error"]["details"]["field"], "fire_mode",
+            "{refused}"
+        );
+        assert!(
+            refused["error"]["message"]
+                .as_str()
+                .is_some_and(|message| message.contains("labels each shot")),
+            "{refused}"
+        );
+    }
+    // The same field in `POST /api/v1/audio/start` gives 400 too.
+    let (status, refused) = json_request(
+        port,
+        "POST",
+        "/api/v1/audio/start",
+        Some(json!({"device_id": "default", "fire_mode": "air"})),
+    )
+    .await;
+    assert_eq!(status, 400, "{refused}");
+    assert_eq!(
+        refused["error"]["details"]["field"], "fire_mode",
+        "{refused}"
+    );
     let (_, idle) = json_request(port, "GET", "/api/v1/session", None).await;
     assert_eq!(idle["status"], "idle");
 
@@ -82,7 +119,7 @@ async fn fr_ses_001_new_session_takes_all_overrides() {
         "/api/v1/session",
         Some(
             json!({"title": "Setup", "shooter_id": shooter, "equipment_id": equipment,
-            "discipline_id": "25m_center_fire_pistol", "fire_mode": "cartridge",
+            "discipline_id": "25m_center_fire_pistol",
             "overrides": {"projectile_mm": 9.0}}),
         ),
     )
@@ -149,6 +186,32 @@ async fn fr_ses_001_new_session_takes_all_overrides() {
     assert_eq!(session["projectile_mm"], 9.65);
     assert_eq!(session["shooter_id"], Value::Null);
     end(port).await;
+
+    // FR-PAR-014 "Refused requests": another fire kind and a delay out of
+    // range give 400 and change nothing.
+    let path = format!("/api/v1/sessions/{id}/shot-delay");
+    for body in [
+        json!({"delay_us": 1000, "fire_kind": "air"}),
+        json!({"delay_us": 20_001, "fire_kind": "live"}),
+    ] {
+        let (status, refused) = json_request(port, "POST", &path, Some(body.clone())).await;
+        assert_eq!(status, 400, "{body}: {refused}");
+    }
+    let (_, stored) =
+        json_request(port, "GET", &format!("/api/v1/history/sessions/{id}"), None).await;
+    assert!(
+        stored["snapshot"].get("shot_delays_us").is_none(),
+        "{stored}"
+    );
+    let (status, result) = json_request(
+        port,
+        "POST",
+        &path,
+        Some(json!({"delay_us": 1000, "fire_kind": "live"})),
+    )
+    .await;
+    assert_eq!(status, 200, "{result}");
+    assert_eq!(result["fire_kind"], "live");
     drop(station);
     let _ = std::fs::remove_dir_all(folder);
 }

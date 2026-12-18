@@ -1817,7 +1817,7 @@ async fn fr_par_014_delay_change_moves_audio_shots_and_rescores() {
     let (state, points) = delay_session("delay", "ended");
     writer.save(state, points).await.expect("saved");
     let result = writer
-        .shot_delay("delay".into(), 20_000)
+        .shot_delay("delay".into(), 20_000, None)
         .await
         .expect("delay");
     assert_eq!(result["delay_us"], 20_000);
@@ -1830,7 +1830,11 @@ async fn fr_par_014_delay_change_moves_audio_shots_and_rescores() {
         (shot["x_mm"].as_f64().expect("x") - 2.04).abs() < 1e-6,
         "{shot}"
     );
-    assert_eq!(detail["snapshot"]["shot_delay_us"], 20_000);
+    // Without a fire kind the delay applies to both fire kinds.
+    assert_eq!(
+        detail["snapshot"]["shot_delays_us"],
+        serde_json::json!({"dry": 20_000, "live": 20_000})
+    );
     assert_eq!(detail["snapshot"]["shots"][1]["t_us"], 2_000_000);
     let c = Connection::open(&path).expect("reader");
     assert!(
@@ -1840,7 +1844,10 @@ async fn fr_par_014_delay_change_moves_audio_shots_and_rescores() {
         ) >= 1
     );
     // A second change uses the stored delay as the old value.
-    let again = writer.shot_delay("delay".into(), 0).await.expect("back");
+    let again = writer
+        .shot_delay("delay".into(), 0, None)
+        .await
+        .expect("back");
     assert_eq!(again["moved"], serde_json::json!([1]));
     let detail = store.session("delay").expect("read").expect("session");
     assert_eq!(detail["snapshot"]["shots"][0]["t_us"], 1_000_000);
@@ -1859,7 +1866,7 @@ async fn fr_par_014_skips_shots_without_onset_or_samples() {
     Arc::make_mut(&mut state.shots[0]).t_us = 2_490_000;
     writer.save(state, points).await.expect("saved");
     let result = writer
-        .shot_delay("delay-skip".into(), 20_000)
+        .shot_delay("delay-skip".into(), 20_000, None)
         .await
         .expect("delay");
     assert_eq!(result["moved"], serde_json::json!([]));
@@ -1879,7 +1886,11 @@ async fn fr_par_014_refuses_active_session_and_range() {
     let (state, points) = delay_session("delay-active", "running");
     writer.save(state, points).await.expect("saved");
     let error = writer
-        .shot_delay("delay-active".into(), 1000)
+        .shot_delay(
+            "delay-active".into(),
+            1000,
+            Some(oosst_core::audio::FireKind::Live),
+        )
         .await
         .expect_err("active");
     assert!(error.contains("active"), "{error}");
@@ -2186,4 +2197,131 @@ fn fr_par_014_older_session_delay_applies_to_both_fire_kinds() {
         snapshot("none", "ended", Vec::new()).stored_shot_delays(),
         None
     );
+}
+
+/// FR-PAR-014 "Delay of one fire kind": only the shots of that fire kind
+/// move; the shots of the other fire kind are not in the answer.
+#[tokio::test]
+async fn fr_par_014_delay_of_one_fire_kind() {
+    use oosst_core::audio::{FireKind, FireMode, SessionFireMode};
+    let path = temp_path("delay-kind");
+    let (store, writer) = HistoryStore::open(path.clone()).expect("database");
+    let (mut state, points) = delay_session("delay-kind", "ended");
+    let mut dry = legacy_shot(1, 1_000_000, 2.0, 50);
+    dry.source = Some("audio".into());
+    dry.fire_mode = Some(FireMode::Dry);
+    let mut live = legacy_shot(2, 1_500_000, 3.0, 50);
+    live.source = Some("audio".into());
+    live.fire_mode = Some(FireMode::Air);
+    state.shots = vec![Arc::new(dry), Arc::new(live)];
+    state.fire_mode = Some(SessionFireMode::Mixed);
+    writer.save(state, points).await.expect("saved");
+    let result = writer
+        .shot_delay("delay-kind".into(), 20_000, Some(FireKind::Live))
+        .await
+        .expect("delay");
+    assert_eq!(result["fire_kind"], "live");
+    assert_eq!(result["moved"], serde_json::json!([2]));
+    assert_eq!(result["skipped"], serde_json::json!([]));
+    let detail = store.session("delay-kind").expect("read").expect("session");
+    assert_eq!(detail["snapshot"]["shots"][0]["t_us"], 1_000_000);
+    assert_eq!(detail["snapshot"]["shots"][1]["t_us"], 1_520_000);
+    assert_eq!(
+        detail["snapshot"]["shot_delays_us"],
+        serde_json::json!({"dry": 0, "live": 20_000})
+    );
+    drop(writer);
+    drop(store);
+    cleanup(&path);
+}
+
+/// FR-PAR-014 "Older session with one delay": the shots of an `air`
+/// session stored before the shot labels are live; a change for `live`
+/// starts from the one stored delay and moves all its audio shots.
+#[tokio::test]
+async fn fr_par_014_older_session_change_for_live_moves_all_audio_shots() {
+    use oosst_core::audio::{FireKind, SessionFireMode};
+    let path = temp_path("delay-older");
+    let (store, writer) = HistoryStore::open(path.clone()).expect("database");
+    let (mut state, points) = delay_session("delay-older", "ended");
+    state.fire_mode = Some(SessionFireMode::Air);
+    state.shot_delay_us = Some(1000);
+    writer.save(state, points).await.expect("saved");
+    let dry = writer
+        .shot_delay("delay-older".into(), 5000, Some(FireKind::Dry))
+        .await
+        .expect("dry");
+    assert_eq!(dry["moved"], serde_json::json!([]));
+    assert_eq!(dry["skipped"], serde_json::json!([]));
+    let result = writer
+        .shot_delay("delay-older".into(), 20_000, Some(FireKind::Live))
+        .await
+        .expect("live");
+    assert_eq!(result["moved"], serde_json::json!([1]));
+    assert_eq!(result["skipped"], serde_json::json!([2]));
+    let detail = store
+        .session("delay-older")
+        .expect("read")
+        .expect("session");
+    assert_eq!(detail["snapshot"]["shots"][0]["t_us"], 1_019_000);
+    assert_eq!(detail["snapshot"]["shots"][0]["fire_mode"], "air");
+    assert_eq!(
+        detail["snapshot"]["shot_delays_us"],
+        serde_json::json!({"dry": 5000, "live": 20_000})
+    );
+    drop(writer);
+    drop(store);
+    cleanup(&path);
+}
+
+/// FR-SHOT-015 "Labels in History and older sessions": the progress
+/// entries have `dry_shots`, and the training volume counts each shot by
+/// its label; an older session counts with its session fire mode.
+#[tokio::test]
+async fn fr_shot_015_progress_counts_the_dry_shots() {
+    use oosst_core::audio::{FireMode, SessionFireMode};
+    let path = temp_path("progress-labels");
+    let (store, writer) = HistoryStore::open(path.clone()).expect("database");
+    let shots = |count: usize, mode: Option<FireMode>, first: usize| -> Vec<ShotView> {
+        (0..count)
+            .map(|i| ShotView {
+                fire_mode: mode,
+                ..legacy_shot(first + i, (first + i) as i64 * 1_000_000, 0.0, 100)
+            })
+            .collect()
+    };
+    let mut labelled = shots(30, Some(FireMode::Dry), 1);
+    labelled.extend(shots(10, Some(FireMode::Air), 31));
+    let mut mixed = snapshot("labels-new", "ended", labelled);
+    mixed.fire_mode = Some(SessionFireMode::Mixed);
+    writer.save(mixed, Vec::new()).await.expect("saved");
+    let mut older = snapshot("labels-old", "ended", shots(20, None, 1));
+    older.fire_mode = Some(SessionFireMode::Air);
+    writer.save(older, Vec::new()).await.expect("saved");
+    let entries = store.progress().expect("progress");
+    let entry = |id: &str| {
+        entries
+            .as_array()
+            .expect("entries")
+            .iter()
+            .find(|entry| entry["id"] == id)
+            .cloned()
+            .expect("entry")
+    };
+    assert_eq!(entry("labels-new")["dry_shots"], 30);
+    assert_eq!(entry("labels-new")["shots"], 40);
+    assert_eq!(entry("labels-old")["dry_shots"], 0);
+    let parsed: Vec<oosst_core::progress::ProgressEntry> =
+        serde_json::from_value(entries.clone()).expect("core entries");
+    let today = entry("labels-new")["date"]
+        .as_str()
+        .expect("date")
+        .to_owned();
+    let volume = oosst_core::progress::training_volume(&parsed, &today, 26);
+    // 30 dry; 10 live plus the 20 shots of the older `air` session.
+    assert!((volume.dry_pct - 50.0).abs() < 1e-9, "{volume:?}");
+    assert!((volume.live_pct - 50.0).abs() < 1e-9, "{volume:?}");
+    drop(writer);
+    drop(store);
+    cleanup(&path);
 }

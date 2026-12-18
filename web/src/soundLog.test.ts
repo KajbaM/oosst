@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   EMPTY_SOUND_LOG,
   envelopePath,
+  fireKindText,
   mergeSoundLog,
+  similarityText,
   soundEventAction,
   soundEventCommand,
   type SoundLog,
@@ -159,5 +161,23 @@ describe('FR-COACH-006 sound event log', () => {
       'M0.0 0.0 L10.0 10.0 L20.0 10.0 M40.0 3.3',
     );
     expect(envelopePath([], 40, 10)).toBe('');
+  });
+
+  it('fr_shot_015_log_shows_the_fire_kind_and_the_similarities', () => {
+    const labelled = event(0, true, null, { fire_kind: 'dry', similarity_dry: 0.91, similarity_live: 0.2 });
+    const log = mergeSoundLog(EMPTY_SOUND_LOG, { snapshot: { session_id: 's1', sound_events: [labelled] } });
+    const row = log.events[0];
+    expect(row).toMatchObject({ fire_kind: 'dry', similarity_dry: 0.91, similarity_live: 0.2 });
+    expect(fireKindText(row)).toBe('Dry shot');
+    expect(similarityText(row)).toBe('live 0.20 · dry 0.91');
+    // Only one taught fire kind: one similarity.
+    expect(similarityText({ ...row, similarity_dry: null })).toBe('live 0.20');
+    // An older session has the one fingerprint similarity, or none.
+    const older = mergeSoundLog(EMPTY_SOUND_LOG, {
+      snapshot: { session_id: 's1', sound_events: [event(1, true, null, { similarity: 0.5 })] },
+    }).events[0];
+    expect(fireKindText(older)).toBe('--');
+    expect(similarityText(older)).toBe('0.50');
+    expect(similarityText({ ...older, similarity: null })).toBe('--');
   });
 });

@@ -11,20 +11,11 @@ interface AppDoc {
   };
 }
 
-test('FR-SHOT-004 FR-SET-003 FR-CAP-010 noise floor, candidate dots and gate settings', async ({
-  page,
-  request,
-}) => {
-  const config = {
-    device_id: 'default',
-    threshold_dbfs: -30,
-    refractory_ms: 500,
-    av_offset_ms: 0,
-    fire_mode: 'air',
-  };
-  const status = {
+/** The mocked status of a running capture during a live teach run (FR-SHOT-005). */
+function teachStatus() {
+  return {
     running: true,
-    config,
+    config: { device_id: 'default', threshold_dbfs: -30, refractory_ms: 500, av_offset_ms: 0 },
     sample_rate: 48000,
     // FR-CAP-010: a stereo input; `max` uses the louder second channel.
     input_channels: 2,
@@ -36,8 +27,9 @@ test('FR-SHOT-004 FR-SET-003 FR-CAP-010 noise floor, candidate dots and gate set
     noise_floor_dbfs: -48,
     trigger_dbfs: -28,
     clock: { residual_rms_us: 310, drift_ppm: 12 },
-    training_shots: { air: 2, dry: 0, cartridge: 0 },
-    fingerprints: { air: null, dry: null, cartridge: null },
+    fingerprints: { live: null, dry: { shots: 6, uses_peak: false, terms: [] } },
+    teach: { fire_kind: 'live', samples: 2, needed: 5 },
+    live_fire_mode: 'air',
     recent_events: [
       {
         id: 2,
@@ -50,6 +42,13 @@ test('FR-SHOT-004 FR-SET-003 FR-CAP-010 noise floor, candidate dots and gate set
       { id: 1, accepted: true, reason: 'Shot recorded', reason_code: null, level_dbfs: -12, snr_db: 36 },
     ],
   };
+}
+
+test('FR-SHOT-004 FR-SET-003 FR-CAP-010 noise floor, candidate dots and gate settings', async ({
+  page,
+  request,
+}) => {
+  const status = teachStatus();
   const settings = async () =>
     ((await (await request.get('/api/v1/settings/app')).json()) as AppDoc).settings;
   await page.route('**/api/v1/devices/audio', (route) =>
@@ -80,40 +79,98 @@ test('FR-SHOT-004 FR-SET-003 FR-CAP-010 noise floor, candidate dots and gate set
   await expect(page.getByRole('list', { name: 'Recent trigger decisions' })).toContainText(
     'REJECTED · Too quiet (neighbour)',
   );
-  await expect(page.getByLabel('Fire mode', { exact: true })).toHaveValue('air');
+  // FR-SET-003: the station labels the fire kind, so no fire mode select.
+  await expect(page.getByLabel('Fire mode', { exact: true })).toHaveCount(0);
+  // FR-SHOT-005: the live teach run has 2 of 5 shots, so "Save" is off.
+  const live = page.getByTestId('teach-live');
+  await expect(live.getByRole('status')).toHaveText('Live shot: 2 of 5 shots');
+  await expect(live.getByRole('button', { name: 'Save' })).toBeDisabled();
+  await expect(page.getByTestId('teach-dry')).toContainText('Taught (6 shots)');
+  await expect(page.getByRole('button', { name: 'Teach dry shot' })).toBeDisabled();
+
+  // FR-SHOT-004: the advanced mode shows seven gate switches with plain names.
+  const gates = page.getByRole('group', { name: 'Shot gates' });
+  await expect(gates.getByRole('checkbox')).toHaveCount(7);
+  await expect(gates.getByLabel('Gun aims at the target', { exact: true })).toBeVisible();
+  // G6 with one taught shot rejects the other fire kind: the help says so.
+  await expect(gates).toContainText('Teach the live shot and the dry shot first.');
+  for (const code of ['G1', 'G2', 'G3', 'G4', 'G5', 'G6', 'G7']) {
+    await expect(gates.getByLabel(code, { exact: true })).toHaveCount(0);
+  }
 
   // Gate switches and thresholds patch the station settings live.
-  const gate = page.getByLabel('G5', { exact: true });
+  const gate = page.getByLabel('Not much quieter than my shots', { exact: true });
   await expect(gate).toBeChecked();
   // The box is controlled by the saved settings, so it changes after the PATCH.
   await gate.click();
   await expect(gate).not.toBeChecked();
   await expect.poll(async () => (await settings()).shot.gates.relative_level).toBe(false);
-  const rise = page.getByLabel('Max rise (G2) (ms)');
+  const rise = page.getByLabel('Max rise time (ms)');
   await rise.fill('4.5');
   await rise.blur();
   await expect.poll(async () => (await settings()).audio.max_rise_ms).toBe(4.5);
   await expect(page.getByLabel('Audio preset')).toHaveValue('custom');
   // Out-of-range text shows its problem and is not sent.
-  await rise.fill('99');
-  await rise.blur();
-  await expect(rise).toHaveAttribute('aria-invalid', 'true');
+  // The answer of the PATCH above clears the typed texts. It can come after
+  // the station stores the value, so the fill is tried again until it stays.
+  await expect(async () => {
+    await rise.fill('99');
+    await rise.blur();
+    await expect(rise).toHaveAttribute('aria-invalid', 'true', { timeout: 1_000 });
+  }).toPass({ timeout: 10_000 });
   expect((await settings()).audio.max_rise_ms).toBe(4.5);
   // A preset forces its gates on and writes its bundle; standard restores the defaults.
+  const recoil = page.getByLabel('Target moves after the shot (recoil)', { exact: true });
   await page.getByLabel('Audio preset').selectOption('live_cartridge');
-  await expect(page.getByLabel('G7', { exact: true })).toBeChecked();
-  await expect(page.getByLabel('G7', { exact: true })).toBeDisabled();
+  await expect(recoil).toBeChecked();
+  await expect(recoil).toBeDisabled();
   await page.getByLabel('Audio preset').selectOption('standard');
-  await expect(page.getByLabel('G5', { exact: true })).toBeChecked();
+  await expect(gate).toBeChecked();
   // G7 (recoil) is on by default since 2026-12-16 (FR-SHOT-004).
-  await expect(page.getByLabel('G7', { exact: true })).toBeChecked();
-  await expect(page.getByLabel('G7', { exact: true })).toBeEnabled();
+  await expect(recoil).toBeChecked();
+  await expect(recoil).toBeEnabled();
   expect((await settings()).shot.gates.recoil).toBe(true);
   const restored = await settings();
   expect(restored.audio.max_rise_ms).toBe(3);
   expect(restored.audio.preset).toBe('standard');
-  // "Learn my shot" needs 5 accepted shots of the fire mode.
-  await expect(page.getByRole('button', { name: 'Learn my shot (2)' })).toBeDisabled();
+});
+
+test.describe('simple mode', () => {
+  // An empty storage: the default simple mode (FR-UI-008).
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  test('FR-SET-003 FR-SHOT-004 the simple mode shows the threshold setup and the teach buttons', async ({
+    page,
+  }) => {
+    const status = { ...teachStatus(), teach: null };
+    await page.route('**/api/v1/devices/audio', (route) =>
+      route.fulfill({ json: [{ id: 'default', name: 'Test station microphone' }] }),
+    );
+    await page.route('**/api/v1/audio', (route) => route.fulfill({ json: status }));
+    await page.goto('/');
+    await openSettings(page, 'Sound');
+
+    // Device, meter, threshold and refractory time.
+    await expect(page.locator('[data-setting-key="audio.device_id"]')).toBeVisible();
+    await expect(page.getByRole('status', { name: 'Audio peak meter' })).toContainText('Trigger −28.0 dBFS');
+    await expect(page.locator('[data-setting-key="audio.abs_threshold_db"]').first()).toBeVisible();
+    await expect(page.locator('[data-setting-key="audio.refractory_ms"]')).toBeVisible();
+    // The fire kind before teaching: Live is the default and comes first.
+    const untaught = page.getByLabel('Shots before teaching count as');
+    await expect(untaught).toHaveValue('live');
+    await expect(untaught.locator('option')).toHaveText(['Live', 'Dry']);
+    // The teach buttons with the state of each fingerprint.
+    await expect(page.getByRole('button', { name: 'Teach live shot' })).toBeEnabled();
+    await expect(page.getByRole('button', { name: 'Teach dry shot' })).toBeEnabled();
+    await expect(page.getByTestId('teach-live')).toContainText('Not taught');
+    await expect(page.getByTestId('teach-dry')).toContainText('Taught (6 shots)');
+    // No A/V offset, gate switch, shot delay or fire mode.
+    await expect(page.locator('[data-setting-key="av_offset_us"]')).toBeHidden();
+    await expect(page.locator('[data-setting-key^="shot.gates."]')).toHaveCount(0);
+    await expect(page.locator('[data-setting-key^="shot.delay_us."]')).toHaveCount(0);
+    await expect(page.getByRole('group', { name: 'Shot gates' })).toBeHidden();
+    await expect(page.getByLabel('Fire mode', { exact: true })).toHaveCount(0);
+  });
 });
 
 test('FR-SHOT-009 snippet and fingerprint endpoints report missing data', async ({ request }) => {
@@ -142,7 +199,6 @@ test('FR-SHOT-013 the 5 s envelope plot shows the level lines and the candidate 
       threshold_dbfs: -30,
       refractory_ms: 500,
       av_offset_ms: 0,
-      fire_mode: 'air',
     },
     sample_rate: 48000,
     level_dbfs: -60,

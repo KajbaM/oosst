@@ -23,7 +23,7 @@ Priority: M (Must) · Milestone: M5 · Ref: 16 §4.1 · Origin: `docs/archive/04
 - **THEN** the shooter is stored in the shooter table, an archived shooter is hidden from the New session dialog and its sessions stay readable
 
 ### Requirement: FR-PRO-002 Equipment profiles
-The station SHALL store equipment profiles with the camera identity, mode and control values, the detection settings, the audio settings, the fingerprints and the projectile override, and SHALL apply the current profile to each new session.
+The station SHALL store equipment profiles with the gun type, the camera identity, mode and control values, the detection settings, the audio settings, the live and the dry fingerprint and the projectile override, and SHALL apply the current profile to each new session. The gun type SHALL give the fire mode of live shots.
 
 Priority: M (Must) · Milestone: M6 · Ref: 16 §4.1 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -41,11 +41,15 @@ Priority: M (Must) · Milestone: M6 · Ref: 16 §4.1 · Origin: `docs/archive/04
 
 #### Scenario: Equipment profile holds device settings
 - **WHEN** the user saves an equipment profile
-- **THEN** the profile stores the camera identity, mode and control values, the detection settings, the audio settings, the fingerprints and the projectile override
+- **THEN** the profile stores the camera identity, mode and control values, the detection settings, the audio settings, the fingerprints of the fire kinds `live` and `dry` and the projectile override
 
 #### Scenario: Selecting equipment applies its settings
 - **WHEN** a session starts with an equipment profile
 - **THEN** the station applies the profile camera controls, detection settings and audio settings before the first frame
+
+#### Scenario: Gun type gives the live fire mode
+- **WHEN** a live shot is accepted with an `air_rifle` profile, then with a `pistol_22` profile (`crates/oosst-station/tests/equipment_api.rs`)
+- **THEN** the first shot has the fire mode `air` and the second `cartridge`, and the equipment form shows "Live shots: air" or "Live shots: cartridge" next to the gun type
 
 ### Requirement: FR-PRO-003 Readiness checklist on Home (camera, mic, calibration, disk)
 The station SHALL decide the camera, microphone, target calibration and disk space items, each `ok`, `warn` or `fail`. The top-bar readiness indicator SHALL show the worst status and SHALL open the checklist as a popover. An item that is not ready SHALL tell the next step and link to its settings group. A failed item SHALL give one Live banner line.

@@ -133,6 +133,10 @@ pub struct ProgressEntry {
     pub preset_name: Option<String>,
     #[serde(default)]
     pub fire_mode: Option<String>,
+    /// The dry shots of `shots` (FR-SHOT-015). `None` for an entry without
+    /// this field: then the session fire mode counts for all shots.
+    #[serde(default)]
+    pub dry_shots: Option<u32>,
     pub shots: u32,
     pub total_tenths: u64,
     #[serde(default)]
@@ -224,7 +228,9 @@ pub struct TrainingVolume {
 }
 
 /// Shots per day from `today` back `weeks` weeks, and the dry and live
-/// share of the shots with a fire mode.
+/// share of the shots with a fire mode. A session with `dry_shots` counts
+/// each shot by its label; another session counts all its shots with its
+/// fire mode (FR-SHOT-015).
 pub fn training_volume(entries: &[ProgressEntry], today: &str, weeks: u32) -> TrainingVolume {
     let end = days(today).unwrap_or(0);
     let start = end - i64::from(weeks) * 7;
@@ -235,10 +241,16 @@ pub fn training_volume(entries: &[ProgressEntry], today: &str, weeks: u32) -> Tr
             continue;
         };
         *per_day.entry(day).or_insert(0) += entry.shots;
-        match entry.fire_mode.as_deref() {
-            Some("dry") => dry += u64::from(entry.shots),
-            Some("air") | Some("cartridge") => live += u64::from(entry.shots),
-            _ => {}
+        match (entry.dry_shots, entry.fire_mode.as_deref()) {
+            (_, None) => {}
+            (Some(dry_shots), Some(_)) => {
+                let dry_shots = dry_shots.min(entry.shots);
+                dry += u64::from(dry_shots);
+                live += u64::from(entry.shots - dry_shots);
+            }
+            (None, Some("dry")) => dry += u64::from(entry.shots),
+            (None, Some("air" | "cartridge")) => live += u64::from(entry.shots),
+            (None, Some(_)) => {}
         }
     }
     let total = (dry + live).max(1) as f64;
@@ -367,6 +379,7 @@ mod tests {
             preset_id: Some("issf_ap_qual".into()),
             preset_name: Some("ISSF AP qualification".into()),
             fire_mode: Some("air".into()),
+            dry_shots: None,
             shots,
             total_tenths: total,
             series_tenths: series.to_vec(),
@@ -443,5 +456,25 @@ mod tests {
         assert!((volume.dry_pct - 200.0 / 3.0).abs() < 1e-9);
         assert!((volume.live_pct - 100.0 / 3.0).abs() < 1e-9);
         assert_eq!(volume.from, "2026-05-22");
+    }
+
+    /// FR-SHOT-015: an entry with `dry_shots` counts each shot by its
+    /// label; an entry without it counts with the session fire mode.
+    #[test]
+    fn fr_shot_015_training_volume_counts_each_shot_label() {
+        let mut entries = vec![
+            entry("a", "2026-11-02", 0, 40, &[], true),
+            entry("b", "2026-11-03", 0, 20, &[], true),
+            entry("c", "2026-11-04", 0, 10, &[], true),
+        ];
+        entries[0].fire_mode = Some("mixed".into());
+        entries[0].dry_shots = Some(30);
+        entries[2].fire_mode = None;
+        let volume = training_volume(&entries, "2026-11-20", 26);
+        // 30 dry; 10 live of `a` and 20 of the older `air` session `b`.
+        // `c` has no fire mode and counts only in the days.
+        assert!((volume.dry_pct - 50.0).abs() < 1e-9, "{volume:?}");
+        assert!((volume.live_pct - 50.0).abs() < 1e-9, "{volume:?}");
+        assert_eq!(volume.days.len(), 3);
     }
 }

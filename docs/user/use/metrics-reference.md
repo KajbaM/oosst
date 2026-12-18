@@ -43,7 +43,7 @@ The score tells you where the shot went. The metrics tell you why. They show how
 
 ### Shot time and shot point
 
-OOSST finds the shot from the sound: the click of the trigger in dry fire, or the bang in live fire. The shot time is the start of this sound. OOSST adds the A/V offset that the [A/V tap test](../setup/av-tap-test.md) measured. It also adds the shot delay of the fire mode. The default shot delay is 0 ms.
+OOSST finds the shot from the sound: the click of the trigger in dry fire, or the bang in live fire. The shot time is the start of this sound. OOSST adds the A/V offset that the [A/V tap test](../setup/av-tap-test.md) measured. It also adds the shot delay of the fire kind of the shot (live or dry). The default shot delay is 0 ms.
 
 The shot point is the aim point at the shot time. OOSST calculates it between the two camera images before and after the shot time. All time windows on this page start or stop at the shot time.
 

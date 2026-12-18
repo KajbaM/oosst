@@ -6,8 +6,8 @@ import {
   detectionFields,
   fieldPatch,
   fireKinds,
-  fireModes,
   forcedGates,
+  gateLabel,
   gatePatch,
   gates,
   parseField,
@@ -23,7 +23,6 @@ describe('FR-SHOT-004 shot detection settings from the schema', () => {
     const confirm = fields.find((field) => field.key === 'confirm_window_ms');
     expect(confirm).toMatchObject({ group: 'shot', min: 10, max: 300, defaultValue: 60 });
     expect(fireKinds()).toEqual(['dry', 'live']);
-    expect(fireModes()).toEqual(['dry', 'air', 'cartridge']);
     expect(gates().map((gate) => gate.name)).toEqual(['G1', 'G2', 'G3', 'G4', 'G5', 'G6', 'G7']);
     expect(gates().map((gate) => gate.key)).toEqual([
       'session',
@@ -39,6 +38,21 @@ describe('FR-SHOT-004 shot detection settings from the schema', () => {
     expect(snippetPolicies()).toEqual(['off', 'accepted', 'accepted+rejected']);
     expect(forcedGates('ultra_sensitive')).toEqual(['G4', 'G6']);
     expect(forcedGates('standard')).toEqual([]);
+  });
+
+  it('fr_shot_004_gives_each_gate_a_plain_name', () => {
+    expect(gates().map((gate) => gateLabel(gate.key))).toEqual([
+      'Only during a running session',
+      'Sound is loud and sharp',
+      'Wait the refractory time after a shot',
+      'Gun aims at the target',
+      'Not much quieter than my shots',
+      'Sounds like a taught shot',
+      'Target moves after the shot (recoil)',
+    ]);
+    // No plain name is a decision code.
+    for (const gate of gates()) expect(gateLabel(gate.key)).not.toMatch(/^G[1-7]$/);
+    expect(gateLabel('unknown')).toBe('unknown');
   });
 
   it('builds patches that switch the preset to custom', () => {
@@ -95,6 +109,25 @@ describe('FR-SHOT-013 candidate dots', () => {
     expect(dots[1].title).toContain('SNR 38.0 dB');
     expect(dots[1].title).toContain('15.0 dB below');
     expect(candidateDots(undefined, -80, 0)).toEqual([]);
+    // FR-SHOT-015: the fire kind and the similarity to each taught fire kind.
+    const [labelled] = candidateDots(
+      [
+        {
+          accepted: true,
+          reason: 'Shot recorded',
+          level_dbfs: -12,
+          fire_kind: 'dry',
+          similarity: 0.91,
+          similarity_dry: 0.91,
+          similarity_live: 0.2,
+        },
+      ],
+      -80,
+      0,
+    );
+    expect(labelled.title).toBe(
+      'ACCEPTED · −12.0 dBFS · Dry shot · similarity to the live shot 0.20 · similarity to the dry shot 0.91',
+    );
     expect(reasonLabel('not_aiming')).toBe('Not aiming');
     expect(reasonLabel('unknown_code')).toBe('unknown_code');
     expect(reasonLabel(null)).toBe('Accepted');

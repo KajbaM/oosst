@@ -81,25 +81,32 @@ Implementation details: the spectrum is the power spectrum of the Hann-windowed 
 
 ## 5. Classification and gating
 
-A candidate becomes an **accepted shot** only if it passes every **enabled** stage, in order. Each stage can be switched on or off per fire mode, with the defaults below. The first failing stage is recorded as the **rejection reason**.
+A candidate becomes an **accepted shot** only if it passes every **enabled** stage, in order. Each stage has one switch `shot.gates.<name>` with the default below. The first failing enabled stage is recorded as the **rejection reason**.
 
-| # | Stage | Rule | Default dry / air / .22 |
-|---|---|---|---|
-| G1 | **Session state** | A session is running, not paused, not in **preview mode** (FR-PAR-008; reason `preview`), and not in a "no shooting" timer phase (for example a match preparation phase, if configured) | on / on / on |
-| G2 | **Level** | Passes §3 step 4 (`peak_db` ≥ the trigger level at the trigger). Also `rise_ms` ≤ `audio.max_rise_ms` (default 3 ms; impulsive sounds only) | on / on / on |
-| G3 | **Refractory** | t_onset − t_last_accepted ≥ `audio.refractory_ms` (default 500 ms). Repeated echoes of one shot are merged. | on / on / on |
-| G4 | **Aiming context** | The aiming state was TRACKING with valid samples for ≥ `shot.min_tracking_before_ms` (default 300 ms) before t_shot, and the target is still visible at t_shot (± `interp_max_ms`). **This rejects handling noise** (reloading while the gun points away from the target). | on / on / on |
-| G5 | **Relative level** | After ≥ 3 accepted shots in the session: `peak_db` ≥ median(peak_db of the last 5 accepted shots) − `audio.rel_margin_db` (default 12 dB). **This rejects quieter neighbour shots.** | on / on / on |
-| G6 | **Fingerprint** | If a shot fingerprint exists for the current equipment profile and fire mode: similarity ≥ `audio.fingerprint_min` (default 0.6) (§5.1). **This rejects sounds that are not your shot.** | on when trained |
-| G7 | **Motion confirmation** | Within [t_shot, t_shot + `shot.confirm_window_ms` (default 60 ms)] **either** (a) the maximum **raw** detection speed exceeds `shot.confirm_speed_mm_s` (default 300 mm/s), **or** (b) ≥ 2 consecutive frames are rejected or lost after ≥ 100 ms of continuous tracking. Raw means pre-gate: the jump gate of `08` §6.1 rejects samples moving faster than 2000 mm/s, and recoil can reach 10–30 m/s. Both are recoil signatures (the target jumps or leaves the frame). **This strongly rejects neighbour shots in live fire.** | off / optional / on |
+*Changed 2026-12-17 (change `simple-shot-trigger`, FR-SHOT-004).* Before this change, each fire mode (`dry`, `air`, `cartridge`) had its own set of seven switches, and the session had one fire mode. Now one gate set applies to all candidates, and the station labels each candidate live or dry (§5.1b). The switches are advanced settings (FR-UI-008). The UI shows them with the plain names of the table, and the code G1 to G7 is not a switch label. The simple mode hides all switches; G4 and G5 still apply there. The decision, the `sound` message and the `sound_event` row keep the map `gates` with the codes G1 to G7, and the reason codes of §5.3 do not change.
 
-### 5.1 Shot fingerprint ("Learn my shot")
-- **Wizard:** the user fires 5–10 shots in the chosen fire mode. The features of the accepted candidates are recorded.
+| # | Key | Plain name (UI) | Rule | Default |
+|---|---|---|---|---|
+| G1 | `shot.gates.session` | Only during a running session | A session is running, not paused, not in **preview mode** (FR-PAR-008; reason `preview`), and not in a "no shooting" timer phase (for example a match preparation phase, if configured) | on |
+| G2 | `shot.gates.level` | Sound is loud and sharp | Passes §3 step 4 (`peak_db` ≥ the trigger level at the trigger). Also `rise_ms` ≤ `audio.max_rise_ms` (default 3 ms; impulsive sounds only) | on |
+| G3 | `shot.gates.refractory` | Wait the refractory time after a shot | t_onset − t_last_accepted ≥ `audio.refractory_ms` (default 500 ms). Repeated echoes of one shot are merged. | on |
+| G4 | `shot.gates.aiming` | Gun aims at the target | The aiming state was TRACKING with valid samples for ≥ `shot.min_tracking_before_ms` (default 300 ms) before t_shot, and the target is still visible at t_shot (± `interp_max_ms`). **This rejects handling noise** (reloading while the gun points away from the target). | on |
+| G5 | `shot.gates.relative_level` | Not much quieter than my shots | After ≥ 3 accepted shots in the session: `peak_db` ≥ median(peak_db of the last 5 accepted shots) − `audio.rel_margin_db` (default 12 dB). **This rejects quieter neighbour shots.** | on |
+| G6 | `shot.gates.fingerprint` | Sounds like a taught shot | When at least one fingerprint of the current equipment profile exists: the best similarity to a taught fire kind ≥ `audio.fingerprint_min` (default 0.6) (§5.1). Without a fingerprint G6 is `skipped`. **This rejects sounds that are not your shot.** With one fingerprint only, G6 rejects the shots of the other fire kind, so the Sound page tells the user to teach both fire kinds first. | off |
+| G7 | `shot.gates.recoil` | Target moves after the shot (recoil) | Only for a `live` candidate with the fire mode `cartridge` (§5.1b); a `dry` or an `air` candidate gets G7 `skipped`. Within [t_shot, t_shot + `shot.confirm_window_ms` (default 60 ms)] **either** (a) the maximum **raw** detection speed exceeds `shot.confirm_speed_mm_s` (default 300 mm/s), **or** (b) ≥ 2 consecutive frames are rejected or lost after ≥ 100 ms of continuous tracking. Raw means pre-gate: the jump gate of `08` §6.1 rejects samples moving faster than 2000 mm/s, and recoil can reach 10–30 m/s. Both are recoil signatures (the target jumps or leaves the frame). **This strongly rejects neighbour shots in live fire.** | on |
+
+*Decided 2026-12-16 (project owner, `21` Q-SHOT-8).* G4 and G5 stay on by default, so the default rejects handling noise and quieter neighbour shots. G6 is off by default, because the fingerprints now give the live or dry label (§5.1b). G7 keeps the former behaviour: it checks only cartridge shots.
+
+### 5.1 Shot fingerprints and teach runs (FR-SHOT-005)
+- **Teach run:** the user selects "Teach live shot" or "Teach dry shot" on the Sound page (`POST /api/v1/audio/fingerprint/teach {fire_kind}`, `17` §4). The capture must run, and only one teach run can be active (else 409). During the run, each candidate that passes G2 and G3 is a sample, also outside a session. Outside a session a sample makes no shot. In a session the candidate is also decided as usual. The Sound page shows the count, for example "Live shot: 2 of 5 shots".
+- **Save:** `POST /api/v1/audio/fingerprint/teach/finish` trains the template from the last 10 samples. It needs at least 5 samples, else 409. `DELETE /api/v1/audio/fingerprint/teach` cancels the run. `DELETE /api/v1/audio/fingerprint/{fire_kind}` deletes a template.
 - **Template:** the per-feature mean μ and standard deviation σ, using `peak_db` (optional), `rise_ms`, `decay_ms`, `crest`, `bands_db[*]` and `centroid_hz`. σ floor: max(σ, 1 dB) for dB features (`peak_db`, `bands_db`); max(σ, 0.1·|μ|) for all others. For `rise_ms` and `decay_ms` the floor is at least 0.5 ms (Q-SHOT-4). A band that is missing in a training shot is not in the template.
-- **Similarity** = exp(−0.5 · mean_i(((f_i − μ_i)/σ_i)²)), which falls in (0, 1]. It is shown on every event in the event log.
-- Fingerprints are stored per **equipment profile × fire mode**, in `fingerprints_json` of the profile (`16` §4.1). They can be retrained or deleted.
-- Training writes to the current equipment profile. G6 reads the fingerprints of the current profile only. It does not use the fingerprint of another profile or of the default profile.
-- A change to another equipment profile loads its fingerprints and forgets the accepted shots for training. The shots of one profile do not train the fingerprint of another profile.
+- **Similarity** = exp(−0.5 · mean_i(((f_i − μ_i)/σ_i)²)), which falls in (0, 1]. Each event gets the similarity to each taught fire kind (`similarity_dry`, `similarity_live`), and the event log shows them.
+- Fingerprints are stored per **equipment profile × fire kind** (`dry`, `live`), in `fingerprints_json` of the profile (`16` §4.1). They can be retrained or deleted.
+- A teach run writes to the current equipment profile. The label (§5.1b) and G6 read the fingerprints of the current profile only. They do not use the fingerprint of another profile or of the default profile.
+- A change to another equipment profile loads its fingerprints and cancels the teach run. The samples of one profile do not train the fingerprint of another profile.
+
+*Changed 2026-12-17 (change `simple-shot-trigger`).* "Learn my shot" trained one fingerprint per fire mode from the last accepted shots (`POST /api/v1/audio/fingerprint {fire_mode, n_shots}`). The route is removed. The database migration moves the stored templates (`16` §4.1).
 
 ### 5.1a Audio presets
 `audio.preset` selects a bundle of threshold defaults:
@@ -107,15 +114,31 @@ A candidate becomes an **accepted shot** only if it passes every **enabled** sta
 | Preset | Bundle |
 |---|---|
 | `standard` (default) | §10 values |
-| `ultra_sensitive` | For very quiet dry-fire clicks ("ultra-sensitive trigger mode"; FR-PAR-009): `abs_threshold_db` −50, `snr_margin_db` 12, `max_rise_ms` 5. G4 (aiming context) and G6 (fingerprint, if trained) are forced on. |
-| `live_cartridge` | `abs_threshold_db` −20, `refractory_ms` 800, G7 on |
+| `ultra_sensitive` | For very quiet dry-fire clicks ("ultra-sensitive trigger mode"; FR-PAR-009): `abs_threshold_db` −50, `snr_margin_db` 12, `max_rise_ms` 5. G4 (`shot.gates.aiming`) and G6 (`shot.gates.fingerprint`) are forced on. G6 is `skipped` without a fingerprint. |
+| `live_cartridge` | `abs_threshold_db` −20, `refractory_ms` 800, `shot.gates.recoil` on |
 
-Editing any value switches the preset to `custom`.
+Editing any value switches the preset to `custom`. A forced gate shows as on and cannot be changed while its preset is selected.
+
+### 5.1b Fire kind and fire mode of a shot (FR-SHOT-015)
+The core function `oosst_core::audio::classify` labels each candidate with a **fire kind**, `live` or `dry`. It uses the candidate features and the fingerprints of the current equipment profile:
+
+1. No fingerprint: the label is `shot.untaught_fire_kind` (default `live`, decided 2026-12-16, `21` Q-SHOT-9).
+2. One fingerprint of fire kind K: the label is K when its similarity ≥ `audio.fingerprint_min`, else the other fire kind.
+3. Two fingerprints: the fire kind with the higher similarity. A tie gives `dry`.
+
+Rules 2 and 3 are a default to verify with recorded dry and live shots (`21` Q-SHOT-12).
+
+- The rule has no state and no randomness (A1, A15). The live decision and the what-if replay give the same label for the same fingerprints.
+- The decision thread labels the candidate after the features and before the shot time, because the shot delay depends on the fire kind (§6.1). The audio callback does not change (A4).
+- **Fire mode of a shot.** A `dry` label gives the fire mode `dry`. A `live` label gives the fire mode of the gun type of the current equipment profile: `air_pistol`, `air_rifle` and `other` give `air`; `pistol_22`, `rifle_22` and `pistol_cf` give `cartridge` (`GunType::live_fire_mode`, `21` Q-SHOT-10). Without an equipment profile a live shot has the fire mode `air`. The equipment form shows "Live shots: air" or "Live shots: cartridge" next to the gun type.
+- Each shot stores its fire mode (`shot.fire_mode`, `16` §4.3). The session actor derives the session fire mode from the accepted shots: one value when all shots have it, `mixed` when they differ, `null` without a shot (A5).
+- The New session dialog and `POST /api/v1/audio/start` have no fire mode. A request with `fire_mode` gets 400 `invalid_args` that names the removed field (A10).
+- A wrong label stays on the stored shot. The user can change the shot delay of one fire kind of a stored session (FR-PAR-014, §6.1). A manual relabel is not possible (`21` Q-SHOT-11).
 
 ### 5.2 Decision timing
 With `t_shot = t_onset + av_offset_us + shot_delay_us` (§6.1), the decision is made at whichever comes first:
-- **(a)** an aim sample with `t ≥ t_shot` has arrived. With G7 on, it must be `t ≥ t_shot + confirm_window_ms`. This guarantees that the bracketing frame for interpolation (§7) and the data for G4 and G7 exist.
-- **(b)** a timeout at `t_shot + max(interp_max_ms, confirm_window_ms if G7) + 50 ms` (for example when tracking was lost). The decision then uses the data available.
+- **(a)** an aim sample with `t ≥ t_shot` has arrived. When G7 checks the candidate (G7 on, a `live` candidate with the fire mode `cartridge`), it must be `t ≥ t_shot + confirm_window_ms`. This guarantees that the bracketing frame for interpolation (§7) and the data for G4 and G7 exist.
+- **(b)** a timeout at `t_shot + max(interp_max_ms, confirm_window_ms if G7 checks the candidate) + 50 ms` (for example when tracking was lost). The decision then uses the data available.
 
 The shot event reaches the UI ≤ 100 ms after **t_shot** (≤ 150 ms with G7) (NFR-LAT-004).
 
@@ -147,14 +170,14 @@ Every candidate is stored as a `SoundEvent` with its features, similarity, decis
 *Refined 2026-11-18 (FR-SHOT-010, FR-SHOT-011).*
 - **Envelope.** Each audio decision has an envelope window: 250 values of `audio.env.v1` (`16` §5.3, 500 Hz) from 250 ms before to 250 ms after the onset. The decision thread copies the values from the envelope records that go to the session store, so the audio callback does not change. Value k is the record whose bin time is nearest to the window start + k · 2 ms. A bin without a record is `null`. The station stores the window in `sound_event.features_json` as `envelope: {rate_hz, t0_us, values}`. `t0_us` is the session time of the first value.
 - **Timing of the window.** The decision does not wait for the window, because the shot must reach the UI in time (NFR-LAT-004). The decision thread sends the window when the record of its last bin exists, or 750 ms after the onset with the records that it has.
-- **Gate input.** The session actor keeps the gate inputs of each of the last 200 decisions of the session in memory: fire mode, G1 session state, candidate features, onset, G4 aiming context and G7 motion evidence. A what-if replay gives them to the core gate function again. The accepted-shot history and the fingerprint are not part of the record.
+- **Gate input.** The session actor keeps the gate inputs of each of the last 200 decisions of the session in memory: the fire mode of the live decision, G1 session state, candidate features, onset, G4 aiming context and G7 motion evidence. A what-if replay gives them to the core gate function again. The accepted-shot history, the label and the fingerprints are not part of the record.
 - **Reject is delete.** When `shot.delete` or `shot.undo` deletes the shot of an accepted sound event, the event gets decision `rejected` with reason `manual_reject`. `shot.restore` gives the event decision `accepted` again. Promote of a `manual_reject` event restores its shot, so one sound never gives two shots. The event of a promoted shot keeps its gate reason.
 - **Aim of a rejected event.** A gate-rejected audio event keeps the aim at its shot time (§7) when the camera has samples. Thus Promote scores the event at that aim. Without samples the event has no aim, and Promote refuses it (Q-SHOT-6).
 - **Below the trigger level.** A sound below the trigger level (§3 step 4) is not a candidate and has no sound event. For example, a neighbour shot at −30 dBFS is below the default trigger level of −30 dBFS after the high-pass filter, while the own shots peak at −12 dBFS.
 
 *Refined 2026-11-18 (FR-SHOT-012).*
 - **What-if.** `POST /api/v1/audio/what-if` (`17` §4.1) takes a settings patch. The settings validator checks the patch. The session actor replays the recorded gate inputs of the audio events of the session with the patched settings, through the core function `audio::what_if`. The settings and the session do not change.
-- **Replay order.** The replay evaluates the records in onset order with a fresh accepted-shot history, because G3 and G5 depend on the earlier accepted shots. A record that the replay accepts goes into this history. Each record keeps its G1 session state, its G4 aiming context and its G7 motion evidence. G6 uses the current fingerprint of the fire mode.
+- **Replay order.** The replay evaluates the records in onset order with a fresh accepted-shot history, because G3 and G5 depend on the earlier accepted shots. A record that the replay accepts goes into this history. Each record keeps its G1 session state, its G4 aiming context and its G7 motion evidence. The replay labels each record again with the current fingerprints (§5.1b) and takes the live fire mode of the current equipment profile. G6 and G7 use this label.
 - **Events that are not re-evaluated.** The replay evaluates an event again only when its recorded reason is the result of the gates. An event that the decider or the session actor rejected after the gates passed (for example the re-arm rule, an engine refusal or a stopped capture) is not re-evaluated. A `manual_reject` event is not re-evaluated. These events keep their recorded decision and do not go into the history of the replay. A promoted event keeps its gate reason as the recorded decision, and the replay evaluates it again.
 - **Limit.** Only detected candidates are re-evaluated. A sound below the trigger level was never a candidate, so it has no record. The replay cannot test `hp_hz`, `snr_margin_db`, `onset_fraction` or the trigger level, and the what-if panel states this limit.
 - **Apply.** The panel sends the tested patch to `PATCH /api/v1/settings/app`. A changed value switches the preset to `custom` (§5.1a), in the what-if and in Apply, so that a preset that forces a gate on has the same effect in both. The later decisions use the new values.
@@ -167,9 +190,11 @@ Every candidate is stored as a `SoundEvent` with its features, similarity, decis
 - Audio samples are mapped by the clock model in §2.1.
 - Residual constant delays differ between the two paths (USB isochronous scheduling, driver buffering, camera readout, mic acoustic path). They are corrected by one calibrated constant, **`av_offset_us`**, which is added to audio times:
 
-`t_shot = t_onset + av_offset_us + shot_delay_us[fire_mode]`
+`t_shot = t_onset + av_offset_us + shot.delay_us[fire_kind]`
 
-After the session, the owner can change the delay of a stored session (FR-PAR-014, `POST /api/v1/sessions/{id}/shot-delay`): each audio shot moves by the change of the delay, its position comes from the stored samples at the new time (a shot without a sample there keeps its time), and the recompute job rescores it and derives the totals and metrics again with an audit entry. The session stores the delay in `shot_delay_us`. `shot_delay_us` models a deliberate offset per fire mode. The default is 0 for all modes; the click or bang marks the release. It is user-adjustable (advanced), for example to approximate barrel time.
+The fire kind (`dry` or `live`) is the label of the candidate (§5.1b, FR-SHOT-007). `shot.delay_us.dry` and `shot.delay_us.live` model a deliberate offset per fire kind. The default is 0 for both; the click or bang marks the release. They are user-adjustable (advanced), for example to approximate barrel time.
+
+After the session, the owner can change the delay of a stored session (FR-PAR-014, `POST /api/v1/sessions/{id}/shot-delay {delay_us, fire_kind?}`). With `fire_kind`, only the audio shots of that fire kind move; without it, all audio shots move. Each moved shot moves by the change of the delay, its position comes from the stored samples at the new time (a shot without a sample there keeps its time), and the recompute job rescores it and derives the totals and metrics again with an audit entry. The session stores the delays in `shot_delays_us {dry, live}`. A session stored before the change `simple-shot-trigger` has one `shot_delay_us`; it reads as the delay of both fire kinds. History shows one "Shot delay" input for each fire kind of the session.
 
 ### 6.2 Tap-test calibration (FR-CAL-006)
 1. The user aims at the target and **taps the gun or camera body** sharply with a hard object, 6–10 times, at least 1 s apart. Each tap produces a sharp sound and, **at the same physical instant**, a small, sudden image shake.
@@ -237,8 +262,9 @@ Full ranges are in `appendix-a-configuration-reference.md`.
 | `shot.min_tracking_before_ms` | 300 | |
 | `shot.confirm_window_ms` | 60 | |
 | `shot.confirm_speed_mm_s` | 300 | |
-| `shot.gates.<fire_mode>.G1..G7` | see §5 | |
-| `shot.delay_us.<fire_mode>` | 0 | |
+| `shot.gates.session` … `shot.gates.recoil` | see §5 | One gate set (G1 to G7), advanced |
+| `shot.untaught_fire_kind` | `live` | Fire kind before teaching (§5.1b), basic |
+| `shot.delay_us.dry`, `shot.delay_us.live` | 0 | Per fire kind (§6.1), advanced |
 | `av_offset_us` | 0 | Per calibration profile |
 
 ## 11. Acceptance tests (excerpt)

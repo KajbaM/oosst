@@ -476,12 +476,13 @@ fn fr_set_001_retired_keys_are_stripped_and_not_in_the_schema() {
 }
 
 /// The basic settings that the project owner approved on 2026-12-16
-/// (FR-UI-008), and `shot.untaught_fire_kind` (FR-SET-003, change
-/// `simple-shot-trigger`). Each other key is advanced.
+/// (FR-UI-008), and `audio.refractory_ms` and `shot.untaught_fire_kind`
+/// (FR-SET-003, change `simple-shot-trigger`). Each other key is advanced.
 const BASIC_KEYS: &[&str] = &[
     "audio.abs_threshold_db",
     "audio.device_id",
     "audio.preset",
+    "audio.refractory_ms",
     "calibration.roll_deg",
     "calibration.scale_locked_px_per_mm",
     "calibration.zero_mm",
@@ -558,6 +559,7 @@ fn fr_ui_008_basic_settings_are_the_approved_list() {
     assert_eq!(leaf("shot.gates.recoil").level, "advanced");
     assert_eq!(leaf("shot.delay_us.live").level, "advanced");
     assert_eq!(leaf("shot.untaught_fire_kind").level, "basic");
+    assert_eq!(leaf("audio.refractory_ms").level, "basic");
 }
 
 #[test]
