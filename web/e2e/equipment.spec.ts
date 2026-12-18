@@ -65,7 +65,11 @@ test('FR-PRO-002 equipment profiles are created, edited and selected', async ({ 
     await band.getByRole('button', { name: 'New equipment profile' }).click();
     let form = band.getByRole('form', { name: 'New equipment profile' });
     await form.getByLabel('Name').fill(pistol);
+    // FR-PRO-002 "Gun type gives the live fire mode": the form names it.
+    await form.getByLabel('Gun type').selectOption('pistol_22');
+    await expect(form.getByText('Live shots: cartridge')).toBeVisible();
     await form.getByLabel('Gun type').selectOption('air_pistol');
+    await expect(form.getByText('Live shots: air')).toBeVisible();
     await form.getByLabel('Projectile diameter (mm)').fill('4.5');
     await form.getByRole('button', { name: 'Save equipment profile' }).click();
     await expect(form).toBeHidden();

@@ -22,6 +22,8 @@ const shots = [1, 2, 3, 4, 5, 6, 7].map((number) => ({
   display_number: number <= 2 ? number : number - 2,
   series_index: number <= 2 ? 1 : number <= 5 ? 1 : 2,
   run: number <= 2 ? 0 : 1,
+  // FR-SHOT-015: the sighters are dry shots, the match shots are live.
+  fire_mode: number <= 2 ? 'dry' : 'air',
 }));
 const metricRows = shots.map((shot) => ({
   number: shot.number,
@@ -182,10 +184,14 @@ test('FR-PAR-006 FR-PAR-014 model overlay and shot delay', async ({ page }) => {
   await expect(graphs).toHaveAttribute('data-model', '');
 
   // Shot delay of the stored session (owner).
-  const delay = page.getByLabel('Shot delay (µs)');
+  // FR-PAR-014 "History control": one delay input for each fire kind of the session.
+  await expect(page.getByLabel('Shot delay of dry shots (µs)')).toHaveValue('0');
+  const delay = page.getByLabel('Shot delay of live shots (µs)');
   await delay.fill('20000');
-  await page.getByRole('button', { name: 'Apply delay' }).click();
+  // The button beside the live input applies the live delay.
+  const live = page.locator('.shot-delay-control').filter({ has: delay });
+  await live.getByRole('button', { name: 'Apply delay' }).click();
   await expect
     .poll(() => requested.find((item) => item.startsWith('delay:')))
-    .toBe('delay:{"delay_us":20000}');
+    .toBe('delay:{"delay_us":20000,"fire_kind":"live"}');
 });

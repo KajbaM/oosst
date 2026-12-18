@@ -225,6 +225,7 @@ enum Op {
     ShotDelay {
         id: String,
         delay_us: i64,
+        fire_kind: Option<oosst_core::audio::FireKind>,
     },
     /// Exclude or include a shot of a stored session (FR-SES-005).
     ExcludeShot {
@@ -493,8 +494,18 @@ impl HistoryWriter {
     /// Excludes a shot of an ended or recovered session from statistics,
     /// or includes it again (FR-SES-005).
     /// Changes the shot delay of an ended or recovered session (FR-PAR-014).
-    pub async fn shot_delay(&self, id: String, delay_us: i64) -> Result<Value, String> {
-        self.send(Op::ShotDelay { id, delay_us }).await
+    pub async fn shot_delay(
+        &self,
+        id: String,
+        delay_us: i64,
+        fire_kind: Option<oosst_core::audio::FireKind>,
+    ) -> Result<Value, String> {
+        self.send(Op::ShotDelay {
+            id,
+            delay_us,
+            fire_kind,
+        })
+        .await
     }
 
     pub async fn exclude_shot(
@@ -849,9 +860,13 @@ impl Writer {
                 self.cache.clear();
                 exclusion::run(&mut self.connection, id, request)
             }
-            Op::ShotDelay { id, delay_us } => {
+            Op::ShotDelay {
+                id,
+                delay_us,
+                fire_kind,
+            } => {
                 self.cache.clear();
-                delay::run(&mut self.connection, id, *delay_us)
+                delay::run(&mut self.connection, id, *delay_us, *fire_kind)
             }
             Op::SetKind { id, request } => {
                 self.cache.clear();
@@ -1166,8 +1181,18 @@ impl HistoryStore {
             .map_err(error)?;
         let mut entries = Vec::new();
         for (id, text, started) in rows {
-            let snapshot: Snapshot = serde_json::from_str(&text).map_err(error)?;
+            let mut snapshot: Snapshot = serde_json::from_str(&text).map_err(error)?;
+            snapshot.label_older_shots();
             let analysis = group_analysis(&valid_shots(&snapshot));
+            // FR-SHOT-015: the dry shots of the shots that count.
+            let dry_shots = snapshot
+                .shots
+                .iter()
+                .filter(|shot| {
+                    shot.counts_in_results()
+                        && shot.fire_mode == Some(oosst_core::audio::FireMode::Dry)
+                })
+                .count();
             let metrics: serde_json::Map<String, Value> = means
                 .query_map([&id], |row| {
                     Ok((row.get::<_, String>(0)?, row.get::<_, f64>(1)?))
@@ -1183,6 +1208,7 @@ impl HistoryStore {
                 "shooter_id": snapshot.shooter_id, "discipline_id": snapshot.discipline_id,
                 "preset_id": snapshot.preset_id, "preset_name": snapshot.preset_name,
                 "fire_mode": snapshot.fire_mode.map(oosst_core::audio::SessionFireMode::as_str),
+                "dry_shots": dry_shots,
                 "shots": analysis.shots, "total_tenths": analysis.total_tenths,
                 "average_tenths": analysis.average_tenths, "series_tenths": analysis.series_tenths,
                 "mean_radius_mm": analysis.mean_radius_mm, "complete": snapshot.status == "ended",

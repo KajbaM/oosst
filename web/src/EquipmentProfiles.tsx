@@ -10,6 +10,7 @@ import {
 } from './equipment';
 import { t } from './i18n';
 import SettingsForm from './SettingsForm';
+import { live_fire_mode } from '../pkg/oosst_wasm';
 import type { EquipmentProfile, GunType } from './types';
 import './ShooterProfiles.css';
 import './EquipmentProfiles.css';
@@ -27,6 +28,16 @@ const emptyForm: EquipmentForm = { id: null, name: '', gun_type: 'air_pistol', p
 
 function gunLabel(gun: GunType): string {
   return t(`equipment.gun.${gun}` as const);
+}
+
+/**
+ * The fire mode of the live shots of a gun type (FR-PRO-002, FR-SHOT-015):
+ * "Live shots: air" or "Live shots: cartridge". The rule is in the core.
+ */
+export function liveShotsLabel(gun: GunType): string {
+  return live_fire_mode(gun) === 'cartridge'
+    ? t('equipment.liveShots.cartridge')
+    : t('equipment.liveShots.air');
 }
 
 /** Shows the name of the current equipment profile in a settings section (FR-PRO-002). */
@@ -155,19 +166,25 @@ export default function EquipmentProfiles() {
               onChange={(event) => setForm({ ...form, name: event.target.value })}
             />
           </label>
-          <label>
-            {t('equipment.gunType')}
-            <select
-              value={form.gun_type}
-              onChange={(event) => setForm({ ...form, gun_type: event.target.value as GunType })}
-            >
-              {GUN_TYPES.map((gun) => (
-                <option key={gun} value={gun}>
-                  {gunLabel(gun)}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="equipment-gun">
+            <label>
+              {t('equipment.gunType')}
+              <select
+                value={form.gun_type}
+                aria-describedby="equipment-live-mode"
+                onChange={(event) => setForm({ ...form, gun_type: event.target.value as GunType })}
+              >
+                {GUN_TYPES.map((gun) => (
+                  <option key={gun} value={gun}>
+                    {gunLabel(gun)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <small className="equipment-live-mode" id="equipment-live-mode">
+              {liveShotsLabel(form.gun_type)}
+            </small>
+          </div>
           <label title={t('equipment.projectileHelp')}>
             {t('equipment.projectile')}
             <input

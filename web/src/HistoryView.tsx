@@ -9,12 +9,14 @@ import {
   Trash2,
 } from 'lucide-react';
 import { errorMessage, requestJson } from './api';
+import type { FireKind } from './audioDetection';
 import { ConformityFlag } from './Conformity';
 import { DeleteSessionDialog, DeletedSessionToast } from './HistoryDelete';
 import type { DeletedSession } from './HistoryDelete';
 import { formatScore } from './score';
 import { laneLabel } from './stream';
 import { adjacentShot, recordLabel, shotLabel, statisticsShots } from './shotNumbers';
+import { sessionFireKinds, storedShotDelay } from './shotDelays';
 import ShotTable from './ShotTable';
 import { useScoreMode } from './scoreMode';
 import { useShortcutAction } from './shortcuts';
@@ -148,15 +150,23 @@ const OVERLAY_SCOPES = enumCodec<OverlayScope>(['series', 'phase', 'session']);
 type HistoryTab = 'sessions' | 'progress';
 const HISTORY_TABS = enumCodec<HistoryTab>(['sessions', 'progress']);
 
-/** The shot delay of a stored session (FR-PAR-014). */
-function ShotDelayControl({ value, onApply }: { value: number; onApply: (value: number) => void }) {
+/** The shot delay of one fire kind of a stored session (FR-PAR-014). */
+function ShotDelayControl({
+  kind,
+  value,
+  onApply,
+}: {
+  kind: FireKind;
+  value: number;
+  onApply: (value: number) => void;
+}) {
   const [text, setText] = useState(String(value));
   const parsed = Number(text);
   const valid = Number.isInteger(parsed) && Math.abs(parsed) <= 20_000;
   return (
     <span className="shot-delay-control control-bar">
       <label className="inline-field">
-        {t('history.shotDelay')}
+        {t(`history.shotDelay.${kind}`)}
         <input
           type="number"
           min={-20000}
@@ -548,13 +558,13 @@ export default function HistoryView({
       setError(errorMessage(reason));
     }
   }
-  /** Sets the shot delay of the stored session after the fact (FR-PAR-014). */
-  async function applyShotDelay(delayUs: number) {
+  /** Sets the shot delay of one fire kind of the stored session after the fact (FR-PAR-014). */
+  async function applyShotDelay(delayUs: number, kind: FireKind) {
     setError('');
     try {
       await requestJson(`/api/v1/sessions/${encodeURIComponent(sessionId!)}/shot-delay`, {
         method: 'POST',
-        body: JSON.stringify({ delay_us: delayUs }),
+        body: JSON.stringify({ delay_us: delayUs, fire_kind: kind }),
       });
       setReload((value) => value + 1);
     } catch (reason) {
@@ -816,13 +826,16 @@ export default function HistoryView({
                       >
                         <Crosshair size={15} /> {t('history.shotGroup')}
                       </button>
-                      {controls.historyShotDelay && stored && (
-                        <ShotDelayControl
-                          key={`${sessionId}:${detail.snapshot.shot_delay_us ?? 0}`}
-                          value={detail.snapshot.shot_delay_us ?? 0}
-                          onApply={(value) => void applyShotDelay(value)}
-                        />
-                      )}
+                      {controls.historyShotDelay &&
+                        stored &&
+                        sessionFireKinds(detail.snapshot.shots).map((kind) => (
+                          <ShotDelayControl
+                            key={`${sessionId}:${kind}:${storedShotDelay(detail.snapshot, kind)}`}
+                            kind={kind}
+                            value={storedShotDelay(detail.snapshot, kind)}
+                            onApply={(value) => void applyShotDelay(value, kind)}
+                          />
+                        ))}
                       <SessionExport
                         session={{
                           snapshot: detail.snapshot,

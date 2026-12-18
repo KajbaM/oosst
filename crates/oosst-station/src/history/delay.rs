@@ -1,10 +1,13 @@
 //! The shot delay of a stored session after the fact (FR-PAR-014, docs/09
 //! §6.1): `t_shot = t_onset + av_offset_us + shot_delay_us`. Each audio
-//! shot moves by the change of the delay and gets its position from the
-//! stored samples at the new time; the recompute job rescores the shots and
-//! derives the totals and metrics again, with the audit entries.
+//! shot moves by the change of the delay of its fire kind and gets its
+//! position from the stored samples at the new time; the recompute job
+//! rescores the shots and derives the totals and metrics again, with the
+//! audit entries.
 
 use super::{correction, error, exclusion, read_points, recompute};
+use crate::session_actor::view::ShotDelays;
+use oosst_core::audio::FireKind;
 use rusqlite::Connection;
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -18,44 +21,54 @@ pub fn delay_error(delay_us: i64) -> Option<String> {
         .then(|| format!("The shot delay must be −{DELAY_LIMIT_US} to {DELAY_LIMIT_US} µs"))
 }
 
-/// The delay that the stored session used: its stored override, else the
-/// stored `shot.delay_us` of its fire mode, else 0. A session stored before
-/// the shot labels has one override for both fire kinds.
-fn stored_delay(connection: &Connection, id: &str, snapshot: &crate::Snapshot) -> i64 {
+/// The delays that the stored session used: its stored override (one
+/// value for both fire kinds in a session stored before the shot labels),
+/// else the stored `shot.delay_us` of each fire kind, else 0.
+fn stored_delays(connection: &Connection, id: &str, snapshot: &crate::Snapshot) -> ShotDelays {
     if let Some(delays) = snapshot.stored_shot_delays() {
-        return delays.live;
+        return delays;
     }
-    let settings = super::stored_session_settings(connection, id)
+    super::stored_session_settings(connection, id)
         .ok()
-        .flatten();
-    // A `mixed` session has a delay for each fire kind; this route moves
-    // all audio shots, so it starts from the live delay.
-    match (settings, snapshot.fire_mode) {
-        (Some(settings), Some(mode)) => mode
-            .single()
-            .map_or(i64::from(settings.shot.delay_us.live), |mode| {
-                mode.delay_us(&settings)
-            }),
-        _ => 0,
-    }
+        .flatten()
+        .map(|settings| ShotDelays {
+            dry: i64::from(settings.shot.delay_us.dry),
+            live: i64::from(settings.shot.delay_us.live),
+        })
+        .unwrap_or_default()
 }
 
-/// Applies the delay `delay_us` to the stored session `id`. Returns
-/// `{delay_us, moved, skipped, recompute}`.
-pub(super) fn run(connection: &mut Connection, id: &str, delay_us: i64) -> Result<Value, String> {
+/// Applies the delay `delay_us` to the audio shots of the fire kind
+/// `fire_kind`, or to all audio shots, of the stored session `id`. A shot
+/// without a fire mode in a session without one counts as live. Returns
+/// `{delay_us, fire_kind, moved, skipped, recompute}`; the shots of the
+/// other fire kind are not in the answer.
+pub(super) fn run(
+    connection: &mut Connection,
+    id: &str,
+    delay_us: i64,
+    fire_kind: Option<FireKind>,
+) -> Result<Value, String> {
     if let Some(message) = delay_error(delay_us) {
         return Err(message);
     }
     let transaction = connection.transaction().map_err(error)?;
     let (mut snapshot, _) = correction::ended_session(&transaction, id)?;
-    let delta = delay_us - stored_delay(&transaction, id, &snapshot);
+    let stored = stored_delays(&transaction, id, &snapshot);
     let (mut moved, mut skipped) = (Vec::new(), Vec::new());
     for index in 0..snapshot.shots.len() {
         let view = snapshot.shots[index].clone();
+        let kind = snapshot
+            .shot_fire_mode(&view)
+            .map_or(FireKind::Live, oosst_core::audio::FireMode::fire_kind);
+        if fire_kind.is_some_and(|scope| scope != kind) {
+            continue;
+        }
         if view.source.as_deref() != Some("audio") {
             skipped.push(view.number);
             continue;
         }
+        let delta = delay_us - stored.get(kind);
         if delta == 0 {
             continue;
         }
@@ -72,12 +85,25 @@ pub(super) fn run(connection: &mut Connection, id: &str, delay_us: i64) -> Resul
             None => skipped.push(view.number),
         }
     }
-    snapshot.shot_delay_us = Some(delay_us);
+    let mut delays = stored;
+    match fire_kind {
+        Some(kind) => delays.set(kind, delay_us),
+        None => {
+            delays = ShotDelays {
+                dry: delay_us,
+                live: delay_us,
+            }
+        }
+    }
+    snapshot.shot_delays_us = Some(delays);
     exclusion::save(&transaction, id, &mut snapshot)?;
     let recompute =
         recompute::rederive(&transaction, id, correction::stored_control_ms(&snapshot))?;
     transaction.commit().map_err(error)?;
     moved.sort_unstable();
     skipped.sort_unstable();
-    Ok(json!({"delay_us": delay_us, "moved": moved, "skipped": skipped, "recompute": recompute}))
+    Ok(json!({
+        "delay_us": delay_us, "fire_kind": fire_kind, "moved": moved, "skipped": skipped,
+        "recompute": recompute
+    }))
 }

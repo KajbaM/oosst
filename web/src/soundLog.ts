@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { requestJson } from './api';
+import { t } from './i18n';
 import type { Snapshot, SoundEvent } from './types';
 
 /**
@@ -28,11 +29,40 @@ export interface SoundEnvelope {
   values: (number | null)[];
 }
 
-export interface SoundLogEvent extends Omit<SoundEvent, 'similarity'> {
+export interface SoundLogEvent extends Omit<
+  SoundEvent,
+  'similarity' | 'similarity_dry' | 'similarity_live' | 'fire_kind'
+> {
   decision: 'accepted' | 'rejected';
   level_dbfs: number | null;
   similarity: number | null;
+  /** The fire kind label (FR-SHOT-015); `null` for a candidate without a label. */
+  fire_kind: 'dry' | 'live' | null;
+  similarity_dry: number | null;
+  similarity_live: number | null;
   envelope: SoundEnvelope | null;
+}
+
+/**
+ * The similarity cell of the sound log (FR-SHOT-005): the similarity to
+ * each taught fire kind, else the one fingerprint similarity of an older
+ * session, else "--".
+ */
+export function similarityText(
+  event: Pick<SoundLogEvent, 'similarity' | 'similarity_dry' | 'similarity_live'>,
+): string {
+  const parts: string[] = [];
+  if (event.similarity_live !== null)
+    parts.push(t('coach.sound.similarityLive', { similarity: event.similarity_live.toFixed(2) }));
+  if (event.similarity_dry !== null)
+    parts.push(t('coach.sound.similarityDry', { similarity: event.similarity_dry.toFixed(2) }));
+  if (parts.length > 0) return parts.join(' · ');
+  return event.similarity === null ? t('coach.sound.none') : event.similarity.toFixed(2);
+}
+
+/** The fire kind cell of the sound log (FR-SHOT-015). */
+export function fireKindText(event: Pick<SoundLogEvent, 'fire_kind'>): string {
+  return event.fire_kind === null ? t('coach.sound.none') : t(`audioTeach.kind.${event.fire_kind}`);
 }
 
 /** The stored envelopes of one session, by live event id. */
@@ -110,6 +140,9 @@ function fromSnapshot(event: SoundEvent, envelope: SoundEnvelope | null): SoundL
     decision: event.accepted ? 'accepted' : 'rejected',
     level_dbfs: numberOrNull(features.peak_db),
     similarity: numberOrNull(event.similarity),
+    fire_kind: event.fire_kind === 'dry' || event.fire_kind === 'live' ? event.fire_kind : null,
+    similarity_dry: numberOrNull(event.similarity_dry),
+    similarity_live: numberOrNull(event.similarity_live),
     envelope,
   };
 }
