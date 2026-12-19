@@ -385,6 +385,7 @@ Shared-core group analysis and explicitly raw/time-weighted per-shot measurement
 
 **Decision:**
 - `cargo xtask package linux` makes three artifacts from one release build on Ubuntu 22.04 (glibc 2.35): `oosst-<version>-linux-x86_64.tar.gz`, `oosst_<version>_amd64.deb` (built with `dpkg-deb` from a staged tree with a desktop file and an icon from `packaging/linux/`), and `oosst-<version>-x86_64.AppImage` (built with `appimagetool` from an AppDir). `SHA256SUMS` lists them.
+- *Added 2026-12-19 (change `raspberry-pi-station`, NFR-INST-009):* on an arm64 host the same command makes `oosst-<version>-linux-aarch64.tar.gz` and `oosst_<version>_arm64.deb`, and no AppImage. The release workflow builds them on `ubuntu-22.04-arm` (glibc 2.35), so the binary runs on Raspberry Pi OS 12 (glibc 2.36). Their lines go into the one `SHA256SUMS` of the release. A failed arm64 build does not stop the x86-64 release.
 - The deb depends on `libc6 (>= 2.35)` only and recommends `libasound2`; the audio library loads ALSA at run time. No udev rule is installed; the Diagnostics view tells the user which device group (`video`, `audio`) is missing, with the command.
 - `cargo xtask licenses` writes `THIRD_PARTY_LICENSES.txt` and `cargo xtask sbom` writes a CycloneDX 1.5 SBOM, both offline: the Rust crates are the normal-dependency closure of `oosst-station` and `oosst-wasm` from `cargo metadata`; the web packages are the production entries of `web/package-lock.json`.
 

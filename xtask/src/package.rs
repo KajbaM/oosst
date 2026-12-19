@@ -1,13 +1,17 @@
 //! Release artifacts (distribution-packaging, NFR-INST-007).
 //!
-//! `cargo xtask package linux` builds the release binary and makes in
-//! `dist/`:
-//! - `oosst-<version>-linux-x86_64.tar.gz` (binary, licence, docs, desktop
-//!   file, icon),
-//! - `oosst_<version>_amd64.deb` (with `dpkg-deb`),
-//! - `oosst-<version>-x86_64.AppImage` (with `appimagetool`, when it is on
-//!   the `PATH`; otherwise the step is skipped with a message),
+//! `cargo xtask package linux` builds the release binary for the
+//! architecture of the host and makes in `dist/`:
+//! - `oosst-<version>-linux-<x86_64|aarch64>.tar.gz` (binary, licence,
+//!   docs, desktop file, icon),
+//! - `oosst_<version>_<amd64|arm64>.deb` (with `dpkg-deb`),
+//! - on x86-64 only: `oosst-<version>-x86_64.AppImage` (with
+//!   `appimagetool`, when it is on the `PATH`; otherwise the step is
+//!   skipped with a message),
 //! - `SHA256SUMS`.
+//!
+//! The arm64 packages are for the Raspberry Pi station (NFR-INST-009,
+//! change `raspberry-pi-station`).
 //!
 //! `cargo xtask package windows` (on Windows) builds the release binary and
 //! makes in `dist/`:
@@ -42,14 +46,54 @@ fn copy(from: &Path, to: &Path) -> Result<(), String> {
         .map_err(|e| format!("copy {} to {}: {e}", from.display(), to.display()))
 }
 
+/// A Linux architecture of the release packages (NFR-INST-007,
+/// NFR-INST-009).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LinuxArch {
+    X86_64,
+    Aarch64,
+}
+
+impl LinuxArch {
+    /// The architecture with the name of `std::env::consts::ARCH`.
+    pub fn of(arch: &str) -> Option<Self> {
+        match arch {
+            "x86_64" => Some(Self::X86_64),
+            "aarch64" => Some(Self::Aarch64),
+            _ => None,
+        }
+    }
+
+    /// The name in the archive name: `x86_64` or `aarch64`.
+    pub fn archive(self) -> &'static str {
+        match self {
+            Self::X86_64 => "x86_64",
+            Self::Aarch64 => "aarch64",
+        }
+    }
+
+    /// The Debian architecture: `amd64` or `arm64`.
+    pub fn debian(self) -> &'static str {
+        match self {
+            Self::X86_64 => "amd64",
+            Self::Aarch64 => "arm64",
+        }
+    }
+}
+
+/// The name of the Linux archive, without `.tar.gz`.
+pub fn linux_name(version: &str, arch: LinuxArch) -> String {
+    format!("oosst-{version}-linux-{}", arch.archive())
+}
+
 /// The Debian `control` file.
-pub fn deb_control(version: &str, installed_kib: u64) -> String {
+pub fn deb_control(version: &str, arch: LinuxArch, installed_kib: u64) -> String {
     format!(
         "Package: oosst\n\
          Version: {version}\n\
          Section: misc\n\
          Priority: optional\n\
-         Architecture: amd64\n\
+         Architecture: {}\n\
          Maintainer: OOSST contributors\n\
          Installed-Size: {installed_kib}\n\
          Depends: libc6 (>= 2.35)\n\
@@ -57,7 +101,8 @@ pub fn deb_control(version: &str, installed_kib: u64) -> String {
          Description: optical sport-shooting trainer\n \
          OOSST draws the aiming trace of a camera on the gun, detects the shot\n \
          from its sound, scores it and analyses every shot. It works without\n \
-         internet; the user interface opens in the browser.\n"
+         internet; the user interface opens in the browser.\n",
+        arch.debian()
     )
 }
 
@@ -70,8 +115,8 @@ pub fn deb_version(version: &str) -> String {
 /// The file name of the `.deb`. It has the release version, not the Debian
 /// version, because GitHub changes `~` in a release asset name to `.`, and
 /// `SHA256SUMS` must name the file that the release has (NFR-MAIN-008).
-pub fn deb_file_name(version: &str) -> String {
-    format!("oosst_{version}_amd64.deb")
+pub fn deb_file_name(version: &str, arch: LinuxArch) -> String {
+    format!("oosst_{version}_{}.deb", arch.debian())
 }
 
 fn which(tool: &str) -> bool {
@@ -84,6 +129,12 @@ fn which(tool: &str) -> bool {
 pub fn linux(root: &Path) -> Result<(), String> {
     let manifest = std::fs::read_to_string(root.join("Cargo.toml")).map_err(|e| e.to_string())?;
     let version = crate::release::workspace_version(&manifest).ok_or("no workspace version")?;
+    let arch = LinuxArch::of(std::env::consts::ARCH).ok_or_else(|| {
+        format!(
+            "no Linux package for the architecture {}",
+            std::env::consts::ARCH
+        )
+    })?;
     if !root.join("web/dist/index.html").is_file() {
         return Err("web/dist is missing; run `npm --prefix web run build` first".to_owned());
     }
@@ -110,7 +161,7 @@ pub fn linux(root: &Path) -> Result<(), String> {
     .collect();
 
     // Archive.
-    let name = format!("oosst-{version}-linux-x86_64");
+    let name = linux_name(&version, arch);
     let folder = dist.join(&name);
     copy(&binary, &folder.join("oosst-station"))?;
     copy(&files.join("oosst.desktop"), &folder.join("oosst.desktop"))?;
@@ -152,32 +203,19 @@ pub fn linux(root: &Path) -> Result<(), String> {
     std::fs::create_dir_all(&debian).map_err(|e| e.to_string())?;
     std::fs::write(
         debian.join("control"),
-        deb_control(&deb_version(&version), size_kib),
+        deb_control(&deb_version(&version), arch, size_kib),
     )
     .map_err(|e| e.to_string())?;
-    let deb = dist.join(deb_file_name(&version));
+    let deb = dist.join(deb_file_name(&version, arch));
     run(Command::new("dpkg-deb")
         .args(["--root-owner-group", "--build"])
         .arg(&deb_root)
         .arg(&deb))?;
 
-    // AppImage.
-    let app_dir = dist.join("AppDir");
-    copy(&binary, &app_dir.join("usr/bin/oosst-station"))?;
-    copy(&files.join("AppRun"), &app_dir.join("AppRun"))?;
-    copy(&files.join("oosst.desktop"), &app_dir.join("oosst.desktop"))?;
-    copy(&files.join("oosst.svg"), &app_dir.join("oosst.svg"))?;
-    // appimagetool makes `.DirIcon` from a PNG with the name of `Icon=` in
-    // the desktop file. Without it, `.DirIcon` is not valid, and a future
-    // appimagetool refuses to build the AppImage (v0.8.5 release log).
-    copy(&files.join("oosst.png"), &app_dir.join("oosst.png"))?;
-    if which("appimagetool") {
-        run(Command::new("appimagetool")
-            .env("ARCH", "x86_64")
-            .arg(&app_dir)
-            .arg(dist.join(format!("oosst-{version}-x86_64.AppImage"))))?;
-    } else {
-        eprintln!("xtask package: appimagetool is not on the PATH; the AppImage is skipped");
+    // AppImage, on x86-64 only. The Raspberry Pi station uses the `.deb`
+    // or the image (NFR-INST-009).
+    if arch == LinuxArch::X86_64 {
+        appimage(&dist, &files, &binary, &version)?;
     }
 
     // Checksums of the artifacts.
@@ -195,6 +233,29 @@ pub fn linux(root: &Path) -> Result<(), String> {
     std::fs::write(dist.join("SHA256SUMS"), output.stdout).map_err(|e| e.to_string())?;
     for artifact in artifacts {
         eprintln!("xtask package: dist/{artifact}");
+    }
+    Ok(())
+}
+
+/// The AppImage of the x86-64 build (NFR-INST-007), when `appimagetool`
+/// is on the `PATH`.
+fn appimage(dist: &Path, files: &Path, binary: &Path, version: &str) -> Result<(), String> {
+    let app_dir = dist.join("AppDir");
+    copy(binary, &app_dir.join("usr/bin/oosst-station"))?;
+    copy(&files.join("AppRun"), &app_dir.join("AppRun"))?;
+    copy(&files.join("oosst.desktop"), &app_dir.join("oosst.desktop"))?;
+    copy(&files.join("oosst.svg"), &app_dir.join("oosst.svg"))?;
+    // appimagetool makes `.DirIcon` from a PNG with the name of `Icon=` in
+    // the desktop file. Without it, `.DirIcon` is not valid, and a future
+    // appimagetool refuses to build the AppImage (v0.8.5 release log).
+    copy(&files.join("oosst.png"), &app_dir.join("oosst.png"))?;
+    if which("appimagetool") {
+        run(Command::new("appimagetool")
+            .env("ARCH", "x86_64")
+            .arg(&app_dir)
+            .arg(dist.join(format!("oosst-{version}-x86_64.AppImage"))))?;
+    } else {
+        eprintln!("xtask package: appimagetool is not on the PATH; the AppImage is skipped");
     }
     Ok(())
 }
@@ -487,16 +548,21 @@ mod tests {
         // GitHub changes `~` in an asset name to `.`, and SHA256SUMS then
         // names a file that the release does not have (2026-12-03,
         // v0.9.0-rc.1). The control file keeps the Debian version.
-        assert_eq!(deb_file_name("1.0.0"), "oosst_1.0.0_amd64.deb");
-        assert_eq!(deb_file_name("1.0.0-rc.2"), "oosst_1.0.0-rc.2_amd64.deb");
-        assert!(!deb_file_name("1.0.0-rc.2").contains('~'));
+        let x86 = LinuxArch::X86_64;
+        assert_eq!(deb_file_name("1.0.0", x86), "oosst_1.0.0_amd64.deb");
+        assert_eq!(
+            deb_file_name("1.0.0-rc.2", x86),
+            "oosst_1.0.0-rc.2_amd64.deb"
+        );
+        assert!(!deb_file_name("1.0.0-rc.2", x86).contains('~'));
+        assert!(!deb_file_name("1.0.0-rc.2", LinuxArch::Aarch64).contains('~'));
     }
 
     #[test]
     fn nfr_inst_007_debian_metadata() {
         assert_eq!(deb_version("1.0.0"), "1.0.0");
         assert_eq!(deb_version("1.0.0-rc.2"), "1.0.0~rc.2");
-        let control = deb_control("1.0.0", 9000);
+        let control = deb_control("1.0.0", LinuxArch::X86_64, 9000);
         assert!(control.starts_with("Package: oosst\nVersion: 1.0.0\n"));
         assert!(control.contains("Architecture: amd64\n"));
         assert!(control.contains("Installed-Size: 9000\n"));
@@ -505,11 +571,32 @@ mod tests {
 
     #[test]
     fn nfr_port_001_deb_needs_glibc_2_35_only() {
-        let control = deb_control("1.0.0", 9000);
-        let depends: Vec<&str> = control
-            .lines()
-            .filter(|line| line.starts_with("Depends:"))
-            .collect();
-        assert_eq!(depends, ["Depends: libc6 (>= 2.35)"]);
+        for arch in [LinuxArch::X86_64, LinuxArch::Aarch64] {
+            let control = deb_control("1.0.0", arch, 9000);
+            let depends: Vec<&str> = control
+                .lines()
+                .filter(|line| line.starts_with("Depends:"))
+                .collect();
+            assert_eq!(depends, ["Depends: libc6 (>= 2.35)"], "{arch:?}");
+        }
+    }
+
+    #[test]
+    fn nfr_inst_009_arm64_package_names() {
+        let arm = LinuxArch::Aarch64;
+        assert_eq!(LinuxArch::of("aarch64"), Some(arm));
+        assert_eq!(LinuxArch::of("x86_64"), Some(LinuxArch::X86_64));
+        assert_eq!(LinuxArch::of("arm"), None);
+        assert_eq!(deb_file_name("1.0.0", arm), "oosst_1.0.0_arm64.deb");
+        assert_eq!(
+            format!("{}.tar.gz", linux_name("1.0.0", arm)),
+            "oosst-1.0.0-linux-aarch64.tar.gz"
+        );
+        assert_eq!(
+            linux_name("1.0.0", LinuxArch::X86_64),
+            "oosst-1.0.0-linux-x86_64"
+        );
+        let control = deb_control("1.0.0", arm, 9000);
+        assert!(control.contains("Architecture: arm64\n"));
     }
 }

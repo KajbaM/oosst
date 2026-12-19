@@ -1,13 +1,13 @@
 ## ADDED Requirements
 
 ### Requirement: NFR-INST-009 arm64 Linux packages
-Each release SHALL publish `oosst_<version>_arm64.deb` and `oosst-<version>-linux-aarch64.tar.gz`, each with a SHA-256 checksum, in the same release as the x86-64 artifacts of NFR-INST-007.
+Each release SHALL publish `oosst_<version>_arm64.deb` and `oosst-<version>-linux-aarch64.tar.gz`, each with a SHA-256 checksum in the `SHA256SUMS` file of the release (NFR-MAIN-008), in the same release as the x86-64 artifacts of NFR-INST-007. The binary SHALL need glibc 2.35 or newer only, so that it runs on Raspberry Pi OS 12.
 
 Priority: S (Should) · Milestone: - · Ref: 20 M9 · Origin: project owner request, 2026-12-15
 
 #### Scenario: arm64 artifacts
 - **WHEN** the release workflow builds version 1.0.0
-- **THEN** the release has `oosst_1.0.0_arm64.deb` and `oosst-1.0.0-linux-aarch64.tar.gz`, each with a `.sha256` file, and the SBOM lists the arm64 build
+- **THEN** the release has `oosst_1.0.0_arm64.deb` and `oosst-1.0.0-linux-aarch64.tar.gz`, `SHA256SUMS` has a line for each, the control file of the `.deb` has `Architecture: arm64`, and the SBOM lists the crates of the arm64 build (`xtask/src/package.rs`, `.github/workflows/release.yml`)
 
 #### Scenario: Install on Raspberry Pi OS
 - **WHEN** the user installs the arm64 `.deb` on Raspberry Pi OS 12 (64-bit)
