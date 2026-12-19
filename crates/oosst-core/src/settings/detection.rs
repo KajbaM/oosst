@@ -83,10 +83,10 @@ pub struct D1Settings {
     pub max_eccentricity: f64,
     /// Minimum radius, % of the image width; auto ±25 % around the locked
     /// scale when locked (FR-DET-001).
-    #[schemars(range(min = 0.1, max = 80.0))]
+    #[schemars(range(min = 0.1, max = 80.0), extend("x-oosst-unit" = "pct_width"))]
     pub r_min_pct: f64,
     /// Maximum radius, % of the image width (FR-DET-001).
-    #[schemars(range(min = 0.1, max = 80.0))]
+    #[schemars(range(min = 0.1, max = 80.0), extend("x-oosst-unit" = "pct_width"))]
     pub r_max_pct: f64,
 }
 
@@ -147,7 +147,7 @@ pub struct D2Settings {
     #[schemars(range(min = 0, max = 200))]
     pub ransac_iters: u32,
     /// Inlier tolerance, % of the image width (FR-DET-002).
-    #[schemars(range(min = 0.01, max = 0.4))]
+    #[schemars(range(min = 0.01, max = 0.4), extend("x-oosst-unit" = "pct_width"))]
     pub inlier_tol_pct: f64,
     pub fixed_radius: FixedRadius,
 }
@@ -204,7 +204,7 @@ pub struct GateSettings {
     #[schemars(range(min = 1.0, max = 50.0))]
     pub radius_pct: f64,
     /// Jump tolerance without a scale, % of the image width (FR-DET-008).
-    #[schemars(range(min = 0.05, max = 8.0))]
+    #[schemars(range(min = 0.05, max = 8.0), extend("x-oosst-unit" = "pct_width"))]
     pub jump_pct: f64,
     #[schemars(range(min = 100.0, max = 20000.0))]
     pub v_max_mm_s: f64,

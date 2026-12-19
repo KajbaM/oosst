@@ -58,7 +58,7 @@ export const TRACKING_FIELDS: Field[] = [
   {
     group: 'gate',
     key: 'jump_pct',
-    label: t('tracking.jumpTolerancePct'),
+    label: t('tracking.jumpTolerance'),
     help: t('tracking.minimumAllowedDistancePredicted'),
     step: 0.05,
   },

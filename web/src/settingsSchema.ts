@@ -18,6 +18,8 @@ export interface SchemaNode {
   anyOf?: SchemaNode[];
   /** The decision code of a gate switch, G1 to G7 (FR-SHOT-004). */
   'x-oosst-gate'?: string;
+  /** The unit of a value: `pct_width` is % of the image width (FR-DET-008). */
+  'x-oosst-unit'?: string;
 }
 
 const root = schema as unknown as SchemaNode & { $defs: Record<string, SchemaNode> };

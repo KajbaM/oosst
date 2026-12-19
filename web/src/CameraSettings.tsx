@@ -3,6 +3,7 @@ import { AlertTriangle, Camera, Crosshair, RefreshCw } from 'lucide-react';
 import AudioSettings from './AudioSettings';
 import CameraControls from './CameraControls';
 import DetectionSettings from './DetectionSettings';
+import { FrameWidthContext } from './frameWidth';
 import ThresholdEditor from './ThresholdEditor';
 import TraceSettings from './TraceSettings';
 import TrackingSettings from './TrackingSettings';
@@ -814,15 +815,19 @@ export default function CameraSettings({
         </section>
 
         {group === 'detection' && (
-          <DetectionSettings
-            key={`detection-${generation}`}
-            deviceId={deviceId}
-            debugView={debugView}
-            onDebugViewChange={setDebugView}
-            previewing={previewing && Boolean(selectedDevice?.available)}
-          />
+          // The px hints of the settings in % of the image width use the
+          // width of the active camera mode (FR-DET-008).
+          <FrameWidthContext.Provider value={selectedDevice?.available ? (activeMode?.width ?? null) : null}>
+            <DetectionSettings
+              key={`detection-${generation}`}
+              deviceId={deviceId}
+              debugView={debugView}
+              onDebugViewChange={setDebugView}
+              previewing={previewing && Boolean(selectedDevice?.available)}
+            />
+            <TrackingSettings key={`tracking-${generation}`} />
+          </FrameWidthContext.Provider>
         )}
-        {group === 'detection' && <TrackingSettings key={`tracking-${generation}`} />}
         {group === 'calibration' && (
           <CalibrationSettings
             key={`calibration-${generation}`}

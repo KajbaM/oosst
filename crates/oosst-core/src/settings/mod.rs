@@ -14,6 +14,9 @@
 //! - `x-leaf`: an object value treated as one setting (not flattened).
 //! - `x-oosst-gate`: the decision code (G1 to G7) of a `shot.gates` switch.
 //! - `x-odd`: integer values must be odd.
+//! - `x-oosst-unit: "pct_width"`: the value is in % of the image width. The
+//!   UI shows the unit and the px value of the active camera mode
+//!   (FR-DET-001, FR-DET-002, FR-DET-008).
 //! - `x-format: "color-hex"`: `#rrggbb`.
 //! - `x-format: "lan-host"`: an IPv4 address or a host name, without a port.
 //! - `x-format: "id"`: an id of lower-case letters, digits and `_`.

@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import { openSettings, selectSettingsGroup } from './settingsNav';
+import { openAdvanced, openSettings, selectSettingsGroup } from './settingsNav';
 
 // Device tests need a station with simulated devices (`--simulate
 // testdata/scenarios/e2e_devices.json`): a 100 fps GREY 160×120 camera on a
@@ -280,6 +280,41 @@ test('FR-SET-004 the Detection page debug view shows the overlay on the preview'
   await expect(overlay).toHaveCount(0);
   await page.getByRole('button', { name: 'Stop preview' }).click();
   await expect(debugView).toBeDisabled();
+});
+
+test('FR-DET-001 FR-DET-002 FR-DET-008 settings in % of the image width show the px value of the active mode', async ({
+  page,
+  request,
+}) => {
+  // The 160 px wide mode: 1 % of the image width is 1.6 px.
+  const mode = await request.put(`${base}/api/v1/devices/cameras/${camera}/mode`, {
+    data: { fourcc: 'GREY', width: 160, height: 120, interval_numerator: 4, interval_denominator: 100 },
+  });
+  expect(mode.ok()).toBe(true);
+  await openCameraSettings(page);
+  await selectSettingsGroup(page, 'Detection');
+  await openAdvanced(page);
+  const field = (key: string) =>
+    page.locator('.settings-field').filter({ has: page.locator(`[data-setting-key="${key}"]`) });
+  const hints: [string, string, string][] = [
+    ['gate.jump_pct', 'Jump tolerance', '0.8 px'],
+    ['d1.r_min_pct', 'Minimum radius', '1.3 px'],
+    ['d1.r_max_pct', 'Maximum radius', '40.0 px'],
+    ['d2.inlier_tol_pct', 'Inlier tolerance', '0.1 px'],
+  ];
+  for (const [key, label, px] of hints) {
+    const shown = field(key);
+    await expect(shown.locator('label').first()).toHaveText(label);
+    await expect(shown.locator('.settings-field-unit')).toHaveText('% of image width');
+    await expect(shown.locator('.settings-field-px')).toHaveText(
+      `${px} in the active camera mode (160 px wide)`,
+    );
+  }
+  // The hint follows the input text before the value applies.
+  await field('gate.jump_pct').locator('input').fill('2.5');
+  await expect(field('gate.jump_pct').locator('.settings-field-px')).toHaveText(
+    '4.0 px in the active camera mode (160 px wide)',
+  );
 });
 
 test('FR-COACH-002 camera panel shows the overlay and stops the stream when hidden', async ({

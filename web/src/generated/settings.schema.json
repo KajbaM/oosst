@@ -532,7 +532,8 @@
           "maximum": 80.0,
           "minimum": 0.1,
           "type": "number",
-          "x-oosst-level": "advanced"
+          "x-oosst-level": "advanced",
+          "x-oosst-unit": "pct_width"
         },
         "r_min_pct": {
           "default": 0.8,
@@ -541,7 +542,8 @@
           "maximum": 80.0,
           "minimum": 0.1,
           "type": "number",
-          "x-oosst-level": "advanced"
+          "x-oosst-level": "advanced",
+          "x-oosst-unit": "pct_width"
         },
         "threshold": {
           "default": 80,
@@ -577,7 +579,8 @@
           "maximum": 0.4,
           "minimum": 0.01,
           "type": "number",
-          "x-oosst-level": "advanced"
+          "x-oosst-level": "advanced",
+          "x-oosst-unit": "pct_width"
         },
         "min_gradient": {
           "default": 8.0,
@@ -1104,7 +1107,8 @@
           "maximum": 8.0,
           "minimum": 0.05,
           "type": "number",
-          "x-oosst-level": "advanced"
+          "x-oosst-level": "advanced",
+          "x-oosst-unit": "pct_width"
         },
         "min_confidence": {
           "default": 0.5,

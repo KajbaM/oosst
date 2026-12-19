@@ -1,4 +1,5 @@
 import type { KeyboardEvent } from 'react';
+import { pxText, useFrameWidth } from './frameWidth';
 import { hasMessage, t } from './i18n';
 import { fieldValue, parseSetting, type SettingField } from './settingFields';
 import { useHiddenField } from './uiMode';
@@ -50,6 +51,17 @@ export function sourceLabel(source: string | undefined, profile: string | undefi
   if (source === 'equipment') return t('settings.source.equipment', { name: profile ?? '' });
   if (source === 'app') return t('settings.source.app');
   return t('settings.source.default');
+}
+
+/**
+ * The px hint of a value in % of the image width (FR-DET-008): "6.4 px in
+ * the active camera mode (1280 px wide)". `null` without an active camera
+ * mode or for a text that is not a number.
+ */
+export function pxHint(text: string, width: number | null): string | null {
+  const pct = Number(text);
+  if (width === null || text.trim() === '' || !Number.isFinite(pct)) return null;
+  return t('settings.form.pxOfMode', { px: pxText(pct, width), width });
 }
 
 /** The parts of a `numbers` text; an invalid text gives no parts. */
@@ -126,6 +138,7 @@ export default function SettingsField({
 }: SettingsFieldProps) {
   // An empty text before the value loads is no change.
   const visible = useHiddenField(field, text === '' && !field.nullable ? undefined : fieldValue(field, text));
+  const frameWidth = useFrameWidth();
   if (!visible) return null;
   const id = `setting-${field.path.replace(/\./g, '-')}`;
   const problems =
@@ -265,10 +278,22 @@ export default function SettingsField({
       />
     );
   }
+  // A value in % of the image width shows the unit next to the control
+  // and the px value of the active camera mode (FR-DET-008).
+  const pctWidth = field.unit === 'pct_width';
+  const px = pctWidth ? pxHint(text, frameWidth) : null;
   return (
     <div className="settings-field" data-field-kind={field.kind}>
       <label htmlFor={id}>{label}</label>
-      {control}
+      {pctWidth ? (
+        <span className="settings-field-unit-row">
+          {control}
+          <span className="settings-field-unit">{t('settings.form.unitPctWidth')}</span>
+        </span>
+      ) : (
+        control
+      )}
+      {px && <small className="settings-field-px">{px}</small>}
       {help && <small className="settings-field-help">{help}</small>}
       <small className="settings-field-hint">{fieldHint(field, choices)}</small>
       {source !== undefined && source !== 'default' && (
