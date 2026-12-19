@@ -22,7 +22,8 @@
 ## 5. Documents
 
 - [ ] 5.1 Update `docs/design/14` §7 (topology C), `docs/design/17` (the hub as a client), `docs/design/13` (the hub view) and `docs/user/`. Verify: `cargo xtask links` passes.
-- [ ] 5.2 Add Q-HUB-1 to Q-HUB-3 to `docs/design/21`, and the milestone that the owner chooses to `docs/design/20`. Verify: `openspec validate --all --strict` passes.
+- [x] 5.2 Add Q-HUB-1 to Q-HUB-3 to `docs/design/21`, and the milestone that the owner chooses to `docs/design/20`. Verify: `openspec validate --all --strict` passes.
+  - Done 2026-12-19. The project owner chose the order: the Raspberry Pi station before the multi-station hub, and both before M10. The hub is M9.2 in docs/20. The multi-station dashboard of M12 moved to M9.2.
 
 ## 6. Close
 

@@ -32,7 +32,7 @@ Requirements marked `FR-PAR-*` are listed in §10 of this document. All requirem
 | Biathlon application (5 plates, series, standing/prone) | Out of scope (moving between plates); custom targets cover static biathlon practice | n/a |
 | Automatic **replay of the trace right after the shot** (pause 1 s, replay speed 100 %) | FR-PAR-001 | v1 |
 | **Preview mode** (view only, shots not registered) | FR-PAR-008 | v1 |
-| Multiple sensors / "Firing Point" number | Station lane id (FR-PAR-019); multi-station dashboard later (M12) | v1 / later |
+| Multiple sensors / "Firing Point" number | Station lane id (FR-PAR-019); multi-station hub later (M9.2) | v1 / later |
 
 ## 3. Shot table parameters
 
