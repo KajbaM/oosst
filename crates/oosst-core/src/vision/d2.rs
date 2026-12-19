@@ -180,8 +180,9 @@ impl D2 {
         if points.len() < min_points {
             return None;
         }
-        let circle = self.robust_fit(&points, c0, r0, fixed)?;
-        let tol = self.settings.inlier_tol_px;
+        // `d2.inlier_tol_pct` of the frame width (FR-DET-002).
+        let tol = self.settings.inlier_tol_px(frame.width);
+        let circle = self.robust_fit(&points, c0, r0, fixed, tol)?;
         let mut edges = edges;
         let mut inlier_points = Vec::with_capacity(points.len());
         let mut inlier_steps = Vec::with_capacity(points.len());
@@ -437,15 +438,15 @@ impl D2 {
     }
 
     /// RANSAC hypothesis search then Taubin + Gauss–Newton refinement on
-    /// the inliers (§4.2 step 4).
+    /// the inliers (§4.2 step 4). `tol` is the inlier tolerance in px.
     fn robust_fit(
         &self,
         points: &[(f64, f64)],
         c0: (f64, f64),
         r0: f64,
         fixed: Option<f64>,
+        tol: f64,
     ) -> Option<Circle> {
-        let tol = self.settings.inlier_tol_px;
         let band = self.settings.search_band;
         let (r_lo, r_hi) = (r0 * (1.0 - band), r0 * (1.0 + band));
         let n = points.len();

@@ -394,7 +394,7 @@ impl Tracker {
         }
         Outcome {
             candidate: Some(c),
-            reasons: shape | self.jump_reason(&c, predicted, t),
+            reasons: shape | self.jump_reason(&c, predicted, t, frame.width),
         }
     }
 
@@ -418,11 +418,11 @@ impl Tracker {
         reasons
     }
 
-    /// Jump gate (docs/08 §6.1 item 3): ‖c − c_pred‖ ≤ max(jump_px,
-    /// v_max · Δt · s), Δt since the last valid sample. Without a scale
-    /// only `jump_px` applies; without a prediction (acquire) there is no
-    /// jump gate.
-    fn jump_reason(&self, c: &Candidate, predicted: Option<(f64, f64)>, t: i64) -> u16 {
+    /// Jump gate (docs/08 §6.1 item 3, FR-DET-008): ‖c − c_pred‖ ≤
+    /// max(`gate.jump_pct` · W / 100, v_max · Δt · s), W the frame `width`,
+    /// Δt since the last valid sample. Without a scale only the `jump_pct`
+    /// term applies; without a prediction (acquire) there is no jump gate.
+    fn jump_reason(&self, c: &Candidate, predicted: Option<(f64, f64)>, t: i64, width: u32) -> u16 {
         let (Some((pu, pv)), Some(last)) = (predicted, self.motion.last_valid) else {
             return 0;
         };
@@ -434,7 +434,7 @@ impl Tracker {
             .px_per_mm
             .filter(|s| s.is_finite() && *s > 0.0)
             .map_or(0.0, |s| gate.v_max_mm_s * dt_s * s);
-        let allowed = gate.jump_px.max(speed);
+        let allowed = gate.jump_px(width).max(speed);
         if libm::hypot(c.u - pu, c.v - pv) <= allowed {
             0
         } else {

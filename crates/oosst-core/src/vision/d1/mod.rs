@@ -173,17 +173,15 @@ impl D1 {
     }
 
     /// Accepted radius range: ±25 % around `r_expected` once the scale is
-    /// locked, otherwise `d1.r_min_px`..`d1.r_max_px` (appendix A).
-    pub fn radius_limits(&self, r_expected: Option<f64>) -> (f64, f64) {
+    /// locked, otherwise `d1.r_min_pct`..`d1.r_max_pct` of the frame
+    /// `width` (appendix A, FR-DET-001).
+    pub fn radius_limits(&self, r_expected: Option<f64>, width: u32) -> (f64, f64) {
         match r_expected.filter(|r| *r > 0.0 && r.is_finite()) {
             Some(r) => (
                 r * (1.0 - LOCKED_RADIUS_BAND),
                 r * (1.0 + LOCKED_RADIUS_BAND),
             ),
-            None => (
-                f64::from(self.settings.r_min_px),
-                f64::from(self.settings.r_max_px),
-            ),
+            None => (self.settings.r_min_px(width), self.settings.r_max_px(width)),
         }
     }
 
@@ -278,7 +276,7 @@ impl D1 {
         report.components += scratch.components.len() as u32;
 
         // Steps 6–9 per component.
-        let (r_min, r_max) = self.radius_limits(r_expected);
+        let (r_min, r_max) = self.radius_limits(r_expected, frame.width);
         let (a_min, a_max) = (PI * r_min * r_min, PI * r_max * r_max);
         let components = core::mem::take(&mut scratch.components);
         for comp in &components {

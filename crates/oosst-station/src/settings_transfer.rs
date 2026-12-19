@@ -229,6 +229,7 @@ fn plan(
     presets_stored: &[Value],
     profiles_stored: &[Value],
     live_fire_mode: oosst_core::audio::FireMode,
+    image_width: Option<u32>,
 ) -> Result<Plan, Vec<String>> {
     let mut problems = Vec::new();
     if file["schema"].as_str() != Some(EXPORT_SCHEMA) {
@@ -250,6 +251,16 @@ fn plan(
                 oosst_core::settings::MigrateContext {
                     source_fire_mode: oosst_core::audio::FireMode::Dry,
                     live_fire_mode,
+                    keep_defaults: false,
+                },
+            );
+            // FR-DET-008: the former px detection settings convert with
+            // the width of the saved camera mode.
+            crate::app_settings::migrate_units_logged(
+                "settings import",
+                &mut settings,
+                oosst_core::settings::UnitContext {
+                    image_width,
                     keep_defaults: false,
                 },
             );
@@ -325,6 +336,24 @@ fn plan(
         if stored_fields.iter().any(|stored| stored["name"] == name) {
             object.insert("name".into(), json!(format!("{name} (imported)")));
         }
+        // FR-DET-008: the width of the camera mode of the profile, else of
+        // the saved camera mode, converts its former px detection settings.
+        let width = object
+            .get("camera")
+            .and_then(|camera| camera.pointer("/mode/width"))
+            .and_then(Value::as_u64)
+            .and_then(|width| u32::try_from(width).ok())
+            .or(image_width);
+        if let Some(detection) = object.get_mut("detection") {
+            crate::app_settings::migrate_units_logged(
+                "settings import",
+                detection,
+                oosst_core::settings::UnitContext {
+                    image_width: width,
+                    keep_defaults: false,
+                },
+            );
+        }
         match serde_json::from_value::<EquipmentPatch>(Value::Object(object))
             .map_err(|error| error.to_string())
             .and_then(|patch| patch.validate(true).map_err(|invalid| invalid.message))
@@ -362,6 +391,7 @@ pub async fn import(
         &presets_stored,
         &profiles_stored,
         state.audio.live_fire_mode(),
+        state.camera_settings.saved_mode_width(),
     )
     .map_err(refused)?;
     if !access::settings_patch_allowed(role, &plan.diff) {

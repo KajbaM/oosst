@@ -16,7 +16,7 @@ pub struct ScaleHints {
     /// false every sample carries `SCALE_UNLOCKED`.
     pub radius_locked: bool,
     /// Scale s in px/mm from any scale mode; enables the `v_max` term of
-    /// the jump gate. `None` → only `gate.jump_px` applies.
+    /// the jump gate. `None` → only `gate.jump_pct` applies.
     pub px_per_mm: Option<f64>,
 }
 

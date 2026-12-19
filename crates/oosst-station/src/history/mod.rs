@@ -1326,10 +1326,15 @@ pub(crate) fn stored_session_settings(
         live_fire_mode,
         keep_defaults: true,
     };
+    // FR-DET-008: the former px detection settings convert with the image
+    // width of the session frames, which the calibration of the session
+    // used, so a recompute gives the same px values (A9).
+    let image_width = aim::raw_frame(connection, id)?.map(|(_, frame)| frame.width_px);
     Ok(crate::app_settings::stored_settings(
         "session settings",
         &text,
         context,
+        image_width,
     ))
 }
 

@@ -27,6 +27,7 @@ mod analysis;
 mod detection;
 mod devices;
 mod migrate;
+mod migrate_units;
 mod shot;
 mod sources;
 mod tools;
@@ -39,6 +40,7 @@ pub use devices::*;
 pub use migrate::{
     migrate_fingerprints, migrate_shot, FingerprintKeyChange, MigrateContext, ShotKeyChange,
 };
+pub use migrate_units::{migrate_units, UnitContext, UnitKeyChange, REFERENCE_WIDTH_PX};
 pub use shot::*;
 pub use tools::*;
 pub use validate::validate_value;

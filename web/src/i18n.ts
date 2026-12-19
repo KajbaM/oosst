@@ -194,8 +194,8 @@ const en = {
   'settings.field.d1.k_close': 'Closing kernel (px, odd)',
   'settings.field.d1.min_circularity': 'Minimum circularity',
   'settings.field.d1.max_eccentricity': 'Maximum eccentricity',
-  'settings.field.d1.r_min_px': 'Minimum radius (px)',
-  'settings.field.d1.r_max_px': 'Maximum radius (px)',
+  'settings.field.d1.r_min_pct': 'Minimum radius (% of image width)',
+  'settings.field.d1.r_max_pct': 'Maximum radius (% of image width)',
   'settings.field.kf.q': 'Kalman process noise q',
   'settings.field.tracking.acquire_downscale': 'Downscale of the full-frame search',
   'settings.field.trace.interp_max_ms': 'Longest interpolated gap (ms)',
@@ -265,8 +265,8 @@ const en = {
   'detection.param.d2.ransac_iters': 'RANSAC iterations',
   'detection.param.d2.ransac_iters.help':
     'Number of random circle tests through 3 edge points. More tests reject more wrong edge points and use more CPU.',
-  'detection.param.d2.inlier_tol_px': 'Inlier tolerance (px)',
-  'detection.param.d2.inlier_tol_px.help':
+  'detection.param.d2.inlier_tol_pct': 'Inlier tolerance (% of image width)',
+  'detection.param.d2.inlier_tol_pct.help':
     'Largest distance from the circle for an edge point that the fit uses.',
   'detection.param.d2.fixed_radius': 'Fixed radius',
   'detection.param.d2.fixed_radius.help':
@@ -2327,7 +2327,7 @@ const en = {
   'tracking.radiusTolerance': 'Radius tolerance (%)',
   'tracking.allowedDeviationRadiusRecorded':
     'Allowed deviation from the radius recorded at scale lock. Raise it for blur or uneven light.',
-  'tracking.jumpTolerancePx': 'Jump tolerance (px)',
+  'tracking.jumpTolerancePct': 'Jump tolerance (% of image width)',
   'tracking.minimumAllowedDistancePredicted':
     'Minimum allowed distance from the predicted position. The "Max aim speed" value below can allow a larger distance.',
   'tracking.maxAimSpeedMm': 'Max aim speed (mm/s)',

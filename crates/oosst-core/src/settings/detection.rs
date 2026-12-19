@@ -81,11 +81,31 @@ pub struct D1Settings {
     pub min_circularity: f64,
     #[schemars(range(min = 0.0, max = 0.95))]
     pub max_eccentricity: f64,
-    /// Minimum radius; auto ±25 % around the locked scale when locked.
-    #[schemars(range(min = 2, max = 1000))]
-    pub r_min_px: u32,
-    #[schemars(range(min = 2, max = 1000))]
-    pub r_max_px: u32,
+    /// Minimum radius, % of the image width; auto ±25 % around the locked
+    /// scale when locked (FR-DET-001).
+    #[schemars(range(min = 0.1, max = 80.0))]
+    pub r_min_pct: f64,
+    /// Maximum radius, % of the image width (FR-DET-001).
+    #[schemars(range(min = 0.1, max = 80.0))]
+    pub r_max_pct: f64,
+}
+
+impl D1Settings {
+    /// `d1.r_min_pct` in px for a frame `width` px wide (FR-DET-001).
+    pub fn r_min_px(&self, width: u32) -> f64 {
+        pct_of_width(self.r_min_pct, width)
+    }
+
+    /// `d1.r_max_pct` in px for a frame `width` px wide (FR-DET-001).
+    pub fn r_max_px(&self, width: u32) -> f64 {
+        pct_of_width(self.r_max_pct, width)
+    }
+}
+
+/// Converts a value in % of the image width to px for a frame `width` px
+/// wide: pct · W / 100 (FR-DET-001, FR-DET-002, FR-DET-008).
+pub fn pct_of_width(pct: f64, width: u32) -> f64 {
+    pct * f64::from(width) / 100.0
 }
 
 impl Default for D1Settings {
@@ -98,8 +118,8 @@ impl Default for D1Settings {
             k_open: 3,
             min_circularity: 0.75,
             max_eccentricity: 0.6,
-            r_min_px: 10,
-            r_max_px: 300,
+            r_min_pct: 0.8,
+            r_max_pct: 25.0,
         }
     }
 }
@@ -126,9 +146,17 @@ pub struct D2Settings {
     pub min_gradient: f64,
     #[schemars(range(min = 0, max = 200))]
     pub ransac_iters: u32,
-    #[schemars(range(min = 0.2, max = 5.0))]
-    pub inlier_tol_px: f64,
+    /// Inlier tolerance, % of the image width (FR-DET-002).
+    #[schemars(range(min = 0.01, max = 0.4))]
+    pub inlier_tol_pct: f64,
     pub fixed_radius: FixedRadius,
+}
+
+impl D2Settings {
+    /// `d2.inlier_tol_pct` in px for a frame `width` px wide (FR-DET-002).
+    pub fn inlier_tol_px(&self, width: u32) -> f64 {
+        pct_of_width(self.inlier_tol_pct, width)
+    }
 }
 
 impl Default for D2Settings {
@@ -138,7 +166,7 @@ impl Default for D2Settings {
             search_band: 0.35,
             min_gradient: 8.0,
             ransac_iters: 40,
-            inlier_tol_px: 1.0,
+            inlier_tol_pct: 0.08,
             fixed_radius: FixedRadius::Auto,
         }
     }
@@ -175,11 +203,19 @@ pub struct GateSettings {
     pub min_confidence: f64,
     #[schemars(range(min = 1.0, max = 50.0))]
     pub radius_pct: f64,
-    #[schemars(range(min = 1.0, max = 100.0))]
-    pub jump_px: f64,
+    /// Jump tolerance without a scale, % of the image width (FR-DET-008).
+    #[schemars(range(min = 0.05, max = 8.0))]
+    pub jump_pct: f64,
     #[schemars(range(min = 100.0, max = 20000.0))]
     pub v_max_mm_s: f64,
     pub spike_filter: bool,
+}
+
+impl GateSettings {
+    /// `gate.jump_pct` in px for a frame `width` px wide (FR-DET-008).
+    pub fn jump_px(&self, width: u32) -> f64 {
+        pct_of_width(self.jump_pct, width)
+    }
 }
 
 impl Default for GateSettings {
@@ -187,7 +223,7 @@ impl Default for GateSettings {
         Self {
             min_confidence: 0.5,
             radius_pct: 8.0,
-            jump_px: 6.0,
+            jump_pct: 0.5,
             v_max_mm_s: 2000.0,
             spike_filter: true,
         }

@@ -199,8 +199,8 @@ export const SETTINGS_FORM_GROUPS = [
       'd1.k_close',
       'd1.min_circularity',
       'd1.max_eccentricity',
-      'd1.r_min_px',
-      'd1.r_max_px',
+      'd1.r_min_pct',
+      'd1.r_max_pct',
     ],
   },
   {

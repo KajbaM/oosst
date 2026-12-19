@@ -83,19 +83,19 @@ This appendix lists **every setting**, with its type, default, range, scope and 
 | `d1.k_open` | int | 3 | 1–15, odd | Equip | L |
 | `d1.min_circularity` | number | 0.75 | 0.3–1 | Equip | L |
 | `d1.max_eccentricity` | number | 0.6 | 0–0.95 | Equip | L |
-| `d1.r_min_px` / `d1.r_max_px` | int | 10 / 300 (auto ±25 % when the scale is locked) | 2–1000 | Equip | L |
+| `d1.r_min_pct` / `d1.r_max_pct` | number, % of image width | 0.8 / 25 (auto ±25 % when the scale is locked) | 0.1–80 | Equip | L |
 | `d2.rays` | int | 90 | 24–360 | Equip | L |
 | `d2.search_band` | number | 0.35 | 0.1–0.6 | Equip | L |
 | `d2.min_gradient` | number | 8 | 1–100 | Equip | L |
 | `d2.ransac_iters` | int | 40 | 0–200 | Equip | L |
-| `d2.inlier_tol_px` | number | 1.0 | 0.2–5 | Equip | L |
+| `d2.inlier_tol_pct` | number, % of image width | 0.08 | 0.01–0.4 | Equip | L |
 | `d2.fixed_radius` | enum | `auto` | auto, on, off | Equip | L |
 | `d3.min_gradient` | number | 20 | 1–255 | Equip | L |
 | `d3.max_peaks` | int | 5 | 1–20 | Equip | L |
 | `d3.min_contrast` | int | 25 | 0–255 | Equip | L |
 | `gate.min_confidence` | number | 0.5 | 0–1 | Equip | L |
 | `gate.radius_pct` | number | 8 | 1–50 | Equip | L |
-| `gate.jump_px` | number | 6 | 1–100 | Equip | L |
+| `gate.jump_pct` | number, % of image width | 0.5 | 0.05–8 | Equip | L |
 | `gate.v_max_mm_s` | number | 2000 | 100–20000 | Equip | L |
 | `gate.spike_filter` | bool | true | | Equip | L |
 | `tracking.roi_factor` | number | 2.0 | 1.2–5 | Equip | L |

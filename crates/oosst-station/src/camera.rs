@@ -1199,6 +1199,17 @@ impl CameraSettingsStore {
         counters
     }
 
+    /// The width of the saved camera mode, px: the mode of the current
+    /// equipment profile, else the saved mode of the selected camera
+    /// (FR-DET-008 conversion). `None` without a saved mode.
+    pub fn saved_mode_width(&self) -> Option<u32> {
+        let mode = match self.snapshot().selected_device_id {
+            Some(device) => self.mode_for(&device),
+            None => self.equipment().and_then(|(_, camera)| camera.mode),
+        };
+        mode.map(|mode| mode.width)
+    }
+
     pub fn snapshot(&self) -> CameraSettings {
         self.settings
             .read()
@@ -1489,12 +1500,28 @@ fn calibration_key(device_id: &str, target_id: &str) -> String {
 }
 
 fn settings_path() -> PathBuf {
+    settings_path_in(&crate::locations::current().config_dir)
+}
+
+/// The camera settings file of the settings folder `config_dir`, or the
+/// `OOSST_SETTINGS_PATH` override.
+fn settings_path_in(config_dir: &std::path::Path) -> PathBuf {
     if let Some(path) = std::env::var_os("OOSST_SETTINGS_PATH") {
         return PathBuf::from(path);
     }
-    crate::locations::current()
-        .config_dir
-        .join("station-settings.v1.json")
+    config_dir.join("station-settings.v1.json")
+}
+
+/// The width of the saved mode of the selected camera in the camera
+/// settings file of `config_dir`, px. The app settings load before the
+/// camera settings; the conversion of the former px detection settings
+/// needs this width (FR-DET-008). `None` without a file, a selected
+/// camera or a saved mode.
+pub fn saved_mode_width_in(config_dir: &std::path::Path) -> Option<u32> {
+    let text = std::fs::read(settings_path_in(config_dir)).ok()?;
+    let settings: CameraSettings = serde_json::from_slice(&text).ok()?;
+    let device = settings.selected_device_id?;
+    settings.modes.get(&device).map(|mode| mode.width)
 }
 
 #[derive(Serialize)]
