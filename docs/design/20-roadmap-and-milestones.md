@@ -1,6 +1,6 @@
 # 20 — Roadmap and Milestones
 
-> **Tracking moved.** Milestone work is tracked as OpenSpec changes in `openspec/changes/`. The M7 and M8 changes are archived; the open milestone changes are `m9-hardening-release` and `m10-hole-detection`. This file stays the milestone narrative. Known gaps: `openspec/GAPS.md`.
+> **Tracking moved.** Milestone work is tracked as OpenSpec changes in `openspec/changes/`. The M7 and M8 changes are archived; the open milestone changes are `m9-hardening-release`, `raspberry-pi-station` (M9.1) and `m10-hole-detection`. This file stays the milestone narrative. Known gaps: `openspec/GAPS.md`.
 
 The project is built in **milestones**. Each milestone ends in a working, tested increment. Milestones are ordered so that everything can be developed and verified **without hardware**, using the simulator, until real devices are added in M6. Each milestone lists its scope, its requirement areas (the requirements are in `openspec/specs/`) and **acceptance criteria**. A milestone is done only when all its criteria pass in CI on Windows and Linux (`19-testing-and-quality.md` §9). **Exception (Q-PLAT-2, decided 2026-11-05):** Windows support is deferred; M0–M6 close on Linux only, and the Windows adapters, Windows CI and Windows packaging are completed before 1.0 (change `windows-support`, started 2026-12-01).
 
@@ -148,6 +148,7 @@ Requirement area prefixes:
 
 | Milestone | Scope | Key references |
 |---|---|---|
+| **M9.1 — Raspberry Pi station** | *Added 2026-12-19 (project owner): before the multi-station hub and before M10.* The station on a Raspberry Pi 4 with a USB UVC camera: an arm64 `.deb`, a ready Raspberry Pi image and a CI job for arm64. OpenSpec change `raspberry-pi-station`. | `06`, NFR-INST-009, NFR-INST-010, NFR-PORT-006 |
 | **M10 — Hole detection** | Optional live-fire hole detection with automatic calibration feedback (toggle). Uses steady before/after frames and a hole detector in the black and white areas. Live-fire A/V drift monitor that suggests a new tap test. | `10` §6.6 (FR-CAL-013), `09` §6.4 (FR-SHOT-014) |
 | **M11 — Sensors phase 1** | Source adapter for BLE Heart Rate Service (Garmin Venu 4 broadcast BPM; chest straps BPM + RR). Device UI, live widget, timeline lane, analyzers `hr.bpm_at_shot`, `hr.delta_10s`, `hr.cardiac_phase_pct` (RR only). | `18` |
 | **M12 — Offline analysis and multi-station** | PWA that opens `.oosst` files with sqlite-wasm and core-wasm. Multi-station coach dashboard over mDNS. | `14` §7 |
