@@ -28,7 +28,7 @@ describe('FR-SET-004 D2 and D3 parameters from the settings schema', () => {
     expect(parameterFields('d3').map((f) => f.key)).toEqual(groupKeys('d3'));
     expect(PARAMETER_FIELDS.map((f) => f.path).sort()).toEqual([
       'd2.fixed_radius',
-      'd2.inlier_tol_px',
+      'd2.inlier_tol_pct',
       'd2.min_gradient',
       'd2.ransac_iters',
       'd2.rays',

@@ -16,7 +16,7 @@
 
 use super::circle::{self, Circle};
 use super::types::{Candidate, Detector, Hints, LumaFrame, Method, Quality, Roi};
-use crate::settings::{D3Settings, Settings};
+use crate::settings::{pct_of_width, D3Settings, Settings};
 
 /// Radius range around `r_expected` when the scale is known (the same
 /// ±25 % as D1's automatic range, docs/08 §4.1 step 6).
@@ -58,41 +58,45 @@ const MIN_RADIUS_DS: f64 = 3.0;
 #[derive(Clone, Debug, PartialEq)]
 pub struct D3 {
     settings: D3Settings,
-    r_min_px: f64,
-    r_max_px: f64,
+    r_min_pct: f64,
+    r_max_pct: f64,
     downscale: u32,
 }
 
 impl D3 {
-    /// `r_min_px`/`r_max_px` bound the search without a known scale;
-    /// `downscale` is 1, 2 or 4 (docs/08 §3).
-    pub fn new(settings: D3Settings, r_min_px: f64, r_max_px: f64, downscale: u32) -> Self {
+    /// `r_min_pct`/`r_max_pct` (% of the frame width) bound the search
+    /// without a known scale; `downscale` is 1, 2 or 4 (docs/08 §3).
+    pub fn new(settings: D3Settings, r_min_pct: f64, r_max_pct: f64, downscale: u32) -> Self {
         Self {
             settings,
-            r_min_px,
-            r_max_px,
+            r_min_pct,
+            r_max_pct,
             downscale: downscale.clamp(1, 4),
         }
     }
 
-    /// D3 configured from `d3.*`, the `d1.r_min_px`/`r_max_px` radius limits
-    /// and `tracking.acquire_downscale` (docs/08 §11, docs/21 A-DET-3).
+    /// D3 configured from `d3.*`, the `d1.r_min_pct`/`r_max_pct` radius
+    /// limits and `tracking.acquire_downscale` (docs/08 §11, docs/21
+    /// A-DET-3, FR-DET-001).
     pub fn from_settings(settings: &Settings) -> Self {
         Self::new(
             settings.d3.clone(),
-            f64::from(settings.d1.r_min_px),
-            f64::from(settings.d1.r_max_px),
+            settings.d1.r_min_pct,
+            settings.d1.r_max_pct,
             settings.tracking.acquire_downscale,
         )
     }
 
-    fn radius_range(&self, hints: &Hints, f: f64, image: &Image) -> Option<(f64, f64)> {
+    fn radius_range(&self, hints: &Hints, f: f64, image: &Image, width: u32) -> Option<(f64, f64)> {
         let (lo, hi) = match hints.r_expected.filter(|r| *r > 0.0) {
             Some(r) => (
                 r * (1.0 - EXPECTED_RADIUS_TOLERANCE),
                 r * (1.0 + EXPECTED_RADIUS_TOLERANCE),
             ),
-            None => (self.r_min_px, self.r_max_px),
+            None => (
+                pct_of_width(self.r_min_pct, width),
+                pct_of_width(self.r_max_pct, width),
+            ),
         };
         let lo = (lo / f).max(MIN_RADIUS_DS);
         let hi = (hi / f).min(image.w.max(image.h) as f64);
@@ -111,7 +115,7 @@ impl Detector for D3 {
             return Vec::new();
         };
         let ff = f64::from(f);
-        let Some((r_lo, r_hi)) = self.radius_range(hints, ff, &image) else {
+        let Some((r_lo, r_hi)) = self.radius_range(hints, ff, &image, frame.width) else {
             return Vec::new();
         };
         let edges = image.edges(self.settings.min_gradient);

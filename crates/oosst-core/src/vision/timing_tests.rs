@@ -65,7 +65,8 @@ fn nfr_perf_002_timing_d2_track_and_d3_acquire() {
     time("D3 full 640x480, ds 2, r_expected", 300, || {
         d3.detect(&frame, &full, &scaled).len()
     });
-    let d3_full_res = D3::new(settings.d3.clone(), 10.0, 300.0, 1);
+    // The former bounds 10 px to 300 px of the 640 px frame.
+    let d3_full_res = D3::new(settings.d3.clone(), 10.0 / 6.4, 300.0 / 6.4, 1);
     time("D3 full 640x480, ds 1, no hints", 100, || {
         d3_full_res.detect(&frame, &full, &Hints::default()).len()
     });

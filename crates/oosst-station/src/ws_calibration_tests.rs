@@ -64,12 +64,9 @@ async fn station_aims(params: CalibrationParams, u: f64, v: f64) -> Vec<(f64, f6
         "client_name": "Calibration test", "want": ["*"], "spike_delay": true,
         "aim_encoding": "json"}});
     let mut client = Client::connect_hello(&station, hello).await;
-    let config = TrackerConfig::from_settings(
-        &oosst_core::settings::Settings::default(),
-        10_000,
-        ScaleHints::default(),
-    )
-    .expect("tracker configuration");
+    let config =
+        TrackerConfig::from_settings(&former_jump_settings(), 10_000, ScaleHints::default())
+            .expect("tracker configuration");
     let mut tracker = Tracker::new(config);
     let detector = Fixed(u, v);
     let blank = vec![200; 96 * 96];
@@ -213,12 +210,9 @@ async fn fr_cal_015_aim_samples_resolve_to_one_version() {
     })
     .await;
 
-    let config = TrackerConfig::from_settings(
-        &oosst_core::settings::Settings::default(),
-        10_000,
-        ScaleHints::default(),
-    )
-    .expect("tracker configuration");
+    let config =
+        TrackerConfig::from_settings(&former_jump_settings(), 10_000, ScaleHints::default())
+            .expect("tracker configuration");
     let mut tracker = Tracker::new(config);
     let blank = vec![200; 96 * 96];
     let frame = LumaFrame::packed(96, 96, &blank).expect("frame");
@@ -516,12 +510,9 @@ async fn fr_cal_012_nudge_creates_a_version() {
         reply,
     })
     .await;
-    let config = TrackerConfig::from_settings(
-        &oosst_core::settings::Settings::default(),
-        10_000,
-        ScaleHints::default(),
-    )
-    .expect("tracker configuration");
+    let config =
+        TrackerConfig::from_settings(&former_jump_settings(), 10_000, ScaleHints::default())
+            .expect("tracker configuration");
     let mut tracker = Tracker::new(config);
     let mut cursor = crate::CameraCursor::default();
     let started = Instant::now();
@@ -734,12 +725,9 @@ async fn fr_cal_015_changes_after_the_wizard_keep_its_zero_and_scale() {
         reply,
     })
     .await;
-    let config = TrackerConfig::from_settings(
-        &oosst_core::settings::Settings::default(),
-        10_000,
-        ScaleHints::default(),
-    )
-    .expect("tracker configuration");
+    let config =
+        TrackerConfig::from_settings(&former_jump_settings(), 10_000, ScaleHints::default())
+            .expect("tracker configuration");
     let mut tracker = Tracker::new(config);
     let mut cursor = crate::CameraCursor::default();
     let started = Instant::now();
@@ -826,4 +814,12 @@ async fn fr_cal_015_changes_after_the_wizard_keep_its_zero_and_scale() {
         before
     );
     assert_eq!(current(), ([-1.0, -0.5], wizard_scale));
+}
+
+/// The default settings with the former jump gate of 6 px for the 96 px
+/// test frames (FR-DET-008: `gate.jump_pct` is in % of the frame width).
+fn former_jump_settings() -> oosst_core::settings::Settings {
+    let mut settings = oosst_core::settings::Settings::default();
+    settings.gate.jump_pct = 6.0 * 100.0 / 96.0;
+    settings
 }

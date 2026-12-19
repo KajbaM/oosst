@@ -126,6 +126,8 @@ const UNLOCKED: ScaleHints = ScaleHints {
 struct Run {
     tracker: Tracker,
     det: Scripted,
+    width: u32,
+    height: u32,
     blank: Vec<u8>,
     k: i64,
     out: Vec<TrackedSample>,
@@ -133,10 +135,16 @@ struct Run {
 
 impl Run {
     fn new(config: TrackerConfig) -> Self {
+        Self::with_size(config, 640, 480)
+    }
+
+    fn with_size(config: TrackerConfig, width: u32, height: u32) -> Self {
         Self {
             tracker: Tracker::new(config),
             det: Scripted::new(),
-            blank: vec![200; 640 * 480],
+            width,
+            height,
+            blank: vec![200; (width * height) as usize],
             k: 0,
             out: Vec::new(),
         }
@@ -146,7 +154,7 @@ impl Run {
     /// returns how many samples were released.
     fn frame(&mut self, candidates: Vec<Candidate>) -> usize {
         self.det.set(candidates);
-        let frame = LumaFrame::packed(640, 480, &self.blank).unwrap();
+        let frame = LumaFrame::packed(self.width, self.height, &self.blank).unwrap();
         let released =
             self.tracker
                 .process(&frame, self.k * PERIOD, self.k as u64, &self.det, None);
@@ -470,14 +478,15 @@ fn fr_det_008_fr_det_014_each_gate_rejects_with_its_reason_flag() {
 
 #[test]
 fn fr_det_008_jump_allowance_needs_the_scale_and_grows_with_time() {
-    // Without a scale only jump_px applies (measured against the Kalman
-    // prediction); SCALE_UNLOCKED is set and the radius gate is off.
+    // Without a scale only `gate.jump_pct` of the 640 px frame applies
+    // (measured against the Kalman prediction); SCALE_UNLOCKED is set and
+    // the radius gate is off.
     let mut run = Run::new(config(UNLOCKED, false));
-    let jump = Settings::default().gate.jump_px;
+    let jump = Settings::default().gate.jump_px(640);
     run.frame(vec![cand(300.0, 200.0, 20.0, 0.9)]);
     run.frame(vec![cand(300.0 + jump - 0.5, 200.0, 60.0, 0.9)]);
     // The predictor now expects ≈ 300 + 2·(jump − 0.5); jumping back to
-    // 300 is more than jump_px away from the prediction.
+    // 300 is more than `jump` away from the prediction.
     run.frame(vec![cand(300.0, 200.0, 20.0, 0.9)]);
     assert!(run.sample(1).is_valid());
     assert_eq!(run.sample(2).flags & flags::REJ_JUMP, flags::REJ_JUMP);
@@ -498,6 +507,27 @@ fn fr_det_008_jump_allowance_needs_the_scale_and_grows_with_time() {
         .out
         .iter()
         .all(|s| s.sample.flags & flags::SCALE_UNLOCKED == 0));
+}
+
+/// "Jump tolerance relative to the image width": `gate.jump_pct` 0.5
+/// without a scale allows 6.4 px at 1280 px and 3.2 px at 640 px.
+#[test]
+fn fr_det_008_jump_gate_scales_with_frame_width() {
+    assert_eq!(Settings::default().gate.jump_pct, 0.5);
+    for (width, height, limit) in [(1280, 720, 6.4), (640, 480, 3.2)] {
+        for (step, rejected) in [(limit - 0.1, false), (limit + 0.1, true)] {
+            let mut run = Run::with_size(config(UNLOCKED, false), width, height);
+            run.frame(vec![cand(300.0, 200.0, 20.0, 0.9)]);
+            run.frame(vec![cand(300.0 + step, 200.0, 20.0, 0.9)]);
+            run.flush();
+            assert!(run.sample(0).is_valid());
+            assert_eq!(
+                run.sample(1).flags & flags::REJ_JUMP != 0,
+                rejected,
+                "width {width} px, step {step} px"
+            );
+        }
+    }
 }
 
 #[test]

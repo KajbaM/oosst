@@ -234,9 +234,16 @@ pub async fn activate(state: &AppState, row: &Value) -> Result<(), String> {
         live_fire_mode: oosst_core::audio::GunType::live_fire_mode_of(gun_type),
         keep_defaults: false,
     };
+    // FR-DET-008: the former px detection settings convert with the width
+    // of the camera mode of the profile, else of the saved camera mode.
+    let image_width = camera
+        .mode
+        .as_ref()
+        .map(|mode| mode.width)
+        .or_else(|| state.camera_settings.saved_mode_width());
     let settings = state
         .app_settings
-        .set_equipment_layer(layer, context)
+        .set_equipment_layer(layer, context, image_width)
         .map_err(|error| format!("Equipment profile {id}: {error}"))?;
     publish(state, settings).await;
     // The profile is current in memory also when the settings file save
@@ -440,9 +447,13 @@ pub async fn patch_settings(
         ..EquipmentPatch::default()
     };
     if let Err(error) = history.writer().equipment_update(id, patch).await {
-        // The old layer has no former shot keys: the context changes nothing.
-        let previous =
-            app_store.set_equipment_layer((*old).clone(), crate::app_settings::PROVISIONAL)?;
+        // The old layer has no former shot or px keys: the contexts change
+        // nothing.
+        let previous = app_store.set_equipment_layer(
+            (*old).clone(),
+            crate::app_settings::PROVISIONAL,
+            None,
+        )?;
         publish(state, previous).await;
         return Err(fail(error));
     }

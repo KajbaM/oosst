@@ -358,13 +358,31 @@ fn fr_det_001_k_close_and_radius_limits_follow_the_settings() {
         ..D1Settings::default()
     });
     assert_eq!(fixed.k_close(Some(50.0)), 7);
-    assert_eq!(d1.radius_limits(Some(40.0)), (30.0, 50.0));
+    assert_eq!(d1.radius_limits(Some(40.0), 640), (30.0, 50.0));
     let defaults = D1Settings::default();
     assert_eq!(
-        d1.radius_limits(None),
-        (f64::from(defaults.r_min_px), f64::from(defaults.r_max_px))
+        d1.radius_limits(None, 640),
+        (defaults.r_min_px(640), defaults.r_max_px(640))
     );
     assert_eq!(ring_line_ratio(0.0, 59.5), None);
+}
+
+/// The D1 radius bounds are in % of the frame width (FR-DET-001): the
+/// defaults give 10.24 px to 320 px at 1280 px and half of them at 640 px.
+/// A locked scale does not depend on the width.
+#[test]
+fn fr_det_001_radius_bounds_scale_with_frame_width() {
+    let d1 = D1::default();
+    assert_eq!(d1.radius_limits(None, 1280), (10.24, 320.0));
+    assert_eq!(d1.radius_limits(None, 640), (5.12, 160.0));
+    assert_eq!(d1.radius_limits(Some(40.0), 1280), (30.0, 50.0));
+    let custom = D1::new(D1Settings {
+        r_min_pct: 2.0,
+        r_max_pct: 10.0,
+        ..D1Settings::default()
+    });
+    assert_eq!(custom.radius_limits(None, 1280), (25.6, 128.0));
+    assert_eq!(custom.radius_limits(None, 640), (12.8, 64.0));
 }
 
 /// Release-mode timing: `cargo test -p oosst-core --release -- --ignored

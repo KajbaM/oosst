@@ -42,6 +42,7 @@ fn fr_set_011_role_limit_uses_the_changed_keys_only() {
         &[],
         &[],
         oosst_core::audio::FireMode::Air,
+        None,
     )
     .unwrap_or_else(|problems| panic!("{problems:?}"));
     // The whole layer has network keys, but only a metrics key changes.
@@ -64,6 +65,7 @@ fn plan_ok(settings: &Value, base: &Settings) -> Plan {
         &[],
         &[],
         oosst_core::audio::FireMode::Air,
+        None,
     )
     .unwrap_or_else(|problems| panic!("{problems:?}"))
 }
@@ -82,6 +84,7 @@ fn fr_set_011_profiles_skip_identical_and_rename_same_name() {
         &[],
         &[stored],
         oosst_core::audio::FireMode::Air,
+        None,
     )
     .unwrap_or_else(|problems| panic!("{problems:?}"));
     assert_eq!(plan.profile_skip, 1);
@@ -154,10 +157,56 @@ fn fr_shot_004_fr_shot_007_imported_file_is_converted() {
         &[],
         &[],
         oosst_core::audio::FireMode::Cartridge,
+        None,
     )
     .unwrap_or_else(|problems| panic!("{problems:?}"));
     assert_eq!(
         plan.diff,
         json!({"shot": {"gates": {"relative_level": false}, "delay_us": {"live": 5000}}})
+    );
+}
+
+/// FR-DET-008 "Stored pixel values are converted", import: the former
+/// default gives the new default, another value converts with the width
+/// of the saved camera mode, else with 1280 px. A profile converts with
+/// the width of its own camera mode.
+#[test]
+fn fr_det_008_imported_px_values_convert() {
+    let import = |settings: Value, width: Option<u32>| {
+        plan(
+            &json!({"schema": EXPORT_SCHEMA, "settings": settings}),
+            &Settings::default(),
+            &[],
+            &[],
+            oosst_core::audio::FireMode::Air,
+            width,
+        )
+        .unwrap_or_else(|problems| panic!("{problems:?}"))
+        .diff
+    };
+    let former_default = json!({"gate": {"jump_px": 6.0}, "d2": {"inlier_tol_px": 1.0}});
+    assert_eq!(import(former_default, Some(640)), json!({}));
+    let other = json!({"gate": {"jump_px": 12}, "d1": {"r_max_px": 320}});
+    assert_eq!(
+        import(other.clone(), Some(640)),
+        json!({"gate": {"jump_pct": 1.875}, "d1": {"r_max_pct": 50.0}})
+    );
+    assert_eq!(import(other, None), json!({"gate": {"jump_pct": 0.9375}}));
+    let profile = json!({"name": "Rifle", "gun_type": "air_rifle",
+        "camera": {"mode": {"fourcc": "GREY", "width": 640, "height": 480,
+            "interval_numerator": 1, "interval_denominator": 60}},
+        "detection": {"gate": {"jump_px": 12}}, "audio": {}});
+    let plan = plan(
+        &json!({"schema": EXPORT_SCHEMA, "settings": {}, "equipment": [profile]}),
+        &Settings::default(),
+        &[],
+        &[],
+        oosst_core::audio::FireMode::Air,
+        None,
+    )
+    .unwrap_or_else(|problems| panic!("{problems:?}"));
+    assert_eq!(
+        plan.profiles[0].detection,
+        Some(json!({"gate": {"jump_pct": 1.875}}))
     );
 }

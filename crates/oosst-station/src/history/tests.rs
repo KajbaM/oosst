@@ -2325,3 +2325,54 @@ async fn fr_shot_015_progress_counts_the_dry_shots() {
     drop(store);
     cleanup(&path);
 }
+
+/// FR-DET-008 (A9): the stored settings of a session convert with the
+/// image width of the session frames, so the px values stay the same; a
+/// session without a raw frame converts with 1280 px.
+#[tokio::test]
+async fn fr_det_008_stored_session_settings_convert_with_the_session_width() {
+    let path = temp_path("session-units");
+    let (store, writer) = HistoryStore::open(path.clone()).expect("database");
+    for (id, raw_frame) in [
+        (
+            "units-640",
+            Some(RawFrame {
+                width_px: 640,
+                height_px: 480,
+                auto_px_per_mm: 2.0,
+            }),
+        ),
+        ("units-none", None),
+    ] {
+        let (state, points) = metric_settings_session(id);
+        let request = SaveRequest {
+            points,
+            raw_frame,
+            ..SaveRequest::new(state)
+        };
+        writer.commit(request).await.expect("saved");
+    }
+    let connection = Connection::open(&path).expect("reader");
+    connection
+        .execute(
+            "UPDATE session SET settings_json=json_set(json_remove(settings_json,
+                '$.gate.jump_pct','$.d1.r_min_pct'),'$.gate.jump_px',12,'$.d1.r_min_px',10)",
+            [],
+        )
+        .expect("former keys");
+    let settings = stored_session_settings(&connection, "units-640")
+        .expect("read")
+        .expect("parses");
+    assert_eq!(settings.gate.jump_pct, 1.875);
+    assert_eq!(settings.gate.jump_px(640), 12.0);
+    assert_eq!(settings.d1.r_min_px(640), 10.0, "the former default stays");
+    let settings = stored_session_settings(&connection, "units-none")
+        .expect("read")
+        .expect("parses");
+    assert_eq!(settings.gate.jump_pct, 0.9375);
+    assert_eq!(settings.d1.r_min_px(1280), 10.0);
+    drop(connection);
+    drop(writer);
+    drop(store);
+    cleanup(&path);
+}

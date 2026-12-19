@@ -64,12 +64,9 @@ async fn fr_det_009_camera_spike_reaches_both_spike_delay_modes() {
     let station = station_with(HubConfig::default(), Some("camera"), Arc::clone(&camera)).await;
     let mut delayed = client(&station, true).await;
     let mut early = client(&station, false).await;
-    let config = TrackerConfig::from_settings(
-        &oosst_core::settings::Settings::default(),
-        10_000,
-        ScaleHints::default(),
-    )
-    .expect("tracker configuration");
+    let config =
+        TrackerConfig::from_settings(&former_jump_settings(), 10_000, ScaleHints::default())
+            .expect("tracker configuration");
     let mut tracker = Tracker::new(config);
     let detector = Scripted(Cell::new(0.0));
     let blank = vec![200; 96 * 96];
@@ -131,4 +128,12 @@ async fn fr_det_009_camera_spike_reaches_both_spike_delay_modes() {
     }
     assert!(messages(&delayed, "aim.retract").is_empty());
     assert!(delayed.gaps.is_empty() && early.gaps.is_empty());
+}
+
+/// The default settings with the former jump gate of 6 px for the 96 px
+/// test frames (FR-DET-008: `gate.jump_pct` is in % of the frame width).
+fn former_jump_settings() -> oosst_core::settings::Settings {
+    let mut settings = oosst_core::settings::Settings::default();
+    settings.gate.jump_pct = 6.0 * 100.0 / 96.0;
+    settings
 }

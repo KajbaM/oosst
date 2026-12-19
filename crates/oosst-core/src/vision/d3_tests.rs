@@ -8,6 +8,13 @@ fn d3() -> D3 {
     D3::from_settings(&Settings::default())
 }
 
+/// The former radius bounds 10 px to 300 px, in % of a frame `width` px
+/// wide (FR-DET-001).
+fn former_bounds(width: u32) -> (f64, f64) {
+    let width = f64::from(width);
+    (10.0 * 100.0 / width, 300.0 * 100.0 / width)
+}
+
 #[test]
 fn fr_det_003_finds_the_disk_on_a_full_frame_without_hints_within_1px() {
     let detector = d3();
@@ -162,13 +169,14 @@ fn fr_det_003_reports_several_disks_up_to_max_peaks() {
     assert!(found
         .iter()
         .any(|c| libm::hypot(c.u - 100.0, c.v - 120.0) < 1.0 && (c.r - 40.0).abs() < 1.0));
+    let (r_min_pct, r_max_pct) = former_bounds(frame.width);
     let one_peak = D3::new(
         D3Settings {
             max_peaks: 1,
             ..D3Settings::default()
         },
-        10.0,
-        300.0,
+        r_min_pct,
+        r_max_pct,
         2,
     );
     assert_eq!(
@@ -193,7 +201,8 @@ fn fr_det_003_works_without_downscaling_and_inside_an_roi() {
     let frame = image.frame();
     let roi = Roi::around(195.0, 115.0, 70.0, frame.width, frame.height);
     for downscale in [1, 2, 4] {
-        let detector = D3::new(D3Settings::default(), 10.0, 300.0, downscale);
+        let (r_min_pct, r_max_pct) = former_bounds(frame.width);
+        let detector = D3::new(D3Settings::default(), r_min_pct, r_max_pct, downscale);
         let best = detector.detect(&frame, &roi, &Hints::default())[0];
         let e = libm::hypot(best.u - params.u, best.v - params.v);
         assert!(e <= 1.0, "downscale {downscale}: {best:?}");
@@ -217,7 +226,8 @@ fn fr_det_003_reports_raw_image_coordinates_pixel_centre_is_integer() {
     let image = Image::render(&params);
     let frame = image.frame();
     for downscale in [1, 2, 4] {
-        let detector = D3::new(D3Settings::default(), 10.0, 300.0, downscale);
+        let (r_min_pct, r_max_pct) = former_bounds(frame.width);
+        let detector = D3::new(D3Settings::default(), r_min_pct, r_max_pct, downscale);
         let c = detector.detect(&frame, &frame.full_roi(), &Hints::default())[0];
         assert!(
             libm::hypot(c.u - 60.0, c.v - 50.0) < 0.1,

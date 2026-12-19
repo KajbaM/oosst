@@ -15,7 +15,7 @@
 
 use arc_swap::ArcSwap;
 use oosst_core::audio::FireMode;
-use oosst_core::settings::{MigrateContext, Settings, SettingsError, ShotKeyChange};
+use oosst_core::settings::{MigrateContext, Settings, SettingsError, ShotKeyChange, UnitContext};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -78,11 +78,14 @@ enum Parsed {
 impl AppSettingsStore {
     /// Loads `settings.v2.json` of the settings folder `config_dir`, else
     /// its `settings.v1.json`, or the `OOSST_APP_SETTINGS_PATH` override.
+    /// The former px detection settings convert with the width of the
+    /// saved camera mode of the camera settings file (FR-DET-008).
     pub fn load_in(config_dir: &std::path::Path) -> Self {
         let fallback = std::env::var_os("OOSST_APP_SETTINGS_PATH")
             .is_none()
             .then(|| config_dir.join(FILE_NAME_V1));
-        Self::load_with_fallback(default_path(config_dir), fallback)
+        let image_width = crate::camera::saved_mode_width_in(config_dir);
+        Self::load_with_fallback(default_path(config_dir), fallback, image_width)
     }
 
     /// Loads `path`. A missing file gives defaults; an unreadable or invalid
@@ -90,14 +93,19 @@ impl AppSettingsStore {
     /// untouched until the user saves a valid change.
     #[cfg(test)]
     pub fn load_from(path: PathBuf) -> Self {
-        Self::load_with_fallback(path, None)
+        Self::load_with_fallback(path, None, None)
     }
 
     /// Loads `path`, else the version 1 file `fallback` when `path` does
     /// not exist. A version 1 file gets a first conversion of its shot
     /// keys with the defaults; [`Self::convert_v1`] converts it again with
-    /// the context of the library.
-    fn load_with_fallback(path: PathBuf, fallback: Option<PathBuf>) -> Self {
+    /// the context of the library. The former px detection settings
+    /// convert with `image_width`, the width of the saved camera mode.
+    fn load_with_fallback(
+        path: PathBuf,
+        fallback: Option<PathBuf>,
+        image_width: Option<u32>,
+    ) -> Self {
         let mut source = path.clone();
         let mut read = std::fs::read_to_string(&path);
         if let (Err(error), Some(fallback)) = (&read, fallback) {
@@ -116,7 +124,7 @@ impl AppSettingsStore {
                 Settings::default(),
                 Some(format!("{}: {error}", source.display())),
             ),
-            Ok(text) => match parse(&text) {
+            Ok(text) => match parse(&text, image_width) {
                 Ok(Parsed::Current(settings)) => (*settings, None),
                 Ok(Parsed::V1(document)) => {
                     let mut first = document.clone();
@@ -256,12 +264,15 @@ impl AppSettingsStore {
 
     /// Replaces the equipment layer (FR-PRO-002). The former shot keys of
     /// the layer are converted with `context` and logged (design decision
-    /// 6). Returns the effective settings. Nothing changes when the layer
-    /// is not valid.
+    /// 6). The former px detection settings convert with `image_width`,
+    /// the width of the camera mode of the profile (FR-DET-008). Returns
+    /// the effective settings. Nothing changes when the layer is not
+    /// valid.
     pub fn set_equipment_layer(
         &self,
         layer: Value,
         context: MigrateContext,
+        image_width: Option<u32>,
     ) -> Result<Arc<Settings>, SettingsError> {
         let _guard = self
             .write
@@ -269,6 +280,14 @@ impl AppSettingsStore {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut layer = layer;
         migrate_shot_logged("equipment layer", &mut layer, context);
+        migrate_units_logged(
+            "equipment layer",
+            &mut layer,
+            UnitContext {
+                image_width,
+                keep_defaults: false,
+            },
+        );
         log_retired("equipment layer", &mut layer);
         let next = Arc::new(self.base.load().apply_patch(&layer)?);
         self.equipment.store(Arc::new(layer));
@@ -306,6 +325,24 @@ pub(crate) fn migrate_shot_logged(source: &str, document: &mut Value, context: M
     log_shot_changes(source, &changes);
 }
 
+/// Converts the former px detection settings of a settings document or
+/// merge patch to % of the image width with `context` (core
+/// `migrate_units`, FR-DET-008) and logs each converted key with the old
+/// and the new value (A10).
+pub(crate) fn migrate_units_logged(source: &str, document: &mut Value, context: UnitContext) {
+    for change in oosst_core::settings::migrate_units(document, context) {
+        tracing::info!(
+            source,
+            old_key = %change.old_key,
+            old = %change.old,
+            new_key = %change.new_key,
+            new = %change.new,
+            width_px = change.width_px,
+            "converted a detection setting to % of the image width"
+        );
+    }
+}
+
 fn log_shot_changes(source: &str, changes: &[ShotKeyChange]) {
     for change in changes {
         let new_key = change.new_key.as_deref().unwrap_or("none");
@@ -326,15 +363,26 @@ fn log_shot_changes(source: &str, changes: &[ShotKeyChange]) {
 
 /// Parses a stored complete settings document, for example the snapshot
 /// `session.settings_json`, after the conversion of its former shot keys
-/// with `context` and the migration of [`log_retired`] (A12). Returns
-/// `None` when the text is not a valid settings document.
+/// with `context`, of its former px detection settings with
+/// `image_width` (the image width of the session calibration), and the
+/// migration of [`log_retired`] (A12). Returns `None` when the text is not
+/// a valid settings document.
 pub(crate) fn stored_settings(
     source: &str,
     text: &str,
     context: MigrateContext,
+    image_width: Option<u32>,
 ) -> Option<Settings> {
     let mut document: Value = serde_json::from_str(text).ok()?;
     migrate_shot_logged(source, &mut document, context);
+    migrate_units_logged(
+        source,
+        &mut document,
+        UnitContext {
+            image_width,
+            keep_defaults: context.keep_defaults,
+        },
+    );
     log_retired(source, &mut document);
     serde_json::from_value(document).ok()
 }
@@ -359,9 +407,17 @@ fn log_migrated_values(source: &str, document: &Value) {
     }
 }
 
-fn parse(text: &str) -> Result<Parsed, String> {
+fn parse(text: &str, image_width: Option<u32>) -> Result<Parsed, String> {
     let mut file: SettingsFile = serde_json::from_str(text).map_err(|e| e.to_string())?;
     log_retired("settings file", &mut file.settings);
+    migrate_units_logged(
+        "settings file",
+        &mut file.settings,
+        UnitContext {
+            image_width,
+            keep_defaults: false,
+        },
+    );
     match file.schema.as_str() {
         // A stored document is a patch over the defaults, so keys added in
         // a newer schema version get their defaults (forward-compatible
@@ -447,6 +503,7 @@ mod tests {
             .set_equipment_layer(
                 json!({"shot": {"velocity_lead_ms": 5.0}, "d1": {"threshold": 70}}),
                 PROVISIONAL,
+                None,
             )
             .unwrap();
         assert_eq!(effective.d1.threshold, 70);
@@ -601,6 +658,7 @@ mod tests {
                 "detector": {"primary": "D4", "consensus_set": ["D3", "D4"]}
                 }),
                 PROVISIONAL,
+                None,
             )
             .unwrap();
         assert_eq!(effective.detector.primary, current.detector.primary);
@@ -631,7 +689,7 @@ mod tests {
         stored["trace"]["gap_break_ms"] = json!(80);
         let text = stored.to_string();
         assert!(serde_json::from_str::<Settings>(&text).is_err());
-        let settings = stored_settings("test", &text, PROVISIONAL).expect("parses");
+        let settings = stored_settings("test", &text, PROVISIONAL, None).expect("parses");
         assert_eq!(
             settings.trace.gap_break_ms,
             oosst_core::settings::AutoOr::Value(80)
@@ -640,7 +698,7 @@ mod tests {
             settings.detector.primary,
             oosst_core::settings::DetectorSettings::default().primary
         );
-        assert!(stored_settings("test", "{not json", PROVISIONAL).is_none());
+        assert!(stored_settings("test", "{not json", PROVISIONAL, None).is_none());
     }
 
     /// The equipment layer overrides the app layer, and the file keeps
@@ -651,7 +709,7 @@ mod tests {
         let store = AppSettingsStore::load_from(path.clone());
         store.patch(&json!({"d1": {"threshold": 90}})).unwrap();
         let effective = store
-            .set_equipment_layer(json!({"d1": {"threshold": 70}}), PROVISIONAL)
+            .set_equipment_layer(json!({"d1": {"threshold": 70}}), PROVISIONAL, None)
             .unwrap();
         assert_eq!(effective.d1.threshold, 70);
         let effective = store
@@ -662,11 +720,13 @@ mod tests {
             (70, 0.7)
         );
         assert!(store
-            .set_equipment_layer(json!({"d1": {"threshold": 999}}), PROVISIONAL)
+            .set_equipment_layer(json!({"d1": {"threshold": 999}}), PROVISIONAL, None)
             .is_err());
         assert_eq!(store.current().d1.threshold, 70);
         assert_eq!(AppSettingsStore::load_from(path).current().d1.threshold, 90);
-        store.set_equipment_layer(json!({}), PROVISIONAL).unwrap();
+        store
+            .set_equipment_layer(json!({}), PROVISIONAL, None)
+            .unwrap();
         assert_eq!(store.current().d1.threshold, 90);
     }
 
@@ -807,7 +867,8 @@ mod tests {
         std::fs::create_dir_all(&folder).unwrap();
         let v1 = folder.join(FILE_NAME_V1);
         std::fs::write(&v1, v1_file()).unwrap();
-        let store = AppSettingsStore::load_with_fallback(folder.join(FILE_NAME), Some(v1.clone()));
+        let store =
+            AppSettingsStore::load_with_fallback(folder.join(FILE_NAME), Some(v1.clone()), None);
         store.convert_v1(PROVISIONAL);
         assert_eq!(store.current().kf.q, 30.0);
         let shot = serde_json::to_value(&store.current().shot).unwrap();
@@ -823,7 +884,7 @@ mod tests {
         // An older station refuses version 2.
         let text = std::fs::read_to_string(folder.join(FILE_NAME)).unwrap();
         let unknown = text.replace("oosst.settings.v2", "oosst.settings.v3");
-        assert!(parse(&unknown)
+        assert!(parse(&unknown, None)
             .err()
             .is_some_and(|error| error.contains("unsupported settings schema")));
     }
@@ -842,6 +903,7 @@ mod tests {
                     live_fire_mode: FireMode::Air,
                     keep_defaults: false,
                 },
+                None,
             )
             .expect("layer");
         assert!(!current.shot.gates.relative_level);
@@ -850,5 +912,149 @@ mod tests {
             *store.equipment_layer(),
             json!({"shot": {"gates": {"relative_level": false}}})
         );
+    }
+
+    /// Runs `f` with a log capture (A10 checks).
+    fn with_log<T>(f: impl FnOnce() -> T) -> (T, LogCapture) {
+        let capture = LogCapture::default();
+        let writer = capture.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .with_ansi(false)
+            .with_writer(move || writer.clone())
+            .finish();
+        let result = tracing::subscriber::with_default(subscriber, || {
+            // Another test thread can cache a callsite as not used while
+            // this subscriber starts. Compute the cache again.
+            tracing::callsite::rebuild_interest_cache();
+            f()
+        });
+        (result, capture)
+    }
+
+    const UNITS_LOG: &str = "converted a detection setting";
+
+    /// FR-DET-008 "Stored pixel values are converted", app settings file
+    /// (A10, A12): the former default is dropped, another value converts
+    /// with the width of the saved camera mode, else with 1280 px. The
+    /// station logs each converted key once, and the next save writes only
+    /// the new keys.
+    #[test]
+    fn fr_det_008_stored_px_values_convert() {
+        let folder = temp_path("units");
+        std::fs::create_dir_all(&folder).unwrap();
+        let former = json!({"schema": FILE_SCHEMA, "settings": {
+            "gate": {"jump_px": 12, "min_confidence": 0.7},
+            "d1": {"r_min_px": 10, "r_max_px": 320},
+            "d2": {"inlier_tol_px": 0.64}
+        }})
+        .to_string();
+        std::fs::write(folder.join(FILE_NAME), &former).unwrap();
+        // The saved mode of the selected camera is 640 px wide.
+        std::fs::write(
+            folder.join("station-settings.v1.json"),
+            json!({"selected_device_id": "cam", "modes": {"cam": {"fourcc": "GREY",
+                "width": 640, "height": 480, "interval_numerator": 1,
+                "interval_denominator": 60}}})
+            .to_string(),
+        )
+        .unwrap();
+        let (store, capture) = with_log(|| AppSettingsStore::load_in(&folder));
+        assert!(store.load_error().is_none(), "{:?}", store.load_error());
+        let current = store.current();
+        assert_eq!(current.gate.jump_pct, 1.875);
+        assert_eq!(current.gate.min_confidence, 0.7);
+        assert_eq!(current.d1.r_min_pct, 0.8, "the former default");
+        assert_eq!(current.d1.r_max_pct, 50.0);
+        assert_eq!(current.d2.inlier_tol_pct, 0.1);
+        let lines = logged(&capture, UNITS_LOG);
+        assert_eq!(lines.len(), 4, "{lines:#?}");
+        for (key, old, new) in [
+            ("gate.jump_px", "12", "1.875"),
+            ("d1.r_min_px", "10", "0.8"),
+            ("d1.r_max_px", "320", "50.0"),
+            ("d2.inlier_tol_px", "0.64", "0.1"),
+        ] {
+            let line = lines.iter().find(|line| line.contains(key)).expect(key);
+            assert!(line.contains(&format!("old={old}")), "{line}");
+            assert!(line.contains(&format!("new={new}")), "{line}");
+            assert!(line.contains("width_px=640"), "{line}");
+        }
+        store.patch(&json!({"kf": {"q": 40.0}})).unwrap();
+        let saved = std::fs::read_to_string(folder.join(FILE_NAME)).unwrap();
+        for removed in ["jump_px", "r_min_px", "r_max_px", "inlier_tol_px"] {
+            assert!(!saved.contains(removed), "{removed}: {saved}");
+        }
+        assert!(saved.contains("\"jump_pct\": 1.875"), "{saved}");
+
+        // No saved camera mode: 1280 px.
+        let path = temp_path("units-no-mode.json");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, &former).unwrap();
+        let (store, capture) = with_log(|| AppSettingsStore::load_from(path));
+        let current = store.current();
+        assert_eq!(current.gate.jump_pct, 0.9375);
+        assert_eq!(current.d1.r_min_pct, 0.8);
+        assert_eq!(current.d1.r_max_pct, 25.0);
+        assert_eq!(current.d2.inlier_tol_pct, 0.05);
+        assert_eq!(logged(&capture, "width_px=1280").len(), 4);
+    }
+
+    /// FR-DET-008: an equipment layer converts with the width of the
+    /// camera mode of the profile, else with 1280 px, and each converted
+    /// key is logged once.
+    #[test]
+    fn fr_det_008_equipment_layer_px_values_convert() {
+        let store = AppSettingsStore::load_from(temp_path("units-layer.json"));
+        let layer = json!({"gate": {"jump_px": 6.0}, "d1": {"r_max_px": 320}});
+        let (current, capture) = with_log(|| {
+            store
+                .set_equipment_layer(layer.clone(), PROVISIONAL, Some(640))
+                .expect("layer")
+        });
+        assert_eq!(current.gate.jump_pct, 0.5, "the former default");
+        assert_eq!(current.d1.r_max_pct, 50.0);
+        assert_eq!(
+            *store.equipment_layer(),
+            json!({"gate": {}, "d1": {"r_max_pct": 50.0}})
+        );
+        assert_eq!(logged(&capture, UNITS_LOG).len(), 2);
+        let current = store
+            .set_equipment_layer(layer, PROVISIONAL, None)
+            .expect("layer");
+        assert_eq!(current.d1.r_max_pct, 25.0);
+    }
+
+    /// FR-DET-008 (A9): the stored settings of a session keep the former
+    /// default and convert with the image width of the session
+    /// calibration, so the px values stay the same.
+    #[test]
+    fn fr_det_008_stored_session_settings_keep_their_px_values() {
+        let mut stored = serde_json::to_value(Settings::default()).unwrap();
+        for (group, old, new, value) in [
+            ("gate", "jump_px", "jump_pct", json!(12.0)),
+            ("d1", "r_min_px", "r_min_pct", json!(10)),
+            ("d1", "r_max_px", "r_max_pct", json!(300)),
+            ("d2", "inlier_tol_px", "inlier_tol_pct", json!(1.0)),
+        ] {
+            let fields = stored[group].as_object_mut().unwrap();
+            fields.remove(new);
+            fields.insert(old.to_owned(), value);
+        }
+        let text = stored.to_string();
+        let context = MigrateContext {
+            keep_defaults: true,
+            ..PROVISIONAL
+        };
+        for width in [640, 1280] {
+            let image_width = (width != 1280).then_some(width);
+            let (settings, capture) =
+                with_log(|| stored_settings("session settings", &text, context, image_width));
+            let settings = settings.expect("parses");
+            assert_eq!(settings.gate.jump_px(width), 12.0);
+            assert_eq!(settings.d1.r_min_px(width), 10.0);
+            assert_eq!(settings.d1.r_max_px(width), 300.0);
+            assert!((settings.d2.inlier_tol_px(width) - 1.0).abs() < 1e-12);
+            assert_eq!(logged(&capture, UNITS_LOG).len(), 4);
+        }
     }
 }

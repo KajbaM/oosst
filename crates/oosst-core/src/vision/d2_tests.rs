@@ -8,8 +8,18 @@ use crate::vision::testutil::{self, ErrorStats, Image};
 const TRIALS: u64 = 24;
 const R: f64 = 50.0;
 
+/// D2 with the former inlier tolerance of 1.0 px for a frame `width` px
+/// wide (FR-DET-002: `d2.inlier_tol_pct` is in % of the frame width).
+fn d2_for(width: u32) -> D2 {
+    D2::new(D2Settings {
+        inlier_tol_pct: 100.0 / f64::from(width),
+        ..D2Settings::default()
+    })
+}
+
+/// D2 for the 160 px frames of [`base`].
 fn d2() -> D2 {
-    D2::new(D2Settings::default())
+    d2_for(160)
 }
 
 /// A 160×160 frame with the docs/08 §10 base disk (r = 50, blur σ = 1,
@@ -36,10 +46,10 @@ fn run_case(
     make: impl Fn(u64) -> SynthParams,
     post: impl Fn(Image) -> Image,
 ) -> ErrorStats {
-    let detector = d2();
     let mut errors = Vec::new();
     for seed in 0..trials {
         let params = make(seed);
+        let detector = d2_for(params.width);
         let image = post(Image::render(&params));
         let frame = image.frame();
         let mut rng = synth::rng(5000 + seed);
@@ -325,4 +335,43 @@ fn fr_det_002_harder_optics_small_soft_low_contrast_disk() {
     assert!(s.rms <= 0.1 && s.bias <= 0.05, "{s:?}");
     let s = run_case(TRIALS, 3.0, false, harder, |i| i.jpeg_roundtrip(70));
     assert!(s.rms <= 0.15, "{s:?}");
+}
+
+/// `d2.inlier_tol_pct` is in % of the frame width (FR-DET-002): the same
+/// picture in a frame twice as wide gives the same fit with half the
+/// percentage, and more inliers with the same percentage.
+#[test]
+fn fr_det_002_inlier_tolerance_scales_with_frame_width() {
+    let p = base(4);
+    let image = Image::render(&p);
+    let narrow = image.frame();
+    // The same pixels in a 320 px wide frame; the rays stay in the left
+    // 160 px, so D2 samples the same values.
+    let mut wide_data = vec![200u8; 320 * 160];
+    for (row, out) in narrow
+        .data
+        .chunks(narrow.stride as usize)
+        .zip(wide_data.chunks_mut(320))
+    {
+        out[..160].copy_from_slice(&row[..160]);
+    }
+    let wide = LumaFrame::packed(320, 160, &wide_data).unwrap();
+    let hints = testutil::initial(p.u + 2.0, p.v + 1.0, 49.0, Method::D1);
+    let with_pct = |pct: f64, frame: &LumaFrame<'_>| {
+        D2::new(D2Settings {
+            inlier_tol_pct: pct,
+            ..D2Settings::default()
+        })
+        .refine(frame, &frame.full_roi(), &hints)
+        .unwrap()
+    };
+    let inliers = |fit: &D2Fit| fit.edges.iter().filter(|e| e.inlier).count();
+    // 0.05 px at 160 px and at 320 px.
+    let a = with_pct(0.05 * 100.0 / 160.0, &narrow);
+    let b = with_pct(0.05 * 100.0 / 320.0, &wide);
+    assert_eq!(a.edges, b.edges);
+    assert_eq!(a.candidate, b.candidate);
+    // The percentage of `a` is 0.1 px at 320 px.
+    let c = with_pct(0.05 * 100.0 / 160.0, &wide);
+    assert!(inliers(&c) > inliers(&a), "{} {}", inliers(&c), inliers(&a));
 }

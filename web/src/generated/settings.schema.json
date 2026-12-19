@@ -525,21 +525,22 @@
           "type": "number",
           "x-oosst-level": "advanced"
         },
-        "r_max_px": {
-          "default": 300,
-          "format": "uint32",
-          "maximum": 1000,
-          "minimum": 2,
-          "type": "integer",
+        "r_max_pct": {
+          "default": 25.0,
+          "description": "Maximum radius, % of the image width (FR-DET-001).",
+          "format": "double",
+          "maximum": 80.0,
+          "minimum": 0.1,
+          "type": "number",
           "x-oosst-level": "advanced"
         },
-        "r_min_px": {
-          "default": 10,
-          "description": "Minimum radius; auto ±25 % around the locked scale when locked.",
-          "format": "uint32",
-          "maximum": 1000,
-          "minimum": 2,
-          "type": "integer",
+        "r_min_pct": {
+          "default": 0.8,
+          "description": "Minimum radius, % of the image width; auto ±25 % around the locked\nscale when locked (FR-DET-001).",
+          "format": "double",
+          "maximum": 80.0,
+          "minimum": 0.1,
+          "type": "number",
           "x-oosst-level": "advanced"
         },
         "threshold": {
@@ -569,11 +570,12 @@
           "default": "auto",
           "x-oosst-level": "advanced"
         },
-        "inlier_tol_px": {
-          "default": 1.0,
+        "inlier_tol_pct": {
+          "default": 0.08,
+          "description": "Inlier tolerance, % of the image width (FR-DET-002).",
           "format": "double",
-          "maximum": 5.0,
-          "minimum": 0.2,
+          "maximum": 0.4,
+          "minimum": 0.01,
           "type": "number",
           "x-oosst-level": "advanced"
         },
@@ -1095,11 +1097,12 @@
       "additionalProperties": false,
       "description": "Outlier gating (docs/08 §6.1).",
       "properties": {
-        "jump_px": {
-          "default": 6.0,
+        "jump_pct": {
+          "default": 0.5,
+          "description": "Jump tolerance without a scale, % of the image width (FR-DET-008).",
           "format": "double",
-          "maximum": 100.0,
-          "minimum": 1.0,
+          "maximum": 8.0,
+          "minimum": 0.05,
           "type": "number",
           "x-oosst-level": "advanced"
         },
@@ -2363,8 +2366,8 @@
         "k_open": 3,
         "max_eccentricity": 0.6,
         "min_circularity": 0.75,
-        "r_max_px": 300,
-        "r_min_px": 10,
+        "r_max_pct": 25.0,
+        "r_min_pct": 0.8,
         "threshold": 80,
         "threshold_mode": "otsu"
       }
@@ -2373,7 +2376,7 @@
       "$ref": "#/$defs/D2Settings",
       "default": {
         "fixed_radius": "auto",
-        "inlier_tol_px": 1.0,
+        "inlier_tol_pct": 0.08,
         "min_gradient": 8.0,
         "ransac_iters": 40,
         "rays": 90,
@@ -2443,7 +2446,7 @@
     "gate": {
       "$ref": "#/$defs/GateSettings",
       "default": {
-        "jump_px": 6.0,
+        "jump_pct": 0.5,
         "min_confidence": 0.5,
         "radius_pct": 8.0,
         "spike_filter": true,

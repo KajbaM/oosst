@@ -915,3 +915,129 @@ fn fr_shot_005_stored_fingerprints_are_converted() {
     assert_eq!(air_pistol, before);
     assert!(migrate_fingerprints(&mut json!({"dry": {"shots": 5}}), FireMode::Air).is_empty());
 }
+
+fn units(image_width: Option<u32>, keep_defaults: bool) -> UnitContext {
+    UnitContext {
+        image_width,
+        keep_defaults,
+    }
+}
+
+/// "Stored pixel values are converted": the former default is dropped, so
+/// the new default applies; another value converts with the width of the
+/// saved camera mode, else with 1280 px.
+#[test]
+fn fr_det_008_stored_px_values_convert() {
+    let former = json!({"gate": {"jump_px": 6.0, "min_confidence": 0.7}});
+    let mut dropped = former.clone();
+    let changes = migrate_units(&mut dropped, units(Some(640), false));
+    assert_eq!(dropped, json!({"gate": {"min_confidence": 0.7}}));
+    assert_eq!(
+        changes,
+        vec![UnitKeyChange {
+            old_key: "gate.jump_px".into(),
+            old: json!(6.0),
+            new_key: "gate.jump_pct".into(),
+            new: json!(0.5),
+            width_px: 640,
+        }]
+    );
+    let settings = Settings::default().apply_patch(&dropped).expect("loads");
+    assert_eq!(settings.gate.jump_pct, 0.5);
+    assert_eq!(settings.gate.min_confidence, 0.7);
+
+    let mut saved_mode = json!({"gate": {"jump_px": 12}});
+    let changes = migrate_units(&mut saved_mode, units(Some(640), false));
+    assert_eq!(saved_mode, json!({"gate": {"jump_pct": 1.875}}));
+    assert_eq!(changes[0].new, json!(1.875));
+
+    let mut no_mode = json!({"gate": {"jump_px": 12}});
+    let changes = migrate_units(&mut no_mode, units(None, false));
+    assert_eq!(no_mode, json!({"gate": {"jump_pct": 0.9375}}));
+    assert_eq!(changes[0].width_px, REFERENCE_WIDTH_PX);
+}
+
+/// `d1.r_min_px`, `d1.r_max_px` and `d2.inlier_tol_px` convert in the same
+/// way as `gate.jump_px`; each converted key gives one change.
+#[test]
+fn fr_det_001_fr_det_002_stored_px_values_convert() {
+    let former = json!({
+        "d1": {"r_min_px": 10, "r_max_px": 300, "threshold": 70},
+        "d2": {"inlier_tol_px": 1.0},
+    });
+    let mut dropped = former.clone();
+    let changes = migrate_units(&mut dropped, units(Some(640), false));
+    assert_eq!(dropped, json!({"d1": {"threshold": 70}, "d2": {}}));
+    let keys: Vec<_> = changes.iter().map(|c| c.old_key.as_str()).collect();
+    assert_eq!(keys, ["d1.r_min_px", "d1.r_max_px", "d2.inlier_tol_px"]);
+    let news: Vec<_> = changes.iter().map(|c| c.new.clone()).collect();
+    assert_eq!(news, [json!(0.8), json!(25.0), json!(0.08)]);
+
+    let mut other = json!({"d1": {"r_min_px": 8, "r_max_px": 320}, "d2": {"inlier_tol_px": 0.64}});
+    migrate_units(&mut other, units(Some(640), false));
+    assert_eq!(
+        other,
+        json!({"d1": {"r_min_pct": 1.25, "r_max_pct": 50.0}, "d2": {"inlier_tol_pct": 0.1}})
+    );
+    let mut no_mode =
+        json!({"d1": {"r_min_px": 16, "r_max_px": 640}, "d2": {"inlier_tol_px": 0.64}});
+    migrate_units(&mut no_mode, units(None, false));
+    assert_eq!(
+        no_mode,
+        json!({"d1": {"r_min_pct": 1.25, "r_max_pct": 50.0}, "d2": {"inlier_tol_pct": 0.05}})
+    );
+    Settings::default().apply_patch(&no_mode).expect("loads");
+}
+
+/// A stored session keeps the former default as px of its calibration
+/// width (A9), a value outside the new range goes to the nearest limit,
+/// and a new key that the document has already keeps its value.
+#[test]
+fn fr_det_008_stored_session_keeps_its_px_values() {
+    let mut session = json!({
+        "gate": {"jump_px": 6.0},
+        "d1": {"r_min_px": 10, "r_max_px": 300},
+        "d2": {"inlier_tol_px": 1.0},
+    });
+    let changes = migrate_units(&mut session, units(Some(640), true));
+    assert_eq!(changes.len(), 4);
+    let settings = Settings::default().apply_patch(&session).expect("loads");
+    assert_eq!(settings.gate.jump_px(640), 6.0);
+    assert_eq!(settings.d1.r_min_px(640), 10.0);
+    assert_eq!(settings.d1.r_max_px(640), 300.0);
+    assert_eq!(settings.d2.inlier_tol_px(640), 1.0);
+
+    let mut wide = json!({"gate": {"jump_px": 100.0}});
+    let changes = migrate_units(&mut wide, units(Some(640), false));
+    assert_eq!(wide, json!({"gate": {"jump_pct": 8.0}}));
+    assert_eq!(changes[0].new, json!(8.0));
+
+    let mut both = json!({"gate": {"jump_px": 12, "jump_pct": 0.7}});
+    let changes = migrate_units(&mut both, units(Some(640), false));
+    assert_eq!(both, json!({"gate": {"jump_pct": 0.7}}));
+    assert_eq!(changes[0].new, json!(0.7));
+
+    let mut reset = json!({"gate": {"jump_px": null}});
+    migrate_units(&mut reset, units(None, false));
+    assert_eq!(reset, json!({"gate": {"jump_pct": null}}));
+
+    let mut current = serde_json::to_value(Settings::default()).expect("serialises");
+    let before = current.clone();
+    assert!(migrate_units(&mut current, units(None, false)).is_empty());
+    assert_eq!(current, before);
+}
+
+/// The settings are in % of the frame width: the px values of the
+/// defaults are pct · 12.8 at 1280 px and half of them at 640 px.
+#[test]
+fn fr_det_001_fr_det_002_fr_det_008_defaults_scale_with_frame_width() {
+    let settings = Settings::default();
+    assert_eq!(settings.gate.jump_px(1280), 6.4);
+    assert_eq!(settings.gate.jump_px(640), 3.2);
+    assert_eq!(settings.d1.r_min_px(1280), 10.24);
+    assert_eq!(settings.d1.r_min_px(640), 5.12);
+    assert_eq!(settings.d1.r_max_px(1280), 320.0);
+    assert_eq!(settings.d1.r_max_px(640), 160.0);
+    assert_eq!(settings.d2.inlier_tol_px(1280), 1.024);
+    assert_eq!(settings.d2.inlier_tol_px(640), 0.512);
+}
