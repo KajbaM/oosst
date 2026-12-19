@@ -138,8 +138,8 @@ Windows (`windows-soak`, 2026-12-11): `nightly.yml` runs the same 2 h soak at 10
   | `publish_state` | 0.18 | 1.10 | 0.04 | 0.08 | 2.0 |
 
   - The NFR-REL-002 scenario (each step at 900 shots at most 2 × its value at 100 shots) is not met for the write after a change and the shot. The camera sample (0.4 µs) and the tick (0.5 µs) do not matter.
-  - The actor waits for the SQL work of the writer in a write after a change. `shot-work-flat` task 3.8 (D8) removes that wait. It changes when a shot is durable, so it waits for an owner decision.
-  - After the shot texts and the link update of `shot-work-write-flat` (2026-12-11, the host was not idle, median of 4 runs): the write after a change is 1.51 ms at 100 shots and 6.46 ms at 900 shots (4.3 ×; before 1.54 and 8.89 ms, 5.8 ×). The rest that grows is the `UPDATE` of `snapshot_json` (1.31 MB at 900 shots) and its WAL commit. Details are in the task notes of `shot-work-flat` (4.1).
+  - The actor waits for the SQL work of the writer in a write after a change. `shot-work-flat` task 3.8 (D8) can remove that wait, but it changes when a shot is durable. It was not done: with the absolute limits of the owner (2026-12-19) the load test passes without it.
+  - After the shot texts and the link update of `shot-work-write-flat` (2026-12-11, the host was not idle, median of 4 runs): the write after a change is 1.51 ms at 100 shots and 6.46 ms at 900 shots (4.3 ×; before 1.54 and 8.89 ms, 5.8 ×). The rest that grows is the `UPDATE` of `snapshot_json` (1.31 MB at 900 shots) and its WAL commit. Details are in the task notes of `shot-work-flat` (4.1), in git history since its archive on 2026-12-19.
 
 - Allocator soaks (`actor-flush-load` task 5.1, 2026-12-09 to 2026-12-10, idle 22-core Linux host, Intel Core Ultra 7 155H, `balanced` platform profile, release build, the code of `ac70f89`; one 2 h soak after the other):
 
@@ -165,4 +165,4 @@ Windows (`windows-soak`, 2026-12-11): `nightly.yml` runs the same 2 h soak at 10
 
   `publish_state` still grows because `sync_snapshot` computes the core summary from all shots.
 - Nightly runner: the GitHub `ubuntu-22.04` runner has 4 vCPU. The test load (`sim-render`, the simulated camera at 250 fps) uses about 1.5 of them. On the runner the soak gets pipeline drops (46 and 208 in runs 48235679817 and 48325367778) and late camera frames, and the p95 moves between runs by more than the drift limit, in both directions. So the Nightly soak cannot show if the drift is fixed, and its drop check fails from the test load. Owner decision (2026-12-11): the Nightly soak runs at 100 fps, and the 250 fps soak on the idle development host is the release reference (`ci-release-process` task 2.2).
-- Next, for the project owner: (1) an allocator decision: an ADR in docs/15, or `MALLOC_ARENA_MAX=2` on Linux only; (2) the Nightly runner. The p95 drift is fixed on the idle development host (`input-view`). `shot-work-flat` keeps the goal of flat actor steps.
+- Next, for the project owner: (1) an allocator decision: an ADR in docs/15, or `MALLOC_ARENA_MAX=2` on Linux only; (2) the Nightly runner. The p95 drift is fixed on the idle development host (`input-view`). `shot-work-flat` (archived 2026-12-19) met NFR-REL-002: the actor load test and the 2 h soak at 250 fps pass on the idle development host, with glibc.

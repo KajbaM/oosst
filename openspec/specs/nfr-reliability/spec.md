@@ -35,6 +35,10 @@ Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-re
 - **WHEN** a developer runs the soak with `OOSST_SOAK_SECONDS` 600
 - **THEN** the memory start value is read after 150 s (a quarter of the soak), and the latency start value after 60 s
 
+#### Scenario: Actor work does not grow with the session
+- **WHEN** the ignored actor load test `nfr_rel_002_actor_load_at_900_shots` runs in release mode a recording camera session at 250 fps with a shot every 8 s, up to 900 shots
+- **THEN** at 900 shots the p50 time of a shot is at most 2 ms and the p50 time of a write after a change is at most 15 ms, the p50 time of each other step of the session actor (a camera sample, a periodic write and `publish_state`) is at most 2 × its p50 time at 100 shots, and the metric values of each shot are equal to a recompute of the stored session
+
 ### Requirement: NFR-REL-003 Camera and microphone disconnects are detected within 1 s
 The station SHALL detect a camera or microphone disconnect within 1 s of the last data and SHALL recover the device as FR-CAP-008 specifies. FR-CAP-008 gives the full behaviour; this requirement keeps the reliability scenarios.
 
