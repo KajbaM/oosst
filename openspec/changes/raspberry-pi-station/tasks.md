@@ -9,7 +9,7 @@
 - [ ] 2.1 Write the test first: `xtask package` names the arm64 `.deb` and the aarch64 `.tar.gz` (NFR-INST-009). Then add the arm64 target to `xtask package`. Verify: `cargo xtask ci` passes.
 - [x] 2.2 Add the CI job `rust-arm64` on `ubuntu-24.04-arm`: the Rust gates and the golden replay. Verify: the job passes, and the golden results are equal to x86-64 (NFR-PORT-006).
   - Result (2026-12-19, run 50539233488): the job passed on `ubuntu-24.04-arm`. `xtask golden` gave "1 datasets pass". The wasm32 and native hashes of the cross-check on arm64 are the same as on x86-64 (for example `metrics=5b0270d383482473`), so the core gives bit-equal results on both architectures. The first run found one arm64 clippy error: a `c_char` cast in `camera/v4l2.rs`.
-- [ ] 2.3 Add the arm64 packages to `release.yml`. Verify: a release candidate run makes both files with their `.sha256` files.
+- [ ] 2.3 Add the arm64 packages to `release.yml`. Verify: a release candidate run makes both files, with a line for each in `SHA256SUMS`.
 
 ## 3. Raspberry Pi image
 
