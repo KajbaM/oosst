@@ -520,3 +520,29 @@ Shared-core group analysis and explicitly raw/time-weighted per-shot measurement
 - The msi and the files in it have no code signature. Windows SmartScreen shows a warning until the project has a certificate (`distribution-packaging` design, owner decision before 1.0).
 - The executable has no icon resource; only the shortcuts and the Apps list show the icon.
 - Two Windows users on one computer each install OOSST for themselves.
+
+## ADR-023 - Hub connections to the lane stations
+
+**Status:** Proposed (2026-12-20, `multi-station-hub`, FR-HUB-002 to FR-HUB-007, NFR-SEC-002). The project owner decides before tasks 1.2 and 2.x of the change.
+
+**Context:** A14 and NFR-SEC-002 say that the product opens no outbound network connection, and the workspace links no HTTP client crate for the product. The hub (`oosst-station --hub`, FR-HUB-001) must find the stations, pair with them, relay their streams and collect their sessions (design decisions 2 to 5 of `multi-station-hub`). Each of these needs a connection from the hub to a station on the local network. ADR-013 gives the reason why mDNS on the link is not an outbound connection; a TCP connection from the hub to a station is one.
+
+**Decision:**
+- NFR-SEC-002 keeps "no internet, no telemetry, no update check" for the whole product, and "no outbound connection" for a station.
+- A hub opens connections only to the stations that it found with mDNS (`_oosst._tcp`) or that the user added. Each address must be a loopback, private (RFC 1918, `fc00::/7`) or link-local (`169.254.0.0/16`, `fe80::/10`) address. The hub refuses any other address with `invalid_args`, counts the refusal and logs it (A10). A host name is resolved once, and each resolved address must pass the same check.
+- The hub uses `tokio-tungstenite` (now a dev-dependency) for the station WebSocket and an HTTP/1.1 client on `hyper` (already in the dependency tree through `axum`) for the REST calls. No new crate family.
+- Only the hub module uses the client code. A station without `--hub` starts no hub task, so it opens no client connection.
+
+**Options that we examined:**
+
+| Option | Result |
+|---|---|
+| Hub connects to local stations only (selected) | Keeps the goal of A14 (no data leaves the range network) and makes the hub possible. |
+| Browser connects to each station directly | Rejected in the design of `multi-station-hub` (decision 2): a browser cannot browse mDNS, needs a token for each station, and each station must accept the hub origin. |
+| No address check | Rejected: a typed or forged address could send the hub token or the session data to the internet. |
+| A separate hub binary | Rejected in the design (decision 1): it duplicates the server, the library and the pairing. The rule "client code only in hub mode" gives the same limit. |
+
+**Consequences:**
+- When the owner accepts this ADR, A14 in AGENTS.md gets the words "except the hub connections of ADR-023".
+- A security review of the hub client (token storage, address check, redirect handling: the hub follows no redirect) is part of task 2.1.
+- A station on a public address cannot join a hub. A range network uses private addresses.
