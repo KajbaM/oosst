@@ -45,6 +45,9 @@ These items are **not yet decided** or **not verified**. For each, the spec defi
 | Q-PI-2 | Wall clock of a Raspberry Pi 4, which has no real-time clock (change `raspberry-pi-station`) | The image runs `systemd-timesyncd`, and the hub (`multi-station-hub`) serves NTP. A station without a time source marks its session times as not synchronised. | Open |
 | Q-PI-3 | Updates of a Raspberry Pi station (NFR-INST-004, change `raspberry-pi-station`) | Updates are manual: the user installs the new arm64 `.deb` with SSH, or writes a new image. An update through the UI is a later change. | Open |
 | Q-PI-4 | Owner role on a headless station (FR-NET-003, change `raspberry-pi-station`). FR-NET-003 gives the role `owner` only to a local client, and a Raspberry Pi has no local browser. | Recommendation: `oosst-firstboot.toml` sets an owner key of at least 12 characters. A LAN client that gives the key gets the role `owner` once, with the attempt limits of the PIN. The station then deletes the key. Alternative: an SSH tunnel to `127.0.0.1`, with no spec change. | Open: the project owner decides before task 3.1 |
+| Q-HUB-1 | Who can use the hub UI from a tablet (change `multi-station-hub`) | The hub has its own pairing, with the roles `owner`, `coach` and `viewer`, as on a station (FR-NET-003). | Open |
+| Q-HUB-2 | A station that is paired with a hub and with a local coach (change `multi-station-hub`) | Both can send commands. The station applies the commands in the order that it receives them, and each client sees the result. | Open |
+| Q-HUB-3 | Several hubs on one network (change `multi-station-hub`) | Allowed. Each hub pairs separately. | Open |
 
 ## 2. Rules and data to verify
 
