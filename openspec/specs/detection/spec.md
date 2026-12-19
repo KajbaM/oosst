@@ -28,7 +28,7 @@ Priority: M (Must) · Milestone: M2 · Ref: 08 §4.1 · Origin: `docs/archive/04
 
 #### Scenario: Closing kernel and radius limits follow the settings
 - **WHEN** D1 computes `k_close` and the radius limits (`crates/oosst-core/src/vision/d1/tests.rs`)
-- **THEN** without a ring-line ratio `k_close` is 5, the ratio 0.03 gives 5 at r 50 px and 31 at r 1000 px, `d1.k_close` 7 gives 7, r_expected 40 px gives the limits 30 to 50 px, and without a scale the limits are `d1.r_min_px` and `d1.r_max_px`
+- **THEN** without a ring-line ratio `k_close` is 5, the ratio 0.03 gives 5 at r 50 px and 31 at r 1000 px, `d1.k_close` 7 gives 7, r_expected 40 px gives the limits 30 to 50 px, and without a scale the limits are `d1.r_min_pct` and `d1.r_max_pct` of the frame width (10.24 px and 320 px at 1280 px with the defaults 0.8 and 25, half of them at 640 px)
 
 ### Requirement: FR-DET-002 D2 radial edge circle fit
 D2 SHALL cast `d2.rays` rays from an initial estimate, take the strongest dark-to-light edge on each ray, reject weak, out-of-frame and ambiguous rays, and fit a circle with RANSAC, a Taubin fit and Gauss-Newton steps. With a locked scale it SHALL fit only the centre. A partial disc with a free radius SHALL not give a valid result.
@@ -124,7 +124,7 @@ Priority: M (Must) · Milestone: M2 · Ref: 08 §3 · Origin: `docs/archive/04-f
 - **THEN** the next prediction is within 0.05 px and the velocity within 2 px/s, a prediction changes no state and never runs backward in time, a confidence 0 measurement counts less, and a NaN confidence keeps the state finite
 
 ### Requirement: FR-DET-008 Validity gates (confidence, radius, jump), with reasons recorded
-A fused detection SHALL be valid only when its confidence is at least `gate.min_confidence`, its radius is within `gate.radius_pct` of r_expected (locked scale only), and its jump from the prediction is at most max(`gate.jump_px`, `gate.v_max_mm_s`·Δt·s). A rejected sample SHALL keep its reason flags and SHALL have no position.
+A fused detection SHALL be valid only when its confidence is at least `gate.min_confidence`, its radius is within `gate.radius_pct` of r_expected (locked scale only), and its jump from the prediction is at most max(`gate.jump_pct` · W / 100, `gate.v_max_mm_s`·Δt·s), where W is the width of the frame in px. A rejected sample SHALL keep its reason flags and SHALL have no position.
 
 Priority: M (Must) · Milestone: M2 · Ref: 08 §6.1 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -134,7 +134,7 @@ Priority: M (Must) · Milestone: M2 · Ref: 08 §6.1 · Origin: `docs/archive/04
 
 #### Scenario: Jump allowance needs the scale
 - **WHEN** the scale is not locked, and when a locked-scale jump of 50 px comes after 10 ms and after 30 ms (`crates/oosst-core/src/vision/tracker_tests.rs`)
-- **THEN** without a scale only `gate.jump_px` applies, the radius gate is off and each sample has `SCALE_UNLOCKED`, and with the scale the 50 px jump fails after 10 ms and passes after 30 ms (120 px)
+- **THEN** without a scale only `gate.jump_pct` · W / 100 applies, the radius gate is off and each sample has `SCALE_UNLOCKED`, and with the scale the 50 px jump fails after 10 ms and passes after 30 ms (120 px)
 
 #### Scenario: Each frame gives one ordered sample
 - **WHEN** 128 random runs of 1 to 119 frames with random candidates, times and sequence steps go through the tracker (`crates/oosst-core/src/vision/tracker_tests.rs`)
@@ -143,6 +143,14 @@ Priority: M (Must) · Milestone: M2 · Ref: 08 §6.1 · Origin: `docs/archive/04
 #### Scenario: Rejected samples are not metric data
 - **WHEN** the metric samples are made from a stream with rejected samples (`crates/oosst-core/src/vision/gaps.rs`)
 - **THEN** only valid samples and `INTERPOLATED` fills come out, and each has a finite position
+
+#### Scenario: Jump tolerance relative to the image width
+- **WHEN** `gate.jump_pct` is 0.5 and the scale is not locked, and the frames are 1280 px wide, then 640 px wide (`crates/oosst-core/src/vision/tracker_tests.rs`)
+- **THEN** the jump limit is 6.4 px at 1280 px and 3.2 px at 640 px
+
+#### Scenario: Stored pixel values are converted
+- **WHEN** a stored settings file has `gate.jump_px` 6 (the former default), or `gate.jump_px` 12 with a saved camera mode 640 px wide, or `gate.jump_px` 12 with no saved mode (`crates/oosst-core/src/settings/tests.rs`, `crates/oosst-station/src/app_settings.rs`)
+- **THEN** `gate.jump_pct` is 0.5, 1.875 and 0.9375, the file loads with its other values, and the station logs each converted key with the old and the new value; `d1.r_min_px`, `d1.r_max_px` and `d2.inlier_tol_px` convert in the same way
 
 ### Requirement: FR-DET-009 Spike suppression with one-frame look-ahead
 With `gate.spike_filter` on, the tracker SHALL hold each valid sample one frame. It SHALL mark the sample a spike when it lies more than J from the midpoint of its neighbours and the neighbours are closer than J, with J = max(3 px, 4 × median step). The station SHALL give each client the delayed sample or a provisional sample plus `aim.retract`.
