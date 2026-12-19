@@ -6,10 +6,12 @@
 
 ## 2. Build and CI
 
-- [ ] 2.1 Write the test first: `xtask package` names the arm64 `.deb` and the aarch64 `.tar.gz` (NFR-INST-009). Then add the arm64 target to `xtask package`. Verify: `cargo xtask ci` passes.
+- [x] 2.1 Write the test first: `xtask package` names the arm64 `.deb` and the aarch64 `.tar.gz` (NFR-INST-009). Then add the arm64 target to `xtask package`. Verify: `cargo xtask ci` passes.
+  - Result (2026-12-20): `nfr_inst_009_arm64_package_names` passes, and `cargo xtask ci` passes. The release dry run of PR #194 (run 50550268292, job `build-linux-arm64` on `ubuntu-22.04-arm`) made `oosst-0.8.5-linux-aarch64.tar.gz` and `oosst_0.8.5_arm64.deb` (`Architecture: arm64`, `Depends: libc6 (>= 2.35)`). The binary needs `GLIBC_2.34` at most, so it runs on Raspberry Pi OS 12 (glibc 2.36).
 - [x] 2.2 Add the CI job `rust-arm64` on `ubuntu-24.04-arm`: the Rust gates and the golden replay. Verify: the job passes, and the golden results are equal to x86-64 (NFR-PORT-006).
   - Result (2026-12-19, run 50539233488): the job passed on `ubuntu-24.04-arm`. `xtask golden` gave "1 datasets pass". The wasm32 and native hashes of the cross-check on arm64 are the same as on x86-64 (for example `metrics=5b0270d383482473`), so the core gives bit-equal results on both architectures. The first run found one arm64 clippy error: a `c_char` cast in `camera/v4l2.rs`.
 - [ ] 2.3 Add the arm64 packages to `release.yml`. Verify: a release candidate run makes both files, with a line for each in `SHA256SUMS`.
+  - Status (2026-12-20): the release dry run of PR #194 made both files, and the `SHA256SUMS` of the job has a line for each (`sha256sum --check` passes). Not done yet: `publish-draft` appends these lines to the one `SHA256SUMS` only on a tag. Tick this task after the next release candidate.
 
 ## 3. Raspberry Pi image
 
