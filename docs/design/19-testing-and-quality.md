@@ -18,6 +18,7 @@ Earlier prototypes regressed between versions because tests were missing or not 
 | Docs | Spec updated when behaviour changes | Reviewer check |
 
 Other rules:
+- The CI job `rust-arm64` runs `cargo xtask ci` on a Linux arm64 runner (`ubuntu-24.04-arm`), with the golden replay (NFR-PORT-006, change `raspberry-pi-station`). It does not run the e2e suite.
 - `oosst-core` must contain `#![forbid(unsafe_code)]`.
 - `unsafe` in adapters is allowed only in small modules that document their invariants.
 
