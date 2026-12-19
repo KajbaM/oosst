@@ -468,6 +468,9 @@ pub struct Actor {
     pub(crate) camera_counts: diagnostics::CameraSampleCounts,
     /// Frame time to `aim` emission of camera samples (FR-NET-005).
     pub(crate) aim_latency: crate::perf::AimLatency,
+    /// The time that the actor waits for each History commit (NFR-REL-002,
+    /// `history-write-timing`). Only the actor records it (A5).
+    pub(crate) history_wait: crate::write_timing::WindowMax,
     /// The actor already reported the current tracking loss from rejected
     /// samples, so a stall report of the input loop does not repeat it.
     pub(crate) camera_loss_reported: bool,
@@ -585,6 +588,7 @@ impl Actor {
             aim_seq: 0,
             camera_counts: diagnostics::CameraSampleCounts::default(),
             aim_latency: crate::perf::AimLatency::default(),
+            history_wait: crate::write_timing::WindowMax::default(),
             camera_loss_reported: false,
             camera_provisional: None,
             shot_seq: 0,
@@ -658,6 +662,9 @@ impl Actor {
             aim_latency_ms: self.aim_latency.percentiles(Instant::now()),
             aim_latency_stages_ms: self.aim_latency.stages(Instant::now()),
             metrics_job_failures: self.metrics_job_failures,
+            history_wait_us: self
+                .history_wait
+                .report(Instant::now(), &HISTORY_WAIT_KINDS),
         }
     }
 
@@ -866,6 +873,24 @@ struct Saved {
 /// docs/16 §5).
 const FULL_WRITE_EVERY: u32 = 10;
 
+/// The kinds of [`Actor::history_wait`]: a full write and a light write.
+const HISTORY_WAIT_KINDS: [&str; 2] = ["full", "light"];
+
+/// Sends `request` to the History writer and records the time that the
+/// actor waits for the commit (NFR-REL-002, `history-write-timing`).
+async fn timed_commit(
+    wait: &crate::write_timing::WindowMax,
+    writer: &history::HistoryWriter,
+    request: history::SaveRequest,
+) -> Result<(), String> {
+    let kind = u8::from(request.light.is_some());
+    let started = Instant::now();
+    let result = writer.commit(request).await;
+    let now = Instant::now();
+    wait.record(now, now.saturating_duration_since(started), kind);
+    result
+}
+
 async fn commit_history(
     actor: &mut Actor,
     writer: Option<&history::HistoryWriter>,
@@ -907,7 +932,7 @@ async fn commit_history(
         preset_json: actor.preset_json(),
         light: None,
     };
-    if let Err(error) = writer.commit(request).await {
+    if let Err(error) = timed_commit(&actor.history_wait, writer, request).await {
         actor.recorded_points = points;
         actor.pending_shifts = shifts;
         actor.pending_snippets = snippets;
@@ -977,7 +1002,7 @@ async fn periodic_write(
         preset_json: None,
         light: Some(history::LightWrite { duration_us }),
     };
-    if let Err(error) = writer.commit(request).await {
+    if let Err(error) = timed_commit(&actor.history_wait, writer, request).await {
         actor.recorded_points = points;
         actor.pending_streams = streams;
         actor.rollback((*saved.snapshot).clone(), saved.engine.clone());
