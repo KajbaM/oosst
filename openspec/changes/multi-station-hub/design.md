@@ -14,6 +14,8 @@ Each station is the single writer of its session (A5) and gives each client its 
 6. **Own data folders of the hub.** *(Task 1.1, 2026-12-20.)* The hub puts its settings files and its library in the subfolder `hub/` of the settings folder and of the OS or portable library folder (`locations.rs`). A `station.data_dir` in the settings of the hub is used without a subfolder. Reason: this is the most conservative default. A hub never opens the library of a station on the same computer, and the user can still select a folder.
 7. **Hub mode refusals.** *(Task 1.1, 2026-12-20.)* `--hub` with `--simulate`, `record-raw` or `replay` stops with an error, because each one needs the capture devices. The hub refuses each `cmd` of the docs/17 §3.7 table with `not_supported_in_hub_mode`. It refuses the device routes and the routes that change the live session with 409 and the same code, because 409 is the status of a request that the current state does not let run. The hub starts no input loop, no device watcher and no perf sampler (`StationMode::tasks`).
 
+8. **Connections from the hub to the stations.** *(Proposed 2026-12-20, ADR-023, owner decision before tasks 1.2 and 2.x.)* The hub connects only to the stations that it found with mDNS or that the user added, and only to a loopback, private or link-local address. The delta spec changes NFR-SEC-002 to say this. A station without `--hub` still opens no outbound connection.
+
 ## Open questions
 These go to `docs/design/21` (task 5.2), with the conservative default in use until the owner decides.
 - Q-HUB-1 Who can use the hub UI from a tablet: the hub has its own pairing, with the roles `owner`, `coach` and `viewer`. Default: as on a station (FR-NET-003).
