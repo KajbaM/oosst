@@ -579,6 +579,15 @@ fn stats(values: &[f64]) -> String {
     )
 }
 
+/// Median in ms of the last 100 values, as in [`stats`].
+fn p50_last(values: &[f64]) -> f64 {
+    let mut last: Vec<f64> = values.iter().rev().take(100).copied().collect();
+    last.sort_by(f64::total_cmp);
+    last.get(last.len().saturating_sub(1) / 2)
+        .copied()
+        .unwrap_or(0.0)
+}
+
 /// The JSON text of the `state` message of the actor.
 fn state_text(actor: &mut Actor) -> String {
     actor.snapshot.wire_value().to_string()
@@ -829,6 +838,17 @@ async fn nfr_rel_002_actor_load_at_900_shots() {
             work.sample.clear();
             work.tick.clear();
         }
+    }
+    // NFR-REL-002 scenario "Actor work does not grow with the session"
+    // (project owner, 2026-12-19): absolute limits at 900 shots for the
+    // shot and for the write after a change.
+    if total >= 900 {
+        let (shot_p50, changed_p50) = (p50_last(&shot), p50_last(&changed));
+        assert!(shot_p50 <= 2.0, "shot p50 {shot_p50:.2} ms > 2 ms");
+        assert!(
+            changed_p50 <= 15.0,
+            "write after a change p50 {changed_p50:.2} ms > 15 ms"
+        );
     }
     drop((writer, store));
     let _ = std::fs::remove_dir_all(path.parent().expect("folder"));
