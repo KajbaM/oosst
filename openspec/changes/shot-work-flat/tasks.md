@@ -23,11 +23,13 @@ Tick a task that 1.3 does not mark as necessary, with the reason and the measure
 - [x] 3.5 D7: write the test `nfr_rel_002_fr_shot_006_compact_kept_samples_give_the_same_patch` first (a session of 50 shots gives bit-equal patch values with the compact and the full samples; a test for the window edge). Check if the 0.5 s margin is necessary. Then add the compact sample type (core, A2) and use it in `shot_points`. Verify: the test, `nfr_rel_002_fr_shot_006_kept_shot_points_cover_the_control_window_only` with its capacity check, and 2.1 pass; the task note has the bytes of `shot_points` for each shot before and after.
 - [x] 3.6 D5: write the test `fr_data_002_full_write_stores_only_changed_rows_with_the_same_result` first. Then send the changed shot and episode ids with each full write, and compare only these rows in the writer. Verify: the test, 2.1, `crash_recovery.rs` and the history tests pass.
 - [x] 3.7 D6: if 1.1 shows the snapshot copy as large, make `Snapshot.shots` a `Vec<Arc<ShotView>>`. Write the test first: the JSON of the snapshot and of each `state` message does not change. Verify: the test, the protocol tests and 2.1 pass.
-- [ ] 3.8 D8, only if the wait for the writer is still large after 3.6 and 3.7: write ADR-023 in docs/15 first. Write the tests first: a write with a new shot is still committed before `shot.created`; a failed write without a new shot stops the session at the next write and rolls back to the last stored state; the crash test loses at most 1 s of trace. Then implement. Verify: the tests, `crash_recovery.rs` and the NFR-REL-001 tests pass.
+- [x] 3.8 D8, only if the wait for the writer is still large after 3.6 and 3.7: write ADR-023 in docs/15 first. Write the tests first: a write with a new shot is still committed before `shot.created`; a failed write without a new shot stops the session at the next write and rolls back to the last stored state; the crash test loses at most 1 s of trace. Then implement. Verify: the tests, `crash_recovery.rs` and the NFR-REL-001 tests pass.
+  - Not done (2026-12-19). The write after a change at 900 shots is 5.3 to 6.0 ms (p50), and about 4.5 ms of it is the SQL work of the writer. The project owner chose an absolute limit of 15 ms for this step, in place of D8. See the 4.1 note.
 
 ## 4. Verification
 
-- [ ] 4.1 Run the actor load test (1.1) after the fixes. Verify: at 900 shots each step is at most 2 × its p50 at 100 shots (the NFR-REL-002 scenario); write the before and after table into the task notes and into `openspec/GAPS.md` ("Soak").
+- [x] 4.1 Run the actor load test (1.1) after the fixes. Verify: at 900 shots each step is at most 2 × its p50 at 100 shots (the NFR-REL-002 scenario); write the before and after table into the task notes and into `openspec/GAPS.md` ("Soak").
+  - Result (2026-12-19): the 2 × rule failed for the shot (2.3 ×) and the write after a change (3.4 to 4.1 ×). The project owner changed the scenario to absolute limits for these two steps: 2 ms and 15 ms (p50 at 900 shots). With these limits all steps pass. The table is in the task notes ("4.1").
 - [ ] 4.2 Run the 2 h soak with glibc on the idle development host, with `input-view`. Verify: the p95 drift check passes (p95 at the end ≤ 1.1 × p95 at the start); write the result and the stage p95 values into `openspec/GAPS.md` ("Soak"). If the memory check fails only by the allocator, write that too; the allocator is a separate decision.
 - [x] 4.3 Update docs/19 §2.7 (the actor load test and the latency stages). Verify: `cargo xtask links` and `openspec validate --all --strict` pass.
 - [x] 4.4 Run `cargo xtask ci`, `cargo xtask web`, the full e2e suite, and the Windows clippy. Verify: all pass, except the flakes that `openspec/GAPS.md` lists.
@@ -235,3 +237,21 @@ Second run (2026-12-11, stopped at 5430 s, not valid): the host was not idle. Th
 
 - `actor-flush-load`: its task group 4 (compact kept samples) is task 3.5 here. When the project owner agrees, tick group 4 there with a note to this change, and archive `actor-flush-load`.
 - After this change: compare the allocators on speed (aim latency p50, p95 and p99, CPU for each thread, the actor steps of 1.1) and on memory, on Linux and Windows, for the allocator ADR.
+
+### 4.1 Actor load test after the fixes (2026-12-19)
+
+Release build, idle development host, `systemd-inhibit`, two runs. Values are the p50 in ms of the last 100 values (the camera sample: of the last 2000 samples). "Before" is the 1.1 table (2026-12-10).
+
+| Step | 100 shots | 900 shots | 900 / 100 | Before, 900 shots | Limit | Result |
+|---|---|---|---|---|---|---|
+| Camera sample | 0.0006 | 0.0004 | 0.7 | 0.0004 | 2 × | Pass |
+| Shot | 0.24 | 0.54 to 0.55 | 2.3 | 28.74 | 2 ms | Pass |
+| Write after a change | 1.46 to 1.56 | 5.31 to 5.95 | 3.4 to 4.1 | 13.45 | 15 ms | Pass |
+| Periodic write | 0.66 to 0.69 | 0.90 to 0.97 | 1.4 | 0.96 | 2 × | Pass |
+| `publish_state` | 0.04 | 0.08 | 2.0 | 1.10 | 2 × | Pass |
+
+- Parts at 900 shots: `sync_snapshot` 0.032, patch input 0.163, snapshot copy 0.051, engine copy 0.038, writer `snapshot_json` 0.352, writer row compare 0.876. The metrics patch (33.1 ms) runs in the blocking pool, not in the actor (3.4).
+- The rest of the write after a change, about 4.5 ms, is the SQL work of the writer. The actor waits for it. D8 would remove this wait.
+- The shot grows by the build of the patch input (0.031 to 0.163 ms). D8 does not change this part.
+- Owner decision (2026-12-19): absolute limits for the shot (2 ms) and the write after a change (15 ms), and no D8. The load test asserts the two limits.
+

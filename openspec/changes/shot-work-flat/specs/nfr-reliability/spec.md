@@ -19,4 +19,4 @@ Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-re
 
 #### Scenario: Actor work does not grow with the session
 - **WHEN** the ignored actor load test `nfr_rel_002_actor_load_at_900_shots` runs in release mode a recording camera session at 250 fps with a shot every 8 s, up to 900 shots
-- **THEN** at 900 shots the p50 time of each step of the session actor (a camera sample, a shot, a write after a change, a periodic write and `publish_state`) is at most 2 × its p50 time at 100 shots, and the metric values of each shot are equal to a recompute of the stored session
+- **THEN** at 900 shots the p50 time of a shot is at most 2 ms and the p50 time of a write after a change is at most 15 ms, the p50 time of each other step of the session actor (a camera sample, a periodic write and `publish_state`) is at most 2 × its p50 time at 100 shots, and the metric values of each shot are equal to a recompute of the stored session

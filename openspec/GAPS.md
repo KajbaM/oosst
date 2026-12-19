@@ -91,6 +91,8 @@ The soak test (`crates/oosst-station/tests/soak.rs`, ignored) runs the docs/19 �
 
 Status on 2026-12-11 (after the merge of `shot-work-flat` 3.x): the Nightly soak at 100 fps passed all checks for the first time (run 48775195190: 34.5 MiB growth, p95 4.21 → 4.23 ms, 0 drops). On the development host at 250 fps, a 2 h soak passed the memory check (41.6 MiB) and the drift check, but had 33 pipeline drops in one period with a host stall (`shot-work-flat` task 4.2). The release reference needs a 2 h run at 250 fps on an idle host.
 
+Actor load test (`shot-work-flat` task 4.1, 2026-12-19, release, idle development host, two runs): p50 at 100 → 900 shots: shot 0.24 → 0.55 ms, write after a change 1.46–1.56 → 5.31–5.95 ms, periodic write 0.66–0.69 → 0.90–0.97 ms, `publish_state` 0.04 → 0.08 ms, camera sample 0.0006 → 0.0004 ms. Before the fixes (2026-12-10): shot 28.74 ms and write after a change 13.45 ms at 900 shots. The project owner replaced the 2 × rule for the shot and the write after a change with absolute limits (2 ms and 15 ms) on 2026-12-19. All steps pass.
+
 Windows (`windows-soak`, 2026-12-11): `nightly.yml` runs the same 2 h soak at 100 fps on `windows-latest` (job `soak-windows`). On Windows the soak measures the working set as the resident memory, and logs the private bytes. Before this change, the soak read Linux `/proc` only and used 0 kB on Windows. The first Nightly run of the job (run 48999346830, 2026-12-12, commit `23643a0`, 466 shots) failed on the drop check only:
 
   | Check | Result |
