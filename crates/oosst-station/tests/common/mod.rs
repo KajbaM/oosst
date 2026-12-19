@@ -58,15 +58,32 @@ pub async fn start_with_default_library(folder: &Path, args: &[&str]) -> Station
     spawn(command, folder, args).await
 }
 
+/// The station stdout and stderr: appended to the file that
+/// `OOSST_TEST_STATION_LOG` names, else discarded. The Nightly soak sets
+/// it and uploads the file after a failure (`history-write-timing`).
+fn station_output() -> (Stdio, Stdio) {
+    let Some(path) = std::env::var_os("OOSST_TEST_STATION_LOG") else {
+        return (Stdio::null(), Stdio::null());
+    };
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&path)
+        .unwrap_or_else(|error| panic!("station log {}: {error}", path.to_string_lossy()));
+    let stderr = file.try_clone().expect("station log handle");
+    (file.into(), stderr.into())
+}
+
 async fn spawn(mut command: Command, folder: &Path, args: &[&str]) -> Station {
     let port = free_port();
+    let (stdout, stderr) = station_output();
     let child = command
         .args(["--no-open", "--no-tray", "--port", &port.to_string()])
         .args(args)
         .env("OOSST_SETTINGS_PATH", folder.join("station-settings.json"))
         .env("OOSST_APP_SETTINGS_PATH", folder.join("app-settings.json"))
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
+        .stdout(stdout)
+        .stderr(stderr)
         .spawn()
         .expect("station starts");
     let station = Station { child, port };

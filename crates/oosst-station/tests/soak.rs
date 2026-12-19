@@ -66,18 +66,30 @@ fn folder() -> PathBuf {
 }
 
 /// The shot count, the aim latency p95 and the p95 of its stages in a
-/// diagnostics document (NFR-REL-002, `shot-work-flat` design D1).
+/// diagnostics document (NFR-REL-002, `shot-work-flat` design D1). Then the
+/// largest History write and the largest actor wait for a commit, in the
+/// last 5 s and since start, and the `snapshot_json` bytes
+/// (`history-write-timing`).
 fn latency_line(doc: &Value) -> String {
     let session = &doc["session"];
     let p95 = |value: &Value| value["p95"].as_f64().unwrap_or(f64::NAN);
     let stages = &session["aim_latency_stages_ms"];
+    let largest = |value: &Value| {
+        format!(
+            "5 s {} µs ({}), start {} µs ({})",
+            value["window_max_us"], value["window_max_kind"], value["max_us"], value["max_kind"]
+        )
+    };
     format!(
-        "shots {}: aim latency p95 {:.2} ms; stage p95: frame to vision {:.3}, vision to actor {:.3}, in actor {:.3} ms",
+        "shots {}: aim latency p95 {:.2} ms; stage p95: frame to vision {:.3}, vision to actor {:.3}, in actor {:.3} ms; history write: {}; actor commit wait: {}; snapshot_json {} bytes",
         session["shots"],
         p95(&session["aim_latency_ms"]),
         p95(&stages["frame_to_vision"]),
         p95(&stages["vision_to_actor"]),
-        p95(&stages["in_actor"])
+        p95(&stages["in_actor"]),
+        largest(&doc["history"]["write_us"]),
+        largest(&session["history_wait_us"]),
+        doc["history"]["snapshot_json_bytes"]
     )
 }
 

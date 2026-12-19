@@ -195,6 +195,44 @@ async fn fr_data_002_periodic_write_without_a_change() {
     let _ = std::fs::remove_dir_all(path.parent().expect("folder"));
 }
 
+/// The actor records the time that it waits for each commit, and the
+/// History writer records the time of each write. The diagnostics show
+/// both (NFR-REL-002, change `history-write-timing`).
+#[tokio::test]
+async fn nfr_rel_002_diagnostics_show_commit_wait_and_write_time() {
+    let path = library("write-timing");
+    let (store, writer) = history::HistoryStore::open(path.clone()).expect("database");
+    let (mut actor, origin) = camera_actor();
+    let mut saved = Saved::default();
+    let t_us = shots(&mut actor, &writer, &mut saved, 2).await;
+    feed(&mut actor, origin, t_us, t_us + 1_000_000);
+    periodic_write(&mut actor, Some(&writer), &mut saved)
+        .await
+        .expect("periodic write");
+    let wait = actor.diagnostics(0, 0).history_wait_us;
+    let last = wait.last_us.expect("last wait");
+    let window = wait.window_max_us.expect("window wait");
+    assert!(window >= last && wait.max_us >= Some(window), "{wait:?}");
+    assert!(wait.window_max_kind.is_some() && wait.max_kind.is_some());
+    let history = store.diagnostics();
+    let write = &history["write_us"];
+    let max = write["max_us"].as_u64().expect("max write");
+    assert!(write["last_us"].as_u64().is_some_and(|last| last <= max));
+    assert!(write["window_max_us"].as_u64().is_some_and(|w| w <= max));
+    assert!(
+        ["save", "save_light"].contains(&write["max_kind"].as_str().unwrap_or("")),
+        "{write}"
+    );
+    assert!(
+        history["snapshot_json_bytes"]
+            .as_u64()
+            .is_some_and(|bytes| bytes > 0),
+        "{history}"
+    );
+    drop((writer, store));
+    let _ = std::fs::remove_dir_all(path.parent().expect("folder"));
+}
+
 #[tokio::test]
 async fn fr_data_002_recovered_session_after_a_quiet_period() {
     let path = library("quiet-recovery");

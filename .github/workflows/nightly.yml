@@ -37,11 +37,21 @@ jobs:
       # the release reference (project owner, 2026-12-11).
       # AT-SHOT-06 is ignored because it fails and waits for an owner
       # decision (openspec/GAPS.md); it is skipped here until then.
+      # The station log of the ignored tests goes to a file. The job
+      # uploads it after a failure (`history-write-timing`).
       - if: ${{ !cancelled() }}
         run: cargo test --workspace --release -- --ignored --nocapture --skip at_shot_06
         env:
           OOSST_SOAK_SECONDS: '7200'
           OOSST_SOAK_FPS: '100'
+          OOSST_TEST_STATION_LOG: ${{ runner.temp }}/station.log
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: station-log-linux
+          path: ${{ runner.temp }}/station.log
+          if-no-files-found: ignore
+          retention-days: 7
 
   # The 2 h soak on Windows (NFR-REL-002, OpenSpec change `windows-soak`),
   # with the same frame rate and limits as the Linux soak above. On Windows
@@ -61,3 +71,11 @@ jobs:
         env:
           OOSST_SOAK_SECONDS: '7200'
           OOSST_SOAK_FPS: '100'
+          OOSST_TEST_STATION_LOG: ${{ runner.temp }}/station.log
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: station-log-windows
+          path: ${{ runner.temp }}/station.log
+          if-no-files-found: ignore
+          retention-days: 7

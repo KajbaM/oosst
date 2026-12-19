@@ -64,7 +64,7 @@ use std::{
         atomic::{AtomicU64, Ordering},
         Arc, Mutex,
     },
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use tokio::sync::{mpsc, oneshot};
 
@@ -318,9 +318,50 @@ pub struct HistoryStats {
     snippets: AtomicU64,
     last_commit_unix_ms: AtomicU64,
     last_error: Mutex<Option<String>>,
+    /// The duration of each writer op (NFR-REL-002, `history-write-timing`).
+    write: crate::write_timing::WindowMax,
+    /// The byte length of the last `snapshot_json` of a full save.
+    snapshot_bytes: AtomicU64,
+}
+
+/// The op kinds of [`HistoryStats::write`], by the index of [`Op::kind`].
+const OP_KINDS: [&str; 9] = [
+    "save",
+    "save_light",
+    "delete",
+    "recompute",
+    "backup",
+    "restore",
+    "import",
+    "close",
+    "other",
+];
+
+impl Op {
+    /// The index of the kind of this op in [`OP_KINDS`] (diagnostics).
+    fn kind(&self) -> u8 {
+        match self {
+            Op::Save(request) if request.light.is_some() => 1,
+            Op::Save(_) => 0,
+            Op::Delete(_) | Op::HistoryDelete { .. } | Op::DeleteSessions(_) => 2,
+            Op::Recompute { .. } => 3,
+            Op::Backup(..) => 4,
+            Op::Restore(..) => 5,
+            Op::Import(..) => 6,
+            Op::Close => 7,
+            _ => 8,
+        }
+    }
 }
 
 impl HistoryStats {
+    /// Records the duration of one writer op (writer thread only).
+    fn timed(&self, kind: u8, started: Instant) {
+        let now = Instant::now();
+        self.write
+            .record(now, now.saturating_duration_since(started), kind);
+    }
+
     fn record<T>(&self, result: &Result<T, String>) {
         self.queued.fetch_sub(1, Ordering::Relaxed);
         match result {
@@ -354,6 +395,11 @@ impl HistoryStats {
             "last_commit_unix_ms": (last_commit > 0).then_some(last_commit),
             "last_error": *self.last_error.lock().unwrap_or_else(std::sync::PoisonError::into_inner),
             "schema_version": LATEST_VERSION,
+            "write_us": self.write.report(Instant::now(), &OP_KINDS),
+            "snapshot_json_bytes": match self.snapshot_bytes.load(Ordering::Relaxed) {
+                0 => None,
+                bytes => Some(bytes),
+            },
         })
     }
 }
@@ -1025,10 +1071,14 @@ impl HistoryStore {
                     Err(mpsc::error::TryRecvError::Empty) => {
                         if let Some(id) = stale.pop() {
                             let control_ms = oosst_core::metrics::default_control_ms();
-                            if let Err(message) = writer.handle(&Op::Recompute {
+                            let op = Op::Recompute {
                                 id: id.clone(),
                                 control_ms,
-                            }) {
+                            };
+                            let started = Instant::now();
+                            let result = writer.handle(&op);
+                            thread_stats.timed(op.kind(), started);
+                            if let Err(message) = result {
                                 tracing::warn!(%id, %message, "recompute at startup failed");
                             }
                             continue;
@@ -1040,13 +1090,16 @@ impl HistoryStore {
                     }
                     Err(mpsc::error::TryRecvError::Disconnected) => break,
                 };
+                let started = Instant::now();
                 if matches!(request.op, Op::Close) {
                     let result = writer.close();
+                    thread_stats.timed(request.op.kind(), started);
                     thread_stats.record(&result);
                     let _ = request.reply.send(result);
                     break;
                 }
                 let result = writer.handle(&request.op);
+                thread_stats.timed(request.op.kind(), started);
                 thread_stats.record(&result);
                 let _ = request.reply.send(result);
             })
@@ -1576,6 +1629,10 @@ fn save(writer: &mut Writer, request: &SaveRequest) -> Result<(), String> {
     let target =
         crate::target_data(&snapshot.target_id).ok_or("Unknown target while saving history")?;
     let text = rows::snapshot_json(snapshot, &mut writer.cache)?;
+    writer
+        .stats
+        .snapshot_bytes
+        .store(text.len() as u64, Ordering::Relaxed);
     debug_assert_eq!(
         Some(&text),
         serde_json::to_string(snapshot).ok().as_ref(),

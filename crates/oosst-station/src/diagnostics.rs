@@ -140,6 +140,10 @@ pub struct ActorDiagnostics {
     /// Failed computations of live metrics from the stored session
     /// (FR-MET-002, A10).
     pub metrics_job_failures: u64,
+    /// The time that the actor waited for History commits: the last wait,
+    /// the largest wait of the last 5 s and since start (NFR-REL-002,
+    /// `history-write-timing`).
+    pub history_wait_us: crate::write_timing::WindowMaxReport,
 }
 
 /// Camera sample counters of the session actor (FR-TRK-001, A10).
