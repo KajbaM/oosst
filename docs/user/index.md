@@ -14,7 +14,7 @@ You can try OOSST without a camera. The station has a simulator that shoots for 
 
 ## Where to start
 
-1. Install OOSST [on Linux](install/linux.md) or [on Windows](install/windows.md).
+1. Install OOSST [on Linux](install/linux.md), [on Windows](install/windows.md) or [on a Raspberry Pi](install/raspberry-pi.md).
 2. Do the [quick start](quick-start.md): your first scored shot in 10 steps.
 3. Prepare the [lighting](hardware/lighting.md) and set up the [camera and the microphone](setup/camera-and-microphone.md).
 4. [Calibrate](setup/calibration.md) the camera to the target. The [A/V tap test](setup/av-tap-test.md) is one step of the calibration.

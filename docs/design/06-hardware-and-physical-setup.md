@@ -16,7 +16,7 @@ This document describes the physical system, the hardware requirements, how to c
 
 - A **USB UVC camera** with a narrow-angle lens is rigidly attached to the gun. It looks at the target along, or parallel to, the line of sight.
 - The camera's **built-in microphone** (or a separate USB microphone) hears the shot.
-- The **station** (OOSST engine) runs on a Windows or Linux laptop or PC. It processes video and audio and serves the web UI.
+- The **station** (OOSST engine) runs on a Windows or Linux laptop or PC, or on a Raspberry Pi (HW-PC-07). It processes video and audio and serves the web UI.
 - Any browser shows the UI: on the same laptop (shooter display) and/or on other devices on the LAN (coach).
 
 ## 2. Camera requirements
@@ -135,6 +135,7 @@ h_eye is the eye (sight-line) height of the shooter in the shooting position. D 
 | HW-PC-04 | Laptop on mains power, with a "high performance" power plan, for stable frame timing |
 | HW-PC-05 | Optional: Wi-Fi/LAN for a coach device (the laptop's own hotspot also works) |
 | HW-PC-06 | Optional, future: Bluetooth LE for sensors (heart rate and others) |
+| HW-PC-07 | Lane station on a Raspberry Pi (NFR-PORT-006, change `raspberry-pi-station`): a Raspberry Pi 4 with 4 GB or more, or a Raspberry Pi 5, with Raspberry Pi OS 12 (64-bit); a fan or a cooling case; the official power supply; a USB UVC camera and a USB microphone. The camera stays on USB, because a ribbon cable to the gun is not practical. Frame rates of 60 fps and 100 fps are the targets; 250 fps is not a target. |
 
 Linux note: the user must have access to `/dev/video*` and audio devices. On a desktop, logind gives the user of the seat an ACL entry on these nodes (`uaccess`). Without it, the user needs membership of the `video` and `audio` groups. The station checks the access to the nodes with access(2), and shows the group command only when no node of a kind gives access (NFR-INST-005).
 
