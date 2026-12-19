@@ -37,6 +37,7 @@ pub struct StationStats {
     rejected_host: AtomicU64,
     rejected_origin: AtomicU64,
     rejected_role: AtomicU64,
+    rejected_hub_mode: AtomicU64,
 }
 
 impl StationStats {
@@ -52,6 +53,7 @@ impl StationStats {
             rejected_host: AtomicU64::new(0),
             rejected_origin: AtomicU64::new(0),
             rejected_role: AtomicU64::new(0),
+            rejected_hub_mode: AtomicU64::new(0),
         }
     }
 
@@ -97,6 +99,12 @@ impl StationStats {
     /// A10).
     pub fn role_refused(&self) {
         self.rejected_role.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// The hub refused a session or device request or command (FR-HUB-001,
+    /// A10).
+    pub fn hub_mode_refused(&self) {
+        self.rejected_hub_mode.fetch_add(1, Ordering::Relaxed);
     }
 }
 
@@ -234,12 +242,14 @@ fn unix_ms() -> u64 {
         })
 }
 
-/// Origin/Host (FR-NET-009) and role (FR-NET-003) rejection counters (A10).
+/// Origin/Host (FR-NET-009), role (FR-NET-003) and hub mode (FR-HUB-001)
+/// rejection counters (A10).
 pub fn build_security(stats: &StationStats) -> Value {
     json!({
         "rejected_host": stats.rejected_host.load(Ordering::Relaxed),
         "rejected_origin": stats.rejected_origin.load(Ordering::Relaxed),
         "rejected_role": stats.rejected_role.load(Ordering::Relaxed),
+        "rejected_hub_mode": stats.rejected_hub_mode.load(Ordering::Relaxed),
     })
 }
 
@@ -353,6 +363,7 @@ mod tests {
             hub: crate::hub::Hub::new(crate::hub::HubConfig::default(), Arc::clone(&stats)),
             pairing: crate::pairing::Pairing::system(),
             network: crate::network_api::NetworkState::local(),
+            mode: crate::hub_mode::StationMode::Station,
             history: Some(Arc::clone(&store)),
             commands: commands.clone(),
             events,

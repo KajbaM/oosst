@@ -37,6 +37,7 @@ mod disciplines;
 mod equipment_api;
 mod history;
 mod hub;
+mod hub_mode;
 mod locations;
 mod logging;
 mod mdns;
@@ -94,6 +95,9 @@ struct AppState {
     pairing: Arc<pairing::Pairing>,
     /// The network values of the start and the mDNS state (FR-NET-004).
     network: Arc<network_api::NetworkState>,
+    /// Station or hub (FR-HUB-001): the hub refuses the session and
+    /// device commands and routes.
+    mode: hub_mode::StationMode,
 }
 
 #[derive(Clone, Serialize)]
@@ -221,6 +225,7 @@ async fn station_main() -> anyhow::Result<()> {
     let (os_config, os_data) = locations::os_folders();
     let inputs = locations::Inputs {
         flag: locations::has_flag(std::env::args_os().skip(1)),
+        hub: locations::has_hub_flag(std::env::args_os().skip(1)),
         exe_dir: exe_dir.as_deref(),
         os_config: &os_config,
         os_data: &os_data,
@@ -391,6 +396,7 @@ async fn station_main() -> anyhow::Result<()> {
         hub,
         pairing: pairing::Pairing::system(),
         network,
+        mode: hub_mode::StationMode::from_flag(options.hub),
     };
     // Tokens are checked in memory; the library is read once (FR-NET-003).
     if let Some(history) = &state.history {
@@ -426,9 +432,14 @@ async fn station_main() -> anyhow::Result<()> {
     if let Err(error) = calibration_sync::import(&state).await {
         tracing::warn!(%error, "camera calibrations not imported as versions");
     }
-    tokio::spawn(run_inputs(state.clone()));
-    tokio::spawn(device_watch::run(state.clone()));
-    tokio::spawn(perf::run(state.clone(), perf::PERIOD));
+    // The hub starts no capture task (FR-HUB-001).
+    for task in state.mode.tasks() {
+        match task {
+            hub_mode::Task::Inputs => drop(tokio::spawn(run_inputs(state.clone()))),
+            hub_mode::Task::DeviceWatch => drop(tokio::spawn(device_watch::run(state.clone()))),
+            hub_mode::Task::Perf => drop(tokio::spawn(perf::run(state.clone(), perf::PERIOD))),
+        }
+    }
     // `replay` (FR-DATA-009) plays the dataset and exits without a server.
     if let (Some(replay), Some(simulator)) = (replay, simulator.clone()) {
         let (expected, counts) = recording::replay(state, simulator, &replay.emit)
@@ -467,6 +478,9 @@ async fn station_main() -> anyhow::Result<()> {
     let url = format!("http://127.0.0.1:{port}/");
     let policy = security::shared(security::Policy::from_env(port));
     println!("OOSST station ready at {url} (listening on {address})");
+    if options.hub {
+        println!("OOSST hub mode: no camera, no microphone and no shooting session");
+    }
     tracing::info!(%address, lan_enabled, "station bound");
     if lan_enabled {
         let hosts = tokio::task::spawn_blocking(move || network::current_hosts(port))
@@ -1011,6 +1025,11 @@ fn router(state: AppState, policy: security::SharedPolicy) -> Router {
         .route("/api/v1/ws", get(ws::handler))
         .route("/", get(index))
         .route("/{*path}", get(static_asset))
+        // The permission check runs first, then the hub mode check.
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            hub_mode::guard,
+        ))
         .route_layer(axum::middleware::from_fn_with_state(
             state.clone(),
             access::check,
@@ -1288,6 +1307,8 @@ async fn info(State(state): State<AppState>) -> Json<Value> {
         "scenario": simulator.map(|simulator| simulator.scenario.name.clone()),
         // The system and the camera back end (NFR-PORT-001, docs/17 §4.1).
         "platform": station_platform::info(std::env::consts::OS, simulator.is_some()),
+        // `station` or `hub` (FR-HUB-001, docs/17 §4.1).
+        "mode": state.mode,
     }))
 }
 
@@ -2197,6 +2218,7 @@ mod tests {
             ),
             pairing: crate::pairing::Pairing::system(),
             network: network_api::NetworkState::local(),
+            mode: hub_mode::StationMode::Station,
         };
         let inputs = tokio::spawn(run_inputs(state));
         let snapshot = time::timeout(Duration::from_secs(1), async {

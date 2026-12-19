@@ -25,6 +25,10 @@ OPTIONS:
     --simulate <SCENARIO.json>
                      Use the simulated camera and microphone of a scenario
                      file instead of the real devices (docs/19 §4).
+    --hub            Run as a range hub: no camera, no microphone and no
+                     shooting session. The hub keeps its settings and its
+                     library in the subfolder hub/ of the data folders
+                     (docs/14 §7). Not with --simulate.
 
 COMMANDS:
     record-raw --out <DIR> --duration <SECONDS> [--target <ID>] [OPTIONS]
@@ -46,6 +50,14 @@ pub struct Options {
     pub tray: bool,
     /// Scenario file of the simulated devices (FR-CAP-011).
     pub simulate: Option<std::path::PathBuf>,
+    /// Hub mode: no capture devices and no session (FR-HUB-001).
+    pub hub: bool,
+}
+
+/// The error of `--hub` with a command or a flag that needs the capture
+/// devices (FR-HUB-001).
+fn hub_refused(what: &str) -> String {
+    format!("--hub cannot be used with {what}: the hub opens no camera and no microphone")
 }
 
 /// `record-raw` (FR-DATA-009, docs/19 §3.2).
@@ -117,6 +129,7 @@ where
             target_id,
         };
         return match parse_station(args, env_port, env_no_tray, false)? {
+            Parsed::Run(options) if options.hub => Err(hub_refused("record-raw")),
             Parsed::Run(options) => Ok(Parsed::RecordRaw(
                 Options {
                     open_browser: false,
@@ -144,6 +157,7 @@ where
         }
         let emit = std::path::PathBuf::from(args.remove(at));
         return match parse_station(args, env_port, env_no_tray, false)? {
+            Parsed::Run(options) if options.hub => Err(hub_refused("replay")),
             Parsed::Run(options) => Ok(Parsed::Replay(
                 Options {
                     open_browser: false,
@@ -172,6 +186,7 @@ fn parse_station(
     // Any value other than empty or `0` disables the tray.
     let mut tray = env_no_tray.is_none_or(|value| matches!(value.trim(), "" | "0"));
     let mut simulate = None;
+    let mut hub = false;
     let mut args = args.into_iter();
     while let Some(arg) = args.next() {
         let arg = arg
@@ -186,6 +201,8 @@ fn parse_station(
             "--no-tray" => tray = false,
             // Resolved before the settings load (`locations.rs`).
             "--portable" => {}
+            // Also resolved before the settings load (`locations.rs`).
+            "--hub" => hub = true,
             "--simulate" => {
                 let value = args
                     .next()
@@ -210,11 +227,15 @@ fn parse_station(
             }
         }
     }
+    if hub && simulate.is_some() {
+        return Err(hub_refused("--simulate"));
+    }
     Ok(Parsed::Run(Options {
         port,
         open_browser,
         tray,
         simulate,
+        hub,
     }))
 }
 
@@ -329,6 +350,7 @@ mod tests {
                 open_browser: true,
                 tray: true,
                 simulate: None,
+                hub: false,
             }))
         );
     }
@@ -340,6 +362,7 @@ mod tests {
             open_browser: false,
             tray: true,
             simulate: Some("testdata/scenarios/basic_ap10.json".into()),
+            hub: false,
         }));
         assert_eq!(
             run(
@@ -363,6 +386,35 @@ mod tests {
     }
 
     #[test]
+    fn fr_hub_001_hub_flag_selects_the_hub_mode() {
+        assert_eq!(
+            run(&["--hub", "--no-open"], None),
+            Ok(Parsed::Run(Options {
+                port: None,
+                open_browser: false,
+                tray: true,
+                simulate: None,
+                hub: true,
+            }))
+        );
+        assert!(HELP.contains("--hub"));
+    }
+
+    #[test]
+    fn fr_hub_001_hub_refuses_the_simulator_and_the_dataset_commands() {
+        let refused = |args: &[&str], what: &str| {
+            assert_eq!(run(args, None), Err(hub_refused(what)), "{args:?}");
+        };
+        refused(&["--hub", "--simulate", "s.json"], "--simulate");
+        refused(&["--simulate=s.json", "--hub"], "--simulate");
+        refused(
+            &["record-raw", "--hub", "--out", "d", "--duration", "1"],
+            "record-raw",
+        );
+        refused(&["replay", "dir", "--emit", "e.json", "--hub"], "replay");
+    }
+
+    #[test]
     fn m0_cli_port_overrides_environment() {
         assert_eq!(
             run(&["--no-open", "--port", "9000"], Some("18080")),
@@ -371,6 +423,7 @@ mod tests {
                 open_browser: false,
                 tray: true,
                 simulate: None,
+                hub: false,
             }))
         );
         assert_eq!(
@@ -380,6 +433,7 @@ mod tests {
                 open_browser: true,
                 tray: true,
                 simulate: None,
+                hub: false,
             }))
         );
     }
