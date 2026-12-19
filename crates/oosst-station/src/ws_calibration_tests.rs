@@ -348,6 +348,7 @@ async fn fr_cal_015_manual_rotate_90_and_roll_5_create_a_version() {
         hub: Hub::new(HubConfig::default(), Arc::clone(&stats)),
         pairing: crate::pairing::Pairing::system(),
         network: crate::network_api::NetworkState::local(),
+        mode: crate::hub_mode::StationMode::Station,
         stats,
     };
     let patch = |body: Value| update_current(State(state.clone()), Bytes::from(body.to_string()));
@@ -479,6 +480,7 @@ async fn fr_cal_012_nudge_creates_a_version() {
         hub: Hub::new(HubConfig::default(), Arc::clone(&stats)),
         pairing: crate::pairing::Pairing::system(),
         network: crate::network_api::NetworkState::local(),
+        mode: crate::hub_mode::StationMode::Station,
         stats,
     };
     crate::calibration_sync::import(&state)
@@ -688,6 +690,7 @@ async fn fr_cal_015_changes_after_the_wizard_keep_its_zero_and_scale() {
         hub: Hub::new(HubConfig::default(), Arc::clone(&stats)),
         pairing: crate::pairing::Pairing::system(),
         network: crate::network_api::NetworkState::local(),
+        mode: crate::hub_mode::StationMode::Station,
         stats,
     };
     crate::calibration_sync::import(&state)

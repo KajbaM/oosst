@@ -2,7 +2,8 @@
 
 ## 1. Hub mode and discovery
 
-- [ ] 1.1 Write the tests first (FR-HUB-001): `--hub` opens no camera and no audio device, and refuses the session commands of a shooting session. Then add the hub mode. Verify: `cargo xtask ci` passes.
+- [x] 1.1 Write the tests first (FR-HUB-001): `--hub` opens no camera and no audio device, and refuses the session commands of a shooting session. Then add the hub mode. Verify: `cargo xtask ci` passes.
+  - Result (2026-12-20): `--hub` selects `StationMode::Hub` (`hub_mode.rs`). The hub starts no capture task, refuses the session and device commands and routes with `not_supported_in_hub_mode` (409 for REST), gives `mode` in `GET /api/v1/info`, and keeps its data in `hub/` (design decisions 6 and 7). The mDNS advertisement of the hub is not changed; task 1.2 decides it.
 - [ ] 1.2 Write the tests first (FR-HUB-002): two simulated stations on loopback with mDNS are listed with id, name, lane and state, and a station added by address is listed. Then add the discovery. Verify: `cargo xtask ci` passes.
 
 ## 2. Pairing and relay

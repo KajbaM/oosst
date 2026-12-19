@@ -10,6 +10,11 @@
 //! - `station.data_dir`: the library goes to this folder. It wins over the
 //!   portable library folder.
 //!
+//! - Hub mode (`--hub`, FR-HUB-001): the settings folder and the OS or
+//!   portable library folder get the subfolder [`HUB_FOLDER`], so a station
+//!   and a hub on one computer do not share a library. A `station.data_dir`
+//!   in the settings of the hub is used as it is.
+//!
 //! The `OOSST_HISTORY_PATH`, `OOSST_SETTINGS_PATH` and
 //! `OOSST_APP_SETTINGS_PATH` overrides win over all of these (tests).
 //! The station resolves the locations once at start (apply `restart`).
@@ -90,10 +95,16 @@ pub fn os_folders_from(
     (config.join("oosst"), data.join("oosst"))
 }
 
+/// The subfolder of the settings and the library of a hub (FR-HUB-001,
+/// docs/design/14 §7).
+pub const HUB_FOLDER: &str = "hub";
+
 /// The inputs of [`resolve`].
 pub struct Inputs<'a> {
     /// `--portable` is on the command line.
     pub flag: bool,
+    /// `--hub` is on the command line (FR-HUB-001).
+    pub hub: bool,
     /// The folder of the executable, if known.
     pub exe_dir: Option<&'a Path>,
     pub os_config: &'a Path,
@@ -105,17 +116,32 @@ pub fn has_flag(args: impl IntoIterator<Item = std::ffi::OsString>) -> bool {
     args.into_iter().any(|arg| arg == "--portable")
 }
 
+/// True when the command line has `--hub` (FR-HUB-001).
+pub fn has_hub_flag(args: impl IntoIterator<Item = std::ffi::OsString>) -> bool {
+    args.into_iter().any(|arg| arg == "--hub")
+}
+
+/// `folder`, or its [`HUB_FOLDER`] subfolder in hub mode.
+fn mode_folder(inputs: &Inputs<'_>, folder: PathBuf) -> PathBuf {
+    if inputs.hub {
+        folder.join(HUB_FOLDER)
+    } else {
+        folder
+    }
+}
+
 /// The settings folder: `data/` beside the executable in the full portable
-/// mode, else the OS folder.
+/// mode, else the OS folder. In hub mode, its `hub` subfolder.
 pub fn config_dir(inputs: &Inputs<'_>) -> (PathBuf, bool) {
     let portable_dir = inputs.exe_dir.map(|dir| dir.join("data"));
     let marker = inputs
         .exe_dir
         .is_some_and(|dir| dir.join("portable").is_file());
-    match portable_dir {
+    let (dir, portable) = match portable_dir {
         Some(dir) if inputs.flag || marker => (dir, true),
         _ => (inputs.os_config.to_path_buf(), false),
-    }
+    };
+    (mode_folder(inputs, dir), portable)
 }
 
 /// The locations for the inputs and the stored `station` settings.
@@ -129,8 +155,13 @@ pub fn resolve(inputs: &Inputs<'_>, station: &oosst_core::settings::StationSetti
         .filter(|dir| !dir.is_empty());
     let (data_dir, library_source) = match (chosen, &portable_dir) {
         (Some(dir), _) => (PathBuf::from(dir), LibrarySource::DataDir),
-        (None, Some(dir)) if portable || station.portable => (dir.clone(), LibrarySource::Portable),
-        _ => (inputs.os_data.to_path_buf(), LibrarySource::Os),
+        (None, Some(dir)) if portable || station.portable => {
+            (mode_folder(inputs, dir.clone()), LibrarySource::Portable)
+        }
+        _ => (
+            mode_folder(inputs, inputs.os_data.to_path_buf()),
+            LibrarySource::Os,
+        ),
     };
     Locations {
         config_dir,
@@ -216,6 +247,7 @@ mod tests {
         let exe = folder("default");
         let inputs = Inputs {
             flag: false,
+            hub: false,
             exe_dir: Some(&exe),
             os_config: Path::new("/os/config"),
             os_data: Path::new("/os/data"),
@@ -232,6 +264,7 @@ mod tests {
         let exe = folder("marker");
         let inputs = |flag| Inputs {
             flag,
+            hub: false,
             exe_dir: Some(&exe),
             os_config: Path::new("/os/config"),
             os_data: Path::new("/os/data"),
@@ -254,6 +287,7 @@ mod tests {
         let exe = folder("setting");
         let inputs = Inputs {
             flag: false,
+            hub: false,
             exe_dir: Some(&exe),
             os_config: Path::new("/os/config"),
             os_data: Path::new("/os/data"),
@@ -274,6 +308,7 @@ mod tests {
         let exe = folder("data-dir");
         let inputs = Inputs {
             flag: true,
+            hub: false,
             exe_dir: Some(&exe),
             os_config: Path::new("/os/config"),
             os_data: Path::new("/os/data"),
@@ -296,5 +331,35 @@ mod tests {
             ..inputs
         };
         assert_eq!(resolve(&inputs, &blank).library_source, LibrarySource::Os);
+    }
+
+    #[test]
+    fn fr_hub_001_hub_keeps_its_settings_and_library_in_a_subfolder() {
+        let exe = folder("hub");
+        let inputs = |flag| Inputs {
+            flag,
+            hub: true,
+            exe_dir: Some(&exe),
+            os_config: Path::new("/os/config"),
+            os_data: Path::new("/os/data"),
+        };
+        let found = resolve(&inputs(false), &StationSettings::default());
+        assert_eq!(found.config_dir, Path::new("/os/config").join(HUB_FOLDER));
+        assert_eq!(found.data_dir, Path::new("/os/data").join(HUB_FOLDER));
+        assert_eq!(found.library_source, LibrarySource::Os);
+        // The portable hub is beside the portable station, not in it.
+        let found = resolve(&inputs(true), &StationSettings::default());
+        assert_eq!(found.config_dir, exe.join("data").join(HUB_FOLDER));
+        assert_eq!(found.data_dir, exe.join("data").join(HUB_FOLDER));
+        // `station.data_dir` of the hub settings wins as it is.
+        let station = StationSettings {
+            data_dir: Some("/srv/hub".to_owned()),
+            ..StationSettings::default()
+        };
+        let found = resolve(&inputs(false), &station);
+        assert_eq!(found.data_dir, PathBuf::from("/srv/hub"));
+        assert_eq!(found.library_source, LibrarySource::DataDir);
+        assert!(has_hub_flag(["--no-open".into(), "--hub".into()]));
+        assert!(!has_hub_flag(["--portable".into()]));
     }
 }

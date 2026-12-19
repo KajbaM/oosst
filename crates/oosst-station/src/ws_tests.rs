@@ -136,6 +136,7 @@ async fn station_build(
         hub: hub.clone(),
         pairing: crate::pairing::Pairing::system(),
         network: crate::network_api::NetworkState::local(),
+        mode: crate::hub_mode::StationMode::Station,
     };
     let addr = listener.local_addr().expect("address");
     let policy = security::shared(security::Policy::new(addr.port(), &[]));
@@ -573,6 +574,9 @@ mod commands;
 
 #[path = "ws_role_tests.rs"]
 mod roles;
+
+#[path = "hub_mode_tests.rs"]
+mod hub_mode;
 
 #[path = "ws_notes_tests.rs"]
 mod notes;

@@ -232,6 +232,7 @@ mod tests {
             hub: hub::Hub::new(hub::HubConfig::default(), Arc::clone(&stats)),
             pairing: crate::pairing::Pairing::system(),
             network: crate::network_api::NetworkState::local(),
+            mode: crate::hub_mode::StationMode::Station,
             stats,
         }
     }

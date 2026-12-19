@@ -67,8 +67,8 @@ pub use wizard::{WizardReply, WizardRequest, WizardStart};
 #[derive(Clone, Debug, PartialEq)]
 pub struct CommandError {
     /// `unknown_command`, `invalid_args`, `invalid_state`, `not_found`,
-    /// `storage_error`, `unavailable`, `internal_error` or `not_allowed`
-    /// (the role, FR-NET-003).
+    /// `storage_error`, `unavailable`, `internal_error`, `not_allowed`
+    /// (the role, FR-NET-003) or `not_supported_in_hub_mode` (FR-HUB-001).
     pub code: &'static str,
     pub message: String,
     /// The refused argument, for `details.field` of a REST error

@@ -448,6 +448,8 @@ pub(crate) async fn run_action(
 /// (FR-COACH-008). The other names are the `POST /api/v1/session/action`
 /// commands. The role check comes first, also for a name that the station does not know
 /// (FR-NET-003, fail closed).
+/// The hub refuses the session and device commands with
+/// `not_supported_in_hub_mode` (FR-HUB-001, docs/design/14 §7).
 pub(crate) async fn command(
     state: &AppState,
     role: Role,
@@ -460,6 +462,15 @@ pub(crate) async fn command(
         return Err(CommandError::new(
             "not_allowed",
             format!("the role {} cannot run {name}", role.name()),
+        ));
+    }
+    // The hub owns no session and no capture device (FR-HUB-001).
+    if crate::hub_mode::refuses_command(state.mode, &name) {
+        state.stats.hub_mode_refused();
+        tracing::warn!(command = %name, "command refused in hub mode");
+        return Err(CommandError::new(
+            crate::hub_mode::CODE,
+            crate::hub_mode::message(&name),
         ));
     }
     if let Some(verb) = name.strip_prefix("annotation.") {

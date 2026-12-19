@@ -597,6 +597,7 @@ mod tests {
             hub: crate::hub::Hub::new(crate::hub::HubConfig::default(), Arc::clone(&stats)),
             pairing: crate::pairing::Pairing::system(),
             network: crate::network_api::NetworkState::local(),
+            mode: crate::hub_mode::StationMode::Station,
             history: None,
             commands,
             events,
