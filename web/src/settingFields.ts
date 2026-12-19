@@ -24,6 +24,8 @@ export interface SettingField {
   default: unknown;
   /** The property names of a `numbers` field: an object leaf of numbers (`x-leaf`). */
   parts: string[];
+  /** The unit of the schema (`x-oosst-unit`): `pct_width` is % of the image width. */
+  unit?: 'pct_width';
 }
 
 function typeOf(node: SchemaNode | undefined): string[] {
@@ -71,6 +73,7 @@ export function settingField(path: string): SettingField {
     numeric: enumAt<unknown>(path).some((value) => typeof value === 'number'),
     default: defaultAt<unknown>(path),
     parts: numbers ? properties.map(([name]) => name) : [],
+    ...(node?.['x-oosst-unit'] === 'pct_width' ? { unit: 'pct_width' as const } : {}),
   };
 }
 

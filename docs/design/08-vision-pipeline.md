@@ -67,6 +67,8 @@ Candidate { u, v, r, confidence ∈ [0,1], method, quality: { circularity?, resi
 
 Methods **D1** and **D2** are mandatory. **D3** is mandatory for acquisition. A fourth detector (D4, a disc template) was removed on 2026-12-15 (FR-DET-004, docs/21 §12).
 
+**Lengths in % of the image width** (change `detection-relative-units`, owner decision 2026-12-16). The settings `d1.r_min_pct`, `d1.r_max_pct`, `d2.inlier_tol_pct` and `gate.jump_pct` are in % of the image width W, not in px. The core converts each value to px with the width of each frame: px = pct · W / 100 (`settings::pct_of_width`). One value thus fits all camera modes. The defaults keep the former px values at the reference width 1280 px. Settings → Detection shows the unit "% of image width" next to each of these fields and the px value of the active camera mode, for example "6.4 px in the active camera mode (1280 px wide)". The station converts stored px values (appendix A, `settings::migrate_units`).
+
 ### 4.1 D1 — Threshold blob with weighted moments (fast; default primary)
 1. **Threshold value T** (`d1.threshold_mode`):
    - `fixed`: T = `d1.threshold` (0–255, default 80).
@@ -79,7 +81,7 @@ Methods **D1** and **D2** are mandatory. **D3** is mandatory for acquisition. A 
 4. **Morphological open** with a disc of diameter `k_open` (default 3) to remove specks.
 5. **Connected components** (8-connectivity) with stats: area A, bounding box, first and second moments, perimeter P (from the contour) and a border-touch flag.
 6. **Candidate filters.** All thresholds are configurable:
-   - A within [π·r_min², π·r_max²]. r_min and r_max come from `d1.r_min_px`/`r_max_px`, or **automatically ±25 % around r_expected** once the scale is locked.
+   - A within [π·r_min², π·r_max²]. r_min and r_max come from `d1.r_min_pct`/`d1.r_max_pct` (default 0.8 % and 25 % of the image width: 10.24 px and 320 px at 1280 px, 5.12 px and 160 px at 640 px), or **automatically ±25 % around r_expected** once the scale is locked.
    - Circularity 4πA/P² ≥ `d1.min_circularity` (default 0.75). Border-touching blobs are exempt; see step 8.
    - Eccentricity from second moments ≤ `d1.max_eccentricity` (default 0.6).
 7. **Sub-pixel centre (weighted moments).**
@@ -102,7 +104,7 @@ Methods **D1** and **D2** are mandatory. **D3** is mandatory for acquisition. A 
    - Reject the ray if it leaves the frame.
    - Reject the ray if its profile has two peaks within 70 % of each other's magnitude and closer together than 0.15·r0. These are ambiguous: ring lines, pellet holes or printing defects.
 4. **Robust fit.**
-   - RANSAC with `d2.ransac_iters` (default 40) random 3-point circle hypotheses. A point is an inlier if its residual is ≤ `d2.inlier_tol_px` (default 1.0).
+   - RANSAC with `d2.ransac_iters` (default 40) random 3-point circle hypotheses. A point is an inlier if its residual is ≤ `d2.inlier_tol_pct` · W / 100 px (default 0.08 % of the image width: 1.024 px at 1280 px, 0.512 px at 640 px).
    - Then refine with an algebraic Taubin fit on the inliers.
    - Then 3 Gauss–Newton iterations of geometric least squares that minimise Σ(‖p_i − c‖ − r)².
    - **Fixed-radius mode** (`d2.fixed_radius`, default `auto` = on when the scale is locked): fit only the centre, with r = r_expected. This is required for partial circles.
@@ -116,7 +118,7 @@ Methods **D1** and **D2** are mandatory. **D3** is mandatory for acquisition. A 
 ### 4.3 D3 — Gradient Hough circle (acquisition and validation)
 - Runs on a ×2 downscaled frame.
 - Uses Sobel gradients; only pixels with gradient magnitude ≥ `d3.min_gradient` (default 20) vote.
-- Each edge pixel votes along its gradient direction **towards darker intensity** for radii in [r_min, r_max] into a centre accumulator. The accumulator is smoothed with a 3×3 box filter.
+- Each edge pixel votes along its gradient direction **towards darker intensity** for radii in [r_min, r_max] into a centre accumulator. Without a locked scale, r_min and r_max are `d1.r_min_pct` and `d1.r_max_pct` of the frame width (§4.1); with a locked scale, r_expected ± 25 %. The accumulator is smoothed with a 3×3 box filter.
 - For the top `d3.max_peaks` (default 5) centre peaks, a radius histogram picks the best r.
 - **Dark-interior validation:** the median interior intensity must be lower than the median of the annulus [1.1r, 1.4r] by at least `d3.min_contrast` (default 25 levels).
 - Output: candidates with confidence = normalised votes × contrast factor.
@@ -148,7 +150,7 @@ These rules are the direct fix for the "spikes, lag, missing pieces" defects.
 A fused detection becomes a **valid sample** only if **all** of these hold:
 1. confidence ≥ `gate.min_confidence` (default 0.5).
 2. If the scale is locked: |r − r_expected| / r_expected ≤ `gate.radius_pct` (default 8 %).
-3. Jump gate: ‖c − c_pred‖ ≤ max(`gate.jump_px` (default 6 px), `gate.v_max_mm_s` (default 2000) × Δt × s).
+3. Jump gate: ‖c − c_pred‖ ≤ max(`gate.jump_pct` · W / 100, `gate.v_max_mm_s` (default 2000) × Δt × s), where W is the frame width in px. The default `gate.jump_pct` 0.5 gives 6.4 px at 1280 px and 3.2 px at 640 px.
 
 A sample that fails any gate is stored with flag `rejected` and the reason bits. It is **never drawn and never used in metrics**.
 
@@ -316,20 +318,20 @@ All parameters are live-adjustable in Settings → Detection. They are persisted
 | `d1.k_open` | 3 |
 | `d1.min_circularity` | 0.75 |
 | `d1.max_eccentricity` | 0.6 |
-| `d1.r_min_px` | 10 |
-| `d1.r_max_px` | 300 |
+| `d1.r_min_pct` | 0.8 (% of image width) |
+| `d1.r_max_pct` | 25 (% of image width) |
 | `d2.rays` | 90 |
 | `d2.search_band` | 0.35 |
 | `d2.min_gradient` | 8 |
 | `d2.ransac_iters` | 40 |
-| `d2.inlier_tol_px` | 1.0 |
+| `d2.inlier_tol_pct` | 0.08 (% of image width) |
 | `d2.fixed_radius` | `auto` |
 | `d3.min_gradient` | 20 |
 | `d3.max_peaks` | 5 |
 | `d3.min_contrast` | 25 |
 | `gate.min_confidence` | 0.5 |
 | `gate.radius_pct` | 8 |
-| `gate.jump_px` | 6 |
+| `gate.jump_pct` | 0.5 (% of image width) |
 | `gate.v_max_mm_s` | 2000 |
 | `gate.spike_filter` | on |
 | `trace.gap_break_ms` | auto |

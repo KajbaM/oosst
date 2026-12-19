@@ -966,6 +966,12 @@ test('FR-SET-004 tracking tolerances are edited in Settings and reach the statio
   const radius = panel.getByLabel('Radius tolerance (%)');
   await expect(radius).toHaveValue('8');
   await expect(radius).toHaveAttribute('max', '50');
+  // FR-DET-008: the jump tolerance is in % of the image width; the unit shows next to the input.
+  const jump = panel
+    .locator('.settings-field')
+    .filter({ has: page.locator('[data-setting-key="gate.jump_pct"]') });
+  await expect(jump.locator('.settings-field-unit')).toHaveText('% of image width');
+  await expect(panel.getByLabel('Jump tolerance')).toHaveValue('0.5');
   // FR-SET-001: no Apply button; a valid value applies when the field loses the focus.
   await expect(panel.getByRole('button', { name: /^Apply/ })).toHaveCount(0);
   await radius.fill('15');

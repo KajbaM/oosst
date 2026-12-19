@@ -543,6 +543,31 @@ fn fr_ui_008_each_schema_leaf_has_a_level() {
 }
 
 #[test]
+fn fr_det_001_fr_det_002_fr_det_008_schema_marks_the_keys_in_pct_of_width() {
+    // The UI shows "% of image width" and the px value for these keys only.
+    let schema = Settings::schema();
+    let marked: Vec<String> = Settings::leaves()
+        .into_iter()
+        .filter(|leaf| {
+            leaf_node(&schema, &leaf.key)
+                .and_then(|node| node.get("x-oosst-unit"))
+                .and_then(Value::as_str)
+                == Some("pct_width")
+        })
+        .map(|leaf| leaf.key)
+        .collect();
+    assert_eq!(
+        marked,
+        [
+            "d1.r_max_pct",
+            "d1.r_min_pct",
+            "d2.inlier_tol_pct",
+            "gate.jump_pct"
+        ]
+    );
+}
+
+#[test]
 fn fr_ui_008_basic_settings_are_the_approved_list() {
     let schema = Settings::schema();
     let basic: Vec<String> = Settings::leaves()

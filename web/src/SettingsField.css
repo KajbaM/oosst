@@ -51,6 +51,22 @@
 .settings-field-auto input[type='number'] {
   max-width: 160px;
 }
+/* A value in % of the image width: the input and its unit on one row (FR-DET-008). */
+.settings-field-unit-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.settings-field-unit-row > input {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 160px;
+}
+.settings-field-unit {
+  color: var(--soft);
+  white-space: nowrap;
+}
 .settings-field-parts {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));

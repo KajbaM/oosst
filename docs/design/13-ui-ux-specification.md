@@ -488,6 +488,8 @@ Trend and Score-by-aiming-time charts are also available. Every graph supports *
 - The parameters of `08-vision-pipeline.md` §11, grouped as Basic or Advanced.
 - Live preview with debug modes. Radius stability graph (last 10 s). Rejection counters by reason.
 
+*Added 2026-12-19 (change `detection-relative-units`, FR-DET-001, FR-DET-002, FR-DET-008):* a field in % of the image width (schema `x-oosst-unit: "pct_width"`: jump tolerance, minimum and maximum radius, inlier tolerance) shows the unit "% of image width" next to the control. Under the control, a line shows the px value of the active camera mode, for example "6.4 px in the active camera mode (1280 px wide)". The line follows the input text. Without an active camera mode, the field shows only the unit. The label has no unit. The px value comes from the core (`pct_of_width` through WASM, A2).
+
 ### 7.4 Other sections
 
 *Implementation (2026-11-20, FR-SET-012):* each field of the generic settings form shows its source under the hint: "Source: default", "Source: app settings" or "Source: equipment profile <name>" (`17` §4.2 `sources`).

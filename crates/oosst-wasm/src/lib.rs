@@ -865,6 +865,13 @@ pub fn live_fire_mode(gun_type: &str) -> String {
         .unwrap_or_default()
 }
 
+/// A value in % of the image width in px for a frame `width` px wide, for
+/// the px hint of a settings field (FR-DET-001, FR-DET-002, FR-DET-008).
+#[wasm_bindgen]
+pub fn pct_of_width(pct: f64, width: u32) -> f64 {
+    oosst_core::settings::pct_of_width(pct, width)
+}
+
 #[wasm_bindgen]
 pub fn core_version() -> String {
     env!("CARGO_PKG_VERSION").to_owned()
@@ -886,6 +893,12 @@ pub fn score_json(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn fr_det_008_pct_of_width_gives_px_of_the_frame() {
+        assert!((super::pct_of_width(0.5, 1280) - 6.4).abs() < 1e-12);
+        assert!((super::pct_of_width(0.5, 640) - 3.2).abs() < 1e-12);
+    }
+
     #[test]
     fn fr_pro_002_gun_type_gives_the_live_fire_mode() {
         assert_eq!(super::live_fire_mode("air_rifle"), "air");

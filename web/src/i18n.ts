@@ -182,6 +182,8 @@ const en = {
   'settings.form.autoShort': 'Auto',
   'settings.form.part': '{name} (default {default})',
   'settings.form.partsHint': 'Each value has its default in its label.',
+  'settings.form.unitPctWidth': '% of image width',
+  'settings.form.pxOfMode': '{px} px in the active camera mode ({width} px wide)',
   'settings.source.default': 'Source: default',
   'settings.source.app': 'Source: app settings',
   'settings.source.equipment': 'Source: equipment profile {name}',
@@ -194,8 +196,8 @@ const en = {
   'settings.field.d1.k_close': 'Closing kernel (px, odd)',
   'settings.field.d1.min_circularity': 'Minimum circularity',
   'settings.field.d1.max_eccentricity': 'Maximum eccentricity',
-  'settings.field.d1.r_min_pct': 'Minimum radius (% of image width)',
-  'settings.field.d1.r_max_pct': 'Maximum radius (% of image width)',
+  'settings.field.d1.r_min_pct': 'Minimum radius',
+  'settings.field.d1.r_max_pct': 'Maximum radius',
   'settings.field.kf.q': 'Kalman process noise q',
   'settings.field.tracking.acquire_downscale': 'Downscale of the full-frame search',
   'settings.field.trace.interp_max_ms': 'Longest interpolated gap (ms)',
@@ -265,7 +267,7 @@ const en = {
   'detection.param.d2.ransac_iters': 'RANSAC iterations',
   'detection.param.d2.ransac_iters.help':
     'Number of random circle tests through 3 edge points. More tests reject more wrong edge points and use more CPU.',
-  'detection.param.d2.inlier_tol_pct': 'Inlier tolerance (% of image width)',
+  'detection.param.d2.inlier_tol_pct': 'Inlier tolerance',
   'detection.param.d2.inlier_tol_pct.help':
     'Largest distance from the circle for an edge point that the fit uses.',
   'detection.param.d2.fixed_radius': 'Fixed radius',
@@ -2327,7 +2329,7 @@ const en = {
   'tracking.radiusTolerance': 'Radius tolerance (%)',
   'tracking.allowedDeviationRadiusRecorded':
     'Allowed deviation from the radius recorded at scale lock. Raise it for blur or uneven light.',
-  'tracking.jumpTolerancePct': 'Jump tolerance (% of image width)',
+  'tracking.jumpTolerance': 'Jump tolerance',
   'tracking.minimumAllowedDistancePredicted':
     'Minimum allowed distance from the predicted position. The "Max aim speed" value below can allow a larger distance.',
   'tracking.maxAimSpeedMm': 'Max aim speed (mm/s)',
