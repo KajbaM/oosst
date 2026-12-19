@@ -30,7 +30,7 @@ Tick a task that 1.3 does not mark as necessary, with the reason and the measure
 
 - [x] 4.1 Run the actor load test (1.1) after the fixes. Verify: at 900 shots each step is at most 2 × its p50 at 100 shots (the NFR-REL-002 scenario); write the before and after table into the task notes and into `openspec/GAPS.md` ("Soak").
   - Result (2026-12-19): the 2 × rule failed for the shot (2.3 ×) and the write after a change (3.4 to 4.1 ×). The project owner changed the scenario to absolute limits for these two steps: 2 ms and 15 ms (p50 at 900 shots). With these limits all steps pass. The table is in the task notes ("4.1").
-- [ ] 4.2 Run the 2 h soak with glibc on the idle development host, with `input-view`. Verify: the p95 drift check passes (p95 at the end ≤ 1.1 × p95 at the start); write the result and the stage p95 values into `openspec/GAPS.md` ("Soak"). If the memory check fails only by the allocator, write that too; the allocator is a separate decision.
+- [x] 4.2 Run the 2 h soak with glibc on the idle development host, with `input-view`. Verify: the p95 drift check passes (p95 at the end ≤ 1.1 × p95 at the start); write the result and the stage p95 values into `openspec/GAPS.md` ("Soak"). If the memory check fails only by the allocator, write that too; the allocator is a separate decision.
 - [x] 4.3 Update docs/19 §2.7 (the actor load test and the latency stages). Verify: `cargo xtask links` and `openspec validate --all --strict` pass.
 - [x] 4.4 Run `cargo xtask ci`, `cargo xtask web`, the full e2e suite, and the Windows clippy. Verify: all pass, except the flakes that `openspec/GAPS.md` lists.
   - Result (2026-12-11, the top of the stack with `nightly-soak-fps`): all passed; e2e 176 passed, 2 skipped. The Nightly soak at 100 fps on the merged stack passed (`ci-release-process` task 2.2).
@@ -232,6 +232,20 @@ Same host and settings as the `input-view` soak in `openspec/GAPS.md` ("Soak"), 
 - The soak now writes a line at each 30 s sample with a new drop or late frame.
 
 Second run (2026-12-11, stopped at 5430 s, not valid): the host was not idle. The new lines show two periods with drops and late frames, at 420 s to 690 s and from 5310 s (6310 drops and 9774 late frames after the first period, 10146 and 12575 at 5430 s). In both periods the stage frame to vision went up to 27 to 73 ms, and the actor stage stayed at 2 µs to 5 µs. The second period started with the delete of 12 GB of build caches on the same disk. So the drops come from the load of the host on the camera and vision threads, not from the actor. 4.2 needs a 2 h run on an idle host with no use of the desktop.
+
+### 4.2 Soak after the fixes (2026-12-19, passed)
+
+Release build, glibc, idle development host, `systemd-inhibit`, `OOSST_SOAK_SECONDS=7200`, 250 fps, the code of `shot-work-flat-absolute-limits` (`7751255`), 4 to 485 shots. No other work ran on the host during the soak.
+
+| RSS start → end | Growth | p95 start → end | Largest p95 | Drops | Late camera frames | Result |
+|---|---|---|---|---|---|---|
+| 96248 → 137452 kB | 40.2 MiB | 6.67 → 6.61 ms (0.99 ×) | 7.01 ms | 0 | 0 of 1814473 | all checks pass |
+
+- The 5 min p95 values stay between 6.48 and 6.98 ms, with no trend.
+- Stage p95 at the end: frame to vision 5.616 ms, vision to actor 3.881 ms, in actor 0.002 ms. The actor stage stays at 1 µs to 2 µs for the full run.
+- The sample at 1260 s has no aim latency values (p95 `NaN`). The other 24 samples have values.
+- CPU for each thread kind over 7261 s: `sim-render` 0.88 core, `cam-vision` 0.27 core, `oosst-rt` 0.04 core (262.5 s), `audio-worker` 0.02 core, the other kinds less than 0.01 core.
+- The memory check passes with glibc for the second time (40.2 MiB against 41.6 MiB on 2026-12-11). So the allocator is not necessary for NFR-REL-002 on this host.
 
 ## Workflow follow-up
 
