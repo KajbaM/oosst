@@ -81,6 +81,22 @@ jobs:
           path: web/test-results
           retention-days: 7
 
+  # NFR-PORT-006 (raspberry-pi-station task 2.2): the Rust gates on Linux
+  # arm64, the target of the Raspberry Pi station. `cargo xtask ci` runs the
+  # golden replay, so the job fails when an arm64 golden result differs from
+  # `expected.json`. GitHub hosts this runner for public repositories at no
+  # cost. The job does not run the e2e suite: the station code is the same
+  # on both architectures.
+  rust-arm64:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      # The station embeds the UI, so the gates need `web/dist`.
+      - run: npm --prefix web run build
+      - run: cargo xtask ci
+
   openspec:
     runs-on: ubuntu-22.04
     steps:
