@@ -43,6 +43,7 @@ All notable changes to OOSST are in this file. The format follows [Keep a Change
 
 ### Fixed
 
+- Build on Linux arm64 (NFR-PORT-006): the name of a V4L2 camera control no longer casts `c_char` to `u8`. On aarch64 `c_char` is already `u8`, and clippy refused the cast.
 - Setting ranges (NFR-MAIN-003): the fields of the refractory time, the A/V offset and the trace length take their range from the settings schema. The threshold has no fixed fallback values. A test fails when a settings control has a fixed `min` or `max`.
 - Device access hint on Linux (NFR-INST-005): Diagnostics and the start log show "Join the groups video and audio" only when no camera node or no microphone node gives your user read and write access. Before, the hint showed also when logind gave your user access through an ACL entry, which is the case on most desktops.
 - Diagnostics (FR-SET-010): the values of the Station card show on one line. Before, a permission warning took the label column of the card, and each value showed one character for each line. The version shows only in About, not also in the Station card.

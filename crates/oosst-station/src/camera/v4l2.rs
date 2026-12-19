@@ -704,7 +704,9 @@ fn raw_controls(device: &Device) -> Result<Vec<ControlSpec>, String> {
                     .name
                     .iter()
                     .take_while(|byte| **byte != 0)
-                    .map(|byte| *byte as u8)
+                    // `c_char` is `i8` on x86-64 and `u8` on aarch64; the
+                    // byte keeps its bits on both (NFR-PORT-006).
+                    .map(|byte| byte.to_ne_bytes()[0])
                     .collect::<Vec<_>>();
                 let menu = if query.type_ == 3 || query.type_ == 9 {
                     Some(menu_items(
