@@ -22,6 +22,7 @@
 ## 4. Documents
 
 - [ ] 4.1 Add the Raspberry Pi set-up to `docs/user/install/` and the hardware (Raspberry Pi 4 or 5, fan, USB camera, power supply) to `docs/design/06`. Verify: `cargo xtask links` passes.
+  - Partly done (2026-12-19): `docs/user/install/raspberry-pi.md` describes the `.deb` on Raspberry Pi OS with desktop, and docs/06 has HW-PC-07. The headless set-up with the image follows task 3.1 and Q-PI-4.
 - [x] 4.2 Add Q-PI-1 to Q-PI-4 to `docs/design/21`, and the milestone that the owner chooses to `docs/design/20`. Verify: `openspec validate --all --strict` passes.
   - Done 2026-12-19. The project owner chose the order: the Raspberry Pi station before the multi-station hub, and both before M10. The Raspberry Pi station is M9.1 in docs/20. Q-PI-4 is still open.
 
