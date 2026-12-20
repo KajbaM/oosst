@@ -2,7 +2,7 @@
 
 You install the OOSST package on a Raspberry Pi with a desktop. Then OOSST opens in the browser of the Raspberry Pi.
 
-> The Raspberry Pi station is new. The first release with the Raspberry Pi package is the release after 0.8.5. We did not measure the speed on a Raspberry Pi yet. A ready Raspberry Pi image without a desktop comes later.
+> The Raspberry Pi station is new. The first release with the Raspberry Pi package is the release after 0.8.5. We did not measure the speed on a Raspberry Pi yet. A ready Raspberry Pi image comes later. Until then, you can use a Raspberry Pi without a screen: see [Raspberry Pi without a screen](#raspberry-pi-without-a-screen).
 
 ## Before you start
 
@@ -22,6 +22,43 @@ You install the OOSST package on a Raspberry Pi with a desktop. Then OOSST opens
 
 To use a tablet or a phone as the screen, pair it. See [Coach view on a tablet](../use/coach-view.md#pair-the-tablet).
 
+## Raspberry Pi without a screen
+
+You can use a Raspberry Pi without a screen, a keyboard and a mouse. Then OOSST runs as a service, and you use OOSST from a phone, a tablet or a computer on the same network.
+
+You need Raspberry Pi OS 12 Lite (64-bit) on the microSD card. In Raspberry Pi Imager, set the host name, the Wi-Fi network and SSH before you write the card. In these steps, the host name is `range-pi`.
+
+1. Start the Raspberry Pi and connect to it with SSH: `ssh <user>@range-pi.local`.
+2. Copy `oosst_<version>_arm64.deb` to the Raspberry Pi, for example with `scp`.
+3. Install the package: `sudo apt install ./oosst_<version>_arm64.deb`.
+4. Turn on and start the service: `sudo systemctl enable --now oosst`.
+   The service starts OOSST now and at each start of the Raspberry Pi.
+5. Within 30 minutes, open `http://range-pi.local:8080/` on your phone, tablet or computer.
+   OOSST shows **Set up this station**.
+6. Enter a name for the device, and select **Continue as the owner**.
+   This device is now the owner of the station. It can change all settings and pair other devices.
+
+The first start turns on LAN access and the station name on the network. You can turn LAN access off in Settings → **Station** → **Network**.
+
+> Only the first device that selects **Continue as the owner** becomes the owner. After 30 minutes, or when an owner exists, other devices see the pairing page. The owner then pairs them with a PIN. See [Coach view on a tablet](../use/coach-view.md#pair-the-tablet).
+
+If `range-pi.local` does not open, use the IP address of the Raspberry Pi, for example `http://192.168.1.20:8080/`. Your router shows the address.
+
+### If you lose the owner device
+
+Remove the owner and let a new device become the owner:
+
+1. Connect to the Raspberry Pi with SSH.
+2. Run: `sudo systemctl stop oosst && sudo -u oosst -H oosst-station reset-owner && sudo systemctl start oosst`.
+   The command tells how many owner devices it removed.
+3. Within 30 minutes, open `http://range-pi.local:8080/` on the new device.
+   OOSST shows **Set up this station** again.
+4. Select **Continue as the owner**.
+
+### Where the service keeps your data
+
+The service runs as the user `oosst`. Its settings and sessions are in `/var/lib/oosst`.
+
 ## Check
 
 `oosst-station --version` in a terminal shows the version that you installed.
@@ -32,7 +69,7 @@ The places are the same as on other Linux computers. See [Install OOSST on Linux
 
 ## Remove OOSST
 
-Remove the package: `sudo apt remove oosst`. Your sessions and settings stay on the microSD card.
+Remove the package: `sudo apt remove oosst`. Your sessions and settings stay on the microSD card. The removal also stops and turns off the service.
 
 ## Next
 

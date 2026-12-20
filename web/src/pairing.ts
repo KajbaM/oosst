@@ -181,3 +181,73 @@ export function onPairingEvent(handler: (event: PairingEvent) => void): () => vo
   window.addEventListener(PAIRING_EVENT, listener);
   return () => window.removeEventListener(PAIRING_EVENT, listener);
 }
+
+/**
+ * The owner claim of a headless station (FR-NET-003, docs/17 §2, §4.8).
+ * `GET /api/v1/pairing/claim` tells if the claim is open. A station without
+ * a screen has no loopback browser, so the first device that claims in the
+ * claim time becomes the owner.
+ */
+export interface ClaimStatus {
+  open: boolean;
+  closes_in_s: number | null;
+}
+
+export interface ClaimResult {
+  client_token: string;
+  role: 'owner';
+  client_id: string;
+}
+
+const CLOSED: ClaimStatus = { open: false, closes_in_s: null };
+
+/** Reads the claim state. An error or another answer means closed. */
+export async function claimStatus(): Promise<ClaimStatus> {
+  try {
+    const response = await fetch('/api/v1/pairing/claim');
+    if (!response.ok) return CLOSED;
+    const body: unknown = await response.json();
+    if (typeof body !== 'object' || body === null || !('open' in body)) return CLOSED;
+    const { open, closes_in_s } = body as { open: unknown; closes_in_s: unknown };
+    return {
+      open: open === true,
+      closes_in_s: typeof closes_in_s === 'number' ? closes_in_s : null,
+    };
+  } catch {
+    return CLOSED;
+  }
+}
+
+/** A refused claim. `closed` is true when the station has an owner now. */
+export class ClaimError extends Error {
+  constructor(
+    message: string,
+    readonly closed: boolean,
+  ) {
+    super(message);
+  }
+}
+
+/** The user message of a refused claim (docs/17 §4.8). */
+export function claimError(status: number): ClaimError {
+  if (status === 409) return new ClaimError(t('claim.error.closed'), true);
+  if (status === 429) return new ClaimError(t('pair.error.rateLimited'), false);
+  if (status === 503) return new ClaimError(t('pair.error.unavailable'), false);
+  return new ClaimError(t('claim.error.other', { status }), false);
+}
+
+/** Sends `POST /api/v1/pairing/claim` and keeps the owner token. */
+export async function claimOwner(input: { name: string }): Promise<ClaimResult> {
+  const name = input.name.trim() || DEFAULT_CLIENT_NAME;
+  const response = await fetch('/api/v1/pairing/claim', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ client_id: clientId(), client_name: name }),
+  });
+  const body: unknown = await response.json().catch(() => null);
+  if (!response.ok) throw claimError(response.status);
+  const result = body as ClaimResult;
+  storeClientToken(result.client_token);
+  write(CLIENT_NAME_KEY, name);
+  return result;
+}

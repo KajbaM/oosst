@@ -513,6 +513,12 @@ const en = {
   'pair.error.notOpen': 'No pairing is open. Ask the owner to press Add device.',
   'pair.error.unavailable': 'The station has no library. Pairing is not available.',
   'pair.error.other': 'The station refused the pairing (HTTP {status}).',
+  'claim.title': 'Set up this station',
+  'claim.intro':
+    'This station has no owner yet. The first device that continues becomes the owner of the station.',
+  'claim.submit': 'Continue as the owner',
+  'claim.error.closed': 'Another device is the owner now. Ask the owner for a pairing PIN.',
+  'claim.error.other': 'The station refused the set-up (HTTP {status}).',
   'pair.toast.label': 'Pairing',
   'pair.toast.paired': '{name} is paired as {role}.',
   'pair.toast.revoked': 'Access of {name} is revoked. The role was {role}.',

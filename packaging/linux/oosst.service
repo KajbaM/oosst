@@ -1,0 +1,24 @@
+# OOSST station as a service, for a computer without a screen (for
+# example a Raspberry Pi). The .deb installs this unit but does not
+# enable it, so a desktop install never starts a second station.
+# Turn it on with: sudo systemctl enable --now oosst
+# See docs/user/install/raspberry-pi.md.
+[Unit]
+Description=OOSST training station (headless)
+Documentation=https://github.com/KajbaM/oosst/blob/main/docs/user/install/raspberry-pi.md
+Wants=network-online.target
+After=network-online.target sound.target
+
+[Service]
+Type=simple
+User=oosst
+Group=oosst
+ExecStart=/usr/bin/oosst-station --headless
+Restart=on-failure
+RestartSec=5
+# The settings and the library are in /var/lib/oosst (the home folder
+# of the user oosst).
+WorkingDirectory=/var/lib/oosst
+
+[Install]
+WantedBy=multi-user.target
