@@ -19,6 +19,12 @@ OPTIONS:
     --tray           Show the status tray icon on the desktop (default).
     --no-tray        Do not show the status tray icon. Also set by
                      OOSST_NO_TRAY=1.
+    --headless       Run without a screen, for example on a Raspberry Pi as a
+                     service: no browser and no tray icon. The first start
+                     turns LAN access and mDNS on. While no owner device
+                     exists, the first LAN device that selects \"Set up this
+                     station\" within network.owner_claim_minutes (default
+                     30) becomes the owner.
     --portable       Keep the settings and the library in data/ beside the
                      executable (docs/16 §2). A file named \"portable\" beside
                      the executable does the same.
@@ -37,6 +43,11 @@ COMMANDS:
     replay <DIR> --emit <FILE> [OPTIONS]
                      Play a dataset folder through the station pipeline and
                      write its shots and sound decisions (docs/19 §3.2).
+    reset-owner [--hub]
+                     Delete each owner device of a --headless station from
+                     the library, then exit. Stop the station first. The
+                     next --headless start lets a device claim the owner
+                     role again.
     -V, --version    Print the version and exit.
     -h, --help       Print this help.
 ";
@@ -50,6 +61,9 @@ pub struct Options {
     pub tray: bool,
     /// Scenario file of the simulated devices (FR-CAP-011).
     pub simulate: Option<std::path::PathBuf>,
+    /// `--headless`: no browser, no tray, the first-start provisioning
+    /// and the owner claim (FR-NET-003, NFR-INST-010).
+    pub headless: bool,
     /// Hub mode: no capture devices and no session (FR-HUB-001).
     pub hub: bool,
 }
@@ -85,6 +99,9 @@ pub enum Parsed {
     Help,
     /// `--version` (NFR-INST-006).
     Version,
+    /// `reset-owner`: delete the owner clients of the library, then exit
+    /// (FR-NET-003, Q-PI-4).
+    ResetOwner,
 }
 
 /// Parses the arguments after the program name. `env_port` is the value of
@@ -141,6 +158,34 @@ where
             other => Ok(other),
         };
     }
+    if args.first().is_some_and(|first| first == "reset-owner") {
+        args.remove(0);
+        // Only `--portable` and `--hub` (both resolved before, they select
+        // the library) and `--help` apply.
+        let plain = Options {
+            port: None,
+            open_browser: false,
+            tray: true,
+            simulate: None,
+            headless: false,
+            hub: false,
+        };
+        return match parse_station(args, None, None, false)? {
+            Parsed::Run(options)
+                if options
+                    == (Options {
+                        hub: options.hub,
+                        ..plain
+                    }) =>
+            {
+                Ok(Parsed::ResetOwner)
+            }
+            Parsed::Run(_) => {
+                Err("reset-owner takes no options except --portable and --hub".to_owned())
+            }
+            other => Ok(other),
+        };
+    }
     if args.first().is_some_and(|first| first == "replay") {
         args.remove(0);
         if args.is_empty() || args[0].to_string_lossy().starts_with("--") {
@@ -187,6 +232,7 @@ fn parse_station(
     let mut tray = env_no_tray.is_none_or(|value| matches!(value.trim(), "" | "0"));
     let mut simulate = None;
     let mut hub = false;
+    let mut headless = false;
     let mut args = args.into_iter();
     while let Some(arg) = args.next() {
         let arg = arg
@@ -199,6 +245,7 @@ fn parse_station(
             "--no-open" => open_browser = false,
             "--tray" => tray = true,
             "--no-tray" => tray = false,
+            "--headless" => headless = true,
             // Resolved before the settings load (`locations.rs`).
             "--portable" => {}
             // Also resolved before the settings load (`locations.rs`).
@@ -230,12 +277,18 @@ fn parse_station(
     if hub && simulate.is_some() {
         return Err(hub_refused("--simulate"));
     }
+    if headless {
+        // A station without a screen opens no browser and no tray icon.
+        open_browser = false;
+        tray = false;
+    }
     Ok(Parsed::Run(Options {
         port,
         open_browser,
         tray,
         simulate,
         hub,
+        headless,
     }))
 }
 
@@ -351,6 +404,7 @@ mod tests {
                 tray: true,
                 simulate: None,
                 hub: false,
+                headless: false,
             }))
         );
     }
@@ -363,6 +417,7 @@ mod tests {
             tray: true,
             simulate: Some("testdata/scenarios/basic_ap10.json".into()),
             hub: false,
+            headless: false,
         }));
         assert_eq!(
             run(
@@ -394,6 +449,7 @@ mod tests {
                 open_browser: false,
                 tray: true,
                 simulate: None,
+                headless: false,
                 hub: true,
             }))
         );
@@ -424,6 +480,7 @@ mod tests {
                 tray: true,
                 simulate: None,
                 hub: false,
+                headless: false,
             }))
         );
         assert_eq!(
@@ -434,6 +491,7 @@ mod tests {
                 tray: true,
                 simulate: None,
                 hub: false,
+                headless: false,
             }))
         );
     }
@@ -488,6 +546,48 @@ mod tests {
         // The CLI wins over the environment.
         assert!(tray(&["--tray"], Some("1")));
         assert!(!tray(&["--tray", "--no-tray"], None));
+    }
+
+    #[test]
+    fn nfr_inst_010_headless_flag_means_no_open_and_no_tray() {
+        let expected = Ok(Parsed::Run(Options {
+            port: None,
+            open_browser: false,
+            tray: false,
+            simulate: None,
+            headless: true,
+            hub: false,
+        }));
+        assert_eq!(run(&["--headless"], None), expected);
+        // `--headless` wins over `--open` and `--tray` in any order.
+        assert_eq!(run(&["--open", "--tray", "--headless"], None), expected);
+        assert_eq!(run(&["--headless", "--open", "--tray"], None), expected);
+        let Ok(Parsed::Run(options)) = run(&["--headless", "--port", "9000"], None) else {
+            panic!("headless with a port");
+        };
+        assert_eq!((options.port, options.headless), (Some(9000), true));
+        // Without the flag the station is not headless.
+        let Ok(Parsed::Run(options)) = run(&[], None) else {
+            panic!("defaults");
+        };
+        assert!(!options.headless);
+    }
+
+    #[test]
+    fn fr_net_003_reset_owner_command_parses() {
+        assert_eq!(run(&["reset-owner"], None), Ok(Parsed::ResetOwner));
+        assert_eq!(
+            run(&["reset-owner", "--portable"], None),
+            Ok(Parsed::ResetOwner)
+        );
+        // A hub keeps its library in `hub/`, so `--hub` selects it.
+        assert_eq!(run(&["reset-owner", "--hub"], None), Ok(Parsed::ResetOwner));
+        // OOSST_PORT does not apply to the command.
+        assert_eq!(run(&["reset-owner"], Some("9000")), Ok(Parsed::ResetOwner));
+        assert_eq!(run(&["reset-owner", "--help"], None), Ok(Parsed::Help));
+        assert!(run(&["reset-owner", "--port", "9000"], None).is_err());
+        assert!(run(&["reset-owner", "--headless"], None).is_err());
+        assert!(run(&["reset-owner", "--bad"], None).is_err());
     }
 
     #[test]

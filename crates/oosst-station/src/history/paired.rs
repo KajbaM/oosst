@@ -6,8 +6,9 @@ use crate::paired_clients::Stored;
 use rusqlite::{params, Connection};
 use serde_json::Value;
 
-/// A new paired client. `role` is `coach` or `viewer`; the table refuses
-/// each other value.
+/// A new paired client. `role` is `coach` or `viewer`, or `owner` for the
+/// owner claim of a `--headless` station; the table refuses each other
+/// value.
 pub struct NewClient {
     pub client_id: String,
     pub client_name: String,
@@ -92,5 +93,13 @@ pub fn delete(connection: &Connection, client_id: &str) -> Result<Value, String>
     connection
         .execute("DELETE FROM paired_client WHERE client_id=?1", [client_id])
         .map(|count| Value::Bool(count > 0))
+        .map_err(|error| error.to_string())
+}
+
+/// Deletes each client with the role `owner` (`oosst-station
+/// reset-owner`, FR-NET-003). Returns the number of deleted rows.
+pub fn delete_owners(connection: &Connection) -> Result<usize, String> {
+    connection
+        .execute("DELETE FROM paired_client WHERE role='owner'", [])
         .map_err(|error| error.to_string())
 }

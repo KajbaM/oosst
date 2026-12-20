@@ -27,6 +27,8 @@ struct Rig {
     neighbour: SocketAddr,
     coach: SocketAddr,
     clock: Arc<TestClock>,
+    /// The pairing state of the station (the owner claim tests open it).
+    pairing: Arc<Pairing>,
     path: PathBuf,
     /// The producer side of the hub.
     events: broadcast::Sender<crate::ServerEvent>,
@@ -109,6 +111,7 @@ async fn rig_with(network: Arc<crate::network_api::NetworkState>) -> Rig {
         Arc::new(TestRandom::new(7)),
     ));
     Rig {
+        pairing: Arc::clone(&state.pairing),
         events: state.events.clone(),
         owner: serve(state.clone(), None, None).await,
         remote: serve(state.clone(), Some("192.168.1.20:50000"), None).await,
@@ -549,3 +552,6 @@ mod revoke;
 
 #[path = "network_api_tests.rs"]
 mod network_info;
+
+#[path = "pairing_claim_tests.rs"]
+mod claim;

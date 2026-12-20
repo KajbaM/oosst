@@ -65,6 +65,8 @@ pub struct AppSettingsStore {
     /// Where the next save keeps a copy of the version 1 file, when the
     /// version 2 file replaces it (the `OOSST_APP_SETTINGS_PATH` file).
     v1_copy: Mutex<Option<PathBuf>>,
+    /// True when no settings file existed at the load: the first start.
+    first_start: bool,
 }
 
 /// A parsed settings file.
@@ -116,6 +118,8 @@ impl AppSettingsStore {
         }
         let mut v1_settings = None;
         let mut v1_copy = None;
+        let first_start =
+            matches!(&read, Err(error) if error.kind() == std::io::ErrorKind::NotFound);
         let (settings, load_error) = match read {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                 (Settings::default(), None)
@@ -164,7 +168,14 @@ impl AppSettingsStore {
             load_error,
             v1_settings: Mutex::new(v1_settings),
             v1_copy: Mutex::new(v1_copy),
+            first_start,
         }
+    }
+
+    /// True when no settings file existed at the load (the first start of
+    /// the station, `--headless` provisioning).
+    pub fn first_start(&self) -> bool {
+        self.first_start
     }
 
     /// Converts the shot keys of a loaded version 1 file with `context`

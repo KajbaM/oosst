@@ -1012,6 +1012,25 @@ impl HistoryStore {
         resolve(&self.path) == resolve(&default_library_path())
     }
 
+    /// Deletes each paired client with the role `owner` from the library
+    /// at `path` (`oosst-station reset-owner`, FR-NET-003, Q-PI-4).
+    /// Returns the number of deleted clients. A missing library, or a
+    /// library before version 12, has no owner client and does not
+    /// change. Stop the station first: it keeps the tokens in memory.
+    pub fn delete_owner_clients(path: &std::path::Path) -> Result<usize, String> {
+        if !path.is_file() {
+            return Ok(0);
+        }
+        let connection = Connection::open(path).map_err(error)?;
+        connection
+            .busy_timeout(Duration::from_secs(5))
+            .map_err(error)?;
+        if schema::check(&connection)? < 12 {
+            return Ok(0);
+        }
+        paired::delete_owners(&connection)
+    }
+
     pub fn open(path: PathBuf) -> Result<(Arc<Self>, HistoryWriter), String> {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent).map_err(error)?;

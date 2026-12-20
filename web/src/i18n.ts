@@ -235,6 +235,8 @@ const en = {
   'settings.field.station.data_dir': 'Library folder (after a restart, empty for the system folder)',
   'settings.field.station.portable': 'Keep the library beside the program in data/ (after a restart)',
   'settings.field.network.aim_replay_buffer_s': 'Aim history for reconnecting clients (s, after a restart)',
+  'settings.field.network.owner_claim_minutes':
+    'Owner claim time of a headless station (min, after a restart)',
   'settings.field.network.client_queue_max_mb': 'Send queue per client (MB)',
   'settings.field.preview.jpeg_quality': 'Camera preview JPEG quality',
   'settings.field.network.pairing_ttl_s': 'Pairing PIN lifetime (s)',

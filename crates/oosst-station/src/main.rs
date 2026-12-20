@@ -35,6 +35,7 @@ mod device_watch;
 mod diagnostics;
 mod disciplines;
 mod equipment_api;
+mod headless;
 mod history;
 mod hub;
 mod hub_mode;
@@ -259,8 +260,28 @@ async fn station_main() -> anyhow::Result<()> {
             print!("{}", cli::HELP);
             return Ok(());
         }
+        // FR-NET-003, Q-PI-4: the owner of a `--headless` station is lost.
+        Ok(cli::Parsed::ResetOwner) => {
+            let path = history::default_path();
+            let deleted =
+                history::HistoryStore::delete_owner_clients(&path).map_err(anyhow::Error::msg)?;
+            tracing::info!(deleted, library = %path.display(), "owner clients deleted");
+            println!(
+                "OOSST reset-owner: {deleted} owner device(s) deleted from {}. \
+                 The next --headless start opens the owner claim again.",
+                path.display()
+            );
+            return Ok(());
+        }
         Err(message) => anyhow::bail!(message),
     };
+    // A station without a screen turns LAN access and mDNS on at its first
+    // start (NFR-INST-010). A failure is logged; the station still starts.
+    if options.headless {
+        if let Err(error) = headless::provision(&app_settings) {
+            tracing::error!(%error, "headless provisioning failed");
+        }
+    }
     let (commands, command_rx) = mpsc::channel(128);
     let (events, _) = broadcast::channel(2048);
     // The hub subscribes before any producer runs, so it sees every event.
@@ -398,6 +419,10 @@ async fn station_main() -> anyhow::Result<()> {
         network,
         mode: hub_mode::StationMode::from_flag(options.hub),
     };
+    // Only a `--headless` station accepts an owner token (FR-NET-003).
+    if options.headless {
+        state.pairing.clients().allow_owner();
+    }
     // Tokens are checked in memory; the library is read once (FR-NET-003).
     if let Some(history) = &state.history {
         match history.paired_clients() {
@@ -406,6 +431,11 @@ async fn station_main() -> anyhow::Result<()> {
                 tracing::warn!(%error, "paired clients not loaded; each client must pair again");
             }
         }
+    }
+    if options.headless {
+        state.pairing.open_claim(headless::claim_window(
+            start_settings.network.owner_claim_minutes,
+        ));
     }
     let debug_events = state.events.clone();
     state
@@ -1017,6 +1047,10 @@ fn router(state: AppState, policy: security::SharedPolicy) -> Router {
         .route("/api/v1/simulator/events", post(sim::api::inject))
         .route("/api/v1/pairing/start", post(pairing_api::start))
         .route("/api/v1/pairing/complete", post(pairing_api::complete))
+        .route(
+            "/api/v1/pairing/claim",
+            get(pairing_api::claim_status).post(pairing_api::claim),
+        )
         .route("/api/v1/pairing/clients", get(pairing_api::clients))
         .route(
             "/api/v1/pairing/clients/{client_id}",

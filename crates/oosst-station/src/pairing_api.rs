@@ -7,6 +7,11 @@
 //!   `client_id`, and sets the cookie `oosst_token`.
 //! - `GET /api/v1/pairing/clients` (owner): the paired clients.
 //! - `DELETE /api/v1/pairing/clients/{client_id}` (owner): revoke.
+//! - `GET /api/v1/pairing/claim` (public): `{open, closes_in_s}`.
+//! - `POST /api/v1/pairing/claim` (public) `{client_id, client_name}`:
+//!   the owner claim of a `--headless` station (Q-PI-4). 201 with
+//!   `client_token`, `role` `owner` and `client_id`, and the cookie
+//!   `oosst_token`; 409 `claim_closed` when no claim is possible.
 //!
 //! The pairing events go on the `log` channel (FR-UI-004):
 //! `pairing.paired`, `pairing.ended` (5 wrong PINs or tokens) and
@@ -21,7 +26,7 @@ use crate::{
     access::Role,
     history::{self, paired::NewClient},
     paired_clients::Stored,
-    pairing::{Credential, Refusal},
+    pairing::{ClaimRefusal, Credential, Granted, Refusal},
     security::Policy,
     shooters_api::ApiError,
     AppState, ServerEvent,
@@ -177,7 +182,12 @@ fn parse_complete(body: &[u8]) -> Result<(CompleteRequest, Credential), ApiError
         (None, Some(token)) => Credential::OneTimeToken(token.clone()),
         _ => return Err(invalid("pin", "send pin or one_time_token")),
     };
-    let id = &request.client_id;
+    check_client(&request.client_id, &request.client_name)?;
+    Ok((request, credential))
+}
+
+/// Checks `client_id` and `client_name` of a `complete` or `claim` body.
+fn check_client(id: &str, name: &str) -> Result<(), ApiError> {
     if id.is_empty()
         || id.chars().count() > MAX_NAME
         || !id
@@ -189,14 +199,14 @@ fn parse_complete(body: &[u8]) -> Result<(CompleteRequest, Credential), ApiError
             "client_id must have 1 to 64 letters, digits, - or _",
         ));
     }
-    let name = request.client_name.trim();
+    let name = name.trim();
     if name.is_empty() || name.chars().count() > MAX_NAME || name.chars().any(char::is_control) {
         return Err(invalid(
             "client_name",
             "client_name must have 1 to 64 characters",
         ));
     }
-    Ok((request, credential))
+    Ok(())
 }
 
 fn rate_limited() -> ApiError {
@@ -221,11 +231,7 @@ pub async fn complete(State(state): State<AppState>, request: Request) -> Respon
 }
 
 async fn complete_inner(state: AppState, request: Request) -> Result<Response, ApiError> {
-    // Without a peer address all such requests share one limit.
-    let ip = request
-        .extensions()
-        .get::<ConnectInfo<SocketAddr>>()
-        .map_or(IpAddr::V4(Ipv4Addr::UNSPECIFIED), |peer| peer.0.ip());
+    let ip = peer_ip(&request);
     if state.pairing.attempt(ip) == Err(Refusal::RateLimited) {
         tracing::info!(%ip, "pairing attempt refused: rate limit");
         return Err(rate_limited());
@@ -269,12 +275,124 @@ async fn complete_inner(state: AppState, request: Request) -> Result<Response, A
             }
             Refusal::Random(message) => ApiError::internal(message),
         })?;
-    let client_name = request.client_name.trim().to_owned();
+    store_client(
+        &state,
+        &store,
+        granted,
+        &request.client_id,
+        &request.client_name,
+        ip,
+    )
+    .await
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ClaimRequest {
+    client_id: String,
+    client_name: String,
+}
+
+/// The IP address of the socket peer. Without a peer address all such
+/// requests share one attempt limit.
+fn peer_ip(request: &Request) -> IpAddr {
+    request
+        .extensions()
+        .get::<ConnectInfo<SocketAddr>>()
+        .map_or(IpAddr::V4(Ipv4Addr::UNSPECIFIED), |peer| peer.0.ip())
+}
+
+/// `GET /api/v1/pairing/claim` (public, FR-NET-003, Q-PI-4): `open` is
+/// true while a client can claim the role `owner`. `closes_in_s` is the
+/// time until the window closes, else `null`.
+pub async fn claim_status(State(state): State<AppState>) -> Response {
+    let left = state.pairing.claim_open();
+    secret(json!({
+        "open": left.is_some(),
+        "closes_in_s": left.map(|left| left.as_secs()),
+    }))
+}
+
+/// `POST /api/v1/pairing/claim` (public, FR-NET-003, Q-PI-4). The
+/// attempt limit of the PIN applies first. Each claim and each refused
+/// claim is counted in the diagnostics (A10).
+pub async fn claim(State(state): State<AppState>, request: Request) -> Response {
+    let mut response = claim_inner(&state, request)
+        .await
+        .unwrap_or_else(IntoResponse::into_response);
+    if response.status() == StatusCode::TOO_MANY_REQUESTS {
+        response
+            .headers_mut()
+            .insert(header::RETRY_AFTER, HeaderValue::from_static("1"));
+    }
+    if response.status().is_success() {
+        state.stats.owner_claimed();
+    } else {
+        state.stats.owner_claim_refused();
+    }
+    response
+}
+
+async fn claim_inner(state: &AppState, request: Request) -> Result<Response, ApiError> {
+    let ip = peer_ip(&request);
+    if state.pairing.attempt(ip) == Err(Refusal::RateLimited) {
+        tracing::info!(%ip, "owner claim refused: rate limit");
+        return Err(rate_limited());
+    }
+    let body = axum::body::to_bytes(request.into_body(), MAX_BODY)
+        .await
+        .map_err(|_| invalid("body", "body too large"))?;
+    let request: ClaimRequest = serde_json::from_slice(&body).map_err(|_| {
+        invalid(
+            "body",
+            "body must be a JSON object with client_id and client_name only",
+        )
+    })?;
+    check_client(&request.client_id, &request.client_name)?;
+    let store = crate::shooters_api::store(state)?;
+    let granted = state.pairing.claim().map_err(|refusal| match refusal {
+        ClaimRefusal::Closed => {
+            tracing::info!(%ip, "owner claim refused: closed");
+            ApiError::new(
+                StatusCode::CONFLICT,
+                "claim_closed",
+                "this station has an owner, or the time to claim it has ended",
+            )
+        }
+        ClaimRefusal::Random(message) => ApiError::internal(message),
+    })?;
+    let stored = store_client(
+        state,
+        &store,
+        granted,
+        &request.client_id,
+        &request.client_name,
+        ip,
+    )
+    .await;
+    state.pairing.claim_done();
+    let mut response = stored?;
+    *response.status_mut() = StatusCode::CREATED;
+    tracing::info!(client_id = %request.client_id, %ip, "owner claimed by a LAN client");
+    Ok(response)
+}
+
+/// Stores the client of `granted` in the library and in memory, sends
+/// `pairing.paired` and gives the token response with the cookie.
+async fn store_client(
+    state: &AppState,
+    store: &crate::history::HistoryStore,
+    granted: Granted,
+    client_id: &str,
+    client_name: &str,
+    ip: IpAddr,
+) -> Result<Response, ApiError> {
+    let client_name = client_name.trim().to_owned();
     let utc = history::utc_from_unix_ms(u128::try_from(granted.unix_ms).unwrap_or(0));
     store
         .writer()
         .paired_client(NewClient {
-            client_id: request.client_id.clone(),
+            client_id: client_id.to_owned(),
             client_name: client_name.clone(),
             role: granted.role.name(),
             token_hash: granted.token_hash,
@@ -288,7 +406,7 @@ async fn complete_inner(state: AppState, request: Request) -> Result<Response, A
     // The token works from now on (FR-NET-003). The old token of a known
     // `client_id` stops working, and its sockets close.
     let replaced = state.pairing.clients().insert(Stored {
-        client_id: request.client_id.clone(),
+        client_id: client_id.to_owned(),
         client_name: client_name.clone(),
         role: granted.role.name().to_owned(),
         token_hash: granted.token_hash,
@@ -296,16 +414,16 @@ async fn complete_inner(state: AppState, request: Request) -> Result<Response, A
         last_seen_utc: utc,
     });
     if replaced {
-        state.hub.revoke(&request.client_id);
+        state.hub.revoke(client_id);
     }
     publish(
-        &state,
+        state,
         "pairing.paired",
-        json!({"level": "info", "client_id": request.client_id,
+        json!({"level": "info", "client_id": client_id,
             "client_name": client_name, "role": granted.role, "replaced": replaced}),
     );
     tracing::info!(
-        client_id = %request.client_id,
+        client_id = %client_id,
         client_name = %client_name,
         role = granted.role.name(),
         %ip,
@@ -319,7 +437,7 @@ async fn complete_inner(state: AppState, request: Request) -> Result<Response, A
     let mut response = secret(json!({
         "client_token": granted.client_token,
         "role": granted.role,
-        "client_id": request.client_id,
+        "client_id": client_id,
     }));
     response.headers_mut().insert(header::SET_COOKIE, cookie);
     Ok(response)

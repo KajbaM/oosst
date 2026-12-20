@@ -9,7 +9,9 @@
 //! - A lookup compares the digest with each entry in constant time and
 //!   does not stop at a match.
 //! - A stored role other than `coach` or `viewer` is refused, so a token
-//!   never gives `owner` (fail closed).
+//!   never gives `owner` (fail closed). Only a `--headless` station calls
+//!   [`PairedClients::allow_owner`]; then a claimed owner token gives
+//!   `owner` (FR-NET-003, Q-PI-4).
 //! - `last_seen_utc` changes in memory on each use. The library gets the
 //!   new value at most once per [`SEEN_WRITE_INTERVAL`] for each client.
 
@@ -19,7 +21,10 @@ use crate::{
 };
 use serde_json::{json, Value};
 use std::{
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex, MutexGuard, PoisonError,
+    },
     time::Duration,
 };
 
@@ -69,14 +74,8 @@ pub struct Paired {
 pub struct PairedClients {
     clock: Arc<dyn Clock>,
     known: Mutex<Vec<Known>>,
-}
-
-fn role(name: &str) -> Option<Role> {
-    match name {
-        "coach" => Some(Role::Coach),
-        "viewer" => Some(Role::Viewer),
-        _ => None,
-    }
+    /// True on a `--headless` station: a stored `owner` role is valid.
+    owner: AtomicBool,
 }
 
 impl PairedClients {
@@ -84,6 +83,32 @@ impl PairedClients {
         Self {
             clock,
             known: Mutex::new(Vec::new()),
+            owner: AtomicBool::new(false),
+        }
+    }
+
+    /// Accepts the stored role `owner` from now on (a `--headless`
+    /// station, FR-NET-003). Call it before [`Self::load`].
+    pub fn allow_owner(&self) {
+        self.owner.store(true, Ordering::SeqCst);
+    }
+
+    /// True when a stored `owner` role is valid.
+    pub fn owner_allowed(&self) -> bool {
+        self.owner.load(Ordering::SeqCst)
+    }
+
+    /// True when a client with the role `owner` exists.
+    pub fn has_owner(&self) -> bool {
+        self.known().iter().any(|client| client.role == Role::Owner)
+    }
+
+    fn role(&self, name: &str) -> Option<Role> {
+        match name {
+            "coach" => Some(Role::Coach),
+            "viewer" => Some(Role::Viewer),
+            "owner" if self.owner_allowed() => Some(Role::Owner),
+            _ => None,
         }
     }
 
@@ -99,7 +124,7 @@ impl PairedClients {
     pub fn load(&self, rows: Vec<Stored>) {
         let mut known = Vec::with_capacity(rows.len());
         for row in rows {
-            let Some(role) = role(&row.role) else {
+            let Some(role) = self.role(&row.role) else {
                 tracing::warn!(client_id = %row.client_id, "paired client with an unknown role ignored");
                 continue;
             };
@@ -121,7 +146,7 @@ impl PairedClients {
     /// replaced, so its old token stops working. Returns true when it
     /// replaced a client.
     pub fn insert(&self, row: Stored) -> bool {
-        let Some(role) = role(&row.role) else {
+        let Some(role) = self.role(&row.role) else {
             return false;
         };
         let mut known = self.known();
@@ -261,5 +286,41 @@ mod tests {
         assert_eq!(clients.authenticate("token-a"), None);
         let new = clients.authenticate("token-a2").expect("a2");
         assert_eq!((new.role, new.write_seen), (Role::Viewer, None));
+    }
+
+    #[test]
+    fn fr_net_003_owner_token_only_on_a_headless_station() {
+        let clock = Arc::new(TestClock::new(1_789_000_000_000));
+        let rows = || {
+            vec![
+                stored("o", "owner", "token-o"),
+                stored("c", "coach", "token-c"),
+            ]
+        };
+        // Without `--headless` a stored owner gives nothing (fail closed).
+        let desktop = PairedClients::new(Arc::clone(&clock) as _);
+        desktop.load(rows());
+        assert!(!desktop.has_owner());
+        assert_eq!(desktop.authenticate("token-o"), None);
+        assert!(!desktop.insert(stored("o2", "owner", "token-o2")));
+        assert_eq!(desktop.authenticate("token-o2"), None);
+        // A `--headless` station accepts the claimed owner.
+        let headless = PairedClients::new(Arc::clone(&clock) as _);
+        headless.allow_owner();
+        headless.load(rows());
+        assert!(headless.has_owner());
+        assert_eq!(
+            headless.authenticate("token-o").expect("owner").role,
+            Role::Owner
+        );
+        let owners: Vec<Value> = headless
+            .list()
+            .into_iter()
+            .filter(|row| row["role"] == "owner")
+            .collect();
+        assert_eq!(owners.len(), 1);
+        assert_eq!(owners[0]["client_id"], "o");
+        assert!(headless.remove("o").is_some());
+        assert!(!headless.has_owner());
     }
 }
