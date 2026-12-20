@@ -1,0 +1,309 @@
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { errorMessage, requestJson } from '../api';
+import { hasMessage, t, type MessageKey } from '../i18n';
+import { formatScore } from '../score';
+import { defaultAt } from '../settingsSchema';
+import { StationStream, type StreamStatus } from '../stream';
+import { drawTargetFace, LOGICAL_SIZE, prepareCanvas, toCanvas, type ViewGeometry } from '../targetRenderer';
+import type { Target } from '../types';
+import {
+  applyLaneEvent,
+  emptyLane,
+  parseStations,
+  relayUrl,
+  tileState,
+  type HubStation,
+  type LaneState,
+  type TileState,
+} from './hubModel';
+import './HubView.css';
+
+/**
+ * The hub view (FR-HUB-004, `multi-station-hub` task 3.1): one tile for
+ * each station of `GET /api/v1/hub/stations`, with the live target and
+ * the trace, the last score, the session phase, the connection state and
+ * the round-trip time. A paired tile reads its lane through the relay of
+ * the hub, so it gets the resume and the `gap` messages of the station.
+ * A tile without a token pairs with the PIN of the station (FR-HUB-003).
+ */
+
+/** The refresh interval of the station list. */
+const LIST_INTERVAL_MS = 2000;
+/** The repaint interval of a tile. */
+const PAINT_INTERVAL_MS = 100;
+/** The device pixels of a tile canvas. */
+const CANVAS_PIXELS = 320;
+
+const targets = new Map<string, Promise<Target>>();
+
+/** The target definition `id`, read once from the hub. */
+function loadTarget(id: string): Promise<Target> {
+  let target = targets.get(id);
+  if (!target) {
+    target = requestJson<Target>(`/api/v1/targets/${encodeURIComponent(id)}`);
+    target.catch(() => targets.delete(id));
+    targets.set(id, target);
+  }
+  return target;
+}
+
+function cssToken(name: string): string {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
+
+function drawLane(canvas: HTMLCanvasElement, target: Target | null, lane: LaneState): void {
+  const context = prepareCanvas(canvas, CANVAS_PIXELS);
+  if (!context || !target) return;
+  const card = Math.min(target.card.width_mm, target.card.height_mm);
+  const geometry: ViewGeometry = {
+    centerX: LOGICAL_SIZE / 2,
+    centerY: LOGICAL_SIZE / 2,
+    scale: (LOGICAL_SIZE * 0.85) / card,
+  };
+  drawTargetFace(context, target, geometry, {
+    paper: defaultAt<string>('display.paper_color'),
+    showRings: true,
+  });
+  if (lane.trace.length > 1) {
+    context.strokeStyle = cssToken('--lime');
+    context.lineWidth = 4;
+    context.beginPath();
+    lane.trace.forEach((point, index) => {
+      const { x, y } = toCanvas(geometry, point);
+      if (index === 0) context.moveTo(x, y);
+      else context.lineTo(x, y);
+    });
+    context.stroke();
+  }
+  if (lane.lastShot) {
+    const { x, y } = toCanvas(geometry, lane.lastShot);
+    context.fillStyle = cssToken('--orange');
+    context.beginPath();
+    context.arc(x, y, (target.default_projectile_diameter_mm * geometry.scale) / 2, 0, Math.PI * 2);
+    context.fill();
+  }
+}
+
+/** The time of `ms` (client clock) as a wall-clock time. */
+function wallTime(ms: number): string {
+  return new Date(Date.now() - (performance.now() - ms)).toLocaleTimeString();
+}
+
+function PairForm({ station, onPaired }: { station: HubStation; onPaired: () => void }) {
+  const [pin, setPin] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    requestJson(`/api/v1/hub/stations/${encodeURIComponent(station.station_id)}/pair`, {
+      method: 'POST',
+      body: JSON.stringify({ pin: pin.trim() }),
+    })
+      .then(() => {
+        setPin('');
+        onPaired();
+      })
+      .catch((reason: unknown) => setError(errorMessage(reason)))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <form className="hub-pair" onSubmit={submit}>
+      <label>
+        {t('hub.pinLabel')}
+        <input
+          inputMode="numeric"
+          autoComplete="off"
+          value={pin}
+          onChange={(event) => setPin(event.target.value)}
+          aria-label={t('hub.pinFor', { name: station.name })}
+        />
+      </label>
+      <button type="submit" disabled={busy || !pin.trim()}>
+        {t('hub.pair')}
+      </button>
+      {error && (
+        <p className="hub-error" role="alert">
+          {error}
+        </p>
+      )}
+    </form>
+  );
+}
+
+function LaneTile({ station, onPaired }: { station: HubStation; onPaired: () => void }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const live = useRef<LaneState>(emptyLane());
+  const dirty = useRef(false);
+  const [lane, setLane] = useState<LaneState>(emptyLane);
+  const [status, setStatus] = useState<StreamStatus | null>(null);
+  const [target, setTarget] = useState<Target | null>(null);
+
+  useEffect(() => {
+    if (!station.paired) return undefined;
+    live.current = emptyLane();
+    const stream = new StationStream({
+      url: relayUrl(station.station_id, window.location),
+      onStatus: setStatus,
+      onEvent: (event) => {
+        live.current = applyLaneEvent(live.current, event, performance.now());
+        dirty.current = true;
+      },
+    });
+    stream.start();
+    const paint = window.setInterval(() => {
+      if (!dirty.current) return;
+      dirty.current = false;
+      setLane(live.current);
+    }, PAINT_INTERVAL_MS);
+    return () => {
+      window.clearInterval(paint);
+      stream.stop();
+      setStatus(null);
+    };
+  }, [station.station_id, station.paired]);
+
+  useEffect(() => {
+    if (!lane.targetId) return undefined;
+    let active = true;
+    loadTarget(lane.targetId)
+      .then((loaded) => {
+        if (active) setTarget(loaded);
+      })
+      .catch(() => {
+        if (active) setTarget(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [lane.targetId]);
+
+  useEffect(() => {
+    if (canvas.current) drawLane(canvas.current, target, lane);
+  }, [target, lane]);
+
+  const state: TileState = tileState(station, status?.state ?? null);
+  const statusKey = lane.sessionStatus ? `hub.session.${lane.sessionStatus}` : '';
+  const phase = lane.phase ?? (hasMessage(statusKey) ? t(statusKey) : lane.sessionStatus);
+  return (
+    <article
+      className={`hub-tile hub-tile-${state}`}
+      aria-label={t('hub.laneLabel', { lane: station.lane, name: station.name })}
+    >
+      <header className="hub-tile-header">
+        <span className="hub-lane">{t('hub.lane', { lane: station.lane })}</span>
+        <span className="hub-name">{station.name}</span>
+        <span className={`hub-state hub-state-${state}`} role="status">
+          {t(`hub.state.${state}` as MessageKey)}
+        </span>
+      </header>
+      {state === 'not_paired' ? (
+        <PairForm station={station} onPaired={onPaired} />
+      ) : (
+        <>
+          <canvas
+            ref={canvas}
+            className="hub-target"
+            aria-label={t('hub.targetOf', { name: station.name })}
+          />
+          <dl className="hub-facts">
+            <div>
+              <dt>{t('hub.lastScore')}</dt>
+              <dd className="hub-score">{lane.lastShot ? formatScore(lane.lastShot.score_tenths) : '–'}</dd>
+            </div>
+            <div>
+              <dt>{t('hub.phase')}</dt>
+              <dd>{phase ?? '–'}</dd>
+            </div>
+            <div>
+              <dt>{t('hub.roundTrip')}</dt>
+              <dd>{status?.rttMs != null ? t('hub.rttMs', { ms: Math.round(status.rttMs) }) : '–'}</dd>
+            </div>
+          </dl>
+          {state === 'lost' && lane.lastDataMs !== null && (
+            <p className="hub-lost">{t('hub.lastData', { time: wallTime(lane.lastDataMs) })}</p>
+          )}
+        </>
+      )}
+    </article>
+  );
+}
+
+function AddStation({ onAdded }: { onAdded: () => void }) {
+  const [url, setUrl] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    requestJson('/api/v1/hub/stations', { method: 'POST', body: JSON.stringify({ url: url.trim() }) })
+      .then(() => {
+        setUrl('');
+        onAdded();
+      })
+      .catch((reason: unknown) => setError(errorMessage(reason)))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <form className="hub-add" onSubmit={submit}>
+      <label>
+        {t('hub.addressLabel')}
+        <input
+          type="url"
+          placeholder={t('hub.addressPlaceholder')}
+          value={url}
+          onChange={(event) => setUrl(event.target.value)}
+        />
+      </label>
+      <button type="submit" disabled={busy || !url.trim()}>
+        {t('hub.addStation')}
+      </button>
+      {error && (
+        <p className="hub-error" role="alert">
+          {error}
+        </p>
+      )}
+    </form>
+  );
+}
+
+export default function HubView() {
+  const [stations, setStations] = useState<HubStation[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const refresh = useCallback(() => {
+    requestJson<unknown>('/api/v1/hub/stations')
+      .then((answer) => {
+        setStations(parseStations(answer));
+        setError(null);
+      })
+      .catch((reason: unknown) => setError(errorMessage(reason)))
+      .finally(() => setLoaded(true));
+  }, []);
+  useEffect(() => {
+    refresh();
+    const timer = window.setInterval(refresh, LIST_INTERVAL_MS);
+    return () => window.clearInterval(timer);
+  }, [refresh]);
+  return (
+    <main className="hub-view">
+      <header className="hub-toolbar">
+        <h1>{t('hub.title')}</h1>
+        <AddStation onAdded={refresh} />
+      </header>
+      {error && (
+        <p className="hub-error" role="alert">
+          {t('hub.listFailed', { reason: error })}
+        </p>
+      )}
+      {loaded && stations.length === 0 && <p className="hub-empty">{t('hub.empty')}</p>}
+      <section className="hub-grid" aria-label={t('hub.gridLabel')}>
+        {stations.map((station) => (
+          <LaneTile key={station.station_id} station={station} onPaired={refresh} />
+        ))}
+      </section>
+    </main>
+  );
+}

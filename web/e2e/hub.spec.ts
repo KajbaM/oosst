@@ -1,0 +1,189 @@
+/// <reference types="node" />
+import { spawn, type ChildProcess } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { expect, test, type APIRequestContext } from '@playwright/test';
+import { removeFolder, stopProcess } from './stationProcess';
+
+/**
+ * The hub grid (FR-HUB-004, `multi-station-hub` task 3.1) with 4 simulated
+ * stations and 1 hub on loopback. The hub pairs with lanes 1 to 3 by the
+ * REST route, and the user pairs lane 4 in the grid with its PIN
+ * (FR-HUB-003). Each tile shows the live target, the session phase, the
+ * round-trip time and, after a shot, the last score. A stopped station
+ * shows "Connection lost" with the time of the last data. mDNS is off in
+ * each process, so the test does not advertise on the local network.
+ */
+const binary = join(process.cwd(), '..', 'target', 'debug', 'oosst-station');
+const baseScenario = join(process.cwd(), '..', 'testdata', 'scenarios', 'basic_ap10.json');
+
+/**
+ * The scenario of the 4 lane stations: `basic_ap10` at 30 fps with a frame
+ * loop (FR-SIM-001). Four debug stations that render 100 fps each overload
+ * a CI runner with 4 vCPUs: the frames come late and no shot is detected.
+ */
+function laneScenario(): string {
+  const scenario = JSON.parse(readFileSync(baseScenario, 'utf8')) as Record<string, unknown>;
+  const path = join(tmpdir(), `oosst-e2e-hub-scenario-${randomUUID()}.json`);
+  writeFileSync(path, JSON.stringify({ ...scenario, fps: 30, camera: { frame_loop: 30 } }));
+  return path;
+}
+
+async function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const server = createServer();
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address();
+      server.close(() =>
+        typeof address === 'object' && address ? resolve(address.port) : reject(new Error('no port')),
+      );
+    });
+  });
+}
+
+interface Process {
+  child: ChildProcess;
+  base: string;
+  folder: string;
+}
+
+/** Starts a station (`--simulate`) or the hub (`--hub`) with temporary files. */
+async function startProcess(
+  request: APIRequestContext,
+  args: string[],
+  settings: Record<string, unknown>,
+): Promise<Process> {
+  const folder = join(tmpdir(), `oosst-e2e-hub-${randomUUID()}`);
+  mkdirSync(folder, { recursive: true });
+  const appSettings = join(folder, 'app.json');
+  writeFileSync(appSettings, JSON.stringify({ schema: 'oosst.settings.v1', settings }));
+  const port = await freePort();
+  const child = spawn(binary, ['--no-open', '--port', String(port), ...args], {
+    env: {
+      ...process.env,
+      OOSST_NO_TRAY: '1',
+      OOSST_PORT: String(port),
+      OOSST_SETTINGS_PATH: join(folder, 'settings.json'),
+      OOSST_APP_SETTINGS_PATH: appSettings,
+      OOSST_HISTORY_PATH: join(folder, 'oosst.db'),
+      // The hub keeps its station list and tokens in the data folder.
+      XDG_DATA_HOME: folder,
+      LOCALAPPDATA: folder,
+    },
+    stdio: 'ignore',
+  });
+  const started: Process = { child, base: `http://127.0.0.1:${port}`, folder };
+  await expect
+    .poll(
+      async () => {
+        if (child.exitCode !== null) return 'exited';
+        return (await request.get(`${started.base}/api/v1/info`).catch(() => null))?.ok()
+          ? 'ready'
+          : 'starting';
+      },
+      { timeout: 30_000 },
+    )
+    .toBe('ready');
+  return started;
+}
+
+async function stop(started: Process): Promise<void> {
+  await stopProcess(started.child);
+  removeFolder(started.folder);
+}
+
+/** The PIN of a coach pairing that the owner of `station` starts. */
+async function pin(request: APIRequestContext, station: Process): Promise<string> {
+  const response = await request.post(`${station.base}/api/v1/pairing/start`, { data: { role: 'coach' } });
+  expect(response.ok(), await response.text()).toBe(true);
+  const body = (await response.json()) as { pin: string };
+  return body.pin;
+}
+
+test.describe.configure({ mode: 'serial' });
+
+test('FR-HUB-004 FR-HUB-003 hub grid of 4 lanes: live target, phase, round trip, pairing and connection lost', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(150_000);
+  const processes: Process[] = [];
+  try {
+    const scenario = laneScenario();
+    const stations: Process[] = [];
+    for (let lane = 1; lane <= 4; lane += 1) {
+      const station = await startProcess(request, ['--simulate', scenario], {
+        network: { mdns: false },
+        station: { lane_number: lane, lane_name: `Range ${lane}` },
+      });
+      processes.push(station);
+      stations.push(station);
+      const session = await request.post(`${station.base}/api/v1/session`, {
+        data: { title: `Lane ${lane}`, target_id: 'issf_10m_air_pistol', input_mode: 'camera' },
+      });
+      expect(session.ok(), await session.text()).toBe(true);
+    }
+    const hub = await startProcess(request, ['--hub'], { network: { mdns: false } });
+    processes.push(hub);
+    const ids: string[] = [];
+    for (const [index, station] of stations.entries()) {
+      const added = await request.post(`${hub.base}/api/v1/hub/stations`, {
+        data: { url: `${station.base}/` },
+      });
+      expect(added.ok(), await added.text()).toBe(true);
+      const entry = (await added.json()) as { station_id: string };
+      ids.push(entry.station_id);
+      if (index < 3) {
+        const paired = await request.post(`${hub.base}/api/v1/hub/stations/${entry.station_id}/pair`, {
+          data: { pin: await pin(request, station) },
+        });
+        expect(paired.ok(), await paired.text()).toBe(true);
+      }
+    }
+
+    await page.goto(`${hub.base}/`);
+    await expect(page.getByRole('heading', { name: 'Range hub' })).toBeVisible();
+    const tiles = page.getByRole('region', { name: 'Lanes' }).getByRole('article');
+    await expect(tiles).toHaveCount(4);
+    const tile = (lane: number) => page.getByRole('article', { name: `Lane ${lane}: Range ${lane}` });
+    for (const lane of [1, 2, 3]) {
+      await expect(tile(lane).getByRole('status')).toHaveText('Connected', { timeout: 20_000 });
+      await expect(tile(lane).getByLabel(`Live target of Range ${lane}`)).toBeVisible();
+      // The phase is the label of the session timer.
+      await expect(tile(lane).locator('dd').nth(1)).toHaveText('Training');
+      await expect(tile(lane).locator('dd').nth(2)).toHaveText(/^\d+ ms$/, { timeout: 10_000 });
+    }
+
+    // Lane 4: the user types the PIN of the station in the grid.
+    await expect(tile(4).getByRole('status')).toHaveText('Not paired');
+    await tile(4)
+      .getByLabel('PIN of Range 4')
+      .fill(await pin(request, stations[3]));
+    await tile(4).getByRole('button', { name: 'Pair' }).click();
+    await expect(tile(4).getByRole('status')).toHaveText('Connected', { timeout: 20_000 });
+
+    // A shot of the simulated shooter gives a score on its tile.
+    await expect(
+      tiles
+        .locator('.hub-score')
+        .filter({ hasText: /^\d+\.\d$/ })
+        .first(),
+    ).toBeVisible({
+      timeout: 60_000,
+    });
+
+    // A stopped station: "Connection lost" and the time of the last data.
+    await stop(stations[2]);
+    processes.splice(processes.indexOf(stations[2]), 1);
+    await expect(tile(3).getByRole('status')).toHaveText('Connection lost', { timeout: 20_000 });
+    await expect(tile(3).getByText(/^Connection lost\. Last data at /)).toBeVisible();
+    await expect(tile(1).getByRole('status')).toHaveText('Connected');
+    expect(ids).toHaveLength(4);
+  } finally {
+    for (const started of processes) await stop(started);
+  }
+});

@@ -4,6 +4,8 @@ import initWasm, { core_version } from '../pkg/oosst_wasm';
 import App from './App';
 import { NotificationProvider } from './Notifications';
 import PairEntry from './ClaimPage';
+import HubView from './hub/HubView';
+import { stationMode } from './hub/stationMode';
 import './theme.css';
 import './controls.css';
 import './styles.css';
@@ -21,11 +23,13 @@ if (window.location.pathname === '/pair') {
   void initWasm()
     .then(() => {
       document.documentElement.dataset.coreVersion = core_version();
+      return stationMode();
+    })
+    .then((mode) => {
+      // A hub (`--hub`, FR-HUB-001) shows the grid of the lanes (FR-HUB-004).
       ReactDOM.createRoot(document.getElementById('root')!).render(
         <React.StrictMode>
-          <NotificationProvider>
-            <App />
-          </NotificationProvider>
+          <NotificationProvider>{mode === 'hub' ? <HubView /> : <App />}</NotificationProvider>
         </React.StrictMode>,
       );
     })

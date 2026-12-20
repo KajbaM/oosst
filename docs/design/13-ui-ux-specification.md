@@ -339,6 +339,18 @@ Implementation notes (FR-REP-009):
 - The row action column (Replay, and Delete or Restore in Live) stays at the right edge of the table while the other columns scroll horizontally. The column picker is in its header.
 - History lists the shots in time order and shows no Delete or Restore. The row of the shot in replay has a highlight.
 
+### 5.4 Hub view
+*Added 2026-12-20 (FR-HUB-004, FR-HUB-003, `multi-station-hub` task 3.1).* A station that runs with `--hub` shows the hub view in place of the station UI. The UI reads `mode` of `GET /api/v1/info` to select the view.
+
+- The toolbar has the title and the form "Station address" with "Add station" (`POST /api/v1/hub/stations`). An error of the hub shows below the form.
+- The view reads `GET /api/v1/hub/stations` every 2 s. It shows one tile for each station, in lane order.
+- Each tile has the lane number, the station name and the connection state: Not paired, Offline, Connecting, Connected or Connection lost.
+- A tile without a token shows a PIN field and "Pair" (`POST /api/v1/hub/stations/{station_id}/pair`). The station shows the PIN in Settings → Network → Add device.
+- A paired tile opens the relay socket `GET /api/v1/hub/stations/{station_id}/ws` (`17` §4.9). It uses the same stream client as the station UI, so it gets the resume, the `gap` messages and the round-trip time.
+- The tile shows the target face of the lane with the last 150 aim samples and the last shot. Below the target it shows the last score, the phase (the timer label, else the session status) and the round-trip time in ms.
+- When the relay closes with "station connection lost", the tile shows "Connection lost" and the wall-clock time of the last data. The tile connects again with the back-off of the stream client.
+- The hub view sends no command to a station.
+
 ## 6. History view (replay and analysis)
 
 **Session selection:**
