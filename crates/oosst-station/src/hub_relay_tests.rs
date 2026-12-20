@@ -1,0 +1,242 @@
+//! The relay of the hub over real sockets (FR-HUB-004, docs/19 E2E-02
+//! and E2E-03 for the hub). A simulated station streams a session; a hub
+//! lists it as `s-1` with a stored station token, and browser clients
+//! connect to `/api/v1/hub/stations/s-1/ws`.
+
+use super::*;
+use crate::hub_discovery::{Discovery, Event, Sighting, Source};
+use crate::hub_relay::{LOST_CODE, LOST_REASON};
+use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
+
+const RELAY: &str = "/api/v1/hub/stations/s-1/ws";
+
+/// A hub that lists the station at `station` as `s-1`, with a station
+/// token when `paired`.
+async fn hub(station: SocketAddr, paired: bool) -> (SocketAddr, Arc<Discovery>) {
+    let base = super::station(HubConfig::default(), false).await;
+    let discovery = Arc::new(Discovery::new(Arc::clone(&base.stats)));
+    discovery.apply(Event::Resolved(Sighting {
+        station_id: "s-1".to_owned(),
+        name: "Lane 1".to_owned(),
+        lane: 1,
+        addresses: vec![station.ip()],
+        port: station.port(),
+        instance: None,
+        url: None,
+        source: Source::Manual,
+    }));
+    if paired {
+        discovery.tokens.insert_for_test("s-1", "station-token");
+    }
+    let state = AppState {
+        mode: crate::hub_mode::StationMode::Hub,
+        stations: Some(Arc::clone(&discovery)),
+        ..base.state.clone()
+    };
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    let addr = listener.local_addr().expect("address");
+    let policy = security::shared(security::Policy::new(addr.port(), &[]));
+    let app = crate::router(state, policy).into_make_service_with_connect_info::<SocketAddr>();
+    tokio::spawn(async move { axum::serve(listener, app).await });
+    (addr, discovery)
+}
+
+fn hello(client_id: &str, resume: Option<&Client>) -> Value {
+    let resume = resume.map(|previous| {
+        let from: BTreeMap<&String, u64> = previous
+            .last_seq
+            .iter()
+            .map(|(ch, seq)| (ch, seq + 1))
+            .collect();
+        json!({"epoch": previous.welcome["data"]["epoch"], "from_seq": from})
+    });
+    json!({"type": "hello", "data": {"protocol": PROTOCOL, "client_id": client_id,
+        "client_name": "Hub browser", "token": "browser-token", "want": ["*"], "resume": resume}})
+}
+
+#[tokio::test]
+async fn e2e_02_fr_hub_004_two_hub_clients_receive_identical_aim_sequences() {
+    let station = station(HubConfig::default(), true).await;
+    let (hub, discovery) = hub(station.addr, true).await;
+    let mut first = Client::connect_hello_at(hub, RELAY, hello("browser-1", None)).await;
+    let mut second = Client::connect_hello_at(hub, RELAY, hello("browser-2", None)).await;
+    assert_eq!(first.welcome["data"]["station"], station_info(&second));
+    assert_eq!(
+        first.welcome["data"]["snapshot"]["session"]["status"],
+        "running"
+    );
+    tokio::join!(
+        first.collect(Duration::from_millis(2500)),
+        second.collect(Duration::from_millis(2500))
+    );
+    assert!(first.gaps.is_empty() && second.gaps.is_empty());
+    assert!(contiguous(&first.aims) && contiguous(&second.aims));
+    let from = *first
+        .aims
+        .keys()
+        .next()
+        .expect("aims")
+        .max(second.aims.keys().next().expect("aims"));
+    let to = *first
+        .aims
+        .keys()
+        .next_back()
+        .expect("aims")
+        .min(second.aims.keys().next_back().expect("aims"));
+    assert!(to >= from + 40, "too few common aim samples: {from}..={to}");
+    for seq in from..=to {
+        assert_eq!(first.aims.get(&seq), second.aims.get(&seq), "aim seq {seq}");
+    }
+
+    // A command through the relay is refused, and the session runs on.
+    let ack = first
+        .request(json!({"type": "cmd", "id": "r-1", "data": {"name": "session.pause"}}))
+        .await;
+    assert_eq!(ack["data"]["error"]["code"], "not_allowed", "{ack}");
+    let relay = &stations(hub).await["relay"];
+    assert_eq!(relay["connections"], 2, "{relay}");
+    assert_eq!(relay["open"], 2, "{relay}");
+    assert_eq!(relay["refused_messages"], 1, "{relay}");
+    let snapshot = first
+        .request(json!({"type": "ping", "id": "p", "data": {"t0": 1}}))
+        .await;
+    assert_eq!(snapshot["type"], "pong", "{snapshot}");
+    drop(discovery);
+}
+
+/// The `station` object of a welcome.
+fn station_info(client: &Client) -> Value {
+    client.welcome["data"]["station"].clone()
+}
+
+#[tokio::test]
+async fn e2e_03_fr_hub_004_reconnect_through_the_hub_resumes_without_missing_samples() {
+    let station = station(HubConfig::default(), true).await;
+    let (hub, _discovery) = hub(station.addr, true).await;
+    let mut client = Client::connect_hello_at(hub, RELAY, hello("browser-1", None)).await;
+    client.collect(Duration::from_millis(800)).await;
+    let before = client.aims.len();
+    client.socket.close(None).await.expect("close");
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    let mut resumed = Client::connect_hello_at(hub, RELAY, hello("browser-1", Some(&client))).await;
+    assert_eq!(
+        resumed.welcome["data"]["epoch"],
+        client.welcome["data"]["epoch"]
+    );
+    resumed.collect(Duration::from_millis(800)).await;
+    assert!(resumed.gaps.is_empty(), "{:?}", resumed.gaps);
+    let mut all = client.aims.clone();
+    all.extend(resumed.aims.clone());
+    assert!(contiguous(&all), "missing aim samples after the reconnect");
+    assert!(
+        all.len() > before + 50,
+        "{before} samples before, {} in all",
+        all.len()
+    );
+}
+
+/// A station that accepts one WebSocket, answers the `hello` with one
+/// message and closes. It returns the `hello` that it received.
+async fn closing_station() -> (SocketAddr, oneshot::Receiver<(Value, Option<String>)>) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    let addr = listener.local_addr().expect("address");
+    let (sender, received) = oneshot::channel();
+    tokio::spawn(async move {
+        let (stream, _) = listener.accept().await.expect("accept");
+        let mut bearer = None;
+        // The tungstenite `Callback` trait fixes the error type of the closure.
+        #[allow(clippy::result_large_err)]
+        let callback = |request: &tokio_tungstenite::tungstenite::handshake::server::Request,
+                        response| {
+            bearer = request
+                .headers()
+                .get("authorization")
+                .and_then(|value| value.to_str().ok())
+                .map(str::to_owned);
+            Ok(response)
+        };
+        let mut socket = tokio_tungstenite::accept_hdr_async(stream, callback)
+            .await
+            .expect("upgrade");
+        let Some(Ok(Message::Text(text))) = socket.next().await else {
+            panic!("no hello");
+        };
+        let hello: Value = serde_json::from_str(text.as_str()).expect("json");
+        socket
+            .send(Message::text(
+                json!({"type": "welcome", "data": {}}).to_string(),
+            ))
+            .await
+            .expect("welcome");
+        let _ = socket.close(None).await;
+        let _ = sender.send((hello, bearer));
+    });
+    (addr, received)
+}
+
+#[tokio::test]
+async fn fr_hub_004_lost_station_connection_closes_the_browser_socket() {
+    let (station, received) = closing_station().await;
+    let (hub, _discovery) = hub(station, true).await;
+    let origin = format!("http://127.0.0.1:{}", hub.port());
+    let mut socket = open_at(hub, RELAY, Some(&origin)).await.expect("connect");
+    socket
+        .send(Message::text(hello("browser-1", None).to_string()))
+        .await
+        .expect("hello");
+    let Some(Ok(Message::Text(welcome))) = socket.next().await else {
+        panic!("no welcome");
+    };
+    assert!(welcome.as_str().contains("welcome"), "{welcome}");
+    let (sent, bearer) = received.await.expect("station");
+    assert_eq!(sent["data"]["token"], "station-token", "{sent}");
+    assert_eq!(bearer.as_deref(), Some("Bearer station-token"));
+    match socket.next().await {
+        Some(Ok(Message::Close(Some(frame)))) => {
+            assert_eq!(frame.code, CloseCode::from(LOST_CODE));
+            assert_eq!(frame.reason.as_str(), LOST_REASON);
+        }
+        other => panic!("no close frame: {other:?}"),
+    }
+    let relay = &stations(hub).await["relay"];
+    assert_eq!(relay["lost"], 1, "{relay}");
+    assert_eq!(relay["open"], 0, "{relay}");
+}
+
+#[tokio::test]
+async fn fr_hub_004_relay_needs_a_listed_and_paired_station() {
+    let station = station(HubConfig::default(), false).await;
+    let (hub, _discovery) = hub(station.addr, false).await;
+    let origin = format!("http://127.0.0.1:{}", hub.port());
+    for (path, status) in [(RELAY, 409), ("/api/v1/hub/stations/s-9/ws", 404)] {
+        match open_at(hub, path, Some(&origin)).await {
+            Err(tokio_tungstenite::tungstenite::Error::Http(response)) => {
+                assert_eq!(response.status().as_u16(), status, "{path}");
+            }
+            other => panic!("{path}: not refused: {:?}", other.map(|_| ())),
+        }
+    }
+    // A station refuses the relay route (FR-HUB-001).
+    let origin = format!("http://127.0.0.1:{}", station.addr.port());
+    match open_at(station.addr, RELAY, Some(&origin)).await {
+        Err(tokio_tungstenite::tungstenite::Error::Http(response)) => {
+            assert_eq!(response.status().as_u16(), 409);
+        }
+        other => panic!("station mode: not refused: {:?}", other.map(|_| ())),
+    }
+}
+
+/// `GET /api/v1/hub/stations` of the hub.
+async fn stations(hub: SocketAddr) -> Value {
+    let request = format!(
+        "GET /api/v1/hub/stations HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nConnection: close\r\n\r\n",
+        hub.port()
+    );
+    let mut stream = TcpStream::connect(hub).await.expect("tcp");
+    stream.write_all(request.as_bytes()).await.expect("write");
+    let mut response = Vec::new();
+    stream.read_to_end(&mut response).await.expect("read");
+    let text = String::from_utf8_lossy(&response);
+    let body = text.split("\r\n\r\n").nth(1).unwrap_or_default();
+    serde_json::from_str(body).unwrap_or_else(|_| panic!("not json: {text}"))
+}

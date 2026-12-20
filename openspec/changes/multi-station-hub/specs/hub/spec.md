@@ -57,12 +57,20 @@ The hub UI SHALL show a grid with one tile for each paired station: the live tar
 Priority: S (Should) · Milestone: - · Ref: 13, 17 §3 · Origin: project owner request, 2026-12-15
 
 #### Scenario: Identical streams for two hub clients
-- **WHEN** two browsers open the hub grid while a lane is in a session
-- **THEN** both get the same aim samples and shots of that lane, with the same sequence numbers
+- **WHEN** two browser clients open `GET /api/v1/hub/stations/{station_id}/ws` of the hub while a lane is in a session (`crates/oosst-station/src/hub_relay_tests.rs`)
+- **THEN** both get the same aim samples and shots of that lane, with the same sequence numbers and without a `gap`
+
+#### Scenario: Reconnect through the hub
+- **WHEN** a browser client of the hub closes its socket for 1.5 s and connects again with `hello.data.resume`
+- **THEN** it gets the same epoch and the missing aim samples, without a missing sequence number and without a `gap`
 
 #### Scenario: Lane connection lost
 - **WHEN** the connection between the hub and a station stops
-- **THEN** the tile shows "Connection lost" and the time of the last data, and after the reconnect the browser gets the missing data or an explicit `gap`
+- **THEN** the hub closes the browser socket with code 1013 and the reason `station connection lost` and counts it in `relay.lost`, the tile shows "Connection lost" and the time of the last data, and after the reconnect the browser gets the missing data or an explicit `gap`
+
+#### Scenario: The relay forwards no commands
+- **WHEN** a browser client of the hub sends `cmd` through the relay, or opens the relay of a station that the hub does not list or has no token for
+- **THEN** the hub answers the command with `ack` `not_allowed` and counts it in `relay.refused_messages`, and it refuses the upgrade with 404 `not_found` or 409 `not_paired`
 
 ### Requirement: FR-HUB-005 Range commands to selected lanes
 The hub SHALL send a session command (start the preparation, the sighting or the match, pause, stop) to each selected lane, SHALL start the lanes within 100 ms of the same time, and SHALL show for each lane if the station applied or refused the command.

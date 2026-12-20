@@ -42,6 +42,7 @@ mod hub_client;
 mod hub_discovery;
 mod hub_mode;
 mod hub_pairing;
+mod hub_relay;
 mod hub_stations_api;
 mod locations;
 mod logging;
@@ -1097,6 +1098,10 @@ fn router(state: AppState, policy: security::SharedPolicy) -> Router {
         .route(
             "/api/v1/hub/stations/{station_id}/pair",
             post(hub_pairing::pair),
+        )
+        .route(
+            "/api/v1/hub/stations/{station_id}/ws",
+            get(hub_relay::handler),
         )
         .route("/api/v1/ws", get(ws::handler))
         .route("/", get(index))
