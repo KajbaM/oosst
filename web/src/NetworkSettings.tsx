@@ -46,7 +46,8 @@ interface StationAddress {
 interface PairedClient {
   client_id: string;
   client_name: string;
-  role: PairedRole;
+  /** `owner` only for the owner claim of a headless station (docs/17 §2). */
+  role: PairedRole | 'owner';
   last_seen_utc: string | null;
   connected: boolean;
 }

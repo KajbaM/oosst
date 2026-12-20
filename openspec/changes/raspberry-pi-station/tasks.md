@@ -15,14 +15,17 @@
 
 ## 3. Raspberry Pi image
 
-- [ ] 3.0 Get the owner decision on Q-PI-4 (owner role on a headless station). If the owner chooses the owner key, write the FR-NET-003 delta spec and its tests first. Verify: `openspec validate --all --strict` passes.
+- [x] 3.0 Get the owner decision on Q-PI-4 (owner role on a headless station). If the owner chooses the owner key, write the FR-NET-003 delta spec and its tests first. Verify: `openspec validate --all --strict` passes.
+  - Result (2026-12-20): the owner chose a simple set-up through the web interface (design decision 6): `--headless`, the owner claim of `network.owner_claim_minutes`, `reset-owner`, library version 12 and the screen "Set up this station". The FR-NET-003 delta has the claim scenarios. The tests `fr_net_003_*` of `pairing_claim_tests.rs`, `paired_clients.rs`, `cli.rs`, `history/tests.rs` and `ClaimPage.test.ts`, and `nfr_inst_010_*` of `cli.rs`, `headless.rs` and `xtask/src/package.rs`, pass. `openspec validate --all --strict` passes. The `.deb` has the systemd unit `oosst.service` (design decision 7).
 - [ ] 3.1 Add `packaging/rpi-image/` with the `rpi-image-gen` configuration, the systemd unit and the first-start script (`oosst-firstboot.toml`). Verify: the image starts on a Raspberry Pi 4, and a tablet pairs and shows the live view (NFR-INST-010).
+  - Status (2026-12-20): the systemd unit (`packaging/linux/oosst.service`, in the `.deb`) and `--headless` are ready for the image. The image enables the unit. Not done: the `rpi-image-gen` configuration, `oosst-firstboot.toml` and the test on a Raspberry Pi 4.
 - [ ] 3.2 Build the image in `release.yml` and in Nightly. Verify: the release has `oosst-<version>-rpi-arm64.img.xz` with its `.sha256` file.
 
 ## 4. Documents
 
 - [ ] 4.1 Add the Raspberry Pi set-up to `docs/user/install/` and the hardware (Raspberry Pi 4 or 5, fan, USB camera, power supply) to `docs/design/06`. Verify: `cargo xtask links` passes.
   - Partly done (2026-12-19): `docs/user/install/raspberry-pi.md` describes the `.deb` on Raspberry Pi OS with desktop, and docs/06 has HW-PC-07. The headless set-up with the image follows task 3.1 and Q-PI-4.
+  - 2026-12-20: the page has the section "Raspberry Pi without a screen" (the `.deb` on Raspberry Pi OS Lite, `systemctl enable --now oosst`, "Set up this station", `reset-owner`). The image set-up follows task 3.1.
 - [x] 4.2 Add Q-PI-1 to Q-PI-4 to `docs/design/21`, and the milestone that the owner chooses to `docs/design/20`. Verify: `openspec validate --all --strict` passes.
   - Done 2026-12-19. The project owner chose the order: the Raspberry Pi station before the multi-station hub, and both before M10. The Raspberry Pi station is M9.1 in docs/20. Q-PI-4 is still open.
 

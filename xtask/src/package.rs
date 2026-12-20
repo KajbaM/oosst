@@ -11,7 +11,9 @@
 //! - `SHA256SUMS`.
 //!
 //! The arm64 packages are for the Raspberry Pi station (NFR-INST-009,
-//! change `raspberry-pi-station`).
+//! change `raspberry-pi-station`). The `.deb` also has the systemd unit
+//! `oosst.service` (`--headless`) and the maintainer scripts that make its
+//! user `oosst`. The package never enables the unit (NFR-INST-010).
 //!
 //! `cargo xtask package windows` (on Windows) builds the release binary and
 //! makes in `dist/`:
@@ -119,6 +121,26 @@ pub fn deb_file_name(version: &str, arch: LinuxArch) -> String {
     format!("oosst_{version}_{}.deb", arch.debian())
 }
 
+/// The files of `packaging/linux` in the archive.
+pub const ARCHIVE_FILES: &[&str] = &["oosst.desktop", "oosst.svg"];
+
+/// The files of `packaging/linux` in the `.deb`, with their path in the
+/// package. Only the `.deb` has the systemd unit (NFR-INST-010).
+pub const DEB_FILES: &[(&str, &str)] = &[
+    ("oosst.desktop", "usr/share/applications/oosst.desktop"),
+    (
+        "oosst.svg",
+        "usr/share/icons/hicolor/scalable/apps/oosst.svg",
+    ),
+    ("copyright", "usr/share/doc/oosst/copyright"),
+    ("oosst.service", "usr/lib/systemd/system/oosst.service"),
+];
+
+/// The maintainer scripts of the `.deb` in `packaging/linux`: `postinst`
+/// makes the system user `oosst`, `prerm` stops and disables the unit
+/// before a removal.
+pub const DEB_SCRIPTS: &[&str] = &["postinst", "prerm"];
+
 fn which(tool: &str) -> bool {
     Command::new("sh")
         .args(["-c", &format!("command -v {tool}")])
@@ -164,8 +186,9 @@ pub fn linux(root: &Path) -> Result<(), String> {
     let name = linux_name(&version, arch);
     let folder = dist.join(&name);
     copy(&binary, &folder.join("oosst-station"))?;
-    copy(&files.join("oosst.desktop"), &folder.join("oosst.desktop"))?;
-    copy(&files.join("oosst.svg"), &folder.join("oosst.svg"))?;
+    for file in ARCHIVE_FILES {
+        copy(&files.join(file), &folder.join(file))?;
+    }
     for doc in &docs {
         copy(doc, &folder.join(doc.file_name().unwrap_or_default()))?;
     }
@@ -176,18 +199,9 @@ pub fn linux(root: &Path) -> Result<(), String> {
     // Debian package.
     let deb_root = dist.join("deb").join("oosst");
     copy(&binary, &deb_root.join("usr/bin/oosst-station"))?;
-    copy(
-        &files.join("oosst.desktop"),
-        &deb_root.join("usr/share/applications/oosst.desktop"),
-    )?;
-    copy(
-        &files.join("oosst.svg"),
-        &deb_root.join("usr/share/icons/hicolor/scalable/apps/oosst.svg"),
-    )?;
-    copy(
-        &files.join("copyright"),
-        &deb_root.join("usr/share/doc/oosst/copyright"),
-    )?;
+    for (file, target) in DEB_FILES {
+        copy(&files.join(file), &deb_root.join(target))?;
+    }
     for doc in &docs {
         copy(
             doc,
@@ -206,6 +220,16 @@ pub fn linux(root: &Path) -> Result<(), String> {
         deb_control(&deb_version(&version), arch, size_kib),
     )
     .map_err(|e| e.to_string())?;
+    for script in DEB_SCRIPTS {
+        let target = debian.join(script);
+        copy(&files.join(script), &target)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o755))
+                .map_err(|e| e.to_string())?;
+        }
+    }
     let deb = dist.join(deb_file_name(&version, arch));
     run(Command::new("dpkg-deb")
         .args(["--root-owner-group", "--build"])
@@ -598,5 +622,36 @@ mod tests {
         );
         let control = deb_control("1.0.0", arm, 9000);
         assert!(control.contains("Architecture: arm64\n"));
+    }
+
+    /// NFR-INST-010: the `.deb` has the systemd unit of a headless station
+    /// and the scripts that make its user. The unit runs `--headless` as
+    /// the user `oosst`, and no script enables or starts it, so a desktop
+    /// install never starts a second station. The archive has no unit.
+    #[test]
+    fn nfr_inst_010_deb_has_the_service_unit_but_does_not_enable_it() {
+        let files = Path::new(env!("CARGO_MANIFEST_DIR")).join("../packaging/linux");
+        for (file, _) in DEB_FILES {
+            assert!(files.join(file).is_file(), "{file}");
+        }
+        assert!(DEB_FILES.contains(&("oosst.service", "usr/lib/systemd/system/oosst.service")));
+        assert!(!ARCHIVE_FILES.contains(&"oosst.service"));
+        let unit = std::fs::read_to_string(files.join("oosst.service")).expect("unit");
+        for line in [
+            "ExecStart=/usr/bin/oosst-station --headless",
+            "User=oosst",
+            "WantedBy=multi-user.target",
+        ] {
+            assert!(unit.lines().any(|l| l == line), "{line}");
+        }
+        for script in DEB_SCRIPTS {
+            let text = std::fs::read_to_string(files.join(script)).expect("script");
+            assert!(text.starts_with("#!/bin/sh\n"), "{script}");
+            assert!(!text.contains("systemctl enable"), "{script}");
+            assert!(!text.contains("systemctl start"), "{script}");
+        }
+        let postinst = std::fs::read_to_string(files.join("postinst")).expect("postinst");
+        assert!(postinst.contains("useradd --system"));
+        assert!(postinst.contains("--home-dir /var/lib/oosst"));
     }
 }

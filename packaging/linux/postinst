@@ -1,0 +1,21 @@
+#!/bin/sh
+# Makes the system user of the OOSST service (oosst.service). The package
+# never enables the service; an enabled service restarts after an update.
+set -e
+if [ "$1" = "configure" ]; then
+    if ! getent passwd oosst >/dev/null; then
+        useradd --system --user-group --home-dir /var/lib/oosst --create-home \
+            --shell /usr/sbin/nologin --comment "OOSST station" oosst
+    fi
+    # The camera and the microphone need these groups.
+    for group in video audio; do
+        if getent group "$group" >/dev/null; then
+            usermod --append --groups "$group" oosst
+        fi
+    done
+    if [ -d /run/systemd/system ]; then
+        systemctl daemon-reload >/dev/null 2>&1 || true
+        systemctl try-restart oosst.service >/dev/null 2>&1 || true
+    fi
+fi
+exit 0

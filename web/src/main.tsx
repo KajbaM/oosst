@@ -3,17 +3,18 @@ import ReactDOM from 'react-dom/client';
 import initWasm, { core_version } from '../pkg/oosst_wasm';
 import App from './App';
 import { NotificationProvider } from './Notifications';
-import PairPage from './PairPage';
+import PairEntry from './ClaimPage';
 import './theme.css';
 import './controls.css';
 import './styles.css';
 import { t } from './i18n';
 
-// The pairing page of a remote browser needs no core (FR-NET-003).
+// The pairing page of a remote browser needs no core (FR-NET-003). On a
+// headless station with an open owner claim it is "Set up this station".
 if (window.location.pathname === '/pair') {
   ReactDOM.createRoot(document.getElementById('root')!).render(
     <React.StrictMode>
-      <PairPage />
+      <PairEntry />
     </React.StrictMode>,
   );
 } else
