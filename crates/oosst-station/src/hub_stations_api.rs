@@ -3,16 +3,55 @@
 //!
 //! - `GET /api/v1/hub/stations` (`read`) gives the stations sorted by the
 //!   lane number, and the state of the mDNS browse.
-//! - In station mode the routes give 409 `not_supported_in_station_mode`
+//! - `POST /api/v1/hub/stations` (`owner`) with `{url}` adds a station by
+//!   its address. The hub reads `GET /api/v1/info` of the station and
+//!   stores the manual stations in [`FILE_NAME`] in its data folder.
+//! - In station mode both routes give 409 `not_supported_in_station_mode`
 //!   and open no connection (NFR-SEC-002).
 
-use crate::{hub_discovery::Discovery, shooters_api::ApiError, AppState};
+use crate::{
+    hub_client::{self, Failure},
+    hub_discovery::{self, Discovery, Entry, Event, Sighting, Source},
+    shooters_api::ApiError,
+    AppState,
+};
 use axum::{extract::State, http::StatusCode, Json};
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::sync::Arc;
+use std::{net::IpAddr, path::Path, sync::Arc};
 
+/// The file of the manual stations in the data folder of the hub.
+pub const FILE_NAME: &str = "hub-stations.v1.json";
+/// The `schema` of [`FILE_NAME`] (A12).
+pub const FILE_SCHEMA: &str = "oosst.hub_stations.v1";
 /// The rejection code of a hub route on a station.
 pub const STATION_MODE_CODE: &str = "not_supported_in_station_mode";
+
+/// The body of `POST /api/v1/hub/stations`.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AddStation {
+    url: String,
+}
+
+/// One manual station of [`FILE_NAME`].
+#[derive(Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+struct Stored {
+    station_id: String,
+    name: String,
+    lane: u16,
+    url: String,
+    address: IpAddr,
+    port: u16,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct StoredFile {
+    schema: String,
+    stations: Vec<Stored>,
+}
 
 /// The discovery of the hub, else 409 `not_supported_in_station_mode`.
 fn discovery(state: &AppState) -> Result<&Arc<Discovery>, ApiError> {
@@ -34,4 +73,178 @@ pub async fn list(State(state): State<AppState>) -> Result<Json<Value>, ApiError
         "stations": discovery.stations(),
         "discovery": discovery.state_json(),
     })))
+}
+
+/// The docs/17 §4.9 answer of a client failure.
+fn api_error(failure: Failure) -> ApiError {
+    match failure {
+        Failure::Invalid(message) => {
+            ApiError::new(StatusCode::BAD_REQUEST, "invalid_args", message)
+        }
+        Failure::NotLocal(address) => ApiError::new(
+            StatusCode::BAD_REQUEST,
+            "invalid_args",
+            format!(
+                "the hub connects only to loopback, private and link-local addresses, not to {address}"
+            ),
+        )
+        .with_details(json!({"field": "url", "address": address.to_string()})),
+        Failure::Unreachable(message) => ApiError::new(
+            StatusCode::BAD_GATEWAY,
+            "station_unreachable",
+            format!("the hub did not reach the station: {message}"),
+        ),
+        Failure::Timeout => ApiError::new(
+            StatusCode::GATEWAY_TIMEOUT,
+            "station_timeout",
+            "the station did not answer in time",
+        ),
+        Failure::Answer(reason) => ApiError::new(
+            StatusCode::BAD_GATEWAY,
+            "station_invalid_answer",
+            format!("the answer of GET /api/v1/info is not a station answer ({reason})"),
+        )
+        .with_details(json!({ "reason": reason })),
+    }
+}
+
+/// Reads the station at `url` and applies the answer. A refused address
+/// is counted and logged (A10).
+async fn check(discovery: &Discovery, url: &str) -> Result<Entry, Failure> {
+    let parsed = hub_client::parse_url(url)?;
+    let addresses = hub_client::addresses(&parsed, hub_discovery::is_local_address)
+        .await
+        .inspect_err(|failure| {
+            if let Failure::NotLocal(address) = failure {
+                discovery.refused(*address, "manual");
+            }
+        })?;
+    let mut last = Failure::Unreachable("no address".to_owned());
+    for address in addresses {
+        match hub_client::get_info(address, &parsed.authority(), discovery.limits).await {
+            Ok(info) => {
+                let info = hub_client::station_info(&info)?;
+                discovery.apply(Event::Resolved(Sighting {
+                    station_id: info.station_id.clone(),
+                    name: info.name,
+                    lane: info.lane,
+                    addresses: vec![address.ip()],
+                    port: address.port(),
+                    instance: None,
+                    url: Some(parsed.text()),
+                    source: Source::Manual,
+                }));
+                return discovery
+                    .station(&info.station_id)
+                    .ok_or(Failure::Answer("no_station_id"));
+            }
+            Err(failure) => last = failure,
+        }
+    }
+    Err(last)
+}
+
+/// `POST /api/v1/hub/stations` `{url}`.
+pub async fn add(
+    State(state): State<AppState>,
+    Json(body): Json<AddStation>,
+) -> Result<Json<Value>, ApiError> {
+    let discovery = Arc::clone(discovery(&state)?);
+    let entry = check(&discovery, &body.url).await.map_err(api_error)?;
+    tracing::info!(station_id = %entry.station_id, address = %entry.address, port = entry.port,
+        "hub added a station by address");
+    let saved = Arc::clone(&discovery);
+    match tokio::task::spawn_blocking(move || save(&saved)).await {
+        Ok(Ok(())) => {}
+        Ok(Err(error)) => return Err(ApiError::internal(error)),
+        Err(error) => return Err(ApiError::internal(error.to_string())),
+    }
+    Ok(Json(json!(entry)))
+}
+
+/// Writes the manual stations to the file of `discovery`.
+fn save(discovery: &Discovery) -> Result<(), String> {
+    let Some(path) = &discovery.file else {
+        return Ok(());
+    };
+    let _writer = hub_discovery::lock(&discovery.save);
+    let stations = discovery
+        .stations()
+        .into_iter()
+        .filter(|entry| entry.source == Source::Manual)
+        .filter_map(|entry| {
+            Some(Stored {
+                url: entry.url?,
+                station_id: entry.station_id,
+                name: entry.name,
+                lane: entry.lane,
+                address: entry.address,
+                port: entry.port,
+            })
+        })
+        .collect();
+    let file = StoredFile {
+        schema: FILE_SCHEMA.to_owned(),
+        stations,
+    };
+    let text = serde_json::to_string_pretty(&file).map_err(|error| error.to_string())?;
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    }
+    let temporary = path.with_extension("json.tmp");
+    std::fs::write(&temporary, text).map_err(|error| error.to_string())?;
+    std::fs::rename(&temporary, path).map_err(|error| error.to_string())
+}
+
+/// The manual stations of `path`. A missing file gives none.
+fn load(path: &Path) -> Result<Vec<Stored>, String> {
+    let text = match std::fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(error.to_string()),
+    };
+    let file: StoredFile = serde_json::from_str(&text).map_err(|error| error.to_string())?;
+    if file.schema != FILE_SCHEMA {
+        return Err(format!(
+            "unsupported schema `{}` (expected `{FILE_SCHEMA}`)",
+            file.schema
+        ));
+    }
+    Ok(file.stations)
+}
+
+/// Adds the stored manual stations as offline, then reads each station
+/// once in a task. A load failure is logged; the hub runs on (A10).
+pub fn restore(discovery: Arc<Discovery>) {
+    let Some(path) = discovery.file.clone() else {
+        return;
+    };
+    let stored = match load(&path) {
+        Ok(stored) => stored,
+        Err(error) => {
+            tracing::warn!(%error, path = %path.display(), "hub station list not loaded");
+            return;
+        }
+    };
+    for station in &stored {
+        discovery.restore(Entry::manual(
+            station.station_id.clone(),
+            station.name.clone(),
+            station.lane,
+            station.address,
+            station.port,
+            station.url.clone(),
+        ));
+    }
+    tokio::spawn(async move {
+        for station in stored {
+            if let Err(failure) = check(&discovery, &station.url).await {
+                tracing::warn!(station_id = %station.station_id, url = %station.url,
+                    ?failure, "stored hub station not reached");
+                discovery.apply(Event::Unreachable {
+                    station_id: station.station_id,
+                });
+            }
+        }
+    });
 }

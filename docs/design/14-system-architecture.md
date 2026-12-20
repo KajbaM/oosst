@@ -154,7 +154,7 @@ Client → WS cmd → server task (role check) → SessionInbox → T5 apply →
 |---|---|---|
 | **A. Single laptop** | Camera and mic on the laptop. Station plus browser on the same machine (`localhost`). | Yes (primary) |
 | **B. Laptop + coach device** | As A, plus a tablet or phone or second laptop on the LAN. The coach pairs via QR code or PIN (`17-api-and-protocol.md` §2). | Yes |
-| **C. Multi-station dashboard** | Several lanes (each a laptop with a camera). A coach dashboard discovers stations via mDNS and shows a grid of live targets. | Later; designed for it via station id, discovery and a stateless UI |
+| **C. Multi-station dashboard** | Several lanes (each a laptop with a camera). A coach dashboard discovers stations via mDNS and shows a grid of live targets. *2026-12-20 (FR-HUB-002):* the hub (`--hub`) browses `_oosst._tcp`, lists the stations by station id and lane, and adds a station by its address (`17` §1, §4.9). | Later; designed for it via station id, discovery and a stateless UI |
 | **D. Offline analysis** | The web UI as a PWA, without a station. It opens `.oosst` files with sqlite-wasm and runs core-wasm for analysis and replay. | Later (M12) |
 | **E. Browser-only capture** | The UI captures camera and mic itself, using getUserMedia, MediaStreamTrackProcessor and AudioWorklet, with core-wasm in a Worker. For zero-install trials. Limited camera control. | Experimental, later (see ADR) |
 

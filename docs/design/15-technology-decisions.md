@@ -546,3 +546,8 @@ Shared-core group analysis and explicitly raw/time-weighted per-shot measurement
 - A14 in AGENTS.md names the hub connections of ADR-023 as the only exception.
 - A security review of the hub client (token storage, address check, redirect handling: the hub follows no redirect) is part of task 2.1.
 - A station on a public address cannot join a hub. A range network uses private addresses.
+
+**Implementation (2026-12-20, task 1.2, FR-HUB-002):**
+- `hub_discovery::is_local_address` is the one address check. It also checks the IPv4-mapped IPv6 form.
+- `hub_client` reads `GET /api/v1/info` with `hyper` (features `client` and `http1`), `hyper-util` (feature `tokio`) and `http-body-util`. The `client` feature of `hyper` adds `want` and `try-lock` (both MIT) to `Cargo.lock`. They are small crates of the `hyper` project, so this is not a new crate family. `cargo deny check` passes.
+- The hub does not advertise `_oosst._tcp` (docs/17 §1).

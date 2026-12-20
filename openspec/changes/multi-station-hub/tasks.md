@@ -4,7 +4,8 @@
 
 - [x] 1.1 Write the tests first (FR-HUB-001): `--hub` opens no camera and no audio device, and refuses the session commands of a shooting session. Then add the hub mode. Verify: `cargo xtask ci` passes.
   - Result (2026-12-20): `--hub` selects `StationMode::Hub` (`hub_mode.rs`). The hub starts no capture task, refuses the session and device commands and routes with `not_supported_in_hub_mode` (409 for REST), gives `mode` in `GET /api/v1/info`, and keeps its data in `hub/` (design decisions 6 and 7). The mDNS advertisement of the hub is not changed; task 1.2 decides it.
-- [ ] 1.2 Write the tests first (FR-HUB-002): two simulated stations on loopback with mDNS are listed with id, name, lane and state, and a station added by address is listed. Then add the discovery. Verify: `cargo xtask ci` passes.
+- [x] 1.2 Write the tests first (FR-HUB-002): two simulated stations on loopback with mDNS are listed with id, name, lane and state, and a station added by address is listed. Then add the discovery. Verify: `cargo xtask ci` passes.
+  - Result (2026-12-20): `hub_discovery.rs` has the address check of ADR-023, the pure registry (one entry for each station id, sorted by lane, online or offline with the last time seen) and the mDNS browse of the hub. `hub_client.rs` reads `GET /api/v1/info` of a station with `hyper`. `GET` and `POST /api/v1/hub/stations` list and add the stations (docs/17 §4.9, design decisions 9 to 11). `GET /api/v1/info` now gives `station_id`, `station_name` and `lane_number`. The two-station scenario is a registry test. The test with real mDNS is ignored in CI, because multicast can be blocked; run it by hand on a computer with a LAN interface: `cargo test -p oosst-station fr_hub_002_two_stations_with_real_mdns -- --ignored`. It passed on Linux on 2026-12-20.
 
 ## 2. Pairing and relay
 
