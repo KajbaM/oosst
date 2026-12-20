@@ -17,6 +17,7 @@ import {
   type TileState,
 } from './hubModel';
 import HistoryView from '../HistoryView';
+import NetworkSettings from '../NetworkSettings';
 import { boardRow } from './boardModel';
 import RangeBar from './RangeBar';
 import ResultsBoard from './ResultsBoard';
@@ -310,7 +311,7 @@ export default function HubView() {
   const [stations, setStations] = useState<HubStation[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [view, setView] = useState<'lanes' | 'history'>('lanes');
+  const [view, setView] = useState<'lanes' | 'history' | 'settings'>('lanes');
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [refused, setRefused] = useState<Map<string, string>>(() => new Map());
   const laneStates = useRef(new Map<string, LaneState>());
@@ -369,11 +370,16 @@ export default function HubView() {
           <button type="button" aria-pressed={view === 'history'} onClick={() => setView('history')}>
             {t('hub.viewHistory')}
           </button>
+          <button type="button" aria-pressed={view === 'settings'} onClick={() => setView('settings')}>
+            {t('hub.viewSettings')}
+          </button>
         </nav>
         <AddStation onAdded={refresh} />
       </header>
       {/* The collected sessions of the stations (FR-HUB-007). */}
       {view === 'history' && <HistoryView initialSessionId={null} initialShotNumber={null} />}
+      {/* The network of the hub: LAN access, mDNS and the paired tablets (FR-NET-001, Q-HUB-1). */}
+      {view === 'settings' && <NetworkSettings />}
       {/* The lanes stay connected while the History shows. */}
       <div className="hub-lanes" hidden={view !== 'lanes'}>
         {error && (

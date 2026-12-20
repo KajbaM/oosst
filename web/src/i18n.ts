@@ -38,6 +38,7 @@ const en = {
   'hub.views': 'Hub views',
   'hub.viewLanes': 'Lanes',
   'hub.viewHistory': 'History',
+  'hub.viewSettings': 'Settings',
   'hub.board.label': 'Results',
   'hub.board.lane': 'Lane',
   'hub.board.shooter': 'Shooter',

@@ -232,6 +232,9 @@ test('FR-HUB-004 FR-HUB-003 FR-HUB-005 FR-HUB-006 FR-HUB-007 hub grid of 4 lanes
     await expect(page.locator('button.history-session').filter({ hasText: 'Lane 1' }).first()).toBeVisible({
       timeout: 10_000,
     });
+    // The network settings of the hub: LAN access and mDNS (FR-NET-001).
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await expect(page.getByRole('checkbox', { name: 'LAN access' })).toBeVisible();
     await page.getByRole('button', { name: 'Lanes', exact: true }).click();
     await expect(tile(1).getByRole('status')).toHaveText('Connected');
 

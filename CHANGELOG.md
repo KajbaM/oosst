@@ -6,6 +6,8 @@ All notable changes to OOSST are in this file. The format follows [Keep a Change
 
 ### Added
 
+- Settings of the hub: the hub view has a Settings button with the Network section, so the user can turn on LAN access and mDNS of the hub and pair tablets with it.
+- User guide page "Run a range with the hub" (`docs/user/use/range-hub.md`): start the hub, add and pair the lanes, follow the lanes and the results, start a match on all lanes and find the collected sessions.
 - Collection of finished sessions on the hub (FR-HUB-007): every 10 s the hub imports the `.oosst` export of each ended session of a paired station into its own library. The station keeps its copy. The hub view has a History button, and `GET /api/v1/hub/stations` has the counters in `collect`.
 - Results board of the hub (FR-HUB-006): a table below the lane grid with the shooter, the discipline, the shots, the total and the series totals of each lane. The values come from the core summary of each station and show within 1 s of a shot. The session snapshot has the new field `shooter_name`.
 - Range bar of the hub view (FR-HUB-005): select lanes on their tiles, select a built-in preset and send New session, Start, Next phase, Pause, Resume or End to the selected lanes. The bar shows on how many lanes the command applied and the time between the lane starts. Each tile of a lane that refused shows the reason of its station.

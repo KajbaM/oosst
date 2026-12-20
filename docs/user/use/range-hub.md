@@ -1,0 +1,82 @@
+# Run a range with the hub
+
+The hub shows the lanes of a range on one screen. You can start the same match on all lanes, see the results of all lanes, and keep a copy of each finished session.
+
+Each lane is a station with its own camera. The hub is a computer on the same network, without a camera.
+
+## Before you start
+
+- Each lane station is installed and calibrated. See the [quick start](../quick-start.md).
+- Each lane station and the hub are on the same local network.
+- On each lane station, set **Lane number** and **Lane name**: Settings → **Station**. The hub sorts the lanes by the lane number.
+- On each lane station, turn on **LAN access**: Settings → **Station** → **Network**. Start the station again. The change applies after a restart.
+
+## Start the hub
+
+1. On the hub computer, start OOSST with the option `--hub`: `oosst-station --hub`. The browser shows the page **Range hub**. If no browser opens, open the address that OOSST shows.
+2. Type the address of a lane station in **Station address**, for example `http://192.168.1.21:8080/`. The lane station shows its address in Settings → **Station** → **Network**.
+3. Click **Add station**. The hub shows a tile for the lane.
+4. Do steps 2 and 3 for each lane. The hub keeps the list when you start it again.
+
+The hub connects only to stations on the local network.
+
+The hub can also find the lane stations on the network by itself:
+
+1. On the hub page, click **Settings**.
+2. Turn on **LAN access** and **mDNS advertisement**.
+3. Start the hub again. The change applies after a restart. The hub shows a tile for each lane station that it finds.
+
+With LAN access on, a tablet can also open the hub. Pair the tablet with **Add device** on the **Settings** page of the hub, as for a station. See [Coach view on a tablet](coach-view.md).
+
+## Pair the hub with each lane
+
+A new tile shows **Not paired**.
+
+1. On the lane station, open Settings → **Station** → **Network**.
+2. Select the **Role of the new device**: **Coach**. With **Viewer**, the hub can show the lane, but it cannot start sessions.
+3. Click **Add device**. The station shows a PIN.
+4. On the hub, type the PIN in **PIN of the station** on the tile of that lane. Click **Pair**. The tile shows **Connected** and the live target of the lane.
+
+Do these steps one time for each lane. The hub keeps the pairing when you start it again.
+
+## Follow the lanes
+
+Each tile shows:
+
+- the live target with the trace and the last shot,
+- **Last score**, **Phase** and **Round trip** (the delay between the hub and the lane),
+- the connection: **Connected**, **Connecting**, **Offline** or **Connection lost**.
+
+When a lane stops, its tile shows **Connection lost** and the time of the last data. The tile connects again when the lane starts again.
+
+The **Results** table below the tiles shows each lane with the shooter, the discipline, the shots, the total and the series totals. A new score shows in less than 1 second.
+
+## Start a match on all lanes
+
+1. Select the lanes: use the check box on each tile, or click **Select all**. The bar shows how many lanes you selected.
+2. If a lane has a session, click **End**. The lane ends its session.
+3. Select the **Preset of a new session**, for example **ISSF 10 m Air Pistol – Qualification**.
+4. Click **New session**. Each selected lane opens a session with this preset. The session is ready, but it does not start yet.
+5. Click **Start** when the range officer gives the start. All selected lanes start at the same time. The bar shows the time between the starts, for example "within 6 ms".
+6. Use **Next phase**, **Pause**, **Resume** and **End** in the same way.
+
+When a lane does not do a command, its tile shows **Refused:** and the reason from the station. For example, a lane without calibration cannot open a camera session. The other lanes do the command.
+
+## Find the finished sessions
+
+The hub copies each finished session of each paired lane. Each lane keeps its own copy.
+
+1. Click **History** at the top of the hub page. The hub shows its History with the sessions of all lanes.
+2. Click a session to see the shots, the scores and the replay. See [History and replay](history-and-replay.md).
+3. Click **Lanes** to go back to the tiles. The lanes stay connected.
+
+A finished session shows in the History of the hub some seconds after its end.
+
+## Check
+
+The tiles of all lanes show **Connected**. **Start** gives "applied on" with the number of the selected lanes.
+
+## Next
+
+- [Sessions](sessions.md)
+- [Coach view on a tablet](coach-view.md)
