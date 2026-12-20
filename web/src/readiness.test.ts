@@ -14,7 +14,14 @@ const bytes = (value: number) => `${value} B`;
 
 function readiness(overrides: Partial<Readiness> = {}): Readiness {
   return {
-    camera: { status: 'ok', device_id: 'cam', link: 'idle', requested_fps: null, delivered_fps: null },
+    camera: {
+      status: 'ok',
+      device_id: 'cam',
+      link: 'idle',
+      requested_fps: null,
+      delivered_fps: null,
+      rate_high: false,
+    },
     microphone: { status: 'ok', device_id: 'mic', link: 'connected' },
     calibration: { status: 'ok', warnings: [], age_days: 3, max_age_days: 14 },
     disk: { status: 'ok', free_bytes: 2048, min_free_bytes: 1024 },
@@ -71,6 +78,7 @@ describe('FR-PRO-003 FR-CAL-016 readiness lines', () => {
           link: 'connected',
           requested_fps: 100,
           delivered_fps: 61.4,
+          rate_high: false,
         },
         microphone: { status: 'fail', device_id: 'mic', link: 'lost' },
         disk: { status: 'fail', free_bytes: 10, min_free_bytes: 1024 },
@@ -86,10 +94,27 @@ describe('FR-PRO-003 FR-CAL-016 readiness lines', () => {
           link: 'connected',
           requested_fps: 90,
           delivered_fps: 90,
+          rate_high: false,
           flicker: { light_hz: 100, alias_hz: 10, amplitude_pct: 4.96, warn: true },
         },
       }),
       bytes,
+    );
+    const high = readinessLines(
+      readiness({
+        camera: {
+          status: 'warn',
+          device_id: 'cam',
+          link: 'connected',
+          requested_fps: 60,
+          delivered_fps: 120,
+          rate_high: true,
+        },
+      }),
+      bytes,
+    );
+    expect(high.camera).toBe(
+      '120 fps of 60 fps. The camera did not apply the frame rate of the mode. Select the mode again.',
     );
     expect(flicker.camera).toBe(
       'The light flickers at 100 Hz (5.0 % brightness change). Use flicker-free light, or set Power Line Frequency in the camera controls.',
@@ -101,7 +126,14 @@ describe('FR-PRO-003 FR-CAL-016 readiness lines', () => {
     expect(
       readinessLines(
         readiness({
-          camera: { status: 'fail', device_id: null, link: null, requested_fps: null, delivered_fps: null },
+          camera: {
+            status: 'fail',
+            device_id: null,
+            link: null,
+            requested_fps: null,
+            delivered_fps: null,
+            rate_high: false,
+          },
         }),
         bytes,
       ).camera,
@@ -186,6 +218,7 @@ describe('FR-PRO-003 readiness banner line', () => {
     link: null,
     requested_fps: null,
     delivered_fps: null,
+    rate_high: false,
   };
 
   it('fr_pro_003 one banner line for a failed item', () => {

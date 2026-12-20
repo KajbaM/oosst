@@ -7,6 +7,7 @@ All notable changes to OOSST are in this file. The format follows [Keep a Change
 ### Added
 
 - Hub pairing (FR-HUB-003): `POST /api/v1/hub/stations/{station_id}/pair` `{pin}` pairs the hub with a listed station with the PIN that the station shows. The hub is a client of the station with the role that the owner of the station chose. It stores one token for each station in `hub-tokens.v1.json` (mode 600 on Unix), so a restart needs no new PIN. Every 15 s it checks each token with the new station route `GET /api/v1/pairing/me`, and a revoked token makes the station "Not paired" (`paired` false in `GET /api/v1/hub/stations`).
+- Warning for a high camera frame rate (FR-CAP-012): when the camera delivers more than `200 - ui.footer.fps_warn_pct` % (default 105 %) of the frame rate of the mode, the camera did not apply the mode. The UI shows the banner "Camera delivers 120.0 fps, more than the requested 60 fps…" with the advice to select the mode again, the readiness item of the camera is `warn`, and the Camera page shows "above the requested rate". The camera performance has `rate.high`, and the camera item of `GET /api/v1/readiness` has `rate_high`.
 
 ### Fixed
 

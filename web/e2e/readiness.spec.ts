@@ -38,10 +38,31 @@ function readiness(status: Partial<Record<'camera' | 'microphone' | 'calibration
   return {
     camera:
       camera === 'fail'
-        ? { status: 'fail', device_id: null, link: null, requested_fps: null, delivered_fps: null }
+        ? {
+            status: 'fail',
+            device_id: null,
+            link: null,
+            requested_fps: null,
+            delivered_fps: null,
+            rate_high: false,
+          }
         : camera === 'warn'
-          ? { status: 'warn', device_id: 'cam', link: 'connected', requested_fps: 100, delivered_fps: 61 }
-          : { status: 'ok', device_id: 'cam', link: 'idle', requested_fps: null, delivered_fps: null },
+          ? {
+              status: 'warn',
+              device_id: 'cam',
+              link: 'connected',
+              requested_fps: 100,
+              delivered_fps: 61,
+              rate_high: false,
+            }
+          : {
+              status: 'ok',
+              device_id: 'cam',
+              link: 'idle',
+              requested_fps: null,
+              delivered_fps: null,
+              rate_high: false,
+            },
     microphone:
       microphone === 'fail'
         ? { status: 'fail', device_id: 'mic', link: 'lost' }

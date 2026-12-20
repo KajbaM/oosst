@@ -118,6 +118,7 @@ async fn fr_pro_003_simulated_devices_are_ready_and_a_new_library_has_no_calibra
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     };
     assert_eq!(ready["camera"]["status"], "ok", "{ready}");
+    assert_eq!(ready["camera"]["rate_high"], false, "{ready}");
     assert_eq!(ready["camera"]["device_id"], "oosst-sim-camera");
     assert_eq!(ready["microphone"]["status"], "ok", "{ready}");
     assert_eq!(ready["microphone"]["device_id"], "oosst-sim-microphone");
