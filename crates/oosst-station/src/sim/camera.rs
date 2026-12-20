@@ -14,6 +14,10 @@
 //! - USB bandwidth (`camera.usb_speed_mbps`): a mode above the budget does
 //!   not start, as the V4L2 driver refuses it with `ENOSPC` (FR-CAP-002).
 //!
+//! With `camera.frame_loop` (`soak-frame-loop`), the sensor keeps the
+//! frames of the loop and delivers them again, so a load test measures the
+//! station and not the render workers of the simulator.
+//!
 //! In the record mode of `record-raw --simulate` (FR-DATA-009) the sensor
 //! does not skip a late frame: it delivers each frame of the scenario in
 //! order, and the capture loop waits for the vision thread.
@@ -103,6 +107,7 @@ pub fn open(
         last_arrival: None,
         stop: Arc::clone(&stop),
         ahead: None,
+        frame_loop: FrameLoop::default(),
     };
     let (sender, frames) = std::sync::mpsc::sync_channel(QUEUED_FRAMES);
     let thread = std::thread::Builder::new()
@@ -197,6 +202,16 @@ struct SimSensor {
     /// The render workers of a scenario camera (design D8); `None` for a
     /// dataset camera and before the first scenario frame.
     ahead: Option<super::render_ahead::RenderAhead>,
+    /// The kept frames of `camera.frame_loop`.
+    frame_loop: FrameLoop,
+}
+
+/// The kept frames of `camera.frame_loop` (`soak-frame-loop`), by frame
+/// index, for one trajectory version.
+#[derive(Default)]
+struct FrameLoop {
+    version: Option<u64>,
+    frames: std::collections::BTreeMap<u64, Vec<u8>>,
 }
 
 impl SimSensor {
@@ -358,8 +373,38 @@ impl SimSensor {
 
 impl SimSensor {
     /// The bytes of scenario frame `index`, rendered ahead by the workers
-    /// (FR-CAP-011, design D8).
+    /// (FR-CAP-011, design D8). With `camera.frame_loop`, the bytes of the
+    /// loop frame of `index`, rendered once (`soak-frame-loop`).
     fn rendered(
+        &mut self,
+        simulator: &Arc<SimDevices>,
+        index: u64,
+        step: u64,
+    ) -> Result<Vec<u8>, String> {
+        let frames = u64::from(simulator.scenario.camera.frame_loop);
+        if frames == 0 {
+            return self.render(simulator, index, step);
+        }
+        let version = simulator.script_changes();
+        if self.frame_loop.version != Some(version) {
+            self.frame_loop = FrameLoop {
+                version: Some(version),
+                frames: std::collections::BTreeMap::new(),
+            };
+        }
+        let source = simulator
+            .trajectory()
+            .loop_frame_index(simulator.scenario.fps, frames, index);
+        if let Some(bytes) = self.frame_loop.frames.get(&source) {
+            return Ok(bytes.clone());
+        }
+        let bytes = self.render(simulator, source, step)?;
+        self.frame_loop.frames.insert(source, bytes.clone());
+        Ok(bytes)
+    }
+
+    /// The bytes of scenario frame `index` from the render workers.
+    fn render(
         &mut self,
         simulator: &Arc<SimDevices>,
         index: u64,
@@ -404,6 +449,10 @@ impl SimSensor {
                     .stats
                     .max_frame_us
                     .fetch_max(frame_us, Ordering::Relaxed);
+                simulator
+                    .stats
+                    .frames_rendered
+                    .fetch_add(1, Ordering::Relaxed);
                 Ok(bytes)
             })
         })
@@ -429,6 +478,7 @@ mod tests {
             last_arrival: None,
             stop: Arc::new(AtomicBool::new(false)),
             ahead: None,
+            frame_loop: FrameLoop::default(),
         }
     }
 
@@ -501,6 +551,65 @@ mod tests {
             frame.stamp.map_or(0, |stamp| stamp.t_us)
                 >= frame_time_us(simulator.scenario.fps, late + 10)
         );
+    }
+
+    /// Devices of the accuracy scenario with `camera.frame_loop` `frames`.
+    fn looped(frames: u32) -> Arc<SimDevices> {
+        let mut value: serde_json::Value = serde_json::from_str(ACCURACY).expect("json");
+        value["camera"]["frame_loop"] = serde_json::json!(frames);
+        let scenario = oosst_core::simulator::scenario::Scenario::from_json(&value.to_string())
+            .expect("scenario");
+        SimDevices::new(scenario, std::path::PathBuf::from("looped.json")).expect("devices")
+    }
+
+    /// `soak-frame-loop`: with `camera.frame_loop` the sensor delivers the
+    /// frame of the loop index, renders each loop frame once, and after the
+    /// first pass renders no more frames, also in the next shot.
+    #[test]
+    fn fr_sim_001_frame_loop_renders_each_frame_once_and_plays_it_again() {
+        const FRAMES: u64 = 8;
+        let simulator = looped(FRAMES as u32);
+        let plain = {
+            let scenario =
+                oosst_core::simulator::scenario::Scenario::from_json(ACCURACY).expect("scenario");
+            SimDevices::new(scenario, std::path::PathBuf::from("plain.json")).expect("devices")
+        };
+        let mut reference = super::tests::sensor(&plain, 0);
+        let mut sensor = sensor(&simulator, 0);
+        let trajectory = simulator.trajectory();
+        let fps = simulator.scenario.fps;
+        let hold = |cycle: usize| {
+            libm::ceil(trajectory.cycles()[cycle].hold_start_us as f64 * fps / 1e6) as u64
+        };
+        let mut expect = |index: u64, bytes: &[u8]| {
+            let source = trajectory.loop_frame_index(fps, FRAMES, index);
+            let expected = reference.rendered(&plain, source, 1).expect("frame");
+            assert!(
+                bytes == expected,
+                "frame {index} is not loop frame {source}"
+            );
+        };
+        // The first pass: the hold of the first shot and one frame without
+        // the target.
+        for index in (0..2).chain(hold(0)..hold(0) + FRAMES) {
+            let bytes = sensor.rendered(&simulator, index, 1).expect("frame");
+            expect(index, &bytes);
+        }
+        // Let the workers finish the frames that they render ahead.
+        drop(sensor.ahead.take());
+        let rendered = simulator.stats.frames_rendered.load(Ordering::Relaxed);
+        assert!(rendered > FRAMES, "{rendered} frames rendered");
+        // The hold of the next shot and the frames between the shots.
+        for index in (hold(1)..hold(1) + 3 * FRAMES).chain(hold(1) - 20..hold(1) - 10) {
+            let bytes = sensor.rendered(&simulator, index, 1).expect("frame");
+            expect(index, &bytes);
+        }
+        assert!(sensor.ahead.is_none(), "the loop started the workers again");
+        assert_eq!(
+            simulator.stats.frames_rendered.load(Ordering::Relaxed),
+            rendered
+        );
+        assert_eq!(simulator.status_json()["camera"]["frame_loop"], FRAMES);
     }
 
     #[test]
