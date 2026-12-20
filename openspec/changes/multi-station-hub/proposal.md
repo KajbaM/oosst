@@ -9,7 +9,7 @@ A range officer or a coach at a range with several lanes must see all lanes at o
 - The hub sends range commands to the selected lanes: start the preparation, the sighting and the match, pause and stop. Each station applies the command in its session actor (A5). The hub shows each lane that did not accept the command (FR-HUB-005).
 - The hub shows a results board of all lanes (FR-HUB-006).
 - The hub copies the `.oosst` files of the finished sessions of each lane into its own library (FR-HUB-007).
-- NFR-SEC-002 (modified): a hub connects only to the stations that it found or that the user added, and only to a loopback, private or link-local address. A station still opens no outbound connection (ADR-023, proposed).
+- NFR-SEC-002 (modified): a hub connects only to the stations that it found or that the user added, and only to a loopback, private or link-local address. A station still opens no outbound connection (ADR-023, accepted 2026-12-20).
 - The hub measures the clock offset of each station with the ping/pong of FR-NET-005. A synchronised start has a tolerance of 100 ms.
 - Later, not in this change: the rejection of neighbour shots with the shot times of the other lanes, which needs about 1 ms synchronisation.
 
