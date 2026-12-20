@@ -174,7 +174,16 @@ async fn open(
     addr: SocketAddr,
     origin: Option<&str>,
 ) -> Result<Socket, tokio_tungstenite::tungstenite::Error> {
-    let mut request = format!("ws://{addr}/api/v1/ws").into_client_request()?;
+    open_at(addr, "/api/v1/ws", origin).await
+}
+
+/// Opens the WebSocket at `path` of `addr`.
+async fn open_at(
+    addr: SocketAddr,
+    path: &str,
+    origin: Option<&str>,
+) -> Result<Socket, tokio_tungstenite::tungstenite::Error> {
+    let mut request = format!("ws://{addr}{path}").into_client_request()?;
     if let Some(origin) = origin {
         request
             .headers_mut()
@@ -213,8 +222,13 @@ impl Client {
 
     /// Connects with the given `hello` message.
     async fn connect_hello(station: &Station, hello: Value) -> Self {
-        let origin = format!("http://127.0.0.1:{}", station.addr.port());
-        let mut socket = open(station.addr, Some(&origin)).await.expect("connect");
+        Self::connect_hello_at(station.addr, "/api/v1/ws", hello).await
+    }
+
+    /// Connects to the WebSocket at `path` of `addr` with `hello`.
+    async fn connect_hello_at(addr: SocketAddr, path: &str, hello: Value) -> Self {
+        let origin = format!("http://127.0.0.1:{}", addr.port());
+        let mut socket = open_at(addr, path, Some(&origin)).await.expect("connect");
         let resume = hello["data"]
             .get("resume")
             .filter(|resume| !resume.is_null());
@@ -593,6 +607,9 @@ mod lane;
 
 #[path = "pairing_tests.rs"]
 mod pairing;
+
+#[path = "hub_relay_tests.rs"]
+mod hub_relay;
 
 #[path = "presets_api_tests.rs"]
 mod presets_api;

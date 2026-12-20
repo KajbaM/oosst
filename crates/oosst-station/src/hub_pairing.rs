@@ -109,6 +109,22 @@ impl Tokens {
             .map(|stored| stored.token.clone())
     }
 
+    /// Stores `token` for `station_id` without a pairing (tests of the
+    /// relay, FR-HUB-004).
+    #[cfg(test)]
+    pub fn insert_for_test(&self, station_id: &str, token: &str) {
+        let stored = StoredToken {
+            station_id: station_id.to_owned(),
+            client_id: "hub-test".to_owned(),
+            role: "coach".to_owned(),
+            token: token.to_owned(),
+            paired_unix_ms: 0,
+        };
+        if let Err(error) = self.insert(stored) {
+            panic!("test token not stored: {error}");
+        }
+    }
+
     /// The station ids with a token.
     pub fn paired_ids(&self) -> Vec<String> {
         lock(&self.map).keys().cloned().collect()
@@ -196,7 +212,7 @@ pub struct PairBody {
 
 /// The address and the `Host` header of a listed station. An address
 /// that is not local is refused and counted (ADR-023, A10).
-fn station_address(
+pub(crate) fn station_address(
     discovery: &Discovery,
     station_id: &str,
 ) -> Result<(SocketAddr, String), ApiError> {

@@ -78,6 +78,7 @@ pub async fn list(State(state): State<AppState>) -> Result<Json<Value>, ApiError
     Ok(Json(json!({
         "stations": stations,
         "discovery": discovery.state_json(),
+        "relay": discovery.relay.json(),
     })))
 }
 

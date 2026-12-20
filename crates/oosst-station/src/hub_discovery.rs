@@ -328,6 +328,8 @@ pub struct Discovery {
     pub limits: Limits,
     /// The station tokens of the hub (FR-HUB-003).
     pub tokens: crate::hub_pairing::Tokens,
+    /// The counters of the relay (FR-HUB-004).
+    pub relay: crate::hub_relay::RelayStats,
 }
 
 pub fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -354,6 +356,7 @@ impl Discovery {
             save: Mutex::new(()),
             limits: Limits::default(),
             tokens: crate::hub_pairing::Tokens::default(),
+            relay: crate::hub_relay::RelayStats::default(),
         }
     }
 
