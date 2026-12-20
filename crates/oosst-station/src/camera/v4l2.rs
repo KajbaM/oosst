@@ -9,6 +9,7 @@ use super::platform::{
     buffer_count, default_mode, encode_preview_jpeg, lost_timeout, nominal_period_us,
     preview_quality, reapply_on_open, session_us, FIRST_FRAME_TIMEOUT,
 };
+use super::v4l2_mode::{apply_mode, same_interval};
 use super::{
     CameraControl, CameraDevice, CameraModeSetting, CameraSettingsStore, FrameSource, RawFrame,
     SourceFormat,
@@ -28,7 +29,7 @@ use v4l::{
     prelude::*,
     v4l2, v4l_sys,
     video::Capture,
-    Format, FourCC, Fraction,
+    FourCC, Fraction,
 };
 
 const NEXT_CTRL: u32 = 0x8000_0000;
@@ -258,27 +259,27 @@ pub fn set_mode(
     }
 
     let _ = controls(id, settings)?;
-    let format = device
-        .set_format(&Format::new(requested.width, requested.height, fourcc))
-        .map_err(|error| error.to_string())?;
+    let applied = apply_mode(
+        &device,
+        requested.width,
+        requested.height,
+        fourcc,
+        Fraction::new(requested.interval_numerator, requested.interval_denominator),
+    )
+    .map_err(|error| error.to_string())?;
+    let format = applied.format;
     if format.width != requested.width
         || format.height != requested.height
         || format.fourcc != fourcc
     {
         return Err(format!("Driver selected a different camera mode: {format}"));
     }
-    let parameters = device
-        .set_params(&v4l::video::capture::Parameters::new(Fraction::new(
-            requested.interval_numerator,
-            requested.interval_denominator,
-        )))
-        .map_err(|error| error.to_string())?;
     let actual = CameraModeSetting {
         fourcc: format.fourcc.str().unwrap_or("????").to_owned(),
         width: format.width,
         height: format.height,
-        interval_numerator: parameters.interval.numerator,
-        interval_denominator: parameters.interval.denominator,
+        interval_numerator: applied.interval.numerator,
+        interval_denominator: applied.interval.denominator,
     };
     if settings.mode_for(id).as_ref() != Some(&actual) {
         settings.save_mode(id, actual.clone())?;
@@ -299,14 +300,18 @@ pub fn preview_frame(id: &str, settings: &CameraSettingsStore) -> Result<Vec<u8>
         .as_bytes()
         .try_into()
         .map_err(|_| "Saved pixel format is invalid".to_owned())?;
-    let requested = Format::new(
+    let format = apply_mode(
+        &device,
         selected_mode.width,
         selected_mode.height,
         FourCC::new(&fourcc_bytes),
-    );
-    let format = device
-        .set_format(&requested)
-        .map_err(|error| format!("Could not select the saved camera mode: {error}"))?;
+        Fraction::new(
+            selected_mode.interval_numerator,
+            selected_mode.interval_denominator,
+        ),
+    )
+    .map_err(|error| format!("Could not select the saved camera mode: {error}"))?
+    .format;
     if format.fourcc.str().unwrap_or("") != selected_mode.fourcc {
         return Err(format!(
             "Driver selected {} instead of the saved {} mode",
@@ -557,13 +562,32 @@ pub(super) fn open_source(
         .as_bytes()
         .try_into()
         .map_err(|_| "Saved pixel format is invalid".to_owned())?;
-    let format = device
-        .set_format(&Format::new(
-            selected_mode.width,
-            selected_mode.height,
-            FourCC::new(&fourcc_bytes),
-        ))
-        .map_err(|error| format!("Could not open the saved camera mode: {error}"))?;
+    let requested_interval = Fraction::new(
+        selected_mode.interval_numerator,
+        selected_mode.interval_denominator,
+    );
+    let applied = apply_mode(
+        &device,
+        selected_mode.width,
+        selected_mode.height,
+        FourCC::new(&fourcc_bytes),
+        requested_interval,
+    )
+    .map_err(|error| format!("Could not open the saved camera mode: {error}"))?;
+    let format = applied.format;
+    if !same_interval(applied.interval, requested_interval) {
+        tracing::warn!(
+            camera = id,
+            requested = %requested_interval,
+            applied = %applied.interval,
+            "The driver applied another frame interval than the saved camera mode"
+        );
+    }
+    let opened_mode = CameraModeSetting {
+        interval_numerator: applied.interval.numerator,
+        interval_denominator: applied.interval.denominator,
+        ..selected_mode.clone()
+    };
     let mut stream =
         MmapStream::with_buffers(&device, BufferType::VideoCapture, buffer_count(settings))
             .map_err(|error| format!("Could not start camera stream: {error}"))?;
@@ -580,7 +604,7 @@ pub(super) fn open_source(
             height: format.height,
             stride: format.stride,
             fourcc: selected_mode.fourcc.clone(),
-            period_us: nominal_period_us(&selected_mode),
+            period_us: nominal_period_us(&opened_mode),
         },
     }))
 }
