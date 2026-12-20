@@ -16,6 +16,11 @@ bytes = "1"
 crossbeam-queue = "0.3"
 # OS random source for pairing PINs and client tokens (FR-NET-003, ADR-012).
 getrandom = "0.4"
+# The HTTP/1.1 client of the hub to the local stations (FR-HUB-002,
+# ADR-023). The crates are already in the tree through `axum`.
+http-body-util = "0.1"
+hyper = { version = "1", default-features = false, features = ["client", "http1"] }
+hyper-util = { version = "0.1", default-features = false, features = ["tokio"] }
 # Network interface list for LAN access (FR-NET-001, ADR-013).
 if-addrs = "0.16"
 image = { version = "0.25", default-features = false, features = ["jpeg"] }

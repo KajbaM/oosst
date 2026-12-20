@@ -16,12 +16,13 @@
 //!   ([`crate::hub_mode::StationMode::advertises`]). Thus a hub never
 //!   lists itself or another hub.
 
-use crate::{diagnostics::StationStats, hub_mode::StationMode, mdns};
+use crate::{diagnostics::StationStats, hub_client::Limits, hub_mode::StationMode, mdns};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::{
     collections::BTreeMap,
     net::{IpAddr, Ipv4Addr, Ipv6Addr},
+    path::PathBuf,
     sync::{
         atomic::{AtomicU64, Ordering},
         Arc, Mutex, PoisonError,
@@ -95,6 +96,8 @@ pub enum Event {
     Resolved(Sighting),
     /// mDNS removed the instance (goodbye or time-out).
     Removed { instance: String },
+    /// The hub did not reach the manual station `station_id`.
+    Unreachable { station_id: String },
 }
 
 /// One station of the list (docs/17 §4.9).
@@ -151,6 +154,18 @@ impl Registry {
                     changed,
                 }
             }
+            Event::Unreachable { station_id } => {
+                let entry = self.entries.get_mut(&station_id);
+                let changed = entry.is_some_and(|entry| {
+                    let online = entry.state == Presence::Online;
+                    entry.state = Presence::Offline;
+                    online
+                });
+                Applied {
+                    refused: Vec::new(),
+                    changed,
+                }
+            }
         }
     }
 
@@ -200,11 +215,53 @@ impl Registry {
         }
     }
 
+    /// Adds a stored manual station as offline, when the list does not
+    /// have it yet.
+    pub fn restore(&mut self, entry: Entry) {
+        self.entries
+            .entry(entry.station_id.clone())
+            .or_insert(Entry {
+                state: Presence::Offline,
+                instance: None,
+                ..entry
+            });
+    }
+
     /// The stations sorted by the lane number, then by the station id.
     pub fn entries(&self) -> Vec<Entry> {
         let mut entries: Vec<Entry> = self.entries.values().cloned().collect();
         entries.sort_by(|a, b| (a.lane, &a.station_id).cmp(&(b.lane, &b.station_id)));
         entries
+    }
+
+    /// The entry of `station_id`.
+    pub fn get(&self, station_id: &str) -> Option<&Entry> {
+        self.entries.get(station_id)
+    }
+}
+
+impl Entry {
+    /// A manual entry, for [`Registry::restore`].
+    pub fn manual(
+        station_id: String,
+        name: String,
+        lane: u16,
+        address: IpAddr,
+        port: u16,
+        url: String,
+    ) -> Self {
+        Self {
+            station_id,
+            name,
+            lane,
+            address,
+            port,
+            state: Presence::Offline,
+            last_seen_unix_ms: 0,
+            source: Source::Manual,
+            instance: None,
+            url: Some(url),
+        }
     }
 }
 
@@ -263,9 +320,15 @@ pub struct Discovery {
     browse: Mutex<Browse>,
     ignored: AtomicU64,
     stats: Arc<StationStats>,
+    /// The stored manual stations (`hub-stations.v1.json`), or `None`.
+    pub file: Option<PathBuf>,
+    /// One writer of the file at a time.
+    pub save: Mutex<()>,
+    /// The limits of the hub client.
+    pub limits: Limits,
 }
 
-fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+pub fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -285,7 +348,16 @@ impl Discovery {
             browse: Mutex::new(Browse::Off("not_started")),
             ignored: AtomicU64::new(0),
             stats,
+            file: None,
+            save: Mutex::new(()),
+            limits: Limits::default(),
         }
+    }
+
+    /// The discovery with the stored manual stations in `file`.
+    #[must_use]
+    pub fn with_file(self, file: Option<PathBuf>) -> Self {
+        Self { file, ..self }
     }
 
     /// Applies `event` now. It counts and logs each refused address
@@ -315,9 +387,19 @@ impl Discovery {
         );
     }
 
+    /// Adds a stored manual station as offline.
+    pub fn restore(&self, entry: Entry) {
+        lock(&self.registry).restore(entry);
+    }
+
     /// The stations sorted by the lane number, then by the station id.
     pub fn stations(&self) -> Vec<Entry> {
         lock(&self.registry).entries()
+    }
+
+    /// The entry of `station_id`.
+    pub fn station(&self, station_id: &str) -> Option<Entry> {
+        lock(&self.registry).get(station_id).cloned()
     }
 
     /// The `discovery` object of `GET /api/v1/hub/stations`.
@@ -340,12 +422,13 @@ pub fn start(
     mode: StationMode,
     stats: Arc<StationStats>,
     (lan_enabled, mdns): (bool, bool),
+    file: Option<PathBuf>,
     open: impl FnOnce(Arc<Discovery>) -> Result<(), String>,
 ) -> Option<Arc<Discovery>> {
     if mode != StationMode::Hub {
         return None;
     }
-    let discovery = Arc::new(Discovery::new(stats));
+    let discovery = Arc::new(Discovery::new(stats).with_file(file));
     let browse = match (lan_enabled, mdns) {
         (false, _) => Browse::Off("lan_off"),
         (true, false) => Browse::Off("mdns_off"),

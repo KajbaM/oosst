@@ -37,6 +37,7 @@ mod disciplines;
 mod equipment_api;
 mod history;
 mod hub;
+mod hub_client;
 mod hub_discovery;
 mod hub_mode;
 mod hub_stations_api;
@@ -399,8 +400,16 @@ async fn station_main() -> anyhow::Result<()> {
             start_settings.network.lan_enabled,
             start_settings.network.mdns,
         ),
+        Some(
+            locations::current()
+                .data_dir
+                .join(hub_stations_api::FILE_NAME),
+        ),
         hub_discovery::browse_mdns,
     );
+    if let Some(discovery) = &stations {
+        hub_stations_api::restore(Arc::clone(discovery));
+    }
     let state = AppState {
         history: Some(history_store),
         commands,
@@ -1044,7 +1053,10 @@ fn router(state: AppState, policy: security::SharedPolicy) -> Router {
             "/api/v1/pairing/clients/{client_id}",
             axum::routing::delete(pairing_api::revoke),
         )
-        .route("/api/v1/hub/stations", get(hub_stations_api::list))
+        .route(
+            "/api/v1/hub/stations",
+            get(hub_stations_api::list).post(hub_stations_api::add),
+        )
         .route("/api/v1/ws", get(ws::handler))
         .route("/", get(index))
         .route("/{*path}", get(static_asset))
@@ -1321,6 +1333,7 @@ async fn audio_reset_peak(
 
 async fn info(State(state): State<AppState>) -> Json<Value> {
     let simulator = state.camera_settings.simulator();
+    let lane = network::lane(&state.app_settings.current().station);
     Json(json!({
         "name": "OOSST",
         "version": env!("CARGO_PKG_VERSION"),
@@ -1332,6 +1345,10 @@ async fn info(State(state): State<AppState>) -> Json<Value> {
         "platform": station_platform::info(std::env::consts::OS, simulator.is_some()),
         // `station` or `hub` (FR-HUB-001, docs/17 §4.1).
         "mode": state.mode,
+        // The hub reads them for a station added by address (FR-HUB-002).
+        "station_id": state.network.station_id(),
+        "station_name": lane.name,
+        "lane_number": lane.number,
     }))
 }
 

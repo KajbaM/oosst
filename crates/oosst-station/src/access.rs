@@ -274,6 +274,7 @@ pub const ROUTES: &[(&str, &str, Class)] = &[
     ("GET", "/api/v1/network", O),
     // The station list of the hub (docs/17 §4.9, FR-HUB-002).
     ("GET", "/api/v1/hub/stations", R),
+    ("POST", "/api/v1/hub/stations", O),
 ];
 
 /// Settings groups that only the owner can change (docs/17 §2).
