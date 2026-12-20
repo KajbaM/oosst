@@ -259,13 +259,10 @@ async fn fr_hub_002_hub_refuses_a_redirect_a_hub_and_a_large_answer() {
 
 #[tokio::test]
 async fn fr_hub_002_unreachable_and_silent_stations_give_502_and_504() {
-    let limits = Limits {
-        connect: Duration::from_millis(500),
-        total: Duration::from_millis(300),
-        body_bytes: 64 * 1024,
-    };
-    let hub = serve(StationMode::Hub, None, None, limits).await;
-    // A closed port: the connection is refused.
+    // A closed port: the connection is refused. Windows refuses a
+    // connection to a closed loopback port only after about 2 s of SYN
+    // retries, so this hub uses the default limits (3 s and 5 s).
+    let hub = serve(StationMode::Hub, None, None, Limits::default()).await;
     let closed = TcpListener::bind("127.0.0.1:0").await.expect("bind");
     let port = closed.local_addr().expect("address").port();
     drop(closed);
@@ -273,6 +270,12 @@ async fn fr_hub_002_unreachable_and_silent_stations_give_502_and_504() {
     assert_eq!(status, 502, "{error}");
     assert_eq!(error["error"]["code"], "station_unreachable", "{error}");
     // A server that never answers.
+    let limits = Limits {
+        connect: Duration::from_millis(500),
+        total: Duration::from_millis(300),
+        body_bytes: 64 * 1024,
+    };
+    let hub = serve(StationMode::Hub, None, None, limits).await;
     let silent = fake(None).await;
     let (status, error) = add(&hub, &format!("http://127.0.0.1:{}/", silent.port())).await;
     assert_eq!(status, 504, "{error}");
