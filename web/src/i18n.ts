@@ -1218,6 +1218,8 @@ const en = {
   'banners.cameraLostNoFrames': 'Camera lost: no frames from {selected_device_id}.',
   'banners.cameraDeliversFpsRequested':
     'Camera delivers {delivered_fps} fps of the requested {requested_fps} fps. Turn off auto-exposure priority (Exposure, Dynamic Framerate) or use a shorter exposure.',
+  'banners.cameraDeliversMoreFps':
+    'Camera delivers {delivered_fps} fps, more than the requested {requested_fps} fps. The camera did not apply the frame rate of the mode. Select the mode again on the Camera page of Settings.',
   'banners.noAudio': 'no audio',
   'banners.microphoneLostNoShots':
     'Microphone lost: {reason}. {reconnecting} The station cannot detect shots.',
@@ -2009,6 +2011,8 @@ const en = {
   'readiness.camera.lost': 'The camera is lost. Connect it again.',
   'readiness.camera.fps': '{delivered} of {requested} fps',
   'readiness.camera.lowFps': 'Only {delivered} of {requested} fps. Lower the frame rate or the exposure.',
+  'readiness.camera.highFps':
+    '{delivered} fps of {requested} fps. The camera did not apply the frame rate of the mode. Select the mode again.',
   'readiness.camera.ready': 'Selected',
   'readiness.camera.flicker':
     'The light flickers at {hz} Hz ({pct} % brightness change). Use flicker-free light, or set Power Line Frequency in the camera controls.',
@@ -2278,6 +2282,7 @@ const en = {
   'camera.of': 'of',
   'unit.fps': 'fps',
   'camera.belowRequestedRate': ' · below the requested rate',
+  'camera.aboveRequestedRate': ' · above the requested rate',
   'camera.visionFps': 'Vision {processing_fps} fps',
   'camera.previewFps': 'Preview {preview_fps} fps',
   'preview.limitsThisBrowser': 'Preview limits of this browser',

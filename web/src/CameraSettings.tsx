@@ -692,10 +692,13 @@ export default function CameraSettings({
                 {t('camera.captureFps', { capture_fps: pipelinePerformance.capture_fps.toFixed(1) })}
               </span>
               {pipelinePerformance.rate?.delivered_fps != null && (
-                <span className={pipelinePerformance.rate.low ? 'rate-low' : ''}>
+                <span
+                  className={pipelinePerformance.rate.low || pipelinePerformance.rate.high ? 'rate-low' : ''}
+                >
                   {t('camera.delivered')} {pipelinePerformance.rate.delivered_fps.toFixed(1)} {t('camera.of')}{' '}
                   {pipelinePerformance.rate.requested_fps?.toFixed(0)} {t('unit.fps')}
                   {pipelinePerformance.rate.low ? t('camera.belowRequestedRate') : ''}
+                  {pipelinePerformance.rate.high ? t('camera.aboveRequestedRate') : ''}
                 </span>
               )}
               <span>

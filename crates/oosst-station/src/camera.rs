@@ -368,7 +368,8 @@ impl PipelineCounters {
     }
 
     /// The requested and delivered rates (FR-CAP-012). `low` is true when
-    /// the delivered rate is below `warn_pct` % of the requested rate.
+    /// the delivered rate is below `warn_pct` % of the requested rate, and
+    /// `high` when it is above `200 - warn_pct` %.
     fn rate(&self, warn_pct: f64) -> Value {
         let period_us = self.period_us.load(Ordering::Relaxed);
         let delivered = f64::from_bits(self.delivered_fps_bits.load(Ordering::Relaxed));
@@ -384,6 +385,7 @@ impl PipelineCounters {
                 "delivered_pct": check.delivered_pct,
                 "warn_pct": warn_pct,
                 "low": check.low,
+                "high": check.high,
             }),
             None => serde_json::json!({
                 "requested_fps": requested.is_finite().then_some(requested),
@@ -391,6 +393,7 @@ impl PipelineCounters {
                 "delivered_pct": null,
                 "warn_pct": warn_pct,
                 "low": false,
+                "high": false,
             }),
         }
     }

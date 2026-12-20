@@ -6,6 +6,11 @@
 //! station measures the delivered rate over a sliding window and warns
 //! when it is below `ui.footer.fps_warn_pct` (default 95 %) of the
 //! requested rate.
+//!
+//! A camera that delivers more frames than the mode requests did not
+//! apply the frame rate of the mode (for example a UVC driver that kept
+//! its default interval). The station warns when the delivered rate is
+//! above `200 - fps_warn_pct` % (default 105 %) of the requested rate.
 
 use serde::Serialize;
 use std::collections::VecDeque;
@@ -75,6 +80,9 @@ pub struct RateCheck {
     /// True when the delivered rate is below `warn_pct` of the requested
     /// rate.
     pub low: bool,
+    /// True when the delivered rate is above `200 - warn_pct` % of the
+    /// requested rate.
+    pub high: bool,
 }
 
 /// Compares the delivered rate with the requested rate (FR-CAP-012).
@@ -88,6 +96,7 @@ pub fn check_rate(requested_fps: f64, delivered_fps: f64, warn_pct: f64) -> Opti
         delivered_fps,
         delivered_pct,
         low: delivered_pct < warn_pct,
+        high: delivered_pct > 200.0 - warn_pct,
     })
 }
 
@@ -127,6 +136,22 @@ mod tests {
         assert!(!check_rate(30.0, 30.5, 95.0).expect("check").low);
         assert_eq!(check_rate(0.0, 30.0, 95.0), None);
         assert_eq!(check_rate(30.0, f64::NAN, 95.0), None);
+    }
+
+    #[test]
+    fn fr_cap_012_warns_above_the_mirrored_threshold() {
+        // 120 fps delivered for a 60 fps mode: the mode rate did not apply.
+        let check = check_rate(60.0, 120.0, 95.0).expect("check");
+        assert!(check.high);
+        assert!(!check.low);
+        assert!((check.delivered_pct - 200.0).abs() < 1e-9);
+        // 105 % is the limit at the default 95 %.
+        assert!(check_rate(30.0, 32.0, 95.0).expect("check").high);
+        assert!(!check_rate(30.0, 31.5, 95.0).expect("check").high);
+        assert!(!check_rate(30.0, 30.5, 95.0).expect("check").high);
+        assert!(!check_rate(30.0, 28.0, 95.0).expect("check").high);
+        // A lower threshold widens both limits.
+        assert!(!check_rate(30.0, 32.0, 90.0).expect("check").high);
     }
 
     #[test]
