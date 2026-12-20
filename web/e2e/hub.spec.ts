@@ -106,7 +106,7 @@ async function pin(request: APIRequestContext, station: Process): Promise<string
 
 test.describe.configure({ mode: 'serial' });
 
-test('FR-HUB-004 FR-HUB-003 hub grid of 4 lanes: live target, phase, round trip, pairing and connection lost', async ({
+test('FR-HUB-004 FR-HUB-003 FR-HUB-005 hub grid of 4 lanes: live target, phase, round trip, pairing, range commands and connection lost', async ({
   page,
   request,
 }) => {
@@ -175,6 +175,31 @@ test('FR-HUB-004 FR-HUB-003 hub grid of 4 lanes: live target, phase, round trip,
     ).toBeVisible({
       timeout: 60_000,
     });
+
+    // Range commands (FR-HUB-005): end the sessions, a new match and a
+    // synchronised start on the 4 lanes.
+    const range = page.getByRole('region', { name: 'Range commands' });
+    const result = range.getByRole('status');
+    await range.getByRole('button', { name: 'Select all' }).click();
+    await expect(range.getByText('4 of 4 lanes selected')).toBeVisible();
+    await range.getByRole('button', { name: 'End', exact: true }).click();
+    await expect(result).toHaveText(/^End: applied on 4 of 4 lanes, within \d+ ms\.$/);
+    await range
+      .getByLabel('Preset of a new session')
+      .selectOption({ label: 'ISSF 10 m Air Pistol – Qualification' });
+    await range.getByRole('button', { name: 'New session', exact: true }).click();
+    await expect(result).toHaveText(/^New session: applied on 4 of 4 lanes, within \d+ ms\.$/);
+    await range.getByRole('button', { name: 'Start', exact: true }).click();
+    await expect(result).toHaveText(/^Start: applied on 4 of 4 lanes, within \d+ ms\.$/);
+    for (const lane of [1, 2, 3, 4]) {
+      await expect(tile(lane).locator('dd').nth(1)).toHaveText('Preparation & sighting', { timeout: 10_000 });
+    }
+    // A second start: each lane refuses, and each tile shows the reason of its station.
+    await range.getByRole('button', { name: 'Start', exact: true }).click();
+    await expect(result).toHaveText('Start: applied on 0 of 4 lanes.');
+    for (const lane of [1, 2, 3, 4]) {
+      await expect(tile(lane).getByRole('alert')).toHaveText(/^Refused: .+/);
+    }
 
     // A stopped station: "Connection lost" and the time of the last data.
     await stop(stations[2]);

@@ -16,6 +16,8 @@ import {
   type LaneState,
   type TileState,
 } from './hubModel';
+import RangeBar from './RangeBar';
+import { keepSelection, refusals, type RangeResult } from './rangeModel';
 import './HubView.css';
 
 /**
@@ -132,7 +134,19 @@ function PairForm({ station, onPaired }: { station: HubStation; onPaired: () => 
   );
 }
 
-function LaneTile({ station, onPaired }: { station: HubStation; onPaired: () => void }) {
+function LaneTile({
+  station,
+  onPaired,
+  selected,
+  onSelect,
+  refusal,
+}: {
+  station: HubStation;
+  onPaired: () => void;
+  selected: boolean;
+  onSelect: (selected: boolean) => void;
+  refusal: string | undefined;
+}) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const live = useRef<LaneState>(emptyLane());
   const dirty = useRef(false);
@@ -197,7 +211,21 @@ function LaneTile({ station, onPaired }: { station: HubStation; onPaired: () => 
         <span className={`hub-state hub-state-${state}`} role="status">
           {t(`hub.state.${state}` as MessageKey)}
         </span>
+        {station.paired && (
+          <input
+            type="checkbox"
+            className="hub-select"
+            checked={selected}
+            onChange={(event) => onSelect(event.target.checked)}
+            aria-label={t('hub.range.selectLane', { lane: station.lane, name: station.name })}
+          />
+        )}
       </header>
+      {refusal !== undefined && (
+        <p className="hub-refusal" role="alert">
+          {t('hub.range.refused', { reason: refusal })}
+        </p>
+      )}
       {state === 'not_paired' ? (
         <PairForm station={station} onPaired={onPaired} />
       ) : (
@@ -273,10 +301,19 @@ export default function HubView() {
   const [stations, setStations] = useState<HubStation[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const [refused, setRefused] = useState<Map<string, string>>(() => new Map());
   const refresh = useCallback(() => {
     requestJson<unknown>('/api/v1/hub/stations')
       .then((answer) => {
-        setStations(parseStations(answer));
+        const list = parseStations(answer);
+        setStations(list);
+        setSelected((current) =>
+          keepSelection(
+            current,
+            list.filter((station) => station.paired).map((station) => station.station_id),
+          ),
+        );
         setError(null);
       })
       .catch((reason: unknown) => setError(errorMessage(reason)))
@@ -287,6 +324,7 @@ export default function HubView() {
     const timer = window.setInterval(refresh, LIST_INTERVAL_MS);
     return () => window.clearInterval(timer);
   }, [refresh]);
+  const paired = stations.filter((station) => station.paired);
   return (
     <main className="hub-view">
       <header className="hub-toolbar">
@@ -298,10 +336,33 @@ export default function HubView() {
           {t('hub.listFailed', { reason: error })}
         </p>
       )}
+      <RangeBar
+        selected={stations
+          .filter((station) => selected.has(station.station_id))
+          .map((station) => station.station_id)}
+        total={paired.length}
+        onSelectAll={() => setSelected(new Set(paired.map((station) => station.station_id)))}
+        onClear={() => setSelected(new Set())}
+        onResult={(result: RangeResult) => setRefused(refusals(result))}
+      />
       {loaded && stations.length === 0 && <p className="hub-empty">{t('hub.empty')}</p>}
       <section className="hub-grid" aria-label={t('hub.gridLabel')}>
         {stations.map((station) => (
-          <LaneTile key={station.station_id} station={station} onPaired={refresh} />
+          <LaneTile
+            key={station.station_id}
+            station={station}
+            onPaired={refresh}
+            selected={selected.has(station.station_id)}
+            onSelect={(on) =>
+              setSelected((current) => {
+                const next = new Set(current);
+                if (on) next.add(station.station_id);
+                else next.delete(station.station_id);
+                return next;
+              })
+            }
+            refusal={refused.get(station.station_id)}
+          />
         ))}
       </section>
     </main>

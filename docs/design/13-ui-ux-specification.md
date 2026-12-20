@@ -349,7 +349,11 @@ Implementation notes (FR-REP-009):
 - A paired tile opens the relay socket `GET /api/v1/hub/stations/{station_id}/ws` (`17` §4.9). It uses the same stream client as the station UI, so it gets the resume, the `gap` messages and the round-trip time.
 - The tile shows the target face of the lane with the last 150 aim samples and the last shot. Below the target it shows the last score, the phase (the timer label, else the session status) and the round-trip time in ms.
 - When the relay closes with "station connection lost", the tile shows "Connection lost" and the wall-clock time of the last data. The tile connects again with the back-off of the stream client.
-- The hub view sends no command to a station.
+- The hub view sends no session command through the relay. *Added 2026-12-20 (FR-HUB-005, task 4.1):* the range bar sends the session commands with `POST /api/v1/hub/range/command` (`17` §4.9).
+- The range bar is above the grid. It shows "{count} of {total} lanes selected", "Select all" and "Clear selection", and the selection "Preset of a new session" with the built-in presets of the hub (a custom preset of the hub is not on the stations). The first preset that starts manually is the default.
+- Each paired tile has a check box to select its lane. A station that leaves the list or loses its token leaves the selection.
+- The buttons are New session, Start, Next phase, Pause, Resume and End. They are disabled while no lane is selected and while a command runs. New session sends the preset with `input_mode` `camera` and the preset name as the title.
+- After a command, the range bar shows "{command}: applied on {applied} of {count} lanes, within {ms} ms." The time is `spread_us` of the answer. Each tile of a lane that did not apply the command shows "Refused:" and the message of its station, until the next command.
 
 ## 6. History view (replay and analysis)
 
