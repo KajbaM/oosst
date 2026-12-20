@@ -118,9 +118,9 @@ pub fn service_record(station: &Station<'_>, port: u16) -> Result<ServiceRecord,
 /// The state of the advertisement.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum State {
-    /// No advertisement. The reason is `lan_off`, `mdns_off` or
+    /// No advertisement. The reason is `lan_off`, `mdns_off`,
     /// `not_started` (the station starts the advertisement after the
-    /// bind).
+    /// bind) or `hub_mode` (the hub does not advertise, FR-HUB-002).
     Off(&'static str),
     /// The responder announces the record.
     Advertising { instance: String, host: String },

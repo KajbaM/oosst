@@ -272,6 +272,8 @@ pub const ROUTES: &[(&str, &str, Class)] = &[
     ("DELETE", "/api/v1/pairing/clients/{client_id}", O),
     // The LAN state, URLs and QR code (docs/17 §4.8, FR-NET-004).
     ("GET", "/api/v1/network", O),
+    // The station list of the hub (docs/17 §4.9, FR-HUB-002).
+    ("GET", "/api/v1/hub/stations", R),
 ];
 
 /// Settings groups that only the owner can change (docs/17 §2).

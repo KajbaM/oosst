@@ -63,6 +63,13 @@ impl StationMode {
         }
     }
 
+    /// True when the mode advertises `_oosst._tcp` with mDNS. The hub
+    /// does not: it would list itself and the other hubs (FR-HUB-002,
+    /// docs/17 §1).
+    pub fn advertises(self) -> bool {
+        self == Self::Station
+    }
+
     /// The background tasks of the mode. The hub starts none: it opens no
     /// camera and no microphone (FR-HUB-001, docs/design/14 §7).
     pub fn tasks(self) -> &'static [Task] {

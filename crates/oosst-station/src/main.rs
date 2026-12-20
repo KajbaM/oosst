@@ -37,7 +37,9 @@ mod disciplines;
 mod equipment_api;
 mod history;
 mod hub;
+mod hub_discovery;
 mod hub_mode;
+mod hub_stations_api;
 mod locations;
 mod logging;
 mod mdns;
@@ -98,6 +100,9 @@ struct AppState {
     /// Station or hub (FR-HUB-001): the hub refuses the session and
     /// device commands and routes.
     mode: hub_mode::StationMode,
+    /// The station list of the hub (FR-HUB-002). `None` in station mode:
+    /// a station starts no hub task (NFR-SEC-002).
+    stations: Option<Arc<hub_discovery::Discovery>>,
 }
 
 #[derive(Clone, Serialize)]
@@ -385,6 +390,17 @@ async fn station_main() -> anyhow::Result<()> {
         station_id,
     ));
     network.set_lane(&start_settings.station);
+    let mode = hub_mode::StationMode::from_flag(options.hub);
+    // The hub browses `_oosst._tcp` (FR-HUB-002); a station gets `None`.
+    let stations = hub_discovery::start(
+        mode,
+        Arc::clone(&stats),
+        (
+            start_settings.network.lan_enabled,
+            start_settings.network.mdns,
+        ),
+        hub_discovery::browse_mdns,
+    );
     let state = AppState {
         history: Some(history_store),
         commands,
@@ -396,7 +412,8 @@ async fn station_main() -> anyhow::Result<()> {
         hub,
         pairing: pairing::Pairing::system(),
         network,
-        mode: hub_mode::StationMode::from_flag(options.hub),
+        mode,
+        stations,
     };
     // Tokens are checked in memory; the library is read once (FR-NET-003).
     if let Some(history) = &state.history {
@@ -548,6 +565,11 @@ async fn advertise(
     settings: &oosst_core::settings::Settings,
     port: u16,
 ) -> Option<mdns::Advertisement> {
+    // The hub does not advertise `_oosst._tcp` (FR-HUB-002, docs/17 §1).
+    if !state.mode.advertises() {
+        state.network.set_mdns(mdns::State::Off("hub_mode"));
+        return None;
+    }
     let (lan_enabled, mdns_on) = (settings.network.lan_enabled, settings.network.mdns);
     let id = state.network.station_id().map(str::to_owned);
     let lane_name = settings.station.lane_name.clone();
@@ -1022,6 +1044,7 @@ fn router(state: AppState, policy: security::SharedPolicy) -> Router {
             "/api/v1/pairing/clients/{client_id}",
             axum::routing::delete(pairing_api::revoke),
         )
+        .route("/api/v1/hub/stations", get(hub_stations_api::list))
         .route("/api/v1/ws", get(ws::handler))
         .route("/", get(index))
         .route("/{*path}", get(static_asset))
@@ -2219,6 +2242,7 @@ mod tests {
             pairing: crate::pairing::Pairing::system(),
             network: network_api::NetworkState::local(),
             mode: hub_mode::StationMode::Station,
+            stations: None,
         };
         let inputs = tokio::spawn(run_inputs(state));
         let snapshot = time::timeout(Duration::from_secs(1), async {
