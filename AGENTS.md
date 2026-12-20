@@ -75,7 +75,7 @@ No requirement has the migration placeholder scenario ("the result satisfies the
 | A11 | **Every UI control is wired and tested** (`docs/design/19` §6). No placeholder controls in released builds. |
 | A12 | **Data formats are versioned** (`schema` fields, `user_version`). Any change needs a migration and a spec update. |
 | A13 | **No OpenCV (or similar heavy CV library) at runtime** (ADR-006). Offline comparison tools are fine. |
-| A14 | **No outbound network calls** from the product (NFR-SEC-002). |
+| A14 | **No outbound network calls** from the product (NFR-SEC-002), except the hub connections of ADR-023: a hub (`--hub`) connects only to found or added stations on loopback, private or link-local addresses. |
 | A15 | **Determinism** (`docs/design/14` §1, principle 8): use the `libm` crate for transcendental functions (ban the inherent `f64` methods via clippy `disallowed_methods`), seeded `ChaCha8Rng` for all randomness, no FMA intrinsics, and deterministic iteration order. |
 | A16 | **Decimal scores are integer tenths** (`score_tenths`) everywhere: storage, protocol, tests. Only formatting produces "10.6". |
 

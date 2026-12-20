@@ -523,7 +523,7 @@ Shared-core group analysis and explicitly raw/time-weighted per-shot measurement
 
 ## ADR-023 - Hub connections to the lane stations
 
-**Status:** Proposed (2026-12-20, `multi-station-hub`, FR-HUB-002 to FR-HUB-007, NFR-SEC-002). The project owner decides before tasks 1.2 and 2.x of the change.
+**Status:** Accepted (2026-12-20, project owner: "local stations only"; proposed 2026-12-20, `multi-station-hub`, FR-HUB-002 to FR-HUB-007, NFR-SEC-002).
 
 **Context:** A14 and NFR-SEC-002 say that the product opens no outbound network connection, and the workspace links no HTTP client crate for the product. The hub (`oosst-station --hub`, FR-HUB-001) must find the stations, pair with them, relay their streams and collect their sessions (design decisions 2 to 5 of `multi-station-hub`). Each of these needs a connection from the hub to a station on the local network. ADR-013 gives the reason why mDNS on the link is not an outbound connection; a TCP connection from the hub to a station is one.
 
@@ -543,6 +543,6 @@ Shared-core group analysis and explicitly raw/time-weighted per-shot measurement
 | A separate hub binary | Rejected in the design (decision 1): it duplicates the server, the library and the pairing. The rule "client code only in hub mode" gives the same limit. |
 
 **Consequences:**
-- When the owner accepts this ADR, A14 in AGENTS.md gets the words "except the hub connections of ADR-023".
+- A14 in AGENTS.md names the hub connections of ADR-023 as the only exception.
 - A security review of the hub client (token storage, address check, redirect handling: the hub follows no redirect) is part of task 2.1.
 - A station on a public address cannot join a hub. A range network uses private addresses.
