@@ -91,11 +91,13 @@ fn camera_item(state: &AppState) -> Value {
         .and_then(|id| state.camera_settings.performance_for(id))
         .unwrap_or(Value::Null);
     let rate = performance["rate"].clone();
-    // Flickering light (FR-PAR-011) is a warning, as a low frame rate is.
+    // Flickering light (FR-PAR-011) is a warning, as a low or a high frame
+    // rate is (FR-CAP-012).
     let flicker = performance["flicker"].clone();
+    let rate_high = rate["high"] == true;
     let status = if selected.is_none() || link["status"] == "lost" {
         "fail"
-    } else if rate["low"] == true || flicker["warn"] == true {
+    } else if rate["low"] == true || rate_high || flicker["warn"] == true {
         "warn"
     } else {
         "ok"
@@ -106,6 +108,7 @@ fn camera_item(state: &AppState) -> Value {
         "link": link["status"],
         "requested_fps": rate["requested_fps"],
         "delivered_fps": rate["delivered_fps"],
+        "rate_high": rate_high,
         "flicker": flicker,
     })
 }

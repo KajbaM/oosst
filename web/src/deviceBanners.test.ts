@@ -20,7 +20,14 @@ const performance: CameraPerformance = {
   preview_errors: 0,
   backpressure_drops: 0,
   preview_superseded: 0,
-  rate: { requested_fps: 60, delivered_fps: 59.9, delivered_pct: 99.8, warn_pct: 95, low: false },
+  rate: {
+    requested_fps: 60,
+    delivered_fps: 59.9,
+    delivered_pct: 99.8,
+    warn_pct: 95,
+    low: false,
+    high: false,
+  },
 };
 
 function link(status: DeviceLinkState['status'], error: string | null = null, retries = 0): DeviceLinkState {
@@ -99,7 +106,14 @@ describe('FR-CAP-008 device loss banners', () => {
     const value = doc();
     value.camera.performance = {
       ...performance,
-      rate: { requested_fps: 50, delivered_fps: 25.0, delivered_pct: 50, warn_pct: 95, low: true },
+      rate: {
+        requested_fps: 50,
+        delivered_fps: 25.0,
+        delivered_pct: 50,
+        warn_pct: 95,
+        low: true,
+        high: false,
+      },
     };
     expect(deviceBanners(value, false, true)).toEqual([]);
   });
@@ -111,12 +125,43 @@ describe('FR-CAP-008 device loss banners', () => {
   });
 });
 
+describe('FR-CAP-012 high delivered frame rate', () => {
+  it('fr_cap_012 warns when the camera delivers more frames than the mode requests', () => {
+    const value = doc();
+    value.camera.performance = {
+      ...performance,
+      rate: {
+        requested_fps: 60,
+        delivered_fps: 120.0,
+        delivered_pct: 200,
+        warn_pct: 95,
+        low: false,
+        high: true,
+      },
+    };
+    expect(deviceBanners(value, false, false)).toEqual([
+      {
+        id: 'camera-rate',
+        tone: 'warn',
+        text: 'Camera delivers 120.0 fps, more than the requested 60 fps. The camera did not apply the frame rate of the mode. Select the mode again on the Camera page of Settings.',
+      },
+    ]);
+  });
+});
+
 describe('FR-CAP-012 low delivered frame rate', () => {
   it('NFR-USA-005 warns with the delivered and requested rates', () => {
     const value = doc();
     value.camera.performance = {
       ...performance,
-      rate: { requested_fps: 50, delivered_fps: 25.0, delivered_pct: 50, warn_pct: 95, low: true },
+      rate: {
+        requested_fps: 50,
+        delivered_fps: 25.0,
+        delivered_pct: 50,
+        warn_pct: 95,
+        low: true,
+        high: false,
+      },
     };
     expect(deviceBanners(value, false, false)).toEqual([
       {

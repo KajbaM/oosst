@@ -56,6 +56,16 @@ export function deviceBanners(
         requested_fps: rate.requested_fps?.toFixed(0),
       }),
     });
+  } else if (performance.rate?.high && performance.rate.delivered_fps !== null) {
+    const rate = performance.rate;
+    banners.push({
+      id: 'camera-rate',
+      tone: 'warn',
+      text: t('banners.cameraDeliversMoreFps', {
+        delivered_fps: rate.delivered_fps?.toFixed(1),
+        requested_fps: rate.requested_fps?.toFixed(0),
+      }),
+    });
   }
   const audioLink = doc.audio.link;
   if (audioLink?.status === 'lost') {

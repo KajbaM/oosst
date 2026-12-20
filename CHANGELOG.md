@@ -4,6 +4,10 @@ All notable changes to OOSST are in this file. The format follows [Keep a Change
 
 ## [Unreleased]
 
+### Added
+
+- Warning for a high camera frame rate (FR-CAP-012): when the camera delivers more than `200 - ui.footer.fps_warn_pct` % (default 105 %) of the frame rate of the mode, the camera did not apply the mode. The UI shows the banner "Camera delivers 120.0 fps, more than the requested 60 fps…" with the advice to select the mode again, the readiness item of the camera is `warn`, and the Camera page shows "above the requested rate". The camera performance has `rate.high`, and the camera item of `GET /api/v1/readiness` has `rate_high`.
+
 ### Fixed
 
 - Camera frame rate on Linux (FR-CAP-002): the station now opens a UVC camera at the saved frame rate. Before, a mode with a lower rate than the default rate of the camera, for example 60 fps on a 120 fps camera, ran at the default rate: the UVC driver sets the default frame interval when the format changes, and the pipeline set only the format. The pipeline takes its frame period from the frame interval that the driver applies, and it logs a warning when that interval is not the saved one.

@@ -391,6 +391,8 @@ export interface CameraRate {
   warn_pct: number;
   /** The delivered rate is below `warn_pct` % of the requested rate. */
   low: boolean;
+  /** The delivered rate is above `200 - warn_pct` % of the requested rate: the mode rate did not apply. */
+  high: boolean;
 }
 
 /** Connection state of a device (FR-CAP-008, NFR-REL-003). */
