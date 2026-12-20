@@ -274,6 +274,7 @@ export const SETTINGS_FORM_GROUPS = [
       'station.open_browser',
       'network.pairing_ttl_s',
       'network.aim_replay_buffer_s',
+      'network.owner_claim_minutes',
       'network.client_queue_max_mb',
       'preview.jpeg_quality',
       'coach.quick_tags',

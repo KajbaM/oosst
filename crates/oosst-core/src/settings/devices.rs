@@ -73,6 +73,11 @@ pub struct NetworkSettings {
     /// Per-channel replay buffer for reconnecting clients (A6).
     #[schemars(range(min = 30, max = 600))]
     pub aim_replay_buffer_s: u32,
+    /// Minutes after the start of a `--headless` station in which one LAN
+    /// client can claim the role `owner`, while no owner client exists.
+    /// 0 turns the claim off (FR-NET-003, docs/17 §2).
+    #[schemars(range(min = 0, max = 120))]
+    pub owner_claim_minutes: u32,
 }
 
 impl Default for NetworkSettings {
@@ -84,6 +89,7 @@ impl Default for NetworkSettings {
             qr_host: None,
             client_queue_max_mb: 4,
             aim_replay_buffer_s: 120,
+            owner_claim_minutes: 30,
         }
     }
 }

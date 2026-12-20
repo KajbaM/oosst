@@ -5,7 +5,9 @@
 //! the request, so the owner rule of docs/14 §9 holds. The station never
 //! reads a header such as `X-Forwarded-For` for this decision. A
 //! non-loopback peer gets the role of its client token (`Authorization:
-//! Bearer`, or the cookie `oosst_token` for `GET`), else no role.
+//! Bearer`, or the cookie `oosst_token` for `GET`), else no role. A token
+//! gives `owner` only on a `--headless` station after the owner claim
+//! (FR-NET-003, Q-PI-4).
 //!
 //! One static table gives the allowed roles of each command (docs/17
 //! §3.7) and of each REST route. A command or a route without a table
@@ -270,6 +272,8 @@ pub const ROUTES: &[(&str, &str, Class)] = &[
     ("POST", "/api/v1/pairing/complete", P),
     ("GET", "/api/v1/pairing/clients", O),
     ("DELETE", "/api/v1/pairing/clients/{client_id}", O),
+    ("GET", "/api/v1/pairing/claim", P),
+    ("POST", "/api/v1/pairing/claim", P),
     // The LAN state, URLs and QR code (docs/17 §4.8, FR-NET-004).
     ("GET", "/api/v1/network", O),
 ];
@@ -414,7 +418,9 @@ pub async fn check(State(state): State<AppState>, mut request: Request, next: Ne
     if role.is_none() {
         paired = token(&request)
             .and_then(|token| state.pairing.clients().authenticate(token))
-            .filter(|client| client.role != Role::Owner);
+            // A token gives `owner` only on a `--headless` station, after
+            // the owner claim (FR-NET-003, Q-PI-4).
+            .filter(|client| client.role != Role::Owner || state.pairing.clients().owner_allowed());
         if let Some(client) = &paired {
             role = Some(client.role);
             record_seen(&state, client);
@@ -592,6 +598,8 @@ mod tests {
             "POST /api/v1/pairing/complete",
             "GET /api/v1/pairing/clients",
             "DELETE /api/v1/pairing/clients/{client_id}",
+            "GET /api/v1/pairing/claim",
+            "POST /api/v1/pairing/claim",
         ] {
             assert!(checked.contains(route), "{route} not in docs/17 §4.8");
         }

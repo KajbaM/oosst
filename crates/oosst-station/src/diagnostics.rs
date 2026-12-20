@@ -38,6 +38,9 @@ pub struct StationStats {
     rejected_origin: AtomicU64,
     rejected_role: AtomicU64,
     rejected_hub_mode: AtomicU64,
+    /// Owner claims of a `--headless` station, and the refused claims.
+    owner_claims: AtomicU64,
+    owner_claims_refused: AtomicU64,
 }
 
 impl StationStats {
@@ -54,6 +57,8 @@ impl StationStats {
             rejected_origin: AtomicU64::new(0),
             rejected_role: AtomicU64::new(0),
             rejected_hub_mode: AtomicU64::new(0),
+            owner_claims: AtomicU64::new(0),
+            owner_claims_refused: AtomicU64::new(0),
         }
     }
 
@@ -105,6 +110,16 @@ impl StationStats {
     /// A10).
     pub fn hub_mode_refused(&self) {
         self.rejected_hub_mode.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// A LAN client claimed the role `owner` (FR-NET-003, A10).
+    pub fn owner_claimed(&self) {
+        self.owner_claims.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// The station refused an owner claim (FR-NET-003, A10).
+    pub fn owner_claim_refused(&self) {
+        self.owner_claims_refused.fetch_add(1, Ordering::Relaxed);
     }
 }
 
@@ -250,6 +265,8 @@ pub fn build_security(stats: &StationStats) -> Value {
         "rejected_origin": stats.rejected_origin.load(Ordering::Relaxed),
         "rejected_role": stats.rejected_role.load(Ordering::Relaxed),
         "rejected_hub_mode": stats.rejected_hub_mode.load(Ordering::Relaxed),
+        "owner_claims": stats.owner_claims.load(Ordering::Relaxed),
+        "owner_claims_refused": stats.owner_claims_refused.load(Ordering::Relaxed),
     })
 }
 

@@ -35,6 +35,10 @@
 //!   FR-SCO-008). The built-in targets stay in the application bundle. A
 //!   downgrade does not read the table; saved sessions keep their own copy
 //!   of the target.
+//! - Version 11: `shot.fire_mode` and the fingerprints by fire kind.
+//! - Version 12: `paired_client` also accepts the role `owner`, for the
+//!   owner claim of a `--headless` station (FR-NET-003, Q-PI-4). The
+//!   table is made again with the new check and keeps its rows.
 
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde_json::{Map, Value};
@@ -43,7 +47,7 @@ use std::path::Path;
 /// `PRAGMA application_id` = "OOST" (docs/16 §1.6).
 pub const APPLICATION_ID: u32 = 0x4F4F_5354;
 /// Schema version written by this build.
-pub const LATEST_VERSION: u32 = 11;
+pub const LATEST_VERSION: u32 = 12;
 
 /// Version 1, as the first station release created it. Never change it:
 /// fixture databases of that release depend on it (NFR-DATA-001).
@@ -267,6 +271,7 @@ pub(super) fn migrate_to(
                 .execute_batch(V10_TARGET_DEFINITION)
                 .map_err(error)?,
             11 => to_v11(&transaction)?,
+            12 => transaction.execute_batch(V12_PAIRED_OWNER).map_err(error)?,
             _ => return Err(format!("No migration to schema version {version}")),
         }
         transaction
@@ -366,6 +371,20 @@ const V7_PAIRED_CLIENT: &str = "
         role TEXT NOT NULL CHECK(role IN ('coach','viewer')),
         token_hash BLOB NOT NULL UNIQUE CHECK(typeof(token_hash)='blob' AND length(token_hash)=32),
         created_utc TEXT NOT NULL, last_seen_utc TEXT NOT NULL);";
+
+/// Version 12: the role `owner` of a claimed owner client of a
+/// `--headless` station (FR-NET-003, Q-PI-4). SQLite cannot change a
+/// check, so the table is made again; the rows stay.
+const V12_PAIRED_OWNER: &str = "
+    CREATE TABLE paired_client_v12 (
+        client_id TEXT PRIMARY KEY, client_name TEXT NOT NULL,
+        role TEXT NOT NULL CHECK(role IN ('owner','coach','viewer')),
+        token_hash BLOB NOT NULL UNIQUE CHECK(typeof(token_hash)='blob' AND length(token_hash)=32),
+        created_utc TEXT NOT NULL, last_seen_utc TEXT NOT NULL);
+    INSERT INTO paired_client_v12(client_id,client_name,role,token_hash,created_utc,last_seen_utc)
+        SELECT client_id,client_name,role,token_hash,created_utc,last_seen_utc FROM paired_client;
+    DROP TABLE paired_client;
+    ALTER TABLE paired_client_v12 RENAME TO paired_client;";
 
 /// Version 8: the custom and imported session presets (docs/16 §4.2,
 /// FR-MOD-005). `json` is the `oosst.preset.v1` document; its `id` is the

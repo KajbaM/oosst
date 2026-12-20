@@ -21,6 +21,12 @@
 //! The module keeps only the SHA-256 digests of the PIN and the one-time
 //! token, and it compares digests in constant time.
 //!
+//! Owner claim (FR-NET-003, Q-PI-4): a `--headless` station has no local
+//! browser, so [`Pairing::open_claim`] opens a window of
+//! `network.owner_claim_minutes` after the start. In this window one LAN
+//! client can claim a client token with the role `owner`, while no owner
+//! client exists. A station without `--headless` never opens the window.
+//!
 //! Tests inject the clock and the random source. The station uses the
 //! monotonic system clock and the OS random source. This is station code,
 //! not core code, so A1 and A15 do not apply.
@@ -110,9 +116,19 @@ struct Open {
     failures: u8,
 }
 
+/// The owner claim window of a `--headless` station.
+struct ClaimWindow {
+    /// The monotonic time at which the window closes.
+    closes: Duration,
+    /// True while one claim is stored. A second claim waits for it.
+    busy: bool,
+}
+
 #[derive(Default)]
 struct State {
     open: Option<Open>,
+    /// The owner claim window; `None` without `--headless`.
+    claim: Option<ClaimWindow>,
     /// The monotonic time of the last accepted attempt of each address.
     attempts: BTreeMap<IpAddr, Duration>,
 }
@@ -151,6 +167,16 @@ pub enum Refusal {
     /// A wrong credential for a pairing of `role`. With `remaining` 0,
     /// the pairing ended.
     Wrong { remaining: u8, role: Role },
+    /// The random source failed.
+    Random(String),
+}
+
+/// Why the station refused an owner claim.
+#[derive(Debug, PartialEq, Eq)]
+pub enum ClaimRefusal {
+    /// No window, the window closed, an owner client exists, or another
+    /// claim is stored now.
+    Closed,
     /// The random source failed.
     Random(String),
 }
@@ -317,6 +343,73 @@ impl Pairing {
         let token = URL_SAFE_NO_PAD.encode(bytes);
         let hash = sha256(&token);
         Ok((token, hash))
+    }
+
+    /// Opens the owner claim window of a `--headless` station for
+    /// `window` from now (FR-NET-003, Q-PI-4). The paired clients accept
+    /// the role `owner` from now on. A zero `window` opens no window.
+    pub fn open_claim(&self, window: Duration) {
+        self.clients.allow_owner();
+        if window.is_zero() {
+            tracing::info!("owner claim off: network.owner_claim_minutes is 0");
+            return;
+        }
+        let closes = self.clock.monotonic().saturating_add(window);
+        self.state().claim = Some(ClaimWindow {
+            closes,
+            busy: false,
+        });
+        if self.clients.has_owner() {
+            tracing::info!("owner claim closed: an owner client exists");
+        } else {
+            tracing::info!(
+                minutes = window.as_secs() / 60,
+                "owner claim open: the first LAN client that claims becomes the owner"
+            );
+        }
+    }
+
+    /// The time until the owner claim closes, or `None` when no claim is
+    /// possible now.
+    pub fn claim_open(&self) -> Option<Duration> {
+        let now = self.clock.monotonic();
+        let state = self.state();
+        let window = state.claim.as_ref()?;
+        if window.busy || now >= window.closes || self.clients.has_owner() {
+            return None;
+        }
+        Some(window.closes.saturating_sub(now))
+    }
+
+    /// Starts an owner claim. A success gives a new client token with the
+    /// role `owner`. Store it, then call [`Self::claim_done`] (also after
+    /// a failure). Until then each other claim is refused.
+    pub fn claim(&self) -> Result<Granted, ClaimRefusal> {
+        let (client_token, token_hash) = self.token().map_err(ClaimRefusal::Random)?;
+        let now = self.clock.monotonic();
+        // One lock for the check and the reservation: two claims at the
+        // same time give one owner (lock order: state, then clients).
+        let mut state = self.state();
+        let window = state.claim.as_mut().ok_or(ClaimRefusal::Closed)?;
+        if window.busy || now >= window.closes || self.clients.has_owner() {
+            return Err(ClaimRefusal::Closed);
+        }
+        window.busy = true;
+        drop(state);
+        Ok(Granted {
+            role: Role::Owner,
+            client_token,
+            token_hash,
+            unix_ms: self.clock.unix_ms(),
+        })
+    }
+
+    /// Ends the claim of [`Self::claim`]. After a stored claim the owner
+    /// client exists, so the window stays closed.
+    pub fn claim_done(&self) {
+        if let Some(window) = self.state().claim.as_mut() {
+            window.busy = false;
+        }
     }
 
     /// The number of addresses in the attempt table.

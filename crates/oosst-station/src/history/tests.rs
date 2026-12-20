@@ -1236,6 +1236,58 @@ fn fr_net_003_paired_client_migration() {
     cleanup(&path);
 }
 
+/// FR-NET-003, A12, Q-PI-4: the migration to version 12 lets
+/// `paired_client` hold the role `owner` of a claimed owner client, and
+/// keeps the stored clients.
+#[test]
+fn fr_net_003_paired_client_owner_migration() {
+    let path = temp_path("paired-owner-migrate");
+    let mut c = Connection::open(&path).expect("v11");
+    schema::migrate_to(&mut c, &path, 0, 11).expect("v11");
+    c.execute(
+        "INSERT INTO paired_client VALUES('a','Tablet','coach',?1,'2026-11-13T00:00:00.000Z','2026-11-14T00:00:00.000Z')",
+        params![[1u8; 32].as_slice()],
+    )
+    .expect("coach row");
+    schema::migrate_to(&mut c, &path, 11, 12).expect("v12");
+    drop(c);
+    let c = Connection::open(&path).expect("v12");
+    const { assert!(LATEST_VERSION >= 12) };
+    assert_eq!(
+        count(&c, "SELECT count(*) FROM schema_migration WHERE version=12"),
+        1
+    );
+    let kept: (String, String, Vec<u8>, String) = c
+        .query_row(
+            "SELECT client_name, role, token_hash, last_seen_utc FROM paired_client WHERE client_id='a'",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+        )
+        .expect("kept row");
+    assert_eq!(
+        kept,
+        (
+            "Tablet".to_owned(),
+            "coach".to_owned(),
+            vec![1; 32],
+            "2026-11-14T00:00:00.000Z".to_owned()
+        )
+    );
+    let insert = |id: &str, role: &str, hash: &[u8]| {
+        c.execute(
+            "INSERT INTO paired_client VALUES(?1,'Phone',?2,?3,'2026-12-20T00:00:00.000Z','2026-12-20T00:00:00.000Z')",
+            params![id, role, hash],
+        )
+    };
+    assert!(insert("o", "owner", &[2; 32]).is_ok());
+    // Other roles, a short hash and a used hash are still refused.
+    assert!(insert("x", "admin", &[3; 32]).is_err());
+    assert!(insert("y", "viewer", &[4; 16]).is_err());
+    assert!(insert("z", "viewer", &[1; 32]).is_err());
+    drop(c);
+    cleanup(&path);
+}
+
 /// FR-MOD-005, A12: the migration to version 8 adds `mode_preset`
 /// (docs/16 §4.2). The table holds only `custom` and `imported` presets;
 /// the built-in presets stay in the application bundle.
