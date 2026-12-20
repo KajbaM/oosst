@@ -43,6 +43,14 @@ Priority: S (Should) · Milestone: - · Ref: 17 §2 · Origin: project owner req
 - **WHEN** the owner of the station revokes the hub client (FR-NET-006)
 - **THEN** the hub shows the lane as "Not paired" and sends no more commands to it
 
+#### Scenario: Pairing, restart and revoke over real sockets
+- **WHEN** a hub lists a station on loopback, the owner of the station starts a coach pairing, and the hub sends a wrong PIN, then the right PIN, then starts again on the same folder, and then the owner revokes the hub (`crates/oosst-station/src/pairing_tests.rs`, `crates/oosst-station/src/hub_pairing.rs`)
+- **THEN** the wrong PIN gives 409 `pairing_refused` with `remaining` 4, the right PIN gives `{station_id, paired: true, role: "coach"}` and a `paired_client` row `OOSST hub` on the station, the token file has mode 600 on Unix, the new hub lists the station as paired and its token check is valid, and after the revoke the token check deletes the token and the list shows `paired` false
+
+#### Scenario: Token check for each peer
+- **WHEN** a client calls `GET /api/v1/pairing/me` without a token, with a wrong token, with the cookie only, and with a valid viewer token from loopback and from the LAN, and after the revoke of that token (`crates/oosst-station/src/pairing_tests.rs`)
+- **THEN** each call without a valid Bearer token gets 401 `unauthorized` with `Cache-Control: no-store`, and the valid token gets its `client_id` and the role `viewer` without the token
+
 ### Requirement: FR-HUB-004 Live grid of all lanes
 The hub UI SHALL show a grid with one tile for each paired station: the live target with the trace, the last score, the session phase, the connection state and the round-trip time. The hub SHALL relay the station channels to each browser client with the sequence numbers and the `gap` messages of the station.
 

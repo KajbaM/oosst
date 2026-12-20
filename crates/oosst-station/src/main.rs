@@ -41,6 +41,7 @@ mod hub;
 mod hub_client;
 mod hub_discovery;
 mod hub_mode;
+mod hub_pairing;
 mod hub_stations_api;
 mod locations;
 mod logging;
@@ -430,6 +431,7 @@ async fn station_main() -> anyhow::Result<()> {
     );
     if let Some(discovery) = &stations {
         hub_stations_api::restore(Arc::clone(discovery));
+        hub_pairing::watch(Arc::clone(discovery));
     }
     let state = AppState {
         history: Some(history_store),
@@ -1082,6 +1084,7 @@ fn router(state: AppState, policy: security::SharedPolicy) -> Router {
             "/api/v1/pairing/claim",
             get(pairing_api::claim_status).post(pairing_api::claim),
         )
+        .route("/api/v1/pairing/me", get(pairing_api::me))
         .route("/api/v1/pairing/clients", get(pairing_api::clients))
         .route(
             "/api/v1/pairing/clients/{client_id}",
@@ -1090,6 +1093,10 @@ fn router(state: AppState, policy: security::SharedPolicy) -> Router {
         .route(
             "/api/v1/hub/stations",
             get(hub_stations_api::list).post(hub_stations_api::add),
+        )
+        .route(
+            "/api/v1/hub/stations/{station_id}/pair",
+            post(hub_pairing::pair),
         )
         .route("/api/v1/ws", get(ws::handler))
         .route("/", get(index))

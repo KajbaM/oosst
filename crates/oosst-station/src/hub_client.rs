@@ -6,12 +6,14 @@
 //! - resolves a host name once, and refuses the request when an address
 //!   is not loopback, private or link-local
 //!   ([`crate::hub_discovery::is_local_address`]);
-//! - reads `GET /api/v1/info` with HTTP/1.1 on `hyper`, with a connect
-//!   time-out of 3 s, a total time-out of 5 s and a body limit of 64 KiB.
-//!   It follows no redirect and reads no proxy variable.
+//! - sends one request with HTTP/1.1 on `hyper` ([`call`]): `GET
+//!   /api/v1/info`, and for the pairing (FR-HUB-003) `POST
+//!   /api/v1/pairing/complete` and `GET /api/v1/pairing/me`. Each request
+//!   has a connect time-out of 3 s, a total time-out of 5 s and a body
+//!   limit of 64 KiB. It follows no redirect and reads no proxy variable.
 
 use bytes::Bytes;
-use http_body_util::{BodyExt, Empty, Limited};
+use http_body_util::{BodyExt, Full, Limited};
 use serde_json::Value;
 use std::{
     net::{IpAddr, SocketAddr},
@@ -192,6 +194,43 @@ impl Drop for AbortOnDrop {
     }
 }
 
+/// One request of the hub to a station.
+#[derive(Clone, Copy, Debug)]
+pub struct Call<'a> {
+    pub method: &'a str,
+    pub path: &'a str,
+    /// A JSON body, else no body.
+    pub body: Option<&'a Value>,
+    /// The client token of the station (`Authorization: Bearer`).
+    pub bearer: Option<&'a str>,
+}
+
+impl<'a> Call<'a> {
+    /// A `GET` of `path` without a token.
+    pub fn get(path: &'a str) -> Self {
+        Self {
+            method: "GET",
+            path,
+            body: None,
+            bearer: None,
+        }
+    }
+}
+
+/// Sends `call` to the station at `address` and gives the status and
+/// the JSON answer (`null` when the answer is not JSON). `authority` is
+/// the `Host` header. A redirect is refused.
+pub async fn call(
+    address: SocketAddr,
+    authority: &str,
+    call: Call<'_>,
+    limits: Limits,
+) -> Result<(u16, Value), Failure> {
+    tokio::time::timeout(limits.total, call_once(address, authority, call, limits))
+        .await
+        .map_err(|_| Failure::Timeout)?
+}
+
 /// Reads `GET /api/v1/info` of the station at `address` and gives the
 /// JSON answer. `authority` is the `Host` header.
 pub async fn get_info(
@@ -199,16 +238,19 @@ pub async fn get_info(
     authority: &str,
     limits: Limits,
 ) -> Result<Value, Failure> {
-    tokio::time::timeout(limits.total, get_info_once(address, authority, limits))
-        .await
-        .map_err(|_| Failure::Timeout)?
+    match call(address, authority, Call::get("/api/v1/info"), limits).await? {
+        (200, Value::Null) => Err(Failure::Answer("not_json")),
+        (200, info) => Ok(info),
+        _ => Err(Failure::Answer("status")),
+    }
 }
 
-async fn get_info_once(
+async fn call_once(
     address: SocketAddr,
     authority: &str,
+    call: Call<'_>,
     limits: Limits,
-) -> Result<Value, Failure> {
+) -> Result<(u16, Value), Failure> {
     let unreachable = |error: &dyn std::fmt::Display| Failure::Unreachable(error.to_string());
     let stream = tokio::time::timeout(limits.connect, tokio::net::TcpStream::connect(address))
         .await
@@ -223,10 +265,23 @@ async fn get_info_once(
             tracing::debug!(%error, "hub client connection ended with an error");
         }
     }));
-    let request = hyper::Request::get("/api/v1/info")
+    let mut request = hyper::Request::builder()
+        .method(call.method)
+        .uri(call.path)
         .header(hyper::header::HOST, authority)
-        .header(hyper::header::ACCEPT, "application/json")
-        .body(Empty::<Bytes>::new())
+        .header(hyper::header::ACCEPT, "application/json");
+    if let Some(token) = call.bearer {
+        request = request.header(hyper::header::AUTHORIZATION, format!("Bearer {token}"));
+    }
+    let body = match call.body {
+        Some(body) => {
+            request = request.header(hyper::header::CONTENT_TYPE, "application/json");
+            Bytes::from(body.to_string())
+        }
+        None => Bytes::new(),
+    };
+    let request = request
+        .body(Full::new(body))
         .map_err(|error| Failure::Invalid(error.to_string()))?;
     let response = sender
         .send_request(request)
@@ -235,9 +290,6 @@ async fn get_info_once(
     let status = response.status();
     if status.is_redirection() {
         return Err(Failure::Answer("redirect"));
-    }
-    if status != hyper::StatusCode::OK {
-        return Err(Failure::Answer("status"));
     }
     let body = Limited::new(response.into_body(), limits.body_bytes)
         .collect()
@@ -250,7 +302,10 @@ async fn get_info_once(
             }
         })?
         .to_bytes();
-    serde_json::from_slice(&body).map_err(|_| Failure::Answer("not_json"))
+    Ok((
+        status.as_u16(),
+        serde_json::from_slice(&body).unwrap_or(Value::Null),
+    ))
 }
 
 /// The station values of a `GET /api/v1/info` answer (docs/17 §4.1).

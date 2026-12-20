@@ -273,12 +273,14 @@ pub const ROUTES: &[(&str, &str, Class)] = &[
     ("GET", "/api/v1/pairing/clients", O),
     ("DELETE", "/api/v1/pairing/clients/{client_id}", O),
     ("GET", "/api/v1/pairing/claim", P),
+    ("GET", "/api/v1/pairing/me", P),
     ("POST", "/api/v1/pairing/claim", P),
     // The LAN state, URLs and QR code (docs/17 §4.8, FR-NET-004).
     ("GET", "/api/v1/network", O),
     // The station list of the hub (docs/17 §4.9, FR-HUB-002).
     ("GET", "/api/v1/hub/stations", R),
     ("POST", "/api/v1/hub/stations", O),
+    ("POST", "/api/v1/hub/stations/{station_id}/pair", O),
 ];
 
 /// Settings groups that only the owner can change (docs/17 §2).
@@ -377,9 +379,8 @@ fn peer_role(request: &Request) -> Option<Role> {
 /// cookie, so a wrong header is refused (fail closed).
 fn token(request: &Request) -> Option<&str> {
     let headers = request.headers();
-    if let Some(value) = headers.get(header::AUTHORIZATION) {
-        let (scheme, token) = value.to_str().ok()?.trim().split_once(' ')?;
-        return scheme.eq_ignore_ascii_case("bearer").then(|| token.trim());
+    if headers.contains_key(header::AUTHORIZATION) {
+        return bearer(headers);
     }
     if !matches!(*request.method(), Method::GET | Method::HEAD) {
         return None;
@@ -390,6 +391,13 @@ fn token(request: &Request) -> Option<&str> {
         .filter_map(|value| value.to_str().ok())
         .flat_map(|value| value.split(';'))
         .find_map(|pair| pair.trim().strip_prefix(TOKEN_COOKIE))
+}
+
+/// The token of the `Authorization: Bearer` header, else `None`.
+pub fn bearer(headers: &axum::http::HeaderMap) -> Option<&str> {
+    let value = headers.get(header::AUTHORIZATION)?;
+    let (scheme, token) = value.to_str().ok()?.trim().split_once(' ')?;
+    scheme.eq_ignore_ascii_case("bearer").then(|| token.trim())
 }
 
 /// The cookie name with its `=`.

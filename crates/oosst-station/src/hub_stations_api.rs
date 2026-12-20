@@ -2,7 +2,8 @@
 //! ADR-023).
 //!
 //! - `GET /api/v1/hub/stations` (`read`) gives the stations sorted by the
-//!   lane number, and the state of the mDNS browse.
+//!   lane number, with `paired` (FR-HUB-003), and the state of the mDNS
+//!   browse.
 //! - `POST /api/v1/hub/stations` (`owner`) with `{url}` adds a station by
 //!   its address. The hub reads `GET /api/v1/info` of the station and
 //!   stores the manual stations in [`FILE_NAME`] in its data folder.
@@ -54,7 +55,7 @@ struct StoredFile {
 }
 
 /// The discovery of the hub, else 409 `not_supported_in_station_mode`.
-fn discovery(state: &AppState) -> Result<&Arc<Discovery>, ApiError> {
+pub(crate) fn discovery(state: &AppState) -> Result<&Arc<Discovery>, ApiError> {
     state.stations.as_ref().ok_or_else(|| {
         state.stats.hub_mode_refused();
         tracing::warn!("hub station route refused in station mode");
@@ -69,14 +70,26 @@ fn discovery(state: &AppState) -> Result<&Arc<Discovery>, ApiError> {
 /// `GET /api/v1/hub/stations`.
 pub async fn list(State(state): State<AppState>) -> Result<Json<Value>, ApiError> {
     let discovery = discovery(&state)?;
+    let stations: Vec<Value> = discovery
+        .stations()
+        .iter()
+        .map(|entry| entry_json(discovery, entry))
+        .collect();
     Ok(Json(json!({
-        "stations": discovery.stations(),
+        "stations": stations,
         "discovery": discovery.state_json(),
     })))
 }
 
+/// One station of the list, with `paired` (FR-HUB-003).
+fn entry_json(discovery: &Discovery, entry: &Entry) -> Value {
+    let mut station = json!(entry);
+    station["paired"] = json!(discovery.tokens.is_paired(&entry.station_id));
+    station
+}
+
 /// The docs/17 §4.9 answer of a client failure.
-fn api_error(failure: Failure) -> ApiError {
+pub(crate) fn api_error(failure: Failure) -> ApiError {
     match failure {
         Failure::Invalid(message) => {
             ApiError::new(StatusCode::BAD_REQUEST, "invalid_args", message)
@@ -159,7 +172,7 @@ pub async fn add(
         Ok(Err(error)) => return Err(ApiError::internal(error)),
         Err(error) => return Err(ApiError::internal(error.to_string())),
     }
-    Ok(Json(json!(entry)))
+    Ok(Json(entry_json(&discovery, &entry)))
 }
 
 /// Writes the manual stations to the file of `discovery`.

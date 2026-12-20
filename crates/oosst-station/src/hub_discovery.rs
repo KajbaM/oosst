@@ -326,6 +326,8 @@ pub struct Discovery {
     pub save: Mutex<()>,
     /// The limits of the hub client.
     pub limits: Limits,
+    /// The station tokens of the hub (FR-HUB-003).
+    pub tokens: crate::hub_pairing::Tokens,
 }
 
 pub fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -351,13 +353,26 @@ impl Discovery {
             file: None,
             save: Mutex::new(()),
             limits: Limits::default(),
+            tokens: crate::hub_pairing::Tokens::default(),
         }
     }
 
     /// The discovery with the stored manual stations in `file`.
     #[must_use]
+    /// The station tokens are in the same folder
+    /// ([`crate::hub_pairing::TOKENS_FILE`]).
     pub fn with_file(self, file: Option<PathBuf>) -> Self {
-        Self { file, ..self }
+        let tokens = match &file {
+            Some(file) => crate::hub_pairing::Tokens::open(
+                file.with_file_name(crate::hub_pairing::TOKENS_FILE),
+            ),
+            None => crate::hub_pairing::Tokens::default(),
+        };
+        Self {
+            file,
+            tokens,
+            ..self
+        }
     }
 
     /// Applies `event` now. It counts and logs each refused address
