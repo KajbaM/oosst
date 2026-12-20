@@ -1,5 +1,5 @@
 import type { ConnectionState } from '../stream';
-import type { Snapshot, WireEvent } from '../types';
+import type { SessionSummary, Snapshot, WireEvent } from '../types';
 
 /**
  * The model of the hub grid (FR-HUB-004, `multi-station-hub` task 3.1):
@@ -42,6 +42,11 @@ export interface LaneState {
   targetId: string | null;
   /** The client time (ms) of the last message from the station. */
   lastDataMs: number | null;
+  /** The session values of the results board (FR-HUB-006). */
+  summary: SessionSummary | null;
+  shooterName: string | null;
+  disciplineId: string | null;
+  presetName: string | null;
 }
 
 /** The connection state of a tile. */
@@ -84,7 +89,18 @@ export function relayUrl(stationId: string, location: { protocol: string; host: 
 }
 
 export function emptyLane(): LaneState {
-  return { trace: [], lastShot: null, sessionStatus: null, phase: null, targetId: null, lastDataMs: null };
+  return {
+    trace: [],
+    lastShot: null,
+    sessionStatus: null,
+    phase: null,
+    targetId: null,
+    lastDataMs: null,
+    summary: null,
+    shooterName: null,
+    disciplineId: null,
+    presetName: null,
+  };
 }
 
 function shotOf(value: unknown): LaneShot | null {
@@ -121,6 +137,11 @@ export function applyLaneEvent(lane: LaneState, event: WireEvent, nowMs: number)
     next.targetId = typeof data.target_id === 'string' && data.target_id ? data.target_id : null;
     const timer = isObject(data.timer) ? data.timer : null;
     next.phase = timer && typeof timer.label === 'string' && timer.label ? timer.label : null;
+    const text = (value: unknown) => (typeof value === 'string' && value ? value : null);
+    next.summary = isObject(data.summary) ? (data.summary as unknown as SessionSummary) : null;
+    next.shooterName = text(data.shooter_name);
+    next.disciplineId = text(data.discipline_id);
+    next.presetName = text(data.preset_name);
     if (Array.isArray(data.shots)) {
       const shots = data.shots.map(shotOf).filter((shot): shot is LaneShot => shot !== null);
       next.lastShot = shots.reduce<LaneShot | null>(

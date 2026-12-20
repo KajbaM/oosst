@@ -133,6 +133,7 @@ impl Actor {
                 .collect(),
             projectile_mm: Some(projectile_mm),
             shooter_id: spec.shooter_id,
+            shooter_name: spec.shooter_name,
             equipment_id: spec.equipment_id,
             discipline_id: spec.discipline_id,
             notes: spec.notes,

@@ -354,6 +354,7 @@ Implementation notes (FR-REP-009):
 - Each paired tile has a check box to select its lane. A station that leaves the list or loses its token leaves the selection.
 - The buttons are New session, Start, Next phase, Pause, Resume and End. They are disabled while no lane is selected and while a command runs. New session sends the preset with `input_mode` `camera` and the preset name as the title.
 - After a command, the range bar shows "{command}: applied on {applied} of {count} lanes, within {ms} ms." The time is `spread_us` of the answer. Each tile of a lane that did not apply the command shows "Refused:" and the message of its station, until the next command.
+- *Added 2026-12-20 (FR-HUB-006, task 4.2):* the results board is below the grid. It has one row for each paired lane: the lane, the shooter (`shooter_name` of the snapshot), the discipline (the name of `discipline_id` from `GET /api/v1/disciplines`, else the preset name), the shots, the total ("96 / 99.8") and the integer total of each series. The values are the totals of the first shot kind with shots in the order match, practice, sighter, calibration, as in the Live view. They come from the core summary in the `state` message of the lane (A2). The board reads the lane states of the tiles every 500 ms, so a new total shows within 1 s.
 
 ## 6. History view (replay and analysis)
 

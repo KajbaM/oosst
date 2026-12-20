@@ -106,7 +106,7 @@ async function pin(request: APIRequestContext, station: Process): Promise<string
 
 test.describe.configure({ mode: 'serial' });
 
-test('FR-HUB-004 FR-HUB-003 FR-HUB-005 hub grid of 4 lanes: live target, phase, round trip, pairing, range commands and connection lost', async ({
+test('FR-HUB-004 FR-HUB-003 FR-HUB-005 FR-HUB-006 hub grid of 4 lanes: live target, phase, round trip, pairing, results board, range commands and connection lost', async ({
   page,
   request,
 }) => {
@@ -176,6 +176,20 @@ test('FR-HUB-004 FR-HUB-003 FR-HUB-005 hub grid of 4 lanes: live target, phase, 
       timeout: 60_000,
     });
 
+    // The results board (FR-HUB-006): one row for each paired lane, and the
+    // total of a lane with a shot within 1 s of its tile.
+    const board = page.getByRole('region', { name: 'Results' });
+    await expect(board.locator('tbody tr')).toHaveCount(4);
+    await expect(
+      board
+        .locator('.hub-board-total')
+        .filter({ hasText: /^\d+ \/ \d+\.\d$/ })
+        .first(),
+    ).toBeVisible({
+      timeout: 1_500,
+    });
+    await expect(board.locator('tbody tr').first().locator('td').nth(0)).toHaveText('–');
+
     // Range commands (FR-HUB-005): end the sessions, a new match and a
     // synchronised start on the 4 lanes.
     const range = page.getByRole('region', { name: 'Range commands' });
@@ -194,6 +208,8 @@ test('FR-HUB-004 FR-HUB-003 FR-HUB-005 hub grid of 4 lanes: live target, phase, 
     for (const lane of [1, 2, 3, 4]) {
       await expect(tile(lane).locator('dd').nth(1)).toHaveText('Preparation & sighting', { timeout: 10_000 });
     }
+    const firstRow = board.locator('tbody tr').first();
+    await expect(firstRow.locator('td').nth(1)).toHaveText('ISSF 10 m Air Pistol – Qualification');
     // A second start: each lane refuses, and each tile shows the reason of its station.
     await range.getByRole('button', { name: 'Start', exact: true }).click();
     await expect(result).toHaveText('Start: applied on 0 of 4 lanes.');

@@ -208,6 +208,8 @@ export interface Snapshot {
   /** Effective projectile diameter (FR-SCO-006). */
   projectile_mm?: number | null;
   shooter_id?: string | null;
+  /** The shooter name at the session start (FR-HUB-006). */
+  shooter_name?: string | null;
   equipment_id?: string | null;
   discipline_id?: string | null;
   fire_mode?: 'dry' | 'air' | 'cartridge' | 'mixed' | null;

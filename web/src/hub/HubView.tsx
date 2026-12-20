@@ -5,7 +5,7 @@ import { formatScore } from '../score';
 import { defaultAt } from '../settingsSchema';
 import { StationStream, type StreamStatus } from '../stream';
 import { drawTargetFace, LOGICAL_SIZE, prepareCanvas, toCanvas, type ViewGeometry } from '../targetRenderer';
-import type { Target } from '../types';
+import type { Discipline, Target } from '../types';
 import {
   applyLaneEvent,
   emptyLane,
@@ -16,7 +16,9 @@ import {
   type LaneState,
   type TileState,
 } from './hubModel';
+import { boardRow } from './boardModel';
 import RangeBar from './RangeBar';
+import ResultsBoard from './ResultsBoard';
 import { keepSelection, refusals, type RangeResult } from './rangeModel';
 import './HubView.css';
 
@@ -33,6 +35,8 @@ import './HubView.css';
 const LIST_INTERVAL_MS = 2000;
 /** The repaint interval of a tile. */
 const PAINT_INTERVAL_MS = 100;
+/** The refresh interval of the results board (FR-HUB-006: a new total within 1 s). */
+const BOARD_INTERVAL_MS = 500;
 /** The device pixels of a tile canvas. */
 const CANVAS_PIXELS = 320;
 
@@ -140,12 +144,15 @@ function LaneTile({
   selected,
   onSelect,
   refusal,
+  onLane,
 }: {
   station: HubStation;
   onPaired: () => void;
   selected: boolean;
   onSelect: (selected: boolean) => void;
   refusal: string | undefined;
+  /** Gets the lane state at each repaint, for the results board. */
+  onLane: (stationId: string, lane: LaneState) => void;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const live = useRef<LaneState>(emptyLane());
@@ -170,13 +177,14 @@ function LaneTile({
       if (!dirty.current) return;
       dirty.current = false;
       setLane(live.current);
+      onLane(station.station_id, live.current);
     }, PAINT_INTERVAL_MS);
     return () => {
       window.clearInterval(paint);
       stream.stop();
       setStatus(null);
     };
-  }, [station.station_id, station.paired]);
+  }, [station.station_id, station.paired, onLane]);
 
   useEffect(() => {
     if (!lane.targetId) return undefined;
@@ -303,6 +311,29 @@ export default function HubView() {
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [refused, setRefused] = useState<Map<string, string>>(() => new Map());
+  const laneStates = useRef(new Map<string, LaneState>());
+  const [boardLanes, setBoardLanes] = useState<Map<string, LaneState>>(() => new Map());
+  const [disciplines, setDisciplines] = useState<Map<string, string>>(() => new Map());
+  const onLane = useCallback((stationId: string, lane: LaneState) => {
+    laneStates.current.set(stationId, lane);
+  }, []);
+  useEffect(() => {
+    const timer = window.setInterval(() => setBoardLanes(new Map(laneStates.current)), BOARD_INTERVAL_MS);
+    return () => window.clearInterval(timer);
+  }, []);
+  useEffect(() => {
+    let active = true;
+    requestJson<{ disciplines?: Discipline[] }>('/api/v1/disciplines')
+      .then((answer) => {
+        if (active) setDisciplines(new Map((answer.disciplines ?? []).map((item) => [item.id, item.name])));
+      })
+      .catch(() => {
+        // Without the list the board shows the preset name.
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
   const refresh = useCallback(() => {
     requestJson<unknown>('/api/v1/hub/stations')
       .then((answer) => {
@@ -362,9 +393,13 @@ export default function HubView() {
               })
             }
             refusal={refused.get(station.station_id)}
+            onLane={onLane}
           />
         ))}
       </section>
+      <ResultsBoard
+        rows={paired.map((station) => boardRow(station, boardLanes.get(station.station_id), disciplines))}
+      />
     </main>
   );
 }

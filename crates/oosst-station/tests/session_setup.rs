@@ -32,7 +32,7 @@ async fn end(port: u16) {
 }
 
 #[tokio::test]
-async fn fr_ses_001_new_session_takes_all_overrides() {
+async fn fr_ses_001_fr_hub_006_new_session_takes_all_overrides() {
     let folder = folder("session-setup");
     let station = start(&folder, &[]).await;
     let port = station.port;
@@ -128,6 +128,8 @@ async fn fr_ses_001_new_session_takes_all_overrides() {
     // The discipline gives the target; the session override wins.
     assert_eq!(session["target_id"], "issf_25m_precision_pistol");
     assert_eq!(session["projectile_mm"], 9.0);
+    // The hub results board shows the shooter name (FR-HUB-006).
+    assert_eq!(session["shooter_name"], "Ana", "{session}");
     // The session fire mode comes from its shots (FR-SHOT-015): none yet.
     assert_eq!(session["fire_mode"], Value::Null);
     let (_, list) = json_request(port, "GET", "/api/v1/equipment", None).await;
