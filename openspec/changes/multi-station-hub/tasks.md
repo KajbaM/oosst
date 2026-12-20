@@ -9,7 +9,8 @@
 
 ## 2. Pairing and relay
 
-- [ ] 2.1 Write the tests first (FR-HUB-003): the hub pairs with a station by PIN, keeps the token after a restart, and shows a revoked token as "Not paired". Verify: `cargo xtask ci` passes.
+- [x] 2.1 Write the tests first (FR-HUB-003): the hub pairs with a station by PIN, keeps the token after a restart, and shows a revoked token as "Not paired". Verify: `cargo xtask ci` passes.
+  - Result (2026-12-20): `hub_pairing.rs` has `POST /api/v1/hub/stations/{station_id}/pair`, the token file `hub-tokens.v1.json` (mode 600) and the token check every 15 s with the new station route `GET /api/v1/pairing/me` (design decision 12). `GET /api/v1/hub/stations` gives `paired` for each station. The hub UI shows "Not paired" in task 3.1. Tests: `fr_hub_003_hub_pairs_by_pin_keeps_the_token_and_sees_a_revoke`, `fr_hub_003_pairing_me_checks_the_bearer_token_for_each_peer` and `fr_hub_003_station_mode_refuses_the_pair_route`.
 - [ ] 2.2 Write the tests first (FR-HUB-004, E2E-02 and E2E-03 for the hub): two browser clients of the hub get identical aim streams of a lane, and a reconnect has no gap or an explicit `gap`. Then add the relay. Verify: `cargo xtask ci` and the e2e suite pass.
 
 ## 3. Hub UI

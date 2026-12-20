@@ -22,6 +22,8 @@ Each station is the single writer of its session (A5) and gives each client its 
 
 11. **Manual stations in a JSON file.** *(Task 1.2, 2026-12-20.)* The hub stores the stations that the user added in `hub-stations.v1.json` with `schema` `oosst.hub_stations.v1` (A12) in its library folder. Reason: the list is small and only the hub uses it, so the library schema of the stations does not change. Task 2.1 can move the list to a library table with the station tokens. The stations that mDNS finds are not stored.
 
+12. **Station tokens in a JSON file, checked by the hub.** *(Task 2.1, 2026-12-20.)* The hub stores the station tokens in `hub-tokens.v1.json` with `schema` `oosst.hub_tokens.v1` (A12) next to the station list, with mode 600 on Unix. Reason: the hub is the only reader, and the stations keep only the hash of the token. The hub is a client of the station like a tablet: it pairs with the PIN of `POST /api/v1/pairing/complete` and gets the role that the owner of the station chose. A loopback peer is `owner` and the station does not read its token, so a hub on the same computer cannot see a revoke from a refused request. The new public route `GET /api/v1/pairing/me` checks the Bearer token for each peer. The hub calls it every 15 s and deletes a token that the station refuses with 401.
+
 ## Open questions
 These go to `docs/design/21` (task 5.2), with the conservative default in use until the owner decides.
 - Q-HUB-1 Who can use the hub UI from a tablet: the hub has its own pairing, with the roles `owner`, `coach` and `viewer`. Default: as on a station (FR-NET-003).

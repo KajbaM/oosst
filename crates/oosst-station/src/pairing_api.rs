@@ -302,6 +302,36 @@ fn peer_ip(request: &Request) -> IpAddr {
         .map_or(IpAddr::V4(Ipv4Addr::UNSPECIFIED), |peer| peer.0.ip())
 }
 
+/// `GET /api/v1/pairing/me` (public, FR-HUB-003): the paired client of
+/// the `Authorization: Bearer` token, for each peer, also a loopback
+/// peer, whose token the permission check does not read. A hub uses it
+/// to find a revoked token. A missing, unknown or revoked token gets 401
+/// `unauthorized`. The cookie is not read.
+pub async fn me(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    let client = crate::access::bearer(&headers)
+        .and_then(|token| state.pairing.clients().authenticate(token))
+        .filter(|client| client.role != Role::Owner || state.pairing.clients().owner_allowed());
+    match client {
+        Some(client) => secret(json!({
+            "client_id": client.client_id,
+            "client_name": client.client_name,
+            "role": client.role.name(),
+        })),
+        None => {
+            let mut response = ApiError::new(
+                StatusCode::UNAUTHORIZED,
+                "unauthorized",
+                "the token is not a token of a paired client",
+            )
+            .into_response();
+            response
+                .headers_mut()
+                .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+            response
+        }
+    }
+}
+
 /// `GET /api/v1/pairing/claim` (public, FR-NET-003, Q-PI-4): `open` is
 /// true while a client can claim the role `owner`. `closes_in_s` is the
 /// time until the window closes, else `null`.

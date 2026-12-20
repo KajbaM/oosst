@@ -555,3 +555,178 @@ mod network_info;
 
 #[path = "pairing_claim_tests.rs"]
 mod claim;
+
+#[tokio::test]
+async fn fr_hub_003_pairing_me_checks_the_bearer_token_for_each_peer() {
+    let rig = rig().await;
+    let me = "/api/v1/pairing/me";
+    // No token, a wrong token and a cookie only: 401, also on loopback.
+    for headers in [
+        "",
+        "Authorization: Bearer AAAAAAAAAAAAAAAAAAAAAA\r\n",
+        "Cookie: oosst_token=AAAAAAAAAAAAAAAAAAAAAA\r\n",
+    ] {
+        let (status, body, head) = request_with(rig.owner, "GET", me, headers, "").await;
+        assert_eq!(
+            (status, error_code(&body)),
+            (401, "unauthorized"),
+            "{headers}"
+        );
+        assert!(head.contains("cache-control: no-store"), "{head}");
+    }
+    let pin = pin_of(&start(&rig, "viewer").await);
+    let (status, paired, _) = post(rig.remote, COMPLETE, &client(("pin", &pin), "v-1")).await;
+    assert_eq!(status, 200, "{paired}");
+    let token = paired["client_token"].as_str().expect("token");
+    let bearer = format!("Authorization: Bearer {token}\r\n");
+    for peer in [rig.owner, rig.neighbour] {
+        let (status, body, _) = request_with(peer, "GET", me, &bearer, "").await;
+        assert_eq!(status, 200, "{body}");
+        assert_eq!(body["client_id"], "v-1");
+        assert_eq!(body["role"], "viewer");
+        assert!(body.get("client_token").is_none(), "{body}");
+    }
+    let (status, _, _) = request(rig.owner, "DELETE", "/api/v1/pairing/clients/v-1", "").await;
+    assert_eq!(status, 200);
+    let (status, body, _) = request_with(rig.owner, "GET", me, &bearer, "").await;
+    assert_eq!((status, error_code(&body)), (401, "unauthorized"), "{body}");
+}
+
+/// A hub with the station of `rig` listed as `s-1` and its tokens in
+/// `folder`.
+async fn hub_of(
+    rig: &Rig,
+    folder: &std::path::Path,
+) -> (SocketAddr, Arc<crate::hub_discovery::Discovery>) {
+    use crate::hub_discovery::{Discovery, Event, Sighting, Source};
+    let camera = camera::CameraSettingsStore::with_audio_test_history(Instant::now());
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    let base = station_on(
+        HubConfig::default(),
+        None,
+        Arc::new(camera),
+        None,
+        listener,
+        None,
+    )
+    .await;
+    let discovery = Arc::new(
+        Discovery::new(Arc::clone(&base.stats))
+            .with_file(Some(folder.join(crate::hub_stations_api::FILE_NAME))),
+    );
+    discovery.apply(Event::Resolved(Sighting {
+        station_id: "s-1".to_owned(),
+        name: "Lane 1".to_owned(),
+        lane: 1,
+        addresses: vec!["127.0.0.1".parse().expect("ip")],
+        port: rig.owner.port(),
+        instance: None,
+        url: None,
+        source: Source::Manual,
+    }));
+    let state = AppState {
+        mode: crate::hub_mode::StationMode::Hub,
+        stations: Some(Arc::clone(&discovery)),
+        network: Arc::new(crate::network_api::NetworkState::new(
+            false,
+            false,
+            Some("hub-1".to_owned()),
+        )),
+        ..base.state.clone()
+    };
+    (serve(state, None, None).await, discovery)
+}
+
+/// `paired` of station `s-1` in the station list of the hub.
+async fn hub_paired(hub: SocketAddr) -> Value {
+    let (status, body, _) = request(hub, "GET", "/api/v1/hub/stations", "").await;
+    assert_eq!(status, 200, "{body}");
+    body["stations"][0]["paired"].clone()
+}
+
+#[tokio::test]
+async fn fr_hub_003_hub_pairs_by_pin_keeps_the_token_and_sees_a_revoke() {
+    use crate::hub_pairing::{verify_all, Check, TOKENS_FILE};
+    let rig = rig().await;
+    let folder = std::env::temp_dir().join(format!("oosst-hub-pair-{}", uuid::Uuid::now_v7()));
+    let (hub, _) = hub_of(&rig, &folder).await;
+    let pair = "/api/v1/hub/stations/s-1/pair";
+    assert_eq!(hub_paired(hub).await, false);
+
+    // A wrong PIN and an unknown station are refused.
+    let pin = pin_of(&start(&rig, "coach").await);
+    let (status, body, _) = post(hub, pair, &json!({"pin": wrong(&pin)})).await;
+    assert_eq!(
+        (status, error_code(&body)),
+        (409, "pairing_refused"),
+        "{body}"
+    );
+    assert_eq!(body["error"]["details"]["station_status"], 401);
+    assert_eq!(body["error"]["details"]["remaining"], 4);
+    let (status, body, _) = post(hub, "/api/v1/hub/stations/s-9/pair", &json!({"pin": pin})).await;
+    assert_eq!((status, error_code(&body)), (404, "not_found"), "{body}");
+    let (status, body, _) = post(hub, pair, &json!({"pin": ""})).await;
+    assert_eq!((status, error_code(&body)), (400, "invalid_args"), "{body}");
+
+    // The right PIN: the hub is a coach client of the station.
+    rig.clock.advance(Duration::from_secs(1));
+    let (status, body, _) = post(hub, pair, &json!({"pin": pin})).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(
+        body,
+        json!({"station_id": "s-1", "paired": true, "role": "coach"})
+    );
+    assert_eq!(hub_paired(hub).await, true);
+    let (name, role): (String, String) = library(&rig)
+        .query_row(
+            "SELECT client_name, role FROM paired_client WHERE client_id='hub-1'",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .expect("row");
+    assert_eq!((name.as_str(), role.as_str()), ("OOSST hub", "coach"));
+    let file = folder.join(TOKENS_FILE);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&file)
+            .expect("tokens")
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o600, "{mode:o}");
+    }
+
+    // A new hub on the same folder keeps the token, and the station
+    // accepts it.
+    let (hub, discovery) = hub_of(&rig, &folder).await;
+    assert_eq!(hub_paired(hub).await, true);
+    let checks = verify_all(&discovery).await;
+    assert_eq!(checks.get("s-1"), Some(&Check::Valid));
+
+    // The owner of the station revokes the hub: "Not paired".
+    let (status, _, _) = request(rig.owner, "DELETE", "/api/v1/pairing/clients/hub-1", "").await;
+    assert_eq!(status, 200);
+    let checks = verify_all(&discovery).await;
+    assert_eq!(checks.get("s-1"), Some(&Check::Revoked));
+    assert_eq!(hub_paired(hub).await, false);
+    let text = std::fs::read_to_string(&file).expect("tokens");
+    assert!(!text.contains("\"s-1\""), "{text}");
+    assert!(verify_all(&discovery).await.is_empty());
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[tokio::test]
+async fn fr_hub_003_station_mode_refuses_the_pair_route() {
+    let rig = rig().await;
+    let (status, body, _) = post(
+        rig.owner,
+        "/api/v1/hub/stations/s-1/pair",
+        &json!({"pin": "123456"}),
+    )
+    .await;
+    assert_eq!(
+        (status, error_code(&body)),
+        (409, "not_supported_in_station_mode"),
+        "{body}"
+    );
+}
