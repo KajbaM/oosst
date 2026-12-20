@@ -8,6 +8,10 @@ All notable changes to OOSST are in this file. The format follows [Keep a Change
 
 - Hub pairing (FR-HUB-003): `POST /api/v1/hub/stations/{station_id}/pair` `{pin}` pairs the hub with a listed station with the PIN that the station shows. The hub is a client of the station with the role that the owner of the station chose. It stores one token for each station in `hub-tokens.v1.json` (mode 600 on Unix), so a restart needs no new PIN. Every 15 s it checks each token with the new station route `GET /api/v1/pairing/me`, and a revoked token makes the station "Not paired" (`paired` false in `GET /api/v1/hub/stations`).
 
+### Fixed
+
+- Camera frame rate on Linux (FR-CAP-002): the station now opens a UVC camera at the saved frame rate. Before, a mode with a lower rate than the default rate of the camera, for example 60 fps on a 120 fps camera, ran at the default rate: the UVC driver sets the default frame interval when the format changes, and the pipeline set only the format. The pipeline takes its frame period from the frame interval that the driver applies, and it logs a warning when that interval is not the saved one.
+
 ## [0.8.6] - 2026-12-20
 
 ### Added

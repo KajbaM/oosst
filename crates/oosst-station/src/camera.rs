@@ -1567,6 +1567,11 @@ mod platform;
 #[path = "camera/v4l2.rs"]
 mod native;
 
+/// Opens a V4L2 mode: the format, then the frame interval (FR-CAP-002).
+#[cfg(target_os = "linux")]
+#[path = "camera/v4l2_mode.rs"]
+mod v4l2_mode;
+
 /// The platform camera adapter: Media Foundation on Windows (ADR-019).
 #[cfg(windows)]
 #[path = "camera/media_foundation/mod.rs"]
