@@ -15,6 +15,10 @@
 //! measures the station and not the render workers of the simulator
 //! (`soak-frame-loop`, project owner 2026-12-20).
 //!
+//! `nfr_perf_010_real_camera_soak_has_no_pipeline_drops` runs the same
+//! checks with a real camera (`OOSST_SOAK_CAMERA`, `OOSST_SOAK_CAMERA_MODE`),
+//! the acceptance test of NFR-PERF-010 on a Raspberry Pi 4.
+//!
 //! The test is ignored in the normal run. The duration is
 //! `OOSST_SOAK_SECONDS` (default 1800 s, the docs/20 M4 soak that runs by
 //! hand; the nightly run sets 7200 s). Run it in release mode:
@@ -36,6 +40,9 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio_tungstenite::tungstenite::Message;
 
+/// The target of the soak session.
+const TARGET: &str = "issf_10m_air_pistol";
+
 const BASE: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../testdata/scenarios/basic_ap10.json"
@@ -56,6 +63,14 @@ fn soak_fps() -> u32 {
         .and_then(|value| value.parse().ok())
         .filter(|fps| *fps > 0)
         .unwrap_or(SOAK_FPS)
+}
+
+/// The pixel format of the simulated camera: `OOSST_SOAK_FORMAT` (for
+/// example `YUYV`, NFR-PERF-010), else the format of the base scenario.
+fn soak_format() -> Option<String> {
+    std::env::var("OOSST_SOAK_FORMAT")
+        .ok()
+        .filter(|format| !format.is_empty())
 }
 
 /// The frames of the frame loop: `OOSST_SOAK_FRAME_LOOP`, else 1 s of
@@ -113,6 +128,9 @@ fn scenario(folder: &std::path::Path, seconds: u64, fps: u32, frame_loop: u32) -
     let mut value: Value =
         serde_json::from_str(&std::fs::read_to_string(BASE).expect("scenario")).expect("json");
     value["fps"] = json!(fps);
+    if let Some(format) = soak_format() {
+        value["format"] = json!(format);
+    }
     value["duration_s"] = json!(seconds + 180);
     value["shots"]["count"] = json!(seconds / 8 + 20);
     value["camera"]["frame_loop"] = json!(frame_loop);
@@ -151,8 +169,26 @@ async fn latency_sample(port: u16) -> (Value, f64) {
     }
     let p95 = doc["session"]["aim_latency_ms"]["p95"]
         .as_f64()
-        .unwrap_or_else(|| panic!("no aim latency p95 in 30 s: {}", latency_line(&doc)));
+        .unwrap_or_else(|| {
+            panic!(
+                "no aim latency p95 in 30 s (a real-camera soak needs the target card in view): {}",
+                latency_line(&doc)
+            )
+        });
     (doc, p95)
+}
+
+/// The late camera frames: the frames that the simulated camera skipped,
+/// or the driver sequence gaps of a real camera.
+async fn late_frames(port: u16, simulated: bool, doc: &Value) -> u64 {
+    if simulated {
+        let (_, simulator) = json_request(port, "GET", "/api/v1/simulator", None).await;
+        simulator["camera"]["frames_late"].as_u64().unwrap_or(0)
+    } else {
+        doc["camera"]["performance"]["driver_gaps"]
+            .as_u64()
+            .unwrap_or(0)
+    }
 }
 
 async fn diagnostics(port: u16) -> Value {
@@ -194,25 +230,140 @@ async fn client(port: u16, name: &str, aims: Arc<AtomicU64>, gaps: Arc<AtomicU64
     });
 }
 
+/// The frame source of a soak.
+enum Source {
+    /// The simulated camera with a frame loop of this many frames.
+    Simulated { frame_loop: u32 },
+    /// A real camera (NFR-PERF-010): the device id and the mode.
+    Camera { device: String, mode: Value },
+}
+
+/// The soak duration: `OOSST_SOAK_SECONDS`, default 1800 s.
+fn soak_seconds() -> u64 {
+    std::env::var("OOSST_SOAK_SECONDS")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(1800)
+}
+
+/// A camera mode from `OOSST_SOAK_CAMERA_MODE`, for example
+/// `YUYV 640x480 100`: the mode body of `PUT /api/v1/devices/cameras/{id}/mode`
+/// and the frame rate.
+/// Writes the camera settings of the soak folder with the camera
+/// `device` and a scale lock for the soak target. A camera session needs
+/// the lock, and the camera of a soak need not see a target: the soak
+/// measures the pipeline, not the score (NFR-PERF-010).
+fn write_calibration(folder: &std::path::Path, device: &str, mode: &Value) {
+    let width = mode["width"].as_u64().unwrap_or(640);
+    let height = mode["height"].as_u64().unwrap_or(480);
+    #[allow(clippy::cast_precision_loss)] // A frame width is far below 2^52.
+    let px_per_mm = width as f64 / 200.0;
+    let settings = json!({
+        "schema_version": 1,
+        "selected_device_id": device,
+        "calibrations": {
+            format!("{device}|{TARGET}"): {
+                "target_id": TARGET,
+                "px_per_nominal_mm": px_per_mm,
+                "image_width": width,
+                "image_height": height,
+                "zero_x_mm": 0.0,
+                "zero_y_mm": 0.0,
+            }
+        }
+    });
+    std::fs::write(
+        folder.join("station-settings.json"),
+        serde_json::to_vec_pretty(&settings).expect("settings json"),
+    )
+    .expect("write the camera settings");
+}
+
+fn camera_mode(text: &str) -> (Value, u32) {
+    let parts: Vec<&str> = text.split_whitespace().collect();
+    let [fourcc, size, fps] = parts[..] else {
+        panic!("OOSST_SOAK_CAMERA_MODE is not `FOURCC WIDTHxHEIGHT FPS`: {text}");
+    };
+    let (width, height) = size
+        .split_once('x')
+        .and_then(|(width, height)| Some((width.parse::<u32>().ok()?, height.parse::<u32>().ok()?)))
+        .unwrap_or_else(|| panic!("bad size in OOSST_SOAK_CAMERA_MODE: {size}"));
+    let fps: u32 = fps
+        .parse()
+        .unwrap_or_else(|_| panic!("bad frame rate in OOSST_SOAK_CAMERA_MODE: {fps}"));
+    let mode = json!({"fourcc": fourcc, "width": width, "height": height,
+        "interval_numerator": 1, "interval_denominator": fps});
+    (mode, fps)
+}
+
 #[tokio::test]
 #[ignore = "soak; run in release with OOSST_SOAK_SECONDS"]
 async fn nfr_rel_002_soak_memory_drops_and_latency_stay_bounded() {
-    let seconds: u64 = std::env::var("OOSST_SOAK_SECONDS")
-        .ok()
-        .and_then(|value| value.parse().ok())
-        .unwrap_or(1800);
     let fps = soak_fps();
-    let frame_loop = soak_frame_loop(fps);
-    eprintln!("soak: {seconds} s at {fps} fps, frame loop {frame_loop} frames");
-    let folder = folder();
-    let station = start(
-        &folder,
-        &["--simulate", &scenario(&folder, seconds, fps, frame_loop)],
+    soak(
+        soak_seconds(),
+        fps,
+        Source::Simulated {
+            frame_loop: soak_frame_loop(fps),
+        },
     )
     .await;
+}
+
+/// NFR-PERF-010 acceptance (project owner, 2026-12-20): the same soak with
+/// a real camera, `OOSST_SOAK_CAMERA` (a device id of
+/// `GET /api/v1/devices/cameras`) in `OOSST_SOAK_CAMERA_MODE`. Put a
+/// target in front of the camera, so the aim latency has samples. Without
+/// `OOSST_SOAK_CAMERA` the test prints that it did not run and passes.
+#[tokio::test]
+#[ignore = "soak with a real camera; set OOSST_SOAK_CAMERA and OOSST_SOAK_CAMERA_MODE"]
+async fn nfr_perf_010_real_camera_soak_has_no_pipeline_drops() {
+    let Ok(device) = std::env::var("OOSST_SOAK_CAMERA") else {
+        eprintln!("soak: not run, OOSST_SOAK_CAMERA is not set (NFR-PERF-010)");
+        return;
+    };
+    let text =
+        std::env::var("OOSST_SOAK_CAMERA_MODE").unwrap_or_else(|_| "MJPG 640x480 60".to_owned());
+    let (mode, fps) = camera_mode(&text);
+    soak(soak_seconds(), fps, Source::Camera { device, mode }).await;
+}
+
+/// The soak: a session with two clients for `seconds` at `fps` from
+/// `source`, then the checks of docs/19 §2.7.
+async fn soak(seconds: u64, fps: u32, source: Source) {
+    let folder = folder();
+    let station = match &source {
+        Source::Simulated { frame_loop } => {
+            eprintln!(
+                "soak: {seconds} s at {fps} fps, format {}, frame loop {frame_loop} frames",
+                soak_format().unwrap_or_else(|| "of the scenario".to_owned())
+            );
+            start(
+                &folder,
+                &["--simulate", &scenario(&folder, seconds, fps, *frame_loop)],
+            )
+            .await
+        }
+        Source::Camera { device, mode } => {
+            eprintln!("soak: {seconds} s with camera {device} in {mode}");
+            write_calibration(&folder, device, mode);
+            let station = start(&folder, &[]).await;
+            let body = json!({"device_id": device});
+            let (status, answer) =
+                json_request(station.port, "PUT", "/api/v1/settings/camera", Some(body)).await;
+            assert_eq!(status, 200, "select the camera: {answer}");
+            let path = format!("/api/v1/devices/cameras/{device}/mode");
+            let (status, answer) =
+                json_request(station.port, "PUT", &path, Some(mode.clone())).await;
+            assert_eq!(status, 200, "set the mode: {answer}");
+            eprintln!("soak: camera mode {answer}");
+            station
+        }
+    };
+    let simulated = matches!(source, Source::Simulated { .. });
     let port = station.port;
     let pid = station.child.id();
-    let body = json!({"title": "Soak", "target_id": "issf_10m_air_pistol", "input_mode": "camera"});
+    let body = json!({"title": "Soak", "target_id": TARGET, "input_mode": "camera"});
     let (status, session) = json_request(port, "POST", "/api/v1/session", Some(body)).await;
     assert_eq!(status, 200, "{session}");
     let counters: Vec<(Arc<AtomicU64>, Arc<AtomicU64>)> =
@@ -262,8 +413,7 @@ async fn nfr_rel_002_soak_memory_drops_and_latency_stay_bounded() {
         let drops_now = doc["camera"]["performance"]["pipeline_drops"]
             .as_u64()
             .unwrap_or(0);
-        let (_, simulator) = json_request(port, "GET", "/api/v1/simulator", None).await;
-        let late_now = simulator["camera"]["frames_late"].as_u64().unwrap_or(0);
+        let late_now = late_frames(port, simulated, &doc).await;
         if (drops_now, late_now) != drops_seen {
             eprintln!(
                 "soak: {} s drops {drops_now}, camera late {late_now}: {}",
@@ -303,11 +453,17 @@ async fn nfr_rel_002_soak_memory_drops_and_latency_stay_bounded() {
     // The frames that the simulated camera skipped because it was late
     // (`replay-determinism` design D8). They are not pipeline drops, but a
     // soak with many of them does not run at its frame rate.
-    let (_, simulator) = json_request(port, "GET", "/api/v1/simulator", None).await;
-    let late = simulator["camera"]["frames_late"].as_u64().unwrap_or(0);
-    let delivered = simulator["camera"]["frames_delivered"]
-        .as_u64()
-        .unwrap_or(0);
+    let late = late_frames(port, simulated, &end_doc).await;
+    let delivered = if simulated {
+        let (_, simulator) = json_request(port, "GET", "/api/v1/simulator", None).await;
+        simulator["camera"]["frames_delivered"]
+            .as_u64()
+            .unwrap_or(0)
+    } else {
+        end_doc["camera"]["performance"]["captured"]
+            .as_u64()
+            .unwrap_or(0)
+    };
     // NFR-PERF-009: the CPU time of each thread kind since the start.
     #[cfg(target_os = "linux")]
     eprintln!(
@@ -333,6 +489,11 @@ async fn nfr_rel_002_soak_memory_drops_and_latency_stay_bounded() {
         rss_early.max(rss_start).max(rss_end)
     );
     assert_eq!(drops, 0, "pipeline drops in track mode");
+    // NFR-PERF-010: a real camera keeps the rate of its mode (FR-CAP-012).
+    if !simulated {
+        let rate = &end_doc["camera"]["performance"]["rate"];
+        assert_eq!(rate["low"], false, "the camera rate is low: {rate}");
+    }
     // NFR-LAT-001: p95 ≤ 25 ms after the mid-exposure time, plus one frame
     // period (4 ms at 250 fps) for the spike look-ahead. A debug build is
     // too slow for this limit, so only a release build checks it.

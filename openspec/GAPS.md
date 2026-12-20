@@ -119,6 +119,19 @@ Windows (`windows-soak`, 2026-12-11): `nightly.yml` runs the same 2 h soak at 10
   - The drops of the 60 fps run come with short stalls of the stage "frame to vision" (p95 70 to 90 ms in one 30 s period).
   - The memory checks pass. The highest temperature was 75.0 °C, and the Raspberry Pi did not throttle (`get_throttled` 0x0).
   - So the soak cannot show NFR-PERF-010 on a Raspberry Pi 4 in its present form. The owner decides: (a) a soak source that costs less CPU on the Raspberry Pi, for example frames rendered once and played in a loop; (b) measure NFR-PERF-010 with a real camera and the camera performance diagnostics; (c) change NFR-PERF-010. Recommendation: (a) for the soak, and (b) as the acceptance test.
+  - Decision (2026-12-20, project owner): (a) and (b). The change `soak-frame-loop` adds the frame loop, and `raspberry-pi-station` task 1.2 adds the real-camera soak.
+  - Simulated soak with the frame loop (2026-12-20, `main` at 85880d3 with the frame loop and the real-camera soak applied, 1800 s, the station service stopped):
+
+    | Source | Drops | Late camera frames | p95 start → end (largest) | RSS start → end | Result |
+    |---|---|---|---|---|---|
+    | MJPEG 60 fps, loop of 60 frames | 0 | 0 | 14.21 → 12.34 ms (16.39) | 71724 → 81944 kB | fails only the aim count: 57432 aim samples, the check needs more than 90000 |
+    | MJPEG 100 fps, loop of 100 frames | about 1 each second (520 at 600 s) | not recorded | not recorded | not recorded | stopped at 600 s; NFR-PERF-010 asks for MJPEG at 60 fps only |
+    | YUYV 100 fps, loop of 100 frames | 32 | 9 of 185737 | 10.89 → 10.65 ms (11.63) | 138304 → 152580 kB | fails the drop check |
+
+    - With the loop, the `sim-render` threads used 1.9 s of CPU in 30 min, and `cam-vision` used 0.44 core at 60 fps. So the simulated camera is no longer the limit.
+    - The aim count check `received > seconds × 50` needs a duty of 83 % at 60 fps, because the session has aim samples only while the simulated shooter aims. The owner decides if the check scales with the frame rate, for example `seconds × min(50, fps / 2)`. The value stays the same at 100 fps and more.
+    - The YUYV drops at 100 fps fail NFR-PERF-010 (YUYV at 100 fps or more, 0 drops). The first 2 drops came in the first 90 s and 1 after the camera fault of the scenario at 120 s. The cause is not known yet.
+  - Real-camera soak (2026-12-20): the first run stopped at the start, because a camera session needs a scale lock (409 "Lock the camera scale for this target in Settings first"). The soak now writes a scale lock into its own settings file. The camera of the Raspberry Pi sees no target now (`detection` `found: false`), and the soak needs the target card in view for the aim latency. The runs at MJPEG 60 fps and YUYV 120 fps are open.
 
 - Windows 11 VM soak (`windows-soak` task 2.1, 2026-12-11, release build, 8 vCPU and 8 GB, system allocator, the code of `f444e84`, `OOSST_SOAK_SECONDS=2400`, `OOSST_SOAK_WARMUP_SECONDS=600`, `OOSST_SOAK_FPS=100`, 122 shots). The host was not idle (load average up to 16 from other work), so only the memory values are valid:
 
