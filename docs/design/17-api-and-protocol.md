@@ -643,11 +643,12 @@ Presets, implementation status (FR-MOD-002, FR-MOD-005; added 2026-11-17):
 
 ### 4.9 Hub stations
 *Added 2026-12-20 (FR-HUB-002, ADR-023, `multi-station-hub` task 1.2).* Only the hub (`--hub`) serves these routes. A station refuses each of them with 409 `{"error":{"code":"not_supported_in_station_mode",…}}` and opens no connection. Diagnostics count this refusal in `security.rejected_hub_mode`, and the log has a warning.
-- `GET /api/v1/hub/stations` (read) gives `{stations, discovery, relay, range}`.
+- `GET /api/v1/hub/stations` (read) gives `{stations, discovery, relay, range, collect}`.
   - `stations` is sorted by `lane`, then by `station_id`. Each entry is `{station_id, name, lane, address, port, state, last_seen_unix_ms, source, paired}`. `paired` is true while the hub has a token of the station (FR-HUB-003, *2026-12-20*); the UI shows false as "Not paired". `state` is `online` or `offline`. `last_seen_unix_ms` is the time of the last answer of the station (0 for a stored station that the hub did not reach after its start). `source` is `mdns`, or `manual` for a station that the user added. A manual station stays `manual` when mDNS finds it too.
   - `discovery` is `{state: "browsing", service_type}`, `{state: "off", reason}` (`lan_off` or `mdns_off`) or `{state: "failed", error}`, with `ignored_records`.
   - `relay` has the counters of the relay (FR-HUB-004, *2026-12-20*): `connections` (browser clients that the relay connected to a station), `open` (connected now), `lost` (station connections that failed or closed while the browser client was connected) and `refused_messages` (browser messages that the relay refused).
   - `range` has the counters of the range commands (FR-HUB-005, *2026-12-20*): `commands` (range commands that the hub sent), `applied` (lanes that applied a command), `refused` (lanes that refused a command, or that the hub did not send to) and `failed` (lanes that did not answer, or gave an answer that is not valid).
+  - `collect` has the counters of the collection (FR-HUB-007, *2026-12-20*): `imported` (sessions that the hub imported), `conflicts` (sessions that the library of the hub has with other content) and `failed` (lists, downloads or imports that failed).
   - The class is `read` because the list only reads. A `viewer` of the hub sees the lanes in the hub grid too (FR-HUB-004).
 - `POST /api/v1/hub/stations` (owner) with `{url}` adds a station by its address, for example `{"url": "http://192.168.1.21:8080/"}`. The answer is the entry of the station, with `paired`.
   - The URL must be `http://`, a host (an IPv4 address, an IPv6 address in brackets or a host name) and an optional port (default 80), with an optional `/` at the end. A user, a path, a query or a fragment gives 400 `invalid_args`.
@@ -676,6 +677,10 @@ Presets, implementation status (FR-MOD-002, FR-MOD-005; added 2026-11-17):
   - `sent_us` and `answered_us` are times on the monotonic clock of the hub from the start of the command. A lane applies the command between these two times. `spread_us` is the latest `answered_us` minus the earliest `sent_us` of the lanes that applied the command. Thus it is an upper limit of the time between their starts. It is `null` when no lane applied the command.
   - The hub does not send to a lane that it does not list (`not_found`), that has an address that is not local (`not_local`), or that has no station token (`not_paired`). Such a lane has `status` null and no times. A lane that does not answer has `status` null and the error `station_unreachable`, `station_timeout` or `station_invalid_answer`.
   - Errors: 400 `invalid_args` with `details.field` for another `name`, for 0 or more than 64 station ids, for a station id that is two times in the list, and for `args` that is not an object; 409 `not_supported_in_station_mode` on a station.
+- Collection of the finished sessions (FR-HUB-007). *Added 2026-12-20.* The hub has no route for it; a task of the hub runs every 10 s.
+  - For each paired station, the hub reads `GET /api/v1/history/sessions` (§4.4) with its station token and the limits of the add route, with a body limit of 16 MiB.
+  - For each `ended` or `recovered` session that the library of the hub does not have, it downloads `GET /api/v1/history/sessions/{id}/export.oosst` (connect time-out 3 s, total time-out 300 s, at most 1 GiB) and imports the file as `POST /api/v1/history/import` does (§4.7, conflict choice "ask"). It takes at most 4 sessions of one station in one pass.
+  - The station keeps its own copy. An import that gives `identical` changes nothing. A `conflict` is logged and counted, and the hub does not try that session again until it restarts.
 
 ## 5. Versioning and compatibility
 - The protocol and REST are versioned by **major** (`oosst.v1`, `/api/v1`). Within v1, changes are **additive only**: new fields, messages and channels. Clients must ignore unknown fields and message types.

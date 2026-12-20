@@ -16,6 +16,7 @@ import {
   type LaneState,
   type TileState,
 } from './hubModel';
+import HistoryView from '../HistoryView';
 import { boardRow } from './boardModel';
 import RangeBar from './RangeBar';
 import ResultsBoard from './ResultsBoard';
@@ -309,6 +310,7 @@ export default function HubView() {
   const [stations, setStations] = useState<HubStation[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [view, setView] = useState<'lanes' | 'history'>('lanes');
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [refused, setRefused] = useState<Map<string, string>>(() => new Map());
   const laneStates = useRef(new Map<string, LaneState>());
@@ -360,46 +362,59 @@ export default function HubView() {
     <main className="hub-view">
       <header className="hub-toolbar">
         <h1>{t('hub.title')}</h1>
+        <nav className="hub-views" aria-label={t('hub.views')}>
+          <button type="button" aria-pressed={view === 'lanes'} onClick={() => setView('lanes')}>
+            {t('hub.viewLanes')}
+          </button>
+          <button type="button" aria-pressed={view === 'history'} onClick={() => setView('history')}>
+            {t('hub.viewHistory')}
+          </button>
+        </nav>
         <AddStation onAdded={refresh} />
       </header>
-      {error && (
-        <p className="hub-error" role="alert">
-          {t('hub.listFailed', { reason: error })}
-        </p>
-      )}
-      <RangeBar
-        selected={stations
-          .filter((station) => selected.has(station.station_id))
-          .map((station) => station.station_id)}
-        total={paired.length}
-        onSelectAll={() => setSelected(new Set(paired.map((station) => station.station_id)))}
-        onClear={() => setSelected(new Set())}
-        onResult={(result: RangeResult) => setRefused(refusals(result))}
-      />
-      {loaded && stations.length === 0 && <p className="hub-empty">{t('hub.empty')}</p>}
-      <section className="hub-grid" aria-label={t('hub.gridLabel')}>
-        {stations.map((station) => (
-          <LaneTile
-            key={station.station_id}
-            station={station}
-            onPaired={refresh}
-            selected={selected.has(station.station_id)}
-            onSelect={(on) =>
-              setSelected((current) => {
-                const next = new Set(current);
-                if (on) next.add(station.station_id);
-                else next.delete(station.station_id);
-                return next;
-              })
-            }
-            refusal={refused.get(station.station_id)}
-            onLane={onLane}
-          />
-        ))}
-      </section>
-      <ResultsBoard
-        rows={paired.map((station) => boardRow(station, boardLanes.get(station.station_id), disciplines))}
-      />
+      {/* The collected sessions of the stations (FR-HUB-007). */}
+      {view === 'history' && <HistoryView initialSessionId={null} initialShotNumber={null} />}
+      {/* The lanes stay connected while the History shows. */}
+      <div className="hub-lanes" hidden={view !== 'lanes'}>
+        {error && (
+          <p className="hub-error" role="alert">
+            {t('hub.listFailed', { reason: error })}
+          </p>
+        )}
+        <RangeBar
+          selected={stations
+            .filter((station) => selected.has(station.station_id))
+            .map((station) => station.station_id)}
+          total={paired.length}
+          onSelectAll={() => setSelected(new Set(paired.map((station) => station.station_id)))}
+          onClear={() => setSelected(new Set())}
+          onResult={(result: RangeResult) => setRefused(refusals(result))}
+        />
+        {loaded && stations.length === 0 && <p className="hub-empty">{t('hub.empty')}</p>}
+        <section className="hub-grid" aria-label={t('hub.gridLabel')}>
+          {stations.map((station) => (
+            <LaneTile
+              key={station.station_id}
+              station={station}
+              onPaired={refresh}
+              selected={selected.has(station.station_id)}
+              onSelect={(on) =>
+                setSelected((current) => {
+                  const next = new Set(current);
+                  if (on) next.add(station.station_id);
+                  else next.delete(station.station_id);
+                  return next;
+                })
+              }
+              refusal={refused.get(station.station_id)}
+              onLane={onLane}
+            />
+          ))}
+        </section>
+        <ResultsBoard
+          rows={paired.map((station) => boardRow(station, boardLanes.get(station.station_id), disciplines))}
+        />
+      </div>
     </main>
   );
 }

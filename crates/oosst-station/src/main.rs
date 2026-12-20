@@ -39,6 +39,7 @@ mod headless;
 mod history;
 mod hub;
 mod hub_client;
+mod hub_collect;
 mod hub_discovery;
 mod hub_mode;
 mod hub_pairing;
@@ -449,6 +450,10 @@ async fn station_main() -> anyhow::Result<()> {
         mode,
         stations,
     };
+    if let Some(discovery) = &state.stations {
+        // The hub copies the finished sessions of its stations (FR-HUB-007).
+        hub_collect::watch(state.clone(), Arc::clone(discovery));
+    }
     // Only a `--headless` station accepts an owner token (FR-NET-003).
     if options.headless {
         state.pairing.clients().allow_owner();
