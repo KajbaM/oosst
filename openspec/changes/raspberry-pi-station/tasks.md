@@ -3,12 +3,15 @@
 ## 1. Speed test
 
 - [ ] 1.1 Cross-compile the station for `aarch64-unknown-linux-gnu`. On a Raspberry Pi 4 (4 GB, with a fan), run `cargo bench -p oosst-core` and a 30 min soak at 60 and 100 fps, MJPEG and YUYV 640×480. Write the results into the task notes. Verify: the owner accepts the NFR-PERF-010 targets or changes them.
+  - Decision (2026-12-20, project owner): the targets stay. A real-camera soak is the acceptance test, and the simulated soak uses a frame loop (design decision 8, task 1.2).
   - Results (2026-12-20, Raspberry Pi 4 Model B 4 GB, Raspberry Pi OS Lite 64-bit (trixie), release build on the Pi). Not done: the soaks fail (see `openspec/GAPS.md`, Soak), and the owner decides about NFR-PERF-010.
     - `cargo bench -p oosst-core` (15.5 min, 63 °C, no throttling): MJPEG decode and track 4.33 ms each frame at 640×480; cascade track 1.56 ms; MJPEG 640×480 decode 2.72 ms; YUYV luma 0.63 ms; acquire (full frame) 3.10 ms.
     - USB 2 camera 32e6:9221: MJPEG 640×480 delivers 100 fps; YUYV 640×480 delivers only about 30 fps (USB 2 bandwidth); no GREY format.
     - USB 3 camera 1bcf:0b31 (5000 Mbit/s): MJPEG 1920×1080, 1280×720 and 640×480 deliver 120 fps; YUYV 1920×1080 60 fps and 1280×720 120 fps. With the station, MJPEG 1920×1080 processed about 41 fps of 120 (23.9 ms each frame), so the Raspberry Pi 4 cannot process 1080p at the camera rate. The project owner tested tracking in 1280×720 with a target: "works nice with 720p".
     - The test found the frame rate bug of `camera-mode-frame-rate` (FR-CAP-002): a mode below the default rate of the camera ran at the default rate.
     - 30 min soaks: 60 fps 2 drops, 100 fps 2285 drops; the simulated camera is the limit (two `sim-render` threads at about 92 % CPU each).
+- [ ] 1.2 Write the real-camera soak (`nfr_perf_010_real_camera_soak_has_no_pipeline_drops`, `OOSST_SOAK_CAMERA`, `OOSST_SOAK_CAMERA_MODE`). On a Raspberry Pi 4 with a USB camera and a target in view, run it for 30 min at 640×480 MJPEG 60 fps and at 640×480 YUYV 100 fps or more. Run the simulated soak with the frame loop for 30 min at 60 fps. Verify: each run passes (NFR-PERF-010), and the results are in the task notes.
+  - Progress (2026-12-20): the soak test is written. The simulated soak with the frame loop at MJPEG 60 fps has 0 drops and fails only the aim count check, and the soak at YUYV 100 fps has 32 drops (`openspec/GAPS.md`, Soak). The real-camera runs need the target card in view of the camera of the Raspberry Pi.
 
 ## 2. Build and CI
 
