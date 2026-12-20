@@ -154,6 +154,17 @@ fn fr_hub_002_removed_station_is_offline_with_the_last_time() {
     // The station advertises again: online.
     registry.apply(Event::Resolved(sighting("s-1", 1, &["10.1.1.1"])), 10_000);
     assert_eq!(registry.entries()[0].state, Presence::Online);
+    assert!(
+        registry
+            .apply(
+                Event::Unreachable {
+                    station_id: "s-1".to_owned()
+                },
+                11_000
+            )
+            .changed
+    );
+    assert_eq!(registry.entries()[0].state, Presence::Offline);
 }
 
 #[test]
@@ -178,6 +189,49 @@ fn nfr_sec_002_adr_023_public_addresses_are_refused() {
         3_000,
     );
     assert_eq!(registry.entries()[1].address, ip("10.0.0.2"));
+}
+
+#[test]
+fn fr_hub_002_manual_station_stays_manual() {
+    let mut registry = Registry::default();
+    registry.restore(Entry::manual(
+        "s-1".to_owned(),
+        "Lane 1".to_owned(),
+        1,
+        ip("192.168.1.21"),
+        8080,
+        "http://192.168.1.21:8080/".to_owned(),
+    ));
+    let entry = &registry.entries()[0];
+    assert_eq!(
+        (entry.state, entry.source, entry.last_seen_unix_ms),
+        (Presence::Offline, Source::Manual, 0)
+    );
+    registry.apply(
+        Event::Resolved(sighting("s-1", 1, &["192.168.1.30"])),
+        4_000,
+    );
+    let entry = &registry.entries()[0];
+    assert_eq!(entry.source, Source::Manual);
+    assert_eq!(entry.state, Presence::Online);
+    assert_eq!(entry.address, ip("192.168.1.30"));
+    // A restore does not replace a known entry.
+    registry.restore(Entry::manual(
+        "s-1".to_owned(),
+        "Old".to_owned(),
+        1,
+        ip("192.168.1.21"),
+        8080,
+        "http://192.168.1.21:8080/".to_owned(),
+    ));
+    assert_eq!(registry.entries()[0].state, Presence::Online);
+    let json = serde_json::to_value(&registry.entries()[0]).expect("json");
+    assert_eq!(
+        json,
+        json!({"station_id": "s-1", "name": "Lane 1", "lane": 1,
+            "address": "192.168.1.30", "port": 8080, "state": "online",
+            "last_seen_unix_ms": 4_000, "source": "manual"})
+    );
 }
 
 fn service(txt: &[(&str, &str)], addresses: &[IpAddr]) -> mdns_sd::ResolvedService {
@@ -244,6 +298,7 @@ fn nfr_sec_002_fr_hub_002_discovery_only_in_hub_mode() {
         StationMode::Station,
         Arc::clone(&stats),
         (true, true),
+        None,
         |_| {
             opened += 1;
             Ok(())
@@ -264,24 +319,40 @@ fn nfr_sec_002_fr_hub_002_discovery_only_in_hub_mode() {
             json!({"state": "off", "reason": "mdns_off", "ignored_records": 0}),
         ),
     ] {
-        let hub = start(StationMode::Hub, Arc::clone(&stats), (lan, mdns), |_| {
-            opened += 1;
-            Ok(())
-        })
+        let hub = start(
+            StationMode::Hub,
+            Arc::clone(&stats),
+            (lan, mdns),
+            None,
+            |_| {
+                opened += 1;
+                Ok(())
+            },
+        )
         .expect("hub");
         assert_eq!(hub.state_json(), state);
     }
     assert_eq!(opened, 0);
-    let hub = start(StationMode::Hub, Arc::clone(&stats), (true, true), |_| {
-        opened += 1;
-        Ok(())
-    })
+    let hub = start(
+        StationMode::Hub,
+        Arc::clone(&stats),
+        (true, true),
+        None,
+        |_| {
+            opened += 1;
+            Ok(())
+        },
+    )
     .expect("hub");
     assert_eq!(opened, 1);
     assert_eq!(hub.state_json()["state"], "browsing");
-    let failed = start(StationMode::Hub, Arc::clone(&stats), (true, true), |_| {
-        Err("no multicast".to_owned())
-    })
+    let failed = start(
+        StationMode::Hub,
+        Arc::clone(&stats),
+        (true, true),
+        None,
+        |_| Err("no multicast".to_owned()),
+    )
     .expect("hub");
     assert_eq!(
         failed.state_json(),
@@ -314,7 +385,7 @@ fn nfr_sec_002_refused_mdns_address_is_counted() {
 #[ignore = "needs IPv4 multicast on a LAN interface; run by hand"]
 fn fr_hub_002_two_stations_with_real_mdns() {
     let stats = Arc::new(StationStats::new());
-    let hub = start(StationMode::Hub, stats, (true, true), browse_mdns).expect("hub");
+    let hub = start(StationMode::Hub, stats, (true, true), None, browse_mdns).expect("hub");
     assert_eq!(hub.state_json()["state"], "browsing");
     let suffix = uuid::Uuid::now_v7().simple().to_string();
     let mut responders = Vec::new();

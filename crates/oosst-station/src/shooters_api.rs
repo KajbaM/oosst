@@ -60,6 +60,11 @@ impl ApiError {
         }
     }
 
+    /// The error with `details`.
+    pub(crate) fn with_details(self, details: Value) -> Self {
+        Self { details, ..self }
+    }
+
     fn not_found() -> Self {
         Self::new(StatusCode::NOT_FOUND, "not_found", "Shooter not found")
     }

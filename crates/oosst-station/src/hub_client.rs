@@ -1,0 +1,409 @@
+//! The HTTP client of the hub (FR-HUB-002, ADR-023, NFR-SEC-002).
+//!
+//! Only the hub uses this module: the station routes that call it answer
+//! 409 in station mode, and a station starts no hub task. The client:
+//! - takes only `http://<host>[:<port>][/]` ([`parse_url`]);
+//! - resolves a host name once, and refuses the request when an address
+//!   is not loopback, private or link-local
+//!   ([`crate::hub_discovery::is_local_address`]);
+//! - reads `GET /api/v1/info` with HTTP/1.1 on `hyper`, with a connect
+//!   time-out of 3 s, a total time-out of 5 s and a body limit of 64 KiB.
+//!   It follows no redirect and reads no proxy variable.
+
+use bytes::Bytes;
+use http_body_util::{BodyExt, Empty, Limited};
+use serde_json::Value;
+use std::{
+    net::{IpAddr, SocketAddr},
+    time::Duration,
+};
+
+/// The time and size limits of one request.
+#[derive(Clone, Copy, Debug)]
+pub struct Limits {
+    pub connect: Duration,
+    pub total: Duration,
+    pub body_bytes: usize,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            connect: Duration::from_secs(3),
+            total: Duration::from_secs(5),
+            body_bytes: 64 * 1024,
+        }
+    }
+}
+
+/// The host of a station URL.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Host {
+    Ip(IpAddr),
+    Name(String),
+}
+
+/// A parsed station URL.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StationUrl {
+    pub host: Host,
+    pub port: u16,
+}
+
+impl StationUrl {
+    /// The URL in its normal form, `http://<host>:<port>/`.
+    pub fn text(&self) -> String {
+        format!("http://{}/", self.authority())
+    }
+
+    /// The `Host` header value.
+    pub fn authority(&self) -> String {
+        match &self.host {
+            Host::Ip(IpAddr::V6(ip)) => format!("[{ip}]:{}", self.port),
+            Host::Ip(ip) => format!("{ip}:{}", self.port),
+            Host::Name(name) => format!("{name}:{}", self.port),
+        }
+    }
+}
+
+/// A failure of the hub client, with its docs/17 §4.9 answer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Failure {
+    /// 400 `invalid_args`: the URL is not a station URL.
+    Invalid(String),
+    /// 400 `invalid_args`: the address is not local (ADR-023).
+    NotLocal(IpAddr),
+    /// 502 `station_unreachable`: no connection, or the name has no
+    /// address.
+    Unreachable(String),
+    /// 504 `station_timeout`: no answer in the time limit.
+    Timeout,
+    /// 502 `station_invalid_answer`, with the reason.
+    Answer(&'static str),
+}
+
+/// Parses a station URL: `http://`, a host (an IP address or a host
+/// name), an optional port (default 80) and an optional `/`. Each other
+/// part is refused: user, path, query and fragment.
+pub fn parse_url(text: &str) -> Result<StationUrl, Failure> {
+    let invalid = |message: &str| Failure::Invalid(message.to_owned());
+    let text = text.trim();
+    let rest = text
+        .get(..7)
+        .filter(|scheme| scheme.eq_ignore_ascii_case("http://"))
+        .and_then(|_| text.get(7..))
+        .ok_or_else(|| invalid("the station URL must start with http://"))?;
+    let authority = rest.strip_suffix('/').unwrap_or(rest);
+    if authority.is_empty() {
+        return Err(invalid("the station URL has no host"));
+    }
+    if authority.contains(['/', '?', '#', '@', '\\', ' ']) {
+        return Err(invalid(
+            "the station URL must have only a host and a port, for example http://192.168.1.21:8080/",
+        ));
+    }
+    let (host, port) = if let Some(bracketed) = authority.strip_prefix('[') {
+        let (ip, after) = bracketed
+            .split_once(']')
+            .ok_or_else(|| invalid("the IPv6 address has no ]"))?;
+        let ip: std::net::Ipv6Addr = ip
+            .parse()
+            .map_err(|_| invalid("the IPv6 address is not valid"))?;
+        let port = match after {
+            "" => None,
+            port => Some(
+                port.strip_prefix(':')
+                    .ok_or_else(|| invalid("the port must follow a colon"))?,
+            ),
+        };
+        (Host::Ip(IpAddr::V6(ip)), port)
+    } else {
+        let (host, port) = match authority.split_once(':') {
+            Some((host, port)) => (host, Some(port)),
+            None => (authority, None),
+        };
+        let host = match host.parse::<std::net::Ipv4Addr>() {
+            Ok(ip) => Host::Ip(IpAddr::V4(ip)),
+            Err(_) => Host::Name(host_name(host).ok_or_else(|| invalid("the host is not valid"))?),
+        };
+        (host, port)
+    };
+    let port = match port {
+        None => 80,
+        Some(port) => port
+            .parse::<u16>()
+            .ok()
+            .filter(|port| *port != 0)
+            .ok_or_else(|| invalid("the port must be a number from 1 to 65535"))?,
+    };
+    Ok(StationUrl { host, port })
+}
+
+/// A valid DNS host name in lower case: labels of letters, digits and
+/// `-`, with dots between them.
+fn host_name(host: &str) -> Option<String> {
+    let valid = !host.is_empty()
+        && host.len() <= 253
+        && host.split('.').all(|label| {
+            !label.is_empty()
+                && label.len() <= 63
+                && !label.starts_with('-')
+                && !label.ends_with('-')
+                && label.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+        })
+        // A name of digits and dots only is a wrong IPv4 address.
+        && !host.chars().all(|c| c.is_ascii_digit() || c == '.');
+    valid.then(|| host.to_ascii_lowercase())
+}
+
+/// The socket addresses of `url`. A host name is resolved once. Each
+/// address must pass `check`, else the result is [`Failure::NotLocal`]
+/// with the first refused address.
+pub async fn addresses(
+    url: &StationUrl,
+    check: impl Fn(IpAddr) -> bool,
+) -> Result<Vec<SocketAddr>, Failure> {
+    let mut found: Vec<SocketAddr> = match &url.host {
+        Host::Ip(ip) => vec![SocketAddr::new(*ip, url.port)],
+        Host::Name(name) => tokio::net::lookup_host((name.as_str(), url.port))
+            .await
+            .map_err(|error| {
+                Failure::Unreachable(format!("the name {name} has no address: {error}"))
+            })?
+            .collect(),
+    };
+    found.sort_unstable();
+    found.dedup();
+    if let Some(refused) = found.iter().find(|address| !check(address.ip())) {
+        return Err(Failure::NotLocal(refused.ip()));
+    }
+    if found.is_empty() {
+        return Err(Failure::Unreachable("the name has no address".to_owned()));
+    }
+    Ok(found)
+}
+
+/// Aborts the connection task when the request ends.
+struct AbortOnDrop(tokio::task::JoinHandle<()>);
+
+impl Drop for AbortOnDrop {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
+/// Reads `GET /api/v1/info` of the station at `address` and gives the
+/// JSON answer. `authority` is the `Host` header.
+pub async fn get_info(
+    address: SocketAddr,
+    authority: &str,
+    limits: Limits,
+) -> Result<Value, Failure> {
+    tokio::time::timeout(limits.total, get_info_once(address, authority, limits))
+        .await
+        .map_err(|_| Failure::Timeout)?
+}
+
+async fn get_info_once(
+    address: SocketAddr,
+    authority: &str,
+    limits: Limits,
+) -> Result<Value, Failure> {
+    let unreachable = |error: &dyn std::fmt::Display| Failure::Unreachable(error.to_string());
+    let stream = tokio::time::timeout(limits.connect, tokio::net::TcpStream::connect(address))
+        .await
+        .map_err(|_| Failure::Timeout)?
+        .map_err(|error| unreachable(&error))?;
+    let (mut sender, connection) =
+        hyper::client::conn::http1::handshake(hyper_util::rt::TokioIo::new(stream))
+            .await
+            .map_err(|error| unreachable(&error))?;
+    let _connection = AbortOnDrop(tokio::spawn(async move {
+        if let Err(error) = connection.await {
+            tracing::debug!(%error, "hub client connection ended with an error");
+        }
+    }));
+    let request = hyper::Request::get("/api/v1/info")
+        .header(hyper::header::HOST, authority)
+        .header(hyper::header::ACCEPT, "application/json")
+        .body(Empty::<Bytes>::new())
+        .map_err(|error| Failure::Invalid(error.to_string()))?;
+    let response = sender
+        .send_request(request)
+        .await
+        .map_err(|error| unreachable(&error))?;
+    let status = response.status();
+    if status.is_redirection() {
+        return Err(Failure::Answer("redirect"));
+    }
+    if status != hyper::StatusCode::OK {
+        return Err(Failure::Answer("status"));
+    }
+    let body = Limited::new(response.into_body(), limits.body_bytes)
+        .collect()
+        .await
+        .map_err(|error| {
+            if error.is::<http_body_util::LengthLimitError>() {
+                Failure::Answer("too_large")
+            } else {
+                unreachable(&error)
+            }
+        })?
+        .to_bytes();
+    serde_json::from_slice(&body).map_err(|_| Failure::Answer("not_json"))
+}
+
+/// The station values of a `GET /api/v1/info` answer (docs/17 §4.1).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StationInfo {
+    pub station_id: String,
+    pub name: String,
+    pub lane: u16,
+}
+
+/// Reads the station values. A hub or an answer without the station id
+/// or the lane number is refused with the reason.
+pub fn station_info(info: &Value) -> Result<StationInfo, Failure> {
+    if info["mode"] != "station" {
+        return Err(Failure::Answer("not_a_station"));
+    }
+    let station_id = info["station_id"]
+        .as_str()
+        .map(str::trim)
+        .filter(|id| !id.is_empty())
+        .ok_or(Failure::Answer("no_station_id"))?;
+    let lane = info["lane_number"]
+        .as_u64()
+        .and_then(|lane| u16::try_from(lane).ok())
+        .ok_or(Failure::Answer("no_lane_number"))?;
+    let name = info["station_name"]
+        .as_str()
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .unwrap_or(station_id);
+    Ok(StationInfo {
+        station_id: station_id.to_owned(),
+        name: name.to_owned(),
+        lane,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn fr_hub_002_station_url_is_parsed_strictly() {
+        let ok = |text: &str| parse_url(text).map(|url| url.text());
+        assert_eq!(
+            ok("http://192.168.1.21:8080/"),
+            Ok("http://192.168.1.21:8080/".to_owned())
+        );
+        assert_eq!(
+            ok(" HTTP://10.0.0.2:8081 "),
+            Ok("http://10.0.0.2:8081/".to_owned())
+        );
+        assert_eq!(ok("http://10.0.0.2"), Ok("http://10.0.0.2:80/".to_owned()));
+        assert_eq!(
+            ok("http://Lane-3.local:8080/"),
+            Ok("http://lane-3.local:8080/".to_owned())
+        );
+        assert_eq!(
+            ok("http://[fe80::1]:8080/"),
+            Ok("http://[fe80::1]:8080/".to_owned())
+        );
+        for text in [
+            "",
+            "https://192.168.1.21:8080/",
+            "ftp://192.168.1.21/",
+            "192.168.1.21:8080",
+            "http://",
+            "http:///",
+            "http://192.168.1.21:8080/api/v1/info",
+            "http://192.168.1.21:8080/?x=1",
+            "http://192.168.1.21:8080/#x",
+            "http://user@192.168.1.21:8080/",
+            "http://192.168.1.21:0/",
+            "http://192.168.1.21:70000/",
+            "http://192.168.1.21:port/",
+            "http://192.168.1.300:8080/",
+            "http://bad_host:8080/",
+            "http://[fe80::1/",
+            "http://[fe80::1]8080/",
+            "http://-lane.local/",
+        ] {
+            assert!(
+                matches!(parse_url(text), Err(Failure::Invalid(_))),
+                "{text}: {:?}",
+                parse_url(text)
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn nfr_sec_002_each_address_must_pass_the_check() {
+        let public = parse_url("http://203.0.113.5:8080/").expect("url");
+        assert_eq!(
+            addresses(&public, crate::hub_discovery::is_local_address).await,
+            Err(Failure::NotLocal("203.0.113.5".parse().expect("ip")))
+        );
+        let local = parse_url("http://192.168.1.21:8080/").expect("url");
+        assert_eq!(
+            addresses(&local, crate::hub_discovery::is_local_address).await,
+            Ok(vec!["192.168.1.21:8080".parse().expect("address")])
+        );
+        // `localhost` resolves to loopback addresses only.
+        let name = parse_url("http://localhost:8080/").expect("url");
+        let found = addresses(&name, crate::hub_discovery::is_local_address)
+            .await
+            .expect("loopback");
+        assert!(
+            found.iter().all(|address| address.ip().is_loopback()),
+            "{found:?}"
+        );
+        // A check that refuses each address refuses the name.
+        assert!(matches!(
+            addresses(&name, |_| false).await,
+            Err(Failure::NotLocal(_))
+        ));
+    }
+
+    #[test]
+    fn fr_hub_002_info_answer_gives_the_station_values() {
+        let info = json!({"mode": "station", "station_id": "s-1",
+            "station_name": "Lane A", "lane_number": 3});
+        assert_eq!(
+            station_info(&info),
+            Ok(StationInfo {
+                station_id: "s-1".to_owned(),
+                name: "Lane A".to_owned(),
+                lane: 3
+            })
+        );
+        for (info, reason) in [
+            (
+                json!({"mode": "hub", "station_id": "h", "lane_number": 1}),
+                "not_a_station",
+            ),
+            (
+                json!({"station_id": "s", "lane_number": 1}),
+                "not_a_station",
+            ),
+            (
+                json!({"mode": "station", "station_id": null, "lane_number": 1}),
+                "no_station_id",
+            ),
+            (
+                json!({"mode": "station", "station_id": "s"}),
+                "no_lane_number",
+            ),
+            (
+                json!({"mode": "station", "station_id": "s", "lane_number": 70000}),
+                "no_lane_number",
+            ),
+        ] {
+            assert_eq!(station_info(&info), Err(Failure::Answer(reason)), "{info}");
+        }
+    }
+}

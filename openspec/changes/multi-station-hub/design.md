@@ -16,6 +16,12 @@ Each station is the single writer of its session (A5) and gives each client its 
 
 8. **Connections from the hub to the stations.** *(Accepted by the project owner 2026-12-20, ADR-023.)* The hub connects only to the stations that it found with mDNS or that the user added, and only to a loopback, private or link-local address. The delta spec changes NFR-SEC-002 to say this. A station without `--hub` still opens no outbound connection.
 
+9. **No mDNS advertisement on the hub.** *(Task 1.2, 2026-12-20.)* The hub does not advertise `_oosst._tcp` and no other service type. Reason: this is the most conservative option. A hub that advertises `_oosst._tcp` lists itself and the other hubs, and no client needs to find a hub with mDNS now: a browser opens the hub by its address. `GET /api/v1/network` of the hub gives `mdns_state.reason` `hub_mode`. The hub browses `_oosst._tcp` only while `network.lan_enabled` and `network.mdns` are both true, as the responder of a station.
+
+10. **Station list routes.** *(Task 1.2, 2026-12-20.)* `GET /api/v1/hub/stations` has the class `read`, because it only reads and a hub `viewer` sees the lanes in the grid. `POST /api/v1/hub/stations` `{url}` has the class `owner`, because it makes the hub connect to a new address. A station refuses both routes with 409 `not_supported_in_station_mode`, the same status as the hub refusals of decision 7. A wrong URL or an address that is not local gives 400 `invalid_args`. A failed connection gives 502 `station_unreachable`, a time-out gives 504 `station_timeout`, and a wrong answer gives 502 `station_invalid_answer` with a reason (docs/17 §4.9).
+
+11. **Manual stations in a JSON file.** *(Task 1.2, 2026-12-20.)* The hub stores the stations that the user added in `hub-stations.v1.json` with `schema` `oosst.hub_stations.v1` (A12) in its library folder. Reason: the list is small and only the hub uses it, so the library schema of the stations does not change. Task 2.1 can move the list to a library table with the station tokens. The stations that mDNS finds are not stored.
+
 ## Open questions
 These go to `docs/design/21` (task 5.2), with the conservative default in use until the owner decides.
 - Q-HUB-1 Who can use the hub UI from a tablet: the hub has its own pairing, with the roles `owner`, `coach` and `viewer`. Default: as on a station (FR-NET-003).
