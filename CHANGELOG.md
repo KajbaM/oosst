@@ -4,6 +4,10 @@ All notable changes to OOSST are in this file. The format follows [Keep a Change
 
 ## [Unreleased]
 
+### Changed
+
+- OpenSpec: the changes `camera-mode-frame-rate` and `camera-rate-overspeed` are archived. The capture spec has the scenario "Each open keeps the selected frame rate" (FR-CAP-002) and the high rate warning (FR-CAP-012).
+
 ### Added
 
 - Settings of the hub: the hub view has a Settings button with the Network section, so the user can turn on LAN access and mDNS of the hub and pair tablets with it.

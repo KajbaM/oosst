@@ -47,6 +47,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 13 §7.1 · Origin: `docs/archive/04
 - **WHEN** a camera without a saved mode reports MJPEG 640×480 at 100 fps only and YUYV at 30 fps, with the schema defaults of `camera.*` (`crates/oosst-station/src/camera/mode_choice.rs`)
 - **THEN** the station opens MJPEG 640×480 at 100 fps; with GREY present it takes GREY at its highest rate; a wanted `camera.format` that the device has wins; a camera without modes gives the error "The camera reports no capture mode"
 
+#### Scenario: Each open keeps the selected frame rate
+- **WHEN** a UVC camera with the default interval 1/120 has the saved mode MJPG 1280×720 at 60 fps, and the station opens the camera for the mode selection and again for the pipeline (`crates/oosst-station/src/camera/v4l2_mode.rs`)
+- **THEN** each open sets the format and then the frame interval 1/60, the pipeline uses the interval that the driver gives back for its frame period, and a driver that refuses the interval gives an error that names the frame rate
+
 ### Requirement: FR-CAP-003 Mid-exposure frame timestamps and drop detection
 The station SHALL time each frame at mid-exposure on the session clock from the driver timestamp and the exposure time. It SHALL use the arrival time without a usable driver timestamp, and the uncorrected driver time without the exposure time, and SHALL flag and count both. It SHALL count sequence gaps as drops, repair non-monotonic times, and never block the driver queue.
 
@@ -261,7 +265,7 @@ Priority: M (Must) · Milestone: M4 · Ref: 19 §4 · Origin: `docs/archive/04-f
 - **THEN** more than one worker thread renders the frames ahead of their time, each frame has the same bytes as a direct render of its index, and a new script origin or a new rate step gives frames of the new trajectory and step only
 
 ### Requirement: FR-CAP-012 Warning for a low delivered frame rate
-The station SHALL measure the delivered frame rate over a 2 s window, reported once the window spans 1 s. It SHALL warn when the rate is below `ui.footer.fps_warn_pct` (default 95 %) of the requested rate. The warning SHALL be a banner with both rates and advice on auto-exposure priority, and it SHALL clear when the rate recovers.
+The station SHALL measure the delivered frame rate over a 2 s window, reported once the window spans 1 s. It SHALL show a banner with both rates and advice when the rate is below `ui.footer.fps_warn_pct` (default 95 %) or above `200 - ui.footer.fps_warn_pct` % (default 105 %) of the requested rate, and SHALL clear the banner when the rate recovers.
 
 Priority: M (Must) · Milestone: M6 · Ref: 10 §6.2 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -280,3 +284,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 10 §6.2 · Origin: `docs/archive/04
 #### Scenario: Live banner shows and clears
 - **WHEN** a camera session runs at 25 fps and the user sets Auto Exposure 3 and Dynamic Framerate true, then Dynamic Framerate false (`web/e2e/devices.spec.ts`)
 - **THEN** a banner with "Camera delivers", "of the requested 25 fps" and "Exposure, Dynamic Framerate" shows within 15 s, and it hides within 15 s after the change back
+
+#### Scenario: High rate warning
+- **WHEN** the core compares 120 fps delivered with 60 fps requested at 95 % (`crates/oosst-core/src/devices/rate.rs`), and the diagnostics show this rate with the flag `high` (`web/src/deviceBanners.test.ts`, `web/src/readiness.test.ts`)
+- **THEN** `high` is true and `low` is false, 32 of 30 fps is high, 31.5 and 30.5 of 30 fps are not high, 32 of 30 fps at 90 % is not high, the banner is "Camera delivers 120.0 fps, more than the requested 60 fps. The camera did not apply the frame rate of the mode. Select the mode again on the Camera page of Settings.", and the readiness line is "120 fps of 60 fps. The camera did not apply the frame rate of the mode. Select the mode again."
