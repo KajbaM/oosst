@@ -282,6 +282,7 @@ pub const ROUTES: &[(&str, &str, Class)] = &[
     ("POST", "/api/v1/hub/stations", O),
     ("POST", "/api/v1/hub/stations/{station_id}/pair", O),
     ("GET", "/api/v1/hub/stations/{station_id}/ws", R),
+    ("POST", "/api/v1/hub/range/command", C),
 ];
 
 /// Settings groups that only the owner can change (docs/17 §2).

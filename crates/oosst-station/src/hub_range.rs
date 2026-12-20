@@ -1,0 +1,394 @@
+//! Range commands of the hub (FR-HUB-005, docs/17 §4.9).
+//!
+//! `POST /api/v1/hub/range/command` `{station_ids, name, args}` sends one
+//! session command to each selected lane at the same time. Each lane
+//! station stays the single writer of its session (A5): the hub sends the
+//! command over the REST API of the station with its station token, and
+//! the station applies or refuses it.
+//!
+//! - `session.new` goes to `POST /api/v1/session` with `args` as the body.
+//! - `session.start`, `session.phase.next`, `session.pause`,
+//!   `session.resume` and `session.end` go to `POST
+//!   /api/v1/session/action` `{name, args}`.
+//!
+//! The hub sends the requests in parallel, one task for each lane. The
+//! answer gives the result of each lane in the order of `station_ids`,
+//! with the times on the monotonic clock of the hub from the start of the
+//! command: `sent_us` before the connection, `answered_us` at the answer.
+//! A lane applies the command between these two times, so `spread_us`
+//! (the latest answer minus the earliest send of the lanes that applied
+//! the command) is an upper limit of the time between the starts of the
+//! lanes. A lane that the hub does not send to (not listed, not local, not
+//! paired) and a lane that refuses the command have `ok` false with the
+//! code and the message (A10).
+
+use crate::hub_client::{self, Call, Failure, Limits};
+use crate::hub_discovery::{self, Discovery};
+use crate::hub_stations_api::discovery;
+use crate::shooters_api::ApiError;
+use crate::AppState;
+use axum::extract::State;
+use axum::http::StatusCode;
+use axum::Json;
+use bytes::Bytes;
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::collections::BTreeSet;
+use std::net::SocketAddr;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+/// The session commands that the hub sends to a lane (FR-HUB-005).
+pub const COMMANDS: [&str; 6] = [
+    "session.new",
+    "session.start",
+    "session.phase.next",
+    "session.pause",
+    "session.resume",
+    "session.end",
+];
+
+/// The most lanes of one range command.
+pub const MAX_LANES: usize = 64;
+
+/// The most bytes of a refusal message that the hub keeps.
+const MAX_MESSAGE: usize = 500;
+
+/// `POST /api/v1/hub/range/command`.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RangeCommand {
+    station_ids: Vec<String>,
+    name: String,
+    #[serde(default)]
+    args: Value,
+}
+
+/// The range command counters of `GET /api/v1/hub/stations` (A10).
+#[derive(Debug, Default)]
+pub struct RangeStats {
+    /// Range commands that the hub sent.
+    commands: AtomicU64,
+    /// Lanes that applied a command.
+    applied: AtomicU64,
+    /// Lanes that refused a command, or that the hub did not send to.
+    refused: AtomicU64,
+    /// Lanes that did not answer, or gave an answer that is not valid.
+    failed: AtomicU64,
+}
+
+impl RangeStats {
+    /// The `range` object of `GET /api/v1/hub/stations`.
+    pub fn json(&self) -> Value {
+        json!({
+            "commands": self.commands.load(Ordering::Relaxed),
+            "applied": self.applied.load(Ordering::Relaxed),
+            "refused": self.refused.load(Ordering::Relaxed),
+            "failed": self.failed.load(Ordering::Relaxed),
+        })
+    }
+}
+
+fn invalid(field: &str, message: &str) -> ApiError {
+    ApiError::new(StatusCode::BAD_REQUEST, "invalid_args", message)
+        .with_details(json!({ "field": field }))
+}
+
+/// Checks the body and gives the station path and the station body.
+fn request(body: &RangeCommand) -> Result<(&'static str, Value), ApiError> {
+    if !COMMANDS.contains(&body.name.as_str()) {
+        return Err(invalid(
+            "name",
+            "the hub sends only session.new, session.start, session.phase.next, session.pause, session.resume and session.end",
+        ));
+    }
+    if body.station_ids.is_empty() || body.station_ids.len() > MAX_LANES {
+        return Err(invalid("station_ids", "select from 1 to 64 lanes"));
+    }
+    let unique: BTreeSet<&String> = body.station_ids.iter().collect();
+    if unique.len() != body.station_ids.len() {
+        return Err(invalid(
+            "station_ids",
+            "each lane can be selected only once",
+        ));
+    }
+    let args = match &body.args {
+        Value::Null => json!({}),
+        Value::Object(_) => body.args.clone(),
+        _ => return Err(invalid("args", "args must be an object")),
+    };
+    Ok(if body.name == "session.new" {
+        ("/api/v1/session", args)
+    } else {
+        (
+            "/api/v1/session/action",
+            json!({"name": body.name, "args": args}),
+        )
+    })
+}
+
+/// A lane that the hub can send to.
+struct Lane {
+    index: usize,
+    address: SocketAddr,
+    authority: String,
+    token: String,
+}
+
+/// The lane `station_id`, or the result of a lane that the hub does not
+/// send to.
+fn lane(discovery: &Discovery, index: usize, station_id: &str) -> Result<Lane, Value> {
+    let not_sent = |code: &str, message: &str| {
+        json!({"station_id": station_id, "ok": false, "status": null,
+            "error": {"code": code, "message": message}})
+    };
+    let Some(entry) = discovery.station(station_id) else {
+        return Err(not_sent("not_found", "the hub does not list this station"));
+    };
+    if !hub_discovery::is_local_address(entry.address) {
+        discovery.refused(entry.address, "range");
+        return Err(not_sent(
+            "not_local",
+            "the hub connects only to loopback, private and link-local addresses",
+        ));
+    }
+    let Some(token) = discovery.tokens.token(station_id) else {
+        return Err(not_sent(
+            "not_paired",
+            "the hub is not paired with this station",
+        ));
+    };
+    let address = SocketAddr::new(entry.address, entry.port);
+    Ok(Lane {
+        index,
+        address,
+        authority: address.to_string(),
+        token,
+    })
+}
+
+fn micros(duration: Duration) -> i64 {
+    i64::try_from(duration.as_micros()).unwrap_or(i64::MAX)
+}
+
+/// The text of `body`, at most [`MAX_MESSAGE`] bytes.
+fn text(body: &[u8]) -> String {
+    let text = String::from_utf8_lossy(body);
+    let text = text.trim();
+    let mut end = text.len().min(MAX_MESSAGE);
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    text[..end].to_owned()
+}
+
+/// The code of a station refusal without a JSON error (docs/17 §3.7).
+fn status_code(status: u16) -> &'static str {
+    match status {
+        400 | 422 => "invalid_args",
+        401 => "not_paired",
+        403 => "not_allowed",
+        404 => "not_found",
+        409 => "invalid_state",
+        503 => "unavailable",
+        _ => "station_error",
+    }
+}
+
+/// The result of one lane from the station answer.
+fn outcome(status: u16, body: Option<&Bytes>) -> (bool, Value) {
+    let json: Value = body
+        .and_then(|body| serde_json::from_slice(body).ok())
+        .unwrap_or(Value::Null);
+    if (200..300).contains(&status) {
+        let mut result = json!({});
+        if let Some(session) = json["status"].as_str() {
+            result["session_status"] = json!(session);
+        }
+        if let Some(id) = json["session_id"].as_str().or(json["id"].as_str()) {
+            result["session_id"] = json!(id);
+        }
+        return (true, result);
+    }
+    let error = match json["error"]["code"].as_str() {
+        Some(code) => json!({
+            "code": code,
+            "message": json["error"]["message"].as_str().map_or_else(String::new, |message| text(message.as_bytes())),
+        }),
+        None => json!({
+            "code": status_code(status),
+            "message": body.map_or_else(String::new, |body| text(body)),
+        }),
+    };
+    (false, json!({ "error": error }))
+}
+
+/// `POST /api/v1/hub/range/command` (FR-HUB-005).
+pub async fn command(
+    State(state): State<AppState>,
+    Json(body): Json<RangeCommand>,
+) -> Result<Json<Value>, ApiError> {
+    let discovery = Arc::clone(discovery(&state)?);
+    let (path, payload) = request(&body)?;
+    let payload = Arc::new(payload);
+    let mut lanes: Vec<Value> = vec![Value::Null; body.station_ids.len()];
+    let mut ready = Vec::new();
+    for (index, station_id) in body.station_ids.iter().enumerate() {
+        match lane(&discovery, index, station_id) {
+            Ok(lane) => ready.push(lane),
+            Err(result) => {
+                discovery.range.refused.fetch_add(1, Ordering::Relaxed);
+                tracing::info!(%station_id, name = %body.name,
+                    code = %result["error"]["code"], "range command not sent to a lane");
+                lanes[index] = result;
+            }
+        }
+    }
+    discovery.range.commands.fetch_add(1, Ordering::Relaxed);
+    let limits: Limits = discovery.limits;
+    let start = Instant::now();
+    let mut tasks = tokio::task::JoinSet::new();
+    for lane in ready {
+        let payload = Arc::clone(&payload);
+        tasks.spawn(async move {
+            let sent = start.elapsed();
+            let call = Call {
+                method: "POST",
+                path,
+                body: Some(&payload),
+                bearer: Some(&lane.token),
+            };
+            let answer = hub_client::call_raw(lane.address, &lane.authority, call, limits).await;
+            (lane.index, sent, start.elapsed(), answer)
+        });
+    }
+    let mut earliest: Option<i64> = None;
+    let mut latest: Option<i64> = None;
+    while let Some(joined) = tasks.join_next().await {
+        let (index, sent, answered, answer) =
+            joined.map_err(|error| ApiError::internal(error.to_string()))?;
+        let station_id = &body.station_ids[index];
+        let (sent, answered) = (micros(sent), micros(answered));
+        let mut result =
+            json!({"station_id": station_id, "sent_us": sent, "answered_us": answered});
+        match answer {
+            Ok((status, answer)) => {
+                let (ok, fields) = outcome(status, answer.as_ref());
+                result["ok"] = json!(ok);
+                result["status"] = json!(status);
+                if let (Value::Object(fields), Some(map)) = (fields, result.as_object_mut()) {
+                    map.extend(fields);
+                }
+                if ok {
+                    discovery.range.applied.fetch_add(1, Ordering::Relaxed);
+                    earliest = Some(earliest.map_or(sent, |time| time.min(sent)));
+                    latest = Some(latest.map_or(answered, |time| time.max(answered)));
+                } else {
+                    discovery.range.refused.fetch_add(1, Ordering::Relaxed);
+                    tracing::info!(%station_id, name = %body.name, status,
+                        code = %result["error"]["code"], "lane refused the range command");
+                }
+            }
+            Err(failure) => {
+                discovery.range.failed.fetch_add(1, Ordering::Relaxed);
+                tracing::warn!(%station_id, name = %body.name, ?failure,
+                    "lane did not answer the range command");
+                result["ok"] = json!(false);
+                result["status"] = Value::Null;
+                result["error"] = failure_json(failure);
+            }
+        }
+        lanes[index] = result;
+    }
+    let applied = lanes.iter().filter(|lane| lane["ok"] == true).count();
+    let spread = earliest.zip(latest).map(|(from, to)| to - from);
+    Ok(Json(json!({
+        "name": body.name,
+        "applied": applied,
+        "spread_us": spread,
+        "lanes": lanes,
+    })))
+}
+
+/// The `error` of a lane that did not answer.
+fn failure_json(failure: Failure) -> Value {
+    let (code, message) = match failure {
+        Failure::Timeout => (
+            "station_timeout",
+            "the station did not answer in time".to_owned(),
+        ),
+        Failure::Unreachable(reason) => (
+            "station_unreachable",
+            format!("the hub did not reach the station: {reason}"),
+        ),
+        Failure::NotLocal(_) => (
+            "not_local",
+            "the hub connects only to loopback, private and link-local addresses".to_owned(),
+        ),
+        Failure::Invalid(reason) => ("station_invalid_answer", reason),
+        Failure::Answer(reason) => ("station_invalid_answer", reason.to_owned()),
+    };
+    json!({"code": code, "message": message})
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn body(name: &str, ids: &[&str], args: Value) -> RangeCommand {
+        RangeCommand {
+            station_ids: ids.iter().map(|id| (*id).to_owned()).collect(),
+            name: name.to_owned(),
+            args,
+        }
+    }
+
+    #[test]
+    fn fr_hub_005_range_command_maps_to_the_station_routes() {
+        let (path, payload) =
+            request(&body("session.new", &["s-1"], json!({"title": "Match"}))).expect("new");
+        assert_eq!(
+            (path, payload),
+            ("/api/v1/session", json!({"title": "Match"}))
+        );
+        let (path, payload) =
+            request(&body("session.start", &["s-1", "s-2"], Value::Null)).expect("start");
+        assert_eq!(path, "/api/v1/session/action");
+        assert_eq!(payload, json!({"name": "session.start", "args": {}}));
+        for refused in [
+            body("shot.undo", &["s-1"], Value::Null),
+            body("session.discard", &["s-1"], Value::Null),
+            body("session.start", &[], Value::Null),
+            body("session.start", &["s-1", "s-1"], Value::Null),
+            body("session.start", &["s-1"], json!([1])),
+        ] {
+            assert!(request(&refused).is_err(), "{refused:?}");
+        }
+    }
+
+    #[test]
+    fn fr_hub_005_lane_outcome_keeps_the_reason_of_the_station() {
+        let (ok, result) = outcome(200, Some(&Bytes::from_static(br#"{"status":"running"}"#)));
+        assert!(ok);
+        assert_eq!(result, json!({"session_status": "running"}));
+        // A snapshot that is larger than the body limit is still applied.
+        assert_eq!(outcome(200, None), (true, json!({})));
+        let (ok, result) = outcome(409, Some(&Bytes::from_static(b"no session to start")));
+        assert!(!ok);
+        assert_eq!(
+            result,
+            json!({"error": {"code": "invalid_state", "message": "no session to start"}})
+        );
+        let refusal =
+            br#"{"error":{"code":"not_allowed","message":"viewer cannot run session.start"}}"#;
+        let (_, result) = outcome(403, Some(&Bytes::from_static(refusal)));
+        assert_eq!(result["error"]["code"], "not_allowed");
+        assert_eq!(
+            result["error"]["message"],
+            "viewer cannot run session.start"
+        );
+        let long = "é".repeat(400);
+        assert!(text(long.as_bytes()).len() <= MAX_MESSAGE);
+    }
+}
