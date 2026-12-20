@@ -6,6 +6,7 @@ All notable changes to OOSST are in this file. The format follows [Keep a Change
 
 ### Added
 
+- Collection of finished sessions on the hub (FR-HUB-007): every 10 s the hub imports the `.oosst` export of each ended session of a paired station into its own library. The station keeps its copy. The hub view has a History button, and `GET /api/v1/hub/stations` has the counters in `collect`.
 - Results board of the hub (FR-HUB-006): a table below the lane grid with the shooter, the discipline, the shots, the total and the series totals of each lane. The values come from the core summary of each station and show within 1 s of a shot. The session snapshot has the new field `shooter_name`.
 - Range bar of the hub view (FR-HUB-005): select lanes on their tiles, select a built-in preset and send New session, Start, Next phase, Pause, Resume or End to the selected lanes. The bar shows on how many lanes the command applied and the time between the lane starts. Each tile of a lane that refused shows the reason of its station.
 - Range commands of the hub (FR-HUB-005): `POST /api/v1/hub/range/command` sends `session.new`, `session.start`, `session.phase.next`, `session.pause`, `session.resume` or `session.end` to the selected lanes in parallel. The answer gives the result of each lane with the reason of a refusal, and `spread_us`, an upper limit of the time between the starts of the lanes. `GET /api/v1/hub/stations` has the counters in `range`.

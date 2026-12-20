@@ -332,6 +332,8 @@ pub struct Discovery {
     pub relay: crate::hub_relay::RelayStats,
     /// The range command counters (FR-HUB-005).
     pub range: crate::hub_range::RangeStats,
+    /// The collection counters (FR-HUB-007).
+    pub collect: crate::hub_collect::CollectStats,
 }
 
 pub fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -360,6 +362,7 @@ impl Discovery {
             tokens: crate::hub_pairing::Tokens::default(),
             relay: crate::hub_relay::RelayStats::default(),
             range: crate::hub_range::RangeStats::default(),
+            collect: crate::hub_collect::CollectStats::default(),
         }
     }
 

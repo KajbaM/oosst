@@ -106,7 +106,7 @@ async function pin(request: APIRequestContext, station: Process): Promise<string
 
 test.describe.configure({ mode: 'serial' });
 
-test('FR-HUB-004 FR-HUB-003 FR-HUB-005 FR-HUB-006 hub grid of 4 lanes: live target, phase, round trip, pairing, results board, range commands and connection lost', async ({
+test('FR-HUB-004 FR-HUB-003 FR-HUB-005 FR-HUB-006 FR-HUB-007 hub grid of 4 lanes: live target, phase, round trip, pairing, results board, range commands, collection and connection lost', async ({
   page,
   request,
 }) => {
@@ -216,6 +216,24 @@ test('FR-HUB-004 FR-HUB-003 FR-HUB-005 FR-HUB-006 hub grid of 4 lanes: live targ
     for (const lane of [1, 2, 3, 4]) {
       await expect(tile(lane).getByRole('alert')).toHaveText(/^Refused: .+/);
     }
+
+    // Collection (FR-HUB-007): the ended sessions of the lanes open in the
+    // History of the hub. The hub collects every 10 s.
+    await expect
+      .poll(
+        async () => {
+          const answer = await request.get(`${hub.base}/api/v1/history/sessions`);
+          return ((await answer.json()) as unknown[]).length;
+        },
+        { timeout: 30_000 },
+      )
+      .toBeGreaterThanOrEqual(4);
+    await page.getByRole('button', { name: 'History', exact: true }).click();
+    await expect(page.locator('button.history-session').filter({ hasText: 'Lane 1' }).first()).toBeVisible({
+      timeout: 10_000,
+    });
+    await page.getByRole('button', { name: 'Lanes', exact: true }).click();
+    await expect(tile(1).getByRole('status')).toHaveText('Connected');
 
     // A stopped station: "Connection lost" and the time of the last data.
     await stop(stations[2]);

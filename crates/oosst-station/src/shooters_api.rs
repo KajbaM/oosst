@@ -30,6 +30,16 @@ pub struct ApiError {
 }
 
 impl ApiError {
+    /// The error code, for example `conflict`.
+    pub(crate) fn code(&self) -> &'static str {
+        self.code
+    }
+
+    /// The error message.
+    pub(crate) fn message(&self) -> &str {
+        &self.message
+    }
+
     pub(crate) fn new(status: StatusCode, code: &'static str, message: impl Into<String>) -> Self {
         Self {
             status,

@@ -130,7 +130,17 @@ pub async fn import(
             ))
         }
     };
-    let history = store(&state)?;
+    import_bytes(&state, body, on_conflict).await.map(Json)
+}
+
+/// Imports the `.oosst` file `body` into the library (FR-DATA-005). The
+/// hub collects the finished sessions of its stations with it (FR-HUB-007).
+pub(crate) async fn import_bytes(
+    state: &AppState,
+    body: Bytes,
+    on_conflict: archive::OnConflict,
+) -> Result<Value, ApiError> {
+    let history = store(state)?;
     let folder = job_folder("import")?;
     let path = folder.join("session.oosst");
     let checked = {
@@ -146,7 +156,7 @@ pub async fn import(
         // Through the session actor: it may hold this session (A5).
         Ok(id) => {
             let job = crate::session_actor::StoredJob::Import { path, on_conflict };
-            crate::sessions_api::run_stored_job(&state, &history, id, job).await
+            crate::sessions_api::run_stored_job(state, &history, id, job).await
         }
         Err(message) => Err(message),
     };
@@ -175,5 +185,5 @@ pub async fn import(
     // A custom target of the file resolves at once (FR-SCO-008).
     let reload = history.clone();
     blocking(move || crate::targets_api::load_registry(&reload)).await?;
-    Ok(Json(answer))
+    Ok(answer)
 }

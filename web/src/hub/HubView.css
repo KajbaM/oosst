@@ -163,3 +163,18 @@
 .hub-board-total {
   font-variant-numeric: tabular-nums;
 }
+.hub-views {
+  display: flex;
+  gap: 6px;
+}
+.hub-views button[aria-pressed='true'] {
+  border-color: var(--lime);
+}
+.hub-lanes {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.hub-lanes[hidden] {
+  display: none;
+}
