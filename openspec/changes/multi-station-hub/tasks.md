@@ -16,7 +16,8 @@
 
 ## 3. Hub UI
 
-- [ ] 3.1 Add the hub view: a grid of the lanes with the live target, the score, the phase, the connection state and the round-trip time (FR-HUB-004). All strings go through the i18n catalogue. Verify: vitest and a Playwright test with 4 simulated stations pass.
+- [x] 3.1 Add the hub view: a grid of the lanes with the live target, the score, the phase, the connection state and the round-trip time (FR-HUB-004). All strings go through the i18n catalogue. Verify: vitest and a Playwright test with 4 simulated stations pass.
+  - Result (2026-12-20): `web/src/hub/` has the hub view (docs/13 §5.4): `hubModel.ts` with the lane state, `HubView.tsx` with the grid, the add form, the PIN form and the tiles. `main.tsx` selects the view from `mode` of `GET /api/v1/info`. All strings are `hub.*` keys of the i18n catalogue. Tests: `web/src/hub/hubModel.test.ts` (vitest) and `web/e2e/hub.spec.ts` with 4 simulated stations: 3 lanes paired over REST, 1 lane paired with the PIN form, live target, phase, score and round-trip time on each tile, and "Connection lost" with the time of the last data when one station stops.
 
 ## 4. Range commands, results and collection
 

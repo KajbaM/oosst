@@ -1,0 +1,111 @@
+/* Hub grid of the lanes (FR-HUB-004, docs/13). */
+.hub-view {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 100vh;
+  padding: 12px 16px;
+  background: var(--surface);
+  color: var(--soft);
+}
+.hub-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px 18px;
+}
+.hub-toolbar h1 {
+  margin: 0;
+  font-size: 20px;
+}
+.hub-add,
+.hub-pair {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+.hub-add label,
+.hub-pair label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.hub-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+}
+.hub-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+}
+.hub-tile-lost,
+.hub-tile-offline {
+  border-color: var(--orange);
+}
+.hub-tile-header {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.hub-lane {
+  font-weight: 700;
+}
+.hub-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.hub-state {
+  font-size: 12px;
+}
+.hub-state-connected {
+  color: var(--lime);
+}
+.hub-state-lost,
+.hub-state-offline,
+.hub-state-not_paired {
+  color: var(--orange);
+}
+.hub-target {
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 6px;
+}
+.hub-facts {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin: 0;
+}
+.hub-facts dt {
+  color: var(--muted);
+  font-size: 11px;
+}
+.hub-facts dd {
+  margin: 0;
+}
+.hub-score {
+  font-size: 20px;
+  font-weight: 700;
+}
+.hub-lost,
+.hub-empty {
+  margin: 0;
+  color: var(--muted);
+}
+.hub-error {
+  margin: 0;
+  color: var(--orange);
+}
