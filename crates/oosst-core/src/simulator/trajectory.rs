@@ -276,6 +276,33 @@ impl Trajectory {
         &self.cycles
     }
 
+    /// The frame index whose frame the camera delivers at `index` when
+    /// `camera.frame_loop` is `frames` (`soak-frame-loop`). In the hold
+    /// and the follow-through of each shot, the camera plays the `frames`
+    /// frames from the first frame at or after the hold start of the first
+    /// shot in a loop, from the hold start of that shot. In the other
+    /// phases it delivers frame 0, which is before the first approach, so
+    /// the target is not in the frame. A scripted path or a scenario
+    /// without shots plays frames 0 to `frames` − 1 in a loop. With
+    /// `frames` 0 each index is its own frame.
+    pub fn loop_frame_index(&self, fps: f64, frames: u64, index: u64) -> u64 {
+        if frames == 0 {
+            return index;
+        }
+        let first_frame = |t_us: i64| libm::ceil(t_us.max(0) as f64 * fps / 1e6) as u64;
+        let in_loop = |from: u64| (index.saturating_sub(from)) % frames;
+        let Some(first) = self.cycles.first().filter(|_| self.script.is_none()) else {
+            return index % frames;
+        };
+        let t_us = libm::round(index as f64 * 1e6 / fps) as i64;
+        match (self.phase_at(t_us), self.active(t_us)) {
+            (Phase::Hold | Phase::FollowThrough, Some(cycle)) => {
+                first_frame(first.hold_start_us) + in_loop(first_frame(cycle.hold_start_us))
+            }
+            _ => 0,
+        }
+    }
+
     /// Aim position far outside the frame, mm.
     pub fn park(&self) -> AimPosition {
         AimPosition {

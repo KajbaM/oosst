@@ -2,7 +2,9 @@
 //! FR-CAP-011; docs/19 §4).
 
 use super::render::FrameRenderer;
-use super::scenario::{clock_jump_us, in_fault, Event, FaultDevice, PixelFormat, Scenario};
+use super::scenario::{
+    clock_jump_us, in_fault, Event, FaultDevice, PixelFormat, Scenario, MAX_FRAME_LOOP,
+};
 use super::sound::{scheduled_sounds, MicSynth, SoundKind};
 use super::trajectory::{Phase, Trajectory};
 use super::truth::ground_truth;
@@ -346,4 +348,61 @@ fn fr_sim_001_fault_windows_and_clock_jumps() {
     );
     assert_eq!(clock_jump_us(&events, 29_999_999), 0);
     assert_eq!(clock_jump_us(&events, 30_000_000), 40_000);
+}
+
+/// `soak-frame-loop`: `camera.frame_loop` is 0 by default, and a value
+/// above [`MAX_FRAME_LOOP`] is refused with the field name.
+#[test]
+fn fr_sim_001_frame_loop_is_off_by_default_and_bounded() {
+    assert_eq!(scenario(BASIC).camera.frame_loop, 0);
+    let mut value: serde_json::Value = serde_json::from_str(BASIC).expect("json");
+    value["camera"] = serde_json::json!({"frame_loop": 100});
+    let parsed = Scenario::from_json(&value.to_string()).expect("scenario");
+    assert_eq!(parsed.camera.frame_loop, 100);
+    value["camera"]["frame_loop"] = serde_json::json!(MAX_FRAME_LOOP + 1);
+    let error = Scenario::from_json(&value.to_string()).expect_err("refused");
+    assert!(error.contains("camera.frame_loop"), "{error}");
+}
+
+/// `soak-frame-loop`: in the hold and the follow-through of each shot,
+/// each frame index maps to one of the n frames from the hold start of the
+/// first shot, and in the other phases to frame 0 without the target. The
+/// map is a function of the scenario only (A15).
+#[test]
+fn fr_sim_001_frame_loop_follows_the_phase_of_each_shot() {
+    let parsed = scenario(BASIC);
+    let trajectory = trajectory(&parsed);
+    let fps = parsed.fps;
+    let first_frame = |t_us: i64| libm::ceil(t_us as f64 * fps / 1e6) as u64;
+    let time = |index: u64| libm::round(index as f64 * 1e6 / fps) as i64;
+    let frames = 50;
+    let anchor = first_frame(trajectory.cycles()[0].hold_start_us);
+    assert_eq!(trajectory.phase_at(0), Phase::OffTarget);
+    for cycle in &trajectory.cycles()[..3] {
+        let hold = first_frame(cycle.hold_start_us);
+        for k in [0, 1, 49, 50, 51, 120] {
+            let index = hold + k;
+            assert_eq!(
+                trajectory.loop_frame_index(fps, frames, index),
+                anchor + k % frames,
+                "cycle {} frame {k}",
+                cycle.index
+            );
+        }
+        let shot = first_frame(cycle.shot_us);
+        let mapped = trajectory.loop_frame_index(fps, frames, shot);
+        assert_eq!(trajectory.phase_at(time(mapped)), Phase::Hold);
+        for t_us in [
+            cycle.start_us + 1,
+            cycle.approach_start_us,
+            cycle.lift_end_us - 1,
+        ] {
+            assert_eq!(
+                trajectory.loop_frame_index(fps, frames, first_frame(t_us)),
+                0
+            );
+        }
+    }
+    // Without a loop each index is its own frame.
+    assert_eq!(trajectory.loop_frame_index(fps, 0, 123_456), 123_456);
 }

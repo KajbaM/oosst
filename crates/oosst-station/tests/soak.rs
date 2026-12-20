@@ -10,6 +10,11 @@
 //! bounded replay rings of the hub are full (NFR-REL-002, OpenSpec change
 //! `soak-warmup-baseline`). The latency start value is read after 60 s.
 //!
+//! The simulated camera plays a frame loop of 1 s (`OOSST_SOAK_FRAME_LOOP`
+//! frames, default the frame rate; 0 renders each frame), so the soak
+//! measures the station and not the render workers of the simulator
+//! (`soak-frame-loop`, project owner 2026-12-20).
+//!
 //! The test is ignored in the normal run. The duration is
 //! `OOSST_SOAK_SECONDS` (default 1800 s, the docs/20 M4 soak that runs by
 //! hand; the nightly run sets 7200 s). Run it in release mode:
@@ -53,6 +58,16 @@ fn soak_fps() -> u32 {
         .unwrap_or(SOAK_FPS)
 }
 
+/// The frames of the frame loop: `OOSST_SOAK_FRAME_LOOP`, else 1 s of
+/// frames, at most the scenario limit. 0: no loop.
+fn soak_frame_loop(fps: u32) -> u32 {
+    std::env::var("OOSST_SOAK_FRAME_LOOP")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(fps)
+        .min(oosst_core::simulator::scenario::MAX_FRAME_LOOP)
+}
+
 /// Aim latency limit (NFR-LAT-001): 25 ms plus one frame period for the
 /// spike look-ahead, 29 ms at 250 fps.
 fn aim_latency_p95_limit_ms(fps: u32) -> f64 {
@@ -94,12 +109,13 @@ fn latency_line(doc: &Value) -> String {
 }
 
 /// The base scenario at `fps`, long enough for the soak.
-fn scenario(folder: &std::path::Path, seconds: u64, fps: u32) -> String {
+fn scenario(folder: &std::path::Path, seconds: u64, fps: u32, frame_loop: u32) -> String {
     let mut value: Value =
         serde_json::from_str(&std::fs::read_to_string(BASE).expect("scenario")).expect("json");
     value["fps"] = json!(fps);
     value["duration_s"] = json!(seconds + 180);
     value["shots"]["count"] = json!(seconds / 8 + 20);
+    value["camera"]["frame_loop"] = json!(frame_loop);
     let path = folder.join("soak.json");
     std::fs::write(&path, value.to_string()).expect("write scenario");
     path.to_string_lossy().into_owned()
@@ -186,9 +202,14 @@ async fn nfr_rel_002_soak_memory_drops_and_latency_stay_bounded() {
         .and_then(|value| value.parse().ok())
         .unwrap_or(1800);
     let fps = soak_fps();
-    eprintln!("soak: {seconds} s at {fps} fps");
+    let frame_loop = soak_frame_loop(fps);
+    eprintln!("soak: {seconds} s at {fps} fps, frame loop {frame_loop} frames");
     let folder = folder();
-    let station = start(&folder, &["--simulate", &scenario(&folder, seconds, fps)]).await;
+    let station = start(
+        &folder,
+        &["--simulate", &scenario(&folder, seconds, fps, frame_loop)],
+    )
+    .await;
     let port = station.port;
     let pid = station.child.id();
     let body = json!({"title": "Soak", "target_id": "issf_10m_air_pistol", "input_mode": "camera"});

@@ -14,6 +14,10 @@ use serde::{Deserialize, Serialize};
 /// Schema id of the ground-truth export (A12).
 pub const TRUTH_SCHEMA: &str = "oosst.sim.truth.v1";
 
+/// The most frames in `camera.frame_loop`. The loop keeps each frame in
+/// memory: 1000 YUYV frames of 640×480 use about 600 MB.
+pub const MAX_FRAME_LOOP: u32 = 1000;
+
 /// Pixel formats of the simulated camera (FR-CAP-004 formats).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PixelFormat {
@@ -157,6 +161,12 @@ pub struct CameraModel {
     /// 0: not on USB, no bandwidth limit. With a speed, a mode that needs
     /// more than the USB budget does not start (FR-CAP-002).
     pub usb_speed_mbps: u32,
+    /// Frames in the frame loop of a load test (`soak-frame-loop`). 0: no
+    /// loop. With n frames, the camera renders the n frames from the hold
+    /// start of the first shot once and then delivers them again in a loop,
+    /// so the host CPU renders no more frames. The ground truth does not
+    /// describe these frames.
+    pub frame_loop: u32,
 }
 
 impl Default for CameraModel {
@@ -169,6 +179,7 @@ impl Default for CameraModel {
             ring_numbers: true,
             roll_deg: 0.0,
             usb_speed_mbps: 0,
+            frame_loop: 0,
         }
     }
 }
@@ -479,6 +490,12 @@ impl Scenario {
             f64::from(self.camera.usb_speed_mbps),
             0.0,
             20_000.0,
+        )?;
+        check_range(
+            "camera.frame_loop",
+            f64::from(self.camera.frame_loop),
+            0.0,
+            f64::from(MAX_FRAME_LOOP),
         )?;
         let shooter = &self.shooter;
         check_range("shooter.hold_sigma_mm", shooter.hold_sigma_mm, 0.0, 200.0)?;
