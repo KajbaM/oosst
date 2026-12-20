@@ -79,6 +79,7 @@ pub async fn list(State(state): State<AppState>) -> Result<Json<Value>, ApiError
         "stations": stations,
         "discovery": discovery.state_json(),
         "relay": discovery.relay.json(),
+        "range": discovery.range.json(),
     })))
 }
 

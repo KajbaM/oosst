@@ -7,8 +7,10 @@
 //!   is not loopback, private or link-local
 //!   ([`crate::hub_discovery::is_local_address`]);
 //! - sends one request with HTTP/1.1 on `hyper` ([`call`]): `GET
-//!   /api/v1/info`, and for the pairing (FR-HUB-003) `POST
-//!   /api/v1/pairing/complete` and `GET /api/v1/pairing/me`. Each request
+//!   /api/v1/info`, for the pairing (FR-HUB-003) `POST
+//!   /api/v1/pairing/complete` and `GET /api/v1/pairing/me`, and for the
+//!   range commands (FR-HUB-005) `POST /api/v1/session` and `POST
+//!   /api/v1/session/action`. Each request
 //!   has a connect time-out of 3 s, a total time-out of 5 s and a body
 //!   limit of 64 KiB. It follows no redirect and reads no proxy variable.
 
@@ -226,6 +228,22 @@ pub async fn call(
     call: Call<'_>,
     limits: Limits,
 ) -> Result<(u16, Value), Failure> {
+    match call_raw(address, authority, call, limits).await? {
+        (status, Some(body)) => Ok((status, serde_json::from_slice(&body).unwrap_or(Value::Null))),
+        (_, None) => Err(Failure::Answer("too_large")),
+    }
+}
+
+/// Sends `call` as [`call`] does and gives the status and the body
+/// bytes. The body is `None` when it is larger than `limits.body_bytes`:
+/// the status is then still known, for example for a range command whose
+/// answer is a large session snapshot (FR-HUB-005).
+pub async fn call_raw(
+    address: SocketAddr,
+    authority: &str,
+    call: Call<'_>,
+    limits: Limits,
+) -> Result<(u16, Option<Bytes>), Failure> {
     tokio::time::timeout(limits.total, call_once(address, authority, call, limits))
         .await
         .map_err(|_| Failure::Timeout)?
@@ -250,7 +268,7 @@ async fn call_once(
     authority: &str,
     call: Call<'_>,
     limits: Limits,
-) -> Result<(u16, Value), Failure> {
+) -> Result<(u16, Option<Bytes>), Failure> {
     let unreachable = |error: &dyn std::fmt::Display| Failure::Unreachable(error.to_string());
     let stream = tokio::time::timeout(limits.connect, tokio::net::TcpStream::connect(address))
         .await
@@ -291,21 +309,14 @@ async fn call_once(
     if status.is_redirection() {
         return Err(Failure::Answer("redirect"));
     }
-    let body = Limited::new(response.into_body(), limits.body_bytes)
+    match Limited::new(response.into_body(), limits.body_bytes)
         .collect()
         .await
-        .map_err(|error| {
-            if error.is::<http_body_util::LengthLimitError>() {
-                Failure::Answer("too_large")
-            } else {
-                unreachable(&error)
-            }
-        })?
-        .to_bytes();
-    Ok((
-        status.as_u16(),
-        serde_json::from_slice(&body).unwrap_or(Value::Null),
-    ))
+    {
+        Ok(body) => Ok((status.as_u16(), Some(body.to_bytes()))),
+        Err(error) if error.is::<http_body_util::LengthLimitError>() => Ok((status.as_u16(), None)),
+        Err(error) => Err(unreachable(&error)),
+    }
 }
 
 /// The station values of a `GET /api/v1/info` answer (docs/17 §4.1).
