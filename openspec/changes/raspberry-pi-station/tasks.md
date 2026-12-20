@@ -3,6 +3,12 @@
 ## 1. Speed test
 
 - [ ] 1.1 Cross-compile the station for `aarch64-unknown-linux-gnu`. On a Raspberry Pi 4 (4 GB, with a fan), run `cargo bench -p oosst-core` and a 30 min soak at 60 and 100 fps, MJPEG and YUYV 640×480. Write the results into the task notes. Verify: the owner accepts the NFR-PERF-010 targets or changes them.
+  - Results (2026-12-20, Raspberry Pi 4 Model B 4 GB, Raspberry Pi OS Lite 64-bit (trixie), release build on the Pi). Not done: the soaks fail (see `openspec/GAPS.md`, Soak), and the owner decides about NFR-PERF-010.
+    - `cargo bench -p oosst-core` (15.5 min, 63 °C, no throttling): MJPEG decode and track 4.33 ms each frame at 640×480; cascade track 1.56 ms; MJPEG 640×480 decode 2.72 ms; YUYV luma 0.63 ms; acquire (full frame) 3.10 ms.
+    - USB 2 camera 32e6:9221: MJPEG 640×480 delivers 100 fps; YUYV 640×480 delivers only about 30 fps (USB 2 bandwidth); no GREY format.
+    - USB 3 camera 1bcf:0b31 (5000 Mbit/s): MJPEG 1920×1080, 1280×720 and 640×480 deliver 120 fps; YUYV 1920×1080 60 fps and 1280×720 120 fps. With the station, MJPEG 1920×1080 processed about 41 fps of 120 (23.9 ms each frame), so the Raspberry Pi 4 cannot process 1080p at the camera rate. The project owner tested tracking in 1280×720 with a target: "works nice with 720p".
+    - The test found the frame rate bug of `camera-mode-frame-rate` (FR-CAP-002): a mode below the default rate of the camera ran at the default rate.
+    - 30 min soaks: 60 fps 2 drops, 100 fps 2285 drops; the simulated camera is the limit (two `sim-render` threads at about 92 % CPU each).
 
 ## 2. Build and CI
 

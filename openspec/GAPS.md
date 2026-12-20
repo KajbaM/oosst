@@ -107,6 +107,19 @@ Windows (`windows-soak`, 2026-12-11): `nightly.yml` runs the same 2 h soak at 10
   - The owner decides: (a) investigate the 400 ms stalls of the stage "vision to actor" on Windows (a change after 0.8.5); (b) let the drop check of the Windows Nightly soak accept drops that come with late camera frames, and report them (a spec change of docs/19 §2.7); (c) keep `soak-windows` red and read its memory lines before each release (`RELEASING.md`). Recommendation: (a), and (c) until (a) is done.
   - The change `history-write-timing` (2026-12-20) measures hypothesis 1: the actor waits for slow History commits, so the camera samples wait too. The next Nightly soak lines show the largest write and actor wait; record the values here.
 
+- Raspberry Pi 4 soak (`raspberry-pi-station` task 1.1, 2026-12-20, Raspberry Pi 4 Model B 4 GB with a fan, Raspberry Pi OS Lite 64-bit (trixie), release build of `main` on the Pi, `OOSST_SOAK_SECONDS=1800`, the station service stopped):
+
+  | Rate | Drops | Late camera frames | p95 start → end (largest) | RSS start → end | Result |
+  |---|---|---|---|---|---|
+  | 60 fps, run 1 | 1 at 660 s | 311 at 660 s | 10.09 ms at 660 s | not measured | stopped at 660 s for the camera test |
+  | 60 fps, run 2 | 2 (at about 840 s and 1020 s) | 879 of 111445 | 23.48 → 58.46 ms (92.56) | 71112 → 84376 kB | fails the drop check |
+  | 100 fps | 2285 | 61825 of 185744 | 80.57 → 61.00 ms (131.18) | 63104 → 75560 kB | fails the drop check |
+
+  - The simulated camera, not the pipeline, is the limit on the Raspberry Pi. At 100 fps the two `sim-render` threads used about 92 % CPU each, and the vision thread used 25 %. The late camera frames come with the drops, as on the Windows runner.
+  - The drops of the 60 fps run come with short stalls of the stage "frame to vision" (p95 70 to 90 ms in one 30 s period).
+  - The memory checks pass. The highest temperature was 75.0 °C, and the Raspberry Pi did not throttle (`get_throttled` 0x0).
+  - So the soak cannot show NFR-PERF-010 on a Raspberry Pi 4 in its present form. The owner decides: (a) a soak source that costs less CPU on the Raspberry Pi, for example frames rendered once and played in a loop; (b) measure NFR-PERF-010 with a real camera and the camera performance diagnostics; (c) change NFR-PERF-010. Recommendation: (a) for the soak, and (b) as the acceptance test.
+
 - Windows 11 VM soak (`windows-soak` task 2.1, 2026-12-11, release build, 8 vCPU and 8 GB, system allocator, the code of `f444e84`, `OOSST_SOAK_SECONDS=2400`, `OOSST_SOAK_WARMUP_SECONDS=600`, `OOSST_SOAK_FPS=100`, 122 shots). The host was not idle (load average up to 16 from other work), so only the memory values are valid:
 
   | Value | At 60 s | After the 600 s warm-up | End (2400 s) | Growth after the warm-up |
