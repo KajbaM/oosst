@@ -34,6 +34,17 @@ pub(super) async fn http(
     path: &str,
     body: Option<Value>,
 ) -> (u16, String) {
+    http_wait(station, method, path, body, Duration::from_secs(2)).await
+}
+
+/// [`http`] that waits up to `wait` for the whole answer.
+pub(super) async fn http_wait(
+    station: &Station,
+    method: &str,
+    path: &str,
+    body: Option<Value>,
+    wait: Duration,
+) -> (u16, String) {
     let port = station.addr.port();
     let body = body.map(|body| body.to_string()).unwrap_or_default();
     let request = format!(
@@ -45,7 +56,7 @@ pub(super) async fn http(
     let mut stream = TcpStream::connect(station.addr).await.expect("tcp");
     stream.write_all(request.as_bytes()).await.expect("write");
     let mut response = Vec::new();
-    let _ = tokio::time::timeout(Duration::from_secs(2), stream.read_to_end(&mut response)).await;
+    let _ = tokio::time::timeout(wait, stream.read_to_end(&mut response)).await;
     let response = String::from_utf8_lossy(&response).into_owned();
     let status = response
         .split(' ')

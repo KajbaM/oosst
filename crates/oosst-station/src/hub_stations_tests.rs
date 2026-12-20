@@ -1,7 +1,7 @@
 //! The station list of the hub over real sockets (FR-HUB-002,
 //! NFR-SEC-002, ADR-023, docs/17 §4.9). Each station runs on loopback.
 
-use super::roles::http;
+use super::roles::{http, http_wait};
 use super::*;
 use crate::{
     hub_client::Limits,
@@ -60,11 +60,17 @@ fn json_of(body: &str) -> Value {
 }
 
 async fn add(hub: &Station, url: &str) -> (u16, Value) {
-    let (status, body) = http(
+    add_wait(hub, url, Duration::from_secs(2)).await
+}
+
+/// [`add`] that waits up to `wait` for the answer of the hub.
+async fn add_wait(hub: &Station, url: &str, wait: Duration) -> (u16, Value) {
+    let (status, body) = http_wait(
         hub,
         "POST",
         "/api/v1/hub/stations",
         Some(json!({"url": url})),
+        wait,
     )
     .await;
     (status, json_of(&body))
@@ -261,12 +267,14 @@ async fn fr_hub_002_hub_refuses_a_redirect_a_hub_and_a_large_answer() {
 async fn fr_hub_002_unreachable_and_silent_stations_give_502_and_504() {
     // A closed port: the connection is refused. Windows refuses a
     // connection to a closed loopback port only after about 2 s of SYN
-    // retries, so this hub uses the default limits (3 s and 5 s).
+    // retries, so this hub uses the default limits (3 s and 5 s), and the
+    // test waits up to 10 s for the answer of the hub.
     let hub = serve(StationMode::Hub, None, None, Limits::default()).await;
     let closed = TcpListener::bind("127.0.0.1:0").await.expect("bind");
     let port = closed.local_addr().expect("address").port();
     drop(closed);
-    let (status, error) = add(&hub, &format!("http://127.0.0.1:{port}/")).await;
+    let url = format!("http://127.0.0.1:{port}/");
+    let (status, error) = add_wait(&hub, &url, Duration::from_secs(10)).await;
     assert_eq!(status, 502, "{error}");
     assert_eq!(error["error"]["code"], "station_unreachable", "{error}");
     // A server that never answers.
