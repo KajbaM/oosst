@@ -4,6 +4,10 @@ All notable changes to OOSST are in this file. The format follows [Keep a Change
 
 ## [Unreleased]
 
+### Changed
+
+- OpenSpec: the changes `camera-mode-frame-rate` and `camera-rate-overspeed` are archived. The capture spec has the scenario "Each open keeps the selected frame rate" (FR-CAP-002) and the high rate warning (FR-CAP-012).
+
 ### Added
 
 - Frame loop of the simulated camera (FR-SIM-001): the scenario field `camera.frame_loop` (frames, default 0, at most 1000) makes the camera render the frames of the first hold once and play them in the hold of each shot, with a frame without the target between the shots. The soak uses 1 s of frames (`OOSST_SOAK_FRAME_LOOP`, 0 turns it off), so on a Raspberry Pi 4 it measures the station and not the render workers of the simulator. The simulator status shows `camera.frames_rendered` and `camera.frame_loop`.
