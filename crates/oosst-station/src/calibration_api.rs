@@ -233,6 +233,7 @@ mod tests {
             pairing: crate::pairing::Pairing::system(),
             network: crate::network_api::NetworkState::local(),
             mode: crate::hub_mode::StationMode::Station,
+            stations: None,
             stats,
         }
     }

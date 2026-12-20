@@ -41,6 +41,7 @@ pub struct StationStats {
     /// Owner claims of a `--headless` station, and the refused claims.
     owner_claims: AtomicU64,
     owner_claims_refused: AtomicU64,
+    rejected_hub_address: AtomicU64,
 }
 
 impl StationStats {
@@ -59,6 +60,7 @@ impl StationStats {
             rejected_hub_mode: AtomicU64::new(0),
             owner_claims: AtomicU64::new(0),
             owner_claims_refused: AtomicU64::new(0),
+            rejected_hub_address: AtomicU64::new(0),
         }
     }
 
@@ -120,6 +122,12 @@ impl StationStats {
     /// The station refused an owner claim (FR-NET-003, A10).
     pub fn owner_claim_refused(&self) {
         self.owner_claims_refused.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// The hub refused a station address that is not loopback, private
+    /// or link-local (FR-HUB-002, ADR-023, A10).
+    pub fn hub_address_refused(&self) {
+        self.rejected_hub_address.fetch_add(1, Ordering::Relaxed);
     }
 }
 
@@ -257,8 +265,8 @@ fn unix_ms() -> u64 {
         })
 }
 
-/// Origin/Host (FR-NET-009), role (FR-NET-003) and hub mode (FR-HUB-001)
-/// rejection counters (A10).
+/// Origin/Host (FR-NET-009), role (FR-NET-003), hub mode (FR-HUB-001)
+/// and hub address (FR-HUB-002) rejection counters (A10).
 pub fn build_security(stats: &StationStats) -> Value {
     json!({
         "rejected_host": stats.rejected_host.load(Ordering::Relaxed),
@@ -267,6 +275,7 @@ pub fn build_security(stats: &StationStats) -> Value {
         "rejected_hub_mode": stats.rejected_hub_mode.load(Ordering::Relaxed),
         "owner_claims": stats.owner_claims.load(Ordering::Relaxed),
         "owner_claims_refused": stats.owner_claims_refused.load(Ordering::Relaxed),
+        "rejected_hub_address": stats.rejected_hub_address.load(Ordering::Relaxed),
     })
 }
 
@@ -381,6 +390,7 @@ mod tests {
             pairing: crate::pairing::Pairing::system(),
             network: crate::network_api::NetworkState::local(),
             mode: crate::hub_mode::StationMode::Station,
+            stations: None,
             history: Some(Arc::clone(&store)),
             commands: commands.clone(),
             events,
