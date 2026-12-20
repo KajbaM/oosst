@@ -4,6 +4,8 @@ All notable changes to OOSST are in this file. The format follows [Keep a Change
 
 ## [Unreleased]
 
+## [0.8.6] - 2026-12-20
+
 ### Added
 
 - Raspberry Pi without a screen (FR-NET-003, NFR-INST-010, Q-PI-4): `oosst-station --headless` opens no browser and no tray icon, and turns LAN access and mDNS on at the first start. For `network.owner_claim_minutes` (default 30) after the start, the first device on the network that selects "Set up this station" becomes the owner, while no owner exists (`GET` and `POST /api/v1/pairing/claim`). `oosst-station reset-owner` removes the owner devices. The `.deb` has the systemd unit `oosst.service` and its user `oosst`; the package does not turn the unit on (`sudo systemctl enable --now oosst`). The library is schema version 12, so `paired_client` can hold the owner.

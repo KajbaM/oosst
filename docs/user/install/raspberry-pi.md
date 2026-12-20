@@ -2,7 +2,7 @@
 
 You install the OOSST package on a Raspberry Pi with a desktop. Then OOSST opens in the browser of the Raspberry Pi.
 
-> The Raspberry Pi station is new. The first release with the Raspberry Pi package is the release after 0.8.5. We did not measure the speed on a Raspberry Pi yet. A ready Raspberry Pi image comes later. Until then, you can use a Raspberry Pi without a screen: see [Raspberry Pi without a screen](#raspberry-pi-without-a-screen).
+> The Raspberry Pi station is new in 0.8.6. We tested it on a Raspberry Pi 4 (4 GB) with a USB 3 camera. Tracking in 1280×720 works well. In 1920×1080 MJPEG, the Raspberry Pi 4 processes only about 40 frames each second, so use 1280×720 or less. A ready Raspberry Pi image comes later. Until then, you can use a Raspberry Pi without a screen: see [Raspberry Pi without a screen](#raspberry-pi-without-a-screen).
 
 ## Before you start
 
