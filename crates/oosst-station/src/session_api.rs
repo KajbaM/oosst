@@ -177,9 +177,10 @@ async fn library_row(
 }
 
 /// Checks the shooter (FR-PRO-001): it exists and is not archived.
-async fn check_shooter(state: &AppState, id: Option<String>) -> Result<(), ApiError> {
+/// Checks the shooter of a new session and gives the shooter name.
+async fn check_shooter(state: &AppState, id: Option<String>) -> Result<Option<String>, ApiError> {
     let Some(id) = id else {
-        return Ok(());
+        return Ok(None);
     };
     let row = library_row(state, move |history| history.shooter(&id))
         .await?
@@ -189,7 +190,7 @@ async fn check_shooter(state: &AppState, id: Option<String>) -> Result<(), ApiEr
             "The shooter is archived. Restore the shooter first",
         ));
     }
-    Ok(())
+    Ok(row["name"].as_str().map(str::to_owned))
 }
 
 /// The equipment profile of the session (FR-PRO-002): the requested
@@ -335,7 +336,7 @@ pub(crate) async fn create_session(
             ))
         }
     };
-    check_shooter(&state, request.shooter_id.clone()).await?;
+    let shooter_name = check_shooter(&state, request.shooter_id.clone()).await?;
     // The WebSocket `session.new` refuses the removed field too.
     if request.fire_mode.is_some() {
         return Err(bad_request(FIRE_MODE_REMOVED));
@@ -364,6 +365,7 @@ pub(crate) async fn create_session(
         preset,
         projectile_mm: request.overrides.projectile_mm,
         shooter_id: request.shooter_id,
+        shooter_name,
         equipment_id,
         equipment_projectile_mm,
         discipline_id: request.discipline_id,

@@ -34,13 +34,15 @@ export function warningText(warning: SessionWarning, targets: { id: string; name
 }
 
 /** The core totals of the main shot kind (match, else practice, …). */
-export function headlineTotals(summary: SessionSummary | null | undefined): Totals | null {
+/** The first shot kind of the headline order that has totals. */
+export function headlineKind(summary: SessionSummary | null | undefined): ShotKind | null {
   if (!summary) return null;
-  for (const kind of HEADLINE_KINDS) {
-    const totals = summary.by_kind[kind];
-    if (totals) return totals;
-  }
-  return null;
+  return HEADLINE_KINDS.find((kind) => summary.by_kind[kind]) ?? null;
+}
+
+export function headlineTotals(summary: SessionSummary | null | undefined): Totals | null {
+  const kind = headlineKind(summary);
+  return kind && summary ? (summary.by_kind[kind] ?? null) : null;
 }
 
 function TotalsRows({ summary }: { summary: SessionSummary }) {

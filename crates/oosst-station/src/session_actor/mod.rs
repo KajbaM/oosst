@@ -132,6 +132,9 @@ pub struct NewSessionSpec {
     /// Projectile diameter override of the session, mm (FR-SCO-006).
     pub projectile_mm: Option<f64>,
     pub shooter_id: Option<String>,
+    /// The shooter name at the session start, for the results board of
+    /// the hub (FR-HUB-006). The REST handler reads it from the library.
+    pub shooter_name: Option<String>,
     pub equipment_id: Option<String>,
     /// Projectile override of the equipment profile, mm (FR-SCO-006).
     pub equipment_projectile_mm: Option<f64>,

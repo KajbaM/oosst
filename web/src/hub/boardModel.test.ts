@@ -1,0 +1,73 @@
+import { describe, expect, it } from 'vitest';
+import type { SessionSummary, Totals } from '../types';
+import { boardRow } from './boardModel';
+import { emptyLane, type HubStation } from './hubModel';
+
+const station: HubStation = {
+  station_id: 's-1',
+  name: 'Range 1',
+  lane: 1,
+  address: '192.168.1.21',
+  port: 8080,
+  state: 'online',
+  last_seen_unix_ms: 1,
+  source: 'mdns',
+  paired: true,
+};
+
+const totals = (shots: number, total_int: number, total_tenths: number): Totals => ({
+  shots,
+  total_int,
+  total_tenths,
+  inner_tens: 0,
+  out_of_window: 0,
+});
+
+const summary: SessionSummary = {
+  by_kind: { sighter: totals(5, 47, 498), match: totals(12, 115, 1201) },
+  phases: [],
+  series: [
+    { run: 0, kind: 'sighter', series_index: 0, totals: totals(5, 47, 498) },
+    { run: 0, kind: 'match', series_index: 1, totals: totals(2, 19, 199) },
+    { run: 0, kind: 'match', series_index: 0, totals: totals(10, 96, 1002) },
+  ],
+  deleted_shots: 0,
+  unscored_shots: 0,
+  out_of_window_shots: 0,
+  rejected: {},
+  active_us: 0,
+  paused_us: 0,
+  issf_conform: true,
+};
+
+describe('FR-HUB-006 results board model', () => {
+  it('FR-HUB-006 shows the match totals and the match series of the core summary', () => {
+    const lane = {
+      ...emptyLane(),
+      summary,
+      shooterName: 'Ana',
+      disciplineId: '10m_air_pistol',
+      presetName: 'ISSF 10 m Air Pistol – Qualification',
+    };
+    const row = boardRow(station, lane, new Map([['10m_air_pistol', '10 m Air Pistol']]));
+    expect(row).toEqual({
+      stationId: 's-1',
+      lane: 1,
+      name: 'Range 1',
+      shooter: 'Ana',
+      discipline: '10 m Air Pistol',
+      shots: 12,
+      totalInt: 115,
+      totalTenths: 1201,
+      series: [96, 19],
+    });
+  });
+
+  it('FR-HUB-006 falls back to the preset name and shows no totals without shots', () => {
+    const row = boardRow(station, { ...emptyLane(), presetName: 'Free training' }, new Map());
+    expect(row.discipline).toBe('Free training');
+    expect(row.shots).toBeNull();
+    expect(row.series).toEqual([]);
+    expect(boardRow(station, undefined, new Map()).shooter).toBeNull();
+  });
+});

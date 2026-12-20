@@ -144,3 +144,22 @@
   margin: 0;
   color: var(--orange);
 }
+.hub-board table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.hub-board caption {
+  text-align: left;
+  font-weight: 600;
+  padding-bottom: 6px;
+}
+.hub-board th,
+.hub-board td {
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+.hub-board-shots,
+.hub-board-total {
+  font-variant-numeric: tabular-nums;
+}

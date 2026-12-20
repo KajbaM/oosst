@@ -544,6 +544,10 @@ pub struct Snapshot {
     /// Shooter, equipment profile and discipline of the session (FR-SES-001).
     #[serde(default)]
     pub shooter_id: Option<String>,
+    /// The shooter name at the session start (FR-HUB-006). A later rename
+    /// of the shooter does not change it.
+    #[serde(default)]
+    pub shooter_name: Option<String>,
     #[serde(default)]
     pub equipment_id: Option<String>,
     #[serde(default)]
@@ -678,6 +682,7 @@ impl Default for Snapshot {
             phase_accepts_shots: None,
             projectile_mm: None,
             shooter_id: None,
+            shooter_name: None,
             equipment_id: None,
             discipline_id: None,
             fire_mode: None,

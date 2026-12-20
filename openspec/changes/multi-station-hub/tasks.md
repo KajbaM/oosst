@@ -25,6 +25,7 @@
   - Progress (2026-12-20): `hub_range.rs` serves `POST /api/v1/hub/range/command` (docs/17 §4.9, design decision 14). Tests: `fr_hub_005_range_start_reaches_4_lanes_within_100_ms` (4 lanes get `session.new` and `session.start`, `spread_us` < 100 ms, each lane in the preparation), `fr_hub_005_a_lane_that_refuses_is_shown_with_the_reason`, `fr_hub_005_range_command_checks_the_body_and_the_mode` and two unit tests. The range bar of the hub view comes next.
   - Result (2026-12-20): the range bar of the hub view (docs/13 §5.4, `web/src/hub/RangeBar.tsx`, `rangeModel.ts`) selects the lanes, sends the six commands and shows the refusal of each lane on its tile. Tests: `web/src/hub/rangeModel.test.ts` (vitest) and the range steps of `web/e2e/hub.spec.ts`: End, New session with `issf_10m_ap_qualification` and Start on 4 lanes, each tile in "Preparation & sighting", and a second Start that each lane refuses with the reason on its tile.
 - [ ] 4.2 Add the results board (FR-HUB-006) and the collection of `.oosst` files (FR-HUB-007), with tests first. Verify: `cargo xtask ci`, vitest and the e2e suite pass.
+  - Progress (2026-12-20): the results board (FR-HUB-006, docs/13 §5.4): `web/src/hub/boardModel.ts` and `ResultsBoard.tsx`, and the new snapshot field `shooter_name` (docs/17 §4.4). Tests: `web/src/hub/boardModel.test.ts`, `fr_ses_001_fr_hub_006_new_session_takes_all_overrides` and the board steps of `web/e2e/hub.spec.ts` (a total within 1.5 s of the score on a tile). The collection of FR-HUB-007 is open.
 
 ## 5. Documents
 
