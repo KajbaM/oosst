@@ -36,4 +36,4 @@ The change has two pull requests in a stack. Pull request A (groups 1 and 2) cha
 ## Workflow follow-up
 
 - Archive this change with `/opsx:archive` after 5.3, and delete the archive folder in the same pull request.
-- If the Windows soak still has drops from commit stalls after this change, propose (a1), the write outbox.
+- If the Windows soak still fails the latency check from commit stalls after this change, use (a1), the write outbox (`history-write-outbox`).

@@ -2,7 +2,7 @@
 
 ## Why
 
-Each full History write rewrites the whole `session.snapshot_json`. At 480 shots the text is about 720 KB, and 84 % of it is the shot list. The same shot texts are in `shot.snapshot_json` already. So the WAL volume of a full write grows with the session, the WAL checkpoints come more often (10 in the first 100 shots, 166 from 600 to 900 shots), and on Windows each checkpoint can take more than 2 s. The actor waits for the commit, so the camera samples wait too, and the Windows Nightly soak gets pipeline drops (`openspec/GAPS.md`, "Soak", result of `windows-write-cost`). The project owner chose fix (a2) on 2026-12-21: a full write does not rewrite the whole `snapshot_json`.
+Each full History write rewrites the whole `session.snapshot_json`. At 480 shots the text is about 720 KB, and 84 % of it is the shot list. The same shot texts are in `shot.snapshot_json` already. So the WAL volume of a full write grows with the session, the WAL checkpoints come more often (10 in the first 100 shots, 166 from 600 to 900 shots), and on Windows each checkpoint can take more than 2 s. The actor waits for the commit, so the camera samples wait too, and the Windows Nightly soak fails the aim latency check (`openspec/GAPS.md`, "Soak", result of `windows-write-cost`). The project owner chose fix (a2) on 2026-12-21: a full write does not rewrite the whole `snapshot_json`.
 
 ## What Changes
 

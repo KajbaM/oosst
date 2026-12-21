@@ -101,7 +101,7 @@ docs/15 gets ADR-025 "The session actor does not wait for a History commit", wit
 - [An answer never arrives, for example when the writer thread stops] → a closed answer channel is a failed write (D4).
 - [A shot and a waiting command change their order] → D3 gives the rule, and a test covers `End` followed by a shot during a write.
 - [`end` of a session waits, and samples continue] → the engine uses the time at which the command runs, as now after a slow commit.
-- [The change is not necessary after a2] → task 1.1 reads the Nightly results first. The owner then decides.
+- [The change is not necessary after a2] → the project owner asked for the implementation before the Nightly results (2026-12-21). Task 1.1 reads them before the merge.
 - [The rollback of a long write discards more events] → at most the events of the write time. The failure message is the same.
 
 ## Migration Plan
@@ -110,4 +110,4 @@ No stored format changes. A revert of the pull requests gives the present behavi
 
 ## Open Questions
 
-- The project owner must approve the changed trace limit of NFR-REL-001 (D8).
+None. The project owner approved the changed trace limit of NFR-REL-001 (D8) on 2026-12-21.
