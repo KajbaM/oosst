@@ -10,9 +10,13 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request cancels the older run of that pull request.
+# A push to main does not cancel the running run of main: the new run waits,
+# so that each merge gets a result. GitHub keeps one waiting run for each
+# group and cancels an older waiting run (ci-release-process 2.5).
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
