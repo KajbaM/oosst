@@ -12,7 +12,7 @@
 - [x] 2.3 `max_queue_wait_us` and `vision_priority_raised` in the diagnostics and in the soak line. Verify: a soak prints them.
 - [x] 2.4 `OOSST_SOAK_CPU_LOAD`, and the load step in the Windows Nightly job. Verify: on the VM, the station before this change fails and the station after it passes.
 - [x] 2.5 `LimitRTPRIO` in the systemd unit, docs/14 §3 and `CHANGELOG.md`. Verify: review.
-- [ ] 2.6 `cargo xtask ci`, `cargo xtask web`, Windows clippy, `openspec validate --all --strict`. Verify: all pass.
+- [x] 2.6 `cargo xtask ci`, `cargo xtask web`, Windows clippy, `openspec validate --all --strict`. Verify: all pass.
 
 ## 3. Result
 
