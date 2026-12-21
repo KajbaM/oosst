@@ -156,6 +156,19 @@ Windows (`windows-soak`, 2026-12-11): `nightly.yml` runs the same 2 h soak at 10
     - Nightly run 50762056922 (2026-12-21, commit `faeb23d3`, before schema 13): 0 pipeline drops and 0 late camera frames of 725935, with actor waits up to 715 ms. It failed only on the latency check: the largest p95 was 309.10 ms (limit 35 ms).
     - A lock on the library from a second connection, unmodified station, Linux, release build. A stall of 2 s at 100 fps: largest p95 1791 ms, 0 drops, 0 overruns. A stall of 3 s at 250 fps: largest p95 1957 ms, 0 drops, 220 overruns.
     - So (a1), the write outbox, corrects the latency and the overruns. The drops come with stalls of the whole computer, and option (b) stays open.
+  - Result of `history-write-outbox` (option (a1), ADR-025, 2026-12-21). The same lock on the library as in the correction above, release build. "Before" is schema 13 without the outbox. The VM is the Windows 11 VM as installed.
+
+    | Stall of the commit | Host | Largest aim latency p95 (ms) | Lost samples (`forward_overruns`) | Pipeline drops |
+    |---|---|---|---|---|
+    | 2 s at 100 fps (limit 35 ms) | Linux, before | 1791 | 0 | 0 |
+    | 2 s at 100 fps | Linux, after | 3.5 | 0 | 0 |
+    | 2 s at 100 fps | VM, after | 11.9 | 0 | 0 |
+    | 3 s at 250 fps (limit 29 ms) | Linux, before | 1957 | 220 | 0 |
+    | 3 s at 250 fps | Linux, after | 7.6 | 0 | 0 |
+    | 3 s at 250 fps | VM, after | 14.0 | 0 | 0 |
+
+  - The test `nfr_lat_001_slow_commit_does_not_delay_aim` (`tests/slow_commit.rs`) repeats this measurement with `OOSST_SLOW_COMMIT_FPS` and `OOSST_SLOW_COMMIT_SECONDS`. The actor load test at 900 shots does not change (shot p50 0.49 ms, write after a change p50 2.2 ms).
+  - The Windows Nightly soak after the merge gives the result on the runner (`history-write-outbox` task 5.4).
 
 - Raspberry Pi 4 soak (`raspberry-pi-station` task 1.1, 2026-12-20, Raspberry Pi 4 Model B 4 GB with a fan, Raspberry Pi OS Lite 64-bit (trixie), release build of `main` on the Pi, `OOSST_SOAK_SECONDS=1800`, the station service stopped):
 
