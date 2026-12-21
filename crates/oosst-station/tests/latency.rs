@@ -4,6 +4,8 @@
 //!   at most 100 ms (G7 is off for the dry fire mode);
 //! - the time from a pause or resume command to the new state at every
 //!   client is at most 150 ms.
+//!
+//! NFR-LAT-001: a camera sample does not wait for the input tick.
 
 mod common;
 
@@ -139,4 +141,40 @@ async fn nfr_lat_004_nfr_lat_005_shot_and_command_latency_at_two_clients() {
     }
     drop(station);
     let _ = std::fs::remove_dir_all(&folder);
+}
+
+/// NFR-LAT-001: the vision thread wakes the input loop, so a sample does not
+/// wait for the 5 ms tick. At 97 fps the phase between the frames and the
+/// tick takes each value, so with a poll the median wait is about 2.5 ms.
+#[tokio::test]
+async fn nfr_lat_001_camera_samples_do_not_wait_for_the_input_tick() {
+    let folder = std::env::temp_dir().join(format!("oosst-aim-wake-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).expect("temporary folder");
+    let text = std::fs::read_to_string(SCENARIO).expect("scenario");
+    let mut value: Value = serde_json::from_str(&text).expect("json");
+    value["fps"] = json!(97);
+    let scenario = folder.join("aim_wake.json");
+    std::fs::write(&scenario, value.to_string()).expect("write scenario");
+    let station = start(&folder, &["--simulate", &scenario.to_string_lossy()]).await;
+    let port = station.port;
+    let body =
+        json!({"title": "Aim wake", "target_id": "issf_10m_air_pistol", "input_mode": "camera"});
+    let (status, session) = json_request(port, "POST", "/api/v1/session", Some(body)).await;
+    assert_eq!(status, 200, "{session}");
+
+    // The smallest median of the 5 s windows: a short load of the test
+    // computer must not decide the result.
+    let mut best = f64::INFINITY;
+    for _ in 0..10 {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        let (_, doc) = json_request(port, "GET", "/api/v1/diagnostics", None).await;
+        let stage = &doc["session"]["aim_latency_stages_ms"]["vision_to_actor"];
+        if let Some(p50) = stage["p50"].as_f64() {
+            best = best.min(p50);
+        }
+    }
+    println!("vision to actor p50 {best} ms");
+    assert!(best <= 1.0, "vision to actor p50 {best} ms");
+    drop(station);
 }
