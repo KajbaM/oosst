@@ -262,8 +262,8 @@ The station keeps these columns in addition to §4.3–§4.4. They are station k
 
 | Table | Column | Use |
 |---|---|---|
-| session | `input_mode`, `snapshot_json`, `target_json`, `core_version`, `updated_utc` | The last session snapshot (`17` §3.4) and the target definition of the session. Readers of version-1 sessions use them. |
-| shot | `display_number`, `episode_start_us`, `snapshot_json` | Display number in the kind (§4.6), the trace episode start, the full shot record of `17` §3.6 |
+| session | `input_mode`, `snapshot_json`, `target_json`, `core_version`, `updated_utc` | The last session snapshot (`17` §3.4) and the target definition of the session. Readers of version-1 sessions use them. From version 13, `snapshot_json` has an empty shot list, and the shot rows hold the shots (ADR-024). |
+| shot | `display_number`, `episode_start_us`, `snapshot_json` | Display number in the kind (§4.6), the trace episode start, the full shot record of `17` §3.6. From version 13, this is the only stored copy of the shot record (ADR-024). |
 | series | `run` | Engine run (phase occurrence). Unique key (session, run, kind, index). |
 | phase | `index` | Engine run index. `params_json` holds `phase_index` and `label`. |
 | episode, sound_event | `number` | Station episode id and sound event id (unique per session) |
@@ -294,6 +294,7 @@ The station keeps these columns in addition to §4.3–§4.4. They are station k
 - `shooter` (version 3): `handedness` and `dominant_eye` are `right` or `left` (default `right`). `prefs_json` defaults to `{}`. `archived` is 0 or 1. Archiving keeps the row, so the sessions of an archived shooter stay readable (FR-PRO-001).
 - Version 11 (change `simple-shot-trigger`, A12): in one transaction, the column `shot.fire_mode` (NULL = the session fire mode) and the fingerprints of each equipment profile by fire kind (core `migrate_fingerprints`). `dry` takes the `dry` template. `live` takes the template of the fire mode of the gun type of the profile (`09` §5.1b), else the template of the other live fire mode. A template that does not move goes to `retired.<fire_mode>` and is not used. The station logs each moved and each retired template (A10). A station of an older version refuses version 11 ("Install a newer station").
 - Version 12 (change `raspberry-pi-station`, A12, FR-NET-003, Q-PI-4): `paired_client.role` also accepts `owner`, for the owner claim of a `--headless` station (`17` §2). SQLite cannot change a check, so the migration makes the table again with the new check and copies each row. A station of an older version refuses version 12 ("Install a newer station").
+- Version 13 (change `session-shots-from-rows`, A12, NFR-REL-002, ADR-024): `session.snapshot_json` has an empty shot list (`"shots":[]`), and `shot.snapshot_json` is the only stored copy of each shot record. The read of a stored session (`history/stored.rs`) takes the shots from the shot rows, by `t_us` and then by `number`, the order that the actor keeps. In one transaction, the migration writes each shot record of the session text into its shot row and then empties the shot list. A session keeps its shot list when a shot has no shot row, when its shots are not in the order of the read, or when its text does not parse. The read accepts both forms, and the station logs the kept sessions (A10). A station of an older version refuses version 13 ("Install a newer station").
 - A stored session is converted on read only (`settings_json`, change `simple-shot-trigger`): the core function `settings::migrate_shot` converts the shot gates and delays of each fire mode with the session fire mode as the source, and keeps each value (A9). The row is not written again. A shot without `fire_mode` reads as the session fire mode. A snapshot with one `shot_delay_us` reads it as the delay of both fire kinds (`shot_delays_us`, `17` §3.4).
 
 ### 4.7 Camera control persistence
@@ -320,7 +321,7 @@ Crash safety (§1.3): the station writes the open chunk at every commit, under i
 
 The session actor has two kinds of write (FR-DATA-002, OpenSpec change `actor-flush-load`):
 
-- **Full write:** the session snapshot (`snapshot_json`), the rows that changed, the new samples and the new attachments. The actor makes a full write after each change of the session state (a shot, an edit, a lifecycle change, a sound event, an episode end), and each tenth periodic write.
+- **Full write:** the session snapshot without the shot list (`snapshot_json`, ADR-024), the rows that changed, the new samples and the new attachments. The size of the session text does not grow with the shot records. The actor makes a full write after each change of the session state (a shot, an edit, a lifecycle change, a sound event, an episode end), and each tenth periodic write.
 - **Light write:** the new samples of the open chunks, `duration_us` and `updated_utc` only. The actor makes a light write when `storage.stream_flush_ms` has passed and the state did not change since the last full write. Its cost does not grow with the number of shots.
 
 A recovered session therefore has all shots and samples up to the last write, and its snapshot is at most 10 × `storage.stream_flush_ms` old in the fields that change without a state change (clock, timer, aiming state). After a failed write, the actor goes back to the state of the last full write, which is also the stored state.

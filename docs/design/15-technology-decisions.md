@@ -551,3 +551,29 @@ Shared-core group analysis and explicitly raw/time-weighted per-shot measurement
 - `hub_discovery::is_local_address` is the one address check. It also checks the IPv4-mapped IPv6 form.
 - `hub_client` reads `GET /api/v1/info` with `hyper` (features `client` and `http1`), `hyper-util` (feature `tokio`) and `http-body-util`. The `client` feature of `hyper` adds `want` and `try-lock` (both MIT) to `Cargo.lock`. They are small crates of the `hyper` project, so this is not a new crate family. `cargo deny check` passes.
 - The hub does not advertise `_oosst._tcp` (docs/17 §1).
+
+## ADR-024 - One stored copy of each shot record
+
+**Status:** Accepted (2026-12-21, project owner: "accept version 13 … it is completely fine to not be forwards compatible"; OpenSpec change `session-shots-from-rows`, NFR-REL-002, FR-DATA-001).
+
+**Context:** Up to schema version 12, each full write of the History stored the whole session snapshot in `session.snapshot_json`. The shot records were in this text and also in `shot.snapshot_json`. At 900 shots the text is 1.3 MB, so the WAL volume of each full write grew with the session. The measurement of `windows-write-cost` showed that the WAL checkpoints then come more often (333 in the actor load test at 900 shots), and that on Windows one checkpoint can take more than 2 s. The actor waits for the commit, so the camera samples wait too.
+
+**Decision:**
+- `session.snapshot_json` keeps the JSON form of the snapshot with an empty shot list. `shot.snapshot_json` is the only stored copy of each shot record.
+- One read function (`history/stored.rs`) gives the whole snapshot: the session text plus the shot rows, by `t_us` and then by `number`. All readers and History jobs use it.
+- When the shots of a snapshot are not in this order, the session text keeps its shot list. The read accepts both forms, so no write loses the order of the shots.
+- Schema version 13 moves the stored sessions to the new form (docs/16 §4.7a).
+
+**Options that we examined:**
+
+| Option | Result |
+|---|---|
+| Empty shot list in the same column (selected) | The JSON paths (`$.status`) and the session id rewrite of the import do not change. |
+| A new column or table for the snapshot without the shots | Rejected: each SQL path and the archive code must change, and the old column stays for old files. |
+| A write outbox, so the actor does not wait for the commit | Not selected now: it does not make the write smaller. A later change can add it if the Windows soak still has drops. |
+| Keep version 12 | Rejected: the WAL volume grows with the session, and the Windows Nightly soak has pipeline drops. |
+
+**Consequences:**
+- A station of version 0.8.x or older refuses a library or a `.oosst` file of version 13 ("Install a newer station", NFR-DATA-002). A downgrade needs the pre-migration backup `backups/pre-migration-v12.db`.
+- A read of a stored session parses the shot rows. At 900 shots it takes about 6 ms more on the Linux host (20 ms, before 14 ms).
+- The episodes and the sound events stay in the session text (about 14 % of the snapshot JSON at 900 shots).

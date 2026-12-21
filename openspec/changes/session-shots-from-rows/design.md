@@ -37,7 +37,7 @@ Alternatives: a new column `snapshot_rest_json`, or a new table for the snapshot
 A new module `history/stored.rs` has `read(connection, id) -> Result<Option<Snapshot>, String>` and `parse(connection, id, text)`, for the readers that read the text together with other columns:
 
 1. Parse `session.snapshot_json`.
-2. If its shot list is empty, read `SELECT snapshot_json FROM shot WHERE session_id=?1 ORDER BY number`, parse each text as `ShotView`, and set the list.
+2. If its shot list is empty, read `SELECT snapshot_json FROM shot WHERE session_id=?1`, parse each text as `ShotView`, sort the shots by `(t_us, number)`, and set the list. The actor keeps the shots in this order: a late or promoted shot goes in at its time, so the list is not in number order (found in pull request B by the live metrics tests with a promoted shot).
 3. If its shot list is not empty (schema 12 or older, or a session that the migration skipped), use it as it is (D6).
 
 Each reader of the context list calls one of them. A `Transaction` is a `Connection`, so the History jobs use them in their transaction.
@@ -50,14 +50,14 @@ Alternative: one function that writes the session row and the shot rows. Rejecte
 
 ### D4: The full save writes the session row without the shots
 
-`rows::snapshot_json` returns the text of the snapshot with an empty shot list. It keeps the shot text cache for `upsert_shot`. `snapshot_json_bytes` then gives the bytes of this text. The `debug_assert_eq!` of `save` compares with the JSON of the snapshot with an empty shot list.
+`rows::snapshot_json` returns the text of the snapshot with an empty shot list. When the shots are not in the order of D2 (`rows::shots_in_read_order`), the text keeps the shot list, so no write loses the order (D6). It keeps the shot text cache for `upsert_shot`. `snapshot_json_bytes` then gives the bytes of this text. The `debug_assert_eq!` of `save` compares with the JSON of the snapshot with an empty shot list.
 
 ### D5: Migration to version 13
 
 In one transaction, after the pre-migration backup (existing code):
 
 1. For each session row with a non-empty shot list: for each shot, `UPDATE shot SET snapshot_json=<shot text of the session> WHERE session_id=? AND number=?`. The session text is the reference copy: in schema 12 the jobs wrote it first.
-2. If each shot has a row, set the session text to the same snapshot with an empty shot list. Else keep the session text and count the session; the migration logs the count (A10).
+2. If each shot has a row and the shots are in the order of D2, set the session text to the same snapshot with an empty shot list. Else keep the session text and log the session (A10).
 3. `user_version` = 13 and a `schema_migration` row.
 
 The shot text comes from `serde_json::to_string(&ShotView)`, the same function as `upsert_shot`, so the read of D2 gives the same JSON text as before.
