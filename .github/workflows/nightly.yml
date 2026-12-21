@@ -80,14 +80,16 @@ jobs:
       # checkpoints up to 900 shots in some minutes (`windows-write-cost`
       # design D5). The soak runs also when the load test fails.
       - run: cargo test --release -p oosst-station --bin oosst-station nfr_rel_002_actor_load_at_900_shots -- --ignored --nocapture
-      # Other programs use all cores (NFR-PERF-011, `thread-priority`). It
-      # shows in 2 min a fault that the long soak shows after 2 h.
+      # Other programs use all cores (NFR-PERF-011, `thread-priority`):
+      # two busy threads for each logical processor. It shows in 2 min a
+      # fault that the long soak shows after 2 h.
       - if: ${{ !cancelled() }}
-        run: cargo test --release -p oosst-station --test soak nfr_rel_002 -- --ignored --nocapture
+        run: |
+          $env:OOSST_SOAK_CPU_LOAD = 2 * [Environment]::ProcessorCount
+          cargo test --release -p oosst-station --test soak nfr_rel_002 -- --ignored --nocapture
         env:
           OOSST_SOAK_SECONDS: '120'
           OOSST_SOAK_FPS: '100'
-          OOSST_SOAK_CPU_LOAD: '16'
       - if: ${{ !cancelled() }}
         run: cargo test --release -p oosst-station --test soak -- --ignored --nocapture
         env:

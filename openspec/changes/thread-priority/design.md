@@ -39,7 +39,7 @@ Alternative: a queue length in milliseconds. Rejected: at 30 fps it gives fewer 
 
 ### D4: Load in the soak
 
-`OOSST_SOAK_CPU_LOAD` starts busy threads at the normal priority in the test process. The Windows Nightly job runs a soak of 120 s with 16 threads. A Linux runner refuses the raised priority, so the Linux job has no load step.
+`OOSST_SOAK_CPU_LOAD` starts busy threads at the normal priority in the test process. The Windows Nightly job runs a soak of 120 s with two threads for each logical processor (8 threads on the runner with 4 vCPU, 16 threads on the VM with 8 vCPU). With 16 threads on the runner (four threads for each processor), the station had 0 drops in six runs, but the test client and the WebSocket stream at the normal priority got too little CPU: the client received about 48 aim samples each second, and the soak requires more than 50. A real program, for example the update of Windows at 120 min, uses 60 to 99 % of the CPU, so two threads for each processor is more load than the runner gets from it. A Linux runner refuses the raised priority, so the Linux job has no load step.
 
 ## Risks
 

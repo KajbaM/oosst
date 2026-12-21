@@ -6,7 +6,7 @@ The camera capture thread of a session, the vision thread and the audio DSP thre
 Priority: M (Must) · Milestone: M9 · Ref: 14 §3 · Origin: OpenSpec change thread-priority
 
 #### Scenario: CPU load of other programs on Windows
-- **WHEN** a simulated camera session runs at 100 fps for 120 s on Windows, and 16 busy threads of another process run at the normal priority (`crates/oosst-station/tests/soak.rs`, `OOSST_SOAK_CPU_LOAD=16`, release build)
+- **WHEN** a simulated camera session runs at 100 fps for 120 s on Windows, and two busy threads for each logical processor run at the normal priority in the test process (`crates/oosst-station/tests/soak.rs`, `OOSST_SOAK_CPU_LOAD`, release build)
 - **THEN** `pipeline_drops` is 0 and `vision_priority_raised` is true
 
 #### Scenario: The priority is active on Windows

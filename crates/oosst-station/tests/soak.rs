@@ -550,6 +550,19 @@ async fn soak(seconds: u64, fps: u32, source: Source) {
         "soak {seconds} s: rss {rss_start} → {rss_end} kB, p95 {p95_start:.2} → {p95_end:.2} ms (max {p95_max:.2}), drops {drops}, camera late {late} of {}",
         late + delivered
     );
+    eprintln!(
+        "soak clients: {}",
+        counters
+            .iter()
+            .enumerate()
+            .map(|(index, (aims, gaps))| format!(
+                "client {index} aim samples {} gaps {}",
+                aims.load(Ordering::Relaxed) - aims_start[index],
+                gaps.load(Ordering::Relaxed)
+            ))
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
     assert!(
         rss_end.saturating_sub(rss_start) < RSS_GROWTH_LIMIT_KB,
         "resident memory grew by {} kB",
