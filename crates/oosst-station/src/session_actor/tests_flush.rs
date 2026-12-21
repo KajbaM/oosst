@@ -233,6 +233,41 @@ async fn nfr_rel_002_diagnostics_show_commit_wait_and_write_time() {
     let _ = std::fs::remove_dir_all(path.parent().expect("folder"));
 }
 
+/// The History writer splits the time of each save into the statements,
+/// the commit and the WAL checkpoint (NFR-REL-002, change
+/// `windows-write-cost` design D1). No phase is longer than the largest op.
+#[tokio::test]
+async fn nfr_rel_002_diagnostics_show_write_phases() {
+    let path = library("write-phases");
+    let (store, writer) = history::HistoryStore::open(path.clone()).expect("database");
+    let (mut actor, origin) = camera_actor();
+    let mut saved = Saved::default();
+    let t_us = shots(&mut actor, &writer, &mut saved, 2).await;
+    feed(&mut actor, origin, t_us, t_us + 1_000_000);
+    periodic_write(&mut actor, Some(&writer), &mut saved)
+        .await
+        .expect("periodic write");
+    let history = store.diagnostics();
+    let largest = history["write_us"]["max_us"].as_u64().expect("max write");
+    for phase in ["statements", "commit", "checkpoint"] {
+        let value = &history["write_phases_us"][phase];
+        let max = value["max_us"]
+            .as_u64()
+            .unwrap_or_else(|| panic!("no {phase} value: {history}"));
+        assert!(max <= largest, "{phase} {max} µs > write {largest} µs");
+        assert!(
+            ["save", "save_light"].contains(&value["max_kind"].as_str().unwrap_or("")),
+            "{phase}: {value}"
+        );
+        assert!(
+            value["window_max_us"].as_u64().is_some(),
+            "{phase}: {value}"
+        );
+    }
+    drop((writer, store));
+    let _ = std::fs::remove_dir_all(path.parent().expect("folder"));
+}
+
 #[tokio::test]
 async fn fr_data_002_recovered_session_after_a_quiet_period() {
     let path = library("quiet-recovery");
@@ -579,6 +614,83 @@ fn stats(values: &[f64]) -> String {
     )
 }
 
+/// The phases of the full and the light writes of the load test, in ms
+/// (`windows-write-cost` design D4): statements, commit, checkpoint, the
+/// whole writer op, and the wait of the actor for the commit.
+#[derive(Default)]
+struct WritePhases {
+    full: [Vec<f64>; 5],
+    light: [Vec<f64>; 5],
+}
+
+impl WritePhases {
+    const NAMES: [&'static str; 5] = ["statements", "commit", "checkpoint", "op", "wait"];
+
+    /// Adds the last values of the History diagnostics `history` and the
+    /// last commit wait `wait_us` of the actor.
+    fn push(&mut self, history: &Value, wait_us: Option<u64>, light: bool) {
+        let target = if light {
+            &mut self.light
+        } else {
+            &mut self.full
+        };
+        let values = [
+            history["write_phases_us"]["statements"]["last_us"].as_u64(),
+            history["write_phases_us"]["commit"]["last_us"].as_u64(),
+            history["write_phases_us"]["checkpoint"]["last_us"].as_u64(),
+            history["write_us"]["last_us"].as_u64(),
+            wait_us,
+        ];
+        for (list, value) in target.iter_mut().zip(values) {
+            if let Some(us) = value {
+                list.push(us as f64 / 1000.0);
+            }
+        }
+    }
+
+    /// p50 and the largest value of the last 100 writes of each kind.
+    fn line(&self) -> String {
+        let part = |values: &[f64]| {
+            let mut last: Vec<f64> = values.iter().rev().take(100).copied().collect();
+            last.sort_by(f64::total_cmp);
+            match (last.get(last.len().saturating_sub(1) / 2), last.last()) {
+                (Some(p50), Some(max)) => format!("p50 {p50:.3} max {max:.3}"),
+                _ => "-".into(),
+            }
+        };
+        let kind = |phases: &[Vec<f64>; 5]| {
+            phases
+                .iter()
+                .zip(Self::NAMES)
+                .map(|(values, name)| format!("{name} {}", part(values)))
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        format!(
+            "full (n {}): {}; light (n {}): {} (ms, last 100)",
+            self.full[0].len(),
+            kind(&self.full),
+            self.light[0].len(),
+            kind(&self.light)
+        )
+    }
+}
+
+/// The checkpoint values and the file sizes of the History diagnostics.
+fn wal_line(history: &Value) -> String {
+    let checkpoints = &history["checkpoints"];
+    format!(
+        "checkpoints {} (failed {}), last WAL pages {}, last checkpointed pages {}, WAL pages {}; library {} bytes, WAL {} bytes",
+        checkpoints["count"],
+        checkpoints["failed"],
+        checkpoints["last_wal_pages"],
+        checkpoints["last_checkpointed_pages"],
+        checkpoints["wal_pages"],
+        history["size_bytes"],
+        history["wal_bytes"]
+    )
+}
+
 /// Median in ms of the last 100 values, as in [`stats`].
 fn p50_last(values: &[f64]) -> f64 {
     let mut last: Vec<f64> = values.iter().rev().take(100).copied().collect();
@@ -744,6 +856,11 @@ async fn nfr_rel_002_actor_load_at_900_shots() {
     let mut saved = Saved::default();
     let (mut changed, mut periodic, mut publish, mut shot) = (vec![], vec![], vec![], vec![]);
     let mut work = SampleWork::default();
+    let mut phases = WritePhases::default();
+    eprintln!(
+        "load: synchronous {} (OOSST_TEST_HISTORY_SYNCHRONOUS)",
+        std::env::var("OOSST_TEST_HISTORY_SYNCHRONOUS").unwrap_or_else(|_| "FULL".into())
+    );
     let total: usize = std::env::var("OOSST_LOAD_SHOTS")
         .ok()
         .and_then(|value| value.parse().ok())
@@ -781,6 +898,7 @@ async fn nfr_rel_002_actor_load_at_900_shots() {
             actor.publish_state();
             publish.push(ms(started));
             let after_change = actor.dirty;
+            let light_writes = saved.light_writes;
             let started = Instant::now();
             loop_write(&mut actor, &writer, &mut saved).await;
             if after_change {
@@ -788,6 +906,11 @@ async fn nfr_rel_002_actor_load_at_900_shots() {
             } else {
                 periodic.push(ms(started));
             }
+            phases.push(
+                &store.diagnostics(),
+                actor.diagnostics(0, 0).history_wait_us.last_us,
+                saved.light_writes > light_writes,
+            );
         }
         let x_mm = (count % 5) as f64;
         let started = Instant::now();
@@ -833,6 +956,8 @@ async fn nfr_rel_002_actor_load_at_900_shots() {
                 quantiles(&work.tick, 240, 0.99)
             );
             eprintln!("{}", step_parts(&mut actor, &path, count));
+            eprintln!("phases {count} shots: {}", phases.line());
+            eprintln!("wal {count} shots: {}", wal_line(&store.diagnostics()));
         }
         if count % 100 == 0 {
             work.sample.clear();

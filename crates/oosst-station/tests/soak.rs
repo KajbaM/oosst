@@ -111,7 +111,7 @@ fn latency_line(doc: &Value) -> String {
         )
     };
     format!(
-        "shots {}: aim latency p95 {:.2} ms; stage p95: frame to vision {:.3}, vision to actor {:.3}, in actor {:.3} ms; history write: {}; actor commit wait: {}; snapshot_json {} bytes",
+        "shots {}: aim latency p95 {:.2} ms; stage p95: frame to vision {:.3}, vision to actor {:.3}, in actor {:.3} ms; history write: {}; actor commit wait: {}; snapshot_json {} bytes; {}",
         session["shots"],
         p95(&session["aim_latency_ms"]),
         p95(&stages["frame_to_vision"]),
@@ -119,7 +119,34 @@ fn latency_line(doc: &Value) -> String {
         p95(&stages["in_actor"]),
         largest(&doc["history"]["write_us"]),
         largest(&session["history_wait_us"]),
-        doc["history"]["snapshot_json_bytes"]
+        doc["history"]["snapshot_json_bytes"],
+        write_cost_line(&doc["history"])
+    )
+}
+
+/// The largest value of each write phase in the last 5 s and since start,
+/// the WAL checkpoints and the file sizes (`windows-write-cost` design D4).
+fn write_cost_line(history: &Value) -> String {
+    let phase = |name: &str| {
+        let value = &history["write_phases_us"][name];
+        format!(
+            "{name} {} µs ({}), start {} µs ({})",
+            value["window_max_us"], value["window_max_kind"], value["max_us"], value["max_kind"]
+        )
+    };
+    let checkpoints = &history["checkpoints"];
+    format!(
+        "write phases (5 s, since start): {}; {}; {}; checkpoints {} (failed {}), last {} of {} WAL pages, WAL pages {}; library {} bytes, WAL {} bytes",
+        phase("statements"),
+        phase("commit"),
+        phase("checkpoint"),
+        checkpoints["count"],
+        checkpoints["failed"],
+        checkpoints["last_checkpointed_pages"],
+        checkpoints["last_wal_pages"],
+        checkpoints["wal_pages"],
+        history["size_bytes"],
+        history["wal_bytes"]
     )
 }
 

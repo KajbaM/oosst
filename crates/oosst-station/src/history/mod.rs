@@ -47,6 +47,7 @@ mod station;
 mod streams;
 #[cfg(test)]
 mod tests;
+mod write_cost;
 
 use crate::{ShotView, Snapshot};
 use oosst_core::{
@@ -322,6 +323,9 @@ pub struct HistoryStats {
     write: crate::write_timing::WindowMax,
     /// The byte length of the last `snapshot_json` of a full save.
     snapshot_bytes: AtomicU64,
+    /// The phases of each save and the WAL checkpoints
+    /// (`windows-write-cost`).
+    cost: write_cost::WriteCost,
 }
 
 /// The op kinds of [`HistoryStats::write`], by the index of [`Op::kind`].
@@ -386,7 +390,7 @@ impl HistoryStats {
 
     fn snapshot(&self) -> Value {
         let last_commit = self.last_commit_unix_ms.load(Ordering::Relaxed);
-        json!({
+        let mut value = json!({
             "queued": self.queued.load(Ordering::Relaxed),
             "commits": self.commits.load(Ordering::Relaxed),
             "errors": self.errors.load(Ordering::Relaxed),
@@ -400,7 +404,14 @@ impl HistoryStats {
                 0 => None,
                 bytes => Some(bytes),
             },
-        })
+        });
+        if let (Value::Object(target), Value::Object(cost)) = (
+            &mut value,
+            self.cost.snapshot(Instant::now(), &OP_KINDS[..2]),
+        ) {
+            target.extend(cost);
+        }
+        value
     }
 }
 
@@ -831,6 +842,9 @@ struct Writer {
     aim: aim::AimStreams,
     streams: streams::AuxStreams,
     stats: Arc<HistoryStats>,
+    /// The start of the commit of the save that runs now
+    /// (`windows-write-cost` design D1).
+    commit_started: Option<Instant>,
 }
 
 impl Writer {
@@ -1045,6 +1059,8 @@ impl HistoryStore {
                 "PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON;",
             )
             .map_err(error)?;
+        #[cfg(test)]
+        write_cost::apply_test_synchronous(&connection)?;
         schema::migrate(&mut connection, &path, version)?;
         // A confirmed discard or History delete whose undo window was cut
         // short by a crash still deletes the session (docs/12 §2,
@@ -1074,12 +1090,14 @@ impl HistoryStore {
             .map_err(error)?;
         let (sender, mut receiver) = mpsc::channel::<WriteRequest>(128);
         let stats = Arc::new(HistoryStats::default());
+        stats.cost.install(&mut connection)?;
         let mut writer = Writer {
             connection,
             cache: rows::RowCache::default(),
             aim: aim::AimStreams::default(),
             streams: streams::AuxStreams::default(),
             stats: Arc::clone(&stats),
+            commit_started: None,
         };
         let thread_stats = Arc::clone(&stats);
         std::thread::Builder::new()
@@ -1117,7 +1135,16 @@ impl HistoryStore {
                     let _ = request.reply.send(result);
                     break;
                 }
+                thread_stats.cost.begin();
+                writer.commit_started = None;
                 let result = writer.handle(&request.op);
+                // The phases first, so that no phase ends after the op.
+                thread_stats.cost.record(
+                    request.op.kind(),
+                    started,
+                    writer.commit_started,
+                    Instant::now(),
+                );
                 thread_stats.timed(request.op.kind(), started);
                 thread_stats.record(&result);
                 let _ = request.reply.send(result);
@@ -1781,6 +1808,7 @@ fn save(writer: &mut Writer, request: &SaveRequest) -> Result<(), String> {
     for snippet in &request.snippets {
         rows::insert_snippet(&transaction, id, snippet)?;
     }
+    writer.commit_started = Some(Instant::now());
     transaction.commit().map_err(error)
 }
 
@@ -1918,6 +1946,7 @@ fn save_light(writer: &mut Writer, request: &SaveRequest, light: LightWrite) -> 
             params![id, light.duration_us],
         )
         .map_err(error)?;
+    writer.commit_started = Some(Instant::now());
     transaction.commit().map_err(error)
 }
 
