@@ -3,7 +3,7 @@
 ## 1. Cause
 
 - [x] 1.1 Compare the station with and without raised priorities under a CPU load on the Windows 11 VM. Verify: the proposal has the values.
-- [ ] 1.2 Find the program that uses the CPU or the disk of the Windows runner at about 118 min (branch `diag-windows-stalls`). Record it in `openspec/GAPS.md`. Verify: the entry names the process, or states that no process explains the stall.
+- [x] 1.2 Find the program that uses the CPU or the disk of the Windows runner at about 118 min (branch `diag-windows-stalls`). Record it in `openspec/GAPS.md`. Verify: the entry names the process, or states that no process explains the stall.
 
 ## 2. Station
 
