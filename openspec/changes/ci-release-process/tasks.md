@@ -12,6 +12,7 @@
   - Manual run 48775195190 (2026-12-11, branch `nightly-soak-fps`, the code of the merged stack): the 2 h soak at 100 fps passed: `rss 82320 → 117652 kB` (34.5 MiB, limit 50 MiB), p95 4.21 → 4.23 ms (largest 4.90 ms), 0 pipeline drops, 0 late camera frames of 725752. The run failed on `cargo xtask bench` only (runner CPU AMD EPYC 9V45, factor 0.454): `track_detection` p50 254.5 µs > 227.1 µs, `luma_mjpeg` p50 364.1 µs > 363.4 µs. 2.2 stays open until the bench passes.
 - [x] 2.3 Add `release.yml`. Verify: a tag `v0.9.0-rc.1` on a test branch creates a draft release with the Linux artifacts (then delete the draft and the tag).
 - [x] 2.4 Retry a failed Rust test once in CI, as the Playwright tests do (project owner, 2026-12-07; docs/19 §2.6). Write the tests first (`ci_test_retry_*` in `xtask/src/test_retry.rs`). Verify: `CI=true cargo xtask ci` with a test that fails once passes and names it as flaky.
+- [x] 2.5 Set the concurrency of the workflows (project owner, 2026-12-21). `ci.yml`: a new push to a pull request cancels the older run of that pull request; a push to `main` waits for the running run of `main`, so that each merge gets a result. `nightly.yml`: one run at a time; a manual run waits for the scheduled run. `release.yml` keeps its setting: a tag run is never cancelled. Test `nfr_main_004_workflows_cancel_only_stale_pull_request_runs`. Verify: `cargo test -p xtask`.
 
 ## 3. Repository rules
 

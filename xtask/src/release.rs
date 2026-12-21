@@ -218,6 +218,34 @@ mod tests {
         assert!(!ci.contains("continue-on-error"), "a CI job does not block");
     }
 
+    /// A new push to a pull request cancels the older CI run of that pull
+    /// request. A push to `main` does not cancel the running CI run: it
+    /// waits, so that each merge to `main` gets a result. Only one Nightly
+    /// run is active at a time (ci-release-process 2.5).
+    #[test]
+    fn nfr_main_004_workflows_cancel_only_stale_pull_request_runs() {
+        let root = crate::workspace_root().join(".github/workflows");
+        let ci = std::fs::read_to_string(root.join("ci.yml")).expect("ci.yml");
+        assert!(
+            ci.contains(
+                "concurrency:\n  group: ci-${{ github.event.pull_request.number || github.ref }}\n  cancel-in-progress: ${{ github.event_name == 'pull_request' }}\n"
+            ),
+            "ci.yml does not cancel only the stale pull request runs"
+        );
+        let nightly = std::fs::read_to_string(root.join("nightly.yml")).expect("nightly.yml");
+        assert!(
+            nightly.contains(
+                "concurrency:\n  group: nightly-${{ github.ref }}\n  cancel-in-progress: false\n"
+            ),
+            "nightly.yml does not queue a second run"
+        );
+        let release = std::fs::read_to_string(root.join("release.yml")).expect("release.yml");
+        assert!(
+            release.contains("cancel-in-progress: ${{ github.event_name == 'pull_request' }}"),
+            "release.yml cancels a tag run"
+        );
+    }
+
     #[test]
     fn nfr_port_002_the_windows_ci_job_runs_the_playwright_suite_on_edge() {
         let root = crate::workspace_root();
