@@ -4,7 +4,6 @@
 //! transaction. The session actor changes the session that it holds (A5).
 
 use super::{error, schema::NOW_UTC};
-use crate::Snapshot;
 use oosst_core::session::SessionMetaPatch;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::Value;
@@ -29,7 +28,7 @@ pub(super) fn run(
     if status == "discarded" {
         return Err("Session is discarded".to_owned());
     }
-    let mut snapshot: Snapshot = serde_json::from_str(&text).map_err(error)?;
+    let mut snapshot = super::stored::parse(&transaction, id, &text)?;
     snapshot.apply_meta(patch);
     transaction
         .execute(
@@ -39,7 +38,7 @@ pub(super) fn run(
             ),
             params![
                 id,
-                serde_json::to_string(&snapshot).map_err(error)?,
+                super::stored::text(&snapshot)?,
                 snapshot.title,
                 snapshot.notes,
                 serde_json::to_string(&snapshot.tags).map_err(error)?,

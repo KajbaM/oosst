@@ -55,7 +55,7 @@ pub(super) fn ended_session(
         "discarded" => return Err("Session is discarded".to_owned()),
         _ => return Err("Session is active: correct its last shot in Live".to_owned()),
     }
-    let snapshot = serde_json::from_str(&text).map_err(error)?;
+    let snapshot = super::stored::parse(transaction, id, &text)?;
     let target = serde_json::from_str(&target_json).map_err(error)?;
     Ok((snapshot, target))
 }
@@ -177,9 +177,11 @@ pub(super) fn run(
     transaction
         .execute(
             "UPDATE session SET snapshot_json=?2 WHERE id=?1",
-            params![id, serde_json::to_string(&snapshot).map_err(error)?],
+            params![id, super::stored::text(&snapshot)?],
         )
         .map_err(error)?;
+    // `rederive` reads the moved shots again (`session-shots-from-rows` D3).
+    super::stored::sync_shots(&transaction, id, &snapshot)?;
     let recompute = recompute::rederive(&transaction, id, stored_control_ms(&snapshot))?;
     transaction.commit().map_err(error)?;
     Ok(json!({"correction": plan, "versions": versions, "recompute": recompute}))
@@ -494,5 +496,111 @@ mod tests {
         assert_eq!(xs[11], 0.0);
         drop((store, writer));
         cleanup(&path);
+    }
+
+    /// Stores the session in the form of schema 13: the session row without
+    /// the shot list (`session-shots-from-rows` design D1).
+    fn to_new_form(path: &PathBuf) {
+        let c = Connection::open(path).expect("library");
+        let text: String = c
+            .query_row(
+                "SELECT snapshot_json FROM session WHERE id=?1",
+                [SESSION],
+                |row| row.get(0),
+            )
+            .expect("session");
+        let mut snapshot: Snapshot = serde_json::from_str(&text).expect("snapshot");
+        snapshot.shots.clear();
+        c.execute(
+            "UPDATE session SET snapshot_json=?2 WHERE id=?1",
+            rusqlite::params![SESSION, serde_json::to_string(&snapshot).expect("json")],
+        )
+        .expect("new form");
+    }
+
+    /// The stored snapshot as JSON, without the wall-clock times of the
+    /// corrections and the audit entries, and without the equipment id
+    /// (each library makes its own default equipment profile).
+    async fn stored_json(writer: &HistoryWriter) -> Value {
+        let snapshot = writer
+            .stored_snapshot(SESSION.into())
+            .await
+            .expect("read")
+            .expect("stored");
+        let mut value = serde_json::to_value(&snapshot).expect("json");
+        value["equipment_id"] = Value::Null;
+        for list in ["corrections", "audit"] {
+            for entry in value[list].as_array_mut().into_iter().flatten() {
+                entry["applied_unix_ms"] = json!(0);
+            }
+        }
+        value
+    }
+
+    /// `session-shots-from-rows` task 1.2 (FR-DATA-001, design D2 and D3):
+    /// a correction, an exclusion, a recompute and a metadata edit give the
+    /// same session when the session row has the shot list (schema 12) and
+    /// when the shots come from the shot rows (schema 13). After the jobs,
+    /// the text of each shot row equals its shot in the read.
+    #[tokio::test]
+    async fn fr_data_001_history_jobs_give_the_same_session_in_both_forms() {
+        let mut results = Vec::new();
+        for (name, new_form) in [("jobs-old", false), ("jobs-new", true)] {
+            let (path, store, writer, _) = ended_session(name).await;
+            if new_form {
+                to_new_form(&path);
+            }
+            writer
+                .correct_shot(SESSION.into(), request(12, CorrectionScope::Session))
+                .await
+                .unwrap_or_else(|e| panic!("{name}: correction: {e}"));
+            writer
+                .exclude_shot(
+                    SESSION.into(),
+                    crate::history::exclusion::ShotExclusion {
+                        shot_number: 3,
+                        excluded: true,
+                    },
+                )
+                .await
+                .unwrap_or_else(|e| panic!("{name}: exclusion: {e}"));
+            writer
+                .recompute(SESSION.into(), 750)
+                .await
+                .unwrap_or_else(|e| panic!("{name}: recompute: {e}"));
+            writer
+                .update_meta(
+                    SESSION.into(),
+                    oosst_core::session::SessionMetaPatch {
+                        title: Some("Edited".into()),
+                        ..Default::default()
+                    },
+                )
+                .await
+                .unwrap_or_else(|e| panic!("{name}: metadata: {e}"));
+            let value = stored_json(&writer).await;
+            let rows: Vec<String> = Connection::open(&path)
+                .expect("reader")
+                .prepare("SELECT snapshot_json FROM shot WHERE session_id=?1 ORDER BY number")
+                .and_then(|mut statement| {
+                    statement.query_map([SESSION], |row| row.get(0))?.collect()
+                })
+                .expect("shot rows");
+            let shots: Vec<String> = value["shots"]
+                .as_array()
+                .expect("shots")
+                .iter()
+                .map(|shot| {
+                    let shot: crate::ShotView = serde_json::from_value(shot.clone()).expect("shot");
+                    serde_json::to_string(&shot).expect("text")
+                })
+                .collect();
+            assert_eq!(rows, shots, "{name}: shot rows");
+            results.push(value);
+            drop((store, writer));
+            cleanup(&path);
+        }
+        assert_eq!(results[0]["title"], "Edited");
+        assert_eq!(results[0], results[1]);
     }
 }

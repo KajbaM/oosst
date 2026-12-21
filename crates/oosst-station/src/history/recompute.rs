@@ -95,7 +95,7 @@ fn stored_snapshot(transaction: &Transaction<'_>, id: &str) -> Result<Snapshot, 
     if matches!(status.as_str(), "created" | "running" | "paused") {
         return Err("Session is active: recompute it after it ends".to_owned());
     }
-    serde_json::from_str(&text).map_err(error)
+    super::stored::parse(transaction, id, &text)
 }
 
 /// The median interval of consecutive samples (the frame period).
@@ -193,9 +193,11 @@ pub(super) fn rederive_positions(
     transaction
         .execute(
             "UPDATE session SET snapshot_json=?2 WHERE id=?1",
-            params![id, serde_json::to_string(&snapshot).map_err(error)?],
+            params![id, super::stored::text(&snapshot)?],
         )
         .map_err(error)?;
+    // `rederive` reads the moved shots again (`session-shots-from-rows` D3).
+    super::stored::sync_shots(transaction, id, &snapshot)?;
     Ok(Some(moved))
 }
 
@@ -227,7 +229,7 @@ pub(super) fn rederive(
     if matches!(status.as_str(), "created" | "running" | "paused") {
         return Err("Session is active: recompute it after it ends".to_owned());
     }
-    let mut snapshot: Snapshot = serde_json::from_str(&text).map_err(error)?;
+    let mut snapshot = super::stored::parse(transaction, id, &text)?;
     let session_target: Target = serde_json::from_str(&target_json).map_err(error)?;
     let mut changed = Vec::new();
     let mut core_shots = Vec::new();
@@ -289,7 +291,7 @@ pub(super) fn rederive(
     for (view, values) in snapshot.shots.iter_mut().map(Arc::make_mut).zip(metrics) {
         view.metrics = Some(values);
     }
-    let text = serde_json::to_string(&snapshot).map_err(error)?;
+    let text = super::stored::text(&snapshot)?;
     let summary = snapshot
         .summary
         .as_ref()

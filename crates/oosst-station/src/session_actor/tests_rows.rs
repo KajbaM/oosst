@@ -152,3 +152,74 @@ async fn fr_data_002_link_checks_only_waiting_shot_rows_with_the_same_result() {
     drop((writer, store));
     let _ = std::fs::remove_dir_all(path.parent().expect("folder"));
 }
+
+/// `session-shots-from-rows` task 1.1 (NFR-REL-002, design D2 and D6): a
+/// read of a stored session gives the snapshot of the last full write, in
+/// the old form (the session row has the shot list) and in the new form
+/// (the session row has an empty shot list, and the shots come from the
+/// shot rows). The session has an undone, a deleted and an excluded shot,
+/// episodes, and a light write after the last full write.
+#[tokio::test]
+async fn nfr_rel_002_read_snapshot_equals_the_saved_snapshot() {
+    let path = library("read-snapshot");
+    let (store, writer) = history::HistoryStore::open(path.clone()).expect("database");
+    let (mut actor, origin) = camera_actor();
+    let t_us = session(&mut actor, origin, 8);
+    actor.action("shot.undo", &json!({})).expect("undo");
+    for (name, shot) in [("shot.delete", 2), ("shot.exclude", 4)] {
+        let id = actor.snapshot.shots[shot].id;
+        actor.action(name, &json!({"shot_id": id})).expect(name);
+    }
+    let mut saved = Saved::default();
+    commit_history(&mut actor, Some(&writer), &mut saved)
+        .await
+        .expect("full write");
+    feed(&mut actor, origin, t_us, t_us + 1_000_000);
+    periodic_write(&mut actor, Some(&writer), &mut saved)
+        .await
+        .expect("light write");
+    assert!(
+        !saved.snapshot.episodes.is_empty(),
+        "the session has episodes"
+    );
+    let id = saved.snapshot.session_id.clone().expect("session id");
+    let expected = serde_json::to_string(&*saved.snapshot).expect("json");
+    let list = store.sessions().expect("list")[0]["analysis"].clone();
+    let read = |label: &'static str| {
+        let writer = writer.clone();
+        let id = id.clone();
+        async move {
+            let snapshot = writer
+                .stored_snapshot(id)
+                .await
+                .expect("read")
+                .expect("stored");
+            (label, serde_json::to_string(&snapshot).expect("json"))
+        }
+    };
+    let (label, text) = read("old form").await;
+    assert_eq!(text, expected, "{label}");
+    // The new form: the session row without the shot list.
+    let rest = serde_json::to_string(&Snapshot {
+        shots: Vec::new(),
+        ..(*saved.snapshot).clone()
+    })
+    .expect("rest");
+    rusqlite::Connection::open(&path)
+        .expect("library")
+        .execute(
+            "UPDATE session SET snapshot_json=?1 WHERE id=?2",
+            rusqlite::params![rest, id],
+        )
+        .expect("new form");
+    let (label, text) = read("new form").await;
+    assert_eq!(text, expected, "{label}");
+    let detail = store.session(&id).expect("detail").expect("stored");
+    assert_eq!(
+        detail["snapshot"],
+        serde_json::from_str::<Value>(&expected).expect("value")
+    );
+    assert_eq!(store.sessions().expect("list")[0]["analysis"], list);
+    drop((writer, store));
+    let _ = std::fs::remove_dir_all(path.parent().expect("folder"));
+}

@@ -6,6 +6,7 @@ All notable changes to OOSST are in this file. The format follows [Keep a Change
 
 ### Changed
 
+- History reads and writes of a session (NFR-REL-002, `session-shots-from-rows`): all reads of a stored session go through one read function, and a session text without a shot list gets its shots from the shot rows. Correction and recompute also write the changed shot rows. The stored form does not change yet.
 - Diagnostics of the History writes (NFR-REL-002, `windows-write-cost`): `GET /api/v1/diagnostics` shows `history.write_phases_us` (the statements, the commit and the WAL checkpoint of each save) and `history.checkpoints`. The writer does the WAL checkpoint itself, as SQLite did before: a passive checkpoint when the WAL has 1000 pages or more. The soak lines and the actor load test show the values, and the Nightly Windows job runs the actor load test before the soak.
 - OpenSpec: the changes `camera-mode-frame-rate` and `camera-rate-overspeed` are archived. The capture spec has the scenario "Each open keeps the selected frame rate" (FR-CAP-002) and the high rate warning (FR-CAP-012).
 

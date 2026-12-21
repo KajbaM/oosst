@@ -145,11 +145,7 @@ pub(super) fn save(
                 "UPDATE session SET snapshot_json=?2,summary_json=?3,updated_utc={NOW_UTC}
                 WHERE id=?1"
             ),
-            params![
-                id,
-                serde_json::to_string(&*snapshot).map_err(error)?,
-                summary
-            ],
+            params![id, super::stored::text(snapshot)?, summary],
         )
         .map_err(error)?;
     rows::sync(

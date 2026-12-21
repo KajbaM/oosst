@@ -4,15 +4,15 @@ The change has two pull requests in a stack. Pull request A (groups 1 and 2) cha
 
 ## 1. Pull request A: tests first
 
-- [ ] 1.1 Write `nfr_rel_002_read_snapshot_equals_the_saved_snapshot` (`history/stored.rs`): after full and light writes of a session with shots, a deleted shot, an excluded shot, episodes and sound events, `read_snapshot` gives the same JSON text as the snapshot of the last full write; a row with a non-empty shot list (old form) reads the same. Verify: the test fails before 2.1 and passes after it.
-- [ ] 1.2 Write `fr_data_001_history_jobs_keep_shot_rows_equal_to_the_session` (`history/stored.rs`): after a correction, an exclusion, a recompute and a metadata edit of a stored session, each `shot.snapshot_json` equals the text of its shot in `read_snapshot`. Verify: the correction case fails before 2.3 (today correction does not write the shot rows) and all pass after it.
+- [x] 1.1 Write `nfr_rel_002_read_snapshot_equals_the_saved_snapshot` (`session_actor/tests_rows.rs`): after a full and a light write of a session with an undone, a deleted and an excluded shot and episodes, the stored snapshot, the session detail and the session list give the snapshot of the last full write, in the old form and in the new form (the session row changed by SQL to an empty shot list). Verify: the new form fails before 2.1 and passes after it.
+- [x] 1.2 Write `fr_data_001_history_jobs_give_the_same_session_in_both_forms` (`history/correction.rs` tests): a correction, an exclusion, a recompute and a metadata edit give the same stored session in the old form and in the new form, and after the jobs each `shot.snapshot_json` equals its shot in the read. Verify: the new form fails before 2.3 ("Shot 12 not found") and passes after it.
 
 ## 2. Pull request A: one read and one write function
 
-- [ ] 2.1 New module `history/stored.rs` with `read_snapshot` (design D2, D6). Verify: 1.1 passes.
-- [ ] 2.2 Each reader of the design context list uses `read_snapshot`: `sessions`, `progress`, `session_detail`, `shot_with_control`, `StoredSnapshot`, `recover_interrupted`, `query.rs`, `correction.rs`, `exclusion.rs`, `recompute.rs` (two reads), `metadata.rs`. A reader that needs no shot reads only the session row, with a comment that says why. Verify: `rg "SELECT .*snapshot_json.* FROM session"` in `history/` shows only `stored.rs`, `removal.rs` (`json_extract`), `schema.rs` (old migrations) and the readers with the comment; the History tests pass.
-- [ ] 2.3 `write_snapshot` in `stored.rs` (design D3); `correction.rs`, `exclusion.rs`, `recompute.rs`, `metadata.rs` and `recover_interrupted` use it. In pull request A it still writes the whole snapshot in the session row. Verify: 1.2 passes; the History and session actor tests pass.
-- [ ] 2.4 `CHANGELOG.md` line, `cargo xtask ci`, Windows clippy. Verify: all pass.
+- [x] 2.1 New module `history/stored.rs` with `read` and `parse` (design D2, D6). Verify: 1.1 passes.
+- [x] 2.2 Each reader of the design context list uses `stored::read` or `stored::parse`: `sessions`, `progress`, `session_detail` (and so `shot_with_control`), `Op::Snapshot`, `recover_interrupted`, `query.rs`, `correction.rs` (and so `exclusion.rs`, `kind.rs`, `delay.rs`, `recalibration.rs`), `recompute.rs` (two reads), `metadata.rs`. Verify: outside the tests, only `stored.rs` and the version-2 migration of `schema.rs` (old texts) parse a session text; the History tests pass.
+- [x] 2.3 `stored::text` and `stored::sync_shots` (design D3): each write of a session text uses `text`; `correction.rs` and `rederive_positions` also write the shot rows before `rederive` reads them. In pull request A, `text` still gives the whole snapshot. Verify: 1.2 passes; the History and session actor tests pass (570).
+- [x] 2.4 `CHANGELOG.md` line, `cargo xtask ci`, Windows clippy. Verify: all pass.
 
 ## 3. Pull request B: tests first
 
