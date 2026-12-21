@@ -24,4 +24,5 @@
 ## 5. Verification
 
 - [x] 5.1 `openspec validate --all --strict`, `npm --prefix web run build`, `cargo xtask ci` and a short soak (`OOSST_SOAK_SECONDS=120`).
-- [ ] 5.2 Read the next Windows Nightly soak and record the values in GAPS.
+- [x] 5.2 Read the next Windows Nightly soak and record the values in GAPS.
+  - Done (2026-12-21): Nightly run 50675733201, `openspec/GAPS.md` section "Soak", Windows.

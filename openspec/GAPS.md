@@ -105,7 +105,22 @@ Windows (`windows-soak`, 2026-12-11): `nightly.yml` runs the same 2 h soak at 10
   - The late camera frames come with the drops, so the simulator thread did not get CPU time on the runner, as in the VM soak.
   - Also: every 20 to 30 min, one 5 min period has a p95 of about 400 ms in the stage "vision to actor", without drops (at 3061 s, 4261 s, 5162 s and 6362 s). Three periods have no p95 value (`NaN`), as in the VM soak. The cause of both is not known.
   - The owner decides: (a) investigate the 400 ms stalls of the stage "vision to actor" on Windows (a change after 0.8.5); (b) let the drop check of the Windows Nightly soak accept drops that come with late camera frames, and report them (a spec change of docs/19 §2.7); (c) keep `soak-windows` red and read its memory lines before each release (`RELEASING.md`). Recommendation: (a), and (c) until (a) is done.
-  - The change `history-write-timing` (2026-12-20) measures hypothesis 1: the actor waits for slow History commits, so the camera samples wait too. The next Nightly soak lines show the largest write and actor wait; record the values here.
+  - The change `history-write-timing` (2026-12-20) measures hypothesis 1: the actor waits for slow History commits, so the camera samples wait too. The next Nightly soak lines show the largest write and actor wait; the values are below.
+  - Result of `history-write-timing` (task 5.2): Nightly run 50675733201 (2026-12-20, commit `bdef4e1`, 484 shots). It is the first run with the write and wait values, and the first run with the frame loop of the simulated camera (`soak-frame-loop`). It failed on the drop check and the latency check:
+
+    | Check | Result |
+    |---|---|
+    | Memory after the 600 s warm-up | Pass: working set 47412 → 68320 kB (20.4 MiB); private bytes 67172 → 89652 kB |
+    | p95 drift | Pass: 8.03 → 7.97 ms |
+    | Pipeline drops | Fail: 20 drops and 73 late camera frames of 725827, all from 6451 s to 6511 s |
+    | Largest p95 of a period | 187.72 ms (NFR-LAT-001 limit 35 ms at 100 fps) |
+
+  - The actor commit wait is the History write time plus less than 0.1 ms in each line. So the actor waits for each commit (hypothesis 1).
+  - The write time on the Windows runner grows during the session. The largest write of a 5 s window is 7 to 11 ms up to 1260 s, and 250 to 330 ms in most windows after 5700 s. Full writes (`save`) and light writes (`save_light`) both reach these values. `snapshot_json` grows from 12579 to 1058914 bytes. The Linux Nightly soak of the same run, with the same `snapshot_json` size, has a largest write of 18 ms in 2 h.
+  - The drop burst comes with the largest write of the run (1873 ms) and with 63 late camera frames. The late camera frames show that the simulator thread also did not get CPU time. So the runner stalled, and the actor wait for the slow commit added to the stall.
+  - The 400 ms periods of "vision to actor" without drops did not occur in this run. In the nine runs before it, they occurred every 20 to 30 min. One run is not sufficient to show that the frame loop removed them.
+  - In the nine Windows runs from 2026-12-13 to 2026-12-20, the largest drop burst starts between 5760 s and 6670 s of the soak. Seven of these runs also have a smaller burst between 2220 s and 3060 s. The cause of this period of about 1 h is not known. A scheduled task of the runner image or the virus scanner are possible causes.
+  - The owner decides the fix (option (a)): (a1) the actor does not wait for the commit of a periodic or light write (a write outbox; the crash recovery of FR-DATA-002 must stay); (a2) a full write does not rewrite the whole `snapshot_json`; (a3) find the cause of the slow light writes on Windows (`synchronous=FULL`, the size of the WAL file, the virus scanner). Recommendation: (a3) first, because it is a measurement only, then (a1).
 
 - Raspberry Pi 4 soak (`raspberry-pi-station` task 1.1, 2026-12-20, Raspberry Pi 4 Model B 4 GB with a fan, Raspberry Pi OS Lite 64-bit (trixie), release build of `main` on the Pi, `OOSST_SOAK_SECONDS=1800`, the station service stopped):
 
