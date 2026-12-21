@@ -1009,6 +1009,14 @@ impl CameraSettingsStore {
         }
     }
 
+    /// True when the simulated devices lose no data and wait for the
+    /// pipeline: `replay` and record mode (FR-DATA-009).
+    pub fn lossless(&self) -> bool {
+        self.simulator
+            .as_ref()
+            .is_some_and(|simulator| simulator.lossless())
+    }
+
     /// `trace.interp_max_ms` resolved for the device's camera mode, µs.
     pub fn interp_max_us(&self, id: &str) -> i64 {
         let settings = self.tracking.app.load();

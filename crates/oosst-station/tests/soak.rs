@@ -99,7 +99,8 @@ fn folder() -> PathBuf {
 /// diagnostics document (NFR-REL-002, `shot-work-flat` design D1). Then the
 /// largest History write and the largest actor wait for a commit, in the
 /// last 5 s and since start, and the `snapshot_json` bytes
-/// (`history-write-timing`).
+/// (`history-write-timing`), the camera samples lost before the actor and
+/// the write outbox (`history-write-outbox`).
 fn latency_line(doc: &Value) -> String {
     let session = &doc["session"];
     let p95 = |value: &Value| value["p95"].as_f64().unwrap_or(f64::NAN);
@@ -111,7 +112,7 @@ fn latency_line(doc: &Value) -> String {
         )
     };
     format!(
-        "shots {}: aim latency p95 {:.2} ms; stage p95: frame to vision {:.3}, vision to actor {:.3}, in actor {:.3} ms; history write: {}; actor commit wait: {}; snapshot_json {} bytes; {}",
+        "shots {}: aim latency p95 {:.2} ms; stage p95: frame to vision {:.3}, vision to actor {:.3}, in actor {:.3} ms; history write: {}; actor commit wait: {}; snapshot_json {} bytes; forward overruns {}; outbox {}; {}",
         session["shots"],
         p95(&session["aim_latency_ms"]),
         p95(&stages["frame_to_vision"]),
@@ -120,6 +121,8 @@ fn latency_line(doc: &Value) -> String {
         largest(&doc["history"]["write_us"]),
         largest(&session["history_wait_us"]),
         doc["history"]["snapshot_json_bytes"],
+        doc["camera"]["performance"]["forward_overruns"],
+        session["history_outbox"],
         write_cost_line(&doc["history"])
     )
 }

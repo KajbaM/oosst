@@ -56,7 +56,7 @@ Aim samples have no commit rule now either: between two periodic writes they go 
 | Command | During a write |
 |---|---|
 | `CameraSample`, `CalibrationVersion`, `TrackingLost`, `AudioRejected`, `SoundEnvelope`, `AudioSnippet`, `AudioEnvelope`, `Perf` | Apply at once. Rows and changes go into the next write. |
-| `InputView`, `Diagnostics`, `WizardTap` | Answer at once. The input loop waits for the `InputView` and `WizardTap` answers, so a wait would stop the camera samples. |
+| `InputView`, `Diagnostics`, `ClockOrigin`, `WizardTap` | Answer at once. The input loop waits for the `InputView` and `WizardTap` answers, so a wait would stop the camera samples. |
 | `AudioShot`, `CameraShot` | Apply at once. The answer goes into the staged batch, after the next write. A refused shot gets its answer at once, as now. |
 | All others (`Action`, `NewSession`, `Snapshot`, corrections, stored jobs, `Shutdown`, settings) | Wait in order in a list until no write is in progress. |
 

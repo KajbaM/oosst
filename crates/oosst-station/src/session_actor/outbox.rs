@@ -307,8 +307,8 @@ struct Batch {
 }
 
 /// True when `command` must wait until no write is in progress (design D3).
-/// The other commands are the inputs of live aiming, and two reads that do
-/// not go to a client as session state.
+/// The other commands are the inputs of live aiming, and reads that do not
+/// go to a client as session state.
 pub(super) fn waits(command: &Command) -> bool {
     !matches!(
         command,
@@ -324,6 +324,7 @@ pub(super) fn waits(command: &Command) -> bool {
             | Command::Perf { .. }
             | Command::CameraShot { .. }
             | Command::InputView(_)
+            | Command::ClockOrigin(_)
             | Command::Diagnostics(_)
     )
 }
