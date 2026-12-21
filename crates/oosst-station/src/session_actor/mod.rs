@@ -12,6 +12,7 @@ mod lifecycle;
 mod metrics_job;
 pub mod mpi;
 pub mod notes;
+mod outbox;
 mod patch_job;
 mod shots;
 mod simulator;
@@ -28,6 +29,8 @@ mod tests_live_metrics;
 mod tests_meta;
 #[cfg(test)]
 mod tests_modes;
+#[cfg(test)]
+mod tests_outbox;
 #[cfg(test)]
 mod tests_patch;
 #[cfg(test)]
@@ -49,6 +52,9 @@ pub mod wizard;
 use crate::{camera, diagnostics, history, ServerEvent};
 use episodes::EpisodeTracker;
 use oosst_core::{session::SessionState, settings::Settings, Target};
+#[cfg(test)]
+use outbox::light_write_allowed;
+use outbox::{commit_history, periodic_write, Saved, HISTORY_WAIT_KINDS};
 use serde_json::{json, Value};
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
@@ -856,163 +862,6 @@ impl Actor {
 #[cfg(test)]
 pub async fn run_actor(commands: mpsc::Receiver<Command>, events: broadcast::Sender<ServerEvent>) {
     run_actor_with_history(commands, events, None).await;
-}
-
-/// What the last successful commit wrote, for rollback on a failed write.
-/// The state of the last full write: the rollback state after a failed
-/// write (NFR-REL-001). The snapshot is the one that the writer stored
-/// (`actor-flush-load` design D3).
-#[derive(Default)]
-struct Saved {
-    snapshot: Arc<Snapshot>,
-    engine: Option<SessionState>,
-    /// Light periodic writes since the last full write (design D2).
-    light_writes: u32,
-}
-
-/// A periodic write without a state change is light, except each
-/// `FULL_WRITE_EVERY`-th one, which is full. A recovered snapshot is then
-/// at most `FULL_WRITE_EVERY` × `storage.stream_flush_ms` old (FR-DATA-002,
-/// docs/16 §5).
-const FULL_WRITE_EVERY: u32 = 10;
-
-/// The kinds of [`Actor::history_wait`]: a full write and a light write.
-const HISTORY_WAIT_KINDS: [&str; 2] = ["full", "light"];
-
-/// Sends `request` to the History writer and records the time that the
-/// actor waits for the commit (NFR-REL-002, `history-write-timing`).
-async fn timed_commit(
-    wait: &crate::write_timing::WindowMax,
-    writer: &history::HistoryWriter,
-    request: history::SaveRequest,
-) -> Result<(), String> {
-    let kind = u8::from(request.light.is_some());
-    let started = Instant::now();
-    let result = writer.commit(request).await;
-    let now = Instant::now();
-    wait.record(now, now.saturating_duration_since(started), kind);
-    result
-}
-
-async fn commit_history(
-    actor: &mut Actor,
-    writer: Option<&history::HistoryWriter>,
-    saved: &mut Saved,
-) -> Result<(), String> {
-    let Some(writer) = writer else {
-        actor.dirty = false;
-        actor.patch_unsaved = false;
-        actor.pending_deletes.clear();
-        actor.pending_profiles.clear();
-        return Ok(());
-    };
-    swap::create_profiles(actor, writer).await;
-    for id in std::mem::take(&mut actor.pending_deletes) {
-        // Cancel and committed discard delete what was saved (docs/12 §2).
-        if let Err(error) = writer.delete(id.clone()).await {
-            tracing::warn!(%id, %error, "session delete failed");
-            actor.pending_deletes.push(id);
-        }
-    }
-    actor.sync_snapshot();
-    let points = std::mem::take(&mut actor.recorded_points);
-    let shifts = std::mem::take(&mut actor.pending_shifts);
-    let snippets = std::mem::take(&mut actor.pending_snippets);
-    let calibration_events = std::mem::take(&mut actor.pending_calibration_events);
-    let streams = std::mem::take(&mut actor.pending_streams);
-    // One copy for the writer and the rollback state (design D3).
-    let snapshot = Arc::new(actor.snapshot.clone());
-    let request = history::SaveRequest {
-        snapshot: Arc::clone(&snapshot),
-        points: points.clone(),
-        shifts: shifts.clone(),
-        extra: actor.storage_extra(),
-        snippets: snippets.clone(),
-        calibration_events: calibration_events.clone(),
-        raw_frame: actor.raw_frame,
-        streams: streams.clone(),
-        settings: Arc::clone(&actor.settings),
-        preset_json: actor.preset_json(),
-        light: None,
-    };
-    if let Err(error) = timed_commit(&actor.history_wait, writer, request).await {
-        actor.recorded_points = points;
-        actor.pending_shifts = shifts;
-        actor.pending_snippets = snippets;
-        actor.pending_calibration_events = calibration_events;
-        actor.pending_streams = streams;
-        actor.rollback((*saved.snapshot).clone(), saved.engine.clone());
-        return Err(format!("History write failed; session stopped: {error}"));
-    }
-    actor.dirty = false;
-    saved.snapshot = snapshot;
-    saved.engine.clone_from(&actor.engine);
-    saved.light_writes = 0;
-    actor.patch_unsaved = false;
-    Ok(())
-}
-
-/// True when the next periodic write can be light (FR-DATA-002, design D2
-/// of `actor-flush-load`): the session state did not change since the last
-/// full write, and no row waits that only a full write stores. Snippets
-/// update `sound_event` rows, which only a full write stores.
-fn light_write_allowed(actor: &Actor, saved: &Saved) -> bool {
-    let status = actor
-        .engine
-        .as_ref()
-        .map(|engine| lifecycle::status_name(engine.status));
-    !actor.dirty
-        && !actor.patch_unsaved
-        && saved.light_writes + 1 < FULL_WRITE_EVERY
-        && saved.snapshot.session_id.is_some()
-        && saved.snapshot.session_id == actor.snapshot.session_id
-        && saved.snapshot.input_mode == actor.snapshot.input_mode
-        && status == Some(saved.snapshot.status.as_str())
-        && actor.pending_shifts.is_empty()
-        && actor.pending_deletes.is_empty()
-        && actor.pending_snippets.is_empty()
-        && actor.pending_calibration_events.is_empty()
-        && actor.pending_profiles.is_empty()
-}
-
-/// The periodic write of the actor loop (FR-DATA-002, docs/16 §5): light
-/// when [`light_write_allowed`], else a full [`commit_history`]. A light
-/// write stores the new stream samples and the session duration only, and
-/// sends the snapshot of the last full write, without a copy.
-async fn periodic_write(
-    actor: &mut Actor,
-    writer: Option<&history::HistoryWriter>,
-    saved: &mut Saved,
-) -> Result<(), String> {
-    let Some(writer) = writer.filter(|_| light_write_allowed(actor, saved)) else {
-        return commit_history(actor, writer, saved).await;
-    };
-    let duration_us = actor.engine.as_ref().map_or(0, |engine| {
-        oosst_core::session::active_and_paused_us(engine).0
-    });
-    let points = std::mem::take(&mut actor.recorded_points);
-    let streams = std::mem::take(&mut actor.pending_streams);
-    let request = history::SaveRequest {
-        snapshot: Arc::clone(&saved.snapshot),
-        points: points.clone(),
-        shifts: Vec::new(),
-        extra: history::Extra::default(),
-        snippets: Vec::new(),
-        calibration_events: Vec::new(),
-        raw_frame: actor.raw_frame,
-        streams: streams.clone(),
-        settings: Arc::clone(&actor.settings),
-        preset_json: None,
-        light: Some(history::LightWrite { duration_us }),
-    };
-    if let Err(error) = timed_commit(&actor.history_wait, writer, request).await {
-        actor.recorded_points = points;
-        actor.pending_streams = streams;
-        actor.rollback((*saved.snapshot).clone(), saved.engine.clone());
-        return Err(format!("History write failed; session stopped: {error}"));
-    }
-    saved.light_writes += 1;
-    Ok(())
 }
 
 /// Runs a History job on the ended session that the actor holds, then

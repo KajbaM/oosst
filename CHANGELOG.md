@@ -6,6 +6,7 @@ All notable changes to OOSST are in this file. The format follows [Keep a Change
 
 ### Changed
 
+- History writes of the session actor (FR-DATA-002, NFR-REL-001, `history-write-outbox`): a write now has a start step and an end step, and the rollback state after a failed write is the state at the start of the last full write. The behaviour of the station does not change.
 - CI concurrency: a push to `main` no longer cancels the running CI run of `main`; the new run waits. A new push to a pull request still cancels the older run of that pull request. Only one Nightly run is active at a time.
 - History library schema 13 (NFR-REL-002, ADR-024, `session-shots-from-rows`): each shot record is stored once, in its shot row, and `session.snapshot_json` has an empty shot list. A full write at 900 shots writes 186 KB instead of 1.3 MB, so it causes fewer WAL checkpoints. The first start migrates the library and writes `backups/pre-migration-v12.db`. **Compatibility:** a station of version 0.8.x or older refuses a library or a `.oosst` file of version 13 ("Install a newer station"), and a hub of an older version cannot collect the sessions of a newer station.
 - History reads and writes of a session (NFR-REL-002, `session-shots-from-rows`): all reads of a stored session go through one read function, and a session text without a shot list gets its shots from the shot rows. Correction and recompute also write the changed shot rows. The stored form does not change yet.
