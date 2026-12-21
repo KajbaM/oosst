@@ -94,7 +94,7 @@ pub struct LatencyStages {
     /// A classified sample includes the look-ahead frame (FR-DET-009).
     pub frame_to_vision: Latency,
     /// End of vision to the start of the sample in the session actor: the
-    /// wait for the input tick and the wait in the command queue.
+    /// wake of the input loop and the wait in the command queue.
     pub vision_to_actor: Latency,
     /// Start of the sample in the session actor to its `aim` emission.
     pub in_actor: Latency,

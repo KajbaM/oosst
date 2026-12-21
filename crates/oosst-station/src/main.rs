@@ -1982,9 +1982,11 @@ pub(crate) async fn forward_camera_samples(
     aims
 }
 
-/// Camera samples and shot decisions run every `INPUT_TICK`, so the wait
-/// adds at most 5 ms to the aim latency (NFR-LAT-001) and to the shot
-/// latency (NFR-LAT-004). The session snapshot and the capture control run
+/// The vision thread wakes the input loop for each frame, so the aim latency
+/// does not depend on the phase between the frames and this tick
+/// (NFR-LAT-001). Shot decisions run every `INPUT_TICK`, so the wait adds at
+/// most 5 ms to the shot latency (NFR-LAT-004). The tick also forwards the
+/// samples of a wake that the loop did not see. The session snapshot and the capture control run
 /// every `HOUSEKEEPING_TICKS` ticks (20 ms).
 const INPUT_TICK: Duration = Duration::from_millis(5);
 const HOUSEKEEPING_TICKS: u64 = 4;
@@ -2039,7 +2041,24 @@ async fn run_inputs(state: AppState) {
     // The input view, camera-session flag and camera of the last housekeeping tick.
     let mut last: Option<(session_actor::InputView, bool, Option<String>)> = None;
     loop {
-        ticker.tick().await;
+        // The tick goes first: many frames cannot stop the shot decisions.
+        tokio::select! {
+            biased;
+            _ = ticker.tick() => {}
+            () = state.camera_settings.tracking.samples_ready.notified() => {
+                if let Some((id, target_id)) = forwarding.as_ref() {
+                    forward_and_watch(
+                        &state,
+                        id,
+                        target_id,
+                        &mut camera_cursor,
+                        &mut camera_visible,
+                    )
+                    .await;
+                }
+                continue;
+            }
+        }
         let housekeeping = tick.is_multiple_of(HOUSEKEEPING_TICKS);
         tick = tick.wrapping_add(1);
         if !housekeeping {

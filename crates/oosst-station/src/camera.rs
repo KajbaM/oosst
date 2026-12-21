@@ -564,6 +564,9 @@ pub struct TrackingInputs {
     /// tracker measures the radius and does not hold it at the expected
     /// radius (FR-CAL-004, docs/10 §6.3). The session actor sets it.
     pub measure_radius: Arc<std::sync::atomic::AtomicBool>,
+    /// The vision thread signals each processed frame, so the input loop
+    /// forwards its samples at once (NFR-LAT-001).
+    pub samples_ready: tokio::sync::Notify,
 }
 
 /// One tracker sample of one camera frame for the session actor

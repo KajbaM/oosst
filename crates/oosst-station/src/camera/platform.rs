@@ -533,6 +533,7 @@ fn stream_pipeline(
                         |t_us| session_instant(started_at, t_us),
                         (format.width, format.height),
                     );
+                    settings.tracking.samples_ready.notify_one();
                     counters
                         .tracker
                         .store(Some(std::sync::Arc::new(*tracker.counters())));
