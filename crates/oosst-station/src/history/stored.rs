@@ -56,10 +56,10 @@ fn shots(connection: &Connection, id: &str) -> Result<Vec<Arc<ShotView>>, String
     Ok(shots)
 }
 
-/// The `session.snapshot_json` text of `snapshot` (design D4). Write the
-/// shot rows with [`sync_shots`].
+/// The `session.snapshot_json` text of `snapshot`: the snapshot without
+/// its shot list (design D4). Write the shot rows with [`sync_shots`].
 pub(super) fn text(snapshot: &Snapshot) -> Result<String, String> {
-    serde_json::to_string(snapshot).map_err(error)
+    rows::session_text(snapshot)
 }
 
 /// Writes the shot rows of `snapshot` after a History job changed its

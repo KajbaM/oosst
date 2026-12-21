@@ -1,0 +1,171 @@
+//! Schema version 13 (`session-shots-from-rows`, ADR-024, FR-DATA-001,
+//! FR-DATA-005, NFR-DATA-001): the migration and the import of a
+//! version-12 session file keep the shots.
+//!
+//! `testdata/storage/history-v12.db` is a version-12 library: one ended
+//! session with 30 shots (shot 2 deleted in Live, a correction of shot 30
+//! and an exclusion of shot 7 in History), one recovered session, one
+//! running session, and one ended session of 8 shots without the shot row
+//! of shot 5. `history-v12.expected.json` has the reads of a copy of it
+//! that the schema-12 code opened: the session list, and the detail and
+//! the stored snapshot of each session. The ignored test
+//! `make_history_v12_fixture` of the schema-12 code made both files. Find
+//! it with `git log -S make_history_v12_fixture`.
+
+use super::*;
+use std::path::PathBuf;
+
+const V12_FIXTURE: &[u8] = include_bytes!("../../../../testdata/storage/history-v12.db");
+const V12_EXPECTED: &str = include_str!("../../../../testdata/storage/history-v12.expected.json");
+/// The ended session with 30 shots, a correction and an exclusion.
+const ENDED: &str = "01a29887-2e8a-717e-b455-61b65fe4bb96";
+/// The ended session without the shot row of shot 5.
+const MISSING_ROW: &str = "01a29887-3090-73cc-a9a5-c1f18cf3ef21";
+
+fn temp_path(name: &str) -> PathBuf {
+    let folder = std::env::temp_dir().join(format!("oosst-{name}-{}", uuid::Uuid::now_v7()));
+    std::fs::create_dir_all(&folder).expect("temp folder");
+    folder.join("oosst.db")
+}
+
+fn cleanup(path: &std::path::Path) {
+    if let Some(folder) = path.parent() {
+        let _ = std::fs::remove_dir_all(folder);
+    }
+}
+
+/// The reads of the library at `path`, in the form of
+/// `history-v12.expected.json`.
+async fn reads(path: &std::path::Path) -> Value {
+    let (store, writer) = HistoryStore::open(path.to_path_buf()).expect("library");
+    let sessions = store.sessions().expect("list");
+    let mut details = serde_json::Map::new();
+    let mut snapshots = serde_json::Map::new();
+    for entry in sessions.as_array().expect("sessions") {
+        let id = entry["id"].as_str().expect("id").to_owned();
+        details.insert(
+            id.clone(),
+            store.session(&id).expect("detail").expect("stored"),
+        );
+        let snapshot = writer
+            .stored_snapshot(id.clone())
+            .await
+            .expect("read")
+            .expect("stored");
+        snapshots.insert(id, serde_json::to_value(&snapshot).expect("json"));
+    }
+    drop((store, writer));
+    json!({"sessions": sessions, "details": details, "snapshots": snapshots})
+}
+
+/// The JSON path of the first difference of `a` and `b`, if any.
+fn first_difference(a: &Value, b: &Value, path: &str) -> Option<String> {
+    match (a, b) {
+        (Value::Object(a), Value::Object(b)) => a
+            .keys()
+            .chain(b.keys().filter(|key| !a.contains_key(*key)))
+            .find_map(|key| {
+                first_difference(
+                    a.get(key).unwrap_or(&Value::Null),
+                    b.get(key).unwrap_or(&Value::Null),
+                    &format!("{path}.{key}"),
+                )
+            }),
+        (Value::Array(a), Value::Array(b)) if a.len() == b.len() => a
+            .iter()
+            .zip(b)
+            .enumerate()
+            .find_map(|(index, (a, b))| first_difference(a, b, &format!("{path}[{index}]"))),
+        _ if a == b => None,
+        _ => Some(format!("{path}: {a} != {b}")),
+    }
+}
+
+/// The length of the shot list of each session row, by id.
+fn shot_lists(path: &std::path::Path) -> Vec<(String, i64)> {
+    Connection::open(path)
+        .expect("library")
+        .prepare("SELECT id,json_array_length(snapshot_json,'$.shots') FROM session ORDER BY id")
+        .and_then(|mut statement| {
+            statement
+                .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+                .collect()
+        })
+        .expect("session rows")
+}
+
+fn user_version(path: &std::path::Path) -> u32 {
+    Connection::open(path)
+        .expect("library")
+        .pragma_query_value(None, "user_version", |row| row.get(0))
+        .expect("version")
+}
+
+/// FR-DATA-001 scenario "The migration to version 13 keeps the shots"
+/// (`session-shots-from-rows` task 3.2).
+#[tokio::test]
+async fn fr_data_001_migration_to_version_13_keeps_the_shots() {
+    let path = temp_path("v13-migration");
+    std::fs::write(&path, V12_FIXTURE).expect("fixture");
+    assert_eq!(user_version(&path), 12);
+    let read = reads(&path).await;
+    assert_eq!(user_version(&path), LATEST_VERSION);
+    let backup = path.with_file_name("backups").join("pre-migration-v12.db");
+    assert_eq!(user_version(&backup), 12, "pre-migration backup");
+    for (id, shots) in shot_lists(&path) {
+        let expected = if id == MISSING_ROW { 8 } else { 0 };
+        assert_eq!(shots, expected, "shot list of session {id}");
+    }
+    let expected: Value = serde_json::from_str(V12_EXPECTED).expect("expected reads");
+    assert_eq!(
+        first_difference(&read, &expected, "$"),
+        None,
+        "reads after the migration"
+    );
+    cleanup(&path);
+}
+
+/// FR-DATA-005 (`session-shots-from-rows` task 3.4): a version-12 session
+/// file imports and reads as before. The file is the fixture with one
+/// session, as the export of a version-12 station writes it.
+#[test]
+fn fr_data_005_import_of_a_version_12_file() {
+    let expected: Value = serde_json::from_str(V12_EXPECTED).expect("expected reads");
+    for id in [ENDED, MISSING_ROW] {
+        let file = temp_path("v12-file").with_file_name("session.oosst");
+        std::fs::write(&file, V12_FIXTURE).expect("fixture");
+        {
+            let connection = Connection::open(&file).expect("file");
+            connection
+                .execute_batch("PRAGMA foreign_keys=ON;")
+                .expect("cascade");
+            connection
+                .execute("DELETE FROM session WHERE id!=?1", [id])
+                .expect("one session");
+            connection
+                .execute_batch("PRAGMA journal_mode=DELETE;")
+                .expect("one file");
+        }
+        assert_eq!(user_version(&file), 12);
+        assert_eq!(archive::check_file(&file).expect("checked"), id);
+        assert_eq!(user_version(&file), LATEST_VERSION);
+        let library = temp_path("v13-import");
+        let mut connection = Connection::open(&library).expect("library");
+        schema::migrate(&mut connection, &library, 0).expect("schema");
+        let answer =
+            archive::import(&mut connection, &file, id, archive::OnConflict::Ask).expect("import");
+        assert_eq!(answer["status"], "imported", "{answer}");
+        let snapshot = stored::read(&connection, id)
+            .expect("read")
+            .expect("stored");
+        let read = serde_json::to_value(&snapshot).expect("json");
+        assert_eq!(
+            first_difference(&read, &expected["snapshots"][id], "$"),
+            None,
+            "session {id}"
+        );
+        drop(connection);
+        cleanup(&file);
+        cleanup(&library);
+    }
+}

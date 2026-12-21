@@ -974,9 +974,76 @@ async fn nfr_rel_002_actor_load_at_900_shots() {
             changed_p50 <= 15.0,
             "write after a change p50 {changed_p50:.2} ms > 15 ms"
         );
+        assert_full_write_without_shot_list(&mut actor, &store, &writer, &path, &mut saved).await;
     }
     drop((writer, store));
     let _ = std::fs::remove_dir_all(path.parent().expect("folder"));
+}
+
+/// NFR-REL-002 scenario "A full write does not rewrite the shot list"
+/// (`session-shots-from-rows` task 3.3): after a full write of the session,
+/// the session row text is at most 25 % of the snapshot JSON, a full write
+/// formats only the shot rows of the changed shots, and the stored
+/// session reads as the snapshot of the actor.
+async fn assert_full_write_without_shot_list(
+    actor: &mut Actor,
+    store: &history::HistoryStore,
+    writer: &history::HistoryWriter,
+    path: &Path,
+    saved: &mut Saved,
+) {
+    commit_history(actor, Some(writer), saved)
+        .await
+        .expect("full write");
+    let whole = serde_json::to_vec(&actor.snapshot).expect("json").len() as u64;
+    let rest = store.diagnostics()["snapshot_json_bytes"]
+        .as_u64()
+        .expect("session text bytes");
+    assert!(
+        rest * 4 <= whole,
+        "session text {rest} bytes > 25 % of the snapshot JSON {whole} bytes"
+    );
+    let mut changed = actor.snapshot.clone();
+    let last = changed.shots.len() - 1;
+    Arc::make_mut(&mut changed.shots[last]).x_mm += 0.5;
+    let formats = history::shot_formats(
+        path,
+        &[&actor.snapshot, &actor.snapshot, &changed],
+        &actor.storage_extra(),
+    );
+    assert_eq!(formats[1..], [0, 1], "shot rows of a full write");
+    // `shot_formats` wrote the changed shot; write the snapshot again.
+    history::full_row_rewrite(path, &actor.snapshot, &actor.storage_extra());
+    let id = actor.snapshot.session_id.clone().expect("session id");
+    let expected = serde_json::to_string(&actor.snapshot).expect("json");
+    let mut read_ms = Vec::new();
+    for form in ["new", "old"] {
+        if form == "old" {
+            // The form of schema 12: the session row has the shot list.
+            Connection::open(path)
+                .expect("library")
+                .execute(
+                    "UPDATE session SET snapshot_json=?1 WHERE id=?2",
+                    rusqlite::params![expected, id],
+                )
+                .expect("old form");
+        }
+        let started = Instant::now();
+        let stored = writer
+            .stored_snapshot(id.clone())
+            .await
+            .expect("read")
+            .expect("stored");
+        read_ms.push(ms(started));
+        let text = serde_json::to_string(&stored).expect("json");
+        assert!(text == expected, "stored session, {form} form");
+    }
+    eprintln!(
+        "read {} shots: session text {rest} of {whole} bytes, read_snapshot {:.2} ms (old form {:.2} ms)",
+        actor.snapshot.shots.len(),
+        read_ms[0],
+        read_ms[1]
+    );
 }
 
 /// FR-MET-002 (`live-metrics-consistency` task 1.2, Q-MET-5): after a

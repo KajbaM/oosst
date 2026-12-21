@@ -224,20 +224,14 @@ pub fn source_name(source: SoundSource) -> &'static str {
     }
 }
 
-/// The `snapshot_json` text of a full write: the same text as
-/// `serde_json::to_string(snapshot)` (A12). The text of each shot comes
-/// from the row cache when the shot has the same record (by pointer) as at
-/// the last write, so the work does not grow with the unchanged shots
-/// (NFR-REL-002, `shot-work-flat` task 4.1). The cache then keeps only the
-/// shots of `snapshot`.
+/// The `session.snapshot_json` text of a full write: the snapshot with an
+/// empty shot list (`session-shots-from-rows` design D4, ADR-024). The
+/// shot rows hold the shot texts. The row cache keeps the text of each
+/// shot of `snapshot` for `upsert_shot`: an unchanged shot (same record by
+/// pointer as at the last write) keeps its text, so the work does not grow
+/// with the unchanged shots (NFR-REL-002, `shot-work-flat` task 4.1).
 pub fn snapshot_json(snapshot: &Snapshot, cache: &mut RowCache) -> Result<String, String> {
-    /// The key of the shot list with an empty list. serde_json escapes
-    /// each `"` in a string, so this text cannot be in a string value. The
-    /// fields before `shots` are not objects, so the first match is the
-    /// key of the snapshot.
-    const EMPTY_SHOTS: &str = "\"shots\":[]";
     let mut kept = std::mem::take(&mut cache.texts);
-    let mut parts = Vec::with_capacity(snapshot.shots.len());
     for shot in &snapshot.shots {
         if let Some(entry) = kept
             .remove(&shot.number)
@@ -245,29 +239,33 @@ pub fn snapshot_json(snapshot: &Snapshot, cache: &mut RowCache) -> Result<String
         {
             cache.texts.insert(shot.number, entry);
         }
-        parts.push(cache.shot_text(shot)?);
+        cache.shot_text(shot)?;
     }
     drop(kept);
-    let rest = text(&Snapshot {
+    session_text(snapshot)
+}
+
+/// The stored text of the session row (ADR-024): the snapshot with an
+/// empty shot list. When the shots are not in the order of the read
+/// (`shots_in_read_order`), the text keeps the shot list, so the read gives
+/// the same list (`session-shots-from-rows` design D2 and D6).
+pub fn session_text(snapshot: &Snapshot) -> Result<String, String> {
+    if !shots_in_read_order(&snapshot.shots) {
+        return text(snapshot);
+    }
+    text(&Snapshot {
         shots: Vec::new(),
         ..snapshot.clone()
-    })?;
-    let at = rest
-        .find(EMPTY_SHOTS)
-        .ok_or("The snapshot JSON has no shot list")?
-        + EMPTY_SHOTS.len()
-        - 1;
-    let size = parts.iter().map(|part| part.len() + 1).sum::<usize>();
-    let mut json = String::with_capacity(rest.len() + size);
-    json.push_str(&rest[..at]);
-    for (index, part) in parts.iter().enumerate() {
-        if index > 0 {
-            json.push(',');
-        }
-        json.push_str(part);
-    }
-    json.push_str(&rest[at..]);
-    Ok(json)
+    })
+}
+
+/// True when `shots` are in the order in which the read puts the shot
+/// rows: by time, then by number. The actor keeps this order (late and
+/// promoted shots go in at their time).
+pub fn shots_in_read_order(shots: &[Arc<ShotView>]) -> bool {
+    shots
+        .windows(2)
+        .all(|pair| (pair[0].t_us, pair[0].number) < (pair[1].t_us, pair[1].number))
 }
 
 /// Writes every normalised row of one session (see the module doc).
