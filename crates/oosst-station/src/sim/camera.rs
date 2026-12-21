@@ -113,6 +113,9 @@ pub fn open(
     let thread = std::thread::Builder::new()
         .name("sim-camera".to_owned())
         .spawn(move || {
+            // This thread takes the place of the camera hardware, which other
+            // programs cannot delay.
+            crate::thread_priority::raise(crate::thread_priority::Class::Critical);
             while !sensor.stop.load(Ordering::Relaxed) {
                 let frame = sensor.next_frame();
                 let failed = frame.is_err();

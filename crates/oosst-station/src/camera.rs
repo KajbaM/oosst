@@ -141,6 +141,11 @@ struct PipelineCounters {
     /// Longest time between two frame reads of the capture thread, µs. A
     /// long pause makes the driver drop frames (A10).
     max_read_gap_us: AtomicU64,
+    /// Longest wait of a frame in the queue before the vision thread, µs
+    /// (A10). It shows a vision thread that did not get CPU time.
+    max_queue_wait_us: AtomicU64,
+    /// The vision thread runs at the raised priority (NFR-PERF-011).
+    vision_priority_raised: std::sync::atomic::AtomicBool,
     /// Debug channel counters (FR-DET-012).
     debug: debug::DebugCounters,
 }
@@ -235,6 +240,8 @@ impl Default for PipelineCounters {
             forward_overruns: AtomicU64::new(0),
             first_frame_us: AtomicU64::new(0),
             max_read_gap_us: AtomicU64::new(0),
+            max_queue_wait_us: AtomicU64::new(0),
+            vision_priority_raised: std::sync::atomic::AtomicBool::new(false),
             debug: debug::DebugCounters::default(),
         }
     }
@@ -435,6 +442,8 @@ impl PipelineCounters {
             "forward_overruns": self.forward_overruns.load(Ordering::Relaxed),
             "first_frame_us": self.first_frame_us.load(Ordering::Relaxed),
             "max_read_gap_us": self.max_read_gap_us.load(Ordering::Relaxed),
+            "max_queue_wait_us": self.max_queue_wait_us.load(Ordering::Relaxed),
+            "vision_priority_raised": self.vision_priority_raised.load(Ordering::Relaxed),
             "debug": self.debug.to_json(),
             "rate": self.rate(warn_pct),
             // Light modulation of the last 2 s (FR-PAR-011); null before 1 s of frames.

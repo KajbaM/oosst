@@ -74,6 +74,7 @@ mod sources;
 mod station_platform;
 mod target_registry;
 mod targets_api;
+mod thread_priority;
 mod tray;
 #[cfg(windows)]
 mod windows_device_tree;
