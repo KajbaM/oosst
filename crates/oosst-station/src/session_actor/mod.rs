@@ -21,8 +21,6 @@ mod swap;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
-mod tests_fixture;
-#[cfg(test)]
 mod tests_flush;
 #[cfg(test)]
 mod tests_live_metrics;

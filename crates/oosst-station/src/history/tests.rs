@@ -277,7 +277,10 @@ fn nfr_data_001_nfr_inst_003_nfr_inst_004_v1_fixture_migrates_to_v2_without_data
             )
             .expect("session");
         let before: Value = serde_json::from_str(text).expect("json");
-        let mut after: Value = serde_json::from_str(&now_text).expect("json");
+        // Version 13 keeps the shots in the shot rows (ADR-024): the read
+        // gives the whole snapshot.
+        let mut after =
+            serde_json::to_value(stored::parse(&c, id, &now_text).expect("read")).expect("json");
         if status == "running" {
             assert_eq!(now_status, "recovered");
             after["status"] = before["status"].clone();

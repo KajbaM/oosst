@@ -55,9 +55,10 @@ async fn fr_data_002_full_write_stores_only_changed_rows_with_the_same_result() 
     let _ = std::fs::remove_dir_all(path.parent().expect("folder"));
 }
 
-/// `shot-work-flat` task 4.1: a full write makes `snapshot_json` from the
-/// kept text of each unchanged shot. The text is the same as
-/// `serde_json::to_string` of the snapshot (A12), for a sequence of full
+/// `shot-work-flat` task 4.1 and `session-shots-from-rows` design D4: the
+/// `snapshot_json` text of a full write is `serde_json::to_string` of the
+/// snapshot with an empty shot list (A12, ADR-024), or with its shot list
+/// when the shots are not in time order, for a sequence of full
 /// writes with unchanged, changed, removed and added shots, a title with
 /// the text of an empty shot list, and a snapshot without shots.
 #[test]
@@ -81,9 +82,19 @@ fn nfr_rel_002_snapshot_json_from_kept_shot_texts_is_unchanged() {
     let snapshots = [&first, &first, &changed, &removed, &added, &empty, &first];
     let texts = history::snapshot_texts(&snapshots);
     for (index, (text, snapshot)) in texts.iter().zip(snapshots).enumerate() {
+        // `added` has shot 99 at the time of shot 1, after the last shot:
+        // the read cannot give this order, so the text keeps the list.
+        let stored = if index == 4 {
+            snapshot.clone()
+        } else {
+            Snapshot {
+                shots: Vec::new(),
+                ..snapshot.clone()
+            }
+        };
         assert_eq!(
             *text,
-            serde_json::to_string(snapshot).expect("json"),
+            serde_json::to_string(&stored).expect("json"),
             "snapshot {index}"
         );
     }

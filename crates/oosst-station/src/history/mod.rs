@@ -48,6 +48,8 @@ mod stored;
 mod streams;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_v13;
 mod write_cost;
 
 use crate::{ShotView, Snapshot};
@@ -1676,8 +1678,8 @@ fn save(writer: &mut Writer, request: &SaveRequest) -> Result<(), String> {
         .store(text.len() as u64, Ordering::Relaxed);
     debug_assert_eq!(
         Some(&text),
-        serde_json::to_string(snapshot).ok().as_ref(),
-        "snapshot_json from the shot texts"
+        stored::text(snapshot).ok().as_ref(),
+        "snapshot_json without the shot list"
     );
     let summary = snapshot
         .summary

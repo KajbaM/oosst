@@ -39,6 +39,10 @@
 //! - Version 12: `paired_client` also accepts the role `owner`, for the
 //!   owner claim of a `--headless` station (FR-NET-003, Q-PI-4). The
 //!   table is made again with the new check and keeps its rows.
+//! - Version 13: the shot rows hold the only stored copy of the shot texts
+//!   (ADR-024, `session-shots-from-rows`). `session.snapshot_json` has an
+//!   empty shot list. A session with a shot that has no shot row keeps its
+//!   shot list, and the read accepts both forms.
 
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde_json::{Map, Value};
@@ -47,7 +51,7 @@ use std::path::Path;
 /// `PRAGMA application_id` = "OOST" (docs/16 §1.6).
 pub const APPLICATION_ID: u32 = 0x4F4F_5354;
 /// Schema version written by this build.
-pub const LATEST_VERSION: u32 = 12;
+pub const LATEST_VERSION: u32 = 13;
 
 /// Version 1, as the first station release created it. Never change it:
 /// fixture databases of that release depend on it (NFR-DATA-001).
@@ -272,6 +276,7 @@ pub(super) fn migrate_to(
                 .map_err(error)?,
             11 => to_v11(&transaction)?,
             12 => transaction.execute_batch(V12_PAIRED_OWNER).map_err(error)?,
+            13 => to_v13(&transaction)?,
             _ => return Err(format!("No migration to schema version {version}")),
         }
         transaction
@@ -353,6 +358,80 @@ fn to_v11(transaction: &Transaction<'_>) -> Result<(), String> {
             )
             .map_err(error)?;
     }
+    Ok(())
+}
+
+/// Version 13 (`session-shots-from-rows` design D5, ADR-024): for each
+/// session with a shot list, each shot text of the session text goes into
+/// its shot row, and the session text gets an empty shot list. The session
+/// text is the reference copy: in version 12 the History jobs wrote it
+/// first. A session with a shot that has no shot row, with shots that are
+/// not in the order of the read, or with a text that does not parse, keeps
+/// its shot list (design D6). The station logs these
+/// sessions (A10).
+fn to_v13(transaction: &Transaction<'_>) -> Result<(), String> {
+    let sessions: Vec<(String, String)> = transaction
+        .prepare("SELECT id,snapshot_json FROM session ORDER BY id")
+        .map_err(error)?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        .map_err(error)?
+        .collect::<Result<_, _>>()
+        .map_err(error)?;
+    let (mut moved, mut kept) = (0_usize, 0_usize);
+    let mut update = transaction
+        .prepare("UPDATE shot SET snapshot_json=?3 WHERE session_id=?1 AND number=?2")
+        .map_err(error)?;
+    for (id, text) in sessions {
+        let mut snapshot: crate::Snapshot = match serde_json::from_str(&text) {
+            Ok(snapshot) => snapshot,
+            Err(err) => {
+                tracing::warn!(session = %id, error = %err,
+                    "schema 13: session text not read; it keeps its shot list");
+                kept += 1;
+                continue;
+            }
+        };
+        if snapshot.shots.is_empty() {
+            continue;
+        }
+        if !super::rows::shots_in_read_order(&snapshot.shots) {
+            tracing::warn!(session = %id,
+                "schema 13: shots not in time order; the session keeps its shot list");
+            kept += 1;
+            continue;
+        }
+        let mut missing = 0_usize;
+        for shot in &snapshot.shots {
+            let shot_text = serde_json::to_string(&**shot).map_err(error)?;
+            let number = i64::try_from(shot.number).map_err(error)?;
+            if update
+                .execute(params![id, number, shot_text])
+                .map_err(error)?
+                == 0
+            {
+                missing += 1;
+            }
+        }
+        if missing > 0 {
+            tracing::warn!(session = %id, missing,
+                "schema 13: shots without a shot row; the session keeps its shot list");
+            kept += 1;
+            continue;
+        }
+        snapshot.shots.clear();
+        transaction
+            .execute(
+                "UPDATE session SET snapshot_json=?2 WHERE id=?1",
+                params![id, serde_json::to_string(&snapshot).map_err(error)?],
+            )
+            .map_err(error)?;
+        moved += 1;
+    }
+    tracing::info!(
+        moved,
+        kept,
+        "schema 13: the shot rows hold the shot texts of the moved sessions"
+    );
     Ok(())
 }
 
