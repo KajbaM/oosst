@@ -28,7 +28,7 @@
 
 - [x] 5.1 docs/17 §4.1 (`write_phases_us`, `checkpoints`), docs/19 §2.7 (the soak line), `CHANGELOG.md`. Verify: review.
 - [x] 5.2 `openspec validate --all --strict`, `npm --prefix web run build`, `cargo xtask ci`, and Windows clippy (`cargo clippy --target x86_64-pc-windows-gnu --workspace --all-targets -- -D warnings`). Verify: all pass.
-- [ ] 5.3 Read the next Windows Nightly run after the merge and add its `phases` and `wal` lines to the GAPS entry. Verify: the GAPS entry has the run id and the values.
+- [x] 5.3 Read the next Windows Nightly run after the merge and add its `phases` and `wal` lines to the GAPS entry. Verify: the GAPS entry has the run id and the values. Result (2026-12-21): runs 50844393120, 50844412283 and 50844430683, see `openspec/GAPS.md`, "Soak".
 
 ## Workflow follow-up
 

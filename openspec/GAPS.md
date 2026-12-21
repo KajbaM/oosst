@@ -169,6 +169,28 @@ Windows (`windows-soak`, 2026-12-11): `nightly.yml` runs the same 2 h soak at 10
 
   - The test `nfr_lat_001_slow_commit_does_not_delay_aim` (`tests/slow_commit.rs`) repeats this measurement with `OOSST_SLOW_COMMIT_FPS` and `OOSST_SLOW_COMMIT_SECONDS`. The actor load test at 900 shots does not change (shot p50 0.49 ms, write after a change p50 2.2 ms).
   - The Windows Nightly soak after the merge gives the result on the runner (`history-write-outbox` task 5.4).
+  - Three Nightly runs of `main` with schema 13 and without the outbox (2026-12-21, commit `3cc22e7b`; `history-write-outbox` task 1.1, `session-shots-from-rows` task 5.3, `windows-write-cost` task 5.3). The three runs started at the same time (16:19 UTC), each on its own runners. All three Windows soaks fail the drop check, and their largest p95 is also above the limit of 35 ms:
+
+    | Windows soak, 7200 s at 100 fps | 50844393120 | 50844412283 | 50844430683 |
+    |---|---|---|---|
+    | Largest p95 of a period (ms) | 118.97 | 549.08 | 626.02 |
+    | p95 start → end (ms) | 6.53 → 6.69 | 6.35 → 6.74 | 8.29 → 8.13 |
+    | Pipeline drops | 21 | 11 | 35 |
+    | Late camera frames | 20 of 725797 | 25 of 725804 | 36 of 725817 |
+    | Time of the drops (s of the soak) | 6060–6120 | 6150–6210 | 6151–6211 |
+    | Largest write (ms) | 983 | 969 | 643 |
+    | Largest statements / commit / checkpoint (ms) | 19 / 261 / 949 | 14 / 686 / 903 | 15 / 453 / 612 |
+    | Largest checkpoint before the drops (ms) | 259 | 232 | 191 |
+    | Checkpoints (failed), WAL pages of the last one | 180 (0), 1050 of 1050 | 181 (0), 1015 of 1015 | 182 (0), 1024 of 1024 |
+    | Session text at the end (bytes) | 211992 | 214510 | 214507 |
+    | Working set after the warm-up (MiB) | +25.8 | +26.6 | +25.4 |
+
+  - So schema 13 alone does not pass the latency check. The session text is about 5 times smaller than before schema 13 (1052363 bytes in run 50762056922), but a checkpoint still takes 190 to 260 ms before the drops and 610 to 950 ms with them.
+  - Run 50844412283 has a p95 above the limit also without drops: 57.94 ms at 1860 s and 94.02 ms at 2760 s. At 2760 s, 82.5 ms of it is "vision to actor", and the largest write of the last 5 s is 151 ms. This is the wait that the outbox removes.
+  - The drops depend on the age of the runner, not on the time of day. In the 12 Windows runs from 2026-12-14 to 2026-12-21, the main drop burst starts 117 to 120 min after the job start in 10 runs and 107 min after it in one run. One run (50762056922) has no drops. The jobs started at different times of the day (07:39 to 21:27 UTC). Four runs also have a smaller burst at 58 to 62 min. So an event of the runner about each hour is the probable cause. The process that makes the event is not known. The outbox does not remove these drops; option (b) stays open.
+  - The Linux soak of the same three runs: one passed (50844393120) and two failed. All three have 0 drops and 0 late camera frames.
+    - Run 50844412283: "latency accumulates: p95 2.68 → 7.12 ms". The p95 is 6.84 ms at 360 s and stays between 6.99 and 7.18 ms until the end, so it does not accumulate. The Linux runs have a p95 of about 3 ms or of about 5 to 7 ms, and this run changed between them after the start value. The cause of the levels is not known.
+    - Run 50844430683: largest p95 36.24 ms (limit 35 ms). One commit took 16.3 s between 6960 s and 7261 s; other commits of this run took up to 870 ms. The run has 484 shots and the other runs have 485. The outbox waits as before when a write takes longer than 10 s (ADR-025), so it does not fully remove a stall of this length.
 
 - Raspberry Pi 4 soak (`raspberry-pi-station` task 1.1, 2026-12-20, Raspberry Pi 4 Model B 4 GB with a fan, Raspberry Pi OS Lite 64-bit (trixie), release build of `main` on the Pi, `OOSST_SOAK_SECONDS=1800`, the station service stopped):
 
