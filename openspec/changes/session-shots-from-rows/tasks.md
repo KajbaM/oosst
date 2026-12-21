@@ -25,12 +25,12 @@ The change has two pull requests in a stack. Pull request A (groups 1 and 2) cha
 
 - [x] 4.1 `rows::snapshot_json` and `write_snapshot` write the session text with an empty shot list (design D4); update the `debug_assert_eq!` of `save`. Verify: 3.3 passes; the History and session actor tests pass.
 - [x] 4.2 `schema.rs`: version 13 and its migration (design D5), with the log of the skipped sessions. Verify: 3.2 and 3.4 pass; the existing migration tests from version 1 and 2 pass.
-- [ ] 4.3 Measure: the actor load test on the Linux host and on the Windows 11 VM (as installed), before (pull request A) and after. Record the write after a change p95, the checkpoint count and the largest checkpoint at 900 shots, the session text bytes and the read time of `read_snapshot` at 900 shots in `openspec/GAPS.md` ("Soak", Windows). Verify: the GAPS entry has the values.
+- [x] 4.3 Measure: the actor load test on the Linux host and on the Windows 11 VM (as installed), before (pull request A) and after. Record the write after a change p95, the checkpoint count and the largest checkpoint at 900 shots, the session text bytes and the read time of `read_snapshot` at 900 shots in `openspec/GAPS.md` ("Soak", Windows). Verify: the GAPS entry has the values.
 
 ## 5. Pull request B: documentation and verification
 
 - [x] 5.1 docs/16 §1 (version history: 13) and §4.3 (`session.snapshot_json` without the shot list; the shot rows hold the shot texts), docs/15 ADR-024 (design D7), `CHANGELOG.md` (the compatibility note of the proposal). Verify: review.
-- [ ] 5.2 `openspec validate --all --strict`, `cargo xtask ci`, `cargo xtask web`, Windows clippy, and the e2e History tests (`npm --prefix web run e2e -- history`). Verify: all pass.
+- [x] 5.2 `openspec validate --all --strict`, `cargo xtask ci`, `cargo xtask web`, Windows clippy, and the e2e History tests (`npm --prefix web run e2e -- history`). Verify: all pass.
 - [ ] 5.3 Read the next Windows Nightly soak after the merge: the write after a change, the checkpoints and the drops. Record them in `openspec/GAPS.md`. Verify: the GAPS entry has the run id and the values.
 
 ## Workflow follow-up
