@@ -197,6 +197,22 @@ Windows (`windows-soak`, 2026-12-11): `nightly.yml` runs the same 2 h soak at 10
     - Soak without raised priorities (as `main`): 24 drops at 6060 to 6090 s of the soak, inside the event (20:43:23 UTC). Largest p95 27.4 ms.
     - Soak with raised priorities: the same event at 20:50 UTC, and 0 drops and 0 late camera frames of 725804. The 2 h soak passed all checks: p95 6.52 → 6.31 ms, largest p95 12.34 ms, working set 46848 → 72208 kB.
     - Before 2026-12-21, the soak threads had the normal priority, so the update work got the same CPU share as the camera and vision threads. These jobs have no CPU event at about 60 min, so the cause of the smaller bursts at about 60 min in earlier runs is not verified. The drops come from the station: it did not use the thread priorities of docs/14 §3. The change `thread-priority` fixes this.
+  - Validation runs (2026-12-21, `thread-priority` task 3.1 and `aim-wake` task 1.4). Three Nightly runs of `thread-priority` (raised priorities, frame queue of `camera.buffer_count` + 2) and three of `aim-wake` (the same, and the vision thread wakes the input loop), on the outbox stack. The 2 h soaks:
+
+    | Run | Branch | Windows p95 start → end (max), ms | Windows drops, late frames | Linux p95 start → end (max), ms |
+    |---|---|---|---|---|
+    | 50879068676 | `thread-priority` | 7.69 → 7.72 (8.04) | 0, 0 of 725801 | 3.41 → 3.51 (3.59) |
+    | 50879081967 | `thread-priority` | 4.36 → 4.47 (8.59) | 0, 0 of 725794 | 2.72 → 2.65 (3.80) |
+    | 50879097232 | `thread-priority` | 8.36 → 8.48 (9.02) | 0, 0 of 725826 | 6.59 → 6.60 (6.66) |
+    | 50880384274 | `aim-wake` | 2.70 → 3.05 (3.79) | 0, 0 of 725820 | 2.22 → 2.19 (2.51) |
+    | 50880398048 | `aim-wake` | 2.92 → 2.71 (5.55) | 0, 0 of 725822 | 3.42 → 2.56 (3.60) |
+    | 50880412515 | `aim-wake` | 3.42 → 3.04 (6.65) | 0, 0 of 725819 | 2.24 → 2.26 (2.56) |
+
+    - All twelve 2 h soaks have 0 drops and 0 late camera frames. The largest Windows p95 is 9.02 ms. Before these changes, the three runs of `main` had 11 to 35 drops and a largest p95 of 119 to 626 ms. The six Linux soaks pass all checks.
+    - The Windows soak of 50880384274 failed the drift check: p95 2.70 → 3.05 ms (1.13 × the start value; the limit is 1.1 ×). The drift check uses one sample at each end. With `aim-wake` the p95 is about 3 ms, so a change of 0.3 ms is above the limit. The owner decides if the check gets an absolute part, for example "at most 1.1 × the start value or the start value + 1 ms". The tolerance stays as it is until then.
+    - `max_queue_wait_us` at the end of the soaks is 94 to 119 ms, with 0 drops. It is the largest value since the start of the station.
+    - The load step (120 s, 16 busy threads on the 4 vCPU of the runner) failed in all six runs, but not on the drops: 0 drops in each run, `vision_priority_raised` true. The checks that failed: "client 0 received only 5713 to 5881 aim samples" (more than 6000 are necessary) in five runs, and the drift check (p95 2.90 → 6.23 ms) in one run. The test client and the WebSocket stream run at the normal priority, so with four busy threads for each processor they get too little CPU. Without load, a client receives about 64 aim samples each second. The load step now uses two busy threads for each logical processor (design D4).
+    - The actor load test `nfr_rel_002_actor_load_at_900_shots` on the Windows runner: write after a change p50 12.18 to 15.91 ms in the six runs (limit 15 ms; one run failed). The three runs of `main` on the same day had 19.37, 16.00 and 12.24 ms, so the test failed before these changes too. The commit is p50 9 to 13 ms of it (the sync of the WAL file on the runner disk); the statements take about 2 ms. With the outbox, the actor does not wait for this commit in a session, but the test measures the whole write. The owner decides: (a) the test measures the work of the actor only, (b) a limit for Windows, (c) no change. The limit stays as it is until then.
 
 - Raspberry Pi 4 soak (`raspberry-pi-station` task 1.1, 2026-12-20, Raspberry Pi 4 Model B 4 GB with a fan, Raspberry Pi OS Lite 64-bit (trixie), release build of `main` on the Pi, `OOSST_SOAK_SECONDS=1800`, the station service stopped):
 
