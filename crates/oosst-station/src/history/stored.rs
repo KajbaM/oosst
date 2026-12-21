@@ -1,0 +1,80 @@
+//! The stored form of a session snapshot (FR-DATA-001, NFR-REL-002,
+//! OpenSpec change `session-shots-from-rows`). All reads of
+//! `session.snapshot_json` and all History jobs that write it use these
+//! functions, so the stored form is defined in one place.
+//!
+//! A session row with an empty shot list takes its shots from the shot
+//! rows (`shot.snapshot_json`, by time and then by number). A session row with a shot list
+//! (schema 12 and older) keeps it (design D2 and D6).
+
+use super::{error, rows, ShotView, Snapshot};
+use rusqlite::{Connection, OptionalExtension, Transaction};
+use std::sync::Arc;
+
+/// The stored snapshot of session `id`, or `None` when there is no
+/// session `id`.
+pub(super) fn read(connection: &Connection, id: &str) -> Result<Option<Snapshot>, String> {
+    let text: Option<String> = connection
+        .query_row(
+            "SELECT snapshot_json FROM session WHERE id=?1",
+            [id],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(error)?;
+    text.map(|text| parse(connection, id, &text)).transpose()
+}
+
+/// The snapshot of session `id` from its `session.snapshot_json` text
+/// `text`, with the shots of its shot rows when the text has no shots.
+pub(super) fn parse(connection: &Connection, id: &str, text: &str) -> Result<Snapshot, String> {
+    let mut snapshot: Snapshot = serde_json::from_str(text).map_err(error)?;
+    if snapshot.shots.is_empty() {
+        snapshot.shots = shots(connection, id)?;
+    }
+    Ok(snapshot)
+}
+
+/// The shots of the shot rows of session `id`, by time and then by number
+/// (`rows::shots_in_read_order`).
+fn shots(connection: &Connection, id: &str) -> Result<Vec<Arc<ShotView>>, String> {
+    let mut statement = connection
+        .prepare_cached("SELECT snapshot_json FROM shot WHERE session_id=?1 ORDER BY number")
+        .map_err(error)?;
+    let texts = statement
+        .query_map([id], |row| row.get::<_, String>(0))
+        .map_err(error)?;
+    let mut shots = texts
+        .map(|text| {
+            let text = text.map_err(error)?;
+            serde_json::from_str::<ShotView>(&text)
+                .map(Arc::new)
+                .map_err(error)
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    shots.sort_by_key(|shot| (shot.t_us, shot.number));
+    Ok(shots)
+}
+
+/// The `session.snapshot_json` text of `snapshot` (design D4). Write the
+/// shot rows with [`sync_shots`].
+pub(super) fn text(snapshot: &Snapshot) -> Result<String, String> {
+    serde_json::to_string(snapshot).map_err(error)
+}
+
+/// Writes the shot rows of `snapshot` after a History job changed its
+/// shots, in the transaction of the job (design D3). A later read of the
+/// session in the same transaction then gets the changed shots.
+pub(super) fn sync_shots(
+    transaction: &Transaction<'_>,
+    id: &str,
+    snapshot: &Snapshot,
+) -> Result<(), String> {
+    rows::sync(
+        transaction,
+        id,
+        snapshot,
+        &rows::Extra::default(),
+        &mut rows::RowCache::default(),
+    )
+}

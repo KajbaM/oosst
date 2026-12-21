@@ -34,17 +34,19 @@ Alternatives: a new column `snapshot_rest_json`, or a new table for the snapshot
 
 ### D2: One read function for a stored snapshot
 
-A new module `history/stored.rs` has `read_snapshot(connection, id) -> Result<Option<Snapshot>, String>`:
+A new module `history/stored.rs` has `read(connection, id) -> Result<Option<Snapshot>, String>` and `parse(connection, id, text)`, for the readers that read the text together with other columns:
 
-1. Read and parse `session.snapshot_json`.
+1. Parse `session.snapshot_json`.
 2. If its shot list is empty, read `SELECT snapshot_json FROM shot WHERE session_id=?1 ORDER BY number`, parse each text as `ShotView`, and set the list.
 3. If its shot list is not empty (schema 12 or older, or a session that the migration skipped), use it as it is (D6).
 
-Each reader of the context list calls it. A reader that does not use the shots (for example a list that needs only the summary) reads the session row only, and the task says why.
+Each reader of the context list calls one of them. A `Transaction` is a `Connection`, so the History jobs use them in their transaction.
 
-### D3: One write function for the History jobs
+### D3: One text function and one shot write for the History jobs
 
-`stored.rs` has `write_snapshot(transaction, id, &Snapshot, cache, extra)`: it calls `rows::sync` (the shot rows) and then writes the session row with the empty shot list. `correction.rs`, `exclusion.rs`, `recompute.rs`, `metadata.rs` and `recover_interrupted` use it. So a job that changes a shot also changes its shot row. Today `correction.rs` changes only the session row, so its shot rows can differ from the session text; the migration (D5) repairs them.
+`stored.rs` has `text(&Snapshot)`, the stored session text (D4), and `sync_shots(transaction, id, &Snapshot)`, which writes the shot rows with `rows::sync`. Each write of `session.snapshot_json` uses `text`. `exclusion::save` and `rederive` call `rows::sync` already. `correction.rs` and `rederive_positions` change shots and then call `rederive`, which reads the session again in the same transaction, so they call `sync_shots` after their write. `metadata.rs` and `recover_interrupted` do not change shots.
+
+Alternative: one function that writes the session row and the shot rows. Rejected: each job writes other session columns in its own `UPDATE` (summary, title, status), so one function needs all their columns.
 
 ### D4: The full save writes the session row without the shots
 
@@ -54,7 +56,7 @@ Each reader of the context list calls it. A reader that does not use the shots (
 
 In one transaction, after the pre-migration backup (existing code):
 
-1. For each session row with a non-empty shot list: for each shot, `UPDATE shot SET snapshot_json=<shot text of the session> WHERE session_id=? AND number=?`. The session text is the newer copy (D3).
+1. For each session row with a non-empty shot list: for each shot, `UPDATE shot SET snapshot_json=<shot text of the session> WHERE session_id=? AND number=?`. The session text is the reference copy: in schema 12 the jobs wrote it first.
 2. If each shot has a row, set the session text to the same snapshot with an empty shot list. Else keep the session text and count the session; the migration logs the count (A10).
 3. `user_version` = 13 and a `schema_migration` row.
 

@@ -44,6 +44,7 @@ mod rows;
 mod schema;
 pub mod shooters;
 mod station;
+mod stored;
 mod streams;
 #[cfg(test)]
 mod tests;
@@ -939,17 +940,9 @@ impl Writer {
                 self.aim.forget(id);
                 recalibration::run(&mut self.connection, id, request)
             }
-            Op::Snapshot(id) => self
-                .connection
-                .query_row(
-                    "SELECT snapshot_json FROM session WHERE id=?1",
-                    [id],
-                    |row| row.get::<_, String>(0),
-                )
-                .optional()
-                .map_err(error)?
-                .map_or(Ok(Value::Null), |text| {
-                    serde_json::from_str(&text).map_err(error)
+            Op::Snapshot(id) => stored::read(&self.connection, id)?
+                .map_or(Ok(Value::Null), |snapshot| {
+                    serde_json::to_value(snapshot).map_err(error)
                 }),
             Op::Fingerprints(id, value) => {
                 let changed = self
@@ -1222,21 +1215,23 @@ impl HistoryStore {
 
     pub fn sessions(&self) -> Result<Value, String> {
         let connection = self.reader()?;
-        let mut statement = connection.prepare(&format!("SELECT snapshot_json,started_utc,updated_utc,{LANE_SQL} FROM session WHERE status!='discarded' ORDER BY started_utc DESC,id DESC LIMIT 500")).map_err(error)?;
+        let mut statement = connection.prepare(&format!("SELECT id,snapshot_json,started_utc,updated_utc,{LANE_SQL} FROM session WHERE status!='discarded' ORDER BY started_utc DESC,id DESC LIMIT 500")).map_err(error)?;
         let rows = statement
             .query_map([], |row| {
                 Ok((
                     row.get::<_, String>(0)?,
                     row.get::<_, String>(1)?,
                     row.get::<_, String>(2)?,
-                    row.get::<_, Option<String>>(3)?,
+                    row.get::<_, String>(3)?,
+                    row.get::<_, Option<String>>(4)?,
                 ))
             })
+            .map_err(error)?
+            .collect::<Result<Vec<_>, _>>()
             .map_err(error)?;
         let mut sessions = Vec::new();
-        for row in rows {
-            let (text, started, updated, lane) = row.map_err(error)?;
-            let snapshot: Snapshot = serde_json::from_str(&text).map_err(error)?;
+        for (id, text, started, updated, lane) in rows {
+            let snapshot = stored::parse(&connection, &id, &text)?;
             let analysis = group_analysis(&valid_shots(&snapshot));
             sessions.push(json!({"id":snapshot.session_id,"title":snapshot.title,"target_id":snapshot.target_id,
                 "input_mode":snapshot.input_mode,"status":snapshot.status,"elapsed_us":snapshot.elapsed_us,
@@ -1280,7 +1275,7 @@ impl HistoryStore {
             .map_err(error)?;
         let mut entries = Vec::new();
         for (id, text, started) in rows {
-            let mut snapshot: Snapshot = serde_json::from_str(&text).map_err(error)?;
+            let mut snapshot = stored::parse(&connection, &id, &text)?;
             snapshot.label_older_shots();
             let analysis = group_analysis(&valid_shots(&snapshot));
             // FR-SHOT-015: the dry shots of the shots that count.
@@ -1536,7 +1531,7 @@ fn session_detail(connection: &Connection, id: &str) -> Result<Option<Value>, St
     let Some((text, target, started, updated, profile_id, raw_detections, lane)) = row else {
         return Ok(None);
     };
-    let mut snapshot: Snapshot = serde_json::from_str(&text).map_err(error)?;
+    let mut snapshot = stored::parse(connection, id, &text)?;
     snapshot.label_older_shots();
     let target: Value = serde_json::from_str(&target).map_err(error)?;
     let analysis = group_analysis(&valid_shots(&snapshot));
@@ -1568,7 +1563,7 @@ fn recover_interrupted(connection: &Connection) -> Result<(), String> {
         .collect::<Result<_, _>>()
         .map_err(error)?;
     for (id, text) in interrupted {
-        let mut snapshot: Snapshot = serde_json::from_str(&text).map_err(error)?;
+        let mut snapshot = stored::parse(connection, &id, &text)?;
         snapshot.status = "recovered".to_owned();
         connection
             .execute(
@@ -1577,7 +1572,7 @@ fn recover_interrupted(connection: &Connection) -> Result<(), String> {
                     ended_utc=coalesce(ended_utc,updated_utc,{}) WHERE id=?2",
                     schema::NOW_UTC
                 ),
-                params![serde_json::to_string(&snapshot).map_err(error)?, id],
+                params![stored::text(&snapshot)?, id],
             )
             .map_err(error)?;
     }
