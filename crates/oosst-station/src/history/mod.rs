@@ -21,7 +21,7 @@
 //! - `calibration`: calibration profiles and versions (FR-CAL-015).
 //! - `paired`: paired LAN clients (FR-NET-003).
 
-mod aim;
+pub(crate) mod aim;
 pub mod annotations;
 pub mod archive;
 mod audio;
@@ -459,12 +459,20 @@ impl HistoryWriter {
         let store = inner.sender.clone();
         let stats = Arc::clone(&inner.stats);
         let gated_stats = Arc::clone(&stats);
+        let open = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let task_open = Arc::clone(&open);
         tokio::spawn(async move {
             while let Some(request) = receiver.recv().await {
                 if let Op::Save(save) = &request.op {
-                    let _ = arrived.send(save.light.is_some());
-                    // A dropped gate lets each save go on.
-                    if let Some(Err(error)) = verdicts.recv().await {
+                    let held = !task_open.load(Ordering::Relaxed);
+                    let verdict = if held {
+                        let _ = arrived.send(save.light.is_some());
+                        // A dropped gate lets each save go on.
+                        verdicts.recv().await
+                    } else {
+                        None
+                    };
+                    if let Some(Err(error)) = verdict {
                         let result = Err(error);
                         gated_stats.record(&result);
                         let _ = request.reply.send(result);
@@ -476,7 +484,12 @@ impl HistoryWriter {
                 }
             }
         });
-        (Self { sender, stats }, SaveGate { arrivals, verdict })
+        let gate = SaveGate {
+            arrivals,
+            verdict,
+            open,
+        };
+        (Self { sender, stats }, gate)
     }
 
     #[cfg(test)]
@@ -848,10 +861,24 @@ impl HistoryWriter {
 pub struct SaveGate {
     arrivals: mpsc::UnboundedReceiver<bool>,
     verdict: mpsc::UnboundedSender<Result<(), String>>,
+    open: Arc<std::sync::atomic::AtomicBool>,
 }
 
 #[cfg(test)]
 impl SaveGate {
+    /// `true` lets each later save go on. `false` holds each later save.
+    pub fn set_open(&self, open: bool) {
+        self.open.store(open, Ordering::Relaxed);
+    }
+
+    /// True when a full save comes to the gate within `time`.
+    pub async fn full_save_within(&mut self, time: Duration) -> bool {
+        matches!(
+            tokio::time::timeout(time, self.arrivals.recv()).await,
+            Ok(Some(false))
+        )
+    }
+
     /// Waits until a save is at the gate. True for a light write.
     pub async fn arrived(&mut self) -> bool {
         tokio::time::timeout(Duration::from_secs(10), self.arrivals.recv())
