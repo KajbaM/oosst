@@ -6,7 +6,7 @@ Each full History write rewrites the whole `session.snapshot_json`. At 480 shots
 
 ## What Changes
 
-- `session.snapshot_json` keeps the session snapshot without the shot list (`"shots":[]`). The shot rows (`shot.snapshot_json`, ordered by `number`) are the only stored copy of the shot texts. A full write writes only the shot rows that changed, as it does now, and the smaller session row.
+- `session.snapshot_json` keeps the session snapshot without the shot list (`"shots":[]`). The shot rows (`shot.snapshot_json`, read by time and then by number) are the only stored copy of the shot texts. A full write writes only the shot rows that changed, as it does now, and the smaller session row.
 - One read function gives the whole snapshot: the session row plus its shot rows. All readers of `session.snapshot_json` use it: the session list, the progress view, the session detail, the shot detail, the stored snapshot for the actor, crash recovery, recompute, correction, exclusion and metadata edits.
 - One text function gives the stored session text, and each History job that changes shots (correction, recompute, exclusion) also writes the shot rows in its transaction, before a later step of the job reads the session again. So the shot rows stay equal to the snapshot.
 - A row with a non-empty shot list stays valid: the read function then uses that list (the form of schema 12 and older).

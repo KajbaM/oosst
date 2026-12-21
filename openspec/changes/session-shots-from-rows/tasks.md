@@ -16,20 +16,20 @@ The change has two pull requests in a stack. Pull request A (groups 1 and 2) cha
 
 ## 3. Pull request B: tests first
 
-- [ ] 3.1 Make the fixture `testdata/storage/history-v12.db` with the code of pull request A (schema 12): one ended session with 30 shots, a correction and an excluded shot; one recovered session; one running session; one session with a shot row removed by SQL (the case of design D5 step 2). Write how to make it again in the test comment. Verify: the file opens with schema 12 and the counts in the comment.
-- [ ] 3.2 Write `fr_data_001_migration_to_version_13_keeps_the_shots` (`history/tests.rs`): the scenario "The migration to version 13 keeps the shots"; compare the reads of the fixture before the migration (copy opened by the pull request A code path, stored as expected JSON in the test) and after. Verify: the test fails before 4.2 and passes after it.
-- [ ] 3.3 Extend `nfr_rel_002_actor_load_at_900_shots`: at 900 shots assert the scenario "A full write does not rewrite the shot list" (the session text at most 25 % of the snapshot JSON, the written shot rows only the changed shots, `read_snapshot` equal to the actor snapshot). Verify: the assert fails before 4.1 and passes after it.
-- [ ] 3.4 Write `fr_data_005_import_of_a_version_12_file` (archive tests): export a session of the fixture as a version-12 `.oosst` file, import it, and compare the session with the fixture read. Verify: the test passes after 4.2.
+- [x] 3.1 Make the fixture `testdata/storage/history-v12.db` with the code of pull request A (schema 12): one ended session with 30 shots, a correction and an excluded shot; one recovered session; one running session; one session with a shot row removed by SQL (the case of design D5 step 2). Write how to make it again in the test comment. Verify: the file opens with schema 12 and the counts in the comment.
+- [x] 3.2 Write `fr_data_001_migration_to_version_13_keeps_the_shots` (`history/tests.rs`): the scenario "The migration to version 13 keeps the shots"; compare the reads of the fixture before the migration (copy opened by the pull request A code path, stored as expected JSON in the test) and after. Verify: the test fails before 4.2 and passes after it.
+- [x] 3.3 Extend `nfr_rel_002_actor_load_at_900_shots`: at 900 shots assert the scenario "A full write does not rewrite the shot list" (the session text at most 25 % of the snapshot JSON, the written shot rows only the changed shots, `read_snapshot` equal to the actor snapshot). Verify: the assert fails before 4.1 and passes after it.
+- [x] 3.4 Write `fr_data_005_import_of_a_version_12_file` (archive tests): export a session of the fixture as a version-12 `.oosst` file, import it, and compare the session with the fixture read. Verify: the test passes after 4.2.
 
 ## 4. Pull request B: stored form and migration
 
-- [ ] 4.1 `rows::snapshot_json` and `write_snapshot` write the session text with an empty shot list (design D4); update the `debug_assert_eq!` of `save`. Verify: 3.3 passes; the History and session actor tests pass.
-- [ ] 4.2 `schema.rs`: version 13 and its migration (design D5), with the log of the skipped sessions. Verify: 3.2 and 3.4 pass; the existing migration tests from version 1 and 2 pass.
+- [x] 4.1 `rows::snapshot_json` and `write_snapshot` write the session text with an empty shot list (design D4); update the `debug_assert_eq!` of `save`. Verify: 3.3 passes; the History and session actor tests pass.
+- [x] 4.2 `schema.rs`: version 13 and its migration (design D5), with the log of the skipped sessions. Verify: 3.2 and 3.4 pass; the existing migration tests from version 1 and 2 pass.
 - [ ] 4.3 Measure: the actor load test on the Linux host and on the Windows 11 VM (as installed), before (pull request A) and after. Record the write after a change p95, the checkpoint count and the largest checkpoint at 900 shots, the session text bytes and the read time of `read_snapshot` at 900 shots in `openspec/GAPS.md` ("Soak", Windows). Verify: the GAPS entry has the values.
 
 ## 5. Pull request B: documentation and verification
 
-- [ ] 5.1 docs/16 §1 (version history: 13) and §4.3 (`session.snapshot_json` without the shot list; the shot rows hold the shot texts), docs/15 ADR-024 (design D7), `CHANGELOG.md` (the compatibility note of the proposal). Verify: review.
+- [x] 5.1 docs/16 §1 (version history: 13) and §4.3 (`session.snapshot_json` without the shot list; the shot rows hold the shot texts), docs/15 ADR-024 (design D7), `CHANGELOG.md` (the compatibility note of the proposal). Verify: review.
 - [ ] 5.2 `openspec validate --all --strict`, `cargo xtask ci`, `cargo xtask web`, Windows clippy, and the e2e History tests (`npm --prefix web run e2e -- history`). Verify: all pass.
 - [ ] 5.3 Read the next Windows Nightly soak after the merge: the write after a change, the checkpoints and the drops. Record them in `openspec/GAPS.md`. Verify: the GAPS entry has the run id and the values.
 
