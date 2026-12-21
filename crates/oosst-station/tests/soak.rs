@@ -19,6 +19,10 @@
 //! checks with a real camera (`OOSST_SOAK_CAMERA`, `OOSST_SOAK_CAMERA_MODE`),
 //! the acceptance test of NFR-PERF-010 on a Raspberry Pi 4.
 //!
+//! `OOSST_SOAK_CPU_LOAD` starts this number of busy threads at the normal
+//! priority for the soak. It takes the place of other programs of the
+//! computer (NFR-PERF-011), for example a virus scan.
+//!
 //! The test is ignored in the normal run. The duration is
 //! `OOSST_SOAK_SECONDS` (default 1800 s, the docs/20 M4 soak that runs by
 //! hand; the nightly run sets 7200 s). Run it in release mode:
@@ -112,7 +116,7 @@ fn latency_line(doc: &Value) -> String {
         )
     };
     format!(
-        "shots {}: aim latency p95 {:.2} ms; stage p95: frame to vision {:.3}, vision to actor {:.3}, in actor {:.3} ms; history write: {}; actor commit wait: {}; snapshot_json {} bytes; forward overruns {}; outbox {}; {}",
+        "shots {}: aim latency p95 {:.2} ms; stage p95: frame to vision {:.3}, vision to actor {:.3}, in actor {:.3} ms; history write: {}; actor commit wait: {}; snapshot_json {} bytes; forward overruns {}; longest frame wait {} µs (vision priority raised: {}); outbox {}; {}",
         session["shots"],
         p95(&session["aim_latency_ms"]),
         p95(&stages["frame_to_vision"]),
@@ -122,6 +126,8 @@ fn latency_line(doc: &Value) -> String {
         largest(&session["history_wait_us"]),
         doc["history"]["snapshot_json_bytes"],
         doc["camera"]["performance"]["forward_overruns"],
+        doc["camera"]["performance"]["max_queue_wait_us"],
+        doc["camera"]["performance"]["vision_priority_raised"],
         session["history_outbox"],
         write_cost_line(&doc["history"])
     )
@@ -151,6 +157,41 @@ fn write_cost_line(history: &Value) -> String {
         history["size_bytes"],
         history["wal_bytes"]
     )
+}
+
+/// Busy threads at the normal priority (`OOSST_SOAK_CPU_LOAD`, default 0).
+/// They stop at the drop.
+struct CpuLoad(Arc<std::sync::atomic::AtomicBool>);
+
+impl CpuLoad {
+    fn start() -> Self {
+        let threads: u32 = std::env::var("OOSST_SOAK_CPU_LOAD")
+            .ok()
+            .and_then(|value| value.parse().ok())
+            .unwrap_or(0);
+        let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        for index in 0..threads {
+            let stop = Arc::clone(&stop);
+            std::thread::Builder::new()
+                .name(format!("load-{index}"))
+                .spawn(move || {
+                    while !stop.load(Ordering::Relaxed) {
+                        std::hint::spin_loop();
+                    }
+                })
+                .expect("load thread");
+        }
+        if threads > 0 {
+            eprintln!("soak: CPU load of {threads} busy threads");
+        }
+        Self(stop)
+    }
+}
+
+impl Drop for CpuLoad {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::Relaxed);
+    }
 }
 
 /// The base scenario at `fps`, long enough for the soak.
@@ -417,6 +458,7 @@ async fn soak(seconds: u64, fps: u32, source: Source) {
             .unwrap_or(600)
             .min(seconds / 4),
     );
+    let _load = CpuLoad::start();
     let session_started = Instant::now();
     tokio::time::sleep(Duration::from_secs(60.min(seconds / 4).max(5))).await;
     let rss_early = rss_kb(pid, "early");

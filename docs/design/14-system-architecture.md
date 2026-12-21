@@ -61,7 +61,7 @@ This document describes the system's components, runtime structure, data flows, 
 
 | Thread | Priority | Work | Input → output |
 |---|---|---|---|
-| **T1 camera** | High | Dequeue a driver buffer, stamp the time (mid-exposure), extract luma (or hand over MJPEG bytes), re-queue the buffer | Driver → `FrameQueue` (SPSC, capacity 3, **drop-oldest**, counts drops) |
+| **T1 camera** | High | Dequeue a driver buffer, stamp the time (mid-exposure), extract luma (or hand over MJPEG bytes), re-queue the buffer | Driver → `FrameQueue` (SPSC, capacity `camera.buffer_count` + 2, **drop-oldest**, counts drops) |
 | **T2 vision** | High | MJPEG luma decode if needed, then `core::vision::process(frame)`: detection, fusion, gating, transform. The transform uses an **immutable calibration snapshot published by the session actor** (atomic pointer swap). Each sample is stamped with the snapshot's `calib_ver`. | `FrameQueue` → `AimSample` → `SessionInbox`; latest luma → preview slot |
 | **T3 audio callback** | Real-time (OS audio thread) | Copy samples plus the period timestamp into a lock-free ring buffer. **No allocation, no locks, no logging.** | Device → `AudioRing` (5 s) |
 | **T4 audio DSP** | High | Clock model, high-pass, envelope, onset, features, then the candidate | `AudioRing` → `SoundCandidate` → `SessionInbox` |
@@ -91,8 +91,8 @@ The audio callback thread (T3) and the threads of other libraries have the names
 Rules:
 - The SessionInbox is bounded. If it fills (pathological), AimSamples are dropped and counted. **SoundCandidates and Commands are never dropped.** They use a separate reserved capacity.
 - Thread priorities:
-  - Windows: `SetThreadPriority` (TIME_CRITICAL for T1 and T4; T3 is managed by WASAPI/MMCSS).
-  - Linux: `SCHED_FIFO` if permitted, otherwise nice −10. Failure to raise the priority is a warning, not an error.
+  - Windows: `SetThreadPriority` (TIME_CRITICAL for T1 and T4, HIGHEST for T2; T3 is managed by WASAPI/MMCSS).
+  - Linux: `SCHED_FIFO` if permitted, otherwise nice −10. Failure to raise the priority is a warning, not an error. The capture of a preview without a session keeps the priority of its pool thread. `performance.vision_priority_raised` shows the result (NFR-PERF-011, `thread-priority`).
 - Allocation in steady state is avoided on T1–T4. Buffers are pooled.
 - Data enters through source adapters (`18-extensibility-and-future-sensors.md` §2): camera frames go to T2, audio to T3/T4, low-rate sensor samples directly to T5. Only derived samples and events reach the session actor.
 

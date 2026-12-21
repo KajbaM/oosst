@@ -1352,6 +1352,7 @@ impl AudioService {
         let spawned = std::thread::Builder::new()
             .name("audio-worker".to_owned())
             .spawn(move || {
+                crate::thread_priority::raise(crate::thread_priority::Class::Critical);
                 let result = capture(
                     &run,
                     &queues,
