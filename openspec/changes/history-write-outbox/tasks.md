@@ -4,7 +4,7 @@ The change has three pull requests in a stack on `shots-v13`. Pull request A (gr
 
 ## 1. Evidence and corrections
 
-- [ ] 1.1 After the merge of #223 to #226, read three Windows Nightly soaks: the largest aim latency p95, the largest commit phase, the drops and the late camera frames. Record them in `openspec/GAPS.md`. The project owner asked for the implementation before these runs (2026-12-21), so this task comes before the merge of pull request B. When all three runs pass the latency check, tell the project owner before the merge. Verify: the GAPS entry has the three run ids and the values.
+- [x] 1.1 After the merge of #223 to #226, read three Windows Nightly soaks: the largest aim latency p95, the largest commit phase, the drops and the late camera frames. Record them in `openspec/GAPS.md`. The project owner asked for the implementation before these runs (2026-12-21), so this task comes before the merge of pull request B. When all three runs pass the latency check, tell the project owner before the merge. Verify: the GAPS entry has the three run ids and the values. Result (2026-12-21): runs 50844393120, 50844412283 and 50844430683, see `openspec/GAPS.md`, "Soak". No run passes the latency check.
 - [x] 1.2 Correct `openspec/GAPS.md` ("Soak", Windows), ADR-024 and the documents of `session-shots-from-rows`: the actor wait delays the camera samples and can overwrite them at 250 fps, but it does not cause pipeline drops. Add the measurement of the proposal and the result of run 50762056922. Verify: a search for "drops" in these files shows no statement that the actor wait causes pipeline drops.
 
 ## 2. Pull request A: a write in two steps
@@ -27,7 +27,7 @@ The change has three pull requests in a stack on `shots-v13`. Pull request A (gr
 - [x] 3.4 The failure path (design D4) and the limit (design D7) with the log and the counter. Verify: the failure test and a new test `nfr_rel_002_outbox_limit_stops_the_input` pass.
 - [x] 3.5 `session.history_outbox` in the diagnostics (design D7) and in docs/17. Verify: a unit test reads the fields with and without a write in progress.
 - [x] 3.6 Run the actor load test at 900 shots before and after. Verify: the limits of NFR-REL-002 pass, and the pull request has the values.
-- [ ] 3.7 `CHANGELOG.md` line, `cargo xtask ci`, Windows clippy, the e2e tests of Live and History. Verify: all pass. State on 2026-12-21: all gates pass on the host, and 235 of 236 e2e tests. `FR-CAP-005 opens dynamic camera settings` fails on the development host also without this change, because its USB camera answers `Invalid argument (os error 22)`. The CI run of the pull request is the check of this test.
+- [x] 3.7 `CHANGELOG.md` line, `cargo xtask ci`, Windows clippy, the e2e tests of Live and History. Verify: all pass. Result (2026-12-21): the CI runs of #229 and #230 pass, with the e2e suite on Ubuntu. On the development host, `FR-CAP-005 opens dynamic camera settings` fails also without this change, because its USB camera answers `Invalid argument (os error 22)`.
 
 ## 4. Pull request C: the input loop
 
@@ -40,7 +40,7 @@ The change has three pull requests in a stack on `shots-v13`. Pull request A (gr
 
 - [x] 5.1 ADR-025 (design D9), docs/14 §5.2, docs/16 §5 (writes, trace limit), docs/19 §2.7. `CHANGELOG.md` line. Verify: review.
 - [x] 5.2 Repeat the measurement of the proposal: a stall of 2 s at 100 fps and of 3 s at 250 fps, on Linux and on the Windows 11 VM. Record it in `openspec/GAPS.md`. Verify: the p95 is at most 35 ms (100 fps) and 29 ms (250 fps), and `forward_overruns` is 0.
-- [ ] 5.3 `openspec validate --all --strict`, `cargo xtask ci`, `cargo xtask web`, Windows clippy, all e2e tests. Verify: all pass. State on 2026-12-21: all gates pass on the host, and 235 of 236 e2e tests. `FR-CAP-005 opens dynamic camera settings` fails on the development host also without this change, because its USB camera answers `Invalid argument (os error 22)`. The CI run of the pull request is the check of this test.
+- [x] 5.3 `openspec validate --all --strict`, `cargo xtask ci`, `cargo xtask web`, Windows clippy, all e2e tests. Verify: all pass. Result (2026-12-21): the CI runs of #229 and #230 pass, with the e2e suite on Ubuntu. On the development host, `FR-CAP-005 opens dynamic camera settings` fails also without this change, because its USB camera answers `Invalid argument (os error 22)`.
 - [ ] 5.4 After the merge, read the next Windows Nightly soak. Record the largest p95, `forward_overruns`, the drops and the late camera frames in `openspec/GAPS.md`. Verify: the GAPS entry has the run id and the values.
 
 ## Workflow follow-up
