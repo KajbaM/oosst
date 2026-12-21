@@ -26,7 +26,7 @@ A measurement on the unmodified station (Linux, release build, a second SQLite c
 - The input loop does not wait for the answer of a shot decision. It forwards the camera samples and makes the next decision after the answer.
 - The outbox has a limit. When a write takes longer than 10 s, or 64 commands wait, the actor takes no more input until the write ends. The station counts and logs this (A10).
 - `GET /api/v1/diagnostics` shows the state of the outbox. The soak lines also show `forward_overruns`.
-- **Requirement change that needs the approval of the project owner:** NFR-REL-001 says that a crash loses at most 1 s of trace. During a commit that takes longer than 100 ms, the limit becomes 1 s plus the time of the last two commits. The limit of 1 s stays for normal commits, and no published shot can be lost. The real loss does not grow: now the samples of a slow commit wait in memory and are also lost in a crash, but the clients did not see them.
+- **Requirement change (approved by the project owner on 2026-12-21: "yes, approve the weaker trace-loss limit"):** NFR-REL-001 says that a crash loses at most 1 s of trace. During a commit that takes longer than 100 ms, the limit becomes 1 s plus the time of the last two commits. The limit of 1 s stays for normal commits, and no published shot can be lost. The real loss does not grow: now the samples of a slow commit wait in memory and are also lost in a crash, but the clients did not see them.
 
 Requirement ids: NFR-LAT-001 (new scenario), NFR-REL-001 (changed limit, new scenario), FR-DATA-002 (changed text, new scenario), NFR-REL-002 (soak line only), A4, A5, A10.
 
@@ -54,4 +54,4 @@ None.
 - Code: `crates/oosst-station/src/session_actor/mod.rs` (actor loop, `commit_history`, `periodic_write`), a new module `session_actor/outbox.rs`, `shot_decision.rs` and `main.rs` (input loop), `session_actor/diagnostics.rs`, `tests/soak.rs`.
 - API: new diagnostics fields. No change of a message, a command or a stored format. No schema version.
 - Docs: ADR-025 in docs/15, docs/14 §5.2, docs/16 §5, docs/17 (diagnostics), docs/19 §2.7, `openspec/GAPS.md`, `CHANGELOG.md`.
-- Dependency: the stack #223 to #226. Task 1.1 reads the Nightly results of `session-shots-from-rows` before the implementation starts.
+- Dependency: the stack #223 to #226. Task 1.1 reads the Nightly results of `session-shots-from-rows` before the merge of this change.

@@ -2,15 +2,15 @@
 
 The change has three pull requests in a stack on `shots-v13`. Pull request A (group 2) changes no behaviour. Pull request B (group 3) adds the outbox. Pull request C (groups 4 and 5) changes the input loop and the documents.
 
-## 1. Before the implementation
+## 1. Evidence and corrections
 
-- [ ] 1.1 After the merge of #223 to #226, read three Windows Nightly soaks: the largest aim latency p95, the largest commit phase, the drops and the late camera frames. Record them in `openspec/GAPS.md`. When all three pass the latency check, stop and ask the project owner if the change is still wanted. Verify: the GAPS entry has the three run ids and the values.
-- [ ] 1.2 Correct `openspec/GAPS.md` ("Soak", Windows), ADR-024 and the documents of `session-shots-from-rows`: the actor wait delays the camera samples and can overwrite them at 250 fps, but it does not cause pipeline drops. Add the measurement of the proposal and the result of run 50762056922. Verify: a search for "drops" in these files shows no statement that the actor wait causes pipeline drops.
+- [ ] 1.1 After the merge of #223 to #226, read three Windows Nightly soaks: the largest aim latency p95, the largest commit phase, the drops and the late camera frames. Record them in `openspec/GAPS.md`. The project owner asked for the implementation before these runs (2026-12-21), so this task comes before the merge of pull request B. When all three runs pass the latency check, tell the project owner before the merge. Verify: the GAPS entry has the three run ids and the values.
+- [x] 1.2 Correct `openspec/GAPS.md` ("Soak", Windows), ADR-024 and the documents of `session-shots-from-rows`: the actor wait delays the camera samples and can overwrite them at 250 fps, but it does not cause pipeline drops. Add the measurement of the proposal and the result of run 50762056922. Verify: a search for "drops" in these files shows no statement that the actor wait causes pipeline drops.
 
 ## 2. Pull request A: a write in two steps
 
-- [ ] 2.1 Add a test writer that commits only after the test releases it (`HistoryWriter`, `cfg(test)`), and that can then fail. Verify: a unit test shows that `commit` stays pending until the release.
-- [ ] 2.2 New module `session_actor/outbox.rs`: split `commit_history` and `periodic_write` into a start step and an end step (design D1). The loop still awaits the end step directly after the start step. `Saved` takes the snapshot and the engine of the request. Verify: the station tests pass without a change of a test.
+- [x] 2.1 Add a test writer that commits only after the test releases it (`HistoryWriter`, `cfg(test)`), and that can then fail. Verify: a unit test shows that `commit` stays pending until the release.
+- [x] 2.2 New module `session_actor/outbox.rs`: split `commit_history` and `periodic_write` into a start step and an end step (design D1). The loop still awaits the end step directly after the start step. `Saved` takes the snapshot and the engine of the request. Verify: the station tests pass without a change of a test.
 - [ ] 2.3 `CHANGELOG.md` line, `cargo xtask ci`, Windows clippy. Verify: all pass.
 
 ## 3. Pull request B: the outbox in the actor

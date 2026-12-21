@@ -570,8 +570,8 @@ Shared-core group analysis and explicitly raw/time-weighted per-shot measurement
 |---|---|
 | Empty shot list in the same column (selected) | The JSON paths (`$.status`) and the session id rewrite of the import do not change. |
 | A new column or table for the snapshot without the shots | Rejected: each SQL path and the archive code must change, and the old column stays for old files. |
-| A write outbox, so the actor does not wait for the commit | Not selected now: it does not make the write smaller. A later change can add it if the Windows soak still has drops. |
-| Keep version 12 | Rejected: the WAL volume grows with the session, and the Windows Nightly soak has pipeline drops. |
+| A write outbox, so the actor does not wait for the commit | Not selected now: it does not make the write smaller. A later change can add it if a slow commit still delays the camera samples (ADR-025). |
+| Keep version 12 | Rejected: the WAL volume grows with the session, and the Windows Nightly soak fails the latency check because of slow commits. |
 
 **Consequences:**
 - A station of version 0.8.x or older refuses a library or a `.oosst` file of version 13 ("Install a newer station", NFR-DATA-002). A downgrade needs the pre-migration backup `backups/pre-migration-v12.db`.
