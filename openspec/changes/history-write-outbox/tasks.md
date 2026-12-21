@@ -15,17 +15,17 @@ The change has three pull requests in a stack on `shots-v13`. Pull request A (gr
 
 ## 3. Pull request B: the outbox in the actor
 
-- [ ] 3.1 Write the tests with the writer of 2.1. Verify: each test fails before 3.2 to 3.4 and passes after them.
+- [x] 3.1 Write the tests with the writer of 2.1. Verify: each test fails before 3.2 to 3.4 and passes after them.
   - `nfr_lat_001_aim_goes_out_during_a_commit`: aim messages arrive while a write is in progress.
   - `nfr_rel_001_only_aim_goes_out_before_the_commit`: a shot, an undo, an episode end, a sound event and a pause during a write give no message and no answer before their commit.
   - `fr_data_002_shot_during_a_slow_commit`: the stored shot, its trace and its metrics are equal to a run without a slow commit.
   - `nfr_rel_001_failed_write_with_later_changes`: a shot during a write that fails gets "History write failed", no `shot.created` goes out, the session is `paused`, and the next write stores all samples.
   - `fr_data_002_changes_during_a_commit_give_one_write`: ten changes during one write give one more write.
   - `nfr_rel_001_end_and_shot_during_a_commit`: the order rule of design D3.
-- [ ] 3.2 The `select!` branch for the end of a write, the staged batch, and the message rule (design D1, D2). Metrics jobs start only without a write in progress. Verify: the tests of 3.1 for D1 and D2 pass.
-- [ ] 3.3 The command rule and the waiting list (design D3), and the waits that stay (design D6). Verify: the tests of 3.1 for D3 pass, and the replay and golden tests pass without a change.
-- [ ] 3.4 The failure path (design D4) and the limit (design D7) with the log and the counter. Verify: the failure test and a new test `nfr_rel_002_outbox_limit_stops_the_input` pass.
-- [ ] 3.5 `session.history_outbox` in the diagnostics (design D7) and in docs/17. Verify: a unit test reads the fields with and without a write in progress.
+- [x] 3.2 The `select!` branch for the end of a write, the staged batch, and the message rule (design D1, D2). Metrics jobs start only without a write in progress. Verify: the tests of 3.1 for D1 and D2 pass.
+- [x] 3.3 The command rule and the waiting list (design D3), and the waits that stay (design D6). Verify: the tests of 3.1 for D3 pass, and the replay and golden tests pass without a change.
+- [x] 3.4 The failure path (design D4) and the limit (design D7) with the log and the counter. Verify: the failure test and a new test `nfr_rel_002_outbox_limit_stops_the_input` pass.
+- [x] 3.5 `session.history_outbox` in the diagnostics (design D7) and in docs/17. Verify: a unit test reads the fields with and without a write in progress.
 - [ ] 3.6 Run the actor load test at 900 shots before and after. Verify: the limits of NFR-REL-002 pass, and the pull request has the values.
 - [ ] 3.7 `CHANGELOG.md` line, `cargo xtask ci`, Windows clippy, the e2e tests of Live and History. Verify: all pass.
 

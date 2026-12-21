@@ -32,8 +32,8 @@ See proposal.md for the motivation. Code positions are of branch `shots-v13`.
 `session_actor/outbox.rs` holds `in_flight: Option<InFlight>` and a `staged` batch. A batch has the held messages and the held command answers.
 
 - **Start:** build the request as now, take the pending rows and the staged batch, copy the engine state, and send the request. `dirty` and `patch_unsaved` become false at this time, so a later change marks the next write.
-- **End:** the loop gets a new `select!` branch for the answer of the writer. On success it sets `Saved` to the snapshot and the engine of the request (not of the actor now), then sends the messages and the answers of the batch in their order.
-- **Next write:** it starts at the end of the write in progress, when the state changed or the flush time has passed. The flush time counts from the start of the last write, because the samples of a write are from its start.
+- **End:** the loop gets a new `select!` branch for the answer of the writer. On success it sets `Saved` to the snapshot and the engine of the request (not of the actor now), then gives the answers of the batch, then sends its messages, each in their order.
+- **Next write:** it starts at the end of the write in progress and after the waiting commands (D3), when the state changed or the flush time has passed. The flush time counts from the start of the last write, because the samples of a write are from its start.
 
 Many changes during one slow write give one next write. So the outbox needs no queue of requests, and the memory for snapshots is at most two copies.
 
@@ -56,17 +56,17 @@ Aim samples have no commit rule now either: between two periodic writes they go 
 | Command | During a write |
 |---|---|
 | `CameraSample`, `CalibrationVersion`, `TrackingLost`, `AudioRejected`, `SoundEnvelope`, `AudioSnippet`, `AudioEnvelope`, `Perf` | Apply at once. Rows and changes go into the next write. |
-| `InputView`, `Diagnostics` | Answer at once. |
+| `InputView`, `Diagnostics`, `WizardTap` | Answer at once. The input loop waits for the `InputView` and `WizardTap` answers, so a wait would stop the camera samples. |
 | `AudioShot`, `CameraShot` | Apply at once. The answer goes into the staged batch, after the next write. A refused shot gets its answer at once, as now. |
 | All others (`Action`, `NewSession`, `Snapshot`, corrections, stored jobs, `Shutdown`, settings) | Wait in order in a list until no write is in progress. |
 
-`Snapshot` waits, because its answer goes to clients and can contain a change that is not committed. `InputView` is internal to the station. A shot is not in the waiting list, because it must be on time against the camera samples: its episode and its follow-through must be the same as without a slow commit.
+`Snapshot` waits, because its answer goes to clients and can contain a change that is not committed. When it runs with such a change, its answer goes into the staged batch, and after a failed write the reader gets the state of the rollback. `InputView` is internal to the station. A shot is not in the waiting list, because it must be on time against the camera samples: its episode and its follow-through must be the same as without a slow commit.
 
 So a shot can run before a command that arrived earlier and waits. When a `Pause` or an `End` waits, the session still runs, and the shot counts. The result is the same as for a `Pause` or an `End` that arrives after the shot.
 
 ### D4: A failed write
 
-On a failure the actor puts the rows of the request in front of the rows that came later, calls `rollback` with `Saved`, discards the messages of both batches, and answers all commands of both batches with "History write failed". Then it sends the `error` and `state` messages and runs the waiting commands on the paused session. Aim samples that went out stay out. They are in the pending rows, so the next write stores them.
+On a failure the actor puts the rows of the request in front of the rows that came later, calls `rollback` with `Saved`, discards the messages of both batches, and answers all commands of both batches with "History write failed". Then it sends the `error` and `state` messages at once, because the next write can fail too, and runs the waiting commands on the paused session. The next write starts in the next iteration of the loop, so a broken disk makes no busy loop. Aim samples that went out stay out. They are in the pending rows, so the next write stores them.
 
 ### D5: The input loop does not wait for a shot answer
 

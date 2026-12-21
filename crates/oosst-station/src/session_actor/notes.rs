@@ -4,11 +4,8 @@
 //! (A5). The `annotation.*` commands and the `/annotations` routes of the
 //! session that the actor holds come here.
 
-use super::{commit_history, Actor, CommandError, Saved};
-use crate::history::{
-    annotations::{AnnotationChange, ShotRef},
-    HistoryWriter,
-};
+use super::{Actor, CommandError, Outbox};
+use crate::history::annotations::{AnnotationChange, ShotRef};
 use serde_json::Value;
 
 /// The rejection code of a refused annotation write (docs/17 §3.7).
@@ -42,8 +39,7 @@ impl Actor {
 /// without a time of the held session gets the current session time.
 pub(super) async fn annotate(
     actor: &mut Actor,
-    writer: Option<&HistoryWriter>,
-    saved: &mut Saved,
+    outbox: &mut Outbox,
     session_id: Option<String>,
     mut change: AnnotationChange,
 ) -> Option<Result<Value, CommandError>> {
@@ -73,14 +69,14 @@ pub(super) async fn annotate(
             _ => {}
         }
     }
-    let Some(writer) = writer else {
+    let Some(writer) = outbox.writer.clone() else {
         return Some(Err(CommandError::new(
             "unavailable",
             "The history library is not open",
         )));
     };
     // The shot rows of the held session must be stored first.
-    if let Err(message) = commit_history(actor, Some(writer), saved).await {
+    if let Err(message) = outbox.commit(actor).await {
         return Some(Err(CommandError::new("storage_error", message)));
     }
     let kind = change.kind();
