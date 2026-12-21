@@ -128,6 +128,16 @@ T4 onset t_on → SoundCandidate(features) → T5:
      no  → SoundEvent(rejected, reason) → Storage + Hub.sound
 ```
 
+**Write outbox** (NFR-LAT-001, ADR-025, OpenSpec change `history-write-outbox`). The session actor does not wait for a History commit. At most one write is in progress, and all later changes go into the next write.
+
+- During a write, the actor takes the camera samples, the audio inputs and the shots. It sends the aim messages at once.
+- It holds all other messages, and the answers of the commands, until the write that contains them is committed.
+- All other commands (for example pause, end, a correction and `GET /api/v1/session`) wait in order until no write is in progress. They run before the next write starts, so one write contains their changes.
+- After a failed write, the actor discards the held messages, answers the held commands with "History write failed", goes back to the last full write and pauses the session.
+- The input loop does not wait for the answer of a shot decision. It makes the next decision after the answer.
+- When a write takes longer than 10 s, or 64 commands wait, the actor takes no more input until the write ends. The station logs and counts this (`session.history_outbox.limit_count`, A10).
+- `replay` and `record-raw --simulate` wait for each write and for each shot answer, so their results do not depend on the commit time (A15, FR-DATA-009).
+
 ### 5.3 Command
 ```
 Client → WS cmd → server task (role check) → SessionInbox → T5 apply → events → Hub (all clients) → ack to requester
@@ -214,7 +224,7 @@ Client → WS cmd → server task (role check) → SessionInbox → T5 apply →
 |---|---|
 | Camera unplugged | Status red, "camera lost" banner, retry every 1 s. On return: reopen, re-apply controls, resume. The session continues (pause recommended automatically). |
 | Audio device lost | Same pattern. No shots are accepted while the device is lost (warning banner). |
-| Station crash | On restart, sessions in `running` or `paused` state are marked `recovered` (terminal; opened in History). Up to the last flush (≤ 1 s of trace) is kept, and **all committed shots** are kept. |
+| Station crash | On restart, sessions in `running` or `paused` state are marked `recovered` (terminal; opened in History). Up to the last flush (≤ 1 s of trace is lost; more during a slow commit, NFR-REL-001) is kept, and **all committed shots** are kept. |
 | Disk full or DB error | The session is paused, an alert is shown, and an export to another location is offered. |
 | Client disconnect | No effect on the pipeline. The client reconnects and resumes from its last seq. |
 

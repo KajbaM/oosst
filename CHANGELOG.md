@@ -6,6 +6,7 @@ All notable changes to OOSST are in this file. The format follows [Keep a Change
 
 ### Changed
 
+- Shot decisions during a slow History commit (NFR-LAT-001, `history-write-outbox`): the input loop does not wait for the answer of a shot, so the camera samples continue across a shot. The soak lines show the lost camera samples and the write outbox.
 - Write outbox of the session actor (NFR-LAT-001, NFR-REL-001, FR-DATA-002, ADR-025, `history-write-outbox`): a slow History commit does not stop the camera samples. During a commit, only aim messages go to the clients. All other messages and the command answers wait for the commit that contains them. `GET /api/v1/diagnostics` shows `session.history_outbox`.
 - History writes of the session actor (FR-DATA-002, NFR-REL-001, `history-write-outbox`): a write now has a start step and an end step, and the rollback state after a failed write is the state at the start of the last full write. The behaviour of the station does not change.
 - CI concurrency: a push to `main` no longer cancels the running CI run of `main`; the new run waits. A new push to a pull request still cancels the older run of that pull request. Only one Nightly run is active at a time.
