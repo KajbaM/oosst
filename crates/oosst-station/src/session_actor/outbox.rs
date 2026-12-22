@@ -194,7 +194,11 @@ pub(super) fn start_full(actor: &mut Actor, writer: &history::HistoryWriter) -> 
 
 /// Starts a light write: the new stream samples and the session duration
 /// only, with the snapshot of the last full write, without a copy.
-fn start_light(actor: &mut Actor, writer: &history::HistoryWriter, saved: &Saved) -> Write {
+pub(super) fn start_light(
+    actor: &mut Actor,
+    writer: &history::HistoryWriter,
+    saved: &Saved,
+) -> Write {
     let duration_us = actor.engine.as_ref().map_or(0, |engine| {
         oosst_core::session::active_and_paused_us(engine).0
     });

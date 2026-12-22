@@ -840,6 +840,52 @@ pub(super) async fn loop_write(
     .expect("write");
 }
 
+/// The write of [`loop_write`], with the time in ms of the work of the
+/// actor: the start step and the end step (ADR-025). The wait for the
+/// History writer between the two steps is not in the time, because the
+/// actor of the station takes camera samples during it. Each step has its
+/// own clock, so the time has all the work of the actor.
+async fn timed_write(actor: &mut Actor, writer: &history::HistoryWriter, saved: &mut Saved) -> f64 {
+    // `prepare_full` waits for the writer only for these two lists.
+    assert!(actor.pending_deletes.is_empty() && actor.pending_profiles.is_empty());
+    let started = Instant::now();
+    let mut write = if outbox::light_write_allowed(actor, saved) {
+        outbox::start_light(actor, writer, saved)
+    } else {
+        outbox::start_full(actor, writer)
+    };
+    let start_ms = ms(started);
+    let result = write.answer().await;
+    let started = Instant::now();
+    write.end(actor, saved, result).expect("write");
+    start_ms + ms(started)
+}
+
+/// NFR-REL-002 scenario "The disk time is not work of the actor"
+/// (`actor-load-own-work`): a commit of 500 ms is not in the time of
+/// [`timed_write`].
+#[tokio::test]
+async fn nfr_rel_002_write_work_does_not_include_the_disk() {
+    let path = library("own-work");
+    let (store, inner) = history::HistoryStore::open(path.clone()).expect("database");
+    let (writer, mut gate) = history::HistoryWriter::gated(&inner);
+    let (mut actor, origin) = camera_actor();
+    let mut saved = Saved::default();
+    feed(&mut actor, origin, 0, 400_000);
+    let started = Instant::now();
+    let (own, ()) = tokio::join!(timed_write(&mut actor, &writer, &mut saved), async {
+        assert!(!gate.arrived().await, "a full write");
+        time::sleep(Duration::from_millis(500)).await;
+        gate.release();
+    });
+    let whole = ms(started);
+    assert!(whole >= 500.0, "whole write {whole:.2} ms");
+    assert!(own < 250.0, "actor work {own:.2} ms of {whole:.2} ms");
+    assert_eq!(saved.snapshot.session_id, actor.snapshot.session_id);
+    drop((writer, inner, store));
+    let _ = std::fs::remove_dir_all(path.parent().expect("folder"));
+}
+
 /// Design D1 of `actor-flush-load` and of `shot-work-flat`: the actor work,
 /// its parts and the heap parts of a recording camera session at 250 fps
 /// with a shot every 8 s, at 100, 300, 600 and 900 shots (`OOSST_LOAD_SHOTS`
@@ -855,6 +901,8 @@ async fn nfr_rel_002_actor_load_at_900_shots() {
     let (mut actor, origin) = camera_actor();
     let mut saved = Saved::default();
     let (mut changed, mut periodic, mut publish, mut shot) = (vec![], vec![], vec![], vec![]);
+    // The work of the actor in the same writes (`actor-load-own-work`).
+    let (mut changed_own, mut periodic_own) = (vec![], vec![]);
     let mut work = SampleWork::default();
     let mut phases = WritePhases::default();
     eprintln!(
@@ -900,11 +948,13 @@ async fn nfr_rel_002_actor_load_at_900_shots() {
             let after_change = actor.dirty;
             let light_writes = saved.light_writes;
             let started = Instant::now();
-            loop_write(&mut actor, &writer, &mut saved).await;
+            let own = timed_write(&mut actor, &writer, &mut saved).await;
             if after_change {
                 changed.push(ms(started));
+                changed_own.push(own);
             } else {
                 periodic.push(ms(started));
+                periodic_own.push(own);
             }
             phases.push(
                 &store.diagnostics(),
@@ -944,6 +994,11 @@ async fn nfr_rel_002_actor_load_at_900_shots() {
                 stats(&shot)
             );
             eprintln!(
+                "actor work {count} shots: write after a change {}, periodic write {} (without the wait for the writer)",
+                quantiles(&changed_own, 100, 0.95),
+                quantiles(&periodic_own, 100, 0.95)
+            );
+            eprintln!(
                 "bytes {count} shots: snapshot json {snapshot}, state {state}, shot_points {kept} ({} per shot), engine shots {engine_shots} (inline only), episodes {}, sound events {}",
                 kept / count,
                 actor.snapshot.episodes.len(),
@@ -966,13 +1021,15 @@ async fn nfr_rel_002_actor_load_at_900_shots() {
     }
     // NFR-REL-002 scenario "Actor work does not grow with the session"
     // (project owner, 2026-12-19): absolute limits at 900 shots for the
-    // shot and for the write after a change.
+    // shot and for the work of the actor in the write after a change. The
+    // disk time of the writer is printed, but it has no limit here (project
+    // owner, 2026-12-22): the actor does not wait for it (ADR-025).
     if total >= 900 {
-        let (shot_p50, changed_p50) = (p50_last(&shot), p50_last(&changed));
+        let (shot_p50, changed_p50) = (p50_last(&shot), p50_last(&changed_own));
         assert!(shot_p50 <= 2.0, "shot p50 {shot_p50:.2} ms > 2 ms");
         assert!(
             changed_p50 <= 15.0,
-            "write after a change p50 {changed_p50:.2} ms > 15 ms"
+            "actor work of a write after a change p50 {changed_p50:.2} ms > 15 ms"
         );
         assert_full_write_without_shot_list(&mut actor, &store, &writer, &path, &mut saved).await;
     }
