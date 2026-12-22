@@ -173,9 +173,47 @@ impl ShotDecider {
         true
     }
 
-    /// Decides the due candidates. Returns `false` when the session actor
-    /// stopped.
+    /// Decides the due candidates. In a replay it then tells the dataset
+    /// camera how far the audio is decided (FR-DATA-009). Returns `false`
+    /// when the session actor stopped.
     pub async fn poll(
+        &mut self,
+        state: &AppState,
+        snapshot: &InputView,
+        active: bool,
+        camera_id: Option<&str>,
+        forwarded: Forwarded,
+    ) -> bool {
+        let playback = state
+            .camera_settings
+            .simulator()
+            .and_then(|simulator| simulator.playback.clone());
+        // Before the poll: a sound that comes later is not in it.
+        let handled_us = playback.as_ref().and_then(|playback| {
+            // The handled time first: it is then never too late.
+            let until = playback.audio_until_us();
+            let backlog = state.audio.backlog_samples()?;
+            Some(playback.handled_until_us(until, backlog))
+        });
+        let alive = self
+            .poll_candidates(state, snapshot, active, camera_id, forwarded)
+            .await;
+        if let (Some(playback), Some(handled_us)) = (playback, handled_us) {
+            // A sound that still waits holds the camera only at its shot
+            // time, so the frames that it waits for can come.
+            let waiting = self.pending.iter().map(|pending| pending.t_shot_us).min();
+            let decided = match (waiting, state.camera_settings.simulator()) {
+                (Some(t_shot_us), Some(simulator)) => {
+                    handled_us.min(simulator.scenario_us(state.audio.instant_at(t_shot_us)))
+                }
+                _ => handled_us,
+            };
+            playback.note_decided_until(decided);
+        }
+        alive
+    }
+
+    async fn poll_candidates(
         &mut self,
         state: &AppState,
         snapshot: &InputView,

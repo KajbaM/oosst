@@ -258,6 +258,13 @@ impl SimSensor {
                 continue;
             };
             let t_us = base + record.t_us - playback.t0_us;
+            // The frames do not run ahead of a late audio thread.
+            while !playback.frame_may_start(t_us) {
+                if self.stop.load(Ordering::Relaxed) {
+                    return Err("Simulated camera closed".to_owned());
+                }
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
             let due = simulator.instant_at(t_us);
             let now = std::time::Instant::now();
             if due > now {
