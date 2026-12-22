@@ -65,6 +65,11 @@ import {
   type ZoomView,
 } from './zoom';
 
+/** A jump to a time from another view. Each object is one jump, also to the same time. */
+export interface Seek {
+  at_us: number;
+}
+
 interface Props {
   target: Target | null;
   trace: TraceRender | null;
@@ -78,7 +83,7 @@ interface Props {
     centerX: number,
     centerY: number,
   ) => TraceRender | null;
-  externalPlayhead?: number | null;
+  externalPlayhead?: Seek | null;
   /** Called with the replay playhead time (µs) or `null` (FR-REP-003). */
   onPlayheadChange?: (t_us: number | null) => void;
   /** Overlay traces in place of the single trace (FR-REP-004, FR-PAR-004). */
@@ -543,10 +548,10 @@ function TargetViewContent({
   });
 
   useEffect(() => {
-    if (externalPlayhead != null) {
+    if (externalPlayhead) {
       cancelAutoReplay();
       setPlaying(false);
-      setPlayhead(externalPlayhead);
+      setPlayhead(externalPlayhead.at_us);
     }
   }, [externalPlayhead]);
 

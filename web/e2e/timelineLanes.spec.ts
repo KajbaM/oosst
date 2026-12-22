@@ -131,9 +131,8 @@ async function mockHistory(page: Page) {
   });
 }
 
-test('FR-REP-003 FR-MET-010 History lanes zoom together, follow the playhead and show brush metrics', async ({
-  page,
-}) => {
+/** Opens the first shot of the mocked session, with auto-replay off. */
+async function openShot(page: Page) {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.addInitScript(() => {
     localStorage.setItem('oosst.v1.view.live.auto_replay', 'false');
@@ -154,6 +153,12 @@ test('FR-REP-003 FR-MET-010 History lanes zoom together, follow the playhead and
   await page.getByRole('tab', { name: 'History' }).click();
   await page.getByRole('button', { name: new RegExp(TITLE) }).click();
   await page.getByRole('button', { name: 'Replay shot 1', exact: true }).click();
+}
+
+test('FR-REP-003 FR-MET-010 History lanes zoom together, follow the playhead and show brush metrics', async ({
+  page,
+}) => {
+  await openShot(page);
 
   const lanes = page.getByRole('group', { name: 'Timeline lanes' });
   const lane = (id: string) => lanes.locator(`[data-lane-id="${id}"]`);
@@ -203,4 +208,32 @@ test('FR-REP-003 FR-MET-010 History lanes zoom together, follow the playhead and
   await panel.getByRole('button', { name: 'Clear selection' }).click();
   await expect(panel).toBeHidden();
   await expect(page.locator('canvas.target-canvas')).toHaveAttribute('data-brush-segments', '0');
+});
+
+// A paused replay before the shot time hides the shot. A new selection of the
+// shot shows it again, and a second click on the same time is a new jump.
+test('FR-REP-002 a new selection of the shot shows the complete trace again', async ({ page }) => {
+  await openShot(page);
+  const canvas = page.locator('canvas.target-canvas');
+  await expect(canvas).toHaveAttribute('data-visible-shots', '1');
+  await expect(canvas).toHaveAttribute('data-replay-us', '');
+  const plot = page.locator('[data-lane-id="distance"] .u-over');
+  const position = page.getByLabel('Replay position');
+  const box = (await plot.boundingBox())!;
+  const jump = { position: { x: box.width * 0.9, y: box.height / 2 } };
+  await plot.click(jump);
+  await expect(canvas).toHaveAttribute('data-replay-us', /\d/);
+  const jumped = await canvas.getAttribute('data-replay-us');
+
+  await position.fill('0');
+  await expect(canvas).toHaveAttribute('data-visible-shots', '0');
+  await plot.click(jump);
+  await expect(canvas).toHaveAttribute('data-replay-us', jumped!);
+
+  await position.fill('0');
+  await expect(canvas).toHaveAttribute('data-visible-shots', '0');
+  await page.getByRole('button', { name: 'Replay shot 1', exact: true }).click();
+  await expect(canvas).toHaveAttribute('data-visible-shots', '1');
+  await expect(canvas).toHaveAttribute('data-replay-us', '');
+  expect(Number(await position.inputValue())).toBeGreaterThan(0);
 });
