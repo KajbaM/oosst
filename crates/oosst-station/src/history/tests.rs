@@ -731,6 +731,7 @@ async fn fr_data_001_fr_shot_009_session_rows_follow_the_snapshot_and_cascade_on
             interp: None,
             promoted: false,
             t_onset_us: Some(990_000),
+            av_offset_us: None,
             candidate_id: Some(41),
             features: Some(json!({"peak_db": -12.0})),
             similarity: Some(0.8),
@@ -756,6 +757,7 @@ async fn fr_data_001_fr_shot_009_session_rows_follow_the_snapshot_and_cascade_on
             interp: None,
             promoted: false,
             t_onset_us: Some(2_990_000),
+            av_offset_us: None,
             candidate_id: Some(42),
             features: None,
             similarity: None,
@@ -1700,6 +1702,7 @@ async fn fr_rep_003_shot_detail_has_audio_envelope_and_events() {
         interp: None,
         promoted: false,
         t_onset_us: Some(t_us - 5_000),
+        av_offset_us: None,
         candidate_id: None,
         features: None,
         similarity: None,
@@ -1966,6 +1969,8 @@ async fn fr_par_014_delay_change_moves_audio_shots_and_rescores() {
     );
     assert_eq!(detail["snapshot"]["shots"][1]["t_us"], 2_000_000);
     let c = Connection::open(&path).expect("reader");
+    // The shot row has the new time too.
+    assert_eq!(count(&c, "SELECT min(t_shot_us) FROM shot"), 1_020_000);
     assert!(
         count(
             &c,
@@ -1980,6 +1985,48 @@ async fn fr_par_014_delay_change_moves_audio_shots_and_rescores() {
     assert_eq!(again["moved"], serde_json::json!([1]));
     let detail = store.session("delay").expect("read").expect("session");
     assert_eq!(detail["snapshot"]["shots"][0]["t_us"], 1_000_000);
+    drop(writer);
+    drop(store);
+    cleanup(&path);
+}
+
+/// FR-SHOT-008, docs/09 §7 step 5: the shot row has the time, the onset
+/// and the A/V offset of the shot. A later write follows a new shot time,
+/// and keeps the onset and the offset when the session state no longer has
+/// them.
+#[tokio::test]
+async fn fr_shot_008_shot_row_keeps_the_onset_and_the_av_offset() {
+    let path = temp_path("shot-times");
+    let (store, writer) = HistoryStore::open(path.clone()).expect("database");
+    let row = |c: &Connection| -> (i64, i64, i64) {
+        c.query_row(
+            "SELECT t_shot_us,t_onset_us,av_offset_us FROM shot",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .expect("shot row")
+    };
+    let shot = ShotView {
+        source: Some("audio".into()),
+        t_onset_us: Some(1_485_000),
+        av_offset_us: Some(14_000),
+        ..legacy_shot(1, 1_500_000, 0.5, 100)
+    };
+    let state = |shot: ShotView| snapshot("shot-times", "running", vec![shot]);
+    writer
+        .save(state(shot.clone()), Vec::new())
+        .await
+        .expect("save");
+    let c = Connection::open(&path).expect("reader");
+    assert_eq!(row(&c), (1_500_000, 1_485_000, 14_000));
+    let moved = ShotView {
+        t_us: 1_502_000,
+        t_onset_us: None,
+        av_offset_us: None,
+        ..shot
+    };
+    writer.save(state(moved), Vec::new()).await.expect("save");
+    assert_eq!(row(&c), (1_502_000, 1_485_000, 14_000));
     drop(writer);
     drop(store);
     cleanup(&path);

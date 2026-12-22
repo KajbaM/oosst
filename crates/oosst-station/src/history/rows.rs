@@ -31,13 +31,11 @@ pub struct RunRow {
     pub t_end_us: Option<i64>,
 }
 
-/// Session data that is not in the snapshot: engine runs and pauses, and
-/// the A/V offset that applied to audio shots.
+/// Session data that is not in the snapshot: engine runs and pauses.
 #[derive(Clone, Debug, Default)]
 pub struct Extra {
     pub runs: Vec<RunRow>,
     pub pauses: Vec<(i64, Option<i64>)>,
-    pub av_offset_us: i64,
 }
 
 /// Content hashes of the rows written last, per row key.
@@ -281,7 +279,7 @@ pub fn sync(
     pauses(transaction, id, extra, cache)?;
     series(transaction, id, snapshot, cache)?;
     for shot in &snapshot.shots {
-        upsert_shot(transaction, id, snapshot, shot, extra, cache)?;
+        upsert_shot(transaction, id, snapshot, shot, cache)?;
     }
     for episode in &snapshot.episodes {
         if cache.episodes.get(&episode.id) == Some(episode) {
@@ -547,7 +545,6 @@ fn upsert_shot(
     id: &str,
     snapshot: &Snapshot,
     shot: &Arc<ShotView>,
-    extra: &Extra,
     cache: &mut RowCache,
 ) -> Result<(), String> {
     let run = shot_run(snapshot, shot);
@@ -579,14 +576,15 @@ fn upsert_shot(
             .iter()
             .find(|event| event.id == event_id)
     });
-    let onset = event
-        .and_then(|event| event.t_onset_us)
-        .unwrap_or(shot.t_us);
-    let av_offset = if source == "audio" {
-        extra.av_offset_us
-    } else {
-        0
-    };
+    // The session state keeps only the last sound events, so a later write
+    // of an older shot does not have its event. An unknown value does not
+    // replace the stored one.
+    let onset = shot
+        .t_onset_us
+        .or_else(|| event.and_then(|event| event.t_onset_us));
+    let av_offset = shot
+        .av_offset_us
+        .or_else(|| event.and_then(|event| event.av_offset_us));
     // docs/16 §4.3 `interp_json` (FR-SHOT-008, docs/09 §7 step 5).
     let interp = text(&json!({
         "pos_approx": shot.pos_approx,
@@ -604,11 +602,13 @@ fn upsert_shot(
                     score_int,score_tenths,counted_tenths,counted_int,inner_ten,ring,direction_deg,dist_mm,
                     created_utc,episode_start_us,snapshot_json,fire_mode)
                 VALUES(?1,?2,(SELECT id FROM series WHERE session_id=?2 AND run=?3 AND kind=?7 AND \"index\"=?4),
-                    ?5,?6,?8,?7,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?26,{NOW_UTC},?27,?28,?29)
+                    ?5,?6,?8,?7,?9,?10,?11,?12,?13,COALESCE(?14,?13),COALESCE(?15,0),?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?26,{NOW_UTC},?27,?28,?29)
                 ON CONFLICT(session_id,number) DO UPDATE SET series_id=excluded.series_id,
                     number_in_series=excluded.number_in_series,display_number=excluded.display_number,
                     kind=excluded.kind,status=excluded.status,out_of_window=excluded.out_of_window,
-                    target_id=excluded.target_id,source=excluded.source,t_onset_us=excluded.t_onset_us,
+                    target_id=excluded.target_id,source=excluded.source,t_shot_us=excluded.t_shot_us,
+                    t_onset_us=COALESCE(?14,t_onset_us),
+                    av_offset_us=COALESCE(?15,av_offset_us),
                     interp_json=excluded.interp_json,x_mm=excluded.x_mm,y_mm=excluded.y_mm,
                     score_int=excluded.score_int,score_tenths=excluded.score_tenths,
                     counted_tenths=excluded.counted_tenths,counted_int=excluded.counted_int,

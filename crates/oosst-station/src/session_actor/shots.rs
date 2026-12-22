@@ -108,6 +108,13 @@ impl Actor {
         }
     }
 
+    /// The onset of an audio decision on the session clock.
+    fn onset_us(&self, meta: &super::AudioMeta) -> Option<i64> {
+        self.clock_origin
+            .filter(|origin| meta.onset_at >= *origin)
+            .and_then(|_| self.session_time(meta.onset_at))
+    }
+
     /// Logs a decision (A10) and publishes it on the `sound` channel.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn log_decision(
@@ -143,11 +150,8 @@ impl Actor {
             pos_approx: aim.is_some_and(|a| a.pos_approx),
             interp: aim.and_then(|a| a.interp),
             promoted: false,
-            t_onset_us: audio.as_ref().and_then(|meta| {
-                self.clock_origin
-                    .filter(|origin| meta.onset_at >= *origin)
-                    .and_then(|_| self.session_time(meta.onset_at))
-            }),
+            t_onset_us: audio.as_ref().and_then(|meta| self.onset_us(meta)),
+            av_offset_us: audio.as_ref().map(|meta| meta.av_offset_us),
             candidate_id: audio.as_ref().map(|meta| meta.candidate_id),
             features: audio.as_ref().map(|meta| meta.features.clone()),
             similarity: audio.as_ref().and_then(|meta| meta.similarity),
@@ -301,14 +305,22 @@ impl Actor {
         }
         let id = self.engine.as_ref().map_or(0, |e| e.shots.len() as u32);
         let previous_us = self.previous_shot_us(t_us);
-        // The fire mode of the decision (FR-SHOT-015): the pending audio
-        // decision, or the stored event of a promoted shot.
-        let fire_mode = if source == "audio" {
-            self.pending_audio.as_ref().and_then(|meta| meta.fire_mode)
+        // The fire mode (FR-SHOT-015), the onset and the A/V offset of the
+        // decision: the pending audio decision, or the stored event of a
+        // promoted shot.
+        let (fire_mode, t_onset_us, av_offset_us) = if source == "audio" {
+            self.pending_audio
+                .as_ref()
+                .map_or((None, None, None), |meta| {
+                    let offset = Some(meta.av_offset_us);
+                    (meta.fire_mode, self.onset_us(meta), offset)
+                })
         } else {
             sound_event_id
                 .and_then(|id| self.snapshot.sound_events.iter().find(|e| e.id == id))
-                .and_then(|event| event.fire_mode)
+                .map_or((None, None, None), |event| {
+                    (event.fire_mode, event.t_onset_us, event.av_offset_us)
+                })
         };
         let mut changes = Vec::new();
         let (episode_start_us, episode_id, metrics) = if let Some(run) = run {
@@ -376,6 +388,8 @@ impl Actor {
             metrics,
             source,
             fire_mode,
+            t_onset_us,
+            av_offset_us,
         });
         let engine = self.engine.as_mut().ok_or("No session is active")?;
         let effects = engine
@@ -456,6 +470,8 @@ impl Actor {
             run: None,
             source: Some(pending.source.to_owned()),
             fire_mode: pending.fire_mode,
+            t_onset_us: pending.t_onset_us,
+            av_offset_us: pending.av_offset_us,
         };
         view.apply_engine(shot);
         // Shots are kept in time order (late and promoted decisions).
