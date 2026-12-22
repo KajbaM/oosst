@@ -32,6 +32,7 @@ import {
 } from './readiness';
 import { useReadiness } from './readinessPoll';
 import { errorMessage, requestJson } from './api';
+import { useAppSettings } from './appSettings';
 import CameraSettings from './CameraSettings';
 import DiagnosticsView from './DiagnosticsView';
 import { formatBytes } from './diagnostics';
@@ -558,6 +559,16 @@ export default function App() {
     }
     refreshRef.current();
   }, [analysisPreferences.control_ms]);
+
+  // FR-MET-002: the live metrics use the metric settings of the session, as
+  // the shot rows do. Without a session they use the station settings.
+  const stationSettings = useAppSettings();
+  const metricSettings = JSON.stringify(snapshot.metric_settings ?? stationSettings);
+  useEffect(() => {
+    if (metricSettings === 'null') return;
+    traceRef.current?.set_metric_settings_json(metricSettings);
+    refreshRef.current();
+  }, [metricSettings]);
 
   // Deleted shots keep their row but leave the target and statistics.
   const activeShots = useMemo(

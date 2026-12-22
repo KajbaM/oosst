@@ -132,6 +132,9 @@ impl Actor {
                 })
                 .collect(),
             projectile_mm: Some(projectile_mm),
+            metric_settings: Some(oosst_core::metrics::MetricSettings::from_settings(
+                &self.settings,
+            )),
             shooter_id: spec.shooter_id,
             shooter_name: spec.shooter_name,
             equipment_id: spec.equipment_id,

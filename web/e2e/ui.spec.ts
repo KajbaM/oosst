@@ -30,6 +30,7 @@ const baseSnapshot = {
   shots: [] as Shot[],
   zero_x_mm: 0,
   zero_y_mm: 0,
+  metric_settings: undefined as object | undefined,
 };
 
 interface Mock {
@@ -483,11 +484,31 @@ test('FR-LIVE-002 FR-DET-010 interpolated segments are dashed, solid or hidden',
   await page.locator('.display-options > summary').click();
   await page.getByLabel('Interpolated pieces').selectOption('solid');
   await expect(canvas).toHaveAttribute('data-interpolated-style', 'solid');
+  // The attribute changes before the drawn frame.
+  await zoomSettled(page);
   const [solid] = await pixelCount(page, [green]);
   await page.getByLabel('Interpolated pieces').selectOption('hidden');
+  await expect(canvas).toHaveAttribute('data-interpolated-style', 'hidden');
+  await zoomSettled(page);
   const [hidden] = await pixelCount(page, [green]);
   expect(solid).toBeGreaterThan(dashed);
   expect(dashed).toBeGreaterThan(hidden);
+});
+
+test('FR-MET-002 the live metrics use the metric settings of the session', async ({ page }) => {
+  const settings = (s2_window_ms: number) => ({ metrics: { s2_window_ms }, trace: { trace_gap_ms: 1500 } });
+  const mock = await mockLive(page, { metric_settings: settings(500) });
+  await openLive(page);
+  // MV19: still up to -400 ms, then 10 mm/s along x.
+  const position = (index: number): [number, number] => [Math.max(0, index - 160) * 0.1, 0];
+  aims(mock, 0, 200, position);
+  const s2 = page.locator('.live-tiles [data-metric="s2"]');
+  await expect(s2).toHaveText(/^8\.0/);
+  // The next session has another window.
+  const next = { ...baseSnapshot, session_id: 'next-session', metric_settings: settings(250) };
+  mock.send({ type: 'state', data: next });
+  aims(mock, 201, 401, (index) => position(index - 201));
+  await expect(s2).toHaveText(/^10\.0/);
 });
 
 test('NFR-PERF-005 live target drawing stays within 4 ms per frame', async ({ page }) => {

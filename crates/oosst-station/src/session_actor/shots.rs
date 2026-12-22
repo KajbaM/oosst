@@ -505,9 +505,21 @@ impl Actor {
         shot_centers(&shots, params.ten_a_center)[index]
     }
 
-    /// The metric parameters of the session settings (FR-MET-002).
+    /// The metric parameters of the session (FR-MET-002): the settings at
+    /// its creation, as History and the recompute job use them.
     pub(super) fn metric_params(&self) -> MetricParams {
-        MetricParams::from_settings(&self.settings.metrics, &self.settings.trace)
+        match &self.snapshot.metric_settings {
+            Some(settings) => settings.params(),
+            None => MetricParams::from_settings(&self.settings.metrics, &self.settings.trace),
+        }
+    }
+
+    /// Gives a test session `settings`, as if it had them at its creation.
+    #[cfg(test)]
+    pub(super) fn set_session_settings(&mut self, settings: oosst_core::settings::Settings) {
+        let metric_settings = oosst_core::metrics::MetricSettings::from_settings(&settings);
+        self.snapshot.metric_settings = Some(metric_settings);
+        self.settings = Arc::new(settings);
     }
 
     /// Core shot metrics from the live trace's samples around `t_us`.
@@ -646,9 +658,8 @@ impl Actor {
                 shot.metrics.clone()
             };
             // `patch_mpi_metrics` reads only W[-C, 0] (`center_metrics`).
-            let from_us = shot.t_us
-                - i64::from(self.settings.metrics.control_time_ms) * 1000
-                - PATCH_MARGIN_US;
+            let from_us =
+                shot.t_us - i64::from(self.metric_params().control_ms) * 1000 - PATCH_MARGIN_US;
             // Compact samples in a new allocation of the exact size: an
             // in-place `collect` keeps the allocation of the whole episode
             // for each shot, and a 2 h session then grows by tens of MB

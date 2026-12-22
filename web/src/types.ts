@@ -177,6 +177,8 @@ export interface Snapshot {
   elapsed_us: number;
   /** Session clock of every `t_us`, pauses included. */
   now_us?: number;
+  /** The metric settings from the creation of the session (FR-MET-002); not in an older session. */
+  metric_settings?: unknown;
   /** The full list in REST and History; the last 20 shots in `state` (FR-NET-010). */
   shots: Shot[];
   /** The number of earlier shots that a `state` message leaves out (FR-NET-010). */
