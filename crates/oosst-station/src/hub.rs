@@ -38,6 +38,9 @@ use tokio::sync::{broadcast, Notify};
 
 pub const AIM: &str = "aim";
 pub const AIM_RETRACT: &str = "aim.retract";
+/// The producer confirmed its last provisional sample, and the next frame
+/// has no aim point. It releases the held sample; no client gets it.
+pub const AIM_CONFIRM: &str = "aim.confirm";
 pub const PREVIEW: &str = "preview";
 /// Subscribes to every channel except `preview` (additive to docs/17 §3.2).
 pub const ALL: &str = "*";
@@ -521,6 +524,9 @@ impl Hub {
         }
         if event.ch == AIM {
             self.release_held(&mut inner);
+        }
+        if event.kind == AIM_CONFIRM {
+            return;
         }
         let ch = event.ch;
         let ring = inner.rings.entry(ch).or_insert_with(Ring::new);

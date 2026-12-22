@@ -158,6 +158,7 @@ impl Actor {
     }
 
     fn emit_aim_data(&mut self, t_us: i64, seq: u64, data: Value) {
+        self.camera_confirmed = None;
         let _ = self.events.send(crate::ServerEvent {
             kind: "aim",
             ch: "aim",
@@ -234,6 +235,7 @@ impl Actor {
                     session_id: None,
                 });
             }
+            self.release_confirmed(t_us);
             self.camera_rejected(t_us);
             return;
         };
@@ -254,6 +256,29 @@ impl Actor {
             self.record_latency(&camera, arrival);
         }
         self.push_aim_data(t_us, aim.x_mm, aim.y_mm, (!sent).then_some(data));
+        if sent {
+            self.camera_confirmed = Some(sample.seq);
+        }
+    }
+
+    /// Tells the hub to release the confirmed last sample (FR-DET-009,
+    /// docs/08 §6.2). The next `aim` message releases a held sample. A
+    /// frame without an aim point sends none, so without this the last
+    /// sample before a tracking loss is late.
+    fn release_confirmed(&mut self, t_us: i64) {
+        let Some(seq) = self.camera_confirmed.take() else {
+            return;
+        };
+        let _ = self.events.send(crate::ServerEvent {
+            kind: crate::hub::AIM_CONFIRM,
+            ch: "aim",
+            seq,
+            t_us,
+            data: json!({"seq": seq}),
+            audience: crate::access::Class::Public,
+            text: None,
+            session_id: None,
+        });
     }
 
     /// Records the time from the frame time to the `aim` emission

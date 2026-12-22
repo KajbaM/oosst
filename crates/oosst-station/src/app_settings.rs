@@ -545,6 +545,19 @@ mod tests {
         }
     }
 
+    /// Makes the log checks independent of the other test threads.
+    ///
+    /// With one registered subscriber, `tracing` asks only the subscriber of
+    /// the thread that uses a callsite first. A test thread without a
+    /// subscriber then marks the callsite as "never used" for all threads.
+    /// With two registered subscribers, `tracing` asks both. The second one
+    /// lives until the end of the process.
+    fn keep_callsites_active() {
+        static SECOND: std::sync::OnceLock<tracing::Dispatch> = std::sync::OnceLock::new();
+        SECOND.get_or_init(|| tracing::Dispatch::new(tracing_subscriber::registry()));
+        tracing::callsite::rebuild_interest_cache();
+    }
+
     /// Q-UX-2 (FR-PAR-002, A10): a stored `classic` trace colour preset
     /// loads as `oosst_default`, the station logs the migration once, and
     /// the next save writes `oosst_default`.
@@ -567,9 +580,7 @@ mod tests {
             .with_writer(move || writer.clone())
             .finish();
         let store = tracing::subscriber::with_default(subscriber, || {
-            // Another test thread can cache a callsite as not used while
-            // this subscriber starts. Compute the cache again (A10 checks).
-            tracing::callsite::rebuild_interest_cache();
+            keep_callsites_active();
             AppSettingsStore::load_from(path.clone())
         });
         assert!(store.load_error().is_none(), "{:?}", store.load_error());
@@ -621,9 +632,7 @@ mod tests {
             .with_writer(move || writer.clone())
             .finish();
         let store = tracing::subscriber::with_default(subscriber, || {
-            // Another test thread can cache a callsite as not used while
-            // this subscriber starts. Compute the cache again (A10 checks).
-            tracing::callsite::rebuild_interest_cache();
+            keep_callsites_active();
             AppSettingsStore::load_from(path.clone())
         });
         assert!(store.load_error().is_none(), "{:?}", store.load_error());
@@ -821,9 +830,7 @@ mod tests {
             .with_writer(move || writer.clone())
             .finish();
         let store = tracing::subscriber::with_default(subscriber, || {
-            // Another test thread can cache a callsite as not used while
-            // this subscriber starts. Compute the cache again (A10 checks).
-            tracing::callsite::rebuild_interest_cache();
+            keep_callsites_active();
             let store = AppSettingsStore::load_from(path.clone());
             // The newest session is `air`; the profile is a `pistol_22`.
             store.convert_v1(MigrateContext {
@@ -934,12 +941,26 @@ mod tests {
             .with_writer(move || writer.clone())
             .finish();
         let result = tracing::subscriber::with_default(subscriber, || {
-            // Another test thread can cache a callsite as not used while
-            // this subscriber starts. Compute the cache again.
-            tracing::callsite::rebuild_interest_cache();
+            keep_callsites_active();
             f()
         });
         (result, capture)
+    }
+
+    /// A10 checks: a log line of this test stays visible when a thread
+    /// without a subscriber uses the callsite first.
+    #[test]
+    fn a10_a_callsite_used_first_by_another_thread_is_still_logged() {
+        fn line() {
+            tracing::warn!("a callsite of two threads");
+        }
+        let ((), capture) = with_log(|| {
+            std::thread::scope(|scope| {
+                scope.spawn(line);
+            });
+            line();
+        });
+        assert_eq!(logged(&capture, "a callsite of two threads").len(), 1);
     }
 
     const UNITS_LOG: &str = "converted a detection setting";
