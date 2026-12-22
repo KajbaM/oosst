@@ -454,6 +454,11 @@ pub struct Snapshot {
     /// fact (FR-PAR-014); `None` uses the session settings.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shot_delays_us: Option<ShotDelays>,
+    /// The metric settings of the session, from its creation (FR-MET-002):
+    /// a later change of the station settings does not change them. `None`
+    /// in a session stored before 0.8.7.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub metric_settings: Option<oosst_core::metrics::MetricSettings>,
     /// Shared rows: a copy of the snapshot copies pointers, and a changed
     /// shot gets a new allocation (`Arc::make_mut`), so the writer finds
     /// the changed rows by pointer (`shot-work-flat` D5, D6). The JSON is
@@ -654,6 +659,7 @@ impl Default for Snapshot {
             elapsed_us: 0,
             shot_delay_us: None,
             shot_delays_us: None,
+            metric_settings: None,
             shots: Vec::new(),
             shots_offset: 0,
             shots_revision: 0,

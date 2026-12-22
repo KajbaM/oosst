@@ -11,7 +11,9 @@ use std::collections::BTreeSet;
 /// A camera actor with `ten_a_center` = `mode`.
 fn actor_with(mode: TenACenter) -> (Actor, Instant) {
     let (mut actor, origin) = camera_actor();
-    Arc::make_mut(&mut actor.settings).metrics.ten_a_center = mode;
+    let mut settings = (*actor.settings).clone();
+    settings.metrics.ten_a_center = mode;
+    actor.set_session_settings(settings);
     (actor, origin)
 }
 

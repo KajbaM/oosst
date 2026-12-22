@@ -71,7 +71,7 @@ impl Actor {
         if numbers.is_empty() {
             return None;
         }
-        let control_ms = self.settings.metrics.control_time_ms;
+        let control_ms = self.metric_params().control_ms;
         let (reply, answer) = oneshot::channel();
         let writer = writer.clone();
         let id = session_id.clone();
