@@ -35,11 +35,14 @@ interface Version {
 export default function CalibrationProfiles({
   selectedId,
   generation,
+  onRestored,
 }: {
   /** The profile of the current equipment and target, selected first. */
   selectedId: string | null;
   /** Changes when a new version is stored, so the lists load again. */
   generation: number;
+  /** Called after an earlier version was made current again. */
+  onRestored: () => void;
 }) {
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [names, setNames] = useState<Record<string, string>>({});
@@ -47,6 +50,7 @@ export default function CalibrationProfiles({
   const [versions, setVersions] = useState<Version[]>([]);
   const [open, setOpen] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -88,6 +92,28 @@ export default function CalibrationProfiles({
   }, [profileId, generation]);
 
   const profile = profiles.find((item) => item.id === profileId);
+  // The station restores versions only for the current equipment.
+  const equipment = profiles.find((item) => item.id === selectedId)?.equipment_id;
+  const restorable = profile !== undefined && profile.equipment_id === equipment;
+
+  /** Stores the values of `version` as a new version (FR-CAL-015). */
+  async function restore(version: Version) {
+    if (!profile) return;
+    setBusy(true);
+    setError('');
+    try {
+      await requestJson(`/api/v1/calibration-profiles/${encodeURIComponent(profile.id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ restore_version_id: version.id }),
+      });
+      setOpen(null);
+      onRestored();
+    } catch (reason) {
+      setError(t('calibration.restoreError', { message: errorMessage(reason) }));
+    } finally {
+      setBusy(false);
+    }
+  }
   const current = versions.find((version) => version.id === profile?.current_version_id) ?? null;
   const byId = new Map(versions.map((version) => [version.id, version]));
   const label = (item: Profile) =>
@@ -176,11 +202,24 @@ export default function CalibrationProfiles({
                 {version.id === profile?.current_version_id && ` · ${t('calibration.currentMark')}`}
               </button>
               {open === version.id && (
-                <CalibrationDiffTable
-                  label={t('calibration.changes')}
-                  before={parent?.params ?? null}
-                  after={version.params}
-                />
+                <>
+                  <CalibrationDiffTable
+                    label={t('calibration.changes')}
+                    before={parent?.params ?? null}
+                    after={version.params}
+                  />
+                  {version.id !== profile?.current_version_id && (
+                    <button
+                      type="button"
+                      className="button button-secondary"
+                      disabled={busy || !restorable}
+                      title={restorable ? undefined : t('calibration.restoreOtherEquipment')}
+                      onClick={() => void restore(version)}
+                    >
+                      {t('calibration.restore')}
+                    </button>
+                  )}
+                </>
               )}
             </li>
           );

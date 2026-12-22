@@ -270,6 +270,7 @@ h = h_eye + (H_target_real − h_eye) · k
 - A recalibration of a stored session (§6.7) adds, for each version in force in the scope, a version with the change applied and reason `manual`, with the same event times as a correction. A restore records events of the earlier version at the same times and adds no version.
 - A retroactive zero correction in Live also adds a `last_shot` copy with Z + Δ of each version in force in its scope, for events before the time of the correction. Thus a recompute from raw detections gives the moved samples again.
 - A manual change of the orientation or the roll creates a version with reason `manual` (`17` §4.3). The station refuses it while a session is running or paused, because the samples of the session are not recomputed.
+- The user can make the values of an earlier version current again. The station stores them as a new version with reason `manual`, so the history stays complete. The same limits as for a manual change apply (`17` §4.3).
 - An accepted wizard result can change the orientation or the roll during a session, because it applies from now (§6). No sample is recomputed.
 - The first version event of a camera session is at t = 0, when no camera sample came before it. A first version after samples without a version (simulator mode with the wizard) has its event at the time of its first frame.
 - The preview debug channel sends the calibrated centre crosshair of the current version: the raw pixel that gives the aim point (0, 0), that is the inverse transform of (0, 0) (`08` §8.2).

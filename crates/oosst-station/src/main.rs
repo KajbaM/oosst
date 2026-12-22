@@ -1151,7 +1151,7 @@ fn router(state: AppState, policy: security::SharedPolicy) -> Router {
         )
         .route(
             "/api/v1/calibration-profiles/{id}",
-            get(calibration_api::get),
+            get(calibration_api::get).patch(calibration_api::restore),
         )
         .route(
             "/api/v1/calibration-profiles/{id}/versions",

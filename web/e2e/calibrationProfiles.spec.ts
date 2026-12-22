@@ -4,7 +4,8 @@ import { openSettings } from './settingsNav';
 /**
  * FR-SET-005 (docs/13 §7.4, §7.5): Settings → Calibration lists the
  * calibration profiles, shows the current values of the selected profile,
- * and shows the changes of a version against the previous one. The
+ * and shows the changes of a version against the previous one. An earlier
+ * version can be made current again (FR-CAL-015). The
  * profile routes are mocked, so the test does not change the station.
  */
 
@@ -65,6 +66,15 @@ test('FR-SET-005 calibration profiles, current values and the version diff', asy
   await page.route('**/api/v1/calibration-profiles/current?*', (route) =>
     route.fulfill({ json: { profile: profiles[0], version: versions[1] } }),
   );
+  // FR-CAL-015: the first restore fails, as during a session.
+  const restores: unknown[] = [];
+  await page.route('**/api/v1/calibration-profiles/p-ap', (route) => {
+    restores.push(route.request().postDataJSON());
+    const message = 'End the session before you restore a calibration version';
+    return restores.length === 1
+      ? route.fulfill({ status: 409, json: { error: { code: 'conflict', message, details: null } } })
+      : route.fulfill({ json: { profile: profiles[0], version: versions[1] } });
+  });
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('/');
   await openSettings(page, 'Calibration');
@@ -89,6 +99,20 @@ test('FR-SET-005 calibration profiles, current values and the version diff', asy
   await expect(diff.locator('[data-path="zero_mm"]')).toContainText('[0,0][0.5,-0.5]');
   await expect(diff.locator('[data-path="scale.mode"]')).toContainText('"auto""locked"');
   await expect(diff.locator('[data-path="scale.s_locked"]')).toContainText('null1.7');
+
+  // The current version has no restore button; an earlier one has it.
+  await expect(newest.getByRole('button', { name: 'Use this version again' })).toHaveCount(0);
+  const oldest = history.locator('[data-version-id="v1"]');
+  await oldest.getByRole('button').click();
+  const restore = oldest.getByRole('button', { name: 'Use this version again' });
+  await restore.click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Could not restore' })).toContainText(
+    'End the session before you restore a calibration version',
+  );
+  await restore.click();
+  await expect(restore).toHaveCount(0);
+  await expect(page.getByRole('alert').filter({ hasText: 'Could not restore' })).toHaveCount(0);
+  expect(restores).toEqual([{ restore_version_id: 'v1' }, { restore_version_id: 'v1' }]);
 
   await select.selectOption('p-ar');
   await expect(history.locator('li')).toHaveCount(0);

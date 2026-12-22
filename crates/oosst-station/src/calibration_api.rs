@@ -1,4 +1,4 @@
-//! Calibration profile REST handlers, read-only (docs/17 §4.3; FR-CAL-015).
+//! Calibration profile REST handlers (docs/17 §4.3; FR-CAL-015).
 //! Reads use read-only connections. Errors use the docs/17 §4 body.
 //!
 //! - `GET /api/v1/calibration-profiles?equipment_id=&target_id=` returns
@@ -12,6 +12,8 @@
 //! - `PATCH /api/v1/calibration-profiles/current` changes the orientation
 //!   and the roll of the current equipment profile and a target. The
 //!   change creates a `manual` version (FR-CAL-002, FR-CAL-005).
+//! - `PATCH /api/v1/calibration-profiles/{id}` `{restore_version_id}`
+//!   makes the values of an earlier version current again.
 
 use crate::history::calibration::VersionReason;
 use crate::shooters_api::{blocking, store, ApiError};
@@ -124,6 +126,22 @@ fn parse_change(body: &Bytes) -> Result<(String, Map<String, Value>), ApiError> 
     Ok((target_id, fields))
 }
 
+/// A manual change needs a station without a running session, because the
+/// samples of the session are not recomputed (docs/10 §8). Simulator mode
+/// has no versions.
+async fn refuse_during_session(state: &AppState, message: &str) -> Result<(), ApiError> {
+    let session = crate::session_api::snapshot(state)
+        .await
+        .map_err(|(_, message)| ApiError::internal(message))?;
+    if matches!(session.status.as_str(), "running" | "paused") {
+        return Err(conflict(message));
+    }
+    if state.camera_settings.simulator().is_some() {
+        return Err(conflict("Simulator mode has no calibration versions"));
+    }
+    Ok(())
+}
+
 /// `PATCH /api/v1/calibration-profiles/current` `{target_id, orientation?,
 /// roll_deg?}`: stores the orientation and the roll as a new `manual`
 /// version of the current equipment profile and the target (FR-CAL-002,
@@ -135,17 +153,11 @@ pub async fn update_current(
     body: Bytes,
 ) -> Result<Json<Value>, ApiError> {
     let (target_id, fields) = parse_change(&body)?;
-    let session = crate::session_api::snapshot(&state)
-        .await
-        .map_err(|(_, message)| ApiError::internal(message))?;
-    if matches!(session.status.as_str(), "running" | "paused") {
-        return Err(conflict(
-            "End the session before you change the orientation or the roll",
-        ));
-    }
-    if state.camera_settings.simulator().is_some() {
-        return Err(conflict("Simulator mode has no calibration versions"));
-    }
+    refuse_during_session(
+        &state,
+        "End the session before you change the orientation or the roll",
+    )
+    .await?;
     let store = store(&state)?;
     crate::calibration_sync::change(&state, &target_id, VersionReason::Manual, |params| {
         let orientation = &mut params.orientation;
@@ -172,6 +184,71 @@ pub async fn update_current(
         .equipment()
         .map(|(id, _)| id)
         .ok_or_else(|| ApiError::internal("No current equipment profile"))?;
+    blocking(move || store.calibration_current(&equipment_id, &target_id))
+        .await?
+        .map(Json)
+        .ok_or_else(not_found)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RestoreRequest {
+    restore_version_id: String,
+}
+
+/// `PATCH /api/v1/calibration-profiles/{id}` `{restore_version_id}`: stores
+/// the values of an earlier version of the profile as a new `manual`
+/// version (FR-CAL-015). Versions are immutable, so the history shows the
+/// restore. Returns `{profile, version}`. The profile must belong to the
+/// current equipment, because the camera path and the settings file have
+/// the values of that equipment only.
+pub async fn restore(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    body: Bytes,
+) -> Result<Json<Value>, ApiError> {
+    let request: RestoreRequest = serde_json::from_slice(&body)
+        .map_err(|error| invalid("restore_version_id", error.to_string()))?;
+    let store = store(&state)?;
+    let reader = std::sync::Arc::clone(&store);
+    let profile_id = id.clone();
+    let (profile, versions) = blocking(move || {
+        Ok((
+            reader.calibration_profile(&profile_id)?,
+            reader.calibration_versions(&profile_id)?,
+        ))
+    })
+    .await?;
+    let profile = profile.ok_or_else(not_found)?;
+    let params = versions
+        .iter()
+        .find(|version| version["id"] == request.restore_version_id.as_str())
+        .map(|version| serde_json::from_value(version["params"].clone()))
+        .ok_or_else(|| {
+            invalid(
+                "restore_version_id",
+                "The calibration profile has no such version",
+            )
+        })?
+        .map_err(|error| ApiError::internal(error.to_string()))?;
+    refuse_during_session(
+        &state,
+        "End the session before you restore a calibration version",
+    )
+    .await?;
+    let current = state.camera_settings.equipment().map(|(id, _)| id);
+    if current.is_none() || profile["equipment_id"].as_str() != current.as_deref() {
+        return Err(conflict(
+            "Select the equipment of this calibration profile first",
+        ));
+    }
+    let target_id = profile["target_id"].as_str().unwrap_or_default().to_owned();
+    crate::calibration_sync::change(&state, &target_id, VersionReason::Manual, |values| {
+        *values = params;
+    })
+    .await
+    .map_err(ApiError::internal)?;
+    let equipment_id = current.unwrap_or_default();
     blocking(move || store.calibration_current(&equipment_id, &target_id))
         .await?
         .map(Json)

@@ -182,7 +182,11 @@ export default function CalibrationSettings({
           </li>
         ))}
       </ol>
-      <CalibrationProfiles selectedId={profileId} generation={loads} />
+      <CalibrationProfiles
+        selectedId={profileId}
+        generation={loads}
+        onRestored={() => setGeneration((value) => value + 1)}
+      />
       {error && (
         <div className="settings-warning" role="alert">
           {error}
