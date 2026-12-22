@@ -104,8 +104,8 @@ async fn fr_cal_007_wizard_start_without_a_session_creates_a_quick_zero_session(
     let started = request(port, "POST", WIZARD, Some(json!({"target_id": TARGET}))).await;
     assert_eq!(started["active"], true, "{started}");
     assert_eq!(started["wizard"]["single"], false);
-    assert_eq!(started["wizard"]["current"], "orientation");
-    assert_eq!(started["wizard"]["steps"].as_array().map(Vec::len), Some(6));
+    assert_eq!(started["wizard"]["current"], "device_check");
+    assert_eq!(started["wizard"]["steps"].as_array().map(Vec::len), Some(8));
     assert_eq!(started["target_id"], TARGET);
 
     let session = request(port, "GET", "/api/v1/session", None).await;
@@ -117,10 +117,29 @@ async fn fr_cal_007_wizard_start_without_a_session_creates_a_quick_zero_session(
 
     // The wizard state is readable, and a second start is refused.
     let state = request(port, "GET", WIZARD, None).await;
-    assert_eq!(state["wizard"]["current"], "orientation", "{state}");
+    assert_eq!(state["wizard"]["current"], "device_check", "{state}");
     assert_eq!(state["session_id"], session["session_id"]);
     let (status, body) = json_request(port, "POST", WIZARD, Some(json!({}))).await;
     assert_eq!(status, 409, "{body}");
+
+    // The station measures the camera (docs/13 §7.5 step 1). The simulated
+    // camera delivers its rate, its light is steady, and its exposure is
+    // automatic by default, which gives only advice.
+    let mut check = Value::Null;
+    wait_for("the device check", Duration::from_secs(20), async || {
+        let state = request(port, "GET", WIZARD, None).await;
+        check = state["wizard"]["device_check"].clone();
+        check["passed"] == true
+    })
+    .await;
+    assert_eq!(check["rate_ok"], true, "{check}");
+    assert_eq!(check["flicker_ok"], true, "{check}");
+    assert_eq!(check["exposure_manual"], false, "{check}");
+    assert_eq!(check["exposure_priority_off"], true, "{check}");
+    let accepted = request(port, "POST", &format!("{WIZARD}/accept"), None).await;
+    assert_eq!(accepted["wizard"]["current"], "orientation", "{accepted}");
+    assert_eq!(accepted["wizard"]["steps"][0]["status"], "passed");
+    assert_eq!(accepted["version"], Value::Null, "no parameter changed");
 
     // Skip goes to the next step; stop ends the wizard and its phase.
     let skipped = request(port, "POST", &format!("{WIZARD}/skip"), None).await;

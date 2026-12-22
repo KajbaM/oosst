@@ -404,18 +404,27 @@ impl PipelineCounters {
         counter.fetch_add(1, Ordering::Relaxed);
     }
 
+    /// The rate of the camera mode; NaN before the pipeline has started.
+    fn requested_fps(&self) -> f64 {
+        match self.period_us.load(Ordering::Relaxed) {
+            0 => f64::NAN,
+            period_us => 1e6 / period_us as f64,
+        }
+    }
+
+    /// The decision about the delivered rate (FR-CAP-012); `None` before
+    /// the measurement.
+    fn rate_check(&self, warn_pct: f64) -> Option<oosst_core::devices::rate::RateCheck> {
+        let delivered = f64::from_bits(self.delivered_fps_bits.load(Ordering::Relaxed));
+        oosst_core::devices::rate::check_rate(self.requested_fps(), delivered, warn_pct)
+    }
+
     /// The requested and delivered rates (FR-CAP-012). `low` is true when
     /// the delivered rate is below `warn_pct` % of the requested rate, and
     /// `high` when it is above `200 - warn_pct` %.
     fn rate(&self, warn_pct: f64) -> Value {
-        let period_us = self.period_us.load(Ordering::Relaxed);
-        let delivered = f64::from_bits(self.delivered_fps_bits.load(Ordering::Relaxed));
-        let requested = if period_us > 0 {
-            1e6 / period_us as f64
-        } else {
-            f64::NAN
-        };
-        match oosst_core::devices::rate::check_rate(requested, delivered, warn_pct) {
+        let requested = self.requested_fps();
+        match self.rate_check(warn_pct) {
             Some(check) => serde_json::json!({
                 "requested_fps": check.requested_fps,
                 "delivered_fps": check.delivered_fps,
@@ -926,6 +935,24 @@ impl CameraSettingsStore {
             .map(|counters| {
                 counters.snapshot(f64::from(self.tracking.app.load().ui.footer.fps_warn_pct))
             })
+    }
+
+    /// The delivered rate and the flicker of a camera for the device check
+    /// of the calibration wizard (FR-CAL-007). The controls are not read.
+    pub fn device_input(&self, device_id: &str) -> oosst_core::wizard::DeviceInput {
+        let warn_pct = f64::from(self.tracking.app.load().ui.footer.fps_warn_pct);
+        let performance = self
+            .performance
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let counters = performance.get(device_id);
+        oosst_core::wizard::DeviceInput {
+            rate: counters.and_then(|counters| counters.rate_check(warn_pct)),
+            flicker: counters
+                .and_then(|counters| counters.flicker.load_full())
+                .map(|report| *report),
+            ..Default::default()
+        }
     }
 
     /// The radius of the disc in the last 10 s (FR-DET-014); `None` before

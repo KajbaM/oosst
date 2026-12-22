@@ -14,14 +14,17 @@
 //!   step. An accepted result that changes the parameters is stored as a
 //!   version that applies from now: reason `mpi` for the zeroing step
 //!   (FR-CAL-010), else reason `wizard`.
+//! - In the device check and in the teach step, each request also gives the
+//!   measured camera state or the taught shots to the wizard.
 //! - `DELETE /api/v1/calibration/wizard` stops the wizard and ends its
 //!   calibration phase.
 
 use crate::calibration_sync;
 use crate::history::calibration::VersionReason;
-use crate::session_actor::{Command, WizardReply, WizardRequest, WizardStart};
+use crate::session_actor::{Command, WizardMeasured, WizardReply, WizardRequest, WizardStart};
 use crate::session_api::{ask, snapshot};
 use crate::shooters_api::ApiError;
+use crate::wizard_device;
 use crate::AppState;
 use axum::{body::Bytes, extract::State, http::StatusCode, Json};
 use oosst_core::wizard::WizardStep;
@@ -56,6 +59,35 @@ async fn send(state: &AppState, request: WizardRequest) -> Result<WizardReply, A
         .map_err(conflict)
 }
 
+/// Gives the measured camera state to the device check, or the taught shots
+/// to the teach step, when one of them is active. `fresh` reads the
+/// exposure controls again; else the station reads them one time for each
+/// start of the step.
+async fn measure(
+    state: &AppState,
+    reply: WizardReply,
+    fresh: bool,
+) -> Result<WizardReply, ApiError> {
+    let Some(view) = &reply.state.wizard else {
+        return Ok(reply);
+    };
+    let measured = match view.current {
+        Some(WizardStep::DeviceCheck) => {
+            let known = view.device_check.as_ref().map(|check| &check.input);
+            WizardMeasured::Device(
+                wizard_device::device_input(state, known.filter(|_| !fresh)).await,
+            )
+        }
+        Some(WizardStep::TeachShots) => WizardMeasured::Taught(wizard_device::taught_shots(state)),
+        _ => return Ok(reply),
+    };
+    let next = send(state, WizardRequest::Measured(Box::new(measured))).await?;
+    Ok(WizardReply {
+        state: next.state,
+        ..reply
+    })
+}
+
 /// The wizard state with the stored version (`null` without a version).
 fn body(reply: &WizardReply, version: Value) -> Json<Value> {
     let mut body = json!(reply.state);
@@ -65,6 +97,7 @@ fn body(reply: &WizardReply, version: Value) -> Json<Value> {
 
 pub async fn get(State(state): State<AppState>) -> Result<Json<Value>, ApiError> {
     let reply = send(&state, WizardRequest::Get).await?;
+    let reply = measure(&state, reply, false).await?;
     Ok(body(&reply, Value::Null))
 }
 
@@ -144,7 +177,8 @@ pub async fn start(State(state): State<AppState>, bytes: Bytes) -> Result<Json<V
     if started.is_err() && created {
         discard_session(&state).await;
     }
-    Ok(body(&started?, Value::Null))
+    let reply = measure(&state, started?, false).await?;
+    Ok(body(&reply, Value::Null))
 }
 
 async fn start_wizard(
@@ -174,7 +208,11 @@ async fn start_wizard(
 /// Accepts the result of the active step. A changed result is stored as a
 /// `wizard` version when the storage rule allows it (docs/10 §8).
 pub async fn accept(State(state): State<AppState>) -> Result<Json<Value>, ApiError> {
+    // The decision uses the values of now.
+    let before = send(&state, WizardRequest::Get).await?;
+    measure(&state, before, true).await?;
     let reply = send(&state, WizardRequest::Accept).await?;
+    let reply = measure(&state, reply, false).await?;
     let stored = reply
         .state
         .storage
@@ -198,11 +236,13 @@ pub async fn accept(State(state): State<AppState>) -> Result<Json<Value>, ApiErr
 
 pub async fn retry(State(state): State<AppState>) -> Result<Json<Value>, ApiError> {
     let reply = send(&state, WizardRequest::Retry).await?;
+    let reply = measure(&state, reply, false).await?;
     Ok(body(&reply, Value::Null))
 }
 
 pub async fn skip(State(state): State<AppState>) -> Result<Json<Value>, ApiError> {
     let reply = send(&state, WizardRequest::Skip).await?;
+    let reply = measure(&state, reply, false).await?;
     Ok(body(&reply, Value::Null))
 }
 

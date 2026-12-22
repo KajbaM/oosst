@@ -16,9 +16,9 @@ interface Props {
   /** The active teach run, or `null`. */
   teach: TeachRun | null;
   /** `shot.untaught_fire_kind` of the effective settings. */
-  untaught: string | null;
-  /** Writes `shot.untaught_fire_kind`. */
-  onUntaught: (kind: string) => void;
+  untaught?: string | null;
+  /** Writes `shot.untaught_fire_kind`; without it, the field is not shown. */
+  onUntaught?: (kind: string) => void;
   /** Called after a change, so the status poll picks it up. */
   onChanged: () => void;
 }
@@ -80,16 +80,18 @@ export default function ShotTeaching({
         <GraduationCap size={15} aria-hidden="true" /> {t('audioTeach.title')}
       </h3>
       <p className="audio-teach-hint">{t('audioTeach.hint')}</p>
-      <div className="settings-fields">
-        <SettingsField
-          field={UNTAUGHT}
-          text={untaught ?? ''}
-          label={t('audioTeach.untaught')}
-          disabled={untaught === null}
-          onChange={() => undefined}
-          onCommit={onUntaught}
-        />
-      </div>
+      {onUntaught && (
+        <div className="settings-fields">
+          <SettingsField
+            field={UNTAUGHT}
+            text={untaught ?? ''}
+            label={t('audioTeach.untaught')}
+            disabled={untaught == null}
+            onChange={() => undefined}
+            onCommit={onUntaught}
+          />
+        </div>
+      )}
       <ul className="audio-teach-list">
         {TEACH_KINDS.map((kind) => {
           const print = fingerprints[kind] ?? null;

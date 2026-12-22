@@ -69,7 +69,7 @@ use tokio::{
     time::{self, MissedTickBehavior},
 };
 pub use view::{InputView, ShotView, Snapshot};
-pub use wizard::{WizardReply, WizardRequest, WizardStart};
+pub use wizard::{WizardMeasured, WizardReply, WizardRequest, WizardStart};
 
 /// A refused session command with its docs/17 §3.7 rejection code. The
 /// WebSocket `ack` sends the code; the REST API sends the message.
