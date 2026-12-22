@@ -687,3 +687,71 @@ test('E2E-09 match preset phases, time limits, flag and zero policies, 25 m targ
     await summary.getByRole('button', { name: 'Keep session' }).click();
   });
 });
+
+/** Sends `sim.shot` until the session has `count` shots of `kind`. */
+async function simShotsUntil(request: APIRequestContext, kind: string, count: number) {
+  await expect
+    .poll(
+      async () => {
+        await request.post('/api/v1/session/action', { data: { name: 'sim.shot' } });
+        return (await runtimeSnapshot(request)).shots.filter((shot) => shot.kind === kind).length;
+      },
+      { timeout: 60_000, intervals: [250] },
+    )
+    .toBeGreaterThanOrEqual(count);
+}
+
+test('FR-LIVE-006 FR-SES-005 Next phase ends the sighting phase and starts the match', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(120_000);
+  const preset = await importPreset(request, 'Sighting then match', [
+    {
+      ...matchPhase(600, 0),
+      kind: 'preparation_sighting',
+      label: 'Short sighting',
+      shot_kind: 'sighter',
+      max_shots: null,
+      end_when: ['time', 'manual'],
+    },
+    matchPhase(600, 10),
+  ]);
+  await openLive(page);
+  await startSession(request, 'Next phase', preset);
+  const phase = page.getByRole('timer', { name: 'Phase timer' }).getByTestId('timer-phase');
+  await expect(phase).toHaveText('Short sighting');
+  await simShotsUntil(request, 'sighter', 1);
+  const next = page.getByRole('button', { name: 'Next phase' });
+  await next.click();
+  await expect(phase).toHaveText('Short match');
+  await simShotsUntil(request, 'match', 1);
+  const shots = (await runtimeSnapshot(request)).shots;
+  // The sighters and the match shots have their own numbers.
+  expect(shots.find((shot) => shot.kind === 'sighter')?.display_number).toBe(1);
+  expect(shots.find((shot) => shot.kind === 'match')?.display_number).toBe(1);
+  await action(request, 'session.end');
+});
+
+test('FR-LIVE-006 FR-SES-005 the sighter toggle of free training marks the next shots', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(120_000);
+  await openLive(page);
+  await startSession(request, 'Sighter toggle', 'free_training');
+  const off = page.getByRole('button', { name: 'Sighters off' });
+  await expect(off).toHaveAttribute('aria-pressed', 'false');
+  await off.click();
+  const on = page.getByRole('button', { name: 'Sighters on' });
+  await expect(on).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByText('SIGHTERS', { exact: true })).toBeVisible();
+  await simShotsUntil(request, 'sighter', 1);
+  await on.click();
+  await expect(off).toBeVisible();
+  const sighters = (await runtimeSnapshot(request)).shots.filter((shot) => shot.kind === 'sighter').length;
+  await simShotsUntil(request, 'practice', 1);
+  const shots = (await runtimeSnapshot(request)).shots;
+  expect(shots.filter((shot) => shot.kind === 'sighter')).toHaveLength(sighters);
+  await action(request, 'session.end');
+});
