@@ -113,12 +113,22 @@ pub fn open(
     // The frame clock starts after the render of the frame loop.
     sensor.next_index = (frame_index_at(scenario.fps, simulator.now_us()) / divider + 1) * divider;
     let (sender, frames) = std::sync::mpsc::sync_channel(QUEUED_FRAMES);
+    let read = Arc::new(AtomicBool::new(false));
+    let first_read = Arc::clone(&read);
     let thread = std::thread::Builder::new()
         .name("sim-camera".to_owned())
         .spawn(move || {
             // This thread takes the place of the camera hardware, which other
             // programs cannot delay.
             crate::thread_priority::raise(crate::thread_priority::Class::Critical);
+            // The frame clock starts at the first read of the pipeline. Under
+            // a full CPU load a new thread can start 100 ms late; the camera
+            // then does not skip the frames of this time
+            // (`thread-start-priority` design D4).
+            while !first_read.load(Ordering::Acquire) && !sensor.stop.load(Ordering::Relaxed) {
+                std::thread::park_timeout(std::time::Duration::from_millis(1));
+            }
+            sensor.start_clock();
             while !sensor.stop.load(Ordering::Relaxed) {
                 let frame = sensor.next_frame();
                 let failed = frame.is_err();
@@ -136,6 +146,7 @@ pub fn open(
         format,
         frames: Some(frames),
         stop,
+        read,
         thread: Some(thread),
     }))
 }
@@ -175,6 +186,8 @@ struct SimCamera {
     format: SourceFormat,
     frames: Option<std::sync::mpsc::Receiver<Result<RawFrame, String>>>,
     stop: Arc<AtomicBool>,
+    /// Set at the first read: it starts the frame clock of the thread.
+    read: Arc<AtomicBool>,
     thread: Option<std::thread::JoinHandle<()>>,
 }
 
@@ -278,6 +291,10 @@ impl FrameSource for SimCamera {
     }
 
     fn next_frame(&mut self) -> Result<RawFrame, String> {
+        self.read.store(true, Ordering::Release);
+        if let Some(thread) = &self.thread {
+            thread.thread().unpark();
+        }
         self.frames
             .as_ref()
             .and_then(|frames| frames.recv().ok())
@@ -298,6 +315,14 @@ impl FrameSource for SimCamera {
 }
 
 impl SimSensor {
+    /// Starts the frame clock now: the next frame is the first frame of
+    /// the divider after the current scenario time.
+    fn start_clock(&mut self) {
+        let fps = self.simulator.scenario.fps;
+        self.next_index =
+            (frame_index_at(fps, self.simulator.now_us()) / self.divider + 1) * self.divider;
+    }
+
     /// Renders and encodes the next frame at its time (FR-CAP-011).
     fn next_frame(&mut self) -> Result<RawFrame, String> {
         let simulator = Arc::clone(&self.simulator);
