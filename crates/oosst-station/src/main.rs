@@ -794,38 +794,75 @@ pub(crate) const API_BODY_LIMIT: usize = 2 * 1024 * 1024;
 /// error message. A serde message is short; a longer text is cut.
 const REJECTION_TEXT_LIMIT: usize = 4 * 1024;
 
-/// Gives each refusal of an API input the error body of docs/17 §4
-/// (NFR-SEC-003). axum and the older handlers answer with plain text:
+/// Gives each error answer the error body of docs/17 §4 (FR-NET-008,
+/// NFR-SEC-003). axum and the older handlers answer with plain text, or
+/// with no body (405). An answer with another content type stays as it is.
 /// - 413 (the body limit) becomes 413 `too_large`.
 /// - 422 (the JSON body does not match the type of the route), 415 (a body
 ///   without the JSON content type) and 400 become 400 `invalid_args` with
 ///   the text as the message.
+/// - Each other status stays, with its code and the text as the message.
 async fn refusals_as_json(response: Response) -> Response {
-    let plain_text = response
-        .headers()
-        .get(header::CONTENT_TYPE)
-        .and_then(|value| value.to_str().ok())
-        .is_some_and(|value| value.starts_with("text/plain"));
-    match response.status() {
-        StatusCode::PAYLOAD_TOO_LARGE => shooters_api::ApiError::new(
-            StatusCode::PAYLOAD_TOO_LARGE,
-            "too_large",
+    let mut status = response.status();
+    let content_type = response.headers().get(header::CONTENT_TYPE);
+    let no_error_body = content_type.is_none_or(|value| {
+        value
+            .to_str()
+            .is_ok_and(|value| value.starts_with("text/plain"))
+    });
+    if !(status.is_client_error() || status.is_server_error()) || !no_error_body {
+        return response;
+    }
+    if status == StatusCode::PAYLOAD_TOO_LARGE {
+        return shooters_api::ApiError::new(
+            status,
+            error_code(status),
             "the request body is larger than the limit of this route",
         )
-        .into_response(),
-        StatusCode::UNPROCESSABLE_ENTITY
-        | StatusCode::UNSUPPORTED_MEDIA_TYPE
-        | StatusCode::BAD_REQUEST
-            if plain_text =>
-        {
-            let text = axum::body::to_bytes(response.into_body(), REJECTION_TEXT_LIMIT)
-                .await
-                .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
-                .unwrap_or_else(|_| "the request does not match this route".to_owned());
-            shooters_api::ApiError::new(StatusCode::BAD_REQUEST, "invalid_args", text)
-                .into_response()
+        .into_response();
+    }
+    if matches!(
+        status,
+        StatusCode::UNPROCESSABLE_ENTITY | StatusCode::UNSUPPORTED_MEDIA_TYPE
+    ) {
+        status = StatusCode::BAD_REQUEST;
+    }
+    let (parts, body) = response.into_parts();
+    let text = axum::body::to_bytes(body, REJECTION_TEXT_LIMIT)
+        .await
+        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+        .unwrap_or_else(|_| "the error text is too long".to_owned());
+    let message = if text.is_empty() {
+        status.canonical_reason().unwrap_or("error").to_owned()
+    } else {
+        text
+    };
+    let mut answer =
+        shooters_api::ApiError::new(status, error_code(status), message).into_response();
+    // For example `Allow` of a 405 and `Retry-After`.
+    for (name, value) in &parts.headers {
+        if name != header::CONTENT_TYPE && name != header::CONTENT_LENGTH {
+            answer.headers_mut().append(name, value.clone());
         }
-        _ => response,
+    }
+    answer
+}
+
+/// The `error.code` of a status when the handler gives none (docs/17 §4).
+fn error_code(status: StatusCode) -> &'static str {
+    match status {
+        StatusCode::BAD_REQUEST => "invalid_args",
+        StatusCode::UNAUTHORIZED => "unauthorized",
+        StatusCode::FORBIDDEN => "not_allowed",
+        StatusCode::NOT_FOUND => "not_found",
+        StatusCode::METHOD_NOT_ALLOWED => "method_not_allowed",
+        StatusCode::CONFLICT => "invalid_state",
+        StatusCode::GONE => "gone",
+        StatusCode::PAYLOAD_TOO_LARGE => "too_large",
+        StatusCode::TOO_MANY_REQUESTS => "rate_limited",
+        StatusCode::SERVICE_UNAVAILABLE => "unavailable",
+        other if other.is_client_error() => "invalid_args",
+        _ => "internal",
     }
 }
 
@@ -1939,7 +1976,12 @@ async fn index() -> Response {
     asset_response("index.html")
 }
 
+/// The UI file of `path`. A path under `/api/` is not a page of the UI: a
+/// client with a wrong path gets 404, not the UI with the status 200.
 async fn static_asset(Path(path): Path<String>) -> Response {
+    if path == "api" || path.starts_with("api/") {
+        return (StatusCode::NOT_FOUND, "The station has no such route").into_response();
+    }
     asset_response(&path)
 }
 

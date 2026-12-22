@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Copy, Download, ListChecks, Pencil, Save, Trash2, Upload } from 'lucide-react';
-import { authHeaders, errorProblems, requestJson } from './api';
+import { authHeaders, errorProblems, RequestError, requestJson } from './api';
 import { t, type MessageKey } from './i18n';
 import PresetEditor from './PresetEditor';
 import { mergePatch, type JsonObject } from './presetForm';
@@ -98,7 +98,7 @@ export default function PresetLibrary() {
         method: 'DELETE',
         headers: authHeaders(),
       });
-      if (!response.ok) throw new Error(await response.text());
+      if (!response.ok) throw new RequestError(await response.text());
     });
     if (removed) setDeleting(null);
   }
@@ -110,7 +110,7 @@ export default function PresetLibrary() {
       const response = await fetch(`/api/v1/presets/${encodeURIComponent(id)}/export`, {
         headers: authHeaders(),
       });
-      if (!response.ok) throw new Error(await response.text());
+      if (!response.ok) throw new RequestError(await response.text());
       const url = URL.createObjectURL(await response.blob());
       const link = document.createElement('a');
       link.href = url;

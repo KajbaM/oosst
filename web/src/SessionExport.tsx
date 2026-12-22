@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { authHeaders, requestJson } from './api';
+import { authHeaders, RequestError, requestJson } from './api';
 import type { MetricValues } from './analysisPreferences';
 import {
   EXPORT_FORMATS,
@@ -90,7 +90,7 @@ export default function SessionExport({
           `/api/v1/history/sessions/${encodeURIComponent(snapshot.session_id ?? '')}/export.oosst`,
           { headers: authHeaders() },
         );
-        if (!response.ok) throw new Error(await response.text());
+        if (!response.ok) throw new RequestError(await response.text());
         return download(name, await response.blob(), 'application/vnd.sqlite3');
       }
       case 'target_png': {

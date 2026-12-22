@@ -426,6 +426,24 @@ A valid announcement and a sensor frame get `error` `not_implemented`. Other cli
 
 All endpoints require the bearer token for non-localhost clients. Errors use the matching HTTP status with `{"error":{"code","message","details"}}`.
 
+*Added 2026-12-22 (FR-NET-008, `json-error-bodies`).* Each error answer of the station has this body, also an answer of the router. `message` is a text for a person, and `details` is `null` when there are none. A route can give a more exact `code`. Else the status gives the `code`:
+
+| Status | `error.code` |
+|---|---|
+| 400 | `invalid_args` (also a body that is not JSON or does not match the route) |
+| 401 | `unauthorized` |
+| 403 | `not_allowed` |
+| 404 | `not_found` (also a path under `/api/` that the station does not have) |
+| 405 | `method_not_allowed` |
+| 409 | `invalid_state` |
+| 410 | `gone` |
+| 413 | `too_large` |
+| 429 | `rate_limited` |
+| 503 | `unavailable` |
+| 500 and each other server error | `internal` |
+
+The settings routes with a list of problems (`{"errors": […]}`, §4.2) keep their body.
+
 *Added 2026-12-11 (NFR-SEC-003, `api-body-limit`).* A request body may have at most 2 MiB (`API_BODY_LIMIT`). A larger body gets 413 with the code `too_large` before a handler reads it, and nothing changes. Only `POST /api/v1/history/import` (a session file) has a larger limit, 1 GiB.
 
 A JSON request body must match the type of its route. An unknown field, a missing required field or a wrong type gives 400 `invalid_args`; the message names the field. The station does not ignore a misspelled field (A10).

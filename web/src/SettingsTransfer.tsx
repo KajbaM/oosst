@@ -1,6 +1,6 @@
 import { Download, FileJson, Upload } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { authHeaders, errorMessage, requestJson } from './api';
+import { authHeaders, errorMessage, RequestError, requestJson } from './api';
 import './Library.css';
 import { t } from './i18n';
 import { DialogFocus } from './keyboard';
@@ -25,7 +25,7 @@ export default function SettingsTransfer() {
       const response = await fetch(`/api/v1/settings/export${equipment ? '?equipment=true' : ''}`, {
         headers: authHeaders(),
       });
-      if (!response.ok) throw new Error(await response.text());
+      if (!response.ok) throw new RequestError(await response.text());
       const url = URL.createObjectURL(await response.blob());
       const link = document.createElement('a');
       link.href = url;

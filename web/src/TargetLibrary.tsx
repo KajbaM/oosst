@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Copy, Download, Pencil, Target as TargetIcon, Trash2, Upload } from 'lucide-react';
-import { authHeaders, errorProblems, requestJson } from './api';
+import { authHeaders, errorProblems, RequestError, requestJson } from './api';
 import { t } from './i18n';
 import { mergePatch, type JsonObject } from './presetForm';
 import TargetEditor from './TargetEditor';
@@ -124,7 +124,7 @@ export default function TargetLibrary() {
       const response = await fetch(`/api/v1/targets/${encodeURIComponent(id)}/export`, {
         headers: authHeaders(),
       });
-      if (!response.ok) throw new Error(await response.text());
+      if (!response.ok) throw new RequestError(await response.text());
       const url = URL.createObjectURL(await response.blob());
       const link = document.createElement('a');
       link.href = url;
@@ -226,7 +226,7 @@ export default function TargetLibrary() {
                           method: 'DELETE',
                           headers: authHeaders(),
                         });
-                        if (!response.ok) throw new Error(await response.text());
+                        if (!response.ok) throw new RequestError(await response.text());
                         setDeleting(null);
                       }, 'targets.deleteError')
                     }
