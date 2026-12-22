@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { openFixtureSession } from './historyFixture';
+import { openSettings } from './settingsNav';
 
 /**
  * One control style (FR-UI-009, docs/13 §12). The History view uses a
@@ -254,5 +255,23 @@ test.describe('FR-UI-009 one control style', () => {
         expect(await area.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
       }
     });
+  }
+});
+
+test('FR-UI-009 a disabled control looks different from a control in use', async ({ page }) => {
+  await page.goto('/');
+  await openSettings(page, 'Library');
+  const row = page
+    .locator('section.equipment-profiles')
+    .getByRole('listitem')
+    .filter({ has: page.getByText('CURRENT', { exact: true }) });
+  const edit = row.getByRole('button', { name: 'Edit' });
+  await expect(edit).toBeEnabled();
+  await expect(edit).toHaveCSS('opacity', '1');
+  for (const name of [/^Delete /, /^(Make|Use) /]) {
+    const button = row.getByRole('button', { name });
+    await expect(button).toBeDisabled();
+    await expect(button).toHaveCSS('opacity', '0.5');
+    await expect(button).toHaveCSS('cursor', 'not-allowed');
   }
 });

@@ -198,11 +198,6 @@
   min-height: var(--control-height);
   font-size: 12px;
 }
-/* "Save" before 5 shots and "Teach" without the capture are off. */
-.audio-teach-row .button:disabled {
-  cursor: not-allowed;
-  opacity: 0.5;
-}
 .audio-teach-name {
   min-width: 90px;
   color: var(--paper);
