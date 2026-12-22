@@ -23,7 +23,7 @@ Priority: M (Must) · Milestone: M1 · Ref: 07 §3 · Origin: `docs/archive/04-f
 - **THEN** the station answers 400 `invalid_args` with the list of problems, and the target list keeps its 5 entries
 
 ### Requirement: FR-SCO-002 Integer scoring with outward/inward gauging in integer µm
-The core SHALL give the integer score `max{ n : d_um ≤ S_n }`, or 0 outside the outermost ring, from the shot distance and the ring radii in integer micrometres, with `S_n = R_n + r_p` for outward gauging and `S_n = R_n − r_p` for inward gauging.
+The core SHALL give the integer score `max{ n : d_um ≤ S_n }`, or 0 outside the outermost ring, from the shot distance and the ring radii in integer micrometres, with `S_n = R_n + r_p` for outward gauging and `S_n = R_n − r_p` for inward gauging. A ring with a negative `S_n` SHALL give no score.
 
 Priority: M (Must) · Milestone: M1 · Ref: 07 §4.1 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -38,6 +38,14 @@ Priority: M (Must) · Milestone: M1 · Ref: 07 §4.1 · Origin: `docs/archive/04
 #### Scenario: Score does not increase with distance
 - **WHEN** the property test scores two random distances on each built-in target in the same direction
 - **THEN** the shot nearer to the centre never has a lower integer or decimal score
+
+#### Scenario: Inward gauging
+- **WHEN** a custom target with the ring radii 5, 15 and 30 mm and inward gauging gets shots with a 4.5 mm projectile (`crates/oosst-core/src/targets.rs`)
+- **THEN** a shot at 2.75 mm scores 10, at 2.751 mm 9, at 12.75 mm 9, at 27.75 mm 8 and at 27.751 mm 0 (miss)
+
+#### Scenario: Inward gauging with a ring smaller than the projectile
+- **WHEN** a custom target with the ring radii 1, 6 and 11 mm and inward gauging gets shots with a 4.5 mm projectile, with each decimal model (`crates/oosst-core/src/targets.rs`)
+- **THEN** no shot scores the ring 10: a shot at 0 mm scores 9 (9.7), at 3.75 mm 9, at 8.75 mm 8 and at 8.751 mm 0 (miss), and the live distance graph has no reference line for the ring 10
 
 ### Requirement: FR-SCO-003 Decimal scoring (linear and per-band models), truncated and capped
 The core SHALL give the decimal score in integer tenths with the `linear`, `per_band` or `equal_tenths_of_10band` model of docs/07 §4.2–4.3, truncated (never rounded), capped at `decimal.max_tenths`, and 0 for a miss. The core SHALL refuse coordinates that are not finite.
@@ -76,6 +84,10 @@ Priority: M (Must) · Milestone: M1 · Ref: 07 §4.4 · Origin: `docs/archive/04
 #### Scenario: Rule needs its parameter
 - **WHEN** a custom target has the rule `touch` with `reference_diameter_mm` 0, or the rule `decimal_threshold` without `threshold_tenths`
 - **THEN** the core refuses the target with an `inner_ten` error
+
+#### Scenario: Decimal threshold
+- **WHEN** a custom target with S10 = 7.25 mm has the rule `decimal_threshold` with 105 tenths, and then with 90 tenths (`crates/oosst-core/src/targets.rs`)
+- **THEN** with 105, a shot at 2.25 mm (10.5) is an inner ten and a shot at 2.251 mm (10.4) is not; with 90, a shot at 7.25 mm (10.0) is an inner ten and a shot at 7.251 mm (9.9) is not
 
 ### Requirement: FR-SCO-005 Integer and tenths totals per scope
 The core SHALL sum the counted values (`counted_int`, `counted_tenths`) of the shots into integer totals and integer-tenths totals per shot kind, per series, per phase and for the session.

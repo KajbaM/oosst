@@ -93,6 +93,10 @@ Priority: S (Should) · Milestone: - · Origin: `docs/archive/05-non-functional-
 - **WHEN** the user sets "Trace palette" to `cvd_safe` with a custom interval preset that has a cyan interval (`web/e2e/ui.spec.ts` E2E-17, `web/src/TraceColorEditor.test.ts`)
 - **THEN** each trace colour is one of the 7 palette colours, no cyan pixel is drawn, the interval editor offers only the 7 palette colours, and the editor shows the "nearest safe color" help text
 
+#### Scenario: The History overlay uses the safe palette
+- **WHEN** the user shows all traces of a session with 4 shots in History (`web/e2e/traceOverlay.spec.ts`)
+- **THEN** the legend shows the first 4 colours of `CVD_PALETTE` in their order, and the canvas has pixels of each of the 4 colours
+
 ### Requirement: NFR-USA-005 Every error message says what happened and what to do next
 Each error message SHALL say what happened and what the user can do next. No failure SHALL be silent: the station SHALL report a device loss, a storage failure and a refused file to the user.
 

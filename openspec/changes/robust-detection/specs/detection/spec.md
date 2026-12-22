@@ -52,6 +52,10 @@ Priority: M (Must) · Milestone: M2 · Ref: 08 §4.2 · Origin: `docs/archive/04
 - **WHEN** the scale is locked and the locked radius is 0.84 to 1.1 times the real radius of a full disc of r 30, 50, 79.3 and 169.5 px (`crates/oosst-core/src/vision/robustness_tests.rs`)
 - **THEN** the cascade gives the real radius within 0.2 px, a centre error of at most 0.05 px and a confidence of at least 0.9
 
+#### Scenario: Coverage limit with a held and a free radius
+- **WHEN** D2 refines a noise-free disc with fewer than 36 rays, so that each ray covers its own 10° of the circle (`crates/oosst-core/src/vision/d2_tests.rs`)
+- **THEN** with a held radius 12 rays (coverage 0.33) give no valid fit and 13 rays (0.36) give a valid fit, with a free radius 21 rays (0.58) give no valid fit and 22 rays (0.61) give a valid fit, and `detect` gives a candidate only for a valid fit
+
 ### Requirement: FR-DET-005 Fusion modes single, cascade and consensus
 The fused detector SHALL support `single` (only `detector.primary`), `cascade` (D1, else D3, refined by D2; `cascade_refine` and `cascade_fallback` switch the stages off) and `consensus` (median, outlier cut, inverse-variance mean). Each output SHALL carry the method bitmask. It SHALL count runs, hits, use and time per method.
 

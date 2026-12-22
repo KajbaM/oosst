@@ -105,6 +105,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 10 §4.2, §6.3 · Origin: `docs/arc
 - **WHEN** the station runs the scale-lock step on a simulated camera at 2.0 px/mm and the user accepts (`crates/oosst-station/tests/calibration_wizard.rs`)
 - **THEN** s_locked is 2.0 ± 0.02 px/mm with a measured IQR above 0, a `wizard` version stores mode `locked`, and the tracker radius gate becomes s_locked × 29.75 px
 
+#### Scenario: Manual scale
+- **WHEN** the core builds the aim transform with the mode `manual` and the entered scale 3.25 px/mm (`crates/oosst-core/src/geometry/params.rs`)
+- **THEN** the transform uses 3.25 px/mm with and without the estimate 1.5 px/mm, and `manual` without an entered scale is refused with `InvalidScale`
+
 ### Requirement: FR-CAL-005 Roll wizard (PCA of a horizontal sweep, vertical verification)
 The roll step SHALL set φ = atan2(e_y, e_x) of the major eigenvector of the a_cam samples of a horizontal sweep, folded into (−45°, 45°]. It SHALL then check that the principal axis of a vertical sweep after the roll correction is within 90° ± 5°, and SHALL refuse accept when the check fails.
 

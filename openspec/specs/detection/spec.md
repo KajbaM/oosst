@@ -51,6 +51,10 @@ Priority: M (Must) · Milestone: M2 · Ref: 08 §4.2 · Origin: `docs/archive/04
 - **WHEN** D2 meets an extra dark disc on the edge band, a 0.15R pellet hole near the edge, a track ROI that cuts the disc, and the same input two times (`crates/oosst-core/src/vision/d2_tests.rs`)
 - **THEN** the extra disc gives an RMS of at most 0.05 px, the large hole gives a bias of at most 0.05 px, the cut ROI gives `border_touch` and an error below 0.2 px, and the two results are equal
 
+#### Scenario: Coverage limit with a held and a free radius
+- **WHEN** D2 refines a noise-free disc with fewer than 36 rays, so that each ray covers its own 10° of the circle (`crates/oosst-core/src/vision/d2_tests.rs`)
+- **THEN** with a held radius 12 rays (coverage 0.33) give no valid fit and 13 rays (0.36) give a valid fit, with a free radius 21 rays (0.58) give no valid fit and 22 rays (0.61) give a valid fit, and `detect` gives a candidate only for a valid fit
+
 ### Requirement: FR-DET-003 D3 gradient Hough detector
 D3 SHALL vote Sobel edge pixels toward the darker side into a centre accumulator on a frame downscaled by `tracking.acquire_downscale`, and SHALL pick the best radius for the top `d3.max_peaks` peaks. It SHALL keep only candidates whose interior is darker than the annulus by `d3.min_contrast`. The cascade SHALL use D3 when D1 finds nothing.
 
@@ -265,6 +269,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 08 §11 · Origin: `docs/archive/04-
 - **WHEN** the user changes D2 and D3 parameters, the tracking tolerances and the fixed dark threshold in Settings (`web/e2e/live.spec.ts`)
 - **THEN** an out-of-range rays value 400 is not sent, "Apply parameters" shows "Applied. The station uses these values from the next frame." and the station holds rays 120, `fixed_radius` on and `min_contrast` 40, the radius tolerance 15 and the gap break 150 ms are stored, the threshold 999 is clamped to 255, and each reset restores the defaults
 
+#### Scenario: A changed gate keeps the tracking state
+- **WHEN** the tracker gets a `gate.min_confidence` of 0.7 after 10 valid samples with the confidence 0.6, and then the default again (`crates/oosst-core/src/vision/tracker_tests.rs`)
+- **THEN** the state and the counters do not change with the settings, the next sample has the flag `REJ_CONFIDENCE`, the first sample after the default is valid, and the episode stays open without a second start
+
 ### Requirement: FR-DET-014 Live results and counters per detection method
 Settings → Detection methods SHALL show, for each detector, a live result (centre, radius, confidence, time) and how often it ran, found the disc and gave the result. It SHALL show the rejection counters by reason. The station SHALL report the counters of the fused detector and of the tracker gates.
 
@@ -281,3 +289,11 @@ Priority: S (Should) · Milestone: M6 · Ref: 13 §7.3 · Origin: `docs/archive/
 #### Scenario: Counters per method and per reason
 - **WHEN** the fused detector and the tracker gates run (`crates/oosst-core/src/vision/fusion_config_tests.rs`, `crates/oosst-core/src/vision/tracker_tests.rs`)
 - **THEN** 3 cascade calls count D1 3 runs and 0 hits, D3 3 runs, hits and uses, and a mean time of 10 µs for each 10 µs tick, the counters reset and restore, and the tracker counts rejections by confidence, radius, jump and no candidate
+
+#### Scenario: Live result of each method
+- **WHEN** the fused detector runs a cascade in which D1 finds the disc in two calls, then only D3 finds it, then no method finds it (`crates/oosst-core/src/vision/fusion_config_tests.rs`), and the station makes a snapshot of 4 calls with D1 only (`crates/oosst-station/src/camera/platform.rs`)
+- **THEN** each method has the selected candidate of its newest run and the number of calls since that run, a run without a disc has no candidate, a method that did not run has no result, a reset removes the results, and the snapshot of a disc at (48, 48) with the radius 20 px shows this result for D1 within 0.5 px
+
+#### Scenario: Live results and rejection rates on the page
+- **WHEN** the performance data has a D1 run without a disc, a D2 result of the last call, a D3 result that is 12 calls old, and the tracker counters (`web/e2e/live.spec.ts`)
+- **THEN** D1 shows "No disc", D2 shows its centre, radius and confidence, D3 shows its result with "12 calls ago", and the tracking diagnostics show the rate of valid frames and the rejection rates for no disc, confidence, radius and jump
