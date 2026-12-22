@@ -43,14 +43,22 @@ impl Recorded {
 /// docs/19 §3.2). Only a lossless source applies the delay. It is not a
 /// setting.
 fn read_vision_delay(state: &crate::AppState) -> Result<(), String> {
-    if let Ok(value) = std::env::var(REPLAY_VISION_DELAY_ENV) {
-        let delay_us = value
-            .trim()
-            .parse::<u64>()
-            .map_err(|_| format!("{REPLAY_VISION_DELAY_ENV}: `{value}` is not a number of µs"))?;
+    if let Some(delay_us) = delay_from_env(REPLAY_VISION_DELAY_ENV)? {
         state.camera_settings.set_replay_vision_delay_us(delay_us);
     }
     Ok(())
+}
+
+/// The value of the test hook `name` in µs, if it is set.
+fn delay_from_env(name: &str) -> Result<Option<u64>, String> {
+    let Ok(value) = std::env::var(name) else {
+        return Ok(None);
+    };
+    value
+        .trim()
+        .parse()
+        .map(Some)
+        .map_err(|_| format!("{name}: `{value}` is not a number of µs"))
 }
 
 /// `oosst-station record-raw` (FR-DATA-009): starts a camera session with
@@ -284,6 +292,11 @@ pub fn truth_of(
 /// (FR-DATA-009, docs/19 §3.2).
 pub const REPLAY_VISION_DELAY_ENV: &str = "OOSST_REPLAY_VISION_DELAY_US";
 
+/// The test hook of `replay` that delays the dataset microphone once by
+/// this many µs, like an audio thread that starts late (FR-DATA-009,
+/// docs/19 §3.2). It is not a setting.
+pub const REPLAY_AUDIO_DELAY_ENV: &str = "OOSST_REPLAY_AUDIO_DELAY_US";
+
 /// Audio after the last frame that `replay` waits for: the follow-through
 /// and the envelope windows of a shot near the end, µs.
 const REPLAY_TAIL_US: i64 = 2_500_000;
@@ -367,6 +380,10 @@ pub async fn replay(
         .ok_or("the station does not play a dataset")?;
     // Test hook: a slow vision thread (FR-DATA-009, docs/19 §3.2).
     read_vision_delay(&state)?;
+    // Test hook: an audio thread that starts late.
+    if let Some(delay_us) = delay_from_env(REPLAY_AUDIO_DELAY_ENV)? {
+        playback.set_audio_delay_us(delay_us);
+    }
     let body = json!({
         "title": "replay",
         "target_id": playback.manifest.target_id,
