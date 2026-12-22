@@ -15,6 +15,10 @@
 //!   and a hub on one computer do not share a library. A `station.data_dir`
 //!   in the settings of the hub is used as it is.
 //!
+//! - Dataset runs (`replay`, `record-raw --simulate`; FR-DATA-009): the
+//!   settings and the library go to a temporary folder. Such a run needs no
+//!   data of the user, and it must not change the library of the user.
+//!
 //! The `OOSST_HISTORY_PATH`, `OOSST_SETTINGS_PATH` and
 //! `OOSST_APP_SETTINGS_PATH` overrides win over all of these (tests).
 //! The station resolves the locations once at start (apply `restart`).
@@ -33,6 +37,8 @@ pub enum LibrarySource {
     Portable,
     /// `station.data_dir`.
     DataDir,
+    /// The temporary folder of a dataset run (FR-DATA-009).
+    Temporary,
 }
 
 /// The resolved folders of one station run.
@@ -119,6 +125,58 @@ pub fn has_flag(args: impl IntoIterator<Item = std::ffi::OsString>) -> bool {
 /// True when the command line has `--hub` (FR-HUB-001).
 pub fn has_hub_flag(args: impl IntoIterator<Item = std::ffi::OsString>) -> bool {
     args.into_iter().any(|arg| arg == "--hub")
+}
+
+/// True for a command that needs no data of the user: `replay`, and
+/// `record-raw` with `--simulate` (FR-DATA-009). `record-raw` with a real
+/// camera uses the camera settings and the calibration of the user.
+pub fn is_dataset_run(args: &[std::ffi::OsString]) -> bool {
+    match args.first().and_then(|first| first.to_str()) {
+        Some("replay") => true,
+        Some("record-raw") => args.iter().any(|arg| {
+            arg.to_str()
+                .is_some_and(|arg| arg == "--simulate" || arg.starts_with("--simulate="))
+        }),
+        _ => false,
+    }
+}
+
+/// The temporary folder of a dataset run (FR-DATA-009). The drop deletes
+/// the folder.
+pub struct Scratch(PathBuf);
+
+impl Scratch {
+    /// Makes a new folder in the temporary folder of the OS.
+    pub fn new() -> std::io::Result<Self> {
+        let folder = std::env::temp_dir().join(format!("oosst-dataset-{}", uuid::Uuid::now_v7()));
+        std::fs::create_dir_all(&folder)?;
+        Ok(Self(folder))
+    }
+
+    /// The locations of the run: the settings and the library in the folder.
+    pub fn locations(&self) -> Locations {
+        Locations {
+            config_dir: self.0.clone(),
+            data_dir: self.0.clone(),
+            portable: false,
+            library_source: LibrarySource::Temporary,
+        }
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        // On Windows the delete fails while the writer thread closes the
+        // library; a short wait is enough.
+        for _ in 0..20 {
+            match std::fs::remove_dir_all(&self.0) {
+                Ok(()) => return,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => return,
+                Err(_) => std::thread::sleep(std::time::Duration::from_millis(50)),
+            }
+        }
+        tracing::warn!(folder = %self.0.display(), "temporary folder not deleted");
+    }
 }
 
 /// `folder`, or its [`HUB_FOLDER`] subfolder in hub mode.
@@ -280,6 +338,33 @@ mod tests {
         assert_eq!(found.library_source, LibrarySource::Portable);
         assert!(has_flag(["--simulate".into(), "--portable".into()]));
         assert!(!has_flag(["--port".into(), "8080".into()]));
+    }
+
+    #[test]
+    fn fr_data_009_dataset_runs_use_a_temporary_folder() {
+        let run = |args: &[&str]| {
+            is_dataset_run(
+                &args
+                    .iter()
+                    .map(std::ffi::OsString::from)
+                    .collect::<Vec<_>>(),
+            )
+        };
+        assert!(run(&["replay", "dir", "--emit", "e.json"]));
+        assert!(run(&["record-raw", "--out", "d", "--simulate", "s.json"]));
+        assert!(run(&["record-raw", "--simulate=s.json", "--out", "d"]));
+        assert!(!run(&["record-raw", "--out", "d", "--duration", "5"]));
+        assert!(!run(&["--simulate", "s.json"]));
+        assert!(!run(&[]));
+
+        let scratch = Scratch::new().expect("folder");
+        let found = scratch.locations();
+        assert!(found.config_dir.is_dir());
+        assert_eq!(found.config_dir, found.data_dir);
+        assert_eq!(found.library_source, LibrarySource::Temporary);
+        std::fs::write(found.data_dir.join("oosst.db"), "x").expect("library");
+        drop(scratch);
+        assert!(!found.data_dir.exists());
     }
 
     #[test]

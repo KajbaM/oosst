@@ -212,15 +212,27 @@ fn raise_timer_resolution() {
 const RUNTIME_WORKERS: usize = 4;
 
 fn main() -> anyhow::Result<()> {
-    tokio::runtime::Builder::new_multi_thread()
+    // A dataset run keeps its files in a temporary folder (FR-DATA-009).
+    // The folder lives longer than the runtime, so no task uses it when the
+    // drop deletes it.
+    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    let scratch = locations::is_dataset_run(&args)
+        .then(locations::Scratch::new)
+        .transpose()
+        .context("making the temporary folder")?;
+    let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(RUNTIME_WORKERS)
         .thread_name("oosst-rt")
         .enable_all()
-        .build()?
-        .block_on(station_main())
+        .build()?;
+    let result = runtime.block_on(station_main(scratch.as_ref()));
+    // Before the drop of `scratch`: a task of the runtime has the library
+    // open, and Windows does not delete an open file.
+    drop(runtime);
+    result
 }
 
-async fn station_main() -> anyhow::Result<()> {
+async fn station_main(scratch: Option<&locations::Scratch>) -> anyhow::Result<()> {
     logging::init();
     #[cfg(windows)]
     raise_timer_resolution();
@@ -244,10 +256,14 @@ async fn station_main() -> anyhow::Result<()> {
         os_config: &os_config,
         os_data: &os_data,
     };
-    let (config_dir, _) = locations::config_dir(&inputs);
+    let temporary = scratch.map(locations::Scratch::locations);
+    let config_dir = temporary.as_ref().map_or_else(
+        || locations::config_dir(&inputs).0,
+        |found| found.config_dir.clone(),
+    );
     let app_settings = Arc::new(app_settings::AppSettingsStore::load_in(&config_dir));
     let defaults = app_settings.current();
-    let resolved = locations::resolve(&inputs, &defaults.station);
+    let resolved = temporary.unwrap_or_else(|| locations::resolve(&inputs, &defaults.station));
     tracing::info!(
         config = %resolved.config_dir.display(),
         library = %resolved.data_dir.display(),
