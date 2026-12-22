@@ -142,7 +142,7 @@ pub fn ensure_session_capture(
         }
     }
     let (ready, result) = std::sync::mpsc::sync_channel(1);
-    std::thread::Builder::new()
+    let capture = std::thread::Builder::new()
         .name("cam-capture".to_owned())
         .spawn(move || {
             // The capture of a preview runs on a pool thread, which keeps its
@@ -163,6 +163,8 @@ pub fn ensure_session_capture(
             }
         })
         .map_err(|error| format!("Could not start the camera pipeline: {error}"))?;
+    crate::thread_priority::raise_started(&capture, crate::thread_priority::Class::Critical);
+    drop(capture);
     result
         .recv_timeout(Duration::from_secs(5))
         .map_err(|error| error.to_string())?
@@ -322,7 +324,10 @@ fn stream_pipeline(
     let preview = crossbeam_queue::ArrayQueue::<PreviewFrame>::new(1);
     let debug = crossbeam_queue::ArrayQueue::<DebugItem>::new(super::debug::QUEUE_FRAMES);
     let demand = &settings.tracking.debug;
-    let result = std::thread::scope(|scope| {
+    // The scope of `crossbeam_utils`: its thread handle gives the Windows
+    // handle that raises the priority of the vision thread before the
+    // thread runs (`thread-start-priority`).
+    let result = crossbeam_utils::thread::scope(|scope| {
         let running = &running;
         let counters = counters.as_ref();
         let captured = &captured;
@@ -330,9 +335,10 @@ fn stream_pipeline(
         let debug = &debug;
         let fourcc = &format.fourcc;
         let period_us = format.period_us;
-        let vision = std::thread::Builder::new()
+        let vision = scope
+            .builder()
             .name("cam-vision".to_owned())
-            .spawn_scoped(scope, move || {
+            .spawn(move |_| {
                 counters.vision_priority_raised.store(
                     crate::thread_priority::raise(crate::thread_priority::Class::High),
                     Ordering::Relaxed,
@@ -572,9 +578,10 @@ fn stream_pipeline(
         let preview_sender = frames.clone();
         // The preview thread also sends the debug data (FR-DET-012). It
         // runs while a preview client or a debug client is present.
-        let preview_thread = std::thread::Builder::new()
+        let preview_thread = scope
+            .builder()
             .name("cam-preview".to_owned())
-            .spawn_scoped(scope, move || {
+            .spawn(move |_| {
                 let mut next_preview_at = Duration::ZERO;
                 let mut debug_output = DebugOutput::default();
                 while running.load(Ordering::Acquire) {
@@ -626,6 +633,9 @@ fn stream_pipeline(
         let mut rate = oosst_core::devices::rate::RateMeter::default();
         let mut last_arrival: Option<std::time::Instant> = None;
         let mut last_read: Option<std::time::Instant> = None;
+        if let Ok(vision) = &vision {
+            crate::thread_priority::raise_started(vision, crate::thread_priority::Class::High);
+        }
         let started = vision.as_ref().and(preview_thread.as_ref()).map(|_| ());
         let capture_result = if let Err(error) = started {
             Err(format!("Could not start the camera threads: {error}"))
@@ -702,7 +712,10 @@ fn stream_pipeline(
             Ok(()) => {}
         }
         capture_result
-    });
+    })
+    // A panic of a pipeline thread continues here, as with
+    // `std::thread::scope`.
+    .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
     // Close the device before the end mark: a preview client that shared
     // this capture then opens the device again (see the shared branch).
     drop(source);

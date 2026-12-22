@@ -1373,6 +1373,7 @@ impl AudioService {
                 }
             })
             .map_err(|error| format!("Could not start the audio worker: {error}"))?;
+        crate::thread_priority::raise_started(&spawned, crate::thread_priority::Class::Critical);
         *worker = Some(spawned);
         result
             .recv_timeout(Duration::from_secs(10))

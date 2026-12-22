@@ -130,6 +130,7 @@ pub fn open(
             sensor.keep_frame_loop();
         })
         .map_err(|error| format!("Could not start the simulated camera: {error}"))?;
+    crate::thread_priority::raise_started(&thread, crate::thread_priority::Class::Critical);
     Ok(Box::new(SimCamera {
         simulator: Arc::clone(simulator),
         format,
