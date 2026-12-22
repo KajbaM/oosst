@@ -59,6 +59,12 @@ jobs:
           for try in 1 2 3; do
             timeout 480 npx --prefix web playwright install --with-deps chromium firefox webkit && exit 0
             echo "Browser install try $try failed or stopped after 8 minutes"
+            # `timeout` cannot stop the `apt-get` that sudo started. It would
+            # keep the dpkg lock, and each next try would fail at once
+            # (2026-12-22, run 51141488940).
+            sudo pkill -x apt-get || true
+            timeout 60 bash -c 'while pgrep -x apt-get; do sleep 1; done' || true
+            sudo dpkg --configure -a || true
           done
           exit 1
       # Build the station first. The Playwright web server starts it with
