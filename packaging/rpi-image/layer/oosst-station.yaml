@@ -1,0 +1,57 @@
+# METABEGIN
+# X-Env-Layer-Name: oosst-station
+# X-Env-Layer-Version: 1.0.0
+# X-Env-Layer-Category: app
+# X-Env-Layer-Desc: The OOSST station as a service on Raspberry Pi OS (Debian
+#  Trixie) without a desktop. NetworkManager controls the network, because
+#  rpi-preseed writes its connections.
+# X-Env-Layer-Requires: debian-trixie-arm64,
+#  rpi-debian-trixie,
+#  rpi-misc-utils,
+#  rpi-essential-base,
+#  rpi-misc-skel,
+#  network-manager,
+#  openssh-server,
+#  systemd-min,
+#  systemd-timesyncd,
+#  wireless-regulatory,
+#  rpi-preseed
+#
+# X-Env-VarPrefix: oosst
+#
+# X-Env-Var-deb:
+# X-Env-Var-deb-Desc: The arm64 .deb of the station.
+# X-Env-Var-deb-Required: y
+# X-Env-Var-deb-Valid: string
+# X-Env-Var-deb-Set: y
+# METAEND
+---
+mmdebstrap:
+  packages:
+    # The Wi-Fi of NetworkManager.
+    - wpasupplicant
+    - rfkill
+    # <host name>.local in the browser of a phone or a tablet.
+    - avahi-daemon
+    - libnss-mdns
+    # The microphone (Recommends of the .deb).
+    - libasound2t64
+    # growpart, for oosst-grow-root.
+    - cloud-guest-utils
+    # The command of rpi-preseed-host-name.conf.
+    - hostname
+    # mkpasswd, for a password in rpi-preseed.toml.
+    - whois
+  customize-hooks:
+    # The .deb of the same release (design decision 2). Its postinst makes
+    # the user oosst.
+    - |-
+      set -eu
+      install -m 0644 "$IGconf_oosst_deb" "$1/tmp/oosst.deb"
+      chroot "$1" apt-get install -y --no-install-recommends /tmp/oosst.deb
+      rm "$1/tmp/oosst.deb"
+    - install -D -m 0755 files/oosst-grow-root "$1/usr/lib/oosst/oosst-grow-root"
+    - install -D -m 0644 files/oosst-grow-root.service "$1/etc/systemd/system/oosst-grow-root.service"
+    - install -D -m 0644 files/rpi-preseed-host-name.conf "$1/etc/systemd/system/rpi-preseed.service.d/oosst-host-name.conf"
+    - install -D -m 0644 files/oosst-firstboot.toml "$1/boot/firmware/oosst-firstboot.toml"
+    - $BDEBSTRAP_HOOKS/enable-units "$1" oosst oosst-grow-root avahi-daemon

@@ -1,0 +1,15 @@
+#!/bin/sh
+# Grows the root partition and its ext4 file system to the size of the
+# microSD card. It does nothing when the partition has its largest size.
+set -eu
+root=$(findmnt -n -o SOURCE /)
+root=$(readlink -f "$root")
+disk=/dev/$(lsblk -n -o PKNAME "$root")
+number=$(cat "/sys/class/block/$(basename "$root")/partition")
+# growpart: 0 = changed, 1 = no change is necessary, 2 = failure.
+status=0
+growpart "$disk" "$number" || status=$?
+if [ "$status" -gt 1 ]; then
+    exit "$status"
+fi
+resize2fs "$root"

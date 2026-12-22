@@ -1,0 +1,15 @@
+# The image has a small root partition. The first start grows it, before
+# the station writes its library.
+[Unit]
+Description=Grow the root file system to the size of the card
+Before=oosst.service
+After=local-fs.target
+ConditionPathExists=!/var/lib/oosst-grow-root.done
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/oosst/oosst-grow-root
+ExecStartPost=/usr/bin/touch /var/lib/oosst-grow-root.done
+
+[Install]
+WantedBy=multi-user.target

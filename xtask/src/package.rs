@@ -654,4 +654,38 @@ mod tests {
         assert!(postinst.contains("useradd --system"));
         assert!(postinst.contains("--home-dir /var/lib/oosst"));
     }
+
+    /// NFR-INST-010: the release and Nightly build the Raspberry Pi image
+    /// from the arm64 `.deb` with one script. The script pins the tool to a
+    /// commit and checks each image before it packs it.
+    #[test]
+    fn nfr_inst_010_release_and_nightly_build_the_rpi_image() {
+        let root = crate::workspace_root();
+        let read = |path: &str| {
+            std::fs::read_to_string(root.join(path))
+                .unwrap_or_else(|error| panic!("{path}: {error}"))
+                .replace("\r\n", "\n")
+        };
+        let release = read(".github/workflows/release.yml");
+        assert!(release.contains("  build-rpi-image:\n    needs: build-linux-arm64\n"));
+        assert!(release.contains("./packaging/rpi-image/build.sh dist-arm64/*.deb dist"));
+        assert!(release
+            .contains("needs: [build-linux, build-linux-arm64, build-rpi-image, build-windows]"));
+        assert!(read(".github/workflows/nightly.yml").contains("./packaging/rpi-image/build.sh"));
+        let build = read("packaging/rpi-image/build.sh");
+        let commit = build
+            .lines()
+            .find_map(|line| line.strip_prefix("TOOL_COMMIT="))
+            .expect("TOOL_COMMIT");
+        assert!(commit.len() == 40 && commit.bytes().all(|byte| byte.is_ascii_hexdigit()));
+        let at = |text: &str| build.find(text).unwrap_or_else(|| panic!("no {text}"));
+        assert!(at("check.sh\" \"$image\"") < at("xz -T0"));
+        assert!(build.contains("init_format: \"rpi-preseed\""));
+        // The lane file of the image has only comments: the defaults apply.
+        let lane = read("packaging/rpi-image/files/oosst-firstboot.toml");
+        assert!(lane
+            .lines()
+            .all(|line| line.is_empty() || line.starts_with('#')));
+        assert!(lane.contains("# lane_number = 1\n") && lane.contains("# lane_name = "));
+    }
 }

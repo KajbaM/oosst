@@ -1,19 +1,47 @@
 # Install OOSST on a Raspberry Pi
 
-You install the OOSST package on a Raspberry Pi with a desktop. Then OOSST opens in the browser of the Raspberry Pi.
+A Raspberry Pi can be the OOSST station of a lane.
 
-> The Raspberry Pi station is new in 0.8.6. We tested it on a Raspberry Pi 4 (4 GB) with a USB 3 camera. Tracking in 1280×720 works well. In 1920×1080 MJPEG, the Raspberry Pi 4 processes only about 40 frames each second, so use 1280×720 or less. A ready Raspberry Pi image comes later. Until then, you can use a Raspberry Pi without a screen: see [Raspberry Pi without a screen](#raspberry-pi-without-a-screen).
+> The Raspberry Pi station is new in 0.8.6. We tested it on a Raspberry Pi 4 (4 GB) with a USB 3 camera. Tracking in 1280×720 works well. In 1920×1080 MJPEG, the Raspberry Pi 4 processes only about 40 frames each second, so use 1280×720 or less.
+
+There are three ways to install OOSST on a Raspberry Pi:
+
+- [The ready image](#the-ready-image): for a Raspberry Pi without a screen. This is the easiest way.
+- [The package on a desktop](#the-package-on-a-desktop): for a Raspberry Pi with a screen.
+- [The package without a screen](#the-package-without-a-screen): for a Raspberry Pi that already has Raspberry Pi OS Lite.
 
 ## Before you start
 
 - A Raspberry Pi 4 with 4 GB or more, or a Raspberry Pi 5.
 - A fan or a case that cools the Raspberry Pi.
 - The power supply of the Raspberry Pi.
-- A microSD card with Raspberry Pi OS 12 (64-bit) with desktop.
+- A microSD card with 16 GB or more.
 - A USB camera and a USB microphone (or a camera with a microphone). See [Camera](../hardware/camera.md) and [Microphone](../hardware/microphone.md).
-- A screen, a keyboard and a mouse for the first set-up.
 
-## Steps
+## The ready image
+
+The image has Raspberry Pi OS and OOSST. You use OOSST from a phone, a tablet or a computer on the same network. The image has no password: you set the user and the network when you write the microSD card.
+
+You need [Raspberry Pi Imager](https://www.raspberrypi.com/software/) 2.0.11 or newer.
+
+1. Download `oosst-<version>-rpi-arm64.rpi-imager-manifest` from the releases page of the project.
+2. Open Raspberry Pi Imager. Open **App Options** → **Content Repository**, select **Use custom file** and choose the downloaded file.
+   The list of operating systems then shows **OOSST station**.
+3. Select your Raspberry Pi, **OOSST station** and the microSD card.
+4. In the customisation, set the host name and the Wi-Fi network with its country. With an Ethernet cable, you do not need Wi-Fi. In these steps, the host name is `range-pi`.
+5. Optional: set a user and turn on SSH. You need them only for updates and for repairs.
+6. Write the microSD card.
+7. Optional: [set the lane](#set-the-lane-before-the-first-start).
+8. Put the microSD card into the Raspberry Pi and connect the power supply. The first start takes about 2 minutes.
+9. Within 30 minutes, open `http://range-pi.local:8080/` on your phone, tablet or computer.
+   OOSST shows **Set up this station**.
+10. Enter a name for the device, and select **Continue as the owner**.
+
+Do not open the `.img.xz` file directly in Raspberry Pi Imager: Imager then does not show the customisation, and the Raspberry Pi has no Wi-Fi network.
+
+## The package on a desktop
+
+You need Raspberry Pi OS 12 or newer (64-bit) with desktop on the microSD card, and a screen, a keyboard and a mouse.
 
 1. Download `oosst_<version>_arm64.deb` from the releases page of the project.
 2. Open a terminal in the download folder.
@@ -22,11 +50,11 @@ You install the OOSST package on a Raspberry Pi with a desktop. Then OOSST opens
 
 To use a tablet or a phone as the screen, pair it. See [Coach view on a tablet](../use/coach-view.md#pair-the-tablet).
 
-## Raspberry Pi without a screen
+## The package without a screen
 
 You can use a Raspberry Pi without a screen, a keyboard and a mouse. Then OOSST runs as a service, and you use OOSST from a phone, a tablet or a computer on the same network.
 
-You need Raspberry Pi OS 12 Lite (64-bit) on the microSD card. In Raspberry Pi Imager, set the host name, the Wi-Fi network and SSH before you write the card. In these steps, the host name is `range-pi`.
+You need Raspberry Pi OS 12 Lite or newer (64-bit) on the microSD card. In Raspberry Pi Imager, set the host name, the Wi-Fi network and SSH before you write the card. In these steps, the host name is `range-pi`.
 
 1. Start the Raspberry Pi and connect to it with SSH: `ssh <user>@range-pi.local`.
 2. Copy `oosst_<version>_arm64.deb` to the Raspberry Pi, for example with `scp`.
@@ -38,12 +66,12 @@ You need Raspberry Pi OS 12 Lite (64-bit) on the microSD card. In Raspberry Pi I
 6. Enter a name for the device, and select **Continue as the owner**.
    This device is now the owner of the station. It can change all settings and pair other devices.
 
-### Set the lane before the first start
+## Set the lane before the first start
 
 You can set the lane number and the lane name on the microSD card. Do this before the first start of OOSST:
 
-1. Open the boot partition of the microSD card on your computer. Its name is `bootfs`.
-2. Make the file `oosst-firstboot.toml` with these lines:
+1. Open the boot partition of the microSD card on your computer. Its name is `BOOT` on the ready image and `bootfs` on Raspberry Pi OS.
+2. Open the file `oosst-firstboot.toml`, or make it, and write these lines:
 
    ```toml
    lane_number = 3
@@ -52,7 +80,7 @@ You can set the lane number and the lane name on the microSD card. Do this befor
 
 OOSST reads the file only at its first start. Later, change the lane in Settings → **Station**. If the file has an error, OOSST ignores the file and starts with lane 1.
 
-### LAN access
+## LAN access
 
 The first start turns on LAN access and the station name on the network. You can turn LAN access off in Settings → **Station** → **Network**.
 
@@ -60,7 +88,7 @@ The first start turns on LAN access and the station name on the network. You can
 
 If `range-pi.local` does not open, use the IP address of the Raspberry Pi, for example `http://192.168.1.20:8080/`. Your router shows the address.
 
-### If you lose the owner device
+## If you lose the owner device
 
 Remove the owner and let a new device become the owner:
 
@@ -71,7 +99,7 @@ Remove the owner and let a new device become the owner:
    OOSST shows **Set up this station** again.
 4. Select **Continue as the owner**.
 
-### Where the service keeps your data
+## Where the service keeps your data
 
 The service runs as the user `oosst`. Its settings and sessions are in `/var/lib/oosst`.
 
