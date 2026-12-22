@@ -300,7 +300,7 @@ The station keeps these columns in addition to §4.3–§4.4. They are station k
 - A stored session is converted on read only (`settings_json`, change `simple-shot-trigger`): the core function `settings::migrate_shot` converts the shot gates and delays of each fire mode with the session fire mode as the source, and keeps each value (A9). The row is not written again. A shot without `fire_mode` reads as the session fire mode. A snapshot with one `shot_delay_us` reads it as the delay of both fire kinds (`shot_delays_us`, `17` §3.4).
 
 ### 4.7 Camera control persistence
-`equipment_profile.camera_json.controls` is a map from stable control key to value. The key is the V4L2 control name normalised to snake_case, or the Media Foundation/DirectShow property name, plus the numeric id. When the device opens or reopens, the station **re-applies all stored controls in a defined order**: auto modes off first, then manual values. It then reads them back and reports any mismatch in the UI.
+`equipment_profile.camera_json.controls` is a map from stable control key to value. The key is the numeric V4L2 control id as decimal text, for example `10094850` for the exposure time (*refined 2026-12-23*, FR-CAP-007). The id of a function is the same for each camera, kernel version and platform: on Windows the station uses the V4L2 id of the same function for a KS property. The driver name is not a part of the key, because it can change between kernel versions. When the device opens or reopens, the station **re-applies all stored controls in a defined order**: auto modes off first, then manual values. It then reads them back and reports any mismatch in the UI.
 
 ## 5. Stream encodings
 

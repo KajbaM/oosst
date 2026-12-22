@@ -122,6 +122,7 @@ Methods **D1** and **D2** are mandatory. **D3** is mandatory for acquisition. A 
 - For the top `d3.max_peaks` (default 5) centre peaks, a radius histogram picks the best r.
 - **Dark-interior validation:** the median interior intensity must be lower than the median of the annulus [1.1r, 1.4r] by at least `d3.min_contrast` (default 25 levels).
 - Output: candidates with confidence = normalised votes × contrast factor.
+- Accuracy limit (FR-DET-003): the centre and the radius within 1 px, and within 1.5 px for a disc that the frame edge cuts. D3 gives only the initial estimate; D2 refines it (§4.2), so the limits of §10 apply to the result of the cascade.
 - Used as follows:
   1. As the acquisition fallback when D1 finds no candidate.
   2. Optionally as a validator in `consensus` fusion.
