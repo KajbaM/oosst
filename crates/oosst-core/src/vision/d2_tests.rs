@@ -264,8 +264,9 @@ fn fr_det_002_quality_and_confidence_follow_the_spec() {
     assert!(q.residual_px.unwrap() < 0.2);
     let contrast = q.contrast.unwrap();
     assert!((contrast - 175.0).abs() < 15.0, "contrast {contrast}");
-    let expected =
-        q.inliers.unwrap() as f64 / fit.edges.len() as f64 * (1.0 - q.residual_px.unwrap() / 1.5);
+    let residual_zero = 1.5 + 0.06 * fit.candidate.r;
+    let expected = q.inliers.unwrap() as f64 / fit.edges.len() as f64
+        * (1.0 - q.residual_px.unwrap() / residual_zero);
     assert!((fit.candidate.confidence - expected).abs() < 1e-12);
     assert!((fit.candidate.r - R).abs() < 0.1, "r {}", fit.candidate.r);
 }
@@ -371,7 +372,10 @@ fn fr_det_002_inlier_tolerance_scales_with_frame_width() {
     let b = with_pct(0.05 * 100.0 / 320.0, &wide);
     assert_eq!(a.edges, b.edges);
     assert_eq!(a.candidate, b.candidate);
-    // The percentage of `a` is 0.1 px at 320 px.
-    let c = with_pct(0.05 * 100.0 / 160.0, &wide);
-    assert!(inliers(&c) > inliers(&a), "{} {}", inliers(&c), inliers(&a));
+    // The tolerance is the percentage of the width plus 5 % of the radius,
+    // so all edge points of a round disk are inliers.
+    assert_eq!(inliers(&a), a.edges.len());
+    let default = D2::new(D2Settings::default());
+    assert!((default.inlier_tol(1280, 100.0) - (1.024 + 5.0)).abs() < 1e-12);
+    assert!((default.inlier_tol(640, 100.0) - (0.512 + 5.0)).abs() < 1e-12);
 }

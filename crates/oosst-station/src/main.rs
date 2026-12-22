@@ -1689,6 +1689,10 @@ async fn camera_detection(
             "center_y_px": circle.center_y_px,
             "radius_px": circle.radius_px,
             "confidence": circle.confidence,
+            "quality": camera::detection_quality(
+                &circle,
+                state.camera_settings.tracking.app.load().gate.min_confidence,
+            ),
         }),
         None => json!({"found": false}),
     }))

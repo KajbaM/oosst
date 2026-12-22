@@ -50,14 +50,14 @@ Click **Download PDF** or **Download SVG**. Print at 100 % ("Actual size"), not 
 
 ## Lens / FOV
 
-This tool gives the focal length of the lens for your camera. It also gives the size of the black area in the camera image for a lens that you have. The black area must be 80 to 200 pixels wide in the image. See [Camera](../hardware/camera.md).
+This tool gives the focal length of the lens for your camera. It also gives the size of the black area in the camera image for a lens that you have. The black area must be 80 pixels wide or more in the image. See [Camera](../hardware/camera.md).
 
 1. Select the **Discipline**, and enter the **Practice distance (m)** and the **Eye offset (m)**. For training at the official distance, enter the distance of the discipline.
 2. Enter the **Pixel pitch (µm)** and the **Image width (px)** of your camera. The start values come from your equipment profile and the camera mode.
 3. In **Calculate from**, select **Black diameter in px** or **Focal length**.
 4. Enter the black diameter that you want (the default is 100 px), or the focal length of your lens.
 
-The results show the **Print scale k**, the **Scale** in px/mm, the **Focal length (mm)** or the **Black diameter (px)**, and the **Horizontal field of view** on the target. When the black diameter is outside 80 to 200 px, a warning shows. The acceptable range is 60 to 250 px.
+The results show the **Print scale k**, the **Scale** in px/mm, the **Focal length (mm)** or the **Black diameter (px)**, and the **Horizontal field of view** on the target. When the black diameter is less than 80 px, a warning shows. The smallest acceptable diameter is 60 px. A warning also shows when the black area is wider than the image. More pixels give a more accurate aim point.
 
 ## Latency test
 

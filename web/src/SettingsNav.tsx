@@ -6,12 +6,14 @@ import {
   groupForKey,
   SETTINGS_GROUP_KEY,
   SETTINGS_GROUP_VIEW,
-  SETTINGS_GROUPS,
   settingsGroupCodec,
   settingsGroupFromHash,
   settingsHash,
+  shownGroup,
+  visibleGroups,
   type SettingsGroup,
 } from './settingsGroups';
+import { useUiMode } from './uiMode';
 import { readView, writeView } from './viewSettings';
 import './SettingsNav.css';
 
@@ -29,10 +31,13 @@ const ICONS = {
  * The selected group of the Settings view (FR-SET-013, docs/13 §7). A
  * `#settings/<group>` link wins over the group that this browser stored in
  * `oosst.v1.view.settings.group`. Each selection stores the group and
- * writes the hash, so a reload and a copied link show the same group.
+ * writes the hash, so a reload and a copied link show the same group. A
+ * group without a tab in the UI mode gives the nearest visible group; the
+ * advanced mode then shows the selected group again (FR-UI-008).
  */
 export function useSettingsGroup(): [SettingsGroup, (group: SettingsGroup) => void] {
-  const [group, setGroup] = useState<SettingsGroup>(
+  const [mode] = useUiMode();
+  const [selected, setGroup] = useState<SettingsGroup>(
     () =>
       settingsGroupFromHash(window.location.hash) ??
       readView(SETTINGS_GROUP_VIEW, SETTINGS_GROUP_KEY, settingsGroupCodec, DEFAULT_SETTINGS_GROUP),
@@ -45,6 +50,7 @@ export function useSettingsGroup(): [SettingsGroup, (group: SettingsGroup) => vo
     window.addEventListener('hashchange', follow);
     return () => window.removeEventListener('hashchange', follow);
   }, []);
+  const group = shownGroup(mode, selected);
   useEffect(() => {
     writeView(SETTINGS_GROUP_VIEW, SETTINGS_GROUP_KEY, settingsGroupCodec, group);
     const hash = settingsHash(group);
@@ -66,10 +72,12 @@ export default function SettingsNav({
   group: SettingsGroup;
   onSelect: (group: SettingsGroup) => void;
 }) {
+  const [mode] = useUiMode();
+  const groups = visibleGroups(mode);
   const tabs = useRef<Partial<Record<SettingsGroup, HTMLButtonElement | null>>>({});
 
   function keyDown(event: KeyboardEvent<HTMLButtonElement>) {
-    const next = groupForKey(SETTINGS_GROUPS, group, event.key);
+    const next = groupForKey(groups, group, event.key);
     if (!next) return;
     event.preventDefault();
     onSelect(next);
@@ -83,7 +91,7 @@ export default function SettingsNav({
       aria-orientation="vertical"
       aria-label={t('settings.nav.label')}
     >
-      {SETTINGS_GROUPS.map((item) => {
+      {groups.map((item) => {
         const Icon = ICONS[item];
         const selected = item === group;
         return (

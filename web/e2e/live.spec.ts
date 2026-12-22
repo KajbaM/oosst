@@ -676,6 +676,7 @@ test('FR-CAP-003 FR-PAR-011 keeps one decoded preview image until stopped and sh
         center_y_px: 240,
         radius_px: 80,
         confidence: 0.9,
+        quality: 'ok',
       },
     });
   });
@@ -964,14 +965,14 @@ test('FR-SET-004 tracking tolerances are edited in Settings and reach the statio
   await openSettings(page, 'Detection');
   const panel = page.getByRole('region', { name: 'Tracking and detection' });
   const radius = panel.getByLabel('Radius tolerance (%)');
-  await expect(radius).toHaveValue('8');
+  await expect(radius).toHaveValue('20');
   await expect(radius).toHaveAttribute('max', '50');
   // FR-DET-008: the jump tolerance is in % of the image width; the unit shows next to the input.
   const jump = panel
     .locator('.settings-field')
     .filter({ has: page.locator('[data-setting-key="gate.jump_pct"]') });
   await expect(jump.locator('.settings-field-unit')).toHaveText('% of image width');
-  await expect(panel.getByLabel('Jump tolerance')).toHaveValue('0.5');
+  await expect(panel.getByLabel('Jump tolerance')).toHaveValue('3');
   // FR-SET-001: no Apply button; a valid value applies when the field loses the focus.
   await expect(panel.getByRole('button', { name: /^Apply/ })).toHaveCount(0);
   await radius.fill('15');
@@ -984,7 +985,7 @@ test('FR-SET-004 tracking tolerances are edited in Settings and reach the statio
   await expect.poll(async () => (await stored()).gate.radius_pct).toBe(15);
   await expect.poll(async () => (await stored()).trace.gap_break_ms).toBe(150);
   await panel.getByRole('button', { name: 'Reset to defaults' }).click();
-  await expect(radius).toHaveValue('8');
+  await expect(radius).toHaveValue('20');
   await expect(panel.getByLabel('Automatic gap bridging')).toBeChecked();
   expect((await stored()).trace.gap_break_ms).toBe('auto');
 });

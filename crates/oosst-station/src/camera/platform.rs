@@ -819,7 +819,10 @@ pub fn lock_scale(
         image_height: observation.image_height,
         zero_x_mm: 0.0,
         zero_y_mm: 0.0,
-        quality_warning: scale_quality_warning(&observation),
+        quality_warning: scale_quality_warning(
+            &observation,
+            settings.tracking.app.load().gate.min_confidence,
+        ),
         radius_px: Some(observation.radius_px),
         saved_unix_ms: Some(super::unix_ms_now()),
     };
@@ -868,20 +871,36 @@ pub fn capture_aim(
         .map_err(|error| format!("Camera calibration failed: {error:?}"))
 }
 
-fn scale_quality_warning(observation: &CameraCircleObservation) -> Option<String> {
-    let diameter_px = observation.radius_px * 2.0;
-    if observation.confidence < 0.5 {
-        Some(format!(
-            "Detection confidence {:.2} is below the 0.50 tracking gate",
-            observation.confidence
-        ))
-    } else if !oosst_core::vision::quality::in_setup_range(diameter_px) {
-        let (low, high) = oosst_core::vision::quality::SETUP_RANGE_PX;
-        Some(format!(
-            "Detected black disc is {diameter_px:.0} px; {low:.0}-{high:.0} px is recommended"
-        ))
+/// The quality of a target detection: `low_confidence` (below
+/// `gate.min_confidence`), `too_small` (NFR-ACC-003) or `ok`.
+pub fn detection_quality(
+    observation: &CameraCircleObservation,
+    min_confidence: f64,
+) -> &'static str {
+    if observation.confidence < min_confidence {
+        "low_confidence"
+    } else if !oosst_core::vision::quality::in_setup_range(observation.radius_px * 2.0) {
+        "too_small"
     } else {
-        None
+        "ok"
+    }
+}
+
+fn scale_quality_warning(
+    observation: &CameraCircleObservation,
+    min_confidence: f64,
+) -> Option<String> {
+    match detection_quality(observation, min_confidence) {
+        "low_confidence" => Some(format!(
+            "Detection confidence {:.2} is below the {min_confidence:.2} tracking gate",
+            observation.confidence
+        )),
+        "too_small" => Some(format!(
+            "Detected black disc is {:.0} px; at least {:.0} px is recommended",
+            observation.radius_px * 2.0,
+            oosst_core::vision::quality::MIN_DIAMETER_PX
+        )),
+        _ => None,
     }
 }
 
@@ -991,7 +1010,7 @@ mod tests {
     use std::sync::atomic::Ordering;
 
     #[test]
-    fn nfr_acc_003_scale_lock_warns_outside_the_setup_range() {
+    fn nfr_acc_003_scale_lock_warns_only_about_a_small_disc() {
         let observation = |radius_px: f64, confidence: f64| CameraCircleObservation {
             image_width: 640,
             image_height: 480,
@@ -1000,17 +1019,53 @@ mod tests {
             radius_px,
             confidence,
         };
-        assert_eq!(scale_quality_warning(&observation(50.0, 0.9)), None);
+        assert_eq!(scale_quality_warning(&observation(50.0, 0.9), 0.5), None);
         assert_eq!(
-            scale_quality_warning(&observation(20.0, 0.9)).as_deref(),
-            Some("Detected black disc is 40 px; 60-250 px is recommended")
+            scale_quality_warning(&observation(20.0, 0.9), 0.5).as_deref(),
+            Some("Detected black disc is 40 px; at least 60 px is recommended")
         );
         assert_eq!(
-            scale_quality_warning(&observation(130.0, 0.9)).as_deref(),
-            Some("Detected black disc is 260 px; 60-250 px is recommended")
+            scale_quality_warning(&observation(169.5, 0.9), 0.5),
+            None,
+            "more pixels are better: no upper limit"
         );
-        assert!(scale_quality_warning(&observation(50.0, 0.4))
+        assert!(scale_quality_warning(&observation(50.0, 0.4), 0.5)
             .is_some_and(|warning| warning.contains("confidence 0.40")));
+        // The gate is the setting, not a fixed value.
+        assert_eq!(scale_quality_warning(&observation(50.0, 0.4), 0.3), None);
+    }
+
+    /// A calibration from before `robust-detection` can hold the warning of
+    /// the former upper limit. The station removes it and keeps the others.
+    #[test]
+    fn nfr_acc_003_the_former_warning_about_a_large_disc_goes_away() {
+        let calibration = |radius_px: f64, warning: &str| super::super::CameraCalibration {
+            target_id: "issf_10m_air_pistol".to_owned(),
+            px_per_nominal_mm: 5.7,
+            image_width: 640,
+            image_height: 480,
+            zero_x_mm: 0.0,
+            zero_y_mm: 0.0,
+            quality_warning: Some(warning.to_owned()),
+            radius_px: Some(radius_px),
+            saved_unix_ms: None,
+        };
+        let former = "px; 60-250 px is recommended";
+        let mut settings = super::super::CameraSettings::default();
+        settings.calibrations.extend([
+            ("large".to_owned(), calibration(169.5, former)),
+            ("small".to_owned(), calibration(20.0, former)),
+            (
+                "weak".to_owned(),
+                calibration(169.5, "Detection confidence"),
+            ),
+        ]);
+        settings.drop_former_size_warnings();
+        let warning = |key: &str| settings.calibrations[key].quality_warning.is_some();
+        assert_eq!(
+            (warning("large"), warning("small"), warning("weak")),
+            (false, true, true)
+        );
     }
 
     #[test]

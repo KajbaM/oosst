@@ -82,11 +82,15 @@ const ADVANCED: Partial<Record<(typeof SETTINGS_GROUP_NAMES)[number], string[]>>
   Station: ['storage.compress', 'station.port'],
 };
 
+/** The groups without a basic setting: the simple mode has no tab for them. */
+const HIDDEN_GROUPS: readonly string[] = ['Detection', 'Scoring and display'];
+const SIMPLE_GROUPS = SETTINGS_GROUP_NAMES.filter((group) => !HIDDEN_GROUPS.includes(group));
+
 const modeSwitch = (page: Page) => page.getByRole('switch', { name: 'Advanced mode' });
 
 test('FR-UI-008 default is simple', async ({ page }) => {
   await openSettingsView(page);
-  await selectSettingsGroup(page, 'Detection');
+  await selectSettingsGroup(page, 'Calibration');
   expect(await storedMode(page)).toBeNull();
   await expect(modeSwitch(page)).not.toBeChecked();
   // The basic settings of the group show: the scale lock and the zero.
@@ -107,8 +111,12 @@ test('FR-UI-008 hidden parts in the simple mode', async ({ page }) => {
   expect(LEVELS.get('kf.q')).toBe('advanced');
   expect(LEVELS.get('camera.fps')).toBe('basic');
   await openSettingsView(page);
-  for (const group of SETTINGS_GROUP_NAMES) {
+  const tabs = page.getByRole('tablist', { name: 'Settings groups' }).getByRole('tab');
+  await expect(tabs).toHaveText([...SIMPLE_GROUPS]);
+  for (const group of SIMPLE_GROUPS) {
     await showGroup(page, group);
+    // Each group with a tab has content below its heading.
+    await expect(page.locator('#settings-panel section:visible').first(), group).toBeVisible();
     // Each visible settings control has a basic setting.
     const advanced = (await visibleKeys(page)).filter((key) => LEVELS.get(key) !== 'basic');
     expect(advanced, group).toEqual([]);
@@ -117,8 +125,11 @@ test('FR-UI-008 hidden parts in the simple mode', async ({ page }) => {
   await selectSettingsGroup(page, 'Camera');
   await expect(page.locator('.control-kind')).toHaveCount(0);
   await expect(page.locator('.control-range')).toHaveCount(0);
-  // Detection: no debug view and no detection method statistics.
-  await selectSettingsGroup(page, 'Detection');
+  // A link to a group without a tab shows the group with the same tools: no
+  // debug view and no detection method statistics.
+  await page.goto('/#settings/detection');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Calibration');
+  await expect(page.getByRole('button', { name: 'Find target' })).toBeVisible();
   await expect(page.locator('#detection-debug-view')).toBeHidden();
   await expect(page.getByRole('status', { name: 'Detection cost' })).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Detection methods' })).toHaveCount(0);
@@ -277,13 +288,12 @@ test('FR-UI-008 hidden changed settings are visible as a count', async ({ page }
   expect(patched.ok()).toBe(true);
   try {
     await openSettingsView(page);
-    await selectSettingsGroup(page, 'Detection');
+    // The Detection group has no tab in the simple mode, so each group
+    // counts its changed settings (A10).
     const notice = page.getByTestId('advanced-changed');
     await expect(notice).toContainText('Advanced settings changed: 1');
-    // Another group has no hidden changed setting: it shows nothing.
     await selectSettingsGroup(page, 'Calibration');
-    await expect(notice).toHaveCount(0);
-    await selectSettingsGroup(page, 'Detection');
+    await expect(notice).toContainText('Advanced settings changed: 1');
     // The hidden setting still applies: the station keeps the stored value.
     const effective = (await (await page.request.get('/api/v1/settings/app')).json()) as {
       settings: { kf: { q: number } };
@@ -293,6 +303,7 @@ test('FR-UI-008 hidden changed settings are visible as a count', async ({ page }
     await notice.getByRole('button', { name: 'Show advanced settings' }).click();
     expect(await storedMode(page)).toBe('advanced');
     await expect(notice).toHaveCount(0);
+    await selectSettingsGroup(page, 'Detection');
     const details = page.locator('details.settings-advanced');
     await details.locator('summary').click();
     await expect(page.locator('[data-setting-key="kf.q"]')).toHaveValue(String(changed));

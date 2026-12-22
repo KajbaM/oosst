@@ -526,7 +526,7 @@
           "x-oosst-level": "advanced"
         },
         "r_max_pct": {
-          "default": 25.0,
+          "default": 45.0,
           "description": "Maximum radius, % of the image width (FR-DET-001).",
           "format": "double",
           "maximum": 80.0,
@@ -583,7 +583,7 @@
           "x-oosst-unit": "pct_width"
         },
         "min_gradient": {
-          "default": 8.0,
+          "default": 4.0,
           "format": "double",
           "maximum": 100.0,
           "minimum": 1.0,
@@ -1101,7 +1101,7 @@
       "description": "Outlier gating (docs/08 §6.1).",
       "properties": {
         "jump_pct": {
-          "default": 0.5,
+          "default": 3.0,
           "description": "Jump tolerance without a scale, % of the image width (FR-DET-008).",
           "format": "double",
           "maximum": 8.0,
@@ -1119,7 +1119,7 @@
           "x-oosst-level": "advanced"
         },
         "radius_pct": {
-          "default": 8.0,
+          "default": 20.0,
           "format": "double",
           "maximum": 50.0,
           "minimum": 1.0,
@@ -2379,7 +2379,7 @@
         "k_open": 3,
         "max_eccentricity": 0.6,
         "min_circularity": 0.75,
-        "r_max_pct": 25.0,
+        "r_max_pct": 45.0,
         "r_min_pct": 0.8,
         "threshold": 80,
         "threshold_mode": "otsu"
@@ -2390,7 +2390,7 @@
       "default": {
         "fixed_radius": "auto",
         "inlier_tol_pct": 0.08,
-        "min_gradient": 8.0,
+        "min_gradient": 4.0,
         "ransac_iters": 40,
         "rays": 90,
         "search_band": 0.35
@@ -2459,9 +2459,9 @@
     "gate": {
       "$ref": "#/$defs/GateSettings",
       "default": {
-        "jump_pct": 0.5,
+        "jump_pct": 3.0,
         "min_confidence": 0.5,
-        "radius_pct": 8.0,
+        "radius_pct": 20.0,
         "spike_filter": true,
         "v_max_mm_s": 2000.0
       }

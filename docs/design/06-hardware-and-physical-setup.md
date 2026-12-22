@@ -60,7 +60,7 @@ FOV_x (nominal mm) = W_px / s
 
 With e = 0, k = D / D_nom and `f = s · D_nom · p`: the focal length depends **only on the discipline**, not on the practice distance. With e > 0 the focal length changes a little with D. For example, 10 m Air Pistol with 100 px black at D = 5 m and e = 0.7 m needs f = 47.3 mm instead of 50 mm. The **lens calculator** in the Tools view (`13-ui-ux-specification.md` §9) uses the full formula.
 
-The aim is a black aiming circle of **80–200 px** diameter (60–250 px is acceptable), so that the full black area stays in view during normal aiming wobble.
+The black aiming circle must have a diameter of **80 px or more** (60 px is the acceptable minimum). There is no upper limit: more pixels give more precision. The full black area must stay in view during normal aiming wobble.
 
 Worked examples for p = 3 µm, W = 640 px and e = 0. Equivalent setups: any distance with a correctly scaled target.
 

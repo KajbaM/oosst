@@ -31,7 +31,7 @@ export interface WizardView {
     s_locked: number;
     stable: boolean;
     duration_us: number;
-    /** Black-disk diameter and the 60–250 px setup range (NFR-ACC-003). */
+    /** Black-disk diameter and the 60 px minimum (NFR-ACC-003). */
     diameter_px: number;
     in_range: boolean;
   } | null;

@@ -963,12 +963,12 @@ fn fr_det_008_stored_px_values_convert() {
             old_key: "gate.jump_px".into(),
             old: json!(6.0),
             new_key: "gate.jump_pct".into(),
-            new: json!(0.5),
+            new: json!(3.0),
             width_px: 640,
         }]
     );
     let settings = Settings::default().apply_patch(&dropped).expect("loads");
-    assert_eq!(settings.gate.jump_pct, 0.5);
+    assert_eq!(settings.gate.jump_pct, 3.0);
     assert_eq!(settings.gate.min_confidence, 0.7);
 
     let mut saved_mode = json!({"gate": {"jump_px": 12}});
@@ -996,7 +996,7 @@ fn fr_det_001_fr_det_002_stored_px_values_convert() {
     let keys: Vec<_> = changes.iter().map(|c| c.old_key.as_str()).collect();
     assert_eq!(keys, ["d1.r_min_px", "d1.r_max_px", "d2.inlier_tol_px"]);
     let news: Vec<_> = changes.iter().map(|c| c.new.clone()).collect();
-    assert_eq!(news, [json!(0.8), json!(25.0), json!(0.08)]);
+    assert_eq!(news, [json!(0.8), json!(45.0), json!(0.08)]);
 
     let mut other = json!({"d1": {"r_min_px": 8, "r_max_px": 320}, "d2": {"inlier_tol_px": 0.64}});
     migrate_units(&mut other, units(Some(640), false));
@@ -1057,12 +1057,12 @@ fn fr_det_008_stored_session_keeps_its_px_values() {
 #[test]
 fn fr_det_001_fr_det_002_fr_det_008_defaults_scale_with_frame_width() {
     let settings = Settings::default();
-    assert_eq!(settings.gate.jump_px(1280), 6.4);
-    assert_eq!(settings.gate.jump_px(640), 3.2);
+    assert_eq!(settings.gate.jump_px(1280), 38.4);
+    assert_eq!(settings.gate.jump_px(640), 19.2);
     assert_eq!(settings.d1.r_min_px(1280), 10.24);
     assert_eq!(settings.d1.r_min_px(640), 5.12);
-    assert_eq!(settings.d1.r_max_px(1280), 320.0);
-    assert_eq!(settings.d1.r_max_px(640), 160.0);
+    assert_eq!(settings.d1.r_max_px(1280), 576.0);
+    assert_eq!(settings.d1.r_max_px(640), 288.0);
     assert_eq!(settings.d2.inlier_tol_px(1280), 1.024);
     assert_eq!(settings.d2.inlier_tol_px(640), 0.512);
 }

@@ -84,10 +84,10 @@ This appendix lists **every setting**, with its type, default, range, scope and 
 | `d1.k_open` | int | 3 | 1–15, odd | Equip | L |
 | `d1.min_circularity` | number | 0.75 | 0.3–1 | Equip | L |
 | `d1.max_eccentricity` | number | 0.6 | 0–0.95 | Equip | L |
-| `d1.r_min_pct` / `d1.r_max_pct` | number, % of image width | 0.8 / 25 (auto ±25 % when the scale is locked) | 0.1–80 | Equip | L |
+| `d1.r_min_pct` / `d1.r_max_pct` | number, % of image width | 0.8 / 45 (auto ±25 % when the scale is locked) | 0.1–80 | Equip | L |
 | `d2.rays` | int | 90 | 24–360 | Equip | L |
 | `d2.search_band` | number | 0.35 | 0.1–0.6 | Equip | L |
-| `d2.min_gradient` | number | 8 | 1–100 | Equip | L |
+| `d2.min_gradient` | number | 4 | 1–100 | Equip | L |
 | `d2.ransac_iters` | int | 40 | 0–200 | Equip | L |
 | `d2.inlier_tol_pct` | number, % of image width | 0.08 | 0.01–0.4 | Equip | L |
 | `d2.fixed_radius` | enum | `auto` | auto, on, off | Equip | L |
@@ -95,8 +95,8 @@ This appendix lists **every setting**, with its type, default, range, scope and 
 | `d3.max_peaks` | int | 5 | 1–20 | Equip | L |
 | `d3.min_contrast` | int | 25 | 0–255 | Equip | L |
 | `gate.min_confidence` | number | 0.5 | 0–1 | Equip | L |
-| `gate.radius_pct` | number | 8 | 1–50 | Equip | L |
-| `gate.jump_pct` | number, % of image width | 0.5 | 0.05–8 | Equip | L |
+| `gate.radius_pct` | number | 20 | 1–50 | Equip | L |
+| `gate.jump_pct` | number, % of image width | 3 | 0.05–8 | Equip | L |
 | `gate.v_max_mm_s` | number | 2000 | 100–20000 | Equip | L |
 | `gate.spike_filter` | bool | true | | Equip | L |
 | `tracking.roi_factor` | number | 2.0 | 1.2–5 | Equip | L |
@@ -105,7 +105,7 @@ This appendix lists **every setting**, with its type, default, range, scope and 
 | `tracking.acq_frames` | int | 3 | 1–20 | Equip | L |
 | `kf.q` | number | 50 | 0.1–10000 | Equip | L |
 
-**% of image width** (change `detection-relative-units`, FR-DET-001, FR-DET-002, FR-DET-008). `d1.r_min_pct`, `d1.r_max_pct`, `d2.inlier_tol_pct` and `gate.jump_pct` are lengths in % of the image width W. The core converts each value to px with the width of each frame: px = pct · W / 100 (`08` §4). The defaults give the former px values at 1280 px: 10.24 px, 320 px, 1.024 px and 6.4 px. The schema marks these keys with `x-oosst-unit: "pct_width"`. Settings → Detection shows the unit next to each field and the px value of the active camera mode.
+**% of image width** (change `detection-relative-units`, FR-DET-001, FR-DET-002, FR-DET-008). `d1.r_min_pct`, `d1.r_max_pct`, `d2.inlier_tol_pct` and `gate.jump_pct` are lengths in % of the image width W. The core converts each value to px with the width of each frame: px = pct · W / 100 (`08` §4). The defaults give 10.24 px, 576 px, 1.024 px and 38.4 px at 1280 px (`robust-detection`, 2026-12-22; before: 320 px and 6.4 px for the second and the last). The schema marks these keys with `x-oosst-unit: "pct_width"`. Settings → Detection shows the unit next to each field and the px value of the active camera mode.
 
 - **Conversion (A12).** The core function `settings::migrate_units` converts the former keys `d1.r_min_px`, `d1.r_max_px`, `d2.inlier_tol_px` and `gate.jump_px` of a stored document. A value equal to the former default becomes the new default. Another value converts with the width of the saved camera mode, else with 1280 px. A converted value outside the range of the new key is clamped to the nearest limit, and the log shows the clamped value (owner decision 2026-12-19). The app settings file keeps the schema id `oosst.settings.v2`: the migration finds the former keys by their names, so the schema id does not change (A12, owner decision 2026-12-19). The stored settings of a session convert with the width of the session frames and keep the former defaults as px values. The station logs each converted key with the old and the new value (A10).
 
