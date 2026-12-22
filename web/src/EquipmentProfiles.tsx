@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Check, Pencil, Plus, Save, Wrench } from 'lucide-react';
-import { errorMessage, requestJson } from './api';
+import { Check, Pencil, Plus, Save, Trash2, Wrench } from 'lucide-react';
+import { errorMessage, requestDelete, requestJson } from './api';
+import DeleteConfirm from './DeleteConfirm';
 import {
   GUN_TYPES,
   PROJECTILE_MAX_MM,
@@ -52,6 +53,7 @@ export default function EquipmentProfiles() {
   const [profiles, setProfiles] = useState<EquipmentProfile[] | null>(null);
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [form, setForm] = useState<EquipmentForm | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -117,6 +119,21 @@ export default function EquipmentProfiles() {
     } catch (reason) {
       setError(t('equipment.selectError', { message: errorMessage(reason) }));
     } finally {
+      setBusy(false);
+    }
+  }
+
+  /** Deletes a profile. The station refuses a profile with sessions or calibration versions. */
+  async function remove(profile: EquipmentProfile) {
+    setBusy(true);
+    setError('');
+    try {
+      await requestDelete(`/api/v1/equipment/${encodeURIComponent(profile.id)}`);
+      await load();
+    } catch (reason) {
+      setError(t('equipment.deleteError', { message: errorMessage(reason) }));
+    } finally {
+      setDeleting(null);
       setBusy(false);
     }
   }
@@ -247,26 +264,46 @@ export default function EquipmentProfiles() {
                   </span>
                   {profile.notes && <span className="shooter-meta">{profile.notes}</span>}
                 </div>
-                <div className="shooter-actions">
-                  <button
-                    type="button"
-                    className="button button-secondary"
-                    aria-label={t('equipment.editLabel', { name: profile.name })}
-                    disabled={busy || form !== null}
-                    onClick={() => edit(profile)}
-                  >
-                    <Pencil size={14} /> {t('equipment.edit')}
-                  </button>
-                  <button
-                    type="button"
-                    className="button button-secondary"
-                    aria-label={t('equipment.selectLabel', { name: profile.name })}
-                    disabled={busy || current}
-                    onClick={() => void select(profile)}
-                  >
-                    <Check size={14} /> {t('equipment.select')}
-                  </button>
-                </div>
+                {deleting === profile.id ? (
+                  <DeleteConfirm
+                    question={t('equipment.deleteConfirm', { name: profile.name })}
+                    cancelText={t('equipment.cancel')}
+                    confirmText={t('equipment.deleteYes')}
+                    busy={busy}
+                    onCancel={() => setDeleting(null)}
+                    onConfirm={() => void remove(profile)}
+                  />
+                ) : (
+                  <div className="shooter-actions">
+                    <button
+                      type="button"
+                      className="button button-secondary"
+                      aria-label={t('equipment.editLabel', { name: profile.name })}
+                      disabled={busy || form !== null}
+                      onClick={() => edit(profile)}
+                    >
+                      <Pencil size={14} /> {t('equipment.edit')}
+                    </button>
+                    <button
+                      type="button"
+                      className="button button-secondary"
+                      aria-label={t('equipment.selectLabel', { name: profile.name })}
+                      disabled={busy || current}
+                      onClick={() => void select(profile)}
+                    >
+                      <Check size={14} /> {t('equipment.select')}
+                    </button>
+                    <button
+                      type="button"
+                      className="button button-secondary"
+                      aria-label={t('equipment.deleteLabel', { name: profile.name })}
+                      disabled={busy || current || form !== null}
+                      onClick={() => setDeleting(profile.id)}
+                    >
+                      <Trash2 size={14} /> {t('equipment.delete')}
+                    </button>
+                  </div>
+                )}
               </li>
             );
           })}

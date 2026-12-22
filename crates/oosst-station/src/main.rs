@@ -1083,7 +1083,9 @@ fn router(state: AppState, policy: security::SharedPolicy) -> Router {
         )
         .route(
             "/api/v1/shooters/{id}",
-            get(shooters_api::get).patch(shooters_api::update),
+            get(shooters_api::get)
+                .patch(shooters_api::update)
+                .delete(shooters_api::delete),
         )
         .route(
             "/api/v1/equipment",
@@ -1092,7 +1094,9 @@ fn router(state: AppState, policy: security::SharedPolicy) -> Router {
         .route("/api/v1/equipment/current", put(equipment_api::select))
         .route(
             "/api/v1/equipment/{id}",
-            get(equipment_api::get).patch(equipment_api::update),
+            get(equipment_api::get)
+                .patch(equipment_api::update)
+                .delete(equipment_api::delete),
         )
         .route("/api/v1/calibration-profiles", get(calibration_api::list))
         .route(

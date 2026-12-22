@@ -496,7 +496,7 @@ Shooters, implementation status (FR-PRO-001):
 - A shooter has `id`, `name`, `handedness`, `dominant_eye`, `birth_year`, `notes`, `prefs`, `created_utc` and `archived` (boolean), as in `16` §4.1.
 - Validation: `name` is trimmed and has 1–80 characters. `handedness` and `dominant_eye` are `right` or `left`. `birth_year` is 1900–2100. `notes` has 2000 characters or fewer. A new shooter cannot be archived. Unknown fields are refused.
 - Errors: 400 `invalid_args` with `details.field` for the refused field, 404 `not_found` for an unknown id.
-- Not implemented yet: `DELETE`. Archive a shooter instead, so that its sessions stay readable.
+- `DELETE /api/v1/shooters/{id}` deletes a shooter that nothing uses (204). A shooter with a stored session or an equipment profile stays: 409 `conflict` with the counts `sessions`, `equipment` and `calibration_versions` in `details`. The shooter of the created, running or paused session also stays (409). Archive such a shooter instead, so that its sessions stay readable. *Added 2026-12-22 (`profile-delete`).*
 
 Equipment profiles, implementation status (FR-PRO-002, FR-CAP-007):
 - `GET /api/v1/equipment` returns `{equipment, current_id}`, ordered by name. `GET /api/v1/equipment/{id}` returns one profile.
@@ -510,7 +510,7 @@ Equipment profiles, implementation status (FR-PRO-002, FR-CAP-007):
 - `session.new` with `input_mode: camera` writes the control values of the current profile to the camera, in the defined order, before the capture opens.
 - Validation: as for shooters, plus `gun_type` of `16` §4.1, `projectile_mm` more than 0 and 20 or less, and `detection` and `audio` with only their `equip` settings. Errors: 400 `invalid_args` with `details.field`, 404 `not_found`.
 - `PUT /api/v1/equipment/current` also loads the shot fingerprints of the profile and forgets the accepted shots for training (`09` §5.1). G6 and the what-if replay then use only the fingerprints of this profile.
-- Not implemented yet: `DELETE`.
+- `DELETE /api/v1/equipment/{id}` deletes a profile that nothing uses (204), with its settings, its fingerprints and its calibration profiles without a version. These profiles stay, with 409 `conflict`: the current profile, the profile of the created, running or paused session, the only profile, and a profile with a stored session or a calibration version (`details` has the counts, as for shooters). A session without an `equipment_id` counts for the default profile. A calibration version is immutable (`10` §8), so its equipment stays. *Added 2026-12-22 (`profile-delete`).*
 
 Calibration profiles, implementation status (FR-CAL-015):
 - The endpoints are read-only, except `PATCH …/current`. Calibration changes create versions in the station.
@@ -739,7 +739,7 @@ Presets, implementation status (FR-MOD-002, FR-MOD-005; added 2026-11-17):
 | `/api/v1/disciplines` | `GET` read |
 | `/api/v1/equipment` | `GET` read, `POST` coach |
 | `/api/v1/equipment/current` | `PUT` coach |
-| `/api/v1/equipment/{id}` | `GET` read, `PATCH` coach |
+| `/api/v1/equipment/{id}` | `GET` read, `PATCH` coach, `DELETE` coach |
 | `/api/v1/history/import` | `POST` owner |
 | `/api/v1/history/progress` | `GET` read |
 | `/api/v1/history/sessions` | `GET` read |
@@ -799,7 +799,7 @@ Presets, implementation status (FR-MOD-002, FR-MOD-005; added 2026-11-17):
 | `/api/v1/settings/schema` | `GET` read |
 | `/api/v1/settings/trace` | `GET` read, `PUT` coach |
 | `/api/v1/shooters` | `GET` read, `POST` coach |
-| `/api/v1/shooters/{id}` | `GET` read, `PATCH` coach |
+| `/api/v1/shooters/{id}` | `GET` read, `PATCH` coach, `DELETE` coach |
 | `/api/v1/simulator` | `GET` read |
 | `/api/v1/simulator/events` | `POST` owner |
 | `/api/v1/simulator/truth` | `GET` read |
@@ -816,11 +816,9 @@ Planned routes. The station does not have these routes yet. Each other route tha
 |---|---|
 | `/api/v1/calibration-profiles` | `POST` |
 | `/api/v1/calibration-profiles/{id}` | `PATCH`, `DELETE` |
-| `/api/v1/equipment/{id}` | `DELETE` |
 | `/api/v1/live/aim` | `GET` |
 | `/api/v1/sessions/{id}/aim` | `GET` |
 | `/api/v1/sessions/{id}/stats` | `GET` |
-| `/api/v1/shooters/{id}` | `DELETE` |
 
 ## 5. Versioning and compatibility
 - The protocol and REST are versioned by **major** (`oosst.v1`, `/api/v1`). Within v1, changes are **additive only**: new fields, messages and channels. Clients must ignore unknown fields and message types.
