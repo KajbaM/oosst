@@ -22,6 +22,10 @@ Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-re
 - **WHEN** the session actor sends the `aim` message of a camera sample that has the end instant of its tracker call
 - **THEN** `GET /api/v1/diagnostics` shows `session.aim_latency_stages_ms` with `frame_to_vision`, `vision_to_actor` and `in_actor`, and for each sample the three stages add up to its aim latency
 
+#### Scenario: A slow commit does not delay the aim samples
+- **WHEN** a simulated camera session runs at 100 fps with a WebSocket client, and another connection holds the write lock of the library for 2 s, one time during aiming and one time across a shot
+- **THEN** the client receives aim messages during the 2 s, each `session.aim_latency_ms` p95 in the 5 s after the lock is at most 35 ms, `camera.performance.forward_overruns` is 0, and the client receives `shot.created` only after the end of the lock
+
 #### Scenario: A sample does not wait for the input tick
 - **WHEN** a simulated camera session runs at 97 fps, so that the phase between the frames and the 5 ms input tick takes each value (`crates/oosst-station/tests/latency.rs`)
 - **THEN** the smallest p50 of `vision_to_actor` in ten readings is at most 1 ms

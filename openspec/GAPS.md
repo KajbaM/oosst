@@ -170,7 +170,7 @@ Windows (`windows-soak`, 2026-12-11): `nightly.yml` runs the same 2 h soak at 10
     | 3 s at 250 fps | VM, after | 14.0 | 0 | 0 |
 
   - The test `nfr_lat_001_slow_commit_does_not_delay_aim` (`tests/slow_commit.rs`) repeats this measurement with `OOSST_SLOW_COMMIT_FPS` and `OOSST_SLOW_COMMIT_SECONDS`. The actor load test at 900 shots does not change (shot p50 0.49 ms, write after a change p50 2.2 ms).
-  - The Windows Nightly soak after the merge gives the result on the runner (`history-write-outbox` task 5.4).
+  - The Windows Nightly soak of `main` after the merge (`history-write-outbox` task 5.4) is run 51105827061 below.
   - Three Nightly runs of `main` with schema 13 and without the outbox (2026-12-21, commit `3cc22e7b`; `history-write-outbox` task 1.1, `session-shots-from-rows` task 5.3, `windows-write-cost` task 5.3). The three runs started at the same time (16:19 UTC), each on its own runners. All three Windows soaks fail the drop check, and their largest p95 is also above the limit of 35 ms:
 
     | Windows soak, 7200 s at 100 fps | 50844393120 | 50844412283 | 50844430683 |
@@ -261,6 +261,21 @@ Windows (`windows-soak`, 2026-12-11): `nightly.yml` runs the same 2 h soak at 10
       - The longest wait of a frame for the vision thread (`max_queue_wait_us`) in the 2 h soaks is 11.6, 6.2 and 25.7 ms on Windows, and 1.7, 3.7 and 3.7 ms on Linux.
       - The longest History write in the Windows soaks took 3.68 s and 3.47 s. The writer thread did the writes, and the runs had 0 drops.
       - In the first two runs, three to five of the 5 min samples in each soak have no aim latency value (`NaN`). The samples at 660 s, 1260 s and 3960 s have none in both Linux runs. The two live clients had 0 gaps. The cause is not examined; a time without aim in the simulated scenario is possible.
+
+    - Nightly run of `main` (2026-12-22, run 51105827061, commit `5430f4fb`). It is the first run of `main` with the outbox, the raised thread priorities and `actor-load-own-work`. All jobs pass. It is the fourth green run in a row since `actor-load-own-work`.
+
+      | Soak of 2 h at 100 fps | Windows | Linux |
+      |---|---|---|
+      | p95 start → end (largest), limit 35 ms | 2.81 → 2.70 ms (3.42) | 2.12 → 2.19 ms (2.41) |
+      | Pipeline drops, late camera frames | 0, 0 of 725,782 | 0, 0 of 725,730 |
+      | `forward_overruns`, `limit_count` of the outbox | 0, 0 | 0, 0 |
+      | Gaps of the two clients | 0 | 0 |
+      | Longest wait of a frame for the vision thread | 15.7 ms | 2.1 ms |
+      | Longest History write | 3.39 s | 14.0 ms |
+      | Work of the actor after a change p50 / p95 (900 shots) | 0.22 / 0.34 ms | 0.20 / 0.22 ms |
+      | Resident memory start → end | 46.1 → 73.9 MB | 78.5 → 110.6 MB |
+
+      - The History write of 3.39 s on Windows did not delay the aim samples and caused no drop. This is the result that the outbox had to give.
 
     - The drift check failed twice with a change of less than 0.6 ms: Windows 2.77 → 3.29 ms and Linux 1.72 → 1.99 ms. The p95 of the 5 min samples moves between 2.77 and 3.47 ms in the same run, without a trend. The project owner decided about the drift check on 2026-12-22 (see the entry of 50880384274 above).
 

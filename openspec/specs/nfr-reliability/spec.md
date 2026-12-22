@@ -6,7 +6,7 @@ Reliability of the station: no lost shots, long sessions without degradation, de
 ## Requirements
 
 ### Requirement: NFR-REL-001 No loss of an accepted shot on a crash
-The station SHALL commit each accepted shot to the library before it sends `shot.created`, so a crash or a power loss after `shot.created` loses no shot. A crash SHALL lose at most 1 s of trace.
+The station SHALL commit each accepted shot to the library before it sends `shot.created`, so a crash or a power loss after `shot.created` loses no shot. A crash SHALL lose at most 1 s of trace when each commit takes at most 100 ms, and else at most 1 s plus the time of the last two commits.
 
 Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 
@@ -17,6 +17,14 @@ Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-re
 #### Scenario: Durable commits
 - **WHEN** the station opens the library
 - **THEN** it sets `PRAGMA journal_mode=WAL` and `PRAGMA synchronous=FULL`, and it publishes nothing of a command that the library did not commit
+
+#### Scenario: Crash during a slow commit
+- **WHEN** another connection holds the write lock of the library, and the station process is killed with SIGKILL 2 s after the start of the commit that waits for the lock, and the station starts again
+- **THEN** each shot that the station published with `shot.created` is stored with the same `score_tenths`, the stored trace ends at most 1 s plus the time of the last two commits before the last published aim sample, and `PRAGMA integrity_check` is `ok`
+
+#### Scenario: A failed write with later changes
+- **WHEN** a write is in progress, the station records a shot, and then the write fails
+- **THEN** the shot command fails with "History write failed", the station publishes no `shot.created` for the shot, the session goes to `paused`, and the next write stores the trace samples of the failed write and the later samples
 
 ### Requirement: NFR-REL-002 Two-hour soak without degradation
 A simulated camera session of 2 hours at 250 fps with 2 connected clients SHALL show no degradation: resident memory growth below 50 MB after a warm-up of 600 s, no pipeline drop, no accumulating aim latency, and no gap for the clients (`19-testing-and-quality.md` §2.7). The warm-up lets the bounded replay rings of the hub fill (docs/17 §3.3).

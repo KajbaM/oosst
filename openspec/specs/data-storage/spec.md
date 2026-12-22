@@ -27,7 +27,7 @@ Priority: M (Must) · Milestone: M4 · Ref: 16 §4 · Origin: `docs/archive/04-f
 - **THEN** it writes `backups/pre-migration-v12.db`, each session with all shot rows has an empty shot list in its session row, the session with the missing shot row keeps its shot list, each read gives the same sessions, shots, totals and shot details as before the migration, and the import of a version-12 `.oosst` file gives the same session as before
 
 ### Requirement: FR-DATA-002 Continuous persistence
-The station SHALL commit each accepted shot with its trace before it publishes the shot, and SHALL write the open stream chunk at least every `storage.stream_flush_ms` (default 1000 ms). Without a state change, a periodic write SHALL store only the chunks and the duration, and the full snapshot SHALL follow at least every 10 × `storage.stream_flush_ms`.
+The station SHALL commit each accepted shot with its trace before it publishes the shot, and SHALL write the open stream chunk at least every `storage.stream_flush_ms` (default 1000 ms). Without a state change, a periodic write SHALL store only the chunks and the duration, and the full snapshot SHALL follow at least every 10 × `storage.stream_flush_ms`. A commit SHALL NOT stop the aim samples.
 
 Priority: M (Must) · Milestone: M4 · Ref: 16 §1 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -50,6 +50,18 @@ Priority: M (Must) · Milestone: M4 · Ref: 16 §1 · Origin: `docs/archive/04-f
 #### Scenario: Recovered session after a quiet period
 - **WHEN** the station process is killed with SIGKILL 9 s after the last shot of a running session, and the station starts again
 - **THEN** the session is `recovered` with all its published shots, its `duration_us` is at most 1 s less than the session time of the last published sample, and its snapshot is at most 10 s older than that sample
+
+#### Scenario: Messages during a commit
+- **WHEN** a commit is in progress, also when it takes longer than `storage.stream_flush_ms`
+- **THEN** the station continues to receive and publish aim samples, it holds each other session message and each command answer until the commit that contains the change, and the next write starts at the end of the commit
+
+#### Scenario: Shot during a slow commit
+- **WHEN** a shot occurs while a periodic write is in progress for 2 s
+- **THEN** the station publishes `shot.created` after the commit of the next write, and the stored shot has the same `score_tenths`, trace samples and metrics as the same shot without a slow commit
+
+#### Scenario: Changes during a slow commit
+- **WHEN** ten changes of the session state occur while one write is in progress
+- **THEN** the station stores them with one more write, and the clients receive their messages in the order of the changes after that commit
 
 ### Requirement: FR-DATA-003 Stream kinds aim.v1, audio.env.v1 and sys.perf.v1 stored in chunks
 The station SHALL store the `aim.v1`, `audio.env.v1` and `sys.perf.v1` streams of a session as `stream_chunk` rows in the binary chunk format of docs/16 §5, each chunk shorter than 1 s.
