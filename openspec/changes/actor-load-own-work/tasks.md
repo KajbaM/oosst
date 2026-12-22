@@ -8,4 +8,4 @@
 ## 2. Verification
 
 - [x] 2.1 Run `cargo xtask ci`, the Windows clippy and `openspec validate --all --strict`.
-- [ ] 2.2 Read the actor load test of a Windows Nightly run and record the work of the actor in `openspec/GAPS.md`.
+- [x] 2.2 Read the actor load test of a Windows Nightly run and record the work of the actor in `openspec/GAPS.md`.
