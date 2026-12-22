@@ -227,6 +227,15 @@ Windows (`windows-soak`, 2026-12-11): `nightly.yml` runs the same 2 h soak at 10
     - All six 2 h soaks have 0 drops and 0 late camera frames. No 30 s sample of them showed a drop.
     - **The load step hid its drops.** The soak scenario disconnects the camera at 120 s. The new start of the pipeline sets `pipeline_drops` to 0, and the soak read the value at the end. The 30 s samples showed 1, 4 and 4 drops at 60 s, but the test passed. The change `drop-count-restart` adds `pipeline_drops_since_station_start`, and the soak checks it.
     - The nine earlier runs (2026-12-21) have 0 drops at each 30 s sample of the load step, so their load step results stay valid. Their load steps had 34 to 674 late camera frames. With the frame loop rendered before the first frame, the late frames are 22 to 24, and the drops are 1 to 4. The cause of these drops is not known yet.
+    - **Cause of the drops of the load step (change `thread-start-priority`):** four diagnostic runs of the load step on the Windows runner (branch `diag-load-step`, six load steps of 120 s each, 8 busy threads on 4 logical processors, timing logs):
+
+      | Run | Station | Drops (all samples) | Late camera frames | Finding |
+      |---|---|---|---|---|
+      | 50963711451 | `aim-wake` | 0 of 6 runs | 31 to 50 each run | All late frames in the first 150 ms after a camera open; first frame 110 to 216 ms late. A probe thread at priority 15 was never 10 ms late, so the machine did not stall. |
+      | 50968633765 | + starter raises the new thread | 8 in 1 of 6 runs | 5 to 16 | The first frame is no longer 110 ms late, but the vision thread still waits 38 to 55 ms after an open. |
+      | 50972153635 | + timing of the open | 2 in 1 of 6 runs | 5 to 16 | A new thread starts 34 to 96 ms after its spawn, also when it is raised: its first statement shows priority 15. |
+      | 50975872013 | + clock at the first read, first read waits for vision | 0 in 6 runs | 0 in 6 runs | Clients get 6074 to 6121 aim samples. Largest vision wait 37 ms (queue 3 of 6), just after an open. |
+
     - The drift check failed twice with a change of less than 0.6 ms: Windows 2.77 → 3.29 ms and Linux 1.72 → 1.99 ms. The p95 of the 5 min samples moves between 2.77 and 3.47 ms in the same run, without a trend. The owner decides about the drift check (see the entry of 50880384274 above).
 
 - Raspberry Pi 4 soak (`raspberry-pi-station` task 1.1, 2026-12-20, Raspberry Pi 4 Model B 4 GB with a fan, Raspberry Pi OS Lite 64-bit (trixie), release build of `main` on the Pi, `OOSST_SOAK_SECONDS=1800`, the station service stopped):
