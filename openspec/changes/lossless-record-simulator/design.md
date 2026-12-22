@@ -44,6 +44,8 @@ The simulated microphone waits for ring space in record mode, as the dataset mic
 
 ### D4 End on the data
 
+D8 replaces the end decision (2026-12-23).
+
 The writer of a lossless recording stops when the newest frame in the tap has a time at or after the end of the duration and the audio count covers the same time. The tap keeps the newest frame time and the sample count; the writer reads them. A safety limit of 10 × the duration plus 30 s ends the recording with `complete: false` and the reason `safety_limit` in the manifest, and `record-raw` exits with an error.
 
 Implementation note (2026-12-11): with a slow pipeline the simulated microphone delivered about 3 times more audio than the frames covered, because it ran in real time. A first fix cut the audio at the last frame. The project owner rejected the cut on 2026-12-11; D7 replaces it.
@@ -66,6 +68,25 @@ Added 2026-12-11 by the project owner. In record mode the simulated microphone d
 - The writer does not cut the audio. The audio and the frames then cover the same span within the depth of the pipeline between the sensor and the recorder tap (about 6 frames) plus one audio period.
 
 Alternative: cut the audio at the last frame in the writer. Rejected by the owner: the dataset would hold audio that the pipeline never saw together with the frames, and the cut hides the cause.
+
+### D8 One time window for both streams
+
+Added 2026-12-23. It replaces the end decision of D4 and option 1 of task 3.1 (the microphone waits for the camera). The safety limit of D4 stays.
+
+Cause of the failures of task 3.1: the length of a recording depended on the CPU load.
+
+- The writer compressed all queued frames (up to 512) before it checked the end. Under load this took seconds, and the tap accepted new data during that time. So a 15 s recording had up to 17.95 s of frames. The replay then decided a shot that `truth.json` does not have.
+- The tap accepted audio from its installation, but the first frame came up to 0.4 s later.
+
+The tap of a lossless recording now has a time window, `[start, start + duration]`:
+
+- `record-raw` waits until the pipeline has a processed frame. The start is the instant after that.
+- The tap takes the first frame and the first audio sample at or after the start. The start is one instant on the two clocks (camera pipeline, audio service).
+- Each stream is complete when it has the duration. The tap ignores later items. The writer stops when both streams are complete.
+
+So the number of frames and samples is the same in each run: 1501 frames and 720 000 samples for 15 s at 100 fps and 48 kHz.
+
+The owner rejected a cut of the audio at the last frame (D4 note), because it hid audio that ran ahead of the camera. The window does not hide this: D7 keeps the microphone at the camera clock, and the two streams have the same limits on the scenario time.
 
 ### D6 Documentation
 
