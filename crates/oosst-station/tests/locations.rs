@@ -115,3 +115,80 @@ async fn nfr_inst_007_fr_set_001_portable_mode_and_data_dir() {
     stop(child);
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// Runs the station with `args` and without the `OOSST_*_PATH` overrides.
+/// The OS folders are in `os`, and the temporary folder is `temporary`.
+fn dataset_run(os: &Path, temporary: &Path, args: &[&std::ffi::OsStr]) {
+    let output = Command::new(env!("CARGO_BIN_EXE_oosst-station"))
+        .args(args)
+        .env_remove("OOSST_HISTORY_PATH")
+        .env_remove("OOSST_SETTINGS_PATH")
+        .env_remove("OOSST_APP_SETTINGS_PATH")
+        .env_remove("APPIMAGE")
+        .env("OOSST_NO_TRAY", "1")
+        .env("XDG_CONFIG_HOME", os.join("config"))
+        .env("XDG_DATA_HOME", os.join("data"))
+        .env("HOME", os)
+        .env("APPDATA", os.join("config"))
+        .env("LOCALAPPDATA", os.join("data"))
+        .env("TMPDIR", temporary)
+        .env("TMP", temporary)
+        .env("TEMP", temporary)
+        .output()
+        .expect("station runs");
+    assert!(
+        output.status.success(),
+        "{args:?}: {}\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+#[test]
+fn fr_data_009_dataset_runs_do_not_change_the_library_of_the_user() {
+    let root = std::env::temp_dir().join(format!("oosst-dataset-run-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let (os, temporary) = (root.join("os"), root.join("tmp"));
+    std::fs::create_dir_all(&os).expect("os folder");
+    std::fs::create_dir_all(&temporary).expect("temporary folder");
+    let (dataset, emit) = (root.join("dataset"), root.join("actual.json"));
+    let scenario = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../testdata/scenarios/accuracy_ap10.json"
+    );
+    dataset_run(
+        &os,
+        &temporary,
+        &[
+            "record-raw".as_ref(),
+            "--out".as_ref(),
+            dataset.as_os_str(),
+            "--duration".as_ref(),
+            "3".as_ref(),
+            "--simulate".as_ref(),
+            scenario.as_ref(),
+        ],
+    );
+    dataset_run(
+        &os,
+        &temporary,
+        &[
+            "replay".as_ref(),
+            dataset.as_os_str(),
+            "--emit".as_ref(),
+            emit.as_os_str(),
+        ],
+    );
+    assert!(emit.is_file());
+    let entries = |folder: &Path| -> Vec<PathBuf> {
+        std::fs::read_dir(folder)
+            .expect("folder")
+            .map(|entry| entry.expect("entry").path())
+            .collect()
+    };
+    // No settings file and no library in the folders of the user.
+    assert_eq!(entries(&os), Vec::<PathBuf>::new());
+    // The runs deleted their temporary folders.
+    assert_eq!(entries(&temporary), Vec::<PathBuf>::new());
+    let _ = std::fs::remove_dir_all(&root);
+}

@@ -1173,8 +1173,13 @@ impl Writer {
 
 impl HistoryStore {
     /// True when the library is the user's default library. A path that
-    /// cannot be resolved compares as written.
+    /// cannot be resolved compares as written. The temporary library of a
+    /// dataset run is not a library of the user (FR-DATA-009).
     pub fn is_default_library(&self) -> bool {
+        if crate::locations::current().library_source == crate::locations::LibrarySource::Temporary
+        {
+            return false;
+        }
         let resolve = |path: &std::path::Path| {
             std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
         };

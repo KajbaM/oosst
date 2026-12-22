@@ -25,6 +25,8 @@ This document defines the persistent data model, the storage layout, the binary 
 
 *Implementation (2026-12-20, FR-HUB-001):* a hub (`oosst-station --hub`) puts its settings files and its library in the subfolder `hub/` of the settings folder and of the OS or portable library folder, for example `~/.local/share/oosst/hub/`. Thus a station and a hub on one computer do not share a library. A `station.data_dir` in the settings of the hub is used without a subfolder (`multi-station-hub` design decision 6).
 
+*Implementation (2026-12-23, FR-DATA-009):* `replay` and `record-raw --simulate` do not use the locations of the table. They keep the library and the settings in a new folder `oosst-dataset-<uuid>` in the temporary folder of the OS, and delete it at the end. So they use the default settings and do not change the data of the user. The `OOSST_*_PATH` overrides still win. `record-raw` with a real camera uses the locations of the table, because it needs the camera settings and the calibration.
+
 *Implementation (2026-12-08, NFR-INST-001, ADR-022):* the Windows msi installs for the current user only: the executable, the docs and the simulator scenario to `%LOCALAPPDATA%\Programs\OOSST\`, and the start menu entries "OOSST" and "OOSST simulator" to the start menu of the user. It does not change the data locations of the table, and an uninstall does not delete them. The installed station is not portable.
 
 Contents:

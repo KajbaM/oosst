@@ -39,6 +39,8 @@ npm --prefix web run dev
 | Tray icon | on | `OOSST_NO_TRAY=1` turns it off |
 | More allowed browser origins | the dev-server origins | `OOSST_ALLOWED_ORIGINS` (comma-separated, `docs/design/14` §9) |
 
+`replay` and `record-raw --simulate` use a temporary library and the default settings, so they do not change your data (docs/design/16 §2). The variables still win.
+
 ## Checks
 
 ```sh
