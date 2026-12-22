@@ -7,4 +7,4 @@
 ## 2. Verification
 
 - [x] 2.1 Run `cargo xtask ci`, the Windows clippy and `openspec validate --all --strict`.
-- [ ] 2.2 Run one Nightly and record the drop count of the load step and of the 2 h soak in `openspec/GAPS.md`.
+- [x] 2.2 Run one Nightly and record the drop count of the load step and of the 2 h soak in `openspec/GAPS.md`.

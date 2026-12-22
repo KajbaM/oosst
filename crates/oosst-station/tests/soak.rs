@@ -194,6 +194,28 @@ impl Drop for CpuLoad {
     }
 }
 
+/// The largest aim latency p95 at the end of a soak, ms: 1.1 × the p95 at
+/// the start, but at least the p95 at the start + 1 ms (docs/19 §2.7,
+/// NFR-REL-002, `soak-drift-floor`, project owner 2026-12-22). Reason: at a
+/// p95 of 2 to 3 ms, the 5 s samples of one run move by 0.2 to 0.6 ms
+/// without a trend.
+fn drift_limit_ms(p95_start: f64) -> f64 {
+    (p95_start * 1.1).max(p95_start + 1.0)
+}
+
+/// NFR-REL-002 (`soak-drift-floor`): the floor of 1 ms applies to a small
+/// start value, and the factor 1.1 to a start value above 10 ms.
+#[test]
+fn nfr_rel_002_drift_limit_has_a_floor_of_1_ms() {
+    for (start, limit) in [(2.33, 3.33), (2.77, 3.77), (10.0, 11.0), (20.0, 22.0)] {
+        assert!((drift_limit_ms(start) - limit).abs() < 1e-9, "{start}");
+    }
+    // The failures of 2026-12-22 pass, a real trend does not.
+    assert!(2.56 <= drift_limit_ms(2.33));
+    assert!(2.04 <= drift_limit_ms(1.81));
+    assert!(7.12 > drift_limit_ms(2.68));
+}
+
 /// The base scenario at `fps`, long enough for the soak.
 fn scenario(folder: &std::path::Path, seconds: u64, fps: u32, frame_loop: u32) -> String {
     let mut value: Value =
@@ -592,10 +614,11 @@ async fn soak(seconds: u64, fps: u32, source: Source) {
             "aim latency p95 {p95_max:.2} ms is not in (0, {limit}] ms"
         );
     }
-    // docs/19 §2.7: no accumulating latency, p95 at the end ≤ 1.1 × p95 at the start.
+    // docs/19 §2.7: no accumulating latency (`soak-drift-floor`).
+    let drift_limit = drift_limit_ms(p95_start);
     assert!(
-        p95_end <= p95_start * 1.1,
-        "latency accumulates: p95 {p95_start:.2} → {p95_end:.2} ms"
+        p95_end <= drift_limit,
+        "latency accumulates: p95 {p95_start:.2} → {p95_end:.2} ms (limit {drift_limit:.2} ms)"
     );
     for (index, (aims, gaps)) in counters.iter().enumerate() {
         let received = aims.load(Ordering::Relaxed) - aims_start[index];
