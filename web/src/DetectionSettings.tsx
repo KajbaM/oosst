@@ -21,6 +21,11 @@ interface DetectorSettings {
   cascade_fallback: boolean;
 }
 
+/** The newest run of a method (FR-DET-014); `result` is null without a disc. */
+interface LastRun {
+  calls_ago: number;
+  result: { u: number; v: number; r: number; confidence: number } | null;
+}
 /** Per-method work counters from the camera performance endpoint. */
 interface MethodWork {
   available: boolean;
@@ -29,6 +34,7 @@ interface MethodWork {
   used: number;
   mean_us: number;
   unavailable: number;
+  last?: LastRun | null;
 }
 interface DetectionWork {
   detector: DetectorSettings;
@@ -80,6 +86,21 @@ function microseconds(value: number): string {
   return value >= 1000
     ? t('unit.msValue', { value: (value / 1000).toFixed(2) })
     : t('unit.usValue', { value: Math.round(value) });
+}
+
+/** The centre, radius and confidence cells of the newest run of a method. */
+function LastRunCells({ last }: { last: LastRun | null }) {
+  const result = last?.result;
+  return (
+    <>
+      <td>
+        {result ? `${result.u.toFixed(1)}, ${result.v.toFixed(1)}` : last ? t('detection.noDisc') : '--'}
+        {last && last.calls_ago > 0 && <small> {t('detection.callsAgo', { calls: last.calls_ago })}</small>}
+      </td>
+      <td>{result ? result.r.toFixed(1) : '--'}</td>
+      <td>{result ? result.confidence.toFixed(2) : '--'}</td>
+    </>
+  );
 }
 
 function describe(settings: DetectorSettings): string {
@@ -391,19 +412,24 @@ export default function DetectionSettings({
               {t('detection.detectionCalls')} <strong>{microseconds(work.mean_us)}</strong>{' '}
               {t('detection.perCallDiskFound')} {percent(work.fused, work.calls)}.
             </p>
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col">{t('detection.method')}</th>
-                  <th scope="col">{t('detection.ran')}</th>
-                  <th scope="col">{t('detection.foundDisk')}</th>
-                  <th scope="col">{t('detection.usedResult')}</th>
-                  <th scope="col">{t('detection.timePerRun')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {DETECTORS.filter((id) => work.methods[id].available || work.methods[id].unavailable > 0).map(
-                  (id) => {
+            <div className="detection-work-table">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">{t('detection.method')}</th>
+                    <th scope="col">{t('detection.ran')}</th>
+                    <th scope="col">{t('detection.foundDisk')}</th>
+                    <th scope="col">{t('detection.usedResult')}</th>
+                    <th scope="col">{t('detection.timePerRun')}</th>
+                    <th scope="col">{t('detection.centrePx')}</th>
+                    <th scope="col">{t('detection.radiusPx')}</th>
+                    <th scope="col">{t('detection.confidence')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {DETECTORS.filter(
+                    (id) => work.methods[id].available || work.methods[id].unavailable > 0,
+                  ).map((id) => {
                     const method = work.methods[id];
                     return (
                       <tr key={id}>
@@ -416,12 +442,13 @@ export default function DetectionSettings({
                           {method.unavailable > 0 &&
                             t('detection.notAvailable', { unavailable: method.unavailable })}
                         </td>
+                        <LastRunCells last={method.last ?? null} />
                       </tr>
                     );
-                  },
-                )}
-              </tbody>
-            </table>
+                  })}
+                </tbody>
+              </table>
+            </div>
             <small>{t('detection.countersRestartWheneverDetection')}</small>
           </>
         ) : (

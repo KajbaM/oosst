@@ -77,9 +77,12 @@
 .detection-work p {
   margin: 0;
 }
+.detection-work-table {
+  overflow-x: auto;
+}
 .detection-work table {
   width: 100%;
-  max-width: 640px;
+  max-width: 860px;
   border-collapse: collapse;
 }
 .detection-work th,

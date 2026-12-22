@@ -2589,6 +2589,11 @@ const en = {
   'detection.foundDisk': 'Found a disc',
   'detection.usedResult': 'Used in result',
   'detection.timePerRun': 'Time per run',
+  'detection.centrePx': 'Centre (px)',
+  'detection.radiusPx': 'Radius (px)',
+  'detection.confidence': 'Confidence',
+  'detection.noDisc': 'No disc',
+  'detection.callsAgo': '{calls} calls ago',
   'detection.notAvailable': ' · not available ({unavailable}×)',
   'detection.countersRestartWheneverDetection': 'Counters restart whenever the detection settings change.',
   'detection.startCameraPreviewSession':
