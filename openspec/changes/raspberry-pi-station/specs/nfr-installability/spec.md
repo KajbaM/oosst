@@ -29,3 +29,11 @@ Priority: S (Should) · Milestone: - · Ref: 14 §7 · Origin: project owner req
 #### Scenario: Lane number from the boot partition
 - **WHEN** `oosst-firstboot.toml` on the boot partition sets `lane_number = 3` and `lane_name = "Lane 3"`
 - **THEN** the station stores these values at the first start, and the mDNS TXT record and `welcome.data.station` show them
+
+#### Scenario: A later start does not read the lane file
+- **WHEN** the owner changes the lane number in the UI, and the station with `oosst-firstboot.toml` on the boot partition starts again
+- **THEN** the station keeps the lane number of the UI, and `station.first_boot.status` of the diagnostics is `not_first_start`
+
+#### Scenario: A lane file with an error does not stop the station
+- **WHEN** `oosst-firstboot.toml` has `lane_number = 1000`, an unknown key or a syntax error at the first start
+- **THEN** the station stores no value of the file, starts with LAN access and mDNS on, logs the error and shows it in `station.first_boot` of the diagnostics
