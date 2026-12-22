@@ -413,37 +413,45 @@ impl ExposurePoller {
     /// of the device node at `path`. Without a second handle, the value
     /// stays at the first read.
     fn start(device: &Device, path: &std::path::Path) -> Self {
+        let first = read_exposure_us(device);
+        let control_device = Device::with_path(path)
+            .map_err(|error| {
+                tracing::warn!(%error, "Could not open the camera for exposure read-back");
+            })
+            .ok();
+        let read = control_device.map(|device| move || read_exposure_us(&device));
+        Self::poll(first, EXPOSURE_READ_INTERVAL, read)
+    }
+
+    /// Calls `read` on its own thread, one time in each `interval`. The
+    /// value is `first` until the first call.
+    fn poll(
+        first: Option<u32>,
+        interval: Duration,
+        read: Option<impl FnMut() -> Option<u32> + Send + 'static>,
+    ) -> Self {
         use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
         use std::sync::Arc;
-        let exposure_us = Arc::new(AtomicU32::new(
-            read_exposure_us(device).unwrap_or(EXPOSURE_UNKNOWN),
-        ));
+        let exposure_us = Arc::new(AtomicU32::new(first.unwrap_or(EXPOSURE_UNKNOWN)));
         let stop = Arc::new(AtomicBool::new(false));
-        let thread = match Device::with_path(path) {
-            Ok(control_device) => {
-                let (value, stop) = (Arc::clone(&exposure_us), Arc::clone(&stop));
-                std::thread::Builder::new()
-                    .name("camera-exposure".to_owned())
-                    .spawn(move || {
-                        while !stop.load(Ordering::Relaxed) {
-                            std::thread::park_timeout(EXPOSURE_READ_INTERVAL);
-                            if stop.load(Ordering::Relaxed) {
-                                break;
-                            }
-                            let read = read_exposure_us(&control_device);
-                            value.store(read.unwrap_or(EXPOSURE_UNKNOWN), Ordering::Relaxed);
+        let thread = read.and_then(|mut read| {
+            let (value, stop) = (Arc::clone(&exposure_us), Arc::clone(&stop));
+            std::thread::Builder::new()
+                .name("camera-exposure".to_owned())
+                .spawn(move || {
+                    while !stop.load(Ordering::Relaxed) {
+                        std::thread::park_timeout(interval);
+                        if stop.load(Ordering::Relaxed) {
+                            break;
                         }
-                    })
-                    .map_err(|error| {
-                        tracing::warn!(%error, "Could not start the exposure poller");
-                    })
-                    .ok()
-            }
-            Err(error) => {
-                tracing::warn!(%error, "Could not open the camera for exposure read-back");
-                None
-            }
-        };
+                        value.store(read().unwrap_or(EXPOSURE_UNKNOWN), Ordering::Relaxed);
+                    }
+                })
+                .map_err(|error| {
+                    tracing::warn!(%error, "Could not start the exposure poller");
+                })
+                .ok()
+        });
         Self {
             exposure_us,
             stop,
@@ -635,7 +643,7 @@ pub fn controls(id: &str, settings: &CameraSettingsStore) -> Result<Vec<CameraCo
                     .ok_or_else(|| "Saved camera control no longer exists".to_owned())
             })
             .and_then(|control| apply_control(&device, &control, saved_value));
-        if let Err(error) = result {
+        if let Some(error) = super::controls::reapply_error(saved_value, result) {
             reapply_errors.insert(control_id.clone(), error);
         }
     }
@@ -817,5 +825,54 @@ fn control_value_json(value: ControlValue) -> Value {
         ControlValue::CompoundU16(value) => json!(value),
         ControlValue::CompoundU32(value) => json!(value),
         ControlValue::CompoundPtr(value) => json!(value),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicU32, Ordering};
+    use std::sync::Arc;
+    use std::time::Instant;
+
+    /// FR-CAP-003 "Exposure read rate": the exposure is read one time in
+    /// each interval, and not for each frame.
+    #[test]
+    fn fr_cap_003_the_exposure_is_read_once_per_interval() {
+        assert_eq!(EXPOSURE_READ_INTERVAL, Duration::from_secs(1));
+        let reads = Arc::new(AtomicU32::new(0));
+        let counter = Arc::clone(&reads);
+        let interval = Duration::from_millis(40);
+        let started = Instant::now();
+        let poller = ExposurePoller::poll(
+            Some(2_000),
+            interval,
+            Some(move || match counter.fetch_add(1, Ordering::Relaxed) {
+                0 => Some(3_000),
+                _ => None,
+            }),
+        );
+        // The capture thread asks for each frame; it never waits for a read.
+        assert_eq!(poller.exposure_us(), Some(2_000));
+        while reads.load(Ordering::Relaxed) == 0 {
+            poller.exposure_us();
+        }
+        assert!(started.elapsed() >= interval);
+        while reads.load(Ordering::Relaxed) < 3 {
+            poller.exposure_us();
+        }
+        let elapsed = started.elapsed();
+        let most = elapsed.as_millis() / interval.as_millis();
+        assert!(
+            u128::from(reads.load(Ordering::Relaxed)) <= most,
+            "{elapsed:?}"
+        );
+        // A failed read gives an unknown exposure and not the old value.
+        assert_eq!(poller.exposure_us(), None);
+        // The stop does not wait for the end of the interval.
+        let long = ExposurePoller::poll(None, Duration::from_secs(60), Some(|| None));
+        let stopping = Instant::now();
+        drop(long);
+        assert!(stopping.elapsed() < Duration::from_secs(5));
     }
 }

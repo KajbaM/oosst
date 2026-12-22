@@ -697,6 +697,9 @@ pub struct CameraSettingsStore {
     /// `record-raw --simulate`, µs; 0 is off (FR-DATA-009, docs/19 §3.2).
     /// Only a lossless source reads it.
     replay_vision_delay_us: AtomicU64,
+    /// The source that the next capture of a unit test opens.
+    #[cfg(test)]
+    test_source: Mutex<Option<Box<dyn FrameSource>>>,
 }
 
 impl CameraSettingsStore {
@@ -714,6 +717,36 @@ impl CameraSettingsStore {
             })
             .collect();
         Self::with_test_frames(&frames)
+    }
+
+    /// The next capture opens `source` and not a device.
+    #[cfg(test)]
+    pub fn set_test_source(&self, source: Box<dyn FrameSource>) {
+        *self
+            .test_source
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(source);
+    }
+
+    /// Marks the capture that [`Self::with_test_frames`] simulates as ended.
+    #[cfg(test)]
+    pub fn finish_test_capture(&self, id: &str) {
+        if let Some(counters) = self
+            .performance
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(id)
+        {
+            counters.elapsed_us.store(1, Ordering::Release);
+        }
+    }
+
+    #[cfg(test)]
+    fn take_test_source(&self) -> Option<Box<dyn FrameSource>> {
+        self.test_source
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take()
     }
 
     /// A store with a calibrated synthetic camera (`synthetic-audio-camera`,
@@ -754,6 +787,8 @@ impl CameraSettingsStore {
             versions: arc_swap::ArcSwap::default(),
             recorder: arc_swap::ArcSwapOption::empty(),
             replay_vision_delay_us: AtomicU64::new(0),
+            #[cfg(test)]
+            test_source: Mutex::new(None),
             load_error: None,
             performance: RwLock::new(BTreeMap::new()),
         };
@@ -820,6 +855,8 @@ impl CameraSettingsStore {
             versions: arc_swap::ArcSwap::default(),
             recorder: arc_swap::ArcSwapOption::empty(),
             replay_vision_delay_us: AtomicU64::new(0),
+            #[cfg(test)]
+            test_source: Mutex::new(None),
             load_error,
             performance: RwLock::new(BTreeMap::new()),
         }
@@ -853,6 +890,8 @@ impl CameraSettingsStore {
             versions: arc_swap::ArcSwap::default(),
             recorder: arc_swap::ArcSwapOption::empty(),
             replay_vision_delay_us: AtomicU64::new(0),
+            #[cfg(test)]
+            test_source: Mutex::new(None),
             load_error: None,
             performance: RwLock::new(BTreeMap::new()),
         }
@@ -1760,3 +1799,6 @@ pub use platform::{
     capture_aim, detect_target, detection_quality, ensure_session_capture, lock_scale, set_zero,
     stream_preview,
 };
+
+#[cfg(test)]
+mod capture_tests;

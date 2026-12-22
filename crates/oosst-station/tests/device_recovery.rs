@@ -123,10 +123,33 @@ async fn nfr_rel_003_camera_and_microphone_disconnects_are_detected_and_recovere
         doc["camera"]["link"]["present"] == false
     })
     .await;
+    // FR-CAP-008 "Retry each second": the time between two open attempts.
+    let attempts = std::cell::RefCell::new(Vec::<(u64, Instant)>::new());
     let (doc, _) = wait_for(port, "camera recovery", Duration::from_secs(10), |doc| {
-        doc["camera"]["link"]["status"] == "connected"
+        let link = &doc["camera"]["link"];
+        let retries = link["retries"].as_u64().unwrap_or(0);
+        let mut attempts = attempts.borrow_mut();
+        if link["status"] == "lost" && attempts.last().is_none_or(|(last, _)| *last != retries) {
+            attempts.push((retries, Instant::now()));
+        }
+        link["status"] == "connected"
     })
     .await;
+    // The first entry is the state at the start of the poll, not an attempt.
+    let attempts = attempts.into_inner();
+    let periods: Vec<_> = attempts
+        .windows(2)
+        .skip(1)
+        .map(|pair| (pair[1].0 - pair[0].0, pair[1].1 - pair[0].1))
+        .collect();
+    assert!(!periods.is_empty(), "{attempts:?}");
+    for (count, period) in periods {
+        assert_eq!(count, 1, "{attempts:?}");
+        assert!(
+            period > Duration::from_millis(850) && period < Duration::from_millis(2_000),
+            "{attempts:?}"
+        );
+    }
     let link = &doc["camera"]["link"];
     assert_eq!(link["recoveries"], 1);
     assert_eq!(link["present"], true);

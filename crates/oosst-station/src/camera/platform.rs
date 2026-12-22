@@ -98,6 +98,10 @@ pub(super) fn session_us(origin: std::time::Instant, at: std::time::Instant) -> 
 /// Opens the device in its saved mode: the simulator camera in
 /// simulator mode, else the V4L2 node.
 fn open_source(id: &str, settings: &CameraSettingsStore) -> Result<Box<dyn FrameSource>, String> {
+    #[cfg(test)]
+    if let Some(source) = settings.take_test_source() {
+        return Ok(source);
+    }
     if let Some(simulator) = super::simulator_for(settings, id)? {
         let mode = settings.mode_for(id).unwrap_or_else(|| simulator.mode());
         let source = crate::sim::camera::open(simulator, &mode)?;
@@ -1342,6 +1346,7 @@ mod tests {
             versions: arc_swap::ArcSwap::default(),
             recorder: arc_swap::ArcSwapOption::empty(),
             replay_vision_delay_us: std::sync::atomic::AtomicU64::new(0),
+            test_source: std::sync::Mutex::new(None),
         };
         let mut luma = vec![220; 96 * 96];
         for row in 0..96 {

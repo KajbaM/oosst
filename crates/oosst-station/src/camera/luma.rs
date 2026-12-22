@@ -258,6 +258,57 @@ mod tests {
         assert!(decode_luma(&jpeg, &wider).is_err());
     }
 
+    /// FR-CAP-004 "MJPEG decode budget" (NFR-PERF-002, docs/08 §2, §9): a
+    /// 640×480 colour frame of a target with sensor noise. The Nightly job
+    /// runs this test in a release build. The limit is the 1.5 ms of
+    /// docs/08 §9 for the p50 and not for the p95: this test has no
+    /// calibration factor for the CPU of the runner.
+    #[test]
+    #[ignore = "a time limit: run with --release"]
+    fn fr_cap_004_nfr_perf_002_mjpeg_luma_decode_stays_in_the_budget() {
+        let (w, h) = (640_u32, 480_u32);
+        let mut noise = 1_u32;
+        let rgb: Vec<u8> = (0..w * h)
+            .flat_map(|i| {
+                let (x, y) = (f64::from(i % w) - 320.0, f64::from(i / w) - 240.0);
+                noise = noise.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                let grey = if x * x + y * y < 100.0 * 100.0 {
+                    30
+                } else {
+                    200
+                };
+                let value = grey + (noise >> 28) as u8;
+                [value, value, value.saturating_sub(6)]
+            })
+            .collect();
+        let mut jpeg = Vec::new();
+        let mut encoder = jpeg_encoder::Encoder::new(&mut jpeg, 85);
+        encoder.set_sampling_factor(jpeg_encoder::SamplingFactor::R_4_2_2);
+        encoder
+            .encode(&rgb, w as u16, h as u16, jpeg_encoder::ColorType::Rgb)
+            .expect("JPEG");
+        let size = FrameGeometry {
+            width: w,
+            height: h,
+            ..geometry("MJPG", 0, Y16_DEFAULT_BITS)
+        };
+        let mut out = Vec::new();
+        let mut times: Vec<std::time::Duration> = (0..600)
+            .map(|_| {
+                let started = std::time::Instant::now();
+                decode_luma_into(&jpeg, &size, &mut out).expect("luma");
+                started.elapsed()
+            })
+            .collect();
+        times.sort_unstable();
+        let (p50, p95) = (times[300], times[570]);
+        println!(
+            "MJPEG luma decode, {} bytes: p50 {p50:?}, p95 {p95:?}",
+            jpeg.len()
+        );
+        assert!(p50 <= std::time::Duration::from_micros(1_500), "{p50:?}");
+    }
+
     #[test]
     fn fr_cap_004_nfr_port_003_station_y16_uses_the_bit_depth_setting() {
         let settings = oosst_core::settings::Settings::default()

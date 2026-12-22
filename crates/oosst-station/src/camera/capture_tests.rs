@@ -1,0 +1,114 @@
+//! The counters of the capture loop with a scripted source (FR-CAP-003, A10).
+
+use super::platform::stream_preview;
+use super::preview::PreviewLimits;
+use super::{CameraSettingsStore, FrameSource, RawFrame, SourceFormat};
+use serde_json::Value;
+use std::time::{Duration, Instant};
+
+const ID: &str = "synthetic-audio-camera";
+
+/// A source that gives one GREY frame for each sequence number, then the
+/// loss of the device.
+struct Scripted {
+    format: SourceFormat,
+    sequences: std::vec::IntoIter<u32>,
+    /// The time before each frame.
+    pause: Duration,
+}
+
+impl Scripted {
+    fn new(width: u32, height: u32, sequences: Vec<u32>, pause: Duration) -> Box<Self> {
+        Box::new(Self {
+            format: SourceFormat {
+                width,
+                height,
+                stride: width,
+                fourcc: "GREY".to_owned(),
+                period_us: 10_000,
+            },
+            sequences: sequences.into_iter(),
+            pause,
+        })
+    }
+}
+
+impl FrameSource for Scripted {
+    fn format(&self) -> &SourceFormat {
+        &self.format
+    }
+
+    fn next_frame(&mut self) -> Result<RawFrame, String> {
+        std::thread::sleep(self.pause);
+        let sequence = self.sequences.next().ok_or("end of the script")?;
+        Ok(RawFrame {
+            bytes: vec![128; (self.format.width * self.format.height) as usize],
+            sequence,
+            stamp: None,
+            exposure_us: Some(1_000),
+            arrived_at: Instant::now(),
+        })
+    }
+
+    fn driver_origin_us(&self, _origin: Instant) -> Option<i64> {
+        None
+    }
+}
+
+/// Runs the pipeline to the end of the script and gives its counters.
+fn run(source: Box<Scripted>) -> Value {
+    let settings = CameraSettingsStore::with_test_frames(&[]);
+    // The store of the test has a running capture; end it first.
+    settings.finish_test_capture(ID);
+    settings.set_test_source(source);
+    let (frames, _reader) = tokio::sync::mpsc::channel(2);
+    let error = stream_preview(ID, &settings, frames, PreviewLimits::default())
+        .expect_err("the script ends");
+    assert_eq!(error, "end of the script");
+    settings.performance_for(ID).expect("performance")
+}
+
+fn count(doc: &Value, key: &str) -> u64 {
+    doc[key].as_u64().unwrap_or_else(|| panic!("{key}: {doc}"))
+}
+
+/// FR-CAP-003 "Gaps of the driver": each missing sequence number is one
+/// driver gap. A repeated number, a step back (a restart of the driver) and
+/// the wrap of the 32-bit counter are no gaps.
+#[test]
+fn fr_cap_003_missing_sequence_numbers_are_driver_gaps() {
+    let pause = Duration::from_millis(5);
+    let doc = run(Scripted::new(
+        32,
+        32,
+        vec![7, 8, 10, 11, 15, 15, 2, 3],
+        pause,
+    ));
+    assert_eq!(count(&doc, "driver_gaps"), 1 + 3);
+    assert_eq!(count(&doc, "captured"), 8);
+    let wrap = vec![u32::MAX - 1, u32::MAX, 0, 1, 3];
+    let doc = run(Scripted::new(32, 32, wrap, pause));
+    assert_eq!(count(&doc, "driver_gaps"), 1);
+}
+
+/// FR-CAP-003 "A vision thread that is too slow", A4, A10: the capture
+/// thread does not wait, and each frame is processed or counted as a drop.
+#[test]
+fn fr_cap_003_each_frame_is_processed_or_counted_as_a_pipeline_drop() {
+    let frames = 400;
+    let doc = run(Scripted::new(
+        1280,
+        960,
+        (0..frames).collect(),
+        Duration::ZERO,
+    ));
+    let (captured, processed, drops) = (
+        count(&doc, "captured"),
+        count(&doc, "processed"),
+        count(&doc, "pipeline_drops"),
+    );
+    assert_eq!(captured, u64::from(frames));
+    assert!(drops > 0, "{doc}");
+    assert_eq!(processed + drops, captured, "{doc}");
+    assert_eq!(count(&doc, "driver_gaps"), 0);
+}
