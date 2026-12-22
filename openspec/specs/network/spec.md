@@ -105,6 +105,10 @@ Priority: M (Must) · Milestone: M4–M8 · Ref: 17 §4 · Origin: `docs/archive
 - **WHEN** the test reads the route table and the pairing routes of `17` §4.8 (`crates/oosst-station/src/access.rs`)
 - **THEN** each pairing route has the class of the document (`owner` or `public`), the table has no duplicate route, an unknown route has no class, and an unknown command is allowed for the owner only
 
+#### Scenario: The route table matches the station
+- **WHEN** the test reads `17` §4.10, the permission table and the router (`crates/oosst-station/src/api_route_tests.rs`)
+- **THEN** the three have the same methods and paths, the classes of the document and of the permission table are the same, no planned route exists, and each full route that `17` names is in the route table or in the list of planned routes
+
 ### Requirement: FR-NET-001 Local-only binding by default
 By default (`network.lan_enabled` false), the station SHALL listen on `127.0.0.1` only. With LAN access on, the station SHALL listen on all interfaces and SHALL give a remote client without a token only the UI files and the pairing endpoints. A change of `network.lan_enabled` SHALL apply after a restart.
 

@@ -78,8 +78,12 @@ The UI SHALL meet the WCAG 2.1 AA contrast: a text colour has a contrast of at l
 Priority: S (Should) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** the test computes the WCAG contrast of the text tokens `--n-90`, `--muted`, `--soft`, `--paper`, `--lime` and `--orange` on their background tokens in the dark and the light theme of `theme.css` (`web/src/themeTokens.test.ts`)
+- **WHEN** the test computes the WCAG contrast of the text token of each CSS rule on the background token of the same rule, or on `--n-10-3`, `--panel`, `--surface` and `--surface-raised` when the rule has no background, in the dark and the light theme (`web/src/themeTokens.test.ts`)
 - **THEN** each ratio is at least 4.5:1
+
+#### Scenario: The rendered text of the main views
+- **WHEN** the test opens Live, Coach, History, Diagnostics, each settings group and each tool in the dark and the light theme, and reads the colour and the background of each visible text that is not in a disabled control (`web/e2e/contrast.spec.ts`)
+- **THEN** each ratio is at least 4.5:1, or 3:1 for text of 24 px or more and for bold text of 18.66 px or more, and each text on a canvas has a background of its own
 
 #### Scenario: The safe palette colours every trace colour mode
 - **WHEN** the core styles a trace with `cvd_safe` in the time (preset and custom), score, group and speed colour modes (`crates/oosst-core/src/display_palette_tests.rs`, `crates/oosst-core/src/time_colors.rs`)

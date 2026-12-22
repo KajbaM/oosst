@@ -35,6 +35,10 @@ Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-re
 - **WHEN** the decoder reads an `aim.v1` chunk with the container version 2 (`crates/oosst-core/src/stream/tests.rs`)
 - **THEN** it gives `UnsupportedVersion(2)` with a message that contains "update OOSST", and a bad magic, unknown flags, a non-zero reserved field and a truncated chunk give their own errors
 
+#### Scenario: A session file of each older version
+- **WHEN** the user imports a session file of each schema version from 1 to `LATEST_VERSION` − 1 (`crates/oosst-station/src/history/tests_import.rs`)
+- **THEN** each import gives `imported`, the shots keep their time and position, the number of samples, episodes, streams, attachments and series is the same as after a migration of the file, and `computed_with` is the core version
+
 ### Requirement: NFR-DATA-003 Storage ≤ 50 MB per 90-minute session with default settings
 The recorded streams of a 90-minute session with the default settings SHALL take 50 MB or less.
 
