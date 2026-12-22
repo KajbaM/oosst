@@ -39,6 +39,7 @@ pub mod mode_presets;
 pub mod paired;
 pub mod profile_delete;
 pub mod query;
+pub mod ranges;
 pub mod recalibration;
 mod recompute;
 mod removal;
@@ -52,6 +53,8 @@ mod streams;
 mod tests;
 #[cfg(test)]
 mod tests_import;
+#[cfg(test)]
+mod tests_ranges;
 #[cfg(test)]
 mod tests_v13;
 mod write_cost;

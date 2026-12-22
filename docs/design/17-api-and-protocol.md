@@ -603,13 +603,24 @@ Presets, implementation status (FR-MOD-002, FR-MOD-005; added 2026-11-17):
 ### 4.5 Analytics
 - `GET /api/v1/history/sessions/{id}` gives the group analysis of a session and `GET /api/v1/history/sessions/{id}/metrics` gives its shot metrics (§4.2).
 - `GET /api/v1/history/progress` gives the progress data, with one entry for each session (§4.2).
-- *Planned (§4.10):* `GET /api/v1/sessions/{id}/stats?scope=session|series:<n>|phase:<id>&kinds=match,sighter`: group statistics and metric aggregates of a part of a session.
+- `GET /api/v1/sessions/{id}/stats?scope=session|series:<n>|phase:<id>&kinds=match,sighter&control_ms=`: the group statistics and the metric aggregates of a part of a session. *Added 2026-12-22 (`planned-routes`).*
+  - The answer is `{session_id, scope, kinds, control_ms, statistics}`. `statistics` is the result of the core function that the UI uses for a session (A2, FR-MET-005).
+  - `scope` is `session` when the query does not have it. `<n>` is `statistics.series[].number` of the answer for `scope=session` with the same `kinds`. `<id>` is the `id` of a row of `/phases`.
+  - `kinds` is a comma-separated list of `match`, `sighter` and `practice`. Without it, the answer has these three kinds. A calibration shot and an excluded shot are not in the results, so `calibration` gets 400 `invalid_args`.
+  - `control_ms` is the control time of the metrics, as in `/metrics` (§4.2).
+  - An unknown session, series or phase gets 404 `not_found`.
 
 ### 4.6 Streams
 - `GET /api/v1/sessions/{id}/streams`: stream list with metadata.
 - `GET /api/v1/sessions/{id}/streams/{stream_id}/chunks?t_from_us=&t_to_us=`. Returns `application/vnd.oosst.chunks`: a concatenation of chunk blobs (`16-data-model-and-storage.md` §5.1), each prefixed by its byte length as a **u32 little-endian**.
-- *Planned (§4.10):* `GET /api/v1/sessions/{id}/aim?t_from_us=&t_to_us=`: aim samples from **storage** as a plain sequence of 20-byte live records (§3.5.1), **without** a batch header, for gap recovery and late joiners. Recovery is time-based because sequence numbers are memory-only. Until this route exists, a client reads the time range from `…/streams/{stream_id}/chunks`.
-- *Planned (§4.10):* `GET /api/v1/live/aim?epoch=&from_seq=&to_seq=`: from the in-memory buffer only. Returns 410 Gone if the range or epoch is no longer available.
+- `GET /api/v1/sessions/{id}/aim?t_from_us=&t_to_us=`: the aim samples from **storage** as a plain sequence of 20-byte live records (§3.5.1), **without** a batch header, for gap recovery and late joiners. Recovery is time-based because sequence numbers are memory-only. *Added 2026-12-22 (`planned-routes`).*
+  - The content type is `application/vnd.oosst.aim-records`. The answer has each record with `t_from_us` ≤ `t_us` ≤ `t_to_us`, in time order. An omitted limit is open.
+  - A trace break is a record without a position (`x_mm` and `y_mm` NaN, flag `REJECTED`; docs/21 Q-DATA-5).
+  - The station commits samples at least each `storage.stream_flush_ms`. Thus the newest samples of a running session can be missing.
+- `GET /api/v1/live/aim?epoch=&from_seq=&to_seq=`: live samples from the in-memory buffer only. *Added 2026-12-22 (`planned-routes`).*
+  - The content type is `application/vnd.oosst.aim-batches`: a sequence of batches (§3.5.1). A new batch starts at a new episode, after a sequence number that is not a sample, and after 512 records. The length of a batch is 28 bytes plus 20 bytes for each record.
+  - The range stops at the newest sample. The samples are final, as for a client with `spike_delay` true: a spike has no position, and the sample that waits for its spike decision is not in the answer.
+  - Another epoch, or a `from_seq` before the buffer, gets 410 `gone` with `details.reason` `epoch` or `expired`. The client then reads the time range from storage.
 
 ### 4.7 Attachments, export and import
 - `GET /api/v1/sessions/{id}/attachments/{aid}` (for example audio snippet WAV).
@@ -758,6 +769,7 @@ Presets, implementation status (FR-MOD-002, FR-MOD-005; added 2026-11-17):
 | `/api/v1/hub/stations/{station_id}/pair` | `POST` owner |
 | `/api/v1/hub/stations/{station_id}/ws` | `GET` read |
 | `/api/v1/info` | `GET` public |
+| `/api/v1/live/aim` | `GET` read |
 | `/api/v1/network` | `GET` owner |
 | `/api/v1/pairing/claim` | `GET` public, `POST` public |
 | `/api/v1/pairing/clients` | `GET` owner |
@@ -777,6 +789,7 @@ Presets, implementation status (FR-MOD-002, FR-MOD-005; added 2026-11-17):
 | `/api/v1/session/zero` | `POST` coach |
 | `/api/v1/sessions` | `GET` read |
 | `/api/v1/sessions/{id}` | `GET` read, `PATCH` coach |
+| `/api/v1/sessions/{id}/aim` | `GET` read |
 | `/api/v1/sessions/{id}/annotations` | `GET` read, `POST` coach |
 | `/api/v1/sessions/{id}/annotations/{annotation_id}` | `PATCH` coach, `DELETE` coach |
 | `/api/v1/sessions/{id}/attachments/{aid}` | `GET` read |
@@ -792,6 +805,7 @@ Presets, implementation status (FR-MOD-002, FR-MOD-005; added 2026-11-17):
 | `/api/v1/sessions/{id}/shot-delay` | `POST` owner |
 | `/api/v1/sessions/{id}/shots` | `GET` read |
 | `/api/v1/sessions/{id}/sound-events` | `GET` read |
+| `/api/v1/sessions/{id}/stats` | `GET` read |
 | `/api/v1/sessions/{id}/streams` | `GET` read |
 | `/api/v1/sessions/{id}/streams/{stream_id}/chunks` | `GET` read |
 | `/api/v1/settings` | `GET` read |
@@ -819,9 +833,6 @@ Planned routes. The station does not have these routes yet. Each other route tha
 |---|---|
 | `/api/v1/calibration-profiles` | `POST` |
 | `/api/v1/calibration-profiles/{id}` | `PATCH`, `DELETE` |
-| `/api/v1/live/aim` | `GET` |
-| `/api/v1/sessions/{id}/aim` | `GET` |
-| `/api/v1/sessions/{id}/stats` | `GET` |
 
 ## 5. Versioning and compatibility
 - The protocol and REST are versioned by **major** (`oosst.v1`, `/api/v1`). Within v1, changes are **additive only**: new fields, messages and channels. Clients must ignore unknown fields and message types.

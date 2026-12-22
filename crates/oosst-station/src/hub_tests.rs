@@ -631,3 +631,85 @@ fn fr_set_001_hub_buffers_come_from_the_settings_schema() {
     hub.set_client_queue_bytes(1 << 20);
     assert_eq!(hub.client_queue_bytes(), 1 << 20);
 }
+
+/// The batches of a range: (first_seq, episode byte, positions).
+fn batches(mut bytes: &[u8]) -> Vec<(u64, u8, Vec<f32>)> {
+    let mut found = Vec::new();
+    while !bytes.is_empty() {
+        let count = usize::from(u16::from_le_bytes([bytes[2], bytes[3]]));
+        let length = crate::protocol::AIM_HEADER_BYTES + count * crate::protocol::AIM_RECORD_BYTES;
+        let batch = crate::protocol::decode_aim_batch(&bytes[..length]).expect("batch");
+        let positions = batch.records.iter().map(|record| record.x_mm).collect();
+        found.push((batch.first_seq, batch.episode[15], positions));
+        bytes = &bytes[length..];
+    }
+    found
+}
+
+/// FR-NET-008, docs/17 §4.6: a range of live samples. A batch has one
+/// episode and consecutive numbers. The range stops at the newest sample.
+#[test]
+fn fr_net_008_live_range_gives_batches_of_consecutive_samples() {
+    let hub = hub(HubConfig {
+        aim_max_entries: 6,
+        ..HubConfig::default()
+    });
+    let epoch = hub.epoch().to_owned();
+    assert_eq!(hub.aim_range(&epoch, 1, 9), Ok(Vec::new()));
+    let now = Instant::now();
+    let sample = |x: f64, episode: &str| {
+        let data = json!({"x_mm": x, "y_mm": 0.0, "episode_id":
+            format!("00000000-0000-0000-0000-0000000000{episode}")});
+        event("aim", AIM, x as i64, data)
+    };
+    for (x, episode) in [(1.0, "01"), (2.0, "01"), (3.0, "01"), (4.0, "02")] {
+        hub.ingest(sample(x, episode), now);
+    }
+    // Number 5 of the channel is not a sample.
+    hub.ingest(event("tracking_lost", AIM, 5, json!({})), now);
+    for x in [6.0, 7.0, 8.0] {
+        hub.ingest(sample(x, "02"), now);
+    }
+    let range = |from, to| hub.aim_range(&epoch, from, to).map(|bytes| batches(&bytes));
+    assert_eq!(
+        range(3, 99),
+        Ok(vec![
+            (3, 1, vec![3.0]),
+            (4, 2, vec![4.0]),
+            (6, 2, vec![6.0, 7.0, 8.0])
+        ])
+    );
+    assert_eq!(range(6, 7), Ok(vec![(6, 2, vec![6.0, 7.0])]));
+    assert_eq!(range(9, 12), Ok(Vec::new()));
+    // Six entries stay in the buffer: 3 to 8.
+    let buffer_from_seq = 3;
+    assert_eq!(range(2, 4), Err(AimRangeGone::Expired { buffer_from_seq }));
+    assert_eq!(hub.aim_range("other", 3, 4), Err(AimRangeGone::Epoch));
+}
+
+/// FR-NET-008, FR-DET-009: a sample that waits for its spike decision is
+/// not in the range, and a spike has no position.
+#[test]
+fn fr_net_008_live_range_has_only_decided_samples() {
+    let hub = hub(HubConfig::default());
+    let epoch = hub.epoch().to_owned();
+    let now = Instant::now();
+    hub.ingest(aim(10, 1.0), now);
+    let provisional = json!({"x_mm": 40.0, "y_mm": 0.0, "provisional": true});
+    hub.ingest(event("aim", AIM, 20, provisional), now);
+    let range = || batches(&hub.aim_range(&epoch, 1, 9).expect("range"));
+    assert_eq!(range(), [(1, 0, vec![1.0])]);
+    hub.ingest(
+        event(
+            "aim.retract",
+            AIM_RETRACT,
+            30,
+            json!({"seq": 999, "t_us": 20}),
+        ),
+        now,
+    );
+    hub.ingest(aim(30, 2.0), now);
+    let decided = range();
+    assert_eq!(decided[0].2.len(), 3);
+    assert!(decided[0].2[1].is_nan(), "{decided:?}");
+}

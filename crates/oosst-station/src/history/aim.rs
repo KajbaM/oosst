@@ -14,6 +14,7 @@
 //! the time of that sample (docs/21 Q-DATA-5).
 
 use crate::history::{RawFrame, RecordedPoint, SampleShift, SaveRequest};
+use crate::protocol::AimRecord as LiveRecord;
 use oosst_core::{
     geometry::{AimPosition, TimedSample},
     settings::{Compression, StorageSettings},
@@ -565,6 +566,46 @@ pub fn stream_id(connection: &Connection, session_id: &str) -> Result<Option<Str
         )
         .optional()
         .map_err(error)
+}
+
+/// Each stored record in [from_us, to_us], also a record without a
+/// position, as a live record. `None` when the session has no aim stream.
+pub fn read_records(
+    connection: &Connection,
+    session_id: &str,
+    from_us: i64,
+    to_us: i64,
+) -> Result<Option<Vec<LiveRecord>>, String> {
+    let Some(stream) = stream_id(connection, session_id)? else {
+        return Ok(None);
+    };
+    let mut statement = connection
+        .prepare(
+            "SELECT data FROM stream_chunk WHERE stream_id=?1 AND t1_us>=?2 AND t0_us<=?3
+            ORDER BY chunk_index",
+        )
+        .map_err(error)?;
+    let chunks = statement
+        .query_map(params![stream, from_us, to_us], |row| {
+            row.get::<_, Vec<u8>>(0)
+        })
+        .map_err(error)?;
+    let mut records = Vec::new();
+    for chunk in chunks {
+        for timed in decode(&chunk.map_err(error)?)? {
+            if (from_us..=to_us).contains(&timed.t_us) {
+                records.push(LiveRecord {
+                    t_us: timed.t_us,
+                    x_mm: timed.record.x_mm,
+                    y_mm: timed.record.y_mm,
+                    flags: timed.record.flags,
+                    conf: timed.record.conf_x255,
+                    methods: timed.record.methods,
+                });
+            }
+        }
+    }
+    Ok(Some(records))
 }
 
 /// Decoded trace samples in [from_us, to_us]. `None` when the session has

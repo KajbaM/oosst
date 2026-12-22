@@ -60,6 +60,7 @@ mod permissions;
 mod presets;
 mod presets_api;
 mod protocol;
+mod ranges_api;
 mod readiness_api;
 mod recording;
 mod security;
@@ -1045,6 +1046,12 @@ fn router(state: AppState, policy: security::SharedPolicy) -> Router {
             get(sessions_api::sound_events),
         )
         .route("/api/v1/sessions/{id}/audit", get(sessions_api::audit))
+        .route("/api/v1/live/aim", get(ranges_api::live_aim))
+        .route("/api/v1/sessions/{id}/aim", get(ranges_api::session_aim))
+        .route(
+            "/api/v1/sessions/{id}/stats",
+            get(ranges_api::session_stats),
+        )
         .route("/api/v1/sessions/{id}/streams", get(sessions_api::streams))
         .route(
             "/api/v1/sessions/{id}/streams/{stream_id}/chunks",

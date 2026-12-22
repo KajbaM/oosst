@@ -62,7 +62,7 @@ Found by the scenario batches (2026-11-24 to 2026-12-01) and updated since. Each
 - Calibration (batch 7): not implemented: three parts of the docs/13 §7.5 wizard (FR-CAL-007: device and mode check, "Learn my shot", end summary with a version diff). Untested: versions from lens and reference-pixel changes, and an equipment change of a running station (FR-CAL-015). `crates/oosst-station/tests/calibration_wizard.rs` accepts the MPI zero within 0.1 mm; docs/10 §10 gives no tolerance (FR-CAL-010).
 - Capture (batch 8): the station stores a camera control by its numeric id only; docs/16 §4.7 asks for the snake_case V4L2 name plus the id (FR-CAP-007). The id of a V4L2 control is the same for each camera and kernel, so the name gives only a readable file.
 - Detection (batch 9): docs/08 gives no accuracy limit for D3; its tests accept 1 px, or 1.5 px for a partial disk (FR-DET-003). docs/19 §2.3 asks for a test of each detector D1 to D4, but D4 is not built (FR-DET-004, owner decision).
-- Data and API (batch 10): the planned routes of docs/17 §4.10 are not implemented, for example `GET /api/v1/sessions/{id}/stats` (FR-NET-008). No gate makes a behaviour change also change the spec (NFR-MAIN-005).
+- Data and API (batch 10): the planned routes of docs/17 §4.10 (create, change and delete a calibration profile) are not implemented (FR-NET-008). No gate makes a behaviour change also change the spec (NFR-MAIN-005).
 - Scoring (batch 4): untested paths: Next phase and Sighters through the UI.
 
 ## Flaky tests

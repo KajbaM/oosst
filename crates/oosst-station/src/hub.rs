@@ -837,6 +837,9 @@ impl Hub {
     }
 }
 
+#[path = "hub_aim_range.rs"]
+mod aim_range;
+pub use aim_range::AimRangeGone;
 #[path = "hub_clients.rs"]
 mod clients;
 
