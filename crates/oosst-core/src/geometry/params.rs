@@ -293,4 +293,20 @@ mod tests {
             2.0
         );
     }
+
+    /// FR-CAL-004: a manual scale uses `s_locked`, as a locked scale does.
+    #[test]
+    fn fr_cal_004_manual_scale_uses_the_entered_scale() {
+        let mut manual = locked(3.25);
+        manual.scale.mode = ScaleMode::Manual;
+        for estimate in [None, Some(1.5)] {
+            let transform = manual.aim_transform(640, 480, estimate).unwrap();
+            assert_eq!(transform.px_per_mm, 3.25);
+        }
+        manual.scale.s_locked = None;
+        assert_eq!(
+            manual.aim_transform(640, 480, Some(1.5)),
+            Err(TransformError::InvalidScale)
+        );
+    }
 }

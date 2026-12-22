@@ -271,6 +271,44 @@ fn fr_det_002_quality_and_confidence_follow_the_spec() {
     assert!((fit.candidate.r - R).abs() < 0.1, "r {}", fit.candidate.r);
 }
 
+/// docs/08 §4.2 step 6: the coverage limit is 0.35 with a held radius and
+/// 0.6 with a free radius. With fewer than 36 rays, each ray is in its own
+/// 10° bin, so `rays` / 36 is the coverage. A valid coverage of 0.35 needs
+/// 13 bins, so it always has the 12 inliers of the other limit.
+#[test]
+fn fr_det_002_coverage_limit_with_a_held_and_a_free_radius() {
+    let p = SynthParams {
+        noise_sigma: 0.0,
+        ..base(1)
+    };
+    let image = Image::render(&p);
+    let frame = image.frame();
+    let mut hints = testutil::initial(p.u, p.v, p.r, Method::D1);
+    hints.r_expected = Some(p.r);
+    for (fixed_radius, rays, valid) in [
+        (FixedRadius::On, 12, false),
+        (FixedRadius::On, 13, true),
+        (FixedRadius::Off, 21, false),
+        (FixedRadius::Off, 22, true),
+    ] {
+        let detector = D2::new(D2Settings {
+            rays,
+            fixed_radius,
+            ..d2().settings
+        });
+        let case = format!("{fixed_radius:?} {rays}");
+        let fit = detector
+            .refine(&frame, &frame.full_roi(), &hints)
+            .expect("fit");
+        assert_eq!(fit.candidate.quality.inliers, Some(rays), "{case}");
+        let coverage = fit.candidate.quality.coverage.expect("coverage");
+        assert!((coverage - f64::from(rays) / 36.0).abs() < 1e-12, "{case}");
+        assert_eq!(fit.valid, valid, "{case}");
+        let found = detector.detect(&frame, &frame.full_roi(), &hints);
+        assert_eq!(found.len(), usize::from(valid), "{case}");
+    }
+}
+
 #[test]
 fn fr_det_002_roi_limits_sampling_and_is_reported_as_border_touch() {
     let p = base(1);

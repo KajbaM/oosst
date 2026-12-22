@@ -476,6 +476,39 @@ fn fr_det_008_fr_det_014_each_gate_rejects_with_its_reason_flag() {
     assert_counters_add_up(c);
 }
 
+/// FR-DET-013: a changed gate applies to the next frame, and the tracker
+/// keeps its state, its open episode and its counters.
+#[test]
+fn fr_det_013_set_config_applies_to_the_next_frame_and_keeps_the_state() {
+    let mut run = Run::new(config(LOCKED, false));
+    let candidate = || vec![cand(300.0, 200.0, 20.0, 0.6)];
+    for _ in 0..10 {
+        run.frame(candidate());
+    }
+    let state = run.tracker.state();
+    assert_eq!(state, AimingState::Tracking);
+
+    let mut settings = Settings::default();
+    settings.gate.spike_filter = false;
+    settings.gate.min_confidence = 0.7;
+    let strict = TrackerConfig::from_settings(&settings, PERIOD, LOCKED).unwrap();
+    run.tracker.set_config(strict);
+    assert_eq!(run.tracker.state(), state);
+    assert_eq!(run.tracker.counters().processed, 10);
+
+    run.frame(candidate()); // seq 10: the same detection is now too weak
+    assert_ne!(run.sample(9).flags & flags::VALID, 0);
+    assert_ne!(run.sample(10).flags & flags::REJ_CONFIDENCE, 0);
+    run.tracker.set_config(config(LOCKED, false));
+    run.frame(candidate()); // seq 11
+    assert_ne!(run.sample(11).flags & flags::VALID, 0);
+    run.flush();
+    let started = run.out.iter().filter(|s| s.started.is_some()).count();
+    let ended = run.out.iter().filter(|s| s.ended.is_some()).count();
+    assert_eq!((started, ended), (1, 0), "one episode, still open");
+    assert_eq!(run.tracker.state(), state);
+}
+
 #[test]
 fn fr_det_008_jump_allowance_needs_the_scale_and_grows_with_time() {
     // Without a scale only `gate.jump_pct` of the 640 px frame applies
