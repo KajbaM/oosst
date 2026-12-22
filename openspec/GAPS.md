@@ -236,6 +236,17 @@ Windows (`windows-soak`, 2026-12-11): `nightly.yml` runs the same 2 h soak at 10
       | 50972153635 | + timing of the open | 2 in 1 of 6 runs | 5 to 16 | A new thread starts 34 to 96 ms after its spawn, also when it is raised: its first statement shows priority 15. |
       | 50975872013 | + clock at the first read, first read waits for vision | 0 in 6 runs | 0 in 6 runs | Clients get 6074 to 6121 aim samples. Largest vision wait 37 ms (queue 3 of 6), just after an open. |
 
+    - Three Nightly runs of `thread-start-priority` (2026-12-22, commit `9da303f5`, all changes of the stack): 50980900897, 50980918217 and 50980934244.
+
+      | Run | Load step (120 s, 8 busy threads) | Windows 2 h: p95 start → end (largest) | Linux 2 h: p95 start → end (largest) | Actor load test (write after a change p50, limit 15 ms) |
+      |---|---|---|---|---|
+      | 50980900897 | 0 drops, 0 late, 6091 aim samples | 2.96 → 3.13 (3.56), pass | 2.28 → 2.27 (2.38), pass | pass |
+      | 50980918217 | 0 drops, 0 late, 6076 aim samples | 2.33 → 2.56 (10.74), drift check fails | 1.81 → 2.04 (2.18), drift check fails | 15.16 ms, fails |
+      | 50980934244 | 0 drops, 0 late, 6079 aim samples | 2.71 → 2.78 (3.72), pass | 1.82 → 1.94 (2.56), pass | pass |
+
+      - Each load step and each 2 h soak has 0 pipeline drops and 0 late camera frames, at each 30 s sample (`pipeline_drops_since_station_start`). Runs 50980900897 and 50980934244 pass all jobs.
+      - Run 50980918217 failed only on the two checks that wait for an owner decision: the drift check (changes of 0.23 ms) and the limit of the Windows actor load test.
+
     - The drift check failed twice with a change of less than 0.6 ms: Windows 2.77 → 3.29 ms and Linux 1.72 → 1.99 ms. The p95 of the 5 min samples moves between 2.77 and 3.47 ms in the same run, without a trend. The owner decides about the drift check (see the entry of 50880384274 above).
 
 - Raspberry Pi 4 soak (`raspberry-pi-station` task 1.1, 2026-12-20, Raspberry Pi 4 Model B 4 GB with a fan, Raspberry Pi OS Lite 64-bit (trixie), release build of `main` on the Pi, `OOSST_SOAK_SECONDS=1800`, the station service stopped):

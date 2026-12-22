@@ -9,4 +9,4 @@
 
 - [x] 2.1 Run the diagnostic load step on the Windows runner: 0 drops, and no late camera frames at a camera open.
 - [x] 2.2 Run `cargo xtask ci`, the Windows clippy and `openspec validate --all --strict`.
-- [ ] 2.3 Run three Nightly runs and record the results in `openspec/GAPS.md`.
+- [x] 2.3 Run three Nightly runs and record the results in `openspec/GAPS.md`.
