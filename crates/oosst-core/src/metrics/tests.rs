@@ -892,3 +892,37 @@ fn fr_met_010_empty_window() {
         (None, None, None, None)
     );
 }
+
+/// docs/11 §1: a shot without a trace has no trace length, no speed and no
+/// time share. The value 0 would mean an aim point that did not move.
+#[test]
+fn fr_met_001_a_window_without_samples_gives_no_value() {
+    let shot = AnalysisShot {
+        x_mm: 1.0,
+        y_mm: 2.0,
+        score_int: 10,
+        score_tenths: 100,
+        inner_ten: false,
+    };
+    let metrics = shot_metrics(
+        &[],
+        &target(),
+        &shot,
+        2_000_000,
+        None,
+        (0.0, 0.0),
+        &MetricParams::default(),
+    );
+    for key in [
+        "l_mm",
+        "l250_mm",
+        "s1_mm_s",
+        "s2_mm_s",
+        "p10_0",
+        "hold_mr_mm",
+    ] {
+        assert_eq!(metrics.number(key), None, "{key}");
+    }
+    assert_eq!(metrics.number("coverage_pct"), Some(0.0));
+    assert!(metrics.number("da_mm").is_some());
+}

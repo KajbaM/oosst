@@ -1747,8 +1747,36 @@ fn recover_interrupted(connection: &Connection) -> Result<(), String> {
     Ok(())
 }
 
+/// A trace that ends more than this time before its shot is not the trace
+/// of the shot, µs. A shot position needs a sample at most
+/// `trace.interp_max_ms` (200 ms at most) before the shot.
+const TRACE_END_BEFORE_SHOT_US: i64 = 1_000_000;
+
 /// The recorded samples of a shot's episode through its follow-through.
+///
+/// Before 2026-11-17 the station did not store the samples near a sound
+/// that a rejection had held, and a promoted shot (FR-SHOT-011) got the
+/// episode of the previous shot. The samples of the shot do not exist, so
+/// the result is empty and not the trace of another shot (FR-REP-002).
 fn read_points(
+    connection: &Connection,
+    id: &str,
+    shot: &ShotView,
+) -> Result<Vec<TracePoint>, String> {
+    let points = read_episode_points(connection, id, shot)?;
+    let ends_before_the_shot = points
+        .last()
+        .is_some_and(|point| point.t_us < shot.t_us.saturating_sub(TRACE_END_BEFORE_SHOT_US));
+    Ok(if ends_before_the_shot {
+        Vec::new()
+    } else {
+        points
+    })
+}
+
+/// The recorded samples from the start of the shot's episode through the
+/// follow-through of the shot.
+fn read_episode_points(
     connection: &Connection,
     id: &str,
     shot: &ShotView,

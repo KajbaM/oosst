@@ -301,8 +301,12 @@ impl ShotAnalyzer for Speed {
         let (s1, s2) = (ctx.s1(), ctx.s2());
         out.number("s1_mm_s", per_second(s1.path, s1.covered));
         out.number("s2_mm_s", per_second(s2.path, s2.covered));
-        out.number("l_mm", Some(ctx.control().path));
-        out.number("l250_mm", Some(s2.path));
+        // A window without covered time has no trace length. The value 0
+        // would mean an aim point that did not move.
+        let length = |path: f64, covered_us: i64| (covered_us > 0).then_some(path);
+        let control = ctx.control();
+        out.number("l_mm", length(control.path, control.covered));
+        out.number("l250_mm", length(s2.path, s2.covered));
         out.number(
             "s2_coverage_pct",
             Some(s2.covered as f64 / (f64::from(ctx.params.s2_window_ms) * 10.0)),

@@ -27,7 +27,6 @@ Do these items on real devices or on the reference laptop. The simulator and the
 
 These items have no change yet.
 
-- FR-REP-002: a promoted shot of a session before `fix-trace-rearm-and-history-scroll` (2026-11-16) loads the trace of the previous shot, which ends before the shot time. Newer sessions do not have this defect.
 - FR-EXT-002, docs/18 §2: the `SourceAdapter` trait has discover, status, controls and stream descriptors only. Capture open, start and stop stay in the camera pipeline and `AudioService`. Move them behind the trait with a non-blocking stream sink, so adapters are the only way data enters the station.
 - FR-SET-001, A10: the settings coverage test (`web/src/settingsCoverage.test.ts`) exempts these keys with the kind `gap`, because no part of the product uses a changed value yet: `calibration.hole_detection.*` (M10), `calibration.reference_px` and `calibration.scale_ema_alpha`. Each one waits for an owner decision or a later feature (checked 2026-12-10).
 - A3: the Camera page keeps the device, the mode and the driver controls in the camera store of the equipment profile, not in the `camera.*` schema keys. The coverage test exempts these keys with the kind `flow`.
