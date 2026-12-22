@@ -534,7 +534,7 @@ Equipment profiles, implementation status (FR-PRO-002, FR-CAP-007):
 - `DELETE /api/v1/equipment/{id}` deletes a profile that nothing uses (204), with its settings, its fingerprints and its calibration profiles without a version. These profiles stay, with 409 `conflict`: the current profile, the profile of the created, running or paused session, the only profile, and a profile with a stored session or a calibration version (`details` has the counts, as for shooters). A session without an `equipment_id` counts for the default profile. A calibration version is immutable (`10` §8), so its equipment stays. *Added 2026-12-22 (`profile-delete`).*
 
 Calibration profiles, implementation status (FR-CAL-015):
-- The endpoints are read-only, except `PATCH …/current`. Calibration changes create versions in the station.
+- The endpoints are read-only, except `PATCH …/current` and `PATCH …/{id}`. Calibration changes create versions in the station.
 - These calls create a version of the current equipment profile and the target, when the selected camera changes: `POST /api/v1/devices/cameras/{id}/calibration/scale` (reason `wizard`), `PUT …/calibration/zero` (`manual`), `POST /api/v1/session/zero` (`nudge` or `manual`) and `POST /api/v1/session/correct-shot` (`last_shot`). A call that does not change the values creates no version. A failed version write returns 500. Simulator mode creates no versions, except the calibration wizard in a library that is not the default library (see below).
 - `session.new` creates the empty profile of the equipment and the target when none exists.
 - `GET /api/v1/calibration-profiles?equipment_id=&target_id=` returns `{profiles}`, ordered by equipment and target. Both filters are optional.
@@ -543,7 +543,8 @@ Calibration profiles, implementation status (FR-CAL-015):
 - A profile has `id`, `equipment_id`, `target_id`, `distance_m`, `print_scale`, `current_version_id` and `created_utc`. A version has `id`, `profile_id`, `created_utc`, `reason`, `params` (the `params_json` of `16` §4.7a) and `parent_id`.
 - `PATCH /api/v1/calibration-profiles/current` `{target_id, orientation?: {rotate?, mirror_h?, mirror_v?}, roll_deg?}` (FR-CAL-002, FR-CAL-005) applies the values to the current version of the current equipment profile and the target. It stores the result as a new version with reason `manual` and returns `{profile, version}`. Without a version, the other values come from the app settings and the camera calibration of the selected camera. Values that do not change create no version. The settings schema validates each value (`orientation.rotate` 0, 90, 180 or 270; `calibration.roll_deg` −45 to 45). Errors: 400 `invalid_args` with `details.field`, 409 `conflict` while a session is running or paused (the session samples are not recomputed) and in simulator mode.
 - Errors: 400 `invalid_args` when `target_id` is missing, 404 `not_found` for an unknown profile or when no profile exists.
-- Not implemented yet: `POST`, `PATCH /{id}` and `DELETE`.
+- `PATCH /api/v1/calibration-profiles/{id}` `{restore_version_id}` stores the values of an earlier version of the profile as a new version with reason `manual`, makes it current and returns `{profile, version}`. The values that are already current create no version. Errors: 400 `invalid_args` for a version that the profile does not have, 404 `not_found` for an unknown profile, 409 `conflict` while a session is running or paused, in simulator mode, and for a profile of another equipment than the current one. *Added 2026-12-23 (`calibration-restore`, FR-CAL-015).*
+- No route creates or deletes a profile. The station creates the profile of an equipment and a target when it needs it. A version is immutable, so a profile with a version stays; `DELETE /api/v1/equipment/{id}` deletes the profiles without a version.
 
 Calibration wizard, implementation status (FR-CAL-007, `10` §6, `12` §3.5):
 - The session actor owns the wizard. These REST endpoints replace the `calib.wizard.*` commands of §3.7 for now.
@@ -745,7 +746,7 @@ Presets, implementation status (FR-MOD-002, FR-MOD-005; added 2026-11-17):
 | `/api/v1/audio/what-if` | `POST` coach |
 | `/api/v1/calibration-profiles` | `GET` read |
 | `/api/v1/calibration-profiles/current` | `GET` read, `PATCH` coach |
-| `/api/v1/calibration-profiles/{id}` | `GET` read |
+| `/api/v1/calibration-profiles/{id}` | `GET` read, `PATCH` coach |
 | `/api/v1/calibration-profiles/{id}/versions` | `GET` read |
 | `/api/v1/calibration/wizard` | `GET` read, `POST` owner, `DELETE` owner |
 | `/api/v1/calibration/wizard/accept` | `POST` owner |
@@ -847,12 +848,7 @@ Presets, implementation status (FR-MOD-002, FR-MOD-005; added 2026-11-17):
 | `/api/v1/ws` | `GET` read |
 | `/{*path}` | `GET` public |
 
-Planned routes. The station does not have these routes yet. Each other route that this document names is in the table above.
-
-| Path | Methods |
-|---|---|
-| `/api/v1/calibration-profiles` | `POST` |
-| `/api/v1/calibration-profiles/{id}` | `PATCH`, `DELETE` |
+Planned routes. The station does not have the routes of this list yet. Each other route that this document names is in the table above. Today the list is empty.
 
 ## 5. Versioning and compatibility
 - The protocol and REST are versioned by **major** (`oosst.v1`, `/api/v1`). Within v1, changes are **additive only**: new fields, messages and channels. Clients must ignore unknown fields and message types.

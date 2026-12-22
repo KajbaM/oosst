@@ -258,6 +258,7 @@ pub const ROUTES: &[(&str, &str, Class)] = &[
     ("GET", "/api/v1/calibration-profiles/current", R),
     ("PATCH", "/api/v1/calibration-profiles/current", C),
     ("GET", "/api/v1/calibration-profiles/{id}", R),
+    ("PATCH", "/api/v1/calibration-profiles/{id}", C),
     ("GET", "/api/v1/calibration-profiles/{id}/versions", R),
     ("GET", "/api/v1/calibration/wizard", R),
     ("POST", "/api/v1/calibration/wizard", O),
