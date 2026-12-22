@@ -11,7 +11,9 @@ use serde_json::{json, Value};
 use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
-pub use writer::{safety_limit, write_dataset, RecorderTap, RecordingInfo, SAFETY_LIMIT_REASON};
+pub use writer::{
+    safety_limit, write_dataset, RecorderTap, RecordingInfo, Window, SAFETY_LIMIT_REASON,
+};
 
 /// The result of `record-raw` for its console line (FR-DATA-009, A10).
 #[derive(Clone, Debug)]
@@ -108,7 +110,14 @@ pub async fn record_raw(
         let running = selected
             .as_deref()
             .and_then(|id| state.camera_settings.performance_for(id))
-            .is_some_and(|performance| performance["running"] == true);
+            .is_some_and(|performance| performance["running"] == true)
+            // The window of a lossless recording starts when the frames
+            // flow: on a busy computer the first frame can be late.
+            && (!lossless
+                || selected
+                    .as_deref()
+                    .and_then(|id| state.camera_settings.newest_frame_at(id))
+                    .is_some());
         if running {
             break;
         }
@@ -159,16 +168,22 @@ pub async fn record_raw(
         .map_err(|_| "the session actor stopped".to_owned())?
         .ok_or("the session clock does not run")?;
     let audio = std::sync::Arc::clone(&state.audio);
+    let duration = Duration::from_secs_f64(record.duration_s);
     let session_of = move |at: Instant| match at.checked_duration_since(session_origin) {
         Some(after) => i64::try_from(after.as_micros()).unwrap_or(i64::MAX),
         None => -i64::try_from(session_origin.duration_since(at).as_micros()).unwrap_or(i64::MAX),
     };
-    let audio_to_session = move |epoch_us: i64| session_of(audio.instant_at(epoch_us));
     let tap = std::sync::Arc::new(if lossless {
-        RecorderTap::lossless()
+        let start = Instant::now();
+        RecorderTap::lossless(Window {
+            start,
+            audio_start_us: audio.us_since_epoch(start),
+            duration,
+        })
     } else {
         RecorderTap::default()
     });
+    let audio_to_session = move |epoch_us: i64| session_of(audio.instant_at(epoch_us));
     state
         .camera_settings
         .recorder
@@ -179,7 +194,6 @@ pub async fn record_raw(
         .store(Some(std::sync::Arc::clone(&tap)));
     let folder = record.out.clone();
     let truth_folder = record.out.clone();
-    let duration = Duration::from_secs_f64(record.duration_s);
     let writer_tap = std::sync::Arc::clone(&tap);
     let result = tokio::task::spawn_blocking(move || {
         write_dataset(

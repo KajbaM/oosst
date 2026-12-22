@@ -12,10 +12,11 @@
 - [x] 2.4 End on the data with the safety limit (design D4). Unit test of the end decision: the newest frame time and the audio count before and after the end of the duration; the safety limit gives `complete: false` with the reason. Verify: `cargo test -p oosst-station recording::`.
 - [x] 2.5 The vision delay hook for each lossless source (design D5). Verify: the test of 1.1 passes.
 - [x] 2.6 The microphone is paced by the camera clock in record mode (design D7), and the writer does not cut the audio. Unit tests: in record mode the microphone delivers no audio after the camera clock plus one period; in a live session and in `replay` it does not wait for the camera. Verify: `cargo test -p oosst-station sim::microphone`, and the test of 1.1 passes with the audio length equal to the frame span within 0.1 s.
+- [x] 2.7 One time window for the frames and the audio (design D8). Unit test: `fr_data_009_lossless_tap_takes_one_time_window`. Verify: `cargo test -p oosst-station recording::`, and the tests of `record_raw.rs` pass.
 
 ## 3. Verification and documentation
 
-- [ ] 3.1 Run `fr_data_009_replay_emits_the_shots_and_repeats_within_tolerance`, `fr_data_009_replay_with_a_slow_pipeline_gives_the_same_decisions` and the test of 1.1 10 times each under the load of `replay-determinism` task 1.1 (44 busy loops on 22 cores). Verify: 30 of 30 pass; write the frame counts into the task notes.
+- [x] 3.1 Run `fr_data_009_replay_emits_the_shots_and_repeats_within_tolerance`, `fr_data_009_replay_with_a_slow_pipeline_gives_the_same_decisions` and the test of 1.1 10 times each under the load of `replay-determinism` task 1.1 (44 busy loops on 22 cores). Verify: 30 of 30 pass; write the frame counts into the task notes.
 - [x] 3.2 Run `cargo xtask golden`. Verify: `synthetic_ap10_steady` passes without a change of `expected.json`.
 - [x] 3.3 Update docs/14 principle 3 and docs/19 §3.2 (design D6), and the record step entry of `openspec/GAPS.md` ("Flaky tests"). Verify: `cargo xtask links` and `openspec validate --all --strict` pass.
 - [ ] 3.4 Run `cargo xtask ci`, `cargo xtask web`, the full e2e suite and the Windows clippy. Verify: all pass, except the flakes that `openspec/GAPS.md` lists.
@@ -47,3 +48,5 @@ Task 3.1, owner option 1 (2026-12-12, branch `lossless-mic-wait`, commit `cb112a
 - Finding: the failed replays come from recordings that run past their duration. Examples: 1795 frames (17.95 s) and 21.9 s of audio for a 15 s recording with D8; 1746 frames and 20.3 s of audio with D8 and D9. The replay then hears the third scenario shot at about 17.65 s. `truth.json` leaves that shot out, because it is less than 0.5 s before the last frame, but the replay decides it (`not_aiming` or a shot). So the end on the data (D4) does not stop the recording at the end of the duration under load. The exact cause is not found.
 - The record test failed once in each run with 15.25 s to 15.38 s of audio for 15.06 s to 15.23 s of frames (limit 0.1 s).
 - Neither fix is in release 0.8.5: the results are not better than the baseline (27 of 30). Next step: log the end decision values (newest frame time, audio end, `end_us`) of each 20 ms loop in a failed recording.
+
+Task 3.1 with design D8 (2026-12-23): passed, 30 of 30 (10 of 10 for each test). The run used 44 busy loops on 22 processors, with 6 tests at the same time, so the load was higher than in the earlier runs. Each of the 30 recordings has 1501 frames, 720 000 audio samples, 0 late frames and `complete` true. The branch also has the change `replay-first-shot` (the dataset camera waits for a late audio thread), which removes the other cause of a wrong replay under load.

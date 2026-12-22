@@ -160,11 +160,9 @@ fn fr_data_009_simulated_recording_with_a_slow_pipeline_loses_no_data() {
     assert!(rate > 0, "{manifest}");
     let audio_s = samples as f64 / rate as f64;
     assert!(audio_s >= 15.0, "{summary}: {manifest}");
-    // The camera clock paces the simulated microphone (design D7), so the
-    // audio does not run ahead of the frames. Between the sensor and the
-    // recorder tap the pipeline holds about 6 frames (60 ms) at each end,
-    // and the audio can be one period (5.3 ms) after the newest frame, so
-    // the two spans agree within 0.1 s.
+    // One time window holds the frames and the audio (design D8), so the
+    // counts do not depend on the load.
+    assert_eq!((records.len(), samples), (1501, 720_000), "{summary}");
     let frame_s = (last - first) as f64 / 1e6;
     assert!(
         (audio_s - frame_s).abs() <= 0.1,
