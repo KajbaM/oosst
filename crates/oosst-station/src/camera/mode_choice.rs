@@ -76,6 +76,31 @@ fn format_rank(fourcc: &str) -> usize {
         .unwrap_or(FORMAT_ORDER.len())
 }
 
+/// True when the report has the mode.
+fn has(report: &Value, mode: &CameraModeSetting) -> bool {
+    modes_of(report).iter().any(|item| {
+        item.fourcc == mode.fourcc
+            && (item.width, item.height) == (mode.width, mode.height)
+            && u64::from(item.numerator) * u64::from(mode.interval_denominator)
+                == u64::from(item.denominator) * u64::from(mode.interval_numerator)
+    })
+}
+
+/// The mode to open a camera with (FR-CAP-002): the first mode of `saved`
+/// that the camera has, else the start mode of [`choose`]. A saved mode of
+/// another camera can never open this camera.
+pub fn start(
+    report: &Value,
+    saved: &[CameraModeSetting],
+    wanted: &CameraSettings,
+) -> Option<CameraModeSetting> {
+    saved
+        .iter()
+        .find(|mode| has(report, mode))
+        .cloned()
+        .or_else(|| choose(report, wanted))
+}
+
 /// The mode to open, or `None` when the report has no mode.
 pub fn choose(report: &Value, wanted: &CameraSettings) -> Option<CameraModeSetting> {
     let all = modes_of(report);
@@ -187,6 +212,39 @@ mod tests {
             ..CameraSettings::default()
         };
         assert_eq!(choose(&report, &missing).expect("mode").fourcc, "GREY");
+    }
+
+    #[test]
+    fn fr_cap_002_a_saved_mode_of_another_camera_does_not_open() {
+        let mode = |fourcc: &str, width: u32, height: u32, rate: (u32, u32)| CameraModeSetting {
+            fourcc: fourcc.to_owned(),
+            width,
+            height,
+            interval_numerator: rate.0,
+            interval_denominator: rate.1,
+        };
+        let infrared = json!({"formats": [{"fourcc": "GREY", "sizes": [
+            {"width": 640, "height": 360, "frame_rates": rates(&[15, 30])}
+        ]}]});
+        let wanted = CameraSettings::default();
+        let other = mode("MJPG", 640, 480, (1, 30));
+        let own = mode("GREY", 640, 360, (1, 15));
+        // The mode of the profile, then the last mode of the camera.
+        assert_eq!(
+            start(&infrared, &[other.clone(), own.clone()], &wanted),
+            Some(own)
+        );
+        // Without a usable saved mode, the start mode opens.
+        assert_eq!(
+            start(&infrared, &[other], &wanted),
+            choose(&infrared, &wanted)
+        );
+        // The same rate in another form is the same mode.
+        let same = mode("GREY", 640, 360, (2, 30));
+        assert_eq!(
+            start(&infrared, std::slice::from_ref(&same), &wanted),
+            Some(same.clone())
+        );
     }
 
     #[test]

@@ -18,7 +18,7 @@ mod reader;
 
 use super::luma::FrameGeometry;
 use super::mf_stream::modes_report;
-use super::platform::{default_mode, encode_preview_jpeg, preview_quality, reapply_on_open};
+use super::platform::{encode_preview_jpeg, preview_quality, reapply_on_open, start_mode};
 use super::{CameraControl, CameraDevice, CameraModeSetting, CameraSettingsStore, FrameSource};
 use com::Session;
 use ks::KsDevice;
@@ -117,10 +117,7 @@ pub fn set_mode(
 /// `camera.*` keys. The stored control values are re-applied first when
 /// `camera.reapply_on_open` is true (FR-CAP-007, docs/21 Q-CAP-6).
 fn open(id: &str, settings: &CameraSettingsStore) -> Result<capture::MfSource, String> {
-    let mode = match settings.mode_for(id) {
-        Some(mode) => mode,
-        None => default_mode(id, settings)?,
-    };
+    let mode = start_mode(id, settings)?;
     let session = Session::start()?;
     let (device, ks) = {
         let camera = devices::find(id, settings)?;

@@ -263,4 +263,44 @@ mod tests {
         store.set_equipment("b", profile(50)).expect("current");
         assert_eq!(store.saved_controls(id)[&exposure], json!(50));
     }
+
+    /// FR-PRO-002: the profile holds the mode and the controls of its own
+    /// camera. A change on another camera does not touch them, and the
+    /// selection of another camera brings the last values of that camera.
+    #[test]
+    fn fr_pro_002_the_profile_never_holds_the_values_of_another_camera() {
+        let scenario =
+            oosst_core::simulator::scenario::Scenario::from_json(SCENARIO).expect("scenario");
+        let simulator =
+            crate::sim::SimDevices::new(scenario, "basic_ap10.json".into()).expect("devices");
+        let store = CameraSettingsStore::simulated(simulator);
+        let mode = |fourcc: &str| CameraModeSetting {
+            fourcc: fourcc.to_owned(),
+            width: 640,
+            height: 480,
+            interval_numerator: 1,
+            interval_denominator: 30,
+        };
+        store
+            .set_equipment("p", crate::camera::EquipmentCamera::default())
+            .expect("profile");
+        store.save_device("a", None).expect("select a");
+        store.save_mode("a", mode("MJPG")).expect("mode a");
+        store.save_control("a", "gain", json!(5)).expect("gain a");
+        // Values of a camera that is not in the profile.
+        store.save_mode("b", mode("GREY")).expect("mode b");
+        store.save_control("b", "gain", json!(9)).expect("gain b");
+        let profile = || store.equipment().expect("profile").1;
+        assert_eq!(profile().mode, Some(mode("MJPG")));
+        assert_eq!(profile().controls["gain"], json!(5));
+        // The selection of b, of a new camera c, and of a again.
+        store.save_device("b", None).expect("select b");
+        assert_eq!(profile().mode, Some(mode("GREY")));
+        assert_eq!(profile().controls["gain"], json!(9));
+        store.save_device("c", None).expect("select c");
+        assert_eq!((profile().mode, profile().controls.len()), (None, 0));
+        store.save_device("a", None).expect("select a again");
+        assert_eq!(profile().mode, Some(mode("MJPG")));
+        assert_eq!(profile().controls["gain"], json!(5));
+    }
 }
