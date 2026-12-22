@@ -19,6 +19,10 @@
 //! checks with a real camera (`OOSST_SOAK_CAMERA`, `OOSST_SOAK_CAMERA_MODE`),
 //! the acceptance test of NFR-PERF-010 on a Raspberry Pi 4.
 //!
+//! `OOSST_SOAK_CPU_LOAD` starts this number of busy threads at the normal
+//! priority for the soak. It takes the place of other programs of the
+//! computer (NFR-PERF-011), for example a virus scan.
+//!
 //! The test is ignored in the normal run. The duration is
 //! `OOSST_SOAK_SECONDS` (default 1800 s, the docs/20 M4 soak that runs by
 //! hand; the nightly run sets 7200 s). Run it in release mode:
@@ -99,7 +103,8 @@ fn folder() -> PathBuf {
 /// diagnostics document (NFR-REL-002, `shot-work-flat` design D1). Then the
 /// largest History write and the largest actor wait for a commit, in the
 /// last 5 s and since start, and the `snapshot_json` bytes
-/// (`history-write-timing`).
+/// (`history-write-timing`), the camera samples lost before the actor and
+/// the write outbox (`history-write-outbox`).
 fn latency_line(doc: &Value) -> String {
     let session = &doc["session"];
     let p95 = |value: &Value| value["p95"].as_f64().unwrap_or(f64::NAN);
@@ -111,7 +116,7 @@ fn latency_line(doc: &Value) -> String {
         )
     };
     format!(
-        "shots {}: aim latency p95 {:.2} ms; stage p95: frame to vision {:.3}, vision to actor {:.3}, in actor {:.3} ms; history write: {}; actor commit wait: {}; snapshot_json {} bytes; {}",
+        "shots {}: aim latency p95 {:.2} ms; stage p95: frame to vision {:.3}, vision to actor {:.3}, in actor {:.3} ms; history write: {}; actor commit wait: {}; snapshot_json {} bytes; forward overruns {}; longest frame wait {} µs (vision priority raised: {}); outbox {}; {}",
         session["shots"],
         p95(&session["aim_latency_ms"]),
         p95(&stages["frame_to_vision"]),
@@ -120,6 +125,10 @@ fn latency_line(doc: &Value) -> String {
         largest(&doc["history"]["write_us"]),
         largest(&session["history_wait_us"]),
         doc["history"]["snapshot_json_bytes"],
+        doc["camera"]["performance"]["forward_overruns"],
+        doc["camera"]["performance"]["max_queue_wait_us"],
+        doc["camera"]["performance"]["vision_priority_raised"],
+        session["history_outbox"],
         write_cost_line(&doc["history"])
     )
 }
@@ -148,6 +157,63 @@ fn write_cost_line(history: &Value) -> String {
         history["size_bytes"],
         history["wal_bytes"]
     )
+}
+
+/// Busy threads at the normal priority (`OOSST_SOAK_CPU_LOAD`, default 0).
+/// They stop at the drop.
+struct CpuLoad(Arc<std::sync::atomic::AtomicBool>);
+
+impl CpuLoad {
+    fn start() -> Self {
+        let threads: u32 = std::env::var("OOSST_SOAK_CPU_LOAD")
+            .ok()
+            .and_then(|value| value.parse().ok())
+            .unwrap_or(0);
+        let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        for index in 0..threads {
+            let stop = Arc::clone(&stop);
+            std::thread::Builder::new()
+                .name(format!("load-{index}"))
+                .spawn(move || {
+                    while !stop.load(Ordering::Relaxed) {
+                        std::hint::spin_loop();
+                    }
+                })
+                .expect("load thread");
+        }
+        if threads > 0 {
+            eprintln!("soak: CPU load of {threads} busy threads");
+        }
+        Self(stop)
+    }
+}
+
+impl Drop for CpuLoad {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::Relaxed);
+    }
+}
+
+/// The largest aim latency p95 at the end of a soak, ms: 1.1 × the p95 at
+/// the start, but at least the p95 at the start + 1 ms (docs/19 §2.7,
+/// NFR-REL-002, `soak-drift-floor`, project owner 2026-12-22). Reason: at a
+/// p95 of 2 to 3 ms, the 5 s samples of one run move by 0.2 to 0.6 ms
+/// without a trend.
+fn drift_limit_ms(p95_start: f64) -> f64 {
+    (p95_start * 1.1).max(p95_start + 1.0)
+}
+
+/// NFR-REL-002 (`soak-drift-floor`): the floor of 1 ms applies to a small
+/// start value, and the factor 1.1 to a start value above 10 ms.
+#[test]
+fn nfr_rel_002_drift_limit_has_a_floor_of_1_ms() {
+    for (start, limit) in [(2.33, 3.33), (2.77, 3.77), (10.0, 11.0), (20.0, 22.0)] {
+        assert!((drift_limit_ms(start) - limit).abs() < 1e-9, "{start}");
+    }
+    // The failures of 2026-12-22 pass, a real trend does not.
+    assert!(2.56 <= drift_limit_ms(2.33));
+    assert!(2.04 <= drift_limit_ms(1.81));
+    assert!(7.12 > drift_limit_ms(2.68));
 }
 
 /// The base scenario at `fps`, long enough for the soak.
@@ -414,6 +480,7 @@ async fn soak(seconds: u64, fps: u32, source: Source) {
             .unwrap_or(600)
             .min(seconds / 4),
     );
+    let _load = CpuLoad::start();
     let session_started = Instant::now();
     tokio::time::sleep(Duration::from_secs(60.min(seconds / 4).max(5))).await;
     let rss_early = rss_kb(pid, "early");
@@ -437,7 +504,7 @@ async fn soak(seconds: u64, fps: u32, source: Source) {
         }
         // The time of each new pipeline drop or late camera frame, so that a
         // failed soak shows if they came together with a latency peak.
-        let drops_now = doc["camera"]["performance"]["pipeline_drops"]
+        let drops_now = doc["camera"]["performance"]["pipeline_drops_since_station_start"]
             .as_u64()
             .unwrap_or(0);
         let late_now = late_frames(port, simulated, &doc).await;
@@ -474,9 +541,12 @@ async fn soak(seconds: u64, fps: u32, source: Source) {
     // A run shorter than its warm-ups has no later start value.
     let rss_start = rss_start.unwrap_or(rss_early);
     eprintln!("soak: end {}", latency_line(&end_doc));
-    let drops = end_doc["camera"]["performance"]["pipeline_drops"]
+    // The drops of all starts of the camera pipeline: the scenario camera
+    // disconnects at 120 s, and the new start sets `pipeline_drops` to 0
+    // (`drop-count-restart`).
+    let drops = end_doc["camera"]["performance"]["pipeline_drops_since_station_start"]
         .as_u64()
-        .unwrap_or(0);
+        .expect("pipeline_drops_since_station_start");
     // The frames that the simulated camera skipped because it was late
     // (`replay-determinism` design D8). They are not pipeline drops, but a
     // soak with many of them does not run at its frame rate.
@@ -505,6 +575,19 @@ async fn soak(seconds: u64, fps: u32, source: Source) {
         "soak {seconds} s: rss {rss_start} → {rss_end} kB, p95 {p95_start:.2} → {p95_end:.2} ms (max {p95_max:.2}), drops {drops}, camera late {late} of {}",
         late + delivered
     );
+    eprintln!(
+        "soak clients: {}",
+        counters
+            .iter()
+            .enumerate()
+            .map(|(index, (aims, gaps))| format!(
+                "client {index} aim samples {} gaps {}",
+                aims.load(Ordering::Relaxed) - aims_start[index],
+                gaps.load(Ordering::Relaxed)
+            ))
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
     assert!(
         rss_end.saturating_sub(rss_start) < RSS_GROWTH_LIMIT_KB,
         "resident memory grew by {} kB",
@@ -531,10 +614,11 @@ async fn soak(seconds: u64, fps: u32, source: Source) {
             "aim latency p95 {p95_max:.2} ms is not in (0, {limit}] ms"
         );
     }
-    // docs/19 §2.7: no accumulating latency, p95 at the end ≤ 1.1 × p95 at the start.
+    // docs/19 §2.7: no accumulating latency (`soak-drift-floor`).
+    let drift_limit = drift_limit_ms(p95_start);
     assert!(
-        p95_end <= p95_start * 1.1,
-        "latency accumulates: p95 {p95_start:.2} → {p95_end:.2} ms"
+        p95_end <= drift_limit,
+        "latency accumulates: p95 {p95_start:.2} → {p95_end:.2} ms (limit {drift_limit:.2} ms)"
     );
     for (index, (aims, gaps)) in counters.iter().enumerate() {
         let received = aims.load(Ordering::Relaxed) - aims_start[index];

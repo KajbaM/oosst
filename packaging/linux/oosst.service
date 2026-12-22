@@ -21,6 +21,9 @@ RestartSec=5
 # The settings and the library are in /var/lib/oosst (the home folder
 # of the user oosst).
 WorkingDirectory=/var/lib/oosst
+# The camera, vision and audio threads can use SCHED_FIFO (NFR-PERF-011),
+# so other programs do not delay them.
+LimitRTPRIO=20
 
 [Install]
 WantedBy=multi-user.target

@@ -59,7 +59,7 @@ const RETRY_INTERVAL: Duration = Duration::from_secs(1);
 /// through to the settings (`audio.abs_threshold_db`, `audio.refractory_ms`,
 /// `av_offset_us`), so the schema stays the single source (A3).
 #[derive(Clone, Deserialize, Serialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct AudioConfig {
     pub device_id: String,
     pub threshold_dbfs: f64,
@@ -1352,6 +1352,7 @@ impl AudioService {
         let spawned = std::thread::Builder::new()
             .name("audio-worker".to_owned())
             .spawn(move || {
+                crate::thread_priority::raise(crate::thread_priority::Class::Critical);
                 let result = capture(
                     &run,
                     &queues,
@@ -1372,6 +1373,7 @@ impl AudioService {
                 }
             })
             .map_err(|error| format!("Could not start the audio worker: {error}"))?;
+        crate::thread_priority::raise_started(&spawned, crate::thread_priority::Class::Critical);
         *worker = Some(spawned);
         result
             .recv_timeout(Duration::from_secs(10))

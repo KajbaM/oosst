@@ -570,10 +570,40 @@ Shared-core group analysis and explicitly raw/time-weighted per-shot measurement
 |---|---|
 | Empty shot list in the same column (selected) | The JSON paths (`$.status`) and the session id rewrite of the import do not change. |
 | A new column or table for the snapshot without the shots | Rejected: each SQL path and the archive code must change, and the old column stays for old files. |
-| A write outbox, so the actor does not wait for the commit | Not selected now: it does not make the write smaller. A later change can add it if the Windows soak still has drops. |
-| Keep version 12 | Rejected: the WAL volume grows with the session, and the Windows Nightly soak has pipeline drops. |
+| A write outbox, so the actor does not wait for the commit | Not selected now: it does not make the write smaller. A later change can add it if a slow commit still delays the camera samples (ADR-025). |
+| Keep version 12 | Rejected: the WAL volume grows with the session, and the Windows Nightly soak fails the latency check because of slow commits. |
 
 **Consequences:**
 - A station of version 0.8.x or older refuses a library or a `.oosst` file of version 13 ("Install a newer station", NFR-DATA-002). A downgrade needs the pre-migration backup `backups/pre-migration-v12.db`.
 - A read of a stored session parses the shot rows. At 900 shots it takes about 6 ms more on the Linux host (20 ms, before 14 ms).
 - The episodes and the sound events stay in the session text (about 14 % of the snapshot JSON at 900 shots).
+
+## ADR-025 - The session actor does not wait for a History commit
+
+**Status:** Accepted (2026-12-21, project owner: "yes, approve the weaker trace-loss limit, apply it"; OpenSpec change `history-write-outbox`, NFR-LAT-001, NFR-REL-001, FR-DATA-002).
+
+**Context:** The session actor waited for each History commit. During the wait it took no camera sample. On Windows, the sync of one commit can take more than 2 s (`openspec/GAPS.md`, "Soak"). The Windows Nightly run 50762056922 had an aim latency p95 of 309 ms (limit 35 ms) from commit waits up to 715 ms. A commit of 3 s at 250 fps also lost 220 camera samples, because the ring between the vision thread and the input loop holds 512 samples. ADR-024 makes the writes smaller, but it cannot make a slow sync of the disk fast.
+
+**Decision:**
+- The actor starts a write and continues. At most one write is in progress. All later changes go into one next write.
+- During a write, only aim messages go to the clients. All other messages and the command answers wait for the commit that contains them, so "commit before publish" does not change.
+- The inputs of live aiming run at once. All other commands wait in order until no write is in progress.
+- After a failed write, the actor goes back to the last full write, as before. It also discards the changes that came during the write.
+- The outbox has a limit (10 s, 64 waiting commands). At the limit the actor waits, as before.
+
+**Options that we examined:**
+
+| Option | Result |
+|---|---|
+| One write in progress, one next write (selected) | At most two copies of the snapshot. A slow disk gets less work, not more. |
+| A queue of writes | Rejected: each write has a full snapshot, and a failure must cancel all later writes. |
+| Only the periodic writes do not wait | Rejected: most of the slow writes in the Nightly run were full writes after a change. |
+| A larger ring and a larger command queue | Rejected: no sample is lost, but the live trace still stops. |
+| The WAL checkpoint on a second connection | Not selected: the sync of a commit also takes more than 2 s without a checkpoint. |
+| `synchronous=NORMAL` | Rejected: a power cut can lose a published shot (NFR-REL-001), and the checkpoints stay slow. |
+
+**Consequences:**
+- The clients see aim samples that are not stored yet for longer. A crash during a slow commit can lose 1 s of trace plus the time of the last two commits (NFR-REL-001).
+- A shot during a write is published after the end of this write and of the next one.
+- A command other than a shot can wait up to the time of two commits. Before, it waited for one commit.
+- The pipeline drops of the Windows soak do not come from the actor wait, so this decision does not change them.

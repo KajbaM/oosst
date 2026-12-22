@@ -31,9 +31,9 @@ The change has two pull requests in a stack. Pull request A (groups 1 and 2) cha
 
 - [x] 5.1 docs/16 §1 (version history: 13) and §4.3 (`session.snapshot_json` without the shot list; the shot rows hold the shot texts), docs/15 ADR-024 (design D7), `CHANGELOG.md` (the compatibility note of the proposal). Verify: review.
 - [x] 5.2 `openspec validate --all --strict`, `cargo xtask ci`, `cargo xtask web`, Windows clippy, and the e2e History tests (`npm --prefix web run e2e -- history`). Verify: all pass.
-- [ ] 5.3 Read the next Windows Nightly soak after the merge: the write after a change, the checkpoints and the drops. Record them in `openspec/GAPS.md`. Verify: the GAPS entry has the run id and the values.
+- [x] 5.3 Read the next Windows Nightly soak after the merge: the write after a change, the checkpoints and the drops. Record them in `openspec/GAPS.md`. Verify: the GAPS entry has the run id and the values. Result (2026-12-21): runs 50844393120, 50844412283 and 50844430683, see `openspec/GAPS.md`, "Soak".
 
 ## Workflow follow-up
 
 - Archive this change with `/opsx:archive` after 5.3, and delete the archive folder in the same pull request.
-- If the Windows soak still has drops from commit stalls after this change, propose (a1), the write outbox.
+- If the Windows soak still fails the latency check from commit stalls after this change, use (a1), the write outbox (`history-write-outbox`).

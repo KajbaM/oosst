@@ -12,6 +12,7 @@ mod lifecycle;
 mod metrics_job;
 pub mod mpi;
 pub mod notes;
+mod outbox;
 mod patch_job;
 mod shots;
 mod simulator;
@@ -28,6 +29,8 @@ mod tests_live_metrics;
 mod tests_meta;
 #[cfg(test)]
 mod tests_modes;
+#[cfg(test)]
+mod tests_outbox;
 #[cfg(test)]
 mod tests_patch;
 #[cfg(test)]
@@ -49,9 +52,13 @@ pub mod wizard;
 use crate::{camera, diagnostics, history, ServerEvent};
 use episodes::EpisodeTracker;
 use oosst_core::{session::SessionState, settings::Settings, Target};
+#[cfg(test)]
+use outbox::{commit_history, light_write_allowed, periodic_write, Saved};
+use outbox::{Outbox, HISTORY_WAIT_KINDS};
 use serde_json::{json, Value};
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
+    ops::ControlFlow,
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -109,10 +116,6 @@ impl std::fmt::Display for CommandError {
         f.write_str(&self.message)
     }
 }
-
-/// Time before the flush deadline at which the actor commits trace
-/// samples (one 33 ms tick plus the write; NFR-REL-001).
-const FLUSH_MARGIN: Duration = Duration::from_millis(150);
 
 /// Shot decisions kept in the snapshot; older ones stay counted.
 const SOUND_EVENT_LIMIT: usize = 200;
@@ -668,6 +671,7 @@ impl Actor {
             history_wait_us: self
                 .history_wait
                 .report(Instant::now(), &HISTORY_WAIT_KINDS),
+            history_outbox: diagnostics::OutboxDiagnostics::default(),
         }
     }
 
@@ -858,163 +862,6 @@ pub async fn run_actor(commands: mpsc::Receiver<Command>, events: broadcast::Sen
     run_actor_with_history(commands, events, None).await;
 }
 
-/// What the last successful commit wrote, for rollback on a failed write.
-/// The state of the last full write: the rollback state after a failed
-/// write (NFR-REL-001). The snapshot is the one that the writer stored
-/// (`actor-flush-load` design D3).
-#[derive(Default)]
-struct Saved {
-    snapshot: Arc<Snapshot>,
-    engine: Option<SessionState>,
-    /// Light periodic writes since the last full write (design D2).
-    light_writes: u32,
-}
-
-/// A periodic write without a state change is light, except each
-/// `FULL_WRITE_EVERY`-th one, which is full. A recovered snapshot is then
-/// at most `FULL_WRITE_EVERY` × `storage.stream_flush_ms` old (FR-DATA-002,
-/// docs/16 §5).
-const FULL_WRITE_EVERY: u32 = 10;
-
-/// The kinds of [`Actor::history_wait`]: a full write and a light write.
-const HISTORY_WAIT_KINDS: [&str; 2] = ["full", "light"];
-
-/// Sends `request` to the History writer and records the time that the
-/// actor waits for the commit (NFR-REL-002, `history-write-timing`).
-async fn timed_commit(
-    wait: &crate::write_timing::WindowMax,
-    writer: &history::HistoryWriter,
-    request: history::SaveRequest,
-) -> Result<(), String> {
-    let kind = u8::from(request.light.is_some());
-    let started = Instant::now();
-    let result = writer.commit(request).await;
-    let now = Instant::now();
-    wait.record(now, now.saturating_duration_since(started), kind);
-    result
-}
-
-async fn commit_history(
-    actor: &mut Actor,
-    writer: Option<&history::HistoryWriter>,
-    saved: &mut Saved,
-) -> Result<(), String> {
-    let Some(writer) = writer else {
-        actor.dirty = false;
-        actor.patch_unsaved = false;
-        actor.pending_deletes.clear();
-        actor.pending_profiles.clear();
-        return Ok(());
-    };
-    swap::create_profiles(actor, writer).await;
-    for id in std::mem::take(&mut actor.pending_deletes) {
-        // Cancel and committed discard delete what was saved (docs/12 §2).
-        if let Err(error) = writer.delete(id.clone()).await {
-            tracing::warn!(%id, %error, "session delete failed");
-            actor.pending_deletes.push(id);
-        }
-    }
-    actor.sync_snapshot();
-    let points = std::mem::take(&mut actor.recorded_points);
-    let shifts = std::mem::take(&mut actor.pending_shifts);
-    let snippets = std::mem::take(&mut actor.pending_snippets);
-    let calibration_events = std::mem::take(&mut actor.pending_calibration_events);
-    let streams = std::mem::take(&mut actor.pending_streams);
-    // One copy for the writer and the rollback state (design D3).
-    let snapshot = Arc::new(actor.snapshot.clone());
-    let request = history::SaveRequest {
-        snapshot: Arc::clone(&snapshot),
-        points: points.clone(),
-        shifts: shifts.clone(),
-        extra: actor.storage_extra(),
-        snippets: snippets.clone(),
-        calibration_events: calibration_events.clone(),
-        raw_frame: actor.raw_frame,
-        streams: streams.clone(),
-        settings: Arc::clone(&actor.settings),
-        preset_json: actor.preset_json(),
-        light: None,
-    };
-    if let Err(error) = timed_commit(&actor.history_wait, writer, request).await {
-        actor.recorded_points = points;
-        actor.pending_shifts = shifts;
-        actor.pending_snippets = snippets;
-        actor.pending_calibration_events = calibration_events;
-        actor.pending_streams = streams;
-        actor.rollback((*saved.snapshot).clone(), saved.engine.clone());
-        return Err(format!("History write failed; session stopped: {error}"));
-    }
-    actor.dirty = false;
-    saved.snapshot = snapshot;
-    saved.engine.clone_from(&actor.engine);
-    saved.light_writes = 0;
-    actor.patch_unsaved = false;
-    Ok(())
-}
-
-/// True when the next periodic write can be light (FR-DATA-002, design D2
-/// of `actor-flush-load`): the session state did not change since the last
-/// full write, and no row waits that only a full write stores. Snippets
-/// update `sound_event` rows, which only a full write stores.
-fn light_write_allowed(actor: &Actor, saved: &Saved) -> bool {
-    let status = actor
-        .engine
-        .as_ref()
-        .map(|engine| lifecycle::status_name(engine.status));
-    !actor.dirty
-        && !actor.patch_unsaved
-        && saved.light_writes + 1 < FULL_WRITE_EVERY
-        && saved.snapshot.session_id.is_some()
-        && saved.snapshot.session_id == actor.snapshot.session_id
-        && saved.snapshot.input_mode == actor.snapshot.input_mode
-        && status == Some(saved.snapshot.status.as_str())
-        && actor.pending_shifts.is_empty()
-        && actor.pending_deletes.is_empty()
-        && actor.pending_snippets.is_empty()
-        && actor.pending_calibration_events.is_empty()
-        && actor.pending_profiles.is_empty()
-}
-
-/// The periodic write of the actor loop (FR-DATA-002, docs/16 §5): light
-/// when [`light_write_allowed`], else a full [`commit_history`]. A light
-/// write stores the new stream samples and the session duration only, and
-/// sends the snapshot of the last full write, without a copy.
-async fn periodic_write(
-    actor: &mut Actor,
-    writer: Option<&history::HistoryWriter>,
-    saved: &mut Saved,
-) -> Result<(), String> {
-    let Some(writer) = writer.filter(|_| light_write_allowed(actor, saved)) else {
-        return commit_history(actor, writer, saved).await;
-    };
-    let duration_us = actor.engine.as_ref().map_or(0, |engine| {
-        oosst_core::session::active_and_paused_us(engine).0
-    });
-    let points = std::mem::take(&mut actor.recorded_points);
-    let streams = std::mem::take(&mut actor.pending_streams);
-    let request = history::SaveRequest {
-        snapshot: Arc::clone(&saved.snapshot),
-        points: points.clone(),
-        shifts: Vec::new(),
-        extra: history::Extra::default(),
-        snippets: Vec::new(),
-        calibration_events: Vec::new(),
-        raw_frame: actor.raw_frame,
-        streams: streams.clone(),
-        settings: Arc::clone(&actor.settings),
-        preset_json: None,
-        light: Some(history::LightWrite { duration_us }),
-    };
-    if let Err(error) = timed_commit(&actor.history_wait, writer, request).await {
-        actor.recorded_points = points;
-        actor.pending_streams = streams;
-        actor.rollback((*saved.snapshot).clone(), saved.engine.clone());
-        return Err(format!("History write failed; session stopped: {error}"));
-    }
-    saved.light_writes += 1;
-    Ok(())
-}
-
 /// Runs a History job on the ended session that the actor holds, then
 /// reloads the stored session (A5, docs/16 §4.7a). After a delete the actor
 /// closes the session, so its next save cannot write the session again
@@ -1022,12 +869,12 @@ async fn periodic_write(
 async fn run_stored_job(
     actor: &mut Actor,
     writer: &history::HistoryWriter,
-    saved: &mut Saved,
+    outbox: &mut Outbox,
     id: String,
     job: StoredJob,
 ) -> Result<Value, String> {
-    if actor.dirty || actor.periodic_save_due() {
-        commit_history(actor, Some(writer), saved).await?;
+    if outbox.uncommitted(actor) || actor.periodic_save_due() {
+        outbox.commit(actor).await?;
     }
     // The engine of the held session makes a shot change (A5), as in Live.
     let shot_change = match &job {
@@ -1063,7 +910,7 @@ async fn run_stored_job(
         actor
             .action(name, &args)
             .map_err(|e| format!("Invalid shot change: {}", e.message))?;
-        commit_history(actor, Some(writer), saved).await?;
+        outbox.commit(actor).await?;
         let after = shot(actor);
         let mut result = serde_json::json!({ "session_id": id, "shot_number": number });
         if matches!(job, StoredJob::SetKind(_)) {
@@ -1077,7 +924,7 @@ async fn run_stored_job(
         actor
             .set_meta(patch)
             .map_err(|error| format!("Invalid metadata: {}", error.message))?;
-        commit_history(actor, Some(writer), saved).await?;
+        outbox.commit(actor).await?;
         return Ok(actor.snapshot.meta_json());
     }
     let delete = matches!(job, StoredJob::Delete { .. });
@@ -1085,12 +932,12 @@ async fn run_stored_job(
     if delete {
         actor.close_session();
         actor.publish_pending = true;
-        saved.snapshot = Arc::new(actor.snapshot.clone());
-        saved.engine = None;
+        outbox.saved.snapshot = Arc::new(actor.snapshot.clone());
+        outbox.saved.engine = None;
     } else if let Some(stored) = writer.stored_snapshot(id).await? {
         actor.reload_stored(stored);
-        saved.snapshot = Arc::new(actor.snapshot.clone());
-        saved.engine.clone_from(&actor.engine);
+        outbox.saved.snapshot = Arc::new(actor.snapshot.clone());
+        outbox.saved.engine.clone_from(&actor.engine);
     }
     Ok(result)
 }
@@ -1101,16 +948,16 @@ async fn run_stored_job(
 async fn run_library_job(
     actor: &mut Actor,
     writer: &history::HistoryWriter,
-    saved: &mut Saved,
+    outbox: &mut Outbox,
     job: LibraryJob,
 ) -> Result<Value, String> {
-    commit_history(actor, Some(writer), saved).await?;
+    outbox.commit(actor).await?;
     let result = job.run(writer).await?;
     if matches!(actor.snapshot.status.as_str(), "ended" | "recovered") {
         actor.close_session();
         actor.publish_pending = true;
-        saved.snapshot = Arc::new(actor.snapshot.clone());
-        saved.engine = None;
+        outbox.saved.snapshot = Arc::new(actor.snapshot.clone());
+        outbox.saved.engine = None;
     }
     Ok(result)
 }
@@ -1120,308 +967,80 @@ pub async fn run_actor_with_history(
     events: broadcast::Sender<ServerEvent>,
     writer: Option<history::HistoryWriter>,
 ) {
-    let (pending_events, mut pending) = broadcast::channel(4096);
+    let (pending_events, pending) = broadcast::channel(4096);
     let mut actor = Actor::new(pending_events);
     actor.recording = writer.is_some();
-    let mut saved = Saved {
-        snapshot: Arc::new(actor.snapshot.clone()),
-        ..Saved::default()
-    };
-    let mut last_flush = Instant::now();
-    let mut events_broadcast = 0_u64;
-    let mut internal_lagged = 0_u64;
+    let mut outbox = Outbox::new(&actor, writer, pending, events);
+    // Commands that wait until no write is in progress (design D3 of
+    // `history-write-outbox`).
+    let mut waiting: VecDeque<Command> = VecDeque::new();
+    let mut open = true;
     let mut ticker = time::interval(Duration::from_millis(33));
     ticker.set_missed_tick_behavior(MissedTickBehavior::Skip);
     let mut metrics_job: Option<metrics_job::MetricsJob> = None;
     let mut patch_job: Option<tokio::task::JoinHandle<patch_job::PatchResult>> = None;
     loop {
-        // A command that failed must not publish what it staged.
-        let mut failed = false;
-        tokio::select! {
-            command = commands.recv() => match command {
-                Some(Command::GapBreak(gap_break_us)) => {
-                    actor.gap_break_us = gap_break_us;
-                    actor.trace_gate.set_gap_break_us(gap_break_us);
-                }
-                Some(Command::AppSettings(settings)) => actor.settings = settings,
-                Some(Command::TraceSettings { settings, reply }) => {
-                    actor.refresh_clock();
-                    actor.trace_gate.advance(actor.clock_us);
-                    let result = actor.trace_gate.set_settings(settings);
-                    if result.is_ok() {
-                        actor.trace_settings = settings;
-                        let t_us = actor.clock_us;
-                        actor.emit("trace_settings", "state", t_us, json!(settings));
+        if outbox.limit_reached(waiting.len()) {
+            outbox.finish(&mut actor).await;
+        }
+        let next = if outbox.idle() {
+            waiting.pop_front()
+        } else {
+            None
+        };
+        if let Some(command) = next {
+            if run_command(&mut actor, &mut outbox, command, waiting.len())
+                .await
+                .is_break()
+            {
+                break;
+            }
+        } else if !open && outbox.idle() {
+            let _ = outbox.commit(&mut actor).await;
+            break;
+        } else {
+            tokio::select! {
+                command = commands.recv(), if open => match command {
+                    Some(command) if !outbox.idle() && outbox::waits(&command) => {
+                        waiting.push_back(command);
                     }
-                    let _ = reply.send(result);
-                }
-                Some(Command::TrackingLost) => actor.tracking_lost(),
-                Some(Command::CameraSample(sample)) => actor.camera_sample(sample),
-                Some(Command::CalibrationVersion { at, version_id }) => {
-                    actor.calibration_version(at, version_id);
-                }
-                Some(Command::AudioShot { at, aim, meta, reply }) => {
-                    actor.pending_audio = meta;
-                    let mut result = actor.record_audio_shot(at, aim);
-                    actor.pending_audio = None;
-                    if result.is_ok() {
-                        result = commit_history(&mut actor, writer.as_ref(), &mut saved).await;
-                    }
-                    failed = result.as_ref().is_err_and(|e| e.starts_with("History write failed"));
-                    let _ = reply.send(result);
-                }
-                Some(Command::AudioRejected { at, meta, reason, message }) => {
-                    actor.record_audio_rejection(at, meta, reason, message);
-                }
-                Some(Command::SoundEnvelope { candidate_id, values }) => {
-                    actor.sound_envelope(candidate_id, values);
-                }
-                Some(Command::AudioSnippet { candidate_id, rate, pcm }) => {
-                    actor.audio_snippet(candidate_id, rate, pcm);
-                }
-                Some(Command::AudioEnvelope(records)) => actor.audio_envelope(records),
-                Some(Command::Perf { at, record, drops_total }) => {
-                    actor.perf_record(at, record, drops_total);
-                }
-                Some(Command::Snapshot(reply)) => {
-                    let _ = reply.send(actor.rest_snapshot());
-                }
-                Some(Command::InputView(reply)) => {
-                    let _ = reply.send(actor.input_view());
-                }
-                Some(Command::Diagnostics(reply)) => {
-                    actor.refresh_clock();
-                    let _ = reply.send(actor.diagnostics(events_broadcast, internal_lagged));
-                }
-                Some(Command::WhatIf { settings, fingerprints, live_fire_mode, reply }) => {
-                    let _ = reply.send(actor.what_if(&settings, &fingerprints, live_fire_mode));
-                }
-                Some(Command::ClockOrigin(reply)) => {
-                    let _ = reply.send(actor.clock_origin);
-                }
-                Some(Command::Simulator(simulator)) => actor.simulator = Some(simulator),
-                Some(Command::MeasureRadius(flag)) => actor.measure_radius = Some(flag),
-                Some(Command::CameraSettings(camera)) => actor.camera = Some(camera),
-                Some(Command::NewSession { spec, reply }) => {
-                    let mut result = commit_history(&mut actor, writer.as_ref(), &mut saved).await;
-                    if result.is_ok() {
-                        result = actor.new_session(spec);
-                    }
-                    if result.is_ok() {
-                        result = commit_history(&mut actor, writer.as_ref(), &mut saved).await;
-                    }
-                    failed = result.is_err();
-                    let _ = reply.send(result);
-                }
-                Some(Command::Action { name, args, reply }) => {
-                    let mut result = actor.action(&name, &args);
-                    if result.is_ok() {
-                        result = commit_history(&mut actor, writer.as_ref(), &mut saved)
+                    Some(command) => {
+                        if run_command(&mut actor, &mut outbox, command, waiting.len())
                             .await
-                            .map_err(|message| CommandError::new("storage_error", message));
-                    } else if actor.dirty {
-                        // Rejected decisions are logged (A10) even when the
-                        // command itself fails.
-                        let _ = commit_history(&mut actor, writer.as_ref(), &mut saved).await;
-                    }
-                    failed = result
-                        .as_ref()
-                        .is_err_and(|e| e.message.starts_with("History write failed"));
-                    let _ = reply.send(result);
-                }
-                Some(Command::CorrectShot { x_mm, y_mm, scope, reply }) => {
-                    let mut result = actor.correct_last_shot(x_mm, y_mm, scope);
-                    if result.is_ok() {
-                        if let Err(error) = commit_history(&mut actor, writer.as_ref(), &mut saved).await {
-                            result = Err(error);
-                            failed = true;
+                            .is_break()
+                        {
+                            break;
                         }
                     }
-                    let _ = reply.send(result);
-                }
-                Some(Command::ChangeZero { zero_old, zero_new, scope, reply }) => {
-                    let mut result = actor.change_zero(zero_old, zero_new, scope);
-                    if result.is_ok() {
-                        if let Err(error) = commit_history(&mut actor, writer.as_ref(), &mut saved).await {
-                            result = Err(error);
-                            failed = true;
-                        }
+                    None => open = false,
+                },
+                result = outbox.result() => outbox.end(&mut actor, result),
+                _ = ticker.tick() => actor.tick(),
+                Some(answer) = async {
+                    let job = metrics_job.as_mut()?;
+                    Some((&mut job.answer).await.unwrap_or_else(|error| Err(error.to_string())))
+                }, if metrics_job.is_some() => {
+                    if let Some(job) = metrics_job.take() {
+                        actor.finish_metrics_job(job, answer);
                     }
-                    let _ = reply.send(result);
                 }
-                Some(Command::MpiZero { selection, zero_old, scope, reply }) => {
-                    let mut result = actor.mpi_zero(&selection, zero_old, scope);
-                    if result.is_ok() {
-                        if let Err(error) = commit_history(&mut actor, writer.as_ref(), &mut saved).await {
-                            result = Err(CommandError::new("storage_error", error));
-                            failed = true;
-                        }
-                    }
-                    let _ = reply.send(result);
-                }
-                Some(Command::Wizard { request, reply }) => {
-                    let _ = reply.send(actor.wizard_request(request));
-                }
-                Some(Command::WizardTap { onset_at, reply }) => {
-                    let _ = reply.send(actor.wizard_tap(onset_at));
-                }
-                Some(Command::StoredJob { id, job, reply }) => {
-                    let status = actor.snapshot.status.as_str();
-                    let same = actor.snapshot.session_id.as_deref() == Some(id.as_str());
-                    // The file must not replace the rows that the actor
-                    // still writes (A5, FR-DATA-005).
-                    let replaces_active = same
-                        && matches!(status, "created" | "running" | "paused")
-                        && matches!(
-                            job,
-                            StoredJob::Import {
-                                on_conflict: history::archive::OnConflict::Replace,
-                                ..
-                            }
-                        );
-                    let held = same
-                        && (matches!(status, "ended" | "recovered")
-                            || (matches!(job, StoredJob::Meta(_)) && status != "discarded"));
-                    let result = if replaces_active {
-                        Some(Err(history::archive::ACTIVE.to_owned()))
-                    } else {
-                        match writer.as_ref().filter(|_| held) {
-                            Some(writer) => {
-                                Some(run_stored_job(&mut actor, writer, &mut saved, id, job).await)
-                            }
-                            None => None,
-                        }
-                    };
-                    let _ = reply.send(result);
-                }
-                Some(Command::LibraryJob { job, reply }) => {
-                    let result = match writer.as_ref() {
-                        Some(writer) => {
-                            Some(run_library_job(&mut actor, writer, &mut saved, job).await)
-                        }
-                        None => None,
-                    };
-                    let _ = reply.send(result);
-                }
-                Some(Command::Annotation { session_id, change, reply }) => {
-                    let result = notes::annotate(
-                        &mut actor, writer.as_ref(), &mut saved, session_id, change,
-                    )
-                    .await;
-                    failed = matches!(&result, Some(Err(error))
-                        if error.message.starts_with("History write failed"));
-                    let _ = reply.send(result);
-                }
-                Some(Command::CameraShot { x_mm, y_mm, reply }) => {
-                    let mut result = actor.record_camera_shot(x_mm, y_mm);
-                    if result.is_ok() {
-                        result = commit_history(&mut actor, writer.as_ref(), &mut saved).await;
-                    }
-                    failed = result.as_ref().is_err_and(|e| e.starts_with("History write failed"));
-                    let _ = reply.send(result);
-                }
-                Some(Command::Shutdown(reply)) => {
-                    let mut result = commit_history(&mut actor, writer.as_ref(), &mut saved).await;
-                    if let Some(writer) = writer.as_ref() {
-                        let closed = writer.close().await;
-                        result = result.and(closed);
-                    }
-                    let _ = reply.send(result);
-                    break;
-                }
-                None => {
-                    let _ = commit_history(&mut actor, writer.as_ref(), &mut saved).await;
-                    break;
-                }
-            },
-            _ = ticker.tick() => actor.tick(),
-            Some(answer) = async {
-                let job = metrics_job.as_mut()?;
-                Some((&mut job.answer).await.unwrap_or_else(|error| Err(error.to_string())))
-            }, if metrics_job.is_some() => {
-                if let Some(job) = metrics_job.take() {
-                    actor.finish_metrics_job(job, answer);
-                }
-            }
-            Some(result) = async {
-                let job = patch_job.as_mut()?;
-                Some(job.await)
-            }, if patch_job.is_some() => {
-                patch_job = None;
-                match result {
-                    Ok(result) => actor.finish_patch(result),
-                    Err(error) => actor.fail_patch(&error.to_string()),
-                }
-            }
-        }
-        if failed {
-            // Nothing of a failed command is published (NFR-REL-001).
-            while pending.try_recv().is_ok() {}
-            let _ = events.send(ServerEvent {
-                kind: "error",
-                ch: "state",
-                seq: actor.state_seq,
-                t_us: actor.clock_us,
-                data: json!({"message": "History write failed; session stopped"}),
-                audience: crate::access::Class::Public,
-                text: None,
-                session_id: None,
-            });
-            actor.publish_state();
-        } else if actor.publish_pending {
-            actor.publish_state();
-        }
-        let mut outgoing = Vec::new();
-        loop {
-            match pending.try_recv() {
-                Ok(event) => outgoing.push(event),
-                // A10: count staging-queue overruns instead of skipping them.
-                Err(broadcast::error::TryRecvError::Lagged(count)) => internal_lagged += count,
-                Err(_) => break,
-            }
-        }
-        // Shots, edits and lifecycle changes commit before they are
-        // published (NFR-REL-001). Trace samples are durable at least every
-        // `storage.stream_flush_ms`: the commit starts one flush margin
-        // early, so the actor tick and the write fit in the interval.
-        let flush = Duration::from_millis(u64::from(actor.settings.storage.stream_flush_ms))
-            .saturating_sub(FLUSH_MARGIN);
-        let periodic = last_flush.elapsed() >= flush && actor.periodic_save_due();
-        if actor.dirty || periodic {
-            let result = if actor.dirty {
-                commit_history(&mut actor, writer.as_ref(), &mut saved).await
-            } else {
-                periodic_write(&mut actor, writer.as_ref(), &mut saved).await
-            };
-            match result {
-                Ok(()) => last_flush = Instant::now(),
-                Err(error) => {
-                    outgoing.retain(|event| event.ch != "shot" && event.kind != "state");
-                    let _ = events.send(ServerEvent {
-                        kind: "error",
-                        ch: "state",
-                        seq: actor.state_seq,
-                        t_us: actor.clock_us,
-                        data: json!({"message": error}),
-                        audience: crate::access::Class::Public,
-                        text: None,
-                        session_id: None,
-                    });
-                    actor.publish_state();
-                    while let Ok(event) = pending.try_recv() {
-                        outgoing.push(event);
+                Some(result) = async {
+                    let job = patch_job.as_mut()?;
+                    Some(job.await)
+                }, if patch_job.is_some() => {
+                    patch_job = None;
+                    match result {
+                        Ok(result) => actor.finish_patch(result),
+                        Err(error) => actor.fail_patch(&error.to_string()),
                     }
                 }
             }
         }
-        for event in outgoing {
-            events_broadcast += 1;
-            let _ = events.send(event);
-        }
+        outbox.settle(&mut actor, !waiting.is_empty()).await;
         // Live metrics from the stored session, after the full write that
         // stored the change (`live-metrics-consistency` D1).
-        if metrics_job.is_none() {
-            if let Some(writer) = writer.as_ref() {
+        if metrics_job.is_none() && outbox.idle() {
+            if let Some(writer) = outbox.writer.as_ref() {
                 metrics_job = actor.start_metrics_job(writer);
             }
         }
@@ -1431,5 +1050,266 @@ pub async fn run_actor_with_history(
                 patch_job = Some(tokio::task::spawn_blocking(move || input.compute()));
             }
         }
+    }
+}
+
+/// Runs one command. A command that changes the session gets its answer
+/// after the write that contains the change (NFR-REL-001). Returns `Break`
+/// when the actor stops.
+async fn run_command(
+    actor: &mut Actor,
+    outbox: &mut Outbox,
+    command: Command,
+    waiting: usize,
+) -> ControlFlow<()> {
+    match command {
+        Command::GapBreak(gap_break_us) => {
+            actor.gap_break_us = gap_break_us;
+            actor.trace_gate.set_gap_break_us(gap_break_us);
+        }
+        Command::AppSettings(settings) => actor.settings = settings,
+        Command::TraceSettings { settings, reply } => {
+            actor.refresh_clock();
+            actor.trace_gate.advance(actor.clock_us);
+            let result = actor.trace_gate.set_settings(settings);
+            if result.is_ok() {
+                actor.trace_settings = settings;
+                let t_us = actor.clock_us;
+                actor.emit("trace_settings", "state", t_us, json!(settings));
+            }
+            let _ = reply.send(result);
+        }
+        Command::TrackingLost => actor.tracking_lost(),
+        Command::CameraSample(sample) => actor.camera_sample(sample),
+        Command::CalibrationVersion { at, version_id } => {
+            actor.calibration_version(at, version_id);
+        }
+        Command::AudioShot {
+            at,
+            aim,
+            meta,
+            reply,
+        } => {
+            actor.pending_audio = meta;
+            let result = actor.record_audio_shot(at, aim);
+            actor.pending_audio = None;
+            answer_after_commit(outbox, reply, result);
+        }
+        Command::AudioRejected {
+            at,
+            meta,
+            reason,
+            message,
+        } => {
+            actor.record_audio_rejection(at, meta, reason, message);
+        }
+        Command::SoundEnvelope {
+            candidate_id,
+            values,
+        } => {
+            actor.sound_envelope(candidate_id, values);
+        }
+        Command::AudioSnippet {
+            candidate_id,
+            rate,
+            pcm,
+        } => {
+            actor.audio_snippet(candidate_id, rate, pcm);
+        }
+        Command::AudioEnvelope(records) => actor.audio_envelope(records),
+        Command::Perf {
+            at,
+            record,
+            drops_total,
+        } => {
+            actor.perf_record(at, record, drops_total);
+        }
+        Command::Snapshot(reply) => {
+            let snapshot = actor.rest_snapshot();
+            if outbox.uncommitted(actor) {
+                // The reader must not see a change that can be rolled back.
+                outbox.hold(move |actor, stored| {
+                    let _ = reply.send(match stored {
+                        Ok(()) => snapshot,
+                        Err(_) => actor.rest_snapshot(),
+                    });
+                });
+            } else {
+                let _ = reply.send(snapshot);
+            }
+        }
+        Command::InputView(reply) => {
+            let _ = reply.send(actor.input_view());
+        }
+        Command::Diagnostics(reply) => {
+            actor.refresh_clock();
+            let _ = reply.send(outbox.diagnostics(actor, waiting));
+        }
+        Command::WhatIf {
+            settings,
+            fingerprints,
+            live_fire_mode,
+            reply,
+        } => {
+            let _ = reply.send(actor.what_if(&settings, &fingerprints, live_fire_mode));
+        }
+        Command::ClockOrigin(reply) => {
+            let _ = reply.send(actor.clock_origin);
+        }
+        Command::Simulator(simulator) => actor.simulator = Some(simulator),
+        Command::MeasureRadius(flag) => actor.measure_radius = Some(flag),
+        Command::CameraSettings(camera) => actor.camera = Some(camera),
+        Command::NewSession { spec, reply } => {
+            let mut result = outbox.commit(actor).await;
+            if result.is_ok() {
+                result = actor.new_session(spec);
+                if result.is_ok() {
+                    result = outbox.commit(actor).await;
+                } else {
+                    outbox.refuse(actor, "History write failed; session stopped");
+                }
+            }
+            let _ = reply.send(result);
+        }
+        Command::Action { name, args, reply } => {
+            let result = actor.action(&name, &args);
+            if result.is_err() && !actor.dirty {
+                let _ = reply.send(result);
+            } else {
+                // Rejected decisions are logged (A10) even when the command
+                // itself fails.
+                outbox.hold(move |_, stored| {
+                    let _ = reply.send(result.and_then(|()| {
+                        stored.map_err(|error| CommandError::new("storage_error", error))
+                    }));
+                });
+            }
+        }
+        Command::CorrectShot {
+            x_mm,
+            y_mm,
+            scope,
+            reply,
+        } => {
+            let result = actor.correct_last_shot(x_mm, y_mm, scope);
+            answer_after_commit(outbox, reply, result);
+        }
+        Command::ChangeZero {
+            zero_old,
+            zero_new,
+            scope,
+            reply,
+        } => {
+            let result = actor.change_zero(zero_old, zero_new, scope);
+            answer_after_commit(outbox, reply, result);
+        }
+        Command::MpiZero {
+            selection,
+            zero_old,
+            scope,
+            reply,
+        } => {
+            let result = actor.mpi_zero(&selection, zero_old, scope);
+            answer_after_commit(outbox, reply, result);
+        }
+        Command::Wizard { request, reply } => {
+            let _ = reply.send(actor.wizard_request(request));
+        }
+        Command::WizardTap { onset_at, reply } => {
+            let _ = reply.send(actor.wizard_tap(onset_at));
+        }
+        Command::StoredJob { id, job, reply } => {
+            let status = actor.snapshot.status.as_str();
+            let same = actor.snapshot.session_id.as_deref() == Some(id.as_str());
+            // The file must not replace the rows that the actor
+            // still writes (A5, FR-DATA-005).
+            let replaces_active = same
+                && matches!(status, "created" | "running" | "paused")
+                && matches!(
+                    job,
+                    StoredJob::Import {
+                        on_conflict: history::archive::OnConflict::Replace,
+                        ..
+                    }
+                );
+            let held = same
+                && (matches!(status, "ended" | "recovered")
+                    || (matches!(job, StoredJob::Meta(_)) && status != "discarded"));
+            let result = if replaces_active {
+                Some(Err(history::archive::ACTIVE.to_owned()))
+            } else {
+                match outbox.writer.clone().filter(|_| held) {
+                    Some(writer) => Some(run_stored_job(actor, &writer, outbox, id, job).await),
+                    None => None,
+                }
+            };
+            let _ = reply.send(result);
+        }
+        Command::LibraryJob { job, reply } => {
+            let result = match outbox.writer.clone() {
+                Some(writer) => Some(run_library_job(actor, &writer, outbox, job).await),
+                None => None,
+            };
+            let _ = reply.send(result);
+        }
+        Command::Annotation {
+            session_id,
+            change,
+            reply,
+        } => {
+            let _ = reply.send(notes::annotate(actor, outbox, session_id, change).await);
+        }
+        Command::CameraShot { x_mm, y_mm, reply } => {
+            let result = actor.record_camera_shot(x_mm, y_mm);
+            answer_after_commit(outbox, reply, result);
+        }
+        Command::Shutdown(reply) => {
+            let mut result = outbox.commit(actor).await;
+            if let Some(writer) = outbox.writer.as_ref() {
+                let closed = writer.close().await;
+                result = result.and(closed);
+            }
+            let _ = reply.send(result);
+            return ControlFlow::Break(());
+        }
+    }
+    ControlFlow::Continue(())
+}
+
+/// Answers a command whose change must be stored first: a refused command
+/// at once, an accepted one after the write that contains its change.
+fn answer_after_commit<T, E>(
+    outbox: &mut Outbox,
+    reply: oneshot::Sender<Result<T, E>>,
+    result: Result<T, E>,
+) where
+    T: Send + 'static,
+    E: From<StorageError> + Send + 'static,
+{
+    match result {
+        Ok(value) => outbox.hold(move |_, stored| {
+            let _ = reply.send(match stored {
+                Ok(()) => Ok(value),
+                Err(error) => Err(StorageError(error.to_owned()).into()),
+            });
+        }),
+        Err(error) => {
+            let _ = reply.send(Err(error));
+        }
+    }
+}
+
+/// A failed History write as the error of a command.
+struct StorageError(String);
+
+impl From<StorageError> for String {
+    fn from(error: StorageError) -> Self {
+        error.0
+    }
+}
+
+impl From<StorageError> for CommandError {
+    fn from(error: StorageError) -> Self {
+        Self::new("storage_error", error.0)
     }
 }

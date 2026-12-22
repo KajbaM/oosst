@@ -109,10 +109,26 @@ pub fn open(
         ahead: None,
         frame_loop: FrameLoop::default(),
     };
+    sensor.fill_frame_loop()?;
+    // The frame clock starts after the render of the frame loop.
+    sensor.next_index = (frame_index_at(scenario.fps, simulator.now_us()) / divider + 1) * divider;
     let (sender, frames) = std::sync::mpsc::sync_channel(QUEUED_FRAMES);
+    let read = Arc::new(AtomicBool::new(false));
+    let first_read = Arc::clone(&read);
     let thread = std::thread::Builder::new()
         .name("sim-camera".to_owned())
         .spawn(move || {
+            // This thread takes the place of the camera hardware, which other
+            // programs cannot delay.
+            crate::thread_priority::raise(crate::thread_priority::Class::Critical);
+            // The frame clock starts at the first read of the pipeline. Under
+            // a full CPU load a new thread can start 100 ms late; the camera
+            // then does not skip the frames of this time
+            // (`thread-start-priority` design D4).
+            while !first_read.load(Ordering::Acquire) && !sensor.stop.load(Ordering::Relaxed) {
+                std::thread::park_timeout(std::time::Duration::from_millis(1));
+            }
+            sensor.start_clock();
             while !sensor.stop.load(Ordering::Relaxed) {
                 let frame = sensor.next_frame();
                 let failed = frame.is_err();
@@ -121,13 +137,16 @@ pub fn open(
                     break;
                 }
             }
+            sensor.keep_frame_loop();
         })
         .map_err(|error| format!("Could not start the simulated camera: {error}"))?;
+    crate::thread_priority::raise_started(&thread, crate::thread_priority::Class::Critical);
     Ok(Box::new(SimCamera {
         simulator: Arc::clone(simulator),
         format,
         frames: Some(frames),
         stop,
+        read,
         thread: Some(thread),
     }))
 }
@@ -167,6 +186,8 @@ struct SimCamera {
     format: SourceFormat,
     frames: Option<std::sync::mpsc::Receiver<Result<RawFrame, String>>>,
     stop: Arc<AtomicBool>,
+    /// Set at the first read: it starts the frame clock of the thread.
+    read: Arc<AtomicBool>,
     thread: Option<std::thread::JoinHandle<()>>,
 }
 
@@ -209,8 +230,10 @@ struct SimSensor {
 /// The kept frames of `camera.frame_loop` (`soak-frame-loop`), by frame
 /// index, for one trajectory version.
 #[derive(Default)]
-struct FrameLoop {
+pub(super) struct FrameLoop {
     version: Option<u64>,
+    /// The width and height of the frames.
+    size: (u32, u32),
     frames: std::collections::BTreeMap<u64, Vec<u8>>,
 }
 
@@ -268,6 +291,10 @@ impl FrameSource for SimCamera {
     }
 
     fn next_frame(&mut self) -> Result<RawFrame, String> {
+        self.read.store(true, Ordering::Release);
+        if let Some(thread) = &self.thread {
+            thread.thread().unpark();
+        }
         self.frames
             .as_ref()
             .and_then(|frames| frames.recv().ok())
@@ -288,6 +315,14 @@ impl FrameSource for SimCamera {
 }
 
 impl SimSensor {
+    /// Starts the frame clock now: the next frame is the first frame of
+    /// the divider after the current scenario time.
+    fn start_clock(&mut self) {
+        let fps = self.simulator.scenario.fps;
+        self.next_index =
+            (frame_index_at(fps, self.simulator.now_us()) / self.divider + 1) * self.divider;
+    }
+
     /// Renders and encodes the next frame at its time (FR-CAP-011).
     fn next_frame(&mut self) -> Result<RawFrame, String> {
         let simulator = Arc::clone(&self.simulator);
@@ -385,22 +420,84 @@ impl SimSensor {
         if frames == 0 {
             return self.render(simulator, index, step);
         }
-        let version = simulator.script_changes();
-        if self.frame_loop.version != Some(version) {
-            self.frame_loop = FrameLoop {
-                version: Some(version),
-                frames: std::collections::BTreeMap::new(),
-            };
-        }
+        self.check_loop_version(simulator);
         let source = simulator
             .trajectory()
             .loop_frame_index(simulator.scenario.fps, frames, index);
+        self.loop_frame(simulator, source, step)
+    }
+
+    /// Clears the frame loop after a change of the script origin.
+    fn check_loop_version(&mut self, simulator: &SimDevices) {
+        let version = simulator.script_changes();
+        let size = (self.width, self.height);
+        if self.frame_loop.version != Some(version) || self.frame_loop.size != size {
+            self.frame_loop = FrameLoop {
+                version: Some(version),
+                size,
+                frames: std::collections::BTreeMap::new(),
+            };
+        }
+    }
+
+    /// The bytes of loop frame `source`, rendered once.
+    fn loop_frame(
+        &mut self,
+        simulator: &Arc<SimDevices>,
+        source: u64,
+        step: u64,
+    ) -> Result<Vec<u8>, String> {
         if let Some(bytes) = self.frame_loop.frames.get(&source) {
             return Ok(bytes.clone());
         }
         let bytes = self.render(simulator, source, step)?;
         self.frame_loop.frames.insert(source, bytes.clone());
         Ok(bytes)
+    }
+
+    /// Renders each frame of the frame loop before the first frame, or
+    /// takes them from the last closed camera (`thread-priority` design
+    /// D5). A real camera does not render, and the render workers run at
+    /// the normal priority: other programs can delay them, and the sensor
+    /// then skips frames. Without a frame loop, it does nothing.
+    fn fill_frame_loop(&mut self) -> Result<(), String> {
+        let simulator = Arc::clone(&self.simulator);
+        let frames = u64::from(simulator.scenario.camera.frame_loop);
+        if frames == 0 {
+            return Ok(());
+        }
+        let kept = simulator
+            .frame_loop
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take();
+        if let Some(kept) = kept {
+            self.frame_loop = kept;
+        }
+        self.check_loop_version(&simulator);
+        let sources = simulator
+            .trajectory()
+            .loop_frame_sources(simulator.scenario.fps, frames);
+        for source in sources {
+            self.loop_frame(&simulator, source, 1)?;
+        }
+        // The loop does not use the workers again.
+        self.ahead = None;
+        Ok(())
+    }
+
+    /// Gives the frames of the frame loop back to the devices, for the
+    /// next open.
+    fn keep_frame_loop(&mut self) {
+        if self.frame_loop.frames.is_empty() {
+            return;
+        }
+        *self
+            .simulator
+            .frame_loop
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) =
+            Some(std::mem::take(&mut self.frame_loop));
     }
 
     /// The bytes of scenario frame `index` from the render workers.
@@ -610,6 +707,36 @@ mod tests {
             rendered
         );
         assert_eq!(simulator.status_json()["camera"]["frame_loop"], FRAMES);
+    }
+
+    /// `thread-priority` design D5: the sensor renders the frame loop
+    /// before its first frame, so the frames of the loop do not wait for
+    /// the render workers. A sensor that opens again takes the kept frames
+    /// and renders none.
+    #[test]
+    fn fr_sim_001_frame_loop_is_rendered_before_the_first_frame_and_kept() {
+        const FRAMES: u64 = 8;
+        let simulator = looped(FRAMES as u32);
+        let trajectory = simulator.trajectory();
+        let fps = simulator.scenario.fps;
+        let rendered = || simulator.stats.frames_rendered.load(Ordering::Relaxed);
+        let mut first = sensor(&simulator, 0);
+        first.fill_frame_loop().expect("fill");
+        assert!(first.ahead.is_none(), "the workers still run");
+        let filled = rendered();
+        assert!(filled > FRAMES, "{filled} frames rendered");
+        let hold = libm::ceil(trajectory.cycles()[1].hold_start_us as f64 * fps / 1e6) as u64;
+        for index in (0..3).chain(hold..hold + 3 * FRAMES) {
+            first.rendered(&simulator, index, 1).expect("frame");
+        }
+        assert_eq!(rendered(), filled, "a frame of the loop was rendered again");
+        first.keep_frame_loop();
+        let mut second = sensor(&simulator, hold);
+        second.fill_frame_loop().expect("fill");
+        assert_eq!(rendered(), filled, "the second open rendered frames");
+        assert!(second.ahead.is_none());
+        second.rendered(&simulator, hold, 1).expect("frame");
+        assert_eq!(rendered(), filled);
     }
 
     #[test]

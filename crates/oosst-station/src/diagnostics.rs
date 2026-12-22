@@ -186,6 +186,21 @@ pub struct ActorDiagnostics {
     /// the largest wait of the last 5 s and since start (NFR-REL-002,
     /// `history-write-timing`).
     pub history_wait_us: crate::write_timing::WindowMaxReport,
+    /// The write outbox (NFR-LAT-001, `history-write-outbox`).
+    pub history_outbox: OutboxDiagnostics,
+}
+
+/// The state of the write outbox of the session actor (docs/17 §4).
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct OutboxDiagnostics {
+    /// Time since the start of the write in progress; `None` without one.
+    pub in_flight_us: Option<u64>,
+    /// Messages that wait for a commit.
+    pub held_messages: usize,
+    /// Commands that wait for the end of the write in progress.
+    pub waiting_commands: usize,
+    /// How often a slow write stopped the input of the actor since start.
+    pub limit_count: u64,
 }
 
 /// Camera sample counters of the session actor (FR-TRK-001, A10).

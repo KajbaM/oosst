@@ -45,6 +45,14 @@ fn push_latest<T>(queue: &crossbeam_queue::ArrayQueue<T>, item: T) -> bool {
     queue.force_push(item).is_some()
 }
 
+/// The length of the frame queue between the capture and the vision thread:
+/// all buffers of the driver (`camera.buffer_count`) plus two frames. After
+/// a delay of the capture, the driver delivers all its buffers at once, and
+/// this burst must not lose a frame (FR-CAP-003).
+fn frame_queue_len(driver_buffers: u32) -> usize {
+    driver_buffers as usize + 2
+}
+
 /// Hands a captured frame to the vision thread. A live source drops the
 /// oldest frame when the queue is full (A4). A lossless source (`replay`
 /// and `record-raw --simulate`, FR-DATA-009) waits in steps of 1 ms until the queue has space, or until
@@ -134,9 +142,12 @@ pub fn ensure_session_capture(
         }
     }
     let (ready, result) = std::sync::mpsc::sync_channel(1);
-    std::thread::Builder::new()
+    let capture = std::thread::Builder::new()
         .name("cam-capture".to_owned())
         .spawn(move || {
+            // The capture of a preview runs on a pool thread, which keeps its
+            // priority (docs/14 §3).
+            crate::thread_priority::raise(crate::thread_priority::Class::Critical);
             let (sender, receiver) = tokio::sync::mpsc::channel(2);
             drop(receiver);
             if let Err(error) = stream_pipeline(
@@ -152,6 +163,8 @@ pub fn ensure_session_capture(
             }
         })
         .map_err(|error| format!("Could not start the camera pipeline: {error}"))?;
+    crate::thread_priority::raise_started(&capture, crate::thread_priority::Class::Critical);
+    drop(capture);
     result
         .recv_timeout(Duration::from_secs(5))
         .map_err(|error| error.to_string())?
@@ -304,11 +317,20 @@ fn stream_pipeline(
     if let Some(ready) = ready {
         let _ = ready.send(Ok(()));
     }
-    let captured = crossbeam_queue::ArrayQueue::<RawFrame>::new(3);
+    // Each frame with the instant when this thread read it.
+    let captured = crossbeam_queue::ArrayQueue::<(std::time::Instant, RawFrame)>::new(
+        frame_queue_len(buffer_count(settings)),
+    );
     let preview = crossbeam_queue::ArrayQueue::<PreviewFrame>::new(1);
     let debug = crossbeam_queue::ArrayQueue::<DebugItem>::new(super::debug::QUEUE_FRAMES);
     let demand = &settings.tracking.debug;
-    let result = std::thread::scope(|scope| {
+    // The scope of `crossbeam_utils`: its thread handle gives the Windows
+    // handle that raises the priority of the vision thread before the
+    // thread runs (`thread-start-priority`).
+    // Set when the vision thread enters its loop (`thread-start-priority`
+    // design D5).
+    let vision_ready = AtomicBool::new(false);
+    let result = crossbeam_utils::thread::scope(|scope| {
         let running = &running;
         let counters = counters.as_ref();
         let captured = &captured;
@@ -316,9 +338,15 @@ fn stream_pipeline(
         let debug = &debug;
         let fourcc = &format.fourcc;
         let period_us = format.period_us;
-        let vision = std::thread::Builder::new()
+        let vision_ready = &vision_ready;
+        let vision = scope
+            .builder()
             .name("cam-vision".to_owned())
-            .spawn_scoped(scope, move || {
+            .spawn(move |_| {
+                counters.vision_priority_raised.store(
+                    crate::thread_priority::raise(crate::thread_priority::Class::High),
+                    Ordering::Relaxed,
+                );
                 let mut app = settings.tracking.app.load_full();
                 let mut target = settings.tracking.target_id.load_full();
                 let measure_radius = &settings.tracking.measure_radius;
@@ -348,11 +376,18 @@ fn stream_pipeline(
                 // made every 25 frames; the mean uses every 8th pixel (A4).
                 let mut flicker = oosst_core::vision::flicker::FlickerDetector::default();
                 let mut flicker_frames = 0_u32;
+                vision_ready.store(true, Ordering::Release);
                 while running.load(Ordering::Acquire) || !captured.is_empty() {
-                    let Some(frame) = captured.pop() else {
+                    let Some((read_at, frame)) = captured.pop() else {
                         std::thread::park_timeout(Duration::from_millis(1));
                         continue;
                     };
+                    // How long the frame waited for this thread (A10): it
+                    // shows a stall also when the queue lost no frame.
+                    let waited = read_at.elapsed().as_micros();
+                    counters
+                        .max_queue_wait_us
+                        .fetch_max(u64::try_from(waited).unwrap_or(u64::MAX), Ordering::Relaxed);
                     // Test hook of `replay` and `record-raw --simulate`: a slow
                     // vision thread (FR-DATA-009, docs/19 §3.2). Only a
                     // lossless source reads it.
@@ -509,6 +544,7 @@ fn stream_pipeline(
                         |t_us| session_instant(started_at, t_us),
                         (format.width, format.height),
                     );
+                    settings.tracking.samples_ready.notify_one();
                     counters
                         .tracker
                         .store(Some(std::sync::Arc::new(*tracker.counters())));
@@ -547,9 +583,10 @@ fn stream_pipeline(
         let preview_sender = frames.clone();
         // The preview thread also sends the debug data (FR-DET-012). It
         // runs while a preview client or a debug client is present.
-        let preview_thread = std::thread::Builder::new()
+        let preview_thread = scope
+            .builder()
             .name("cam-preview".to_owned())
-            .spawn_scoped(scope, move || {
+            .spawn(move |_| {
                 let mut next_preview_at = Duration::ZERO;
                 let mut debug_output = DebugOutput::default();
                 while running.load(Ordering::Acquire) {
@@ -601,10 +638,23 @@ fn stream_pipeline(
         let mut rate = oosst_core::devices::rate::RateMeter::default();
         let mut last_arrival: Option<std::time::Instant> = None;
         let mut last_read: Option<std::time::Instant> = None;
+        if let Ok(vision) = &vision {
+            crate::thread_priority::raise_started(vision, crate::thread_priority::Class::High);
+        }
         let started = vision.as_ref().and(preview_thread.as_ref()).map(|_| ());
         let capture_result = if let Err(error) = started {
             Err(format!("Could not start the camera threads: {error}"))
         } else {
+            // The first read waits for the vision thread, at most 1 s. Under a
+            // full CPU load a new thread can start 100 ms late, and the frames
+            // of this time would overflow the frame queue (`thread-start-priority`
+            // design D5). The source keeps its frames until the first read.
+            let wait_from = std::time::Instant::now();
+            while !vision_ready.load(Ordering::Acquire)
+                && wait_from.elapsed() < Duration::from_secs(1)
+            {
+                std::thread::sleep(Duration::from_millis(1));
+            }
             loop {
                 if frames.is_closed() && !counters.session_capture.load(Ordering::Acquire) {
                     break Ok(());
@@ -658,7 +708,7 @@ fn stream_pipeline(
                 counters.captured.fetch_add(1, Ordering::Relaxed);
                 let stop =
                     || frames.is_closed() && !counters.session_capture.load(Ordering::Acquire);
-                if hand_over(captured, frame, lossless, stop) {
+                if hand_over(captured, (read_done, frame), lossless, stop) {
                     counters.pipeline_drops.fetch_add(1, Ordering::Relaxed);
                 }
             }
@@ -677,7 +727,10 @@ fn stream_pipeline(
             Ok(()) => {}
         }
         capture_result
-    });
+    })
+    // A panic of a pipeline thread continues here, as with
+    // `std::thread::scope`.
+    .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
     // Close the device before the end mark: a preview client that shared
     // this capture then opens the device again (see the shared branch).
     drop(source);
@@ -1246,6 +1299,44 @@ mod tests {
         settings
     }
 
+    /// A10 (`drop-count-restart`): a new start of the pipeline sets
+    /// `pipeline_drops` to zero, but the count since the station start
+    /// keeps the drops of the earlier starts.
+    #[test]
+    fn nfr_rel_002_pipeline_drops_since_station_start_survive_a_restart() {
+        use std::sync::atomic::Ordering;
+        let settings = settings_with_frame(std::time::Instant::now());
+        let id = "not-a-connected-camera";
+        let drops = |count: u64| {
+            settings.performance.read().expect("performance")[id]
+                .pipeline_drops
+                .fetch_add(count, Ordering::Relaxed);
+        };
+        let counts = || {
+            let doc = settings.performance_for(id).expect("performance");
+            (
+                doc["pipeline_drops"].as_u64(),
+                doc["pipeline_drops_since_station_start"].as_u64(),
+            )
+        };
+        drops(4);
+        assert_eq!(counts(), (Some(4), Some(4)));
+        settings.start_performance(id);
+        assert_eq!(counts(), (Some(0), Some(4)));
+        drops(1);
+        settings.start_performance(id);
+        drops(2);
+        assert_eq!(counts(), (Some(2), Some(7)));
+        // Another camera has its own count.
+        settings.start_performance("another-camera");
+        assert_eq!(
+            settings
+                .performance_for("another-camera")
+                .expect("performance")["pipeline_drops_since_station_start"],
+            0
+        );
+    }
+
     #[test]
     fn fr_det_001_find_target_reuses_live_luma_without_opening_device() {
         let settings = settings_with_frame(std::time::Instant::now());
@@ -1428,6 +1519,20 @@ mod tests {
         assert_eq!(queue.pop(), Some(98));
         assert_eq!(queue.pop(), Some(99));
         assert_eq!(queue.pop(), None);
+    }
+
+    /// FR-CAP-003: after a delay of the capture, the driver delivers all its
+    /// buffers at once, and the camera then delivers the next frame. The
+    /// queue keeps them all for each value of `camera.buffer_count`.
+    #[test]
+    fn fr_cap_003_frame_queue_holds_a_burst_of_the_driver() {
+        for buffers in 2..=8 {
+            let queue = crossbeam_queue::ArrayQueue::new(super::frame_queue_len(buffers));
+            for sequence in 0..=buffers {
+                assert!(!push_latest(&queue, sequence), "{buffers}: {sequence}");
+            }
+            assert_eq!(queue.pop(), Some(0), "{buffers}");
+        }
     }
 
     #[test]

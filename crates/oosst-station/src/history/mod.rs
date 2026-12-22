@@ -21,7 +21,7 @@
 //! - `calibration`: calibration profiles and versions (FR-CAL-015).
 //! - `paired`: paired LAN clients (FR-NET-003).
 
-mod aim;
+pub(crate) mod aim;
 pub mod annotations;
 pub mod archive;
 mod audio;
@@ -448,6 +448,50 @@ impl HistoryWriter {
         Self { sender, stats }
     }
 
+    /// A writer that holds each save until the test lets it go on or fail
+    /// (OpenSpec change `history-write-outbox`). The other ops of `inner`
+    /// keep their place behind a held save.
+    #[cfg(test)]
+    pub fn gated(inner: &Self) -> (Self, SaveGate) {
+        let (sender, mut receiver) = mpsc::channel::<WriteRequest>(128);
+        let (arrived, arrivals) = mpsc::unbounded_channel();
+        let (verdict, mut verdicts) = mpsc::unbounded_channel::<Result<(), String>>();
+        let store = inner.sender.clone();
+        let stats = Arc::clone(&inner.stats);
+        let gated_stats = Arc::clone(&stats);
+        let open = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let task_open = Arc::clone(&open);
+        tokio::spawn(async move {
+            while let Some(request) = receiver.recv().await {
+                if let Op::Save(save) = &request.op {
+                    let held = !task_open.load(Ordering::Relaxed);
+                    let verdict = if held {
+                        let _ = arrived.send(save.light.is_some());
+                        // A dropped gate lets each save go on.
+                        verdicts.recv().await
+                    } else {
+                        None
+                    };
+                    if let Some(Err(error)) = verdict {
+                        let result = Err(error);
+                        gated_stats.record(&result);
+                        let _ = request.reply.send(result);
+                        continue;
+                    }
+                }
+                if store.send(request).await.is_err() {
+                    break;
+                }
+            }
+        });
+        let gate = SaveGate {
+            arrivals,
+            verdict,
+            open,
+        };
+        (Self { sender, stats }, gate)
+    }
+
     #[cfg(test)]
     pub async fn save(&self, snapshot: Snapshot, points: Vec<RecordedPoint>) -> Result<(), String> {
         self.save_with_shifts(snapshot, points, Vec::new()).await
@@ -809,6 +853,50 @@ impl HistoryWriter {
             Value::String(id) => Ok(id),
             other => Err(format!("station id is not a string: {other}")),
         }
+    }
+}
+
+/// The test side of [`HistoryWriter::gated`].
+#[cfg(test)]
+pub struct SaveGate {
+    arrivals: mpsc::UnboundedReceiver<bool>,
+    verdict: mpsc::UnboundedSender<Result<(), String>>,
+    open: Arc<std::sync::atomic::AtomicBool>,
+}
+
+#[cfg(test)]
+impl SaveGate {
+    /// `true` lets each later save go on. `false` holds each later save.
+    pub fn set_open(&self, open: bool) {
+        self.open.store(open, Ordering::Relaxed);
+    }
+
+    /// True when a full save comes to the gate within `time`.
+    pub async fn full_save_within(&mut self, time: Duration) -> bool {
+        matches!(
+            tokio::time::timeout(time, self.arrivals.recv()).await,
+            Ok(Some(false))
+        )
+    }
+
+    /// Waits until a save is at the gate. True for a light write.
+    pub async fn arrived(&mut self) -> bool {
+        tokio::time::timeout(Duration::from_secs(10), self.arrivals.recv())
+            .await
+            .expect("a save within 10 s")
+            .expect("gated writer")
+    }
+
+    /// Lets one save go on.
+    pub fn release(&self) {
+        self.verdict.send(Ok(())).expect("gated writer");
+    }
+
+    /// Makes one save fail.
+    pub fn fail(&self) {
+        self.verdict
+            .send(Err("test storage failure".to_owned()))
+            .expect("gated writer");
     }
 }
 

@@ -9,7 +9,7 @@ use crate::session_api::default_target;
 use oosst_core::settings::SaveSnippets;
 use oosst_core::stream::Timed;
 
-fn meta(candidate_id: u64) -> AudioMeta {
+pub(super) fn meta(candidate_id: u64) -> AudioMeta {
     AudioMeta {
         candidate_id,
         onset_at: Instant::now(),

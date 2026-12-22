@@ -97,6 +97,10 @@ struct PipelineCounters {
     detected: AtomicU64,
     driver_gaps: AtomicU64,
     pipeline_drops: AtomicU64,
+    /// The pipeline drops of the earlier starts of the pipeline of this
+    /// camera since the station started (A10, `drop-count-restart`). A new
+    /// start sets the other counters to zero; this count keeps the drops.
+    pipeline_drops_before: AtomicU64,
     decode_errors: AtomicU64,
     preview_superseded: AtomicU64,
     preview_sent: AtomicU64,
@@ -141,6 +145,11 @@ struct PipelineCounters {
     /// Longest time between two frame reads of the capture thread, µs. A
     /// long pause makes the driver drop frames (A10).
     max_read_gap_us: AtomicU64,
+    /// Longest wait of a frame in the queue before the vision thread, µs
+    /// (A10). It shows a vision thread that did not get CPU time.
+    max_queue_wait_us: AtomicU64,
+    /// The vision thread runs at the raised priority (NFR-PERF-011).
+    vision_priority_raised: std::sync::atomic::AtomicBool,
     /// Debug channel counters (FR-DET-012).
     debug: debug::DebugCounters,
 }
@@ -214,6 +223,7 @@ impl Default for PipelineCounters {
             detected: AtomicU64::new(0),
             driver_gaps: AtomicU64::new(0),
             pipeline_drops: AtomicU64::new(0),
+            pipeline_drops_before: AtomicU64::new(0),
             decode_errors: AtomicU64::new(0),
             preview_superseded: AtomicU64::new(0),
             preview_sent: AtomicU64::new(0),
@@ -235,6 +245,8 @@ impl Default for PipelineCounters {
             forward_overruns: AtomicU64::new(0),
             first_frame_us: AtomicU64::new(0),
             max_read_gap_us: AtomicU64::new(0),
+            max_queue_wait_us: AtomicU64::new(0),
+            vision_priority_raised: std::sync::atomic::AtomicBool::new(false),
             debug: debug::DebugCounters::default(),
         }
     }
@@ -398,6 +410,13 @@ impl PipelineCounters {
         }
     }
 
+    /// The pipeline drops of all starts of the pipeline of this camera
+    /// since the station started (A10, `drop-count-restart`).
+    fn pipeline_drops_since_station_start(&self) -> u64 {
+        self.pipeline_drops_before.load(Ordering::Relaxed)
+            + self.pipeline_drops.load(Ordering::Relaxed)
+    }
+
     fn snapshot(&self, warn_pct: f64) -> Value {
         let ended_us = self.elapsed_us.load(Ordering::Acquire);
         let seconds = if ended_us == 0 {
@@ -422,6 +441,7 @@ impl PipelineCounters {
             "detection": self.detection.load_full().map(|snapshot| snapshot.to_json()),
             "driver_gaps": self.driver_gaps.load(Ordering::Relaxed),
             "pipeline_drops": self.pipeline_drops.load(Ordering::Relaxed),
+            "pipeline_drops_since_station_start": self.pipeline_drops_since_station_start(),
             "decode_errors": self.decode_errors.load(Ordering::Relaxed),
             "preview_superseded": self.preview_superseded.load(Ordering::Relaxed),
             "preview_errors": self.preview_errors.load(Ordering::Relaxed),
@@ -435,6 +455,8 @@ impl PipelineCounters {
             "forward_overruns": self.forward_overruns.load(Ordering::Relaxed),
             "first_frame_us": self.first_frame_us.load(Ordering::Relaxed),
             "max_read_gap_us": self.max_read_gap_us.load(Ordering::Relaxed),
+            "max_queue_wait_us": self.max_queue_wait_us.load(Ordering::Relaxed),
+            "vision_priority_raised": self.vision_priority_raised.load(Ordering::Relaxed),
             "debug": self.debug.to_json(),
             "rate": self.rate(warn_pct),
             // Light modulation of the last 2 s (FR-PAR-011); null before 1 s of frames.
@@ -555,6 +577,9 @@ pub struct TrackingInputs {
     /// tracker measures the radius and does not hold it at the expected
     /// radius (FR-CAL-004, docs/10 §6.3). The session actor sets it.
     pub measure_radius: Arc<std::sync::atomic::AtomicBool>,
+    /// The vision thread signals each processed frame, so the input loop
+    /// forwards its samples at once (NFR-LAT-001).
+    pub samples_ready: tokio::sync::Notify,
 }
 
 /// One tracker sample of one camera frame for the session actor
@@ -1009,6 +1034,14 @@ impl CameraSettingsStore {
         }
     }
 
+    /// True when the simulated devices lose no data and wait for the
+    /// pipeline: `replay` and record mode (FR-DATA-009).
+    pub fn lossless(&self) -> bool {
+        self.simulator
+            .as_ref()
+            .is_some_and(|simulator| simulator.lossless())
+    }
+
     /// `trace.interp_max_ms` resolved for the device's camera mode, µs.
     pub fn interp_max_us(&self, id: &str) -> i64 {
         let settings = self.tracking.app.load();
@@ -1193,12 +1226,21 @@ impl CameraSettingsStore {
         Ok(Some(frame))
     }
 
+    /// New counters for a start of the pipeline of `device_id`. They keep
+    /// the pipeline drops of the earlier starts (A10, `drop-count-restart`).
     fn start_performance(&self, device_id: &str) -> Arc<PipelineCounters> {
         let counters = Arc::new(PipelineCounters::default());
-        self.performance
+        let mut performance = self
+            .performance
             .write()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .insert(device_id.to_owned(), Arc::clone(&counters));
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(earlier) = performance.get(device_id) {
+            counters.pipeline_drops_before.store(
+                earlier.pipeline_drops_since_station_start(),
+                Ordering::Relaxed,
+            );
+        }
+        performance.insert(device_id.to_owned(), Arc::clone(&counters));
         counters
     }
 

@@ -12,7 +12,8 @@ permissions:
 
 # Only one Nightly run at a time. A manual run during the scheduled run
 # waits for it, and the two runs do not share the runners and the caches
-# (ci-release-process 2.5).
+# (ci-release-process 2.5). A push to a branch cancels the manual runs of
+# that branch (`nightly-cancel.yml`, ci-release-process 2.6).
 concurrency:
   group: nightly-${{ github.ref }}
   cancel-in-progress: false
@@ -80,6 +81,16 @@ jobs:
       # checkpoints up to 900 shots in some minutes (`windows-write-cost`
       # design D5). The soak runs also when the load test fails.
       - run: cargo test --release -p oosst-station --bin oosst-station nfr_rel_002_actor_load_at_900_shots -- --ignored --nocapture
+      # Other programs use all cores (NFR-PERF-011, `thread-priority`):
+      # two busy threads for each logical processor. It shows in 2 min a
+      # fault that the long soak shows after 2 h.
+      - if: ${{ !cancelled() }}
+        run: |
+          $env:OOSST_SOAK_CPU_LOAD = 2 * [Environment]::ProcessorCount
+          cargo test --release -p oosst-station --test soak nfr_rel_002 -- --ignored --nocapture
+        env:
+          OOSST_SOAK_SECONDS: '120'
+          OOSST_SOAK_FPS: '100'
       - if: ${{ !cancelled() }}
         run: cargo test --release -p oosst-station --test soak -- --ignored --nocapture
         env:

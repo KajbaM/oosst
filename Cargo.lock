@@ -1370,6 +1370,7 @@ dependencies = [
  "bytes",
  "claxon",
  "crossbeam-queue",
+ "crossbeam-utils",
  "flacenc",
  "futures-util",
  "getrandom 0.4.3",

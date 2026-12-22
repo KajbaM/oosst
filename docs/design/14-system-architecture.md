@@ -61,7 +61,7 @@ This document describes the system's components, runtime structure, data flows, 
 
 | Thread | Priority | Work | Input → output |
 |---|---|---|---|
-| **T1 camera** | High | Dequeue a driver buffer, stamp the time (mid-exposure), extract luma (or hand over MJPEG bytes), re-queue the buffer | Driver → `FrameQueue` (SPSC, capacity 3, **drop-oldest**, counts drops) |
+| **T1 camera** | High | Dequeue a driver buffer, stamp the time (mid-exposure), extract luma (or hand over MJPEG bytes), re-queue the buffer | Driver → `FrameQueue` (SPSC, capacity `camera.buffer_count` + 2, **drop-oldest**, counts drops) |
 | **T2 vision** | High | MJPEG luma decode if needed, then `core::vision::process(frame)`: detection, fusion, gating, transform. The transform uses an **immutable calibration snapshot published by the session actor** (atomic pointer swap). Each sample is stamped with the snapshot's `calib_ver`. | `FrameQueue` → `AimSample` → `SessionInbox`; latest luma → preview slot |
 | **T3 audio callback** | Real-time (OS audio thread) | Copy samples plus the period timestamp into a lock-free ring buffer. **No allocation, no locks, no logging.** | Device → `AudioRing` (5 s) |
 | **T4 audio DSP** | High | Clock model, high-pass, envelope, onset, features, then the candidate | `AudioRing` → `SoundCandidate` → `SessionInbox` |
@@ -91,8 +91,10 @@ The audio callback thread (T3) and the threads of other libraries have the names
 Rules:
 - The SessionInbox is bounded. If it fills (pathological), AimSamples are dropped and counted. **SoundCandidates and Commands are never dropped.** They use a separate reserved capacity.
 - Thread priorities:
-  - Windows: `SetThreadPriority` (TIME_CRITICAL for T1 and T4; T3 is managed by WASAPI/MMCSS).
-  - Linux: `SCHED_FIFO` if permitted, otherwise nice −10. Failure to raise the priority is a warning, not an error.
+  - Windows: `SetThreadPriority` (TIME_CRITICAL for T1 and T4, HIGHEST for T2; T3 is managed by WASAPI/MMCSS).
+  - Linux: `SCHED_FIFO` if permitted, otherwise nice −10. Failure to raise the priority is a warning, not an error. The capture of a preview without a session keeps the priority of its pool thread. `performance.vision_priority_raised` shows the result (NFR-PERF-011, `thread-priority`).
+  - *2026-12-22 (`thread-start-priority`):* on Windows the thread that starts a real-time thread raises its priority through the thread handle at once. Reason: a new thread starts at the normal priority, and under full CPU load it waits about 100 ms for its first time slice on the Windows Server runner.
+  - Also at the raised priority, a new thread can start up to 100 ms late under full CPU load. So the capture loop reads its first frame only when the vision thread runs (at most 1 s wait), and the simulated camera starts its frame clock at this first read (`thread-start-priority` D4, D5).
 - Allocation in steady state is avoided on T1–T4. Buffers are pooled.
 - Data enters through source adapters (`18-extensibility-and-future-sensors.md` §2): camera frames go to T2, audio to T3/T4, low-rate sensor samples directly to T5. Only derived samples and events reach the session actor.
 
@@ -127,6 +129,16 @@ T4 onset t_on → SoundCandidate(features) → T5:
            → after post_shot_ms: follow-through metrics → Shot(updated)
      no  → SoundEvent(rejected, reason) → Storage + Hub.sound
 ```
+
+**Write outbox** (NFR-LAT-001, ADR-025, OpenSpec change `history-write-outbox`). The session actor does not wait for a History commit. At most one write is in progress, and all later changes go into the next write.
+
+- During a write, the actor takes the camera samples, the audio inputs and the shots. It sends the aim messages at once.
+- It holds all other messages, and the answers of the commands, until the write that contains them is committed.
+- All other commands (for example pause, end, a correction and `GET /api/v1/session`) wait in order until no write is in progress. They run before the next write starts, so one write contains their changes.
+- After a failed write, the actor discards the held messages, answers the held commands with "History write failed", goes back to the last full write and pauses the session.
+- The input loop does not wait for the answer of a shot decision. It makes the next decision after the answer.
+- When a write takes longer than 10 s, or 64 commands wait, the actor takes no more input until the write ends. The station logs and counts this (`session.history_outbox.limit_count`, A10).
+- `replay` and `record-raw --simulate` wait for each write and for each shot answer, so their results do not depend on the commit time (A15, FR-DATA-009).
 
 ### 5.3 Command
 ```
@@ -214,7 +226,7 @@ Client → WS cmd → server task (role check) → SessionInbox → T5 apply →
 |---|---|
 | Camera unplugged | Status red, "camera lost" banner, retry every 1 s. On return: reopen, re-apply controls, resume. The session continues (pause recommended automatically). |
 | Audio device lost | Same pattern. No shots are accepted while the device is lost (warning banner). |
-| Station crash | On restart, sessions in `running` or `paused` state are marked `recovered` (terminal; opened in History). Up to the last flush (≤ 1 s of trace) is kept, and **all committed shots** are kept. |
+| Station crash | On restart, sessions in `running` or `paused` state are marked `recovered` (terminal; opened in History). Up to the last flush (≤ 1 s of trace is lost; more during a slow commit, NFR-REL-001) is kept, and **all committed shots** are kept. |
 | Disk full or DB error | The session is paused, an alert is shown, and an export to another location is offered. |
 | Client disconnect | No effect on the pipeline. The client reconnects and resumes from its last seq. |
 
