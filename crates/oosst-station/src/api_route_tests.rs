@@ -1,9 +1,13 @@
-//! The input checks of each write route of the station (NFR-SEC-003,
-//! docs/17 §4). The routes come from the source of the router, so a new
-//! route is in these tests without a change here.
+//! The route table of docs/17 §4.10 (FR-NET-008), and the input checks of
+//! each write route of the station (NFR-SEC-003, docs/17 §4). The routes
+//! come from the source of the router, so a new route is in these tests
+//! without a change here.
 
 use super::*;
-use std::collections::BTreeSet;
+use crate::access::{Class, ROUTES};
+use std::collections::{BTreeMap, BTreeSet};
+
+const API_DOCUMENT: &str = include_str!("../../../docs/design/17-api-and-protocol.md");
 
 /// The write routes without a request body. The station does not read the
 /// body, so an unknown field has no effect there.
@@ -40,12 +44,12 @@ const STORED: &[&str] = &[
     "/api/v1/equipment",
 ];
 
-/// The `POST`, `PUT` and `PATCH` routes of the router, as (method, path).
-fn write_routes() -> Vec<(&'static str, String)> {
+/// Each route of the router, as (method, path).
+fn router_routes() -> Vec<(&'static str, String)> {
     let source = include_str!("main.rs");
     let table = source
         .split_once("fn router(state: AppState")
-        .and_then(|(_, rest)| rest.split_once(".with_state(state)"))
+        .and_then(|(_, rest)| rest.split_once(".route_layer("))
         .expect("the router")
         .0;
     let mut routes = Vec::new();
@@ -55,13 +59,120 @@ fn write_routes() -> Vec<(&'static str, String)> {
             .split('(')
             .filter_map(|text| text.rsplit([' ', '.', ':', '\n']).next())
             .collect();
-        for (call, method) in [("post", "POST"), ("put", "PUT"), ("patch", "PATCH")] {
+        for (call, method) in [
+            ("get", "GET"),
+            ("post", "POST"),
+            ("put", "PUT"),
+            ("patch", "PATCH"),
+            ("delete", "DELETE"),
+        ] {
             if calls.contains(call) {
                 routes.push((method, path.to_owned()));
             }
         }
     }
     routes
+}
+
+/// The `POST`, `PUT` and `PATCH` routes of the router, as (method, path).
+fn write_routes() -> Vec<(&'static str, String)> {
+    let mut routes = router_routes();
+    routes.retain(|(method, _)| ["POST", "PUT", "PATCH"].contains(method));
+    routes
+}
+
+/// The rows of one table of docs/17 §4.10: `METHOD /path`, with the text
+/// after the method (the class, or nothing).
+fn documented_routes(table: &str) -> BTreeMap<String, String> {
+    let mut routes = BTreeMap::new();
+    for line in table.lines().filter(|line| line.starts_with("| `")) {
+        let (path, methods) = line
+            .trim_matches(['|', ' '])
+            .split_once(" | ")
+            .expect("two cells");
+        let path = path.trim_matches('`');
+        for method in methods.split(", ") {
+            let (method, class) = method
+                .trim_start_matches('`')
+                .split_once('`')
+                .expect("a method in backticks");
+            let route = format!("{method} {path}");
+            let double = routes.insert(route.clone(), class.trim().to_owned());
+            assert_eq!(double, None, "{route} is two times in docs/17 §4.10");
+        }
+    }
+    routes
+}
+
+/// `path` with `{}` for each parameter, without the query.
+fn without_names(path: &str) -> String {
+    let path = path.split(['?', '[']).next().unwrap_or(path);
+    path.split('/')
+        .map(|part| if part.starts_with('{') { "{}" } else { part })
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
+/// FR-NET-008: docs/17 §4.10, the permission table and the router have the
+/// same routes. Each route that docs/17 names exists or is planned.
+#[test]
+fn fr_net_008_the_route_table_of_docs_17_matches_the_station() {
+    let section = API_DOCUMENT
+        .split_once("### 4.10 Route table")
+        .and_then(|(_, rest)| rest.split_once("\n## "))
+        .expect("§4.10")
+        .0;
+    let (present, planned) = section.split_once("Planned routes.").expect("planned");
+    let present = documented_routes(present);
+    let planned = documented_routes(planned);
+
+    let station: BTreeMap<String, String> = ROUTES
+        .iter()
+        .map(|(method, path, class)| {
+            let class = match class {
+                Class::Public => "public",
+                Class::Read => "read",
+                Class::Coach => "coach",
+                Class::Owner => "owner",
+            };
+            (format!("{method} {path}"), class.to_owned())
+        })
+        .collect();
+    assert_eq!(present, station, "docs/17 §4.10 and access::ROUTES differ");
+
+    let router: BTreeSet<String> = router_routes()
+        .iter()
+        .map(|(method, path)| format!("{method} {path}"))
+        .collect();
+    let table: BTreeSet<String> = station.keys().cloned().collect();
+    assert_eq!(router, table, "the router and access::ROUTES differ");
+
+    for route in planned.keys() {
+        assert!(!present.contains_key(route), "{route} exists: not planned");
+    }
+    let known: BTreeSet<String> = present
+        .keys()
+        .chain(planned.keys())
+        .map(|route| without_names(route))
+        .collect();
+    let mut named = 0;
+    for name in API_DOCUMENT.split('`') {
+        let Some((method, path)) = name.split_once(' ') else {
+            continue;
+        };
+        if !["GET", "POST", "PUT", "PATCH", "DELETE"].contains(&method)
+            || !path.starts_with("/api/v1/")
+        {
+            continue;
+        }
+        let route = format!("{method} {}", without_names(path));
+        assert!(
+            known.contains(&route),
+            "docs/17 names {name}: no such route"
+        );
+        named += 1;
+    }
+    assert!(named > 100, "{named} routes in the text");
 }
 
 /// Sends `body` to the router of `rig` as the owner.

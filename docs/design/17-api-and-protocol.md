@@ -466,7 +466,7 @@ A JSON request body must match the type of its route. An unknown field, a missin
 - `POST /api/v1/audio/what-if` (FR-SHOT-012, `09` §5.3) takes a settings merge patch. Role class: `owner` and `coach`. The station checks the patch with the settings validator (400 with `{"errors": [...]}` when it is not valid). The session actor replays the recorded audio events of the session with the patched settings. The settings and the session do not change. The reply is `{events}`, oldest first. Each event has `id`, `t_us`, `t_onset_us`, `level_dbfs`, `promoted`, `reevaluated`, `old` (`decision` = `accepted`\|`rejected` and `reason`, the recorded decision) and `new` (`decision`, `reason`, `detail`, `similarity` and `gates`; `null` when `reevaluated` is false).
 - `GET /api/v1/audio/envelope?since_us=` (FR-SHOT-013, `09` §9): the live envelope of the last 5 s. Role class: `read`. The response is `{rate_hz: 500, window_us: 5000000, records}`. `records` is a list of `[t_us, dbfs]` pairs, oldest first. `t_us` is the time of the record on the station audio clock, the clock of `onset_us`. `dbfs` is the envelope level with 0.1 dB resolution; silence is −120. With `since_us`, the list has only the records after that time. The list is empty when no capture runs.
 - `GET /api/v1/audio/snippets/{id}`: the candidate's snippet (`09` §8) as 16-bit mono WAV, from a memory ring of the last 32 snippets (404 when not kept). During a camera session the station also stores snippets as attachments (`GET /api/v1/sessions/{id}/attachments/{aid}`), by `audio.save_snippets`, with at most 300 rejected-candidate snippets per session.
-- Teach runs (FR-SHOT-005, `09` §5.1; role class `owner`): `POST /api/v1/audio/fingerprint/teach` `{fire_kind}` starts a teach run of `dry` or `live` and answers the `teach` status (409 when the capture does not run or another teach run is active). `POST /api/v1/audio/fingerprint/teach/finish` trains the fingerprint of that fire kind from the last 10 samples and answers `{fire_kind, fingerprint}` (409 with fewer than 5 samples or without a run). `DELETE /api/v1/audio/fingerprint/teach` cancels the run (204, else 404). `DELETE /api/v1/audio/fingerprint/{fire_kind}` deletes a fingerprint (204, else 404). The station stores the fingerprints in the current equipment profile (`16` §4.1). `fingerprints` and `teach` of `GET /api/v1/audio` are those of the current profile. *Removed 2026-12-17:* `POST /api/v1/audio/fingerprint` `{fire_mode, n_shots}` and the command `audio.fingerprint.train`.
+- Teach runs (FR-SHOT-005, `09` §5.1; role class `owner`): `POST /api/v1/audio/fingerprint/teach` `{fire_kind}` starts a teach run of `dry` or `live` and answers the `teach` status (409 when the capture does not run or another teach run is active). `POST /api/v1/audio/fingerprint/teach/finish` trains the fingerprint of that fire kind from the last 10 samples and answers `{fire_kind, fingerprint}` (409 with fewer than 5 samples or without a run). `DELETE /api/v1/audio/fingerprint/teach` cancels the run (204, else 404). `DELETE /api/v1/audio/fingerprint/{fire_kind}` deletes a fingerprint (204, else 404). The station stores the fingerprints in the current equipment profile (`16` §4.1). `fingerprints` and `teach` of `GET /api/v1/audio` are those of the current profile. *Removed 2026-12-17:* the `POST` method of `/api/v1/audio/fingerprint` with `{fire_mode, n_shots}`, and the command `audio.fingerprint.train`.
 - Calibration meter (FR-SHOT-013, docs/09 §9): `GET /api/v1/audio` also reports `peak_hold_dbfs` (largest sample magnitude of the last `peak_hold_window_ms` = 1500 ms, core `PEAK_HOLD_WINDOW_US`), `max_dbfs` (since capture start or the last reset) and `peak_resets`. `PUT /api/v1/audio/threshold` `{threshold_dbfs}` changes the trigger level of the running capture without restarting it (400 out of range, 409 when not capturing); `config.threshold_dbfs` then reports the live value. `POST /api/v1/audio/peak/reset` clears peak hold and max (409 when not capturing). Device, refractory and offset still require a restart.
 - The station decides each candidate with the core gates G1–G7 at the time of `09` §5.2 and sends accepted shots to the session at t_shot (`timing_approx: true` stays until the A/V offset is calibrated).
 
@@ -476,11 +476,11 @@ A JSON request body must match the type of its route. An unknown field, a missin
   - *Added 2026-11-15 (FR-PAR-019).* The list rows and the detail have `lane`: `{name, number}` from the session settings snapshot (`16` §4.3), or `null` for a session without a snapshot.
 - `GET /api/v1/history/sessions/{id}/metrics?control_ms=1000` returns the shared metric definitions and per-shot metrics. The shot endpoint accepts the same validated 250..5000 ms control window and additionally returns `metrics`, gap-aware `timeline` (integer score tenths, nominal distance/speed/X/Y, relative seconds) and a 10 ms sampled `shift` curve. Invalid windows return 400. Session detail includes interval timing statistics and group R50/sample-SD statistics. These measurements are computed on read without mutating recorded data. Raw diagnostics remain separate from the smoothed/forward-hold metric subset.
 - `GET /api/v1/settings/trace` and `PUT /api/v1/settings/trace` with `{outside_hold_ms}` (required): station-wide continuous full-canvas exit duration, default 1500 ms, validated 100-10000 ms. Saved with station settings (legacy files receive the core default), applied to the session actor, and published as `trace_settings` state-channel data to current/new clients. Invalid updates leave the stored/effective setting unchanged. A mid-countdown change restarts the required interval.
-- `PATCH /api/v1/settings` (partial; validated). Returns the effective settings.
+- `PATCH /api/v1/settings/app` (partial; validated). Returns the effective settings (§4.3).
 - `GET /api/v1/settings/export` and `POST /api/v1/settings/import`.
 
 ### 4.3 Library resources
-CRUD (`GET` list, `GET` one, `POST`, `PATCH`, `DELETE`) for:
+CRUD (`GET` list, `GET` one, `POST`, `PATCH`, `DELETE`) for these resources. §4.10 lists the methods that are planned.
 - `/api/v1/shooters`
 - `/api/v1/equipment`
 - `/api/v1/calibration-profiles` (including `GET …/{id}/versions`)
@@ -565,7 +565,7 @@ Presets, implementation status (FR-MOD-002, FR-MOD-005; added 2026-11-17):
   - Shot records: `id` is the engine shot id (`shot_id` in commands). `number` is the stable record number (`id + 1`), which is the history key and the replay URL. `display_number` is the renumbered number in the shot kind (null while deleted, docs/12 §4).
   - Messages of this implementation (JSON, `type` is the message kind): `shot.created`, `shot.updated`, `shot.metrics_patch` and `correction` on `shot`; `sound` (one shot decision with `reason`); `episode.start` and `episode.end` (with `stored`) on `episode`; `timer` (4 Hz), `signal.cue` (≥ 200 ms ahead) and `session.event` (phase, window, status and audit effects of the engine) on `timer`; `state` on `state`.
 - `GET /api/v1/sessions?shooter_id=&discipline_id=&target_id=&from=&to=&q=&limit=&cursor=`
-- `GET /api/v1/sessions/{id}` (metadata + summary). `PATCH` updates title, notes, tags and conditions. `DELETE` deletes permanently.
+- `GET /api/v1/sessions/{id}` (metadata + summary). `PATCH` updates title, notes, tags and conditions. `DELETE /api/v1/history/sessions/{id}` deletes the session (below).
 - `PATCH /api/v1/sessions/{id}` `{title?, notes?, tags?, conditions?}` (FR-SES-008). *Added 2026-11-18.*
   - A field that the body does not give keeps its value. An unknown field gets 400 `invalid_args`.
   - The core validator checks the limits of `16` §4.3. A refused field gets 400 `invalid_args` with `details.field`.
@@ -596,22 +596,23 @@ Presets, implementation status (FR-MOD-002, FR-MOD-005; added 2026-11-17):
 - `DELETE /api/v1/history/sessions/{id}` (FR-REP-008, `16` §4.6) deletes an ended or recovered session from History. The history writer sets `status='discarded'` and `discard_after_utc` = now + `session.discard_undo_s` (default 10 s). The stored snapshot keeps the earlier status. The session leaves the History lists at once. A writer timer deletes the session with its shots, streams and audit entries when the window expires. A restart in the window deletes it at startup. It returns `{id, discard_after_utc, undo_ms}`. Errors: 404 for an unknown or deleted session, 409 for a session that is created, running or paused. When the session actor still holds the ended session, the actor runs the job and closes the session, so its next save cannot write the session again (A5).
 - *Session files (2026-11-21, FR-DATA-004, FR-DATA-005):* `GET /api/v1/history/sessions/{id}/export.oosst` (any role) gives the session file (`application/vnd.sqlite3`, `<title>.oosst`). `POST /api/v1/history/import[?on_conflict=replace|copy]` (owner) takes the file as the body (at most 1 GiB) and answers `{status: "imported"|"replaced"|"copied"|"identical", id}`; *(2026-11-28, `import-as-copy`)* `copy` imports the session as a new session with new ids, and `id` is the new session id; another `on_conflict` value gives 400 `invalid_args`; 409 `conflict` with `details {id, stored: {title, started_utc}, file: {title, started_utc}}` when the library has the session with other content; 400 `invalid_args` for a file that is not an OOSST library, has a newer schema version or does not hold exactly one session. A failed write rolls the import back. *(2026-12-04, `import-held-session`)* `on_conflict=replace` for the created, running or paused session gives 409 `invalid_state`; end the session first. When the session actor holds the ended session, the actor runs the import and then loads the stored session again (A5).
 - `POST /api/v1/history/sessions/{id}/restore` (FR-REP-008) undoes the delete while the window is open and puts the earlier status back. It returns `{id, status}`. Error: 404 when the session is not deleted from History or the window has expired.
-- Implementation status: `GET /api/v1/sessions` (all filters; `limit` 1–500, default 100; the response is `{sessions, next_cursor}`), `GET /api/v1/sessions/{id}` (columns of `16` §4.3 plus `counts` of stored rows), the row lists `/shots` (with `metrics` from `shot_metric`), `/series`, `/phases`, `/episodes` (each row has `metrics`: `{duration_s, last, whole}` with the `11` §3.1 hold metrics for a stored non-shot episode, and `null` for other episodes; `11` §3.4), `/sound-events`, `/audit` and `/streams`, `…/streams/{stream_id}/chunks` (uncompressed payloads, Q-DATA-10), `…/attachments/{aid}`, and `POST …/shot-delay` with `{delay_us, fire_kind?}` (FR-PAR-014; −20000 to 20000 µs; with `fire_kind` (`dry` or `live`) only the audio shots of that fire kind move, without it all audio shots move; the session stores `shot_delays_us`; the answer has `delay_us`, `fire_kind`, `moved`, `skipped` and `recompute`; owner role; 400 range or fire kind, 404 unknown, 409 active), `POST …/recompute` with `params.control_time_ms` (the job result has `session_id`, `computed_with`, `control_ms`, `shots`, `changed_shots`, and `from_raw`: true when the job recomputed the positions from raw detections; 404 unknown, 409 active, 400 invalid control time). `PATCH` is implemented (see above). `/annotations` is implemented (see above). Not implemented yet: `DELETE`, `params.scoring`, `GET …/aim`. JSON columns are returned without the `_json` suffix.
+- Implementation status: `GET /api/v1/sessions` (all filters; `limit` 1–500, default 100; the response is `{sessions, next_cursor}`), `GET /api/v1/sessions/{id}` (columns of `16` §4.3 plus `counts` of stored rows), the row lists `/shots` (with `metrics` from `shot_metric`), `/series`, `/phases`, `/episodes` (each row has `metrics`: `{duration_s, last, whole}` with the `11` §3.1 hold metrics for a stored non-shot episode, and `null` for other episodes; `11` §3.4), `/sound-events`, `/audit` and `/streams`, `…/streams/{stream_id}/chunks` (uncompressed payloads, Q-DATA-10), `…/attachments/{aid}`, and `POST …/shot-delay` with `{delay_us, fire_kind?}` (FR-PAR-014; −20000 to 20000 µs; with `fire_kind` (`dry` or `live`) only the audio shots of that fire kind move, without it all audio shots move; the session stores `shot_delays_us`; the answer has `delay_us`, `fire_kind`, `moved`, `skipped` and `recompute`; owner role; 400 range or fire kind, 404 unknown, 409 active), `POST …/recompute` with `params.control_time_ms` (the job result has `session_id`, `computed_with`, `control_ms`, `shots`, `changed_shots`, and `from_raw`: true when the job recomputed the positions from raw detections; 404 unknown, 409 active, 400 invalid control time). `PATCH` is implemented (see above). `/annotations` is implemented (see above). Not implemented yet: `params.scoring`. §4.10 lists the planned routes. JSON columns are returned without the `_json` suffix.
 
 ### 4.5 Analytics
-- `GET /api/v1/sessions/{id}/stats?scope=session|series:<n>|phase:<id>&kinds=match,sighter`: group statistics and metric aggregates.
-- `GET /api/v1/shooters/{id}/history?metric=avg_tenths&group_by=session|week|month&discipline_id=&target_id=&from=&to=`: progress data.
+- `GET /api/v1/history/sessions/{id}` gives the group analysis of a session and `GET /api/v1/history/sessions/{id}/metrics` gives its shot metrics (§4.2).
+- `GET /api/v1/history/progress` gives the progress data, with one entry for each session (§4.2).
+- *Planned (§4.10):* `GET /api/v1/sessions/{id}/stats?scope=session|series:<n>|phase:<id>&kinds=match,sighter`: group statistics and metric aggregates of a part of a session.
 
 ### 4.6 Streams
 - `GET /api/v1/sessions/{id}/streams`: stream list with metadata.
 - `GET /api/v1/sessions/{id}/streams/{stream_id}/chunks?t_from_us=&t_to_us=`. Returns `application/vnd.oosst.chunks`: a concatenation of chunk blobs (`16-data-model-and-storage.md` §5.1), each prefixed by its byte length as a **u32 little-endian**.
-- `GET /api/v1/sessions/{id}/aim?t_from_us=&t_to_us=`: aim samples from **storage** as a plain sequence of 20-byte live records (§3.5.1), **without** a batch header, for gap recovery and late joiners. Recovery is time-based because sequence numbers are memory-only.
-- `GET /api/v1/live/aim?epoch=&from_seq=&to_seq=`: from the in-memory buffer only. Returns 410 Gone if the range or epoch is no longer available.
+- *Planned (§4.10):* `GET /api/v1/sessions/{id}/aim?t_from_us=&t_to_us=`: aim samples from **storage** as a plain sequence of 20-byte live records (§3.5.1), **without** a batch header, for gap recovery and late joiners. Recovery is time-based because sequence numbers are memory-only. Until this route exists, a client reads the time range from `…/streams/{stream_id}/chunks`.
+- *Planned (§4.10):* `GET /api/v1/live/aim?epoch=&from_seq=&to_seq=`: from the in-memory buffer only. Returns 410 Gone if the range or epoch is no longer available.
 
 ### 4.7 Attachments, export and import
 - `GET /api/v1/sessions/{id}/attachments/{aid}` (for example audio snippet WAV).
-- `GET /api/v1/sessions/{id}/export?format=oosst|csv|csv-trace|json|pdf` (PDF may be produced client-side; see `13-ui-ux-specification.md` §8).
-- `POST /api/v1/import`: multipart `.oosst` or settings JSON. Returns a conflict report.
+- `GET /api/v1/history/sessions/{id}/export.oosst` gives the session file (§4.4). The UI makes the other export formats in the browser (`13-ui-ux-specification.md` §8).
+- `POST /api/v1/history/import` takes a session file (§4.4). `POST /api/v1/settings/import` takes a settings file (§4.3).
 
 ### 4.8 Pairing
 - `POST /api/v1/pairing/start` (owner) with `{role: coach|viewer}`: returns `pin`, `qr_payload`, `qr_svg` and `expires_at`. `qr_payload` is `http://<host>:<port>/pair#t=<one-time token>`. The fragment does not go to the server or to a log. `qr_svg` is an SVG image of `qr_payload`, made on the station, so the UI needs no QR library.
@@ -687,6 +688,139 @@ Presets, implementation status (FR-MOD-002, FR-MOD-005; added 2026-11-17):
   - For each paired station, the hub reads `GET /api/v1/history/sessions` (§4.4) with its station token and the limits of the add route, with a body limit of 16 MiB.
   - For each `ended` or `recovered` session that the library of the hub does not have, it downloads `GET /api/v1/history/sessions/{id}/export.oosst` (connect time-out 3 s, total time-out 300 s, at most 1 GiB) and imports the file as `POST /api/v1/history/import` does (§4.7, conflict choice "ask"). It takes at most 4 sessions of one station in one pass.
   - The station keeps its own copy. An import that gives `identical` changes nothing. A `conflict` is logged and counted, and the hub does not try that session again until it restarts.
+
+### 4.10 Route table
+*Added 2026-12-22 (FR-NET-008, `api-route-check`).* This table has each route of the station with its methods. The class after each method is a class of §2: `public`, `read`, `coach` or `owner`. A test compares the table with the permission table and with the router of the station. A new route needs a row here.
+
+| Path | Methods and classes |
+|---|---|
+| `/` | `GET` public |
+| `/api/v1/about` | `GET` public |
+| `/api/v1/about/license` | `GET` public |
+| `/api/v1/about/third-party` | `GET` public |
+| `/api/v1/audio` | `GET` read |
+| `/api/v1/audio/envelope` | `GET` read |
+| `/api/v1/audio/fingerprint/teach` | `POST` owner, `DELETE` owner |
+| `/api/v1/audio/fingerprint/teach/finish` | `POST` owner |
+| `/api/v1/audio/fingerprint/{fire_kind}` | `DELETE` owner |
+| `/api/v1/audio/peak/reset` | `POST` coach |
+| `/api/v1/audio/preset` | `PUT` coach |
+| `/api/v1/audio/snippets/{id}` | `GET` read |
+| `/api/v1/audio/start` | `POST` coach |
+| `/api/v1/audio/stop` | `POST` coach |
+| `/api/v1/audio/threshold` | `PUT` coach |
+| `/api/v1/audio/what-if` | `POST` coach |
+| `/api/v1/calibration-profiles` | `GET` read |
+| `/api/v1/calibration-profiles/current` | `GET` read, `PATCH` coach |
+| `/api/v1/calibration-profiles/{id}` | `GET` read |
+| `/api/v1/calibration-profiles/{id}/versions` | `GET` read |
+| `/api/v1/calibration/wizard` | `GET` read, `POST` owner, `DELETE` owner |
+| `/api/v1/calibration/wizard/accept` | `POST` owner |
+| `/api/v1/calibration/wizard/retry` | `POST` owner |
+| `/api/v1/calibration/wizard/skip` | `POST` owner |
+| `/api/v1/data` | `GET` owner |
+| `/api/v1/data/backup` | `POST` owner |
+| `/api/v1/data/delete-sessions` | `POST` owner |
+| `/api/v1/data/restore` | `POST` owner |
+| `/api/v1/devices/audio` | `GET` read |
+| `/api/v1/devices/cameras` | `GET` read |
+| `/api/v1/devices/cameras/{id}/calibration/scale` | `POST` coach |
+| `/api/v1/devices/cameras/{id}/calibration/zero` | `PUT` coach |
+| `/api/v1/devices/cameras/{id}/controls` | `GET` coach |
+| `/api/v1/devices/cameras/{id}/controls/{control_id}` | `PUT` coach |
+| `/api/v1/devices/cameras/{id}/detection` | `GET` coach |
+| `/api/v1/devices/cameras/{id}/mode` | `PUT` owner |
+| `/api/v1/devices/cameras/{id}/modes` | `GET` read |
+| `/api/v1/devices/cameras/{id}/performance` | `GET` read |
+| `/api/v1/devices/cameras/{id}/preview` | `GET` read |
+| `/api/v1/devices/sources` | `GET` read |
+| `/api/v1/diagnostics` | `GET` read |
+| `/api/v1/diagnostics/bundle` | `GET` owner |
+| `/api/v1/disciplines` | `GET` read |
+| `/api/v1/equipment` | `GET` read, `POST` coach |
+| `/api/v1/equipment/current` | `PUT` coach |
+| `/api/v1/equipment/{id}` | `GET` read, `PATCH` coach |
+| `/api/v1/history/import` | `POST` owner |
+| `/api/v1/history/progress` | `GET` read |
+| `/api/v1/history/sessions` | `GET` read |
+| `/api/v1/history/sessions/{id}` | `GET` read, `DELETE` owner |
+| `/api/v1/history/sessions/{id}/episodes/{number}` | `GET` read |
+| `/api/v1/history/sessions/{id}/export.oosst` | `GET` read |
+| `/api/v1/history/sessions/{id}/metrics` | `GET` read |
+| `/api/v1/history/sessions/{id}/restore` | `POST` owner |
+| `/api/v1/history/sessions/{id}/shots/{number}` | `GET` read |
+| `/api/v1/history/sessions/{id}/traces` | `GET` read |
+| `/api/v1/hub/range/command` | `POST` coach |
+| `/api/v1/hub/stations` | `GET` read, `POST` owner |
+| `/api/v1/hub/stations/{station_id}/pair` | `POST` owner |
+| `/api/v1/hub/stations/{station_id}/ws` | `GET` read |
+| `/api/v1/info` | `GET` public |
+| `/api/v1/network` | `GET` owner |
+| `/api/v1/pairing/claim` | `GET` public, `POST` public |
+| `/api/v1/pairing/clients` | `GET` owner |
+| `/api/v1/pairing/clients/{client_id}` | `DELETE` owner |
+| `/api/v1/pairing/complete` | `POST` public |
+| `/api/v1/pairing/me` | `GET` public |
+| `/api/v1/pairing/start` | `POST` owner |
+| `/api/v1/presets` | `GET` read, `POST` coach |
+| `/api/v1/presets/import` | `POST` coach |
+| `/api/v1/presets/{id}` | `GET` read, `PATCH` coach, `DELETE` coach |
+| `/api/v1/presets/{id}/export` | `GET` read |
+| `/api/v1/readiness` | `GET` read |
+| `/api/v1/session` | `GET` read, `POST` coach |
+| `/api/v1/session/action` | `POST` coach |
+| `/api/v1/session/camera-shot` | `POST` coach |
+| `/api/v1/session/correct-shot` | `POST` coach |
+| `/api/v1/session/zero` | `POST` coach |
+| `/api/v1/sessions` | `GET` read |
+| `/api/v1/sessions/{id}` | `GET` read, `PATCH` coach |
+| `/api/v1/sessions/{id}/annotations` | `GET` read, `POST` coach |
+| `/api/v1/sessions/{id}/annotations/{annotation_id}` | `PATCH` coach, `DELETE` coach |
+| `/api/v1/sessions/{id}/attachments/{aid}` | `GET` read |
+| `/api/v1/sessions/{id}/audit` | `GET` read |
+| `/api/v1/sessions/{id}/correct-shot` | `POST` coach |
+| `/api/v1/sessions/{id}/episodes` | `GET` read |
+| `/api/v1/sessions/{id}/exclude-shot` | `POST` coach |
+| `/api/v1/sessions/{id}/phases` | `GET` read |
+| `/api/v1/sessions/{id}/recalibrate` | `POST` coach |
+| `/api/v1/sessions/{id}/recompute` | `POST` owner |
+| `/api/v1/sessions/{id}/series` | `GET` read |
+| `/api/v1/sessions/{id}/set-kind` | `POST` coach |
+| `/api/v1/sessions/{id}/shot-delay` | `POST` owner |
+| `/api/v1/sessions/{id}/shots` | `GET` read |
+| `/api/v1/sessions/{id}/sound-events` | `GET` read |
+| `/api/v1/sessions/{id}/streams` | `GET` read |
+| `/api/v1/sessions/{id}/streams/{stream_id}/chunks` | `GET` read |
+| `/api/v1/settings` | `GET` read |
+| `/api/v1/settings/app` | `GET` read, `PATCH` coach |
+| `/api/v1/settings/camera` | `PUT` owner |
+| `/api/v1/settings/export` | `GET` read |
+| `/api/v1/settings/import` | `POST` coach |
+| `/api/v1/settings/schema` | `GET` read |
+| `/api/v1/settings/trace` | `GET` read, `PUT` coach |
+| `/api/v1/shooters` | `GET` read, `POST` coach |
+| `/api/v1/shooters/{id}` | `GET` read, `PATCH` coach |
+| `/api/v1/simulator` | `GET` read |
+| `/api/v1/simulator/events` | `POST` owner |
+| `/api/v1/simulator/truth` | `GET` read |
+| `/api/v1/targets` | `GET` read, `POST` coach |
+| `/api/v1/targets/import` | `POST` coach |
+| `/api/v1/targets/{id}` | `GET` read, `PATCH` coach, `DELETE` coach |
+| `/api/v1/targets/{id}/export` | `GET` read |
+| `/api/v1/ws` | `GET` read |
+| `/{*path}` | `GET` public |
+
+Planned routes. The station does not have these routes yet. Each other route that this document names is in the table above.
+
+| Path | Methods |
+|---|---|
+| `/api/v1/calibration-profiles` | `POST` |
+| `/api/v1/calibration-profiles/{id}` | `PATCH`, `DELETE` |
+| `/api/v1/equipment/{id}` | `DELETE` |
+| `/api/v1/live/aim` | `GET` |
+| `/api/v1/sessions/{id}/aim` | `GET` |
+| `/api/v1/sessions/{id}/stats` | `GET` |
+| `/api/v1/shooters/{id}` | `DELETE` |
 
 ## 5. Versioning and compatibility
 - The protocol and REST are versioned by **major** (`oosst.v1`, `/api/v1`). Within v1, changes are **additive only**: new fields, messages and channels. Clients must ignore unknown fields and message types.
