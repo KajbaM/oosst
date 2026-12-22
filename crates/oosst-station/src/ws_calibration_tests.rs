@@ -314,15 +314,18 @@ async fn fr_cal_015_aim_samples_resolve_to_one_version() {
     let _ = std::fs::remove_dir_all(folder);
 }
 
-/// FR-CAL-002, FR-CAL-005, FR-CAL-015: a manual orientation and roll
-/// change (`PATCH /api/v1/calibration-profiles/current`) creates a
-/// `manual` version. The camera path applies it: with rotate 90 and roll
-/// 5°, +10 px in u is a_cam = (0, 10) mm at 1 px/mm, and the aim point is
-/// R(−5°)·a_cam = (0.872, 9.962) mm.
-#[tokio::test]
-async fn fr_cal_015_manual_rotate_90_and_roll_5_create_a_version() {
-    use crate::calibration_api::update_current;
-    use axum::{body::Bytes, extract::State, response::IntoResponse, Json};
+/// A station with an empty library, the default equipment and a session
+/// actor.
+struct ManualRig {
+    folder: std::path::PathBuf,
+    store: Arc<crate::history::HistoryStore>,
+    writer: crate::history::HistoryWriter,
+    camera: Arc<camera::CameraSettingsStore>,
+    commands: mpsc::Sender<Command>,
+    state: AppState,
+}
+
+fn manual_rig() -> ManualRig {
     let folder = std::env::temp_dir().join(format!("oosst-calib-manual-{}", uuid::Uuid::now_v7()));
     let (store, writer) =
         crate::history::HistoryStore::open(folder.join("oosst.db")).expect("database");
@@ -352,6 +355,226 @@ async fn fr_cal_015_manual_rotate_90_and_roll_5_create_a_version() {
         stations: None,
         stats,
     };
+    ManualRig {
+        folder,
+        store,
+        writer,
+        camera,
+        commands,
+        state,
+    }
+}
+
+/// FR-CAL-015: `PATCH /api/v1/calibration-profiles/{id}` stores the values
+/// of an earlier version as a new `manual` version. The camera path uses
+/// them, also the reference pixel and the lens of the version.
+#[tokio::test]
+async fn fr_cal_015_restore_makes_the_values_of_an_earlier_version_current() {
+    use crate::calibration_api::restore;
+    use axum::{body::Bytes, extract::Path, extract::State, response::IntoResponse, Json};
+    let ManualRig {
+        folder,
+        store,
+        writer,
+        camera,
+        commands,
+        state,
+    } = manual_rig();
+    // Version 1 has 2 px/mm. Version 2 moves the reference pixel by 10 px
+    // and has other lens values.
+    let first = locked();
+    let second = CalibrationParams {
+        reference_px: Some([CENTRE - 10.0, CENTRE]),
+        lens: Some(oosst_core::settings::LensSettings {
+            focal_mm: Some(25.0),
+            ..Default::default()
+        }),
+        ..locked()
+    };
+    for params in [&first, &second] {
+        let changed = crate::calibration_sync::change(
+            &state,
+            TARGET,
+            crate::history::calibration::VersionReason::Wizard,
+            |values| *values = params.clone(),
+        );
+        assert!(changed.await.expect("version"));
+    }
+    let profile = store.calibration_profiles().expect("profiles")[0]["id"]
+        .as_str()
+        .expect("profile")
+        .to_owned();
+    let versions = store.calibration_versions(&profile).expect("versions");
+    let id = |index: usize| versions[index]["id"].clone();
+    let send = |profile: &str, body: Value| {
+        restore(
+            State(state.clone()),
+            Path(profile.to_owned()),
+            Bytes::from(body.to_string()),
+        )
+    };
+    let current = || {
+        let version = camera.calibration_version(TARGET).expect("current version");
+        (version.id.clone(), version.params.clone())
+    };
+    assert_eq!(current().1, second);
+
+    let Json(answer) = send(&profile, json!({"restore_version_id": id(0)}))
+        .await
+        .expect("restore");
+    assert_eq!(answer["version"]["reason"], "manual", "{answer}");
+    assert_eq!(answer["version"]["parent_id"], id(1), "{answer}");
+    assert_eq!(answer["version"]["params"], versions[0]["params"]);
+    assert_eq!(current(), (text(&answer["version"]["id"]), first.clone()));
+    // A target 10 px to the right of the centre: the aim point is on the
+    // left (docs/10 §4.3).
+    assert_aims(
+        &station_aims(current().1, CENTRE + 10.0, CENTRE).await,
+        -5.0,
+        0.0,
+        1e-6,
+    );
+    // The reference pixel and the lens come back with their version.
+    let Json(answer) = send(&profile, json!({"restore_version_id": id(1)}))
+        .await
+        .expect("restore");
+    assert_eq!(current(), (text(&answer["version"]["id"]), second));
+    assert_aims(
+        &station_aims(current().1, CENTRE + 10.0, CENTRE).await,
+        -10.0,
+        0.0,
+        1e-6,
+    );
+    // The current values create no version.
+    let Json(same) = send(&profile, json!({"restore_version_id": id(1)}))
+        .await
+        .expect("same values");
+    assert_eq!(same["version"]["id"], answer["version"]["id"]);
+    let count = || {
+        store
+            .calibration_versions(&profile)
+            .expect("versions")
+            .len()
+    };
+    assert_eq!(count(), 4);
+
+    let status = |result: Result<Json<Value>, crate::shooters_api::ApiError>| {
+        result.map_or_else(|error| error.into_response().status().as_u16(), |_| 200)
+    };
+    for (profile, body, expected) in [
+        (
+            profile.as_str(),
+            json!({"restore_version_id": "unknown"}),
+            400,
+        ),
+        (profile.as_str(), json!({}), 400),
+        ("unknown", json!({"restore_version_id": id(0)}), 404),
+    ] {
+        assert_eq!(
+            status(send(profile, body.clone()).await),
+            expected,
+            "{body}"
+        );
+    }
+    // The profile of another equipment, then a running session.
+    let equipment = camera.equipment().expect("equipment").0;
+    camera.set_test_equipment("other");
+    let body = json!({"restore_version_id": id(0)});
+    assert_eq!(status(send(&profile, body.clone()).await), 409);
+    camera.set_test_equipment(&equipment);
+    let (reply, result) = oneshot::channel();
+    let spec = NewSessionSpec {
+        title: "Restore".into(),
+        target_id: TARGET.into(),
+        input_mode: "simulator".into(),
+        ..NewSessionSpec::default()
+    };
+    commands
+        .send(Command::NewSession { spec, reply })
+        .await
+        .expect("command");
+    result.await.expect("reply").expect("session");
+    assert_eq!(status(send(&profile, body).await), 409);
+    assert_eq!(count(), 4, "a refused restore stores no version");
+    drop((state, store, writer));
+    let _ = std::fs::remove_dir_all(folder);
+}
+
+/// FR-CAL-015, FR-PRO-002: a change of the current equipment of a running
+/// station gives the versions of the new equipment to the camera path. The
+/// versions of the other equipment stay in the library.
+#[tokio::test]
+async fn fr_cal_015_equipment_change_loads_the_versions_of_the_new_equipment() {
+    use crate::equipment_api::{select, CurrentRequest};
+    use axum::{extract::State, Json};
+    let ManualRig {
+        folder,
+        store,
+        writer,
+        camera,
+        state,
+        ..
+    } = manual_rig();
+    let first = camera.equipment().expect("equipment").0;
+    let patch = serde_json::from_value(json!({ "name": "Second" })).expect("patch");
+    let row = writer.equipment_create(patch).await.expect("equipment");
+    let second = text(&row["id"]);
+    let choose = async |id: &str| {
+        let request = serde_json::from_value::<CurrentRequest>(json!({ "id": id }));
+        let answer = select(State(state.clone()), Json(request.expect("request"))).await;
+        assert_eq!(answer.expect("equipment").0["current_id"], id);
+    };
+    let change = |params: CalibrationParams| {
+        crate::calibration_sync::change(
+            &state,
+            TARGET,
+            crate::history::calibration::VersionReason::Wizard,
+            |values| *values = params,
+        )
+    };
+    let zero = |x_mm: f64| CalibrationParams {
+        zero_mm: [x_mm, 0.0],
+        ..locked()
+    };
+    let version = || camera.calibration_version(TARGET).map(|v| v.params.clone());
+
+    choose(&first).await;
+    assert_eq!(version(), None, "no version yet");
+    change(zero(1.0)).await.expect("version of the first");
+    choose(&second).await;
+    assert_eq!(version(), None, "the second equipment has no version");
+    change(zero(2.0)).await.expect("version of the second");
+    choose(&first).await;
+    assert_eq!(version(), Some(zero(1.0)));
+    choose(&second).await;
+    assert_eq!(version(), Some(zero(2.0)));
+    let profiles = store.calibration_profiles().expect("profiles");
+    assert_eq!(profiles.len(), 2, "one profile for each equipment");
+    drop((state, store, writer));
+    let _ = std::fs::remove_dir_all(folder);
+}
+
+fn text(value: &Value) -> String {
+    value.as_str().expect("text").to_owned()
+}
+
+/// FR-CAL-002, FR-CAL-005, FR-CAL-015: a manual orientation and roll
+/// change (`PATCH /api/v1/calibration-profiles/current`) creates a
+/// `manual` version. The camera path applies it: with rotate 90 and roll
+/// 5°, +10 px in u is a_cam = (0, 10) mm at 1 px/mm, and the aim point is
+/// R(−5°)·a_cam = (0.872, 9.962) mm.
+#[tokio::test]
+async fn fr_cal_015_manual_rotate_90_and_roll_5_create_a_version() {
+    use crate::calibration_api::update_current;
+    use axum::{body::Bytes, extract::State, response::IntoResponse, Json};
+    let ManualRig {
+        folder,
+        store,
+        writer,
+        camera,
+        commands,
+        state,
+    } = manual_rig();
     let patch = |body: Value| update_current(State(state.clone()), Bytes::from(body.to_string()));
     let status = |result: Result<Json<Value>, crate::shooters_api::ApiError>| {
         result.map_or_else(|error| error.into_response().status().as_u16(), |_| 200)
