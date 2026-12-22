@@ -293,12 +293,18 @@
 .audio-envelope-candidate.rejected {
   background: var(--envelope-rejected);
 }
+/* The label can lie on the last plot, so it has the background of the plot
+   (NFR-USA-004). */
 .audio-envelope-idle {
   position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
+  top: 50%;
+  left: 50%;
+  width: max-content;
+  max-width: 100%;
   margin: 0;
+  padding: 2px 6px;
+  transform: translate(-50%, -50%);
+  background: var(--n-07);
   color: var(--muted);
   font-size: 11px;
 }
