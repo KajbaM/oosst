@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to OOSST are in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow [Semantic Versioning](https://semver.org/). `cargo xtask release-check <tag>` refuses a release tag without its section here.
+All notable changes to OOSST are in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow [Semantic Versioning](https://semver.org/). `cargo xtask release-check <tag>` refuses a release tag without its section here. A pull request does not edit this file: it adds a fragment in [`changelog.d/`](changelog.d/README.md), and `cargo xtask version` moves the fragments here (NFR-MAIN-011).
 
 ## [Unreleased]
 

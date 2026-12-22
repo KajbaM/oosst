@@ -56,6 +56,7 @@ fn main() -> ExitCode {
             }
             None => Err("usage: cargo xtask version <x.y.z[-rc.N]> [YYYY-MM-DD]".to_owned()),
         },
+        "changelog" => release::show_changelog(&root),
         "licenses" => third_party::licenses(&root),
         "sbom" => third_party::sbom(&root),
         "package" => match std::env::args().nth(2).as_deref() {
@@ -75,7 +76,7 @@ fn main() -> ExitCode {
             return placeholders::run(&root, &std::env::args().skip(2).collect::<Vec<_>>())
         }
         _ => {
-            eprintln!("usage: cargo xtask <ci|web|all|schema|coverage|bench|crosscheck|names|links|placeholders|traceability|golden|version|release-check|package|licenses|sbom|docs>");
+            eprintln!("usage: cargo xtask <ci|web|all|schema|coverage|bench|crosscheck|names|links|changelog|placeholders|traceability|golden|version|release-check|package|licenses|sbom|docs>");
             return ExitCode::from(2);
         }
     };
@@ -133,6 +134,8 @@ fn rust_gates(root: &Path) -> Result<(), String> {
     names_check::run(root)?;
     eprintln!("xtask: documentation links (NFR-USA-007)");
     links_check::run(root)?;
+    eprintln!("xtask: changelog fragments (NFR-MAIN-011)");
+    release::fragment_entries(root)?;
     eprintln!("xtask: placeholder scenarios do not grow (NFR-MAIN-005)");
     placeholders::ratchet(root)?;
     traceability::ratchet(root)?;
