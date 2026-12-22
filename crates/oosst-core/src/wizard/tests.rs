@@ -2,13 +2,16 @@
 //! FR-CAL-005).
 
 use super::{
-    RollPhase, StepStatus, Wizard, WizardError, WizardSample, WizardStep, REPEAT_ADVICE, STEP_ORDER,
+    DeviceInput, RollPhase, StepStatus, TaughtShots, Wizard, WizardError, WizardSample, WizardStep,
+    REPEAT_ADVICE, STEP_ORDER,
 };
+use crate::devices::rate::check_rate;
 use crate::geometry::CalibrationParams;
 use crate::settings::{OrientationSettings, ScaleMode};
 use crate::simulator::render::FrameRenderer;
 use crate::simulator::scenario::Scenario;
 use crate::simulator::trajectory::Trajectory;
+use crate::vision::flicker::FlickerReport;
 use crate::Target;
 use serde_json::{json, Value};
 
@@ -63,22 +66,28 @@ fn fr_cal_007_wizard_chains_the_steps() {
     assert_eq!(
         STEP_ORDER,
         [
+            WizardStep::DeviceCheck,
             WizardStep::Orientation,
             WizardStep::ImageQuality,
             WizardStep::ScaleLock,
             WizardStep::Roll,
             WizardStep::TapTest,
             WizardStep::Zeroing,
+            WizardStep::TeachShots,
         ]
     );
     let (samples, [width, height]) = right_up_samples(json!({}));
     let base = CalibrationParams::default();
     let mut wizard = Wizard::chain(base.clone(), width, height, BLACK_MM);
+    assert_eq!(wizard.current_step(), Some(WizardStep::DeviceCheck));
+    assert_eq!(wizard.accept(), Err(WizardError::NoResult));
+    wizard.set_device(device(100.0, 0.1));
+    wizard.accept().expect("the camera passes");
     assert_eq!(wizard.current_step(), Some(WizardStep::Orientation));
     assert_eq!(wizard.accept(), Err(WizardError::NoResult));
     run_orientation(&mut wizard, &samples);
     wizard.accept().expect("orientation passes");
-    let mut visited = vec![WizardStep::Orientation];
+    let mut visited = vec![WizardStep::DeviceCheck, WizardStep::Orientation];
     while let Some(step) = wizard.current_step() {
         visited.push(step);
         if step == WizardStep::ImageQuality {
@@ -95,11 +104,13 @@ fn fr_cal_007_wizard_chains_the_steps() {
     let statuses: Vec<StepStatus> = view.steps.iter().map(|step| step.status).collect();
     assert_eq!(statuses[0], StepStatus::Passed);
     assert_eq!(statuses[1], StepStatus::Passed);
-    assert!(statuses[2..]
+    assert_eq!(statuses[2], StepStatus::Passed);
+    assert!(statuses[3..]
         .iter()
         .all(|status| *status == StepStatus::Skipped));
     assert_eq!(wizard.params(), &base, "an upright camera needs no change");
     assert!(!wizard.changed());
+    assert_eq!(view.base, view.params);
     assert_eq!(wizard.skip(), Err(WizardError::Finished));
 
     // Each step also runs alone.
@@ -110,6 +121,101 @@ fn fr_cal_007_wizard_chains_the_steps() {
         single.skip().expect("skip");
         assert!(single.is_finished());
     }
+}
+
+/// A camera with a requested rate of 100 fps: the delivered rate, and the
+/// brightness change of the light in percent (limits 95 % and 2 %).
+fn device(delivered_fps: f64, flicker_pct: f64) -> DeviceInput {
+    DeviceInput {
+        format: Some("GREY".to_owned()),
+        rate: check_rate(100.0, delivered_fps, 95.0),
+        flicker: Some(FlickerReport {
+            light_hz: 100.0,
+            alias_hz: 0.0,
+            amplitude_pct: flicker_pct,
+            warn: flicker_pct >= 2.0,
+        }),
+        exposure_manual: Some(true),
+        exposure_priority_off: Some(true),
+    }
+}
+
+/// docs/13 §7.5 step 1: the rate and the flicker decide the device check.
+/// The exposure controls give only advice.
+#[test]
+fn fr_cal_007_device_check_needs_the_rate_and_steady_light() {
+    let check = |input: DeviceInput| {
+        let mut wizard = Wizard::single(
+            WizardStep::DeviceCheck,
+            CalibrationParams::default(),
+            800,
+            600,
+            BLACK_MM,
+        );
+        assert!(wizard.set_device(input.clone()), "the first value");
+        assert!(!wizard.set_device(input), "no change");
+        let view = wizard.view().device_check.expect("device check");
+        assert_eq!((view.width, view.height), (800, 600));
+        let accepted = wizard.accept();
+        assert_eq!(view.passed, accepted.is_ok());
+        assert_eq!(wizard.is_finished(), accepted.is_ok());
+        accepted
+    };
+    assert_eq!(check(device(95.0, 1.9)), Ok(()));
+    assert_eq!(check(device(94.9, 0.1)), Err(WizardError::Rejected));
+    assert_eq!(check(device(100.0, 2.0)), Err(WizardError::Rejected));
+    // Automatic exposure and a missing control do not stop the step.
+    let automatic = DeviceInput {
+        exposure_manual: Some(false),
+        exposure_priority_off: None,
+        ..device(100.0, 0.1)
+    };
+    assert_eq!(check(automatic), Ok(()));
+    // Without a measurement there is no result.
+    let no_rate = DeviceInput {
+        rate: None,
+        ..device(100.0, 0.1)
+    };
+    let no_flicker = DeviceInput {
+        flicker: None,
+        ..device(100.0, 0.1)
+    };
+    assert_eq!(check(no_rate), Err(WizardError::NoResult));
+    assert_eq!(check(no_flicker), Err(WizardError::NoResult));
+}
+
+#[test]
+fn fr_cal_007_retry_of_the_device_check_measures_again() {
+    let base = CalibrationParams::default();
+    let mut wizard = Wizard::chain(base, 800, 600, BLACK_MM);
+    wizard.set_device(device(50.0, 0.1));
+    assert_eq!(wizard.accept(), Err(WizardError::Rejected));
+    wizard.retry().expect("retry");
+    assert_eq!(wizard.view().device_check, None);
+    wizard.skip().expect("skip");
+    // The other steps do not use the camera state.
+    assert!(!wizard.set_device(device(100.0, 0.1)));
+    assert_eq!(wizard.view().device_check, None);
+}
+
+/// docs/13 §7.5 step 8: one taught fingerprint passes the teach step.
+#[test]
+fn fr_cal_007_teach_step_needs_one_taught_shot() {
+    let base = CalibrationParams::default();
+    let mut wizard = Wizard::single(WizardStep::TeachShots, base, 800, 600, BLACK_MM);
+    assert_eq!(wizard.view().taught, Some(TaughtShots::default()));
+    assert_eq!(wizard.accept(), Err(WizardError::NoResult));
+    let taught = TaughtShots {
+        live: None,
+        dry: Some(5),
+    };
+    assert!(wizard.set_taught(taught));
+    assert!(!wizard.set_taught(taught), "no change");
+    assert_eq!(wizard.view().taught, Some(taught));
+    wizard.accept().expect("taught");
+    assert!(wizard.is_finished());
+    assert_eq!(wizard.view().taught, None);
+    assert!(!wizard.changed(), "the teach step changes no parameter");
 }
 
 #[test]

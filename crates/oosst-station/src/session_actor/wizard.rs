@@ -14,7 +14,9 @@ use super::Actor;
 use crate::calibration_sync::WizardStorage;
 use oosst_core::geometry::CalibrationParams;
 use oosst_core::session::{Command as EngineCommand, PhaseKind, SessionStatus, ShotKind};
-use oosst_core::wizard::{OrientationPhase, Wizard, WizardSample, WizardStep, WizardView};
+use oosst_core::wizard::{
+    DeviceInput, OrientationPhase, TaughtShots, Wizard, WizardSample, WizardStep, WizardView,
+};
 use serde::Serialize;
 use serde_json::json;
 
@@ -48,6 +50,17 @@ pub enum WizardRequest {
     /// Ends the wizard and its calibration phase.
     Stop,
     Get,
+    /// Gives a measured value to the active step.
+    Measured(Box<WizardMeasured>),
+}
+
+/// A value that the station measured for the active step.
+#[derive(Clone, Debug)]
+pub enum WizardMeasured {
+    /// The state of the camera, for the device check.
+    Device(DeviceInput),
+    /// The taught shots, for the teach step.
+    Taught(TaughtShots),
 }
 
 /// The wizard state for clients (`GET /api/v1/calibration/wizard`, the
@@ -94,6 +107,15 @@ impl Actor {
                 }
                 self.end_calibration_phase();
                 self.publish_wizard();
+            }
+            WizardRequest::Measured(measured) => {
+                let changed = self.wizard.as_mut().is_some_and(|run| match *measured {
+                    WizardMeasured::Device(input) => run.wizard.set_device(input),
+                    WizardMeasured::Taught(taught) => run.wizard.set_taught(taught),
+                });
+                if changed {
+                    self.publish_wizard();
+                }
             }
             action => {
                 let run = self

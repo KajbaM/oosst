@@ -159,6 +159,7 @@ All procedures are available in the **Calibration wizard** (`13-ui-ux-specificat
 - The wizard starts from the parameters that the camera path applies now: the current version, or the camera calibration without a version (§8). Each step starts from the results that the earlier steps accepted.
 - When the user accepts a result that changes the parameters, the station stores a version with reason `wizard`. The version applies from now: the camera path uses it from the next frame, and the session records the version-change event at the time of that frame. Earlier samples keep their version.
 - In simulator mode, the station stores wizard versions only in a library that is not the user's default library (for example, the temporary library of tests and E2E runs). With the default library, the wizard shows the result and states that it is not stored.
+- The device check and the teach step use values that the station measures: the delivered frame rate, the flicker and the exposure controls of the camera, and the taught fingerprints. The core decides (`13` §7.5).
 - The REST endpoints are in `17` §4.3. The station sends the wizard state as the `calibration.wizard` message on the `state` channel.
 
 ### 6.1 Orientation (FR-CAL-002)

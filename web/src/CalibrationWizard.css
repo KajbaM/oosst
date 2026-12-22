@@ -116,6 +116,9 @@
 .wizard-pass {
   color: var(--lime);
 }
+.wizard-unknown {
+  color: var(--muted);
+}
 .wizard-fail {
   color: var(--orange);
 }
