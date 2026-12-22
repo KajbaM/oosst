@@ -116,19 +116,22 @@ jobs:
           node-version: 22
       - run: npx --yes @fission-ai/openspec@1.16.1 validate --all --strict
 
+  # Checks the changed files of a pull request. The job name `changelog` is
+  # a required check of `main`, so it stays.
   changelog:
-    if: github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'no-changelog')
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+      - run: git diff --name-only "origin/${{ github.base_ref }}...HEAD" > "$RUNNER_TEMP/files"
       # A pull request that changes code also has a changelog fragment
       # `changelog.d/<change>.md` (NFR-MAIN-011) or changes CHANGELOG.md
       # (NFR-MAIN-009); the label `no-changelog` skips the check.
-      - run: |
-          files=$(git diff --name-only origin/${{ github.base_ref }}...HEAD)
-          entry=$(echo "$files" | grep -E '^(CHANGELOG\.md|changelog\.d/[^/]+\.md)$' | grep -vx 'changelog.d/README.md' || true)
-          if echo "$files" | grep -qE '^(crates|web/src|xtask)/' && [ -z "$entry" ]; then
-            echo "Add a changelog fragment changelog.d/<change>.md (see changelog.d/README.md), or set the label no-changelog." && exit 1
-          fi
+      - if: "!contains(github.event.pull_request.labels.*.name, 'no-changelog')"
+        run: tools/ci/check-pr-files.sh changelog < "$RUNNER_TEMP/files"
+      # A pull request that changes product code also changes the spec
+      # (NFR-MAIN-005); the label `no-spec` skips the check.
+      - if: "!contains(github.event.pull_request.labels.*.name, 'no-spec')"
+        run: tools/ci/check-pr-files.sh spec < "$RUNNER_TEMP/files"

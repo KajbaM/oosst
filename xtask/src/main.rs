@@ -26,6 +26,7 @@ mod links_check;
 mod names_check;
 mod package;
 mod placeholders;
+mod pr_files;
 mod release;
 mod settings_check;
 mod test_retry;

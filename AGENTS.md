@@ -54,7 +54,7 @@ No requirement has the migration placeholder scenario ("the result satisfies the
    - Merge a whole stack from the top down with rebase merge: each pull request into the branch below it, then the bottom pull request into `main` after its required checks pass. Do not squash-merge a pull request of a stack.
    - Do not delete a branch by hand while a pull request uses it as base. GitHub then closes that pull request.
 4. **Track requirements in OpenSpec** (`openspec/specs/`, `openspec/changes/`). Test names carry the ids.
-5. **Update the spec** in the same change when you refine behaviour: delta specs for requirements, `docs/design/` for narrative. Record architectural changes as a new ADR in `docs/design/15`.
+5. **Update the spec** in the same change when you refine behaviour: delta specs for requirements, `docs/design/` for narrative. Record architectural changes as a new ADR in `docs/design/15`. The CI job `changelog` fails when a pull request changes product code and no spec (NFR-MAIN-005). Set the label `no-spec` when the behaviour does not change, for example for a refactoring.
 6. **Never weaken a test tolerance or delete a test** to make CI pass without a spec change approved by a human.
 7. **Golden datasets** (`testdata/golden`) are updated only through `oosst-station replay --emit`, with human approval noted in the PR.
 8. If a requirement is ambiguous, add an entry to `docs/design/21-open-questions-and-assumptions.md` and continue with the most conservative, configurable default.
