@@ -64,7 +64,8 @@ pub struct AimStreams {
 
 fn record(recorded: &RecordedPoint) -> AimRecord {
     let point = &recorded.point;
-    // Samples without a camera detection have no raw values.
+    // Samples without a camera detection have no raw values. Their
+    // confidence is full and their method mask is 0 (docs/16 §5.3).
     let (u_px, v_px, r_px) = recorded.raw.map_or((f32::NAN, f32::NAN, 0.0), |raw| {
         (raw.u_px, raw.v_px, raw.r_px)
     });
@@ -75,8 +76,8 @@ fn record(recorded: &RecordedPoint) -> AimRecord {
         v_px,
         // Fixed point r × 32; NaN gives 0 (docs/16 §5.3).
         r_px_x32: (r_px * 32.0).round() as u16,
-        conf_x255: 255,
-        methods: 0,
+        conf_x255: recorded.raw.map_or(255, |raw| raw.conf),
+        methods: recorded.raw.map_or(0, |raw| raw.methods),
         flags: FLAG_VALID,
         frame_seq: (point.seq & 0xFFFF) as u16,
     }
@@ -89,6 +90,8 @@ fn break_marker(point: &RecordedPoint) -> AimRecord {
         u_px: f32::NAN,
         v_px: f32::NAN,
         r_px_x32: 0,
+        conf_x255: 0,
+        methods: 0,
         flags: FLAG_REJECTED,
         ..record(point)
     }

@@ -199,7 +199,9 @@ impl Tracker {
             sample.v_px = c.v as f32;
             sample.r_px = c.r as f32;
             sample.conf = (c.confidence.clamp(0.0, 1.0) * 255.0).round() as u8;
-            sample.methods = c.method.bit();
+            // The fused candidate has the mask of all methods that made it
+            // (docs/08 §5); a single detector gives only its own bit.
+            sample.methods = c.quality.methods | c.method.bit();
             if c.quality.border_touch {
                 sample.flags |= flags::BORDER;
             }
