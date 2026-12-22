@@ -6,6 +6,7 @@ All notable changes to OOSST are in this file. The format follows [Keep a Change
 
 ### Changed
 
+- Actor load test (NFR-REL-002, `actor-load-own-work`): the limit of 15 ms for a write after a change applies to the work of the session actor, without the disk time of the History writer. The actor does not wait for the disk in a session. The test prints the time of the whole write and of its phases. Project owner decision, 2026-12-22.
 - Soak drift check (NFR-REL-002, `soak-drift-floor`): the aim latency p95 at the end of the soak can be 1.1 × the start value or the start value + 1 ms, whichever is larger. At a p95 of 2 to 3 ms, the samples move by 0.2 to 0.6 ms without a trend. Project owner decision, 2026-12-22.
 - Start of the real-time threads (NFR-PERF-011, `thread-start-priority`): on Windows the camera, vision and audio threads have their raised priority from their start. Before, a new thread waited at the normal priority for its first time slice, so a camera open under full CPU load lost frames.
 - Pipeline drops over a reconnect (A10, NFR-REL-002, NFR-PERF-001, `drop-count-restart`): `camera.performance.pipeline_drops_since_station_start` counts the drops of all starts of the camera pipeline. The soak checks it, so the drops before the reconnect of the scenario at 120 s are no longer hidden.
