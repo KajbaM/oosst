@@ -102,6 +102,10 @@ pub struct SimDevices {
     /// scenario time of the newest frame that the camera sensor delivered
     /// or dropped on purpose, µs. `i64::MIN` while no camera runs.
     camera_clock_us: AtomicI64,
+    /// The frames of the frame loop of the last closed camera. A camera
+    /// that opens again does not render them again (`thread-priority`
+    /// design D5).
+    frame_loop: Mutex<Option<camera::FrameLoop>>,
 }
 
 impl SimDevices {
@@ -167,6 +171,7 @@ impl SimDevices {
             playback,
             record,
             camera_clock_us: AtomicI64::new(i64::MIN),
+            frame_loop: Mutex::new(None),
         }))
     }
 

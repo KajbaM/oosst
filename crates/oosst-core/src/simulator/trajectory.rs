@@ -303,6 +303,23 @@ impl Trajectory {
         }
     }
 
+    /// The frame indices that [`Self::loop_frame_index`] gives for
+    /// `frames` loop frames, in increasing order. The simulated camera
+    /// renders them before its first frame (`thread-priority` design D5).
+    /// Empty when `frames` is 0.
+    pub fn loop_frame_sources(&self, fps: f64, frames: u64) -> Vec<u64> {
+        if frames == 0 {
+            return Vec::new();
+        }
+        let Some(first) = self.cycles.first().filter(|_| self.script.is_none()) else {
+            return (0..frames).collect();
+        };
+        let anchor = libm::ceil(first.hold_start_us.max(0) as f64 * fps / 1e6) as u64;
+        let mut sources: Vec<u64> = std::iter::once(0).chain(anchor..anchor + frames).collect();
+        sources.dedup();
+        sources
+    }
+
     /// Aim position far outside the frame, mm.
     pub fn park(&self) -> AimPosition {
         AimPosition {

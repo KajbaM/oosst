@@ -406,3 +406,23 @@ fn fr_sim_001_frame_loop_follows_the_phase_of_each_shot() {
     // Without a loop each index is its own frame.
     assert_eq!(trajectory.loop_frame_index(fps, 0, 123_456), 123_456);
 }
+
+/// `thread-priority` design D5: the simulated camera renders the loop
+/// frames before its first frame, so each frame that the loop gives is in
+/// the list of sources.
+#[test]
+fn fr_sim_001_frame_loop_sources_hold_each_loop_frame() {
+    let parsed = scenario(BASIC);
+    let trajectory = trajectory(&parsed);
+    let fps = parsed.fps;
+    let frames = 50;
+    let sources = trajectory.loop_frame_sources(fps, frames);
+    assert_eq!(sources.len(), 51, "frame 0 and the loop frames");
+    assert!(sources.windows(2).all(|pair| pair[0] < pair[1]));
+    let last = libm::ceil(trajectory.cycles()[3].shot_us as f64 * fps / 1e6) as u64;
+    for index in 0..last {
+        let source = trajectory.loop_frame_index(fps, frames, index);
+        assert!(sources.binary_search(&source).is_ok(), "frame {index}");
+    }
+    assert!(trajectory.loop_frame_sources(fps, 0).is_empty());
+}
