@@ -645,6 +645,8 @@ async fn fr_data_003_aim_records_keep_the_confidence_and_the_methods() {
                 r_px: 60.0,
                 conf: 100 + i as u8,
                 methods: 1 + 2 * i as u8,
+                flags: 1,
+                frame_seq: i as u64,
             }),
             ..point(i * 10_000, 0.5, i as u64, 0, i == 0)
         })

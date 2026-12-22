@@ -349,6 +349,8 @@ mod tests {
                             r_px: 20.0,
                             conf: 230,
                             methods: 3,
+                            flags: 1,
+                            frame_seq: (k * 10 + j) as u64,
                         }),
                     }
                 })

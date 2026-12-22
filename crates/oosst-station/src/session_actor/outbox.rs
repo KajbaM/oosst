@@ -47,6 +47,7 @@ pub(super) const HISTORY_WAIT_KINDS: [&str; 2] = ["full", "light"];
 #[derive(Clone, Default)]
 struct Rows {
     points: Vec<history::RecordedPoint>,
+    frames: Vec<history::RecordedFrame>,
     shifts: Vec<history::SampleShift>,
     snippets: Vec<history::SnippetAttachment>,
     calibration_events: Vec<history::calibration::CalibrationEvent>,
@@ -58,6 +59,7 @@ impl Rows {
     fn take(actor: &mut Actor) -> Self {
         Self {
             points: std::mem::take(&mut actor.recorded_points),
+            frames: std::mem::take(&mut actor.recorded_frames),
             shifts: std::mem::take(&mut actor.pending_shifts),
             snippets: std::mem::take(&mut actor.pending_snippets),
             calibration_events: std::mem::take(&mut actor.pending_calibration_events),
@@ -73,6 +75,7 @@ impl Rows {
             *later = rows;
         }
         front(self.points, &mut actor.recorded_points);
+        front(self.frames, &mut actor.recorded_frames);
         front(self.shifts, &mut actor.pending_shifts);
         front(self.snippets, &mut actor.pending_snippets);
         front(
@@ -172,6 +175,7 @@ pub(super) fn start_full(actor: &mut Actor, writer: &history::HistoryWriter) -> 
     let request = history::SaveRequest {
         snapshot: Arc::clone(&snapshot),
         points: sent.points,
+        frames: sent.frames,
         shifts: sent.shifts,
         extra: actor.storage_extra(),
         snippets: sent.snippets,
@@ -204,6 +208,7 @@ pub(super) fn start_light(
     });
     let rows = Rows {
         points: std::mem::take(&mut actor.recorded_points),
+        frames: std::mem::take(&mut actor.recorded_frames),
         streams: std::mem::take(&mut actor.pending_streams),
         ..Rows::default()
     };
@@ -211,6 +216,7 @@ pub(super) fn start_light(
     let request = history::SaveRequest {
         snapshot: Arc::clone(&saved.snapshot),
         points: sent.points,
+        frames: sent.frames,
         shifts: Vec::new(),
         extra: history::Extra::default(),
         snippets: Vec::new(),

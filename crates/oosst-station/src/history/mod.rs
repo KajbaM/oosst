@@ -92,6 +92,17 @@ pub struct RecordedPoint {
     pub raw: Option<RawPixels>,
 }
 
+/// A processed camera frame whose sample is not in a trace (A9,
+/// FR-DATA-003): a rejected sample, a frame without a target, or a valid
+/// sample outside each trace and held run.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RecordedFrame {
+    pub t_us: i64,
+    /// The calibrated aim point of a valid sample.
+    pub aim_mm: Option<(f64, f64)>,
+    pub raw: RawPixels,
+}
+
 /// The raw image position, the radius and the quality of a detection
 /// (docs/10 §2, FR-DATA-003).
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
@@ -103,6 +114,12 @@ pub struct RawPixels {
     pub conf: u8,
     /// Bitmask of the detection methods (docs/08 §8.1).
     pub methods: u8,
+    /// The flag bits of the tracker sample (docs/08 §8.1).
+    #[serde(default)]
+    pub flags: u16,
+    /// The camera frame number, as in `interp_json` of a shot.
+    #[serde(default)]
+    pub frame_seq: u64,
 }
 
 /// The raw camera frame of the samples of a session: the image size and
@@ -157,6 +174,8 @@ pub struct SaveRequest {
     /// commit (OpenSpec change `actor-flush-load`, design D3).
     pub snapshot: Arc<Snapshot>,
     pub points: Vec<RecordedPoint>,
+    /// The camera frames that are not in `points`, in time order.
+    pub frames: Vec<RecordedFrame>,
     pub shifts: Vec<SampleShift>,
     pub extra: Extra,
     pub snippets: Vec<SnippetAttachment>,
@@ -190,6 +209,7 @@ impl SaveRequest {
         Self {
             snapshot: Arc::new(snapshot),
             points: Vec::new(),
+            frames: Vec::new(),
             shifts: Vec::new(),
             extra: Extra::default(),
             snippets: Vec::new(),
