@@ -52,6 +52,8 @@ serde = { workspace = true, features = ["rc"] }
 serde_json.workspace = true
 # SHA-256 of the client tokens (FR-NET-003, ADR-012, ADR-013).
 sha2 = "0.11"
+# The first-start file of the Raspberry Pi image (NFR-INST-010).
+toml = { version = "1", default-features = false, features = ["parse", "serde", "std"] }
 tokio = { workspace = true, features = ["signal"] }
 tracing = "0.1"
 tracing-subscriber = "0.3"

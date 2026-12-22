@@ -288,15 +288,21 @@ async fn station_main() -> anyhow::Result<()> {
     };
     // A station without a screen turns LAN access and mDNS on at its first
     // start (NFR-INST-010). A failure is logged; the station still starts.
-    if options.headless {
-        if let Err(error) = headless::provision(&app_settings) {
-            tracing::error!(%error, "headless provisioning failed");
+    let first_boot = if options.headless {
+        match headless::provision(&app_settings, options.first_boot.as_deref()) {
+            Ok(result) => Some(result),
+            Err(error) => {
+                tracing::error!(%error, "headless provisioning failed");
+                Some(headless::FirstBoot::Refused { error })
+            }
         }
-    }
+    } else {
+        None
+    };
     let (commands, command_rx) = mpsc::channel(128);
     let (events, _) = broadcast::channel(2048);
     // The hub subscribes before any producer runs, so it sees every event.
-    let stats = Arc::new(diagnostics::StationStats::new());
+    let stats = Arc::new(diagnostics::StationStats::with_first_boot(first_boot));
     let hub = hub::Hub::new(hub::HubConfig::from_settings(&defaults), Arc::clone(&stats));
     hub.spawn_pump(events.subscribe());
     let (history_store, history_writer) =

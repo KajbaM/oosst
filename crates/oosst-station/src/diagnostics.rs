@@ -42,6 +42,8 @@ pub struct StationStats {
     owner_claims: AtomicU64,
     owner_claims_refused: AtomicU64,
     rejected_hub_address: AtomicU64,
+    /// The first-start file of a `--headless` station (NFR-INST-010).
+    first_boot: Option<crate::headless::FirstBoot>,
 }
 
 impl StationStats {
@@ -61,6 +63,15 @@ impl StationStats {
             owner_claims: AtomicU64::new(0),
             owner_claims_refused: AtomicU64::new(0),
             rejected_hub_address: AtomicU64::new(0),
+            first_boot: None,
+        }
+    }
+
+    /// The counters of a station with the result of its first-start file.
+    pub fn with_first_boot(first_boot: Option<crate::headless::FirstBoot>) -> Self {
+        Self {
+            first_boot,
+            ..Self::new()
         }
     }
 
@@ -331,6 +342,9 @@ pub fn build(state: &AppState, actor: Result<ActorDiagnostics, String>) -> Value
             "log_level": crate::logging::current().map(|level| level.to_string().to_lowercase()),
             // Device groups on Linux (NFR-INST-005); null elsewhere.
             "permissions": crate::permissions::linux(),
+            // The first-start file (NFR-INST-010); null without
+            // `--headless`.
+            "first_boot": stats.first_boot,
         },
         "session": session,
         "stream": {

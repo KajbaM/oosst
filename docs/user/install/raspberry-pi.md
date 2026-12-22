@@ -38,6 +38,22 @@ You need Raspberry Pi OS 12 Lite (64-bit) on the microSD card. In Raspberry Pi I
 6. Enter a name for the device, and select **Continue as the owner**.
    This device is now the owner of the station. It can change all settings and pair other devices.
 
+### Set the lane before the first start
+
+You can set the lane number and the lane name on the microSD card. Do this before the first start of OOSST:
+
+1. Open the boot partition of the microSD card on your computer. Its name is `bootfs`.
+2. Make the file `oosst-firstboot.toml` with these lines:
+
+   ```toml
+   lane_number = 3
+   lane_name = "Lane 3"
+   ```
+
+OOSST reads the file only at its first start. Later, change the lane in Settings → **Station**. If the file has an error, OOSST ignores the file and starts with lane 1.
+
+### LAN access
+
 The first start turns on LAN access and the station name on the network. You can turn LAN access off in Settings → **Station** → **Network**.
 
 > Only the first device that selects **Continue as the owner** becomes the owner. After 30 minutes, or when an owner exists, other devices see the pairing page. The owner then pairs them with a PIN. See [Coach view on a tablet](../use/coach-view.md#pair-the-tablet).

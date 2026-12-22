@@ -638,7 +638,7 @@ mod tests {
         assert!(!ARCHIVE_FILES.contains(&"oosst.service"));
         let unit = std::fs::read_to_string(files.join("oosst.service")).expect("unit");
         for line in [
-            "ExecStart=/usr/bin/oosst-station --headless",
+            "ExecStart=/usr/bin/oosst-station --headless --firstboot /boot/firmware/oosst-firstboot.toml",
             "User=oosst",
             "WantedBy=multi-user.target",
         ] {

@@ -25,6 +25,10 @@ OPTIONS:
                      exists, the first LAN device that selects \"Set up this
                      station\" within network.owner_claim_minutes (default
                      30) becomes the owner.
+    --firstboot <FILE.toml>
+                     Only with --headless: the first start reads the lane
+                     number (lane_number) and the lane name (lane_name) from
+                     this file. A later start ignores the file.
     --portable       Keep the settings and the library in data/ beside the
                      executable (docs/16 §2). A file named \"portable\" beside
                      the executable does the same.
@@ -64,6 +68,8 @@ pub struct Options {
     /// `--headless`: no browser, no tray, the first-start provisioning
     /// and the owner claim (FR-NET-003, NFR-INST-010).
     pub headless: bool,
+    /// The first-start file of a `--headless` station (NFR-INST-010).
+    pub first_boot: Option<std::path::PathBuf>,
     /// Hub mode: no capture devices and no session (FR-HUB-001).
     pub hub: bool,
 }
@@ -168,6 +174,7 @@ where
             tray: true,
             simulate: None,
             headless: false,
+            first_boot: None,
             hub: false,
         };
         return match parse_station(args, None, None, false)? {
@@ -233,6 +240,7 @@ fn parse_station(
     let mut simulate = None;
     let mut hub = false;
     let mut headless = false;
+    let mut first_boot = None;
     let mut args = args.into_iter();
     while let Some(arg) = args.next() {
         let arg = arg
@@ -256,6 +264,12 @@ fn parse_station(
                     .ok_or_else(|| "--simulate needs a scenario file".to_owned())?;
                 simulate = Some(std::path::PathBuf::from(value));
             }
+            "--firstboot" => {
+                let value = args
+                    .next()
+                    .ok_or_else(|| "--firstboot needs a file".to_owned())?;
+                first_boot = Some(std::path::PathBuf::from(value));
+            }
             "--port" => {
                 let value = args
                     .next()
@@ -268,6 +282,8 @@ fn parse_station(
                     port = Some(parse_port(value, "--port")?);
                 } else if let Some(value) = other.strip_prefix("--simulate=") {
                     simulate = Some(std::path::PathBuf::from(value));
+                } else if let Some(value) = other.strip_prefix("--firstboot=") {
+                    first_boot = Some(std::path::PathBuf::from(value));
                 } else {
                     return Err(format!("unknown argument `{other}`; see --help"));
                 }
@@ -276,6 +292,9 @@ fn parse_station(
     }
     if hub && simulate.is_some() {
         return Err(hub_refused("--simulate"));
+    }
+    if first_boot.is_some() && !headless {
+        return Err("--firstboot needs --headless".to_owned());
     }
     if headless {
         // A station without a screen opens no browser and no tray icon.
@@ -289,6 +308,7 @@ fn parse_station(
         simulate,
         hub,
         headless,
+        first_boot,
     }))
 }
 
@@ -405,6 +425,7 @@ mod tests {
                 simulate: None,
                 hub: false,
                 headless: false,
+                first_boot: None,
             }))
         );
     }
@@ -418,6 +439,7 @@ mod tests {
             simulate: Some("testdata/scenarios/basic_ap10.json".into()),
             hub: false,
             headless: false,
+            first_boot: None,
         }));
         assert_eq!(
             run(
@@ -450,6 +472,7 @@ mod tests {
                 tray: true,
                 simulate: None,
                 headless: false,
+                first_boot: None,
                 hub: true,
             }))
         );
@@ -481,6 +504,7 @@ mod tests {
                 simulate: None,
                 hub: false,
                 headless: false,
+                first_boot: None,
             }))
         );
         assert_eq!(
@@ -492,6 +516,7 @@ mod tests {
                 simulate: None,
                 hub: false,
                 headless: false,
+                first_boot: None,
             }))
         );
     }
@@ -556,6 +581,7 @@ mod tests {
             tray: false,
             simulate: None,
             headless: true,
+            first_boot: None,
             hub: false,
         }));
         assert_eq!(run(&["--headless"], None), expected);
@@ -571,6 +597,24 @@ mod tests {
             panic!("defaults");
         };
         assert!(!options.headless);
+    }
+
+    #[test]
+    fn nfr_inst_010_firstboot_needs_headless() {
+        for args in [
+            &["--headless", "--firstboot", "/boot/firmware/first.toml"][..],
+            &["--firstboot=/boot/firmware/first.toml", "--headless"],
+        ] {
+            let Ok(Parsed::Run(options)) = run(args, None) else {
+                panic!("{args:?}");
+            };
+            assert_eq!(
+                options.first_boot.as_deref(),
+                Some(std::path::Path::new("/boot/firmware/first.toml"))
+            );
+        }
+        assert!(run(&["--firstboot", "first.toml"], None).is_err());
+        assert!(run(&["--headless", "--firstboot"], None).is_err());
     }
 
     #[test]

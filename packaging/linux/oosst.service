@@ -13,7 +13,9 @@ After=network-online.target sound.target
 Type=simple
 User=oosst
 Group=oosst
-ExecStart=/usr/bin/oosst-station --headless
+# The first start reads the lane number and the lane name from this file
+# on the boot partition, if the file exists. Later starts ignore it.
+ExecStart=/usr/bin/oosst-station --headless --firstboot /boot/firmware/oosst-firstboot.toml
 Restart=on-failure
 RestartSec=5
 # The settings and the library are in /var/lib/oosst (the home folder
