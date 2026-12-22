@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Archive, ArchiveRestore, Pencil, Plus, Save, Users } from 'lucide-react';
-import { errorMessage, requestJson } from './api';
+import { Archive, ArchiveRestore, Pencil, Plus, Save, Trash2, Users } from 'lucide-react';
+import { errorMessage, requestDelete, requestJson } from './api';
+import DeleteConfirm from './DeleteConfirm';
 import { t } from './i18n';
 import type { Shooter, ShooterSide } from './types';
 import './ShooterProfiles.css';
@@ -35,6 +36,7 @@ export default function ShooterProfiles() {
   const [shooters, setShooters] = useState<Shooter[] | null>(null);
   const [showArchived, setShowArchived] = useState(false);
   const [form, setForm] = useState<ShooterForm | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -62,6 +64,21 @@ export default function ShooterProfiles() {
       setError(t('shooters.saveError', { message: errorMessage(reason) }));
       return false;
     } finally {
+      setBusy(false);
+    }
+  }
+
+  /** Deletes a shooter. The station refuses a shooter that has sessions. */
+  async function remove(shooter: Shooter) {
+    setBusy(true);
+    setError('');
+    try {
+      await requestDelete(`/api/v1/shooters/${encodeURIComponent(shooter.id)}`);
+      await load();
+    } catch (reason) {
+      setError(t('shooters.deleteError', { message: errorMessage(reason) }));
+    } finally {
+      setDeleting(null);
       setBusy(false);
     }
   }
@@ -224,38 +241,58 @@ export default function ShooterProfiles() {
                 </span>
                 {shooter.notes && <span className="shooter-meta">{shooter.notes}</span>}
               </div>
-              <div className="shooter-actions">
-                <button
-                  type="button"
-                  className="button button-secondary"
-                  aria-label={t('shooters.editLabel', { name: shooter.name })}
-                  disabled={busy || form !== null}
-                  onClick={() => edit(shooter)}
-                >
-                  <Pencil size={14} /> {t('shooters.edit')}
-                </button>
-                {shooter.archived ? (
+              {deleting === shooter.id ? (
+                <DeleteConfirm
+                  question={t('shooters.deleteConfirm', { name: shooter.name })}
+                  cancelText={t('shooters.cancel')}
+                  confirmText={t('shooters.deleteYes')}
+                  busy={busy}
+                  onCancel={() => setDeleting(null)}
+                  onConfirm={() => void remove(shooter)}
+                />
+              ) : (
+                <div className="shooter-actions">
                   <button
                     type="button"
                     className="button button-secondary"
-                    aria-label={t('shooters.restoreLabel', { name: shooter.name })}
-                    disabled={busy}
-                    onClick={() => setArchived(shooter, false)}
+                    aria-label={t('shooters.editLabel', { name: shooter.name })}
+                    disabled={busy || form !== null}
+                    onClick={() => edit(shooter)}
                   >
-                    <ArchiveRestore size={14} /> {t('shooters.restore')}
+                    <Pencil size={14} /> {t('shooters.edit')}
                   </button>
-                ) : (
+                  {shooter.archived ? (
+                    <button
+                      type="button"
+                      className="button button-secondary"
+                      aria-label={t('shooters.restoreLabel', { name: shooter.name })}
+                      disabled={busy}
+                      onClick={() => setArchived(shooter, false)}
+                    >
+                      <ArchiveRestore size={14} /> {t('shooters.restore')}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="button button-secondary"
+                      aria-label={t('shooters.archiveLabel', { name: shooter.name })}
+                      disabled={busy}
+                      onClick={() => setArchived(shooter, true)}
+                    >
+                      <Archive size={14} /> {t('shooters.archive')}
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="button button-secondary"
-                    aria-label={t('shooters.archiveLabel', { name: shooter.name })}
-                    disabled={busy}
-                    onClick={() => setArchived(shooter, true)}
+                    aria-label={t('shooters.deleteLabel', { name: shooter.name })}
+                    disabled={busy || form !== null}
+                    onClick={() => setDeleting(shooter.id)}
                   >
-                    <Archive size={14} /> {t('shooters.archive')}
+                    <Trash2 size={14} /> {t('shooters.delete')}
                   </button>
-                )}
-              </div>
+                </div>
+              )}
             </li>
           ))}
         </ul>
