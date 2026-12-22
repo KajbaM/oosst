@@ -280,6 +280,16 @@ async fn nfr_sec_003_wrong_path_and_query_values_get_invalid_args() {
         "/api/v1/history/sessions/s1/traces?shots=x",
         "/api/v1/sessions?limit=x",
         "/api/v1/audio/envelope?since_us=x",
+        "/api/v1/live/aim",
+        "/api/v1/live/aim?epoch=e&from_seq=x&to_seq=1",
+        "/api/v1/live/aim?epoch=e&from_seq=2&to_seq=1",
+        "/api/v1/sessions/s1/aim?t_from_us=x",
+        "/api/v1/sessions/s1/aim?t_from_us=2&t_to_us=1",
+        "/api/v1/sessions/s1/stats?scope=series:0",
+        "/api/v1/sessions/s1/stats?scope=shot:1",
+        "/api/v1/sessions/s1/stats?kinds=calibration",
+        "/api/v1/sessions/s1/stats?control_ms=1",
+        "/api/v1/sessions/s1/stats?part=1",
     ] {
         let (status, answer) = send(&rig, "GET", path, "").await;
         assert_eq!(

@@ -428,6 +428,33 @@ fn series_of_shots(shots: &[SessionShot], series_size: usize) -> Vec<usize> {
         .collect()
 }
 
+/// The shots of one series of `shots`, in shot order. `number` is
+/// [`SeriesStats::number`] of the statistics of the same shots with the
+/// same `series_size`. The result is empty when no series has the number.
+pub fn shots_of_series(
+    shots: &[SessionShot],
+    series_size: usize,
+    number: usize,
+) -> Vec<SessionShot> {
+    let shots = shots_in_results(shots);
+    let membership = series_of_shots(&shots, series_size.max(1));
+    shots
+        .into_iter()
+        .zip(membership)
+        .filter(|(_, series)| series + 1 == number)
+        .map(|(shot, _)| shot)
+        .collect()
+}
+
+/// `shots` without the calibration shots (FR-CAL-010, docs/10 §6.6).
+fn shots_in_results(shots: &[SessionShot]) -> Vec<SessionShot> {
+    shots
+        .iter()
+        .filter(|shot| shot.kind != Some(ShotKind::Calibration))
+        .cloned()
+        .collect()
+}
+
 fn series_stats(
     shots: &[SessionShot],
     membership: &[usize],
@@ -588,11 +615,7 @@ pub fn session_statistics(
     if options.trend_window == 0 {
         return Err("trend_window must be at least 1".into());
     }
-    let results: Vec<SessionShot> = shots
-        .iter()
-        .filter(|shot| shot.kind != Some(ShotKind::Calibration))
-        .cloned()
-        .collect();
+    let results = shots_in_results(shots);
     let shots = results.as_slice();
     let analysis: Vec<_> = shots.iter().map(analysis_shot).collect();
     let group = group_analysis(&analysis);

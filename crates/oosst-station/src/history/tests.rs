@@ -16,13 +16,13 @@ const V1_FIXTURE: &[u8] = include_bytes!("../../../../testdata/storage/history-v
 /// `aim.v1` chunks.
 const V2_FIXTURE: &[u8] = include_bytes!("../../../../testdata/storage/history-v2.db");
 
-fn temp_path(name: &str) -> PathBuf {
+pub(super) fn temp_path(name: &str) -> PathBuf {
     let folder = std::env::temp_dir().join(format!("oosst-{name}-{}", uuid::Uuid::now_v7()));
     std::fs::create_dir_all(&folder).expect("temp folder");
     folder.join("oosst.db")
 }
 
-fn cleanup(path: &std::path::Path) {
+pub(super) fn cleanup(path: &std::path::Path) {
     if let Some(folder) = path.parent() {
         let _ = std::fs::remove_dir_all(folder);
     }
@@ -34,7 +34,7 @@ fn count(connection: &Connection, sql: &str) -> i64 {
         .expect("count")
 }
 
-fn point(
+pub(super) fn point(
     t_us: i64,
     x_mm: f64,
     seq: u64,

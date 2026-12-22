@@ -124,6 +124,11 @@ pub fn encode_aim_batch(
     out.extend_from_slice(&(records.len().min(usize::from(u16::MAX)) as u16).to_le_bytes());
     out.extend_from_slice(&first_seq.to_le_bytes());
     out.extend_from_slice(&episode);
+    encode_aim_records(records, out);
+}
+
+/// Appends the 20-byte records of docs/17 §3.5.1 without a batch header.
+pub fn encode_aim_records(records: &[AimRecord], out: &mut Vec<u8>) {
     for record in records {
         out.extend_from_slice(&record.t_us.to_le_bytes());
         out.extend_from_slice(&record.x_mm.to_le_bytes());
