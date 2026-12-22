@@ -64,6 +64,14 @@ Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-re
 - **WHEN** a client sends a session action with an unknown field or with a number as the action name, or any request body type of the station gets an unknown field (`crates/oosst-station/src/presets_api_tests.rs`, `crates/oosst-station/src/main.rs`, `crates/oosst-station/src/sessions_api.rs`)
 - **THEN** the station answers 400 with the JSON error body of docs/17 and the code `invalid_args`, the message names the unknown field, and the station does not answer 422 with plain text
 
+#### Scenario: Each write route refuses an invalid body
+- **WHEN** a client sends `[]`, `7`, `null`, text that is not JSON, or an object with only an unknown field to each `POST`, `PUT` and `PATCH` route of the router except the session file import (`crates/oosst-station/src/api_route_tests.rs`)
+- **THEN** each route refuses the body with a JSON error body, a body that is not an object gets 400 `invalid_args`, and the settings, the session, the presets, the targets, the shooters and the equipment do not change; a route without a request body ignores the fields of an object
+
+#### Scenario: Wrong path and query values get invalid_args
+- **WHEN** a client sends the text `x` for a number in the path or in the query (`crates/oosst-station/src/api_route_tests.rs`)
+- **THEN** the station answers 400 with the JSON error body of docs/17 and the code `invalid_args`
+
 ### Requirement: NFR-SEC-004 Client tokens are stored hashed and can be revoked
 The station SHALL store only the SHA-256 hash of each client token, and SHALL refuse a token at once after the owner revokes the client.
 

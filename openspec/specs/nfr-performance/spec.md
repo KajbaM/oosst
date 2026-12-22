@@ -11,8 +11,12 @@ The station SHALL sustain the camera frame rate up to 250 fps at 640×480 in tra
 Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** the nightly workflow runs the ignored test `nfr_rel_002_soak_memory_drops_and_latency_stay_bounded` in release mode with `OOSST_SOAK_SECONDS` 7200, on `basic_ap10.json` (MJPEG 640×480) at 250 fps with 2 WebSocket clients
-- **THEN** `camera.performance.pipeline_drops` of `GET /api/v1/diagnostics` is 0 at the end
+- **WHEN** the ignored test `nfr_rel_002_soak_memory_drops_and_latency_stay_bounded` runs in release mode on the idle development host with `OOSST_SOAK_SECONDS` 7200, on `basic_ap10.json` (MJPEG 640×480) at 250 fps with 2 WebSocket clients (the release reference, `RELEASING.md`)
+- **THEN** `camera.performance.pipeline_drops_since_station_start` of `GET /api/v1/diagnostics` is 0 at the end
+
+#### Scenario: A reconnect does not hide drops
+- **WHEN** the camera pipeline loses 4 frames, and the camera then disconnects and connects again
+- **THEN** `camera.performance.pipeline_drops` is 0 after the new start, and `camera.performance.pipeline_drops_since_station_start` is 4
 
 ### Requirement: NFR-PERF-002 Vision processing per frame (track mode, cascade)
 Vision processing per frame in track mode with the cascade, including the MJPEG luma decode, SHALL take p50 ≤ 1.5 ms and p95 ≤ 2.5 ms on the reference laptop. `cargo xtask bench` SHALL check each `08` §9 stage against its budget scaled by the calibration factor, with a margin of 15 % on the p50 budget and no margin on the p95 budget.
@@ -54,7 +58,7 @@ Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-re
 - **THEN** the resident memory (`VmRSS`) at the start and at the end of the soak is at most 307 200 kB, and it grows by less than 51 200 kB
 
 #### Scenario: Nightly 2-hour soak
-- **WHEN** the nightly workflow runs the soak with `OOSST_SOAK_SECONDS=7200` in release mode
+- **WHEN** the nightly workflow runs the soak with `OOSST_SOAK_SECONDS=7200` and `OOSST_SOAK_FPS=100` in release mode
 - **THEN** the same limits apply over the 2 hours
 
 ### Requirement: NFR-PERF-005 Live-target rendering time
@@ -117,3 +121,24 @@ Priority: S (Should) · Milestone: M9 · Ref: 14 §3, 15 ADR-020 · Origin: Open
 #### Scenario: The soak prints the CPU time of each thread name
 - **WHEN** the soak (`crates/oosst-station/tests/soak.rs`) ends on Linux
 - **THEN** it prints one line for each thread name, with a trailing number removed (`sim-render-0` to `sim-render-3` give `sim-render`), with the CPU seconds and the share of one core, and the number of threads
+
+### Requirement: NFR-PERF-011 Priority of the real-time threads
+The camera capture thread of a session, the vision thread and the audio DSP thread SHALL run at a raised thread priority, so that other programs at the normal priority do not delay them. When the operating system refuses the priority, the station SHALL log a warning, SHALL continue at the normal priority, and SHALL show the refusal of the vision thread in the diagnostics.
+
+Priority: M (Must) · Milestone: M9 · Ref: 14 §3 · Origin: OpenSpec change thread-priority
+
+#### Scenario: CPU load of other programs on Windows
+- **WHEN** a simulated camera session runs at 100 fps for 120 s on Windows, and two busy threads for each logical processor run at the normal priority in the test process (`crates/oosst-station/tests/soak.rs`, `OOSST_SOAK_CPU_LOAD`, release build)
+- **THEN** `pipeline_drops` is 0 and `vision_priority_raised` is true
+
+#### Scenario: The priority is active on Windows
+- **WHEN** a station thread raises its priority on Windows (`crates/oosst-station/src/thread_priority.rs`)
+- **THEN** the thread priority is 15 (time critical) for the class of the camera and audio threads, and 2 (highest) for the class of the vision thread
+
+#### Scenario: Linux refuses the priority
+- **WHEN** a station thread raises its priority on Linux without the right for `SCHED_FIFO` and for a negative nice value (`crates/oosst-station/src/thread_priority.rs`)
+- **THEN** the thread continues at the normal priority, the station logs "Could not raise the thread priority", and the answer is false
+
+#### Scenario: A new thread does not get the raised priority
+- **WHEN** a raised thread starts another thread on Linux
+- **THEN** the new thread has the normal priority

@@ -22,6 +22,10 @@ Priority: M (Must) · Milestone: M4 · Ref: 16 §4 · Origin: `docs/archive/04-f
 - **WHEN** the station opens a library at the previous schema version
 - **THEN** a transactional migration adds calibration_profile, calibration_version and calibration_event, and the migration test passes on the previous-version fixture
 
+#### Scenario: The migration to version 13 keeps the shots
+- **WHEN** the station opens a library of schema version 12 with ended, recovered and running sessions, and one session has a shot without a shot row
+- **THEN** it writes `backups/pre-migration-v12.db`, each session with all shot rows has an empty shot list in its session row, the session with the missing shot row keeps its shot list, each read gives the same sessions, shots, totals and shot details as before the migration, and the import of a version-12 `.oosst` file gives the same session as before
+
 ### Requirement: FR-DATA-002 Continuous persistence
 The station SHALL commit each accepted shot with its trace before it publishes the shot, and SHALL write the open stream chunk at least every `storage.stream_flush_ms` (default 1000 ms). Without a state change, a periodic write SHALL store only the chunks and the duration, and the full snapshot SHALL follow at least every 10 × `storage.stream_flush_ms`.
 
@@ -63,6 +67,10 @@ Priority: M (Must) · Milestone: M4 · Ref: 16 §5 · Origin: `docs/archive/04-f
 #### Scenario: Audio envelope and perf streams are stored
 - **WHEN** a session records with audio on
 - **THEN** the library stores audio.env.v1 at 500 Hz and sys.perf.v1 in chunks of at most 1 s, and replay reads them back bit-exact
+
+#### Scenario: Confidence and methods of a camera sample
+- **WHEN** a session stores a break, two camera samples with the confidence bytes 100 and 101 and the method masks 1 and 3, and one sample without a camera detection
+- **THEN** the `aim.v1` records have the confidence bytes 0, 100, 101 and 255 and the masks 0, 1, 3 and 0
 
 ### Requirement: FR-DATA-007 Recompute job for derived data, with a version stamp
 The station SHALL re-derive the scores, counted values, totals and shot metrics of an ended stored session from its stored inputs with `POST /api/v1/sessions/{id}/recompute`, and SHALL stamp the result with the core version in `computed_with`.
