@@ -1,5 +1,10 @@
 import { useEffect, useState } from 'react';
-import { analysis_settings_json, metric_definitions_json, metric_presets_json } from '../pkg/oosst_wasm';
+import {
+  analysis_settings_json,
+  metric_definitions_json,
+  metric_presets_json,
+  shot_table_columns_json,
+} from '../pkg/oosst_wasm';
 import { readRaw, writeRaw } from './viewSettings';
 export interface AnalysisPreferences {
   control_ms: number;
@@ -15,6 +20,8 @@ export interface MetricDefinition {
   short?: string;
   /** Number of decimals from the metric registry. */
   decimals?: number;
+  /** Id of the analyzer of the metric (docs/18 §5). */
+  analyzer?: string;
 }
 /** A metric selection preset of the core (FR-MET-011): keys in registry order. */
 export interface MetricPreset {
@@ -53,6 +60,11 @@ const read = (): AnalysisPreferences => {
   }
 };
 export const metricDefinitions = () => JSON.parse(metric_definitions_json()) as MetricDefinition[];
+/**
+ * The classic column set of the shot table (docs/11 §2, docs/13 §5.3): the
+ * default of every browser. The core defines it (A3).
+ */
+export const classicColumns = () => JSON.parse(shot_table_columns_json()) as string[];
 /** The default selection and the presets of the core (FR-MET-011, docs/11 §2.6). */
 export const metricPresets = () => JSON.parse(metric_presets_json()) as MetricPreset[];
 /** The core defaults of the "Metrics and graphs" panel (A3). */

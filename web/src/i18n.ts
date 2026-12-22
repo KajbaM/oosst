@@ -1231,7 +1231,7 @@ const en = {
   'stats.unit.mm': 'mm',
   'stats.traceGroup.label': 'Trace group statistics',
   'stats.traceGroup.shots': '{count} shots with a trace in the control time',
-  'stats.traceGroup.ef': 'Elliptical factor (trace)',
+  'stats.traceGroup.ef': 'Elliptical factor (traces)',
   'stats.traceGroup.stability': 'Aim stability',
   'stats.traceGroup.accuracy': 'Aim accuracy',
   'stats.metrics.label': 'Metric averages',
@@ -1819,6 +1819,8 @@ const en = {
   'history.noRecordedTraceAvailable': 'No recorded trace is available for this shot.',
   'history.selectedShotMetrics': 'Selected shot metrics',
   'history.lowMetricCoverage': 'Low metric coverage: {formatMetric}',
+  'history.recoilShot':
+    'Live fire: the recoil moves the aim after the shot. The averages leave out the follow-through values of this shot.',
   'history.shotTraceAnalysis': 'Shot trace analysis',
   'history.recordedSamples': 'Recorded samples',
   'history.distanceCenter': 'Distance to centre',

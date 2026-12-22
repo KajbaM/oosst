@@ -299,7 +299,7 @@ pub(super) fn rederive(
             view.t_us,
             previous,
             centers[index],
-            &params,
+            &params.for_fire_mode(snapshot.shot_fire_mode(view)),
         );
         metrics.push(serde_json::to_value(values).map_err(error)?);
     }

@@ -62,6 +62,22 @@ pub const PRESET_SETS: &[(&str, &[&str])] = &[
     ),
 ];
 
+/// The default columns of the shot table: the classic column set (docs/11
+/// §2). `no`, `d` and `r` are columns of the table itself, the others are
+/// registry keys. The metric selection of History has its own default,
+/// the `default_visible` keys (FR-MET-011).
+pub const SHOT_TABLE_COLUMNS: &[&str] = &[
+    "no",
+    "d",
+    "r",
+    "aiming_time_s",
+    "p10_0",
+    "p10a0",
+    "s1_mm_s",
+    "s2_mm_s",
+    "da_mm",
+];
+
 /// The default selection, then each preset of `PRESET_SETS`, with the
 /// keys in registry order (FR-MET-011).
 pub fn metric_presets() -> Vec<MetricPreset> {

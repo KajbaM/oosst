@@ -156,12 +156,12 @@ pub const DEFINITIONS: &[MetricDefinition] = &[
     ),
     def(
         "da_mm",
-        "Distance to centre",
+        "DA distance",
         "mm",
         "DA",
         2,
         a::POSITION,
-        "Distance from the target centre to the shot.",
+        "Distance to the shot from the point of the DA setting: the target centre (default), the AAP or the MPI (metrics.da_mode).",
     ),
     visible(def(
         "aap_dev_mm",
@@ -428,7 +428,11 @@ pub const DEFINITIONS: &[MetricDefinition] = &[
 
 /// Quality flags in every metric row (docs/11 §1). Flags are not metrics:
 /// statistics do not use them.
-pub const FLAGS: &[&str] = &["low_coverage"];
+pub const FLAGS: &[&str] = &["low_coverage", RECOIL];
+
+/// The flag of a live-fire shot with recoil. The averages leave out its
+/// follow-through values (docs/11 §2.5).
+pub const RECOIL: &str = "recoil";
 
 /// The registered metrics in registry order (FR-MET-009).
 pub fn definitions() -> Vec<MetricDefinition> {

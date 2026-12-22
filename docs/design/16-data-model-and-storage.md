@@ -204,7 +204,7 @@ A session keeps its own copy in `session.mode_preset_json`. A change or a delete
 | dist_mm | REAL | |
 | created_utc | TEXT | |
 
-**shot_metric** (derived, key/value for extensibility): shot_id, key (for example `T_ms`, `p10_0`, `p10a0`, `S1`, `S2`, `DA`, `L250`, …, see `11-metrics-and-analytics.md`), value REAL, computed_with TEXT. The primary key is (shot_id, key).
+**shot_metric** (derived, key/value for extensibility): shot_id, key (for example `aiming_time_s`, `p10_0`, `p10a0`, `s1_mm_s`, `s2_mm_s`, `da_mm`, `l250_mm`, …, see `11-metrics-and-analytics.md`), value REAL, computed_with TEXT. The primary key is (shot_id, key).
 
 **episode**: id, session_id, t_start_us, t_end_us, shot_id?, kind (`shot`\|`nonshot`), stored INT, quality_json (valid fraction, gaps, rejected count).
 

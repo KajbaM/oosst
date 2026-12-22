@@ -52,8 +52,8 @@ See `11-metrics-and-analytics.md` §2 for the formulas.
 | **S1 / S2** | Mean aim-point speed in the last 1.0 s / last 0.25 s before the shot (mm/s) |
 | **DA** | Shot distance metric. Default: target centre → shot. Configurable to average aiming point → shot, or MPI → shot (trainer documentation differs; `11` §2.3). |
 | **AAP** | Average aiming point: mean aim position over the control interval |
-| **L** | Trace length (mm) within the control interval (L250 = last 250 ms) |
-| **Control time / control interval** | The window before the shot used for 10.0, 10a0, S1, L and AAP (default 1.0 s) |
+| **L** | Trace length (mm) within the control interval (L250 = trace length in the S2 window, 250 ms by default) |
+| **Control time / control interval** | The window before the shot used for 10.0, 10a0, L and AAP. S1 always uses the last 1.0 s (default 1.0 s) |
 | **Coordination curve** | Mean distance-from-centre R(t) across shots, aligned at the shot. A steep rise in the last 0.2 s means poor release timing. |
 | **Shift curve** | The score the shot would have had if released Δ ms earlier or later |
 | **Auto-replay** | Automatic replay of a shot's trace right after the shot (classic trainer behaviour) |

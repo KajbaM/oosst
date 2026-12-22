@@ -36,20 +36,6 @@ These items have no change yet.
 - The kept samples of a shot follow the `metrics.control_time_ms` at the shot time. After a larger `control_time_ms` in a running session, the patch of earlier shots uses the shorter window. A recompute of the stored session gives the exact values.
 - Tooling, 2026-12-01: `eslint-plugin-react-hooks` 7 adds the React Compiler rules to its recommended set. They report 104 findings in `web/` (`set-state-in-effect` 56, `refs` 29, `use-memo` 11, `purity` 5, `preserve-manual-memoization` 3). `web/eslint.config.js` keeps only `rules-of-hooks` and `exhaustive-deps`. Enable the new rules in a change that refactors the components.
 
-
-## Metrics: design document and code differ
-
-Found on 2026-12-03 when the user metrics reference (`docs/user/use/metrics-reference.md`) was written from the code. The code was not changed. Each item needs a decision: change the code or change `docs/design/11`.
-
-- L250: §2 and `docs/design/01` give a fixed window of the last 250 ms. The `Speed` analyzer uses the S2 window setting. The two agree only at the default.
-- Gaps: §1 says that a sample before a gap counts up to `trace.interp_max_ms`. `metrics::window::max_gap` uses 2.5 × the median sample period, so the metrics do not use `trace.interp_max_ms` (A10).
-- Recoil flag: §2.5 says that live-fire follow-through values get a `recoil` flag and are not averaged. The code has only `low_coverage`, so the values are averaged.
-- Default columns: §2 gives T, 10.0, 10a0, S1, S2 and DA. The registry (`metrics/registry.rs`) marks T, 10.0, 10a0, S1 and AAPd. The shot table uses `CLASSIC_COLUMNS` (as §2); History **Visible shot metrics** uses the registry. Two defaults exist (A3).
-- Keys: the §2 and §3 tables use old keys (`T_ms`, `ft_disp`, `shift_best_score`). The registry keys are `aiming_time_s`, `followthrough_mm`, `shift_best_tenths`.
-- S1: `docs/design/01` says that S1 uses the control time. §2 and the code use a fixed 1000 ms.
-- DA: the label "Distance to centre" and its help text do not change with the DA centre setting (AAP to shot, MPI to shot).
-- UI names: three values have two names each: "Elliptical factor (traces)" and "Elliptical factor (trace)", "Stability of aiming" and "Aim stability", "Accuracy of aiming" and "Aim accuracy". The Live S2 tooltip always says "last 250 ms".
-
 ## Requirements that the build does not meet or test yet
 
 Found by the scenario batches (2026-11-24 to 2026-12-01) and updated since. Each **Must** requirement has a test by the rule of `cargo xtask traceability` (`LIMIT` 0 since 2026-12-08). `cargo xtask traceability --list` lists the requirements without a test.
