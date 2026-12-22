@@ -34,21 +34,63 @@ pub fn raise(class: Class) -> bool {
     }
 }
 
+/// Raises the priority of a thread that this thread has just started, so
+/// that the new thread does not wait at the normal priority for its first
+/// time slice (NFR-PERF-011, `thread-start-priority`). The new thread must
+/// still call [`raise`]: that call gives the result and the log.
+///
+/// On Windows a new thread starts at the normal priority. When other
+/// threads use all processors, it waits up to one time slice of each of
+/// them, about 100 ms on the Windows Server runner, before it can raise
+/// its own priority. On Linux the new thread raises its own priority: the
+/// scheduler gives a new thread processor time soon.
+#[cfg(windows)]
+pub fn raise_started(thread: &impl std::os::windows::io::AsRawHandle, class: Class) {
+    if let Err(error) = platform::raise_thread(thread.as_raw_handle(), class) {
+        tracing::debug!(?class, %error, "Could not raise the priority of the new thread");
+    }
+}
+
+/// See the Windows variant: on other systems the new thread raises its own
+/// priority.
+#[cfg(not(windows))]
+pub fn raise_started<T>(_thread: &T, _class: Class) {}
+
 #[cfg(windows)]
 mod platform {
     use super::Class;
+    use windows::Win32::Foundation::HANDLE;
     use windows::Win32::System::Threading::{
-        GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_HIGHEST, THREAD_PRIORITY_TIME_CRITICAL,
+        GetCurrentThread, SetThreadPriority, THREAD_PRIORITY, THREAD_PRIORITY_HIGHEST,
+        THREAD_PRIORITY_TIME_CRITICAL,
     };
 
-    pub fn raise(class: Class) -> Result<&'static str, String> {
-        let (priority, name) = match class {
+    fn priority(class: Class) -> (THREAD_PRIORITY, &'static str) {
+        match class {
             Class::Critical => (THREAD_PRIORITY_TIME_CRITICAL, "time critical"),
             Class::High => (THREAD_PRIORITY_HIGHEST, "highest"),
-        };
+        }
+    }
+
+    pub fn raise(class: Class) -> Result<&'static str, String> {
+        let (priority, name) = priority(class);
         // SAFETY: the pseudo handle of the current thread needs no close,
         // and the priority is a valid constant.
         unsafe { SetThreadPriority(GetCurrentThread(), priority) }
+            .map(|()| name)
+            .map_err(|error| error.to_string())
+    }
+
+    /// `thread` is the handle of a thread of this process that is not
+    /// closed yet (the caller holds its join handle).
+    pub fn raise_thread(
+        thread: std::os::windows::io::RawHandle,
+        class: Class,
+    ) -> Result<&'static str, String> {
+        let (priority, name) = priority(class);
+        // SAFETY: the caller holds the join handle, so the thread handle
+        // is open during the call, and the priority is a valid constant.
+        unsafe { SetThreadPriority(HANDLE(thread), priority) }
             .map(|()| name)
             .map_err(|error| error.to_string())
     }
@@ -117,6 +159,32 @@ mod tests {
                 .expect("join");
             assert!(raised, "{class:?}");
             assert_eq!(priority, expected, "{class:?}");
+        }
+    }
+
+    /// NFR-PERF-011 (`thread-start-priority`): the thread that starts a
+    /// real-time thread raises its priority before the new thread runs
+    /// its own code.
+    #[cfg(windows)]
+    #[test]
+    fn nfr_perf_011_windows_new_thread_is_raised_by_its_starter() {
+        use super::raise_started;
+        use windows::Win32::System::Threading::{GetCurrentThread, GetThreadPriority};
+        for (class, expected) in [(Class::Critical, 15), (Class::High, 2)] {
+            let (go, wait) = std::sync::mpsc::channel::<()>();
+            let thread = std::thread::Builder::new()
+                .name("test-priority".to_owned())
+                .spawn(move || {
+                    // The starter raised the priority while this thread
+                    // waited here.
+                    wait.recv().expect("go");
+                    // SAFETY: the pseudo handle of this thread.
+                    unsafe { GetThreadPriority(GetCurrentThread()) }
+                })
+                .expect("thread");
+            raise_started(&thread, class);
+            go.send(()).expect("send");
+            assert_eq!(thread.join().expect("join"), expected, "{class:?}");
         }
     }
 
