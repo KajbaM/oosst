@@ -119,7 +119,15 @@ impl Actor {
         let seq = self.aim_seq;
         self.trace_gate.push(x_mm, y_mm, t_us, seq);
         self.record_trace_point();
-        self.raw_pixels = None;
+        if let Some(raw) = self.raw_pixels.take() {
+            let in_trace = self
+                .run_points
+                .back()
+                .is_some_and(|last| last.point.seq == seq);
+            if !in_trace {
+                self.record_frame(t_us, Some((x_mm, y_mm)), raw);
+            }
+        }
         self.last_aim_us = self.last_aim_us.max(t_us);
         let inside = !self.trace_gate.outside_canvas(x_mm, y_mm);
         let trace_start = self.trace_gate.episode_start_us();
@@ -236,19 +244,14 @@ impl Actor {
                 });
             }
             self.release_confirmed(t_us);
+            self.record_frame(t_us, None, raw_pixels(&sample));
             self.camera_rejected(t_us);
             return;
         };
         self.camera_loss_reported = false;
         self.feed_wizard(t_us, sample.u_px, sample.v_px, sample.r_px);
         // The raw detection is stored with the sample (FR-DATA-007).
-        self.raw_pixels = Some(history::RawPixels {
-            u_px: sample.u_px,
-            v_px: sample.v_px,
-            r_px: sample.r_px,
-            conf: sample.conf,
-            methods: sample.methods,
-        });
+        self.raw_pixels = Some(raw_pixels(&sample));
         if camera.raw_frame.is_some() {
             self.raw_frame = camera.raw_frame;
         }
@@ -338,6 +341,15 @@ impl Actor {
         });
     }
 
+    /// Records a camera frame that is not in a trace (A9, FR-DATA-003). The
+    /// trace samples go through `record_trace_point`.
+    fn record_frame(&mut self, t_us: i64, aim_mm: Option<(f64, f64)>, raw: history::RawPixels) {
+        if self.recording {
+            self.recorded_frames
+                .push(history::RecordedFrame { t_us, aim_mm, raw });
+        }
+    }
+
     /// Records the newest sample of the live trace or, while the trace is
     /// held, of the last held run with the run start as `episode_start_us`
     /// (FR-TRK-002, docs/16 §5.3). Only one of the two gets samples at a
@@ -392,5 +404,18 @@ impl Actor {
         if self.recording {
             self.recorded_points.push(recorded);
         }
+    }
+}
+
+/// The stored detection of a tracker sample (docs/16 §5.3).
+fn raw_pixels(sample: &oosst_core::vision::AimSample) -> history::RawPixels {
+    history::RawPixels {
+        u_px: sample.u_px,
+        v_px: sample.v_px,
+        r_px: sample.r_px,
+        conf: sample.conf,
+        methods: sample.methods,
+        flags: sample.flags,
+        frame_seq: sample.seq,
     }
 }

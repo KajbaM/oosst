@@ -184,6 +184,10 @@ pub mod flags {
     /// `spike_delay` receive it (FR-DET-009). The tracker output and
     /// `aim.v1` keep this bit 0, so it is inside [`RESERVED`].
     pub const PROVISIONAL: u16 = 1 << 13;
+    /// `aim.v1` only (docs/16 §5.3): a valid sample that no trace and no
+    /// held run has. The trace readers leave it out. The tracker output
+    /// keeps this bit 0, so it is inside [`RESERVED`].
+    pub const OFF_TRACE: u16 = 1 << 14;
     /// Bits 12–15 are reserved and must be 0.
     pub const RESERVED: u16 = 0xF000;
 }

@@ -979,6 +979,14 @@ impl Actor {
                 recorded.point.y_mm += plan.dy_mm;
             }
         }
+        for frame in &mut self.recorded_frames {
+            if plan.moves_sample(frame.t_us) {
+                if let Some((x_mm, y_mm)) = &mut frame.aim_mm {
+                    *x_mm += plan.dx_mm;
+                    *y_mm += plan.dy_mm;
+                }
+            }
+        }
         // The moved samples change the patch inputs of all shots.
         self.patch_keys.clear();
         for kept in self.shot_points.values_mut() {

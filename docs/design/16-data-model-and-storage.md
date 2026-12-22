@@ -350,13 +350,21 @@ The chunk duration target is `storage.chunk_target_ms`. The writer closes a chun
 | 22 | u8 | conf × 255 |
 | 23 | u8 | methods bitmask |
 | 24 | u16 | flags (bit table in `08-vision-pipeline.md` §8.1) |
-| 26 | u16 | frame seq low 16 bits (for drop analysis) |
+| 26 | u16 | camera frame seq, low 16 bits (for drop analysis). A sample without a camera has its own sample number. |
 
 *Refined 2026-12-22 (FR-DATA-003, A9).* A camera sample has the confidence and the method mask of its detection. A break marker (not valid) has 0 in both fields. A sample without a camera detection (the simulator) has the confidence 255 and the mask 0. Files from before this change have 255 and 0 for each sample, so with the mask 0 the confidence is not known.
 
+*Refined 2026-12-22 (FR-DATA-003, A9, `aim-record-per-frame`).* While the session runs, each processed camera frame has one record:
+- A sample of a live trace or of a held run has `VALID` and the other flags of the tracker sample.
+- A rejected sample has `REJECTED` or `SPIKE` with its reason flags, and x and y are NaN. The raw detection, the confidence and the methods are stored when the frame had a detection.
+- A valid sample that is in no trace has `VALID` and `OFF_TRACE`. Examples are a sample outside the canvas while the trace is held, and a sample without a calibration (x and y are NaN).
+- A **break marker** has the flag `REJECTED` only, and x, y, u and v are NaN. It is not a frame. It has the time and the frame number of the next trace sample, and it says that the trace has a break before that sample.
+
+The trace readers (replay, metrics, recompute) use the samples with `VALID` and without `OFF_TRACE`, and only a break marker breaks a trace. A gap in the frame numbers of the records shows the frames that the pipeline dropped. A frame with a time before the last record is not stored, and the station logs it. `stream.meta_json.recorded` is `processed_frames`. In an older stream it is `accepted_trace`: this stream has the trace samples and the break markers only, and its frame number counts the valid samples.
+
 At 100 fps this is 2.8 kB/s, about 10 MB per hour before compression. zstd typically reduces it by 2–3×.
 
-*Refined 2026-11-16 (FR-TRK-002, ADR-014).* The station records the samples of each live trace and also the samples of each held run (`08` §7). A held run is a segment of its own: its `episode_start_us` is the time of its first sample. History finds the samples of a shot from its `episode_start_us` through the end of its post-shot window, so a promoted shot of a held run gets the samples of that run. `stream.meta_json.recorded` keeps the value `accepted_trace`.
+*Refined 2026-11-16 (FR-TRK-002, ADR-014).* The station records the samples of each live trace and also the samples of each held run (`08` §7). A held run is a segment of its own: its `episode_start_us` is the time of its first sample. History finds the samples of a shot from its `episode_start_us` through the end of its post-shot window, so a promoted shot of a held run gets the samples of that run.
 
 **`audio.env.v1`** (uniform, 500 Hz, 2 bytes): u16 envelope level, linear in full scale × 65535 (after the high-pass filter). Used for timeline lanes. The envelope is the peak follower of `09` §3 step 2. Bin k holds the samples with index · 500 / rate = k (integer division). A record holds the largest envelope value of its bin, rounded and limited to 65535. The time of a record is the time of the first sample of its bin, from the audio clock model (`09` §2). The audio worker thread makes the records, never the audio callback. It sends them through a bounded queue that drops the oldest record when full and counts it (`envelope_drops` in the audio status, A10). The session actor keeps the records while the session is `created` or `running`. The writer starts a new chunk at the measured time of a record that is more than half a period (1 ms) from its uniform time. A gap, a dropped record or clock drift causes this.
 

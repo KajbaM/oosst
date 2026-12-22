@@ -634,7 +634,8 @@ Presets, implementation status (FR-MOD-002, FR-MOD-005; added 2026-11-17):
 - `GET /api/v1/sessions/{id}/streams/{stream_id}/chunks?t_from_us=&t_to_us=`. Returns `application/vnd.oosst.chunks`: a concatenation of chunk blobs (`16-data-model-and-storage.md` §5.1), each prefixed by its byte length as a **u32 little-endian**.
 - `GET /api/v1/sessions/{id}/aim?t_from_us=&t_to_us=`: the aim samples from **storage** as a plain sequence of 20-byte live records (§3.5.1), **without** a batch header, for gap recovery and late joiners. Recovery is time-based because sequence numbers are memory-only. *Added 2026-12-22 (`planned-routes`).*
   - The content type is `application/vnd.oosst.aim-records`. The answer has each record with `t_from_us` ≤ `t_us` ≤ `t_to_us`, in time order. An omitted limit is open.
-  - A trace break is a record without a position (`x_mm` and `y_mm` NaN, flag `REJECTED`; docs/21 Q-DATA-5).
+  - Each processed camera frame has a record (`16` §5.3). A rejected frame has no position (`x_mm` and `y_mm` NaN) and has its reason flags. A valid sample that is in no trace has the flag `OFF_TRACE`.
+  - A trace break is a record without a position and with the flag `REJECTED` only.
   - The station commits samples at least each `storage.stream_flush_ms`. Thus the newest samples of a running session can be missing.
 - `GET /api/v1/live/aim?epoch=&from_seq=&to_seq=`: live samples from the in-memory buffer only. *Added 2026-12-22 (`planned-routes`).*
   - The content type is `application/vnd.oosst.aim-batches`: a sequence of batches (§3.5.1). A new batch starts at a new episode, after a sequence number that is not a sample, and after 512 records. The length of a batch is 28 bytes plus 20 bytes for each record.
