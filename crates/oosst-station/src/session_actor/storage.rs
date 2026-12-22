@@ -173,7 +173,6 @@ impl Actor {
                 .iter()
                 .map(|pause| (pause.start_us, pause.end_us))
                 .collect(),
-            av_offset_us: i64::from(self.settings.av_offset_us),
         }
     }
 

@@ -20,6 +20,7 @@ fn meta(id: u64, peak_db: f64, rise_ms: f64, gate: Option<RejectReason>) -> Audi
     AudioMeta {
         candidate_id: id,
         onset_at: Instant::now(),
+        av_offset_us: 0,
         features: json!(features),
         similarity: None,
         label: None,
