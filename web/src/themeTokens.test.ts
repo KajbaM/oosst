@@ -67,6 +67,23 @@ describe('FR-UI-006 design tokens', () => {
     expect(light).toMatch(/--shadow-overlay:\s*0 4px 16px hsl\(\d+ \d+% \d+% \/ 0\.\d+\);/);
   });
 
+  // WCAG 2.1 SC 1.4.11 (NFR-USA-004): the border of each field comes from
+  // `--control-border-color`. A component rule sets only a state colour or no border.
+  it('nfr_usa_004_fields_use_the_control_border_token', () => {
+    const allowed = /^(0|none|.*var\(--(control-border-color|lime|orange)\))$/;
+    const findings: string[] = [];
+    for (const path of styleSheets(here)) {
+      const css = readFileSync(path, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+      for (const [, selector, body] of css.matchAll(/([^{}]*)\{([^{}]*)\}/g)) {
+        if (!/(?<![\w-])(select|textarea|input)(?![\w-])/.test(selector)) continue;
+        for (const border of body.matchAll(/(?<![\w-])border(?:-color)?:\s*([^;]+);/g)) {
+          if (!allowed.test(border[1].trim())) findings.push(`${relative(here, path)}: ${selector.trim()}`);
+        }
+      }
+    }
+    expect(findings).toEqual([]);
+  });
+
   // docs/13 §12 (owner decision 2026-12-15, `ui-no-slop` 3.1): no text is smaller than 11 px.
   it('fr_ui_006_no_text_smaller_than_11_px', () => {
     const findings: string[] = [];

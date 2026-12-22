@@ -66,7 +66,6 @@
 .tools-page .tool-field select {
   width: 100%;
   color: var(--n-90);
-  border-color: var(--n-30);
   background: var(--n-10);
 }
 .tools-page .tool-field input[aria-invalid='true'] {

@@ -13,7 +13,6 @@
   color: var(--n-74);
 }
 .composite-controls select {
-  border-color: var(--n-30);
   color: var(--n-90);
   background: var(--n-10);
 }

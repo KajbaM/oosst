@@ -23,7 +23,7 @@
 ) {
   padding: 0 var(--control-padding-x);
   color: var(--n-90);
-  border: var(--control-border-width) solid var(--n-30);
+  border: var(--control-border-width) solid var(--control-border-color);
   border-radius: var(--control-radius);
   background: var(--n-10);
   font-variant-numeric: tabular-nums;

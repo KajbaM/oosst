@@ -28,7 +28,6 @@
 .shooter-profiles .shooter-form textarea {
   width: 100%;
   color: var(--paper);
-  border-color: var(--line);
   background: var(--surface);
 }
 .shooter-profiles .shooter-form .shooter-notes {
