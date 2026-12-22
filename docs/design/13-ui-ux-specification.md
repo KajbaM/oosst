@@ -549,9 +549,12 @@ This is a step-by-step flow, opened from Settings → Calibration or the readine
 | 7 | **Zeroing:** MPI with N shots, or last-shot click, or skip | Zero stored |
 | 8 | *(optional)* **Teach your shots** (audio fingerprints) | ≥ 5 shots taught |
 
-The wizard ends with a summary, then **Save**: a new version, stored in the calibration profile.
+The wizard ends with a summary: the difference between the calibration at the start and at the end.
 
-*Implementation (checked 2026-12-03, `oosst_core::wizard`, `10` §6):* the wizard has the steps 2 to 7: Orientation, Image quality, Scale lock, Roll, A/V tap test and MPI zero. Step 1 and step 8 are not wizard steps. "Teach your shots" is on the microphone settings page (§7.2). The wizard has no Save step: each accepted result stores a calibration version at once, and the last step shows "All steps are complete."
+*Implementation (2026-12-23, `oosst_core::wizard`, `10` §6):* the wizard has the eight steps.
+- Step 1: the frame rate (`ui.footer.fps_warn_pct`, FR-CAP-012) and the flicker (`ui.footer.flicker_warn_pct`, FR-PAR-011) decide the step. Automatic exposure and an auto-exposure priority that is on give only advice, because a camera can hide these controls. "Do the step again" reads the controls again.
+- Step 8 has the teach buttons of the microphone settings page (§7.2). One taught fire kind passes it. The step changes no calibration parameter.
+- Each accepted result stores a calibration version at once, so there is no Save step. The end of the wizard shows a summary: the values that changed since the start of the wizard.
 
 ## 8. PDF session report
 Generated client-side from SVG renders, the same renderer used for printing.

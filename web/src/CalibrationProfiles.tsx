@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { errorMessage, requestJson } from './api';
-import { calibrationDiff } from './calibrationDiff';
+import CalibrationDiffTable from './CalibrationDiffTable';
 import { t } from './i18n';
 import type { EquipmentProfile } from './types';
 
@@ -161,7 +161,6 @@ export default function CalibrationProfiles({
       <ol className="calibration-history" aria-label={t('calibration.history')}>
         {versions.map((version, index) => {
           const parent = (version.parent_id && byId.get(version.parent_id)) || versions[index + 1] || null;
-          const rows = open === version.id ? calibrationDiff(parent?.params ?? null, version.params) : [];
           return (
             <li key={version.id} data-version-id={version.id}>
               <button
@@ -177,29 +176,11 @@ export default function CalibrationProfiles({
                 {version.id === profile?.current_version_id && ` · ${t('calibration.currentMark')}`}
               </button>
               {open === version.id && (
-                <table className="calibration-diff" aria-label={t('calibration.changes')}>
-                  <thead>
-                    <tr>
-                      <th>{t('calibration.diff.field')}</th>
-                      <th>{t('calibration.diff.before')}</th>
-                      <th>{t('calibration.diff.after')}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {rows.length === 0 && (
-                      <tr>
-                        <td colSpan={3}>{t('calibration.diff.none')}</td>
-                      </tr>
-                    )}
-                    {rows.map((row) => (
-                      <tr key={row.path} data-path={row.path}>
-                        <td>{row.path}</td>
-                        <td>{row.before}</td>
-                        <td>{row.after}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                <CalibrationDiffTable
+                  label={t('calibration.changes')}
+                  before={parent?.params ?? null}
+                  after={version.params}
+                />
               )}
             </li>
           );

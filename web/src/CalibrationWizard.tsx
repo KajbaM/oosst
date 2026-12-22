@@ -1,12 +1,24 @@
 import { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, Wand2, XCircle } from 'lucide-react';
+import { Wand2 } from 'lucide-react';
 import { errorMessage, requestJson } from './api';
+import CalibrationDiffTable from './CalibrationDiffTable';
 import type { CameraPerformance } from './types';
 import { t, type MessageKey } from './i18n';
+import WizardCheck from './WizardCheck';
+import { DeviceCheckPanel, TeachShotsPanel, type DeviceCheck } from './WizardStationSteps';
 import './CalibrationWizard.css';
 
 /** The wizard steps in chain order (FR-CAL-007, docs/13 §7.5). */
-const STEPS = ['orientation', 'image_quality', 'scale_lock', 'roll', 'tap_test', 'zeroing'] as const;
+const STEPS = [
+  'device_check',
+  'orientation',
+  'image_quality',
+  'scale_lock',
+  'roll',
+  'tap_test',
+  'zeroing',
+  'teach_shots',
+] as const;
 type Step = (typeof STEPS)[number];
 type Status = 'pending' | 'active' | 'passed' | 'skipped';
 
@@ -20,6 +32,7 @@ export interface WizardView {
   single: boolean;
   steps: { step: Step; status: Status }[];
   current: Step | null;
+  device_check: DeviceCheck | null;
   orientation_phase: 'right' | 'up' | 'done' | null;
   orientation: { right_ok: boolean; up_ok: boolean; proposal: Orientation | null } | null;
   scale_lock: {
@@ -63,8 +76,13 @@ export interface WizardView {
       large: boolean;
     } | null;
   } | null;
+  /** Shots of each taught fingerprint, while the teach step is active. */
+  taught: { live: number | null; dry: number | null } | null;
   samples_used: number;
   finished: boolean;
+  /** The calibration at the start of the wizard and now (docs/13 §7.5). */
+  base: unknown;
+  params: unknown;
 }
 /** `GET /api/v1/calibration/wizard` (docs/17 §4.3). */
 export interface WizardState {
@@ -81,16 +99,6 @@ const PATH = '/api/v1/calibration/wizard';
 const POLL_MS = 400;
 const mm = (value: number) => value.toFixed(2);
 const ms = (us: number) => (us / 1000).toFixed(1);
-
-function Check({ ok, label }: { ok: boolean; label: string }) {
-  return (
-    <li className={ok ? 'wizard-check wizard-pass' : 'wizard-check wizard-fail'}>
-      {ok ? <CheckCircle2 size={14} /> : <XCircle size={14} />}
-      <span>{label}</span>
-      <strong>{t(ok ? 'wizard.pass' : 'wizard.fail')}</strong>
-    </li>
-  );
-}
 
 function Advice({ text }: { text: string }) {
   return (
@@ -130,25 +138,25 @@ function ImageQualityPanel({ deviceId }: { deviceId: string }) {
     <>
       <p className="wizard-instruction">{t('wizard.imageQuality.instruction')}</p>
       <ul className="wizard-checks" aria-label={t('wizard.imageQuality.checks')}>
-        <Check
+        <WizardCheck
           ok={quality.sharp}
           label={t('wizard.imageQuality.sharpness', {
             width: quality.edge_width_px == null ? '--' : quality.edge_width_px.toFixed(2),
           })}
         />
-        <Check
+        <WizardCheck
           ok={quality.contrast_ok}
           label={t('wizard.imageQuality.contrast', {
             value: quality.contrast == null ? '--' : quality.contrast.toFixed(2),
           })}
         />
-        <Check
+        <WizardCheck
           ok={quality.exposure_ok}
           label={t('wizard.imageQuality.blur', {
             blur: quality.blur_mm == null ? '--' : quality.blur_mm.toFixed(3),
           })}
         />
-        <Check
+        <WizardCheck
           ok={!rate?.low}
           label={t('wizard.imageQuality.fps', {
             delivered: rate?.delivered_fps == null ? '--' : rate.delivered_fps.toFixed(1),
@@ -177,6 +185,10 @@ export function LensCalculatorLink() {
 function StepScreen({ view, deviceId }: { view: WizardView; deviceId: string }) {
   const waiting = <p className="wizard-waiting">{t('wizard.waiting', { samples: view.samples_used })}</p>;
   switch (view.current) {
+    case 'device_check':
+      return <DeviceCheckPanel check={view.device_check} />;
+    case 'teach_shots':
+      return <TeachShotsPanel />;
     case 'orientation': {
       const result = view.orientation;
       if (!result)
@@ -188,8 +200,8 @@ function StepScreen({ view, deviceId }: { view: WizardView; deviceId: string }) 
       return (
         <>
           <ul className="wizard-checks">
-            <Check ok={result.right_ok} label={t('wizard.orientation.rightMove')} />
-            <Check ok={result.up_ok} label={t('wizard.orientation.upMove')} />
+            <WizardCheck ok={result.right_ok} label={t('wizard.orientation.rightMove')} />
+            <WizardCheck ok={result.up_ok} label={t('wizard.orientation.upMove')} />
           </ul>
           {result.proposal ? (
             <p className="wizard-result">
@@ -232,8 +244,8 @@ function StepScreen({ view, deviceId }: { view: WizardView; deviceId: string }) 
             {t('wizard.scale.locked', { scale: result.s_locked.toFixed(4), rref: result.r_ref_mm })}
           </p>
           <ul className="wizard-checks">
-            <Check ok={result.stable} label={t('wizard.scale.stable')} />
-            <Check
+            <WizardCheck ok={result.stable} label={t('wizard.scale.stable')} />
+            <WizardCheck
               ok={result.in_range}
               label={t('wizard.scale.range', { diameter: result.diameter_px.toFixed(0) })}
             />
@@ -263,7 +275,7 @@ function StepScreen({ view, deviceId }: { view: WizardView; deviceId: string }) 
           )}
           {result?.vertical_axis_deg != null && result.vertical_ok !== null && (
             <ul className="wizard-checks">
-              <Check
+              <WizardCheck
                 ok={result.vertical_ok}
                 label={t('wizard.roll.vertical.axis', { axis: result.vertical_axis_deg.toFixed(1) })}
               />
@@ -302,7 +314,10 @@ function StepScreen({ view, deviceId }: { view: WizardView; deviceId: string }) 
                 })}
               </p>
               <ul className="wizard-checks">
-                <Check ok={result.accepted} label={t('wizard.tap.rule', { max: ms(result.max_mad_us) })} />
+                <WizardCheck
+                  ok={result.accepted}
+                  label={t('wizard.tap.rule', { max: ms(result.max_mad_us) })}
+                />
               </ul>
               {!result.accepted && <Advice text={t('wizard.tap.repeat')} />}
             </>
@@ -355,6 +370,10 @@ function hasResult(view: WizardView): boolean {
     // The image-quality step only advises: accept passes it (FR-CAL-003).
     case 'image_quality':
       return true;
+    case 'device_check':
+      return Boolean(view.device_check?.passed);
+    case 'teach_shots':
+      return view.taught?.live != null || view.taught?.dry != null;
     case 'orientation':
       return view.orientation !== null;
     case 'scale_lock':
@@ -508,9 +527,16 @@ export default function CalibrationWizard({
               </div>
             )}
             {view.finished && (
-              <p className="wizard-result" role="status">
-                {t('wizard.finished')}
-              </p>
+              <section className="wizard-summary" aria-label={t('wizard.summary')}>
+                <p className="wizard-result" role="status">
+                  {t('wizard.finished')}
+                </p>
+                <CalibrationDiffTable
+                  label={t('wizard.summaryChanges')}
+                  before={view.base}
+                  after={view.params}
+                />
+              </section>
             )}
             {storage && !storage.stored && (
               <p className="wizard-waiting" role="status">

@@ -80,6 +80,7 @@ mod tray;
 #[cfg(windows)]
 mod windows_device_tree;
 mod wizard_api;
+mod wizard_device;
 mod write_timing;
 mod ws;
 mod zero;

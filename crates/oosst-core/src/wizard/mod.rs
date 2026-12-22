@@ -10,16 +10,19 @@
 //! A step that measures something gives a result; `accept` applies the
 //! result and goes to the next step. The image-quality step only advises:
 //! the station measures the frames (docs/10 §6.2), and `accept` passes the
-//! step without a parameter change. The tap test also
-//! uses the audio onsets of the taps, and the zeroing step uses the
-//! calibration shots of the session.
+//! step without a parameter change. The device check and the teach step
+//! use the values that the station gives. The tap test also uses the audio
+//! onsets of the taps, and the zeroing step uses the calibration shots of
+//! the session.
 
+mod device;
 mod orientation;
 mod roll;
 mod scale;
 mod tap;
 mod zeroing;
 
+pub use device::{DeviceCheck, DeviceInput, TaughtShots};
 pub use orientation::{
     Move, OrientationPhase, OrientationResult, OrientationStep, MOVE_MIN_PX, STILL_FRACTION,
     STILL_US,
@@ -44,23 +47,29 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum WizardStep {
+    /// The camera mode, the frame rate, the exposure mode and the flicker.
+    DeviceCheck,
     Orientation,
-    /// A placeholder for FR-CAL-003 (a Should requirement).
+    /// The sharpness, the contrast and the blur (FR-CAL-003).
     ImageQuality,
     ScaleLock,
     Roll,
     TapTest,
     Zeroing,
+    /// Teach the live and the dry shot (FR-SHOT-005).
+    TeachShots,
 }
 
 /// The order of the chained wizard (FR-CAL-007).
-pub const STEP_ORDER: [WizardStep; 6] = [
+pub const STEP_ORDER: [WizardStep; 8] = [
+    WizardStep::DeviceCheck,
     WizardStep::Orientation,
     WizardStep::ImageQuality,
     WizardStep::ScaleLock,
     WizardStep::Roll,
     WizardStep::TapTest,
     WizardStep::Zeroing,
+    WizardStep::TeachShots,
 ];
 
 /// The status of one step.
@@ -120,6 +129,8 @@ pub struct WizardView {
     pub single: bool,
     pub steps: Vec<StepView>,
     pub current: Option<WizardStep>,
+    /// The camera check of the active device step.
+    pub device_check: Option<DeviceCheck>,
     pub orientation_phase: Option<OrientationPhase>,
     pub orientation: Option<OrientationResult>,
     /// The scale lock of the active step (FR-CAL-004).
@@ -131,6 +142,8 @@ pub struct WizardView {
     pub tap_test: Option<TapTestView>,
     /// The calibration shots of the active zeroing step (FR-CAL-010).
     pub zeroing: Option<ZeroingView>,
+    /// The taught shots, while the teach step is active.
+    pub taught: Option<TaughtShots>,
     /// Valid detections that the current step used.
     pub samples_used: u64,
     /// Valid detections that no step used (A10).
@@ -138,6 +151,8 @@ pub struct WizardView {
     pub finished: bool,
     /// True when the accepted results differ from the start parameters.
     pub changed: bool,
+    /// The parameters at the start of the wizard, for the summary.
+    pub base: CalibrationParams,
     pub params: CalibrationParams,
 }
 
@@ -152,6 +167,8 @@ pub struct Wizard {
     black_diameter_mm: f64,
     steps: Vec<StepView>,
     current: usize,
+    device: Option<DeviceCheck>,
+    taught: TaughtShots,
     orientation: OrientationStep,
     scale_lock: ScaleLockStep,
     roll: RollStep,
@@ -216,6 +233,8 @@ impl Wizard {
                 })
                 .collect(),
             current: 0,
+            device: None,
+            taught: TaughtShots::default(),
             orientation: OrientationStep::default(),
             scale_lock: ScaleLockStep::default(),
             roll: RollStep::default(),
@@ -261,6 +280,26 @@ impl Wizard {
 
     pub fn orientation_result(&self) -> Option<&OrientationResult> {
         self.orientation.result()
+    }
+
+    /// Gives the measured state of the camera to the device check. Returns
+    /// true when the check changed.
+    pub fn set_device(&mut self, input: DeviceInput) -> bool {
+        if self.current_step() != Some(WizardStep::DeviceCheck) {
+            return false;
+        }
+        let check = Some(DeviceCheck::new(input, self.frame));
+        let changed = self.device != check;
+        self.device = check;
+        changed
+    }
+
+    /// Gives the taught shots of the equipment profile. Returns true when
+    /// they changed during the teach step.
+    pub fn set_taught(&mut self, taught: TaughtShots) -> bool {
+        let changed = self.taught != taught;
+        self.taught = taught;
+        changed && self.current_step() == Some(WizardStep::TeachShots)
     }
 
     /// Gives one valid detection to the active step. Returns true when the
@@ -323,6 +362,25 @@ impl Wizard {
     pub fn accept(&mut self) -> Result<(), WizardError> {
         match self.current_step() {
             None => Err(WizardError::Finished),
+            Some(WizardStep::DeviceCheck) => {
+                let check = self
+                    .device
+                    .as_ref()
+                    .filter(|check| check.is_measured())
+                    .ok_or(WizardError::NoResult)?;
+                if !check.passed {
+                    return Err(WizardError::Rejected);
+                }
+                self.advance(StepStatus::Passed);
+                Ok(())
+            }
+            Some(WizardStep::TeachShots) => {
+                if !self.taught.any() {
+                    return Err(WizardError::NoResult);
+                }
+                self.advance(StepStatus::Passed);
+                Ok(())
+            }
             Some(WizardStep::Orientation) => {
                 let proposal = self
                     .orientation
@@ -403,6 +461,7 @@ impl Wizard {
     }
 
     fn reset_step(&mut self) {
+        self.device = None;
         self.orientation = OrientationStep::default();
         self.scale_lock = ScaleLockStep::default();
         self.roll = RollStep::default();
@@ -440,6 +499,7 @@ impl Wizard {
             single: self.single,
             steps: self.steps.clone(),
             current: self.current_step(),
+            device_check: self.device.clone(),
             orientation_phase: orientation_active.then(|| self.orientation.phase()),
             orientation: self.orientation.result().cloned(),
             scale_lock: self.scale_lock.result().cloned(),
@@ -449,10 +509,12 @@ impl Wizard {
                 .then(|| self.tap_test.view()),
             zeroing: (self.current_step() == Some(WizardStep::Zeroing))
                 .then(|| self.zeroing.view(self.mpi_shots)),
+            taught: (self.current_step() == Some(WizardStep::TeachShots)).then_some(self.taught),
             samples_used: self.samples_used,
             samples_unused: self.samples_unused,
             finished: self.is_finished(),
             changed: self.changed(),
+            base: self.base.clone(),
             params: self.params.clone(),
         }
     }

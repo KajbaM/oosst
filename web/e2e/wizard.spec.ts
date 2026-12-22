@@ -166,7 +166,12 @@ test('FR-CAL-002 FR-CAL-007 wizard orientation step proposes the mirror and stor
     await expect(screen).toContainText(
       'Proposal: rotation 0° · mirror horizontally yes · mirror vertically no',
     );
-    await acceptAndClose(wizard, 'wizard');
+    // The summary shows the change of the orientation (docs/13 §7.5).
+    await wizard.getByRole('button', { name: 'Accept' }).click();
+    const summary = wizard.getByRole('region', { name: 'Calibration summary' });
+    const mirror = summary.getByRole('row').filter({ hasText: 'orientation.mirror_h' });
+    await expect(mirror.getByRole('cell')).toHaveText(['orientation.mirror_h', 'false', 'true']);
+    await wizard.getByRole('button', { name: 'Close wizard' }).click();
     await expect(versions(page).getByRole('listitem').first()).toContainText('wizard');
   } finally {
     await station.stop();
@@ -184,18 +189,31 @@ test('FR-CAL-007 FR-CAL-003 chained wizard shows the image-quality checks, accep
     await wizard.getByRole('button', { name: 'Start wizard' }).click();
     const steps = wizard.getByRole('list', { name: 'Wizard steps' });
     await expect(steps.getByRole('listitem')).toHaveText([
-      'Orientation · active',
+      'Device and mode check · active',
+      'Orientation · pending',
       'Image quality · pending',
       'Scale lock · pending',
       'Roll · pending',
       'A/V tap test · pending',
       'MPI zero · pending',
+      'Teach your shots · pending',
     ]);
     // Simulator mode with the default library: the wizard stores nothing.
     await expect(wizard).toContainText('The result is not stored: Simulator mode uses the default library.');
+    // The simulated camera delivers its rate and has steady light. Its
+    // automatic exposure gives only advice (docs/13 §7.5 step 1).
+    const camera = wizard.getByRole('list', { name: 'Camera checks' }).getByRole('listitem');
+    await expect(camera.filter({ hasText: /^Frame rate/ })).toContainText('Pass', { timeout: 20_000 });
+    await expect(camera.filter({ hasText: 'Light without flicker' })).toContainText('Pass', {
+      timeout: 20_000,
+    });
+    await expect(camera.filter({ hasText: 'Manual exposure' })).toContainText('Advice');
+    await wizard.getByRole('button', { name: 'Accept' }).click();
+    await expect(steps.getByRole('listitem').first()).toHaveText('Device and mode check · passed');
+    await expect(steps).toContainText('Orientation · active');
     await wizard.getByRole('button', { name: 'Skip step' }).click();
     const screen = wizard.getByRole('group', { name: 'Image quality' });
-    await expect(steps.getByRole('listitem').first()).toHaveText('Orientation · skipped');
+    await expect(steps.getByRole('listitem').nth(1)).toHaveText('Orientation · skipped');
     // The station measures the tracked circle of the simulated camera
     // (FR-CAL-003, docs/10 §6.2).
     const checks = screen.getByRole('list', { name: 'Image-quality checks' });
@@ -206,12 +224,24 @@ test('FR-CAL-007 FR-CAL-003 chained wizard shows the image-quality checks, accep
     await expect(checks.getByRole('listitem')).toHaveCount(4);
     // The step only advises: Accept passes it.
     await wizard.getByRole('button', { name: 'Accept' }).click();
-    await expect(steps.getByRole('listitem').nth(1)).toHaveText('Image quality · passed');
+    await expect(steps.getByRole('listitem').nth(2)).toHaveText('Image quality · passed');
     await expect(steps).toContainText('Scale lock · active');
     await expect(wizard.getByRole('group', { name: 'Scale lock' })).toContainText(
       'Aim at the target and hold the gun still for at least 1 s.',
     );
-    await wizard.getByRole('button', { name: 'Stop wizard' }).click();
+    // Skip to the last step. The teach step has the teach buttons of the
+    // microphone page, and the end shows the summary (docs/13 §7.5).
+    for (const step of ['Roll', 'A/V tap test', 'MPI zero', 'Teach your shots']) {
+      await wizard.getByRole('button', { name: 'Skip step' }).click();
+      await expect(steps).toContainText(`${step} · active`);
+    }
+    await expect(wizard.getByRole('button', { name: 'Teach live shot' })).toBeVisible();
+    await expect(wizard.getByRole('button', { name: 'Accept' })).toBeDisabled();
+    await wizard.getByRole('button', { name: 'Skip step' }).click();
+    const summary = wizard.getByRole('region', { name: 'Calibration summary' });
+    await expect(summary).toContainText('All steps are complete.');
+    await expect(summary.getByRole('table')).toContainText('No change');
+    await wizard.getByRole('button', { name: 'Close wizard' }).click();
     await expect(wizard.getByRole('button', { name: 'Start wizard' })).toBeVisible();
     const state = (await (await request.get(`${station.base}/api/v1/calibration/wizard`)).json()) as {
       active: boolean;
