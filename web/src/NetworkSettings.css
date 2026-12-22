@@ -75,7 +75,6 @@
 }
 .network-settings .network-add select {
   color: var(--paper);
-  border-color: var(--line);
   background: var(--surface);
 }
 .network-settings .network-pairing {
@@ -144,7 +143,6 @@
 }
 .pair-page .pair-card input {
   color: var(--paper);
-  border-color: var(--line);
   background: var(--surface-raised);
   font-size: var(--control-font-size-entry);
 }

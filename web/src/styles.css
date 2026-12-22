@@ -214,7 +214,6 @@ body {
 
 /* Theme select of the top bar (FR-UI-006). */
 .theme-select select {
-  border-color: var(--line);
   color: var(--soft);
   background: var(--surface);
 }
@@ -511,7 +510,6 @@ body {
 .trace-palette-control select {
   min-width: 0;
   max-width: 100%;
-  border-color: var(--n-30);
   color: var(--n-90);
   background: var(--n-10);
 }
@@ -574,7 +572,6 @@ body {
 }
 .target-tools select {
   min-width: 0;
-  border-color: var(--n-30);
   color: var(--n-90);
   background: var(--n-10);
 }
@@ -644,7 +641,7 @@ body {
   max-width: 100%;
   background: var(--n-10);
   color: var(--n-90);
-  border: 1px solid var(--n-30);
+  border: 1px solid var(--control-border-color);
   border-radius: 3px;
   padding: 6px;
 }
@@ -738,7 +735,6 @@ body {
   width: 100%;
   color: var(--n-90);
   background: var(--n-10);
-  border-color: var(--n-30);
 }
 /* Session selection and scope filters (FR-REP-001). */
 .history-lock {
@@ -784,7 +780,6 @@ body {
   width: 100%;
   color: var(--paper);
   background: var(--panel);
-  border-color: var(--line);
 }
 .history-scope-count {
   grid-column: 1 / -1;
@@ -913,7 +908,6 @@ body {
 .analysis-options select {
   background: var(--n-10);
   color: var(--n-90);
-  border-color: var(--n-30);
 }
 .analysis-graphs {
   min-width: 0;
@@ -1487,7 +1481,6 @@ td {
   margin-top: 7px;
   color: var(--n-93-3);
   background: var(--n-10);
-  border-color: var(--n-30);
 }
 .session-dialog input:focus,
 .session-dialog select:focus,
@@ -1617,7 +1610,6 @@ td {
 .control-editor select {
   width: 100%;
   color: var(--n-90);
-  border-color: var(--n-30);
   background: var(--n-10);
 }
 .device-state {
@@ -1869,7 +1861,6 @@ td {
 .mode-picker-grid select {
   width: 100%;
   color: var(--n-90);
-  border-color: var(--n-30);
   background: var(--n-10);
 }
 .active-mode-note {
@@ -2356,7 +2347,6 @@ td {
   gap: 6px;
 }
 .live-panel-heading select {
-  border-color: var(--n-30);
   color: var(--n-90);
   background: var(--n-10);
 }
@@ -2581,7 +2571,6 @@ td {
   width: var(--control-height);
 }
 .correction-nudge select {
-  border-color: var(--n-30);
   color: var(--n-90);
   background: var(--n-10);
 }
@@ -2811,7 +2800,6 @@ td {
   font-size: 12px;
 }
 .shot-kind-select select {
-  border-color: var(--line);
   color: var(--soft);
   background: var(--panel);
 }

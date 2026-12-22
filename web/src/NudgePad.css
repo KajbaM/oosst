@@ -65,7 +65,6 @@
 .nudge-fields select,
 .nudge-fields input {
   width: 90px;
-  border-color: var(--n-30);
   color: var(--n-90);
   background: var(--n-10);
 }

@@ -53,7 +53,6 @@
 }
 .transport-loop-panel input[type='number'] {
   width: 72px;
-  border-color: var(--n-30);
   color: var(--n-90);
   background: var(--n-10);
 }

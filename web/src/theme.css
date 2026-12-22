@@ -186,6 +186,9 @@
   --n-93-3: #ecf0e9;
   --n-94: #f0f2eb;
   --n-94-2: #f0f3eb;
+  /* The border of the inputs and selects: at least 3:1 to each background
+     of a form (NFR-USA-004, WCAG 2.1 SC 1.4.11). */
+  --control-border-color: #717c74;
 }
 
 :root[data-theme='light'] {
@@ -369,6 +372,7 @@
   --n-93-3: hsl(94 19% 7%);
   --n-94: hsl(77 21% 6%);
   --n-94-2: hsl(82 25% 6%);
+  --control-border-color: hsl(131 5% 45%);
 }
 
 /* Control tokens (FR-UI-009, docs/13 §12): the height, the font, the
