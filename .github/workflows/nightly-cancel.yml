@@ -1,0 +1,31 @@
+name: Cancel stale Nightly
+
+# A push to a branch cancels the manual Nightly runs of the older commits of
+# that branch: their results are no longer relevant. This run joins the
+# concurrency group of `nightly.yml`, and GitHub then cancels the running run
+# and the waiting run of the group (ci-release-process 2.6).
+#
+# The branch `main` is not in the list, so the scheduled run always ends. A
+# push that changes only documents or OpenSpec files does not change the
+# station, so it does not cancel a run.
+on:
+  push:
+    branches-ignore: [main]
+    paths-ignore:
+      - 'docs/**'
+      - 'openspec/**'
+      - 'changelog.d/**'
+      - '**.md'
+
+permissions: {}
+
+concurrency:
+  group: nightly-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  cancel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "The Nightly runs of the older commits of this branch are cancelled."

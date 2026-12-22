@@ -448,6 +448,35 @@ mod tests {
         );
     }
 
+    /// A push to a branch cancels the Nightly runs of its older commits: the
+    /// workflow `nightly-cancel.yml` is in the group of `nightly.yml`. The
+    /// Nightly runs of `main` and the runs of a branch with a push of
+    /// documents only continue (ci-release-process 2.6).
+    #[test]
+    fn nfr_main_004_a_push_to_a_branch_cancels_its_stale_nightly_runs() {
+        let root = crate::workspace_root().join(".github/workflows");
+        let cancel = std::fs::read_to_string(root.join("nightly-cancel.yml"))
+            .expect("nightly-cancel.yml")
+            .replace("\r\n", "\n");
+        assert!(
+            cancel.contains("  push:\n    branches-ignore: [main]\n    paths-ignore:\n"),
+            "nightly-cancel.yml cancels the runs of main"
+        );
+        for path in ["docs/**", "openspec/**", "changelog.d/**", "**.md"] {
+            assert!(
+                cancel.contains(&format!("      - '{path}'\n")),
+                "a push that changes only {path} cancels a run"
+            );
+        }
+        let nightly = std::fs::read_to_string(root.join("nightly.yml")).expect("nightly.yml");
+        let group = "concurrency:\n  group: nightly-${{ github.ref }}\n";
+        assert!(nightly.replace("\r\n", "\n").contains(group));
+        assert!(
+            cancel.contains(&format!("{group}  cancel-in-progress: true\n")),
+            "nightly-cancel.yml is not in the group of nightly.yml"
+        );
+    }
+
     #[test]
     fn nfr_port_002_the_windows_ci_job_runs_the_playwright_suite_on_edge() {
         let root = crate::workspace_root();
