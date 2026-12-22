@@ -113,7 +113,7 @@ Methods **D1** and **D2** are mandatory. **D3** is mandatory for acquisition. A 
    - residual_px (RMS).
    - coverage: the fraction of the 360° angular range that has inliers, in 10° bins.
    - Confidence = inlier_fraction × clamp(coverage/0.6, 0, 1) × clamp(1 − residual_px/(1.5 + 0.06·r), 0, 1).
-6. **Minimum requirements** for a valid D2 result: ≥ 12 inliers, and coverage ≥ 0.35 in fixed-radius mode (≥ 0.6 with a free radius).
+6. **Minimum requirements** for a valid D2 result: ≥ 12 inliers, and coverage ≥ 0.35 in fixed-radius mode (≥ 0.6 with a free radius). A coverage of 0.35 needs inliers in 13 of the 36 bins, so it includes the first limit.
 
 ### 4.3 D3 — Gradient Hough circle (acquisition and validation)
 - Runs on a ×2 downscaled frame.
