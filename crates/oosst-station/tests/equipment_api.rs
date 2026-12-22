@@ -195,3 +195,62 @@ async fn fr_cap_007_per_device_values_become_the_default_profile() {
     assert_eq!(saved["selected_equipment_id"], default["id"]);
     let _ = std::fs::remove_dir_all(folder);
 }
+
+/// FR-PRO-002 "Delete an equipment profile that nothing uses": the current
+/// profile and a profile with a session stay. An unused profile goes.
+#[tokio::test]
+async fn fr_pro_002_only_an_unused_equipment_profile_is_deleted_over_rest() {
+    let folder = folder("equipment-delete");
+    let station = start(&folder, &["--simulate", SCENARIO]).await;
+    let port = station.port;
+    let default = get(port, "/api/v1/equipment").await["current_id"].clone();
+    let mut ids = Vec::new();
+    for name in ["Used", "Unused"] {
+        let (status, row) = json_request(
+            port,
+            "POST",
+            "/api/v1/equipment",
+            Some(json!({ "name": name })),
+        )
+        .await;
+        assert_eq!(status, 201, "{row}");
+        ids.push(row["id"].clone());
+    }
+    let path = |id: &Value| format!("/api/v1/equipment/{}", id.as_str().expect("id"));
+    let select = |id: Value| {
+        json_request(
+            port,
+            "PUT",
+            "/api/v1/equipment/current",
+            Some(json!({ "id": id })),
+        )
+    };
+    assert_eq!(select(ids[0].clone()).await.0, 200);
+    let (status, error) = json_request(port, "DELETE", &path(&ids[0]), None).await;
+    assert_eq!(status, 409, "the current profile stays: {error}");
+    for request in [
+        (
+            "/api/v1/session",
+            json!({"target_id": "issf_10m_air_pistol", "input_mode": "simulator"}),
+        ),
+        ("/api/v1/session/action", json!({"name": "session.end"})),
+    ] {
+        let (status, body) = json_request(port, "POST", request.0, Some(request.1)).await;
+        assert_eq!(status, 200, "{body}");
+    }
+    assert_eq!(select(default).await.0, 200);
+    let (status, error) = json_request(port, "DELETE", &path(&ids[0]), None).await;
+    assert_eq!(status, 409, "{error}");
+    assert_eq!(error["error"]["code"], "conflict");
+    assert_eq!(error["error"]["details"]["sessions"], 1, "{error}");
+
+    let (status, body) = json_request(port, "DELETE", &path(&ids[1]), None).await;
+    assert_eq!(status, 204, "{body}");
+    let (status, _) = json_request(port, "DELETE", &path(&ids[1]), None).await;
+    assert_eq!(status, 404);
+    assert_eq!(select(ids[1].clone()).await.0, 404);
+    let list = get(port, "/api/v1/equipment").await;
+    assert_eq!(list["equipment"].as_array().map(Vec::len), Some(2));
+    drop(station);
+    let _ = std::fs::remove_dir_all(folder);
+}

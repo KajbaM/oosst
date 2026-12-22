@@ -6,8 +6,13 @@
 //! - `GET /api/v1/shooters/{id}`
 //! - `POST /api/v1/shooters` `{name, handedness?, dominant_eye?, birth_year?, notes?, prefs?}`
 //! - `PATCH /api/v1/shooters/{id}` (the same fields and `archived`)
+//! - `DELETE /api/v1/shooters/{id}` (only a shooter that nothing uses)
 
-use crate::history::{shooters::ShooterPatch, HistoryStore};
+use crate::history::{
+    profile_delete::{ProfileDelete, ProfileUse},
+    shooters::ShooterPatch,
+    HistoryStore,
+};
 use crate::AppState;
 use axum::{
     body::Bytes,
@@ -176,4 +181,54 @@ pub async fn update(
         return Err(ApiError::not_found());
     }
     Ok(Json(shooter))
+}
+
+/// 409 `conflict` for a profile that is in use. `details` has the number
+/// of rows that use it.
+pub(crate) fn in_use(message: impl Into<String>, used: ProfileUse) -> ApiError {
+    ApiError::new(StatusCode::CONFLICT, "conflict", message).with_details(json!(used))
+}
+
+/// The created, running or paused session, if any.
+pub(crate) async fn open_session(state: &AppState) -> Result<Option<crate::Snapshot>, ApiError> {
+    let snapshot = crate::session_api::snapshot(state)
+        .await
+        .map_err(|(status, message)| ApiError::new(status, "unavailable", message))?;
+    Ok(["created", "running", "paused"]
+        .contains(&snapshot.status.as_str())
+        .then_some(snapshot))
+}
+
+/// `DELETE /api/v1/shooters/{id}`: 204. A shooter with a session or an
+/// equipment profile stays (409): archive it instead.
+pub async fn delete(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, ApiError> {
+    let store = store(&state)?;
+    if open_session(&state)
+        .await?
+        .is_some_and(|session| session.shooter_id.as_deref() == Some(id.as_str()))
+    {
+        return Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "conflict",
+            "The open session uses this shooter. End the session first",
+        ));
+    }
+    match store
+        .writer()
+        .shooter_delete(id)
+        .await
+        .map_err(ApiError::internal)?
+    {
+        ProfileDelete::Deleted => Ok(StatusCode::NO_CONTENT),
+        ProfileDelete::NotFound => Err(ApiError::not_found()),
+        ProfileDelete::InUse(used) => Err(in_use(
+            "This shooter has sessions or equipment profiles. Archive the shooter instead",
+            used,
+        )),
+        // Only an equipment profile gives this result.
+        ProfileDelete::Last => Err(ApiError::internal("Unexpected delete result")),
+    }
 }

@@ -43,6 +43,18 @@ A change applies at once. There is no **Apply** button.
 
 Buttons that start an action stay, for example **Start preview**, **Find target**, **Lock scale** and **Start capture**.
 
+## Delete a shooter or an equipment profile
+
+1. Go to Settings → **Library**.
+2. Click **Delete** in the row of the shooter or of the equipment profile.
+3. Click **Delete shooter** or **Delete equipment profile** to confirm. You cannot undo this.
+
+OOSST keeps a shooter or an equipment profile that is in use, and shows the reason:
+
+- A shooter with sessions stays. Click **Archive** to hide the shooter.
+- An equipment profile with sessions or calibration versions stays.
+- The current equipment profile stays. Click **Make current** in the row of a different profile first.
+
 ## How to use it
 
 - Use the keyboard: press Tab until a group has the focus, then press the arrow keys, Home or End to change the group.

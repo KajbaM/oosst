@@ -7,6 +7,7 @@
 //! - `POST /api/v1/equipment` `{name, gun_type?, shooter_id?, notes?,
 //!   projectile_mm?, camera?, detection?, audio?}`
 //! - `PATCH /api/v1/equipment/{id}` (the same fields)
+//! - `DELETE /api/v1/equipment/{id}` (only a profile that nothing uses)
 //! - `PUT /api/v1/equipment/current` `{id}` makes a profile current and
 //!   applies its settings (409 while a session is running or paused).
 //!
@@ -17,7 +18,8 @@
 
 use crate::camera::EquipmentCamera;
 use crate::history::equipment::{EquipmentPatch, AUDIO_GROUPS};
-use crate::shooters_api::{blocking, store, ApiError};
+use crate::history::profile_delete::ProfileDelete;
+use crate::shooters_api::{blocking, in_use, open_session, store, ApiError};
 use crate::{AppState, Command};
 use axum::{
     body::Bytes,
@@ -140,6 +142,46 @@ pub async fn select(
     Ok(Json(json!({"current_id": row["id"]})))
 }
 
+/// `DELETE /api/v1/equipment/{id}`: 204. The current profile, a profile
+/// with a session or a calibration version, and the only profile stay
+/// (409).
+pub async fn delete(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, ApiError> {
+    let conflict = |message: &str| ApiError::new(StatusCode::CONFLICT, "conflict", message);
+    let store = store(&state)?;
+    if open_session(&state)
+        .await?
+        .is_some_and(|session| session.equipment_id.as_deref() == Some(id.as_str()))
+    {
+        return Err(conflict(
+            "The open session uses this equipment profile. End the session first",
+        ));
+    }
+    // The lock keeps the current profile the same until the row is gone.
+    let _layers = LAYERS.lock().await;
+    if current_id(&state).as_deref() == Some(id.as_str()) {
+        return Err(conflict(
+            "This is the current equipment profile. Make another profile current first",
+        ));
+    }
+    match store
+        .writer()
+        .equipment_delete(id)
+        .await
+        .map_err(ApiError::internal)?
+    {
+        ProfileDelete::Deleted => Ok(StatusCode::NO_CONTENT),
+        ProfileDelete::NotFound => Err(not_found()),
+        ProfileDelete::InUse(used) => Err(in_use(
+            "This equipment profile has sessions or calibration versions, so it must stay",
+            used,
+        )),
+        ProfileDelete::Last => Err(conflict("The station needs one equipment profile")),
+    }
+}
+
 /// Applies `patch` to the app layer only and keeps the equipment layer
 /// (FR-SET-011 import). Validated like each other write.
 pub async fn replace_app_settings(
@@ -223,9 +265,15 @@ pub async fn activate(state: &AppState, row: &Value) -> Result<(), String> {
     let source_fire_mode = match state.history.clone() {
         Some(history) => {
             let profile = id.to_owned();
-            tokio::task::spawn_blocking(move || history.newest_fire_mode(Some(&profile)))
-                .await
-                .map_err(|error| error.to_string())??
+            tokio::task::spawn_blocking(move || {
+                // A delete can come between the read of the row and the lock.
+                if history.equipment(&profile)?.is_none() {
+                    return Err(format!("Equipment profile {profile} was deleted"));
+                }
+                history.newest_fire_mode(Some(&profile))
+            })
+            .await
+            .map_err(|error| error.to_string())??
         }
         None => None,
     };
