@@ -614,6 +614,25 @@ async fn fr_data_003_samples_are_stored_as_aim_v1_chunks() {
     assert!(points[0].break_before && points[120].break_before && points[200].break_before);
     assert_eq!(points.iter().filter(|p| p.break_before).count(), 3);
     assert_eq!(points[299].seq, 299);
+    // FR-REP-002: a promoted shot of an old session has the episode of the
+    // previous shot, and its own samples do not exist. The trace of the
+    // other shot is not shown.
+    let trace_ends_us = points[299].t_us;
+    let promoted = |t_us: i64| ShotView {
+        episode_start_us: 0,
+        ..legacy_shot(2, t_us, 0.5, 100)
+    };
+    let late = promoted(trace_ends_us + 1_000_001);
+    assert!(super::read_points(&c, "chunks", &late)
+        .expect("points")
+        .is_empty());
+    let near = promoted(trace_ends_us + 1_000_000);
+    assert_eq!(
+        super::read_points(&c, "chunks", &near)
+            .expect("points")
+            .len(),
+        300
+    );
     // REST chunks are uncompressed and length-prefixed.
     let body = store
         .stream_chunks("chunks", &stream, Some(0), Some(500_000))
