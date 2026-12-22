@@ -8,7 +8,7 @@ import { recordedRenderers, useRecordedShot } from '../recordedShot';
 import { formatShotScore, useScoreMode } from '../scoreMode';
 import ShotKindSelect, { kindName } from '../ShotKindSelect';
 import { shotLabel, shotTime } from '../shotNumbers';
-import TargetView from '../TargetView';
+import TargetView, { type Seek } from '../TargetView';
 import type { Shot } from '../types';
 import type { CoachPanelProps, ShotCommand } from './panels';
 
@@ -31,7 +31,7 @@ export default function ShotDrawer({ context, selection }: CoachPanelProps) {
   const shot = snapshot.shots.find((item) => item.number === selection.shot);
   const [preferences] = useAnalysisPreferences();
   const [scoreMode] = useScoreMode();
-  const [seekAt, setSeekAt] = useState<number | null>(null);
+  const [seekAt, setSeekAt] = useState<Seek | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     setSeekAt(null);
@@ -166,7 +166,7 @@ export default function ShotDrawer({ context, selection }: CoachPanelProps) {
         shots={context.countedShots}
         timeline={recorded.shot?.timeline}
         shift={recorded.shot?.shift}
-        onSeek={setSeekAt}
+        onSeek={(at_us) => setSeekAt({ at_us })}
         onShot={selection.onSelect}
       />
       {metrics && (

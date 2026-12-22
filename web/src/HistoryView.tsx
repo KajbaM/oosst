@@ -20,7 +20,7 @@ import { sessionFireKinds, storedShotDelay } from './shotDelays';
 import ShotTable from './ShotTable';
 import { useScoreMode } from './scoreMode';
 import { useShortcutAction } from './shortcuts';
-import TargetView from './TargetView';
+import TargetView, { type Seek } from './TargetView';
 import ShotCorrection from './ShotCorrection';
 import type { CorrectionScope } from './ShotCorrection';
 import Recalibrate from './Recalibrate';
@@ -205,7 +205,10 @@ export default function HistoryView({
 }) {
   const [preferences] = useAnalysisPreferences();
   const [metricRows, setMetricRows] = useState<MetricCollection | null>(null);
-  const [seekAt, setSeekAt] = useState<number | null>(null);
+  const [seekAt, setSeekAt] = useState<Seek | null>(null);
+  // Each selection of a shot shows its complete trace again, also when the
+  // shot is already selected and its replay stands before the shot (FR-REP-002).
+  const [selection, setSelection] = useState(0);
   const [playheadUs, setPlayheadUs] = useState<number | null>(null);
   const [brush, setBrush] = useState<BrushWindow | null>(null);
   // Trace overlays (FR-REP-004, FR-PAR-004).
@@ -490,6 +493,8 @@ export default function HistoryView({
     setResumeReplay(false);
     setEpisodeNumber(null);
     setShotNumber(number);
+    setSeekAt(null);
+    setSelection((count) => count + 1);
   }
   function replayEpisode(number: number) {
     setResumeReplay(false);
@@ -1046,7 +1051,7 @@ export default function HistoryView({
                       </ul>
                     )}
                     <TargetView
-                      key={`${sessionId}:${episodeNumber === null ? (shotNumber ?? 'group') : `episode-${episodeNumber}`}`}
+                      key={`${sessionId}:${episodeNumber === null ? (shotNumber ?? 'group') : `episode-${episodeNumber}`}:${selection}`}
                       correction={
                         correctionPoint && selectedShot
                           ? {
@@ -1123,7 +1128,7 @@ export default function HistoryView({
                     shots={counted}
                     timeline={shot?.timeline}
                     shift={shot?.shift}
-                    onSeek={setSeekAt}
+                    onSeek={(at_us) => setSeekAt({ at_us })}
                     onShot={selectShot}
                     lanes={
                       shot && detail
