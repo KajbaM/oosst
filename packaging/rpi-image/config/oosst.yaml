@@ -1,0 +1,18 @@
+# The Raspberry Pi image of OOSST (NFR-INST-010). `build.sh` uses it.
+# The 64-bit v8 kernel of the layer `rpi4` also starts a Raspberry Pi 5.
+device:
+  layer: rpi4
+  hostname: oosst
+
+image:
+  layer: image-rpios
+  name: oosst-rpi-arm64
+  # The partition references of Raspberry Pi OS.
+  devid_scheme: partuuid
+  boot_part_size: 256M
+  # The free space of the first start. oosst-grow-root.service then grows
+  # the partition to the size of the card.
+  root_part_size: 200%
+
+layer:
+  app: oosst-station

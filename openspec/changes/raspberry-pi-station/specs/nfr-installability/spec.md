@@ -14,13 +14,17 @@ Priority: S (Should) · Milestone: - · Ref: 20 M9 · Origin: project owner requ
 - **THEN** `oosst-station --version` prints the release version, and the removal keeps the data directory
 
 ### Requirement: NFR-INST-010 Ready Raspberry Pi image
-Each release SHALL publish `oosst-<version>-rpi-arm64.img.xz` with a SHA-256 checksum. The image SHALL contain the arm64 `.deb` of the same release, SHALL start the station as a systemd service with LAN access and mDNS on, and SHALL have no default password and no fixed SSH key.
+Each release SHALL publish `oosst-<version>-rpi-arm64.img.xz` with a SHA-256 checksum and a list file for Raspberry Pi Imager. The image SHALL contain the arm64 `.deb` of the same release, SHALL start the station as a systemd service with LAN access and mDNS on, and SHALL have no default password and no fixed SSH key.
 
 Priority: S (Should) · Milestone: - · Ref: 14 §7 · Origin: project owner request, 2026-12-15
 
 #### Scenario: First start
 - **WHEN** the user writes the image to a microSD card with Raspberry Pi Imager, sets the Wi-Fi network and the host name, and starts a Raspberry Pi 4
 - **THEN** the station advertises `_oosst._tcp` within 2 min, and a tablet on the same network opens the station URL
+
+#### Scenario: Customisation of Raspberry Pi Imager
+- **WHEN** the user opens `oosst-<version>-rpi-arm64.rpi-imager-manifest` in Raspberry Pi Imager and sets the host name `range-pi`, the Wi-Fi network and SSH
+- **THEN** the first start applies them, and the station answers at `http://range-pi.local:8080/` without a restart
 
 #### Scenario: Remote client still pairs
 - **WHEN** a client on the LAN opens the station of the image without a token

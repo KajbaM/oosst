@@ -30,13 +30,16 @@
 - [ ] 3.1 Add `packaging/rpi-image/` with the `rpi-image-gen` configuration, the systemd unit and the first-start script (`oosst-firstboot.toml`). Verify: the image starts on a Raspberry Pi 4, and a tablet pairs and shows the live view (NFR-INST-010).
   - Status (2026-12-20): the systemd unit (`packaging/linux/oosst.service`, in the `.deb`) and `--headless` are ready for the image. The image enables the unit. Not done: the `rpi-image-gen` configuration, `oosst-firstboot.toml` and the test on a Raspberry Pi 4.
   - Progress (2026-12-22): the station reads `oosst-firstboot.toml` (`--headless --firstboot`, docs/17 §2), and `oosst.service` names the file on the boot partition. Tests: `nfr_inst_010_first_boot_file_sets_the_lane_once`, `nfr_inst_010_first_boot_file_is_optional`, `nfr_inst_010_a_refused_first_boot_file_keeps_lan_access` and `nfr_inst_010_firstboot_needs_headless`. Not done: the `rpi-image-gen` configuration and the test on a Raspberry Pi 4.
+  - Progress (2026-12-22): `packaging/rpi-image/` has the `rpi-image-gen` configuration, the content checks (`check.sh`) and a start test in QEMU (`boot-test.sh`). The start test found one fault: `rpi-preseed` writes the host name of Raspberry Pi Imager to `/etc/hostname` only, so `<host name>.local` did not answer at the first start. A drop-in of `rpi-preseed.service` now also sets the running name. Not done: the test on a Raspberry Pi 4 (Wi-Fi, camera, Raspberry Pi kernel, tablet).
 - [ ] 3.2 Build the image in `release.yml` and in Nightly. Verify: the release has `oosst-<version>-rpi-arm64.img.xz` with its `.sha256` file.
+  - Progress (2026-12-22): `release.yml` has the job `build-rpi-image` and `nightly.yml` has the job `rpi-image`. Test: `nfr_inst_010_release_and_nightly_build_the_rpi_image`. Not done: the check of a release.
 
 ## 4. Documents
 
 - [ ] 4.1 Add the Raspberry Pi set-up to `docs/user/install/` and the hardware (Raspberry Pi 4 or 5, fan, USB camera, power supply) to `docs/design/06`. Verify: `cargo xtask links` passes.
   - Partly done (2026-12-19): `docs/user/install/raspberry-pi.md` describes the `.deb` on Raspberry Pi OS with desktop, and docs/06 has HW-PC-07. The headless set-up with the image follows task 3.1 and Q-PI-4.
   - 2026-12-20: the page has the section "Raspberry Pi without a screen" (the `.deb` on Raspberry Pi OS Lite, `systemctl enable --now oosst`, "Set up this station", `reset-owner`). The image set-up follows task 3.1.
+  - 2026-12-22: the page starts with the section "The ready image". The task closes with the test on a Raspberry Pi 4 (task 3.1).
 - [x] 4.2 Add Q-PI-1 to Q-PI-4 to `docs/design/21`, and the milestone that the owner chooses to `docs/design/20`. Verify: `openspec validate --all --strict` passes.
   - Done 2026-12-19. The project owner chose the order: the Raspberry Pi station before the multi-station hub, and both before M10. The Raspberry Pi station is M9.1 in docs/20. Q-PI-4 is still open.
 

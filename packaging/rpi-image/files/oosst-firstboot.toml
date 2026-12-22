@@ -1,0 +1,11 @@
+# OOSST reads this file at its first start only.
+# Remove the "# " at the start of a line to set its value.
+#
+# The host name, the Wi-Fi network and SSH are not in this file: Raspberry Pi
+# Imager sets them. See docs/user/install/raspberry-pi.md.
+
+# The number of the lane, 1 to 999.
+# lane_number = 1
+
+# The name of the lane. Without a name, OOSST shows the host name.
+# lane_name = "Lane 1"

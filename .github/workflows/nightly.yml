@@ -104,3 +104,18 @@ jobs:
           path: ${{ runner.temp }}/station.log
           if-no-files-found: ignore
           retention-days: 7
+
+  # The Raspberry Pi image (NFR-INST-010, raspberry-pi-station task 3.2).
+  # The packages of Raspberry Pi OS change each day, so this job finds a
+  # build failure before a release does. `build.sh` also checks the image.
+  rpi-image:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - run: npm --prefix web run build
+      - run: cargo xtask licenses
+      - run: cargo xtask package linux
+      - run: sudo apt-get update && sudo chmod o+x "$HOME"
+      - run: ./packaging/rpi-image/build.sh dist/*.deb dist-rpi

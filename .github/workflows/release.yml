@@ -80,6 +80,29 @@ jobs:
             dist/*.deb
             dist/SHA256SUMS
 
+  # NFR-INST-010 (raspberry-pi-station task 3.2): the Raspberry Pi image with
+  # the arm64 `.deb` of this run. `build.sh` checks the image: the service is
+  # on, and there is no password, no SSH key and no stored setting.
+  build-rpi-image:
+    needs: build-linux-arm64
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: linux-arm64
+          path: dist-arm64
+      # rpi-image-gen builds the file system in a user namespace, which must
+      # be able to read the home folder of the runner.
+      - run: sudo apt-get update && sudo chmod o+x "$HOME"
+      - run: ./packaging/rpi-image/build.sh dist-arm64/*.deb dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: rpi-image
+          path: dist
+          compression-level: 0
+
   # The experimental Windows zip (simulator only; the Windows camera adapter
   # of ADR-019 is not done yet).
   build-windows:
@@ -114,8 +137,8 @@ jobs:
             dist/SHA256SUMS
 
   publish-draft:
-    needs: [build-linux, build-linux-arm64, build-windows]
-    # A failed Windows or arm64 build does not stop the release of the
+    needs: [build-linux, build-linux-arm64, build-rpi-image, build-windows]
+    # A failed Windows, arm64 or image build does not stop the release of the
     # x86-64 Linux packages. A pull request makes no release.
     if: ${{ !cancelled() && needs.build-linux.result == 'success' && startsWith(github.ref, 'refs/tags/') }}
     runs-on: ubuntu-22.04
@@ -137,6 +160,11 @@ jobs:
         with:
           name: linux-arm64
           path: dist-arm64
+      - if: needs.build-rpi-image.result == 'success'
+        uses: actions/download-artifact@v8
+        with:
+          name: rpi-image
+          path: dist-rpi
       # One SHA256SUMS for all assets.
       - run: |
           if [ -d dist-windows ]; then
@@ -146,6 +174,10 @@ jobs:
           if [ -d dist-arm64 ]; then
             cp dist-arm64/*.tar.gz dist-arm64/*.deb dist/
             cat dist-arm64/SHA256SUMS >> dist/SHA256SUMS
+          fi
+          if [ -d dist-rpi ]; then
+            cp dist-rpi/* dist/
+            (cd dist-rpi && sha256sum *.img.xz *.rpi-imager-manifest) >> dist/SHA256SUMS
           fi
           cd dist && sha256sum --check SHA256SUMS
       # A draft: the owner checks the release checklist (RELEASING.md) and
