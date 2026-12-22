@@ -155,6 +155,48 @@ test('E2E-08 FR-SET-002 simulated camera controls of every type render, set and 
   await expect(page.getByLabel('Auto Exposure', { exact: true })).toHaveValue('3');
 });
 
+test('FR-CAP-006 a control waits 180 ms, writes its last value only and shows a different read-back', async ({
+  page,
+}) => {
+  await openCameraSettings(page);
+  const writes: { id: string; value: unknown; at: number }[] = [];
+  await page.route(`**/api/v1/devices/cameras/${camera}/controls/*`, async (route) => {
+    const id = new URL(route.request().url()).pathname.split('/').pop() ?? '';
+    const { value } = route.request().postDataJSON() as { value: number };
+    writes.push({ id, value, at: Date.now() });
+    // The camera keeps an even brightness only.
+    const kept = id === String(control.brightness) ? value - (value % 2) : value;
+    await route.fulfill({ json: kept });
+  });
+  const brightness = page.getByLabel('Brightness', { exact: true });
+  const row = page.locator('.control-row', { hasText: 'Brightness' });
+  const started = Date.now();
+  for (const value of ['141', '143', '145']) await brightness.fill(value);
+  // Another control has its own timer.
+  await page.getByLabel('Test Pattern Flags bit 2').check();
+  await expect(row.locator('.control-mismatch')).toHaveText('The camera kept 144 instead of 145');
+  await expect(brightness).toHaveValue('144');
+  const sent = writes.filter((write) => write.id === String(control.brightness));
+  expect(sent.map((write) => write.value)).toEqual([145]);
+  expect(sent[0].at - started).toBeGreaterThanOrEqual(180);
+  await expect
+    .poll(() => writes.filter((write) => write.id === String(control.bitmask)).map((write) => write.value))
+    .toEqual([4]);
+  // The mark is amber: the warning colour of the theme.
+  const colours = await row.locator('.control-mismatch').evaluate((mark) => {
+    const probe = document.createElement('span');
+    probe.style.color = 'var(--c-orange-64)';
+    mark.append(probe);
+    const result = [getComputedStyle(mark).color, getComputedStyle(probe).color];
+    probe.remove();
+    return result;
+  });
+  expect(colours[0]).toBe(colours[1]);
+  // A write that the camera keeps removes the mark.
+  await brightness.fill('150');
+  await expect(row.locator('.control-mismatch')).toHaveCount(0);
+});
+
 test('FR-CAP-012 a low delivered frame rate shows a warning', async ({ page, request }) => {
   const created = await request.post(`${base}/api/v1/session`, {
     data: { title: 'Frame rate test', target_id: 'issf_10m_air_pistol', input_mode: 'camera' },

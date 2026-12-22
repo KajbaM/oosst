@@ -79,7 +79,7 @@ pub(super) fn reapply_simulated(
             .parse::<u32>()
             .map_err(|_| "Invalid control identifier".to_owned())
             .and_then(|id| simulator.controls.set(id, value));
-        if let Err(error) = result {
+        if let Some(error) = super::controls::reapply_error(value, result) {
             errors.insert(control_id.clone(), error);
         }
     }

@@ -207,6 +207,26 @@ pub fn reapply_order<'a>(
     entries
 }
 
+/// The value as a number: an older settings file can hold 1 for `true`.
+fn number_of(value: &Value) -> Option<i64> {
+    value
+        .as_bool()
+        .map_or_else(|| value.as_i64(), |on| Some(i64::from(on)))
+}
+
+/// The error of a re-applied value, or `None` when the camera has it now.
+/// A value that the camera reads back differently is an error too
+/// (FR-CAP-007, docs/16 §4.7, docs/21 Q-CAP-6).
+pub fn reapply_error(saved: &Value, result: Result<Value, String>) -> Option<String> {
+    match result {
+        Ok(read_back) if number_of(&read_back) == number_of(saved) => None,
+        Ok(read_back) => Some(format!(
+            "The camera reads back {read_back} instead of {saved}"
+        )),
+        Err(error) => Some(error),
+    }
+}
+
 fn significant_words(name: &str) -> Vec<String> {
     name.split(|character: char| !character.is_alphanumeric())
         .map(str::to_ascii_lowercase)
@@ -398,5 +418,21 @@ mod tests {
         let control = describe(&specs[0], &specs, json!(100), Some(json!(100)), None);
         assert_eq!(control.kind, "int");
         assert!(control.inactive);
+    }
+
+    /// FR-CAP-007 "A re-applied value that the camera does not keep": a
+    /// different read-back value and a refused write are errors.
+    #[test]
+    fn fr_cap_007_a_different_read_back_of_a_stored_value_is_an_error() {
+        assert_eq!(reapply_error(&json!(200), Ok(json!(200))), None);
+        assert_eq!(reapply_error(&json!(1), Ok(json!(true))), None);
+        assert_eq!(
+            reapply_error(&json!(200), Ok(json!(192))).as_deref(),
+            Some("The camera reads back 192 instead of 200")
+        );
+        assert_eq!(
+            reapply_error(&json!(200), Err("Read-only".to_owned())).as_deref(),
+            Some("Read-only")
+        );
     }
 }

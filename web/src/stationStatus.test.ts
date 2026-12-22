@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { footerItems, PERF_STALE_MS, type FooterThresholds, type StationPerf } from './stationStatus';
-import type { Snapshot } from './types';
+import type { CameraSettingsSnapshot, Snapshot } from './types';
 
 vi.mock('../pkg/oosst_wasm', () => ({
   core_version: () => '0.1.0',
@@ -17,6 +17,13 @@ const thresholds: FooterThresholds = {
 
 const snapshot = { status: 'running', input_mode: 'camera', target_id: 'issf_10m_air_pistol' } as Snapshot;
 
+/** The selected camera runs at 100 fps. */
+const mode100 = {
+  selected_device_id: 'cam',
+  modes: { cam: { interval_numerator: 1, interval_denominator: 100 } },
+  calibrations: {},
+} as unknown as CameraSettingsSnapshot;
+
 const perf: StationPerf = {
   cap_fps: 99.5,
   proc_fps: 98.0,
@@ -29,11 +36,15 @@ const perf: StationPerf = {
   received_ms: 10_000,
 };
 
-function items(current: StationPerf | null, nowMs = 10_500) {
+function items(
+  current: StationPerf | null,
+  nowMs = 10_500,
+  settings: Parameters<typeof footerItems>[0]['settings'] = null,
+) {
   return Object.fromEntries(
     footerItems({
       samples: [],
-      settings: null,
+      settings,
       thresholds,
       snapshot,
       connected: true,
@@ -62,6 +73,19 @@ describe('FR-NET-005 FR-UI-001 footer reads the station perf channel', () => {
     expect(withArrival.lat.title).toContain('Frame arrival after the frame time: 3.5 / 6.0 ms.');
     expect(footer.cpu.value).toBe('85%');
     expect(footer.cpu.level).toBe('warn');
+  });
+
+  it('FR-CAP-012 colours the camera and processing rates (docs/13 §2)', () => {
+    // The mode has 100 fps and the limit is 95 %. Below 50 % is an error.
+    const levels = (fps: number) => {
+      const footer = items({ ...perf, cap_fps: fps, proc_fps: fps }, 10_500, mode100);
+      return [footer.cam.level, footer.proc.level];
+    };
+    expect(levels(100)).toEqual(['ok', 'ok']);
+    expect(levels(95)).toEqual(['ok', 'ok']);
+    expect(levels(94.8)).toEqual(['warn', 'warn']);
+    expect(levels(50)).toEqual(['warn', 'warn']);
+    expect(levels(49.9)).toEqual(['error', 'error']);
   });
 
   it('ignores a stale perf message and calculates the values from the polls', () => {

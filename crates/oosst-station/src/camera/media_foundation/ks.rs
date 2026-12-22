@@ -6,7 +6,7 @@
 //! adapter, so the API and the UI are the same on both platforms.
 
 use super::com::error_text;
-use crate::camera::controls::{describe, reapply_order, validate};
+use crate::camera::controls::{describe, reapply_error, reapply_order, validate};
 use crate::camera::mf_model::{
     exposure_log2_to_us, ks_entry, ks_write, model_controls, KsControl, KsRange, KsSet, KsValue,
     KsWrite, ModelControl, KS_CONTROLS,
@@ -192,12 +192,9 @@ pub fn reapply(device: &KsDevice, saved: &BTreeMap<String, Value>) -> BTreeMap<S
             .parse::<u32>()
             .map_err(|_| "Invalid control identifier".to_owned())
             .and_then(|key| apply(device, key, value));
-        let error = match result {
-            Ok(read_back) if read_back == *value => continue,
-            Ok(read_back) => format!("The camera reads back {read_back} instead of {value}"),
-            Err(error) => error,
-        };
-        errors.insert(control_id.clone(), error);
+        if let Some(error) = reapply_error(value, result) {
+            errors.insert(control_id.clone(), error);
+        }
     }
     errors
 }

@@ -306,6 +306,26 @@ mod tests {
         }
     }
 
+    /// FR-CAP-010 "Residual limit" (docs/09 §2.1): the residual is the RMS
+    /// jitter of the host stamps. A uniform jitter of ±0.8 ms (RMS 462 µs)
+    /// is inside the 0.5 ms limit of the diagnostic, ±1 ms (577 µs) is not.
+    #[test]
+    fn fr_cap_010_the_residual_is_the_rms_jitter_of_the_host_stamps() {
+        for (amplitude_us, inside_limit) in [(400.0, true), (800.0, true), (1_000.0, false)] {
+            let mut clock = AudioClock::new(48_000).expect("clock");
+            let mut rng = ChaCha8Rng::seed_from_u64(11);
+            for period in 0..2_400_u64 {
+                let n = period * 256;
+                let host = n as f64 * 1e6 / 48_000.0 + jitter(&mut rng, amplitude_us);
+                clock.observe(n, libm::round(host) as i64);
+            }
+            let rms = clock.stats().residual_rms_us.expect("residual");
+            let expected = amplitude_us / libm::sqrt(3.0);
+            assert!((rms / expected - 1.0).abs() < 0.05, "{rms} vs {expected}");
+            assert_eq!(rms <= 500.0, inside_limit, "{amplitude_us}: {rms}");
+        }
+    }
+
     #[test]
     fn fr_cap_010_clock_model_uses_nominal_slope_until_half_a_second() {
         let mut clock = AudioClock::new(48_000).expect("clock");
