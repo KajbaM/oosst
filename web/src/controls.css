@@ -34,6 +34,13 @@
 :where(button) {
   cursor: pointer;
 }
+/* A control that the user cannot use looks different (FR-UI-009). The delay
+   prevents a flicker when a control is disabled for the time of a request. */
+:is(button, input, select, textarea):disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transition: opacity 100ms 150ms;
+}
 
 /* A bar of controls (FR-UI-009): the controls align on one line and
    wrap as a group. A label in the row is beside its control. */
