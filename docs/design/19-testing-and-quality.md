@@ -315,6 +315,8 @@ A generated test iterates over the schema to guarantee (1) and (2).
 ## 8. Release checklist (manual, hardware in the loop)
 
 *Implementation (2026-11-21, NFR-MAIN-009):* the release steps, the hardware matrix and the release-only checks (install, quick start, upgrade) are in [`RELEASING.md`](../../RELEASING.md); this list stays the hardware checklist.
+
+*Changelog fragments (2026-12-22, NFR-MAIN-011, `changelog-fragments`):* each pull request writes its changelog entries in its own file `changelog.d/<change>.md`. Reason: all pull requests added a line at the same place of `CHANGELOG.md`, so each merge gave a merge conflict in each other open pull request. `cargo xtask version` moves the fragments to the release section.
 - [ ] Windows 11 + reference mono camera: 100 fps sustained for 10 min, 0 pipeline drops, latency p95 ≤ 10 ms (arrival → socket), ≤ 25 ms (capture → socket) and ≤ 50 ms (end-to-end).
 - [ ] Linux (Ubuntu LTS) with the same camera: same checks.
 - [ ] Camera controls enumerate fully on both OSes. Exposure, gain and auto-priority are effective, and persisted after unplug and replug.

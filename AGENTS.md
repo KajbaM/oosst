@@ -49,7 +49,7 @@ No requirement has the migration placeholder scenario ("the result satisfies the
 2. **Test first.** Encode the spec's vectors and acceptance tests as tests, then implement.
 3. **Small pull requests** (≤ ~800 changed lines) that each implement one OpenSpec change. Put the requirement ids in the PR title or description and in test names (`fr_sco_003_…`).
    - **Stacked pull requests.** When work needs more than one pull request, or needs a pull request that is not merged yet, make a stack. The bottom pull request has the base `main`. Each other pull request has the branch of the pull request below it as base.
-   - Put a stack table with all pull requests at the top of each pull request body. Each pull request that changes code has its own `CHANGELOG.md` line.
+   - Put a stack table with all pull requests at the top of each pull request body. Each pull request that changes code has its own changelog fragment `changelog.d/<change>.md` (`changelog.d/README.md`). Do not edit `CHANGELOG.md` in a pull request: two pull requests that change it have a merge conflict.
    - After a change to a lower branch, rebase the branches above it with `git rebase --update-refs` and push them with `--force-with-lease`.
    - Merge a whole stack from the top down with rebase merge: each pull request into the branch below it, then the bottom pull request into `main` after its required checks pass. Do not squash-merge a pull request of a stack.
    - Do not delete a branch by hand while a pull request uses it as base. GitHub then closes that pull request.

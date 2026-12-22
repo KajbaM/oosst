@@ -117,10 +117,12 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      # A pull request that changes code also changes CHANGELOG.md
+      # A pull request that changes code also has a changelog fragment
+      # `changelog.d/<change>.md` (NFR-MAIN-011) or changes CHANGELOG.md
       # (NFR-MAIN-009); the label `no-changelog` skips the check.
       - run: |
           files=$(git diff --name-only origin/${{ github.base_ref }}...HEAD)
-          if echo "$files" | grep -qE '^(crates|web/src|xtask)/' && ! echo "$files" | grep -qx 'CHANGELOG.md'; then
-            echo "Add an entry to CHANGELOG.md, or set the label no-changelog." && exit 1
+          entry=$(echo "$files" | grep -E '^(CHANGELOG\.md|changelog\.d/[^/]+\.md)$' | grep -vx 'changelog.d/README.md' || true)
+          if echo "$files" | grep -qE '^(crates|web/src|xtask)/' && [ -z "$entry" ]; then
+            echo "Add a changelog fragment changelog.d/<change>.md (see changelog.d/README.md), or set the label no-changelog." && exit 1
           fi

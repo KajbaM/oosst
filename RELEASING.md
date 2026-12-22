@@ -7,6 +7,7 @@ This page is for the maintainers. It tells how to make a release and what to che
 - The version is in the root `Cargo.toml` (`[workspace.package] version`) and in `web/package.json`. `cargo xtask version <x.y.z>` writes both, and moves the entries of `## [Unreleased]` in `CHANGELOG.md` to a new section `## [x.y.z] - <date>` (today, UTC; give the date as a second argument to set another date).
 - Before 1.0.0, release candidates are `x.y.z-rc.N`.
 - `CHANGELOG.md` has a section `## [x.y.z] - YYYY-MM-DD` for each release.
+- A pull request writes its entries in a changelog fragment `changelog.d/<change>.md` (NFR-MAIN-011, `changelog.d/README.md`). `cargo xtask version` adds the entries of all fragments to the new section and deletes the fragments. `cargo xtask release-check` fails while a fragment is left. `cargo xtask changelog` shows the "Unreleased" section with the fragments.
 
 ## Steps
 

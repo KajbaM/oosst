@@ -7,6 +7,11 @@
 //! - `cargo xtask release-check <tag>` fails when the tag is not
 //!   `v<workspace version>`, when `web/package.json` has another version,
 //!   or when `CHANGELOG.md` has no `## [<version>]` section.
+//! - Changelog fragments (NFR-MAIN-011, `changelog-fragments`): each pull
+//!   request writes its entries in `changelog.d/<name>.md`. `version` adds
+//!   them to the release section and deletes them; `release-check` refuses
+//!   a left fragment; `cargo xtask changelog` checks them and shows the
+//!   "Unreleased" section with them.
 
 use std::path::Path;
 
@@ -112,6 +117,183 @@ pub fn release_changelog(changelog: &str, version: &str, date: &str) -> Option<S
     ))
 }
 
+/// The groups of Keep a Changelog, in their order.
+pub const GROUPS: [&str; 6] = [
+    "Added",
+    "Changed",
+    "Deprecated",
+    "Removed",
+    "Fixed",
+    "Security",
+];
+
+/// The folder of the changelog fragments, below the workspace root.
+pub const FRAGMENT_DIR: &str = "changelog.d";
+
+/// One entry of a fragment: its group and its text (the `- ` line and its
+/// continuation lines).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Entry {
+    pub group: String,
+    pub text: String,
+}
+
+/// The entries of fragment `name` (NFR-MAIN-011). A fragment has group
+/// headings (`### Added` …), entries that start with `- `, continuation
+/// lines of an entry and blank lines. Anything else is an error that names
+/// the fragment and the line.
+pub fn parse_fragment(name: &str, text: &str) -> Result<Vec<Entry>, String> {
+    let mut entries: Vec<Entry> = Vec::new();
+    let mut group: Option<String> = None;
+    let mut open = false;
+    for (index, line) in text.lines().enumerate() {
+        let at = || format!("{name}:{}", index + 1);
+        if let Some(heading) = line.strip_prefix("### ") {
+            let heading = heading.trim();
+            if !GROUPS.contains(&heading) {
+                return Err(format!(
+                    "{}: unknown group `{heading}` (use one of {})",
+                    at(),
+                    GROUPS.join(", ")
+                ));
+            }
+            group = Some(heading.to_owned());
+            open = false;
+        } else if line.trim().is_empty() {
+            open = false;
+        } else if line.starts_with("- ") {
+            let Some(group) = &group else {
+                return Err(format!("{}: an entry before the first group heading", at()));
+            };
+            entries.push(Entry {
+                group: group.clone(),
+                text: line.trim_end().to_owned(),
+            });
+            open = true;
+        } else if open && line.starts_with("  ") {
+            if let Some(entry) = entries.last_mut() {
+                entry.text.push('\n');
+                entry.text.push_str(line.trim_end());
+            }
+        } else {
+            return Err(format!(
+                "{}: not a group heading, an entry (`- `) or a continuation line",
+                at()
+            ));
+        }
+    }
+    if entries.is_empty() {
+        return Err(format!("{name}: no entry"));
+    }
+    Ok(entries)
+}
+
+/// The changelog with `entries` at the top of their groups in the
+/// "Unreleased" section. A group that the section does not have goes to
+/// the end of the section, in the order of [`GROUPS`]. None when the
+/// changelog has no "Unreleased" section.
+pub fn add_entries(changelog: &str, entries: &[Entry]) -> Option<String> {
+    let heading = "## [Unreleased]";
+    let start = changelog
+        .match_indices(heading)
+        .map(|(at, _)| at)
+        .find(|&at| at == 0 || changelog[..at].ends_with('\n'))?;
+    if entries.is_empty() {
+        return Some(changelog.to_owned());
+    }
+    let body_start = start + heading.len();
+    let end = changelog[body_start..]
+        .find("\n## ")
+        .map_or(changelog.len(), |at| body_start + at + 1);
+    let mut section = changelog[body_start..end].trim_end().to_owned();
+    for group in GROUPS {
+        let lines: Vec<&str> = entries
+            .iter()
+            .filter(|entry| entry.group == group)
+            .map(|entry| entry.text.as_str())
+            .collect();
+        if lines.is_empty() {
+            continue;
+        }
+        let block = lines.join("\n");
+        let group_heading = format!("\n### {group}\n");
+        match section.find(&group_heading) {
+            Some(at) => {
+                // After the heading and its blank line.
+                let mut insert = at + group_heading.len();
+                if section[insert..].starts_with('\n') {
+                    insert += 1;
+                }
+                section.insert_str(insert, &format!("{block}\n"));
+            }
+            None => section.push_str(&format!("\n\n### {group}\n\n{block}")),
+        }
+    }
+    let rest = &changelog[end..];
+    let gap = if rest.is_empty() { "\n" } else { "\n\n" };
+    Some(format!("{}{section}{gap}{rest}", &changelog[..body_start]))
+}
+
+/// The fragments of `root` as (file name, text), sorted by file name,
+/// without `README.md`.
+pub fn read_fragments(root: &Path) -> Result<Vec<(String, String)>, String> {
+    let dir = root.join(FRAGMENT_DIR);
+    let Ok(items) = std::fs::read_dir(&dir) else {
+        return Ok(Vec::new());
+    };
+    let mut fragments = Vec::new();
+    for item in items {
+        let path = item.map_err(|e| e.to_string())?.path();
+        let name = path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        if name == "README.md" || !name.ends_with(".md") {
+            continue;
+        }
+        fragments.push((format!("{FRAGMENT_DIR}/{name}"), read(&path)?));
+    }
+    fragments.sort();
+    Ok(fragments)
+}
+
+/// The entries of all fragments of `root`, or the errors of all wrong
+/// fragments.
+pub fn fragment_entries(root: &Path) -> Result<Vec<Entry>, String> {
+    let mut entries = Vec::new();
+    let mut problems = Vec::new();
+    for (name, text) in read_fragments(root)? {
+        match parse_fragment(&name, &text) {
+            Ok(found) => entries.extend(found),
+            Err(problem) => problems.push(problem),
+        }
+    }
+    if problems.is_empty() {
+        Ok(entries)
+    } else {
+        Err(problems.join("\n"))
+    }
+}
+
+/// `cargo xtask changelog`: checks the fragments and prints the
+/// "Unreleased" section with them.
+pub fn show_changelog(root: &Path) -> Result<(), String> {
+    let entries = fragment_entries(root)?;
+    let changelog = add_entries(&read(&root.join("CHANGELOG.md"))?, &entries)
+        .ok_or("CHANGELOG.md has no ## [Unreleased] section")?;
+    let start = changelog.find("## [Unreleased]").unwrap_or(0);
+    let end = changelog[start + 1..]
+        .find("\n## ")
+        .map_or(changelog.len(), |at| start + 1 + at);
+    println!("{}", &changelog[start..end]);
+    eprintln!(
+        "xtask changelog: {} entries in {} fragments",
+        entries.len(),
+        read_fragments(root)?.len()
+    );
+    Ok(())
+}
+
 /// The UTC calendar date `YYYY-MM-DD` of a Unix time in seconds (civil
 /// date from the day count, proleptic Gregorian calendar).
 pub fn utc_date(unix_seconds: u64) -> String {
@@ -162,11 +344,24 @@ pub fn set_version(root: &Path, version: &str, date: &str) -> Result<(), String>
     let package = set_package_version(&read(&package_path)?, version)
         .ok_or("web/package.json has no version")?;
     let changelog_path = root.join("CHANGELOG.md");
-    let changelog = release_changelog(&read(&changelog_path)?, version, date)
+    let fragments = read_fragments(root)?;
+    let with_fragments = add_entries(&read(&changelog_path)?, &fragment_entries(root)?)
+        .ok_or("CHANGELOG.md has no ## [Unreleased] section")?;
+    let changelog = release_changelog(&with_fragments, version, date)
         .ok_or("CHANGELOG.md has no ## [Unreleased] section")?;
     std::fs::write(&manifest_path, manifest).map_err(|e| e.to_string())?;
     std::fs::write(&package_path, package).map_err(|e| e.to_string())?;
     std::fs::write(&changelog_path, changelog).map_err(|e| e.to_string())?;
+    // The release section has the entries now (NFR-MAIN-011).
+    for (name, _) in &fragments {
+        std::fs::remove_file(root.join(name)).map_err(|e| format!("{name}: {e}"))?;
+    }
+    if !fragments.is_empty() {
+        eprintln!(
+            "xtask version: {} changelog fragments added to ## [{version}] and deleted",
+            fragments.len()
+        );
+    }
     eprintln!("xtask version: {version} (run `cargo update -w` and `npm --prefix web install` to update the lock files)");
     Ok(())
 }
@@ -185,6 +380,13 @@ pub fn release_check(root: &Path, tag: &str) -> Result<(), String> {
     }
     if !changelog_has(&read(&root.join("CHANGELOG.md"))?, &version) {
         problems.push(format!("CHANGELOG.md has no section ## [{version}]"));
+    }
+    // A left fragment is an entry that the release section does not have
+    // (NFR-MAIN-011): run `cargo xtask version` again.
+    for (name, _) in read_fragments(root)? {
+        problems.push(format!(
+            "{name} is not in a release section (run cargo xtask version {version})"
+        ));
     }
     if problems.is_empty() {
         Ok(())
@@ -332,6 +534,90 @@ mod tests {
         let changelog = std::fs::read_to_string(root.join("CHANGELOG.md")).expect("read");
         assert!(changelog.contains("## [Unreleased]\n\n## [1.1.0] - 2026-12-03\n\n- A.\n"));
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    const LOG: &str = "# Changelog\n\n## [Unreleased]\n\n### Changed\n\n- Old change.\n\n## [1.0.0] - 2026-12-01\n\n### Fixed\n\n- Old fix.\n";
+
+    #[test]
+    fn nfr_main_011_fragment_entries_go_to_the_top_of_their_group() {
+        let entries = parse_fragment(
+            "changelog.d/a.md",
+            "### Changed\n\n- New change,\n  on two lines.\n\n### Added\n\n- New feature.\n",
+        )
+        .expect("fragment");
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[0].text, "- New change,\n  on two lines.");
+        let changelog = add_entries(LOG, &entries).expect("unreleased");
+        assert_eq!(
+            changelog,
+            "# Changelog\n\n## [Unreleased]\n\n### Changed\n\n- New change,\n  on two lines.\n- Old change.\n\n### Added\n\n- New feature.\n\n## [1.0.0] - 2026-12-01\n\n### Fixed\n\n- Old fix.\n"
+        );
+        // No fragment: the changelog does not change.
+        assert_eq!(add_entries(LOG, &[]).as_deref(), Some(LOG));
+    }
+
+    #[test]
+    fn nfr_main_011_wrong_fragments_name_the_file() {
+        for (text, problem) in [
+            ("### Changes\n\n- A.\n", "unknown group `Changes`"),
+            ("### Fixed\n\n", "no entry"),
+            ("- A.\n", "before the first group heading"),
+            ("### Fixed\n\nSome text.\n", "not a group heading"),
+        ] {
+            let error = parse_fragment("changelog.d/x.md", text).expect_err(text);
+            assert!(error.starts_with("changelog.d/x.md"), "{error}");
+            assert!(error.contains(problem), "{error}");
+        }
+    }
+
+    #[test]
+    fn nfr_main_011_release_adds_and_deletes_the_fragments() {
+        let root = std::env::temp_dir().join(format!("oosst-fragments-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("web")).expect("folder");
+        std::fs::create_dir_all(root.join(FRAGMENT_DIR)).expect("fragments");
+        std::fs::write(
+            root.join("Cargo.toml"),
+            "[workspace.package]\nversion = \"1.0.0\"\n",
+        )
+        .expect("manifest");
+        std::fs::write(root.join("web/package.json"), "{\"version\": \"1.0.0\"}").expect("package");
+        std::fs::write(
+            root.join("CHANGELOG.md"),
+            "# Changelog\n\n## [Unreleased]\n",
+        )
+        .expect("log");
+        std::fs::write(root.join("changelog.d/README.md"), "Not a fragment.\n").expect("readme");
+        std::fs::write(root.join("changelog.d/a.md"), "### Fixed\n\n- Fix A.\n").expect("a");
+        std::fs::write(root.join("changelog.d/b.md"), "### Added\n\n- Feature B.\n").expect("b");
+        set_version(&root, "1.1.0", "2026-12-22").expect("version");
+        let changelog = std::fs::read_to_string(root.join("CHANGELOG.md")).expect("read");
+        assert_eq!(
+            changelog,
+            "# Changelog\n\n## [Unreleased]\n\n## [1.1.0] - 2026-12-22\n\n### Added\n\n- Feature B.\n\n### Fixed\n\n- Fix A.\n"
+        );
+        let left: Vec<String> = read_fragments(&root)
+            .expect("fragments")
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect();
+        assert!(left.is_empty(), "{left:?}");
+        assert!(root.join("changelog.d/README.md").exists());
+        assert!(release_check(&root, "v1.1.0").is_ok());
+        // A fragment after the version step: the release check fails.
+        std::fs::write(root.join("changelog.d/c.md"), "### Fixed\n\n- Late fix.\n").expect("c");
+        let error = release_check(&root, "v1.1.0").expect_err("left fragment");
+        assert!(
+            error.contains("changelog.d/c.md is not in a release section"),
+            "{error}"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// The fragments of the repository have the right format (NFR-MAIN-011).
+    #[test]
+    fn nfr_main_011_repository_fragments_are_valid() {
+        fragment_entries(&crate::workspace_root()).expect("valid fragments");
     }
 
     #[test]
