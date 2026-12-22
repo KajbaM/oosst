@@ -327,6 +327,9 @@ fn stream_pipeline(
     // The scope of `crossbeam_utils`: its thread handle gives the Windows
     // handle that raises the priority of the vision thread before the
     // thread runs (`thread-start-priority`).
+    // Set when the vision thread enters its loop (`thread-start-priority`
+    // design D5).
+    let vision_ready = AtomicBool::new(false);
     let result = crossbeam_utils::thread::scope(|scope| {
         let running = &running;
         let counters = counters.as_ref();
@@ -335,6 +338,7 @@ fn stream_pipeline(
         let debug = &debug;
         let fourcc = &format.fourcc;
         let period_us = format.period_us;
+        let vision_ready = &vision_ready;
         let vision = scope
             .builder()
             .name("cam-vision".to_owned())
@@ -372,6 +376,7 @@ fn stream_pipeline(
                 // made every 25 frames; the mean uses every 8th pixel (A4).
                 let mut flicker = oosst_core::vision::flicker::FlickerDetector::default();
                 let mut flicker_frames = 0_u32;
+                vision_ready.store(true, Ordering::Release);
                 while running.load(Ordering::Acquire) || !captured.is_empty() {
                     let Some((read_at, frame)) = captured.pop() else {
                         std::thread::park_timeout(Duration::from_millis(1));
@@ -640,6 +645,16 @@ fn stream_pipeline(
         let capture_result = if let Err(error) = started {
             Err(format!("Could not start the camera threads: {error}"))
         } else {
+            // The first read waits for the vision thread, at most 1 s. Under a
+            // full CPU load a new thread can start 100 ms late, and the frames
+            // of this time would overflow the frame queue (`thread-start-priority`
+            // design D5). The source keeps its frames until the first read.
+            let wait_from = std::time::Instant::now();
+            while !vision_ready.load(Ordering::Acquire)
+                && wait_from.elapsed() < Duration::from_secs(1)
+            {
+                std::thread::sleep(Duration::from_millis(1));
+            }
             loop {
                 if frames.is_closed() && !counters.session_capture.load(Ordering::Acquire) {
                     break Ok(());
