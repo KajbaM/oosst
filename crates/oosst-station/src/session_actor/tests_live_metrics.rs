@@ -73,7 +73,7 @@ impl Session {
     /// of the stored session. Returns the number of compared values.
     fn assert_live_equals_stored(&self) -> usize {
         let id = self.actor.snapshot.session_id.clone().expect("session id");
-        let control_ms = self.actor.settings.metrics.control_time_ms;
+        let control_ms = self.actor.metric_params().control_ms;
         let read = self
             .store
             .session_metrics(&id, control_ms)
@@ -138,6 +138,47 @@ async fn fr_met_002_fr_cal_014_live_metrics_after_a_correction() {
     assert!(session.assert_live_equals_stored() > 6 * 5);
     assert!(kinds(&mut events).contains(&"shot.metrics_patch"));
     assert!(session.actor.metrics_stale.is_empty());
+    session.cleanup();
+}
+
+/// FR-MET-002 "Settings change in a running session": the session keeps the
+/// metric settings of its creation, so each shot has the same windows, live
+/// and in a recompute.
+#[tokio::test]
+async fn fr_met_002_a_settings_change_applies_to_the_next_session() {
+    let mut session = Session::new("live-settings-change", 3).await;
+    let before = session.actor.snapshot.metric_settings.clone();
+    let mut settings = (*session.actor.settings).clone();
+    settings.metrics.control_time_ms = 3000;
+    settings.metrics.s2_window_ms = 500;
+    settings.metrics.da_mode = oosst_core::settings::DaMode::AapToShot;
+    settings.trace.trace_gap_ms = 900;
+    session.actor.settings = Arc::new(settings.clone());
+    for number in 4..=6 {
+        session.shot(number).await;
+    }
+    session.settle().await;
+    assert_eq!(session.actor.snapshot.metric_settings, before);
+    for shot in &session.actor.snapshot.shots {
+        let metrics = shot.metrics.as_ref().expect("metrics");
+        assert_eq!(metrics["control_ms"], 1000, "shot {}", shot.number);
+    }
+    assert!(session.assert_live_equals_stored() > 6 * 5);
+    // The next session has the new values.
+    let expected = oosst_core::metrics::MetricSettings::from_settings(&settings);
+    session
+        .actor
+        .action("session.end", &json!({}))
+        .expect("end");
+    session
+        .actor
+        .new_session(super::tests::spec(
+            "next",
+            &crate::session_api::default_target(),
+            "camera",
+        ))
+        .expect("next session");
+    assert_eq!(session.actor.snapshot.metric_settings, Some(expected));
     session.cleanup();
 }
 

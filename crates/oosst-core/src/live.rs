@@ -403,6 +403,33 @@ mod tests {
         assert!(live_metrics(&[], &target(), None, (0.0, 0.0), &params).is_none());
     }
 
+    /// FR-MET-002 "Live trace metrics use the session settings" (MV19): the
+    /// aim is still up to -400 ms and then moves at 10 mm/s.
+    #[test]
+    fn fr_met_002_live_metrics_use_the_settings_document() {
+        let mut points = line(201, 10_000, 0.0, (0.0, 0.0));
+        for (step, point) in points.iter_mut().skip(160).enumerate() {
+            point.x_mm = step as f64 * 0.1;
+        }
+        let s2 = |json: &str| {
+            let params = MetricParams::from_settings_json(json).expect("settings");
+            live_metrics(&points, &target(), None, (0.0, 0.0), &params)
+                .and_then(|live| live.s2_mm_s)
+                .expect("S2")
+        };
+        assert!((s2("{}") - 10.0).abs() < 0.2, "schema default");
+        assert!((s2(r#"{"metrics":{"s2_window_ms":500}}"#) - 8.0).abs() < 0.2);
+        // A full settings document has other groups too.
+        let mut settings = crate::settings::Settings::default();
+        settings.metrics.s2_window_ms = 500;
+        settings.trace.trace_gap_ms = 900;
+        let json = serde_json::to_string(&settings).expect("json");
+        assert!((s2(&json) - 8.0).abs() < 0.2);
+        let params = MetricParams::from_settings_json(&json).expect("settings");
+        assert_eq!(params.episode_gap_ms, 900);
+        assert!(MetricParams::from_settings_json("[1]").is_err());
+    }
+
     #[test]
     fn fr_met_001_live_window_follows_the_control_time() {
         let params = MetricParams::default()

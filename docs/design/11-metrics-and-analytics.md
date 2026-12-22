@@ -18,7 +18,7 @@ The classic definitions follow the public descriptions of commercial optical tra
 - **Coverage** = covered time / window length. If coverage < 80 %, the metric gets the quality flag `low_coverage` but is still reported.
 - **Path length** uses positions smoothed by a centred moving average over `metrics.speed_smoothing_ms` (default 20 ms), **restricted to samples inside the metric window**. Near the window edges the kernel's half-width shrinks **symmetrically** to the distance from the edge, so edge samples are unsmoothed. Samples outside the window, for example after the shot, never influence a pre-shot metric. The smoothing suppresses measurement noise, which would otherwise inflate speeds. Segments across uncovered gaps are not counted.
 - **Percent-in-zone metrics** (`p10_0`, `p10a0`, `p10_5`, `p10a5`, `hold_ratio_pct`) = 100 × (covered time inside the zone within the window) / (**covered** time within the window). Uncovered gaps reduce coverage (and can set `low_coverage`) but are never counted as "outside".
-- **Control interval C** = `metrics.control_time_ms` (default **1000 ms**, user-adjustable, as in classic trainers). Changing it recomputes stored sessions on demand.
+- **Control interval C** = `metrics.control_time_ms` (default **1000 ms**, user-adjustable, as in classic trainers). A change applies to the next session, and a History recompute applies it to a stored session.
 - Units: mm (nominal), ms or s, mm/s, %.
 
 ## 2. classic shot parameters (shot table columns)
@@ -115,6 +115,7 @@ The core registers every per-shot metric with a key, a name (`label`), a unit, a
 - The `core.hold` window is W[min(−C, −3000), 0], because `settling` reads W[−3000, 0]. The `core.release` window is W[−C, +100], because the shift curve reads up to +100 ms.
 - A §3 metric without enough valid samples is `null`. The other metrics of the shot keep their values.
 - The live trace metrics (`13` §5) do not compute the §3 metrics. The live view shows none of them, and they double the time per call. Shot rows, history and recompute compute every metric.
+- *Settings of a session (2026-12-22, `live-metric-settings`, FR-MET-002):* a session keeps the `metrics.*` values and `trace.trace_gap_ms` of its creation (scope Session, appendix A). A later change applies to the next session, so all shots of a session have the same windows, live, in a History read and in the recompute job. The snapshot of the session has these values in `metric_settings` (`17` §3.4). The client gives them to `oosst-wasm` (`set_metric_settings_json`), so the live trace metrics use them too. Without a session, the live trace uses the station settings. The control time of the live trace comes from the "Control window" select of the client. Its 10a0 centre is the session MPI, or the AAP with `ten_a_center` = `aap`; the shot row has the exact centre of the other options.
 - *Metric presets (2026-12-16, `metric-presets`, FR-MET-011):* the core defines the default selection and three presets of visible metrics once (`oosst_core::metrics::metric_presets`, `PRESET_SETS`). `oosst-wasm` gives them to the UI (`metric_presets_json`). Each preset shows its keys in registry order.
 
 | Preset | Keys |

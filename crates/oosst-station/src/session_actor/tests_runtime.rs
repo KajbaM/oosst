@@ -819,7 +819,7 @@ fn fr_met_002_live_session_uses_session_metric_settings() {
     let metrics_with = |settings: Option<Settings>| {
         let (mut actor, _rx) = simulator_actor(&default_target());
         if let Some(settings) = settings {
-            actor.settings = std::sync::Arc::new(settings);
+            actor.set_session_settings(settings);
         }
         run_simulator(&mut actor, first + 1_600_000);
         actor.sync_snapshot();

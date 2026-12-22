@@ -30,6 +30,9 @@ pub struct LiveTrace {
     inner: oosst_core::trace::LiveTrace,
     /// Target from `configure_target_json`, used by the live metrics.
     target: Option<Target>,
+    /// Metric settings of the station (`set_metric_settings_json`); the
+    /// control time comes from `set_control_ms`.
+    metric_params: oosst_core::metrics::MetricParams,
 }
 
 impl Default for LiveTrace {
@@ -45,6 +48,7 @@ impl LiveTrace {
         Self {
             inner: oosst_core::trace::LiveTrace::default(),
             target: None,
+            metric_params: oosst_core::metrics::MetricParams::default(),
         }
     }
 
@@ -86,6 +90,14 @@ impl LiveTrace {
             .set_control_ms(control_ms)
             .map_err(|e| JsValue::from_str(&e))
     }
+    /// Sets the `metrics` and `trace` settings of the live metrics
+    /// (FR-MET-002): the settings document of the station, or an object
+    /// with these two groups. The control time does not change.
+    pub fn set_metric_settings_json(&mut self, settings_json: &str) -> Result<(), JsValue> {
+        self.metric_params = oosst_core::metrics::MetricParams::from_settings_json(settings_json)
+            .map_err(|e| JsValue::from_str(&e))?;
+        Ok(())
+    }
     /// Control-window metrics of the current trace (`oosst_core::live`),
     /// `null` when the trace is empty or no target is configured. Pass the
     /// scored shot position when the trace's shot is known (NaN otherwise)
@@ -100,7 +112,8 @@ impl LiveTrace {
         let Some(target) = self.target.as_ref() else {
             return Ok("null".into());
         };
-        let params = oosst_core::metrics::MetricParams::default()
+        let params = self
+            .metric_params
             .with_control_ms((self.inner.control_us() / 1000) as u32)
             .map_err(|e| JsValue::from_str(&e))?;
         let shot_position = (shot_x.is_finite() && shot_y.is_finite()).then_some((shot_x, shot_y));

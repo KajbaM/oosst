@@ -89,6 +89,15 @@ impl MetricParams {
         }
     }
 
+    /// The parameters of a settings document (`oosst.settings.v2`) or of
+    /// a [`MetricSettings`] document. A client uses it for the live trace
+    /// metrics (FR-MET-002). A missing key has its schema default.
+    pub fn from_settings_json(json: &str) -> Result<Self, String> {
+        serde_json::from_str::<MetricSettings>(json)
+            .map(|settings| settings.params())
+            .map_err(|e| e.to_string())
+    }
+
     /// Returns these parameters for a shot with `fire_mode`: only a
     /// `cartridge` shot has recoil (docs/11 §2.5). A shot without a fire
     /// mode has no flag.
@@ -105,6 +114,53 @@ impl MetricParams {
         Settings::validate_leaf("metrics.control_time_ms", &serde_json::json!(control_ms))
             .map_err(|e| e.to_string())?;
         Ok(Self { control_ms, ..self })
+    }
+}
+
+/// The settings that the metrics of a session use: a part of the settings
+/// document, with the same names. The session keeps the values of its
+/// creation (docs/appendix A, scope Session), and the `state` message gives
+/// them to the clients (docs/17 §3.4).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MetricSettings {
+    pub metrics: MetricsSettings,
+    pub trace: MetricTraceSettings,
+}
+
+/// The `trace` keys of [`MetricSettings`].
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MetricTraceSettings {
+    pub trace_gap_ms: u32,
+}
+
+impl Default for MetricTraceSettings {
+    fn default() -> Self {
+        Self {
+            trace_gap_ms: settings::TraceSettings::default().trace_gap_ms,
+        }
+    }
+}
+
+impl MetricSettings {
+    pub fn from_settings(settings: &Settings) -> Self {
+        Self {
+            metrics: settings.metrics.clone(),
+            trace: MetricTraceSettings {
+                trace_gap_ms: settings.trace.trace_gap_ms,
+            },
+        }
+    }
+
+    pub fn params(&self) -> MetricParams {
+        MetricParams::from_settings(
+            &self.metrics,
+            &settings::TraceSettings {
+                trace_gap_ms: self.trace.trace_gap_ms,
+                ..settings::TraceSettings::default()
+            },
+        )
     }
 }
 

@@ -49,6 +49,14 @@ export function appSetting<T>(path: string): T {
   return value === undefined ? defaultAt<T>(path) : (value as T);
 }
 
+/** The settings document for a view, `null` before the read; updates after each apply. */
+export function useAppSettings(): unknown {
+  useEffect(() => {
+    void loadAppSettings();
+  }, []);
+  return useSyncExternalStore(subscribe, () => settings);
+}
+
 /** The station value of `path` for a view; updates after each apply. */
 export function useAppSetting<T>(path: string): T {
   useEffect(() => {

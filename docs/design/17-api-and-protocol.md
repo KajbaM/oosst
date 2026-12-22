@@ -148,6 +148,7 @@ Sent on `welcome` and on `{"type":"snapshot.get"}`:
 - Active session: id, shooter, target id, mode and phase, timers, settings relevant to display, series summary.
 - The last 20 shots, in full form (§3.6), in `shots`. The same bound applies to each `state` message (FR-NET-010):
   - `shots_offset`: the number of earlier shots that the message leaves out (0 when the session has 20 shots or fewer).
+  - `metric_settings`: the metric settings of the session from its creation, `{metrics: {…}, trace: {trace_gap_ms}}`, with the keys of the settings document (FR-MET-002, `11` §2.6). A session stored before 0.8.7 does not have it.
   - `shots_revision`: the revision of the shot list. Each change of the shot list increments it and sends one `shot.*` message with the new value (§3.6). A new session starts at 0.
   - `GET /api/v1/session` and History always have all shots, with `shots_offset` 0.
   - Client rule: keep the full list. Take a message with `shots_offset` 0 as the full list. For a message with the same revision as the list, keep the first `shots_offset` shots and append the shots of the message. Apply each `shot.*` message with the revision + 1. Load `GET /api/v1/session` after a higher revision than expected, a `gap` on the `shot` or `state` channel, or a bounded list of another session. Ignore a lower revision.
