@@ -168,3 +168,44 @@ test('FR-REP-004 FR-PAR-004 History overlays compare and all traces @viewing', a
   await expect(canvas).toHaveAttribute('data-overlay-traces', '0');
   await expect(legend).toBeHidden();
 });
+
+// NFR-USA-004: the overlay always uses the colour-vision-safe palette of
+// the core (`CVD_PALETTE` in crates/oosst-core/src/time_colors.rs).
+test('NFR-USA-004 the History overlay draws each trace in a colour of the safe palette', async ({ page }) => {
+  const safe = ['#e69f00', '#56b4e9', '#009e73', '#f0e442', '#0072b2', '#d55e00', '#cc79a7'];
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.addInitScript(() => localStorage.setItem('oosst.v1.view.live.auto_replay', 'false'));
+  await mockHistory(page, []);
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'History' }).click();
+  await page.getByRole('button', { name: new RegExp(TITLE) }).click();
+  await page.getByRole('button', { name: 'Replay shot 1', exact: true }).click();
+  const overlay = page.getByRole('group', { name: 'Trace overlay' });
+  await overlay.getByRole('button', { name: 'All traces', exact: true }).click();
+  await overlay.getByLabel('Scope').selectOption('session');
+  await overlay.getByLabel('Position').selectOption('absolute');
+  const canvas = page.locator('canvas.target-canvas');
+  await expect(canvas).toHaveAttribute('data-overlay-traces', '4');
+
+  // The legend shows the four colours, and the canvas has each of them.
+  const legend = await page
+    .getByRole('list', { name: 'Overlay traces' })
+    .locator('li')
+    .evaluateAll((items) =>
+      items.map((item) => {
+        const swatch = item.querySelector('.overlay-swatch') ?? item;
+        const [r, g, b] = getComputedStyle(swatch).backgroundColor.match(/\d+/g) ?? [];
+        return `#${[r, g, b].map((part) => Number(part).toString(16).padStart(2, '0')).join('')}`;
+      }),
+    );
+  expect(legend).toEqual(safe.slice(0, 4));
+  const missing = () =>
+    canvas.evaluate((element: HTMLCanvasElement, colors) => {
+      const { data } = element.getContext('2d')!.getImageData(0, 0, element.width, element.height);
+      const drawn = new Set<number>();
+      for (let at = 0; at < data.length; at += 4)
+        drawn.add((data[at]! << 16) | (data[at + 1]! << 8) | data[at + 2]!);
+      return colors.filter((color) => !drawn.has(parseInt(color.slice(1), 16)));
+    }, legend);
+  await expect.poll(missing).toEqual([]);
+});
