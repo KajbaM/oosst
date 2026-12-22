@@ -170,6 +170,7 @@ impl Actor {
         self.simulator_last_us = 0;
         self.simulator_skipped_shots = 0;
         self.recorded_points.clear();
+        self.recorded_frames.clear();
         self.runs.clear();
         self.run_points.clear();
         self.unmatched_snippets.clear();
@@ -551,6 +552,7 @@ impl Actor {
         };
         self.clock_origin = None;
         self.recorded_points.clear();
+        self.recorded_frames.clear();
         self.runs.clear();
         self.run_points.clear();
         self.pending_shifts.clear();

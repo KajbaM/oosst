@@ -24,6 +24,8 @@ mod tests;
 #[cfg(test)]
 mod tests_flush;
 #[cfg(test)]
+mod tests_frames;
+#[cfg(test)]
 mod tests_live_metrics;
 #[cfg(test)]
 mod tests_meta;
@@ -450,6 +452,8 @@ pub(crate) const RUN_POINTS_US: i64 = 120_000_000;
 pub struct Actor {
     pub(crate) recording: bool,
     pub(crate) recorded_points: Vec<history::RecordedPoint>,
+    /// The camera frames that are not in `recorded_points` (A9).
+    pub(crate) recorded_frames: Vec<history::RecordedFrame>,
     pub(crate) trace_settings: oosst_core::trace::TraceSettings,
     pub(crate) trace_gate: oosst_core::trace::LiveTrace,
     gap_break_us: Option<i64>,
@@ -581,6 +585,7 @@ impl Actor {
         Self {
             recording: false,
             recorded_points: Vec::new(),
+            recorded_frames: Vec::new(),
             trace_settings: oosst_core::trace::TraceSettings::default(),
             trace_gate: oosst_core::trace::LiveTrace::default(),
             gap_break_us: None,
@@ -806,6 +811,7 @@ impl Actor {
     fn periodic_save_due(&self) -> bool {
         !matches!(self.snapshot.status.as_str(), "ended" | "recovered")
             || !self.recorded_points.is_empty()
+            || !self.recorded_frames.is_empty()
             || !self.pending_shifts.is_empty()
             || !self.pending_deletes.is_empty()
             || !self.pending_snippets.is_empty()

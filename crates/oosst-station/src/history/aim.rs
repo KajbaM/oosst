@@ -9,11 +9,14 @@
 //! `storage.stream_flush_ms`) under its final `chunk_index` and replaced
 //! until it closes. A crash loses only samples that were not committed.
 //!
-//! The station records accepted trace samples only. A trace break before a
-//! sample is stored as a not-valid record (x and y NaN, flag `REJECTED`) at
-//! the time of that sample (docs/21 Q-DATA-5).
+//! The station records one record for each processed camera frame (A9):
+//! the samples of the traces, and the other frames with their flags. A
+//! valid sample that no trace has gets the flag `OFF_TRACE`. A trace break
+//! before a sample is a record with the flag `REJECTED` only (x and y NaN)
+//! at the time of that sample (docs/16 §5.3). A rejected frame always has a
+//! reason flag too, so it is not a break.
 
-use crate::history::{RawFrame, RecordedPoint, SampleShift, SaveRequest};
+use crate::history::{RawFrame, RecordedFrame, RecordedPoint, SampleShift, SaveRequest};
 use crate::protocol::AimRecord as LiveRecord;
 use oosst_core::{
     geometry::{AimPosition, TimedSample},
@@ -22,15 +25,21 @@ use oosst_core::{
         AimRecord, ChunkHeader, ChunkWriter, EncodedChunk, Timed, TimedCodec, FLAG_PAYLOAD_ZSTD,
     },
     trace::TracePoint,
+    vision::flags,
 };
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde_json::json;
 
 use super::schema::NOW_UTC;
 
-/// docs/08 §8.1 flag bits.
-const FLAG_VALID: u16 = 1;
-const FLAG_REJECTED: u16 = 2;
+const FLAG_VALID: u16 = flags::VALID;
+const FLAG_REJECTED: u16 = flags::REJECTED;
+/// The reason flags of a sample without a place on the target.
+const REASONS: u16 = flags::SPIKE
+    | flags::REJ_CONFIDENCE
+    | flags::REJ_RADIUS
+    | flags::REJ_JUMP
+    | flags::REJ_NO_CANDIDATE;
 /// Upper bound of one decompressed chunk (512 records of 28 bytes need
 /// about 14 kB); larger values are corrupt.
 const MAX_CHUNK_BYTES: usize = 16 << 20;
@@ -46,6 +55,9 @@ struct OpenStream {
     /// `chunk_index` of the open chunk.
     next_index: i64,
     writer: ChunkWriter<AimRecord>,
+    chunk_target_ms: u32,
+    /// Time of the last record of the stream in this process.
+    last_us: Option<i64>,
     /// The records of the open chunk (the writer does not expose them).
     records: Vec<Timed<AimRecord>>,
     episode_start_us: Option<i64>,
@@ -79,9 +91,51 @@ fn record(recorded: &RecordedPoint) -> AimRecord {
         r_px_x32: (r_px * 32.0).round() as u16,
         conf_x255: recorded.raw.map_or(255, |raw| raw.conf),
         methods: recorded.raw.map_or(0, |raw| raw.methods),
-        flags: FLAG_VALID,
-        frame_seq: (point.seq & 0xFFFF) as u16,
+        flags: recorded
+            .raw
+            .map_or(FLAG_VALID, |raw| stored_flags(raw.flags) | FLAG_VALID),
+        // The camera frame number, as in the interpolation record of a
+        // shot. A sample without a camera has its own number.
+        frame_seq: (recorded.raw.map_or(point.seq, |raw| raw.frame_seq) & 0xFFFF) as u16,
     }
+}
+
+/// The flag bits of a tracker sample without the bits of the live channel.
+fn stored_flags(flags: u16) -> u16 {
+    flags & !flags::RESERVED
+}
+
+/// The record of a frame that is not in a trace.
+fn frame_record(frame: &RecordedFrame) -> AimRecord {
+    let raw = &frame.raw;
+    let flags = stored_flags(raw.flags);
+    let flags = if flags & FLAG_VALID != 0 {
+        flags | flags::OFF_TRACE
+    } else if flags & REASONS == 0 {
+        // A record without a reason would be a break marker.
+        flags | flags::REJ_NO_CANDIDATE
+    } else {
+        flags
+    };
+    let (x_mm, y_mm) = frame
+        .aim_mm
+        .map_or((f32::NAN, f32::NAN), |(x, y)| (x as f32, y as f32));
+    AimRecord {
+        x_mm,
+        y_mm,
+        u_px: raw.u_px,
+        v_px: raw.v_px,
+        r_px_x32: AimRecord::quantize_radius_px(f64::from(raw.r_px)),
+        conf_x255: raw.conf,
+        methods: raw.methods,
+        flags,
+        frame_seq: (raw.frame_seq & 0xFFFF) as u16,
+    }
+}
+
+/// True for the marker of a trace break before the next sample.
+fn is_break(record: &AimRecord) -> bool {
+    record.flags == FLAG_REJECTED
 }
 
 fn break_marker(point: &RecordedPoint) -> AimRecord {
@@ -178,7 +232,76 @@ impl OpenStream {
             self.records.drain(..closed.n as usize);
         }
         self.records.push(timed);
+        self.last_us = Some(timed.t_us);
         Ok(())
+    }
+
+    /// Closes the open chunk before `t_us` when a calibration version
+    /// change is between its last record and `t_us` (FR-CAL-015).
+    fn split(
+        &mut self,
+        transaction: &Transaction<'_>,
+        splits: &mut Vec<(String, i64)>,
+        t_us: i64,
+    ) -> Result<(), String> {
+        let last_us = self.records.last().map(|timed| timed.t_us);
+        let passed = splits.iter().filter(|(_, at)| *at <= t_us).count();
+        let split = splits
+            .drain(..passed)
+            .any(|(_, at)| last_us.is_some_and(|last_us| last_us < at));
+        if split {
+            self.close(transaction)?;
+        }
+        Ok(())
+    }
+
+    /// Adds a trace sample, with a break marker when it starts a new part
+    /// of the trace.
+    fn push_point(
+        &mut self,
+        transaction: &Transaction<'_>,
+        splits: &mut Vec<(String, i64)>,
+        point: &RecordedPoint,
+    ) -> Result<(), String> {
+        let t_us = point.point.t_us;
+        self.split(transaction, splits, t_us)?;
+        if self
+            .episode_start_us
+            .is_some_and(|start| start != point.episode_start_us)
+        {
+            self.close(transaction)?;
+        }
+        if self.last_us.is_some_and(|last_us| t_us < last_us) {
+            // A frame of a camera with a wrong time stamp came before. The
+            // trace sample stays: it starts a chunk of its own.
+            self.close(transaction)?;
+            self.writer = ChunkWriter::new(self.chunk_target_ms);
+        }
+        self.episode_start_us = Some(point.episode_start_us);
+        if point.point.break_before {
+            let record = break_marker(point);
+            self.push(transaction, Timed { t_us, record })?;
+        }
+        let record = record(point);
+        self.push(transaction, Timed { t_us, record })
+    }
+
+    /// Adds a frame that is not in a trace. A frame that is older than the
+    /// last record is not stored and is logged (A10).
+    fn push_frame(
+        &mut self,
+        transaction: &Transaction<'_>,
+        splits: &mut Vec<(String, i64)>,
+        frame: &RecordedFrame,
+    ) -> Result<(), String> {
+        let t_us = frame.t_us;
+        if let Some(last_us) = self.last_us.filter(|last_us| t_us < *last_us) {
+            tracing::warn!(t_us, last_us, "camera frame out of time order not stored");
+            return Ok(());
+        }
+        self.split(transaction, splits, t_us)?;
+        let record = frame_record(frame);
+        self.push(transaction, Timed { t_us, record })
     }
 
     /// Closes the open chunk (episode boundary, pause, correction, end).
@@ -338,12 +461,15 @@ pub fn rederive_stream(
                 continue;
             }
             let (u, v) = (f64::from(record.u_px), f64::from(record.v_px));
-            samples.push(TimedSample {
-                seq: u64::from(record.frame_seq),
-                t_us: timed.t_us,
-                x: u,
-                y: v,
-            });
+            // The shot position uses the trace samples only.
+            if record.flags & flags::OFF_TRACE == 0 {
+                samples.push(TimedSample {
+                    seq: u64::from(record.frame_seq),
+                    t_us: timed.t_us,
+                    x: u,
+                    y: v,
+                });
+            }
             if from_us.is_some_and(|from| timed.t_us < from) {
                 continue;
             }
@@ -413,6 +539,7 @@ impl AimStreams {
         let SaveRequest {
             snapshot,
             points,
+            frames,
             shifts,
             calibration_events: calibration,
             raw_frame,
@@ -439,7 +566,7 @@ impl AimStreams {
                 previous.close(transaction)?;
             }
         }
-        if self.open.is_none() && !points.is_empty() {
+        if self.open.is_none() && !(points.is_empty() && frames.is_empty()) {
             self.open = Some(open_stream(transaction, session_id, input_mode, storage)?);
         }
         let Some(open) = self.open.as_mut() else {
@@ -459,41 +586,16 @@ impl AimStreams {
         for shift in shifts {
             open.shift(transaction, shift)?;
         }
+        // The trace samples and the other frames, in time order.
+        let mut frames = frames.iter().peekable();
         for point in points {
-            let last_us = open.records.last().map(|timed| timed.t_us);
-            let passed = self
-                .splits
-                .iter()
-                .filter(|(_, t_us)| *t_us <= point.point.t_us)
-                .count();
-            let split = self
-                .splits
-                .drain(..passed)
-                .any(|(_, t_us)| last_us.is_some_and(|last_us| last_us < t_us));
-            if split
-                || open
-                    .episode_start_us
-                    .is_some_and(|start| start != point.episode_start_us)
-            {
-                open.close(transaction)?;
+            while let Some(frame) = frames.next_if(|frame| frame.t_us <= point.point.t_us) {
+                open.push_frame(transaction, &mut self.splits, frame)?;
             }
-            open.episode_start_us = Some(point.episode_start_us);
-            if point.point.break_before {
-                open.push(
-                    transaction,
-                    Timed {
-                        t_us: point.point.t_us,
-                        record: break_marker(point),
-                    },
-                )?;
-            }
-            open.push(
-                transaction,
-                Timed {
-                    t_us: point.point.t_us,
-                    record: record(point),
-                },
-            )?;
+            open.push_point(transaction, &mut self.splits, point)?;
+        }
+        for frame in frames {
+            open.push_frame(transaction, &mut self.splits, frame)?;
         }
         match status {
             "paused" => open.close(transaction)?,
@@ -536,7 +638,7 @@ fn open_stream(
                         id,
                         session_id,
                         json!({"input_mode": input_mode, "adapter": "oosst-station"}).to_string(),
-                        json!({"units": {"x_mm": "mm", "y_mm": "mm"}, "recorded": "accepted_trace"}).to_string(),
+                        json!({"units": {"x_mm": "mm", "y_mm": "mm"}, "recorded": "processed_frames"}).to_string(),
                         json!({"offset_us": 0, "drift_ppm": 0.0, "method": "session_clock", "residual_us": 0}).to_string(),
                     ],
                 )
@@ -549,6 +651,8 @@ fn open_stream(
         stream_id,
         next_index,
         writer: ChunkWriter::new(storage.chunk_target_ms),
+        chunk_target_ms: storage.chunk_target_ms,
+        last_us: None,
         records: Vec::new(),
         episode_start_us: None,
         compress: storage.compress == Compression::Zstd,
@@ -639,15 +743,27 @@ pub fn read_points(
                 continue;
             }
             let record = timed.record;
-            if record.flags & FLAG_VALID == 0 || !record.x_mm.is_finite() {
-                pending_break = true;
-                continue;
-            }
-            // Frame sequence numbers are stored as their low 16 bits.
+            // Frame sequence numbers are stored as their low 16 bits. A
+            // break marker has the number of the sample after it.
             let next = seq.map_or(u64::from(record.frame_seq), |previous| {
                 previous + u64::from(record.frame_seq.wrapping_sub(previous as u16))
             });
             seq = Some(next);
+            if is_break(&record) {
+                pending_break = true;
+                continue;
+            }
+            // The other frames are not a part of the trace.
+            if record.flags & FLAG_VALID == 0
+                || record.flags & flags::OFF_TRACE != 0
+                || !record.x_mm.is_finite()
+            {
+                continue;
+            }
+            // A camera that starts again can repeat a number.
+            let next = points
+                .last()
+                .map_or(next, |last: &TracePoint| next.max(last.seq + 1));
             points.push(TracePoint {
                 x_mm: f64::from(record.x_mm),
                 y_mm: f64::from(record.y_mm),
