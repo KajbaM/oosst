@@ -1,3 +1,4 @@
+import { authHeaders, RequestError } from './api';
 import { defaultAt } from './settingsSchema';
 import type { CameraSettingsSnapshot } from './types';
 
@@ -57,9 +58,10 @@ export function orientationOf(version: CalibrationVersion | null): PreviewOrient
 export async function fetchCurrentCalibration(targetId: string): Promise<CurrentCalibration | null> {
   const response = await fetch(
     `/api/v1/calibration-profiles/current?target_id=${encodeURIComponent(targetId)}`,
+    { headers: authHeaders() },
   );
   if (response.status === 404) return null;
-  if (!response.ok) throw new Error(await response.text());
+  if (!response.ok) throw new RequestError(await response.text());
   return (await response.json()) as CurrentCalibration;
 }
 

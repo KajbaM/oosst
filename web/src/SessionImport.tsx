@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { Upload } from 'lucide-react';
-import { authHeaders, errorProblems } from './api';
+import { authHeaders, errorProblems, RequestError } from './api';
 import { t } from './i18n';
 import { DialogFocus } from './keyboard';
 
@@ -65,7 +65,7 @@ export default function SessionImport({ onImported }: { onImported: (id: string)
         setConflict({ file, stored: details.stored, incoming: details.file });
         return;
       }
-      if (!response.ok) throw new Error(text);
+      if (!response.ok) throw new RequestError(text);
       const answer = JSON.parse(text) as { status: string; id: string };
       setConflict(null);
       setMessage(

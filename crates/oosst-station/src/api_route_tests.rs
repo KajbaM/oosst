@@ -299,3 +299,51 @@ async fn nfr_sec_003_wrong_path_and_query_values_get_invalid_args() {
         );
     }
 }
+
+/// FR-NET-008: each error answer has the JSON error body of docs/17 §4,
+/// also the answer of a handler that gives only a text, and the answer of
+/// the router. The item of each request does not exist.
+#[tokio::test]
+async fn fr_net_008_each_error_has_the_json_error_body() {
+    let rig = rig().await;
+    let mut codes: BTreeMap<String, usize> = BTreeMap::new();
+    let mut problems = Vec::new();
+    let mut routes: Vec<(&str, String)> = router_routes();
+    routes.retain(|(method, path)| {
+        // The preview is a stream without an end.
+        path.contains("/{") && !path.ends_with("/preview") && ["GET", "DELETE"].contains(method)
+    });
+    routes.retain(|(_, path)| path.starts_with("/api/"));
+    assert!(routes.len() > 25, "{} routes", routes.len());
+    for (method, pattern) in routes {
+        let path = pattern.replace(['{', '}'], "");
+        let (status, answer) = send(&rig, method, &path, "").await;
+        if status < 400 {
+            continue;
+        }
+        if code(&answer).is_empty() || !answer["error"]["message"].is_string() {
+            problems.push(format!("{method} {path}: {status} {answer}"));
+        }
+        *codes
+            .entry(format!("{status} {}", code(&answer)))
+            .or_default() += 1;
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+    assert!(codes.get("404 not_found") > Some(&10), "{codes:?}");
+
+    for (method, path, expected) in [
+        ("GET", "/api/v1/unknown", (404, "not_found")),
+        ("GET", "/api/v2/session", (404, "not_found")),
+        ("DELETE", "/api/v1/session", (405, "method_not_allowed")),
+        ("POST", "/api/v1/unknown", (405, "method_not_allowed")),
+    ] {
+        let (status, answer) = send(&rig, method, path, "").await;
+        assert_eq!((status, code(&answer)), expected, "{method} {path}");
+        let message = answer["error"]["message"].as_str().unwrap_or_default();
+        assert!(!message.is_empty(), "{method} {path}: {answer}");
+    }
+    // A refused session command: the older handlers give the text only.
+    let action = r#"{"name":"session.end"}"#;
+    let (status, answer) = send(&rig, "POST", "/api/v1/session/action", action).await;
+    assert_eq!((status, code(&answer)), (409, "invalid_state"), "{answer}");
+}
