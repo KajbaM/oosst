@@ -40,6 +40,7 @@ fn meta(candidate_id: u64) -> AudioMeta {
     AudioMeta {
         candidate_id,
         onset_at: Instant::now(),
+        av_offset_us: 0,
         features: json!({"peak_db": -25.5, "rise_ms": 0.4}),
         similarity: Some(0.42),
         label: None,
@@ -245,6 +246,7 @@ fn fr_shot_011_promote_a_gate_rejected_audio_event_at_its_aim() {
     // so Promote scores it there.
     let (mut actor, _rx) = camera_actor();
     let mut aimed = meta(9);
+    aimed.av_offset_us = 14_000;
     aimed.aim = Some(crate::camera::TriggerAim {
         aim: oosst_core::AimPosition {
             x_mm: 3.0,
@@ -267,6 +269,7 @@ fn fr_shot_011_promote_a_gate_rejected_audio_event_at_its_aim() {
     let shot = actor.snapshot.shots.last().expect("promoted shot");
     assert_eq!((shot.x_mm, shot.y_mm), (3.0, -1.0));
     assert_eq!(shot.source.as_deref(), Some("promoted"));
+    assert_eq!(shot.av_offset_us, Some(14_000), "offset of the event");
     // Without camera samples the event has no aim and Promote refuses it.
     actor.record_audio_rejection(Instant::now(), meta(10), "level".into(), "quiet".into());
     let event = actor.snapshot.sound_events.last().cloned().expect("logged");
@@ -279,7 +282,19 @@ fn fr_shot_011_promote_a_gate_rejected_audio_event_at_its_aim() {
 /// An accepted audio shot at `t_us` whose candidate has the label of
 /// `fire_mode` (FR-SHOT-015).
 fn audio_shot(actor: &mut Actor, t_us: i64, x_mm: f64, fire_mode: FireMode) -> u32 {
+    audio_shot_with_offset(actor, t_us, x_mm, fire_mode, 0)
+}
+
+/// [`audio_shot`] with the A/V offset of the decision, µs.
+fn audio_shot_with_offset(
+    actor: &mut Actor,
+    t_us: i64,
+    x_mm: f64,
+    fire_mode: FireMode,
+    av_offset_us: i64,
+) -> u32 {
     let mut audio = meta(t_us as u64);
+    audio.av_offset_us = av_offset_us;
     audio.fire_mode = Some(fire_mode);
     audio.label = Some(oosst_core::audio::Label {
         kind: fire_mode.fire_kind(),
@@ -300,6 +315,22 @@ fn audio_shot(actor: &mut Actor, t_us: i64, x_mm: f64, fire_mode: FireMode) -> u
         .expect("audio shot");
     actor.pending_audio = None;
     id
+}
+
+/// FR-SHOT-008, docs/09 §7 step 5: a shot keeps the A/V offset of its own
+/// decision, also when a later decision uses another offset.
+#[test]
+fn fr_shot_008_shot_keeps_the_av_offset_of_its_decision() {
+    let (mut actor, _rx) = super::tests::simulator_actor(&default_target());
+    for (t_us, offset) in [(3_000_000, 14_000), (6_000_000, 9_000)] {
+        audio_shot_with_offset(&mut actor, t_us, 1.0, FireMode::Dry, offset);
+    }
+    let shots = &actor.snapshot.shots;
+    let offsets: Vec<_> = shots.iter().map(|shot| shot.av_offset_us).collect();
+    assert_eq!(offsets, [Some(14_000), Some(9_000)]);
+    let events = &actor.snapshot.sound_events;
+    assert_eq!(events[0].av_offset_us, Some(14_000));
+    assert_eq!(shots[0].t_onset_us, events[0].t_onset_us);
 }
 
 fn session_fire_mode(actor: &mut Actor) -> Option<oosst_core::audio::SessionFireMode> {

@@ -572,6 +572,8 @@ pub(super) fn shot_view(number: usize, x_mm: f64, y_mm: f64) -> ShotView {
         run: Some(0),
         source: Some("simulator".to_owned()),
         fire_mode: None,
+        t_onset_us: None,
+        av_offset_us: None,
         interp: None,
     }
 }

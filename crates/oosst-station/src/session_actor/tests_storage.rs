@@ -13,6 +13,7 @@ pub(super) fn meta(candidate_id: u64) -> AudioMeta {
     AudioMeta {
         candidate_id,
         onset_at: Instant::now(),
+        av_offset_us: 0,
         features: json!({"peak_db": -30.0}),
         similarity: None,
         label: None,
