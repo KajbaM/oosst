@@ -128,6 +128,8 @@ S_n   = R_n + round(1000·r_p)    (outward gauging)     // "touching the line co
       = R_n − round(1000·r_p)    (inward gauging)
 ```
 
+With inward gauging, S_n is negative when the ring is smaller than the projectile. No shot scores such a ring. *Added 2026-12-22 (FR-SCO-002, `inward-gauging-small-ring`).*
+
 ### 4.1 Integer score
 `score_int = max{ n : d_um ≤ S_n }`, or **0 (miss)** if d_um > S_min (outside the outermost ring).
 

@@ -144,7 +144,8 @@ mod interpolation_tests {
 
 /// The largest centre distance (µm) that still scores the ring of radius
 /// `radius_um`: the gauging adds or removes the projectile radius
-/// (FR-SCO-003).
+/// (FR-SCO-003). It is negative for inward gauging when the ring is
+/// smaller than the projectile: no shot scores this ring.
 fn ring_threshold_um(target: &Target, radius_um: i64, projectile_radius_um: i64) -> i64 {
     if target.gauging == "outward" {
         radius_um + projectile_radius_um
@@ -156,7 +157,9 @@ fn ring_threshold_um(target: &Target, radius_um: i64, projectile_radius_um: i64)
 /// The largest distance from the centre (mm) at which a shot still scores
 /// `score`, with the thresholds of [`score_shot`]. The live graphs draw it
 /// as a ring reference line (FR-COACH-004). `None` when the target has no
-/// ring with that score or the projectile is not valid.
+/// ring with that score, when the projectile is not valid or when no shot
+/// can score the ring (inward gauging with a ring smaller than the
+/// projectile).
 pub fn ring_score_limit_mm(target: &Target, score: u8, projectile_diameter_mm: f64) -> Option<f64> {
     if !projectile_diameter_mm.is_finite() || projectile_diameter_mm <= 0.0 {
         return None;
@@ -167,7 +170,8 @@ pub fn ring_score_limit_mm(target: &Target, score: u8, projectile_diameter_mm: f
     }
     let radius_um = (ring.diameter_mm * 500.0).round() as i64;
     let projectile_radius_um = (projectile_diameter_mm * 500.0).round() as i64;
-    Some(ring_threshold_um(target, radius_um, projectile_radius_um) as f64 / 1000.0)
+    let threshold_um = ring_threshold_um(target, radius_um, projectile_radius_um);
+    (threshold_um >= 0).then_some(threshold_um as f64 / 1000.0)
 }
 
 /// Scores one shot using integer micrometres as specified by FR-SCO-003.
@@ -208,7 +212,7 @@ pub fn score_shot(
         .rings
         .iter()
         .zip(&thresholds_um)
-        .find(|(_, threshold)| distance_um <= **threshold as u64)
+        .find(|(_, threshold)| u64::try_from(**threshold).is_ok_and(|limit| distance_um <= limit))
         .map_or(0, |(ring, _)| ring.score);
     let score_tenths = if integer_score == 0 {
         0

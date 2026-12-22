@@ -366,6 +366,81 @@ mod tests {
         assert_eq!(tenths(32.251), 0);
     }
 
+    /// Inward gauging (docs/07 §4): S_n = R_n − r_p. Here r_p = 2.25 mm,
+    /// so S10 = 2.75, S9 = 12.75 and S8 = 27.75 mm.
+    #[test]
+    fn fr_sco_002_inward_gauging_subtracts_the_projectile_radius() {
+        let mut value = custom();
+        value["gauging"] = json!("inward");
+        let target = Target::load(&value.to_string()).unwrap();
+        let score = |d: f64| {
+            let score = score_shot(&target, d, 0.0, 4.5).unwrap();
+            (score.score_int, score.score_tenths)
+        };
+        assert_eq!(score(0.0), (10, 102)); // 100 + floor(10·2.75/10)
+        assert_eq!(score(2.75), (10, 100));
+        assert_eq!(score(2.751), (9, 99));
+        assert_eq!(score(12.75), (9, 90));
+        assert_eq!(score(12.751), (8, 89));
+        assert_eq!(score(27.75), (8, 80));
+        assert_eq!(score(27.751), (0, 0));
+    }
+
+    /// Inward gauging with a ring that is smaller than the projectile:
+    /// S_n is negative, so no shot scores the ring at any distance.
+    #[test]
+    fn fr_sco_002_inward_ring_smaller_than_the_projectile_scores_no_shot() {
+        for model in ["per_band", "linear", "equal_tenths_of_10band"] {
+            let mut value = custom();
+            value["gauging"] = json!("inward");
+            value["decimal"]["model"] = json!(model);
+            // R10 = 1, R9 = 6 and R8 = 11 mm: S10 = −1.25, S9 = 3.75, S8 = 8.75 mm.
+            value["rings"] = json!([{"score": 10, "diameter_mm": 2.0},
+                {"score": 9, "diameter_mm": 12.0}, {"score": 8, "diameter_mm": 22.0}]);
+            value["inner_ten"] = json!({"rule": "touch", "reference_diameter_mm": 2.0});
+            let target = Target::load(&value.to_string()).unwrap();
+            for (d, int, tenths) in [
+                (0.0, 9, 97), // 90 + floor(10·3.75/5)
+                (3.75, 9, 90),
+                (3.751, 8, 89),
+                (8.75, 8, 80),
+                (8.751, 0, 0),
+                (100.0, 0, 0),
+                (1e300, 0, 0),
+            ] {
+                let score = score_shot(&target, d, 0.0, 4.5).unwrap();
+                assert_eq!(
+                    (score.score_int, score.score_tenths),
+                    (int, tenths),
+                    "{model} {d} mm"
+                );
+                assert!(!score.inner_ten, "{model} {d} mm");
+            }
+            let limit = |ring| crate::ring_score_limit_mm(&target, ring, 4.5);
+            assert_eq!((limit(10), limit(9)), (None, Some(3.75)));
+        }
+    }
+
+    /// The rule `decimal_threshold` gives an inner ten from the decimal
+    /// score (docs/07 §4.4). A threshold below 100 needs a ten too.
+    #[test]
+    fn fr_sco_004_decimal_threshold_rule_uses_the_decimal_score() {
+        let inner = |threshold: u16, d: f64| {
+            let mut value = custom();
+            value["inner_ten"] = json!({"rule": "decimal_threshold", "reference_diameter_mm": 0.0,
+                "threshold_tenths": threshold});
+            let target = Target::load(&value.to_string()).unwrap();
+            let score = score_shot(&target, d, 0.0, 4.5).unwrap();
+            (score.score_tenths, score.inner_ten)
+        };
+        // S10 = 7.25 mm and the band is 10 mm wide: 105 ends at 2.25 mm.
+        assert_eq!(inner(105, 0.0), (107, true));
+        assert_eq!(inner(105, 2.25), (105, true));
+        assert_eq!(inner(105, 2.251), (104, false));
+        assert_eq!(inner(90, 7.25), (100, true));
+        assert_eq!(inner(90, 7.251), (99, false));
+    }
+
     #[test]
     fn fr_sco_003_equal_tenths_of_10band_splits_the_top_zone() {
         // Q-SCO-1 alternative on the 25 m precision face: S10 = 25 + 2.8 = 27.8 mm.
