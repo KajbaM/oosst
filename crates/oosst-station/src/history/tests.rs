@@ -55,7 +55,7 @@ fn point(
     }
 }
 
-fn legacy_shot(number: usize, t_us: i64, x_mm: f64, score_tenths: u16) -> ShotView {
+pub(super) fn legacy_shot(number: usize, t_us: i64, x_mm: f64, score_tenths: u16) -> ShotView {
     serde_json::from_value(json!({
         "id": number - 1,
         "episode_start_us": 0,
@@ -73,7 +73,7 @@ fn legacy_shot(number: usize, t_us: i64, x_mm: f64, score_tenths: u16) -> ShotVi
     .expect("shot")
 }
 
-fn snapshot(id: &str, status: &str, shots: Vec<ShotView>) -> Snapshot {
+pub(super) fn snapshot(id: &str, status: &str, shots: Vec<ShotView>) -> Snapshot {
     Snapshot {
         session_id: Some(id.into()),
         status: status.into(),

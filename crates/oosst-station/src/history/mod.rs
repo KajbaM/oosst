@@ -49,6 +49,8 @@ mod streams;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_import;
+#[cfg(test)]
 mod tests_v13;
 mod write_cost;
 
@@ -1081,7 +1083,9 @@ impl Writer {
             }
             Op::TargetDelete(id) => custom_targets::delete(&self.connection, id),
             Op::Import(path, id, on_conflict) => {
-                archive::import(&mut self.connection, path, id, *on_conflict)
+                let answer = archive::import(&mut self.connection, path, id, *on_conflict)?;
+                self.recompute_import(&answer);
+                Ok(answer)
             }
             Op::Backup(library, kind, keep) => {
                 let entry = backups::create(&self.connection, library, kind, &now_utc())?;
@@ -1100,6 +1104,34 @@ impl Writer {
             Op::PairedSeen(id, utc) => paired::seen(&self.connection, id, utc),
             Op::PairedDelete(id) => paired::delete(&self.connection, id),
             Op::StationId(candidate) => station::station_id(&self.connection, candidate),
+        }
+    }
+}
+
+impl Writer {
+    /// Recomputes an imported session that another core version derived
+    /// (FR-SCO-009, docs/16 §6). The answer of the import comes after it, so
+    /// each later read has the values of this core version. A failure keeps
+    /// the imported session: the next start recomputes it.
+    fn recompute_import(&mut self, answer: &Value) {
+        if !matches!(
+            answer["status"].as_str(),
+            Some("imported" | "replaced" | "copied")
+        ) {
+            return;
+        }
+        let id = answer["id"].as_str().unwrap_or_default().to_owned();
+        let result = recompute::stale_sessions(&self.connection).and_then(|stale| {
+            if !stale.contains(&id) {
+                return Ok(Value::Null);
+            }
+            self.handle(&Op::Recompute {
+                id: id.clone(),
+                control_ms: oosst_core::metrics::default_control_ms(),
+            })
+        });
+        if let Err(message) = result {
+            tracing::warn!(%id, %message, "recompute of the imported session failed");
         }
     }
 }
@@ -1166,16 +1198,7 @@ impl HistoryStore {
         recover_interrupted(&connection)?;
         // Sessions derived by another core version are recomputed when the
         // writer is idle (docs/16 §6).
-        let mut stale: Vec<String> = connection
-            .prepare(
-                "SELECT id FROM session WHERE status IN ('ended','recovered')
-                AND coalesce(computed_with,'')!=?1 ORDER BY started_utc DESC",
-            )
-            .map_err(error)?
-            .query_map([oosst_core::VERSION], |row| row.get(0))
-            .map_err(error)?
-            .collect::<Result<_, _>>()
-            .map_err(error)?;
+        let mut stale = recompute::stale_sessions(&connection)?;
         let (sender, mut receiver) = mpsc::channel::<WriteRequest>(128);
         let stats = Arc::new(HistoryStats::default());
         stats.cost.install(&mut connection)?;
@@ -1204,7 +1227,7 @@ impl HistoryStore {
                             let result = writer.handle(&op);
                             thread_stats.timed(op.kind(), started);
                             if let Err(message) = result {
-                                tracing::warn!(%id, %message, "recompute at startup failed");
+                                tracing::warn!(%id, %message, "recompute in the background failed");
                             }
                             continue;
                         }
@@ -1235,6 +1258,16 @@ impl HistoryStore {
                 );
                 thread_stats.timed(request.op.kind(), started);
                 thread_stats.record(&result);
+                // The restored library can have sessions of another core
+                // version (FR-SCO-009).
+                if matches!(request.op, Op::Restore(..)) && result.is_ok() {
+                    match recompute::stale_sessions(&writer.connection) {
+                        Ok(sessions) => stale = sessions,
+                        Err(message) => {
+                            tracing::warn!(%message, "the restored library has no recompute");
+                        }
+                    }
+                }
                 let _ = request.reply.send(result);
             })
             .map_err(|error| format!("Could not start the History writer: {error}"))?;
