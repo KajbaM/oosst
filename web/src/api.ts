@@ -7,6 +7,16 @@ export function authHeaders(): Record<string, string> {
   return token ? { authorization: `Bearer ${token}` } : {};
 }
 
+/**
+ * A refused request. `message` is the message of a docs/17 §4 error body,
+ * so a view can show it as it is. `body` is the full answer.
+ */
+export class RequestError extends Error {
+  constructor(readonly body: string) {
+    super(errorMessage(body));
+  }
+}
+
 export async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, {
     ...init,
@@ -16,7 +26,7 @@ export async function requestJson<T>(path: string, init?: RequestInit): Promise<
     const body = await response.text();
     // No valid client token: a remote browser pairs first (docs/17 §2).
     if (response.status === 401 && errorCode(body) === 'unauthorized') routeToPairing('unauthorized');
-    throw new Error(body || t('station.requestFailed', { status: response.status }));
+    throw new RequestError(body || t('station.requestFailed', { status: response.status }));
   }
   return response.json() as Promise<T>;
 }
@@ -32,6 +42,12 @@ function errorCode(text: string): string | null {
   } catch {
     return null;
   }
+}
+
+/** The full answer of a refused request, else the text of the error. */
+export function errorBody(reason: unknown): string {
+  if (reason instanceof RequestError) return reason.body;
+  return reason instanceof Error ? reason.message : String(reason);
 }
 
 /** The message of a docs/17 §4 error body, or the plain error text. */
@@ -55,7 +71,7 @@ export function errorMessage(reason: unknown): string {
  */
 export function errorProblems(reason: unknown): string {
   const message = errorMessage(reason);
-  const text = reason instanceof Error ? reason.message : String(reason);
+  const text = errorBody(reason);
   try {
     const body: unknown = JSON.parse(text);
     const error = typeof body === 'object' && body !== null && 'error' in body ? body.error : null;

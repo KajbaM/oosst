@@ -59,7 +59,7 @@ const RETRY_INTERVAL: Duration = Duration::from_secs(1);
 /// through to the settings (`audio.abs_threshold_db`, `audio.refractory_ms`,
 /// `av_offset_us`), so the schema stays the single source (A3).
 #[derive(Clone, Deserialize, Serialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct AudioConfig {
     pub device_id: String,
     pub threshold_dbfs: f64,
