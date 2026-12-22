@@ -1,7 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Mic, MicOff, RefreshCw, RotateCcw, Volume2 } from 'lucide-react';
 import { requestJson } from './api';
-import { formatDbfs, meterPercent, parseThreshold, thresholdBounds, thresholdHint } from './audioMeter';
+import {
+  formatDbfs,
+  meterPercent,
+  nextReadDelay,
+  parseThreshold,
+  thresholdBounds,
+  thresholdHint,
+} from './audioMeter';
 import {
   candidateDots,
   reasonLabel,
@@ -121,9 +128,12 @@ export default function AudioSettings() {
     let active = true;
     let timer: number | undefined;
     async function poll() {
+      const started = performance.now();
+      let capturing = false;
       try {
         const current = await requestJson<AudioStatus>('/api/v1/audio');
         if (!active) return;
+        capturing = current.running;
         setStatus(current);
         setConfig((config) => {
           if (reloadConfig.current) {
@@ -137,7 +147,9 @@ export default function AudioSettings() {
       } catch (reason) {
         if (active) setError(reason instanceof Error ? reason.message : t('audio.stationAudioUnavailable'));
       } finally {
-        if (active) timer = window.setTimeout(() => void poll(), 150);
+        if (active) {
+          timer = window.setTimeout(() => void poll(), nextReadDelay(started, performance.now(), capturing));
+        }
       }
     }
     void poll();

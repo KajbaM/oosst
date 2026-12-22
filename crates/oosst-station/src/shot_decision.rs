@@ -784,6 +784,42 @@ mod tests {
         assert_eq!(events[0]["reason_code"], Value::Null);
     }
 
+    /// AT-SHOT-11 (docs/09 §11): with an A/V offset of +14 ms at 100 fps,
+    /// the shot is between the frames 10 ms and 20 ms after the sound. The
+    /// decision waits for the second frame, and the position is the point of
+    /// the trace at the shot time.
+    #[tokio::test]
+    async fn fr_shot_006_at_shot_11_decision_waits_for_the_frame_after_t_shot() {
+        // A sway of 4 mm at 1 Hz: its largest speed is at the shot. The test
+        // camera has 1 px for each mm and the centre at 47.5 px.
+        let sway = |ms: f64| 4.0 * libm::sin(std::f64::consts::TAU * (ms - 14.0) / 1000.0) + 5.0;
+        let trace = |ms: i64| (47.5 + sway(ms as f64), 47.5, true);
+        // The sound is 2 s ahead of the wall clock, so a slow computer
+        // cannot reach the decision timeout.
+        let at = Instant::now() + Duration::from_secs(2);
+        let h = harness(store(at, -500, 300, trace), json!({"av_offset_us": 14_000}));
+        let mut decider = ShotDecider::default();
+        h.state.audio.inject_candidate(-10.0, at);
+        for (ms, decided) in [(0, 0), (10, 0), (20, 1)] {
+            let newest = Some(at + Duration::from_millis(ms));
+            let forwarded = Forwarded {
+                classified_at: newest,
+                newest_at: newest,
+            };
+            h.poll_with(&mut decider, forwarded).await;
+            assert_eq!(h.events().len(), decided, "newest frame at {ms} ms");
+        }
+        let event = &h.events()[0];
+        assert_eq!(event["accepted"], true, "{event}");
+        assert_eq!(event["timing"], "aim_sample");
+        assert_eq!(event["pos_approx"], false);
+        let aim = h.metas.lock().expect("metas")[0].aim.expect("aim");
+        let error = libm::hypot(aim.aim.x_mm.abs() - sway(14.0), aim.aim.y_mm);
+        assert!(error <= 0.05, "position error {error} mm");
+        // The frame after the shot is not good enough for this limit.
+        assert!((sway(20.0) - sway(14.0)).abs() > 0.1);
+    }
+
     /// docs/09 §5.2: the decider decides only on camera samples that the
     /// input loop has forwarded to the session actor. A sample after
     /// `t_shot` that is in the camera history but not forwarded does not

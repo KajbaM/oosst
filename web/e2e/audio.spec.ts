@@ -305,3 +305,23 @@ test('FR-SHOT-013 the 5 s envelope plot shows the level lines and the candidate 
   await page.waitForTimeout(600);
   expect(envelopeReads).toBe(reads);
 });
+
+test('FR-SHOT-013 the meter reads the level 20 times each second', async ({ page }) => {
+  let reads = 0;
+  await page.route('**/api/v1/devices/audio', (route) =>
+    route.fulfill({ json: [{ id: 'default', name: 'Test station microphone' }] }),
+  );
+  await page.route('**/api/v1/audio', (route) => {
+    reads += 1;
+    return route.fulfill({ json: teachStatus() });
+  });
+  await page.goto('/');
+  await openSettings(page, 'Sound');
+  await expect(page.getByRole('status', { name: 'Audio peak meter' })).toBeVisible();
+  // At a read each 150 ms, 2 s give at most 14 reads. A slow computer can
+  // skip reads, so the test asks for 20 of the 40.
+  const before = reads;
+  await page.waitForTimeout(2000);
+  expect(reads - before).toBeGreaterThanOrEqual(20);
+  expect(reads - before).toBeLessThanOrEqual(42);
+});

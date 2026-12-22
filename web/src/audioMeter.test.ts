@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { formatDbfs, meterPercent, parseThreshold, thresholdBounds, thresholdHint } from './audioMeter';
+import {
+  formatDbfs,
+  meterPercent,
+  nextReadDelay,
+  parseThreshold,
+  thresholdBounds,
+  thresholdHint,
+} from './audioMeter';
 
 describe('FR-SHOT-013 calibration meter helpers', () => {
   it('takes the threshold range and default from the settings schema', () => {
@@ -36,5 +43,13 @@ describe('FR-SHOT-013 calibration meter helpers', () => {
     expect(parseThreshold('', bounds)).toBeNull();
     expect(parseThreshold('-81', bounds)).toBeNull();
     expect(parseThreshold('1', bounds)).toBeNull();
+  });
+
+  it('reads the level 20 times each second while the input runs', () => {
+    // The time of the read is in the period.
+    expect(nextReadDelay(1000, 1012, true)).toBe(38);
+    // A slow answer: the next read starts at once.
+    expect(nextReadDelay(1000, 1080, true)).toBe(0);
+    expect(nextReadDelay(1000, 1010, false)).toBe(240);
   });
 });
