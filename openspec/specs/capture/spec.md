@@ -51,6 +51,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 13 §7.1 · Origin: `docs/archive/04
 - **WHEN** a UVC camera with the default interval 1/120 has the saved mode MJPG 1280×720 at 60 fps, and the station opens the camera for the mode selection and again for the pipeline (`crates/oosst-station/src/camera/v4l2_mode.rs`)
 - **THEN** each open sets the format and then the frame interval 1/60, the pipeline uses the interval that the driver gives back for its frame period, and a driver that refuses the interval gives an error that names the frame rate
 
+#### Scenario: Saved mode that the camera does not have
+- **WHEN** the equipment profile has the mode MJPG 640×480 at 30 fps, and the camera has only GREY 640×360 at 15 and 30 fps
+- **THEN** the camera opens in its own last mode, else in the start mode, the station log has a warning with the saved mode and the used mode, and a request for MJPG on this camera is refused
+
 ### Requirement: FR-CAP-003 Mid-exposure frame timestamps and drop detection
 The station SHALL time each frame at mid-exposure on the session clock from the driver timestamp and the exposure time. It SHALL use the arrival time without a usable driver timestamp, and the uncorrected driver time without the exposure time, and SHALL flag and count both. It SHALL count sequence gaps as drops, repair non-monotonic times, and never block the driver queue.
 
@@ -83,6 +87,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 08 §1 · Origin: `docs/archive/04-f
 #### Scenario: Frame arrival latency
 - **WHEN** frames with a driver timestamp arrive 4 ms and 5 ms after their frame time, and a frame without a driver timestamp arrives (`crates/oosst-station/src/camera/frame_time.rs`, `crates/oosst-station/src/perf.rs`)
 - **THEN** the arrival histogram counts the two timed frames in the 0.5 ms bins 8 and 10 and not the third, and the `perf` channel sends `lat_arrival_ms` with p50 and p95 over the last 5 s
+
+#### Scenario: Burst of the driver and a full queue
+- **WHEN** the driver delivers all its buffers at once and then the next frame, before the vision thread takes a frame, for each `camera.buffer_count` from 2 to 8 (`crates/oosst-station/src/camera/platform.rs`)
+- **THEN** the queue between the capture and the vision thread holds `camera.buffer_count` + 2 frames and drops no frame, and a full queue drops and counts the oldest frame
 
 ### Requirement: FR-CAP-004 Support GREY, Y16, YUYV/UYVY, NV12/I420 and MJPEG (luma-only decode)
 The station SHALL extract an 8-bit luma plane from GREY, Y16, YUYV, UYVY, NV12, I420 and MJPEG frames with the core luma rules and the row stride. Y16 SHALL shift by `camera.y16_bits` (default 10, 8 to 16) and saturate at 255. MJPEG SHALL decode to luma only. A frame with bad geometry or another format SHALL be refused.

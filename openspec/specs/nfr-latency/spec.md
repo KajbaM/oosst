@@ -6,7 +6,7 @@ Latency limits from capture and from the shot to the clients, for commands and f
 ## Requirements
 
 ### Requirement: NFR-LAT-001 Aim sample handed to client sockets
-The station SHALL hand each aim sample to the client sockets with a p95 latency ≤ 10 ms after the frame arrival and ≤ 25 ms after the mid-exposure time at 100 fps. The spike look-ahead MAY add one frame period. Camera samples SHALL reach the session actor at least every 5 ms.
+The station SHALL hand each aim sample to the client sockets with a p95 latency ≤ 10 ms after the frame arrival and ≤ 25 ms after the mid-exposure time at 100 fps. The spike look-ahead MAY add one frame period. The station SHALL give each camera sample to the session actor when the vision thread releases it. The sample SHALL NOT wait for a periodic tick.
 
 Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 
@@ -21,6 +21,10 @@ Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-re
 #### Scenario: The aim latency stages add up to the aim latency
 - **WHEN** the session actor sends the `aim` message of a camera sample that has the end instant of its tracker call
 - **THEN** `GET /api/v1/diagnostics` shows `session.aim_latency_stages_ms` with `frame_to_vision`, `vision_to_actor` and `in_actor`, and for each sample the three stages add up to its aim latency
+
+#### Scenario: A sample does not wait for the input tick
+- **WHEN** a simulated camera session runs at 97 fps, so that the phase between the frames and the 5 ms input tick takes each value (`crates/oosst-station/tests/latency.rs`)
+- **THEN** the smallest p50 of `vision_to_actor` in ten readings is at most 1 ms
 
 ### Requirement: NFR-LAT-002 Capture-to-display latency
 The p95 time from the capture time of an aim sample to its arrival at the local browser, measured with the ping/pong clock sync, SHALL be at most 50 ms; on a coach device over Wi-Fi at most 120 ms. The browser SHALL report it as `e2e_p95_ms` in `client.perf`.

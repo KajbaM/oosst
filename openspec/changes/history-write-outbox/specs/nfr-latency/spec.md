@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: NFR-LAT-001 Aim sample handed to client sockets
-The station SHALL hand each aim sample to the client sockets with a p95 latency ≤ 10 ms after the frame arrival and ≤ 25 ms after the mid-exposure time at 100 fps. The spike look-ahead MAY add one frame period. Camera samples SHALL reach the session actor at least every 5 ms.
+The station SHALL hand each aim sample to the client sockets with a p95 latency ≤ 10 ms after the frame arrival and ≤ 25 ms after the mid-exposure time at 100 fps. The spike look-ahead MAY add one frame period. The station SHALL give each camera sample to the session actor when the vision thread releases it. The sample SHALL NOT wait for a periodic tick.
 
 Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 
@@ -20,3 +20,7 @@ Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-re
 #### Scenario: A slow commit does not delay the aim samples
 - **WHEN** a simulated camera session runs at 100 fps with a WebSocket client, and another connection holds the write lock of the library for 2 s, one time during aiming and one time across a shot
 - **THEN** the client receives aim messages during the 2 s, each `session.aim_latency_ms` p95 in the 5 s after the lock is at most 35 ms, `camera.performance.forward_overruns` is 0, and the client receives `shot.created` only after the end of the lock
+
+#### Scenario: A sample does not wait for the input tick
+- **WHEN** a simulated camera session runs at 97 fps, so that the phase between the frames and the 5 ms input tick takes each value (`crates/oosst-station/tests/latency.rs`)
+- **THEN** the smallest p50 of `vision_to_actor` in ten readings is at most 1 ms

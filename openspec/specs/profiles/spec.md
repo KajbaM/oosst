@@ -51,6 +51,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 16 §4.1 · Origin: `docs/archive/04
 - **WHEN** a live shot is accepted with an `air_rifle` profile, then with a `pistol_22` profile (`crates/oosst-station/tests/equipment_api.rs`)
 - **THEN** the first shot has the fire mode `air` and the second `cartridge`, and the equipment form shows "Live shots: air" or "Live shots: cartridge" next to the gun type
 
+#### Scenario: Selection of another camera
+- **WHEN** the profile camera A has a mode and a gain, a client changes the mode and the gain of camera B, and the user then selects B, a new camera C, and A again
+- **THEN** the change on B does not change the profile, the selection of B brings the last mode and gain of B into the profile, the selection of C leaves both empty, and the selection of A brings the values of A back
+
 ### Requirement: FR-PRO-003 Readiness checklist on Home (camera, mic, calibration, disk)
 The station SHALL decide the camera, microphone, target calibration and disk space items, each `ok`, `warn` or `fail`. The top-bar readiness indicator SHALL show the worst status and SHALL open the checklist as a popover. An item that is not ready SHALL tell the next step and link to its settings group. A failed item SHALL give one Live banner line.
 

@@ -248,16 +248,18 @@ Windows (`windows-soak`, 2026-12-11): `nightly.yml` runs the same 2 h soak at 10
       - Each load step and each 2 h soak has 0 pipeline drops and 0 late camera frames, at each 30 s sample (`pipeline_drops_since_station_start`). Runs 50980900897 and 50980934244 pass all jobs.
       - Run 50980918217 failed only on the drift check (changes of 0.23 ms) and on the limit of the Windows actor load test. The project owner decided both on 2026-12-22 (`soak-drift-floor`, `actor-load-own-work`).
 
-    - Two Nightly runs of `actor-load-own-work` (2026-12-22, commit `02d02a26`): 51011744876 and 51011775651. Both runs pass all jobs.
+    - Three Nightly runs of `actor-load-own-work` (2026-12-22): 51011744876 and 51011775651 (commit `02d02a26`), and 51067338803 (commit `0e1cdb08`, the same code). All three runs pass all jobs.
 
       | Run | Windows 2 h: p95 start → end (largest) | Linux 2 h: p95 start → end (largest) | Work of the actor after a change p50 / p95 (limit p50 15 ms) |
       |---|---|---|---|
       | 51011744876 | 2.82 → 2.61 ms (3.37) | 1.82 → 1.82 ms (2.52) | Windows 0.31 / 0.39 ms, Linux 0.18 / 0.22 ms |
       | 51011775651 | 2.36 → 2.74 ms (7.50) | 2.17 → 2.17 ms (2.23) | Windows 0.27 / 0.42 ms, Linux 0.20 / 0.22 ms |
+      | 51067338803 | 2.89 → 3.12 ms (9.42) | 2.20 → 2.25 ms (2.33) | Windows 0.24 / 0.33 ms, Linux 0.23 / 0.27 ms |
 
-      - Each of the four 2 h soaks has 0 pipeline drops and 0 late camera frames of about 725,700.
+      - Each of the six 2 h soaks has 0 pipeline drops and 0 late camera frames of about 725,700. The three Windows load steps (120 s) also have 0 drops and 0 late frames.
+      - The longest wait of a frame for the vision thread (`max_queue_wait_us`) in the 2 h soaks is 11.6, 6.2 and 25.7 ms on Windows, and 1.7, 3.7 and 3.7 ms on Linux.
       - The longest History write in the Windows soaks took 3.68 s and 3.47 s. The writer thread did the writes, and the runs had 0 drops.
-      - Three to five of the 5 min samples in each soak have no aim latency value (`NaN`). The samples at 660 s, 1260 s and 3960 s have none in both Linux runs. The two live clients had 0 gaps. The cause is not examined; a time without aim in the simulated scenario is possible.
+      - In the first two runs, three to five of the 5 min samples in each soak have no aim latency value (`NaN`). The samples at 660 s, 1260 s and 3960 s have none in both Linux runs. The two live clients had 0 gaps. The cause is not examined; a time without aim in the simulated scenario is possible.
 
     - The drift check failed twice with a change of less than 0.6 ms: Windows 2.77 → 3.29 ms and Linux 1.72 → 1.99 ms. The p95 of the 5 min samples moves between 2.77 and 3.47 ms in the same run, without a trend. The project owner decided about the drift check on 2026-12-22 (see the entry of 50880384274 above).
 
