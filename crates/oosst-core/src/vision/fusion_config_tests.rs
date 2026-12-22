@@ -295,3 +295,71 @@ fn fr_det_005_unavailable_methods_are_counted_not_silent() {
     no_d2.run(&frame, &frame.full_roi(), &Hints::default());
     assert_eq!(no_d2.stats().d2.unavailable, 1);
 }
+
+/// A detector that finds its candidate only in its first calls.
+struct FirstCalls {
+    method: Method,
+    candidate: Candidate,
+    left: std::cell::Cell<u32>,
+}
+
+impl Detector for FirstCalls {
+    fn method(&self) -> Method {
+        self.method
+    }
+    fn detect(&self, _: &LumaFrame<'_>, _: &Roi, _: &Hints) -> Vec<Candidate> {
+        let left = self.left.get();
+        self.left.set(left.saturating_sub(1));
+        (left > 0).then_some(self.candidate).into_iter().collect()
+    }
+}
+
+/// FR-DET-014: each method keeps its newest result and tells how old it is.
+#[test]
+fn fr_det_014_the_newest_run_of_each_method_is_reported() {
+    let image = blank();
+    let frame = image.frame();
+    let d1 = candidate(Method::D1, 10.0, 11.0, 5.0, 0.9);
+    let d2 = candidate(Method::D2, 10.2, 11.1, 5.1, 0.95);
+    let d3 = candidate(Method::D3, 12.0, 13.0, 5.0, 0.7);
+    let fused = FusedDetector::new(
+        settings(Fusion::Cascade),
+        vec![
+            Box::new(FirstCalls {
+                method: Method::D1,
+                candidate: d1,
+                left: std::cell::Cell::new(2),
+            }),
+            fixed(Method::D2, vec![d2]),
+            Box::new(FirstCalls {
+                method: Method::D3,
+                candidate: d3,
+                left: std::cell::Cell::new(1),
+            }),
+        ],
+    );
+    let run = || {
+        fused.run(&frame, &frame.full_roi(), &Hints::default());
+        ALL.map(|method| {
+            fused
+                .last_run(method)
+                .map(|last| (last.calls_ago, last.best))
+        })
+    };
+    assert_eq!(ALL.map(|method| fused.last_run(method)), [None; 3]);
+    // D1 finds the disc in two calls, so D3 does not run.
+    let found = [Some((0, Some(d1))), Some((0, Some(d2))), None];
+    assert_eq!([run(), run()], [found, found]);
+    // D1 finds nothing: D3 gives the estimate, D2 refines it.
+    assert_eq!(
+        run(),
+        [Some((0, None)), Some((0, Some(d2))), Some((0, Some(d3)))]
+    );
+    // D3 finds nothing: D2 does not run, and its result is one call old.
+    assert_eq!(
+        run(),
+        [Some((0, None)), Some((1, Some(d2))), Some((0, None))]
+    );
+    fused.reset_stats();
+    assert_eq!(ALL.map(|method| fused.last_run(method)), [None; 3]);
+}
