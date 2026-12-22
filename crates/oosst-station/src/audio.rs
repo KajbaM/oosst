@@ -860,6 +860,19 @@ impl AudioService {
         handled && self.candidates.is_empty() && self.pending_decisions.load(Ordering::Acquire) == 0
     }
 
+    /// The captured samples that wait for the DSP worker. The handled count
+    /// is read first, so the result is never too small. `None` while no
+    /// input runs.
+    pub fn backlog_samples(&self) -> Option<u64> {
+        let current = self
+            .current
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let run = current.as_ref()?;
+        let handled = run.processed.load(Ordering::Acquire) + run.dropped.load(Ordering::Relaxed);
+        Some(run.captured.load(Ordering::Acquire).saturating_sub(handled))
+    }
+
     /// The decisions that the timeout forced since the start (FR-DATA-009).
     pub fn timeout_decisions(&self) -> u64 {
         self.timeout_decisions.load(Ordering::Relaxed)
@@ -1687,11 +1700,13 @@ fn capture(
     };
     // The simulated microphone in record mode waits for the camera clock,
     // so a slow vision thread can stop its audio for more than the watchdog
-    // time (FR-DATA-009, design D7 of `lossless-record-simulator`). It
-    // reports its own disconnect faults, so the watchdog does not apply.
+    // time (FR-DATA-009, design D7 of `lossless-record-simulator`). The
+    // dataset microphone of `replay` can be late on a busy computer, and a
+    // restart of the input would lose its audio. Both report their own
+    // disconnect faults, so the watchdog does not apply.
     let watchdog = !simulator
         .as_ref()
-        .is_some_and(|simulator| simulator.record_mode());
+        .is_some_and(|simulator| simulator.lossless());
     // Simulator mode has only the simulated microphone (FR-CAP-011).
     let simulated = match simulator {
         Some(simulator) if run.config.device_id == crate::sim::MICROPHONE_ID => Some(simulator),

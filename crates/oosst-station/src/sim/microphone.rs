@@ -180,6 +180,10 @@ fn play_dataset(
         }
         match playback.base(simulator.now_us()) {
             Some(base) => {
+                let delay_us = playback.take_audio_delay_us();
+                if delay_us > 0 {
+                    std::thread::sleep(std::time::Duration::from_micros(delay_us));
+                }
                 for (k, sample) in block.iter_mut().enumerate() {
                     *sample = playback.sample_at(base, first_us + k as f64 * 1e6 / rate);
                 }

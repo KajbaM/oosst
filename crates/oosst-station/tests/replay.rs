@@ -190,3 +190,42 @@ fn fr_data_009_replay_with_a_slow_pipeline_gives_the_same_decisions() {
     );
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+/// FR-DATA-009 "Replay with late audio": the audio of a replay starts 6 s
+/// late, longer than the frame history (512 frames, 5.1 s at 100 fps). The
+/// camera waits for the audio, so the first shot still finds its frames.
+#[test]
+fn fr_data_009_replay_with_late_audio_gives_the_same_decisions() {
+    let _serial = SERIAL
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let folder = std::env::temp_dir().join(format!("oosst-replay-late-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).expect("temporary folder");
+    let dataset = Path::new(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../testdata/golden/synthetic_ap10_steady"
+    ));
+    let (late, stdout) = replay(
+        &folder,
+        dataset,
+        "late",
+        &[("OOSST_REPLAY_AUDIO_DELAY_US", "6000000")],
+    );
+    for name in [
+        "dropped frames",
+        "dropped audio samples",
+        "dropped audio periods",
+        "cursor jumps",
+    ] {
+        assert_eq!(count(&stdout, name), 0, "{stdout}");
+    }
+    let target = oosst_core::Target::load(include_str!(
+        "../../../data/targets/issf_10m_air_pistol.json"
+    ))
+    .expect("target");
+    let golden = expected(&dataset.join("expected.json"));
+    let differences = oosst_core::dataset::compare(&golden, &late, Some(&target));
+    assert!(differences.is_empty(), "{differences:?}\n{late:?}");
+    let _ = std::fs::remove_dir_all(&folder);
+}

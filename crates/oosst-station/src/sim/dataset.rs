@@ -10,7 +10,7 @@
 
 use oosst_core::dataset::{FrameFormat, FrameRecord, Manifest};
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
 use std::sync::OnceLock;
 
 /// Lead between the arm and the first frame, µs.
@@ -18,6 +18,13 @@ const LEAD_US: i64 = 300_000;
 /// The pipeline maps a frame time through two clock readings, so the time
 /// of the last frame can differ from [`Playback::end_us`] by a few µs.
 const LAST_FRAME_SLACK_US: i64 = 1_000;
+/// A frame of the dataset does not go more than this time ahead of the
+/// decided audio, µs (FR-DATA-009). A shot decision needs the frames up to
+/// the confirm window or the interpolation limit after the shot (at most
+/// about 0.3 s), and it reads the frames before the shot from the frame
+/// history (512 frames, 5.1 s at 100 fps). So 1 s is long enough for the
+/// decision and short enough for the history.
+const MAX_AHEAD_OF_AUDIO_US: i64 = 1_000_000;
 
 pub struct Playback {
     pub manifest: Manifest,
@@ -30,6 +37,10 @@ pub struct Playback {
     base_us: OnceLock<i64>,
     /// The scenario time up to which the dataset microphone gave audio, µs.
     audio_until_us: AtomicI64,
+    /// The scenario time up to which each sound has its decision, µs.
+    decided_until_us: AtomicI64,
+    /// The test hook `OOSST_REPLAY_AUDIO_DELAY_US` (docs/19 §3.2), µs.
+    audio_delay_us: AtomicU64,
 }
 
 impl Playback {
@@ -59,6 +70,8 @@ impl Playback {
             armed: AtomicBool::new(false),
             base_us: OnceLock::new(),
             audio_until_us: AtomicI64::new(i64::MIN),
+            decided_until_us: AtomicI64::new(i64::MIN),
+            audio_delay_us: AtomicU64::new(0),
         })
     }
 
@@ -107,6 +120,17 @@ impl Playback {
             .is_some_and(|(end, newest)| newest >= end - LAST_FRAME_SLACK_US)
     }
 
+    /// Sets the test hook: the dataset microphone waits once for this time
+    /// after the arm, like an audio thread that starts late.
+    pub fn set_audio_delay_us(&self, delay_us: u64) {
+        self.audio_delay_us.store(delay_us, Ordering::Relaxed);
+    }
+
+    /// The delay of the test hook, once; then 0.
+    pub fn take_audio_delay_us(&self) -> u64 {
+        self.audio_delay_us.swap(0, Ordering::Relaxed)
+    }
+
     /// The dataset microphone gave the audio up to scenario time `t_us`.
     pub fn note_audio_until(&self, t_us: i64) {
         self.audio_until_us.fetch_max(t_us, Ordering::Release);
@@ -115,6 +139,30 @@ impl Playback {
     /// The scenario time up to which the dataset microphone gave audio.
     pub fn audio_until_us(&self) -> i64 {
         self.audio_until_us.load(Ordering::Acquire)
+    }
+
+    /// Each sound up to scenario time `t_us` has its decision, or it waits
+    /// for frames that the camera can deliver.
+    pub fn note_decided_until(&self, t_us: i64) {
+        self.decided_until_us.fetch_max(t_us, Ordering::Release);
+    }
+
+    /// True when the frame at scenario time `t_us` is not too far ahead of
+    /// the audio. The dataset camera waits until then. Without this limit a
+    /// late audio thread finds no frames for its first shot: the frame
+    /// history does not hold them any more (FR-DATA-009, A15).
+    pub fn frame_may_start(&self, t_us: i64) -> bool {
+        t_us <= self
+            .decided_until_us
+            .load(Ordering::Acquire)
+            .saturating_add(MAX_AHEAD_OF_AUDIO_US)
+    }
+
+    /// The scenario time up to which the DSP worker has handled the audio,
+    /// for a backlog of `samples`.
+    pub fn handled_until_us(&self, audio_until_us: i64, samples: u64) -> i64 {
+        let backlog_us = samples as f64 * 1e6 / f64::from(self.rate.max(1));
+        audio_until_us.saturating_sub(libm::ceil(backlog_us) as i64)
     }
 
     /// The sample of the dataset audio at scenario time `t_us`, or silence.
@@ -255,6 +303,8 @@ mod tests {
             armed: AtomicBool::new(false),
             base_us: OnceLock::new(),
             audio_until_us: AtomicI64::new(i64::MIN),
+            decided_until_us: AtomicI64::new(i64::MIN),
+            audio_delay_us: AtomicU64::new(0),
         }
     }
 
@@ -315,6 +365,22 @@ mod tests {
         // The last frame was processed: the wall clock decides.
         let now = playback.clock_us(Some(5_320_000), wall_us);
         assert_eq!(timing.due(None, now), Some(DecisionTrigger::Timeout));
+    }
+
+    #[test]
+    fn fr_data_009_replay_frames_wait_for_the_decided_audio() {
+        let playback = playback(990_000);
+        // No audio yet: no frame.
+        assert!(!playback.frame_may_start(0));
+        playback.note_decided_until(5_000_000);
+        assert!(playback.frame_may_start(5_000_000 + MAX_AHEAD_OF_AUDIO_US));
+        assert!(!playback.frame_may_start(5_000_001 + MAX_AHEAD_OF_AUDIO_US));
+        // The time does not go back.
+        playback.note_decided_until(4_000_000);
+        assert!(playback.frame_may_start(5_000_000 + MAX_AHEAD_OF_AUDIO_US));
+        // 100 samples at 1 kHz wait for the DSP worker.
+        assert_eq!(playback.handled_until_us(5_000_000, 100), 4_900_000);
+        assert_eq!(playback.handled_until_us(i64::MIN, 100), i64::MIN);
     }
 
     #[test]
