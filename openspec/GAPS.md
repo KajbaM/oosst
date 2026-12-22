@@ -35,7 +35,6 @@ These items have no change yet.
 - The kept samples of a shot follow the `metrics.control_time_ms` at the shot time. After a larger `control_time_ms` in a running session, the patch of earlier shots uses the shorter window. A recompute of the stored session gives the exact values.
 - Tooling, 2026-12-01: `eslint-plugin-react-hooks` 7 adds the React Compiler rules to its recommended set. They report 104 findings in `web/` (`set-state-in-effect` 56, `refs` 29, `use-memo` 11, `purity` 5, `preserve-manual-memoization` 3). `web/eslint.config.js` keeps only `rules-of-hooks` and `exhaustive-deps`. Enable the new rules in a change that refactors the components.
 
-- **Stored detection confidence** (A9, 2026-12-22): `aim.v1` has the fields `conf` and `methods`, but the station stores 255 and 0 for each camera sample (`crates/oosst-station/src/history/aim.rs`). The live channel has the real confidence. So a stored session cannot show why the detection was weak.
 
 ## Metrics: design document and code differ
 

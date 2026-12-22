@@ -244,6 +244,8 @@ impl Actor {
             u_px: sample.u_px,
             v_px: sample.v_px,
             r_px: sample.r_px,
+            conf: sample.conf,
+            methods: sample.methods,
         });
         if camera.raw_frame.is_some() {
             self.raw_frame = camera.raw_frame;

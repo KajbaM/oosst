@@ -347,6 +347,8 @@ mod tests {
                             u_px: u as f32,
                             v_px: v as f32,
                             r_px: 20.0,
+                            conf: 230,
+                            methods: 3,
                         }),
                     }
                 })

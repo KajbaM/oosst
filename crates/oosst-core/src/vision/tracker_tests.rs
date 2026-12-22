@@ -812,3 +812,17 @@ proptest! {
         prop_assert_eq!(c.processed, c.valid + c.rejected + c.spikes);
     }
 }
+
+/// FR-DET-005: the sample has the mask of all methods that made the fused
+/// position, and a single detector gives its own bit.
+#[test]
+fn fr_det_005_the_sample_has_the_methods_of_the_fused_detection() {
+    let mut run = Run::new(config(LOCKED, false));
+    let mut fused = cand(320.0, 240.0, 20.0, 0.9);
+    fused.method = Method::D2;
+    fused.quality.methods = Method::D1.bit() | Method::D2.bit();
+    run.frame(vec![fused]);
+    run.frame(vec![cand(320.0, 240.0, 20.0, 0.9)]);
+    let methods: Vec<u8> = run.out.iter().map(|out| out.sample.methods).collect();
+    assert_eq!(methods, [3, 1]);
+}

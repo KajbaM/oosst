@@ -85,12 +85,17 @@ pub struct RecordedPoint {
     pub raw: Option<RawPixels>,
 }
 
-/// The raw image position and radius of a detection (docs/10 §2).
+/// The raw image position, the radius and the quality of a detection
+/// (docs/10 §2, FR-DATA-003).
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
 pub struct RawPixels {
     pub u_px: f32,
     pub v_px: f32,
     pub r_px: f32,
+    /// Confidence × 255 of the detection (docs/08 §8.1).
+    pub conf: u8,
+    /// Bitmask of the detection methods (docs/08 §8.1).
+    pub methods: u8,
 }
 
 /// The raw camera frame of the samples of a session: the image size and

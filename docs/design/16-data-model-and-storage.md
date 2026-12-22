@@ -352,6 +352,8 @@ The chunk duration target is `storage.chunk_target_ms`. The writer closes a chun
 | 24 | u16 | flags (bit table in `08-vision-pipeline.md` §8.1) |
 | 26 | u16 | frame seq low 16 bits (for drop analysis) |
 
+*Refined 2026-12-22 (FR-DATA-003, A9).* A camera sample has the confidence and the method mask of its detection. A break marker (not valid) has 0 in both fields. A sample without a camera detection (the simulator) has the confidence 255 and the mask 0. Files from before this change have 255 and 0 for each sample, so with the mask 0 the confidence is not known.
+
 At 100 fps this is 2.8 kB/s, about 10 MB per hour before compression. zstd typically reduces it by 2–3×.
 
 *Refined 2026-11-16 (FR-TRK-002, ADR-014).* The station records the samples of each live trace and also the samples of each held run (`08` §7). A held run is a segment of its own: its `episode_start_us` is the time of its first sample. History finds the samples of a shot from its `episode_start_us` through the end of its post-shot window, so a promoted shot of a held run gets the samples of that run. `stream.meta_json.recorded` keeps the value `accepted_trace`.

@@ -630,6 +630,50 @@ async fn fr_data_003_samples_are_stored_as_aim_v1_chunks() {
     cleanup(&path);
 }
 
+/// FR-DATA-003, A9: a camera sample keeps its detection confidence and its
+/// method mask. A break marker has no detection. A sample without a camera
+/// detection has full confidence and no method.
+#[tokio::test]
+async fn fr_data_003_aim_records_keep_the_confidence_and_the_methods() {
+    let path = temp_path("confidence");
+    let (store, writer) = HistoryStore::open(path.clone()).expect("database");
+    let points = (0..3)
+        .map(|i| RecordedPoint {
+            raw: (i < 2).then_some(super::RawPixels {
+                u_px: 320.0,
+                v_px: 240.0,
+                r_px: 60.0,
+                conf: 100 + i as u8,
+                methods: 1 + 2 * i as u8,
+            }),
+            ..point(i * 10_000, 0.5, i as u64, 0, i == 0)
+        })
+        .collect();
+    writer
+        .save(snapshot("confidence", "running", Vec::new()), points)
+        .await
+        .expect("save");
+    let stream: String = Connection::open(&path)
+        .expect("reader")
+        .query_row("SELECT id FROM stream", [], |r| r.get(0))
+        .expect("stream");
+    let body = store
+        .stream_chunks("confidence", &stream, None, None)
+        .expect("read")
+        .expect("stream");
+    let records =
+        <oosst_core::stream::AimRecord as oosst_core::stream::TimedCodec>::decode_chunk(&body[4..])
+            .expect("chunk");
+    let stored: Vec<(u8, u8)> = records
+        .iter()
+        .map(|timed| (timed.record.conf_x255, timed.record.methods))
+        .collect();
+    assert_eq!(stored, [(0, 0), (100, 1), (101, 3), (255, 0)]);
+    drop(writer);
+    drop(store);
+    cleanup(&path);
+}
+
 /// docs/16 §4.3: phases, series, episodes, sound events and audit entries
 /// are rows; snippets are attachments; a delete removes every row.
 #[tokio::test]

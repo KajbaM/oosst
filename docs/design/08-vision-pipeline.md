@@ -228,7 +228,7 @@ AimSample {
   x_mm, y_mm: f32      // calibrated aim point (nominal mm), NaN if not valid
   u_px, v_px, r_px: f32// fused raw detection in raw-image coords (pre-orientation)
   conf: u8             // confidence × 255
-  methods: u8          // bitmask D1=1, D2=2, D3=4; 8 is reserved (removed D4)
+  methods: u8          // bitmask of all methods that made the position: D1=1, D2=2, D3=4; 8 is reserved (removed D4)
   flags: u16           // bit table below
   calib_ver: u32       // calibration version id (stored per chunk, not per sample)
 }
