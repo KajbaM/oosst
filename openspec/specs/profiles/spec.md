@@ -6,7 +6,7 @@ Shooter profiles, equipment profiles and the readiness checklist. Narrative: `do
 ## Requirements
 
 ### Requirement: FR-PRO-001 Shooter profiles (create, edit, archive)
-The station SHALL let the user create, edit, archive and restore shooter profiles over `/api/v1/shooters` and in Settings → Profiles, and SHALL keep archived shooters out of the default list.
+The station SHALL let the user create, edit, archive and restore shooter profiles over `/api/v1/shooters` and in Settings → Profiles, and SHALL keep archived shooters out of the default list. The station SHALL delete a shooter only when no session and no equipment profile uses it.
 
 Priority: M (Must) · Milestone: M5 · Ref: 16 §4.1 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -22,8 +22,16 @@ Priority: M (Must) · Milestone: M5 · Ref: 16 §4.1 · Origin: `docs/archive/04
 - **WHEN** the user creates a shooter, edits it and archives it
 - **THEN** the shooter is stored in the shooter table, an archived shooter is hidden from the New session dialog and its sessions stay readable
 
+#### Scenario: Delete a shooter that nothing uses
+- **WHEN** a client sends `DELETE /api/v1/shooters/{id}` for a shooter without a session, for the shooter of a running session, and for the same shooter after the session ended (`crates/oosst-station/tests/shooters_api.rs`)
+- **THEN** the station answers 204 and the shooter is gone, then 409 `conflict`, then 409 `conflict` with `details.sessions` 1, and the shooter with the session stays
+
+#### Scenario: Delete button of a shooter
+- **WHEN** the user selects Delete and then "Delete shooter" for a shooter that an equipment profile uses, and again after the equipment profile is deleted (`web/e2e/profileDelete.spec.ts`)
+- **THEN** the section first shows the reason of the station and keeps the row, and then removes the row
+
 ### Requirement: FR-PRO-002 Equipment profiles
-The station SHALL store equipment profiles with the gun type, the camera identity, mode and control values, the detection settings, the audio settings, the live and the dry fingerprint and the projectile override, and SHALL apply the current profile to each new session. The gun type SHALL give the fire mode of live shots.
+The station SHALL store equipment profiles with the gun type, the camera, detection and audio settings, the fingerprints and the projectile override, and SHALL apply the current profile to each new session. The gun type SHALL give the fire mode of live shots. The station SHALL delete a profile only when it is not the current profile, and no session and no calibration version uses it.
 
 Priority: M (Must) · Milestone: M6 · Ref: 16 §4.1 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -54,6 +62,14 @@ Priority: M (Must) · Milestone: M6 · Ref: 16 §4.1 · Origin: `docs/archive/04
 #### Scenario: Selection of another camera
 - **WHEN** the profile camera A has a mode and a gain, a client changes the mode and the gain of camera B, and the user then selects B, a new camera C, and A again
 - **THEN** the change on B does not change the profile, the selection of B brings the last mode and gain of B into the profile, the selection of C leaves both empty, and the selection of A brings the values of A back
+
+#### Scenario: Delete an equipment profile that nothing uses
+- **WHEN** a client sends `DELETE /api/v1/equipment/{id}` for a profile without a session, for the current profile, for a profile with a session, and for a profile with a calibration version (`crates/oosst-station/tests/equipment_api.rs`, `crates/oosst-station/src/history/profile_delete.rs`)
+- **THEN** the station answers 204 for the first one and 409 `conflict` for each other one, and each other profile stays
+
+#### Scenario: Sessions without an equipment id
+- **WHEN** a stored session has no `equipment_id` and a client deletes the default profile (`crates/oosst-station/src/history/profile_delete.rs`)
+- **THEN** the default profile stays, because the session uses it
 
 ### Requirement: FR-PRO-003 Readiness checklist on Home (camera, mic, calibration, disk)
 The station SHALL decide the camera, microphone, target calibration and disk space items, each `ok`, `warn` or `fail`. The top-bar readiness indicator SHALL show the worst status and SHALL open the checklist as a popover. An item that is not ready SHALL tell the next step and link to its settings group. A failed item SHALL give one Live banner line.
