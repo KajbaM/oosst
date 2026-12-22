@@ -93,6 +93,8 @@ Rules:
 - Thread priorities:
   - Windows: `SetThreadPriority` (TIME_CRITICAL for T1 and T4, HIGHEST for T2; T3 is managed by WASAPI/MMCSS).
   - Linux: `SCHED_FIFO` if permitted, otherwise nice −10. Failure to raise the priority is a warning, not an error. The capture of a preview without a session keeps the priority of its pool thread. `performance.vision_priority_raised` shows the result (NFR-PERF-011, `thread-priority`).
+  - *2026-12-22 (`thread-start-priority`):* on Windows the thread that starts a real-time thread raises its priority through the thread handle at once. Reason: a new thread starts at the normal priority, and under full CPU load it waits about 100 ms for its first time slice on the Windows Server runner.
+  - Also at the raised priority, a new thread can start up to 100 ms late under full CPU load. So the capture loop reads its first frame only when the vision thread runs (at most 1 s wait), and the simulated camera starts its frame clock at this first read (`thread-start-priority` D4, D5).
 - Allocation in steady state is avoided on T1–T4. Buffers are pooled.
 - Data enters through source adapters (`18-extensibility-and-future-sensors.md` §2): camera frames go to T2, audio to T3/T4, low-rate sensor samples directly to T5. Only derived samples and events reach the session actor.
 
