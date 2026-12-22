@@ -97,6 +97,10 @@ struct PipelineCounters {
     detected: AtomicU64,
     driver_gaps: AtomicU64,
     pipeline_drops: AtomicU64,
+    /// The pipeline drops of the earlier starts of the pipeline of this
+    /// camera since the station started (A10, `drop-count-restart`). A new
+    /// start sets the other counters to zero; this count keeps the drops.
+    pipeline_drops_before: AtomicU64,
     decode_errors: AtomicU64,
     preview_superseded: AtomicU64,
     preview_sent: AtomicU64,
@@ -219,6 +223,7 @@ impl Default for PipelineCounters {
             detected: AtomicU64::new(0),
             driver_gaps: AtomicU64::new(0),
             pipeline_drops: AtomicU64::new(0),
+            pipeline_drops_before: AtomicU64::new(0),
             decode_errors: AtomicU64::new(0),
             preview_superseded: AtomicU64::new(0),
             preview_sent: AtomicU64::new(0),
@@ -405,6 +410,13 @@ impl PipelineCounters {
         }
     }
 
+    /// The pipeline drops of all starts of the pipeline of this camera
+    /// since the station started (A10, `drop-count-restart`).
+    fn pipeline_drops_since_station_start(&self) -> u64 {
+        self.pipeline_drops_before.load(Ordering::Relaxed)
+            + self.pipeline_drops.load(Ordering::Relaxed)
+    }
+
     fn snapshot(&self, warn_pct: f64) -> Value {
         let ended_us = self.elapsed_us.load(Ordering::Acquire);
         let seconds = if ended_us == 0 {
@@ -429,6 +441,7 @@ impl PipelineCounters {
             "detection": self.detection.load_full().map(|snapshot| snapshot.to_json()),
             "driver_gaps": self.driver_gaps.load(Ordering::Relaxed),
             "pipeline_drops": self.pipeline_drops.load(Ordering::Relaxed),
+            "pipeline_drops_since_station_start": self.pipeline_drops_since_station_start(),
             "decode_errors": self.decode_errors.load(Ordering::Relaxed),
             "preview_superseded": self.preview_superseded.load(Ordering::Relaxed),
             "preview_errors": self.preview_errors.load(Ordering::Relaxed),
@@ -1213,12 +1226,21 @@ impl CameraSettingsStore {
         Ok(Some(frame))
     }
 
+    /// New counters for a start of the pipeline of `device_id`. They keep
+    /// the pipeline drops of the earlier starts (A10, `drop-count-restart`).
     fn start_performance(&self, device_id: &str) -> Arc<PipelineCounters> {
         let counters = Arc::new(PipelineCounters::default());
-        self.performance
+        let mut performance = self
+            .performance
             .write()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .insert(device_id.to_owned(), Arc::clone(&counters));
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(earlier) = performance.get(device_id) {
+            counters.pipeline_drops_before.store(
+                earlier.pipeline_drops_since_station_start(),
+                Ordering::Relaxed,
+            );
+        }
+        performance.insert(device_id.to_owned(), Arc::clone(&counters));
         counters
     }
 

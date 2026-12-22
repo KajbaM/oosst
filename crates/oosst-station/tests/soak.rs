@@ -482,7 +482,7 @@ async fn soak(seconds: u64, fps: u32, source: Source) {
         }
         // The time of each new pipeline drop or late camera frame, so that a
         // failed soak shows if they came together with a latency peak.
-        let drops_now = doc["camera"]["performance"]["pipeline_drops"]
+        let drops_now = doc["camera"]["performance"]["pipeline_drops_since_station_start"]
             .as_u64()
             .unwrap_or(0);
         let late_now = late_frames(port, simulated, &doc).await;
@@ -519,9 +519,12 @@ async fn soak(seconds: u64, fps: u32, source: Source) {
     // A run shorter than its warm-ups has no later start value.
     let rss_start = rss_start.unwrap_or(rss_early);
     eprintln!("soak: end {}", latency_line(&end_doc));
-    let drops = end_doc["camera"]["performance"]["pipeline_drops"]
+    // The drops of all starts of the camera pipeline: the scenario camera
+    // disconnects at 120 s, and the new start sets `pipeline_drops` to 0
+    // (`drop-count-restart`).
+    let drops = end_doc["camera"]["performance"]["pipeline_drops_since_station_start"]
         .as_u64()
-        .unwrap_or(0);
+        .expect("pipeline_drops_since_station_start");
     // The frames that the simulated camera skipped because it was late
     // (`replay-determinism` design D8). They are not pipeline drops, but a
     // soak with many of them does not run at its frame rate.

@@ -1271,6 +1271,44 @@ mod tests {
         settings
     }
 
+    /// A10 (`drop-count-restart`): a new start of the pipeline sets
+    /// `pipeline_drops` to zero, but the count since the station start
+    /// keeps the drops of the earlier starts.
+    #[test]
+    fn nfr_rel_002_pipeline_drops_since_station_start_survive_a_restart() {
+        use std::sync::atomic::Ordering;
+        let settings = settings_with_frame(std::time::Instant::now());
+        let id = "not-a-connected-camera";
+        let drops = |count: u64| {
+            settings.performance.read().expect("performance")[id]
+                .pipeline_drops
+                .fetch_add(count, Ordering::Relaxed);
+        };
+        let counts = || {
+            let doc = settings.performance_for(id).expect("performance");
+            (
+                doc["pipeline_drops"].as_u64(),
+                doc["pipeline_drops_since_station_start"].as_u64(),
+            )
+        };
+        drops(4);
+        assert_eq!(counts(), (Some(4), Some(4)));
+        settings.start_performance(id);
+        assert_eq!(counts(), (Some(0), Some(4)));
+        drops(1);
+        settings.start_performance(id);
+        drops(2);
+        assert_eq!(counts(), (Some(2), Some(7)));
+        // Another camera has its own count.
+        settings.start_performance("another-camera");
+        assert_eq!(
+            settings
+                .performance_for("another-camera")
+                .expect("performance")["pipeline_drops_since_station_start"],
+            0
+        );
+    }
+
     #[test]
     fn fr_det_001_find_target_reuses_live_luma_without_opening_device() {
         let settings = settings_with_frame(std::time::Instant::now());

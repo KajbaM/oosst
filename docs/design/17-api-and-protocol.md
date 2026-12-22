@@ -401,6 +401,7 @@ A valid announcement and a sensor frame get `error` `not_implemented`. Other cli
   - `cpu_pct`: the CPU time of the station process over the last second, in percent of one core. The value is `null` on platforms other than Linux and in the first message.
   - `tracking` `{valid, expected, pct}`: tracking quality over the last 10 s (FR-TRK-005). It is valid tracker samples over processed tracker frames. The value is `null` without a camera.
 - When the camera pipeline starts again, its counters go back to zero. The windows then start again.
+- *Added 2026-12-22 (A10, `drop-count-restart`):* `camera.performance.pipeline_drops_since_station_start` of `GET /api/v1/diagnostics` does not go back to zero. It is the pipeline drops of all starts of the pipeline of this camera since the station started. Reason: a reconnect of the camera must not hide the drops before it (the soak checks this count).
 - The web footer uses the newest `perf` message that is not older than 3 s (`13` §2).
 
 **Other client messages.** An unknown type gets `error` `unknown_type`. The socket stays open.

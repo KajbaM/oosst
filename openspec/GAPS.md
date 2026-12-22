@@ -216,6 +216,18 @@ Windows (`windows-soak`, 2026-12-11): `nightly.yml` runs the same 2 h soak at 10
   - Three Nightly runs of `aim-wake` with two busy threads for each processor in the load step (2026-12-21, commit `0e6bdea2`): 50908307465, 50908324344 and 50908337960. Run 50908324344 passed all jobs: it is the first Nightly run with a green Windows soak. The 2 h soaks of all three runs have 0 drops and 0 late camera frames. The largest p95 is 3.67, 3.31 and 7.24 ms on Windows, and 2.81, 2.65 and 2.46 ms on Linux. In 2 h a client receives 383241 to 383249 aim samples (53.2 each second).
     - The load step failed again in two runs on the aim samples: 5893 and 5888 (more than 6000 are necessary), with 0 drops and 246 and 259 late camera frames. The run that passed had 6009 aim samples and 83 late frames. So the missing aim samples are the frames that the simulated camera skipped. The cause was the render of the frame loop during the playback (design D5); the simulated camera now renders the loop before its first frame.
     - The actor load test failed in run 50908337960 (write after a change p50 15.29 ms); see above.
+  - Three Nightly runs of `aim-wake` with the frame loop rendered before the first frame (2026-12-22, commit `59a37201`): 50941578350, 50941589807 and 50941606660.
+
+    | Run | Load step: drops at 60 s, late frames, aim samples | Windows 2 h: p95 start → end (largest), drops, late | Linux 2 h: p95 start → end (largest) | Actor load test |
+    |---|---|---|---|---|
+    | 50941578350 | 1, 24, 6032 | 2.61 → 2.41 (4.05), 0, 0 of 725745 | 1.72 → 1.99 (2.07), drift check fails | pass |
+    | 50941589807 | 4, 22, 6039 | 3.01 → 3.11 (3.85), 0, 0 of 726786 | pass | pass |
+    | 50941606660 | 4, 24, 6044 | 2.77 → 3.29 (12.77), 0, 0 of 725778, drift check fails | pass | pass |
+
+    - All six 2 h soaks have 0 drops and 0 late camera frames. No 30 s sample of them showed a drop.
+    - **The load step hid its drops.** The soak scenario disconnects the camera at 120 s. The new start of the pipeline sets `pipeline_drops` to 0, and the soak read the value at the end. The 30 s samples showed 1, 4 and 4 drops at 60 s, but the test passed. The change `drop-count-restart` adds `pipeline_drops_since_station_start`, and the soak checks it.
+    - The nine earlier runs (2026-12-21) have 0 drops at each 30 s sample of the load step, so their load step results stay valid. Their load steps had 34 to 674 late camera frames. With the frame loop rendered before the first frame, the late frames are 22 to 24, and the drops are 1 to 4. The cause of these drops is not known yet.
+    - The drift check failed twice with a change of less than 0.6 ms: Windows 2.77 → 3.29 ms and Linux 1.72 → 1.99 ms. The p95 of the 5 min samples moves between 2.77 and 3.47 ms in the same run, without a trend. The owner decides about the drift check (see the entry of 50880384274 above).
 
 - Raspberry Pi 4 soak (`raspberry-pi-station` task 1.1, 2026-12-20, Raspberry Pi 4 Model B 4 GB with a fan, Raspberry Pi OS Lite 64-bit (trixie), release build of `main` on the Pi, `OOSST_SOAK_SECONDS=1800`, the station service stopped):
 
