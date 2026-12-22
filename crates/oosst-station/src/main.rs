@@ -789,17 +789,22 @@ async fn shut_down(commands: &mpsc::Sender<Command>) {
 /// (`POST /api/v1/history/import`) has a larger limit.
 pub(crate) const API_BODY_LIMIT: usize = 2 * 1024 * 1024;
 
-/// The longest text of a 422 rejection that the station copies into the
+/// The longest text of a refusal that the station copies into the
 /// error message. A serde message is short; a longer text is cut.
 const REJECTION_TEXT_LIMIT: usize = 4 * 1024;
 
-/// Gives the body rejections of axum the error body of docs/17 §4
-/// (NFR-SEC-003). axum answers them with plain text:
+/// Gives each refusal of an API input the error body of docs/17 §4
+/// (NFR-SEC-003). axum and the older handlers answer with plain text:
 /// - 413 (the body limit) becomes 413 `too_large`.
-/// - 422 (the JSON body does not match the type of the route, for example
-///   an unknown field) becomes 400 `invalid_args` with the serde message.
-///   No handler of the station answers 422 itself.
-async fn body_errors_as_json(response: Response) -> Response {
+/// - 422 (the JSON body does not match the type of the route), 415 (a body
+///   without the JSON content type) and 400 become 400 `invalid_args` with
+///   the text as the message.
+async fn refusals_as_json(response: Response) -> Response {
+    let plain_text = response
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| value.starts_with("text/plain"));
     match response.status() {
         StatusCode::PAYLOAD_TOO_LARGE => shooters_api::ApiError::new(
             StatusCode::PAYLOAD_TOO_LARGE,
@@ -807,16 +812,51 @@ async fn body_errors_as_json(response: Response) -> Response {
             "the request body is larger than the limit of this route",
         )
         .into_response(),
-        StatusCode::UNPROCESSABLE_ENTITY => {
+        StatusCode::UNPROCESSABLE_ENTITY
+        | StatusCode::UNSUPPORTED_MEDIA_TYPE
+        | StatusCode::BAD_REQUEST
+            if plain_text =>
+        {
             let text = axum::body::to_bytes(response.into_body(), REJECTION_TEXT_LIMIT)
                 .await
                 .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
-                .unwrap_or_else(|_| "the request body does not match this route".to_owned());
+                .unwrap_or_else(|_| "the request does not match this route".to_owned());
             shooters_api::ApiError::new(StatusCode::BAD_REQUEST, "invalid_args", text)
                 .into_response()
         }
         _ => response,
     }
+}
+
+/// The only route whose body is not a JSON document: a session file.
+const FILE_ROUTE: &str = "/api/v1/history/import";
+
+/// Refuses an API body that is not a JSON object with 400 `invalid_args`
+/// (NFR-SEC-003). serde also reads a struct from a JSON array, so without
+/// this check the body `[]` is a request with only default values. An
+/// empty body passes: the handler decides if it needs one.
+async fn json_object_body(
+    request: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> Response {
+    if request.uri().path() == FILE_ROUTE {
+        return next.run(request).await;
+    }
+    let (parts, body) = request.into_parts();
+    let Ok(bytes) = axum::body::to_bytes(body, API_BODY_LIMIT).await else {
+        return StatusCode::PAYLOAD_TOO_LARGE.into_response();
+    };
+    let first = bytes.iter().find(|byte| !byte.is_ascii_whitespace());
+    if first.is_some_and(|byte| *byte != b'{') {
+        return shooters_api::ApiError::new(
+            StatusCode::BAD_REQUEST,
+            "invalid_args",
+            "the request body must be a JSON object",
+        )
+        .into_response();
+    }
+    next.run(axum::extract::Request::from_parts(parts, bytes.into()))
+        .await
 }
 
 /// The station HTTP router behind the Origin/Host guard (FR-NET-009) and
@@ -1120,7 +1160,9 @@ fn router(state: AppState, policy: security::SharedPolicy) -> Router {
         .route("/api/v1/ws", get(ws::handler))
         .route("/", get(index))
         .route("/{*path}", get(static_asset))
-        // The permission check runs first, then the hub mode check.
+        // The permission check runs first, then the hub mode check, then
+        // the check of the body.
+        .route_layer(axum::middleware::from_fn(json_object_body))
         .route_layer(axum::middleware::from_fn_with_state(
             state.clone(),
             hub_mode::guard,
@@ -1130,7 +1172,7 @@ fn router(state: AppState, policy: security::SharedPolicy) -> Router {
             access::check,
         ))
         .layer(axum::extract::DefaultBodyLimit::max(API_BODY_LIMIT))
-        .layer(axum::middleware::map_response(body_errors_as_json))
+        .layer(axum::middleware::map_response(refusals_as_json))
         .layer(axum::middleware::from_fn_with_state(guard, security::guard))
         .with_state(state)
 }
@@ -1480,10 +1522,20 @@ async fn trace_settings(State(state): State<AppState>) -> Json<oosst_core::trace
     Json(state.camera_settings.snapshot().trace)
 }
 
+/// `PUT /api/v1/settings/trace` body.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TraceSettingsRequest {
+    outside_hold_ms: u32,
+}
+
 async fn update_trace_settings(
     State(state): State<AppState>,
-    Json(settings): Json<oosst_core::trace::TraceSettings>,
+    Json(request): Json<TraceSettingsRequest>,
 ) -> Result<Json<oosst_core::trace::TraceSettings>, (StatusCode, String)> {
+    let settings = oosst_core::trace::TraceSettings {
+        outside_hold_ms: request.outside_hold_ms,
+    };
     state
         .camera_settings
         .save_trace_settings(settings)
@@ -2261,6 +2313,8 @@ mod tests {
         );
         refuses_extra_field::<ThresholdRequest>(r#"{"threshold_dbfs":-20.0}"#);
         refuses_extra_field::<PresetRequest>(r#"{"preset":"standard"}"#);
+        refuses_extra_field::<TraceSettingsRequest>(r#"{"outside_hold_ms":1500}"#);
+        refuses_extra_field::<audio::AudioConfig>(r#"{"device_id":"auto"}"#);
         refuses_extra_field::<TeachRequest>(r#"{"fire_kind":"live"}"#);
         refuses_extra_field::<CameraControlRequest>(r#"{"value":1}"#);
         refuses_extra_field::<CameraSelectionRequest>(r#"{"device_id":"cam0"}"#);

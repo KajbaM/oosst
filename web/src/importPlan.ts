@@ -1,4 +1,4 @@
-import { errorMessage } from './api';
+import { errorBody, errorMessage } from './api';
 import { t } from './i18n';
 
 /**
@@ -37,7 +37,7 @@ export function planLines(plan: ImportPlan): string[] {
 
 /** The problem texts of a refused import (`details.problems`), else the message. */
 export function importProblems(reason: unknown): string[] {
-  const text = reason instanceof Error ? reason.message : String(reason);
+  const text = errorBody(reason);
   try {
     const body: unknown = JSON.parse(text);
     const error = typeof body === 'object' && body !== null && 'error' in body ? body.error : null;

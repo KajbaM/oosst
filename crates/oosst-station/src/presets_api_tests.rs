@@ -473,3 +473,6 @@ async fn nfr_sec_003_a_body_of_the_wrong_shape_gets_invalid_args() {
     let (status, body) = post_raw(&rig, action, r#"{"name":7}"#.into()).await;
     assert_eq!((status, code(&body)), (400, "invalid_args"), "{body}");
 }
+
+#[path = "api_route_tests.rs"]
+mod api_routes;
