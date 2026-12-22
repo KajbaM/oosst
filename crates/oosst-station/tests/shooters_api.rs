@@ -134,3 +134,67 @@ async fn fr_pro_001_fr_net_008_invalid_shooter_input_is_refused_with_error_codes
     drop(station);
     let _ = std::fs::remove_dir_all(folder);
 }
+
+/// FR-PRO-001 "Delete a shooter that nothing uses": a shooter without a
+/// session is deleted. A shooter with a session stays, also after the end
+/// of the session.
+#[tokio::test]
+async fn fr_pro_001_only_an_unused_shooter_is_deleted_over_rest() {
+    let folder = folder("shooters-delete");
+    let station = start(&folder, &[]).await;
+    let port = station.port;
+    let mut paths = Vec::new();
+    let mut ids = Vec::new();
+    for name in ["Ana", "Bor"] {
+        let (status, row) = json_request(
+            port,
+            "POST",
+            "/api/v1/shooters",
+            Some(json!({ "name": name })),
+        )
+        .await;
+        assert_eq!(status, 201, "{row}");
+        ids.push(row["id"].clone());
+        paths.push(format!(
+            "/api/v1/shooters/{}",
+            row["id"].as_str().expect("id")
+        ));
+    }
+    let (status, session) = json_request(
+        port,
+        "POST",
+        "/api/v1/session",
+        Some(
+            json!({"target_id": "issf_10m_air_pistol", "input_mode": "simulator",
+            "shooter_id": ids[0]}),
+        ),
+    )
+    .await;
+    assert_eq!(status, 200, "{session}");
+    let (status, error) = json_request(port, "DELETE", &paths[0], None).await;
+    assert_eq!(status, 409, "{error}");
+    assert_eq!(error["error"]["code"], "conflict");
+    let (status, _) = json_request(
+        port,
+        "POST",
+        "/api/v1/session/action",
+        Some(json!({"name": "session.end"})),
+    )
+    .await;
+    assert_eq!(status, 200);
+    let (status, error) = json_request(port, "DELETE", &paths[0], None).await;
+    assert_eq!(status, 409, "{error}");
+    assert_eq!(error["error"]["details"]["sessions"], 1, "{error}");
+    let (status, _) = json_request(port, "GET", &paths[0], None).await;
+    assert_eq!(status, 200, "the used shooter stays");
+
+    let (status, body) = json_request(port, "DELETE", &paths[1], None).await;
+    assert_eq!(status, 204, "{body}");
+    for method in ["GET", "DELETE"] {
+        let (status, error) = json_request(port, method, &paths[1], None).await;
+        assert_eq!(status, 404, "{method}");
+        assert_eq!(error["error"]["code"], "not_found");
+    }
+    drop(station);
+    let _ = std::fs::remove_dir_all(folder);
+}

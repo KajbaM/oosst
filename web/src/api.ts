@@ -31,6 +31,15 @@ export async function requestJson<T>(path: string, init?: RequestInit): Promise<
   return response.json() as Promise<T>;
 }
 
+/** Sends a DELETE request. The station answers 204 without a body. */
+export async function requestDelete(path: string): Promise<void> {
+  const response = await fetch(path, { method: 'DELETE', headers: authHeaders() });
+  if (response.ok) return;
+  const body = await response.text();
+  if (response.status === 401 && errorCode(body) === 'unauthorized') routeToPairing('unauthorized');
+  throw new RequestError(body || t('station.requestFailed', { status: response.status }));
+}
+
 /** The `error.code` of a docs/17 §4 error body, else null. */
 function errorCode(text: string): string | null {
   try {

@@ -18,6 +18,7 @@
 //! - `query`: the `/api/v1/sessions` reads.
 //! - `shooters`: shooter profiles (FR-PRO-001).
 //! - `equipment`: equipment profiles (FR-PRO-002).
+//! - `profile_delete`: delete of an unused shooter or equipment profile.
 //! - `calibration`: calibration profiles and versions (FR-CAL-015).
 //! - `paired`: paired LAN clients (FR-NET-003).
 
@@ -36,6 +37,7 @@ pub mod kind;
 mod metadata;
 pub mod mode_presets;
 pub mod paired;
+pub mod profile_delete;
 pub mod query;
 pub mod recalibration;
 mod recompute;
@@ -272,6 +274,10 @@ enum Op {
     Shooter(Option<String>, shooters::ShooterPatch),
     /// Create an equipment profile (`None`) or patch one (FR-PRO-002).
     Equipment(Option<String>, equipment::EquipmentPatch),
+    /// Delete a shooter that nothing uses (FR-PRO-001).
+    ShooterDelete(String),
+    /// Delete an equipment profile that nothing uses (FR-PRO-002).
+    EquipmentDelete(String),
     /// Get or create the calibration profile of an equipment and a target
     /// (FR-CAL-015).
     CalibrationProfile {
@@ -1063,6 +1069,12 @@ impl Writer {
             Op::Shooter(Some(id), patch) => shooters::update(&self.connection, id, patch),
             Op::Equipment(None, patch) => equipment::create(&self.connection, patch),
             Op::Equipment(Some(id), patch) => equipment::update(&self.connection, id, patch),
+            Op::ShooterDelete(id) => {
+                profile_delete::answer(profile_delete::shooter(&mut self.connection, id)?)
+            }
+            Op::EquipmentDelete(id) => {
+                profile_delete::answer(profile_delete::equipment(&mut self.connection, id)?)
+            }
             Op::CalibrationProfile {
                 equipment_id,
                 target_id,
