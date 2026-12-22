@@ -161,6 +161,8 @@ struct DetectionSnapshot {
     stats: oosst_core::vision::fusion::FusionStats,
     /// Methods the station built a detector for (D1–D3).
     available: [bool; 3],
+    /// The newest run of each method (FR-DET-014).
+    last: [Option<oosst_core::vision::fusion::LastRun>; 3],
 }
 
 const DETECTION_METHODS: [(&str, oosst_core::vision::Method); 3] = [
@@ -175,6 +177,7 @@ impl DetectionSnapshot {
             settings: detector.settings().clone(),
             stats: detector.stats(),
             available: DETECTION_METHODS.map(|(_, method)| detector.has(method)),
+            last: DETECTION_METHODS.map(|(_, method)| detector.last_run(method)),
         }
     }
 
@@ -182,7 +185,8 @@ impl DetectionSnapshot {
         let methods: serde_json::Map<String, Value> = DETECTION_METHODS
             .iter()
             .zip(self.available)
-            .map(|((name, method), available)| {
+            .zip(self.last)
+            .map(|(((name, method), available), last)| {
                 let m = self.stats.method(*method);
                 (
                     (*name).to_owned(),
@@ -193,6 +197,15 @@ impl DetectionSnapshot {
                         "used": m.used,
                         "mean_us": m.mean_us(),
                         "unavailable": m.unavailable,
+                        "last": last.map(|run| serde_json::json!({
+                            "calls_ago": run.calls_ago,
+                            "result": run.best.map(|c| serde_json::json!({
+                                "u": c.u,
+                                "v": c.v,
+                                "r": c.r,
+                                "confidence": c.confidence,
+                            })),
+                        })),
                     }),
                 )
             })
