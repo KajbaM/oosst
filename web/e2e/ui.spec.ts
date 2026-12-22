@@ -267,6 +267,8 @@ test('FR-UI-003 FR-PAR-003 NFR-USA-003 shortcuts, help overlay and rebinding', a
   await openLive(page);
   const canvas = page.locator('canvas.target-canvas');
   await expect(canvas).toHaveAttribute('data-zoom-mode', 'fit_black');
+  // A ring key has no effect before the target definition is loaded. Until then the zoom is 1.
+  await expect(canvas).not.toHaveAttribute('data-zoom', '1');
   // 0 = ring 10, 9 = ring 9 (conventional keys).
   await page.keyboard.press('0');
   await expect(canvas).toHaveAttribute('data-zoom-mode', 'manual');
