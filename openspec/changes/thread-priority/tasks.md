@@ -13,6 +13,7 @@
 - [x] 2.4 `OOSST_SOAK_CPU_LOAD`, and the load step in the Windows Nightly job. Verify: on the VM, the station before this change fails and the station after it passes.
 - [x] 2.5 `LimitRTPRIO` in the systemd unit, docs/14 §3 and `CHANGELOG.md`. Verify: review.
 - [x] 2.6 `cargo xtask ci`, `cargo xtask web`, Windows clippy, `openspec validate --all --strict`. Verify: all pass.
+- [x] 2.7 The simulated camera renders its frame loop before its first frame and keeps it when it closes (design D5). Verify: `fr_sim_001_frame_loop_is_rendered_before_the_first_frame_and_kept` and `fr_sim_001_frame_loop_sources_hold_each_loop_frame` pass, and on the VM the load soak has 0 late camera frames.
 
 ## 3. Result
 

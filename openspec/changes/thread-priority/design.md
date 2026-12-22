@@ -39,7 +39,13 @@ Alternative: a queue length in milliseconds. Rejected: at 30 fps it gives fewer 
 
 ### D4: Load in the soak
 
-`OOSST_SOAK_CPU_LOAD` starts busy threads at the normal priority in the test process. The Windows Nightly job runs a soak of 120 s with two threads for each logical processor (8 threads on the runner with 4 vCPU, 16 threads on the VM with 8 vCPU). With 16 threads on the runner (four threads for each processor), the station had 0 drops in six runs, but the test client and the WebSocket stream at the normal priority got too little CPU: the client received about 48 aim samples each second, and the soak requires more than 50. A real program, for example the update of Windows at 120 min, uses 60 to 99 % of the CPU, so two threads for each processor is more load than the runner gets from it. A Linux runner refuses the raised priority, so the Linux job has no load step.
+`OOSST_SOAK_CPU_LOAD` starts busy threads at the normal priority in the test process. The Windows Nightly job runs a soak of 120 s with two threads for each logical processor (8 threads on the runner with 4 vCPU, 16 threads on the VM with 8 vCPU). A real program, for example the update of Windows at 120 min, uses 60 to 99 % of the CPU, so two threads for each processor is more load than the runner gets from it. A Linux runner refuses the raised priority, so the Linux job has no load step.
+
+### D5: The simulated camera renders its frame loop before the first frame
+
+With the load, the soak failed the check of the aim samples of the clients (about 5890, more than 6000 are necessary), with 0 pipeline drops. The cause is in the simulated camera, not in the station: it skipped frames ("camera late" 83 to 674 in a run). The timing of the `sim-camera` thread on the Windows 11 VM with 4 vCPU and 16 busy threads showed that each skip comes after a slow render of a loop frame (10 to 41 ms). The sensor rendered the frames of the frame loop when it delivered them for the first time, in the hold of the first shot and again after each open (the soak scenario has a camera disconnect). The render workers run at the normal priority, so the load delays them.
+
+Now the sensor renders all frames of the loop before its first frame (`Trajectory::loop_frame_sources`), and the devices keep them when the camera closes. A camera that opens again with the same script origin renders no frame. The frame clock starts after the render. A real camera does not render, so this does not change the station. On the VM with 4 vCPU, the load soak then had 0 late frames with 16 and with 8 busy threads (before: 15 skips with 16 threads).
 
 ## Risks
 
