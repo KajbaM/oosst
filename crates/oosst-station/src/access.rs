@@ -163,6 +163,7 @@ pub const ROUTES: &[(&str, &str, Class)] = &[
     ("PUT", "/api/v1/devices/cameras/{id}/mode", O),
     ("GET", "/api/v1/devices/cameras/{id}/preview", R),
     ("GET", "/api/v1/devices/cameras/{id}/performance", R),
+    ("GET", "/api/v1/devices/cameras/{id}/radius", R),
     // These two reads can open the camera or apply its controls.
     ("GET", "/api/v1/devices/cameras/{id}/detection", C),
     ("GET", "/api/v1/devices/cameras/{id}/controls", C),

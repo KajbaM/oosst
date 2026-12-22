@@ -5,6 +5,7 @@ import { enumValues, groupKeys, settingSchema } from './settingsSchema';
 import './detectionSettings.css';
 import { EquipmentNote } from './EquipmentProfiles';
 import DetectorParameters from './DetectorParametersForm';
+import RadiusPlot from './RadiusPlot';
 import SettingsForm from './SettingsForm';
 import { DEBUG_VIEWS, type DebugView } from './PreviewDebugOverlay';
 import { t } from './i18n';
@@ -455,6 +456,7 @@ export default function DetectionSettings({
           <small>{t('detection.startCameraPreviewSession')}</small>
         )}
       </div>
+      {work && !simple && <RadiusPlot deviceId={deviceId} />}
       {confidenceWarning && confidenceRejects !== null && (
         <div className="settings-warning" role="alert" aria-label={t('detection.detectionConfidenceWarning')}>
           {Math.round(confidenceRejects * 100)} {t('detection.framesFailTrackerS')}

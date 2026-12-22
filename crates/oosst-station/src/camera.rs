@@ -33,6 +33,7 @@ pub(crate) mod mf_stream;
 #[cfg_attr(not(any(target_os = "linux", windows)), allow(dead_code))]
 mod nodes;
 pub(crate) mod preview;
+mod radius_tail;
 mod source;
 #[cfg(target_os = "linux")]
 pub(crate) mod sysfs;
@@ -152,6 +153,8 @@ struct PipelineCounters {
     vision_priority_raised: std::sync::atomic::AtomicBool,
     /// Debug channel counters (FR-DET-012).
     debug: debug::DebugCounters,
+    /// The measured disc radius of the last 10 s (FR-DET-014).
+    radius: radius_tail::RadiusTail,
 }
 
 /// The vision worker's detector settings and work counters since those
@@ -261,6 +264,7 @@ impl Default for PipelineCounters {
             max_queue_wait_us: AtomicU64::new(0),
             vision_priority_raised: std::sync::atomic::AtomicBool::new(false),
             debug: debug::DebugCounters::default(),
+            radius: radius_tail::RadiusTail::default(),
         }
     }
 }
@@ -281,6 +285,12 @@ struct TimedDetection {
 }
 
 impl PipelineCounters {
+    /// The time from the start of the pipeline to `at`, ms.
+    fn start_ms(&self, at: Instant) -> u32 {
+        let ms = at.saturating_duration_since(self.started_at).as_millis();
+        u32::try_from(ms).unwrap_or(u32::MAX)
+    }
+
     /// Stores one tracker call's output for the input loop: the released
     /// samples in the history ring (A4: overwrite the oldest, never wait),
     /// then the held sample. `at` maps a sample time to its instant. The
@@ -297,6 +307,8 @@ impl PipelineCounters {
             let sample = item.sample;
             if sample.is_valid() {
                 self.detected.fetch_add(1, Ordering::Relaxed);
+                self.radius
+                    .push(self.start_ms(at(sample.t_us)), sample.r_px);
             }
             self.history[sample.seq as usize % self.history.len()].store(Some(Arc::new(
                 TimedDetection {
@@ -875,6 +887,16 @@ impl CameraSettingsStore {
             .map(|counters| {
                 counters.snapshot(f64::from(self.tracking.app.load().ui.footer.fps_warn_pct))
             })
+    }
+
+    /// The radius of the disc in the last 10 s (FR-DET-014); `None` before
+    /// the pipeline of the camera has started.
+    pub fn radius_for(&self, device_id: &str) -> Option<Value> {
+        self.performance
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(device_id)
+            .map(|counters| counters.radius.to_json(counters.start_ms(Instant::now())))
     }
 
     pub fn stop_session_capture(&self) {
