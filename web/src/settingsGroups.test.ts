@@ -11,6 +11,9 @@ import {
   settingsGroupCodec,
   settingsGroupFromHash,
   settingsHash,
+  settingsOfHiddenGroups,
+  shownGroup,
+  visibleGroups,
 } from './settingsGroups';
 import { hasMessage } from './i18n';
 import { readView, viewKey, writeView } from './viewSettings';
@@ -47,6 +50,21 @@ describe('FR-SET-013 settings groups', () => {
     expect(isSettingsHash('#settingsx')).toBe(false);
     expect(isSettingsHash('#tools')).toBe(false);
     for (const group of SETTINGS_GROUPS) expect(settingsGroupFromHash(settingsHash(group))).toBe(group);
+  });
+
+  it('fr_ui_008 the simple mode has no tab for a group without a basic setting', () => {
+    expect(visibleGroups('simple')).toEqual(['camera', 'calibration', 'sound', 'library', 'station']);
+    expect(visibleGroups('advanced')).toEqual([...SETTINGS_GROUPS]);
+    // A link or a stored value of a hidden group shows a visible group.
+    expect(shownGroup('simple', 'detection')).toBe('calibration');
+    expect(shownGroup('simple', 'display')).toBe('camera');
+    expect(shownGroup('simple', 'sound')).toBe('sound');
+    expect(shownGroup('advanced', 'display')).toBe('display');
+    // The settings of the hidden groups stay in the count (A10).
+    expect(settingsOfHiddenGroups('simple')).toEqual(
+      expect.arrayContaining(['kf.q', 'detector.fusion', 'gate.radius_pct', 'trace.post_shot_ms']),
+    );
+    expect(settingsOfHiddenGroups('advanced')).toEqual([]);
   });
 
   it('fr_set_013 moves the selection with the arrow keys, Home and End', () => {

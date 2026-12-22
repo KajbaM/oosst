@@ -144,7 +144,7 @@ Example: 10 m Air Pistol at D = 5 m, e = 0, k = 0.5, f = 50 mm, p = 3 µm, W = 6
 - FOV_x = 384 nominal mm.
 - Black diameter = 99 px.
 
-**Recommended working range (NFR-ACC-003):** a black circle diameter of 60–250 px in the image, with the full black circle visible while aiming at the 10 ring. The setup assistant shows the current values and warns when they are outside this range.
+**Recommended working range (NFR-ACC-003):** a black circle diameter of at least 60 px in the image, with the full black circle visible while aiming at the 10 ring. The setup assistant shows the current values and warns when the diameter is less than 60 px.
 
 Because focal length and pixel pitch are optional inputs, the camera, lens and FOV can be anything (a user requirement). The software calibrates the scale from the target itself (§4.2). Optics data is used only for the setup assistant and the lens calculator.
 

@@ -22,6 +22,7 @@ import CalibrationSettings from './CalibrationSettings';
 import DeviceManager from './DeviceManager';
 import NetworkSettings from './NetworkSettings';
 import SettingsNav, { useSettingsGroup } from './SettingsNav';
+import { settingsOfHiddenGroups } from './settingsGroups';
 import { type PreviewOrientation } from './previewOrientation';
 import { useEquipment } from './equipment';
 import { requestJson } from './api';
@@ -529,6 +530,19 @@ export default function CameraSettings({
       : null,
   );
 
+  // A group without a tab in this mode still counts its changed settings (A10).
+  const [appSettings, setAppSettings] = useState<unknown>(null);
+  useEffect(() => {
+    let active = true;
+    void requestJson<{ settings: unknown }>('/api/v1/settings/app')
+      .then((app) => active && setAppSettings(app.settings))
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [group, uiMode, generation]);
+  useHiddenSettings(settingsOfHiddenGroups(uiMode), appSettings);
+
   return (
     <main className="settings-page settings-layout">
       <SettingsNav group={group} onSelect={selectGroup} />
@@ -739,10 +753,10 @@ export default function CameraSettings({
                     diameter: (detection.radius_px * 2).toFixed(0),
                     confidence: (detection.confidence * 100).toFixed(0),
                     warning:
-                      detection.confidence < 0.5
+                      detection.quality === 'low_confidence'
                         ? t('camera.belowTrackingGate')
-                        : detection.radius_px * 2 < 60 || detection.radius_px * 2 > 250
-                          ? t('camera.outsideRecommended60250')
+                        : detection.quality === 'too_small'
+                          ? t('camera.belowRecommendedSize')
                           : '',
                   })
                 : t('camera.noRoundDarkTarget')}
@@ -830,6 +844,16 @@ export default function CameraSettings({
             />
             <TrackingSettings key={`tracking-${generation}`} />
           </FrameWidthContext.Provider>
+        )}
+        {/* The simple mode has no Detection tab: its warnings show here. */}
+        {group === 'calibration' && uiMode === 'simple' && (
+          <DetectionSettings
+            key={`detection-warning-${generation}`}
+            deviceId={deviceId}
+            debugView="raw"
+            onDebugViewChange={setDebugView}
+            previewing={false}
+          />
         )}
         {group === 'calibration' && (
           <CalibrationSettings

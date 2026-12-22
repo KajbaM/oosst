@@ -8,17 +8,21 @@ use core::cmp::Ordering;
 const W_CONFIDENCE: f64 = 0.4;
 const W_SIZE: f64 = 0.3;
 const W_PROXIMITY: f64 = 0.3;
+/// Relative radius error up to which the size score is 1: the shooter moves
+/// towards and away from the target (docs/08 §4.1).
+const SIZE_FULL: f64 = 0.10;
 /// Relative radius error at which the size score reaches 0 (docs/08 §4.1).
-const SIZE_TOLERANCE: f64 = 0.25;
+const SIZE_ZERO: f64 = 0.30;
 /// Proximity score without a prediction (docs/08 §5).
 const NO_PREDICTION_PROXIMITY: f64 = 0.5;
 
-/// `1 − min(1, |r − r_expected| / (0.25·r_expected))`, or 1 when the
-/// expected radius is unknown (docs/08 §4.1 step 9). Implements FR-DET-006.
+/// 1 for a relative radius error of at most 0.10, then linear to 0 at
+/// 0.30, or 1 when the expected radius is unknown (docs/08 §4.1 step 9). Implements FR-DET-006.
 pub fn size_score(r: f64, r_expected: Option<f64>) -> f64 {
     match r_expected {
         Some(expected) if expected > 0.0 && r.is_finite() => {
-            1.0 - ((r - expected).abs() / (SIZE_TOLERANCE * expected)).min(1.0)
+            let error = (r - expected).abs() / expected;
+            1.0 - ((error - SIZE_FULL) / (SIZE_ZERO - SIZE_FULL)).clamp(0.0, 1.0)
         }
         Some(_) => 0.0,
         None => 1.0,
@@ -93,7 +97,8 @@ mod tests {
     fn fr_det_006_component_scores_follow_the_spec() {
         assert_eq!(size_score(50.0, None), 1.0);
         assert_eq!(size_score(50.0, Some(50.0)), 1.0);
-        assert!((size_score(56.25, Some(50.0)) - 0.5).abs() < 1e-12);
+        assert_eq!(size_score(54.9, Some(50.0)), 1.0);
+        assert!((size_score(60.0, Some(50.0)) - 0.5).abs() < 1e-12);
         assert_eq!(size_score(70.0, Some(50.0)), 0.0);
         let c = candidate(110.0, 100.0, 50.0, 1.0);
         let mut hints = Hints::default();

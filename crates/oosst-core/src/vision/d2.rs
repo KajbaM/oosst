@@ -34,8 +34,17 @@ const MIN_COVERAGE_FREE: f64 = 0.6;
 const COVERAGE_BINS: usize = 36;
 /// Coverage that earns the full confidence factor (§4.2 step 5).
 const COVERAGE_FULL: f64 = 0.6;
-/// RMS residual at which the confidence factor reaches zero (§4.2 step 5).
+/// RMS residual at which the confidence factor reaches zero (§4.2 step 5):
+/// this length plus [`RESIDUAL_ZERO_CONFIDENCE_FRAC`] · r.
 const RESIDUAL_ZERO_CONFIDENCE_PX: f64 = 1.5;
+const RESIDUAL_ZERO_CONFIDENCE_FRAC: f64 = 0.06;
+/// Shape allowance of the inlier tolerance, as a fraction of the radius
+/// (§4.2 step 4). A camera that is not square to the target sees an
+/// ellipse, and the difference from a circle grows with the disk size.
+const INLIER_SHAPE_FRAC: f64 = 0.05;
+/// `d2.fixed_radius = auto`: a free fit with at least this coverage
+/// measures the radius; below it, the locked radius holds (§4.2 step 4).
+const AUTO_FREE_COVERAGE: f64 = 0.75;
 /// Gauss–Newton iterations of the geometric fit (§4.2 step 4).
 const GAUSS_NEWTON_ITERS: u32 = 3;
 /// Fixed RANSAC seed: the same frame always gives the same fit (A15).
@@ -141,8 +150,42 @@ impl D2 {
     /// Refines the initial estimate and returns the fit with diagnostics,
     /// valid or not. `None` when there is no initial estimate or too few
     /// edge points to fit any circle.
+    ///
+    /// With `d2.fixed_radius = auto` and a locked scale, a disk with
+    /// enough visible edge gets a free fit: the locked radius is wrong as
+    /// soon as the distance to the target changes. Only a partial disk
+    /// uses the locked radius (§4.2 step 4).
     pub fn refine(&self, frame: &LumaFrame<'_>, roi: &Roi, hints: &Hints) -> Option<D2Fit> {
         let fixed = self.fixed_radius(hints);
+        if fixed.is_none() || self.settings.fixed_radius == FixedRadius::On {
+            return self.fit(frame, roi, hints, fixed);
+        }
+        let free = self.fit(frame, roi, hints, None);
+        let covered = |fit: &D2Fit| {
+            fit.valid
+                && fit
+                    .candidate
+                    .quality
+                    .coverage
+                    .is_some_and(|c| c >= AUTO_FREE_COVERAGE)
+        };
+        if free.as_ref().is_some_and(covered) {
+            return free;
+        }
+        match self.fit(frame, roi, hints, fixed) {
+            Some(held) if held.valid => Some(held),
+            held => free.filter(|fit| fit.valid).or(held),
+        }
+    }
+
+    /// One fit with a free radius (`fixed` is `None`) or a held radius.
+    fn fit(
+        &self,
+        frame: &LumaFrame<'_>,
+        roi: &Roi,
+        hints: &Hints,
+        fixed: Option<f64>,
+    ) -> Option<D2Fit> {
         let (c0, r0) = initial_estimate(hints, fixed)?;
         let bounds = Bounds::new(frame, roi)?;
         let mut fit = self.pass(frame, &bounds, c0, r0, fixed)?;
@@ -155,6 +198,12 @@ impl D2 {
             }
         }
         Some(fit)
+    }
+
+    /// The inlier tolerance in px for a frame `width` px wide and a disk of
+    /// radius `r0` (§4.2 step 4).
+    pub(crate) fn inlier_tol(&self, width: u32, r0: f64) -> f64 {
+        self.settings.inlier_tol_px(width) + INLIER_SHAPE_FRAC * r0
     }
 
     /// `Some(r)` when the radius is held at `r_expected` (§4.2 step 4).
@@ -180,8 +229,9 @@ impl D2 {
         if points.len() < min_points {
             return None;
         }
-        // `d2.inlier_tol_pct` of the frame width (FR-DET-002).
-        let tol = self.settings.inlier_tol_px(frame.width);
+        // `d2.inlier_tol_pct` of the frame width plus the shape allowance
+        // (FR-DET-002).
+        let tol = self.inlier_tol(frame.width, r0);
         let circle = self.robust_fit(&points, c0, r0, fixed, tol)?;
         let mut edges = edges;
         let mut inlier_points = Vec::with_capacity(points.len());
@@ -209,9 +259,10 @@ impl D2 {
         };
         let coverage = bins.iter().filter(|b| **b).count() as f64 / COVERAGE_BINS as f64;
         let inlier_fraction = inliers as f64 / points.len() as f64;
+        let residual_zero = RESIDUAL_ZERO_CONFIDENCE_PX + RESIDUAL_ZERO_CONFIDENCE_FRAC * circle.r;
         let confidence = inlier_fraction
             * (coverage / COVERAGE_FULL).clamp(0.0, 1.0)
-            * (1.0 - residual_px / RESIDUAL_ZERO_CONFIDENCE_PX).clamp(0.0, 1.0);
+            * (1.0 - residual_px / residual_zero).clamp(0.0, 1.0);
         let min_coverage = if fixed.is_some() {
             MIN_COVERAGE_FIXED
         } else {

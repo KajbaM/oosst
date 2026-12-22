@@ -297,9 +297,9 @@ test('FR-DET-001 FR-DET-002 FR-DET-008 settings in % of the image width show the
   const field = (key: string) =>
     page.locator('.settings-field').filter({ has: page.locator(`[data-setting-key="${key}"]`) });
   const hints: [string, string, string][] = [
-    ['gate.jump_pct', 'Jump tolerance', '0.8 px'],
+    ['gate.jump_pct', 'Jump tolerance', '4.8 px'],
     ['d1.r_min_pct', 'Minimum radius', '1.3 px'],
-    ['d1.r_max_pct', 'Maximum radius', '40.0 px'],
+    ['d1.r_max_pct', 'Maximum radius', '72.0 px'],
     ['d2.inlier_tol_pct', 'Inlier tolerance', '0.1 px'],
   ];
   for (const [key, label, px] of hints) {

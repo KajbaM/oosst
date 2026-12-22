@@ -119,7 +119,7 @@ impl Default for D1Settings {
             min_circularity: 0.75,
             max_eccentricity: 0.6,
             r_min_pct: 0.8,
-            r_max_pct: 25.0,
+            r_max_pct: 45.0,
         }
     }
 }
@@ -164,7 +164,7 @@ impl Default for D2Settings {
         Self {
             rays: 90,
             search_band: 0.35,
-            min_gradient: 8.0,
+            min_gradient: 4.0,
             ransac_iters: 40,
             inlier_tol_pct: 0.08,
             fixed_radius: FixedRadius::Auto,
@@ -222,8 +222,8 @@ impl Default for GateSettings {
     fn default() -> Self {
         Self {
             min_confidence: 0.5,
-            radius_pct: 8.0,
-            jump_pct: 0.5,
+            radius_pct: 20.0,
+            jump_pct: 3.0,
             v_max_mm_s: 2000.0,
             spike_filter: true,
         }

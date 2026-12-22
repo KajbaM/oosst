@@ -466,6 +466,7 @@ Trend and Score-by-aiming-time charts are also available. Every graph supports *
 - *Refined 2026-12-16 (`ui-simple-advanced`, FR-UI-008):* the view has a simple and an advanced mode (`web/src/uiMode.tsx`). The switch "Advanced mode" is in the page heading of each group and of Diagnostics. The view setting `ui_mode` (§1.1) keeps the mode of this browser.
   - The core schema marks each setting `basic` or `advanced` (`x-oosst-level`). The UI has no list of its own.
   - The simple mode hides each field of an advanced setting. A section or a form without a basic setting does not show.
+  - *Refined 2026-12-22 (`robust-detection`):* a group without visible content has no tab. In the simple mode these are Detection and Scoring and display (`visibleGroups` in `web/src/settingsGroups.ts`, from the levels of the schema). The Calibration group has the same target tools as Detection, so a link to Detection shows Calibration, and the detection warnings show there. Each group counts the changed settings of the groups without a tab (A10).
   - The simple mode also hides the driver details of the camera controls (type, id, range), the debug view, the detection methods and their statistics, the threshold of the preview band, the gate switches and the shot delays of Sound, and the simulator controls.
   - Diagnostics in the simple mode shows the cards Station, Camera, Audio, History, Settings and About. It hides the technical cards Session, Live stream and Browser while their health is OK; a card with a warning or an error shows.
   - A hidden setting still applies. The heading of the group shows "Advanced settings changed: N" when N hidden settings of the group are not the default, with a button that turns on the advanced mode. N = 0 shows nothing.
@@ -541,7 +542,7 @@ This is a step-by-step flow, opened from Settings → Calibration or the readine
 | 1 | **Device and mode check:** format, resolution, measured fps; exposure manual; auto-exposure priority off; flicker check | Measured fps ≥ 95 % of requested; no flicker warning |
 | 2 | **Orientation:** "move the muzzle right… now up"; automatic mirror/rotation proposal | Both moves have the correct sign |
 | 3 | **Image quality:** focus ("turn the lens until the bar peaks"), exposure and gain suggestions; sharpness, contrast and blur estimate | Sharpness < 2 px edge width; contrast > 0.35 |
-| 4 | **Scale lock + setup assistant:** black Ø in px, px/mm, FOV in nominal mm, recommended range (60–250 px), link to the lens calculator | Radius IQR/median ≤ 2 % |
+| 4 | **Scale lock + setup assistant:** black Ø in px, px/mm, FOV in nominal mm, minimum diameter (60 px), link to the lens calculator | Radius IQR/median ≤ 2 % |
 | 5 | **Roll:** horizontal sweep, then vertical verification | φ found; vertical axis within 90° ± 5° |
 | 6 | **A/V tap test** (≥ 6 taps) | N ≥ 5 and MAD ≤ 3 ms |
 | 7 | **Zeroing:** MPI with N shots, or last-shot click, or skip | Zero stored |

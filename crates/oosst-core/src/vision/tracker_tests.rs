@@ -433,7 +433,7 @@ fn fr_det_008_fr_det_014_each_gate_rejects_with_its_reason_flag() {
     track(&mut run, 3);
     run.frame(vec![cand(300.0, 200.0, 20.0, 0.3)]); // seq 3
     track(&mut run, 2);
-    run.frame(vec![cand(300.0, 200.0, 24.0, 0.9)]); // seq 6: +20 % radius
+    run.frame(vec![cand(300.0, 200.0, 25.0, 0.9)]); // seq 6: +25 % radius
     track(&mut run, 2);
     run.frame(vec![cand(345.0, 200.0, 20.0, 0.9)]); // seq 9: 45 px > 40 px
     track(&mut run, 2);
@@ -509,12 +509,12 @@ fn fr_det_008_jump_allowance_needs_the_scale_and_grows_with_time() {
         .all(|s| s.sample.flags & flags::SCALE_UNLOCKED == 0));
 }
 
-/// "Jump tolerance relative to the image width": `gate.jump_pct` 0.5
-/// without a scale allows 6.4 px at 1280 px and 3.2 px at 640 px.
+/// "Jump tolerance relative to the image width": `gate.jump_pct` 3
+/// without a scale allows 38.4 px at 1280 px and 19.2 px at 640 px.
 #[test]
 fn fr_det_008_jump_gate_scales_with_frame_width() {
-    assert_eq!(Settings::default().gate.jump_pct, 0.5);
-    for (width, height, limit) in [(1280, 720, 6.4), (640, 480, 3.2)] {
+    assert_eq!(Settings::default().gate.jump_pct, 3.0);
+    for (width, height, limit) in [(1280, 720, 38.4), (640, 480, 19.2)] {
         for (step, rejected) in [(limit - 0.1, false), (limit + 0.1, true)] {
             let mut run = Run::with_size(config(UNLOCKED, false), width, height);
             run.frame(vec![cand(300.0, 200.0, 20.0, 0.9)]);
