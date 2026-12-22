@@ -112,6 +112,13 @@ pub struct ShotView {
     /// shot reads as the session fire mode.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fire_mode: Option<oosst_core::audio::FireMode>,
+    /// The audio onset on the session clock and the A/V offset of the
+    /// decision, µs (docs/09 §7 step 5). `None` for a shot without a sound
+    /// and in sessions stored before these values existed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub t_onset_us: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub av_offset_us: Option<i64>,
     /// Bracketing samples and weight of the shot position (docs/09 §7
     /// step 5); `None` without camera samples.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -337,6 +344,9 @@ pub struct SoundEventView {
     /// Audio onset on the session clock (docs/16 `sound_event.t_onset_us`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub t_onset_us: Option<i64>,
+    /// The A/V offset of the decision, µs (docs/09 §6.1).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub av_offset_us: Option<i64>,
     /// Audio candidate id (the snippet id, docs/09 §8).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub candidate_id: Option<u64>,

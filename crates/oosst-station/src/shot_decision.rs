@@ -76,6 +76,8 @@ struct Pending {
     label: Label,
     /// `dry` for a dry label, else the fire mode of the equipment profile.
     fire_mode: FireMode,
+    /// The A/V offset of the shot time (docs/09 §6.1).
+    av_offset_us: i64,
     t_shot_us: i64,
     timing: DecisionTiming,
 }
@@ -283,6 +285,7 @@ impl ShotDecider {
                 sound,
                 label,
                 fire_mode,
+                av_offset_us: i64::from(av_offset_us),
                 t_shot_us,
                 timing,
             });
@@ -416,6 +419,7 @@ impl ShotDecider {
         let meta = AudioMeta {
             candidate_id: sound.id,
             onset_at: state.audio.instant_at(sound.onset_us),
+            av_offset_us: pending.av_offset_us,
             features: json!(sound.candidate.features),
             similarity: decision.similarity,
             label: Some(pending.label),
@@ -1183,6 +1187,10 @@ mod tests {
             h.events()[1]["t_shot_us"].as_i64(),
             Some(h.events()[1]["onset_us"].as_i64().expect("onset") + 9_000)
         );
+        // Each decision keeps the offset that it used (docs/09 §7 step 5).
+        let metas = h.metas.lock().expect("metas");
+        let offsets: Vec<_> = metas.iter().map(|meta| meta.av_offset_us).collect();
+        assert_eq!(offsets, [14_000, 9_000]);
     }
 
     /// FR-SHOT-010: the decision keeps its gate input, and the decider

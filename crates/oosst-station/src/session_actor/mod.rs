@@ -402,6 +402,8 @@ impl StoredJob {
 pub struct AudioMeta {
     pub candidate_id: u64,
     pub onset_at: Instant,
+    /// The A/V offset of the shot time of this decision, µs (docs/09 §6.1).
+    pub av_offset_us: i64,
     pub features: Value,
     pub similarity: Option<f64>,
     /// The live or dry label and its similarities (FR-SHOT-015).
@@ -433,6 +435,9 @@ struct PendingShot {
     metrics: Option<Value>,
     source: &'static str,
     fire_mode: Option<oosst_core::audio::FireMode>,
+    /// The audio onset and the A/V offset of the decision (docs/09 §7).
+    t_onset_us: Option<i64>,
+    av_offset_us: Option<i64>,
 }
 
 /// The time span of one aiming run: a live trace or a held run
