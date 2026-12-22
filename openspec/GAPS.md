@@ -15,6 +15,7 @@ Do these items on real devices or on the reference laptop. The simulator and the
 - FR-CAP-010: 5 ms audio clock residual on hardware.
 - FR-DET-001, FR-DET-005: validation on real frames and MJPEG, and on a recorded real-camera dataset.
 - FR-SHOT-006: NFR-LAT-004 latency measurement.
+- FR-SHOT-004: `testdata/audio` with recorded sounds does not exist (docs/19 §2.4). The tests use synthetic sounds (`crates/oosst-core/src/audio/corpus_tests.rs`).
 - NFR-ACC-001: golden datasets from real devices.
 - NFR-PERF-001: 250 fps for 10 minutes on the reference laptop.
 - NFR-PERF-003: CPU on the reference laptop, and with two connected clients. The CPU test measures `replay`, which serves no HTTP.
@@ -58,7 +59,6 @@ Found by the scenario batches (2026-11-24 to 2026-12-01) and updated since. Each
 - NFR-PORT-002: CI runs the full Playwright suite on Chromium (Ubuntu) and Edge (Windows), and the `@viewing` tests on Firefox and WebKit (Ubuntu, `e2e-firefox-webkit`). Open: Safari on iPadOS has no automated test; it is a manual check of the release checklist (docs/19 §8).
 - NFR-USA-001: a manual release check; the first-time setup time is not measured yet.
 - AT-SHOT-06 (batch 6): `at_shot_06_tap_test_with_8_taps_gives_the_offset_within_half_a_millisecond` (`crates/oosst-core/src/wizard/tests_tap.rs`, ignored) gives `av_offset_us` 12 634 µs with 8 simulated taps (`testdata/scenarios/cal_taps_8.json`); AT-SHOT-06 asks for 12.0 ± 0.5 ms. The code follows the threshold method of docs/09 §6.2, and the threshold crossing comes about 0.6 ms after the start of the image shake. A human decides: change the method (for example, go back from the crossing to the start of the motion), the limit, or the simulated shake. Run it with `cargo test -p oosst-core at_shot_06 -- --ignored`. `fr_cal_006_tap_test_accepts_a_consistent_offset` checks ±1 ms over 6 taps.
-- Audio (batch 6): the audio settings page reads the level every 150 ms, but docs/09 §9 asks for 20 Hz. No test checks AT-SHOT-11 or the `audio_snippet` attachment row. `testdata/audio` does not exist.
 - Calibration (batch 7): not implemented: three parts of the docs/13 §7.5 wizard (FR-CAL-007: device and mode check, "Learn my shot", end summary with a version diff). Untested: versions from lens and reference-pixel changes, and an equipment change of a running station (FR-CAL-015). `crates/oosst-station/tests/calibration_wizard.rs` accepts the MPI zero within 0.1 mm; docs/10 §10 gives no tolerance (FR-CAL-010).
 - Capture (batch 8): the station stores a camera control by its numeric id only; docs/16 §4.7 asks for the snake_case V4L2 name plus the id (FR-CAP-007). The id of a V4L2 control is the same for each camera and kernel, so the name gives only a readable file.
 - Detection (batch 9): docs/08 gives no accuracy limit for D3; its tests accept 1 px, or 1.5 px for a partial disk (FR-DET-003). docs/19 §2.3 asks for a test of each detector D1 to D4, but D4 is not built (FR-DET-004, owner decision).

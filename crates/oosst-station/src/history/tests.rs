@@ -676,8 +676,9 @@ async fn fr_data_003_aim_records_keep_the_confidence_and_the_methods() {
 
 /// docs/16 §4.3: phases, series, episodes, sound events and audit entries
 /// are rows; snippets are attachments; a delete removes every row.
+/// FR-SHOT-009: the snippet of a decision is an `audio_snippet` row.
 #[tokio::test]
-async fn fr_data_001_session_rows_follow_the_snapshot_and_cascade_on_delete() {
+async fn fr_data_001_fr_shot_009_session_rows_follow_the_snapshot_and_cascade_on_delete() {
     let path = temp_path("rows");
     let (store, writer) = HistoryStore::open(path.clone()).expect("database");
     let mut shot = legacy_shot(1, 1_000_000, 1.0, 108);
@@ -786,6 +787,14 @@ async fn fr_data_001_session_rows_follow_the_snapshot_and_cascade_on_delete() {
         .expect("stored");
     assert_eq!(mime, "audio/wav");
     assert_eq!(&wav[0..4], b"RIFF");
+    let row: (String, i64, String) = c
+        .query_row("SELECT kind,t_us,meta_json FROM attachment", [], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+        })
+        .expect("one attachment");
+    assert_eq!((row.0.as_str(), row.1), ("audio_snippet", 2_990_000));
+    let meta: Value = serde_json::from_str(&row.2).expect("meta");
+    assert_eq!(meta["rate_hz"], 48_000, "{meta}");
     let episodes = store
         .session_rows("rows", query::Rows::Episodes)
         .expect("episodes")

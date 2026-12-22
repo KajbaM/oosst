@@ -4,6 +4,20 @@ import { boundsAt, defaultAt } from './settingsSchema';
 /** Level the station reports for silence (`peak_dbfs` floor). */
 export const SILENCE_DBFS = -120;
 
+/** The page reads the level 20 times each second (docs/09 §9, FR-SHOT-013). */
+export const LEVEL_PERIOD_MS = 50;
+/** The page reads the status of a stopped input more slowly. */
+export const IDLE_PERIOD_MS = 250;
+
+/**
+ * Time to the next read, in ms. The period counts from the start of the last
+ * read, so the time of the read does not make the meter slower.
+ */
+export function nextReadDelay(startedMs: number, nowMs: number, running: boolean): number {
+  const period = running ? LEVEL_PERIOD_MS : IDLE_PERIOD_MS;
+  return Math.max(0, Math.min(period, startedMs + period - nowMs));
+}
+
 export interface ThresholdBounds {
   min: number;
   max: number;
