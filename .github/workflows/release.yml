@@ -187,5 +187,16 @@ jobs:
         run: |
           version="${GITHUB_REF_NAME#v}"
           awk -v v="$version" '$0 ~ "^## \\[" v "\\]" {on=1; next} /^## \[/ {on=0} on' CHANGELOG.md > notes.md
+          # NFR-MAIN-010: the owner writes the results of the checklist here.
+          cat >> notes.md <<EOF
+
+          ## Release checklist
+
+          Completed checklist: [RELEASING.md]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/RELEASING.md#release-checklist)
+
+          - Tested cameras: not recorded
+          - Tested microphones: not recorded
+          - Tested operating systems: not recorded
+          EOF
           prerelease=""; case "$version" in *-rc.*) prerelease="--prerelease";; esac
           gh release create "$GITHUB_REF_NAME" dist/* --draft $prerelease --title "OOSST $version" --notes-file notes.md

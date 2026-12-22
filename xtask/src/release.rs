@@ -497,6 +497,38 @@ mod tests {
         );
     }
 
+    /// The draft release has a place for the results of the checklist, and
+    /// the checklist has each part that NFR-MAIN-010 names. The checks
+    /// themselves are manual.
+    #[test]
+    fn nfr_main_010_draft_release_notes_link_the_checklist() {
+        let read = |path: &str| {
+            std::fs::read_to_string(crate::workspace_root().join(path)).expect("repository file")
+        };
+        let workflow = read(".github/workflows/release.yml");
+        for text in [
+            "/RELEASING.md#release-checklist",
+            "- Tested cameras:",
+            "- Tested microphones:",
+            "- Tested operating systems:",
+            "--notes-file notes.md",
+        ] {
+            assert!(workflow.contains(text), "release.yml has no {text}");
+        }
+        let checklist = read("RELEASING.md");
+        for text in [
+            "## Release checklist",
+            "| Quick start |",
+            "## Hardware matrix",
+            "| Linux machine |",
+            "| Windows machines |",
+            "| Cameras |",
+            "| Microphones |",
+        ] {
+            assert!(checklist.contains(text), "RELEASING.md has no {text}");
+        }
+    }
+
     #[test]
     fn nfr_main_008_versions_are_x_y_z_or_release_candidates() {
         assert!(valid_version("1.0.0"));
