@@ -31,6 +31,21 @@ fn error(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
 
+/// The ended and recovered sessions that another core version derived
+/// (FR-SCO-009), the newest first.
+pub(super) fn stale_sessions(connection: &Connection) -> Result<Vec<String>, String> {
+    connection
+        .prepare(
+            "SELECT id FROM session WHERE status IN ('ended','recovered')
+            AND coalesce(computed_with,'')!=?1 ORDER BY started_utc DESC",
+        )
+        .map_err(error)?
+        .query_map([oosst_core::VERSION], |row| row.get(0))
+        .map_err(error)?
+        .collect::<Result<_, _>>()
+        .map_err(error)
+}
+
 /// The core session shot of a stored shot view.
 pub(super) fn core_shot(view: &ShotView, run: usize) -> Shot {
     Shot {
