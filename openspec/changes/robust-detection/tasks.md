@@ -18,5 +18,5 @@
 
 ## 4. Verification
 
-- [ ] 4.1 `cargo xtask ci`, web tests, e2e tests, benchmark
+- [x] 4.1 `cargo xtask ci`, web tests, e2e tests, benchmark
 - [ ] 4.2 Test with the owner's camera and target
