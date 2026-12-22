@@ -506,6 +506,7 @@ Trend and Score-by-aiming-time charts are also available. Every graph supports *
 - Fusion and method selection, shown as cards: D1 Threshold, D2 Edge fit, D3 Hough. Each card has a short description, its parameters and a live per-method result (centre, radius, confidence, time in ms).
 - The parameters of `08-vision-pipeline.md` §11, grouped as Basic or Advanced.
 - Live preview with debug modes. Radius stability graph (last 10 s). Rejection counters by reason.
+  *Implementation status (2026-12-22, change `method-live-result`, FR-DET-014):* the Detection cost table shows the live result of each method: centre, radius, confidence and time per run. The page reads it one time per second. A result that is not from the last detector call shows its age in calls, for example D3 in a cascade where D1 finds the disc. A method that ran without a disc shows "No disc". The radius stability graph is not implemented.
 
 *Added 2026-12-19 (change `detection-relative-units`, FR-DET-001, FR-DET-002, FR-DET-008):* a field in % of the image width (schema `x-oosst-unit: "pct_width"`: jump tolerance, minimum and maximum radius, inlier tolerance) shows the unit "% of image width" next to the control. Under the control, a line shows the px value of the active camera mode, for example "6.4 px in the active camera mode (1280 px wide)". The line follows the input text. Without an active camera mode, the field shows only the unit. The label has no unit. The px value comes from the core (`pct_of_width` through WASM, A2).
 
