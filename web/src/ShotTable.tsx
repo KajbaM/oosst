@@ -1,6 +1,11 @@
 import { Fragment, memo, type KeyboardEvent, type MouseEvent } from 'react';
 import { Ban, CircleCheck, Columns3, Crosshair, Play, RotateCcw, Trash2 } from 'lucide-react';
-import { formatMetricValue, metricDefinitions, type MetricCollection } from './analysisPreferences';
+import {
+  classicColumns,
+  formatMetricValue,
+  metricDefinitions,
+  type MetricCollection,
+} from './analysisPreferences';
 import { formatShotScore, type ScoreMode } from './scoreMode';
 import { t } from './i18n';
 import { endsElimination, shotLabel, shotName } from './shotNumbers';
@@ -18,18 +23,6 @@ const BUILT_IN = [
   { key: 'x', label: t('shotTable.x'), unit: 'mm', title: t('shotTable.horizontalPosition') },
   { key: 'y', label: t('shotTable.y'), unit: 'mm', title: t('shotTable.verticalPosition') },
   { key: 'ten', label: t('shotTable.innerTen'), unit: '', title: t('shotTable.innerTen') },
-];
-/** The classic column set (docs/13 §5.3): the default of every browser. */
-export const CLASSIC_COLUMNS = [
-  'no',
-  'd',
-  'r',
-  'aiming_time_s',
-  'p10_0',
-  'p10a0',
-  's1_mm_s',
-  's2_mm_s',
-  'da_mm',
 ];
 
 const columnsCodec = jsonCodec(
@@ -138,7 +131,7 @@ const ShotTable = memo(function ShotTable({
   onSelect,
   ticks,
 }: Props) {
-  const [chosen, setChosen] = useViewSetting('live', 'columns', columnsCodec, CLASSIC_COLUMNS);
+  const [chosen, setChosen] = useViewSetting('live', 'columns', columnsCodec, classicColumns());
   const all = availableColumns();
   const columns = all.filter((column) => chosen.includes(column.key));
   const byNumber = new Map(metrics?.rows.map((row) => [row.number, row.metrics]));
@@ -162,7 +155,7 @@ const ShotTable = memo(function ShotTable({
         <Columns3 size={14} />
       </summary>
       <div className="column-picker-panel" role="group" aria-label={t('shotTable.visibleColumns')}>
-        <button type="button" className="text-action" onClick={() => setChosen(CLASSIC_COLUMNS)}>
+        <button type="button" className="text-action" onClick={() => setChosen(classicColumns())}>
           {t('shotTable.classicColumns')}
         </button>
         {all.map((column) => (

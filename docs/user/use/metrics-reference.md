@@ -125,7 +125,7 @@ The settings are in Settings → **Scoring and display** → **Metrics**. A chan
 | **S2 window (ms)** | 250 | 50 to 1000 | The window of **S2 speed**, **L250 path** and **S2 coverage**. |
 | **Aiming zone for the aiming time** | **Target card** | **Target card**, **Scoring area**, **Two times the black**, **Whole episode** | Where the **Aiming time** starts. |
 | **Absolute-ten centre (10a)** | **MPI of the session** | See the table above. | The centre of **10a0 hold** and **10a5 hold**. |
-| **DA distance** | **Centre to shot** | **Centre to shot**, **Average aiming point to shot**, **MPI to shot** | What **Distance to centre** (DA) measures. |
+| **DA distance** | **Centre to shot** | **Centre to shot**, **Average aiming point to shot**, **MPI to shot** | What **DA distance** (DA) measures. |
 | **Speed smoothing (ms)** | 20 | 0 to 100 | The smoothing of the speeds and the path lengths. |
 | **Follow-through window (ms)** | 500 | 100 to 1500 | The window of **Follow-through speed** and **Follow-through return**. |
 | **Release quality weights (experimental score)** | See **Release quality** below. | Not limited | The weights of **Release quality**. |
@@ -269,22 +269,20 @@ Full formulas: [design document, section 2.3](https://github.com/KajbaM/oosst/bl
 
 | Name in OOSST | Column | Id | Unit | Window |
 |---|---|---|---|---|
-| **Distance to centre** | **DA** | `da_mm` | mm | Shot point |
+| **DA distance** | **DA** | `da_mm` | mm | Shot point |
 | **Shot direction** | **D** | `dir_deg` | deg | Shot point |
 | **AAP x** | **AAPx** | `aap_x_mm` | mm | Control time |
 | **AAP y** | **AAPy** | `aap_y_mm` | mm | Control time |
 | **AAP to shot** | **AAPd** | `aap_dev_mm` | mm | Control time and shot point |
 | **AAP to centre** | **AAPc** | `aap_off_mm` | mm | Control time |
 
-### Distance to centre (DA)
+### DA distance
 
 *Calculation.* By default, the distance from the target centre to the shot point. The setting **DA distance** changes what DA measures:
 
 - **Centre to shot** (default): from the target centre to the shot point.
 - **Average aiming point to shot**: from the AAP to the shot point. This is the same value as **AAP to shot**.
 - **MPI to shot**: from the MPI of the group of shot kinds to the shot point.
-
-OOSST shows the name **Distance to centre** for all three options.
 
 *Values.* Lower is better. With the default option, DA gives the same information as the score, but in mm.
 
@@ -505,7 +503,7 @@ These values show what the aim did after the shot. Full formulas: [design docume
 | **Follow-through speed** | **FTv** | `ft_speed_mm_s` | mm/s | Follow-through window: 0 ms to +500 ms by default |
 | **Follow-through return** | **FTr** | `ft_return_mm` | mm | +250 ms to the end of the follow-through window |
 
-In live fire, the recoil moves the gun after the shot. Then these values show the recoil more than your follow-through. The recoil can also move the target out of the camera image. Then there is no value. Compare these values only between shots of the same fire mode.
+In live fire, the recoil moves the gun after the shot. Then these values show the recoil more than your follow-through. The recoil can also move the target out of the camera image. Then there is no value. Thus the averages in the statistics leave out the follow-through values of live-fire shots of a cartridge gun (not of an air gun). Compare these values only between shots of the same fire mode.
 
 ### Follow-through displacement
 

@@ -223,7 +223,7 @@ The client configures the preview with `{"type":"preview.config","data":{"max_fp
  "data":{"id":"…","number":13,"number_in_series":3,"series_index":2,"kind":"match","status":"valid",
   "t_shot_us":81230011,"x_mm":-1.23,"y_mm":0.87,"dist_mm":1.51,"direction_deg":305.3,
   "score_int":10,"score_tenths":108,"inner_ten":true,"ring":10,"out_of_window":false,"target_id":"issf_10m_air_pistol",
-  "metrics":{"T_ms":6120,"p10_0":64.0,"p10a0":71.5,"S1":12.4,"S2":8.1,"DA":1.51,"L250":4.1, "...":0},
+  "metrics":{"aiming_time_s":6.12,"p10_0":64.0,"p10a0":71.5,"s1_mm_s":12.4,"s2_mm_s":8.1,"da_mm":1.51,"l250_mm":4.1, "...":0},
   "flags":["pos_approx?"], "episode_id":"…", "sound_event_id":"…"}}
 ```
 - Decimal scores always travel as integer **`score_tenths`** (106 = 10.6). Clients format them; they never compute them.

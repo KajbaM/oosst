@@ -5,7 +5,7 @@
 
 use super::centers::ShotCenters;
 use super::hold::{extended_hold, weighted_mean_position};
-use super::registry::{analyzer_ids, MetricValues};
+use super::registry::{analyzer_ids, MetricValues, RECOIL};
 use super::release::Release;
 use super::window::{weighted_mean_distance, weighted_spread, window, Window};
 use super::MetricParams;
@@ -387,6 +387,7 @@ impl ShotAnalyzer for FollowThrough {
     }
 
     fn compute(&self, ctx: &ShotContext<'_>, out: &mut MetricValues) {
+        out.flag(RECOIL, ctx.params.recoil);
         let (x, y) = (ctx.shot.x_mm, ctx.shot.y_mm);
         out.number(
             "followthrough_mm",

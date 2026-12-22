@@ -17,10 +17,10 @@ pub use analyzers::{
     ShotAnalyzer, ShotContext, Speed, Timing, ANALYZERS, CENTER_ANALYZERS,
 };
 pub use centers::{shot_centers, CenterShot, ShotCenters};
-pub use presets::{metric_presets, MetricPreset, DEFAULT_PRESET, PRESET_SETS};
+pub use presets::{metric_presets, MetricPreset, DEFAULT_PRESET, PRESET_SETS, SHOT_TABLE_COLUMNS};
 pub use registry::{
     analyzer_ids, default_visible_keys, definition, definitions, MetricDefinition, MetricValue,
-    MetricValues, ShotMetrics, DEFINITIONS, FLAGS,
+    MetricValues, ShotMetrics, DEFINITIONS, FLAGS, RECOIL,
 };
 pub use release::Release;
 pub use scope::{
@@ -66,6 +66,10 @@ pub struct MetricParams {
     pub ten_a_center: settings::TenACenter,
     /// DA definition (`metrics.da_mode`, docs/11 §2.3).
     pub da_mode: settings::DaMode,
+    /// The shot is live fire with recoil (`cartridge`, docs/11 §2.5). The
+    /// row gets the flag `recoil`, and the averages leave out its
+    /// follow-through values. It is a property of the shot, not a setting.
+    pub recoil: bool,
 }
 
 impl MetricParams {
@@ -81,6 +85,17 @@ impl MetricParams {
             aiming_zone: metrics.aiming_zone,
             ten_a_center: metrics.ten_a_center,
             da_mode: metrics.da_mode,
+            recoil: false,
+        }
+    }
+
+    /// Returns these parameters for a shot with `fire_mode`: only a
+    /// `cartridge` shot has recoil (docs/11 §2.5). A shot without a fire
+    /// mode has no flag.
+    pub fn for_fire_mode(self, fire_mode: Option<crate::audio::FireMode>) -> Self {
+        Self {
+            recoil: fire_mode == Some(crate::audio::FireMode::Cartridge),
+            ..self
         }
     }
 

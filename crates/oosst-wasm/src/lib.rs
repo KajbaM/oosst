@@ -596,6 +596,13 @@ pub fn metric_definitions_json() -> Result<String, JsValue> {
         .map_err(|error| JsValue::from_str(&error.to_string()))
 }
 
+/// The default columns of the shot table (docs/11 §2, A3).
+#[wasm_bindgen]
+pub fn shot_table_columns_json() -> Result<String, JsValue> {
+    serde_json::to_string(oosst_core::metrics::SHOT_TABLE_COLUMNS)
+        .map_err(|error| JsValue::from_str(&error.to_string()))
+}
+
 /// The default metric selection and the presets, keys in registry order
 /// (FR-MET-011, docs/11 §2.6). The UI has no metric list of its own.
 #[wasm_bindgen]

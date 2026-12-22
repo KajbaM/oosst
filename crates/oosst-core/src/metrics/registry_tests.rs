@@ -306,3 +306,38 @@ fn fr_met_011_preset_sets_come_from_the_core() {
     assert_eq!(json[1]["id"], "aiming");
     assert_eq!(json[1]["keys"][0], "aiming_time_s");
 }
+
+/// FR-MET-001 "Recoil flag" (docs/11 §2.5): only a `cartridge` shot has it.
+#[test]
+fn fr_met_001_only_a_cartridge_shot_has_the_recoil_flag() {
+    use crate::audio::FireMode;
+    let (target, points) = (target(), still_then_moving());
+    for (mode, recoil) in [
+        (Some(FireMode::Cartridge), true),
+        (Some(FireMode::Air), false),
+        (Some(FireMode::Dry), false),
+        (None, false),
+    ] {
+        let params = MetricParams::default().for_fire_mode(mode);
+        let m = shot_metrics(
+            &points,
+            &target,
+            &shot(1.0),
+            2_000_000,
+            None,
+            (0.0, 0.0),
+            &params,
+        );
+        assert_eq!(m.flag(RECOIL), recoil, "{mode:?}");
+    }
+}
+
+/// A3, FR-MET-009: the default columns of the shot table are the three
+/// columns of the table itself and registry keys.
+#[test]
+fn fr_met_009_shot_table_columns_are_registry_keys() {
+    assert_eq!(SHOT_TABLE_COLUMNS[..3], ["no", "d", "r"]);
+    for key in &SHOT_TABLE_COLUMNS[3..] {
+        assert!(definition(key).is_some(), "{key}");
+    }
+}

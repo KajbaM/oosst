@@ -1503,7 +1503,7 @@ impl HistoryStore {
             shot.t_us,
             previous,
             center,
-            &params,
+            &params.for_fire_mode(snapshot.shot_fire_mode(shot)),
         );
         let timeline = oosst_core::metrics::timeline(&points, &target, shot.t_us);
         let shift = oosst_core::metrics::shift_curve(&points, &target, shot.t_us);
@@ -1625,7 +1625,7 @@ fn metrics_rows(
             shot.t_us,
             crate::session_actor::view::previous_shot_us(&snapshot.shots, shot.t_us),
             centers[index],
-            &params,
+            &params.for_fire_mode(snapshot.shot_fire_mode(shot)),
         );
         rows.push(json!({"number":shot.number,"metrics":metrics}));
     }
