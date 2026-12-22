@@ -26,6 +26,10 @@ use std::cell::{Cell, RefCell};
 /// not give a valid refinement (docs/08 §5 "reduced confidence"; docs/21
 /// A-DET-4).
 pub const CASCADE_FALLBACK_CONFIDENCE: f64 = 0.5;
+/// The cascade keeps D1's centre when D2 moves it by more than
+/// max(DISAGREE_MIN_PX, DISAGREE_RADIUS_FRAC · r) and is less confident.
+const DISAGREE_MIN_PX: f64 = 1.0;
+const DISAGREE_RADIUS_FRAC: f64 = 0.01;
 /// Consensus agreement radius τ = max(TAU_MIN_PX, TAU_RADIUS_FRAC · r).
 const TAU_MIN_PX: f64 = 1.5;
 const TAU_RADIUS_FRAC: f64 = 0.03;
@@ -339,6 +343,10 @@ impl FusedDetector {
         let refined = (self.settings.cascade_refine && self.has(Method::D2))
             .then(|| self.run_one(Method::D2, frame, roi, &refine_hints, out));
         match refined {
+            Some(Some(d2)) if contradicts(&initial, &d2) => {
+                out.methods = initial.method.bit();
+                out.fused = Some(initial);
+            }
             Some(Some(d2)) => {
                 out.methods = initial.method.bit() | Method::D2.bit();
                 out.fused = Some(d2);
@@ -460,6 +468,18 @@ pub fn method_of(id: DetectorId) -> Method {
         DetectorId::D2 => Method::D2,
         DetectorId::D3 => Method::D3,
     }
+}
+
+/// Whether D2 disagrees with a D1 blob that is more reliable: D1 sees the
+/// full disk, is more confident, and D2 moves the centre by more than the
+/// limit (docs/08 §5). On a strong ellipse or a very blurred edge, a circle
+/// can fit one part of the edge; the blob centre stays correct.
+fn contradicts(initial: &Candidate, d2: &Candidate) -> bool {
+    initial.method == Method::D1
+        && !initial.quality.border_touch
+        && d2.confidence < initial.confidence
+        && libm::hypot(d2.u - initial.u, d2.v - initial.v)
+            > DISAGREE_MIN_PX.max(DISAGREE_RADIUS_FRAC * initial.r)
 }
 
 /// Centre variance of a candidate in px² (docs/08 §5 consensus table).

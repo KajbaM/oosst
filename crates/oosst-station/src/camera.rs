@@ -548,6 +548,25 @@ pub struct CameraCircleObservation {
     pub confidence: f64,
 }
 
+impl CameraSettings {
+    /// Removes a stored warning about a disc of more than 250 px: the setup
+    /// range has no upper limit any more (NFR-ACC-003).
+    fn drop_former_size_warnings(&mut self) {
+        for calibration in self.calibrations.values_mut() {
+            let former = calibration
+                .quality_warning
+                .as_deref()
+                .is_some_and(|text| text.ends_with("60-250 px is recommended"));
+            let large = calibration
+                .radius_px
+                .is_some_and(|r| oosst_core::vision::quality::in_setup_range(2.0 * r));
+            if former && large {
+                calibration.quality_warning = None;
+            }
+        }
+    }
+}
+
 impl Default for CameraSettings {
     fn default() -> Self {
         Self {
@@ -753,7 +772,7 @@ impl CameraSettingsStore {
 
     pub fn load() -> Self {
         let path = settings_path();
-        let (settings, load_error) = match std::fs::read(&path) {
+        let (mut settings, load_error) = match std::fs::read(&path) {
             Ok(contents) => match serde_json::from_slice(&contents) {
                 Ok(settings) => (settings, None),
                 Err(error) => (CameraSettings::default(), Some(error.to_string())),
@@ -763,6 +782,7 @@ impl CameraSettingsStore {
             }
             Err(error) => (CameraSettings::default(), Some(error.to_string())),
         };
+        settings.drop_former_size_warnings();
         Self {
             tracking: TrackingInputs::default(),
             link: crate::device_link::DeviceLink::default(),
@@ -1661,5 +1681,6 @@ pub fn select_device(settings: &CameraSettingsStore, device_id: &str) -> Result<
 }
 
 pub use platform::{
-    capture_aim, detect_target, ensure_session_capture, lock_scale, set_zero, stream_preview,
+    capture_aim, detect_target, detection_quality, ensure_session_capture, lock_scale, set_zero,
+    stream_preview,
 };

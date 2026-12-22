@@ -23,6 +23,7 @@ OOSST has a simple mode and an advanced mode. The simple mode is the default. It
 - To change the mode, use the switch **Advanced mode** at the top right of each settings group. The switch is also in the **Diagnostics** view, in the **Tools** view and in **Display options** of the Live view.
 - Each browser keeps its own mode. A change of the mode on this browser does not change the mode of a tablet or of the coach's computer.
 - The simple mode also hides the technical parts: the details of the camera controls, the debug view and the detection methods of **Detection**, the gate switches of **Sound** and the simulator controls.
+- The simple mode does not show the groups **Detection** and **Scoring and display**, because all their settings are advanced settings. **Find target**, **Lock scale** and the zero are also in the group **Calibration**.
 - A hidden setting still applies. When hidden settings are not at their default value, the group shows **Advanced settings changed:** and their number. Click **Show advanced settings** to see them. This turns on the advanced mode.
 
 ## Change a setting
@@ -31,7 +32,7 @@ All settings fields have the same form. Under each field, a hint shows the defau
 
 When a value is not the default, a line under the field shows where the value comes from: **Source: app settings** or **Source: equipment profile** and the name of the profile. A field with the default value shows no such line.
 
-Some values of **Detection** are a part of the camera image: **Jump tolerance**, **Minimum radius**, **Maximum radius** and **Inlier tolerance**. These fields show the unit **% of image width** next to the value. Under the field, a line shows the value in pixels of the active camera mode, for example "6.4 px in the active camera mode (1280 px wide)". When no camera mode is active, the field shows only the unit. When you change the camera mode, these values stay correct, so you do not set them again. These four fields show only in the advanced mode.
+Some values of **Detection** are a part of the camera image: **Jump tolerance**, **Minimum radius**, **Maximum radius** and **Inlier tolerance**. These fields show the unit **% of image width** next to the value. Under the field, a line shows the value in pixels of the active camera mode, for example "38.4 px in the active camera mode (1280 px wide)". When no camera mode is active, the field shows only the unit. When you change the camera mode, these values stay correct, so you do not set them again. These four fields show only in the advanced mode.
 
 A change applies at once. There is no **Apply** button.
 

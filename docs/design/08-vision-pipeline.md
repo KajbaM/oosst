@@ -67,7 +67,7 @@ Candidate { u, v, r, confidence ∈ [0,1], method, quality: { circularity?, resi
 
 Methods **D1** and **D2** are mandatory. **D3** is mandatory for acquisition. A fourth detector (D4, a disc template) was removed on 2026-12-15 (FR-DET-004, docs/21 §12).
 
-**Lengths in % of the image width** (change `detection-relative-units`, owner decision 2026-12-16). The settings `d1.r_min_pct`, `d1.r_max_pct`, `d2.inlier_tol_pct` and `gate.jump_pct` are in % of the image width W, not in px. The core converts each value to px with the width of each frame: px = pct · W / 100 (`settings::pct_of_width`). One value thus fits all camera modes. The defaults keep the former px values at the reference width 1280 px. Settings → Detection shows the unit "% of image width" next to each of these fields and the px value of the active camera mode, for example "6.4 px in the active camera mode (1280 px wide)". The station converts stored px values (appendix A, `settings::migrate_units`).
+**Lengths in % of the image width** (change `detection-relative-units`, owner decision 2026-12-16). The settings `d1.r_min_pct`, `d1.r_max_pct`, `d2.inlier_tol_pct` and `gate.jump_pct` are in % of the image width W, not in px. The core converts each value to px with the width of each frame: px = pct · W / 100 (`settings::pct_of_width`). One value thus fits all camera modes. The first defaults kept the former px values at the reference width 1280 px; the change `robust-detection` raised `d1.r_max_pct` and `gate.jump_pct`. Settings → Detection shows the unit "% of image width" next to each of these fields and the px value of the active camera mode, for example "6.4 px in the active camera mode (1280 px wide)". The station converts stored px values (appendix A, `settings::migrate_units`).
 
 ### 4.1 D1 — Threshold blob with weighted moments (fast; default primary)
 1. **Threshold value T** (`d1.threshold_mode`):
@@ -81,7 +81,7 @@ Methods **D1** and **D2** are mandatory. **D3** is mandatory for acquisition. A 
 4. **Morphological open** with a disc of diameter `k_open` (default 3) to remove specks.
 5. **Connected components** (8-connectivity) with stats: area A, bounding box, first and second moments, perimeter P (from the contour) and a border-touch flag.
 6. **Candidate filters.** All thresholds are configurable:
-   - A within [π·r_min², π·r_max²]. r_min and r_max come from `d1.r_min_pct`/`d1.r_max_pct` (default 0.8 % and 25 % of the image width: 10.24 px and 320 px at 1280 px, 5.12 px and 160 px at 640 px), or **automatically ±25 % around r_expected** once the scale is locked.
+   - A within [π·r_min², π·r_max²]. r_min and r_max come from `d1.r_min_pct`/`d1.r_max_pct` (default 0.8 % and 45 % of the image width: 10.24 px and 576 px at 1280 px, 5.12 px and 288 px at 640 px), or **automatically ±25 % around r_expected** once the scale is locked.
    - Circularity 4πA/P² ≥ `d1.min_circularity` (default 0.75). Border-touching blobs are exempt; see step 8.
    - Eccentricity from second moments ≤ `d1.max_eccentricity` (default 0.6).
 7. **Sub-pixel centre (weighted moments).**
@@ -94,25 +94,25 @@ Methods **D1** and **D2** are mandatory. **D3** is mandatory for acquisition. A 
 9. **Confidence** = circularity_score × contrast_score × size_score. Each factor is in [0, 1]:
    - circularity_score = min(1, circularity), with the perimeter from the 8-connected outer contour (Kulpa estimator); 1 for border blobs (Q-DET-2).
    - contrast_score = clamp((I_bg − I_fg)/60, 0, 1).
-   - size_score = 1 − min(1, |r − r_expected| / (0.25·r_expected)), or 1 if r_expected is unknown.
+   - size_score = 1 for a relative radius error e = |r − r_expected| / r_expected of at most 0.10, then linear to 0 at e = 0.30, or 1 if r_expected is unknown. The shooter moves towards and away from the target, so a small radius error is normal.
 
 ### 4.2 D2 — Radial edge sampling with robust circle fit (precise; default refinement)
 1. **Initial estimate** (c0, r0) from D1, the predictor, or D3.
 2. Cast `d2.rays` rays (default 90) at angles θ_k = 2πk/N from c0. Sample the intensity profile along each ray from r0·(1−δ) to r0·(1+δ), with δ = `d2.search_band` (default 0.35), in 0.5 px steps using bilinear interpolation.
 3. **Edge point per ray.** Compute the profile derivative. Find the **dark→light** transition (positive gradient going outward) with the **largest magnitude nearest to r0**. Refine it to sub-sample precision with parabolic interpolation of the gradient peak.
-   - Reject the ray if the peak magnitude < `d2.min_gradient` (default 8 levels/px).
+   - Reject the ray if the peak magnitude < `d2.min_gradient` (default 4 levels/px).
    - Reject the ray if it leaves the frame.
    - Reject the ray if its profile has two peaks within 70 % of each other's magnitude and closer together than 0.15·r0. These are ambiguous: ring lines, pellet holes or printing defects.
 4. **Robust fit.**
-   - RANSAC with `d2.ransac_iters` (default 40) random 3-point circle hypotheses. A point is an inlier if its residual is ≤ `d2.inlier_tol_pct` · W / 100 px (default 0.08 % of the image width: 1.024 px at 1280 px, 0.512 px at 640 px).
+   - RANSAC with `d2.ransac_iters` (default 40) random 3-point circle hypotheses. A point is an inlier if its residual is ≤ `d2.inlier_tol_pct` · W / 100 + 0.05·r0 px (default 0.08 % of the image width: 1.024 px at 1280 px, 0.512 px at 640 px). The second term is the shape allowance: a camera that is not square to the target sees an ellipse, and its difference from a circle grows with the disc size. Ring lines are at least 0.15·r from the edge, so they stay outliers.
    - Then refine with an algebraic Taubin fit on the inliers.
    - Then 3 Gauss–Newton iterations of geometric least squares that minimise Σ(‖p_i − c‖ − r)².
-   - **Fixed-radius mode** (`d2.fixed_radius`, default `auto` = on when the scale is locked): fit only the centre, with r = r_expected. This is required for partial circles.
+   - **Fixed-radius mode** (`d2.fixed_radius`, default `auto`): fit only the centre, with r = r_expected. This is required for partial circles. With `auto` and a locked scale, D2 first makes a free fit. A valid free fit with a coverage of at least 0.75 is the result. Else D2 holds r = r_expected. *Changed 2026-12-22 (`robust-detection`):* before, `auto` held the locked radius for each disc. A distance change of 1 % then moved the centre by up to 1 px and cut the confidence to 0.26 to 0.48.
 5. **Quality.**
    - inlier_fraction.
    - residual_px (RMS).
    - coverage: the fraction of the 360° angular range that has inliers, in 10° bins.
-   - Confidence = inlier_fraction × clamp(coverage/0.6, 0, 1) × clamp(1 − residual_px/1.5, 0, 1).
+   - Confidence = inlier_fraction × clamp(coverage/0.6, 0, 1) × clamp(1 − residual_px/(1.5 + 0.06·r), 0, 1).
 6. **Minimum requirements** for a valid D2 result: ≥ 12 inliers, and coverage ≥ 0.35 in fixed-radius mode (≥ 0.6 with a free radius).
 
 ### 4.3 D3 — Gradient Hough circle (acquisition and validation)
@@ -133,7 +133,7 @@ Methods **D1** and **D2** are mandatory. **D3** is mandatory for acquisition. A 
 | Strategy | Behaviour |
 |---|---|
 | `single` | Run only `detector.primary` (D1, D2 or D3). D2 alone uses the previous result or the prediction as its initial estimate. |
-| `cascade` (**default**) | D1 (or D3 if D1 fails) gives the initial estimate. D2 refines it. Output is the D2 centre if D2 is valid; otherwise the D1 centre with reduced confidence. Each stage can be switched off to save CPU: `detector.cascade_fallback` = false never runs D3 (no detection when D1 finds nothing); `detector.cascade_refine` = false skips D2 and outputs the initial estimate at its own confidence (D1 precision only). |
+| `cascade` (**default**) | D1 (or D3 if D1 fails) gives the initial estimate. D2 refines it. Output is the D2 centre if D2 is valid; otherwise the D1 centre with reduced confidence (× 0.5). **Cross-check:** when D1 sees the full disc, D2 is less confident than D1, and D2 moves the centre by more than max(1 px, 0.01·r), the output is the D1 result. On a strong ellipse (tilt above 20°) or a very unsharp edge, a circle can fit only one part of the edge. Each stage can be switched off to save CPU: `detector.cascade_fallback` = false never runs D3 (no detection when D1 finds nothing); `detector.cascade_refine` = false skips D2 and outputs the initial estimate at its own confidence (D1 precision only). |
 | `consensus` | Run the configured set, for example {D1, D2, D3}. Compute the median centre. Discard candidates farther than τ = max(1.5 px, 0.03·r) from it. Output is the inverse-variance weighted mean of the remaining candidates. Variances: D1 σ² = (0.5/√(2πr))² + 0.01; D2 σ² = residual²/inliers; D3 σ² = 1.0 (all px²). If fewer than 2 candidates agree, the output confidence is halved. |
 
 **Candidate selection when several blobs qualify** (for example target numbers, a frame holder or shadows):
@@ -149,8 +149,8 @@ These rules are the direct fix for the "spikes, lag, missing pieces" defects.
 ### 6.1 Validity gates (per sample)
 A fused detection becomes a **valid sample** only if **all** of these hold:
 1. confidence ≥ `gate.min_confidence` (default 0.5).
-2. If the scale is locked: |r − r_expected| / r_expected ≤ `gate.radius_pct` (default 8 %).
-3. Jump gate: ‖c − c_pred‖ ≤ max(`gate.jump_pct` · W / 100, `gate.v_max_mm_s` (default 2000) × Δt × s), where W is the frame width in px. The default `gate.jump_pct` 0.5 gives 6.4 px at 1280 px and 3.2 px at 640 px.
+2. If the scale is locked: |r − r_expected| / r_expected ≤ `gate.radius_pct` (default 20 %).
+3. Jump gate: ‖c − c_pred‖ ≤ max(`gate.jump_pct` · W / 100, `gate.v_max_mm_s` (default 2000) × Δt × s), where W is the frame width in px. The default `gate.jump_pct` 3 gives 38.4 px at 1280 px and 19.2 px at 640 px. Without a locked scale only this term applies: the former default of 0.5 % rejected an aim speed above 56 mm/s for a large disc (5.7 px/mm, 100 fps).
 
 A sample that fails any gate is stored with flag `rejected` and the reason bits. It is **never drawn and never used in metrics**.
 
@@ -298,6 +298,17 @@ The pipeline must sustain the camera rate up to 250 fps at 640×480 without drop
 | Uneven illumination (linear gradient of 40 levels across the frame) | Otsu or adaptive mode keeps detection; bias ≤ 0.1 px |
 | Pellet hole (white disc r = 0.04R) inside the black area | Bias ≤ 0.05 px (D2 rejects the inner edge; D1 masks it via close) |
 
+**Robust detection** (`robust-detection`, 2026-12-22; `oosst_core::vision::robustness_tests`). The default settings must also give a correct centre and a high confidence in these cases:
+
+| Case | Confidence | Centre error |
+|---|---|---|
+| Locked radius 0.84 to 1.1 × the real radius, r 30 to 169.5 px | ≥ 0.9 | ≤ 0.05 px |
+| Large disc, up to r 450 px at 1920×1080 | ≥ 0.95 | ≤ 0.05 px |
+| Camera tilt 5° to 30°, r 30 to 210 px | ≥ 0.6 | ≤ 0.05 px |
+| Paper/black levels 120/60 to 50/30 | ≥ 0.8 | ≤ 0.1 px |
+| Noise σ 8 to 20 levels | ≥ 0.8 | ≤ 0.05 px |
+| Blur σ 2 to 8 px | ≥ 0.7 | ≤ 0.4 px |
+
 The test module `oosst_core::vision::accuracy_tests` checks each row with the default cascade (`LiveD1`, `D2`, `D3` from the default settings) on 640×480 frames, with 20 seeded sub-pixel centres per row. Row 5 runs the tracker with the cascade. The detector unit tests check each method alone.
 
 At s = 1.7 px/mm, 0.05 px equals 0.03 nominal mm. That is well below the 0.1 mm decimal-scoring resolution on the 10 m Air Pistol target.
@@ -319,10 +330,10 @@ All parameters are live-adjustable in Settings → Detection. They are persisted
 | `d1.min_circularity` | 0.75 |
 | `d1.max_eccentricity` | 0.6 |
 | `d1.r_min_pct` | 0.8 (% of image width) |
-| `d1.r_max_pct` | 25 (% of image width) |
+| `d1.r_max_pct` | 45 (% of image width) |
 | `d2.rays` | 90 |
 | `d2.search_band` | 0.35 |
-| `d2.min_gradient` | 8 |
+| `d2.min_gradient` | 4 |
 | `d2.ransac_iters` | 40 |
 | `d2.inlier_tol_pct` | 0.08 (% of image width) |
 | `d2.fixed_radius` | `auto` |
@@ -330,8 +341,8 @@ All parameters are live-adjustable in Settings → Detection. They are persisted
 | `d3.max_peaks` | 5 |
 | `d3.min_contrast` | 25 |
 | `gate.min_confidence` | 0.5 |
-| `gate.radius_pct` | 8 |
-| `gate.jump_pct` | 0.5 (% of image width) |
+| `gate.radius_pct` | 20 |
+| `gate.jump_pct` | 3 (% of image width) |
 | `gate.v_max_mm_s` | 2000 |
 | `gate.spike_filter` | on |
 | `trace.gap_break_ms` | auto |

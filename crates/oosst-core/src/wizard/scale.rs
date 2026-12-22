@@ -26,7 +26,7 @@ pub struct ScaleLockResult {
     pub warning: Option<&'static str>,
     /// Black-disk diameter, 2 × median radius, px.
     pub diameter_px: f64,
-    /// The diameter is in the 60–250 px setup range (NFR-ACC-003).
+    /// The diameter is at least 60 px (NFR-ACC-003).
     pub in_range: bool,
 }
 
@@ -89,12 +89,12 @@ mod tests {
     }
 
     #[test]
-    fn nfr_acc_003_scale_lock_reports_the_diameter_and_the_setup_range() {
+    fn nfr_acc_003_scale_lock_reports_the_diameter_and_the_minimum() {
         let inside = feed_radius(50.0);
         assert_eq!(inside.diameter_px, 100.0);
         assert!(inside.in_range);
         assert!(!feed_radius(29.0).in_range);
-        assert!(!feed_radius(126.0).in_range);
-        assert!(feed_radius(125.0).in_range);
+        assert!(feed_radius(30.0).in_range);
+        assert!(feed_radius(169.5).in_range, "no upper limit");
     }
 }

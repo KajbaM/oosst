@@ -497,7 +497,15 @@ export interface CameraModeSetting {
 
 export type CameraDetection =
   | { found: false }
-  | { found: true; center_x_px: number; center_y_px: number; radius_px: number; confidence: number };
+  | {
+      found: true;
+      center_x_px: number;
+      center_y_px: number;
+      radius_px: number;
+      confidence: number;
+      /** The station checks the confidence gate and the smallest disc (NFR-ACC-003). */
+      quality: 'ok' | 'low_confidence' | 'too_small';
+    };
 
 export interface CameraModes {
   id: string;

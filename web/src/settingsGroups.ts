@@ -1,3 +1,6 @@
+import { SETTINGS_FORM_GROUPS } from './settingFields';
+import { groupKeys } from './settingsSchema';
+import { showsSetting, type UiMode } from './uiMode';
 import { enumCodec } from './viewSettings';
 
 /**
@@ -16,6 +19,49 @@ export const SETTINGS_GROUPS = [
 ] as const;
 
 export type SettingsGroup = (typeof SETTINGS_GROUPS)[number];
+
+/**
+ * The settings of the groups that can have only advanced settings. Each
+ * other group has content that is not a setting, so it always shows.
+ */
+const settingsOf = (...names: string[]) =>
+  names.flatMap((name) => groupKeys(name).map((key) => `${name}.${key}`));
+const formPaths = (...ids: string[]): string[] =>
+  SETTINGS_FORM_GROUPS.filter((form) => ids.includes(form.id)).flatMap((form) => [...form.paths]);
+const SETTINGS_ONLY: Partial<Record<SettingsGroup, readonly string[]>> = {
+  detection: [
+    ...settingsOf('detector', 'd1', 'd2', 'd3', 'gate', 'tracking'),
+    ...formPaths('tracking'),
+    'trace.gap_break_ms',
+  ],
+  display: [...formPaths('metrics', 'analysis', 'recording'), 'trace.outside_hold_ms', 'display.spike_delay'],
+};
+
+/** The groups that the mode shows: a group without a visible setting has no tab (FR-UI-008). */
+export function visibleGroups(mode: UiMode): SettingsGroup[] {
+  return SETTINGS_GROUPS.filter((group) => {
+    const paths = SETTINGS_ONLY[group];
+    return paths === undefined || paths.some((path) => showsSetting(mode, path));
+  });
+}
+
+/** The settings of the groups that have no tab in the mode, for the count of changed hidden settings (A10). */
+export function settingsOfHiddenGroups(mode: UiMode): string[] {
+  const visible = visibleGroups(mode);
+  return SETTINGS_GROUPS.filter((group) => !visible.includes(group)).flatMap(
+    (group) => SETTINGS_ONLY[group] ?? [],
+  );
+}
+
+/**
+ * The group that shows when `group` is selected. A link or a stored value
+ * can name a group without a tab. The tools of the Detection group are also
+ * in the Calibration group.
+ */
+export function shownGroup(mode: UiMode, group: SettingsGroup): SettingsGroup {
+  if (visibleGroups(mode).includes(group)) return group;
+  return group === 'detection' ? 'calibration' : DEFAULT_SETTINGS_GROUP;
+}
 
 /** The group that a new browser shows first. */
 export const DEFAULT_SETTINGS_GROUP: SettingsGroup = 'camera';

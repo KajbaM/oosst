@@ -30,6 +30,8 @@ pub mod luma;
 mod pipeline_tests;
 pub mod prototype;
 pub mod quality;
+#[cfg(test)]
+mod robustness_tests;
 pub mod select;
 pub mod synth;
 #[cfg(test)]

@@ -17,10 +17,10 @@ pub const PRINT_MARGIN_MM: f64 = 6.0;
 /// Band at the bottom of a sheet for the rulers and the footer (docs/10 §7).
 pub const PRINT_BAND_MM: f64 = 30.0;
 
-/// Recommended black diameter in the image (docs/06 §3).
-pub const BLACK_PX_RECOMMENDED: (f64, f64) = (80.0, 200.0);
-/// Acceptable black diameter in the image (NFR-ACC-003, docs/10 §5).
-pub const BLACK_PX_ACCEPTABLE: (f64, f64) = (60.0, 250.0);
+/// Smallest recommended black diameter in the image (docs/06 §3).
+pub const BLACK_PX_RECOMMENDED: f64 = 80.0;
+/// Smallest acceptable black diameter in the image (NFR-ACC-003, docs/10 §5).
+pub const BLACK_PX_ACCEPTABLE: f64 = crate::vision::quality::MIN_DIAMETER_PX;
 
 /// An input that is not valid. `field` is the name of the input field, so
 /// the UI can show the message on it.
@@ -290,27 +290,26 @@ pub struct LensInput {
     pub given: LensGiven,
 }
 
-/// Where a black diameter in px is relative to the ranges of docs/06 §3.
+/// Where a black diameter in px is relative to the limits of docs/06 §3.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum BlackPxRange {
-    /// 80–200 px.
+    /// At least 80 px, and the disk fits in the image width.
     Recommended,
-    /// 60–250 px, outside 80–200 px.
+    /// 60 px to 80 px.
     Acceptable,
-    /// Outside 60–250 px.
+    /// Less than 60 px, or wider than the image.
     Outside,
 }
 
-/// The range class of a black diameter in px.
-pub fn black_px_range(black_px: f64) -> BlackPxRange {
-    let within = |(low, high): (f64, f64)| black_px >= low && black_px <= high;
-    if within(BLACK_PX_RECOMMENDED) {
-        BlackPxRange::Recommended
-    } else if within(BLACK_PX_ACCEPTABLE) {
+/// The range class of a black diameter in px in an image `width_px` wide.
+pub fn black_px_range(black_px: f64, width_px: u32) -> BlackPxRange {
+    if black_px.is_nan() || black_px < BLACK_PX_ACCEPTABLE || black_px > f64::from(width_px) {
+        BlackPxRange::Outside
+    } else if black_px < BLACK_PX_RECOMMENDED {
         BlackPxRange::Acceptable
     } else {
-        BlackPxRange::Outside
+        BlackPxRange::Recommended
     }
 }
 
@@ -386,7 +385,7 @@ pub fn lens(input: &LensInput) -> Result<LensResult, ToolInputError> {
         focal_mm,
         black_px,
         fov_x_mm: f64::from(input.width_px) / px_per_mm,
-        black_px_range: black_px_range(black_px),
+        black_px_range: black_px_range(black_px, input.width_px),
     })
 }
 

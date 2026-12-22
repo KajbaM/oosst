@@ -191,7 +191,10 @@ fn fr_det_008_imported_px_values_convert() {
         import(other.clone(), Some(640)),
         json!({"gate": {"jump_pct": 1.875}, "d1": {"r_max_pct": 50.0}})
     );
-    assert_eq!(import(other, None), json!({"gate": {"jump_pct": 0.9375}}));
+    assert_eq!(
+        import(other, None),
+        json!({"gate": {"jump_pct": 0.9375}, "d1": {"r_max_pct": 25.0}})
+    );
     let profile = json!({"name": "Rifle", "gun_type": "air_rifle",
         "camera": {"mode": {"fourcc": "GREY", "width": 640, "height": 480,
             "interval_numerator": 1, "interval_denominator": 60}},

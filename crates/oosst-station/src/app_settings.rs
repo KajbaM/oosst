@@ -1022,7 +1022,7 @@ mod tests {
                 .set_equipment_layer(layer.clone(), PROVISIONAL, Some(640))
                 .expect("layer")
         });
-        assert_eq!(current.gate.jump_pct, 0.5, "the former default");
+        assert_eq!(current.gate.jump_pct, 3.0, "the new default");
         assert_eq!(current.d1.r_max_pct, 50.0);
         assert_eq!(
             *store.equipment_layer(),

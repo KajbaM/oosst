@@ -148,9 +148,9 @@ describe('FR-DET-001 FR-DET-002 FR-DET-008 settings in % of the image width', ()
     );
     const px: Record<string, string> = {
       'd1.r_min_pct': '10.2',
-      'd1.r_max_pct': '320.0',
+      'd1.r_max_pct': '576.0',
       'd2.inlier_tol_pct': '1.0',
-      'gate.jump_pct': '6.4',
+      'gate.jump_pct': '38.4',
     };
     for (const key of PCT_KEYS) {
       const field = fieldOf(key);

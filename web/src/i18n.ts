@@ -438,9 +438,9 @@ const en = {
     '{samples} detections in {seconds} s · median radius {median} px · IQR {iqr} px · spread {spread} %',
   'wizard.scale.locked': 'Locked scale {scale} px/mm (R_ref {rref} mm)',
   'wizard.scale.stable': 'Spread 2 % or less',
-  'wizard.scale.range': 'Black disc {diameter} px wide (setup range 60 to 250 px)',
+  'wizard.scale.range': 'Black disc {diameter} px wide (60 px or more)',
   'wizard.scale.rangeAdvice':
-    'Move the camera, or change the lens or the zoom, so that the black disc is 60 to 250 px wide. The lens calculator gives the focal length.',
+    'Move the camera, or change the lens or the zoom, so that the black disc is 60 px wide or more. The lens calculator gives the focal length.',
   'wizard.scale.unstable':
     'Unstable detection. The spread of the radius is more than 2 %. Improve the lighting or the focus, then do the step again.',
   'wizard.roll.horizontal':
@@ -903,7 +903,7 @@ const en = {
   'tools.lens.givenBlack': 'Black diameter in px',
   'tools.lens.givenFocal': 'Focal length',
   'tools.lens.rangeWarning':
-    'The black diameter is outside the recommended range of 80 to 200 px. The acceptable range is 60 to 250 px.',
+    'The recommended black diameter is 80 px or more, and the smallest acceptable diameter is 60 px. The black area must also fit in the image.',
   'tools.discipline': 'Discipline',
   'tools.practiceDistance': 'Practice distance (m)',
   'tools.eyeOffset': 'Eye offset (m)',
@@ -2431,7 +2431,7 @@ const en = {
   'tracking.trackerCounters':
     'Valid {valid} · no disc {noDisk} · confidence {confidence} · radius {radius} · jump {jump} · spikes {spikes} · trace segments {segments}',
   'camera.belowTrackingGate': ' · below tracking gate',
-  'camera.outsideRecommended60250': ' · outside recommended 60 to 250 px',
+  'camera.belowRecommendedSize': ' · less than the recommended 60 px',
   'audio.selectedInput': 'selected input',
   'audio.automaticCameraMicrophone': 'automatic: the camera microphone',
   'audio.automaticNoCameraMicrophone': 'automatic: no camera microphone found, system default',

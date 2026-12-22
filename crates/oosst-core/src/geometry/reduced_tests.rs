@@ -169,13 +169,15 @@ fn fr_tool_004_focal_and_black_px() {
 
 #[test]
 fn fr_tool_004_black_px_range_classes() {
-    assert_eq!(black_px_range(100.0), BlackPxRange::Recommended);
-    assert_eq!(black_px_range(80.0), BlackPxRange::Recommended);
-    assert_eq!(black_px_range(200.0), BlackPxRange::Recommended);
-    assert_eq!(black_px_range(70.0), BlackPxRange::Acceptable);
-    assert_eq!(black_px_range(250.0), BlackPxRange::Acceptable);
-    assert_eq!(black_px_range(59.0), BlackPxRange::Outside);
-    assert_eq!(black_px_range(251.0), BlackPxRange::Outside);
+    let class = |black_px: f64| black_px_range(black_px, 640);
+    assert_eq!(class(59.0), BlackPxRange::Outside);
+    assert_eq!(class(60.0), BlackPxRange::Acceptable);
+    assert_eq!(class(79.0), BlackPxRange::Acceptable);
+    assert_eq!(class(80.0), BlackPxRange::Recommended);
+    // More pixels are better, up to the image width.
+    assert_eq!(class(339.0), BlackPxRange::Recommended);
+    assert_eq!(class(640.0), BlackPxRange::Recommended);
+    assert_eq!(class(641.0), BlackPxRange::Outside);
 }
 
 #[test]
