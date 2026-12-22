@@ -100,6 +100,42 @@
   font-weight: 500;
 }
 
+/* Radius stability graph (FR-DET-014). The canvas reads its colours from these tokens. */
+.radius-plot {
+  --radius-line: var(--c-cyan-60);
+  --radius-median: var(--muted);
+  --radius-band: var(--n-18);
+  max-width: 860px;
+  margin: 16px 0 0;
+}
+.radius-plot figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-bottom: 4px;
+  color: var(--soft);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.radius-plot .radius-unstable {
+  color: var(--orange);
+}
+.radius-plot canvas {
+  display: block;
+  width: 100%;
+  height: 90px;
+  border: 1px solid var(--n-27);
+  background: var(--n-07);
+}
+.radius-axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
 /* D2 and D3 parameters and the debug view selector. */
 .detection-parameters {
   display: grid;

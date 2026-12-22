@@ -282,6 +282,68 @@ test('FR-SET-004 the Detection page debug view shows the overlay on the preview'
   await expect(debugView).toBeDisabled();
 });
 
+test('FR-DET-013 FR-DET-014 a running camera shows the disc radius and uses a changed gate at once', async ({
+  page,
+  request,
+}) => {
+  const mode = await request.put(`${base}/api/v1/devices/cameras/${camera}/mode`, {
+    data: { fourcc: 'GREY', width: 160, height: 120, interval_numerator: 4, interval_denominator: 100 },
+  });
+  expect(mode.ok()).toBe(true);
+  const tracker = async () => {
+    const answer = await request.get(`${base}/api/v1/devices/cameras/${camera}/performance`);
+    return ((await answer.json()) as { tracker: Record<string, number> }).tracker;
+  };
+  const patchGate = async (gate: Record<string, number | null>) => {
+    const answer = await request.patch(`${base}/api/v1/settings/app`, { data: { gate } });
+    expect(answer.ok()).toBe(true);
+  };
+  await openCameraSettings(page);
+  await selectSettingsGroup(page, 'Detection');
+  await page.getByRole('button', { name: 'Start preview' }).click();
+  await expect(page.locator('.camera-preview-image')).toBeVisible();
+
+  // The graph has a bin for each frame and names the median and the spread.
+  const graph = page.getByRole('figure', { name: 'Disc radius' });
+  await graph.scrollIntoViewIfNeeded();
+  await expect(graph.locator('figcaption')).toContainText(
+    /\d+\.\d px · spread \d+\.\d\d % \(stable, limit 2 %\)/,
+  );
+  const canvas = graph.locator('canvas');
+  await expect.poll(async () => Number(await canvas.getAttribute('data-bins'))).toBeGreaterThan(20);
+  const drawn = await canvas.evaluate((element: HTMLCanvasElement) => {
+    const { data } = element.getContext('2d')!.getImageData(0, 0, element.width, element.height);
+    return data.some((value) => value > 0);
+  });
+  expect(drawn).toBe(true);
+  // The table shows the same disc for D1 and D2.
+  const row = (name: RegExp) =>
+    page.getByRole('status', { name: 'Detection cost' }).getByRole('row', { name }).getByRole('cell');
+  const median = parseFloat((await graph.locator('figcaption span').textContent())!);
+  for (const name of [/D1 · threshold blob/, /D2 · edge fit/]) {
+    await expect(row(name).nth(4)).toHaveText(/^\d+\.\d, \d+\.\d$/);
+    expect(Math.abs(parseFloat((await row(name).nth(5).textContent())!) - median)).toBeLessThan(1);
+  }
+
+  // A stricter gate acts on the next frames of the running pipeline. The
+  // counters continue, because the detection settings did not change.
+  const before = await tracker();
+  expect(before.rej_confidence).toBeLessThan(before.processed / 2);
+  try {
+    await patchGate({ min_confidence: 1 });
+    await expect
+      .poll(async () => (await tracker()).rej_confidence)
+      .toBeGreaterThan(before.rej_confidence + 10);
+    expect((await tracker()).processed).toBeGreaterThan(before.processed);
+    await patchGate({ min_confidence: null });
+    const strict = await tracker();
+    await expect.poll(async () => (await tracker()).valid).toBeGreaterThan(strict.valid + 10);
+  } finally {
+    await patchGate({ min_confidence: null });
+  }
+  await page.getByRole('button', { name: 'Stop preview' }).click();
+});
+
 test('FR-DET-001 FR-DET-002 FR-DET-008 settings in % of the image width show the px value of the active mode', async ({
   page,
   request,

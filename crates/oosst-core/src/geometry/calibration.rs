@@ -105,6 +105,40 @@ fn sorted_quantile(sorted: &[f64], q: f64) -> f64 {
     sorted[below] + (sorted[above] - sorted[below]) * fraction
 }
 
+/// Median, quartiles and spread of measured disc radii.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RadiusSpread {
+    pub median_r_px: f64,
+    pub q1_r_px: f64,
+    pub q3_r_px: f64,
+    pub iqr_r_px: f64,
+    /// IQR(r) / median(r).
+    pub spread: f64,
+}
+
+/// The spread of measured disc radii (FR-CAL-004, FR-DET-014). `None`
+/// without radii or with a radius that is not a positive number.
+pub fn radius_spread(radii_px: &[f64]) -> Option<RadiusSpread> {
+    if radii_px.is_empty() || radii_px.iter().any(|r| !r.is_finite() || *r <= 0.0) {
+        return None;
+    }
+    let mut sorted = radii_px.to_vec();
+    sorted.sort_by(f64::total_cmp);
+    let median_r_px = sorted_quantile(&sorted, 0.5);
+    let (q1_r_px, q3_r_px) = (
+        sorted_quantile(&sorted, 0.25),
+        sorted_quantile(&sorted, 0.75),
+    );
+    let iqr_r_px = q3_r_px - q1_r_px;
+    Some(RadiusSpread {
+        median_r_px,
+        q1_r_px,
+        q3_r_px,
+        iqr_r_px,
+        spread: iqr_r_px / median_r_px,
+    })
+}
+
 /// Scale lock from the black-disk radii of at least
 /// [`SCALE_LOCK_MIN_SAMPLES`] valid detections: `s_locked = median(r) /
 /// R_ref` and the spread IQR(r) / median(r) (FR-CAL-004, docs/10 §6.3).
@@ -115,18 +149,13 @@ pub fn scale_lock(
     if radii_px.len() < SCALE_LOCK_MIN_SAMPLES {
         return Err(CalibrationError::NotEnoughSamples);
     }
-    if radii_px.iter().any(|r| !r.is_finite() || *r <= 0.0) {
-        return Err(CalibrationError::InvalidRadius);
-    }
-    let mut sorted = radii_px.to_vec();
-    sorted.sort_by(f64::total_cmp);
-    let median_r_px = sorted_quantile(&sorted, 0.5);
-    let (q1_r_px, q3_r_px) = (
-        sorted_quantile(&sorted, 0.25),
-        sorted_quantile(&sorted, 0.75),
-    );
-    let iqr_r_px = q3_r_px - q1_r_px;
-    let spread = iqr_r_px / median_r_px;
+    let RadiusSpread {
+        median_r_px,
+        q1_r_px,
+        q3_r_px,
+        iqr_r_px,
+        spread,
+    } = radius_spread(radii_px).ok_or(CalibrationError::InvalidRadius)?;
     Ok(ScaleLockReport {
         samples: radii_px.len(),
         median_r_px,

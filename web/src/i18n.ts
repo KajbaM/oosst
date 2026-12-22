@@ -2594,6 +2594,13 @@ const en = {
   'detection.confidence': 'Confidence',
   'detection.noDisc': 'No disc',
   'detection.callsAgo': '{calls} calls ago',
+  'detection.radius.label': 'Disc radius',
+  'detection.radius.stable': '{median} px · spread {spread} % (stable, limit {limit} %)',
+  'detection.radius.unstable':
+    '{median} px · spread {spread} % (not stable, limit {limit} %). Check the lighting and the focus.',
+  'detection.radius.none': 'No disc in the last 10 s',
+  'detection.radius.start': '−10 s',
+  'detection.radius.now': 'now',
   'detection.notAvailable': ' · not available ({unavailable}×)',
   'detection.countersRestartWheneverDetection': 'Counters restart whenever the detection settings change.',
   'detection.startCameraPreviewSession':

@@ -924,6 +924,7 @@ fn router(state: AppState, policy: security::SharedPolicy) -> Router {
             "/api/v1/devices/cameras/{id}/performance",
             get(camera_performance),
         )
+        .route("/api/v1/devices/cameras/{id}/radius", get(camera_radius))
         .route(
             "/api/v1/devices/cameras/{id}/detection",
             get(camera_detection),
@@ -1626,6 +1627,11 @@ async fn camera_performance(State(state): State<AppState>, Path(id): Path<String
             .performance_for(&id)
             .unwrap_or(Value::Null),
     )
+}
+
+/// The disc radius of the last 10 s, or `null` (FR-DET-014).
+async fn camera_radius(State(state): State<AppState>, Path(id): Path<String>) -> Json<Value> {
+    Json(state.camera_settings.radius_for(&id).unwrap_or(Value::Null))
 }
 
 /// The preview limits of one client (`preview.max_fps`, `preview.max_width`,
