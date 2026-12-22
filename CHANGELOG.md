@@ -6,6 +6,7 @@ All notable changes to OOSST are in this file. The format follows [Keep a Change
 
 ### Changed
 
+- Pipeline drops over a reconnect (A10, NFR-REL-002, NFR-PERF-001, `drop-count-restart`): `camera.performance.pipeline_drops_since_station_start` counts the drops of all starts of the camera pipeline. The soak checks it, so the drops before the reconnect of the scenario at 120 s are no longer hidden.
 - Aim latency (NFR-LAT-001, `aim-wake`): the vision thread wakes the input loop for each frame, so a camera sample does not wait up to 5 ms for the next input tick. The wait of a sample between vision and session actor is 0.3 ms (p95) instead of 1.7 to 5.1 ms.
 - Priority of the real-time threads (NFR-PERF-011, FR-CAP-003, `thread-priority`): the camera, vision and audio threads run before the normal threads of the computer, so a virus scan or an update does not cause lost frames on Windows. The frame queue holds all buffers of the driver plus two frames. The diagnostics show `max_queue_wait_us` and `vision_priority_raised`. The Linux service gets the right for `SCHED_FIFO`. The simulated camera renders the frames of its frame loop before its first frame, so a load test does not skip frames.
 - Shot decisions during a slow History commit (NFR-LAT-001, `history-write-outbox`): the input loop does not wait for the answer of a shot, so the camera samples continue across a shot. The soak lines show the lost camera samples and the write outbox.
