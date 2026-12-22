@@ -982,16 +982,27 @@ pub(super) fn nominal_period_us(mode: &super::CameraModeSetting) -> i64 {
     }
 }
 
-/// The start mode of a camera without a saved mode: a mode that the
-/// device reports, chosen with the `camera.*` schema keys (FR-CAP-002, A3).
+/// The mode to open the camera in: the saved mode when the camera has it,
+/// else the start mode of the `camera.*` keys (FR-CAP-002). A profile can
+/// hold a mode that the camera does not have, for example of another camera.
 #[cfg_attr(not(any(target_os = "linux", windows)), allow(dead_code))]
-pub(super) fn default_mode(
+pub(super) fn start_mode(
     id: &str,
     settings: &CameraSettingsStore,
 ) -> Result<super::CameraModeSetting, String> {
+    let saved = settings.saved_modes(id);
     let report = super::native::modes(id, settings)?;
-    super::mode_choice::choose(&report, &settings.tracking.app.load().camera)
-        .ok_or_else(|| "The camera reports no capture mode".to_owned())
+    let mode = super::mode_choice::start(&report, &saved, &settings.tracking.app.load().camera)
+        .ok_or_else(|| "The camera reports no capture mode".to_owned())?;
+    if let Some(wanted) = saved.first().filter(|wanted| **wanted != mode) {
+        tracing::warn!(
+            camera = id,
+            saved = super::bandwidth::describe(wanted),
+            used = super::bandwidth::describe(&mode),
+            "The camera does not have the saved mode"
+        );
+    }
+    Ok(mode)
 }
 
 pub(super) fn encode_luma_jpeg(

@@ -1339,8 +1339,26 @@ impl CameraSettingsStore {
         device_id: &str,
         identity: Option<oosst_core::devices::identity::DeviceIdentity>,
     ) -> Result<(), String> {
-        // The current equipment profile uses the selected camera.
+        // The current equipment profile uses the selected camera. The mode
+        // and the control values of another camera do not apply to it: the
+        // profile gets the last values of the selected camera (FR-PRO-002).
+        // A profile without a camera keeps its values when the station has
+        // none for this camera.
+        let known = self.snapshot();
+        let mode = known.modes.get(device_id).cloned();
+        let controls = known.controls.get(device_id).cloned();
         self.update_equipment(|camera| {
+            let other_camera = camera
+                .device_id
+                .as_deref()
+                .is_some_and(|id| id != device_id);
+            let no_camera = camera.device_id.is_none();
+            if other_camera || (no_camera && mode.is_some()) {
+                camera.mode = mode;
+            }
+            if other_camera || (no_camera && controls.is_some()) {
+                camera.controls = controls.unwrap_or_default();
+            }
             camera.device_id = Some(device_id.to_owned());
             camera.identity.clone_from(&identity);
         });
@@ -1460,6 +1478,17 @@ impl CameraSettingsStore {
             .is_some()
     }
 
+    /// Changes the camera part of the current profile when it applies to
+    /// the camera `device_id` (see [`Self::equipment_for`]). A change on
+    /// another camera does not touch the profile (FR-PRO-002).
+    fn update_equipment_for(&self, device_id: &str, change: impl FnOnce(&mut EquipmentCamera)) {
+        self.update_equipment(|camera| {
+            if camera.device_id.as_deref().is_none_or(|id| id == device_id) {
+                change(camera);
+            }
+        });
+    }
+
     /// The camera part of the current profile when it applies to the
     /// camera `device_id` (the profile camera, or a profile without one).
     fn equipment_for(&self, device_id: &str) -> Option<Option<EquipmentCamera>> {
@@ -1476,7 +1505,7 @@ impl CameraSettingsStore {
     /// (FR-CAP-007). The settings file keeps the last value per camera,
     /// which applies when no profile is current.
     fn save_control(&self, device_id: &str, control_id: &str, value: Value) -> Result<(), String> {
-        self.update_equipment(|camera| {
+        self.update_equipment_for(device_id, |camera| {
             camera.controls.insert(control_id.to_owned(), value.clone());
         });
         self.update(|settings| {
@@ -1489,10 +1518,22 @@ impl CameraSettingsStore {
     }
 
     fn save_mode(&self, device_id: &str, mode: CameraModeSetting) -> Result<(), String> {
-        self.update_equipment(|camera| camera.mode = Some(mode.clone()));
+        self.update_equipment_for(device_id, |camera| camera.mode = Some(mode.clone()));
         self.update(|settings| {
             settings.modes.insert(device_id.to_owned(), mode);
         })
+    }
+
+    /// The saved modes for the camera, best first: the mode of the current
+    /// profile, then the last mode of this camera.
+    fn saved_modes(&self, device_id: &str) -> Vec<CameraModeSetting> {
+        let mut modes: Vec<CameraModeSetting> = self.mode_for(device_id).into_iter().collect();
+        if let Some(last) = self.snapshot().modes.get(device_id) {
+            if !modes.contains(last) {
+                modes.push(last.clone());
+            }
+        }
+        modes
     }
 
     fn mode_for(&self, device_id: &str) -> Option<CameraModeSetting> {

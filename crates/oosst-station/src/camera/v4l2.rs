@@ -6,8 +6,8 @@ use super::controls::{ControlInput, ControlKind, ControlSpec};
 use super::frame_time::v4l2_stamp;
 use super::luma::FrameGeometry;
 use super::platform::{
-    buffer_count, default_mode, encode_preview_jpeg, lost_timeout, nominal_period_us,
-    preview_quality, reapply_on_open, session_us, FIRST_FRAME_TIMEOUT,
+    buffer_count, encode_preview_jpeg, lost_timeout, nominal_period_us, preview_quality,
+    reapply_on_open, session_us, start_mode, FIRST_FRAME_TIMEOUT,
 };
 use super::v4l2_mode::{apply_mode, same_interval};
 use super::{
@@ -214,9 +214,19 @@ pub fn set_mode(
     let fourcc = FourCC::new(&fourcc_bytes);
     let path = node_path(id, settings)?;
     let device = Device::with_path(&path).map_err(|error| open_error(&path, error))?;
-    let supported_sizes = device
-        .enum_framesizes(fourcc)
-        .map_err(|error| error.to_string())?;
+    let supported_sizes =
+        device
+            .enum_framesizes(fourcc)
+            .map_err(|error| match error.raw_os_error() {
+                // The driver answers `EINVAL` for a format that it does not have.
+                Some(libc::EINVAL) => {
+                    format!(
+                        "The camera does not have the pixel format {}",
+                        requested.fourcc
+                    )
+                }
+                _ => error.to_string(),
+            })?;
     if !supported_sizes.iter().any(|size| match &size.size {
         FrameSizeEnum::Discrete(discrete) => {
             discrete.width == requested.width && discrete.height == requested.height
@@ -288,10 +298,7 @@ pub fn set_mode(
 }
 
 pub fn preview_frame(id: &str, settings: &CameraSettingsStore) -> Result<Vec<u8>, String> {
-    let selected_mode = match settings.mode_for(id) {
-        Some(mode) => mode,
-        None => default_mode(id, settings)?,
-    };
+    let selected_mode = start_mode(id, settings)?;
     let selected_mode = set_mode(id, &selected_mode, settings)?;
     let path = node_path(id, settings)?;
     let device = Device::with_path(&path).map_err(|error| open_error(&path, error))?;
@@ -541,10 +548,7 @@ pub(super) fn open_source(
     id: &str,
     settings: &CameraSettingsStore,
 ) -> Result<Box<dyn FrameSource>, String> {
-    let selected_mode = match settings.mode_for(id) {
-        Some(mode) => mode,
-        None => default_mode(id, settings)?,
-    };
+    let selected_mode = start_mode(id, settings)?;
     let selected_mode = set_mode(id, &selected_mode, settings)?;
     let node = find_node(id, settings)?;
     if let Err(error) = settings.refresh_identity(id, &node.identity) {
