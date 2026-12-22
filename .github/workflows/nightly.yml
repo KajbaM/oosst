@@ -12,7 +12,8 @@ permissions:
 
 # Only one Nightly run at a time. A manual run during the scheduled run
 # waits for it, and the two runs do not share the runners and the caches
-# (ci-release-process 2.5).
+# (ci-release-process 2.5). A push to a branch cancels the manual runs of
+# that branch (`nightly-cancel.yml`, ci-release-process 2.6).
 concurrency:
   group: nightly-${{ github.ref }}
   cancel-in-progress: false

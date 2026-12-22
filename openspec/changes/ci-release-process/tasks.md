@@ -13,6 +13,8 @@
 - [x] 2.3 Add `release.yml`. Verify: a tag `v0.9.0-rc.1` on a test branch creates a draft release with the Linux artifacts (then delete the draft and the tag).
 - [x] 2.4 Retry a failed Rust test once in CI, as the Playwright tests do (project owner, 2026-12-07; docs/19 §2.6). Write the tests first (`ci_test_retry_*` in `xtask/src/test_retry.rs`). Verify: `CI=true cargo xtask ci` with a test that fails once passes and names it as flaky.
 - [x] 2.5 Set the concurrency of the workflows (project owner, 2026-12-21). `ci.yml`: a new push to a pull request cancels the older run of that pull request; a push to `main` waits for the running run of `main`, so that each merge gets a result. `nightly.yml`: one run at a time; a manual run waits for the scheduled run. `release.yml` keeps its setting: a tag run is never cancelled. Test `nfr_main_004_workflows_cancel_only_stale_pull_request_runs`. Verify: `cargo test -p xtask`.
+- [x] 2.6 A push to a branch cancels the Nightly runs of the older commits of that branch (project owner, 2026-12-22). `nightly-cancel.yml` runs on each push to a branch other than `main` and joins the concurrency group of `nightly.yml` with `cancel-in-progress: true`. A push that changes only documents or OpenSpec files cancels nothing. Test `nfr_main_004_a_push_to_a_branch_cancels_its_stale_nightly_runs`. Verify: `cargo test -p xtask`, and a push during a manual Nightly run of a branch cancels that run.
+  - Result (2026-12-22, test branch): Nightly run 51017955277 continued after a push of documents only. The next push with a code file cancelled it (run 51018106388 of `nightly-cancel.yml`).
 
 ## 3. Repository rules
 
