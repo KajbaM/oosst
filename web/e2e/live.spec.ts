@@ -1340,7 +1340,8 @@ test('FR-SET-004 FR-DET-014 detection methods panel shows the measured cost per 
   await page.route(`**/api/v1/devices/cameras/${deviceId}/modes`, (route) =>
     route.fulfill({ json: { id: deviceId, formats: [] } }),
   );
-  const method = (runs: number, found: number, used: number, mean_us: number) => ({
+  const method = (runs: number, found: number, used: number, mean_us: number, last: unknown) => ({
+    last,
     available: true,
     runs,
     found,
@@ -1355,7 +1356,18 @@ test('FR-SET-004 FR-DET-014 detection methods panel shows the measured cost per 
       json: {
         running: true,
         // 80 % of the frames since the last poll failed the confidence gate.
-        tracker: { processed: 200 * polls, rej_confidence: 160 * polls },
+        tracker: {
+          processed: 200 * polls,
+          valid: 20 * polls,
+          rejected: 180 * polls,
+          rej_no_candidate: 11 * polls,
+          rej_confidence: 160 * polls,
+          rej_radius: 6 * polls,
+          rej_jump: 3 * polls,
+          spikes: 7,
+          dropped_frames: 0,
+          segments: 2,
+        },
         elapsed_s: 2,
         captured: 200,
         processed: 200,
@@ -1379,9 +1391,15 @@ test('FR-SET-004 FR-DET-014 detection methods panel shows the measured cost per 
           fused: 190,
           mean_us: 640,
           methods: {
-            D1: method(200, 180, 180, 210),
-            D2: method(190, 190, 190, 380),
-            D3: method(20, 10, 10, 1500),
+            D1: method(200, 180, 180, 210, { calls_ago: 0, result: null }),
+            D2: method(190, 190, 190, 380, {
+              calls_ago: 0,
+              result: { u: 320.14, v: 240.26, r: 45.22, confidence: 0.934 },
+            }),
+            D3: method(20, 10, 10, 1500, {
+              calls_ago: 12,
+              result: { u: 321, v: 239, r: 44.9, confidence: 0.61 },
+            }),
           },
         },
       },
@@ -1396,6 +1414,39 @@ test('FR-SET-004 FR-DET-014 detection methods panel shows the measured cost per 
   await expect(cost.getByRole('row', { name: /D1 · threshold blob/ })).toContainText('210 µs');
   await expect(cost.getByRole('row', { name: /D3 · circle search/ })).toContainText('10 %');
   await expect(cost.getByRole('row', { name: /D3 · circle search/ })).toContainText('1.50 ms');
+  // The live result of each detector: centre, radius and confidence.
+  const cells = (name: RegExp) => cost.getByRole('row', { name }).getByRole('cell');
+  await expect(cells(/D1 · threshold blob/)).toHaveText([
+    '100 %',
+    '90 %',
+    '95 %',
+    '210 µs',
+    'No disc',
+    '--',
+    '--',
+  ]);
+  await expect(cells(/D2 · edge fit/)).toHaveText([
+    '95 %',
+    '100 %',
+    '100 %',
+    '380 µs',
+    '320.1, 240.3',
+    '45.2',
+    '0.93',
+  ]);
+  await expect(cells(/D3 · circle search/)).toHaveText([
+    '10 %',
+    '50 %',
+    '5 %',
+    '1.50 ms',
+    '321.0, 239.0 12 calls ago',
+    '44.9',
+    '0.61',
+  ]);
+  // The rejection rates by reason.
+  await expect(page.getByRole('status', { name: 'Tracking diagnostics' })).toContainText(
+    'Valid 10.0 % · no disc 5.5 % · confidence 80.0 % · radius 3.0 % · jump 1.5 % · spikes 7 · trace segments 2',
+  );
   // Frames failing the confidence gate are called out (audio shots need them).
   await expect(page.getByRole('alert', { name: 'Detection confidence warning' })).toContainText(
     '80 % of frames are below the minimum confidence',

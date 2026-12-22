@@ -1468,6 +1468,16 @@ mod tests {
             (Some(0), Some(0))
         );
         assert_eq!(methods["D2"]["available"], true);
+        // The live result of each method; D2 and D3 did not run.
+        let last = &methods["D1"]["last"];
+        assert_eq!(last["calls_ago"], 0);
+        for (key, expected) in [("u", 48.0), ("v", 48.0), ("r", 20.0)] {
+            let value = last["result"][key].as_f64().expect("result");
+            assert!((value - expected).abs() < 0.5, "{key} {value}");
+        }
+        let confidence = last["result"]["confidence"].as_f64().expect("result");
+        assert!(confidence > 0.0 && confidence <= 1.0);
+        assert!(methods["D2"]["last"].is_null() && methods["D3"]["last"].is_null());
         // Only a change of the detection settings restarts the counters.
         let trace_only = app
             .apply_patch(&serde_json::json!({"trace": {"gap_break_ms": 80}}))

@@ -88,6 +88,19 @@ impl MethodStats {
     }
 }
 
+/// The newest run of one method (FR-DET-014).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LastRun {
+    /// Detector calls since this run; 0 if the method ran in the last call.
+    pub calls_ago: u64,
+    /// The candidate that fusion selected; `None` if the method found no
+    /// disc.
+    pub best: Option<Candidate>,
+}
+
+/// The call number of a run and the candidate that fusion selected.
+type NumberedRun = (u64, Option<Candidate>);
+
 /// Counters of a [`FusedDetector`] since it was built or last reset.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct FusionStats {
@@ -134,6 +147,9 @@ pub struct FusedDetector {
     detectors: Vec<Box<dyn Detector + Send>>,
     clock: Option<Clock>,
     stats: RefCell<FusionStats>,
+    /// The call number and the selected candidate of the newest run of D1,
+    /// D2 and D3 (FR-DET-014).
+    last: Cell<[Option<NumberedRun>; 3]>,
     /// Armed by [`Self::request_debug`]; the per-frame path reads only
     /// this flag (FR-DET-012).
     debug_armed: Cell<bool>,
@@ -149,6 +165,7 @@ impl FusedDetector {
             detectors,
             clock: None,
             stats: RefCell::new(FusionStats::default()),
+            last: Cell::new([None; 3]),
             debug_armed: Cell::new(false),
             debug: RefCell::new(DebugFrame::default()),
             debug_details: RefCell::new(Vec::new()),
@@ -178,6 +195,15 @@ impl FusedDetector {
 
     pub fn reset_stats(&self) {
         *self.stats.borrow_mut() = FusionStats::default();
+        self.last.set([None; 3]);
+    }
+
+    /// The newest run of `method` since construction or the last
+    /// [`Self::reset_stats`]; `None` if the method did not run.
+    pub fn last_run(&self, method: Method) -> Option<LastRun> {
+        let (call, best) = self.last.get()[slot(method)]?;
+        let calls_ago = self.stats.borrow().calls.saturating_sub(call + 1);
+        Some(LastRun { calls_ago, best })
     }
 
     /// Continues counting from earlier stats (for example after a rebuild
@@ -242,6 +268,9 @@ impl FusedDetector {
             entry.found += u64::from(!candidates.is_empty());
         }
         let best = select(&candidates, hints);
+        let mut last = self.last.get();
+        last[slot(method)] = Some((self.stats.borrow().calls, best));
+        self.last.set(last);
         if self.debug_armed.get() {
             let request = self.debug.borrow().request;
             let detail = detector.debug_detail(frame, roi, hints, &request);
@@ -458,6 +487,15 @@ impl Detector for FusedDetector {
 
     fn detect(&self, frame: &LumaFrame<'_>, roi: &Roi, hints: &Hints) -> Vec<Candidate> {
         self.run(frame, roi, hints).fused.into_iter().collect()
+    }
+}
+
+/// The place of a method in [`FusedDetector::last`].
+fn slot(method: Method) -> usize {
+    match method {
+        Method::D1 => 0,
+        Method::D2 => 1,
+        Method::D3 => 2,
     }
 }
 
