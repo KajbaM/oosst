@@ -311,6 +311,6 @@ When a session starts, the profile matching the selected equipment and range set
 | AT-CAL-03 | Target displaced +10 px in v (down), s = 2 | a = (0, +5.0) mm |
 | AT-CAL-04 | φ = 10°, a_cam = (10, 0) | a_rot = (9.848, −1.736) |
 | AT-CAL-05 | Last-shot correction: last shot at (3, −1), click at (0, 0), Z_old = (0.5, 0.5) | Z_new = (−2.5, 1.5) |
-| AT-CAL-06 | MPI zero with shots (1,1), (3,1), (2,4) | Z_new = Z_old + (−2, −2) |
+| AT-CAL-06 | MPI zero with shots (1,1), (3,1), (2,4) | Z_new = Z_old + (−2, −2): exact in the core; within 0.1 mm through the station with the simulated camera, because the shot positions come from the detected frames |
 | AT-CAL-07 | Retroactive "current series" | All series shots recomputed; earlier series unchanged; audit entry created |
 | AT-CAL-08 | Roll wizard on a synthetic sweep at 7° | φ = 7° ± 0.5° |
