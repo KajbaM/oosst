@@ -1240,9 +1240,13 @@ body {
   height: auto;
   aspect-ratio: 1;
 }
+/* The label can lie on the target paper, so it has the background of the
+   stage (NFR-USA-004). */
 .target-axis {
   position: absolute;
-  color: var(--n-51-2);
+  padding: 2px 4px;
+  color: var(--n-57);
+  background: var(--n-14-2);
   font:
     11px/1 ui-monospace,
     SFMono-Regular,
@@ -1250,10 +1254,10 @@ body {
   letter-spacing: 0.8px;
 }
 .target-axis-x {
-  bottom: 11px;
+  bottom: 9px;
 }
 .target-axis-y {
-  left: 10px;
+  left: 8px;
   writing-mode: vertical-rl;
   transform: rotate(180deg);
 }
@@ -1274,7 +1278,7 @@ body {
     monospace;
 }
 .metric-row small {
-  color: var(--n-49);
+  color: var(--n-57);
   font:
     11px/1 ui-monospace,
     SFMono-Regular,
@@ -1356,7 +1360,7 @@ table {
 }
 th {
   padding: 8px 10px;
-  color: var(--n-52);
+  color: var(--n-57);
   border-bottom: 1px solid var(--n-24);
   font:
     11px/1 ui-monospace,
@@ -1389,14 +1393,14 @@ td {
   font-weight: 800;
 }
 .muted {
-  color: var(--n-43);
+  color: var(--n-57);
 }
 .empty-row {
   min-height: 72px;
   display: flex;
   align-items: center;
   gap: 11px;
-  color: var(--n-54-3);
+  color: var(--n-57);
   font-size: 11px;
 }
 .empty-icon {
@@ -1414,7 +1418,7 @@ td {
   align-items: center;
   gap: 21px;
   background: var(--n-07);
-  color: var(--n-54-2);
+  color: var(--n-57);
   font:
     11px/1 ui-monospace,
     SFMono-Regular,
@@ -1631,7 +1635,7 @@ td {
   display: flex;
   gap: 18px;
   margin: 10px 0 0 103px;
-  color: var(--n-56);
+  color: var(--n-57);
   font:
     11px/1.3 ui-monospace,
     SFMono-Regular,
@@ -1686,7 +1690,7 @@ td {
 .control-name span {
   display: block;
   margin-top: 4px;
-  color: var(--n-49-2);
+  color: var(--n-57);
   font:
     11px/1 ui-monospace,
     SFMono-Regular,
@@ -1699,11 +1703,11 @@ td {
     sans-serif;
 }
 .unsupported-control {
-  color: var(--n-49-2);
+  color: var(--n-57);
   font-size: 11px;
 }
 .control-range {
-  color: var(--n-54-3);
+  color: var(--n-57);
   text-align: right;
   font:
     11px/1.3 ui-monospace,
@@ -1848,7 +1852,7 @@ td {
 }
 .audio-meter-note {
   margin-top: 10px;
-  color: var(--n-53);
+  color: var(--n-57);
   font-size: 11px;
 }
 .mode-picker-grid {
@@ -2100,7 +2104,7 @@ td {
   min-height: 120px;
   display: grid;
   place-items: center;
-  color: var(--n-54-3);
+  color: var(--n-57);
   border: 1px dashed var(--n-30);
   background: var(--n-11);
   font-size: 11px;
@@ -2421,7 +2425,7 @@ td {
 }
 .live-tile dd small {
   margin-left: 3px;
-  color: var(--n-52-2);
+  color: var(--n-57);
   font-size: 11px;
 }
 .live-tile.accent {
@@ -2520,7 +2524,7 @@ td {
 .live-side th small {
   display: block;
   margin-top: 2px;
-  color: var(--n-39);
+  color: var(--n-57);
   font-size: 11px;
   text-transform: none;
 }

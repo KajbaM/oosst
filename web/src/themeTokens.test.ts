@@ -121,42 +121,74 @@ function luminance(value: string): number {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-describe('FR-UI-006 text contrast', () => {
-  it('fr_ui_006_nfr_usa_004_text_tokens_reach_4_5_to_1_in_both_themes', () => {
-    const theme = readFileSync(join(here, 'theme.css'), 'utf8');
-    const styles = readFileSync(join(here, 'styles.css'), 'utf8');
-    const aliases = new Map(
-      [...styles.slice(0, styles.indexOf('@media')).matchAll(/(--[\w-]+):\s*var\((--[\w-]+)\)/g)].map((m) => [
-        m[1],
-        m[2],
-      ]),
-    );
-    const block = (selector: string) => {
-      const start = theme.indexOf(selector);
-      const body = theme.slice(theme.indexOf('{', start) + 1, theme.indexOf('}', start));
-      return new Map([...body.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2]]));
-    };
-    const pairs = [
-      ['--n-90', '--n-10-3'],
-      ['--muted', '--surface'],
-      ['--soft', '--surface'],
-      ['--paper', '--panel'],
-      ['--lime', '--surface'],
-      ['--orange', '--surface'],
-    ];
-    const failures: string[] = [];
-    for (const [name, tokens] of [
-      ['dark', block(':root {')],
-      ['light', block(":root[data-theme='light'] {")],
-    ] as const) {
-      const value = (token: string) => tokens.get(aliases.get(token) ?? token) ?? '';
-      for (const [text, background] of pairs) {
-        const [a, b] = [luminance(value(text)), luminance(value(background))].sort((x, y) => y - x);
-        const ratio = (a + 0.05) / (b + 0.05);
-        if (ratio < 4.5) failures.push(`${name}: ${text} on ${background} = ${ratio.toFixed(2)}`);
+/** The token values of each theme, and the token that a CSS alias names. */
+function themes() {
+  const theme = readFileSync(join(here, 'theme.css'), 'utf8');
+  const styles = readFileSync(join(here, 'styles.css'), 'utf8');
+  const aliases = new Map(
+    [...styles.slice(0, styles.indexOf('@media')).matchAll(/(--[\w-]+):\s*var\((--[\w-]+)\)/g)].map((m) => [
+      m[1],
+      m[2],
+    ]),
+  );
+  const block = (selector: string) => {
+    const start = theme.indexOf(selector);
+    const body = theme.slice(theme.indexOf('{', start) + 1, theme.indexOf('}', start));
+    const tokens = new Map([...body.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2]]));
+    return (token: string) => tokens.get(aliases.get(token) ?? token) ?? '';
+  };
+  return [
+    ['dark', block(':root {')],
+    ['light', block(":root[data-theme='light'] {")],
+  ] as const;
+}
+
+/** The text and background tokens of each CSS rule that has a text token. */
+function textRules() {
+  return styleSheets(here).flatMap((path) => {
+    const css = readFileSync(path, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    return [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].flatMap(([, selector, body]) => {
+      const text = /(?<![\w-])color:\s*var\((--[\w-]+)\)/.exec(body)?.[1];
+      const background = /(?<![\w-])background(?:-color)?:\s*var\((--[\w-]+)\)/.exec(body)?.[1];
+      const name = `${relative(here, path)} ${selector.trim().replace(/\s+/g, ' ')}`;
+      return text ? [{ name, text, background }] : [];
+    });
+  });
+}
+
+const OPAQUE = /^(#[0-9a-f]{6}|hsl\(\d+ \d+% \d+%\))$/;
+
+function contrast(a: string, b: string): number {
+  const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (light + 0.05) / (dark + 0.05);
+}
+
+describe('NFR-USA-004 text contrast', () => {
+  it('fr_ui_006_nfr_usa_004_each_text_token_reaches_4_5_to_1_in_both_themes', () => {
+    const rules = textRules();
+    expect(rules.length).toBeGreaterThan(300);
+    const failures = new Set<string>();
+    let checked = 0;
+    for (const [theme, value] of themes()) {
+      for (const { name, text, background } of rules) {
+        // A rule with a background has its own pair. Other text is on the
+        // page, a panel or a raised surface.
+        const backgrounds =
+          background && OPAQUE.test(value(background))
+            ? [background]
+            : ['--n-10-3', '--panel', '--surface', '--surface-raised'];
+        // An alias of one style sheet, for example `--stats-ink`, and a
+        // translucent colour: the e2e test reads them from the page.
+        if (!OPAQUE.test(value(text))) continue;
+        for (const token of backgrounds) {
+          const ratio = contrast(value(text), value(token));
+          checked += 1;
+          if (!(ratio >= 4.5)) failures.add(`${theme}: ${name}: ${text} on ${token} = ${ratio.toFixed(2)}`);
+        }
       }
     }
-    expect(failures).toEqual([]);
+    expect([...failures]).toEqual([]);
+    expect(checked).toBeGreaterThan(1500);
   });
 });
 
