@@ -16,13 +16,14 @@
 //! no IPv6 address, because no request can arrive on one.
 
 use crate::security::{Policy, SharedPolicy};
+use axum::serve::{ListenerExt, TapIo};
 use std::{
     collections::BTreeSet,
     net::{IpAddr, Ipv4Addr},
     sync::Arc,
     time::Duration,
 };
-use tokio::net::TcpListener;
+use tokio::net::{TcpListener, TcpStream};
 
 /// The period of the interface-list refresh (ADR-013).
 pub const REFRESH: Duration = Duration::from_secs(10);
@@ -55,6 +56,23 @@ pub async fn bind(
     Err(last_error.unwrap_or_else(|| {
         std::io::Error::new(std::io::ErrorKind::InvalidInput, "no station port to bind")
     }))
+}
+
+/// Turns on `TCP_NODELAY` for each accepted connection (NFR-LAT-002).
+///
+/// Without it, the system keeps a small packet back until the client
+/// confirms the packet before it. A live `aim` message then waits up to
+/// 40 ms, or for one Wi-Fi round trip.
+pub fn send_at_once(listener: TcpListener) -> TapIo<TcpListener, fn(&mut TcpStream)> {
+    listener.tap_io(|stream| no_send_delay(stream))
+}
+
+/// Turns on `TCP_NODELAY` for one connection. A failure is logged (A10):
+/// the connection works, but its messages can be late.
+pub fn no_send_delay(stream: &TcpStream) {
+    if let Err(error) = stream.set_nodelay(true) {
+        tracing::warn!(%error, "could not turn on TCP_NODELAY");
+    }
 }
 
 /// The kind of a LAN address, in rank order (FR-NET-003, docs/14 §9).
@@ -564,6 +582,18 @@ mod tests {
             ),
             None => eprintln!("SKIP connect part: this computer has no LAN IPv4 address"),
         }
+    }
+
+    /// NFR-LAT-002: the system does not keep a small live message back
+    /// until the client confirms the message before it.
+    #[tokio::test]
+    async fn nfr_lat_002_an_accepted_connection_sends_at_once() {
+        let listener = bind(false, [0]).await.expect("bind");
+        let address = listener.local_addr().expect("address");
+        let mut listener = send_at_once(listener);
+        let _client = TcpStream::connect(address).await.expect("connect");
+        let (accepted, _) = axum::serve::Listener::accept(&mut listener).await;
+        assert!(accepted.nodelay().expect("option"));
     }
 
     #[tokio::test]

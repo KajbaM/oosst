@@ -598,7 +598,7 @@ async fn station_main() -> anyhow::Result<()> {
     let reason = tokio::select! {
         // The peer address decides the role (FR-NET-003, docs/17 §2).
         result = std::future::IntoFuture::into_future(axum::serve(
-            listener,
+            network::send_at_once(listener),
             app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
         )) => {
             stop_advertisement(&advertisement).await;

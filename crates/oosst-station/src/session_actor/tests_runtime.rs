@@ -696,6 +696,39 @@ fn fr_det_009_only_classified_camera_samples_feed_the_session() {
     assert_eq!(actor.diagnostics(0, 0).camera_samples, 3);
 }
 
+/// FR-DET-009 "The last sample before a loss waits one frame": the first
+/// frame without an aim point confirms the sample before it, one time.
+#[test]
+fn fr_det_009_a_frame_without_a_target_confirms_the_sample_before_it() {
+    let (sender, mut rx) = broadcast::channel(1 << 12);
+    let mut actor = Actor::new(sender);
+    actor
+        .new_session(spec("camera", &default_target(), "camera"))
+        .expect("session");
+    let origin = actor.clock_origin.expect("session clock");
+    let provisional = |index| camera::CameraSample {
+        provisional: true,
+        ..camera_frame(origin, index, true)
+    };
+    let confirmed = |rx: &mut broadcast::Receiver<ServerEvent>| -> Vec<u64> {
+        events(rx)
+            .iter()
+            .filter(|e| e.kind == "aim.confirm")
+            .map(|e| e.data["seq"].as_u64().expect("seq"))
+            .collect()
+    };
+    actor.camera_sample(provisional(0));
+    actor.camera_sample(camera_frame(origin, 0, true));
+    // The next aim message releases sample 0, so no confirmation is sent.
+    actor.camera_sample(provisional(1));
+    actor.camera_sample(camera_frame(origin, 1, true));
+    assert!(confirmed(&mut rx).is_empty());
+    actor.camera_sample(camera_frame(origin, 2, false));
+    assert_eq!(confirmed(&mut rx), [1]);
+    actor.camera_sample(camera_frame(origin, 3, false));
+    assert!(confirmed(&mut rx).is_empty());
+}
+
 /// FR-NET-005: each camera sample that the actor sends on `aim` adds its
 /// frame-to-emission latency to the window of the `perf` channel. A
 /// rejected sample is not sent, so it adds no latency.

@@ -511,6 +511,30 @@ fn fr_det_009_spike_delay_holds_one_frame_and_retracts_spikes() {
     assert_eq!(hub.diagnostics()["retract_unmatched"], 1);
 }
 
+/// FR-DET-009 "The last sample before a loss waits one frame": the
+/// confirmation releases the held sample, and no client gets a message
+/// about it.
+#[test]
+fn fr_det_009_a_confirmed_last_sample_is_released_without_a_next_aim_message() {
+    let hub = hub(HubConfig::default());
+    let delayed = connect(&hub, &[ALL], true);
+    let early = connect(&hub, &[ALL], false);
+    drain(&hub, &delayed);
+    drain(&hub, &early);
+    let now = Instant::now();
+    hub.ingest(provisional(10_000, 1.0, 41), now);
+    assert!(drain(&hub, &delayed).is_empty());
+    assert_eq!(seqs(&drain(&hub, &early), "aim"), [1]);
+    hub.ingest(event("aim.confirm", AIM, 20_000, json!({"seq": 41})), now);
+    let seen = drain(&hub, &delayed);
+    assert_eq!(seen.len(), 1, "{seen:?}");
+    assert_eq!(seqs(&seen, "aim"), [1]);
+    assert!(drain(&hub, &early).is_empty());
+    // The confirmation takes no sequence number, so there is no gap (A6).
+    hub.ingest(aim(30_000, 2.0), now);
+    assert_eq!(seqs(&drain(&hub, &delayed), "aim"), [2]);
+}
+
 /// FR-DET-009 (docs/17 §3.3): a client without `spike_delay` sees the
 /// provisional mark (flag bit `PROVISIONAL`, JSON `provisional: true`).
 /// A `spike_delay` client gets the classified sample without it.

@@ -162,6 +162,7 @@ impl Actor {
         self.camera_counts = crate::diagnostics::CameraSampleCounts::default();
         self.camera_loss_reported = false;
         self.camera_provisional = None;
+        self.camera_confirmed = None;
         self.simulator_ticks = 0;
         self.simulator_last_us = 0;
         self.simulator_skipped_shots = 0;

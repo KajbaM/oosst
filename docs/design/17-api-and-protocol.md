@@ -316,7 +316,8 @@ S→C {"type":"ack","id":"r-18","data":{"ok":false,"error":{"code":"not_allowed"
 
 **Spike delay and `aim.retract` (FR-DET-009).**
 - A producer marks a sample that is not yet classified with `data.provisional = true`. It retracts a sample with an `aim.retract` event whose `data.seq` is the producer seq, or whose `data.t_us` is the sample time.
-- The station holds a provisional sample for `spike_delay` clients until the next `aim` message, an `aim.retract`, or 100 ms.
+- The station holds a provisional sample for `spike_delay` clients until the next `aim` message, an `aim.retract`, or 100 ms. *Added 2026-12-22:* a next frame without a target also ends the hold, because the tracker then confirmed the sample. No client gets a message about it.
+- *Added 2026-12-22.* Each connection has `TCP_NODELAY` (NFR-LAT-002). Without it, the system keeps a small `aim` message back until the client confirms the message before it. Some samples were then 20 to 40 ms late.
 - A retracted sample goes to `spike_delay` clients with `x_mm`/`y_mm` = NaN and `SPIKE` + `REJECTED` flags. Reason: the `aim` seqs stay continuous, so the client sees no gap.
 - `aim.retract` is a channel with its own `seq`. Its data is `{seq, t_us}` with the hub `seq` of the sample. Only clients with `spike_delay: false` receive it.
 - A client with `spike_delay: false` gets a provisional sample with flag bit 13 `PROVISIONAL` (`08` §8.1). In the JSON encoding, `data.provisional` is `true`. A `spike_delay` client never sees the bit. The bit was reserved before, so older clients ignore it.
