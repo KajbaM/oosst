@@ -9,40 +9,42 @@ The classic definitions follow the public descriptions of commercial optical tra
 ## 1. Conventions
 
 - **Inputs per shot:**
-  - The shot's episode aim samples: valid samples only, so spikes and rejected samples are excluded. Interpolated samples are used for metrics within `interp_max_ms`.
+  - The shot's episode aim samples: valid samples only, so spikes and rejected samples are excluded. A short gap counts as covered time (see **Time weighting**).
   - The shot time t_s and the shot point P_s (`09-shot-detection-and-av-sync.md` §7).
   - The target geometry: S10 and ring width w (`07-targets-and-scoring.md`).
   - Previous shots.
 - **Windows** are relative to the shot. `W[a, b]` contains the samples with `t_s + a ≤ t ≤ t_s + b` (ms).
-- **Time weighting.** Each valid sample i represents the interval [t_i, t_{i+1}), clipped to the window, where t_{i+1} is the next valid sample's time. If t_{i+1} − t_i > `interp_max_ms`, the sample represents only `interp_max_ms`; the rest is *uncovered*. Durations always come from **µs timestamps**. Never assume a fixed frame period.
+- **Time weighting.** Each valid sample i represents the interval [t_i, t_{i+1}), clipped to the window, where t_{i+1} is the next valid sample's time. If t_{i+1} − t_i is more than the **gap limit**, the sample represents only the gap limit; the rest is *uncovered*. The gap limit is 2.5 × the median period of the valid samples of the shot (`metrics::window::max_gap`). This is the `auto` value of `trace.interp_max_ms`, measured from the samples. The metrics do not read `trace.interp_max_ms`: a stored session must give the same values after that setting changes, and the setting only controls the shot position (`09` §7) and the joins of the trace (`08` §6.3). Durations always come from **µs timestamps**. Never assume a fixed frame period.
 - **Coverage** = covered time / window length. If coverage < 80 %, the metric gets the quality flag `low_coverage` but is still reported.
 - **Path length** uses positions smoothed by a centred moving average over `metrics.speed_smoothing_ms` (default 20 ms), **restricted to samples inside the metric window**. Near the window edges the kernel's half-width shrinks **symmetrically** to the distance from the edge, so edge samples are unsmoothed. Samples outside the window, for example after the shot, never influence a pre-shot metric. The smoothing suppresses measurement noise, which would otherwise inflate speeds. Segments across uncovered gaps are not counted.
-- **Percent-in-zone metrics** (`p10_0`, `p10a0`, `p10_5`, `p10a5`, `hold_ratio`) = 100 × (covered time inside the zone within the window) / (**covered** time within the window). Uncovered gaps reduce coverage (and can set `low_coverage`) but are never counted as "outside".
+- **Percent-in-zone metrics** (`p10_0`, `p10a0`, `p10_5`, `p10a5`, `hold_ratio_pct`) = 100 × (covered time inside the zone within the window) / (**covered** time within the window). Uncovered gaps reduce coverage (and can set `low_coverage`) but are never counted as "outside".
 - **Control interval C** = `metrics.control_time_ms` (default **1000 ms**, user-adjustable, as in classic trainers). Changing it recomputes stored sessions on demand.
 - Units: mm (nominal), ms or s, mm/s, %.
 
 ## 2. classic shot parameters (shot table columns)
 
-| Key | Column | Unit | Definition | Default visible |
+The keys are the registry keys (§2.6). `no`, `d` and `r` are columns of the shot table itself. The core defines the default columns of the shot table once (`metrics::SHOT_TABLE_COLUMNS`, WASM `shot_table_columns_json`): the rows with ✓. The metric selection of History has its own default, the `default_visible` keys of the registry (§2.6, FR-MET-011), because it shows metric values without the shot data.
+
+| Key | Column | Unit | Definition | Shot table default |
 |---|---|---|---|---|
 | `no` | **No** | — | Shot number (`12` §4) | ✓ |
-| `dir` | **D** | glyph / deg | Direction of the shot from the target centre: θ = atan2(x, y) clockwise from 12 o'clock. Shown as an 8-way arrow; the detail view shows θ and the clock position. | ✓ |
-| `score` | **R** | ring | Score in the client's display mode (decimal/integer), with an X marker | ✓ |
-| `T_ms` | **T** | s | **Aiming time** (§2.1) | ✓ |
+| `d` | **D** | glyph / deg | Direction (`dir_deg`) of the shot from the target centre: θ = atan2(x, y) clockwise from 12 o'clock. Shown as an 8-way arrow; the detail view shows θ and the clock position. | ✓ |
+| `r` | **R** | ring | Score in the client's display mode (decimal/integer), with an X marker | ✓ |
+| `aiming_time_s` | **T** | s | **Aiming time** (§2.1) | ✓ |
 | `p10_0` | **10.0** | % | Share of the **covered** control interval W[−C, 0] with the aim point inside the **10.0 zone**: d(t) ≤ S10, the region where a shot would score ≥ 10.0 | ✓ |
 | `p10a0` | **10a0** | % | Share of the **covered** control interval inside a circle of radius S10 centred on the **absolute-ten centre** c_a (§2.2) | ✓ |
-| `S1` | **S1** | mm/s | Mean aim-point speed over W[−1000, 0]: path length / covered time | ✓ |
-| `S2` | **S2** | mm/s | Mean aim-point speed over W[−250, 0] (`metrics.s2_window_ms`) | ✓ |
-| `DA` | **DA** | mm | Distance metric, configurable (§2.3). Default: distance between the **target centre and the shot** | ✓ |
-| `L` | **L** | mm | Trace length over the control interval W[−C, 0] | optional |
-| `L250` | L/250 | mm | Trace length over W[−250, 0] | optional |
+| `s1_mm_s` | **S1** | mm/s | Mean aim-point speed over W[−1000, 0]: path length / covered time. The window is fixed; the control time does not change it. | ✓ |
+| `s2_mm_s` | **S2** | mm/s | Mean aim-point speed over the S2 window W[−`metrics.s2_window_ms`, 0] (default 250 ms) | ✓ |
+| `da_mm` | **DA** | mm | Distance metric, configurable (§2.3). Default: distance between the **target centre and the shot** | ✓ |
+| `l_mm` | **L** | mm | Trace length over the control interval W[−C, 0] | optional |
+| `l250_mm` | L/250 | mm | Trace length over the S2 window (250 ms by default, as in the classic column) | optional |
 | `p10_5` | 10.5 | % | As 10.0, but the zone scores ≥ 10.5: d ≤ S10 − 0.5·w (AR 1.25 mm, AP 4.0 mm). This is the classic "steadiness in 10.5". | optional |
 | `p10a5` | 10a5 | % | As 10a0, with the 10.5 zone radius | optional |
-| `aap_dev` | AAPd | mm | Distance between the **average aiming point** (AAP, §2.4) and the shot point. This is the classic "distance between average aiming point and shot hole", a release/trigger-control indicator. | optional |
-| `aap_off` | AAPc | mm | Distance from the AAP to the target centre ("accuracy of aiming" for this shot) | optional |
-| `dt_prev` | Δt | s | Time since the previous valid shot of any scoring kind | optional |
+| `aap_dev_mm` | AAPd | mm | Distance between the **average aiming point** (AAP, §2.4) and the shot point. This is the classic "distance between average aiming point and shot hole", a release/trigger-control indicator. | optional |
+| `aap_off_mm` | AAPc | mm | Distance from the AAP to the target centre ("accuracy of aiming" for this shot) | optional |
+| `interval_s` | Δt | s | Time since the previous valid shot of any scoring kind | optional |
 
-The "previous valid shot" of `dt_prev` and `interval_s` is the latest shot before the shot that counts in the results. A deleted, excluded, rejected or calibration shot is not a valid shot. The core function `metrics::previous_shot_us` gives it, and the live session, History and the recompute job use it (FR-MET-002, Q-MET-5).
+The "previous valid shot" of `interval_s` is the latest shot before the shot that counts in the results. A deleted, excluded, rejected or calibration shot is not a valid shot. The core function `metrics::previous_shot_us` gives it, and the live session, History and the recompute job use it (FR-MET-002, Q-MET-5).
 
 ### 2.1 Aiming time T
 `T = t_s − t_enter`. Here t_enter is the start of the **last continuous stay** of the aim point inside the **aiming zone** before t_s. Tracking gaps shorter than `trace_gap_ms` (HOLD_LOST) do not interrupt the stay.
@@ -76,22 +78,22 @@ Trainer documentation differs: one manual says "distance between the centre of t
 | Option | Meaning |
 |---|---|
 | `center_to_shot` (**default**) | d = ‖P_s‖ |
-| `aap_to_shot` | Same as `aap_dev` |
+| `aap_to_shot` | Same as `aap_dev_mm` |
 | `mpi_to_shot` | Distance from the shot to the session MPI of the shot's kind group (§2.2) |
 
-Both `aap_dev` and `aap_off` are always available as separate columns, so no information depends on the DA setting.
+The registry name of `da_mm` is "DA distance" and its help text gives the three options, because the name is the same for each option. Both `aap_dev_mm` and `aap_off_mm` are always available as separate columns, so no information depends on the DA setting.
 
 ### 2.4 Average aiming point (AAP)
-AAP = time-weighted mean of the aim positions over W[−C, 0]. It is stored as metrics `aap_x` and `aap_y`.
+AAP = time-weighted mean of the aim positions over W[−C, 0]. It is stored as the metrics `aap_x_mm` and `aap_y_mm`.
 
 ### 2.5 Follow-through
 | Key | Definition |
 |---|---|
-| `ft_disp` | ‖mean(p over W[0, +250]) − P_s‖ (mm). Movement right after the release. |
-| `ft_speed` | Mean speed over W[0, +`metrics.followthrough_ms`] (default 500 ms) |
-| `ft_return` | ‖mean(p over W[+250, +followthrough_ms]) − AAP‖ (mm). Whether the aim returned to the hold area. |
+| `followthrough_mm` | ‖mean(p over W[0, +250]) − P_s‖ (mm). Movement right after the release. |
+| `ft_speed_mm_s` | Mean speed over W[0, +`metrics.followthrough_ms`] (default 500 ms) |
+| `ft_return_mm` | ‖mean(p over W[+250, +followthrough_ms]) − AAP‖ (mm). Whether the aim returned to the hold area. |
 
-For live fire with recoil, follow-through metrics are flagged `recoil` and excluded from averages by default.
+A shot with the fire mode `cartridge` has recoil. Its metric row has the flag `recoil` = true, and the averages of the statistics (§4) leave out its follow-through values. Its other values count. A shot without a fire mode of its own uses the fire mode of the session when the session has only one. A row that an older core computed has no flag until the next recompute; the History reads compute the rows again, so they have it.
 
 ### 2.6 Registry keys (implementation)
 The core registers every per-shot metric with a key, a name (`label`), a unit, a short header, a number of decimals, a help text and its analyzer (`oosst_core::metrics::DEFINITIONS`). The analyzers are:
@@ -103,7 +105,8 @@ The core registers every per-shot metric with a key, a name (`label`), a unit, a
 | `core.speed` | `s1_mm_s`, `s2_mm_s`, `l_mm`, `l250_mm`, `s2_coverage_pct` |
 | `core.position` | `da_mm`, `dir_deg`, `aap_x_mm`, `aap_y_mm`, `aap_dev_mm`, `aap_off_mm` |
 | `core.hold` | `hold_mr_mm`, `hold_sd_x_mm`, `hold_sd_y_mm`, `hold_sd_mm`, `hold_ellipse_area_mm2`, `hold_ellipse_angle_deg`, `hold_ratio_pct`, `hold_freq_hz`, `settling` |
-| `core.follow_through` | `followthrough_mm` (ft_disp), `ft_speed_mm_s`, `ft_return_mm` |
+| `core.follow_through` | `followthrough_mm`, `ft_speed_mm_s`, `ft_return_mm` |
+| (each row) | flag `recoil` (§2.5) |
 | `core.release` | `rel_v_mm_s`, `rel_a_mm_s2`, `rel_dir_deg`, `rel_inward`, `rel_since_reversal_ms`, `coord_slope_mm_s`, `shift_best_ms`, `shift_best_tenths`, `release_quality` |
 
 - `hold_sd_x_mm` and `hold_sd_y_mm` are the time-weighted population SDs of x and y about the AAP over W[−C, 0]. They use the AAP weights.
@@ -128,11 +131,11 @@ A preset sets the visible metrics only. User-defined presets are out of scope (`
 ### 3.1 Hold stability over W[−C, 0], relative to the AAP
 | Key | Definition |
 |---|---|
-| `hold_mr` | Mean radius: mean ‖p − AAP‖ |
-| `hold_sd` | SD of that radius |
-| `hold_ellipse_area` | π·a·b with semi-axes a, b = 2·√λ₁, 2·√λ₂ (eigenvalues of the time-weighted position covariance; the 2σ ellipse) in mm² |
-| `hold_ellipse_angle` | Orientation of the major axis (deg) |
-| `hold_ratio` | Share of time within radius S10 of the AAP |
+| `hold_mr_mm` | Mean radius: mean ‖p − AAP‖ |
+| `hold_sd_mm` | SD of that radius |
+| `hold_ellipse_area_mm2` | π·a·b with semi-axes a, b = 2·√λ₁, 2·√λ₂ (eigenvalues of the time-weighted position covariance; the 2σ ellipse) in mm² |
+| `hold_ellipse_angle_deg` | Orientation of the major axis (deg) |
+| `hold_ratio_pct` | Share of time within radius S10 of the AAP |
 | `hold_freq_hz` | Dominant sway frequency: FFT peak in 1–20 Hz of the detrended x and y (pooled), if C ≥ 1 s; zero-crossing estimate otherwise |
 | `settling` | mean‖p − AAP‖ over W[−3000, −1500] divided by the same over W[−1500, 0]. > 1 means the hold improves towards the shot. |
 
@@ -145,13 +148,13 @@ Implementation rules (`core.hold`):
 ### 3.2 Release analysis
 | Key | Definition |
 |---|---|
-| `rel_v` | Speed over the last 3 sample segments before t_s (mm/s) |
-| `rel_a` | Change of speed between the last two segments divided by the mean segment duration (mm/s²). Large values indicate a flinch. |
-| `rel_dir` | Direction of motion at release (deg, clockwise from up) |
+| `rel_v_mm_s` | Speed over the last 3 sample segments before t_s (mm/s) |
+| `rel_a_mm_s2` | Change of speed between the last two segments divided by the mean segment duration (mm/s²). Large values indicate a flinch. |
+| `rel_dir_deg` | Direction of motion at release (deg, clockwise from up) |
 | `rel_inward` | 1 if the distance to the AAP is decreasing at release |
 | `rel_since_reversal_ms` | Time since the last sign change of the x or y velocity component (the more recent of the two) |
-| `coord_slope` | "coordination": slope of a linear regression of R(t) = ‖p(t)‖ over W[−200, 0] (mm/s). Faster growth means poorer release timing. |
-| `shift_best_ms`, `shift_best_score` | "shift curve": evaluate the decimal score of p(t_s + Δ) for Δ ∈ [−1000, +100] ms in 10 ms steps, and report the Δ that scores best and that score. A large gain at small negative Δ means a late release. |
+| `coord_slope_mm_s` | "coordination": slope of a linear regression of R(t) = ‖p(t)‖ over W[−200, 0] (mm/s). Faster growth means poorer release timing. |
+| `shift_best_ms`, `shift_best_tenths` | "shift curve": evaluate the decimal score of p(t_s + Δ) for Δ ∈ [−1000, +100] ms in 10 ms steps, and report the Δ that scores best and that score. A large gain at small negative Δ means a late release. |
 | `release_quality` (*experimental*) | `100 − min(30, 6·v_w) − min(20, 0.2·|a_w|) − min(20, 4·aapdev_w) + 5·inward − min(15, 3·mr_w)`, clamped to [0, 100], where the subscript _w means the value divided by ring width w (in rings, rings/s or rings/s²). The weights are configurable. |
 
 Implementation rules (`core.release`):
@@ -231,6 +234,8 @@ The core computes the progress values (`progress` module, FR-HIST-002…004; WAS
 
 ## 7. Metric test vectors (synthetic, 100 Hz, AR target unless stated; S10 = 2.5 mm, w = 2.5 mm)
 
+The table uses the registry keys without their unit suffix (`hold_mr` is `hold_mr_mm`), and the column names T, S1, S2, L and DA.
+
 | ID | Trace (before shot; shot at the end) | Expected |
 |---|---|---|
 | MV1 | Stationary at (0, 0) for 2 s | p10_0 = 100, p10a0 = 100 (c_a = (0, 0)), S1 = S2 = 0, L = 0, AAP = (0, 0), DA = 0 |
@@ -241,7 +246,7 @@ The core computes the progress values (`progress` module, FR-HIST-002…004; WAS
 | MV6 | Shots at 0, 30, 120, 150 s | interval_stability_pct = 30.72 ± 0.01 |
 | MV7 | Shots at (0, 0), (4, 0), (0, 3) | MPI (1.3333, 1.0); ES 5.0; MR 2.3061; R50 2.4037; MEC radius 2.5, centre (2, 1.5); ef_shots = 4/3 |
 | MV8 | Correlation x = [1, 2, 3, 4, 5], y = [2, 4, 5, 4, 5] | r = 0.7746, slope 0.6, intercept 2.2, p = 0.124 |
-| MV9 | MV1, but with two consecutive valid samples 50 ms apart (4 missing frames) inside the control interval; interp_max = 25 ms | coverage = 97.5 % (25 ms uncovered), no `low_coverage` flag; p10_0 = 100 |
+| MV9 | MV1, but with two consecutive valid samples 50 ms apart (4 missing frames) inside the control interval; the gap limit is 25 ms (2.5 × 10 ms) | coverage = 97.5 % (25 ms uncovered), no `low_coverage` flag; p10_0 = 100 |
 | MV10 | x = 3 cos(2π·4·t) mm, y = sin(2π·4·t) mm for 2 s; C = 1000 ms | hold_mr = 2.127 ± 0.01; hold_sd = 0.690 ± 0.01; hold_ellipse_area = 18.85 ± 0.1 mm²; hold_ellipse_angle = 90.0 ± 0.5°; hold_freq = 4.0 ± 0.1 Hz. With C = 500 ms (zero-crossing estimate): hold_freq = 4.0 ± 0.5 Hz |
 | MV11 | Circle of radius 2 mm, period 1 s, from −3000 ms to −1500 ms; then a circle of radius 1 mm, period 1 s, up to the shot | settling = 2.00 ± 0.02; hold_ratio = 100 |
 | MV12 | MV4 | rel_v = 10.0 ± 0.2 mm/s; rel_a = 0 ± 1 mm/s²; rel_dir = 90.0 ± 0.5°; rel_inward = 0; coord_slope = 10.0 ± 0.2 mm/s; shift_best_ms = −480; shift_best_tenths = 109; release_quality = 64.9 ± 0.5 (default weights) |

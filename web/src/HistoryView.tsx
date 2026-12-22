@@ -1124,6 +1124,10 @@ export default function HistoryView({
                       })}
                     </div>
                   )}
+                  {shot?.metrics.recoil === true &&
+                    columns.some((metric) => metric.analyzer === 'core.follow_through') && (
+                      <p className="detection-note">{t('history.recoilShot')}</p>
+                    )}
                   <AnalysisGraphs
                     shots={counted}
                     timeline={shot?.timeline}

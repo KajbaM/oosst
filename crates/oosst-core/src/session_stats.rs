@@ -9,7 +9,10 @@
 use crate::analysis::{
     group_analysis, trace_group_analysis, AnalysisShot, GroupAnalysis, ShotHold, TraceGroupAnalysis,
 };
-use crate::metrics::{default_control_ms, definitions, timing_analysis, TimingAnalysis};
+use crate::metrics::{
+    analyzer_ids, default_control_ms, definition, definitions, timing_analysis, TimingAnalysis,
+    RECOIL,
+};
 use crate::session::ShotKind;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -567,8 +570,17 @@ fn metric_aggregates(shots: &[SessionShot], rows: &[MetricRow]) -> Vec<MetricAgg
         let Some(row) = by_number.get(&shot.number) else {
             continue;
         };
+        let recoil = row.metrics.get(RECOIL).and_then(serde_json::Value::as_bool) == Some(true);
         for (key, value) in &row.metrics {
-            // Flags (`low_coverage`) and missing values (null) are not
+            // The recoil moves the aim after the shot, so the follow-through
+            // of a live-fire shot is not in the averages (docs/11 §2.5).
+            if recoil
+                && definition(key)
+                    .is_some_and(|metric| metric.analyzer == analyzer_ids::FOLLOW_THROUGH)
+            {
+                continue;
+            }
+            // Flags (`low_coverage`, `recoil`) and missing values (null) are not
             // numeric metrics; non-finite numbers cannot occur in JSON.
             if let Some(number) = value.as_f64().filter(|number| number.is_finite()) {
                 values.entry(key.as_str()).or_default().push(number);
@@ -700,6 +712,46 @@ mod tests {
             number,
             metrics: [("aiming_time_s".to_owned(), serde_json::json!(aiming_time_s))].into(),
         }
+    }
+
+    /// FR-MET-005 "Recoil is not in the averages" (docs/11 §2.5): the
+    /// follow-through values of a live-fire shot do not count, its other
+    /// values do.
+    #[test]
+    fn fr_met_005_averages_leave_out_the_follow_through_of_a_recoil_shot() {
+        let shots: Vec<SessionShot> = (1..=3).map(|n| shot(n, 0.0, 0.0, 10, 100)).collect();
+        let row = |number: u32, follow: f64, aiming: f64, recoil: Option<bool>| {
+            let mut row = aim_row(number, aiming);
+            for key in ["followthrough_mm", "ft_speed_mm_s", "ft_return_mm"] {
+                row.metrics.insert(key.to_owned(), follow.into());
+            }
+            if let Some(recoil) = recoil {
+                row.metrics.insert("recoil".to_owned(), recoil.into());
+            }
+            row
+        };
+        // The row of shot 3 comes from a core without the flag.
+        let rows = [
+            row(1, 2.0, 4.0, Some(false)),
+            row(2, 90.0, 6.0, Some(true)),
+            row(3, 4.0, 8.0, None),
+        ];
+        let options = SessionStatsOptions {
+            series_size: 10,
+            trend_window: 5,
+        };
+        let stats = session_statistics(&shots, &rows, &options).expect("stats");
+        let of = |key: &str| {
+            let metric = stats.metrics.iter().find(|m| m.key == key).expect("metric");
+            (metric.n, metric.mean)
+        };
+        assert_eq!(of("aiming_time_s"), (3, 6.0));
+        for key in ["followthrough_mm", "ft_speed_mm_s", "ft_return_mm"] {
+            assert_eq!(of(key), (2, 3.0), "{key}");
+        }
+        // Only live-fire shots: there is no follow-through average.
+        let stats = session_statistics(&shots[1..2], &rows, &options).expect("stats");
+        assert!(stats.metrics.iter().all(|m| m.key != "ft_speed_mm_s"));
     }
 
     #[test]

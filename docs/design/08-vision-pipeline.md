@@ -167,7 +167,7 @@ This adds exactly one frame of latency (10 ms at 100 fps). The live view may dra
 
 ### 6.3 Gaps
 - `gap_break_ms` (default `max(40, 3.5 × frame_period)`): if consecutive valid samples are farther apart than this, the trace polyline **breaks**. No connecting line is drawn.
-- `interp_max_ms` (default `2.5 × frame_period`): gaps up to this length are filled by linear interpolation for **metric** computations only. Filled samples are flagged `interpolated`. The live and replay views draw them dashed (`display.show_interpolated`, default dashed).
+- `interp_max_ms` (default `2.5 × frame_period`): gaps up to this length are filled by linear interpolation for **metric** computations only. Filled samples are flagged `interpolated`. The shot metrics count a short gap as covered time with their own limit, 2.5 × the median sample period of the shot (`11` §1). The live and replay views draw them dashed (`display.show_interpolated`, default dashed).
 - The tracker marks a released valid sample with `interpolated_join` when it joins the previous valid sample across a gap of at most `interp_max_ms`. The views draw that join dashed. `gaps::metric_samples` fills the same gap for metrics.
 - Every gap is counted. The status footer shows `tracking quality = valid_samples / expected_samples` over the last 10 s.
 

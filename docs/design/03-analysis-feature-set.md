@@ -41,13 +41,13 @@ Requirements marked `FR-PAR-*` are listed in §10 of this document. All requirem
 | No | Shot number | `no` | v1 |
 | D | Position of the shot relative to the centre | `dir` (arrow + angle) | v1 |
 | R | Score | `score` (decimal/integer + X) | v1 |
-| T | Aiming time (from entering the target) | `T_ms`, zone configurable (`11` §2.1) | v1 |
+| T | Aiming time (from entering the target) | `aiming_time_s`, zone configurable (`11` §2.1) | v1 |
 | 10.0 | % of the control interval (default 1 s) inside the 10 | `p10_0` | v1 |
 | 10a0 | % inside a 10-sized circle around the average shot point (yellow cross) | `p10a0`, centre configurable (`11` §2.2) | v1 |
-| S1 / S2 | Aim-point speed in the last 1 s / 0.25 s | `S1`, `S2` | v1 |
-| DA | Expert: target centre to shot; Professional: average aiming point to shot | `DA` (mode configurable), `aap_dev`, `aap_off` (`11` §2.3) | v1 |
+| S1 / S2 | Aim-point speed in the last 1 s / 0.25 s | `s1_mm_s`, `s2_mm_s` | v1 |
+| DA | Expert: target centre to shot; Professional: average aiming point to shot | `da_mm` (mode configurable), `aap_dev_mm`, `aap_off_mm` (`11` §2.3) | v1 |
 | Steadiness in 10.5 (centre and absolute) | — | `p10_5`, `p10a5` | v1 |
-| Trace length | — | `L`, `L250` | v1 |
+| Trace length | — | `l_mm`, `l250_mm` | v1 |
 | Column selection in preferences | — | Per-client column choice from the metric registry (FR-LIVE-003, FR-MET-009) | v1 |
 
 ## 4. Session information ("General Info", F4)

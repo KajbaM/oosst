@@ -354,6 +354,30 @@ fn fr_shot_004_fire_mode_comes_from_the_session() {
     assert_eq!(session_fire_mode(&mut actor), Some(SessionFireMode::Air));
 }
 
+/// FR-MET-001 "Recoil flag": the metrics of a live shot have the flag
+/// `recoil` for a `cartridge` shot only, also after the post-shot window.
+#[test]
+fn fr_met_001_live_metrics_mark_a_cartridge_shot() {
+    let (mut actor, _rx) = super::tests::simulator_actor(&default_target());
+    audio_shot(&mut actor, 3_000_000, 1.0, FireMode::Dry);
+    audio_shot(&mut actor, 6_000_000, 2.0, FireMode::Cartridge);
+    let flags = |actor: &Actor| -> Vec<Value> {
+        let shots = &actor.snapshot.shots;
+        shots
+            .iter()
+            .map(|shot| shot.metrics.as_ref().expect("metrics")["recoil"].clone())
+            .collect()
+    };
+    assert_eq!(flags(&actor), [false, true]);
+    actor.complete_followthrough_at_end();
+    assert!(actor
+        .snapshot
+        .shots
+        .iter()
+        .all(|shot| shot.followthrough_complete));
+    assert_eq!(flags(&actor), [false, true]);
+}
+
 /// A promoted audio event keeps the fire mode of its label (FR-SHOT-015).
 #[test]
 fn fr_shot_015_promoted_shot_keeps_the_fire_mode_of_its_event() {

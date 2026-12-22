@@ -18,6 +18,7 @@ use super::view::{ShotInterp, ShotView, SoundEventView, SoundSource};
 use super::{Actor, PendingShot, SOUND_EVENT_LIMIT};
 use crate::{camera, history};
 use oosst_core::analysis::AnalysisShot;
+use oosst_core::audio::FireMode;
 use oosst_core::metrics::{shot_centers, shot_metrics, CenterShot, MetricParams, ShotCenters};
 use oosst_core::session::{
     Command as EngineCommand, Effect, RejectReason, SessionEvent, Shot, ShotInput, ShotScore,
@@ -300,6 +301,15 @@ impl Actor {
         }
         let id = self.engine.as_ref().map_or(0, |e| e.shots.len() as u32);
         let previous_us = self.previous_shot_us(t_us);
+        // The fire mode of the decision (FR-SHOT-015): the pending audio
+        // decision, or the stored event of a promoted shot.
+        let fire_mode = if source == "audio" {
+            self.pending_audio.as_ref().and_then(|meta| meta.fire_mode)
+        } else {
+            sound_event_id
+                .and_then(|id| self.snapshot.sound_events.iter().find(|e| e.id == id))
+                .and_then(|event| event.fire_mode)
+        };
         let mut changes = Vec::new();
         let (episode_start_us, episode_id, metrics) = if let Some(run) = run {
             let end_us = run.last_us.min(t_us + post_shot_us());
@@ -328,6 +338,7 @@ impl Actor {
                 score.score_tenths,
                 score.inner_ten,
                 previous_us,
+                fire_mode,
             );
             (run.start_us, episode_id, metrics)
         } else {
@@ -338,17 +349,15 @@ impl Actor {
                 .episode_start_us()
                 .filter(|start| latch && *start <= t_us)
                 .unwrap_or(t_us);
-            let metrics = self.compute_metrics(id, t_us, aim.x_mm, aim.y_mm, &score, previous_us);
+            let metrics = self.compute_metrics(
+                id,
+                t_us,
+                (aim.x_mm, aim.y_mm),
+                &score,
+                previous_us,
+                fire_mode,
+            );
             (episode_start_us, episode_id, metrics)
-        };
-        // The fire mode of the decision (FR-SHOT-015): the pending audio
-        // decision, or the stored event of a promoted shot.
-        let fire_mode = if source == "audio" {
-            self.pending_audio.as_ref().and_then(|meta| meta.fire_mode)
-        } else {
-            sound_event_id
-                .and_then(|id| self.snapshot.sound_events.iter().find(|e| e.id == id))
-                .and_then(|event| event.fire_mode)
         };
         let input = ShotInput {
             score: Some(ShotScore::from(&score)),
@@ -506,10 +515,10 @@ impl Actor {
         &self,
         id: u32,
         t_us: i64,
-        x_mm: f64,
-        y_mm: f64,
+        (x_mm, y_mm): (f64, f64),
         score: &oosst_core::Score,
         previous_us: Option<i64>,
+        fire_mode: Option<FireMode>,
     ) -> Option<Value> {
         let points: Vec<TracePoint> = self
             .trace_gate
@@ -527,6 +536,7 @@ impl Actor {
             score.score_tenths,
             score.inner_ten,
             previous_us,
+            fire_mode,
         )
     }
 
@@ -542,6 +552,7 @@ impl Actor {
         score_tenths: u16,
         inner_ten: bool,
         previous_us: Option<i64>,
+        fire_mode: Option<FireMode>,
     ) -> Option<Value> {
         let centers = self.centers_for(id, x_mm, y_mm);
         self.metrics_with_centers(
@@ -556,6 +567,7 @@ impl Actor {
             },
             previous_us,
             centers,
+            fire_mode,
         )
     }
 
@@ -567,6 +579,7 @@ impl Actor {
         shot: AnalysisShot,
         previous_us: Option<i64>,
         centers: ShotCenters,
+        fire_mode: Option<FireMode>,
     ) -> Option<Value> {
         let target = self.target.as_ref()?;
         let metrics = shot_metrics(
@@ -576,7 +589,7 @@ impl Actor {
             t_us,
             previous_us,
             centers,
-            &self.metric_params(),
+            &self.metric_params().for_fire_mode(fire_mode),
         );
         serde_json::to_value(metrics).ok()
     }
@@ -627,6 +640,7 @@ impl Actor {
                     shot.score_tenths,
                     shot.inner_ten,
                     previous_us,
+                    self.snapshot.shot_fire_mode(&shot),
                 )
             } else {
                 shot.metrics.clone()
