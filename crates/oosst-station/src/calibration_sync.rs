@@ -458,7 +458,8 @@ pub async fn load_equipment(state: &AppState) -> Result<(), String> {
         let (reason, change) = (VersionReason::Import, CameraChange::All);
         record(state, &device_id, target_id, reason, change).await?;
     }
-    name_camera(state).await
+    name_camera(state).await?;
+    align_av_offset(state, false).await
 }
 
 /// The selected camera, when the station stores versions of it.
@@ -485,12 +486,92 @@ async fn name_camera(state: &AppState) -> Result<(), String> {
     Ok(())
 }
 
+/// Gives the A/V offset `offset_us` to each current version (FR-SHOT-007,
+/// docs/09 §6.1). The offset belongs to the camera and the microphone, not
+/// to a target, so all targets of the current equipment profile and the
+/// selected camera have the same offset. A version with this offset stays.
+pub async fn set_av_offset(
+    state: &AppState,
+    offset_us: i32,
+    reason: VersionReason,
+) -> Result<(), String> {
+    let versions = state.camera_settings.calibration_versions();
+    for (target_id, version) in versions.iter() {
+        if version.params.av_offset_us == offset_us {
+            continue;
+        }
+        let Some((history, equipment_id)) = version_context(state, target_id) else {
+            continue;
+        };
+        let params = CalibrationParams {
+            av_offset_us: offset_us,
+            ..version.params.clone()
+        };
+        store(state, &history, equipment_id, target_id, reason, params).await?;
+    }
+    Ok(())
+}
+
+/// Uses the A/V offset of one target for each target and for the app
+/// settings, so Settings → Sound shows the offset that the shots use
+/// (FR-CAL-006, FR-SHOT-007). The caller stored the offset for one target:
+/// an accepted tap test or a restored version.
+pub async fn share_av_offset(
+    state: &AppState,
+    offset_us: i32,
+    reason: VersionReason,
+) -> Result<(), String> {
+    set_av_offset(state, offset_us, reason).await?;
+    if state.app_settings.current().av_offset_us == offset_us {
+        return Ok(());
+    }
+    crate::equipment_api::store_av_offset(state, offset_us).await
+}
+
+/// Makes the A/V offset of the versions and of the app settings agree
+/// (FR-SHOT-007), after the station loaded the versions of another camera
+/// or equipment profile. Stations before 2026-12-23 stored a tap test for
+/// one target only. Thus the newest version with an offset other than 0
+/// gives the offset. When each version has the offset 0, `keep_setting`
+/// keeps the value of the app settings: an older station did not use it.
+async fn align_av_offset(state: &AppState, keep_setting: bool) -> Result<(), String> {
+    if context(state).is_none() {
+        return Ok(());
+    }
+    let versions = state.camera_settings.calibration_versions();
+    if versions.is_empty() {
+        return Ok(());
+    }
+    let setting = state.app_settings.current().av_offset_us;
+    // A version id is a UUID version 7, so the newest id is the largest.
+    let measured = versions
+        .values()
+        .filter(|version| version.params.av_offset_us != 0)
+        .max_by(|a, b| a.id.cmp(&b.id))
+        .map(|version| version.params.av_offset_us);
+    let offset_us = measured.unwrap_or(if keep_setting { setting } else { 0 });
+    share_av_offset(state, offset_us, VersionReason::Import).await
+}
+
 /// Stores the camera calibrations of the selected camera in the settings
 /// file as `import` versions of the current equipment profile, before the
 /// camera path uses the versions (docs/16 §4.7a). The station calls it at
-/// startup and after the selection of another camera. A calibration that
-/// fails does not stop the import of the others; the first error returns.
+/// startup. A calibration that fails does not stop the import of the
+/// others; the first error returns.
 pub async fn import(state: &AppState) -> Result<(), String> {
+    import_calibrations(state).await?;
+    align_av_offset(state, true).await
+}
+
+/// The import after the selection of another camera. The versions of the
+/// new camera give the A/V offset, also when it is 0. A camera without a
+/// version keeps the offset of the app settings until its tap test.
+pub async fn import_selected(state: &AppState) -> Result<(), String> {
+    import_calibrations(state).await?;
+    align_av_offset(state, false).await
+}
+
+async fn import_calibrations(state: &AppState) -> Result<(), String> {
     load(state).await?;
     let settings = state.camera_settings.snapshot();
     let Some(device_id) = selected_camera(state) else {

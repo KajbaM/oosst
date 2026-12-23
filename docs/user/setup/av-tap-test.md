@@ -12,7 +12,7 @@ The sound reaches the computer a little earlier or later than the image. The tap
 
 ## Check
 
-The result shows the A/V offset in ms. Settings → **Sound** shows the same value in **A/V offset (ms)**.
+The result shows the A/V offset in ms. Settings → **Sound** shows the same value in **A/V offset (ms)** (advanced mode). The offset applies to all targets.
 
 ## If a tap is not used
 

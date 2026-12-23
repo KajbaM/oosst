@@ -190,11 +190,42 @@ pub async fn replace_app_settings(
 ) -> Result<Arc<Settings>, SettingsError> {
     let _layers = LAYERS.lock().await;
     let store = Arc::clone(&state.app_settings);
-    let settings = tokio::task::spawn_blocking(move || store.apply(&patch, None))
+    let app = patch.clone();
+    let settings = tokio::task::spawn_blocking(move || store.apply(&app, None))
         .await
         .map_err(|error| SettingsError(vec![error.to_string()]))??;
     publish(state, Arc::clone(&settings)).await;
+    apply_av_offset(state, &patch, &settings).await?;
     Ok(settings)
+}
+
+/// Gives a written A/V offset to each target (FR-SHOT-007): the shot
+/// decision uses the offset of the calibration version of the target.
+async fn apply_av_offset(
+    state: &AppState,
+    patch: &Value,
+    settings: &Settings,
+) -> Result<(), SettingsError> {
+    if patch.get("av_offset_us").is_none() {
+        return Ok(());
+    }
+    let reason = crate::history::calibration::VersionReason::Manual;
+    crate::calibration_sync::set_av_offset(state, settings.av_offset_us, reason)
+        .await
+        .map_err(|error| SettingsError(vec![format!("storing the A/V offset: {error}")]))
+}
+
+/// Writes the A/V offset of the calibration versions to the app settings.
+/// The caller can hold [`LAYERS`]: the equipment layer does not change.
+pub async fn store_av_offset(state: &AppState, offset_us: i32) -> Result<(), String> {
+    let store = Arc::clone(&state.app_settings);
+    let settings =
+        tokio::task::spawn_blocking(move || store.apply(&json!({"av_offset_us": offset_us}), None))
+            .await
+            .map_err(|error| error.to_string())?
+            .map_err(|error| error.to_string())?;
+    publish(state, settings).await;
+    Ok(())
 }
 
 /// Gives the effective settings to the vision worker, the audio service
@@ -484,10 +515,12 @@ pub async fn patch_settings(
     let _layers = LAYERS.lock().await;
     let app_store = Arc::clone(&state.app_settings);
     let (Some(id), Some(history)) = (current_id(state), state.history.as_ref()) else {
-        let settings = tokio::task::spawn_blocking(move || app_store.patch(&patch))
+        let keys = patch.clone();
+        let settings = tokio::task::spawn_blocking(move || app_store.patch(&keys))
             .await
             .map_err(|error| fail(error.to_string()))??;
         publish(state, Arc::clone(&settings)).await;
+        apply_av_offset(state, &patch, &settings).await?;
         return Ok(settings);
     };
     let (app, equip) = Settings::split_patch(&patch, "equip");
@@ -500,6 +533,7 @@ pub async fn patch_settings(
         .await
         .map_err(|error| fail(error.to_string()))??;
     publish(state, Arc::clone(&settings)).await;
+    apply_av_offset(state, &patch, &settings).await?;
     if layer == *old {
         return Ok(settings);
     }

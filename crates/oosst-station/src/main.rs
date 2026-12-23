@@ -1639,7 +1639,7 @@ async fn select_camera(
 /// camera that measured it (FR-CAL-015, docs/10 §8).
 async fn apply_selected_camera(state: &AppState) -> Result<(), (StatusCode, String)> {
     // The camera path uses the new camera now, also when the save fails.
-    let imported = calibration_sync::import(state).await;
+    let imported = calibration_sync::import_selected(state).await;
     save_equipment_camera(state).await?;
     imported.map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error))
 }

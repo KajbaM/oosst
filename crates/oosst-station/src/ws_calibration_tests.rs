@@ -604,12 +604,15 @@ async fn fr_cal_015_the_selection_of_another_camera_uses_the_values_of_that_came
             .await
             .expect("selection");
     };
+    let offset = || state.app_settings.current().av_offset_us;
     change(3.0, 1.0).await;
     assert_eq!(current(), (1.0, 1.0, 3.0, 3_000));
     select("second-camera").await;
     assert_eq!(current(), (4.0, 0.0, 0.0, 0));
+    assert_eq!(offset(), 0, "FR-SHOT-007: the settings show the offset");
     change(-2.0, 0.5).await;
     select(CAMERA).await;
+    assert_eq!(offset(), 3_000);
     assert_eq!(current(), (1.0, 1.0, 3.0, 3_000));
     select("second-camera").await;
     assert_eq!(current(), (4.0, 0.5, -2.0, -2_000));
@@ -629,6 +632,97 @@ async fn fr_cal_015_the_selection_of_another_camera_uses_the_values_of_that_came
         .expect("selection");
     assert!(camera.calibration_version(TARGET).is_none());
     drop((same, state, store, writer));
+    let _ = std::fs::remove_dir_all(folder);
+}
+
+/// FR-SHOT-007, docs/09 §6.1: the A/V offset belongs to the camera and the
+/// microphone. The value of the settings goes to each target. An older
+/// station stored a tap test for one target only: its offset goes to the
+/// other targets and to the settings at the next start.
+#[tokio::test]
+async fn fr_shot_007_the_av_offset_is_the_same_for_all_targets_and_the_settings() {
+    const OTHER: &str = "issf_10m_air_rifle";
+    let ManualRig {
+        folder,
+        store,
+        writer,
+        camera,
+        state,
+        ..
+    } = manual_rig();
+    let change = async |target: &str, offset_us: i32| {
+        crate::calibration_sync::change(
+            &state,
+            target,
+            crate::history::calibration::VersionReason::Wizard,
+            |values| {
+                values.av_offset_us = offset_us;
+                values.zero_mm = [1.0, 0.0];
+            },
+        )
+        .await
+        .expect("change")
+    };
+    let offsets = || {
+        let of = |target| {
+            let version = camera.calibration_version(target).expect("version");
+            assert_eq!(version.params.zero_mm, [1.0, 0.0], "the other values stay");
+            version.params.av_offset_us
+        };
+        (
+            of(TARGET),
+            of(OTHER),
+            state.app_settings.current().av_offset_us,
+        )
+    };
+    let start = async || {
+        crate::calibration_sync::import(&state)
+            .await
+            .expect("import")
+    };
+    // A tap test of an older station, then a version of another target.
+    change(TARGET, 12_000).await;
+    change(OTHER, 0).await;
+    assert_eq!(offsets(), (12_000, 0, 0));
+    start().await;
+    assert_eq!(offsets(), (12_000, 12_000, 12_000));
+    let id = |target| {
+        camera
+            .calibration_version(target)
+            .expect("version")
+            .id
+            .clone()
+    };
+    let before = (id(TARGET), id(OTHER));
+    start().await;
+    assert_eq!((id(TARGET), id(OTHER)), before, "no new version");
+
+    // Settings → Sound.
+    let patch = async |patch: serde_json::Value| {
+        crate::equipment_api::patch_settings(&state, patch)
+            .await
+            .expect("patch")
+    };
+    patch(json!({"av_offset_us": 5_000})).await;
+    assert_eq!(offsets(), (5_000, 5_000, 5_000));
+    patch(json!({"audio": {"refractory_ms": 600}})).await;
+    assert_eq!(offsets(), (5_000, 5_000, 5_000));
+    patch(json!({"av_offset_us": 0})).await;
+    assert_eq!(offsets(), (0, 0, 0));
+    start().await;
+    assert_eq!(offsets(), (0, 0, 0), "0 is a value of the user");
+
+    // The next tap test applies to each target.
+    change(OTHER, 9_000).await;
+    crate::calibration_sync::share_av_offset(
+        &state,
+        9_000,
+        crate::history::calibration::VersionReason::Wizard,
+    )
+    .await
+    .expect("share");
+    assert_eq!(offsets(), (9_000, 9_000, 9_000));
+    drop((state, store, writer));
     let _ = std::fs::remove_dir_all(folder);
 }
 

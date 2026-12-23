@@ -225,9 +225,15 @@ pub async fn accept(State(state): State<AppState>) -> Result<Json<Value>, ApiErr
     };
     let version = match (&reply.changed, &reply.state.target_id) {
         (Some(params), Some(target_id)) if stored => {
-            calibration_sync::store_wizard(&state, target_id, params.clone(), reason)
+            let row = calibration_sync::store_wizard(&state, target_id, params.clone(), reason)
                 .await
-                .map_err(ApiError::internal)?
+                .map_err(ApiError::internal)?;
+            if reply.accepted == Some(WizardStep::TapTest) {
+                calibration_sync::share_av_offset(&state, params.av_offset_us, reason)
+                    .await
+                    .map_err(ApiError::internal)?;
+            }
+            row
         }
         _ => Value::Null,
     };
