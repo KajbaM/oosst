@@ -4,7 +4,10 @@
 //! robust least squares over the (period start index, host timestamp) pairs
 //! of the last 10 s. Pairs more than 2 ms from the line are excluded. This
 //! removes callback scheduling jitter and tracks the drift between the sound
-//! card crystal and the host clock. The RMS residual of the inliers is the
+//! card crystal and the host clock. A stamp can only be late: when the
+//! system gives several periods in one wake, only the last one has the
+//! correct stamp. Thus the line goes through the earliest large group of
+//! stamps. The RMS residual of the inliers is the
 //! fit-quality diagnostic (target ≤ 0.5 ms).
 //!
 //! Time is injected (A1, A7): the caller passes host timestamps in µs.
@@ -19,8 +22,13 @@ pub const CLOCK_OUTLIER_US: f64 = 2_000.0;
 /// is used instead (a short span would amplify jitter into the slope).
 const MIN_SLOPE_SPAN_S: f64 = 0.5;
 /// Consecutive outliers that mean the host clock jumped (suspend, device
-/// restart): the window restarts from them.
+/// restart): the window restarts from them. They must also span
+/// [`RESYNC_SPAN_S`]: the late periods of one wake are not a clock jump.
 const RESYNC_OUTLIERS: usize = 8;
+const RESYNC_SPAN_S: f64 = 0.1;
+/// The first line goes through the earliest group of stamps that has at
+/// least this part of the pairs of the largest group.
+const EARLY_GROUP: f64 = 0.5;
 /// Upper bound of stored pairs (10 s of 2.5 ms periods); older pairs are
 /// dropped first, so memory is fixed after construction.
 const MAX_PAIRS: usize = 4096;
@@ -56,6 +64,7 @@ pub struct ClockStats {
 pub struct AudioClock {
     nominal_slope_us: f64,
     min_span: f64,
+    resync_span: f64,
     pairs: VecDeque<(u64, i64)>,
     scratch: Vec<f64>,
     fit: Option<ClockFit>,
@@ -71,6 +80,7 @@ impl AudioClock {
         Ok(Self {
             nominal_slope_us: 1e6 / f64::from(sample_rate),
             min_span: MIN_SLOPE_SPAN_S * f64::from(sample_rate),
+            resync_span: RESYNC_SPAN_S * f64::from(sample_rate),
             pairs: VecDeque::with_capacity(MAX_PAIRS),
             scratch: Vec::with_capacity(MAX_PAIRS),
             fit: None,
@@ -96,10 +106,16 @@ impl AudioClock {
             } else {
                 self.consecutive_outliers = 0;
             }
-            if self.consecutive_outliers >= RESYNC_OUTLIERS {
+            let keep = self.consecutive_outliers.saturating_sub(1);
+            let span = self
+                .pairs
+                .len()
+                .checked_sub(keep)
+                .and_then(|first| self.pairs.get(first))
+                .map_or(0.0, |&(index, _)| signed_delta(first_index, index));
+            if self.consecutive_outliers >= RESYNC_OUTLIERS && span >= self.resync_span {
                 // The host clock jumped: keep only the recent run of
-                // outliers, which agree with each other.
-                let keep = RESYNC_OUTLIERS - 1;
+                // outliers.
                 while self.pairs.len() > keep {
                     self.pairs.pop_front();
                 }
@@ -157,14 +173,14 @@ impl AudioClock {
         };
         let point =
             |&(index, t): &(u64, i64)| (signed_delta(index, origin_index), (t - origin_us) as f64);
-        // Robust start: the nominal slope with the median intercept, so a
-        // gross outlier cannot drag the first line.
+        // Robust start: the nominal slope with the intercept of the earliest
+        // large group of stamps, so late periods cannot drag the first line.
         self.scratch.clear();
         self.scratch.extend(self.pairs.iter().map(|pair| {
             let (x, y) = point(pair);
             y - self.nominal_slope_us * x
         }));
-        let mut offset = median(&mut self.scratch);
+        let mut offset = early_group_median(&mut self.scratch);
         let mut slope = self.nominal_slope_us;
         let mut slope_fitted = false;
         for _ in 0..3 {
@@ -243,6 +259,36 @@ fn signed_delta(index: u64, origin: u64) -> f64 {
     } else {
         -((origin - index) as f64)
     }
+}
+
+/// Median of the earliest group of `values` (sorted in place). A group is
+/// all values in a range of 2 × [`CLOCK_OUTLIER_US`]. The groups with fewer
+/// than [`EARLY_GROUP`] of the values of the largest group do not count.
+/// `values` must not be empty.
+fn early_group_median(values: &mut [f64]) -> f64 {
+    values.sort_unstable_by(f64::total_cmp);
+    let mut largest = 0;
+    let mut end = 0;
+    for first in 0..values.len() {
+        end = group_end(values, first, end);
+        largest = largest.max(end - first);
+    }
+    let mut first = 0;
+    end = group_end(values, 0, 0);
+    while ((end - first) as f64) < EARLY_GROUP * largest as f64 {
+        first += 1;
+        end = group_end(values, first, end);
+    }
+    median(&mut values[first..end])
+}
+
+/// The end of the group that starts at `first`, from a known index `end`
+/// that is not after it.
+fn group_end(values: &[f64], first: usize, mut end: usize) -> usize {
+    while end < values.len() && values[end] <= values[first] + 2.0 * CLOCK_OUTLIER_US {
+        end += 1;
+    }
+    end
 }
 
 /// Median of `values` (sorted in place); the mean of the middle pair for an
@@ -324,6 +370,54 @@ mod tests {
             assert!((rms / expected - 1.0).abs() < 0.05, "{rms} vs {expected}");
             assert_eq!(rms <= 500.0, inside_limit, "{amplitude_us}: {rms}");
         }
+    }
+
+    /// FR-CAP-010 "Periods that come together": the system gives 2, 3 or 4
+    /// periods of 5 ms in one wake. Each stamp is the arrival minus one
+    /// period, so only the last period of a wake has the correct stamp.
+    #[test]
+    fn fr_cap_010_periods_of_one_wake_give_the_time_of_the_last_period() {
+        for in_one_wake in [1_u64, 2, 3, 4] {
+            let mut clock = AudioClock::new(48_000).expect("clock");
+            let mut rng = ChaCha8Rng::seed_from_u64(5);
+            let true_t = |n: u64| n as f64 * 1e6 / 48_000.0 * (1.0 + 40e-6);
+            let mut largest: f64 = 0.0;
+            for wake in 0..2_400 / in_one_wake {
+                let arrival = true_t((wake + 1) * in_one_wake * 240) + jitter(&mut rng, 300.0);
+                for period in 0..in_one_wake {
+                    let n = (wake * in_one_wake + period) * 240;
+                    clock.observe(n, libm::round(arrival - 5_000.0) as i64);
+                }
+                let n = wake * in_one_wake * 240;
+                if wake > 100 {
+                    let error = clock.t_us(n).expect("mapped") as f64 - true_t(n);
+                    largest = largest.max(error.abs());
+                }
+            }
+            assert!(largest < 200.0, "{in_one_wake}: error {largest} µs");
+            assert_eq!(clock.stats().resyncs, 0, "{in_one_wake}");
+            let drift = clock.stats().drift_ppm.expect("drift");
+            assert!((drift - 40.0).abs() < 20.0, "{in_one_wake}: drift {drift}");
+        }
+    }
+
+    /// FR-CAP-010 "One long wake": 12 periods that come together after a
+    /// stall of 60 ms are not a jump of the host clock.
+    #[test]
+    fn fr_cap_010_the_periods_after_a_stall_do_not_restart_the_fit() {
+        let mut clock = AudioClock::new(48_000).expect("clock");
+        for period in 0..1_000_u64 {
+            let on_time = period as i64 * 5_000;
+            let late = if (500..512).contains(&period) {
+                (511 - period as i64) * 5_000
+            } else {
+                0
+            };
+            clock.observe(period * 240, on_time + late);
+        }
+        assert_eq!(clock.stats().resyncs, 0);
+        assert_eq!(clock.stats().outliers, 11);
+        assert_eq!(clock.t_us(1_000 * 240), Some(5_000_000));
     }
 
     #[test]

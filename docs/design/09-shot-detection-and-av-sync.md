@@ -47,6 +47,10 @@ The adapter maintains a linear mapping from sample index n to the session clock:
 
 It is fitted by robust least squares over a sliding window of the last 10 s of (period start index, host timestamp) pairs. Outliers more than 2 ms from the line are excluded. This removes scheduling jitter and tracks drift between the sound-card crystal and the host clock. **Model fit residual** (RMS) is exposed as a diagnostic and should be ≤ 0.5 ms.
 
+*Periods that come together (2026-12-23):* the stamp of a period is its arrival minus its length, so a stamp can be late but not early. Some audio systems give k periods in one wake. Then only the last period of the wake has the correct stamp, and the others are late by one, two or more periods. Two rules keep the line on the correct stamps:
+- The first line of the fit goes through the earliest group of stamps. A group is all pairs in a range of 4 ms about the nominal rate, with at least half of the pairs of the largest group. The median of all pairs was used before. With k = 2 it was between two groups, so all pairs were outliers: in a simulation the fit restarted every 8 periods, and the drift was never available.
+- A jump of the host clock needs 8 or more consecutive outliers that span 0.1 s or more. The late periods after one long stall do not restart the fit.
+
 ## 3. Onset detection
 
 1. **High-pass filter:** 2nd-order Butterworth at `audio.hp_hz` (default 1000 Hz; 0 disables it). This suppresses low-frequency handling thumps and wind.
