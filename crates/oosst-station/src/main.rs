@@ -1648,7 +1648,11 @@ async fn camera_modes(
     Path(id): Path<String>,
 ) -> Result<Json<Value>, (StatusCode, String)> {
     camera::modes(&id, &state.camera_settings)
-        .map(Json)
+        .map(|mut modes| {
+            // The mode in use when the camera lost its saved mode.
+            modes["fallback_mode"] = json!(state.camera_settings.fallback_mode(&id));
+            Json(modes)
+        })
         .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error))
 }
 

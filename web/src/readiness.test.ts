@@ -113,6 +113,23 @@ describe('FR-PRO-003 FR-CAL-016 readiness lines', () => {
       }),
       bytes,
     );
+    const fallback = readinessLines(
+      readiness({
+        camera: {
+          status: 'warn',
+          device_id: 'cam',
+          link: 'connected',
+          requested_fps: 30,
+          delivered_fps: 30,
+          rate_high: false,
+          mode_fallback: { saved: 'MJPG 1280×720 at 60 fps', used: 'MJPG 640×480 at 30 fps' },
+        },
+      }),
+      bytes,
+    );
+    expect(fallback.camera).toBe(
+      'The camera does not have its saved mode MJPG 1280×720 at 60 fps now. It uses MJPG 640×480 at 30 fps. Connect it to the former USB port, or select a mode in Settings.',
+    );
     expect(high.camera).toBe(
       '120 fps of 60 fps. The camera did not apply the frame rate of the mode. Select the mode again.',
     );

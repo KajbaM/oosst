@@ -23,6 +23,8 @@ export interface Readiness {
     delivered_fps: number | null;
     /** The camera delivers more frames than the mode requests (FR-CAP-012). */
     rate_high: boolean;
+    /** The camera does not have its saved mode now, and uses another one (FR-CAP-002). */
+    mode_fallback?: { saved: string; used: string } | null;
     flicker?: { light_hz: number; alias_hz: number; amplitude_pct: number; warn: boolean } | null;
   };
   microphone: ReadinessItem & {
@@ -57,27 +59,29 @@ export function readinessLines(
         ? camera.error
           ? t('readiness.camera.error', { error: camera.error })
           : t('readiness.camera.lost')
-        : camera.flicker?.warn
-          ? t('readiness.camera.flicker', {
-              hz: camera.flicker.light_hz,
-              pct: camera.flicker.amplitude_pct.toFixed(1),
-            })
-          : camera.status === 'warn' && camera.rate_high
-            ? t('readiness.camera.highFps', {
-                delivered: fps(camera.delivered_fps),
-                requested: fps(camera.requested_fps),
+        : camera.mode_fallback
+          ? t('readiness.camera.modeFallback', camera.mode_fallback)
+          : camera.flicker?.warn
+            ? t('readiness.camera.flicker', {
+                hz: camera.flicker.light_hz,
+                pct: camera.flicker.amplitude_pct.toFixed(1),
               })
-            : camera.status === 'warn'
-              ? t('readiness.camera.lowFps', {
+            : camera.status === 'warn' && camera.rate_high
+              ? t('readiness.camera.highFps', {
                   delivered: fps(camera.delivered_fps),
                   requested: fps(camera.requested_fps),
                 })
-              : camera.delivered_fps != null
-                ? t('readiness.camera.fps', {
+              : camera.status === 'warn'
+                ? t('readiness.camera.lowFps', {
                     delivered: fps(camera.delivered_fps),
                     requested: fps(camera.requested_fps),
                   })
-                : t('readiness.camera.ready');
+                : camera.delivered_fps != null
+                  ? t('readiness.camera.fps', {
+                      delivered: fps(camera.delivered_fps),
+                      requested: fps(camera.requested_fps),
+                    })
+                  : t('readiness.camera.ready');
   const microphoneLine = microphone.error
     ? t('readiness.microphone.error', { error: microphone.error })
     : microphone.device_id == null
