@@ -32,7 +32,8 @@ import {
 } from './readiness';
 import { useReadiness } from './readinessPoll';
 import { errorMessage, requestJson } from './api';
-import { useAppSettings } from './appSettings';
+import { useAppSetting, useAppSettings } from './appSettings';
+import { dialogPreset } from './newSessionPreset';
 import CameraSettings from './CameraSettings';
 import DiagnosticsView from './DiagnosticsView';
 import { formatBytes } from './diagnostics';
@@ -301,7 +302,9 @@ export default function App() {
   const [creating, setCreating] = useState(false);
   const newSessionRef = useRef<HTMLFormElement | null>(null);
   const [presets, setPresets] = useState<PresetSummary[]>([]);
-  const [presetId, setPresetId] = useState('free_training');
+  // The choice of the user in the dialog; `null` uses the station setting.
+  const [chosenPreset, setChosenPreset] = useState<string | null>(null);
+  const presetId = dialogPreset(chosenPreset, useAppSetting<string>('session.default_preset'), presets);
   // Read the presets again when the New session dialog opens: Settings →
   // Presets can add or delete a custom preset (FR-MOD-005).
   useEffect(() => {
@@ -311,8 +314,6 @@ export default function App() {
       .then((items) => {
         if (!active) return;
         setPresets(items);
-        // A deleted custom preset leaves the choice: use the default preset.
-        setPresetId((id) => (items.some((item) => item.id === id) ? id : 'free_training'));
       })
       // The list of the last read stays; the station checks the id at session.new.
       .catch(() => undefined);
@@ -1504,7 +1505,7 @@ export default function App() {
                   <select
                     aria-label={t('app.sessionPreset')}
                     value={presetId}
-                    onChange={(event) => setPresetId(event.target.value)}
+                    onChange={(event) => setChosenPreset(event.target.value)}
                   >
                     {(presets.length ? presets : [{ id: 'free_training', name: t('app.freeTraining') }]).map(
                       (item) => (
