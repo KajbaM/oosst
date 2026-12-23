@@ -203,7 +203,13 @@ After the session, the owner can change the delay of a stored session (FR-PAR-01
 2. **Video onset per tap:**
    - Over the 200 ms before the tap, compute the mean and standard deviation σ of the aim position.
    - The video onset is the first time the displacement from that mean exceeds max(6σ, 0.3 px ÷ s), in nominal mm, where s is px/mm.
-   - Use linear interpolation between the bracketing frame timestamps, to get resolution better than the frame period.
+   - Interpolate between the bracketing frames, to get a resolution better than the frame period. t0 is the last frame below the threshold, t1 is the first frame above it, and t2 is the frame after t1. d0, d1 and d2 are the displacements.
+     - The motion continues (d2 − d1 ≥ 0.5 · (d1 − d0)): the onset is t1 − (d1 − threshold) ÷ v. v is the larger one of the two frame-to-frame speeds.
+     - The motion does not continue: the shake is shorter than the frame period. The onset is the middle of t0 and t1.
+   - A line from d0 to d1 is not correct for a sudden shake: it always gives a time near t0. In a simulation with six shapes of the shake, its mean error was −2.4 to −6.5 ms at 60 fps and −0.6 to −3.8 ms at 100 fps. The two rules above have a mean error of 0.5 ms or less, and of 1.3 ms for a 25 Hz oscillation at 60 fps.
+   - One tap still has an error of up to half a frame period. At 60 fps this gives a MAD of 3 to 4 ms, so the rule MAD ≤ 3 ms often rejects a correct tap test. At 100 fps the MAD is 2.5 ms or less. Use 100 fps or more for the tap test (Q-CAL-3 in `21`).
+   - Do not interpolate in a gap. When the bracketing frames are more than 12 ms and more than 2.5 frame intervals apart (the 10 % quantile of the intervals in the 200 ms before the tap), the sound has no video onset (`frames_lost`). The shake can start at each time in the gap, so an interpolated time can be wrong by the length of the gap (measured on a loaded computer on 2026-12-23: −4.7 ms and −11.6 ms where 12 ms is correct).
+   - A sound without a video onset is not a tap: it does not count, and it does not block the next tap. The list keeps the last 10 of these sounds with the reason: `no_still_aim`, `frames_lost` or `no_shake`. A sound from before the first detection of the step is ignored.
 3. **Audio onset per tap:** §3.
 4. **Estimate:** Δ_i = t_video_i − t_audio_i, and `av_offset_us` = median(Δ_i).
    - Quality is reported as the MAD.

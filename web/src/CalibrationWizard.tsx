@@ -56,7 +56,12 @@ export interface WizardView {
     vertical_ok: boolean | null;
   } | null;
   tap_test: {
-    taps: { audio_onset_us: number; delta_us: number | null }[];
+    taps: {
+      audio_onset_us: number;
+      delta_us: number | null;
+      /** Why the step does not use the sound. */
+      problem: 'no_still_aim' | 'frames_lost' | 'no_shake' | null;
+    }[];
     ignored: number;
     result: {
       av_offset_us: number;
@@ -64,6 +69,7 @@ export interface WizardView {
       taps: number;
       accepted: boolean;
       max_mad_us: number;
+      min_taps: number;
     } | null;
   } | null;
   zeroing: {
@@ -288,16 +294,21 @@ function StepScreen({ view, deviceId }: { view: WizardView; deviceId: string }) 
     case 'tap_test': {
       const taps = view.tap_test;
       const result = taps?.result ?? null;
+      const missing = result ? result.min_taps - result.taps : 0;
+      // Only the sounds with an image shake are taps and have a number.
+      const number = (index: number) =>
+        (taps?.taps ?? []).slice(0, index + 1).filter((tap) => tap.problem === null).length;
       return (
         <>
           <p className="wizard-instruction">{t('wizard.tap.instruction')}</p>
           <ol className="wizard-list" aria-label={t('wizard.tap.taps')}>
             {(taps?.taps ?? []).map((tap, index) => (
               <li key={tap.audio_onset_us}>
-                {t('wizard.tap.tap', { number: index + 1 })} ·{' '}
                 {tap.delta_us === null
-                  ? t('wizard.tap.noVideo')
-                  : t('wizard.tap.delta', { delta: ms(tap.delta_us) })}
+                  ? t(`wizard.tap.problem.${tap.problem ?? 'no_shake'}`)
+                  : `${t('wizard.tap.tap', { number: number(index) })} · ${t('wizard.tap.delta', {
+                      delta: ms(tap.delta_us),
+                    })}`}
               </li>
             ))}
           </ol>
@@ -313,13 +324,17 @@ function StepScreen({ view, deviceId }: { view: WizardView; deviceId: string }) 
                   taps: result.taps,
                 })}
               </p>
-              <ul className="wizard-checks">
-                <WizardCheck
-                  ok={result.accepted}
-                  label={t('wizard.tap.rule', { max: ms(result.max_mad_us) })}
-                />
-              </ul>
-              {!result.accepted && <Advice text={t('wizard.tap.repeat')} />}
+              {missing > 0 ? (
+                <p className="wizard-waiting">{t('wizard.tap.more', { count: missing })}</p>
+              ) : (
+                <ul className="wizard-checks">
+                  <WizardCheck
+                    ok={result.accepted}
+                    label={t('wizard.tap.rule', { min: result.min_taps, max: ms(result.max_mad_us) })}
+                  />
+                </ul>
+              )}
+              {missing <= 0 && !result.accepted && <Advice text={t('wizard.tap.repeat')} />}
             </>
           )}
         </>
