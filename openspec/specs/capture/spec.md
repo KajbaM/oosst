@@ -226,7 +226,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 14 §10 · Origin: `docs/archive/04-
 - **THEN** the station tries to open it again one time each second until it is back
 
 ### Requirement: FR-CAP-009 Enumerate and select audio inputs
-The station SHALL list the audio inputs with the stable ids `mic:<name>` (duplicates numbered `#2` and up) and SHALL open the selected input. With `auto` (the default) it SHALL prefer the microphone of the selected camera (USB identity or name), else the system default, and SHALL open the camera microphone when it appears. It SHALL never replace a lost selected input with another input.
+The station SHALL list the audio inputs with stable ids and SHALL open the selected input. With `auto` (the default) it SHALL prefer the microphone of the selected camera, else the system default, and SHALL open the camera microphone when it appears. A camera session SHALL open the input, unless the user stopped it. A lost selected input SHALL never be replaced with another input.
 
 Priority: M (Must) · Milestone: M6 · Ref: 09 §2 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -249,6 +249,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 09 §2 · Origin: `docs/archive/04-f
 #### Scenario: Camera microphone returns
 - **WHEN** the selection is `auto`, the capture runs on the system default because no camera microphone was found, and then the camera microphone is listed again, after a replug or after a later selection of the camera (`crates/oosst-core/src/devices/identity.rs`, `crates/oosst-station/src/audio.rs`)
 - **THEN** the station opens the camera microphone within 2 s, and the selections `default` and `mic:<name>` never change the running input
+
+#### Scenario: A camera session opens the microphone
+- **WHEN** no capture runs and the user starts a camera session, then stops the capture and starts another camera session (`crates/oosst-station/tests/session_microphone.rs`, `crates/oosst-station/src/audio_tests.rs`)
+- **THEN** the station opens the selected input for the first session without a command of the user, tries again each second when the open fails, and does not open it for the second session
 
 ### Requirement: FR-CAP-010 Capture audio with per-period host timestamps
 The station SHALL stamp each audio period with the host time and SHALL map sample indices to the session clock with a robust fit t(n) = a + b·n over the last 10 s, without pairs more than 2 ms from the line. It SHALL use the nominal rate until the fit spans 0.5 s, restart the fit after a host clock jump, and expose the RMS residual and the drift.
