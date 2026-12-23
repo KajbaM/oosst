@@ -54,7 +54,7 @@ import SessionImport from './SessionImport';
 import { formatMetric, metricDefinitions, useAnalysisPreferences } from './analysisPreferences';
 import type { MetricCollection } from './analysisPreferences';
 import type { AimPoint, Shot, ShotKind, Snapshot, Target } from './types';
-import { shotFace } from './sessionFace';
+import { shotFace, shotsOnFace } from './sessionFace';
 import { recordedRenderers, useRecordedShot } from './recordedShot';
 import ShotKindSelect from './ShotKindSelect';
 import { scrollRowIntoArea } from './scrollRow';
@@ -431,6 +431,8 @@ export default function HistoryView({
       ),
     [detail, shotNumber],
   );
+  // The target draws one face, so it shows only the shots and traces on it.
+  const faceId = shownTarget?.id ?? '';
   const recorded = useRecordedShot({
     sessionId,
     shotNumber,
@@ -449,8 +451,11 @@ export default function HistoryView({
   }, [sessionId]);
   const overlayNumbers = useMemo(() => {
     if (!detail || overlayMode === 'single') return [];
-    return overlayMode === 'compare' ? ticked : scopeShots(detail.snapshot.shots, overlayScope, shotNumber);
-  }, [detail, overlayMode, overlayScope, ticked, shotNumber]);
+    const { shots, faces } = detail.snapshot;
+    const onFace = shotsOnFace(shots, faces, faceId).map((item) => item.number);
+    const numbers = overlayMode === 'compare' ? ticked : scopeShots(shots, overlayScope, shotNumber);
+    return numbers.filter((number) => onFace.includes(number));
+  }, [detail, faceId, overlayMode, overlayScope, ticked, shotNumber]);
   const overlayKey = overlayNumbers.join(',');
   useEffect(() => {
     setTicked([]);
@@ -506,6 +511,10 @@ export default function HistoryView({
   // Deleted shots keep their table row but leave the target, graphs and statistics.
   const allShots = detail?.snapshot.shots;
   const counted = useMemo(() => allShots?.filter((shot) => shot.status !== 'deleted') ?? [], [allShots]);
+  const shownShots = useMemo(
+    () => shotsOnFace(counted, detail?.snapshot.faces, faceId),
+    [counted, detail?.snapshot.faces, faceId],
+  );
   // Excluded shots stay in the list but leave the statistics (FR-SES-005).
   const statsShots = useMemo(() => statisticsShots(counted), [counted]);
   const selectedShot = counted.find((shot) => shot.number === shotNumber);
@@ -1104,7 +1113,7 @@ export default function HistoryView({
                       recorded
                       live={episodeNumber === null && shot ? recordedLive : null}
                       selectedShotNumber={shotNumber}
-                      shots={episodeNumber === null ? counted : []}
+                      shots={episodeNumber === null ? shownShots : []}
                       externalPlayhead={seekAt}
                       onPlayheadChange={setPlayheadUs}
                       brush={brush}

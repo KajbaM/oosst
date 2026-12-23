@@ -88,7 +88,7 @@ export default function SessionExport({
       case 'trace_csv':
         return download(name, traceCsv(traceExportInput(await traces(), snapshot.shots)), 'text/csv');
       case 'target_svg':
-        return download(name, targetSvg(target, snapshot.shots), 'image/svg+xml');
+        return download(name, targetSvg(target, snapshot.shots, snapshot.faces), 'image/svg+xml');
       case 'report_pdf':
         setReporting(true);
         return;

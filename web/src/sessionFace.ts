@@ -23,3 +23,21 @@ export function shotFace(
 export function shotsOnFace(shots: Shot[], faces: Snapshot['faces'], targetId: string): Shot[] {
   return faces?.length ? shots.filter((shot) => (shot.target_id ?? targetId) === targetId) : shots;
 }
+
+/**
+ * The faces of a session with their shots, for a drawing of all `shots`:
+ * one entry per face that has shots, the first face first. A session
+ * without a target swap gives the session target with all shots.
+ */
+export function faceGroups(
+  sessionTarget: Target,
+  faces: Snapshot['faces'],
+  shots: Shot[],
+): { target: Target; shots: Shot[] }[] {
+  const groups = (faces ?? []).map((face) => ({
+    target: shotFace(sessionTarget, faces, { target_id: face.target_id }),
+    shots: shotsOnFace(shots, faces, face.target_id),
+  }));
+  const used = groups.filter((group) => group.shots.length > 0);
+  return used.length ? used : [{ target: sessionTarget, shots }];
+}
