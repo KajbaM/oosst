@@ -992,13 +992,13 @@ export default function HistoryView({
                     {correctionPoint && selectedShot && (
                       <ShotCorrection
                         target={shownTarget ?? detail.target}
-                        shots={counted.filter((shot) => shot.number <= selectedShot.number)}
+                        shots={counted.slice(0, counted.indexOf(selectedShot) + 1)}
                         inputMode={detail.snapshot.input_mode}
                         point={correctionPoint}
                         onPoint={setCorrectionPoint}
                         onCancel={() => setCorrectionPoint(null)}
                         stored={{
-                          laterShots: counted.filter((shot) => shot.number > selectedShot.number).length,
+                          laterShots: counted.length - counted.indexOf(selectedShot) - 1,
                           submit: submitCorrection,
                         }}
                       />

@@ -145,13 +145,13 @@ pub(super) fn run(
         return Err(NO_RAW.to_owned());
     }
     // The core finds the first shot and the cut of the scope (A2).
-    let last = request.shot_number.unwrap_or(usize::MAX);
     let shots: Vec<CorrectionShot> = snapshot
         .shots
         .iter()
-        .filter(|shot| shot.counts_in_statistics() && shot.number <= last)
+        .filter(|shot| shot.counts_in_statistics())
         .map(|shot| shot.correction_shot())
         .collect();
+    let shots = correction::up_to(&shots, request.shot_number);
     let corrected = shots
         .last()
         .filter(|shot| request.shot_number.is_none_or(|n| n == shot.number))
@@ -167,7 +167,7 @@ pub(super) fn run(
             x_mm: 0.0,
             y_mm: 0.0,
         },
-        &shots,
+        shots,
         position,
         request.scope,
     )
