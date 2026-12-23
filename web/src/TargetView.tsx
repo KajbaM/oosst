@@ -191,26 +191,41 @@ const sameView = (a: ZoomView, b: ZoomView) =>
  * Otherwise the shown view is `wanted` at once.
  */
 function useSmoothView(wanted: ZoomView, animate: boolean): ZoomView {
-  const motion = useRef<{ from: ZoomView; to: ZoomView; start: number } | null>(null);
-  const shown = useRef(wanted);
-  const [, setFrame] = useState(0);
-  if (!sameView(motion.current?.to ?? shown.current, wanted)) {
-    motion.current = animate ? { from: shown.current, to: wanted, start: performance.now() } : null;
+  const [target, setTarget] = useState(wanted);
+  // `start` and `at` are times of animation frames; null before the first one.
+  const [motion, setMotion] = useState<{
+    from: ZoomView;
+    start: number | null;
+    at: number | null;
+  } | null>(null);
+  const viewOf = (moving: NonNullable<typeof motion>, to: ZoomView) =>
+    interpolateView(moving.from, to, ((moving.at ?? 0) - (moving.start ?? 0)) / SMOOTH_ZOOM_MS);
+  let current = motion;
+  if (!sameView(target, wanted)) {
+    // The new movement starts at the shown view. It keeps the frame time, so
+    // a target that moves with each frame does not stop the movement.
+    current = animate
+      ? { from: motion ? viewOf(motion, target) : target, start: motion?.at ?? null, at: motion?.at ?? null }
+      : null;
+    setTarget(wanted);
+    setMotion(current);
   }
-  let view = wanted;
-  if (motion.current) {
-    const progress = (performance.now() - motion.current.start) / SMOOTH_ZOOM_MS;
-    if (progress >= 1) motion.current = null;
-    else view = interpolateView(motion.current.from, motion.current.to, progress);
-  }
-  shown.current = view;
-  const moving = motion.current !== null;
+  const moving = current !== null;
   useEffect(() => {
     if (!moving) return;
-    const frame = requestAnimationFrame(() => setFrame((count) => count + 1));
+    let frame = 0;
+    const step = (time: number) => {
+      setMotion((last) => {
+        if (!last) return null;
+        const start = last.start ?? time;
+        return time - start >= SMOOTH_ZOOM_MS ? null : { ...last, start, at: time };
+      });
+      frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
     return () => cancelAnimationFrame(frame);
-  });
-  return view;
+  }, [moving]);
+  return current ? viewOf(current, wanted) : wanted;
 }
 
 /** Largest distance from the centre of the newest trace part (auto zoom). */

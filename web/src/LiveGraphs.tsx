@@ -5,6 +5,7 @@ import type { RingReference } from './coach/ringReference';
 import { t } from './i18n';
 import type { LiveGraphPoint } from './types';
 import { chartColors, useTheme } from './theme';
+import { useLatest } from './useLatest';
 
 interface Props {
   points: LiveGraphPoint[];
@@ -179,10 +180,8 @@ export default function LiveGraphs({ points, atShot, controlMs, references = [] 
   const distanceHost = useRef<HTMLDivElement>(null);
   const speedHost = useRef<HTMLDivElement>(null);
   const plots = useRef<uPlot[]>([]);
-  const overlay = useRef<Overlay>({ atShot, controlMs });
-  overlay.current = { atShot, controlMs };
-  const latest = useRef(points);
-  latest.current = points;
+  const overlay = useLatest<Overlay>({ atShot, controlMs });
+  const latest = useLatest(points);
   // A change of the reference lines makes the plots again.
   const referenceKey = JSON.stringify(references);
 
@@ -207,7 +206,7 @@ export default function LiveGraphs({ points, atShot, controlMs, references = [] 
       plots.current.forEach((plot) => plot.destroy());
       plots.current = [];
     };
-  }, [referenceKey, theme]);
+  }, [referenceKey, theme, latest, overlay]);
 
   useEffect(() => {
     const data = series(points);

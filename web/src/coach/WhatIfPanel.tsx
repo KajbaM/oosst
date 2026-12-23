@@ -43,7 +43,7 @@ function Decision({ value }: { value: WhatIfDecision }) {
  * settings routes sees no control.
  */
 export default function WhatIfPanel({ context }: CoachPanelProps) {
-  const fields = useMemo(whatIfFields, []);
+  const fields = useMemo(() => whatIfFields(), []);
   const [current, setCurrent] = useState<Record<string, unknown> | null>(null);
   const [texts, setTexts] = useState<Record<string, string>>({});
   const [rows, setRows] = useState<WhatIfRow[] | null>(null);

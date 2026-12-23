@@ -90,7 +90,7 @@ const AV_OFFSET_MS_BOUNDS = (({ min, max }) => ({ min: min / 1000, max: max / 10
 );
 
 export default function AudioSettings() {
-  const bounds = useMemo(thresholdBounds, []);
+  const bounds = useMemo(() => thresholdBounds(), []);
   const [devices, setDevices] = useState<AudioInput[]>([]);
   const [config, setConfig] = useState<AudioConfig | null>(null);
   const [status, setStatus] = useState<AudioStatus | null>(null);
