@@ -755,3 +755,50 @@ test('FR-LIVE-006 FR-SES-005 the sighter toggle of free training marks the next 
   expect(shots.filter((shot) => shot.kind === 'sighter')).toHaveLength(sighters);
   await action(request, 'session.end');
 });
+
+// The Live view of an open page shows an edited custom target in the next session.
+test('FR-LIVE-001 an edited custom target shows its new face in the next session', async ({
+  page,
+  request,
+}) => {
+  const definition = (await (await request.get('/api/v1/targets/issf_10m_air_pistol')).json()) as object;
+  const imported = await request.post('/api/v1/targets/import', {
+    data: { ...definition, name: `Edited face ${randomUUID().slice(0, 8)}` },
+  });
+  expect(imported.ok(), await imported.text()).toBe(true);
+  const { id } = (await imported.json()) as { id: string };
+  const run = async () => {
+    const created = await request.post('/api/v1/session', {
+      data: { title: 'Edited face', target_id: id, input_mode: 'simulator' },
+    });
+    expect(created.ok(), await created.text()).toBe(true);
+  };
+  const end = () => request.post('/api/v1/session/action', { data: { name: 'session.end' } });
+
+  await run();
+  await page.goto('/');
+  await page.getByLabel('Zoom mode').selectOption('fit_scoring');
+  const canvas = page.locator('canvas[data-zoom-mode="fit_scoring"]');
+  await expect(canvas).toBeVisible();
+  /** The part of dark pixels in the canvas. */
+  const dark = () =>
+    canvas.evaluate((element: HTMLCanvasElement) => {
+      const { data } = element.getContext('2d')!.getImageData(0, 0, element.width, element.height);
+      let count = 0;
+      for (let at = 0; at < data.length; at += 4)
+        if (data[at + 3] > 200 && data[at] + data[at + 1] + data[at + 2] < 150) count += 1;
+      return count / (element.width * element.height);
+    });
+  await expect.poll(dark).toBeGreaterThan(0.02);
+  const before = await dark();
+
+  await end();
+  // The black becomes smaller; the rings, and so the scale, stay.
+  const edited = await request.patch(`/api/v1/targets/${id}`, { data: { black: { diameter_mm: 20 } } });
+  expect(edited.ok(), await edited.text()).toBe(true);
+  await run();
+  await expect.poll(dark).toBeLessThan(before / 2);
+
+  await end();
+  expect((await request.delete(`/api/v1/targets/${id}`)).status()).toBe(204);
+});
