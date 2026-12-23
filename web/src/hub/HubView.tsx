@@ -8,6 +8,7 @@ import { drawTargetFace, LOGICAL_SIZE, prepareCanvas, toCanvas, type ViewGeometr
 import type { Discipline, Target } from '../types';
 import {
   applyLaneEvent,
+  drawnShot,
   emptyLane,
   parseStations,
   relayUrl,
@@ -43,26 +44,19 @@ const BOARD_INTERVAL_MS = 500;
 /** The device pixels of a tile canvas. */
 const CANVAS_PIXELS = 320;
 
-const targets = new Map<string, Promise<Target>>();
-
 /** The time before the next try to read a target that the lane did not give. */
 const TARGET_RETRY_MS = 5000;
 
 /**
- * The target definition `id` of a lane, read once from its station: a
- * custom target is only in the library of the station (FR-SCO-008).
+ * The target definition `id` of a lane, read from its station: a custom
+ * target is only in the library of the station (FR-SCO-008). A tile reads
+ * it for each session, because a user can change a custom target between
+ * two sessions.
  */
 function loadTarget(stationId: string, id: string): Promise<Target> {
-  const key = `${stationId}/${id}`;
-  let target = targets.get(key);
-  if (!target) {
-    target = requestJson<Target>(
-      `/api/v1/hub/stations/${encodeURIComponent(stationId)}/targets/${encodeURIComponent(id)}`,
-    );
-    target.catch(() => targets.delete(key));
-    targets.set(key, target);
-  }
-  return target;
+  return requestJson<Target>(
+    `/api/v1/hub/stations/${encodeURIComponent(stationId)}/targets/${encodeURIComponent(id)}`,
+  );
 }
 
 function cssToken(name: string): string {
@@ -93,8 +87,9 @@ function drawLane(canvas: HTMLCanvasElement, target: Target | null, lane: LaneSt
     });
     context.stroke();
   }
-  if (lane.lastShot) {
-    const { x, y } = toCanvas(geometry, lane.lastShot);
+  const shot = drawnShot(lane);
+  if (shot) {
+    const { x, y } = toCanvas(geometry, shot);
     context.fillStyle = cssToken('--orange');
     context.beginPath();
     const projectileMm = lane.projectileMm ?? target.default_projectile_diameter_mm;
@@ -257,7 +252,7 @@ function LaneTile({
       active = false;
       window.clearTimeout(retry);
     };
-  }, [station.station_id, lane.targetId]);
+  }, [station.station_id, lane.targetId, lane.sessionId]);
 
   useEffect(() => {
     if (canvas.current) drawLane(canvas.current, target, lane);

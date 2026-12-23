@@ -96,6 +96,12 @@ Priority: S (Should) · Milestone: - · Ref: 13, 17 §3 · Origin: project owner
 - **WHEN** a lane uses a custom target that only its own library has
 - **THEN** the tile shows that target, from `GET /api/v1/hub/stations/{station_id}/targets/{target_id}`
 
+#### Scenario: Changed target and target swap
+- **WHEN** a custom target of a lane changes between two sessions, and the second session uses it (`web/src/hub/HubView.tsx`)
+- **THEN** the tile reads the target again and draws the new face
+- **AND WHEN** the lane changes to another target face in a session (`web/src/hub/hubModel.test.ts`)
+- **THEN** the tile shows the score of the last shot of the former face, but does not draw this shot on the new face
+
 #### Scenario: Lost samples and lost tracking
 - **WHEN** a lane sends a `gap`, and later `tracking_lost`
 - **THEN** the trace has no line across the lost samples, the tile shows the number of lost data parts, and the trace is empty after `tracking_lost`
