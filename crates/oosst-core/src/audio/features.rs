@@ -1,7 +1,7 @@
 //! Candidate features (FR-SHOT-003, docs/09 §4), computed over the window
 //! [n0 − 5 ms, n0 + 60 ms] of the high-passed signal y and its envelope e.
 
-use super::dsp::{amplitude_db, ms_to_samples, SILENCE_DB};
+use super::dsp::{amplitude_db, db_to_amplitude, ms_to_samples, SILENCE_DB};
 use super::fft::Fft;
 use serde::{Deserialize, Serialize};
 
@@ -18,12 +18,29 @@ pub const BANDS_HZ: [(f64, f64); 5] = [
     (8000.0, 16000.0),
 ];
 
+/// The rise starts and ends at these fractions of the envelope peak.
+const RISE_START: f64 = 0.1;
+const RISE_END: f64 = 0.9;
+/// The rise starts at least at this factor above the noise floor (6 dB):
+/// the envelope of a constant noise stays below it.
+const RISE_NOISE_FACTOR: f64 = 2.0;
+/// The largest start fraction of the rise.
+const RISE_START_MAX: f64 = 0.5;
+
+/// The start of the rise as a fraction of the envelope peak, for the noise
+/// floor as a fraction of the peak. 10 % of a quiet click can be below the
+/// noise, and the rise then started at the begin of the window.
+fn rise_start(noise: f64) -> f64 {
+    (noise * RISE_NOISE_FACTOR).clamp(RISE_START, RISE_START_MAX)
+}
+
 /// Features of one sound candidate (docs/09 §4).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Features {
     /// 20·log10(max |y|) over the window, dBFS.
     pub peak_db: f64,
-    /// Envelope rise from 10 % to 90 % of its peak, ms.
+    /// Envelope rise from 10 % to 90 % of its peak, ms. In noise it starts
+    /// above the noise ([`rise_start`]).
     pub rise_ms: f64,
     /// Envelope fall from its peak to 20 dB below, ms (capped at 60).
     pub decay_ms: f64,
@@ -107,17 +124,21 @@ impl FeatureExtractor {
             |(bi, bv), (i, &v)| if v > bv { (i, v) } else { (bi, bv) },
         );
         let (rise_ms, decay_ms) = if env_peak > 0.0 {
-            let t10 = e.iter().position(|&v| v >= 0.1 * env_peak).unwrap_or(0);
+            let noise = noise_floor_db.map_or(0.0, db_to_amplitude);
+            let start = rise_start(noise / env_peak);
+            let t10 = e.iter().position(|&v| v >= start * env_peak).unwrap_or(0);
             let t90 = e[t10..]
                 .iter()
-                .position(|&v| v >= 0.9 * env_peak)
+                .position(|&v| v >= RISE_END * env_peak)
                 .map_or(env_peak_index, |offset| t10 + offset);
+            // The part of the 10 % to 90 % rise that the time covers.
+            let part = (RISE_END - start) / (RISE_END - RISE_START);
             let decay_end = e[env_peak_index..]
                 .iter()
                 .position(|&v| v < 0.1 * env_peak)
                 .unwrap_or(len - env_peak_index);
             (
-                (t90 - t10) as f64 * ms_per_sample,
+                (t90 - t10) as f64 * ms_per_sample / part,
                 (decay_end as f64 * ms_per_sample).min(FEATURE_POST_MS),
             )
         } else {
