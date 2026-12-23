@@ -38,6 +38,10 @@ pub(crate) type ApiError = (StatusCode, String);
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CorrectShotRequest {
+    /// The record number of the shot that the user corrects. The station
+    /// refuses the request when another shot is the last one now.
+    #[serde(default)]
+    shot_number: Option<usize>,
     x_mm: f64,
     y_mm: f64,
     #[serde(default)]
@@ -509,6 +513,7 @@ pub async fn correct_shot(
     Json(request): Json<CorrectShotRequest>,
 ) -> Result<Json<Value>, ApiError> {
     let plan = ask(&state, |reply| Command::CorrectShot {
+        shot_number: request.shot_number,
         x_mm: request.x_mm,
         y_mm: request.y_mm,
         scope: request.scope,

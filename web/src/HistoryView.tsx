@@ -510,7 +510,9 @@ export default function HistoryView({
   const statsShots = useMemo(() => statisticsShots(counted), [counted]);
   const selectedShot = counted.find((shot) => shot.number === shotNumber);
   const stored = detail?.snapshot.status === 'ended' || detail?.snapshot.status === 'recovered';
-  const correctable = selectedShot !== undefined && stored && controls.historyCorrect;
+  // The station does not correct a shot that does not count (FR-CAL-011).
+  const correctable =
+    selectedShot !== undefined && statsShots.includes(selectedShot) && stored && controls.historyCorrect;
   const previousShot = allShots ? adjacentShot(allShots, shotNumber, -1) : null;
   const nextShot = allShots ? adjacentShot(allShots, shotNumber, 1) : null;
   /** Selects a shot from the list, a graph or the statistics. */

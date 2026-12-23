@@ -663,6 +663,32 @@ fn fr_cal_011_fr_sco_009_correction_moves_shots_in_scope_rescores_and_shifts_fut
         .is_err());
 }
 
+/// FR-CAL-011: a correction is for the shot that the user sees. An excluded
+/// shot is not the last shot, and a new shot makes the request old.
+#[test]
+fn fr_cal_011_a_correction_of_another_last_shot_is_refused() {
+    let (events, _received) = broadcast::channel(256);
+    let mut actor = Actor::new(events);
+    actor
+        .new_session(spec("last shot", &default_target(), "simulator"))
+        .expect("session");
+    actor.snapshot.shots = (1..=3)
+        .map(|number| {
+            let mut shot = shot_view(number, 3.0, -1.0);
+            if number == 3 {
+                shot.status = ShotStatus::Excluded;
+            }
+            Arc::new(shot)
+        })
+        .collect();
+    assert!(actor.expect_last_shot(Some(3)).is_err(), "excluded");
+    assert!(actor.expect_last_shot(Some(2)).is_ok());
+    assert!(actor.expect_last_shot(None).is_ok(), "no check asked");
+    actor.snapshot.shots.push(Arc::new(shot_view(4, 0.0, 0.0)));
+    assert!(actor.expect_last_shot(Some(2)).is_err(), "a new shot came");
+    assert!(actor.expect_last_shot(Some(4)).is_ok());
+}
+
 /// FR-CAL-014, FR-SES-007: the series scope follows the session actor's
 /// series. Shot 3 of series 1 is deleted, so series 1 ends at record 11 and
 /// series 2 starts at record 12 (docs/12 §4).

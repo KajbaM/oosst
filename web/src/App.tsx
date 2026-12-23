@@ -678,6 +678,8 @@ export default function App() {
   }
 
   const lastShot = activeShots.at(-1);
+  // The station corrects the last shot that counts, not an excluded one.
+  const correctedShot = countedShots.at(-1);
   const metricRevision = lastShot
     ? Math.min(snapshot.now_us ?? snapshot.elapsed_us, lastShot.t_us + 1_500_001)
     : 0;
@@ -713,8 +715,8 @@ export default function App() {
     }, 1000);
     return () => window.clearInterval(timer);
   }, []);
-  // A new shot (or session) changes which shot is "last": leave correction.
-  useEffect(() => setCorrectionPoint(null), [liveShotCount, snapshot.session_id]);
+  // Another last shot (or session): leave the correction.
+  useEffect(() => setCorrectionPoint(null), [correctedShot?.number, snapshot.session_id]);
   useEffect(() => {
     if (!snapshot.session_id || !liveShotCount) {
       setLiveMetrics(null);
@@ -811,9 +813,14 @@ export default function App() {
       void command('session.phase.next');
     else if (action === 'preview' && (actions?.preview || snapshot.preview) && can('session.preview'))
       void command('session.preview', { on: !snapshot.preview });
-    else if (action === 'adjust_last_shot' && lastShot && snapshot.session_id && can('calib.last_shot')) {
+    else if (
+      action === 'adjust_last_shot' &&
+      correctedShot &&
+      snapshot.session_id &&
+      can('calib.last_shot')
+    ) {
       setView('live');
-      setCorrectionPoint({ x_mm: lastShot.x_mm, y_mm: lastShot.y_mm });
+      setCorrectionPoint({ x_mm: correctedShot.x_mm, y_mm: correctedShot.y_mm });
     } else if (action === 'calibration_panel' && snapshot.session_id && can('calib.nudge'))
       setNudgeOpen(!nudgeOpen);
   });
@@ -1250,11 +1257,11 @@ export default function App() {
                   <Plus size={16} /> {t('app.newSession')}
                 </button>
               ) : null}
-              {snapshot.session_id && lastShot && !correctionPoint && can('calib.last_shot') && (
+              {snapshot.session_id && correctedShot && !correctionPoint && can('calib.last_shot') && (
                 <button
                   className="button button-secondary"
                   title={t('app.moveLastShotWhere')}
-                  onClick={() => setCorrectionPoint({ x_mm: lastShot.x_mm, y_mm: lastShot.y_mm })}
+                  onClick={() => setCorrectionPoint({ x_mm: correctedShot.x_mm, y_mm: correctedShot.y_mm })}
                 >
                   <MousePointerClick size={16} /> {t('app.adjustLastShot')}
                 </button>
@@ -1319,10 +1326,10 @@ export default function App() {
                   onApplied={(next) => snapshotHandler.current?.(next)}
                 />
               )}
-              {correctionPoint && lastShot && target && (
+              {correctionPoint && correctedShot && target && (
                 <ShotCorrection
                   target={target}
-                  shots={activeShots}
+                  shots={countedShots}
                   inputMode={snapshot.input_mode}
                   point={correctionPoint}
                   onPoint={setCorrectionPoint}
@@ -1335,8 +1342,12 @@ export default function App() {
               )}
               <TargetView
                 correction={
-                  correctionPoint && lastShot
-                    ? { shotNumber: lastShot.number, point: correctionPoint, onPoint: setCorrectionPoint }
+                  correctionPoint && correctedShot
+                    ? {
+                        shotNumber: correctedShot.number,
+                        point: correctionPoint,
+                        onPoint: setCorrectionPoint,
+                      }
                     : null
                 }
                 {...targetProps}

@@ -877,6 +877,24 @@ impl Actor {
             .map(|_| ())
     }
 
+    /// Refuses a correction of `shot_number` when another shot is the last
+    /// one that counts (FR-CAL-011): a new shot came, or a shot was excluded
+    /// or deleted, after the user started the correction.
+    pub(crate) fn expect_last_shot(&self, shot_number: Option<usize>) -> Result<(), String> {
+        let last = self
+            .snapshot
+            .shots
+            .iter()
+            .rfind(|shot| shot.counts_in_statistics())
+            .map(|shot| shot.number);
+        match (shot_number, last) {
+            (Some(expected), Some(last)) if expected != last => {
+                Err("Another shot is the last shot now. Start the correction again.".to_owned())
+            }
+            _ => Ok(()),
+        }
+    }
+
     /// Moves the last shot to the clicked position and applies the zero
     /// change Δ to the shots and samples in `scope` and to all future
     /// simulated aims (FR-CAL-011, FR-CAL-014, docs/10 §6.6–6.7).
