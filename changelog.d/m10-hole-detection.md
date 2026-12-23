@@ -1,3 +1,3 @@
 ### Added
 
-- Core hole detector for live fire (FR-CAL-013, `m10-hole-detection`): it finds the new hole from steady frames before and after a shot, and gives the zero step. The station does not use it yet.
+- Live-fire hole detection in the station (FR-CAL-013, `m10-hole-detection`): the station finds the new hole of each live shot in the camera image and corrects the zero for the next shots. It is off by default and has no control in the UI yet. It is not tested with a real gun yet.

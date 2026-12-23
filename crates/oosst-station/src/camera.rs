@@ -48,6 +48,33 @@ struct LatestLumaFrame {
     width: u32,
     height: u32,
     arrived_at: Instant,
+    /// Mid-exposure time (A7).
+    at: Instant,
+    /// The disc centre in this frame, raw pixels, when the tracker accepted
+    /// one. The hole detection uses it (FR-CAL-013).
+    disc: Option<(f64, f64)>,
+}
+
+/// The newest camera frame with its disc, for the hole detection
+/// (FR-CAL-013). It shares the frame with the camera pipeline.
+pub(crate) struct NewestFrame(Arc<LatestLumaFrame>);
+
+impl NewestFrame {
+    pub(crate) fn captured_at(&self) -> Instant {
+        self.0.at
+    }
+
+    /// The frame, when the tracker found the disc in it.
+    pub(crate) fn disc_frame(&self) -> Option<crate::hole_watch::DiscFrame<'_>> {
+        let (u_px, v_px) = self.0.disc?;
+        let frame = &self.0;
+        Some(crate::hole_watch::DiscFrame {
+            luma: oosst_core::vision::LumaFrame::packed(frame.width, frame.height, &frame.luma)?,
+            at: frame.at,
+            u_px,
+            v_px,
+        })
+    }
 }
 
 /// The bin width of the arrival latency histogram, µs.
@@ -1316,6 +1343,14 @@ impl CameraSettingsStore {
             aiming,
             motion,
         })
+    }
+
+    /// The newest frame of a running camera, without a wait (FR-CAL-013).
+    pub(crate) fn newest_frame(&self, device_id: &str) -> Option<NewestFrame> {
+        self.active_frame_for(device_id)
+            .ok()
+            .flatten()
+            .map(NewestFrame)
     }
 
     fn active_frame_for(&self, device_id: &str) -> Result<Option<Arc<LatestLumaFrame>>, String> {

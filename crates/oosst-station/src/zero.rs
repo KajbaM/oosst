@@ -120,10 +120,10 @@ async fn store_zero(
     )
     .map_err(|error| (StatusCode::CONFLICT, error))?;
     let internal = |error| (StatusCode::INTERNAL_SERVER_ERROR, error);
-    if reason == VersionReason::Mpi {
-        // The MPI zero stores its version as the MPI zero of the wizard
-        // does (FR-CAL-010), also in simulator mode with a library that is
-        // not the default library.
+    if matches!(reason, VersionReason::Mpi | VersionReason::Hole) {
+        // The MPI zero and the zero of the hole detection store their
+        // version as the MPI zero of the wizard does (FR-CAL-010), also in
+        // simulator mode with a library that is not the default library.
         if calibration_sync::wizard_storage(state).stored {
             let (mut params, _, _) = calibration_sync::wizard_base(state, &base.target_id)
                 .map_err(|error| (StatusCode::CONFLICT, error))?;
@@ -177,6 +177,38 @@ pub async fn change_zero(
     Ok(Json(
         json!({"correction": plan, "camera_zero": camera_zero, "session": session}),
     ))
+}
+
+/// The zero of the current session, for the hole detection.
+pub(crate) async fn current_zero(state: &AppState) -> Option<AimPosition> {
+    zero_base(state).await.ok().map(|base| base.zero_old)
+}
+
+/// Applies the zero of the hole detection from now on (FR-CAL-013,
+/// docs/10 §6.6a). The recorded shots do not move. It stores a version
+/// with the reason `hole`. It changes nothing when the zero is not
+/// `expected` any more.
+pub(crate) async fn apply_hole_zero(
+    state: &AppState,
+    expected: AimPosition,
+    zero_new: AimPosition,
+) -> Result<(), String> {
+    let base = zero_base(state).await.map_err(|(_, message)| message)?;
+    if base.zero_old != expected {
+        return Err("The zero changed at the same time".to_owned());
+    }
+    let plan = ask(state, |reply| Command::ChangeZero {
+        zero_old: expected,
+        zero_new,
+        scope: CorrectionScope::FromNow,
+        reply,
+    })
+    .await
+    .map_err(|(_, message)| message)??;
+    store_zero(state, &base, &plan, VersionReason::Hole)
+        .await
+        .map_err(|(_, message)| message)?;
+    Ok(())
 }
 
 /// The args of `calib.mpi_zero` (docs/17 §3.7): `last_n` or `shot_ids`,

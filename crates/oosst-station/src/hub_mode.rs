@@ -51,6 +51,8 @@ pub enum Task {
     DeviceWatch,
     /// The performance sampler of the camera and the session.
     Perf,
+    /// The live-fire hole detection (FR-CAL-013).
+    HoleWatch,
 }
 
 impl StationMode {
@@ -74,7 +76,7 @@ impl StationMode {
     /// camera and no microphone (FR-HUB-001, docs/design/14 §7).
     pub fn tasks(self) -> &'static [Task] {
         match self {
-            Self::Station => &[Task::Inputs, Task::DeviceWatch, Task::Perf],
+            Self::Station => &[Task::Inputs, Task::DeviceWatch, Task::Perf, Task::HoleWatch],
             Self::Hub => &[],
         }
     }
@@ -176,7 +178,7 @@ mod tests {
         assert!(StationMode::Hub.tasks().is_empty());
         assert_eq!(
             StationMode::Station.tasks(),
-            &[Task::Inputs, Task::DeviceWatch, Task::Perf]
+            &[Task::Inputs, Task::DeviceWatch, Task::Perf, Task::HoleWatch]
         );
         assert_eq!(StationMode::from_flag(true), StationMode::Hub);
         assert_eq!(StationMode::from_flag(false), StationMode::Station);
