@@ -1,4 +1,4 @@
-import { authHeaders, RequestError } from './api';
+import { RequestError, stationFetch } from './api';
 import { defaultAt } from './settingsSchema';
 import type { CameraSettingsSnapshot } from './types';
 
@@ -56,9 +56,8 @@ export function orientationOf(version: CalibrationVersion | null): PreviewOrient
  * profile and `targetId`. `null` when the station has no profile (404).
  */
 export async function fetchCurrentCalibration(targetId: string): Promise<CurrentCalibration | null> {
-  const response = await fetch(
+  const response = await stationFetch(
     `/api/v1/calibration-profiles/current?target_id=${encodeURIComponent(targetId)}`,
-    { headers: authHeaders() },
   );
   if (response.status === 404) return null;
   if (!response.ok) throw new RequestError(await response.text());

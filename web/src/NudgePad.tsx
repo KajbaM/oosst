@@ -2,6 +2,7 @@ import { type JSX, useEffect, useState } from 'react';
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, X } from 'lucide-react';
 import { requestJson } from './api';
 import { useNotify } from './Notifications';
+import { fetchCurrentCalibration } from './previewOrientation';
 import { defaultAt, enumAt, settingAt } from './settingsSchema';
 import { useShortcutAction } from './shortcuts';
 import type { CameraSettingsSnapshot, Snapshot } from './types';
@@ -66,12 +67,7 @@ export default function NudgePad({ snapshot, onClose, onApplied, scope: parentSc
       return;
     }
     void (async () => {
-      const response = await fetch(
-        `/api/v1/calibration-profiles/current?target_id=${encodeURIComponent(snapshot.target_id)}`,
-      );
-      const current = response.ok
-        ? ((await response.json()) as { version: { params: { zero_mm: [number, number] } } | null })
-        : null;
+      const current = await fetchCurrentCalibration(snapshot.target_id);
       if (current?.version) {
         const [x, y] = current.version.params.zero_mm;
         if (active) setZero({ x, y });
@@ -81,7 +77,10 @@ export default function NudgePad({ snapshot, onClose, onApplied, scope: parentSc
       const id = settings.selected_device_id;
       const calibration = id ? settings.calibrations[`${id}|${snapshot.target_id}`] : undefined;
       if (active) setZero(calibration ? { x: calibration.zero_x_mm, y: calibration.zero_y_mm } : null);
-    })();
+    })().catch(() => {
+      // Without the current zero, the pad shows none and does not nudge.
+      if (active) setZero(null);
+    });
     return () => {
       active = false;
     };

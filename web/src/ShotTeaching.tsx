@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { GraduationCap } from 'lucide-react';
-import { requestJson } from './api';
+import { requestJson, stationFetch } from './api';
 import { TEACH_KINDS, type FireKind, type TaughtFingerprint, type TeachRun } from './audioDetection';
 import { t } from './i18n';
 import SettingsField from './SettingsField';
@@ -70,7 +70,7 @@ export default function ShotTeaching({
     );
   const remove = (path: string, failure: string) =>
     act(async () => {
-      const response = await fetch(path, { method: 'DELETE' });
+      const response = await stationFetch(path, { method: 'DELETE' });
       if (!response.ok && response.status !== 404) throw new Error(failure);
     }, failure);
 

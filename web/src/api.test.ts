@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { errorProblems, requestJson } from './api';
+import { errorProblems, requestDelete, requestJson, stationFetch } from './api';
+import { storeClientToken } from './pairing';
+import { fetchCurrentCalibration } from './previewOrientation';
 
 describe('errorProblems', () => {
   it('fr_mod_005_refusal_shows_each_core_problem', () => {
@@ -45,5 +47,32 @@ describe('requestJson', () => {
       vi.stubGlobal('fetch', () => Promise.resolve(new Response(body, { status: 400 })));
       await expect(requestJson('/api/v1/settings/app')).rejects.toThrow(body);
     }
+  });
+});
+
+describe('FR-NET-003 the client token of a paired browser', () => {
+  afterEach(() => {
+    storeClientToken(null);
+    vi.unstubAllGlobals();
+  });
+
+  it('fr_net_003_each_request_sends_the_token', async () => {
+    const sent: [string, string | null][] = [];
+    vi.stubGlobal('fetch', (path: string, init?: RequestInit) => {
+      sent.push([path, new Headers(init?.headers).get('authorization')]);
+      return Promise.resolve(Response.json({}));
+    });
+    storeClientToken('t-1');
+    await stationFetch('/a', { method: 'DELETE' });
+    await stationFetch('/b', { headers: { 'content-type': 'text/plain' } });
+    await requestJson('/c');
+    await requestDelete('/d');
+    await fetchCurrentCalibration('issf_10m_air_pistol');
+    expect(sent).toHaveLength(5);
+    expect(sent.every(([, token]) => token === 'Bearer t-1')).toBe(true);
+    // On loopback there is no token and no header.
+    storeClientToken(null);
+    await stationFetch('/e');
+    expect(sent.at(-1)).toEqual(['/e', null]);
   });
 });

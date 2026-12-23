@@ -22,4 +22,16 @@ export default tseslint.config(
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
     },
   },
+  {
+    // Each station request sends the client token (FR-NET-003). The pairing
+    // routes and `GET /api/v1/info` need none.
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/api.ts', 'src/pairing.ts', 'src/hub/stationMode.ts', 'src/**/*.test.{ts,tsx}'],
+    rules: {
+      'no-restricted-globals': [
+        'error',
+        { name: 'fetch', message: 'Use stationFetch or requestJson of api.ts: they send the client token.' },
+      ],
+    },
+  },
 );
