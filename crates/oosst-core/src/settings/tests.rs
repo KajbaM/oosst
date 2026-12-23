@@ -127,6 +127,20 @@ fn m0_patch_rejects_out_of_range_unknown_and_malformed_values() {
     assert!(patch_err(json!({"metrics": {"da_mode": "nope"}})).contains("unknown variant"));
 }
 
+/// FR-SET-001: a smallest disc above the largest one refuses each disc.
+#[test]
+fn fr_set_001_the_smallest_disc_is_not_above_the_largest_disc() {
+    let error = patch_err(json!({"d1": {"r_min_pct": 30.0, "r_max_pct": 20.0}}));
+    assert!(error.contains("d1.r_min_pct"), "{error}");
+    assert!(error.contains("d1.r_max_pct"), "{error}");
+    let equal = json!({"d1": {"r_min_pct": 20.0, "r_max_pct": 20.0}});
+    assert!(Settings::default().apply_patch(&equal).is_ok());
+    // A document from before this rule: other changes are possible.
+    let mut old = Settings::default();
+    old.d1.r_min_pct = old.d1.r_max_pct + 1.0;
+    assert!(old.apply_patch(&json!({"d1": {"threshold": 90}})).is_ok());
+}
+
 #[test]
 fn m0_patch_enforces_enum_odd_and_colour_extensions() {
     assert!(patch_err(json!({"orientation": {"rotate": 45}})).contains("not one of"));

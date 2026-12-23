@@ -4,7 +4,8 @@
 //! `end_when`, and signal anchors that exist in the phase.
 
 use super::preset::{
-    DurationSpec, EndCondition, Phase, Preset, SignalAnchor, Windows, MIN_WINDOW_S, PRESET_SCHEMA,
+    DurationSpec, EndCondition, Phase, Preset, SignalAnchor, Windows, MAX_DURATION_S, MAX_PHASES,
+    MAX_SIGNALS, MAX_WINDOWS, MIN_WINDOW_S, PRESET_SCHEMA,
 };
 use std::fmt;
 
@@ -43,6 +44,7 @@ pub enum PresetProblem {
     WrongSchema(String),
     InvalidId(String),
     NoPhases,
+    TooManyPhases,
     Phase { phase: usize, problem: PhaseProblem },
 }
 
@@ -52,6 +54,7 @@ impl fmt::Display for PresetProblem {
             Self::WrongSchema(s) => write!(f, "schema is {s:?}, expected {PRESET_SCHEMA:?}"),
             Self::InvalidId(s) => write!(f, "id {s:?} must match ^[a-z0-9_]+$"),
             Self::NoPhases => f.write_str("a preset needs at least one phase"),
+            Self::TooManyPhases => write!(f, "a preset has at most {MAX_PHASES} phases"),
             Self::Phase { phase, problem } => write!(f, "phase {phase}: {problem}"),
         }
     }
@@ -67,7 +70,7 @@ impl PresetProblem {
         match self {
             Self::WrongSchema(_) => "schema".into(),
             Self::InvalidId(_) => "id".into(),
-            Self::NoPhases => "phases".into(),
+            Self::NoPhases | Self::TooManyPhases => "phases".into(),
             Self::Phase { phase, problem } => format!("phases[{phase}].{}", problem.field()),
         }
     }
@@ -107,6 +110,15 @@ pub enum PhaseProblem {
     ZeroCount {
         field: &'static str,
     },
+    /// A count above its limit (docs/12 §6).
+    TooMany {
+        field: &'static str,
+        max: u32,
+    },
+    /// A time above [`MAX_DURATION_S`].
+    TooLong {
+        field: &'static str,
+    },
     EliminationNotIncreasing,
     /// A `window_open`/`window_close`/`series_start` signal in a phase without windows.
     WindowSignalWithoutWindows,
@@ -133,15 +145,24 @@ impl PhaseProblem {
             Self::ZeroSeriesSize => "series_size".into(),
             Self::InvalidNumber {
                 field: "duration_s",
+            }
+            | Self::TooLong {
+                field: "duration_s",
             } => "duration_s".into(),
             Self::InvalidNumber { field: "offset_s" }
+            | Self::TooLong { field: "offset_s" }
+            | Self::TooMany {
+                field: "signals", ..
+            }
             | Self::WindowSignalWithoutWindows
             | Self::SignalOffsetOutsidePhase
             | Self::CountdownWithoutLimit => "signals".into(),
             Self::InvalidNumber { field }
             | Self::RandomRangeReversed { field }
             | Self::WindowTooShort { field }
-            | Self::ZeroCount { field } => format!("windows.{field}"),
+            | Self::ZeroCount { field }
+            | Self::TooMany { field, .. }
+            | Self::TooLong { field } => format!("windows.{field}"),
             Self::EliminationNotIncreasing => "windows.elimination_after_shots".into(),
             Self::EmptyTargetId => "target_id".into(),
         }
@@ -192,6 +213,8 @@ impl fmt::Display for PhaseProblem {
                 write!(f, "{field} must be at least {MIN_WINDOW_S} s (docs/12 §6)")
             }
             Self::ZeroCount { field } => write!(f, "{field} must be at least 1"),
+            Self::TooMany { field, max } => write!(f, "{field} must be at most {max}"),
+            Self::TooLong { field } => write!(f, "{field} must be at most {MAX_DURATION_S} s"),
             Self::EliminationNotIncreasing => {
                 f.write_str("elimination_after_shots must be strictly increasing")
             }
@@ -236,7 +259,10 @@ impl Preset {
         if self.phases.is_empty() {
             problems.push(PresetProblem::NoPhases);
         }
-        for (index, phase) in self.phases.iter().enumerate() {
+        if self.phases.len() > MAX_PHASES {
+            problems.push(PresetProblem::TooManyPhases);
+        }
+        for (index, phase) in self.phases.iter().take(MAX_PHASES).enumerate() {
             for problem in validate_phase(phase) {
                 problems.push(PresetProblem::Phase {
                     phase: index,
@@ -271,6 +297,9 @@ fn check_duration(
         out.push(PhaseProblem::InvalidNumber { field });
         return;
     }
+    if lo.max(hi) > MAX_DURATION_S {
+        out.push(PhaseProblem::TooLong { field });
+    }
     if lo > hi {
         out.push(PhaseProblem::RandomRangeReversed { field });
     }
@@ -279,12 +308,25 @@ fn check_duration(
     }
 }
 
+/// A count of windows or of shots in a window: at most [`MAX_WINDOWS`],
+/// and with `needed` at least 1.
+fn check_count(count: u32, field: &'static str, needed: bool, out: &mut Vec<PhaseProblem>) {
+    if needed && count == 0 {
+        out.push(PhaseProblem::ZeroCount { field });
+    }
+    if count > MAX_WINDOWS {
+        out.push(PhaseProblem::TooMany {
+            field,
+            max: MAX_WINDOWS,
+        });
+    }
+}
+
 fn validate_windows(windows: &Windows, out: &mut Vec<PhaseProblem>) {
     match windows {
         Windows::Series(w) => {
-            if w.count == 0 {
-                out.push(PhaseProblem::ZeroCount { field: "count" });
-            }
+            check_count(w.count, "count", true, out);
+            check_count(w.shots, "shots", false, out);
             check_duration(w.ready_s.as_ref(), "ready_s", false, out);
             check_duration(
                 w.attention_delay_s.as_ref(),
@@ -296,12 +338,16 @@ fn validate_windows(windows: &Windows, out: &mut Vec<PhaseProblem>) {
             check_duration(w.between_s.as_ref(), "between_s", false, out);
         }
         Windows::Duel(w) => {
-            if w.series == 0 {
-                out.push(PhaseProblem::ZeroCount { field: "series" });
-            }
-            if w.shots_per_series == 0 {
-                out.push(PhaseProblem::ZeroCount {
-                    field: "shots_per_series",
+            check_count(w.series, "series", true, out);
+            check_count(w.shots_per_series, "shots_per_series", true, out);
+            // Each cycle of a series is a window.
+            if w.series <= MAX_WINDOWS
+                && w.shots_per_series <= MAX_WINDOWS
+                && w.series * w.shots_per_series > MAX_WINDOWS
+            {
+                out.push(PhaseProblem::TooMany {
+                    field: "series",
+                    max: MAX_WINDOWS / w.shots_per_series,
                 });
             }
             check_duration(
@@ -329,6 +375,13 @@ fn validate_windows(windows: &Windows, out: &mut Vec<PhaseProblem>) {
             if w.stages.is_empty() {
                 out.push(PhaseProblem::ZeroCount { field: "stages" });
             }
+            if w.stages.len() > MAX_WINDOWS as usize {
+                out.push(PhaseProblem::TooMany {
+                    field: "stages",
+                    max: MAX_WINDOWS,
+                });
+                return;
+            }
             let fixed = |v: Option<f64>| v.map(DurationSpec::Fixed);
             check_duration(
                 fixed(w.load_to_start_s).as_ref(),
@@ -338,11 +391,7 @@ fn validate_windows(windows: &Windows, out: &mut Vec<PhaseProblem>) {
             );
             check_duration(fixed(w.between_s).as_ref(), "between_s", false, out);
             for stage in &w.stages {
-                if stage.shots == 0 {
-                    out.push(PhaseProblem::ZeroCount {
-                        field: "stages[].shots",
-                    });
-                }
+                check_count(stage.shots, "stages[].shots", true, out);
                 check_duration(
                     Some(&DurationSpec::Fixed(stage.time_s)),
                     "stages[].time_s",
@@ -365,6 +414,10 @@ fn validate_phase(phase: &Phase) -> Vec<PhaseProblem> {
     if let Some(d) = phase.duration_s {
         if !valid_number(d) {
             out.push(PhaseProblem::InvalidNumber {
+                field: "duration_s",
+            });
+        } else if d > MAX_DURATION_S {
+            out.push(PhaseProblem::TooLong {
                 field: "duration_s",
             });
         }
@@ -408,10 +461,20 @@ fn validate_phase(phase: &Phase) -> Vec<PhaseProblem> {
             }
         }
     }
+    if phase.signals.len() > MAX_SIGNALS {
+        out.push(PhaseProblem::TooMany {
+            field: "signals",
+            max: MAX_SIGNALS as u32,
+        });
+        return out;
+    }
     for signal in &phase.signals {
         if !signal.offset_s.is_finite() {
             out.push(PhaseProblem::InvalidNumber { field: "offset_s" });
             continue;
+        }
+        if signal.offset_s.abs() > MAX_DURATION_S {
+            out.push(PhaseProblem::TooLong { field: "offset_s" });
         }
         match signal.at {
             SignalAnchor::PhaseStart if signal.offset_s < 0.0 => {

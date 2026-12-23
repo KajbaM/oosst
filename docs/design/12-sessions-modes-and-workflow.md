@@ -205,6 +205,7 @@ Finals exist in ISSF only for 10 m AR/AP, 50 m 3P, 25 m RFP and 25 m Pistol (wom
   - `timeline.signals[]` has every cue of the engine, also the implicit window cues and `change_target`. Each cue has `step`, `type`, `value`, `implicit`, `offset` (from the step start) and `at` (from the session start). `offset` and `at` are null for a `phase_end` cue of a step without a time limit: the cue comes when the step ends.
   - `timeline.total` is the sum of the step limits. A step without a time limit counts as 0. Then `timeline.open_ended` is true, and the session can take longer.
 - Validation catches problems such as a window shorter than 1 s or missing shot limits.
+  - *Added 2026-12-23 (FR-MOD-005).* A preset has at most 100 phases. A phase has at most 1000 windows and 100 signals, and a window has at most 1000 shots. For a duel, the number of windows is `series` × `shots_per_series`. A duration and the size of a signal offset are at most 24 h. Without these limits, one large count stops the station and the editor while they build the schedule.
   - *Refined 2026-11-17 (FR-MOD-005).* `oosst-wasm` exports the core validator as `validate_preset_json(preset_json)`. The output is `{ok, problems}`. Each problem has `path` and `message`. `path` is the JSON path of the field, for example `phases[0].windows.open_s`. `path` is null when the JSON does not parse. The station validates again on save.
 - Presets are exported and imported as JSON.
 

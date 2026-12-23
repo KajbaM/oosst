@@ -152,7 +152,23 @@ impl Settings {
         let canonical = serde_json::to_value(&candidate)
             .map_err(|e| SettingsError(vec![format!("serialize: {e}")]))?;
         Self::validate_json(&canonical)?;
+        // A stored document from before this rule stays changeable.
+        if self.check_ranges().is_ok() {
+            candidate.check_ranges()?;
+        }
         Ok(candidate)
+    }
+
+    /// The rules between two settings, which the schema cannot express. A
+    /// smallest disc above the largest one refuses each disc.
+    fn check_ranges(&self) -> Result<(), SettingsError> {
+        if self.d1.r_min_pct > self.d1.r_max_pct {
+            return Err(SettingsError(vec![format!(
+                "`d1.r_min_pct` ({}) must not be above `d1.r_max_pct` ({})",
+                self.d1.r_min_pct, self.d1.r_max_pct
+            )]));
+        }
+        Ok(())
     }
 
     /// Every leaf setting with its dotted key, scope, apply mode and default.

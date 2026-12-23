@@ -15,6 +15,20 @@ pub const PRESET_SCHEMA: &str = "oosst.preset.v1";
 /// Shortest allowed shooting window, docs/12 §6 ("a window shorter than 1 s").
 pub const MIN_WINDOW_S: f64 = 1.0;
 
+/// The most phases of a preset (docs/12 §6). The limits below keep the
+/// schedule and the timeline small: the station and the editor build them
+/// for each preset.
+pub const MAX_PHASES: usize = 100;
+
+/// The most windows of one phase, and the most shots of one window.
+pub const MAX_WINDOWS: u32 = 1_000;
+
+/// The most signals of one phase.
+pub const MAX_SIGNALS: usize = 100;
+
+/// The longest duration and signal offset, 24 h.
+pub const MAX_DURATION_S: f64 = 86_400.0;
+
 /// `final_series.load_to_start_s` when omitted: docs/12 §3.2 ("`load_to_start_s` (5)").
 pub const DEFAULT_LOAD_TO_START_S: f64 = 5.0;
 
@@ -205,7 +219,10 @@ impl Windows {
         match self {
             Self::Series(w) => w.count.saturating_mul(w.shots),
             Self::Duel(w) => w.series.saturating_mul(w.shots_per_series),
-            Self::FinalSeries(w) => w.stages.iter().map(|s| s.shots).sum(),
+            Self::FinalSeries(w) => w
+                .stages
+                .iter()
+                .fold(0, |sum, stage| sum.saturating_add(stage.shots)),
         }
     }
 }

@@ -134,6 +134,82 @@ fn fr_mod_005_random_duration_refuses_an_unknown_field() {
     Preset::from_json(json).expect("the bundled preset still loads");
 }
 
+/// FR-MOD-005, docs/12 §6: the validator refuses a preset whose schedule
+/// is too large to build, and names each field.
+#[test]
+fn fr_mod_005_counts_and_times_have_limits() {
+    let problems = |id: &str, change: &dyn Fn(&mut serde_json::Value)| -> Vec<(String, String)> {
+        let json = PRESETS.iter().find(|(name, _)| *name == id).expect("id").1;
+        let mut document: serde_json::Value = serde_json::from_str(json).expect("json");
+        change(&mut document);
+        match Preset::from_json(&document.to_string()) {
+            Ok(_) => Vec::new(),
+            Err(PresetError::Invalid(problems)) => problems
+                .iter()
+                .map(|problem| (problem.path(), problem.to_string()))
+                .collect(),
+            Err(error) => panic!("{error}"),
+        }
+    };
+    let paths = |id: &str, change: &dyn Fn(&mut serde_json::Value)| -> Vec<String> {
+        problems(id, change)
+            .into_iter()
+            .map(|(path, _)| path)
+            .collect()
+    };
+    let drill = "drill_shot_after_beep";
+    let window = |field: &'static str, value: serde_json::Value| {
+        move |document: &mut serde_json::Value| {
+            document["phases"][0]["windows"][field] = value.clone();
+        }
+    };
+    let found = problems(
+        drill,
+        &window("count", serde_json::json!(4_000_000_000_u32)),
+    );
+    assert!(
+        found
+            .iter()
+            .any(|(path, message)| path == "phases[0].windows.count"
+                && message.ends_with("count must be at most 1000")),
+        "{found:?}"
+    );
+    let huge = serde_json::json!(1e300);
+    assert_eq!(
+        paths(drill, &window("open_s", huge)),
+        ["phases[0].windows.open_s"]
+    );
+    assert!(paths(drill, &window("between_s", serde_json::json!(86_400))).is_empty());
+    // The windows of a duel are the series times the shots of a series.
+    let duel = |series: u32, shots: u32| {
+        paths("issf_25m_pistol_rapid_stage", &move |document| {
+            for phase in document["phases"].as_array_mut().expect("phases") {
+                if phase["windows"]["type"] == "duel" {
+                    phase["windows"]["series"] = serde_json::json!(series);
+                    phase["windows"]["shots_per_series"] = serde_json::json!(shots);
+                    phase["max_shots"] = serde_json::Value::Null;
+                }
+            }
+        })
+    };
+    assert!(duel(200, 5).is_empty());
+    assert!(duel(201, 5)
+        .iter()
+        .all(|path| path.ends_with(".windows.series")));
+    assert!(!duel(201, 5).is_empty());
+    let phases = paths("free_training", &|document| {
+        let phase = document["phases"][0].clone();
+        document["phases"] = serde_json::json!(vec![phase; 101]);
+    });
+    assert_eq!(phases, ["phases"]);
+    let signals = paths("free_training", &|document| {
+        let signal = serde_json::json!({"at": "phase_start", "offset_s": 0, "type": "beep",
+            "value": "short"});
+        document["phases"][0]["signals"] = serde_json::json!(vec![signal; 101]);
+    });
+    assert_eq!(signals, ["phases[0].signals"]);
+}
+
 #[test]
 fn fr_mod_001_every_bundled_preset_simulates_through_all_phases() {
     for (id, _) in PRESETS {
