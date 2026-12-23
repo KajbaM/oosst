@@ -610,6 +610,16 @@ test('FR-MOD-008 swap dialog re-locks the scale, and Skip continues without a sc
     await expect(relock).toContainText(/Locked scale (1\.99|2\.00)\d* px\/mm \(R_ref 29\.75 mm\)/, {
       timeout: 30_000,
     });
+    // The error of a refused Accept stays while the dialog reads the step again.
+    const accept = '**/api/v1/calibration/wizard/accept';
+    await page.route(accept, (route) => route.fulfill({ status: 409, json: { error: 'no result yet' } }));
+    await relock.getByRole('button', { name: 'Accept' }).click();
+    const failed = dialog.getByText('The target change failed');
+    await expect(failed).toBeVisible();
+    await page.waitForResponse('**/api/v1/calibration/wizard');
+    await page.waitForResponse('**/api/v1/calibration/wizard');
+    await expect(failed).toBeVisible();
+    await page.unroute(accept);
     await relock.getByRole('button', { name: 'Accept' }).click();
     await expect(relock.getByRole('status')).toContainText('Calibration version stored (wizard).');
     await dialog.getByRole('button', { name: 'Confirm' }).click();

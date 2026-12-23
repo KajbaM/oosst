@@ -1,6 +1,7 @@
 import { AlertTriangle, Download } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { core_version } from '../../../pkg/oosst_wasm';
+import { localDay } from '../../historyScope';
 import { t } from '../../i18n';
 import type { ToolSetup } from '../SetupFields';
 import { showsSetting, useUiMode } from '../../uiMode';
@@ -87,7 +88,7 @@ export default function TargetPrintTool(setup: ToolSetup) {
         discipline: discipline.name,
         distanceM: source === 'distance' ? distance.saved : null,
         eyeOffsetM: source === 'distance' ? offset.saved : null,
-        date: new Date().toISOString().slice(0, 10),
+        date: localDay(new Date().toISOString()),
         version: core_version(),
       },
     };
