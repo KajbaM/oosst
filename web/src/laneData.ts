@@ -167,10 +167,25 @@ export function panRange(range: Range, fraction: number, full: Range): Range {
   return clamp([range[0] + offset, range[1] + offset], full);
 }
 
-/** The core window metrics of the brushed window (FR-MET-010). */
-export function brushMetrics(points: object[], target: object, brush: BrushWindow): WindowMetrics | null {
+/**
+ * The core window metrics of the brushed window (FR-MET-010). `settings` is
+ * the `metric_settings` object of the session; without it the core uses the
+ * defaults of the schema.
+ */
+export function brushMetrics(
+  points: object[],
+  target: object,
+  brush: BrushWindow,
+  settings?: unknown,
+): WindowMetrics | null {
   const answer = JSON.parse(
-    window_metrics_json(JSON.stringify(points), JSON.stringify(target), brush.from_us, brush.to_us),
+    window_metrics_json(
+      JSON.stringify(points),
+      JSON.stringify(target),
+      brush.from_us,
+      brush.to_us,
+      settings ? JSON.stringify(settings) : '',
+    ),
   ) as { ok: true; result: WindowMetrics } | { ok: false; message: string };
   return answer.ok ? answer.result : null;
 }

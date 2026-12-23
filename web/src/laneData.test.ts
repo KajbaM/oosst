@@ -99,6 +99,14 @@ describe('FR-MET-010 brush metrics', () => {
     expect(metrics?.p10_pct).toBe(100);
     expect(metrics?.length_mm).toBeCloseTo(6.27, 1);
   });
+  it('fr_met_010 uses the smoothing of the session', () => {
+    const window = { from_us: 500_000, to_us: 1_500_000 };
+    const length = (settings?: unknown) => brushMetrics(points, target, window, settings)?.length_mm ?? 0;
+    const smooth = length({ metrics: { speed_smoothing_ms: 100 }, trace: {} });
+    const raw = length({ metrics: { speed_smoothing_ms: 0 }, trace: {} });
+    expect(smooth).toBeLessThan(raw - 0.05);
+    expect(length()).toBe(length({ metrics: {}, trace: {} }));
+  });
   it('fr_met_010 gives null values for a window without samples', () => {
     const metrics = brushMetrics(points, target, { from_us: 5_000_000, to_us: 6_000_000 });
     expect(metrics?.covered_ms).toBe(0);

@@ -400,7 +400,10 @@ pub fn correlation_json(xs_json: &str, ys_json: &str, min_n: u32) -> String {
 
 /// Metrics of a brushed time window of a recorded trace (FR-MET-010).
 /// `points_json` is the trace points of the shot detail; the times are
-/// absolute µs. Uses the schema default of `metrics.speed_smoothing_ms`.
+/// absolute µs. `settings_json` is the `metric_settings` object of the
+/// session (`metrics` and `trace`), so the path uses the same
+/// `metrics.speed_smoothing_ms` as the stored metrics of the shot. An empty
+/// text gives the schema defaults.
 /// Returns `{ok: true, result}` or `{ok: false, message}`.
 #[wasm_bindgen]
 pub fn window_metrics_json(
@@ -408,23 +411,31 @@ pub fn window_metrics_json(
     target_json: &str,
     from_us: f64,
     to_us: f64,
+    settings_json: &str,
 ) -> String {
+    use oosst_core::metrics::MetricParams;
+    let params = if settings_json.is_empty() {
+        Ok(MetricParams::default())
+    } else {
+        MetricParams::from_settings_json(settings_json)
+    };
     let parsed = serde_json::from_str::<Vec<oosst_core::trace::TracePoint>>(points_json)
         .map_err(|e| e.to_string())
         .and_then(|points| {
             serde_json::from_str::<oosst_core::Target>(target_json)
                 .map(|target| (points, target))
                 .map_err(|e| e.to_string())
-        });
+        })
+        .and_then(|(points, target)| params.map(|params| (points, target, params)));
     let answer = match parsed {
-        Ok((points, target)) => serde_json::json!({
+        Ok((points, target, params)) => serde_json::json!({
             "ok": true,
             "result": oosst_core::metrics::window_metrics(
                 &points,
                 &target,
                 from_us as i64,
                 to_us as i64,
-                oosst_core::metrics::MetricParams::default().speed_smoothing_ms,
+                params.speed_smoothing_ms,
             ),
         }),
         Err(message) => serde_json::json!({"ok": false, "message": message}),
@@ -1042,14 +1053,47 @@ mod tests {
             target,
             1_000_000.0,
             2_000_000.0,
+            "",
         ))
         .expect("JSON");
         assert_eq!(answer["ok"], true);
         assert_eq!(answer["result"]["mean_distance_mm"], 0.0);
         assert_eq!(answer["result"]["p10_pct"], 100.0);
         let bad: serde_json::Value =
-            serde_json::from_str(&super::window_metrics_json("x", target, 0.0, 1.0)).expect("JSON");
+            serde_json::from_str(&super::window_metrics_json("x", target, 0.0, 1.0, ""))
+                .expect("JSON");
         assert_eq!(bad["ok"], false);
+    }
+    /// The window uses the smoothing of the session, as the stored metrics do.
+    #[test]
+    fn fr_met_010_window_metrics_use_the_settings_of_the_session() {
+        // A circle of radius 1 mm with a period of 1 s, 100 samples per second.
+        let points: Vec<serde_json::Value> = (0..=200)
+            .map(|i| {
+                let angle = f64::from(i) / 100.0 * std::f64::consts::TAU;
+                serde_json::json!({"x_mm": libm::cos(angle), "y_mm": libm::sin(angle),
+                    "t_us": i * 10_000, "seq": i, "break_before": i == 0})
+            })
+            .collect();
+        let points = serde_json::to_string(&points).expect("points");
+        let target = include_str!("../../../data/targets/issf_10m_air_rifle.json");
+        let length = |settings: &str| {
+            let answer: serde_json::Value = serde_json::from_str(&super::window_metrics_json(
+                &points,
+                target,
+                500_000.0,
+                1_500_000.0,
+                settings,
+            ))
+            .expect("JSON");
+            answer["result"]["length_mm"].as_f64().expect("length")
+        };
+        let raw = length(r#"{"metrics":{"speed_smoothing_ms":0},"trace":{}}"#);
+        let smooth = length(r#"{"metrics":{"speed_smoothing_ms":100},"trace":{}}"#);
+        assert!((raw - std::f64::consts::TAU).abs() < 0.02, "{raw}");
+        assert!(smooth < raw - 0.05, "{smooth} is not less than {raw}");
+        let default = length("");
+        assert_eq!(default, length(r#"{"metrics":{},"trace":{}}"#));
     }
     #[test]
     fn fr_met_006_wasm_correlation_matches_the_core() {
