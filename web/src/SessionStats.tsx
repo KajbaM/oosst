@@ -12,6 +12,7 @@ import { scopeOptions, scopedShots } from './statsScope';
 import { recordLabel } from './shotNumbers';
 import type { Shot, ShotKind } from './types';
 import { t } from './i18n';
+import { useLatest } from './useLatest';
 
 /** JSON shape of `oosst_core::analysis::TraceGroupAnalysis` (FR-MET-004). */
 export interface TraceGroupStatistics {
@@ -203,8 +204,7 @@ function TrendChart({
   picker?: React.ReactNode;
 }) {
   const host = useRef<HTMLDivElement>(null);
-  const onShotRef = useRef(onShot);
-  onShotRef.current = onShot;
+  const onShotRef = useLatest(onShot);
   const { window: trendWindow, score } = data;
   // Value-equality key: the parent makes a new points array on each render,
   // for example on each frame of a History replay. A new array must not
@@ -323,7 +323,7 @@ function TrendChart({
       observer.disconnect();
       plot.destroy();
     };
-  }, [points, trendWindow, labelsKey, score, data.label]);
+  }, [points, trendWindow, labelsKey, score, data.label, onShotRef]);
   return (
     <figure className="stats-trend" aria-label={t('stats.scoreTrend')} data-trend-points={points.length}>
       <figcaption>
@@ -375,6 +375,8 @@ export default function SessionStats({
   const options = scopeOptions(allShots, ticked.length > 0);
   const scopeValue = options.some((option) => option.value === scope) ? scope : 'session';
   const shots = scopedShots(allShots, scopeValue, ticked);
+  const scopeListener = useLatest(onScopeShots);
+  const scopeShotsRef = useLatest(shots);
   // Value-equality keys: live parents pass new arrays on every poll.
   const shotsJson = statisticsShotsJson(shots);
   const rowsJson = metrics ? JSON.stringify(metrics.rows) : '';
@@ -386,13 +388,9 @@ export default function SessionStats({
     }
   }, [shotsJson, rowsJson]);
   const scopeNumbers = shots.map((shot) => shot.number).join(',');
-  const scopeListener = useRef(onScopeShots);
-  scopeListener.current = onScopeShots;
-  const scopeShotsRef = useRef(shots);
-  scopeShotsRef.current = shots;
   useEffect(() => {
     scopeListener.current?.(scopeShotsRef.current);
-  }, [scopeNumbers, shotsJson]);
+  }, [scopeNumbers, shotsJson, scopeListener, scopeShotsRef]);
   const movingWindow = useAppSetting<number>('analysis.moving_average_window');
   const metricTrend = useMemo(() => {
     if (trendMetric === 'score' || !metrics) return null;

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
+import { useEffect, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
+import { useLatest } from './useLatest';
 
 /**
  * Keyboard helpers of the M9 keyboard pass (NFR-USA-003, docs/13 §1
@@ -104,8 +105,7 @@ export function useDialogFocus(ref: RefObject<HTMLElement | null>, options: Dial
   const [opener] = useState(() =>
     document.activeElement instanceof HTMLElement ? document.activeElement : null,
   );
-  const latest = useRef(options);
-  latest.current = options;
+  const latest = useLatest(options);
   useEffect(() => {
     const root = ref.current;
     if (!root) return;
@@ -117,6 +117,7 @@ export function useDialogFocus(ref: RefObject<HTMLElement | null>, options: Dial
         root.focus();
       }
     }
+    const returnFocus = () => latest.current.returnFocus?.();
     const keyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
       const { onEscape, trap = true } = latest.current;
@@ -138,12 +139,10 @@ export function useDialogFocus(ref: RefObject<HTMLElement | null>, options: Dial
       // A click outside the dialog that moved the focus wins.
       if (active && active !== document.body && !root.contains(active) && active.isConnected) return;
       const back =
-        (opener?.isConnected ? opener : null) ??
-        latest.current.returnFocus?.() ??
-        document.getElementById(MAIN_CONTENT_ID);
+        (opener?.isConnected ? opener : null) ?? returnFocus() ?? document.getElementById(MAIN_CONTENT_ID);
       back?.focus();
     };
-  }, [ref, opener]);
+  }, [ref, opener, latest]);
 }
 
 /**

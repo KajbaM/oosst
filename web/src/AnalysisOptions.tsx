@@ -32,7 +32,7 @@ export const graphDefinitions = [
 ] as const;
 export default function AnalysisOptions() {
   const [settings, update] = useAnalysisPreferences();
-  const presets = useMemo(metricPresets, []);
+  const presets = useMemo(() => metricPresets(), []);
   const preset = presetOf(settings.visible_metrics, presets);
   const toggle = (values: string[], key: string, enabled: boolean) =>
     enabled ? [...values, key] : values.filter((value) => value !== key);

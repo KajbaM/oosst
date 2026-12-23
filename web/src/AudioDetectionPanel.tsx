@@ -51,8 +51,8 @@ interface Props {
  * advanced settings (FR-UI-008).
  */
 export default function AudioDetection({ running, fingerprints, teach, onChanged }: Props) {
-  const fields = useMemo(detectionFields, []);
-  const gateList = useMemo(gates, []);
+  const fields = useMemo(() => detectionFields(), []);
+  const gateList = useMemo(() => gates(), []);
   const [settings, setSettings] = useState<DetectionSettingsDoc | null>(null);
   const [texts, setTexts] = useState<Record<string, string>>({});
   const [error, setError] = useState('');

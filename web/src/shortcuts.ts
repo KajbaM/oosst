@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { t } from './i18n';
 import { jsonCodec, useViewSetting } from './viewSettings';
+import { useLatest } from './useLatest';
 
 /**
  * Configurable keyboard shortcuts (FR-UI-003, docs/13 §5.1). Defaults follow
@@ -245,13 +246,12 @@ export function dispatchShortcut(action: ShortcutAction) {
 
 /** Calls `handler` for every dispatched shortcut action. */
 export function useShortcutAction(handler: (action: ShortcutAction) => void) {
-  const latest = useRef(handler);
-  latest.current = handler;
+  const latest = useLatest(handler);
   useEffect(() => {
     const listener = (event: Event) => latest.current((event as CustomEvent<ShortcutAction>).detail);
     window.addEventListener(SHORTCUT_EVENT, listener);
     return () => window.removeEventListener(SHORTCUT_EVENT, listener);
-  }, []);
+  }, [latest]);
 }
 
 function typingTarget(target: EventTarget | null, combo: string): boolean {
