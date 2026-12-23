@@ -118,6 +118,8 @@ import { useNow } from './useNow';
 // The refresh interval of the live trace in a view that does not show it
 // (only the status footer reads it there, NFR-PERF-005).
 const HIDDEN_TRACE_REFRESH_MS = 1000;
+/** The time from a `shot.metrics_patch` to the read of the stored metrics. */
+const METRIC_PATCH_DELAY_MS = 400;
 
 // The live messages (timers, state, perf) re-render App several times per
 // second during a session. These views re-render only when their props
@@ -192,6 +194,10 @@ export default function App() {
   const [traceTrackingPct, setTraceTrackingPct] = useState<number | null>(null);
   const [liveMetrics, setLiveMetrics] = useState<MetricCollection | null>(null);
   const [liveMetricsError, setLiveMetricsError] = useState('');
+  // The count of the `shot.metrics_patch` messages: an exclusion, a deletion
+  // or a kind change gives other shots new values (FR-SES-005).
+  const [metricPatches, setMetricPatches] = useState(0);
+  const [readPatches, setReadPatches] = useState(0);
   const [snapshot, setSnapshot] = useState(defaultSnapshot);
   const [targets, setTargets] = useState<{ id: string; name: string }[]>([]);
   const [face, setFace] = useState<Target | null>(null);
@@ -398,6 +404,8 @@ export default function App() {
       if (next.session_id !== sessionId || next.target_id !== targetId) {
         liveTrace.reset();
         lastShotNumber = 0;
+        // Later messages keep the target that the user selects in the dialog.
+        setSelectedTarget(next.target_id);
       } else if (status === 'running' && (next.status === 'paused' || next.status === 'ended')) {
         liveTrace.end_episode();
       }
@@ -420,7 +428,6 @@ export default function App() {
       setSnapshot(next);
       receiveSound.current({ snapshot: next });
       liveTimer.set(next.timer);
-      setSelectedTarget(next.target_id);
       refreshTrace();
     };
     snapshotHandler.current = acceptSnapshot;
@@ -475,6 +482,7 @@ export default function App() {
         } else if (event.type === 'shot.updated' || event.type === 'shot.metrics_patch') {
           // Edits, renumbering, follow-through and MPI metrics (FR-NET-010).
           if (liveShots.applyShotMessage(event.type, event.data)) showLiveShots();
+          if (event.type === 'shot.metrics_patch') setMetricPatches((count) => count + 1);
         } else if ((event.type === 'shot.created' || event.type === 'shot') && isShot(event.data)) {
           const shot = event.data;
           liveTrace.observe_shot(event.t_us ?? shot.t_us);
@@ -720,6 +728,12 @@ export default function App() {
   }, []);
   // Another last shot (or session): leave the correction.
   useEffect(() => setCorrectionPoint(null), [correctedShot?.number, snapshot.session_id]);
+  // The station stores the change of a patch first. Patches that follow each
+  // other give one read.
+  useEffect(() => {
+    const timer = window.setTimeout(() => setReadPatches(metricPatches), METRIC_PATCH_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [metricPatches]);
   useEffect(() => {
     if (!snapshot.session_id || !liveShotCount) {
       setLiveMetrics(null);
@@ -750,6 +764,7 @@ export default function App() {
     snapshot.status,
     liveShotCount,
     metricRevision,
+    readPatches,
     analysisPreferences.control_ms,
     snapshot.corrections?.length,
   ]);
@@ -771,6 +786,9 @@ export default function App() {
     },
     [snapshot.session_id],
   );
+
+  const nudgeAvailable =
+    Boolean(snapshot.session_id) && !['ended', 'recovered'].includes(snapshot.status) && can('calib.nudge');
 
   // FR-UI-003: one key listener. App, the target and the nudge pad handle the actions.
   useGlobalShortcuts(bindings, capturingKey, view);
@@ -824,8 +842,10 @@ export default function App() {
     ) {
       setView('live');
       setCorrectionPoint({ x_mm: correctedShot.x_mm, y_mm: correctedShot.y_mm });
-    } else if (action === 'calibration_panel' && snapshot.session_id && can('calib.nudge'))
-      setNudgeOpen(!nudgeOpen);
+    } else if (action === 'calibration_panel' && nudgeAvailable) {
+      setView('live');
+      setNudgeOpen(view !== 'live' || !nudgeOpen);
+    }
   });
 
   // FR-PRO-003: the readiness of the target of the last session, when no session runs.
@@ -1116,8 +1136,9 @@ export default function App() {
         <DiagnosticsPage simulatorControls={can('sim.shot')} bundle={sections.network} />
       ) : view === 'history' ? (
         <HistoryPage
-          initialSessionId={historySelection.id}
-          initialShotNumber={historySelection.shot}
+          // A link of an earlier live session has no effect (FR-REP-001).
+          initialSessionId={historySelection.id === snapshot.session_id ? historySelection.id : null}
+          initialShotNumber={historySelection.id === snapshot.session_id ? historySelection.shot : null}
           controls={controlAccess}
           canSetKind={can('shot.set_kind')}
           runningSessionId={
@@ -1271,24 +1292,21 @@ export default function App() {
                   <MousePointerClick size={16} /> {t('app.adjustLastShot')}
                 </button>
               )}
-              {snapshot.session_id &&
-                snapshot.status !== 'ended' &&
-                snapshot.status !== 'recovered' &&
-                can('calib.nudge') && (
-                  <button
-                    className={
-                      nudgeOpen
-                        ? 'button button-secondary icon-button active'
-                        : 'button button-secondary icon-button'
-                    }
-                    aria-label={t('app.calibrationNudgePad')}
-                    aria-pressed={nudgeOpen}
-                    title={t('app.nudgeZeroK')}
-                    onClick={() => setNudgeOpen(!nudgeOpen)}
-                  >
-                    <Move size={16} />
-                  </button>
-                )}
+              {nudgeAvailable && (
+                <button
+                  className={
+                    nudgeOpen
+                      ? 'button button-secondary icon-button active'
+                      : 'button button-secondary icon-button'
+                  }
+                  aria-label={t('app.calibrationNudgePad')}
+                  aria-pressed={nudgeOpen}
+                  title={t('app.nudgeZeroK')}
+                  onClick={() => setNudgeOpen(!nudgeOpen)}
+                >
+                  <Move size={16} />
+                </button>
+              )}
               <button
                 className={
                   distanceMode
@@ -1324,7 +1342,7 @@ export default function App() {
           {sessionNotices}
           <section className="live-grid">
             <div className="target-panel">
-              {nudgeOpen && snapshot.session_id && (
+              {nudgeOpen && nudgeAvailable && (
                 <NudgePad
                   snapshot={snapshot}
                   onClose={() => setNudgeOpen(false)}

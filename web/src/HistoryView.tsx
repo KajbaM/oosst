@@ -363,9 +363,11 @@ export default function HistoryView({
         failed = false;
         setDetail(detail);
         if (autoSelect.current) {
+          // The shot of the link belongs to the session of the link only.
+          const linked = sessionId === initialSessionId ? initialShotNumber : null;
           setShotNumber(
-            initialShotNumber && detail.snapshot.shots.some((shot) => shot.number === initialShotNumber)
-              ? initialShotNumber
+            linked && detail.snapshot.shots.some((shot) => shot.number === linked)
+              ? linked
               : (detail.snapshot.shots.at(-1)?.number ?? null),
           );
           autoSelect.current = false;
@@ -395,6 +397,8 @@ export default function HistoryView({
       : 0;
   const shotCount = detail?.snapshot.shots.length ?? 0;
   const sessionStatus = detail?.snapshot.status;
+  // Another client can edit the running session: these changes give new metrics.
+  const editKey = `${detail?.snapshot.corrections?.length ?? 0}:${detail?.snapshot.shots.map((shot) => `${shot.status}/${shot.kind}`).join() ?? ''}`;
   useEffect(() => {
     setSeekAt(null);
     setBrush(null);
@@ -419,7 +423,7 @@ export default function HistoryView({
     return () => {
       active = false;
     };
-  }, [sessionId, preferences.control_ms, shotCount, sessionStatus, recordingRevision, reload]);
+  }, [sessionId, preferences.control_ms, shotCount, editKey, sessionStatus, recordingRevision, reload]);
   // After a target swap, a shot keeps the face that it was shot on.
   const shownTarget = useMemo(
     () =>

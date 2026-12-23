@@ -1895,6 +1895,87 @@ test('FR-SES-005 an excluded shot stays in the list, leaves the totals and can b
   await expect(stored).toHaveCount(0);
 });
 
+test('FR-SES-005 an exclusion in Live gives the other shots their new metrics', async ({ page, request }) => {
+  test.setTimeout(120_000);
+  await freeTraining(request, 'Exclusion metrics test');
+  await page.addInitScript(() =>
+    localStorage.setItem('oosst.v1.view.live.columns', JSON.stringify(['p10a0'])),
+  );
+  await page.goto('/');
+  // The automatic shots of the simulator are near the centre.
+  const validShots = async () =>
+    (await runtimeSnapshot(request)).shots.filter((item) => item.status === 'valid');
+  await expect
+    .poll(async () => (await validShots()).length, { timeout: 80_000, intervals: [500] })
+    .toBeGreaterThanOrEqual(4);
+  expect((await request.post('/api/v1/session/action', { data: { name: 'session.pause' } })).ok()).toBe(true);
+  const session = await runtimeSnapshot(request);
+  const valid = await validShots();
+  /** The 10a0 of each shot from the stored session, newest first, as the table shows it. */
+  const stored = async () => {
+    const answer = (await (
+      await request.get(`/api/v1/history/sessions/${session.session_id}/metrics?control_ms=1000`)
+    ).json()) as { rows: { number: number; metrics: { p10a0: number } }[] };
+    return answer.rows.reverse().map((row) => row.metrics.p10a0.toFixed(1));
+  };
+  const cells = page.locator('.shots-section tbody td[data-column="p10a0"]');
+  const before = await stored();
+  await expect(cells).toHaveText(before);
+  // The exclusion of the outermost shot moves the centre of the group the most.
+  const outer = [...valid].sort((a, b) => a.score_tenths - b.score_tenths)[0];
+  const action = (name: string) =>
+    page.getByRole('button', { name: `${name} shot ${outer.display_number}`, exact: false });
+  // The view reads the metrics until 1.5 s after the last shot. The second
+  // exclusion comes later, so only the exclusion can cause the read.
+  await page.waitForTimeout(2_000);
+  await action('Exclude').click();
+  await action('Include').click();
+  await expect.poll(stored).toEqual(before);
+  await expect(cells).toHaveText(before);
+  await page.waitForTimeout(1_000);
+  await action('Exclude').click();
+  await expect.poll(stored).not.toEqual(before);
+  await expect(cells).toHaveText(await stored());
+});
+
+test('FR-SES-001 FR-REP-001 the dialog keeps the selected target, and an old link opens no old session', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(120_000);
+  await freeTraining(request, 'Linked session');
+  await page.goto('/');
+  await shotsUntil(request, 2, 60_000);
+  expect((await request.post('/api/v1/session/action', { data: { name: 'session.end' } })).ok()).toBe(true);
+  const linked = await runtimeSnapshot(request);
+  await page.getByRole('button', { name: 'Close summary' }).click();
+  await page.getByRole('button', { name: 'New session' }).click();
+  const dialog = page.getByRole('form', { name: 'New session' });
+  const target = dialog.getByLabel('Target');
+  await target.selectOption('issf_10m_air_rifle');
+  // A change of the metadata sends a new state to each client.
+  await request.patch(`/api/v1/sessions/${linked.session_id}`, { data: { title: 'Linked session 2' } });
+  await expect(page.getByRole('heading', { name: 'Linked session 2' })).toBeVisible();
+  await expect(target).toHaveValue('issf_10m_air_rifle');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+
+  // Shot 1 opens in History. After a newer session, History opens the newer one.
+  await page.getByRole('button', { name: 'Replay shot 1', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Linked session 2', exact: true })).toBeVisible();
+  await page.getByRole('tab', { name: 'Live' }).click();
+  await freeTraining(request, 'Newer session');
+  expect((await request.post('/api/v1/session/action', { data: { name: 'session.end' } })).ok()).toBe(true);
+  await page.getByRole('button', { name: 'Close summary' }).click();
+  await page.getByRole('tab', { name: 'History' }).click();
+  await expect(page.getByRole('heading', { name: 'Newer session', exact: true })).toBeVisible();
+  // Another session of the list opens with its last shot.
+  await page.getByRole('button', { name: /Linked session 2/ }).click();
+  await expect(page.locator('.history-shots tbody tr.selected')).toHaveAttribute(
+    'data-number',
+    String(linked.shots[linked.shots.length - 1].number),
+  );
+});
+
 test('FR-SES-006 undo renumbers the next shot in every view', async ({ page, request }) => {
   test.setTimeout(150_000);
   const title = 'Renumber after undo test';
