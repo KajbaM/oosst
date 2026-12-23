@@ -287,6 +287,8 @@ S→C {"type":"ack","id":"r-18","data":{"ok":false,"error":{"code":"not_allowed"
   - Keep the offset with the smallest rtt among the last 8 samples. It converts `t_us` (session clock) to client time for rendering, for latency measurement and for signal cues.
 - **Client performance** (1 Hz): C→S `{"type":"client.perf","data":{"e2e_p50_ms":…,"e2e_p95_ms":…,"render_fps":…,"dropped_render_frames":…}}`. The station's own `perf` channel reports two pipeline latencies: `lat_capture_ms` (t_emitted − t_capture_us) and `lat_arrival_ms` (t_emitted − t_arrival_us) (NFR-LAT-001). The station shows the values per client in Settings → Network and in the footer of that client.
 
+- **Dead connection** *(2026-12-23, FR-NET-002)*: the station sends `perf` each second and answers each ping. A client that receives no message for 12 s, or whose socket does not open in 12 s, closes the socket and connects again with a resume. After a loss of Wi-Fi or a sleep of a tablet, a browser can keep a dead socket open for minutes, and the client showed old data as live.
+
 ### 3.9 Station implementation of `oosst.v1` (refinements)
 *Added 2026-11-05.* These rules refine §3.2–3.8. All of them are additive to the v1 messages. A rule that is not obvious gives its reason.
 

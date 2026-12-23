@@ -37,6 +37,15 @@ const PING_BURST_SPACING_MS = 250;
 const PING_INTERVAL_MS = 5000;
 const CLOCK_SAMPLES = 8;
 const PERF_INTERVAL_MS = 1000;
+/**
+ * A connection without a message for this time is dead: the station sends
+ * `perf` each second and answers a ping every 5 s. After a loss of Wi-Fi or
+ * a sleep of the tablet, the browser can keep such a socket open for
+ * minutes. A socket that does not open in this time is dead too.
+ */
+const SILENCE_LIMIT_MS = 12_000;
+/** Snapshot requests are at least this far apart. */
+const SNAPSHOT_SPACING_MS = 500;
 /** Samples older than this on arrival are replays, not live latency. */
 const LIVE_LATENCY_LIMIT_MS = 2000;
 
@@ -214,6 +223,9 @@ export class StationStream {
   private sessionId: string | null | undefined = undefined;
   private latencies: number[] = [];
   private lastSnapshotRequest = -Infinity;
+  private snapshotPlanned = false;
+  /** Client time (ms) of the last message, or of the start of the connect. */
+  private lastMessageMs = 0;
   private frames = 0;
   private droppedFrames = 0;
   private lastFrame: number | null = null;
@@ -269,6 +281,7 @@ export class StationStream {
     window.clearInterval(this.perfInterval);
     window.clearInterval(this.pingInterval);
     this.timers.clear();
+    this.snapshotPlanned = false;
     if (this.animation && typeof window.cancelAnimationFrame === 'function')
       window.cancelAnimationFrame(this.animation);
     this.socket?.close();
@@ -313,10 +326,24 @@ export class StationStream {
     this.pending.clear();
   }
 
-  /** Asks the station for a fresh snapshot (after a gap). */
+  /**
+   * Asks the station for a fresh snapshot (after a gap). A request soon
+   * after another one goes out later: the first snapshot does not have the
+   * messages that a second gap lost.
+   */
   requestSnapshot(): void {
+    if (this.snapshotPlanned) return;
     const now = this.now();
-    if (now - this.lastSnapshotRequest < 500) return;
+    const wait = this.lastSnapshotRequest + SNAPSHOT_SPACING_MS - now;
+    if (wait > 0) {
+      this.snapshotPlanned = true;
+      this.after(wait, () => {
+        this.snapshotPlanned = false;
+        this.lastSnapshotRequest = -Infinity;
+        this.requestSnapshot();
+      });
+      return;
+    }
     this.lastSnapshotRequest = now;
     this.send({ type: 'snapshot.get' });
   }
@@ -345,6 +372,7 @@ export class StationStream {
     socket.binaryType = 'arraybuffer';
     this.socket = socket;
     this.greeted = false;
+    this.lastMessageMs = this.now();
     let opened = false;
     socket.onopen = () => {
       opened = true;
@@ -387,9 +415,25 @@ export class StationStream {
     socket.onerror = () => socket.close();
     socket.onmessage = (message: MessageEvent) => {
       if (this.socket !== socket) return;
+      this.lastMessageMs = this.now();
       if (message.data instanceof ArrayBuffer) this.receiveBinary(message.data);
       else if (typeof message.data === 'string') this.receiveText(message.data);
     };
+  }
+
+  /**
+   * Ends a dead connection and connects again (FR-NET-002). The close event
+   * of a dead socket can take a minute, so the client does not wait for it.
+   * An open socket without a `welcome` (legacy mode) has no such check.
+   */
+  private checkSilence(): void {
+    const socket = this.socket;
+    if (!socket || (socket.readyState === 1 && !this.greeted)) return;
+    if (this.now() - this.lastMessageMs <= SILENCE_LIMIT_MS) return;
+    const closed = socket.onclose;
+    socket.onopen = socket.onclose = socket.onerror = socket.onmessage = null;
+    closed?.call(socket as WebSocket, new CloseEvent('close'));
+    socket.close();
   }
 
   private receiveText(text: string): void {
@@ -619,6 +663,7 @@ export class StationStream {
 
   /** 1 Hz `client.perf` (docs/17 §3.8) and the status for the UI. */
   private reportPerf(): void {
+    this.checkSilence();
     this.renderFps = this.frames * (1000 / PERF_INTERVAL_MS);
     this.frames = 0;
     const p50 = percentile(this.latencies, 50);
