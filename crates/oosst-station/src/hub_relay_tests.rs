@@ -135,9 +135,11 @@ async fn e2e_03_fr_hub_004_reconnect_through_the_hub_resumes_without_missing_sam
     );
 }
 
-/// A station that accepts one WebSocket, answers the `hello` with one
-/// message and closes. It returns the `hello` that it received.
-async fn closing_station() -> (SocketAddr, oneshot::Receiver<(Value, Option<String>)>) {
+/// A station that accepts one WebSocket, answers the `hello` with
+/// `answer` and closes. It returns the `hello` that it received.
+async fn closing_station(
+    answer: Value,
+) -> (SocketAddr, oneshot::Receiver<(Value, Option<String>)>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
     let addr = listener.local_addr().expect("address");
     let (sender, received) = oneshot::channel();
@@ -163,11 +165,9 @@ async fn closing_station() -> (SocketAddr, oneshot::Receiver<(Value, Option<Stri
         };
         let hello: Value = serde_json::from_str(text.as_str()).expect("json");
         socket
-            .send(Message::text(
-                json!({"type": "welcome", "data": {}}).to_string(),
-            ))
+            .send(Message::text(answer.to_string()))
             .await
-            .expect("welcome");
+            .expect("answer");
         let _ = socket.close(None).await;
         let _ = sender.send((hello, bearer));
     });
@@ -176,7 +176,7 @@ async fn closing_station() -> (SocketAddr, oneshot::Receiver<(Value, Option<Stri
 
 #[tokio::test]
 async fn fr_hub_004_lost_station_connection_closes_the_browser_socket() {
-    let (station, received) = closing_station().await;
+    let (station, received) = closing_station(json!({"type": "welcome", "data": {}})).await;
     let (hub, _discovery) = hub(station, true).await;
     let origin = format!("http://127.0.0.1:{}", hub.port());
     let mut socket = open_at(hub, RELAY, Some(&origin)).await.expect("connect");
@@ -201,6 +201,50 @@ async fn fr_hub_004_lost_station_connection_closes_the_browser_socket() {
     let relay = &stations(hub).await["relay"];
     assert_eq!(relay["lost"], 1, "{relay}");
     assert_eq!(relay["open"], 0, "{relay}");
+}
+
+/// FR-HUB-004: the browser socket does not open while the station does not
+/// answer, so the tile does not show the lane as connected.
+#[tokio::test]
+async fn fr_hub_004_no_browser_socket_without_a_station_connection() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    let off = listener.local_addr().expect("address");
+    drop(listener);
+    let (hub, _discovery) = hub(off, true).await;
+    let origin = format!("http://127.0.0.1:{}", hub.port());
+    match open_at(hub, RELAY, Some(&origin)).await {
+        Err(tokio_tungstenite::tungstenite::Error::Http(response)) => {
+            assert_eq!(response.status().as_u16(), 502);
+        }
+        other => panic!("not refused: {:?}", other.map(|_| ())),
+    }
+    let relay = &stations(hub).await["relay"];
+    assert_eq!((&relay["lost"], &relay["open"]), (&json!(1), &json!(0)));
+}
+
+/// FR-HUB-003: a station that revokes the hub ends the pairing of that
+/// lane only. The browser does not get the `error` of the station, because
+/// it would delete its own hub token.
+#[tokio::test]
+async fn fr_hub_003_a_revoke_of_the_hub_on_a_lane_does_not_reach_the_browser() {
+    let revoked = json!({"type": "error", "id": null, "data": {"code": "revoked",
+        "message": "the owner revoked this client"}});
+    let (station, _received) = closing_station(revoked).await;
+    let (hub, discovery) = hub(station, true).await;
+    let origin = format!("http://127.0.0.1:{}", hub.port());
+    let mut socket = open_at(hub, RELAY, Some(&origin)).await.expect("connect");
+    socket
+        .send(Message::text(hello("browser-1", None).to_string()))
+        .await
+        .expect("hello");
+    match socket.next().await {
+        Some(Ok(Message::Close(Some(frame)))) => {
+            assert_eq!(frame.code, CloseCode::from(LOST_CODE));
+        }
+        other => panic!("no close frame: {other:?}"),
+    }
+    assert_eq!(discovery.tokens.token("s-1"), None);
+    assert_eq!(stations(hub).await["stations"][0]["paired"], false);
 }
 
 #[tokio::test]
