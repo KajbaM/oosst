@@ -301,15 +301,30 @@ pub fn choose_microphone(
 }
 
 /// True when a running capture must open its input again (FR-CAP-009,
-/// docs/09 §2): the selection is `auto`, the running input is the system
-/// default because no camera microphone was found, and the preference
-/// rules now find the camera microphone. This is the case when the camera
-/// is plugged in after the capture started, or comes back after an
-/// unplug. A selection of the user never changes.
-pub fn auto_reopens(selection: MicSelection<'_>, running: MicReason, now: &MicChoice) -> bool {
+/// docs/09 §2). The selection is `auto`, and one of these cases applies:
+///
+/// - The running input is the system default because no camera microphone
+///   was found, and the preference rules now find the camera microphone.
+///   This is the case when the camera is plugged in after the capture
+///   started, or comes back after an unplug.
+/// - The running input is the microphone of a camera that is not the
+///   selected camera any more (`camera_changed`).
+///
+/// A selection of the user never changes.
+pub fn auto_reopens(
+    selection: MicSelection<'_>,
+    running: MicReason,
+    camera_changed: bool,
+    now: &MicChoice,
+) -> bool {
     selection == MicSelection::Auto
-        && running == MicReason::NoCameraMicrophone
-        && matches!(now, MicChoice::Input(_, MicReason::CameraMicrophone))
+        && match running {
+            MicReason::NoCameraMicrophone => {
+                matches!(now, MicChoice::Input(_, MicReason::CameraMicrophone))
+            }
+            MicReason::CameraMicrophone => camera_changed && *now != MicChoice::Missing,
+            MicReason::Selected | MicReason::SystemDefault => false,
+        }
 }
 
 #[cfg(test)]
@@ -525,34 +540,71 @@ mod tests {
         assert!(auto_reopens(
             MicSelection::Auto,
             MicReason::NoCameraMicrophone,
+            false,
             &camera_mic
         ));
         // Still no camera microphone, or already on it: no reopen.
         assert!(!auto_reopens(
             MicSelection::Auto,
             MicReason::NoCameraMicrophone,
+            false,
             &fallback
         ));
         assert!(!auto_reopens(
             MicSelection::Auto,
             MicReason::CameraMicrophone,
+            false,
             &camera_mic
         ));
         // A selection of the user is never changed.
         assert!(!auto_reopens(
             MicSelection::SystemDefault,
             MicReason::SystemDefault,
+            false,
             &camera_mic
         ));
         assert!(!auto_reopens(
             MicSelection::Input("mic:Built-in Audio Analog Stereo"),
             MicReason::Selected,
+            false,
             &MicChoice::Input(1, MicReason::Selected)
         ));
         assert!(!auto_reopens(
             MicSelection::Auto,
             MicReason::NoCameraMicrophone,
+            false,
             &MicChoice::Missing
         ));
+    }
+
+    /// FR-CAP-009 "Another camera": `auto` leaves the microphone of the
+    /// former camera, also when the new camera has no microphone.
+    #[test]
+    fn fr_cap_009_auto_reopens_after_a_change_of_the_camera() {
+        let camera_mic = MicChoice::Input(1, MicReason::CameraMicrophone);
+        let fallback = MicChoice::SystemDefault(MicReason::NoCameraMicrophone);
+        for now in [&camera_mic, &fallback] {
+            assert!(auto_reopens(
+                MicSelection::Auto,
+                MicReason::CameraMicrophone,
+                true,
+                now
+            ));
+        }
+        for (selection, running, now) in [
+            (
+                MicSelection::Auto,
+                MicReason::CameraMicrophone,
+                &MicChoice::Missing,
+            ),
+            (MicSelection::Auto, MicReason::NoCameraMicrophone, &fallback),
+            (
+                MicSelection::Input("mic:Mic"),
+                MicReason::Selected,
+                &camera_mic,
+            ),
+        ] {
+            assert!(!auto_reopens(selection, running, true, now));
+        }
     }
 }

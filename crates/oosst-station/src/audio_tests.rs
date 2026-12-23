@@ -552,6 +552,40 @@ fn fr_cap_009_a_failed_start_does_not_keep_the_microphone_of_a_session() {
     assert!(!service.needs_restart());
 }
 
+/// FR-CAP-009 "Another selection": a change of the equipment profile or of
+/// the setting opens the newly selected input, also in place of a lost one.
+#[test]
+fn fr_cap_009_a_change_of_the_selection_replaces_the_input() {
+    use crate::device_link::LinkStatus;
+    let service = simulated();
+    let wanted = || {
+        let wanted = service.wanted.lock().expect("lock").clone();
+        wanted.map(|config| config.device_id)
+    };
+    // Nothing is wanted: a selection opens no input.
+    service.follow_selection("mic:Gone");
+    assert_eq!(wanted(), None);
+    let simulated = AudioConfig::from_settings(crate::sim::MICROPHONE_ID, &Settings::default());
+    service
+        .start(simulated, Arc::new(Settings::default()))
+        .expect("start");
+    let run = service.active_run().expect("runs");
+    service.follow_selection(crate::sim::MICROPHONE_ID);
+    assert!(Arc::ptr_eq(&run, &service.active_run().expect("runs")));
+
+    service.follow_selection("mic:Gone");
+    assert!(!service.is_running(), "the former input stops");
+    assert_eq!(wanted().as_deref(), Some("mic:Gone"));
+    assert_eq!(service.link.status(), LinkStatus::Lost);
+    service.follow_selection(crate::sim::MICROPHONE_ID);
+    assert!(service.is_running());
+    // The user stopped the capture: a selection does not open it.
+    service.stop_by_user();
+    service.follow_selection("mic:Gone");
+    assert_eq!(wanted(), None);
+    service.stop();
+}
+
 fn simulated() -> AudioService {
     let scenario = include_str!("../../../testdata/scenarios/basic_ap10.json");
     let scenario = serde_json::from_str(scenario).expect("scenario");

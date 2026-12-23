@@ -33,7 +33,7 @@ use oosst_core::audio::{
     OnsetConfig, OnsetDetector, PeakHold, SnippetStatus, TaughtFingerprints, ThresholdSettings,
     PEAK_HOLD_WINDOW_US,
 };
-use oosst_core::devices::identity::{MicChoice, MicSelection};
+use oosst_core::devices::identity::{match_identity, IdentityMatch, MicChoice, MicSelection};
 use oosst_core::settings::{SaveSnippets, Settings};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -225,6 +225,8 @@ struct AudioRun {
     input: RwLock<Option<Value>>,
     /// Why the native input was opened; `None` for the simulator.
     input_reason: RwLock<Option<oosst_core::devices::identity::MicReason>>,
+    /// The selected camera at the open, for `auto` (FR-CAP-009).
+    camera: Option<Arc<oosst_core::devices::identity::DeviceIdentity>>,
     /// True after the input opened and capture started.
     opened: AtomicBool,
     /// µs after `epoch` of the newest audio (for the detection time).
@@ -267,6 +269,7 @@ impl AudioRun {
             error: RwLock::new(None),
             input: RwLock::new(None),
             input_reason: RwLock::new(None),
+            camera: None,
             opened: AtomicBool::new(false),
             last_data_us: AtomicI64::new(i64::MIN),
             input_channels: AtomicU32::new(1),
@@ -470,10 +473,13 @@ impl AudioService {
                 crate::sim::MICROPHONE_ID.to_owned(),
                 simulator.microphone_connected(),
             )),
-            None => input::choice(&selected, self.camera.load().as_deref()).map(|choice| {
-                self.reopen_for_camera_microphone(&selected, &choice);
-                (selected, choice != MicChoice::Missing)
-            }),
+            None => {
+                self.follow_selection(&selected);
+                input::choice(&selected, self.camera.load().as_deref()).map(|choice| {
+                    self.reopen_for_camera_microphone(&selected, &choice);
+                    (selected, choice != MicChoice::Missing)
+                })
+            }
         };
         let mut last = self
             .presence_error
@@ -493,10 +499,41 @@ impl AudioService {
         }
     }
 
-    /// Opens the camera microphone in place of the system default when
-    /// `auto` runs without it and the camera microphone is listed again
-    /// (FR-CAP-009): the camera was plugged in after the capture started,
-    /// or it came back after an unplug.
+    /// Opens the selected input in place of the input of the wanted capture
+    /// when the setting `audio.device_id` changed (FR-CAP-009): another
+    /// equipment profile became current, or a client changed the setting.
+    /// A lost input is replaced too, because the user selected another one.
+    fn follow_selection(&self, selected: &str) {
+        let config = {
+            let mut wanted = self
+                .wanted
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let Some(current) = wanted.as_ref() else {
+                return;
+            };
+            let of = |id| MicSelection::parse(Some(id));
+            if of(current.device_id.as_str()) == of(selected) {
+                return;
+            }
+            tracing::info!(
+                former = current.device_id,
+                selection = selected,
+                "Microphone selection changed: opening the selected input"
+            );
+            let config = AudioConfig::from_settings(selected, &self.settings());
+            *wanted = Some(config.clone());
+            config
+        };
+        if let Err(error) = self.start_run(config, Opener::Replace) {
+            self.link.lost(selected, &error, None);
+        }
+    }
+
+    /// Opens the input that `auto` selects now, when this is not the
+    /// running input (FR-CAP-009, `auto_reopens`): the camera microphone was
+    /// plugged in after the capture started or came back after an unplug, or
+    /// the user selected another camera.
     fn reopen_for_camera_microphone(&self, selected: &str, choice: &MicChoice) {
         let Ok(run) = self.active_run() else {
             return;
@@ -508,9 +545,16 @@ impl AudioService {
         let Some(running) = running else {
             return;
         };
+        let camera_changed = match (run.camera.as_deref(), self.camera.load().as_deref()) {
+            (Some(opened), Some(now)) => {
+                match_identity(opened, std::slice::from_ref(now)) == IdentityMatch::None
+            }
+            _ => false,
+        };
         if !oosst_core::devices::identity::auto_reopens(
             MicSelection::parse(Some(selected)),
             running,
+            camera_changed,
             choice,
         ) {
             return;
@@ -525,7 +569,8 @@ impl AudioService {
         };
         tracing::info!(
             selection = selected,
-            "Camera microphone connected: opening it in place of the system default"
+            ?choice,
+            "The automatic selection changed: opening the selected input"
         );
         if let Err(error) = self.start_run(config.clone(), Opener::Replace) {
             self.link.lost(&config.device_id, &error, None);
@@ -1438,11 +1483,11 @@ impl AudioService {
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .clear();
         }
-        let run = Arc::new(AudioRun::new(
-            config,
-            self.epoch,
-            Arc::clone(&self.settings),
-        ));
+        let camera = self.camera.load_full();
+        let run = Arc::new(AudioRun {
+            camera: camera.clone(),
+            ..AudioRun::new(config, self.epoch, Arc::clone(&self.settings))
+        });
         *self
             .current
             .write()
@@ -1459,7 +1504,6 @@ impl AudioService {
         let (ready, result) = std::sync::mpsc::sync_channel(1);
         let simulator = self.simulator.clone();
         let link = Arc::clone(&self.link);
-        let camera = self.camera.load_full();
         let spawned = std::thread::Builder::new()
             .name("audio-worker".to_owned())
             .spawn(move || {
