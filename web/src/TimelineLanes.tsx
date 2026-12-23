@@ -5,6 +5,7 @@ import { ArrowLeft, ArrowRight, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react'
 import { t } from './i18n';
 import { fullRange, panRange, zoomRange, type Lane, type Range } from './laneData';
 import { chartColors, useTheme } from './theme';
+import { useLatest } from './useLatest';
 
 /** One zoom step of the buttons and the wheel. */
 const ZOOM_STEP = 0.8;
@@ -86,8 +87,7 @@ function LanePlot({
 }) {
   const host = useRef<HTMLDivElement>(null);
   const plotRef = useRef<uPlot | null>(null);
-  const live = useRef({ overlay, callbacks, range });
-  live.current = { overlay, callbacks, range };
+  const live = useLatest({ overlay, callbacks, range });
   const points = lane.series[0]?.x.length ?? 0;
 
   const [theme] = useTheme();
@@ -171,7 +171,7 @@ function LanePlot({
       plotRef.current = null;
       plot.destroy();
     };
-  }, [lane, points, theme]);
+  }, [lane, points, theme, live]);
 
   useEffect(() => {
     plotRef.current?.setScale('x', { min: range[0], max: range[1] });

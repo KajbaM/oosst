@@ -110,7 +110,7 @@ export default function DiagnosticsView({
   const [doc, setDoc] = useState<StationDiagnostics | null>(null);
   const [error, setError] = useState('');
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
-  const browser = useMemo(browserInfo, []);
+  const browser = useMemo(() => browserInfo(), []);
   const [mode] = useUiMode();
 
   useEffect(() => {

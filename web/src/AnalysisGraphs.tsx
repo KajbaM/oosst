@@ -9,6 +9,7 @@ import { t } from './i18n';
 import TimelineLanes from './TimelineLanes';
 import { historyLanes, type Range, type ShotAudio } from './laneData';
 import { chartColors, useTheme } from './theme';
+import { useLatest } from './useLatest';
 
 interface PlotData {
   x: number[];
@@ -35,8 +36,7 @@ function Chart({
 }) {
   const host = useRef<HTMLDivElement>(null);
   const instance = useRef<uPlot | null>(null);
-  const callbacks = useRef({ onSeek, onShot });
-  callbacks.current = { onSeek, onShot };
+  const callbacks = useLatest({ onSeek, onShot });
   const [theme] = useTheme();
   useEffect(() => {
     if (!host.current || !data.x.length) return;
@@ -122,7 +122,7 @@ function Chart({
       instance.current = null;
       plot.destroy();
     };
-  }, [data, label, xLabel, yLabel, scoreAxis, theme]);
+  }, [data, label, xLabel, yLabel, scoreAxis, theme, callbacks]);
   return (
     <section
       className="analysis-graph"
@@ -190,14 +190,15 @@ export default function AnalysisGraphs({
   const laneTarget = lanes?.target ?? null;
   const projectileMm = lanes?.projectileMm ?? 0;
   const visibleKey = preferences.visible_graphs.join('|');
+  const hasLanes = lanes !== undefined;
   const laneData = useMemo(() => {
-    if (!lanes || !timeline) return null;
+    if (!hasLanes || !timeline) return null;
     return historyLanes({ timeline, audio: laneAudio, shotUs, target: laneTarget, projectileMm }).filter(
       (lane) => lane.id === 'audio' || preferences.visible_graphs.includes(lane.id),
     );
     // `visibleKey` stands for `preferences.visible_graphs`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [Boolean(lanes), timeline, laneAudio, shotUs, laneTarget, projectileMm, visibleKey]);
+  }, [hasLanes, timeline, laneAudio, shotUs, laneTarget, projectileMm, visibleKey]);
   const toRelative = (us: number) => (us - shotUs) / 1_000_000;
   const toAbsolute = (s: number) => Math.round(shotUs + s * 1_000_000);
   const sessionSignature = shots.map((shot) => `${shot.number}:${shot.t_us}:${shot.score_tenths}`).join('|');

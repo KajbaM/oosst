@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { PROTOCOL, stationSocketUrl } from './stream';
 import { t } from './i18n';
+import { useLatest } from './useLatest';
 
 /** Debug view modes of the camera preview (docs/08 §8.2, FR-DET-012). */
 export const DEBUG_VIEWS = [
@@ -59,11 +60,11 @@ interface PreviewDebug {
  * `preview.debug` data and the newest mask, which comes at most 5 fps.
  */
 function usePreviewDebug(view: DebugView, onConfidence?: (confidence: number | null) => void) {
-  const confidence = useRef(onConfidence);
-  confidence.current = onConfidence;
+  const confidence = useLatest(onConfidence);
   const [debug, setDebug] = useState<PreviewDebug | null>(null);
   const [mask, setMask] = useState<Mask | null>(null);
   useEffect(() => {
+    const report = (value: number | null) => confidence.current?.(value);
     const socket = new WebSocket(stationSocketUrl());
     socket.onopen = () => {
       const clientId = `preview-debug-${Math.random().toString(36).slice(2)}`;
@@ -94,9 +95,9 @@ function usePreviewDebug(view: DebugView, onConfidence?: (confidence: number | n
       if (socket.readyState === WebSocket.OPEN)
         socket.send(JSON.stringify({ type: 'preview.config', data: { debug: 'raw' } }));
       socket.close();
-      confidence.current?.(null);
+      report(null);
     };
-  }, [view]);
+  }, [view, confidence]);
   return { debug, mask };
 }
 
