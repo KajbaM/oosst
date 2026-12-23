@@ -25,7 +25,15 @@ export interface Readiness {
     rate_high: boolean;
     flicker?: { light_hz: number; alias_hz: number; amplitude_pct: number; warn: boolean } | null;
   };
-  microphone: ReadinessItem & { device_id: string | null; link: string | null; error?: string | null };
+  microphone: ReadinessItem & {
+    device_id: string | null;
+    link: string | null;
+    /** Sound arrives. Without it, a camera session opens the microphone. */
+    running?: boolean;
+    present?: boolean | null;
+    stopped_by_user?: boolean;
+    error?: string | null;
+  };
   calibration: ReadinessItem & {
     warnings: { kind: 'missing' | 'old' | 'target_changed' | 'scale_not_locked'; age_days?: number }[];
     age_days: number | null;
@@ -74,11 +82,15 @@ export function readinessLines(
     ? t('readiness.microphone.error', { error: microphone.error })
     : microphone.device_id == null
       ? t('readiness.microphone.none')
-      : microphone.link === 'lost'
+      : microphone.link === 'lost' || microphone.present === false
         ? t('readiness.microphone.lost')
-        : microphone.status === 'ok'
-          ? t('readiness.microphone.ready')
-          : t('readiness.microphone.idle');
+        : microphone.stopped_by_user
+          ? t('readiness.microphone.stopped')
+          : microphone.status !== 'ok'
+            ? t('readiness.microphone.idle')
+            : microphone.running === false
+              ? t('readiness.microphone.selected')
+              : t('readiness.microphone.ready');
   const calibrationLine =
     calibration.warnings.length === 0
       ? t('readiness.calibration.ready', { days: calibration.age_days ?? 0 })
