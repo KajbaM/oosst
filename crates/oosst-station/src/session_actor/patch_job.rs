@@ -60,6 +60,8 @@ struct PatchShot {
     previous_us: Option<i64>,
     centers: ShotCenters,
     key: PatchKey,
+    /// The face that the shot was shot on.
+    target: Arc<Target>,
     points: Arc<KeptSamples>,
 }
 
@@ -68,7 +70,6 @@ struct PatchShot {
 pub(crate) struct PatchInput {
     session_id: Option<String>,
     revision: u64,
-    target: Arc<Target>,
     params: MetricParams,
     shots: Vec<PatchShot>,
 }
@@ -103,7 +104,7 @@ impl PatchInput {
                 // The compact samples give the same values (D7).
                 let fresh = center_metrics(
                     &shot.points.trace_points(),
-                    &self.target,
+                    &shot.target,
                     &shot.shot,
                     shot.t_us,
                     shot.previous_us,
@@ -145,7 +146,6 @@ impl Actor {
         if !std::mem::take(&mut self.patch_wanted) {
             return None;
         }
-        let target = self.target.clone()?;
         let params = self.metric_params();
         let shots = &self.snapshot.shots;
         let centers = shot_centers(&super::view::center_shots(shots), params.ten_a_center);
@@ -158,6 +158,9 @@ impl Actor {
         let mut input = Vec::new();
         for (index, view) in shots.iter().enumerate() {
             let Some(points) = self.shot_points.get(&view.id) else {
+                continue;
+            };
+            let Some(target) = self.face_of(view).cloned() else {
                 continue;
             };
             // The latest counted shot before this shot (`previous_shot_us`).
@@ -183,13 +186,13 @@ impl Actor {
                 previous_us,
                 centers: centers[index],
                 key,
+                target,
                 points: Arc::clone(points),
             });
         }
         (!input.is_empty()).then(|| PatchInput {
             session_id: self.snapshot.session_id.clone(),
             revision: self.snapshot.shots_revision,
-            target,
             params,
             shots: input,
         })

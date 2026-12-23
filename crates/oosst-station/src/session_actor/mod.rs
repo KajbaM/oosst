@@ -552,6 +552,9 @@ pub struct Actor {
     announced_cues: BTreeSet<(i64, String)>,
     /// Projectile sources of the session; a target swap uses them again.
     projectile_sources: oosst_core::targets::ProjectileSources,
+    /// The target faces of the session with the effective projectile, by
+    /// target id (docs/12 §3.4).
+    faces: BTreeMap<String, Arc<Target>>,
     last_timer_us: i64,
     /// Session ids whose stored data must be deleted (cancel, discard).
     pub(crate) pending_deletes: Vec<String>,
@@ -652,6 +655,7 @@ impl Actor {
             metrics_job_failures: 0,
             announced_cues: BTreeSet::new(),
             projectile_sources: oosst_core::targets::ProjectileSources::default(),
+            faces: BTreeMap::new(),
             last_timer_us: i64::MIN,
             pending_deletes: Vec::new(),
             pending_audio: None,

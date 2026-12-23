@@ -109,6 +109,7 @@ import type {
   TraceSettingsConfig,
   WireEvent,
 } from './types';
+import { withProjectile } from './targetFace';
 import { useLatest } from './useLatest';
 import { useNow } from './useNow';
 
@@ -191,7 +192,10 @@ export default function App() {
   const [liveMetricsError, setLiveMetricsError] = useState('');
   const [snapshot, setSnapshot] = useState(defaultSnapshot);
   const [targets, setTargets] = useState<{ id: string; name: string }[]>([]);
-  const [target, setTarget] = useState<Target | null>(null);
+  const [face, setFace] = useState<Target | null>(null);
+  // FR-SCO-006: the shots, the correction and the trace colours use the
+  // effective projectile of the session.
+  const target = useMemo(() => withProjectile(face, snapshot.projectile_mm), [face, snapshot.projectile_mm]);
   const [liveView, setLiveView] = useState<LiveView | null>(null);
   const trace = liveView?.trace ?? null;
   const [sideTab, setSideTab] = useState<'shots' | 'stats' | 'graphs'>('shots');
@@ -538,13 +542,13 @@ export default function App() {
     void requestJson<Target>(`/api/v1/targets/${snapshot.target_id}`)
       .then((data) => {
         if (active) {
-          setTarget(data);
+          setFace(data);
           traceRef.current?.configure_target_json(JSON.stringify(data));
           refreshRef.current();
         }
       })
       .catch(() => {
-        if (active) setTarget(null);
+        if (active) setFace(null);
       });
     return () => {
       active = false;

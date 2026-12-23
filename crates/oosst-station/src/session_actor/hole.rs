@@ -109,7 +109,7 @@ impl Actor {
         }
         let session_id = self.snapshot.session_id.clone()?;
         let target = self.target.as_ref()?;
-        let diameter_mm = self.projectile_mm()?;
+        let diameter_mm = target.default_projectile_diameter_mm;
         let rings = target.rings.iter().map(|ring| ring.diameter_mm);
         let outer = rings.fold(target.black.diameter_mm, f64::max);
         Some(HoleSession {
@@ -118,15 +118,6 @@ impl Actor {
             half_mm: outer / 2.0 + 2.0 * diameter_mm,
             diameter_mm,
         })
-    }
-
-    fn projectile_mm(&self) -> Option<f64> {
-        let target = self.target.as_ref()?;
-        Some(
-            self.snapshot
-                .projectile_mm
-                .unwrap_or(target.default_projectile_diameter_mm),
-        )
     }
 
     /// Gives a new live audio shot to the detector. It never waits (A4).

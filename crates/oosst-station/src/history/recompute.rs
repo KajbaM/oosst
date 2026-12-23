@@ -73,14 +73,21 @@ pub(super) fn core_shot(view: &ShotView, run: usize) -> Shot {
     }
 }
 
+/// The stored target of a session with its effective projectile diameter
+/// (FR-SCO-006).
+pub(super) fn session_target(target_json: &str, snapshot: &Snapshot) -> Result<Target, String> {
+    let target: Target = serde_json::from_str(target_json).map_err(error)?;
+    Ok(target.with_projectile(snapshot.projectile_mm))
+}
+
 /// The target face of a shot when it differs from the session target
-/// (target swap, docs/12 §3.4).
-fn shot_target(shot: &ShotView, session_target_id: &str) -> Result<Option<Target>, String> {
-    if shot.target_id.is_empty() || shot.target_id == session_target_id {
+/// (target swap, docs/12 §3.4), with the effective projectile diameter.
+pub(super) fn shot_target(shot: &ShotView, snapshot: &Snapshot) -> Result<Option<Target>, String> {
+    if shot.target_id.is_empty() || shot.target_id == snapshot.target_id {
         return Ok(None);
     }
     crate::target_data(&shot.target_id)
-        .map(|json| serde_json::from_str(&json).map_err(error))
+        .map(|json| session_target(&json, snapshot))
         .transpose()
 }
 
@@ -245,7 +252,7 @@ pub(super) fn rederive(
         return Err("Session is active: recompute it after it ends".to_owned());
     }
     let mut snapshot = super::stored::parse(transaction, id, &text)?;
-    let session_target: Target = serde_json::from_str(&target_json).map_err(error)?;
+    let session_target = session_target(&target_json, &snapshot)?;
     let mut changed = Vec::new();
     let mut core_shots = Vec::new();
     let runs: Vec<usize> = snapshot
@@ -253,12 +260,15 @@ pub(super) fn rederive(
         .iter()
         .map(|view| rows::shot_run(&snapshot, view))
         .collect();
-    for (view, run) in snapshot.shots.iter_mut().map(Arc::make_mut).zip(runs) {
-        let own = shot_target(view, &snapshot.target_id)?;
+    let faces = snapshot
+        .shots
+        .iter()
+        .map(|view| shot_target(view, &snapshot))
+        .collect::<Result<Vec<_>, _>>()?;
+    let shots = snapshot.shots.iter_mut().map(Arc::make_mut);
+    for ((view, run), own) in shots.zip(runs).zip(&faces) {
         let target = own.as_ref().unwrap_or(&session_target);
-        let projectile = snapshot
-            .projectile_mm
-            .unwrap_or(target.default_projectile_diameter_mm);
+        let projectile = target.default_projectile_diameter_mm;
         let mut shot = core_shot(view, run);
         if let Ok(score) = oosst_core::score_shot(target, view.x_mm, view.y_mm, projectile) {
             shot.rescore(ShotScore::from(&score));
@@ -288,8 +298,7 @@ pub(super) fn rederive(
     let centers = super::snapshot_centers(&snapshot, &params);
     let mut metrics = Vec::new();
     for (index, view) in snapshot.shots.iter().enumerate() {
-        let own = shot_target(view, &snapshot.target_id)?;
-        let target = own.as_ref().unwrap_or(&session_target);
+        let target = faces[index].as_ref().unwrap_or(&session_target);
         let points = read_points(transaction, id, view)?;
         let previous = crate::session_actor::view::previous_shot_us(&snapshot.shots, view.t_us);
         let values = shot_metrics(

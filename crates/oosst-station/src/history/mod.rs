@@ -1536,8 +1536,7 @@ impl HistoryStore {
         };
         let points = read_points(&connection, id, shot)?;
         let analysis = shot_trace_analysis(&points, &analysis_shot(shot), shot.t_us);
-        let target: oosst_core::Target =
-            serde_json::from_value(detail["target"].clone()).map_err(error)?;
+        let target = shot_face(&detail["target"], &snapshot, shot)?;
         let params = stored_metric_params(&connection, id, control_ms)?;
         let index = snapshot
             .shots
@@ -1658,8 +1657,6 @@ fn metrics_rows(
         return Ok(None);
     };
     let snapshot: Snapshot = serde_json::from_value(detail["snapshot"].clone()).map_err(error)?;
-    let target: oosst_core::Target =
-        serde_json::from_value(detail["target"].clone()).map_err(error)?;
     let params = stored_metric_params(connection, id, control_ms)?;
     let centers = snapshot_centers(&snapshot, &params);
     let mut rows = Vec::new();
@@ -1668,6 +1665,7 @@ fn metrics_rows(
             continue;
         }
         let points = read_points(connection, id, shot)?;
+        let target = shot_face(&detail["target"], &snapshot, shot)?;
         let metrics = oosst_core::metrics::shot_metrics(
             &points,
             &target,
@@ -1682,6 +1680,19 @@ fn metrics_rows(
     Ok(Some(
         json!({"control_ms":control_ms,"definitions":oosst_core::metrics::definitions(),"rows":rows}),
     ))
+}
+
+/// The face that `shot` was shot on (docs/12 §3.4): the target of the
+/// session `detail`, or the face of the shot before a target swap.
+fn shot_face(
+    detail_target: &Value,
+    snapshot: &Snapshot,
+    shot: &crate::session_actor::ShotView,
+) -> Result<oosst_core::Target, String> {
+    match recompute::shot_target(shot, snapshot)? {
+        Some(own) => Ok(own),
+        None => serde_json::from_value(detail_target.clone()).map_err(error),
+    }
 }
 
 fn session_detail(connection: &Connection, id: &str) -> Result<Option<Value>, String> {
@@ -1726,7 +1737,12 @@ fn session_detail(connection: &Connection, id: &str) -> Result<Option<Value>, St
     };
     let mut snapshot = stored::parse(connection, id, &text)?;
     snapshot.label_older_shots();
-    let target: Value = serde_json::from_str(&target).map_err(error)?;
+    let mut target: Value = serde_json::from_str(&target).map_err(error)?;
+    // The effective diameter scored the shots (FR-SCO-006), so the metrics,
+    // the drawings, the exports and the report of the session use it.
+    if let Some(mm) = snapshot.projectile_mm {
+        target["default_projectile_diameter_mm"] = json!(mm);
+    }
     let analysis = group_analysis(&valid_shots(&snapshot));
     let timing = oosst_core::metrics::timing_analysis(
         &snapshot

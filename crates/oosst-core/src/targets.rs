@@ -68,6 +68,18 @@ impl Target {
         Ok(target)
     }
 
+    /// The target with the effective projectile diameter of a session
+    /// (FR-SCO-006). Scores, corrections, metrics and drawings read
+    /// `default_projectile_diameter_mm`, so all of them use this diameter.
+    /// `None` and a value that is not a positive number keep the default.
+    #[must_use]
+    pub fn with_projectile(mut self, projectile_mm: Option<f64>) -> Target {
+        if let Some(mm) = projectile_mm.filter(|mm| positive(*mm)) {
+            self.default_projectile_diameter_mm = mm;
+        }
+        self
+    }
+
     /// Checks every rule of docs/07 §3 and `schemas/target.v1.schema.json`
     /// that serde's types do not already enforce.
     pub fn validate(&self) -> Result<(), TargetError> {
@@ -477,6 +489,31 @@ mod tests {
     }
 
     /// Session override > equipment override > discipline > target.
+    /// FR-SCO-006: a target with the effective projectile gives it to the
+    /// scores and to a correction. An invalid value keeps the default.
+    #[test]
+    fn fr_sco_006_a_target_with_the_effective_projectile() {
+        let target = || -> Target {
+            serde_json::from_str(include_str!(
+                "../../../data/targets/issf_10m_air_pistol.json"
+            ))
+            .expect("target")
+        };
+        let at = crate::AimPosition {
+            x_mm: 8.3,
+            y_mm: 0.0,
+        };
+        let score = |target: &Target| crate::correction::rescore(target, at).expect("score");
+        assert_eq!(score(&target()).score_int, 9);
+        let wide = target().with_projectile(Some(5.6));
+        assert_eq!(wide.default_projectile_diameter_mm, 5.6);
+        assert_eq!(score(&wide).score_int, 10);
+        for invalid in [None, Some(0.0), Some(-1.0), Some(f64::NAN)] {
+            let kept = target().with_projectile(invalid);
+            assert_eq!(kept.default_projectile_diameter_mm, 4.5);
+        }
+    }
+
     #[test]
     fn fr_sco_006_override_order() {
         let target = Target::load(BUILT_IN[1]).unwrap();
