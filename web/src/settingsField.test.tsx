@@ -62,7 +62,7 @@ const PAGES: [string, ReactElement][] = [
   [
     'Sound',
     <>
-      <AudioDetection running={false} fingerprints={{}} teach={null} onChanged={() => undefined} />
+      <AudioDetection running={false} fingerprints={{}} teach={null} />
       <SettingsForm group="audioInput" />
     </>,
   ],

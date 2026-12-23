@@ -813,17 +813,42 @@ test('FR-SHOT-001 configures native threshold capture and keeps it active across
     current = { ...current, running: false };
     return route.fulfill({ json: current });
   });
+  // The page stores each change at once (FR-SHOT-013). The mock takes the
+  // patch, so the settings of this shared station do not change.
+  await page.route('**/api/v1/settings/app', (route) => {
+    if (route.request().method() !== 'PATCH') return route.continue();
+    const patch = route.request().postDataJSON() as {
+      audio?: { abs_threshold_db?: number; refractory_ms?: number };
+      av_offset_us?: number;
+    };
+    current = {
+      ...current,
+      config: {
+        ...current.config,
+        threshold_dbfs: patch.audio?.abs_threshold_db ?? current.config.threshold_dbfs,
+        refractory_ms: patch.audio?.refractory_ms ?? current.config.refractory_ms,
+        av_offset_ms:
+          patch.av_offset_us === undefined ? current.config.av_offset_ms : patch.av_offset_us / 1000,
+      },
+    };
+    return route.fulfill({ json: { settings: {}, sources: {} } });
+  });
   await page.goto('/');
   await openSettings(page, 'Sound');
   await expect(page.getByRole('button', { name: 'Start capture' })).toBeEnabled();
   await page.getByLabel('Threshold (dBFS)').press('ArrowRight');
   await page.getByLabel('Refractory (ms)').fill('750');
-  await page.getByLabel('A/V offset (ms)').fill('12.5');
+  await page.getByLabel('A/V offset (ms)').fill('-12.5');
+  await page.getByLabel('A/V offset (ms)').press('Enter');
+  // The station has the values before the capture starts.
+  await expect
+    .poll(() => current.config)
+    .toMatchObject({ threshold_dbfs: -29, refractory_ms: 750, av_offset_ms: -12.5 });
   await page.getByRole('button', { name: 'Start capture' }).click();
   await expect(page.getByRole('status', { name: 'Station audio diagnostics' })).toContainText('CAPTURING');
   expect(current.config.threshold_dbfs).toBe(-29);
   expect(current.config.refractory_ms).toBe(750);
-  expect(current.config.av_offset_ms).toBe(12.5);
+  expect(current.config.av_offset_ms).toBe(-12.5);
   await page.getByRole('tab', { name: 'Live' }).click();
   expect(current.running).toBe(true);
   await openSettings(page, 'Sound');

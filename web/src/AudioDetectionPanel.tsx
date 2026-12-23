@@ -38,8 +38,6 @@ interface Props {
   fingerprints: Partial<Record<FireKind, TaughtFingerprint | null>>;
   /** The active teach run, or `null`. */
   teach: TeachRun | null;
-  /** Called after a change, so the status poll picks it up. */
-  onChanged: () => void;
 }
 
 /**
@@ -50,7 +48,7 @@ interface Props {
  * `/api/v1/settings/app` and applies live. The simple mode hides the
  * advanced settings (FR-UI-008).
  */
-export default function AudioDetection({ running, fingerprints, teach, onChanged }: Props) {
+export default function AudioDetection({ running, fingerprints, teach }: Props) {
   const fields = useMemo(() => detectionFields(), []);
   const gateList = useMemo(() => gates(), []);
   const [settings, setSettings] = useState<DetectionSettingsDoc | null>(null);
@@ -88,7 +86,6 @@ export default function AudioDetection({ running, fingerprints, teach, onChanged
       setSettings(result.settings);
       setTexts({});
       setError('');
-      onChanged();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : t('audioDetection.stationDidNotAccept'));
     }
@@ -103,7 +100,6 @@ export default function AudioDetection({ running, fingerprints, teach, onChanged
       setSettings(result.settings);
       setTexts({});
       setError('');
-      onChanged();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : t('audioDetection.couldNotSelectPreset'));
     }
@@ -140,7 +136,6 @@ export default function AudioDetection({ running, fingerprints, teach, onChanged
           typeof settings?.shot.untaught_fire_kind === 'string' ? settings.shot.untaught_fire_kind : null
         }
         onUntaught={(kind) => void patch({ shot: { untaught_fire_kind: kind } })}
-        onChanged={onChanged}
       />
       <div className="settings-fields">
         <SettingsField

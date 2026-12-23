@@ -586,6 +586,36 @@ fn fr_cap_009_a_change_of_the_selection_replaces_the_input() {
     service.stop();
 }
 
+/// After a stop, the status shows the stored microphone, not the input of
+/// the capture that ended: a client can select another one before the start.
+#[test]
+fn fr_cap_009_the_status_shows_the_stored_microphone_after_a_stop() {
+    let service = simulated();
+    let select = |id: &str| {
+        let mut settings = Settings::default();
+        settings.audio.device_id = Some(id.to_owned());
+        service.apply_settings(Arc::new(settings));
+    };
+    let shown = || service.status()["config"]["device_id"].clone();
+    select("mic:Former");
+    let start = |id: &str| {
+        let config = AudioConfig::from_settings(id, &service.settings());
+        let _ = service.start(config, service.settings());
+    };
+    start(crate::sim::MICROPHONE_ID);
+    // The simulated input opens; the station lost the input "mic:Former".
+    service.follow_selection("mic:Former");
+    assert_eq!(shown(), "mic:Former");
+    service.stop_by_user();
+    select("mic:Next");
+    assert_eq!(shown(), "mic:Next");
+
+    // The simulated microphone is never stored: it stays selected.
+    start(crate::sim::MICROPHONE_ID);
+    service.stop();
+    assert_eq!(shown(), crate::sim::MICROPHONE_ID);
+}
+
 fn simulated() -> AudioService {
     let scenario = include_str!("../../../testdata/scenarios/basic_ap10.json");
     let scenario = serde_json::from_str(scenario).expect("scenario");

@@ -2528,7 +2528,7 @@ const en = {
   'audio.couldNotEnumerateStation': 'Could not enumerate station microphones.',
   'audio.stationAudioUnavailable': 'Station audio is unavailable.',
   'audio.stationMicrophoneCaptureFailed': 'Station microphone capture failed.',
-  'audio.couldNotChangeThreshold': 'Could not change the threshold.',
+  'audio.couldNotStoreSetting': 'The station did not store the change.',
   'audio.couldNotResetPeak': 'Could not reset the peak meter.',
   'audio.timingClockModelMs': 'Timing: clock model ±{ms} ms',
   'audio.timingClockModelNo': 'Timing: clock model (no fit yet)',
