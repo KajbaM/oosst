@@ -199,9 +199,29 @@ Zeroing sets **Z**. Four methods are available:
 | **Group (MPI) zero** (FR-CAL-010) | The user fires N calibration shots (default 5, range 3–20), aiming at the centre. These shots are flagged `calibration` and excluded from results. | `Z_new = Z_old + (P_aim − MPI)`, where MPI is the mean of the N shot positions and P_aim is the intended point (default (0,0)). |
 | **Last-shot correction** (FR-CAL-011) | The user clicks or taps the target where the last shot really landed (live fire: the actual hole) or should have landed. | `Z_new = Z_old + (p_click − p_last)` |
 | **Manual nudge** (FR-CAL-012) | Arrow buttons or keys in steps of `calibration.nudge_step_mm` (default 0.5; options 0.1, 0.25, 0.5, 1, 2), plus direct numeric entry of Zx and Zy. | `Z += step·dir`. Up = (0,+step), Right = (+step,0). |
-| **Live-fire hole detection** (FR-CAL-013, *optional, off by default, later milestone*) | After a live shot, the system compares steady frames before and after the shot within the target area and detects the new hole. The hole position in nominal mm is computed from the detected circle at the same moment. The difference (hole − recorded shot) is accumulated. | `Z_new = Z_old + λ·median(Δ over last K shots)`, with λ = 0.5 and K = 3. Applied only if the hole detection confidence is high. Every update is shown to the user. |
+| **Live-fire hole detection** (FR-CAL-013, *optional, off by default, later milestone*) | After a live shot, the system compares steady frames before and after the shot within the target area and detects the new hole. The hole position in nominal mm is computed from the detected circle at the same moment. The difference (hole − recorded shot) is accumulated. | `Z_new = Z_old + λ·median(Δ over last K shots)`, with λ = 0.5 and K = 3. Applied only if the hole detection confidence is high (§6.6a). Every update is shown to the user. |
 
 Zeroing changes always create a new **calibration version** (§8).
+
+### 6.6a Hole detector (FR-CAL-013)
+The camera moves with the gun, so the target moves in the image. The detector (`oosst_core::vision::hole`) puts the pixels of each steady frame into a grid that is fixed to the target:
+
+1. **Grid.** The grid is in nominal mm with 7 cells in the projectile diameter. The centre is the detected disc centre of the frame. The scale, the orientation and the roll come from the calibration. The zero does not apply, because a hole is a point of the target.
+2. **Averages.** The frames before the shot give one average and the frames after the shot give another. Each average needs at least 5 frames.
+3. **Fit.** The light, the disc centre and the cant of the gun can change at the shot. A robust least-squares fit finds the gain, the offset, the shift, the rotation and the scale between the two averages. It has 10 rounds. Each round moves the grid of the first average and gives a smaller weight to cells that do not agree.
+4. **Change.** A cell is changed when the difference after the fit is more than max(4σ, 12 grey levels) plus 0.35 cells times the gradient. The sign is not used: a hole is dark on the paper and can be light or dark in the black.
+5. **Hole.** The disc of the projectile diameter with the most changed cells is the hole. The exact position is the disc that covers the most cells with at least half of the contrast, in steps of a quarter cell. A new hole that is partly in an old hole changes only a crescent, but the outer arc of the crescent still gives this disc. The position goes back to the frames before the shot with the fit.
+6. **Confidence** (0 to 1). It is the product of:
+   - the changed part of the disc,
+   - 1 − the changed part of a ring about the disc (a shadow is larger than a hole),
+   - 1 − the ratio of the largest change at another place,
+   - the square of the roundness (a hole that is partly in an old hole changes only a crescent).
+
+   A confidence of at least 0.6 is high. On synthetic frames, a new hole has 0.7 to 1.0 with a position error below 0.35 mm, and two holes or a shadow have less than 0.05. A hole on an old hole has a position error below 0.5 mm, or a low confidence when more than about 2/3 of it is in the old hole.
+
+A dark hole in the black with a dark background behind the target has no contrast. The detector then finds no change.
+
+**Zero rule** (`oosst_core::geometry::HoleZero`). Each hole gives the zero that puts its shot on the hole: `Z_shot + hole − shot`. The rule keeps this zero and not Δ, so a zero change between two shots does not count twice. A step below 0.1 mm on both axes makes no version.
 
 **Large-correction warning (FR-PAR-012):** if a single correction (last-shot, MPI or manual) moves the zero by more than the target's ring-8 scoring radius S_8, the UI warns that the camera mount may have shifted. It recommends re-running the calibration wizard rather than applying a large electronic correction.
 
