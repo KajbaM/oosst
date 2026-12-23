@@ -28,6 +28,11 @@ const en = {
   'hub.pinLabel': 'PIN of the station',
   'hub.pinFor': 'PIN of {name}',
   'hub.pair': 'Pair',
+  'hub.remove': 'Remove from the list',
+  'hub.removeHelp':
+    'The hub deletes the address and the pairing of this station. The collected sessions stay in the History of the hub.',
+  'hub.removeConfirm': 'Remove {name}',
+  'hub.removeCancel': 'Cancel',
   'hub.state.not_paired': 'Not paired',
   'hub.state.offline': 'Offline',
   'hub.state.connecting': 'Connecting',

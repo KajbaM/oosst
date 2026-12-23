@@ -1219,6 +1219,10 @@ fn router(state: AppState, policy: security::SharedPolicy) -> Router {
             get(hub_stations_api::list).post(hub_stations_api::add),
         )
         .route(
+            "/api/v1/hub/stations/{station_id}",
+            axum::routing::delete(hub_stations_api::remove),
+        )
+        .route(
             "/api/v1/hub/stations/{station_id}/pair",
             post(hub_pairing::pair),
         )

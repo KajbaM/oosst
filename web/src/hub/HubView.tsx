@@ -146,16 +146,56 @@ function PairForm({ station, onPaired }: { station: HubStation; onPaired: () => 
   );
 }
 
+/** Removes a station that is not connected from the list of the hub. */
+function RemoveStation({ station, onRemoved }: { station: HubStation; onRemoved: () => void }) {
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const remove = () => {
+    setBusy(true);
+    setError(null);
+    requestJson(`/api/v1/hub/stations/${encodeURIComponent(station.station_id)}`, { method: 'DELETE' })
+      .then(onRemoved)
+      .catch((reason: unknown) => setError(errorMessage(reason)))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <div className="hub-remove">
+      {asking ? (
+        <>
+          <p>{t('hub.removeHelp')}</p>
+          <button type="button" disabled={busy} onClick={remove}>
+            {t('hub.removeConfirm', { name: station.name })}
+          </button>
+          <button type="button" disabled={busy} onClick={() => setAsking(false)}>
+            {t('hub.removeCancel')}
+          </button>
+        </>
+      ) : (
+        <button type="button" onClick={() => setAsking(true)}>
+          {t('hub.remove')}
+        </button>
+      )}
+      {error && (
+        <p className="hub-error" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function LaneTile({
   station,
-  onPaired,
+  onChanged,
   selected,
   onSelect,
   refusal,
   onLane,
 }: {
   station: HubStation;
-  onPaired: () => void;
+  /** The hub paired with the station or removed it. */
+  onChanged: () => void;
   selected: boolean;
   onSelect: (selected: boolean) => void;
   refusal: string | undefined;
@@ -255,7 +295,7 @@ function LaneTile({
         </p>
       )}
       {state === 'not_paired' ? (
-        <PairForm station={station} onPaired={onPaired} />
+        <PairForm station={station} onPaired={onChanged} />
       ) : (
         <>
           <canvas
@@ -293,6 +333,9 @@ function LaneTile({
             <p className="hub-lost">{t('hub.collectConflicts', { count: station.collect.conflicts })}</p>
           )}
         </>
+      )}
+      {(state === 'not_paired' || (state !== 'connected' && station.state === 'offline')) && (
+        <RemoveStation station={station} onRemoved={onChanged} />
       )}
     </article>
   );
@@ -432,7 +475,7 @@ export default function HubView() {
             <LaneTile
               key={station.station_id}
               station={station}
-              onPaired={refresh}
+              onChanged={refresh}
               selected={selected.has(station.station_id)}
               onSelect={(on) =>
                 setSelected((current) => {

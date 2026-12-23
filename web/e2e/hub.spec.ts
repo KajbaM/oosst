@@ -245,6 +245,13 @@ test('FR-HUB-004 FR-HUB-003 FR-HUB-005 FR-HUB-006 FR-HUB-007 hub grid of 4 lanes
     await expect(tile(3).getByText(/^Connection lost\. Last data at /)).toBeVisible();
     await expect(tile(1).getByRole('status')).toHaveText('Connected');
     expect(ids).toHaveLength(4);
+
+    // The user removes the stopped station (FR-HUB-002).
+    await expect(tile(1).getByRole('button', { name: 'Remove from the list' })).toHaveCount(0);
+    await tile(3).getByRole('button', { name: 'Remove from the list' }).click({ timeout: 40_000 });
+    await tile(3).getByRole('button', { name: 'Remove Range 3' }).click();
+    await expect(tiles).toHaveCount(3);
+    await expect(board.locator('tbody tr')).toHaveCount(3);
   } finally {
     for (const started of processes) await stop(started);
   }

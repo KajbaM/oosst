@@ -7,6 +7,8 @@
 //! - `POST /api/v1/hub/stations` (`owner`) with `{url}` adds a station by
 //!   its address. The hub reads `GET /api/v1/info` of the station and
 //!   stores the manual stations in [`FILE_NAME`] in its data folder.
+//! - `DELETE /api/v1/hub/stations/{station_id}` (`owner`) removes a
+//!   station and its token.
 //! - `GET /api/v1/hub/stations/{station_id}/targets/{target_id}` (`read`)
 //!   gives a target definition from the library of the lane (FR-HUB-004).
 //! - In station mode all routes give 409 `not_supported_in_station_mode`
@@ -219,13 +221,45 @@ pub async fn add(
     let entry = check(&discovery, &body.url).await?;
     tracing::info!(station_id = %entry.station_id, address = %entry.address, port = entry.port,
         "hub added a station by address");
-    let saved = Arc::clone(&discovery);
-    match tokio::task::spawn_blocking(move || save(&saved)).await {
-        Ok(Ok(())) => {}
-        Ok(Err(error)) => return Err(ApiError::internal(error)),
-        Err(error) => return Err(ApiError::internal(error.to_string())),
-    }
+    write_files(Arc::clone(&discovery), save).await?;
     Ok(Json(entry_json(&discovery, &entry)))
+}
+
+/// Runs `write` in the blocking pool.
+async fn write_files(
+    discovery: Arc<Discovery>,
+    write: impl FnOnce(&Discovery) -> Result<(), String> + Send + 'static,
+) -> Result<(), ApiError> {
+    match tokio::task::spawn_blocking(move || write(&discovery)).await {
+        Ok(Ok(())) => Ok(()),
+        Ok(Err(error)) => Err(ApiError::internal(error)),
+        Err(error) => Err(ApiError::internal(error.to_string())),
+    }
+}
+
+/// `DELETE /api/v1/hub/stations/{station_id}`: removes the station, its
+/// token and its stored address. The collected sessions stay. A station
+/// that mDNS finds again comes back without a pairing.
+pub async fn remove(
+    State(state): State<AppState>,
+    Path(station_id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    let discovery = Arc::clone(discovery(&state)?);
+    if !discovery.remove(&station_id) {
+        return Err(ApiError::new(
+            StatusCode::NOT_FOUND,
+            "not_found",
+            "the hub does not list this station",
+        ));
+    }
+    let id = station_id.clone();
+    write_files(discovery, move |discovery| {
+        discovery.tokens.unpair(&id)?;
+        save(discovery)
+    })
+    .await?;
+    tracing::info!(%station_id, "hub removed a station");
+    Ok(Json(json!({"station_id": station_id, "removed": true})))
 }
 
 /// `GET /api/v1/hub/stations/{station_id}/targets/{target_id}`: the target

@@ -227,6 +227,11 @@ impl Registry {
             });
     }
 
+    /// Removes `station_id` from the list. True when the list had it.
+    pub fn remove(&mut self, station_id: &str) -> bool {
+        self.entries.remove(station_id).is_some()
+    }
+
     /// The stations sorted by the lane number, then by the station id.
     pub fn entries(&self) -> Vec<Entry> {
         let mut entries: Vec<Entry> = self.entries.values().cloned().collect();
@@ -421,6 +426,13 @@ impl Discovery {
     /// Adds a stored manual station as offline.
     pub fn restore(&self, entry: Entry) {
         lock(&self.registry).restore(entry);
+    }
+
+    /// Removes `station_id` from the list. True when the list had it.
+    pub fn remove(&self, station_id: &str) -> bool {
+        lock(&self.identified).remove(station_id);
+        self.collect.forget(station_id);
+        lock(&self.registry).remove(station_id)
     }
 
     /// Gives the station `station_id` the address where it answered.

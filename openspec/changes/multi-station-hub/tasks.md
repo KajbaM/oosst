@@ -45,6 +45,7 @@
   - Result (2026-12-23): new target route of the hub (docs/17 §4.9). Tests: `fr_hub_004_the_target_of_a_lane_comes_from_its_station`, `hubModel.test.ts` and `boardModel.test.ts`.
 - [x] 5a.4 Collect a session again after a change on the station, keep a copy that the user changed or deleted on the hub, and show a collection that fails (FR-HUB-007). Verify: the station tests pass.
   - Result (2026-12-23): collection journal in the library (docs/16 §4.5, docs/17 §4.9). Tests: `hub_collect.rs`, `fr_hub_007_the_journal_decides_what_the_hub_collects` and `fr_hub_007_a_session_that_fails_waits_longer_each_time`.
+- [x] 5a.5 Remove a station from the list with its address and its token (FR-HUB-002). Verify: `fr_hub_002_a_removed_station_does_not_come_back` and `web/e2e/hub.spec.ts` pass.
 
 ## 6. Close
 

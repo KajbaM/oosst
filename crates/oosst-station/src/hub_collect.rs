@@ -141,6 +141,13 @@ impl CollectStats {
         )
     }
 
+    /// Forgets the state of a station that left the list. The journal of
+    /// the collected sessions stays, so a station that comes back does not
+    /// give a session two times.
+    pub fn forget(&self, station_id: &str) {
+        hub_discovery::lock(&self.lanes).remove(station_id);
+    }
+
     /// Counts and logs a failure of the list of `station_id`. A failure
     /// that stays gives one warning.
     fn list_failed(&self, station_id: &str, error: String) {

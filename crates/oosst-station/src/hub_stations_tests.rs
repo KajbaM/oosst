@@ -205,6 +205,50 @@ async fn fr_hub_002_station_added_by_address() {
     }
 }
 
+/// FR-HUB-002: the user removes a station that does not exist any more. A
+/// restart of the hub does not bring it back.
+#[tokio::test]
+async fn fr_hub_002_a_removed_station_does_not_come_back() {
+    let file = temp_file();
+    let hub = serve(
+        StationMode::Hub,
+        None,
+        Some(file.clone()),
+        Limits::default(),
+    )
+    .await;
+    for id in ["old", "kept"] {
+        let lane = serve(StationMode::Station, Some(id), None, Limits::default()).await;
+        let url = format!("http://127.0.0.1:{}/", lane.addr.port());
+        let (status, entry) = add(&hub, &url).await;
+        assert_eq!(status, 200, "{entry}");
+        let discovery = hub.state.stations.as_ref().expect("hub");
+        discovery.tokens.insert_for_test(id, "token");
+    }
+    let path = "/api/v1/hub/stations/old";
+    let (status, body) = http(&hub, "DELETE", path, None).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(
+        json_of(&body),
+        json!({"station_id": "old", "removed": true})
+    );
+    let (status, _) = http(&hub, "DELETE", path, None).await;
+    assert_eq!(status, 404);
+
+    let (_, body) = http(&hub, "GET", "/api/v1/hub/stations", None).await;
+    let list = json_of(&body);
+    assert_eq!(list["stations"].as_array().map(Vec::len), Some(1), "{list}");
+    assert_eq!(list["stations"][0]["station_id"], "kept", "{list}");
+    assert_eq!(list["stations"][0]["paired"], true, "{list}");
+    let restarted = Discovery::new(Arc::clone(&hub.stats)).with_file(Some(file.clone()));
+    hub_stations_api::restore(&restarted);
+    assert_eq!(restarted.stations().len(), 1);
+    assert_eq!(restarted.tokens.paired_ids(), ["kept"]);
+    if let Some(folder) = file.parent() {
+        let _ = std::fs::remove_dir_all(folder);
+    }
+}
+
 /// FR-HUB-002: a copied library gives two stations with one station id.
 /// The second one does not replace the first one without a message.
 #[tokio::test]

@@ -42,6 +42,10 @@ Priority: S (Should) · Milestone: - · Ref: 17 §1 · Origin: project owner req
 - **WHEN** mDNS is blocked and the user adds `http://192.168.1.21:8080/`
 - **THEN** the hub reads the station id from the station and lists the station
 
+#### Scenario: Station removed from the list
+- **WHEN** the owner removes a station of the list (`crates/oosst-station/src/hub_stations_tests.rs`)
+- **THEN** the hub deletes its entry, its stored address and its token, a restart of the hub does not bring it back, and the collected sessions stay
+
 ### Requirement: FR-HUB-003 Hub pairing with each station
 The hub SHALL pair with each station as a `coach` client with the PIN of FR-NET-003, SHALL store one token for each station id in its data directory, and SHALL show a station whose token was revoked as "Not paired".
 
