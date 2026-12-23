@@ -2075,8 +2075,8 @@ fn builtin_target(id: &str) -> Option<&'static str> {
 /// The camera samples that the input loop forwarded last.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct CameraCursor {
-    /// Newest classified sample seq.
-    classified: Option<u64>,
+    /// Newest classified sample.
+    classified: Option<camera::LivePosition>,
     /// Newest provisional sample seq.
     provisional: Option<u64>,
     /// Calibration version of the forwarded samples (FR-CAL-015).
@@ -2097,7 +2097,12 @@ pub(crate) async fn forward_camera_samples(
     cursor: &mut CameraCursor,
 ) -> camera::LiveAims {
     let aims = store.live_aims_since(id, target_id, cursor.classified);
-    cursor.classified = aims.latest_seq;
+    let run = |position: Option<camera::LivePosition>| position.map(|position| position.run);
+    if run(aims.latest) != run(cursor.classified) {
+        // The frame numbers of the former capture run do not apply.
+        cursor.provisional = None;
+    }
+    cursor.classified = aims.latest;
     // The session actor records a version change before the first sample
     // of the new version (FR-CAL-015).
     let first = aims.samples.first().or(aims.provisional.as_ref());

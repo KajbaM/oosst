@@ -61,6 +61,11 @@ impl FrameSource for Scripted {
 
 /// Runs the pipeline to the end of the script and gives its counters.
 fn run(source: Box<Scripted>) -> Value {
+    run_store(source).performance_for(ID).expect("performance")
+}
+
+/// Runs the pipeline to the end of the script and gives its store.
+fn run_store(source: Box<Scripted>) -> CameraSettingsStore {
     let settings = CameraSettingsStore::with_test_frames(&[]);
     // The store of the test has a running capture; end it first.
     settings.finish_test_capture(ID);
@@ -69,7 +74,7 @@ fn run(source: Box<Scripted>) -> Value {
     let error = stream_preview(ID, &settings, frames, PreviewLimits::default())
         .expect_err("the script ends");
     assert_eq!(error, "end of the script");
-    settings.performance_for(ID).expect("performance")
+    settings
 }
 
 fn count(doc: &Value, key: &str) -> u64 {
@@ -128,4 +133,25 @@ fn fr_cap_004_a_frame_that_the_driver_marks_as_damaged_is_counted_and_not_proces
     assert_eq!(count(&doc, "decode_errors"), 2);
     assert_eq!(count(&doc, "processed"), 8);
     assert_eq!(count(&doc, "driver_gaps"), 0);
+}
+
+/// FR-CAP-003 "Frame numbers of the station", A10: the history keeps one
+/// sample for each frame when the driver repeats a number and starts again.
+#[test]
+fn fr_cap_003_a_driver_that_starts_its_numbers_again_loses_no_sample() {
+    let numbers = vec![500, 501, 501, 0, 1, 2, 3];
+    let store = run_store(Scripted::new(32, 32, numbers, Duration::from_millis(5)));
+    let doc = store.performance_for(ID).expect("performance");
+    assert_eq!(count(&doc, "processed"), 7);
+    assert_eq!(count(&doc, "driver_gaps"), 0);
+    assert_eq!(count(&doc, "driver_sequence_anomalies"), 2);
+    let performance = store.performance.read().expect("performance");
+    let mut seqs: Vec<u64> = performance[ID]
+        .history
+        .iter()
+        .filter_map(|slot| slot.load_full())
+        .map(|sample| sample.sample.seq)
+        .collect();
+    seqs.sort_unstable();
+    assert_eq!(seqs, (500..507).collect::<Vec<_>>());
 }
