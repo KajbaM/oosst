@@ -15,6 +15,7 @@ import {
 import { boundsAt, enumAt } from './settingsSchema';
 import HelpLink from './HelpLink';
 import SettingsField from './SettingsField';
+import SettingsForm from './SettingsForm';
 import { settingField } from './settingFields';
 
 const ROLL = boundsAt('calibration.roll_deg');
@@ -187,6 +188,7 @@ export default function CalibrationSettings({
         generation={loads}
         onRestored={() => setGeneration((value) => value + 1)}
       />
+      <SettingsForm group="holes" />
       {error && (
         <div className="settings-warning" role="alert">
           {error}
