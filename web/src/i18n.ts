@@ -881,6 +881,8 @@ const en = {
   'warnings.label': 'Session warnings',
   'warnings.swap_without_scale': 'Target change to {target} without a scale',
   'warnings.swap_profile_failed': 'No calibration profile for {target} after the target change',
+  'warnings.av_drift':
+    'The recoil starts {delay} ms after the shot sound (expected: 0 to 10 ms). Do the tap test of the calibration wizard again.',
   'signals.turnOnSound': 'Turn on sound',
   'signals.notPlayed': 'Signals not played: {count}',
   'signals.reason.no_clock': 'No clock sample',

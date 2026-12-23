@@ -656,6 +656,7 @@ impl Actor {
                 shot.t_us - METRIC_HISTORY_US,
                 shot.t_us + window,
             );
+            self.observe_drift(&shot, &points);
             let previous_us = self.previous_shot_us(shot.t_us);
             let metrics = if points.iter().any(|p| p.t_us <= shot.t_us) {
                 self.metrics_for(

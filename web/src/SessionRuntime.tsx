@@ -30,7 +30,7 @@ export function warningText(warning: SessionWarning, targets: { id: string; name
   const key = `warnings.${warning.code}`;
   if (!hasMessage(key)) return warning.message;
   const target = targets.find((item) => item.id === warning.target_id)?.name ?? warning.target_id;
-  return t(key, { target });
+  return t(key, { target, delay: ((warning.delay_us ?? 0) / 1000).toFixed(1) });
 }
 
 /** The core totals of the main shot kind (match, else practice, …). */

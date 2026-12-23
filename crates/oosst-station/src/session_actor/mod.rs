@@ -7,6 +7,7 @@
 //! Requirements: FR-SES-002/003/005/006/007/010, FR-SCO-005/006, FR-MOD-001
 //! (station runtime), FR-TRK-001..004, FR-SHOT-006, FR-PAR-008, FR-CAL-011.
 
+mod drift;
 mod episodes;
 mod lifecycle;
 mod metrics_job;
@@ -21,6 +22,8 @@ mod storage;
 mod swap;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_drift;
 #[cfg(test)]
 mod tests_flush;
 #[cfg(test)]
@@ -466,6 +469,8 @@ pub struct Actor {
     camera_state_tick: u32,
     pub(crate) accept_audio_after: Option<Instant>,
     pub(crate) snapshot: Snapshot,
+    /// Live-fire A/V drift monitor of this session (FR-SHOT-014).
+    drift: oosst_core::audio::drift::DriftMonitor,
     pub(crate) target: Option<Arc<Target>>,
     /// Pure session engine; `None` without a session (FR-SES-002).
     pub(crate) engine: Option<SessionState>,
@@ -589,6 +594,7 @@ impl Actor {
     pub fn new(events: broadcast::Sender<ServerEvent>) -> Self {
         Self {
             recording: false,
+            drift: Default::default(),
             recorded_points: Vec::new(),
             recorded_frames: Vec::new(),
             trace_settings: oosst_core::trace::TraceSettings::default(),

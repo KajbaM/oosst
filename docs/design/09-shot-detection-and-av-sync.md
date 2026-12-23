@@ -213,9 +213,17 @@ After the session, the owner can change the delay of a stored session (FR-PAR-01
 - While the slider is being moved, the **last shot is re-interpolated live** with the candidate offset. The user sees the shot marker move along the trace.
 
 ### 6.4 Live-fire drift monitor (.22 and air, informative)
-- For each accepted live shot, the system estimates the recoil onset from the aim trace with the same method as §6.2 (video onset).
-- It tracks (recoil onset − t_shot). A recoil onset is expected 0–10 ms after the shot.
-- If the median over 10 shots drifts by > 5 ms from the value at calibration, the UI suggests re-running the tap test.
+- The core module `audio::drift` finds the start of the recoil of each accepted `live` audio shot in the aim samples (FR-SHOT-014).
+- The reference time is `t_onset + av_offset_us`. It does not include `shot.delay_us`, because the user selects that delay.
+- **Recoil start:**
+  - The search window is ±50 ms about the reference time. An offset that is too large gives a recoil before the reference time.
+  - The still aim is the mean of the 200 ms before the window.
+  - The recoil starts before the first frame that is displaced by more than max(6σ, 1 mm) and that moved faster than `shot.confirm_speed_mm_s` (G7 condition (a)), or before 2 or more missing frames (the target left the frame).
+  - The result is the middle between the last still frame and the next frame. §6.2 interpolates the displacement of a tap. Recoil is too fast for that: at 100 fps the target can be out of the frame in the next frame. The frames of different shots have different phases, so the median has no bias.
+  - A shot without a still aim, without recoil, or with a frame period above 20 ms does not count.
+- The recoil of a correct offset starts 0 to 10 ms after the shot. When the median of the last 10 shots is more than 5 ms outside this range (below −5 ms or above 15 ms), the session gets the warning `av_drift`. The session summary shows the median and asks for a new tap test.
+- One offset gives one suggestion in a session. A new offset starts the monitor again.
+- Before the user teaches the shots, a dry shot can have the label `live` (§5.1b). Its motion is slower than the G7 speed, so it does not count.
 
 ## 7. Shot position
 

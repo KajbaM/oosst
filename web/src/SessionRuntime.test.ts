@@ -48,6 +48,12 @@ describe('FR-MOD-008 session warnings', () => {
     );
   });
 
+  it('FR-SHOT-014 suggests a new tap test with the measured time', () => {
+    expect(warningText({ ...warning('av_drift', 'issf_10m_air_rifle'), delay_us: 22_640 }, targets)).toBe(
+      'The recoil starts 22.6 ms after the shot sound (expected: 0 to 10 ms). Do the tap test of the calibration wizard again.',
+    );
+  });
+
   it('keeps the target id for an unknown target and the station text for an unknown code', () => {
     expect(warningText(warning('swap_without_scale', 'custom_face'), targets)).toBe(
       'Target change to custom_face without a scale',

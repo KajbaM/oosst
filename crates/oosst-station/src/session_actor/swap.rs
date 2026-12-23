@@ -93,6 +93,7 @@ impl Actor {
             ),
             target_id,
             t_us: self.clock_us,
+            delay_us: None,
         };
         self.snapshot.swap_skips_without_scale += 1;
         self.push_warning(warning);
@@ -108,12 +109,13 @@ impl Actor {
             ),
             target_id,
             t_us: self.clock_us,
+            delay_us: None,
         };
         self.snapshot.swap_profile_failures += 1;
         self.push_warning(warning);
     }
 
-    fn push_warning(&mut self, warning: SessionWarning) {
+    pub(super) fn push_warning(&mut self, warning: SessionWarning) {
         let t_us = warning.t_us;
         self.emit("session.warning", "state", t_us, json!(warning));
         self.snapshot.warnings.push(warning);

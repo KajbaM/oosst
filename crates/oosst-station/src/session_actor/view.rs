@@ -636,10 +636,15 @@ pub struct SessionWarning {
     /// `swap_without_scale`: `timer.skip` ended a target-swap break
     /// without a scale for the new target. `swap_profile_failed`: the
     /// library did not store the calibration profile of the new target.
+    /// `av_drift`: the recoil of the live shots does not start with the
+    /// shot sound (FR-SHOT-014).
     pub code: String,
     pub target_id: String,
     pub t_us: i64,
     pub message: String,
+    /// `av_drift`: the median time from the shot sound to the recoil, µs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delay_us: Option<i64>,
 }
 
 /// One applied shot placement correction (FR-CAL-011/014 audit entry).
