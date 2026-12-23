@@ -456,9 +456,10 @@ export default function HistoryView({
     () => (overlayMode === 'single' ? null : overlayTraces(overlayAnswers, overlayPosition, overlayPalette)),
     [overlayMode, overlayAnswers, overlayPosition, overlayPalette],
   );
+  const detailTarget = detail?.target ?? null;
   const windowMetrics = useMemo(
-    () => (brush && shot && detail?.target ? brushMetrics(shot.points, detail.target, brush) : null),
-    [brush, shot, detail?.target],
+    () => (brush && shot && detailTarget ? brushMetrics(shot.points, detailTarget, brush) : null),
+    [brush, shot, detailTarget],
   );
   useEffect(() => {
     if (recorded.error) setError(recorded.error);

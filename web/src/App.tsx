@@ -109,6 +109,8 @@ import type {
   TraceSettingsConfig,
   WireEvent,
 } from './types';
+import { useLatest } from './useLatest';
+import { useNow } from './useNow';
 
 // The refresh interval of the live trace in a view that does not show it
 // (only the status footer reads it there, NFR-PERF-005).
@@ -162,9 +164,9 @@ interface LiveView {
 export default function App() {
   const [analysisPreferences, setAnalysisPreferences] = useAnalysisPreferences();
   const notify = useNotify();
-  const notifyRef = useRef(notify);
-  notifyRef.current = notify;
+  const notifyRef = useLatest(notify);
   const status = useStationStatus();
+  const now = useNow();
   const [scoreMode, setScoreMode] = useScoreMode();
   const [distanceMode, setDistanceMode] = useViewSetting(
     'live',
@@ -179,8 +181,7 @@ export default function App() {
     boolCodec,
     defaultAt<boolean>('display.spike_delay'),
   );
-  const spikeDelayRef = useRef(spikeDelay);
-  spikeDelayRef.current = spikeDelay;
+  const spikeDelayRef = useLatest(spikeDelay);
   const { bindings, bind, reset: resetShortcuts } = useShortcutBindings();
   const [helpOpen, setHelpOpen] = useState(false);
   const [capturingKey, setCapturingKey] = useState(false);
@@ -208,16 +209,14 @@ export default function App() {
     snapshot.session_id,
     streamStatus?.state === 'connected' ? streamStatus.reconnects : -1,
   );
-  const receiveNote = useRef(sessionNotes.receive);
-  receiveNote.current = sessionNotes.receive;
+  const receiveNote = useLatest(sessionNotes.receive);
   const shotNotes = useMemo(() => notesByShot(sessionNotes.notes), [sessionNotes.notes]);
   // FR-COACH-006: the sound event log merges the state and the sound messages.
   const soundLog = useSoundLog(
     snapshot.session_id,
     streamStatus?.state === 'connected' ? streamStatus.reconnects : -1,
   );
-  const receiveSound = useRef(soundLog.receive);
-  receiveSound.current = soundLog.receive;
+  const receiveSound = useLatest(soundLog.receive);
   const [stationPerf, setStationPerf] = useState<StationPerf | null>(null);
   const connected = streamStatus?.state === 'connected';
   // FR-NET-003: hide the controls that the role cannot use. The station checks each command.
@@ -527,7 +526,7 @@ export default function App() {
       snapshotHandler.current = null;
       liveTrace.free();
     };
-  }, []);
+  }, [notifyRef, receiveNote, receiveSound, spikeDelayRef]);
 
   // A change of the spike delay connects the stream again with the new value.
   useEffect(() => {
@@ -638,19 +637,18 @@ export default function App() {
   }
 
   // Stable callback so the memoised shot table does not re-render per frame.
-  const commandRef = useRef(command);
-  commandRef.current = command;
+  const commandRef = useLatest(command);
   const editShot = useMemo(
     () => (name: 'shot.delete' | 'shot.restore', shotId: number) =>
       void commandRef.current(name, { shot_id: shotId }),
-    [],
+    [commandRef],
   );
   const excludeShot = useMemo(
     () => (shot: Shot, excluded: boolean) =>
       void commandRef.current(excluded ? 'shot.exclude' : 'shot.include', {
         shot_id: shot.id ?? shot.number - 1,
       }),
-    [],
+    [commandRef],
   );
 
   async function recordCameraShot() {
@@ -834,7 +832,7 @@ export default function App() {
       snapshot,
       wasmCoreVersion: status.wasmCoreVersion,
       cameraStalled: status.cameraStalled,
-      now_ms: Date.now(),
+      now_ms: now,
     }),
     line,
   ).map((banner) => {
@@ -1123,7 +1121,7 @@ export default function App() {
               liveGraphs: liveGraphsProps,
               camera: {
                 deviceId: cameraId,
-                fps: perfWindow(stationPerf, Date.now())?.capture_fps ?? null,
+                fps: perfWindow(stationPerf, now)?.capture_fps ?? null,
                 frameSize: cameraId ? frameSizeOf(status.settings, cameraId, snapshot.target_id) : null,
               },
               showDeleted,

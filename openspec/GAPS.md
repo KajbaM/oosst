@@ -30,7 +30,7 @@ These items have no change yet.
 - FR-EXT-002, docs/18 §2: the `SourceAdapter` trait has discover, status, controls and stream descriptors only. Capture open, start and stop stay in the camera pipeline and `AudioService`. Move them behind the trait with a non-blocking stream sink, so adapters are the only way data enters the station.
 - FR-SET-001, A10: the settings coverage test (`web/src/settingsCoverage.test.ts`) exempts these keys with the kind `gap`, because no part of the product uses a changed value yet: `calibration.reference_px` and `calibration.scale_ema_alpha`. Each one waits for an owner decision or a later feature (checked 2026-12-10).
 - A3: the Camera page keeps the device, the mode and the driver controls in the camera store of the equipment profile, not in the `camera.*` schema keys. The coverage test exempts these keys with the kind `flow`.
-- Tooling, 2026-12-01: `eslint-plugin-react-hooks` 7 adds the React Compiler rules to its recommended set. They report 104 findings in `web/` (`set-state-in-effect` 56, `refs` 29, `use-memo` 11, `purity` 5, `preserve-manual-memoization` 3). `web/eslint.config.js` keeps only `rules-of-hooks` and `exhaustive-deps`. Enable the new rules in a change that refactors the components.
+- Tooling: the React Compiler rule `set-state-in-effect` of `eslint-plugin-react-hooks` 7 is off in `web/eslint.config.js`. It reports 56 places. Most of them set a state (an empty error text, a loading flag) at the start of a load when a view opens or its session changes. This is correct, but it makes one more render. The other rules of the set are on since 2026-12-23. Enable this rule in a change that moves the loads to one hook.
 
 ## Requirements that the build does not meet or test yet
 

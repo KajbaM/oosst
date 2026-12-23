@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { errorMessage, requestJson } from './api';
 import { hasMessage, t } from './i18n';
 import type { WireEvent } from './types';
+import { useLatest } from './useLatest';
 
 /**
  * Annotations: notes and quick tags on a shot or at a session time
@@ -94,8 +95,7 @@ export function noteTime(tUs: number): string {
 export function useSessionNotes(sessionId: string | null, connection: number) {
   const [notes, setNotes] = useState<Annotation[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const sessionRef = useRef(sessionId);
-  sessionRef.current = sessionId;
+  const sessionRef = useLatest(sessionId);
   useEffect(() => {
     // The notes of another session go at once. A reconnection keeps the
     // notes until the stored rows replace them.
@@ -116,7 +116,7 @@ export function useSessionNotes(sessionId: string | null, connection: number) {
   }, [sessionId, connection]);
   const receive = useCallback(
     (event: WireEvent) => setNotes((current) => applyNoteEvent(current, event, sessionRef.current)),
-    [],
+    [sessionRef],
   );
   return { notes, error, receive };
 }

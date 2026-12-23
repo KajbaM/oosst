@@ -3,6 +3,7 @@ import type { StreamStatus } from './stream';
 import type { Snapshot } from './types';
 import './StatusFooter.css';
 import { t } from './i18n';
+import { useNow } from './useNow';
 
 interface Props {
   connected: boolean;
@@ -32,6 +33,7 @@ export default function StatusFooter({
   tracePoints,
   perf = null,
 }: Props) {
+  const now = useNow();
   const items = footerItems({
     samples: status.samples,
     settings: status.settings,
@@ -39,7 +41,7 @@ export default function StatusFooter({
     snapshot,
     connected,
     traceTrackingPct,
-    now_ms: Date.now(),
+    now_ms: now,
     perf,
   });
   const level = status.doc?.audio.level_dbfs;

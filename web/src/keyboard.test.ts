@@ -15,6 +15,8 @@ function Dialog({ onEscape }: { onEscape?: () => void }) {
   useDialogFocus(ref, { onEscape });
   return createElement(
     'section',
+    // `createElement` in place of JSX: the rule does not know this call.
+    // eslint-disable-next-line react-hooks/refs
     { ref },
     createElement('button', { id: 'first' }),
     createElement('button', { id: 'last' }),
