@@ -778,7 +778,23 @@ async fn fr_cal_015_an_equipment_change_keeps_the_values_of_each_profile_and_cam
             .await
             .expect("selection");
     };
+    let file_zeros = || {
+        let settings = camera.snapshot();
+        let zeros = settings.calibrations.values();
+        zeros.map(|camera| camera.zero_x_mm).collect::<Vec<_>>()
+    };
     zero(1.0).await;
+    assert_eq!(file_zeros(), [1.0]);
+    // A profile without a version does not get the zero of the former one,
+    // also not at the next start.
+    let patch = serde_json::from_value(json!({ "name": "New" })).expect("patch");
+    let row = writer.equipment_create(patch).await.expect("equipment");
+    choose(&text(&row["id"])).await;
+    assert!(camera.calibration_version(TARGET).is_none());
+    assert_eq!(file_zeros(), [0.0]);
+    assert_eq!(start().await, (Some(1.0), 0.0));
+    choose(&first).await;
+    assert_eq!(current(), (Some(1.0), 1.0));
     choose(&second).await;
     zero(2.0).await;
     choose(&first).await;
@@ -793,7 +809,7 @@ async fn fr_cal_015_an_equipment_change_keeps_the_values_of_each_profile_and_cam
     assert_eq!(current(), (Some(4.0), 0.0));
     zero(5.0).await;
     choose(&second).await;
-    assert_eq!(current().0, Some(4.0));
+    assert_eq!(current(), (Some(4.0), 0.0));
     zero(6.0).await;
     choose(&first).await;
     assert_eq!(start().await, (Some(4.0), 5.0));
