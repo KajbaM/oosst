@@ -10,6 +10,7 @@ import {
   StepForward,
 } from 'lucide-react';
 import { boundsAt } from './settingsSchema';
+import DraftNumber from './DraftNumber';
 import './ReplayTransport.css';
 import { t } from './i18n';
 
@@ -144,36 +145,28 @@ export default function ReplayTransport(props: Props) {
             <>
               <label>
                 {t('replay.startBeforeShotMs')}
-                <input
+                <DraftNumber
                   aria-label={t('replay.loopStartBeforeShot')}
                   data-setting-key="live.replay_loop.before_ms"
-                  type="number"
                   min={beforeBounds.min}
                   max={beforeBounds.max}
                   step="100"
                   value={loopWindow.before_ms}
-                  onChange={(event) => {
-                    const value = Number(event.target.value);
-                    if (event.target.value !== '' && value >= beforeBounds.min && value <= beforeBounds.max)
-                      props.onLoopWindow({ ...loopWindow, before_ms: value });
-                  }}
+                  live
+                  onCommit={(value) => props.onLoopWindow({ ...loopWindow, before_ms: value })}
                 />
               </label>
               <label>
                 {t('replay.endAfterShotMs')}
-                <input
+                <DraftNumber
                   aria-label={t('replay.loopEndAfterShot')}
                   data-setting-key="live.replay_loop.after_ms"
-                  type="number"
                   min={afterBounds.min}
                   max={afterBounds.max}
                   step="100"
                   value={loopWindow.after_ms}
-                  onChange={(event) => {
-                    const value = Number(event.target.value);
-                    if (event.target.value !== '' && value >= afterBounds.min && value <= afterBounds.max)
-                      props.onLoopWindow({ ...loopWindow, after_ms: value });
-                  }}
+                  live
+                  onCommit={(value) => props.onLoopWindow({ ...loopWindow, after_ms: value })}
                 />
               </label>
             </>

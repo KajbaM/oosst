@@ -111,6 +111,7 @@ test('E2E-08 FR-SET-002 simulated camera controls of every type render, set and 
 
   // int: number input, debounced write, read-back.
   await page.getByLabel('Brightness', { exact: true }).fill('200');
+  await page.getByLabel('Brightness', { exact: true }).press('Enter');
   await expect.poll(() => controlValue(request, control.brightness)).toBe(200);
   // Read-only and inactive controls are disabled and show why.
   const pixelRate = page.locator('.control-row', { hasText: 'Pixel Rate' });
@@ -124,6 +125,7 @@ test('E2E-08 FR-SET-002 simulated camera controls of every type render, set and 
   await expect.poll(() => controlValue(request, control.autoExposure)).toBe(1);
   await expect(exposure.getByLabel('Exposure Time, Absolute', { exact: true })).toBeEnabled();
   await exposure.getByLabel('Exposure Time, Absolute', { exact: true }).fill('20');
+  await exposure.getByLabel('Exposure Time, Absolute', { exact: true }).press('Enter');
   await expect.poll(() => controlValue(request, control.exposure)).toBe(20);
   // bool, menu, int menu and bitmask.
   await page.getByLabel('Exposure, Dynamic Framerate', { exact: true }).check();
@@ -171,7 +173,9 @@ test('FR-CAP-006 a control waits 180 ms, writes its last value only and shows a 
   const brightness = page.getByLabel('Brightness', { exact: true });
   const row = page.locator('.control-row', { hasText: 'Brightness' });
   const started = Date.now();
-  for (const value of ['141', '143', '145']) await brightness.fill(value);
+  // The slider sends each move; the number field sends a complete value only.
+  const slider = page.getByLabel('Brightness slider', { exact: true });
+  for (const value of ['141', '143', '145']) await slider.fill(value);
   // Another control has its own timer.
   await page.getByLabel('Test Pattern Flags bit 2').check();
   await expect(row.locator('.control-mismatch')).toHaveText('The camera kept 144 instead of 145');
@@ -194,6 +198,7 @@ test('FR-CAP-006 a control waits 180 ms, writes its last value only and shows a 
   expect(colours[0]).toBe(colours[1]);
   // A write that the camera keeps removes the mark.
   await brightness.fill('150');
+  await brightness.press('Enter');
   await expect(row.locator('.control-mismatch')).toHaveCount(0);
 });
 

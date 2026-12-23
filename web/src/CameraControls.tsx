@@ -3,6 +3,7 @@ import { AlertTriangle, RefreshCw, SlidersHorizontal } from 'lucide-react';
 import { requestJson } from './api';
 import type { CameraControl } from './types';
 import './CameraControls.css';
+import DraftNumber from './DraftNumber';
 import { EquipmentNote } from './EquipmentProfiles';
 import { t } from './i18n';
 import { useUiMode } from './uiMode';
@@ -199,16 +200,15 @@ export default function CameraControls({
               disabled={disabled}
               onChange={(event) => change(control, Number(event.target.value))}
             />
-            <input
+            <DraftNumber
               className="numeric-control"
-              type="number"
               aria-label={control.name}
               min={control.minimum}
               max={control.maximum}
               step={Math.max(control.step, 1)}
               value={numeric}
               disabled={disabled}
-              onChange={(event) => change(control, Number(event.target.value))}
+              onCommit={(value) => change(control, value)}
             />
             <button
               className="reset-control"

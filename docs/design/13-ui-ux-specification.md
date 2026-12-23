@@ -489,7 +489,7 @@ Trend and Score-by-aiming-time charts are also available. Every graph supports *
 | button | Action button |
 | read-only / inactive | Disabled, with the reason shown (for example "inactive while auto-exposure is on") |
 
-  - Changes apply live, with a per-control debounce (independent timers), then a read-back. A mismatch shows an amber icon.
+  - Changes apply live, with a per-control debounce (independent timers), then a read-back. A typed value applies at Enter or when the field loses the focus. A mismatch shows an amber icon.
   - Buttons: "Re-read from device", "Save to equipment profile", "Restore profile values".
 - Live preview with debug overlays and live stats: actual fps, exposure, mean brightness, contrast, sharpness index.
 

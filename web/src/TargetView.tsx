@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { OverlayTrace } from './traceOverlay';
+import DraftNumber from './DraftNumber';
 import { Maximize, ZoomIn, ZoomOut } from 'lucide-react';
 import { group_summary_json, preset_trace_colors_json } from '../pkg/oosst_wasm';
 import {
@@ -1074,23 +1075,15 @@ function TargetViewContent({
             {shows('display.max_trace_s') && (
               <label title={t('target.olderPartsTraceDropped')}>
                 {t('target.maxTraceLengthS')}
-                <input
+                <DraftNumber
                   aria-label={t('target.maxTraceLengthS')}
-                  type="number"
                   min={maxTraceBounds.min}
                   max={maxTraceBounds.max}
                   step="0.5"
                   value={display.max_trace_s}
                   data-setting-key="display.max_trace_s"
-                  onChange={(event) => {
-                    const value = Number(event.target.value);
-                    if (
-                      event.target.value !== '' &&
-                      value >= maxTraceBounds.min &&
-                      value <= maxTraceBounds.max
-                    )
-                      setDisplay({ max_trace_s: value });
-                  }}
+                  live
+                  onCommit={(value) => setDisplay({ max_trace_s: value })}
                 />
                 <output>
                   {display.max_trace_s > 0
@@ -1117,42 +1110,30 @@ function TargetViewContent({
             {shows('live.auto_replay.pause_ms') && (
               <label>
                 {t('target.autoReplayPauseMs')}
-                <input
+                <DraftNumber
                   aria-label={t('target.autoReplayPauseMs')}
                   data-setting-key="live.auto_replay.pause_ms"
-                  type="number"
                   min={pauseBounds.min}
                   max={pauseBounds.max}
                   step="100"
                   value={autoPauseMs}
-                  onChange={(event) => {
-                    const value = Number(event.target.value);
-                    if (event.target.value !== '' && value >= pauseBounds.min && value <= pauseBounds.max)
-                      setAutoPauseMs(value);
-                  }}
+                  live
+                  onCommit={setAutoPauseMs}
                 />
               </label>
             )}
             {shows('live.auto_replay.speed_pct') && (
               <label>
                 {t('target.autoReplayRate')}
-                <input
+                <DraftNumber
                   aria-label={t('target.autoReplayRate')}
                   data-setting-key="live.auto_replay.speed_pct"
-                  type="number"
                   min={speedPctBounds.min}
                   max={speedPctBounds.max}
                   step="10"
                   value={autoSpeedPct}
-                  onChange={(event) => {
-                    const value = Number(event.target.value);
-                    if (
-                      event.target.value !== '' &&
-                      value >= speedPctBounds.min &&
-                      value <= speedPctBounds.max
-                    )
-                      setAutoSpeedPct(value);
-                  }}
+                  live
+                  onCommit={setAutoSpeedPct}
                 />
               </label>
             )}
@@ -1247,19 +1228,15 @@ function TargetViewContent({
             {shows('display.trace_heading_ms') && (
               <label title={t('target.traceHeadingTitle')}>
                 {t('target.traceHeading')}
-                <input
-                  type="number"
+                <DraftNumber
                   className="numeric-control"
                   data-setting-key="display.trace_heading_ms"
                   min={headingBounds.min}
                   max={headingBounds.max}
                   step={10}
                   value={display.trace_heading_ms}
-                  onChange={(event) => {
-                    const value = Number(event.target.value);
-                    if (Number.isInteger(value) && value >= headingBounds.min && value <= headingBounds.max)
-                      setDisplay({ trace_heading_ms: value });
-                  }}
+                  live
+                  onCommit={(value) => setDisplay({ trace_heading_ms: Math.round(value) })}
                 />
               </label>
             )}
@@ -1305,19 +1282,15 @@ function TargetViewContent({
               display.speed_scale === 'fixed' && (
                 <label>
                   {t('target.speedColorMaximumRings')}
-                  <input
+                  <DraftNumber
                     aria-label={t('target.speedColorMaximumRings')}
                     data-setting-key="display.speed_max_rings_per_s"
-                    type="number"
                     min={speedBounds.min}
                     max={speedBounds.max}
                     step="0.5"
                     value={display.speed_max_rings_s}
-                    onChange={(event) => {
-                      const value = Number(event.target.value);
-                      if (value >= speedBounds.min && value <= speedBounds.max)
-                        setDisplay({ speed_max_rings_s: value });
-                    }}
+                    live
+                    onCommit={(value) => setDisplay({ speed_max_rings_s: value })}
                   />
                 </label>
               )}

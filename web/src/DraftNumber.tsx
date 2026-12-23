@@ -41,7 +41,9 @@ export default function DraftNumber({ value, min, max, live, onCommit, ...input 
       value={draft ?? (value === undefined ? '' : String(value))}
       aria-invalid={draft !== null && draftValue(draft, min, max) === null}
       onKeyDown={(event) => {
-        if (event.key === 'Enter') event.currentTarget.blur();
+        if (event.key !== 'Enter' || draft === null) return;
+        apply(draft);
+        setDraft(null);
       }}
       onChange={(event) => {
         setDraft(event.target.value);

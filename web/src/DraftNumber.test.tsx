@@ -2,19 +2,11 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import DraftNumber, { draftValue } from './DraftNumber';
+import { typeText } from './testInput';
 
 declare global {
   // React's act() environment flag for non-RTL tests.
   var IS_REACT_ACT_ENVIRONMENT: boolean;
-}
-
-/** Types a text like a user: the native setter, then an `input` event. */
-export function typeText(input: HTMLInputElement, text: string): void {
-  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
-  act(() => {
-    setter?.call(input, text);
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-  });
 }
 
 describe('FR-SET-001 number field with a draft text', () => {
@@ -54,7 +46,7 @@ describe('FR-SET-001 number field with a draft text', () => {
     expect(draftValue('201', -200, 200)).toBeNull();
   });
 
-  it('fr_set_001_a_cleared_field_stays_empty_and_applies_at_blur', () => {
+  it('fr_set_001_a_cleared_field_stays_empty_and_applies_at_enter', () => {
     const input = show(false);
     typeText(input, '');
     expect(input.value).toBe('');
@@ -62,6 +54,10 @@ describe('FR-SET-001 number field with a draft text', () => {
     typeText(input, '-12');
     expect(input.value).toBe('-12');
     expect(commits).toEqual([]);
+    act(() => {
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+    expect(commits).toEqual([-12]);
     act(() => input.blur());
     expect(commits).toEqual([-12]);
   });
