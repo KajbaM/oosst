@@ -6,7 +6,8 @@
 //! first sample in [n_trig − 5 ms, n_peak] with |y| ≥ `onset_fraction`·P,
 //! waits for the feature window to fill (n0 + 60 ms) and emits a
 //! [`Candidate`]. It re-arms once the envelope falls 6 dB below the trigger
-//! level. Memory is allocated once; processing a sample does not allocate.
+//! level of the candidate or below the trigger level of now, so a noise that
+//! starts and stays does not keep it off. Memory is allocated once; processing a sample does not allocate.
 //!
 //! Sample indices are those of the capture stream. A gap (dropped samples)
 //! of up to 1 s is filled with silence so the filters stay continuous; a
@@ -23,6 +24,9 @@ pub const PEAK_WINDOW_MS: f64 = 10.0;
 pub const ONSET_LOOKBACK_MS: f64 = 5.0;
 /// Re-arm level below the trigger level (hysteresis).
 pub const REARM_DB: f64 = 6.0;
+/// A wait for the re-arm level that is longer than this counts in
+/// [`DetectorStats::late_rearms`].
+pub const LATE_REARM_MS: f64 = 500.0;
 /// Snippet before the onset (docs/09 §8).
 pub const SNIPPET_PRE_MS: f64 = 200.0;
 /// Snippet after the onset (docs/09 §8).
@@ -135,6 +139,9 @@ pub struct DetectorStats {
     pub restarts: u64,
     /// Candidates abandoned by a restart.
     pub aborted: u64,
+    /// Times that the detector could not trigger for more than 500 ms after
+    /// a candidate, because the sound did not end.
+    pub late_rearms: u64,
     /// Samples with an index already processed.
     pub stale: u64,
     /// NaN or infinite samples, processed as 0.
@@ -163,8 +170,13 @@ enum State {
         noise_floor_db: Option<f64>,
         threshold_db: f64,
     },
-    /// Waiting for the envelope to fall below this level.
-    Rearm(f64),
+    /// Waiting since `since` for the envelope to fall below `level`
+    /// ([`OnsetDetector::rearm_level`]).
+    Rearm {
+        trigger_db: f64,
+        since: u64,
+        level: f64,
+    },
 }
 
 /// Fixed-capacity history indexed by absolute sample index.
@@ -228,6 +240,7 @@ pub struct OnsetDetector {
     y_window: Vec<f64>,
     e_window: Vec<f64>,
     peak_window: u64,
+    late_rearm: u64,
     lookback: u64,
     post: u64,
     max_gap_fill: u64,
@@ -255,6 +268,7 @@ impl OnsetDetector {
             y_window: vec![0.0; window],
             e_window: vec![0.0; window],
             peak_window: ms_to_samples(PEAK_WINDOW_MS, rate),
+            late_rearm: ms_to_samples(LATE_REARM_MS, rate),
             lookback: ms_to_samples(ONSET_LOOKBACK_MS, rate),
             post: (window - extractor.pre_samples()) as u64,
             max_gap_fill: ms_to_samples(MAX_GAP_FILL_MS, rate),
@@ -273,12 +287,37 @@ impl OnsetDetector {
         self.config
     }
 
+    /// Starts the filters and the noise floor again. A candidate that is
+    /// not complete is aborted.
+    fn disarm(&mut self) {
+        if matches!(self.state, State::Collecting { .. }) {
+            self.stats.aborted += 1;
+        }
+        self.state = State::Armed;
+        self.hp.reset();
+        self.envelope.reset();
+        self.noise.reset();
+    }
+
+    /// The level below which the detector arms again (docs/09 §3 step 4):
+    /// 6 dB below the trigger level of the candidate, or below the trigger
+    /// level of now when the noise floor or the settings raised it. With a
+    /// small SNR margin, the distance is half of the margin, because the
+    /// envelope of a constant noise does not go below its floor.
+    fn rearm_level(&self, trigger_db: f64) -> f64 {
+        let now = self.threshold_db - REARM_DB.min(self.config.snr_margin_db / 2.0);
+        db_to_amplitude((trigger_db - REARM_DB).max(now))
+    }
+
     /// Applies new parameters live. A changed high-pass corner restarts
     /// the filter state; thresholds apply from the next sample.
     pub fn set_config(&mut self, config: OnsetConfig) -> Result<(), String> {
         config.validate()?;
         if config.hp_hz != self.config.hp_hz {
             self.hp = HighPass::new(config.hp_hz, self.rate)?;
+            // The step of the new filter is not a sound: warm up as after
+            // a start.
+            self.disarm();
         }
         self.config = config;
         self.update_threshold();
@@ -332,13 +371,7 @@ impl OnsetDetector {
                 }
             } else {
                 self.stats.restarts += 1;
-                if matches!(self.state, State::Collecting { .. }) {
-                    self.stats.aborted += 1;
-                }
-                self.state = State::Armed;
-                self.hp.reset();
-                self.envelope.reset();
-                self.noise.reset();
+                self.disarm();
                 self.update_threshold();
                 self.restart_rings(index);
             }
@@ -400,6 +433,16 @@ impl OnsetDetector {
         self.env_ring.push(e);
         if self.noise.process(e, index) {
             self.update_threshold();
+            if let State::Rearm {
+                trigger_db, since, ..
+            } = self.state
+            {
+                self.state = State::Rearm {
+                    trigger_db,
+                    since,
+                    level: self.rearm_level(trigger_db),
+                };
+            }
         }
         let (threshold, peak_window) = (self.threshold, self.peak_window);
         // No trigger until the first noise-floor frame (10 ms warm-up).
@@ -419,7 +462,10 @@ impl OnsetDetector {
                     *peak_index = index;
                 }
             }
-            State::Rearm(level) => {
+            State::Rearm { since, level, .. } => {
+                if index == *since + self.late_rearm {
+                    self.stats.late_rearms += 1;
+                }
                 if e < *level {
                     *state = State::Armed;
                 }
@@ -488,7 +534,11 @@ impl OnsetDetector {
             .extractor
             .compute(&self.y_window, &self.e_window, noise_floor_db);
         self.stats.candidates += 1;
-        self.state = State::Rearm(db_to_amplitude(threshold_db - REARM_DB));
+        self.state = State::Rearm {
+            trigger_db: threshold_db,
+            since: index,
+            level: self.rearm_level(threshold_db),
+        };
         emit(Candidate {
             trigger_index: trigger,
             onset_index: onset,
@@ -603,6 +653,78 @@ mod tests {
                 ..config
             })
             .is_err());
+    }
+
+    /// White noise with a peak near `amplitude`, from a fixed seed.
+    fn noise(len: usize, amplitude: f32) -> Vec<f32> {
+        let mut state = 0x2545_F491_u32;
+        (0..len)
+            .map(|_| {
+                state ^= state << 13;
+                state ^= state >> 17;
+                state ^= state << 5;
+                amplitude * (state as f32 / u32::MAX as f32 * 2.0 - 1.0)
+            })
+            .collect()
+    }
+
+    /// FR-SHOT-002 "Noise that starts and stays": a fan starts and its sound
+    /// triggers a candidate. The detector arms again when the noise floor
+    /// has the new level, so the shots in the noise are candidates.
+    #[test]
+    fn fr_shot_002_a_noise_that_stays_does_not_stop_the_detector() {
+        for (abs_threshold_db, snr_margin_db) in [(-30.0, 20.0), (-50.0, 12.0), (-60.0, 3.0)] {
+            let config = OnsetConfig {
+                abs_threshold_db,
+                snr_margin_db,
+                ..OnsetConfig::default()
+            };
+            let mut detector = OnsetDetector::new(config, 48_000).expect("detector");
+            let quiet = noise(96_000, 0.000_5);
+            assert!(run(&mut detector, &quiet, 0).is_empty());
+            // About −28 dBFS on the envelope, 3 s.
+            let fan = noise(144_000, 0.05);
+            assert!(!run(&mut detector, &fan, 96_000).is_empty());
+            let mut shots = noise(144_000, 0.05);
+            for at in [24_000, 72_000, 120_000] {
+                for (a, b) in shots.iter_mut().zip(click(144_000, at, 0.9)) {
+                    *a += b;
+                }
+            }
+            let found = run(&mut detector, &shots, 240_000);
+            for at in [24_000_u64, 72_000, 120_000] {
+                assert!(
+                    found
+                        .iter()
+                        .any(|c| c.onset_index.abs_diff(240_000 + at) <= 48),
+                    "margin {snr_margin_db}: shot at {at} in {found:?}"
+                );
+            }
+            // The wait for the new noise floor is visible (A10).
+            if snr_margin_db > 6.0 {
+                assert_eq!(detector.stats().late_rearms, 1);
+                assert_eq!(found.len(), 3, "margin {snr_margin_db}");
+            }
+        }
+    }
+
+    /// FR-SHOT-001 "Change of the high-pass": the step of the new filter is
+    /// not a candidate.
+    #[test]
+    fn fr_shot_001_a_change_of_the_high_pass_is_not_a_sound() {
+        let mut detector = OnsetDetector::new(OnsetConfig::default(), 48_000).expect("detector");
+        // A microphone with a large DC offset.
+        let offset = vec![0.2_f32; 48_000];
+        assert!(run(&mut detector, &offset, 0).is_empty());
+        for (step, hp_hz) in [500.0, 2000.0, 100.0].into_iter().enumerate() {
+            let config = OnsetConfig {
+                hp_hz,
+                ..OnsetConfig::default()
+            };
+            detector.set_config(config).expect("config");
+            let first = 48_000 * (step as u64 + 1);
+            assert!(run(&mut detector, &offset, first).is_empty(), "{hp_hz} Hz");
+        }
     }
 
     #[test]
