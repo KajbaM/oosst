@@ -90,6 +90,25 @@ describe('FR-SES-006 FR-LIVE-003 display numbers in the live views', () => {
     expect(host.textContent).not.toContain('#11');
   });
 
+  it('fr_ses_005_the_series_strip_totals_only_counted_shots', () => {
+    const [sighter, excluded, first, second] = session();
+    const shots: Shot[] = [
+      { ...sighter, kind: 'sighter', score_int: 5, score_tenths: 50 },
+      { ...excluded, kind: 'match', status: 'excluded', score_int: 3, score_tenths: 30 },
+      { ...first, kind: 'match', status: 'valid', score_int: 10, score_tenths: 104 },
+      { ...second, kind: 'match', status: 'valid', score_int: 9, score_tenths: 98 },
+    ];
+    act(() => {
+      root.render(createElement(ShotSummary, { shots, metrics: null, mode: 'decimal' }));
+    });
+    const total = (key: string) => host.querySelector(`[data-total="${key}"]`)?.textContent;
+    expect(total('series')).toBe('20.2');
+    expect(total('session')).toBe('20.2');
+    expect(total('average')).toBe('10.10');
+    // The excluded shot keeps its dot in the match series.
+    expect(host.querySelectorAll('.series-dot')).toHaveLength(3);
+  });
+
   it('fr_ses_007_composite_series_filter_uses_series_index', () => {
     // Record 12 is the eleventh valid shot: the session actor puts it in series 2.
     const shots: Shot[] = [

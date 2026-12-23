@@ -17,7 +17,7 @@ import { t } from './i18n';
 import { formatScore } from './score';
 import { boundsAt, defaultAt, enumAt } from './settingsSchema';
 import { useShortcutAction, type ShortcutAction } from './shortcuts';
-import { seriesShots, seriesTitle, sessionStatistics, shotLabel } from './shotNumbers';
+import { seriesShots, seriesTitle, sessionStatistics, shotLabel, statisticsShots } from './shotNumbers';
 import {
   LOGICAL_SIZE,
   appendStart,
@@ -397,12 +397,14 @@ function TargetViewContent({
     );
   }, [shots, groups, display.shot_scope, selectedNumber, currentSeries]);
   // Group colouring uses the shown group; with markers hidden, the session.
-  const group = useMemo(
-    () => groupGeometry(display.shot_scope === 'none' ? shots : scopedShots),
+  // Only shots that count in the statistics make a group (FR-SES-005).
+  const groupShots = useMemo(
+    () => statisticsShots(display.shot_scope === 'none' ? shots : scopedShots),
     [scopedShots, shots, display.shot_scope],
   );
+  const group = useMemo(() => groupGeometry(groupShots), [groupShots]);
   // The MPI cross is the session MPI: the absolute-ten centre of 10a0.
-  const sessionGroup = useMemo(() => groupGeometry(shots), [shots]);
+  const sessionGroup = useMemo(() => groupGeometry(statisticsShots(shots)), [shots]);
   // The custom intervals apply only while the custom preset is on (FR-PAR-002).
   const styleSettings = useMemo(
     () => ({ ...display, trace_colors: palette === 'custom' ? display.trace_colors : null }),
@@ -798,8 +800,7 @@ function TargetViewContent({
 
     const visibleShots =
       playhead === null ? scopedShots : scopedShots.filter((shot) => shot.t_us <= playhead);
-    if (groupOn)
-      drawGroupOverlay(context, view, group, display.shot_scope === 'none' ? shots : scopedShots, overlaySet);
+    if (groupOn) drawGroupOverlay(context, view, group, groupShots, overlaySet);
     drawShots(context, view, target, visibleShots, {
       highlight: visibleShots.at(-1)?.number,
       label: display.show_scores ? (shot) => formatScore(shot.score_tenths) : undefined,
@@ -881,6 +882,7 @@ function TargetViewContent({
     live,
     sessionGroup,
     group,
+    groupShots,
     groupOn,
     overlaySet,
     displayTrace,
@@ -1569,6 +1571,7 @@ function TargetViewContent({
           data-zoom-mode={manual ? 'manual' : fitMode}
           data-pan-x={pan.x}
           data-pan-y={pan.y}
+          data-group-shots={groupShots.map((shot) => shot.number).join(',')}
           data-group-overlay={groupOn ? [...overlays].sort().join(',') : ''}
           data-interpolated-segments={interpolatedCount}
           data-interpolated-style={interpolated}

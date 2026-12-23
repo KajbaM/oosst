@@ -1180,7 +1180,7 @@ export default function HistoryView({
                       <p className="detection-note">{t('history.recoilShot')}</p>
                     )}
                   <AnalysisGraphs
-                    shots={counted}
+                    shots={statsShots}
                     timeline={shot?.timeline}
                     shift={shot?.shift}
                     onSeek={(at_us) => setSeekAt({ at_us })}

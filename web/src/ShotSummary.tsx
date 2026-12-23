@@ -6,11 +6,13 @@ import type { SessionStatistics } from './SessionStats';
 import { t } from './i18n';
 import {
   endsElimination,
+  resultShots,
   seriesShots,
   type SeriesStatistics,
   seriesTitle,
   sessionStatistics,
   shotLabel,
+  statisticsShots,
 } from './shotNumbers';
 import type { Shot } from './types';
 import './ShotSummary.css';
@@ -33,17 +35,27 @@ function scoreBand(scoreInt: number): string {
 }
 
 /**
- * The core statistics and the current series: the core series of the
- * newest shot (FR-SES-007), never a series from the record number.
+ * The core statistics of the result shots (FR-SCO-005) and the current
+ * series: the core series of the newest shot (FR-SES-007), never a series
+ * from the record number. Excluded and unscored shots keep their dot, but
+ * they are not in a total (FR-SES-005).
  */
 function currentSeries(shots: Shot[]): {
   stats: SessionStatistics;
+  title: string;
+  /** The totals of the series; undefined when no shot of it counts. */
   series: SeriesStatistics | undefined;
   seriesShots: Shot[];
 } {
-  const stats = sessionStatistics(shots);
-  const index = (stats.trend.points.at(-1)?.series ?? 0) - 1;
-  return { stats, series: stats.series[index], seriesShots: seriesShots(shots, stats)[index] ?? [] };
+  const all = sessionStatistics(shots);
+  const index = (all.trend.points.at(-1)?.series ?? 0) - 1;
+  const members = seriesShots(shots, all)[index] ?? [];
+  return {
+    stats: sessionStatistics(resultShots(shots)),
+    title: all.series[index] ? seriesTitle(all.series[index]) : t('shot.firstSeries'),
+    series: sessionStatistics(statisticsShots(members)).series[0],
+    seriesShots: members,
+  };
 }
 
 interface Props {
@@ -67,7 +79,7 @@ const ShotSummary = memo(function ShotSummary({
   mode,
   eliminationPoints = NO_POINTS,
 }: Props) {
-  const { stats, series, seriesShots } = useMemo(() => currentSeries(shots), [shots]);
+  const { stats, title, series, seriesShots } = useMemo(() => currentSeries(shots), [shots]);
   const last = shots.at(-1);
   const direction = last ? shotDirection(last) : null;
   const row = last ? metrics?.rows.find((candidate) => candidate.number === last.number)?.metrics : undefined;
@@ -113,7 +125,7 @@ const ShotSummary = memo(function ShotSummary({
         </dl>
       </div>
       <div className="series-strip" aria-label={t('shot.seriesStrip')}>
-        <span className="series-title">{series ? seriesTitle(series) : t('shot.firstSeries')}</span>
+        <span className="series-title">{title}</span>
         {/* One dot per shot of the core series; the planned size is not known here. */}
         <span className="series-dots" aria-label={t('shot.seriesShots', { count: seriesShots.length })}>
           {seriesShots.map((shot) => (
@@ -173,7 +185,7 @@ interface DistanceProps {
 
 /** Distance mode panel (FR-LIVE-004): giant last score, series total and timer. */
 export function DistancePanel({ shots, mode, elapsedUs }: DistanceProps) {
-  const { stats, series } = useMemo(() => currentSeries(shots), [shots]);
+  const { stats, title, series } = useMemo(() => currentSeries(shots), [shots]);
   const last = shots.at(-1);
   const direction = last ? shotDirection(last) : null;
   const seconds = Math.floor(elapsedUs / 1_000_000);
@@ -189,7 +201,7 @@ export function DistancePanel({ shots, mode, elapsedUs }: DistanceProps) {
       </div>
       <dl className="distance-figures">
         <div>
-          <dt>{series ? seriesTitle(series) : t('shot.firstSeries')}</dt>
+          <dt>{title}</dt>
           <dd>{series ? formatTotal(series, mode) : '--'}</dd>
         </div>
         <div>

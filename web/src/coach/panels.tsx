@@ -135,9 +135,10 @@ function ShotsPanel({ context, selection }: CoachPanelProps) {
 /** The component of each registry panel (`layout.ts`). */
 export const PANEL_VIEWS: Record<PanelId, (props: CoachPanelProps) => ReactNode> = {
   session: SessionPanel,
-  target: ({ context }) => <TargetView {...context.targetView} />,
+  target: ({ context }) => <TargetView key={context.snapshot.session_id ?? ''} {...context.targetView} />,
   composite: ({ context }) => (
     <CompositeView
+      key={context.snapshot.session_id ?? ''}
       shots={shotsOnFace(context.countedShots, context.snapshot.faces, context.snapshot.target_id)}
       target={context.target}
     />

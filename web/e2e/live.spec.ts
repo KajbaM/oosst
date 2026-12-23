@@ -1855,6 +1855,15 @@ test('FR-SES-005 an excluded shot stays in the list, leaves the totals and can b
   // The row stays with its number and a clear marker.
   const excluded = page.locator('.shots-section .table-scroll tbody tr[data-status="excluded"]');
   await expect(excluded).toHaveCount(1);
+  // The shot stays on the target, and it leaves the group values.
+  await page.getByLabel('Show shots').selectOption('session');
+  const canvas = page.locator('canvas.target-canvas');
+  const all = session.shots.filter((item) => item.status === 'valid').map((item) => item.number);
+  await expect(canvas).toHaveAttribute('data-shot-numbers', all.join(','));
+  await expect(canvas).toHaveAttribute(
+    'data-group-shots',
+    all.filter((number) => number !== shot.number).join(','),
+  );
   await expect(rows).toHaveCount(count);
   await expect(excluded.locator('.excluded-mark')).toHaveText('Excluded');
   await expect(excluded.locator('.shot-number')).toHaveText(String(shot.display_number).padStart(2, '0'));
@@ -1974,6 +1983,24 @@ test('FR-SES-001 FR-REP-001 the dialog keeps the selected target, and an old lin
     'data-number',
     String(linked.shots[linked.shots.length - 1].number),
   );
+});
+
+test('FR-SES-005 the selected shot of the target belongs to one session', async ({ page, request }) => {
+  test.setTimeout(150_000);
+  await freeTraining(request, 'Selected shot, first session');
+  await page.goto('/');
+  await shotsUntil(request, 2, 60_000);
+  await page.getByLabel('Show shots').selectOption('selected');
+  await page.getByLabel('Selected shot', { exact: true }).selectOption('1');
+  const canvas = page.locator('canvas.target-canvas');
+  await expect(canvas).toHaveAttribute('data-shot-numbers', '1');
+  // The start of the second session closes the summary of the first one.
+  await freeTraining(request, 'Selected shot, second session');
+  await shotsUntil(request, 2, 60_000);
+  expect((await request.post('/api/v1/session/action', { data: { name: 'session.pause' } })).ok()).toBe(true);
+  const shots = (await runtimeSnapshot(request)).shots;
+  // The target shows the last shot until the user selects a shot again.
+  await expect(canvas).toHaveAttribute('data-shot-numbers', String(shots[shots.length - 1].number));
 });
 
 test('FR-SES-006 undo renumbers the next shot in every view', async ({ page, request }) => {
