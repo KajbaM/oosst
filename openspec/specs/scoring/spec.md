@@ -106,8 +106,12 @@ Priority: M (Must) · Milestone: M1 · Ref: 07 §4.5 · Origin: `docs/archive/04
 - **WHEN** a free-training session has 10 simulated shots (E2E-01)
 - **THEN** the practice totals in the snapshot are the sums of the valid shot scores, and the summary shows the same total in tenths
 
+#### Scenario: Result of a session in History
+- **WHEN** a session has 3 sighters and 12 match shots, and 1 match shot counts as 0 because it is out of its window
+- **THEN** the session list, the progress values and the report have 12 shots and the total of the 11 other match shots, in the series of the session
+
 ### Requirement: FR-SCO-006 Projectile-diameter override
-The station SHALL score each shot with the effective projectile diameter: the session override, else the equipment override, else the discipline value, else the default of the target. The station SHALL ignore an override that is not a positive number.
+The station SHALL score each shot, and calculate each correction, metric and drawing of a shot, with the effective projectile diameter: the session override, else the equipment override, else the discipline value, else the default of the target. The station SHALL ignore an override that is not a positive number.
 
 Priority: M (Must) · Milestone: M1 · Ref: 07 §4 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -122,6 +126,14 @@ Priority: M (Must) · Milestone: M1 · Ref: 07 §4 · Origin: `docs/archive/04-f
 #### Scenario: Override order
 - **WHEN** a session override and an equipment override both exist
 - **THEN** the session override wins over the equipment override, and the equipment override wins over the discipline value
+
+#### Scenario: Correction with an override
+- **WHEN** a session has the override 5.6 mm on the 10 m air pistol target, and the user corrects a shot at 9.3 mm to 8.3 mm (`crates/oosst-station/src/session_actor/tests_runtime.rs`)
+- **THEN** the shot scores 10, and it keeps the score after a zero change of 0.01 mm
+
+#### Scenario: Stored session with an override
+- **WHEN** a stored session has the diameter 5.6 mm and a shot at 8.3 mm on the 10 m air pistol target (`crates/oosst-station/src/history/tests.rs`)
+- **THEN** the recompute gives the score 10, the target in the session detail has 5.6 mm, and the metrics of the read and of the recompute are equal
 
 ### Requirement: FR-SCO-009 Automatic rescoring after recalibration or scoring-model change
 After a recalibration or a shot correction, the station SHALL rescore each moved shot with the core, derive the counted values, totals and metrics again, and write an audit entry. After a scoring-model change (`computed_with` differs from the core version), the station SHALL recompute each ended and recovered session. This includes a session that comes from an import or from a restored backup.
@@ -155,6 +167,18 @@ Priority: M (Must) · Milestone: M6 · Ref: 12 §4 · Origin: `docs/archive/04-f
 #### Scenario: A restored backup of another core version
 - **WHEN** the user restores a backup whose session has `computed_with` `0.0.0-older` (`crates/oosst-station/src/history/tests_import.rs`)
 - **THEN** the station recomputes the session without a new start, and History shows the score of the current core
+
+#### Scenario: Correction after a target swap
+- **WHEN** a session has a shot at 40 mm on the 25 m precision face and a shot at 40 mm on the 25 m rapid-fire face, and the user corrects the last shot by 0.1 mm for the complete session (`crates/oosst-station/src/session_actor/tests_runtime.rs`)
+- **THEN** the first shot keeps the score 9 and the second shot keeps the score 10
+
+#### Scenario: Recompute of a session with a target swap
+- **WHEN** a session has shots on the precision target and, after a target swap, on the rapid-fire target, and a history job derives it again
+- **THEN** each shot has the score of the target that it was shot on
+
+#### Scenario: Unknown target of a stored shot
+- **WHEN** a history job derives a shot whose target the station does not know
+- **THEN** the shot keeps its stored score and metrics
 
 ### Requirement: FR-SCO-010 Both integer and decimal values stored for every shot
 The station SHALL store the integer score and the decimal score in tenths for every shot. Each browser SHALL select its own score display, decimal or integer, stored in `oosst.v1.view.live.score_mode`.

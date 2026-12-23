@@ -214,6 +214,10 @@ Priority: M (Must) · Milestone: M8 · Ref: 11 §4 · Origin: `docs/design/03-an
 - **WHEN** the user opens a saved session with 127 shots and the decimal total 1219.4 in History (`web/e2e/history.spec.ts`)
 - **THEN** the text "1219.4" shows once in the session analysis, in the info panel (the session list keeps the total of each session, and the series and phase tables keep the total of each row); the header shows the title, the date, the discipline and the ISSF conformity; the info panel shows the best shot, the worst shot, the score SD and the pace (the average time per shot)
 
+#### Scenario: Result scope
+- **WHEN** a session has sighters and match shots
+- **THEN** the panel first shows the scope "Result (Match shots)" with the total of the session list, and the scope "Session" has all valid shots
+
 ### Requirement: FR-PAR-005 scope graphs
 History SHALL show, for the shots of the statistics scope, the scope graphs Distance (mean R, X, Y), Coordination, Shift, Speed, Intervals and Probability, with scope-averaged curves and estimates from the core (docs/11 §5).
 
@@ -293,6 +297,10 @@ Priority: S (Should) · Milestone: M8 · Ref: 09 §6.1 · Origin: `docs/design/0
 - **WHEN** a session stored before this change has `shot_delay_us` 1000 and the fire mode `air`
 - **THEN** its shots have the fire kind `live`, the stored delay of each fire kind reads as 1000, and a change for `live` moves all its audio shots
 
+#### Scenario: Skipped shot and the next change
+- **WHEN** a change to 15 000 µs skips a shot, because it has no stored sample at the new time, and the owner then sets 0 µs
+- **THEN** the other shots move back and the skipped shot keeps its time, and History shows the number of moved and skipped shots
+
 ### Requirement: FR-PAR-015 PDF report with selectable sections
 History SHALL make a PDF session report with selectable sections: general information, all shots on one target, series with shot details, the graphs and the coach notes.
 
@@ -313,3 +321,7 @@ Priority: S (Should) · Milestone: M8 · Ref: 13 §8 · Origin: `docs/design/03-
 #### Scenario: Section choice per browser
 - **WHEN** the user changes the section choice
 - **THEN** the choice is stored in `oosst.v1.view.history.report_sections` for this browser
+
+#### Scenario: Long notes and special letters
+- **WHEN** a coach note is longer than one line, or a text has letters such as `č`, `š`, `ž` or `€`
+- **THEN** the report shows the complete note with line breaks inside the margins, and it prints these letters

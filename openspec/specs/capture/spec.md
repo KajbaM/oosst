@@ -55,6 +55,14 @@ Priority: M (Must) · Milestone: M6 · Ref: 13 §7.1 · Origin: `docs/archive/04
 - **WHEN** the equipment profile has the mode MJPG 640×480 at 30 fps, and the camera has only GREY 640×360 at 15 and 30 fps
 - **THEN** the camera opens in its own last mode, else in the start mode, the station log has a warning with the saved mode and the used mode, and a request for MJPG on this camera is refused
 
+#### Scenario: Fallback mode
+- **WHEN** the camera has the saved mode MJPG 1280×720 at 60 fps, opens at a slower USB port without this mode, and then opens at the first port again (`crates/oosst-station/src/camera/devices.rs`, `web/src/readiness.test.ts`)
+- **THEN** the saved mode stays, the camera item of the readiness list has the status `warn` and names the saved mode and the used mode, and at the first port the camera opens in the saved mode without a warning
+
+#### Scenario: Fallback mode of a profile without a camera
+- **WHEN** the active equipment profile has a mode but no camera, a known camera opens in a slower mode, and the user then unplugs the camera (`crates/oosst-station/src/camera/devices.rs`)
+- **THEN** the mode of the profile stays, and the station shows no fallback mode after the camera is unplugged
+
 ### Requirement: FR-CAP-003 Mid-exposure frame timestamps and drop detection
 The station SHALL time each frame at mid-exposure on the session clock from the driver timestamp and the exposure time. It SHALL use the arrival time without a usable driver timestamp, and the uncorrected driver time without the exposure time, and SHALL flag and count both. It SHALL count sequence gaps as drops, repair non-monotonic times, and never block the driver queue.
 
@@ -104,8 +112,12 @@ Priority: M (Must) · Milestone: M6 · Ref: 08 §1 · Origin: `docs/archive/04-f
 - **WHEN** a V4L2 camera runs (`crates/oosst-station/src/camera/v4l2.rs`)
 - **THEN** a separate thread reads the exposure time at most one time per second, a frame gets the last value without a wait, and a failed read gives an unknown exposure
 
+#### Scenario: Frame numbers of the station
+- **WHEN** a source gives frames with the driver numbers 500, 501, 501, 0, 1, 2 and 3 (`crates/oosst-station/src/camera/capture_tests.rs`), and a new capture run starts with numbers near the last number of the former run (`crates/oosst-station/src/camera/platform.rs`)
+- **THEN** the history has 7 samples with the numbers 500 to 506, `driver_gaps` is 0, `driver_sequence_anomalies` is 2, and the reader gets each sample of the new run once
+
 ### Requirement: FR-CAP-004 Support GREY, Y16, YUYV/UYVY, NV12/I420 and MJPEG (luma-only decode)
-The station SHALL extract an 8-bit luma plane from GREY, Y16, YUYV, UYVY, NV12, I420 and MJPEG frames with the core luma rules and the row stride. Y16 SHALL shift by `camera.y16_bits` (default 10, 8 to 16) and saturate at 255. MJPEG SHALL decode to luma only. A frame with bad geometry or another format SHALL be refused.
+The station SHALL extract an 8-bit luma plane from GREY, Y16, YUYV, UYVY, NV12, I420 and MJPEG frames with the core luma rules and the row stride. Y16 SHALL shift by `camera.y16_bits` (default 10, 8 to 16) and saturate at 255. MJPEG SHALL decode to luma only. A damaged frame, and a frame with bad geometry or another format, SHALL be refused and counted.
 
 Priority: M (Must) · Milestone: M6 · Ref: 08 §2 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -132,6 +144,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 08 §2 · Origin: `docs/archive/04-f
 #### Scenario: MJPEG decode budget
 - **WHEN** a release build decodes a noisy 640×480 YCbCr 4:2:2 MJPEG frame 600 times (`crates/oosst-station/src/camera/luma.rs`, in the Nightly job)
 - **THEN** the p50 of the luma decode is at most 1.5 ms
+
+#### Scenario: Damaged frames
+- **WHEN** the driver marks 2 of 10 frames as damaged, and a 640×480 MJPEG frame is cut at 30, 60, 90 and 97 % of its data, with and without zeros after the cut (`crates/oosst-station/src/camera/capture_tests.rs`, `crates/oosst-station/src/camera/luma.rs`)
+- **THEN** the station processes 8 frames and counts 2 decode errors, refuses each cut frame, also for the single frame of the setup view, and accepts a complete frame without an end marker, with padding after it, or with zeros before a header
 
 ### Requirement: FR-CAP-005 List of all camera controls
 The station SHALL list all controls of the camera with id, name, type, minimum, maximum, step, default, current value, menu items and flags, on Linux V4L2 and Windows KS. The types SHALL be `int`, `bool`, `menu`, `int_menu`, `button` and `bitmask`; other types SHALL be `unsupported`. A read-only or inactive control SHALL show why it cannot change.
@@ -225,8 +241,24 @@ Priority: M (Must) · Milestone: M6 · Ref: 14 §10 · Origin: `docs/archive/04-
 - **WHEN** the simulated camera is away for 3 s during a session (`crates/oosst-station/tests/device_recovery.rs`)
 - **THEN** the station tries to open it again one time each second until it is back
 
+#### Scenario: Fault of the camera pipeline
+- **WHEN** the vision thread stops with a panic at frame 3, and in another run the capture thread stops with a panic (`crates/oosst-station/src/camera/capture_tests.rs`)
+- **THEN** each capture ends with the error "The camera pipeline stopped after an internal error", the camera link is `lost`, and the next start of the capture processes its frames
+
+#### Scenario: Slow open of the camera
+- **WHEN** the open of the session camera takes 300 ms and gives an error (`crates/oosst-station/src/camera_opener.rs`)
+- **THEN** no call of the input loop waits for it, only one open runs at a time, the loop gets the error, and the next open starts 1 s later
+
+#### Scenario: Two cameras
+- **WHEN** the open of one camera takes a long time and another camera starts (`crates/oosst-station/src/camera/capture_tests.rs`)
+- **THEN** the other camera processes its frames, and no second open of the slow camera waits behind the first one
+
+#### Scenario: Repeated fault
+- **WHEN** a capture opens without an error and stops at once, again and again (`crates/oosst-station/src/camera_opener.rs`)
+- **THEN** the station opens it one time each second
+
 ### Requirement: FR-CAP-009 Enumerate and select audio inputs
-The station SHALL list the audio inputs with stable ids and SHALL open the selected input. With `auto` (the default) it SHALL prefer the microphone of the selected camera, else the system default, and SHALL open the camera microphone when it appears. A camera session SHALL open the input, unless the user stopped it. A lost selected input SHALL never be replaced with another input.
+The station SHALL list the audio inputs with stable ids and SHALL open the selected input. With `auto` (the default) it SHALL use the microphone of the selected camera, also when it appears later, else the system default. A running capture SHALL follow a new selection. A camera session SHALL open the input, unless the user stopped it. Another input SHALL never replace a lost selected input.
 
 Priority: M (Must) · Milestone: M6 · Ref: 09 §2 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -266,6 +298,14 @@ Priority: M (Must) · Milestone: M6 · Ref: 09 §2 · Origin: `docs/archive/04-f
 - **WHEN** the supervisor decides to open the lost input again, and the user starts another configuration before the open (`crates/oosst-station/src/audio_tests.rs`)
 - **THEN** the configuration of the user stays open
 
+#### Scenario: Another selection
+- **WHEN** a capture runs and the selected input changes to an input that is not connected, for example with another equipment profile, and then back to the first input (`crates/oosst-station/src/audio_tests.rs`)
+- **THEN** the former input stops and the link is `lost` for the new input, and then the first input runs again; without a wanted capture, or after a stop of the user, a new selection opens no input
+
+#### Scenario: Another camera
+- **WHEN** `auto` runs on the microphone of the camera and the user selects another camera, with or without a microphone (`crates/oosst-core/src/devices/identity.rs`)
+- **THEN** the station opens the microphone of the new camera or the system default, and `default` and `mic:<name>` keep their input
+
 ### Requirement: FR-CAP-010 Capture audio with per-period host timestamps
 The station SHALL stamp each audio period with the host time and SHALL map sample indices to the session clock with a robust fit t(n) = a + b·n over the last 10 s, without pairs more than 2 ms from the line. It SHALL use the nominal rate until the fit spans 0.5 s, restart the fit after a host clock jump, and expose the RMS residual and the drift.
 
@@ -294,6 +334,14 @@ Priority: M (Must) · Milestone: M6 · Ref: 09 §2.1 · Origin: `docs/archive/04
 #### Scenario: Residual limit
 - **WHEN** the host times of the audio periods have a uniform jitter of ±0.4 ms, ±0.8 ms and ±1 ms (`crates/oosst-core/src/audio/clock.rs`)
 - **THEN** the residual is the RMS value of the jitter within 5 % (231, 462 and 577 µs), so the first two are within the 0.5 ms limit of docs/09 §2.1 and the third is not
+
+#### Scenario: Periods that come together
+- **WHEN** the system gives 1, 2, 3 or 4 periods of 5 ms in each wake, with a jitter of ±0.3 ms and a crystal error of 40 ppm (`crates/oosst-core/src/audio/clock.rs`)
+- **THEN** the mapped time is within 200 µs of the true time, the drift is 40 ± 20 ppm and the fit does not restart
+
+#### Scenario: One long stall
+- **WHEN** 12 periods of 5 ms come together after a stall of 60 ms (`crates/oosst-core/src/audio/clock.rs`)
+- **THEN** 11 pairs are outliers and the fit does not restart
 
 ### Requirement: FR-CAP-011 Simulator camera and microphone devices driven by scenario files
 With `--simulate <scenario.json>` the station SHALL replace the cameras and the microphones with one simulated camera `oosst-sim-camera` and one simulated microphone `oosst-sim-microphone`, driven by the scenario file. Real devices SHALL be hidden. The simulated devices SHALL feed the real pipeline, SHALL take mode and control changes, and SHALL accept injected faults.

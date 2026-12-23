@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: FR-SIM-001 Scenario-driven simulator
-The simulator SHALL take a scenario file (`--simulate <scenario.json>`) and SHALL give the aim trajectory, the camera frames, the microphone audio, the shots and the fault events as deterministic functions of the scenario and the scenario time. With `camera.frame_loop` n, the simulated camera SHALL render each frame of its frame loop once and deliver the kept frames again, so a load test measures the station and not the simulator.
+The simulator SHALL take a scenario file (`--simulate <scenario.json>`) and SHALL give the aim trajectory, the camera frames, the microphone audio, the shots and the fault events as deterministic functions of the scenario and the scenario time. With `camera.frame_loop` n, the simulated camera SHALL render each frame of its loop once and deliver the kept frames again.
 
 Priority: M (Must) · Milestone: M4 · Ref: 19 §4 · Origin: `docs/archive/04-functional-requirements.md`
 

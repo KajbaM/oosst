@@ -274,6 +274,14 @@ Priority: M (Must) · Milestone: M5 · Ref: 10 §6.6 · Origin: `docs/archive/04
 - **WHEN** a client sends `POST /api/v1/sessions/{id}/correct-shot` for a running session (`web/e2e/live.spec.ts`)
 - **THEN** the station refuses the request with 409
 
+#### Scenario: Deleted and excluded shots and rejected sounds
+- **WHEN** a session has a counted, an excluded and a deleted shot and a rejected sound at 12 mm, and the user corrects the last counted shot to 2 mm for the complete session (`crates/oosst-station/src/session_actor/tests_runtime.rs`)
+- **THEN** each shot moves to 2 mm and keeps its status, and after include, restore and promote the four shots are at 2 mm with the score 10
+
+#### Scenario: Uncounted shots of a stored session
+- **WHEN** the user corrects shot 4 of an ended session, and shot 5 is excluded and shot 6 is deleted (`crates/oosst-station/src/history/correction.rs`)
+- **THEN** the shots 5 and 6 move by the same distance and keep their status
+
 ### Requirement: FR-CAL-012 Manual nudge (configurable step) and numeric zero entry
 A nudge SHALL add step·dir to Z, with Up = (0, +step) and Right = (+step, 0), and a step from `calibration.nudge_step_mm` (0.1, 0.25, 0.5, 1 or 2; default 0.5). A numeric entry SHALL set Z within ±500 mm. Each change SHALL use the correction path with a scope, and in a camera session SHALL store a `nudge` or `manual` version.
 
@@ -328,8 +336,12 @@ Priority: M (Must) · Milestone: M6 · Ref: 10 §6.7 · Origin: `docs/archive/04
 - **WHEN** the user applies a roll of 2° in History to a session without raw detections (`web/e2e/recalibrate.spec.ts`)
 - **THEN** the panel states that only a zero correction is possible, and the station refuses the request with 409
 
+#### Scenario: Scope with a promoted shot
+- **WHEN** a session has a promoted shot between the shots 4 and 5, and the user corrects the last shot with the scope `from_shot`
+- **THEN** only the last shot moves, and a correction of the promoted shot moves the promoted shot and each shot after it in time
+
 ### Requirement: FR-CAL-015 Versioned calibration profiles per equipment and target
-A calibration profile SHALL exist for each equipment profile and target. Every change SHALL append an immutable version with a reason and its parent, and SHALL make it the current version. The database SHALL refuse to change or delete a version. Each aim sample and shot SHALL resolve to one version through version-change events.
+A calibration profile SHALL exist for each equipment profile and target. Every change SHALL append an immutable version with a reason and its parent, and SHALL make it the current version. A version SHALL name its camera and apply to that camera only. The database SHALL refuse to change or delete a version. Each aim sample and shot SHALL resolve to one version through version-change events.
 
 Priority: M (Must) · Milestone: M6 · Ref: 10 §8–9 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -369,6 +381,18 @@ Priority: M (Must) · Milestone: M6 · Ref: 10 §8–9 · Origin: `docs/archive/
 #### Scenario: Change of the current equipment
 - **WHEN** the user makes another equipment profile current on a running station (`crates/oosst-station/src/ws_calibration_tests.rs`)
 - **THEN** the camera path uses the current version of that equipment and the target, or no version when it has none, and the versions of the first equipment stay
+
+#### Scenario: Selection of another camera
+- **WHEN** camera A has a version with 1 px/mm, zero (1, 0) mm, roll 3° and A/V offset 3000 µs, and the user selects camera B with a calibration of 4 px/mm, changes its values, selects A, and selects B (`crates/oosst-station/src/ws_calibration_tests.rs`)
+- **THEN** the current version has 4 px/mm with no zero, roll or offset, then the values of A, then the changed values of B, and a selection of the same camera adds no version
+
+#### Scenario: Two equipment profiles and two cameras
+- **WHEN** two equipment profiles have different zeros with each of two cameras, and the station starts after changes of the profile and of the camera (`crates/oosst-station/src/ws_calibration_tests.rs`)
+- **THEN** the current version has the zero and the scale of the current profile with the selected camera
+
+#### Scenario: Version of an older station
+- **WHEN** the current version does not name its camera, and the station starts two times (`crates/oosst-station/src/ws_calibration_tests.rs`)
+- **THEN** the first start stores the same values with the selected camera, and the second start adds no version
 
 ### Requirement: FR-CAL-016 Warnings for calibration age, target change and scale lock
 The readiness check SHALL warn when the current calibration version is older than `ui.footer.calibration_age_warn_days` (default 14), when the equipment is calibrated for another target but not for this one, when no version exists, or when the scale is not locked.

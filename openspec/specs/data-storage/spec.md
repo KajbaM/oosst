@@ -110,6 +110,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 16 §6 · Origin: `docs/archive/04-f
 - **WHEN** the recompute job runs on a session with two calibration versions
 - **THEN** each aim sample and shot is recomputed from raw detections with the version in force at its time, and the results carry the core version stamp
 
+#### Scenario: Corrected miss outside its window
+- **WHEN** a correction in History moves a miss outside its series window onto the target
+- **THEN** the shot gets its new score, and it counts 0 with the stored policy `zero` and its score with the policy `flag`
+
 ### Requirement: FR-DATA-009 record-raw and replay tools for datasets
 `record-raw` SHALL record frames, audio, device, mode, controls and calibration into a dataset (docs/19 §3.1). It SHALL not block the capture of a real camera, and with `--simulate` it SHALL lose no data. `replay --emit` SHALL play a dataset through the live pipeline and write shots, decisions and metrics. A replay SHALL drop no data, SHALL not depend on CPU load, and SHALL fail on lost data.
 
@@ -159,6 +163,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 19 §3 · Origin: `docs/archive/04-f
 - **WHEN** the audio of a replay starts 6 s late, longer than the frame history (`OOSST_REPLAY_AUDIO_DELAY_US=6000000`, `crates/oosst-station/tests/replay.rs`)
 - **THEN** the dataset camera waits for the audio, the microphone is not reported as lost, and the shots and the sound decisions are the same as in `expected.json`
 
+#### Scenario: Synthetic golden datasets
+- **WHEN** `cargo xtask golden` replays `synthetic_ap10_edge` (partial target, spikes, lost frames) and `synthetic_ap10_neighbour` (neighbour shots, handling noise)
+- **THEN** the replay gives the 4 and 5 shots of the scenario ground truth within the docs/19 §3.3 tolerances, no spike moves a shot, and each other sound is rejected with its reason
+
 ### Requirement: FR-DATA-005 Import .oosst with conflict handling (transactional)
 The station SHALL import a `.oosst` session file in one transaction: a new session is added with its missing dependencies, an identical session changes nothing, and for a different session with the same id the user selects Replace, Copy or Cancel (`21` Q-DATA-12).
 
@@ -200,6 +208,14 @@ Priority: M (Must) · Milestone: M8 · Ref: 16 §7 · Origin: `docs/archive/04-f
 - **WHEN** a client imports a file with `on_conflict=replace` for the created, running or paused session
 - **THEN** the station answers 409 `invalid_state`, the session continues, and the library does not change
 
+#### Scenario: File with unreadable data
+- **WHEN** the user imports a session file whose session data cannot be read (`crates/oosst-station/src/history/tests_backup.rs`)
+- **THEN** the station refuses the file and the library does not change
+
+#### Scenario: Session file of a session with a target swap
+- **WHEN** a camera session with a target swap is exported and imported in another library
+- **THEN** the file has the calibration profile of each target, and the import keeps the scores and the calibration events
+
 ### Requirement: FR-DATA-004 Session export formats
 The system SHALL export a session as a `.oosst` session file, CSV of the shots and of the trace, a JSON summary, a PDF report and PNG or SVG images of the target.
 
@@ -237,8 +253,12 @@ Priority: M (Must) · Milestone: M8 · Ref: 16 §7 · Origin: `docs/archive/04-f
 - **WHEN** the user exports the PDF report
 - **THEN** the file is a PDF of the selected report sections (FR-PAR-015, docs/13 §8)
 
+#### Scenario: Metrics are not loaded
+- **WHEN** the browser does not have the shot metrics of the session for the selected control time
+- **THEN** the export of the shots CSV, the JSON summary and the PDF report is disabled, and the report shortcut shows a message
+
 ### Requirement: FR-DATA-006 Automatic daily backups with a keep count
-The station SHALL write an automatic backup of the library at the start and then once per day, SHALL keep the newest `storage.backups_keep` automatic backups (default 7) and every manual backup, and SHALL restore a backup on request when no session is open.
+The station SHALL write an automatic backup of the library at the start and then once per day, SHALL keep the newest `storage.backups_keep` automatic backups (default 7) and every manual backup, and SHALL restore a backup on request. Both SHALL run only without an open session. It SHALL list only complete backups and refuse a damaged one. A restore SHALL keep the paired clients.
 
 Priority: S (Should) · Milestone: M9 · Ref: 16 §8 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -253,6 +273,26 @@ Priority: S (Should) · Milestone: M9 · Ref: 16 §8 · Origin: `docs/archive/04
 #### Scenario: The keep count is a setting
 - **WHEN** the prune runs with `storage.backups_keep` 3, then 0 (`crates/oosst-station/src/history/backups.rs`)
 - **THEN** it keeps the newest three automatic backups, then none; the default of the settings schema is 7
+
+#### Scenario: Incomplete backup
+- **WHEN** a backup stops with an error, or a power loss leaves an incomplete file (`crates/oosst-station/src/history/backups.rs`)
+- **THEN** no backup of this day is in the list, the next backup deletes the incomplete file, and the station writes the backup of the day
+
+#### Scenario: Damaged backup
+- **WHEN** the owner restores a backup whose second half has no content (`crates/oosst-station/src/history/tests_backup.rs`)
+- **THEN** the station refuses it with 409 `damaged_backup`, and the library does not change
+
+#### Scenario: Restore of a backup of an open session
+- **WHEN** a backup has a running session and a discarded session, and the owner restores it (`crates/oosst-station/src/history/tests_backup.rs`)
+- **THEN** the running session is `recovered` and can be deleted, and the discarded session is not in the library
+
+#### Scenario: Paired clients after a restore
+- **WHEN** the owner revokes a client and pairs another one after a backup, and then restores the backup (`crates/oosst-station/src/history/tests_backup.rs`)
+- **THEN** the revoked client stays revoked, the new client stays paired, and the station keeps its id
+
+#### Scenario: Backup during a write
+- **WHEN** a backup runs while a write of the library is open (`crates/oosst-station/src/history/tests_backup.rs`)
+- **THEN** the backup has the last committed content, and neither waits for the other
 
 ### Requirement: FR-DATA-008 Diagnostics bundle export
 The owner SHALL download a diagnostics bundle: one JSON file with the station diagnostics, the about data (versions, licence) and the app and camera settings.

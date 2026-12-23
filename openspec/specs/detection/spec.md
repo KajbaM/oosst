@@ -185,6 +185,10 @@ Priority: M (Must) · Milestone: M2 · Ref: 08 §6.2 · Origin: `docs/archive/04
 - **WHEN** the tracker confirms the held sample with a frame that has no target, so no new `aim` message follows (`crates/oosst-station/src/hub_tests.rs`, `session_actor/tests_runtime.rs`)
 - **THEN** a client with `spike_delay` true receives the held sample at that frame, no client receives a message about the confirmation, and the aim seq has no gap
 
+#### Scenario: End of the capture
+- **WHEN** a capture ends after its 12th frame with a valid disc (`crates/oosst-station/src/camera/capture_tests.rs`)
+- **THEN** the station classifies the sample of the 12th frame without the look-ahead and holds no sample
+
 ### Requirement: FR-DET-010 Gap handling
 The tracker SHALL break the trace polyline when valid samples are more than `trace.gap_break_ms` apart (auto: max(40 ms, 3.5 frame periods)). It SHALL flag a join across a gap of at most `trace.interp_max_ms` (auto: 2.5 frame periods) for dashed drawing. Metrics SHALL fill only such gaps, by linear interpolation, with the flag `INTERPOLATED`.
 

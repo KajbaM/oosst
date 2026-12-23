@@ -46,6 +46,10 @@ Priority: M (Must) · Milestone: M4 · Ref: 17 §3 · Origin: `docs/archive/04-f
 - **WHEN** a client sends cmd with an unknown name
 - **THEN** the station answers ack with ok false and error.code unknown_command, and the socket stays open
 
+#### Scenario: Silent connection
+- **WHEN** an open connection gives no message for more than 12 s, for example after a loss of Wi-Fi, or a new socket does not open in 12 s (`web/src/stream.test.ts`)
+- **THEN** the client shows `reconnecting`, connects again and resumes from the next `seq` of each channel, and a connection with one message each second stays open
+
 ### Requirement: FR-NET-009 Origin check on WebSocket upgrades and state-changing requests
 The station SHALL refuse with 403 each request whose `Host` header does not name the station, and each WebSocket upgrade or state-changing request whose `Origin` is not the station origin or a configured origin.
 

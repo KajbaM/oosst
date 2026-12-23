@@ -6,7 +6,7 @@ Detection of shots from the audio: onset detection, features, gates G1 to G7, de
 ## Requirements
 
 ### Requirement: FR-SHOT-001 Onset detection
-The station SHALL detect sound candidates with the core onset detector: a 2nd-order Butterworth high-pass at `audio.hp_hz`, a peak envelope with τ = 5 ms, a noise floor that is the 20th percentile of 10 ms frames over 2 s, and a trigger at `max(audio.abs_threshold_db, nf_db + audio.snr_margin_db)`. Gaps in the sample index SHALL be filled or restart the detector, and SHALL be counted.
+The core onset detector SHALL find the sound candidates: a 2nd-order Butterworth high-pass at `audio.hp_hz`, a peak envelope with τ = 5 ms, a noise floor that is the 20th percentile of 10 ms frames over 2 s, and a trigger at `max(audio.abs_threshold_db, nf_db + audio.snr_margin_db)`. Sample gaps SHALL be filled or restart the detector, and be counted. Constant noise SHALL NOT stop the detector.
 
 Priority: M (Must) · Milestone: M3 · Ref: 09 §3 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -29,6 +29,14 @@ Priority: M (Must) · Milestone: M3 · Ref: 09 §3 · Origin: `docs/archive/04-f
 #### Scenario: Gaps are filled or restart the detector
 - **WHEN** the sample index jumps by 4000 samples, and later by 2 s during a candidate
 - **THEN** the first gap is filled with silence and the candidate completes, the second gap restarts the detector and aborts the candidate, and `gaps`, `gap_samples`, `restarts`, `aborted`, `stale` and `non_finite` count each case
+
+#### Scenario: A noise that starts and stays
+- **WHEN** a noise with an envelope of about −28 dBFS starts after a quiet time and does not stop, and 3 s later three clicks at −1 dBFS play, with an SNR margin of 20 dB, 12 dB and 3 dB (`crates/oosst-core/src/audio/onset.rs`)
+- **THEN** each click is a candidate, and with 20 dB and 12 dB the noise counts one late re-arm
+
+#### Scenario: Change of the high-pass
+- **WHEN** `audio.hp_hz` changes while the microphone signal has a DC offset of 0.2
+- **THEN** the detector gives no candidate
 
 ### Requirement: FR-SHOT-002 Sample-accurate onset refinement and the session-clock onset time
 The detector SHALL refine each onset to the first sample in [n_trig − 5 ms, n_peak] where |y| reaches `audio.onset_fraction` × the peak within 10 ms after the trigger. The station SHALL map the onset sample to the session clock with the audio clock model `t(n) = a + b·n`.
@@ -63,6 +71,10 @@ Priority: M (Must) · Milestone: M3 · Ref: 09 §4 · Origin: `docs/archive/04-f
 #### Scenario: FFT
 - **WHEN** the core FFT transforms a test signal
 - **THEN** the result matches a direct DFT
+
+#### Scenario: Rise time in noise
+- **WHEN** 40 sharp clicks, and then 40 sounds with an attack of 20 ms, play about 16 dB above the noise with the thresholds of `ultra_sensitive` (`crates/oosst-core/src/audio/onset.rs`)
+- **THEN** at least 90 % of the clicks have a `rise_ms` of at most 3 ms, and at least 90 % of the slow sounds have a `rise_ms` above 5 ms
 
 ### Requirement: FR-SHOT-004 Gates G1–G7 with plain names
 The core SHALL decide each candidate with the stages G1 to G7 in order. Each stage SHALL have one switch `shot.gates.<name>` (default: G1 to G5 and G7 on, G6 off). G7 SHALL check only a live candidate with the fire mode `cartridge`. The decision SHALL keep each stage status, and the first failing enabled stage SHALL be the rejection reason. Audio presets SHALL force their stages on.
@@ -105,6 +117,10 @@ Priority: M (Must) · Milestone: M3/M4 · Ref: 09 §5 · Origin: `docs/archive/0
 - **WHEN** the browser is in the simple mode, then in the advanced mode, and opens Settings → Sound (`web/e2e/audio.spec.ts`)
 - **THEN** the simple mode shows no gate switch, and the gates G1 to G5 still apply; the advanced mode shows seven switches with plain names, for example "Gun aims at the target" for G4, and no switch label is a code such as "G4"
 
+#### Scenario: Dry clicks after live shots
+- **WHEN** 5 live shots at −2 dBFS are accepted, and then a dry click at −16 dBFS comes with a similarity of 0.9 to the taught dry shot, and then the same sound with a similarity of 0.2
+- **THEN** the click is accepted with the status `skipped` for G5, and the other sound is rejected with `relative_level`; after 3 accepted dry clicks, a dry click at −29 dBFS is rejected with `relative_level`
+
 ### Requirement: FR-SHOT-006 Decision timing within NFR-LAT-004
 The station SHALL decide a candidate when an aim sample with `t ≥ t_shot` arrives (with G7 on: `t ≥ t_shot + shot.confirm_window_ms`), or at the timeout `t_shot + max(interp_max, confirm_window if G7) + 50 ms`. It SHALL send `shot.created` at the decision and `shot.updated` after the post-shot window.
 
@@ -135,7 +151,7 @@ Priority: M (Must) · Milestone: M4 · Ref: 09 §5.2 · Origin: `docs/archive/04
 - **THEN** the frame 10 ms after the sound does not decide, the frame 20 ms after the sound decides with `timing` `aim_sample` and `pos_approx` false, and the position error is at most 0.05 mm
 
 ### Requirement: FR-SHOT-007 Shot time = onset + A/V offset + per-fire-kind delay
-The station SHALL compute the shot time as `t_shot = t_onset + av_offset_us + shot.delay_us[fire_kind]` with the core function `shot_time_us`, where the fire kind (`dry` or `live`) is the label of the candidate (FR-SHOT-015). The A/V offset SHALL come from the current calibration version of the session target, or from the app setting when the target has no version.
+The station SHALL compute the shot time as `t_shot = t_onset + av_offset_us + shot.delay_us[fire_kind]` with the core function `shot_time_us`, where the fire kind (`dry` or `live`) is the label of the candidate (FR-SHOT-015). The A/V offset SHALL be the same for all targets of the equipment profile and camera, in their calibration versions and in the app setting.
 
 Priority: M (Must) · Milestone: M3 · Ref: 09 §6.1 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -154,6 +170,10 @@ Priority: M (Must) · Milestone: M3 · Ref: 09 §6.1 · Origin: `docs/archive/04
 #### Scenario: Stored delays are converted
 - **WHEN** a stored settings document has `shot.delay_us.dry` 1000, `shot.delay_us.air` 2000 and `shot.delay_us.cartridge` 5000, and the current equipment profile is `pistol_22` (`crates/oosst-core/src/settings/tests.rs`)
 - **THEN** the document loads with `shot.delay_us.dry` 1000 and `shot.delay_us.live` 5000, and the station logs each converted key; without an equipment profile `live` takes the `air` value
+
+#### Scenario: One offset for all targets
+- **WHEN** an older station stored an offset of 12 ms for one target and 0 for another target, the station starts, the user writes 5 ms and then 0 in the settings, and then accepts a tap test of 9 ms (`crates/oosst-station/src/ws_calibration_tests.rs`)
+- **THEN** both targets and the setting have 12 ms, then 5 ms, 0 and 9 ms, the other values of the versions stay, and a second start stores no version
 
 ### Requirement: FR-SHOT-008 Shot position by interpolation of raw detections at the shot time
 The station SHALL interpolate the shot position at `t_shot` linearly between the bracketing valid raw detections (u, v) when they are at most `gap_break` apart, and SHALL then transform it. With a gap or one side only, it SHALL use the nearest valid sample within `interp_max` with `pos_approx`. With no valid sample within `interp_max`, the core result SHALL be `Unscored`.
@@ -288,6 +308,10 @@ Priority: M (Must) · Milestone: M7 · Ref: 09 §5.3 · Origin: `docs/archive/04
 #### Scenario: Restore a rejected shot
 - **WHEN** a client restores the shot of a `manual_reject` event, or promotes that event
 - **THEN** the shot is valid again, no second shot exists, and the sound event gets decision `accepted` without a reason
+
+#### Scenario: Promote after the end of the session
+- **WHEN** a client promotes a rejected sound event of the ended session in Live, and the event time is before the end
+- **THEN** the engine creates the shot at the event time, on the target of the phase at that time
 
 ### Requirement: FR-SHOT-012 What-if re-evaluation of recent events with modified thresholds
 The what-if panel SHALL re-evaluate the detected candidates of the recent sound events with changed thresholds through the core gate function, and SHALL show the old and the new decisions. The settings SHALL change only when the user presses Apply.
