@@ -430,6 +430,23 @@ pub async fn start(state: &AppState) -> Result<(), String> {
     activate(state, &row).await
 }
 
+/// Applies the profiles and the calibration versions of a restored library
+/// (FR-SET-009), as a start of the station does. Without it, the station
+/// uses the values of the former library until its next start.
+pub async fn reload(state: &AppState) -> Result<(), String> {
+    start(state).await?;
+    if let (Some(id), Some(history)) = (current_id(state), state.history.clone()) {
+        let row = tokio::task::spawn_blocking(move || history.equipment(&id))
+            .await
+            .map_err(|error| error.to_string())??;
+        if let Some(row) = row {
+            state.audio.cancel_teach();
+            state.audio.load_fingerprints(&row["fingerprints"])?;
+        }
+    }
+    crate::calibration_sync::import(state).await
+}
+
 /// Stores the camera part of the current profile after a camera change
 /// (FR-CAP-007). In simulator mode the change stays in memory, as the
 /// other camera settings do.

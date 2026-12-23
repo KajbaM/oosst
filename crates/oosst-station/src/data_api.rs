@@ -14,12 +14,13 @@ use crate::AppState;
 use axum::{extract::State, http::StatusCode, Json};
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::sync::Arc;
 use std::time::Duration;
 
 fn writer_error(message: String) -> ApiError {
     if message.starts_with(backups::NOT_FOUND) {
         ApiError::new(StatusCode::NOT_FOUND, "not_found", message)
+    } else if message.starts_with(backups::DAMAGED) {
+        ApiError::new(StatusCode::CONFLICT, "damaged_backup", message)
     } else {
         ApiError::internal(message)
     }
@@ -46,12 +47,7 @@ pub async fn get(State(state): State<AppState>) -> Result<Json<Value>, ApiError>
     let path = history.path().to_path_buf();
     let count = {
         let history = history.clone();
-        blocking(move || {
-            history
-                .sessions()
-                .map(|list| list.as_array().map_or(0, Vec::len))
-        })
-        .await?
+        blocking(move || history.session_count()).await?
     };
     let size: u64 = ["", "-wal"]
         .iter()
@@ -70,17 +66,10 @@ pub async fn get(State(state): State<AppState>) -> Result<Json<Value>, ApiError>
 /// `POST /api/v1/data/backup`.
 pub async fn backup(State(state): State<AppState>) -> Result<Json<Value>, ApiError> {
     let history = store(&state)?;
-    let path = history.path().to_path_buf();
-    history
-        .writer()
-        .backup(
-            path,
-            "manual",
-            state.app_settings.current().storage.backups_keep as usize,
-        )
+    let keep = state.app_settings.current().storage.backups_keep as usize;
+    blocking(move || history.backup("manual", keep))
         .await
         .map(Json)
-        .map_err(writer_error)
 }
 
 #[derive(Deserialize)]
@@ -110,6 +99,9 @@ pub async fn restore(
     // Custom targets of the restored library resolve at once (FR-SCO-008).
     let reload = history.clone();
     blocking(move || crate::targets_api::load_registry(&reload)).await?;
+    if let Err(error) = crate::equipment_api::reload(&state).await {
+        tracing::warn!(%error, "equipment profile of the restored library not applied");
+    }
     Ok(Json(answer))
 }
 
@@ -164,31 +156,45 @@ async fn library_job(
     }
 }
 
-/// Writes the daily automatic backup (docs/16 §8): one check now, then one
-/// each hour. A failed backup is logged and tried again in the next check
-/// (A10).
-pub fn spawn_daily(
-    history: Arc<HistoryStore>,
-    settings: Arc<crate::app_settings::AppSettingsStore>,
-) {
-    tokio::spawn(async move {
-        let mut interval = tokio::time::interval(Duration::from_secs(3600));
-        loop {
-            interval.tick().await;
-            let path = history.path().to_path_buf();
-            let ms = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|elapsed| elapsed.as_millis())
-                .unwrap_or_default();
-            let today = crate::history::utc_from_unix_ms(ms)[..10].to_owned();
-            if backups::has_automatic_on(&path, &today) {
-                continue;
-            }
-            let keep = settings.current().storage.backups_keep as usize;
-            match history.writer().backup(path, "auto", keep).await {
-                Ok(entry) => tracing::info!(name = %entry["name"], "daily backup written"),
-                Err(error) => tracing::error!(%error, "daily backup failed"),
+/// The time between two checks for the daily backup.
+const DAILY_CHECK: Duration = Duration::from_secs(60);
+
+/// The time before the next try after a failed daily backup.
+const DAILY_RETRY: Duration = Duration::from_secs(3600);
+
+/// Writes the daily automatic backup (docs/16 §8): at start, then on each
+/// new UTC day. During a session it waits for the end of the session, so
+/// the copy of the library does not use the disk of the session. A failed
+/// backup is logged, counts as a History error and is tried again after
+/// one hour (A10).
+pub async fn run_daily(state: AppState) {
+    let mut interval = tokio::time::interval(DAILY_CHECK);
+    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    // `None` until a backup fails: the first check runs at the start.
+    let mut next_try: Option<tokio::time::Instant> = None;
+    loop {
+        interval.tick().await;
+        let Some(history) = state.history.clone() else {
+            return;
+        };
+        let ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|elapsed| elapsed.as_millis())
+            .unwrap_or_default();
+        let today = crate::history::utc_from_unix_ms(ms)[..10].to_owned();
+        if next_try.is_some_and(|at| tokio::time::Instant::now() < at)
+            || backups::has_automatic_on(history.path(), &today)
+            || refuse_open_session(&state).await.is_err()
+        {
+            continue;
+        }
+        let keep = state.app_settings.current().storage.backups_keep as usize;
+        match blocking(move || history.backup("auto", keep)).await {
+            Ok(entry) => tracing::info!(name = %entry["name"], "daily backup written"),
+            Err(error) => {
+                tracing::error!(?error, "daily backup failed");
+                next_try = Some(tokio::time::Instant::now() + DAILY_RETRY);
             }
         }
-    });
+    }
 }
