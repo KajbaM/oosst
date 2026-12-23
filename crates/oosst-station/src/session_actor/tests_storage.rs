@@ -169,7 +169,8 @@ fn fr_cal_006_wizard_takes_sounds_as_taps_in_the_tap_test() {
         .wizard_request(WizardRequest::Start(Box::new(start)))
         .expect("start");
     // Frames at 250 fps. The image moves in +u at 0.1 px/ms from 1.012 s:
-    // it passes 0.3 px at 1.015 s.
+    // the onset is the start of the motion, not the pass of 0.3 px at
+    // 1.015 s.
     let frame = |actor: &mut Actor, t_us: i64| {
         let moved = (t_us - 1_012_000).max(0) as f32 / 10_000.0;
         actor.feed_wizard(t_us, 320.0 + moved, 240.0, 50.0);
@@ -185,7 +186,7 @@ fn fr_cal_006_wizard_takes_sounds_as_taps_in_the_tap_test() {
     let taps = state.wizard.and_then(|view| view.tap_test).expect("taps");
     assert_eq!(taps.taps.len(), 1);
     let delta_us = taps.taps[0].delta_us.expect("video onset");
-    assert!((delta_us - 15_000).abs() <= 100, "{delta_us}");
+    assert!((delta_us - 12_000).abs() <= 100, "{delta_us}");
     actor.wizard_request(WizardRequest::Skip).expect("skip");
     assert!(!actor.wizard_tap_at(3_000_000), "the wizard is finished");
 }

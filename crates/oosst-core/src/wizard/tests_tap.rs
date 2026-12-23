@@ -49,16 +49,17 @@ fn synthetic(start_us: i64, speed: f64, audio_us: i64, noise: f64) -> Vec<Wizard
 fn fr_cal_006_video_onset_is_interpolated_between_frames() {
     // The motion starts at 1.195 s at 0.025 px/ms. The displacement passes
     // 0.3 px at 1.207 s, between the frames at 1.200 s (0.125 px) and
-    // 1.210 s (0.375 px).
+    // 1.210 s (0.375 px). The onset is the start of the motion.
     let samples = synthetic(1_195_000, 0.025, 1_190_000, 0.0);
     let onset = video_onset_us(&samples, 1_190_000).expect("onset");
-    assert!((onset - 1_207_000).abs() <= 1, "{onset}");
+    assert!((onset - 1_195_000).abs() <= 1, "{onset}");
 
     // A noisy baseline: σ = 0.1 px, so the threshold is 6σ = 0.6 px. The
-    // displacement passes it at 1.219 s, between 1.210 s and 1.220 s.
+    // displacement passes it at 1.219 s, between 1.210 s and 1.220 s. The
+    // noise does not change the onset.
     let samples = synthetic(1_195_000, 0.025, 1_190_000, 0.1);
     let onset = video_onset_us(&samples, 1_190_000).expect("onset");
-    assert!((onset - 1_219_000).abs() <= 1, "{onset}");
+    assert!((onset - 1_195_000).abs() <= 1, "{onset}");
 
     // No motion after the tap: no onset.
     let still = synthetic(i64::MAX / 2, 0.0, 1_190_000, 0.0);
@@ -82,9 +83,9 @@ fn fr_cal_006_lost_frames_at_the_shake_give_no_onset() {
             .filter(|s| s.t_us < from_us || s.t_us > to_us)
             .collect()
     };
-    // One lost frame: the onset is between 1.200 s and 1.220 s.
+    // One lost frame at the crossing: the onset does not change.
     let onset = video_onset_us(&without(1_210_000, 1_210_000), 1_190_000).expect("onset");
-    assert!((1_200_000..=1_220_000).contains(&onset), "{onset}");
+    assert!((onset - 1_195_000).abs() <= 1, "{onset}");
     // Two lost frames at the crossing: the onset can be 30 ms wrong.
     assert_eq!(
         video_onset_us(&without(1_200_000, 1_210_000), 1_190_000),
@@ -93,7 +94,7 @@ fn fr_cal_006_lost_frames_at_the_shake_give_no_onset() {
     // Lost frames before the baseline ends or after the onset do no harm.
     for (from_us, to_us) in [(1_050_000, 1_120_000), (1_230_000, 1_300_000)] {
         let onset = video_onset_us(&without(from_us, to_us), 1_190_000).expect("onset");
-        assert!((onset - 1_207_000).abs() <= 1, "{onset}");
+        assert!((onset - 1_195_000).abs() <= 1, "{onset}");
     }
     // Most intervals of the baseline have lost frames: the limit is still
     // 25 ms at 100 fps.
@@ -201,7 +202,6 @@ fn fr_cal_006_tap_test_accepts_a_consistent_offset() {
 }
 
 #[test]
-#[ignore = "AT-SHOT-06 fails: the threshold method of docs/09 §6.2 gives 12.76 ms; see openspec/GAPS.md"]
 fn at_shot_06_tap_test_with_8_taps_gives_the_offset_within_half_a_millisecond() {
     // docs/09 §11 AT-SHOT-06: 8 synthetic taps, the video onset 12.0 ms after
     // the audio onset with a jitter of up to 1 ms. The offset is 12.0 ± 0.5 ms
@@ -356,8 +356,7 @@ fn fr_cal_006_other_sounds_do_not_block_the_taps() {
 #[test]
 fn fr_cal_006_the_frame_rate_gives_no_systematic_error() {
     // The shake is 10 ms long. At 60 fps it is shorter than one frame
-    // interval. The mean over all frame phases stays the same: 12 ms, and
-    // about 0.8 ms until the shake passes the threshold. A line between the
+    // interval. The mean over all frame phases stays 12 ms. A line between the
     // two frames gave 7.4 ms at 60 fps and 10.5 ms at 125 fps.
     for fps in [60, 100, 125, 250] {
         let text = TAPS.replace("\"fps\": 250", &format!("\"fps\": {fps}"));
@@ -371,6 +370,6 @@ fn fr_cal_006_the_frame_rate_gives_no_systematic_error() {
         }
         assert_eq!(deltas.len(), 240, "{fps} fps: each tap has an onset");
         let mean = deltas.iter().sum::<i64>() / 240;
-        assert!((mean - 12_800).abs() <= 1_000, "{fps} fps: mean {mean} µs");
+        assert!((mean - 12_000).abs() <= 1_000, "{fps} fps: mean {mean} µs");
     }
 }
