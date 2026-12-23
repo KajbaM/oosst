@@ -192,3 +192,41 @@ fn fr_sim_001_render_into_reuses_its_buffers_and_gives_the_same_bytes() {
         assert_eq!(out, renderer.render(&path, t_us, index), "frame {k}");
     }
 }
+
+/// `camera.spikes`: one frame has the target at another place, and the
+/// frames before and after it do not change.
+#[test]
+fn fr_sim_001_a_spike_changes_one_frame() {
+    let plain = clean_scenario(json!({}));
+    let ap = target(false);
+    let path = Trajectory::new(&plain, ap.black.diameter_mm);
+    let period_us = (1e6 / plain.fps) as i64;
+    let frame = path.cycles()[0].shot_us / period_us;
+    let t_s = (frame * period_us) as f64 / 1e6;
+    let spike = json!({"t_s": t_s, "dx_mm": -12.0, "dy_mm": 5.0});
+    let spiked = clean_scenario(json!({"camera": {"spikes": [spike]}}));
+    let [width, _] = plain.resolution;
+    let centre = |scenario: &Scenario, k: i64| {
+        let luma = FrameRenderer::new(scenario, &ap).render(&path, k * period_us, k as u64);
+        dark_centroid(&luma, width)
+    };
+    for k in frame - 2..=frame + 2 {
+        let (before, after) = (centre(&plain, k), centre(&spiked, k));
+        let s = plain.px_per_mm;
+        // The target moves in the image against the aim.
+        let expected = if k == frame {
+            (12.0 * s, 5.0 * s)
+        } else {
+            (0.0, 0.0)
+        };
+        assert!(
+            (after.0 - before.0 - expected.0).abs() < 0.1
+                && (after.1 - before.1 - expected.1).abs() < 0.1,
+            "frame {k}: {before:?} {after:?}"
+        );
+    }
+    let mut value = serde_json::to_value(&spiked).expect("json");
+    value["camera"]["spikes"][0]["t_s"] = json!(-1.0);
+    let error = Scenario::from_json(&value.to_string()).expect_err("before the start");
+    assert!(error.contains("camera.spikes.t_s"), "{error}");
+}

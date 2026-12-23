@@ -167,12 +167,14 @@ testdata/golden/<name>/
 | Per-shot metrics | ±1 % relative or ±0.1 absolute |
 
 ### 3.4 Minimum set before release 1.0
-1. Synthetic: steady hold, 10 shots, AP target, 100 fps MJPEG.
-2. Synthetic: partial-circle edge cases and spikes.
-3. Synthetic: neighbour shots and handling noise.
+1. Synthetic: steady hold, 10 shots, AP target, 100 fps MJPEG. *Exists:* `synthetic_ap10_steady` (4 shots in 20 s, GREY without sensor noise, so that the file is small).
+2. Synthetic: partial-circle edge cases and spikes. *Exists (2026-12-23):* `synthetic_ap10_edge` (4 shots in 24 s, YUYV 320×240). The lower part of the black is outside the frame at each shot (32 to 39 mm from the centre). 1 % of the frames are lost, and four frames are spikes, one of them the nearest frame to a shot.
+3. Synthetic: neighbour shots and handling noise. *Exists (2026-12-23):* `synthetic_ap10_neighbour` (5 shots in 30 s, GREY 320×240). Two neighbour shots are rejected as `relative_level` and `not_aiming`, and three handling noises as `rise`, one of them while the shooter aims.
 4. Real: dry-fire AP at 5 m with a scaled target, 20 shots, 100 fps.
 5. Real: dry-fire AR, 20 shots.
 6. Real: live air pistol, 10 shots.
+
+The scenarios of the synthetic datasets are `testdata/scenarios/golden_ap10_*.json`. The shots of `synthetic_ap10_edge` and `synthetic_ap10_neighbour` agree with the ground truth of the scenario within 0.1 ms and 0.02 mm, with the same score. Items 4 to 6 need real devices.
 7. Real: live .22 pistol at 25 m, 10 shots (recoil).
 8. Real: poor lighting and auto-exposure-priority off, to check drops.
 
@@ -255,6 +257,7 @@ The §4.1 fields are required, except where a default is given. Unknown fields a
 | `camera.roll_deg` | `0` | Camera roll φ, degrees, counter-clockwise positive, in [−45, 45] (docs/10 §4.5). The ground truth exports it. |
 | `camera.usb_speed_mbps` | `0` | USB link speed of the simulated camera, Mbit/s. 0: no bandwidth limit. With a speed, a mode above the USB budget does not start (FR-CAP-002, docs/21 Q-CAP-2) |
 | `camera.frame_loop` | `0` | Frames of the frame loop of a load test, at most 1000 (`soak-frame-loop`). 0: no loop. With n frames, the camera plays the n frames from the hold start of the first shot in the hold and the follow-through of each shot, and frame 0 (no target in the frame) in the other phases. It renders each of these frames once, before its first frame, and keeps them in memory also when it opens again (`thread-priority` design D5), so use n below the hold time × fps. The ground truth does not describe these frames. |
+| `camera.spikes` | `[]` | List of `{t_s, dx_mm, dy_mm}`: in the one frame nearest to `t_s`, the target is at the place of an aim that is `dx_mm`, `dy_mm` away. The frame before and the frame after it are correct. The ground truth keeps the true aim (`08` §6.2). |
 | `shooter.off_target_s`, `shooter.approach_s` | `[3, 8]`, `[1, 2]` | Phase durations, s (§4.2) |
 | `shooter.follow_through_s` | `1.5` | Follow-through, s |
 | `shooter.mpi_mm` | `[0, 0]` | Hold centre, mm |
