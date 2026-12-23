@@ -518,3 +518,44 @@ fn fr_cal_005_wizard_rejects_a_failed_vertical_verification() {
     assert_eq!(wizard.view().roll_phase, Some(RollPhase::Horizontal));
     assert!(wizard.view().roll.is_none());
 }
+
+/// FR-CAL-007: a value that changed after the wizard start stays.
+#[test]
+fn fr_cal_007_an_accepted_step_copies_only_its_own_value() {
+    let accepted = CalibrationParams {
+        roll_deg: 3.0,
+        zero_mm: [1.0, 2.0],
+        av_offset_us: 4_000,
+        ..CalibrationParams::default()
+    };
+    let current = CalibrationParams {
+        roll_deg: -1.0,
+        zero_mm: [0.5, 0.0],
+        av_offset_us: 9_000,
+        ..CalibrationParams::default()
+    };
+    let after = |step: WizardStep| {
+        let mut params = current.clone();
+        step.copy_result(&accepted, &mut params);
+        (params.roll_deg, params.zero_mm, params.av_offset_us)
+    };
+    assert_eq!(after(WizardStep::Roll), (3.0, [0.5, 0.0], 9_000));
+    assert_eq!(after(WizardStep::Zeroing), (-1.0, [1.0, 2.0], 9_000));
+    assert_eq!(after(WizardStep::TapTest), (-1.0, [0.5, 0.0], 4_000));
+    assert_eq!(after(WizardStep::DeviceCheck), (-1.0, [0.5, 0.0], 9_000));
+}
+
+/// FR-CAL-007, FR-CAL-010: the zero of the wizard start is in use until the
+/// zeroing step ends.
+#[test]
+fn fr_cal_007_the_zeroing_step_is_open_until_it_ends() {
+    let params = CalibrationParams::default();
+    let mut wizard = Wizard::chain(params.clone(), 640, 480, 59.5);
+    while wizard.current_step() != Some(WizardStep::TeachShots) {
+        assert!(wizard.zeroing_open());
+        wizard.skip().expect("skip");
+    }
+    assert!(!wizard.zeroing_open());
+    let alone = Wizard::single(WizardStep::Orientation, params, 640, 480, 59.5);
+    assert!(!alone.zeroing_open());
+}

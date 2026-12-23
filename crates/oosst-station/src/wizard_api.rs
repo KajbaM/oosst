@@ -13,7 +13,8 @@
 //! - `POST …/accept`, `POST …/retry` and `POST …/skip` act on the active
 //!   step. An accepted result that changes the parameters is stored as a
 //!   version that applies from now: reason `mpi` for the zeroing step
-//!   (FR-CAL-010), else reason `wizard`.
+//!   (FR-CAL-010), else reason `wizard`. The version has the current
+//!   parameters with only the value of the accepted step changed.
 //! - In the device check and in the teach step, each request also gives the
 //!   measured camera state or the taught shots to the wizard.
 //! - `DELETE /api/v1/calibration/wizard` stops the wizard and ends its
@@ -223,13 +224,19 @@ pub async fn accept(State(state): State<AppState>) -> Result<Json<Value>, ApiErr
         Some(WizardStep::Zeroing) => VersionReason::Mpi,
         _ => VersionReason::Wizard,
     };
-    let version = match (&reply.changed, &reply.state.target_id) {
-        (Some(params), Some(target_id)) if stored => {
-            let row = calibration_sync::store_wizard(&state, target_id, params.clone(), reason)
+    let version = match (&reply.changed, reply.accepted, &reply.state.target_id) {
+        (Some(accepted), Some(step), Some(target_id)) if stored => {
+            // Another client can store a version while the wizard runs, for
+            // example a zero change. Only the accepted value changes.
+            let (mut params, _, _) =
+                calibration_sync::wizard_base(&state, target_id).map_err(conflict)?;
+            step.copy_result(accepted, &mut params);
+            let av_offset_us = params.av_offset_us;
+            let row = calibration_sync::store_wizard(&state, target_id, params, reason)
                 .await
                 .map_err(ApiError::internal)?;
-            if reply.accepted == Some(WizardStep::TapTest) {
-                calibration_sync::share_av_offset(&state, params.av_offset_us, reason)
+            if step == WizardStep::TapTest {
+                calibration_sync::share_av_offset(&state, av_offset_us, reason)
                     .await
                     .map_err(ApiError::internal)?;
             }

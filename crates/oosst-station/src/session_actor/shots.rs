@@ -908,6 +908,7 @@ impl Actor {
         if self.snapshot.session_id.is_none() {
             return Err("No session is active".to_owned());
         }
+        self.expect_no_zeroing()?;
         self.refresh_clock();
         let target = self
             .target
@@ -953,6 +954,7 @@ impl Actor {
         if self.snapshot.session_id.is_none() {
             return Err("No session is active".to_owned());
         }
+        self.expect_no_zeroing()?;
         self.refresh_clock();
         let target = self
             .target
