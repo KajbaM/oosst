@@ -35,6 +35,7 @@ pub mod custom_targets;
 pub mod delay;
 pub mod equipment;
 pub mod exclusion;
+mod faces;
 pub mod kind;
 mod metadata;
 pub mod mode_presets;
@@ -55,6 +56,8 @@ mod streams;
 mod tests;
 #[cfg(test)]
 mod tests_backup;
+#[cfg(test)]
+mod tests_faces;
 #[cfg(test)]
 mod tests_import;
 #[cfg(test)]
@@ -1556,7 +1559,8 @@ impl HistoryStore {
         };
         let points = read_points(&connection, id, shot)?;
         let analysis = shot_trace_analysis(&points, &analysis_shot(shot), shot.t_us);
-        let target = shot_face(&detail["target"], &snapshot, shot)?;
+        let faces = faces::Faces::load(&detail["target"].to_string(), &snapshot)?;
+        let target = faces.of(shot).ok_or_else(|| unknown_face(shot))?;
         let params = stored_metric_params(&connection, id, control_ms)?;
         let index = snapshot
             .shots
@@ -1567,15 +1571,15 @@ impl HistoryStore {
         let previous = crate::session_actor::view::previous_shot_us(&snapshot.shots, shot.t_us);
         let metrics = oosst_core::metrics::shot_metrics(
             &points,
-            &target,
+            target,
             &analysis_shot(shot),
             shot.t_us,
             previous,
             center,
             &params.for_fire_mode(snapshot.shot_fire_mode(shot)),
         );
-        let timeline = oosst_core::metrics::timeline(&points, &target, shot.t_us);
-        let shift = oosst_core::metrics::shift_curve(&points, &target, shot.t_us);
+        let timeline = oosst_core::metrics::timeline(&points, target, shot.t_us);
+        let shift = oosst_core::metrics::shift_curve(&points, target, shot.t_us);
         // `now_us` is the session clock of `t_us` (0 in sessions recorded
         // before it existed, which used the active time as clock).
         let audio = audio::shot_audio(
@@ -1679,16 +1683,20 @@ fn metrics_rows(
     let snapshot: Snapshot = serde_json::from_value(detail["snapshot"].clone()).map_err(error)?;
     let params = stored_metric_params(connection, id, control_ms)?;
     let centers = snapshot_centers(&snapshot, &params);
+    let faces = faces::Faces::load(&detail["target"].to_string(), &snapshot)?;
     let mut rows = Vec::new();
     for (index, shot) in snapshot.shots.iter().enumerate() {
         if numbers.is_some_and(|numbers| !numbers.contains(&shot.number)) {
             continue;
         }
+        let Some(target) = faces.of(shot) else {
+            rows.push(json!({"number":shot.number,"metrics":shot.metrics}));
+            continue;
+        };
         let points = read_points(connection, id, shot)?;
-        let target = shot_face(&detail["target"], &snapshot, shot)?;
         let metrics = oosst_core::metrics::shot_metrics(
             &points,
-            &target,
+            target,
             &analysis_shot(shot),
             shot.t_us,
             crate::session_actor::view::previous_shot_us(&snapshot.shots, shot.t_us),
@@ -1702,17 +1710,9 @@ fn metrics_rows(
     ))
 }
 
-/// The face that `shot` was shot on (docs/12 §3.4): the target of the
-/// session `detail`, or the face of the shot before a target swap.
-fn shot_face(
-    detail_target: &Value,
-    snapshot: &Snapshot,
-    shot: &crate::session_actor::ShotView,
-) -> Result<oosst_core::Target, String> {
-    match recompute::shot_target(shot, snapshot)? {
-        Some(own) => Ok(own),
-        None => serde_json::from_value(detail_target.clone()).map_err(error),
-    }
+/// The answer for a shot on a custom target that the library does not have.
+fn unknown_face(shot: &crate::session_actor::ShotView) -> String {
+    format!("Target {} is not in the library", shot.target_id)
 }
 
 fn session_detail(connection: &Connection, id: &str) -> Result<Option<Value>, String> {
@@ -1760,7 +1760,8 @@ fn session_detail(connection: &Connection, id: &str) -> Result<Option<Value>, St
     let mut target: Value = serde_json::from_str(&target).map_err(error)?;
     // The effective diameter scored the shots (FR-SCO-006), so the metrics,
     // the drawings, the exports and the report of the session use it.
-    if let Some(mm) = snapshot.projectile_mm {
+    let first = target["id"].as_str().unwrap_or_default();
+    if let Some(mm) = faces::first_projectile(first, &snapshot) {
         target["default_projectile_diameter_mm"] = json!(mm);
     }
     let analysis = group_analysis(&valid_shots(&snapshot));

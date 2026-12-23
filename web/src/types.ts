@@ -14,6 +14,8 @@ export type ShotKind = 'match' | 'sighter' | 'practice' | 'calibration';
 export type ShotStatus = 'valid' | 'deleted' | 'unscored' | 'excluded';
 
 export interface Shot {
+  /** The target face of the shot; missing in an older session (docs/12 §3.4). */
+  target_id?: string;
   /** Engine shot id (`shot_id` in commands). */
   id?: number;
   episode_start_us?: number;
@@ -221,6 +223,8 @@ export interface Snapshot {
   swap_skips_without_scale?: number;
   /** Target-swap breaks whose calibration profile the library did not store (A10). */
   swap_profile_failures?: number;
+  /** The faces of a session with a target swap, the first one first (docs/12 §3.4). */
+  faces?: { target_id: string; projectile_mm: number; target: Target }[];
   warnings?: SessionWarning[];
   /** The live-fire hole detection. Left out without a result (FR-CAL-013). */
   hole_detection?: HoleDetectionView | null;

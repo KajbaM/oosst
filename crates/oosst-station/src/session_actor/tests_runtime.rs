@@ -560,6 +560,17 @@ fn fr_sco_009_a_correction_after_a_target_swap_uses_the_face_of_each_shot() {
         .map(|shot| (shot.target_id.clone(), shot.score_int))
         .collect();
     assert_eq!(before, [(precision.to_owned(), 9), (rapid.to_owned(), 10)]);
+    // The stored session has both faces for the History jobs.
+    let faces: Vec<_> = actor
+        .snapshot
+        .faces
+        .iter()
+        .map(|face| (face.target_id.as_str(), &face.target["id"]))
+        .collect();
+    assert_eq!(
+        faces,
+        [(precision, &json!(precision)), (rapid, &json!(rapid))]
+    );
     actor
         .correct_last_shot(40.1, 0.0, CorrectionScope::Session)
         .expect("correction");

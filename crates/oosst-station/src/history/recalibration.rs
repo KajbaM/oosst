@@ -133,7 +133,7 @@ pub(super) fn run(
     request: &Recalibration,
 ) -> Result<Value, String> {
     let transaction = connection.transaction().map_err(error)?;
-    let (snapshot, target) = correction::ended_session(&transaction, id)?;
+    let (snapshot, faces) = correction::ended_session(&transaction, id)?;
     match (&request.change, &request.version_id) {
         (Some(change), None) => change.validate()?,
         (None, Some(_)) => {}
@@ -161,7 +161,8 @@ pub(super) fn run(
         y_mm: corrected.y_mm,
     };
     let plan = plan_last_shot_correction(
-        &target,
+        // The target gives only the size limit, which this job does not use.
+        faces.first(),
         AimPosition {
             x_mm: 0.0,
             y_mm: 0.0,

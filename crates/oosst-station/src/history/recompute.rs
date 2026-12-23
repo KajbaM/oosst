@@ -15,13 +15,12 @@
 //! interpolation of the live path (docs/09 §7). A shot without a sample
 //! near its time keeps its position.
 
-use super::{aim, analysis_shot, calibration, read_points, rows, schema::NOW_UTC};
+use super::{aim, analysis_shot, calibration, faces::Faces, read_points, rows, schema::NOW_UTC};
 use crate::{session_actor::view::ShotInterp, ShotView, Snapshot};
 use oosst_core::{
     geometry::{shot_position, AimTransform, InterpolationLimits, ShotPosition, TimedSample},
     metrics::shot_metrics,
     session::{resummarize, Shot, ShotId, ShotScore},
-    Target,
 };
 use rusqlite::{params, Connection, Transaction};
 use serde_json::{json, Value};
@@ -71,24 +70,6 @@ pub(super) fn core_shot(view: &ShotView, run: usize) -> Shot {
         counted_int: view.counted_int,
         counted_tenths: view.counted_tenths,
     }
-}
-
-/// The stored target of a session with its effective projectile diameter
-/// (FR-SCO-006).
-pub(super) fn session_target(target_json: &str, snapshot: &Snapshot) -> Result<Target, String> {
-    let target: Target = serde_json::from_str(target_json).map_err(error)?;
-    Ok(target.with_projectile(snapshot.projectile_mm))
-}
-
-/// The target face of a shot when it differs from the session target
-/// (target swap, docs/12 §3.4), with the effective projectile diameter.
-pub(super) fn shot_target(shot: &ShotView, snapshot: &Snapshot) -> Result<Option<Target>, String> {
-    if shot.target_id.is_empty() || shot.target_id == snapshot.target_id {
-        return Ok(None);
-    }
-    crate::target_data(&shot.target_id)
-        .map(|json| session_target(&json, snapshot))
-        .transpose()
 }
 
 /// Runs the job for session `id` with the control time `control_ms`.
@@ -252,7 +233,7 @@ pub(super) fn rederive(
         return Err("Session is active: recompute it after it ends".to_owned());
     }
     let mut snapshot = super::stored::parse(transaction, id, &text)?;
-    let session_target = session_target(&target_json, &snapshot)?;
+    let faces = Faces::load(&target_json, &snapshot)?;
     let mut changed = Vec::new();
     let mut core_shots = Vec::new();
     let runs: Vec<usize> = snapshot
@@ -260,17 +241,16 @@ pub(super) fn rederive(
         .iter()
         .map(|view| rows::shot_run(&snapshot, view))
         .collect();
-    let faces = snapshot
-        .shots
-        .iter()
-        .map(|view| shot_target(view, &snapshot))
-        .collect::<Result<Vec<_>, _>>()?;
     let shots = snapshot.shots.iter_mut().map(Arc::make_mut);
-    for ((view, run), own) in shots.zip(runs).zip(&faces) {
-        let target = own.as_ref().unwrap_or(&session_target);
-        let projectile = target.default_projectile_diameter_mm;
+    for (view, run) in shots.zip(runs) {
         let mut shot = core_shot(view, run);
-        if let Ok(score) = oosst_core::score_shot(target, view.x_mm, view.y_mm, projectile) {
+        // A shot on an unknown face keeps its score: the score of another
+        // face is wrong.
+        let score = faces.of(view).and_then(|target| {
+            let projectile = target.default_projectile_diameter_mm;
+            oosst_core::score_shot(target, view.x_mm, view.y_mm, projectile).ok()
+        });
+        if let Some(score) = score {
             shot.rescore(ShotScore::from(&score));
         }
         let new = shot.score.unwrap_or(ShotScore {
@@ -298,7 +278,10 @@ pub(super) fn rederive(
     let centers = super::snapshot_centers(&snapshot, &params);
     let mut metrics = Vec::new();
     for (index, view) in snapshot.shots.iter().enumerate() {
-        let target = faces[index].as_ref().unwrap_or(&session_target);
+        let Some(target) = faces.of(view) else {
+            metrics.push(view.metrics.clone());
+            continue;
+        };
         let points = read_points(transaction, id, view)?;
         let previous = crate::session_actor::view::previous_shot_us(&snapshot.shots, view.t_us);
         let values = shot_metrics(
@@ -310,10 +293,10 @@ pub(super) fn rederive(
             centers[index],
             &params.for_fire_mode(snapshot.shot_fire_mode(view)),
         );
-        metrics.push(serde_json::to_value(values).map_err(error)?);
+        metrics.push(Some(serde_json::to_value(values).map_err(error)?));
     }
     for (view, values) in snapshot.shots.iter_mut().map(Arc::make_mut).zip(metrics) {
-        view.metrics = Some(values);
+        view.metrics = values;
     }
     let text = super::stored::text(&snapshot)?;
     let summary = snapshot

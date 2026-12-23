@@ -95,7 +95,7 @@ fn episode_metrics(connection: &Connection, id: &str, rows: &mut [Value]) -> Res
         )
         .map_err(error)?;
     let snapshot = super::stored::parse(connection, id, &snapshot_json)?;
-    let target = super::recompute::session_target(&target_json, &snapshot)?;
+    let faces = super::faces::Faces::load(&target_json, &snapshot)?;
     let params = super::stored_metric_params(
         connection,
         id,
@@ -106,9 +106,10 @@ fn episode_metrics(connection: &Connection, id: &str, rows: &mut [Value]) -> Res
         let span = row["t_start_us"].as_i64().zip(row["t_end_us"].as_i64());
         let metrics = match span {
             Some((start, end)) if stored && row["kind"] == "non_shot" => {
+                let target = faces.at(connection, id, start)?;
                 aim::read_points(connection, id, start, end)?.map(|points| {
                     json!(oosst_core::metrics::episode_metrics(
-                        &points, &target, start, end, &params
+                        &points, target, start, end, &params
                     ))
                 })
             }

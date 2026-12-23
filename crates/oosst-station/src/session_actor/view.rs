@@ -670,6 +670,11 @@ pub struct Snapshot {
     /// at a target-swap break (FR-MOD-008, A10). Left out when it is 0.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub swap_profile_failures: u32,
+    /// The faces of a session with a target swap, the first one first
+    /// (docs/12 §3.4). Left out when the session has one face: its face is
+    /// then `session.target_json`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub faces: Vec<SessionFace>,
     /// The warnings of the session (A10). Left out when it is empty.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<SessionWarning>,
@@ -691,6 +696,18 @@ pub struct Snapshot {
 #[allow(clippy::trivially_copy_pass_by_ref)] // serde passes a reference.
 fn is_zero(value: &u32) -> bool {
     *value == 0
+}
+
+/// A face of a session with a target swap (docs/12 §3.4). It keeps the
+/// document that scored the shots, so a later change of a custom target
+/// does not change the stored session (A9).
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+pub struct SessionFace {
+    pub target_id: String,
+    /// Effective projectile diameter on this face (FR-SCO-006).
+    pub projectile_mm: f64,
+    /// The target document (docs/07 §3).
+    pub target: Value,
 }
 
 /// A target-swap break (FR-MOD-008, docs/12 §3.4).
@@ -791,6 +808,7 @@ impl Default for Snapshot {
             target_swap: None,
             swap_skips_without_scale: 0,
             swap_profile_failures: 0,
+            faces: Vec::new(),
             warnings: Vec::new(),
             hole_detection: None,
             notes: String::new(),

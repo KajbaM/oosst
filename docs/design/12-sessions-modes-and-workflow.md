@@ -132,6 +132,8 @@ When a phase's `target_id` differs from the current target (for example the 25 m
 
 Every shot stores its own `target_id`.
 
+*Implementation (2026-12-23, FR-MOD-008, FR-SCO-009, `history-target-swap`):* `session.target_json` has the face at the start of the session. At the first swap, the snapshot gets `faces`, a list of `{target_id, projectile_mm, target}`. It has the first face and each later face, with the effective projectile diameter and the target document. The history jobs, the shot metrics and the replay use the face of each shot. A session stored before this field gets a later face from the target library. When the library does not have the face, the shot keeps its stored score and metrics.
+
 *Implementation state (2026-11-17, FR-MOD-008):*
 - At the break, the session actor loads the calibration profile for (equipment, new target). It creates an empty profile when none exists, as `session.new` does. The profile has no distance yet (`distance_m` is null).
 - The camera path follows the session target. From the first frame of the break, it uses the current version of the new profile.
