@@ -22,19 +22,12 @@ function reasonsText(reasons: Record<string, number | undefined>): string {
 }
 
 /**
- * Signal output on the live view (FR-MOD-004, ADR-015): the signal choice
- * of this client (view setting `live.signals`), the light frame and the
- * label at the cue time, the "Turn on sound" button until the first user
- * gesture, and the count of cues not played (A10). A hidden list gives the
- * scheduled cue times and outputs to tests on the station clock and the
- * wall clock.
+ * The signal choice of this client, and its setter. The App applies the
+ * choice for all views, because the cues also come while the Live view is
+ * closed, for example on the Coach page. A stored choice applies; without
+ * one, the default of the role applies (docs/12 §3.3).
  */
-export default function SignalOutput({ active, role }: { active: boolean; role: Role | null }) {
-  const { light, label, sound, notPlayed, scheduled } = useSyncExternalStore(
-    signalOutput.subscribe,
-    signalOutput.get,
-  );
-  // A stored choice applies; without one, the default of the role applies (docs/12 §3.3).
+export function useSignalChoice(role: Role | null): [SignalChoice, (choice: SignalChoice) => void] {
   const [stored, setStored] = useViewSetting<SignalChoice | null>(
     'live',
     'signals',
@@ -43,6 +36,30 @@ export default function SignalOutput({ active, role }: { active: boolean; role: 
   );
   const choice = stored ?? defaultSignalChoice(role);
   useEffect(() => signalOutput.setChoice(choice), [choice]);
+  return [choice, setStored];
+}
+
+/**
+ * Signal output on the live view (FR-MOD-004, ADR-015): the signal choice
+ * of this client (view setting `live.signals`), the light frame and the
+ * label at the cue time, the "Turn on sound" button until the first user
+ * gesture, and the count of cues not played (A10). A hidden list gives the
+ * scheduled cue times and outputs to tests on the station clock and the
+ * wall clock.
+ */
+export default function SignalOutput({
+  active,
+  choice,
+  onChoice,
+}: {
+  active: boolean;
+  choice: SignalChoice;
+  onChoice: (choice: SignalChoice) => void;
+}) {
+  const { light, label, sound, notPlayed, scheduled } = useSyncExternalStore(
+    signalOutput.subscribe,
+    signalOutput.get,
+  );
   // The autoplay rule: the first click, touch or key press turns the sound on.
   useEffect(() => {
     if (sound !== 'off') return;
@@ -75,7 +92,7 @@ export default function SignalOutput({ active, role }: { active: boolean; role: 
         data-setting-key="display.signals"
         title={t('signals.choice')}
         value={choice}
-        onChange={(event) => setStored(event.target.value as SignalChoice)}
+        onChange={(event) => onChoice(event.target.value as SignalChoice)}
       >
         {SIGNAL_CHOICES.map((option) => (
           <option key={option} value={option}>

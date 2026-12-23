@@ -93,7 +93,7 @@ import TargetView from './TargetView';
 import { emptyMetaText, metaRequest, type SessionMetaText } from './sessionMeta';
 import TimerBar from './TimerBar';
 import TargetSwapDialog from './TargetSwapDialog';
-import SignalOutput from './SignalOutput';
+import SignalOutput, { useSignalChoice } from './SignalOutput';
 import { signalOutput } from './cueOutput';
 import { liveTimer } from './timerCountdown';
 import { createTraceRefresh, type TraceRefresh } from './traceRefresh';
@@ -229,6 +229,7 @@ export default function App() {
   const role = streamStatus?.role ?? null;
   const permissions = streamStatus?.permissions ?? null;
   const access = useMemo(() => accessOf({ role, permissions }), [role, permissions]);
+  const [signalChoice, setSignalChoice] = useSignalChoice(role);
   const can = (name: string) => allows(access, name);
   const sections = useMemo(() => settingsSections(access), [access]);
   const controlAccess = useMemo(() => controls(access), [access]);
@@ -1217,7 +1218,8 @@ export default function App() {
                 {snapshot.preset_name && <span data-testid="preset-name">{snapshot.preset_name}</span>}
                 <TimerBar />
                 <SignalOutput
-                  role={access.role}
+                  choice={signalChoice}
+                  onChoice={setSignalChoice}
                   active={
                     Boolean(snapshot.session_id) && ['created', 'running', 'paused'].includes(snapshot.status)
                   }
