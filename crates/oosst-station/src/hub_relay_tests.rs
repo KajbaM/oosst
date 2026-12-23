@@ -281,10 +281,50 @@ async fn fr_hub_004_relay_needs_a_listed_and_paired_station() {
     }
 }
 
+#[tokio::test]
+async fn fr_hub_004_the_target_of_a_lane_comes_from_its_station() {
+    let station = station_named("s-1", false).await;
+    let mut custom: Value = serde_json::from_str(include_str!(
+        "../../../data/targets/issf_10m_air_pistol.json"
+    ))
+    .expect("target");
+    custom["id"] = json!("club_target");
+    custom["name"] = json!("Club target");
+    crate::target_registry::set("club_target", &custom.to_string());
+    let (address, discovery) = hub(station.addr, true).await;
+    let path = |target: &str| format!("/api/v1/hub/stations/s-1/targets/{target}");
+    assert_eq!(
+        get_json(address, &path("club_target")).await["name"],
+        "Club target"
+    );
+    assert_eq!(
+        get_json(address, &path("issf_10m_air_pistol")).await["id"],
+        "issf_10m_air_pistol"
+    );
+    assert_eq!(
+        get_json(address, &path("no_target")).await["error"]["code"],
+        "not_found"
+    );
+    assert_eq!(
+        get_json(address, &path("a%2F..%2Fb")).await["error"]["code"],
+        "invalid_args"
+    );
+    crate::hub_pairing::forget(&discovery, "s-1", "station-token");
+    assert_eq!(
+        get_json(address, &path("club_target")).await["error"]["code"],
+        "not_paired"
+    );
+}
+
 /// `GET /api/v1/hub/stations` of the hub.
 async fn stations(hub: SocketAddr) -> Value {
+    get_json(hub, "/api/v1/hub/stations").await
+}
+
+/// The JSON answer of `GET path` of the hub.
+async fn get_json(hub: SocketAddr, path: &str) -> Value {
     let request = format!(
-        "GET /api/v1/hub/stations HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nConnection: close\r\n\r\n",
+        "GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nConnection: close\r\n\r\n",
         hub.port()
     );
     let mut stream = TcpStream::connect(hub).await.expect("tcp");

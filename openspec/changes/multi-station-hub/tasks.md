@@ -41,6 +41,8 @@
   - Result (2026-12-23): the relay connects to the station before the upgrade, and it does not forward `error` `revoked`. Tests: `fr_hub_004_no_browser_socket_without_a_station_connection` and `fr_hub_003_a_revoke_of_the_hub_on_a_lane_does_not_reach_the_browser`.
 - [x] 5a.2 Check the station id at the address before the hub sends a PIN, a token or a command, and find a manual station again (FR-HUB-002, FR-HUB-003, FR-HUB-005). Verify: the station tests pass.
   - Result (2026-12-23): `hub_identity.rs` (docs/17 §4.9). Tests: `fr_hub_005_a_command_does_not_go_to_another_station_at_the_address`, `fr_hub_002_station_added_by_address` and `fr_hub_002_two_stations_with_one_id_are_refused`.
+- [x] 5a.3 Do not show old data as current data in the tiles and on the board, and show the custom target of a lane (FR-HUB-004, FR-HUB-006). Verify: the station and the web tests pass.
+  - Result (2026-12-23): new target route of the hub (docs/17 §4.9). Tests: `fr_hub_004_the_target_of_a_lane_comes_from_its_station`, `hubModel.test.ts` and `boardModel.test.ts`.
 
 ## 6. Close
 

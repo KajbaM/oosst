@@ -20,6 +20,8 @@ const en = {
   'hub.roundTrip': 'Round trip',
   'hub.rttMs': '{ms} ms',
   'hub.lastData': 'Connection lost. Last data at {time}.',
+  'hub.targetMissing': 'The target of this lane is not available.',
+  'hub.gaps': 'Lost data parts since the start of this page: {count}',
   'hub.pinLabel': 'PIN of the station',
   'hub.pinFor': 'PIN of {name}',
   'hub.pair': 'Pair',

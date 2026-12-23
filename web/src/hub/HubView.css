@@ -159,6 +159,11 @@
   border-bottom: 1px solid var(--line);
   text-align: left;
 }
+.hub-board-old {
+  display: block;
+  font-weight: 400;
+  color: var(--orange);
+}
 .hub-board-shots,
 .hub-board-total {
   font-variant-numeric: tabular-nums;

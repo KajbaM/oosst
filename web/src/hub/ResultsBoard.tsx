@@ -1,11 +1,13 @@
 import { t } from '../i18n';
 import { formatScore } from '../score';
 import type { BoardRow } from './boardModel';
+import { wallTime } from './hubModel';
 
 /**
  * The results board of the hub (FR-HUB-006, docs/13 §5.4): one row for
  * each paired lane with the shooter, the discipline, the shots, the total
- * and the series totals of the headline shot kind.
+ * and the series totals of the headline shot kind. A lane without a
+ * connection keeps its values with the time of the last data.
  */
 export default function ResultsBoard({ rows }: { rows: BoardRow[] }) {
   if (rows.length === 0) return null;
@@ -26,7 +28,14 @@ export default function ResultsBoard({ rows }: { rows: BoardRow[] }) {
         <tbody>
           {rows.map((row) => (
             <tr key={row.stationId} data-station={row.stationId}>
-              <th scope="row">{t('hub.laneLabel', { lane: row.lane, name: row.name })}</th>
+              <th scope="row">
+                {t('hub.laneLabel', { lane: row.lane, name: row.name })}
+                {row.oldSinceMs !== null && (
+                  <span className="hub-board-old">
+                    {t('hub.lastData', { time: wallTime(row.oldSinceMs) })}
+                  </span>
+                )}
+              </th>
               <td>{row.shooter ?? '–'}</td>
               <td>{row.discipline ?? '–'}</td>
               <td className="hub-board-shots">{row.shots ?? '–'}</td>

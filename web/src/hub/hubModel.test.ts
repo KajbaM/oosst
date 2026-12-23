@@ -99,6 +99,41 @@ describe('FR-HUB-004 hub grid model', () => {
     });
   });
 
+  it('FR-HUB-004 breaks the trace at lost samples and clears it when the tracking ends', () => {
+    const aim = (x_mm: number) => ({ type: 'aim', data: { x_mm, y_mm: 0 } });
+    const after = (events: { type: string; data?: unknown }[], lane = emptyLane()) =>
+      events.reduce((state, event) => applyLaneEvent(state, event, 1), lane);
+    const lane = after([aim(1), { type: 'gap', data: { ch: 'aim' } }, aim(2), aim(3)]);
+    expect(lane.trace).toEqual([
+      { x_mm: 1, y_mm: 0 },
+      { x_mm: 2, y_mm: 0, break: true },
+      { x_mm: 3, y_mm: 0 },
+    ]);
+    expect(after([{ type: 'tracking_lost', data: {} }], lane).trace).toEqual([]);
+  });
+
+  it('FR-HUB-004 another session or target clears the trace, and the state gives the projectile', () => {
+    const state = (session_id: string, target_id: string) => ({
+      type: 'state',
+      data: { status: 'running', session_id, target_id, projectile_mm: 5.6 },
+    });
+    const started = applyLaneEvent(emptyLane(), state('a', 't1'), 1);
+    expect(started.projectileMm).toBe(5.6);
+    const aimed = applyLaneEvent(started, { type: 'aim', data: { x_mm: 1, y_mm: 1 } }, 2);
+    expect(applyLaneEvent(aimed, state('a', 't1'), 3).trace).toHaveLength(1);
+    expect(applyLaneEvent(aimed, state('b', 't1'), 3).trace).toEqual([]);
+    expect(applyLaneEvent(aimed, state('a', 't2'), 3).trace).toEqual([]);
+  });
+
+  it('FR-HUB-004 a deleted shot is not the last shot of the tile', () => {
+    const shots = [
+      { number: 1, x_mm: 0, y_mm: 0, score_tenths: 104 },
+      { number: 2, x_mm: 3, y_mm: -2, score_tenths: 97, status: 'deleted' },
+    ];
+    const lane = applyLaneEvent(emptyLane(), { type: 'state', data: { status: 'running', shots } }, 1);
+    expect(lane.lastShot).toMatchObject({ number: 1 });
+  });
+
   it('FR-HUB-004 tile state: not paired, offline, connecting, connected and lost', () => {
     expect(tileState(station({ paired: false }), 'connected')).toBe('not_paired');
     expect(tileState(station(), 'connected')).toBe('connected');
