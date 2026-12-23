@@ -81,6 +81,10 @@ Priority: M (Must) · Milestone: M7 · Ref: 12 §3.3 · Origin: `docs/archive/04
 - **WHEN** a `voice` cue has no recorded clip
 - **THEN** the client speaks the clip text of docs/12 §3.3 with speech synthesis, or it shows the text and counts the cue as not spoken when speech synthesis is not available
 
+#### Scenario: Signal choice without the Live view
+- **WHEN** a client with the stored choice "mute" opens at `/coach` and a session plays its cues (`web/e2e/modes.spec.ts`)
+- **THEN** the client speaks no voice cue
+
 ### Requirement: FR-MOD-005 Preset editor with validation, timeline preview and JSON import/export
 The Presets page SHALL let the user copy a preset, and edit, import and export custom presets as JSON. The station SHALL validate each preset with the core before it stores it, and SHALL keep the built-in presets read-only. The editor SHALL show a timeline preview with the durations and signal times that the core calculates.
 
@@ -105,6 +109,10 @@ Priority: S (Should) · Milestone: M7 · Ref: 12 §6 · Origin: `docs/archive/04
 #### Scenario: Built-in presets are read-only
 - **WHEN** a client sends PATCH or DELETE for a built-in preset id
 - **THEN** the station refuses it with 409 `conflict`
+
+#### Scenario: Limits of a preset
+- **WHEN** the user saves a preset with 4000000000 windows, or with a duration above 24 h
+- **THEN** the station refuses it at once with 400 `invalid_args`, and the problem names the field and its limit
 
 ### Requirement: FR-MOD-006 Informative elimination-point markers in the final simulation
 In the final simulation, the engine SHALL emit the elimination points of docs/12 §5 as informative markers. The Live view and the series strip SHALL show a marker after each elimination point.
@@ -144,6 +152,22 @@ Priority: M (Must) · Milestone: M7 · Ref: 12 §3.4 · Origin: `docs/archive/04
 #### Scenario: Confirm continues
 - **WHEN** the user presses Confirm, or runs `timer.skip`, in the swap dialog
 - **THEN** the next phase starts on the new target, and each later shot stores the new `target_id`
+
+#### Scenario: A target of a later phase is missing
+- **WHEN** the user starts a session with a preset whose last phase names a target that the station cannot load
+- **THEN** the station refuses the session with an error that names the target
+
+#### Scenario: A target of a later phase is in use
+- **WHEN** a session is open and the user deletes the custom target of a later phase
+- **THEN** the station answers 409 and keeps the target
+
+#### Scenario: Shots of the former face
+- **WHEN** a session has a shot on the first face, and the next phase starts on another face (`web/e2e/modes.spec.ts`)
+- **THEN** the Live target does not show this shot on the new face, and the shot drawer of the Coach view shows it on the first face
+
+#### Scenario: Refused scale re-lock
+- **WHEN** the station refuses "Accept" in the swap dialog (`web/e2e/wizard.spec.ts`)
+- **THEN** the dialog shows the error until the next command of the user
 
 ### Requirement: FR-MOD-009 Implicit window cues, quotas and extra-shot handling for windowed phases
 In a windowed phase, the engine SHALL emit the implicit window cues of docs/12 §3.2 without entries in `signals`. A shot beyond the shot count of its window SHALL be out of window and SHALL NOT count toward the phase quota.

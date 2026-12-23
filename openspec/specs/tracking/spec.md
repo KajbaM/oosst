@@ -55,6 +55,10 @@ Priority: M (Must) · Milestone: M2 · Ref: 08 §7 · Origin: `docs/archive/04-f
 - **WHEN** the target is lost and a sound comes 60 ms later
 - **THEN** the sound is rejected with `not_aiming`
 
+#### Scenario: Short outside hold and a target loss after the shot
+- **WHEN** `trace.outside_hold_ms` is 100, the target is lost 15 ms after the shot, and the decision comes 165 ms after the shot (`fr_trk_002_a_short_outside_hold_waits_for_the_shot_decision`)
+- **THEN** the shot is accepted, and a trace without a shot ends 300 ms after the loss
+
 ### Requirement: FR-TRK-003 Store non-shot episodes ≥ trace_min_duration_ms
 When `trace.store_nonshot` is true (default), the station SHALL store a non-shot episode that lasts `trace.trace_min_duration_ms` (default 2000) or longer, and SHALL count each shorter non-shot episode that it discards in `episodes_discarded`, which the End of session summary shows as "Discarded episodes".
 

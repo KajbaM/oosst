@@ -46,6 +46,10 @@ Priority: M (Must) · Milestone: M5–M9 · Ref: 14 §6, 19 §6 · Origin: `docs
 - **WHEN** the settings field test renders a number, an enum and a boolean field of each settings page (`web/src/settingsField.test.tsx`)
 - **THEN** each field uses the same component, the hint has the format "Default 7. Range 0 to 50." or, for an enum, "Default Target card." with the translated value and never the raw enum value, and a field with its default value shows no source line
 
+#### Scenario: Reversed radius range
+- **WHEN** a client sets `d1.r_min_pct` above `d1.r_max_pct`
+- **THEN** the station refuses the patch with a message that names both settings, and nothing changes
+
 ### Requirement: FR-SET-002 Camera page with dynamic controls
 The camera settings SHALL show a control panel made from the control list of the selected camera: an integer control has a slider, a number input, the minimum, maximum, default and current values and a reset to the default. Each change SHALL be written to the device and read back.
 
@@ -62,6 +66,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 13 §7.1 · Origin: `docs/archive/04
 #### Scenario: Disabled control and read-back difference
 - **WHEN** a control is read-only or inactive, or the device keeps another value than the requested value
 - **THEN** the control is disabled with the reason, for example "Inactive while Auto Exposure is on", or the row shows an amber mark "The camera kept <actual> instead of <requested>"
+
+#### Scenario: A value is typed slowly
+- **WHEN** the user types −20 for a control with the range −64 to 64, with 200 ms between the keys (`web/src/CameraControls.test.tsx`)
+- **THEN** the field shows the typed text, and the camera gets one write with −20 when the user presses Enter or leaves the field
 
 ### Requirement: FR-SET-003 Microphone page (meter, thresholds, gates, fingerprint, event log, A/V)
 The Sound page SHALL have the input device, the level meter with the noise floor and trigger lines, the 5 s envelope, the threshold, the refractory time, the fire kind before teaching, "Teach live shot", "Teach dry shot" and the recent trigger decisions. The advanced mode SHALL add the A/V offset, the gates with plain names and the shot delays. The page SHALL have no fire mode select.
@@ -216,6 +224,14 @@ Priority: M (Must) · Milestone: M8 · Ref: 16 §7 · Origin: `docs/archive/04-f
 #### Scenario: The Settings page imports after a confirmation
 - **WHEN** the user selects a valid settings file on the Settings page
 - **THEN** the page shows the summary of the dry run, and the import starts only after the user confirms it
+
+#### Scenario: Profile of an older station
+- **WHEN** a file has an equipment profile with a former key, for example `lens.k1`, and the user imports the file
+- **THEN** the station converts or removes the former key and imports the other values of the profile
+
+#### Scenario: Second import of the same file
+- **WHEN** the first import stored a profile with the name `X (imported)`, and the user imports the same file again
+- **THEN** the station adds no profile
 
 ### Requirement: FR-SET-012 Show each setting's effective value and source layer
 The system SHALL show for each setting its effective value and the layer that gives the value: the built-in default, the app settings or the current equipment profile.

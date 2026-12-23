@@ -219,6 +219,10 @@ Priority: S (Should) · Milestone: M8 · Ref: 13 §6.2 · Origin: `docs/archive/
 - **WHEN** the brushed window has no covered time
 - **THEN** each window metric is `null` and the view shows "No samples in the window"
 
+#### Scenario: Smoothing of the session
+- **WHEN** the session has another value of `metrics.speed_smoothing_ms` than the default (`fr_met_010_window_metrics_use_the_settings_of_the_session`)
+- **THEN** the path length and the mean speed of the window use the value of the session
+
 ### Requirement: FR-MET-005 Series and session aggregates (mean, SD) of every metric
 The core SHALL give, for the session, for each series and for each phase, the number of shots, the mean and the sample SD of every finite numeric metric of the shots, and the count of shots per ring. The History statistics SHALL show them.
 

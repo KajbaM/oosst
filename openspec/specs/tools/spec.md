@@ -81,7 +81,6 @@ Priority: S (Should) · Milestone: M8 · Ref: 06 §3 · Origin: `docs/archive/04
 - **WHEN** the user sets focal length 8 mm and pixel pitch 0.003 mm in "Lens of this profile" of Settings → Equipment profiles (`web/e2e/lensProfile.spec.ts`)
 - **THEN** the current profile stores `lens.focal_mm` 8 and `lens.pixel_pitch_mm` 0.003, and the lens calculator starts with the focal length 8 mm and the pixel pitch 3 µm
 
-
 ### Requirement: FR-TOOL-001 Target print
 The system SHALL have a target print tool. It SHALL draw the target of a discipline at the print scale k of the Reduced distance tool, or at a k that the user enters, on A4, A3, Letter or a custom paper size. Each export SHALL have a true 100 mm ruler, a 100 nominal-mm ruler, centre marks and a footer. The tool SHALL export PDF and SVG at true size.
 
@@ -138,6 +137,10 @@ Priority: M (Must) · Milestone: M8 · Ref: 13 §9, 06 §5.1 · Origin: `docs/ar
 #### Scenario: Inputs are kept per client
 - **WHEN** the user changes the style, the paper, the copies option or the printer correction and reloads the page
 - **THEN** the tool shows the changed values from the client settings keys `tools.print.*`
+
+#### Scenario: Date in the footer
+- **WHEN** the user exports a target at 00:30 local time in a time zone east of UTC
+- **THEN** the footer has the local date of that day
 
 ### Requirement: FR-TOOL-005 Latency test mode
 The Tools view SHALL have a latency test for the glass-to-glass check of docs/19 §7: a dark disc that jumps between two positions every 500 ms, the steps of the phone-video measurement, and the latencies that the station (capture to sending, p95) and the browser (capture to arrival, p50/p95) measure.

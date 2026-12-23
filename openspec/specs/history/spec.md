@@ -98,6 +98,10 @@ Priority: S (Should) · Milestone: M8 · Ref: 11 §6 · Origin: `docs/archive/04
 - **WHEN** the Progress sub-tab opens at 1280×800 (`web/e2e/historyProgress.spec.ts`)
 - **THEN** the chart, the bests table and the calendar use the width of the view next to the sidebar, the 26 weeks of the calendar are in one row of week columns, and the line "Last 26 weeks · dry 2.8 % · live 97.2 %" is on one line
 
+#### Scenario: Local day
+- **WHEN** a session starts at 2026-11-02 23:30 UTC and the browser runs in the time zone Europe/Ljubljana
+- **THEN** the calendar, the bests and the chart have the session on 2026-11-03, as the date filter of History does
+
 ### Requirement: FR-HIST-005 Side-by-side comparison of two sessions
 History SHALL compare the open session with a second saved session: the session info values of docs/11 §4 and the mean of each visible metric of both sessions, with the difference, computed by the core. The user SHALL be able to use the second session as the model of the scope graphs.
 
@@ -118,3 +122,7 @@ Priority: S (Should) · Milestone: M8 · Ref: 11 §6 · Origin: `docs/archive/04
 #### Scenario: No second session
 - **WHEN** no second session is selected
 - **THEN** the panel shows only the session select
+
+#### Scenario: Shots that are not in the result
+- **WHEN** session B also has a deleted shot, an excluded shot and a sighter (`web/e2e/sessionCompare.spec.ts`)
+- **THEN** the values of B are the values of its 5 result shots, as in the session info
