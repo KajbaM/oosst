@@ -76,6 +76,10 @@ pub(super) fn decode_luma_into(
 }
 
 /// The Y plane of a Motion JPEG frame into `out` (its capacity is reused).
+/// Refuses a frame whose image data ends before the last row: the decoder
+/// can fill the missing rows with grey, and a grey half disc is a wrong
+/// measurement. A camera can have unusual headers, padding, or no end
+/// marker, so these are accepted.
 fn decode_mjpeg_luma_into(
     bytes: &[u8],
     geometry: &FrameGeometry<'_>,
@@ -90,6 +94,8 @@ fn decode_mjpeg_luma_into(
     let failed =
         |error: zune_jpeg::errors::DecodeErrors| format!("Could not decode camera frame: {error}");
     decoder.decode_headers().map_err(failed)?;
+    // The strict mode after the headers applies to the image data only.
+    decoder.set_options(decoder.options().set_strict_mode(true));
     let (width, height) = decoder
         .dimensions()
         .ok_or_else(|| "Could not decode camera frame: no image size".to_owned())?;
@@ -258,14 +264,8 @@ mod tests {
         assert!(decode_luma(&jpeg, &wider).is_err());
     }
 
-    /// FR-CAP-004 "MJPEG decode budget" (NFR-PERF-002, docs/08 §2, §9): a
-    /// 640×480 colour frame of a target with sensor noise. The Nightly job
-    /// runs this test in a release build. The limit is the 1.5 ms of
-    /// docs/08 §9 for the p50 and not for the p95: this test has no
-    /// calibration factor for the CPU of the runner.
-    #[test]
-    #[ignore = "a time limit: run with --release"]
-    fn fr_cap_004_nfr_perf_002_mjpeg_luma_decode_stays_in_the_budget() {
+    /// A 640×480 colour JPEG of a target with sensor noise.
+    fn target_jpeg() -> (Vec<u8>, FrameGeometry<'static>) {
         let (w, h) = (640_u32, 480_u32);
         let mut noise = 1_u32;
         let rgb: Vec<u8> = (0..w * h)
@@ -292,6 +292,49 @@ mod tests {
             height: h,
             ..geometry("MJPG", 0, Y16_DEFAULT_BITS)
         };
+        (jpeg, size)
+    }
+
+    /// FR-CAP-004 "Damaged frames": a JPEG whose image data ends early is
+    /// refused, also when the driver buffer has zeros after the data. A
+    /// frame without an end marker, with padding after it, or with zeros
+    /// before a header is complete.
+    #[test]
+    fn fr_cap_004_a_jpeg_with_lost_image_data_is_refused() {
+        let (jpeg, size) = target_jpeg();
+        let good = decode_luma(&jpeg, &size).expect("luma");
+        for percent in [30, 60, 90, 97] {
+            let mut cut = jpeg[..jpeg.len() * percent / 100].to_vec();
+            assert!(decode_luma(&cut, &size).is_err(), "cut at {percent} %");
+            cut.resize(jpeg.len(), 0);
+            assert!(decode_luma(&cut, &size).is_err(), "zeros from {percent} %");
+        }
+        // The single frame of the setup view and the scale lock too.
+        let single = |frame: &[u8]| super::super::platform::encode_preview_jpeg(frame, &size, 85);
+        let error = single(&jpeg[..jpeg.len() / 2]).expect_err("cut");
+        assert!(error.starts_with("Camera returned an incomplete frame"));
+        assert_eq!(single(&jpeg).expect("frame"), jpeg);
+        let without_end = jpeg[..jpeg.len() - 2].to_vec();
+        let padded = [jpeg.as_slice(), &[0; 700]].concat();
+        let header_zeros = [&jpeg[..2], &[0; 8], &jpeg[2..]].concat();
+        for (name, frame) in [
+            ("no end marker", without_end),
+            ("padding", padded),
+            ("zeros before a header", header_zeros),
+        ] {
+            assert!(decode_luma(&frame, &size).expect(name) == good, "{name}");
+        }
+    }
+
+    /// FR-CAP-004 "MJPEG decode budget" (NFR-PERF-002, docs/08 §2, §9): a
+    /// 640×480 colour frame of a target with sensor noise. The Nightly job
+    /// runs this test in a release build. The limit is the 1.5 ms of
+    /// docs/08 §9 for the p50 and not for the p95: this test has no
+    /// calibration factor for the CPU of the runner.
+    #[test]
+    #[ignore = "a time limit: run with --release"]
+    fn fr_cap_004_nfr_perf_002_mjpeg_luma_decode_stays_in_the_budget() {
+        let (jpeg, size) = target_jpeg();
         let mut out = Vec::new();
         let mut times: Vec<std::time::Duration> = (0..600)
             .map(|_| {
