@@ -103,3 +103,11 @@ Priority: S (Should) · Milestone: M6 · Ref: 13 §3 · Origin: `docs/archive/04
 #### Scenario: No second Open settings
 - **WHEN** the calibration item is `fail` and the station also shows the calibration banner of FR-UI-004 (`web/e2e/readiness.spec.ts`)
 - **THEN** the Live view shows one line for the calibration with one "Open settings" button
+
+#### Scenario: The cause of a device error
+- **WHEN** a connected microphone or camera gives no data and the station has the reason, for example the Windows privacy setting blocks the microphone (`crates/oosst-station/src/readiness_api.rs`, `web/src/readiness.test.ts`)
+- **THEN** the item is `fail`, its `error` has the reason, and its line shows "OOSST cannot use the microphone." and the reason; a device that is not connected has no `error`, and its line tells the user to connect it again
+
+#### Scenario: An idle microphone
+- **WHEN** no capture ran since the start of the station and the selected microphone is connected, then not connected, then the user stopped the capture (`crates/oosst-station/src/readiness_api.rs`, `web/src/readiness.test.ts`)
+- **THEN** the item is `ok` with "Selected. It opens when a session starts.", then `fail` with "The microphone is lost. Connect it again.", then `warn` with "The sound capture is stopped. Start it in Settings."

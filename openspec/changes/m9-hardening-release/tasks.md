@@ -11,7 +11,7 @@
     - First setup on a real machine with a camera and a microphone: done, passed. The report does not give the OS or the time.
     - Windows msi on a clean Windows 11: not done.
     - Windows LAN access with a real tablet: not done.
-    - Windows privacy block: not done (`windows-native-texts` task 5.2).
+    - Windows privacy block: done in the Windows 11 VM on 2026-12-23 (`windows-native-texts` task 5.2), passed.
     - The 2 h soak at 250 fps on the idle host: not done (`shot-work-flat` task 4.2).
 - [x] 1.4 Public-release readiness (added 2026-11-20 by the project owner): no commercial product names (`neutral-terminology`), one home per kind of project knowledge and the public layout (`spec-consolidation`).
   - Result (2026-12-01): `neutral-terminology` (2026-11-20) and `spec-consolidation` (2026-12-01) are archived; `cargo xtask names` runs in `cargo xtask ci`.
