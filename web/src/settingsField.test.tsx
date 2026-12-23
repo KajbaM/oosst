@@ -56,6 +56,7 @@ const PAGES: [string, ReactElement][] = [
       targetId="issf_10m_air_pistol"
       deviceId=""
       onOrientation={() => undefined}
+      onStored={() => undefined}
       wizard={false}
     />,
   ],

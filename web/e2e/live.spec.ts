@@ -560,7 +560,9 @@ test('FR-CAP-005 opens dynamic camera settings', async ({ page }) => {
   await selectSettingsGroup(page, 'Camera');
   await expect(page.getByRole('heading', { level: 1, name: 'Camera', exact: true })).toBeVisible();
   await expect(page.getByLabel('Device', { exact: true })).toBeVisible();
-  if (await page.locator('#camera-device').inputValue()) {
+  // The page waits for the camera list; a saved camera can be unplugged.
+  await expect(page.locator('#camera-device option').first()).toBeAttached();
+  if (await page.locator('.device-picker-row .device-state-ready').isVisible()) {
     await expect(page.getByRole('heading', { name: 'Capture mode' })).toBeVisible();
     await expect(page.getByLabel('Pixel format')).toBeVisible();
     await expect(page.getByLabel('Resolution')).toBeVisible();

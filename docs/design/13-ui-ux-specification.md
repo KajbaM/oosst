@@ -478,7 +478,7 @@ Trend and Score-by-aiming-time charts are also available. Every graph supports *
   - The simple mode also applies to the target toolbars and the "Display options" panel (§5.1) and to the Tools view (§9).
 
 ### 7.1 Devices → Camera
-- Device list with name, USB id and status. A **Mode** picker (format, resolution, fps) shows the estimated bandwidth and warns if USB 2.0 is insufficient.
+- Device list with name, USB id and status. The saved camera stays selected while it is not connected; the list shows it as "not connected". Without a saved camera, the page selects the first camera that is ready. A **Mode** picker (format, resolution, fps) shows the estimated bandwidth and warns if USB 2.0 is insufficient.
 - **Controls panel, generated dynamically** from the device's control enumeration (a user requirement; it worked well before):
 
 | Control type | Widget |

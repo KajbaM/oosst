@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
 import { openSettings } from './settingsNav';
 
@@ -55,6 +56,65 @@ const versions = [
   },
 ];
 
+/** Mocks one camera list and the camera settings. */
+async function mockCamera(page: Page, connected: boolean, settings: () => object) {
+  const device = {
+    id: 'cam-other',
+    name: 'Camera',
+    path: '/dev/video9',
+    bus: null,
+    driver: null,
+    available: true,
+    diagnostic: null,
+  };
+  const devices = connected ? [{ ...device, id: 'cam-saved' }, device] : [device];
+  await page.route('**/api/v1/devices/cameras', (route) => route.fulfill({ json: devices }));
+  await page.route('**/api/v1/devices/cameras/*/modes', (route) =>
+    route.fulfill({ json: { device_id: 'cam-saved', formats: [] } }),
+  );
+  await page.route('**/api/v1/devices/cameras/*/controls', (route) => route.fulfill({ json: [] }));
+  await page.route('**/api/v1/settings', (route) => route.fulfill({ json: settings() }));
+}
+
+const cameraSettings = (zero: [number, number]) => ({
+  schema_version: 1,
+  selected_device_id: 'cam-saved',
+  controls: {},
+  modes: {},
+  calibrations: {
+    'cam-saved|issf_10m_air_pistol': {
+      target_id: 'issf_10m_air_pistol',
+      px_per_nominal_mm: 1.7,
+      image_width: 640,
+      image_height: 480,
+      zero_x_mm: zero[0],
+      zero_y_mm: zero[1],
+      quality_warning: null,
+      saved_unix_ms: null,
+    },
+  },
+});
+
+// The settings page must not replace a camera that is only unplugged.
+test('FR-CAP-001 the saved camera stays selected while it is not connected', async ({ page }) => {
+  const selected: unknown[] = [];
+  await mockCamera(page, false, () => cameraSettings([0, 0]));
+  await page.route('**/api/v1/settings/camera', (route) => {
+    selected.push(route.request().postDataJSON());
+    return route.fulfill({ json: cameraSettings([0, 0]) });
+  });
+  await page.goto('/');
+  await openSettings(page, 'Camera');
+  const select = page.locator('#camera-device');
+  await expect(select).toHaveValue('cam-saved');
+  await expect(select.locator('option:checked')).toHaveText('cam-saved · not connected');
+  await expect(page.locator('.device-picker-row .device-state')).toHaveText('NOT CONNECTED');
+  expect(selected).toEqual([]);
+  // The user can select the connected camera.
+  await select.selectOption('cam-other');
+  await expect.poll(() => selected).toEqual([{ device_id: 'cam-other' }]);
+});
+
 test('FR-SET-005 calibration profiles, current values and the version diff', async ({ page }) => {
   await page.route('**/api/v1/calibration-profiles', (route) => route.fulfill({ json: { profiles } }));
   await page.route('**/api/v1/calibration-profiles/p-ap/versions', (route) =>
@@ -75,6 +135,8 @@ test('FR-SET-005 calibration profiles, current values and the version diff', asy
       ? route.fulfill({ status: 409, json: { error: { code: 'conflict', message, details: null } } })
       : route.fulfill({ json: { profile: profiles[0], version: versions[1] } });
   });
+  // The zero of the camera preview follows the restored version.
+  await mockCamera(page, true, () => cameraSettings(restores.length > 1 ? [0, 0] : [0.5, -0.5]));
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('/');
   await openSettings(page, 'Calibration');
@@ -109,8 +171,11 @@ test('FR-SET-005 calibration profiles, current values and the version diff', asy
   await expect(page.getByRole('alert').filter({ hasText: 'Could not restore' })).toContainText(
     'End the session before you restore a calibration version',
   );
+  const zeroX = page.getByLabel('Zero X (mm)', { exact: true });
+  await expect(zeroX).toHaveValue('0.5');
   await restore.click();
   await expect(restore).toHaveCount(0);
+  await expect(zeroX).toHaveValue('0');
   await expect(page.getByRole('alert').filter({ hasText: 'Could not restore' })).toHaveCount(0);
   expect(restores).toEqual([{ restore_version_id: 'v1' }, { restore_version_id: 'v1' }]);
 

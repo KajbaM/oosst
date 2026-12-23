@@ -38,11 +38,14 @@ export default function CalibrationSettings({
   targetId,
   deviceId,
   onOrientation,
+  onStored,
   wizard = true,
 }: {
   targetId: string;
   deviceId: string;
   onOrientation: (orientation: PreviewOrientation) => void;
+  /** Called after a wizard result or a restored version changed the calibration. */
+  onStored: () => void;
   /** False hides the wizard: only the owner runs it (FR-NET-003). */
   wizard?: boolean;
 }) {
@@ -121,6 +124,12 @@ export default function CalibrationSettings({
     }
   }
 
+  /** The wizard stored a version, or an earlier version is current again. */
+  function versionStored() {
+    setGeneration((value) => value + 1);
+    onStored();
+  }
+
   return (
     <section className="settings-band" aria-labelledby="calibration-title">
       <div className="settings-section-heading">
@@ -183,24 +192,14 @@ export default function CalibrationSettings({
           </li>
         ))}
       </ol>
-      <CalibrationProfiles
-        selectedId={profileId}
-        generation={loads}
-        onRestored={() => setGeneration((value) => value + 1)}
-      />
+      <CalibrationProfiles selectedId={profileId} generation={loads} onRestored={versionStored} />
       <SettingsForm group="holes" />
       {error && (
         <div className="settings-warning" role="alert">
           {error}
         </div>
       )}
-      {wizard && (
-        <CalibrationWizard
-          targetId={targetId}
-          deviceId={deviceId}
-          onVersion={() => setGeneration((value) => value + 1)}
-        />
-      )}
+      {wizard && <CalibrationWizard targetId={targetId} deviceId={deviceId} onVersion={versionStored} />}
     </section>
   );
 }

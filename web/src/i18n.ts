@@ -2407,6 +2407,8 @@ const en = {
   'camera.unavailable': ' · unavailable',
   'camera.ready': 'READY',
   'camera.accessRequired': 'ACCESS REQUIRED',
+  'camera.notConnected': 'NOT CONNECTED',
+  'camera.notConnectedOption': '{id} · not connected',
   'camera.cameraIdentity': 'Camera identity',
   'camera.busDetailsUnavailable': 'Bus details unavailable',
   'camera.cameraPreview': 'Camera preview',
