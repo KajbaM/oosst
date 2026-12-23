@@ -82,6 +82,21 @@ fn unix_now_s() -> i64 {
         })
 }
 
+/// Why a device that is connected gives no data, for example a privacy
+/// setting of Windows (NFR-USA-005). `error` is the error of the capture
+/// itself, `null` without one. A device that is not connected gives `null`:
+/// the next step is then to connect it.
+fn device_error(link: &Value, error: &Value) -> Value {
+    if link["present"] == false {
+        return Value::Null;
+    }
+    match link["status"].as_str() {
+        Some("lost") if error.is_null() => link["last_error"].clone(),
+        Some("connected") => Value::Null,
+        _ => error.clone(),
+    }
+}
+
 fn camera_item(state: &AppState) -> Value {
     let selected = state.camera_settings.snapshot().selected_device_id;
     let link = state.camera_settings.link.snapshot();
@@ -106,6 +121,7 @@ fn camera_item(state: &AppState) -> Value {
         "status": status,
         "device_id": selected,
         "link": link["status"],
+        "error": device_error(&link, &Value::Null),
         "requested_fps": rate["requested_fps"],
         "delivered_fps": rate["delivered_fps"],
         "rate_high": rate_high,
@@ -114,16 +130,21 @@ fn camera_item(state: &AppState) -> Value {
 }
 
 fn microphone_item(state: &AppState) -> Value {
-    let audio = state.audio.status();
+    microphone_facts(&state.audio.status())
+}
+
+/// The microphone item from the audio status.
+fn microphone_facts(audio: &Value) -> Value {
     let link = audio["link"]["status"].clone();
+    let error = device_error(&audio["link"], &audio["error"]);
     let status = if audio["running"] == true && link == "connected" {
         "ok"
-    } else if link == "lost" || audio["input"].is_null() {
+    } else if link == "lost" || audio["input"].is_null() || !error.is_null() {
         "fail"
     } else {
         "warn"
     };
-    json!({"status": status, "device_id": audio["input"]["id"], "link": link})
+    json!({"status": status, "device_id": audio["input"]["id"], "link": link, "error": error})
 }
 
 fn warning_json(warnings: &[CalibrationWarning]) -> Value {
@@ -217,4 +238,67 @@ pub async fn readiness(
         "calibration": calibration,
         "disk": disk,
     })))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const BLOCKED: &str = "Windows blocks access to the microphone.";
+
+    /// FR-PRO-003, NFR-USA-005: found in the Windows 11 VM on 2026-12-23. A
+    /// start with a blocked microphone leaves the link idle, and the
+    /// checklist did not show the cause.
+    #[test]
+    fn fr_pro_003_a_blocked_microphone_fails_with_its_cause() {
+        let audio = |running: bool, link: Value, error: Value| json!({"running": running, "input": {"id": "default"}, "link": link, "error": error});
+        let start = microphone_facts(&audio(
+            false,
+            json!({"status": "idle", "present": true, "last_error": null}),
+            json!(BLOCKED),
+        ));
+        assert_eq!(
+            (&start["status"], &start["error"]),
+            (&json!("fail"), &json!(BLOCKED))
+        );
+        let during = microphone_facts(&audio(
+            false,
+            json!({"status": "lost", "present": true, "last_error": BLOCKED}),
+            Value::Null,
+        ));
+        assert_eq!(
+            (&during["status"], &during["error"]),
+            (&json!("fail"), &json!(BLOCKED))
+        );
+        // The microphone is back: the link keeps the text of the last loss.
+        let back = microphone_facts(&audio(
+            true,
+            json!({"status": "connected", "present": true, "last_error": BLOCKED}),
+            Value::Null,
+        ));
+        assert_eq!(
+            (&back["status"], &back["error"]),
+            (&json!("ok"), &Value::Null)
+        );
+        // No capture yet and no error: only a check.
+        let idle = microphone_facts(&audio(
+            false,
+            json!({"status": "idle", "present": true, "last_error": null}),
+            Value::Null,
+        ));
+        assert_eq!(
+            (&idle["status"], &idle["error"]),
+            (&json!("warn"), &Value::Null)
+        );
+    }
+
+    /// An unplugged device has no cause text: the user connects it again.
+    #[test]
+    fn fr_pro_003_an_unplugged_device_has_no_cause() {
+        let link = json!({"status": "lost", "present": false, "last_error": "gone"});
+        assert_eq!(device_error(&link, &Value::Null), Value::Null);
+        assert_eq!(device_error(&link, &json!("gone")), Value::Null);
+        let refused = json!({"status": "lost", "present": true, "last_error": "refused"});
+        assert_eq!(device_error(&refused, &Value::Null), json!("refused"));
+    }
 }

@@ -2130,6 +2130,7 @@ const en = {
   'readiness.status.warn': 'Check',
   'readiness.status.fail': 'Not ready',
   'readiness.camera.none': 'No camera is selected. Select a camera in Settings.',
+  'readiness.camera.error': 'OOSST cannot use the camera. {error}',
   'readiness.camera.lost': 'The camera is lost. Connect it again.',
   'readiness.camera.fps': '{delivered} of {requested} fps',
   'readiness.camera.lowFps': 'Only {delivered} of {requested} fps. Lower the frame rate or the exposure.',
@@ -2139,6 +2140,7 @@ const en = {
   'readiness.camera.flicker':
     'The light flickers at {hz} Hz ({pct} % brightness change). Use flicker-free light, or set Power Line Frequency in the camera controls.',
   'readiness.microphone.none': 'No microphone is selected. Select one in Settings.',
+  'readiness.microphone.error': 'OOSST cannot use the microphone. {error}',
   'readiness.microphone.lost': 'The microphone is lost. Connect it again.',
   'readiness.microphone.idle': 'The microphone does not deliver sound yet.',
   'readiness.microphone.ready': 'Running',
