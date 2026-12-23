@@ -555,6 +555,65 @@ async fn fr_cal_015_equipment_change_loads_the_versions_of_the_new_equipment() {
     let _ = std::fs::remove_dir_all(folder);
 }
 
+/// FR-PRO-002: a change of the current profile and a settings patch at the
+/// same time do not lose a value. The stored profile and the settings in
+/// use are the same.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn fr_pro_002_a_profile_change_and_a_settings_patch_at_the_same_time_agree() {
+    use crate::equipment_api::{patch_settings, select, update, CurrentRequest};
+    use axum::{
+        extract::{Path, State},
+        Json,
+    };
+    let ManualRig {
+        folder,
+        store,
+        writer,
+        camera,
+        state,
+        ..
+    } = manual_rig();
+    let id = camera.equipment().expect("equipment").0;
+    let request = serde_json::from_value::<CurrentRequest>(json!({ "id": id }));
+    let answer = select(State(state.clone()), Json(request.expect("request"))).await;
+    assert!(answer.is_ok());
+    for round in 0..20_u32 {
+        let (threshold, inliers) = (60 + round, 21 + round);
+        let profile = tokio::spawn(update(
+            State(state.clone()),
+            Path(id.clone()),
+            json!({"notes": format!("round {round}")})
+                .to_string()
+                .into(),
+        ));
+        let detection = json!({"detection": {"d1": {"threshold": threshold}}});
+        let layer = tokio::spawn(update(
+            State(state.clone()),
+            Path(id.clone()),
+            detection.to_string().into(),
+        ));
+        let other = state.clone();
+        let patch = tokio::spawn(async move {
+            patch_settings(&other, json!({"d2": {"ransac_iters": inliers}})).await
+        });
+        assert!(profile.await.expect("task").is_ok());
+        assert!(layer.await.expect("task").is_ok());
+        patch.await.expect("task").expect("patch");
+        let row = store.equipment(&id).expect("read").expect("row");
+        let mut stored = row["detection"].clone();
+        oosst_core::settings::merge_patch(&mut stored, &row["audio"]);
+        assert_eq!(stored, *state.app_settings.equipment_layer(), "{round}");
+        let settings = state.app_settings.current();
+        assert_eq!(
+            json!(settings.d1.threshold),
+            row["detection"]["d1"]["threshold"],
+            "{round}"
+        );
+    }
+    drop((state, store, writer));
+    let _ = std::fs::remove_dir_all(folder);
+}
+
 /// FR-CAL-015: a version belongs to one camera. The selection of another
 /// camera makes the newest version of that camera current, or its
 /// calibration when it has no version. No value of the former camera stays.

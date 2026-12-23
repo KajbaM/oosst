@@ -206,7 +206,7 @@ async fn session_equipment(
         return Ok((None, None));
     };
     let lookup = id.clone();
-    let row = library_row(state, move |history| history.equipment(&lookup))
+    let mut row = library_row(state, move |history| history.equipment(&lookup))
         .await?
         .ok_or_else(|| bad_request("Unknown equipment id"))?;
     if current.as_deref() != Some(id.as_str()) {
@@ -217,9 +217,10 @@ async fn session_equipment(
                 "End the active session before creating another".to_owned(),
             ));
         }
-        crate::equipment_api::activate(state, &row)
+        row = crate::equipment_api::activate(state, &id)
             .await
-            .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error))?;
+            .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error))?
+            .ok_or_else(|| bad_request("Unknown equipment id"))?;
     }
     Ok((Some(id), row["projectile_mm"].as_f64()))
 }
