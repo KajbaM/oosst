@@ -221,6 +221,14 @@ pub fn ensure_session_capture(
             return Ok(());
         }
     }
+    // An open of this camera still runs, for example after the time limit
+    // below. It gives the capture; another thread would only wait for it.
+    if matches!(
+        settings.capture_start(&id).try_lock(),
+        Err(std::sync::TryLockError::WouldBlock)
+    ) {
+        return Ok(());
+    }
     let (ready, result) = std::sync::mpsc::sync_channel(1);
     let capture = std::thread::Builder::new()
         .name("cam-capture".to_owned())
@@ -327,8 +335,8 @@ fn stream_pipeline(
     ready: Option<&std::sync::mpsc::SyncSender<Result<(), String>>>,
     limits: PreviewLimits,
 ) -> Result<(), String> {
-    let starting = settings
-        .capture_start
+    let start = settings.capture_start(id);
+    let starting = start
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let existing = settings
@@ -1549,7 +1557,7 @@ mod tests {
         let settings = super::CameraSettingsStore {
             tracking: super::super::TrackingInputs::default(),
             link: crate::device_link::DeviceLink::default(),
-            capture_start: std::sync::Mutex::new(()),
+            capture_starts: std::sync::Mutex::default(),
             path: std::path::PathBuf::new(),
             persist: true,
             simulator: None,

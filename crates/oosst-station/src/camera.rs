@@ -731,7 +731,9 @@ pub struct CameraSettingsStore {
     pub tracking: TrackingInputs,
     /// Connection state of the selected camera (FR-CAP-008).
     pub link: crate::device_link::DeviceLink,
-    capture_start: Mutex<()>,
+    /// One lock for each camera: only one capture of a camera starts at a
+    /// time, and a slow open does not hold another camera.
+    capture_starts: Mutex<std::collections::BTreeMap<String, Arc<Mutex<()>>>>,
     path: PathBuf,
     /// False in simulator mode: the settings stay in memory, so a
     /// simulator run never changes the saved camera selection.
@@ -837,7 +839,7 @@ impl CameraSettingsStore {
         let store = Self {
             link: crate::device_link::DeviceLink::default(),
             tracking: TrackingInputs::default(),
-            capture_start: Mutex::new(()),
+            capture_starts: Mutex::default(),
             path: PathBuf::new(),
             persist: false,
             simulator: None,
@@ -906,7 +908,7 @@ impl CameraSettingsStore {
         Self {
             tracking: TrackingInputs::default(),
             link: crate::device_link::DeviceLink::default(),
-            capture_start: Mutex::new(()),
+            capture_starts: Mutex::default(),
             path,
             persist: true,
             simulator: None,
@@ -942,7 +944,7 @@ impl CameraSettingsStore {
         Self {
             tracking: TrackingInputs::default(),
             link: crate::device_link::DeviceLink::default(),
-            capture_start: Mutex::new(()),
+            capture_starts: Mutex::default(),
             path: PathBuf::new(),
             persist: false,
             simulator: Some(simulator),
@@ -1769,6 +1771,15 @@ impl CameraSettingsStore {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .get(device_id)
             .cloned()
+    }
+
+    /// The lock that the start of a capture of this camera holds.
+    fn capture_start(&self, device_id: &str) -> Arc<Mutex<()>> {
+        let mut starts = self
+            .capture_starts
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        Arc::clone(starts.entry(device_id.to_owned()).or_default())
     }
 
     /// The camera is not connected. The next open finds its modes again.

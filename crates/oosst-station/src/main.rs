@@ -27,6 +27,7 @@ mod audio;
 mod calibration_api;
 mod calibration_sync;
 mod camera;
+mod camera_opener;
 mod cli;
 mod data_api;
 mod dataset_io;
@@ -2192,7 +2193,7 @@ async fn run_inputs(state: AppState) {
     let mut camera_cursor = CameraCursor::default();
     let mut camera_session = None;
     let mut camera_visible = false;
-    let mut retry_at = Instant::now();
+    let mut opener = camera_opener::CameraOpener::new();
     let mut tick = 0_u64;
     // The camera that the last housekeeping tick forwards from, with the
     // session target.
@@ -2286,19 +2287,13 @@ async fn run_inputs(state: AppState) {
                     .camera_settings
                     .performance_for(id)
                     .is_some_and(|stats| stats["running"] == true);
-                if running || Instant::now() >= retry_at {
-                    let settings = Arc::clone(&state.camera_settings);
-                    let camera_id = id.clone();
-                    let started = tokio::task::spawn_blocking(move || {
-                        camera::ensure_session_capture(camera_id, settings)
-                    })
-                    .await;
-                    if let Ok(Err(error)) = started {
-                        // The camera is lost while a session wants it
-                        // (FR-CAP-008): retry every second (docs/14 §10).
-                        retry_at = Instant::now() + Duration::from_secs(1);
-                        state.camera_settings.link.lost(id, &error, None);
-                    }
+                let settings = Arc::clone(&state.camera_settings);
+                let camera_id = id.clone();
+                let open = move || camera::ensure_session_capture(camera_id, settings);
+                if let Err(error) = opener.keep_open(id, running, open).await {
+                    // The camera is lost while a session wants it
+                    // (FR-CAP-008): retry every second (docs/14 §10).
+                    state.camera_settings.link.lost(id, &error, None);
                 }
                 forward_and_watch(
                     &state,
@@ -2311,6 +2306,7 @@ async fn run_inputs(state: AppState) {
                 forwarding = Some((id.clone(), snapshot.target_id.clone()));
             }
         } else {
+            opener.release();
             state.audio.release_session();
             state.camera_settings.stop_session_capture();
             camera_cursor = CameraCursor::default();
