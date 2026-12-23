@@ -38,6 +38,12 @@ Priority: S (Should) · Milestone: - · Ref: 17 §1 · Origin: project owner req
 - **WHEN** the user adds a second running station with the station id of a listed station
 - **THEN** the hub answers 409 `duplicate_station_id` with the address of the listed station, and the list does not change
 
+#### Scenario: Two advertised stations with one station id
+- **WHEN** mDNS finds a second station with the station id of an online station, at another address (`fr_hub_002_a_second_station_with_the_same_id_is_reported`)
+- **THEN** the list keeps the first station, and the hub view names the second station with its address
+- **AND WHEN** the first station goes offline
+- **THEN** the list shows the second station
+
 #### Scenario: Station added by address
 - **WHEN** mDNS is blocked and the user adds `http://192.168.1.21:8080/`
 - **THEN** the hub reads the station id from the station and lists the station

@@ -9,6 +9,7 @@ import type { Discipline, Target } from '../types';
 import {
   applyLaneEvent,
   drawnShot,
+  duplicateStations,
   emptyLane,
   parseStations,
   relayUrl,
@@ -377,6 +378,7 @@ function AddStation({ onAdded }: { onAdded: () => void }) {
 
 export default function HubView() {
   const [stations, setStations] = useState<HubStation[]>([]);
+  const [duplicates, setDuplicates] = useState<string[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<'lanes' | 'history' | 'settings'>('lanes');
@@ -410,6 +412,7 @@ export default function HubView() {
       .then((answer) => {
         const list = parseStations(answer);
         setStations(list);
+        setDuplicates(duplicateStations(answer));
         setSelected((current) =>
           keepSelection(
             current,
@@ -453,6 +456,11 @@ export default function HubView() {
         {error && (
           <p className="hub-error" role="alert">
             {t('hub.listFailed', { reason: error })}
+          </p>
+        )}
+        {duplicates.length > 0 && (
+          <p className="settings-warning" role="alert">
+            {t('hub.duplicates', { stations: duplicates.join(', ') })}
           </p>
         )}
         <RangeBar

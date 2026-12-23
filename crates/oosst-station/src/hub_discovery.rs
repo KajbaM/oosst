@@ -132,6 +132,9 @@ pub struct Applied {
 #[derive(Debug, Default)]
 pub struct Registry {
     entries: BTreeMap<String, Entry>,
+    /// The mDNS records of a second station with the station id of an online
+    /// station, by the mDNS instance. The list keeps the first station.
+    rivals: BTreeMap<String, Sighting>,
 }
 
 impl Registry {
@@ -140,14 +143,19 @@ impl Registry {
         match event {
             Event::Resolved(sighting) => self.resolve(sighting, now_unix_ms),
             Event::Removed { instance } => {
-                let mut changed = false;
+                self.rivals.remove(&instance);
+                let mut gone = Vec::new();
                 for entry in self.entries.values_mut() {
                     if entry.instance.as_deref() == Some(instance.as_str())
                         && entry.state == Presence::Online
                     {
                         entry.state = Presence::Offline;
-                        changed = true;
+                        gone.push(entry.station_id.clone());
                     }
+                }
+                let changed = !gone.is_empty();
+                for station_id in gone {
+                    self.take_rival(&station_id, now_unix_ms);
                 }
                 Applied {
                     refused: Vec::new(),
@@ -161,6 +169,7 @@ impl Registry {
                     entry.state = Presence::Offline;
                     online
                 });
+                self.take_rival(&station_id, now_unix_ms);
                 Applied {
                     refused: Vec::new(),
                     changed,
@@ -182,6 +191,14 @@ impl Registry {
                 changed: false,
             };
         };
+        if let Some(instance) = sighting.instance.as_ref() {
+            if self.is_rival(&sighting, instance, address) {
+                let changed = !self.rivals.contains_key(instance);
+                self.rivals.insert(instance.clone(), sighting);
+                return Applied { refused, changed };
+            }
+            self.rivals.remove(instance);
+        }
         let source = match self.entries.get(&sighting.station_id) {
             Some(old) if old.source == Source::Manual => Source::Manual,
             _ => sighting.source,
@@ -215,6 +232,40 @@ impl Registry {
         }
     }
 
+    /// True when `sighting` is of another station than the online entry with
+    /// the same station id: another mDNS instance at another address. A
+    /// copied library or SD card gives such stations.
+    fn is_rival(&self, sighting: &Sighting, instance: &str, address: IpAddr) -> bool {
+        self.entries.get(&sighting.station_id).is_some_and(|old| {
+            old.state == Presence::Online
+                && old.instance.as_deref().is_some_and(|old| old != instance)
+                && (old.address, old.port) != (address, sighting.port)
+        })
+    }
+
+    /// Lists the second station with the id `station_id` after the first one
+    /// went away. A station that restarts with another name and another
+    /// address comes back this way.
+    fn take_rival(&mut self, station_id: &str, now_unix_ms: i64) {
+        let found = self
+            .rivals
+            .iter()
+            .find(|(_, rival)| rival.station_id == station_id)
+            .map(|(instance, _)| instance.clone());
+        if let Some(rival) = found.and_then(|instance| self.rivals.remove(&instance)) {
+            if let Some(old) = self.entries.get_mut(station_id) {
+                old.instance = None;
+            }
+            self.resolve(rival, now_unix_ms);
+        }
+    }
+
+    /// The stations that the list leaves out, because another online station
+    /// has the same station id.
+    pub fn duplicates(&self) -> Vec<Sighting> {
+        self.rivals.values().cloned().collect()
+    }
+
     /// Adds a stored manual station as offline, when the list does not
     /// have it yet.
     pub fn restore(&mut self, entry: Entry) {
@@ -229,6 +280,8 @@ impl Registry {
 
     /// Removes `station_id` from the list. True when the list had it.
     pub fn remove(&mut self, station_id: &str) -> bool {
+        self.rivals
+            .retain(|_, rival| rival.station_id != station_id);
         self.entries.remove(station_id).is_some()
     }
 
@@ -399,7 +452,24 @@ impl Discovery {
     /// Applies `event` now. It counts and logs each refused address
     /// (A10).
     pub fn apply(&self, event: Event) -> Applied {
-        let applied = lock(&self.registry).apply(event, now_unix_ms());
+        let (applied, duplicates) = {
+            let mut registry = lock(&self.registry);
+            let before = registry.rivals.len();
+            let applied = registry.apply(event, now_unix_ms());
+            let new = registry.rivals.len() > before;
+            (
+                applied,
+                if new {
+                    registry.duplicates()
+                } else {
+                    Vec::new()
+                },
+            )
+        };
+        for station in duplicates {
+            tracing::warn!(station_id = %station.station_id, name = %station.name,
+                addresses = ?station.addresses, "two stations have the same station id");
+        }
         for address in &applied.refused {
             self.refused(*address, "mdns");
         }
@@ -458,6 +528,18 @@ impl Discovery {
         let mut value = lock(&self.browse).to_json();
         value["ignored_records"] = json!(self.ignored.load(Ordering::Relaxed));
         value["identity_mismatches"] = json!(self.mismatches.load(Ordering::Relaxed));
+        value["duplicate_stations"] = lock(&self.registry)
+            .duplicates()
+            .iter()
+            .map(|station| {
+                json!({
+                    "station_id": station.station_id,
+                    "name": station.name,
+                    "lane": station.lane,
+                    "address": station.addresses.iter().find(|address| is_local_address(**address)),
+                })
+            })
+            .collect();
         value
     }
 
