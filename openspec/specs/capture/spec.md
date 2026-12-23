@@ -92,6 +92,18 @@ Priority: M (Must) · Milestone: M6 · Ref: 08 §1 · Origin: `docs/archive/04-f
 - **WHEN** the driver delivers all its buffers at once and then the next frame, before the vision thread takes a frame, for each `camera.buffer_count` from 2 to 8 (`crates/oosst-station/src/camera/platform.rs`)
 - **THEN** the queue between the capture and the vision thread holds `camera.buffer_count` + 2 frames and drops no frame, and a full queue drops and counts the oldest frame
 
+#### Scenario: Gaps of the driver
+- **WHEN** a source gives frames with the sequence numbers 7, 8, 10, 11, 15, 15, 2 and 3, and another source gives 4294967294, 4294967295, 0, 1 and 3 (`crates/oosst-station/src/camera/capture_tests.rs`)
+- **THEN** `driver_gaps` is 4 for the first source and 1 for the second, because a repeated number, a step back and the wrap of the counter are no gaps
+
+#### Scenario: A vision thread that is too slow
+- **WHEN** a source gives 400 frames of 1280×960 without a pause (`crates/oosst-station/src/camera/capture_tests.rs`)
+- **THEN** the capture thread reads all 400 frames, `pipeline_drops` is above 0, and the processed frames plus `pipeline_drops` are 400
+
+#### Scenario: Exposure read rate
+- **WHEN** a V4L2 camera runs (`crates/oosst-station/src/camera/v4l2.rs`)
+- **THEN** a separate thread reads the exposure time at most one time per second, a frame gets the last value without a wait, and a failed read gives an unknown exposure
+
 ### Requirement: FR-CAP-004 Support GREY, Y16, YUYV/UYVY, NV12/I420 and MJPEG (luma-only decode)
 The station SHALL extract an 8-bit luma plane from GREY, Y16, YUYV, UYVY, NV12, I420 and MJPEG frames with the core luma rules and the row stride. Y16 SHALL shift by `camera.y16_bits` (default 10, 8 to 16) and saturate at 255. MJPEG SHALL decode to luma only. A frame with bad geometry or another format SHALL be refused.
 
@@ -116,6 +128,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 08 §2 · Origin: `docs/archive/04-f
 #### Scenario: Colour MJPEG gives the Y plane
 - **WHEN** the station decodes a YCbCr 4:2:2 MJPEG frame of a nearly grey image (`crates/oosst-station/src/camera/luma.rs`)
 - **THEN** it writes only the Y plane into the reused buffer, each value is within 3 of the source luma, and a frame of another size than the selected mode is refused
+
+#### Scenario: MJPEG decode budget
+- **WHEN** a release build decodes a noisy 640×480 YCbCr 4:2:2 MJPEG frame 600 times (`crates/oosst-station/src/camera/luma.rs`, in the Nightly job)
+- **THEN** the p50 of the luma decode is at most 1.5 ms
 
 ### Requirement: FR-CAP-005 List of all camera controls
 The station SHALL list all controls of the camera with id, name, type, minimum, maximum, step, default, current value, menu items and flags, on Linux V4L2 and Windows KS. The types SHALL be `int`, `bool`, `menu`, `int_menu`, `button` and `bitmask`; other types SHALL be `unsupported`. A read-only or inactive control SHALL show why it cannot change.
@@ -142,6 +158,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 13 §7.1 · Origin: `docs/archive/04
 #### Scenario: Live write with read-back
 - **WHEN** the user changes each control type of the simulated camera on the Camera setup page (`web/e2e/devices.spec.ts`, E2E-08; `crates/oosst-station/src/sim/controls.rs`)
 - **THEN** the device reads back Brightness 200, Auto Exposure 1, exposure 20, Dynamic Framerate true, Power Line Frequency 2, Link Frequency 1 and the bitmask 4 and then 5, the bitmask 8 and an unknown control id are refused, and "Restore Defaults" sets Brightness to 128 on the device and in the page
+
+#### Scenario: Debounce and mismatch mark
+- **WHEN** the user sets Brightness to 141, 143 and 145 at once and changes another control, and the camera keeps 144 (`web/e2e/devices.spec.ts`)
+- **THEN** the page writes only 145, not before 180 ms, the other control has its own write, the field shows 144 with the amber text "The camera kept 144 instead of 145", and the next value that the camera keeps removes the text
 
 ### Requirement: FR-CAP-007 Persist control values in the equipment profile
 The station SHALL store the camera control values in the current equipment profile, and SHALL not store buttons. On every camera (re)open and at session start it SHALL apply the stored values of the current profile in a defined order: automatic-mode controls first, then the other controls, each group in id order. A control change SHALL go into the current profile only.
@@ -172,6 +192,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 16 §4.7 · Origin: `docs/archive/04
 - **WHEN** `camera.reapply_on_open` is false, the stored brightness is 200, and the simulated camera loses power and opens again (`crates/oosst-station/tests/device_recovery.rs`)
 - **THEN** the camera keeps the value of the device (not 200), and the stored value stays stored
 
+#### Scenario: A re-applied value that the camera does not keep
+- **WHEN** the station applies the stored value 200 again and the camera reads back 192 (`crates/oosst-station/src/camera/controls.rs`)
+- **THEN** the control has the re-apply error "The camera reads back 192 instead of 200" on each platform, and an equal value or `true` for a stored 1 gives no error
+
 ### Requirement: FR-CAP-008 Detect camera and microphone disconnects within 1 s
 The station SHALL detect the loss of the camera or the microphone within 1 s of the last data, also when the microphone stops without an error (500 ms watchdog). It SHALL show the loss with its reason in the diagnostics and in a banner, open the device again by itself, apply the stored camera controls again and keep the session running. A renumbered camera node SHALL keep its stored id.
 
@@ -196,6 +220,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 14 §10 · Origin: `docs/archive/04-
 #### Scenario: Paused session
 - **WHEN** the session is paused, the station has stopped the session capture (`running: false`, link `idle`) and the processed frame count does not change (`web/src/deviceBanners.test.ts`)
 - **THEN** the Live page shows no camera banner, and a lost camera or a lost microphone still shows its loss banner
+
+#### Scenario: Retry each second
+- **WHEN** the simulated camera is away for 3 s during a session (`crates/oosst-station/tests/device_recovery.rs`)
+- **THEN** the station tries to open it again one time each second until it is back
 
 ### Requirement: FR-CAP-009 Enumerate and select audio inputs
 The station SHALL list the audio inputs with the stable ids `mic:<name>` (duplicates numbered `#2` and up) and SHALL open the selected input. With `auto` (the default) it SHALL prefer the microphone of the selected camera (USB identity or name), else the system default, and SHALL open the camera microphone when it appears. It SHALL never replace a lost selected input with another input.
@@ -247,6 +275,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 09 §2.1 · Origin: `docs/archive/04
 - **WHEN** a stereo input has a louder right channel, and `audio.channel_mode` is `max` or `mix` (`crates/oosst-core/src/audio/channels.rs`, `RELEASING.md`)
 - **THEN** `max` uses the right channel after the first 0.1 s block and follows the higher RMS of the last 2 s; `mix` uses the mean; a mono input passes unchanged; the audio status shows the input channels, the mode and the selected channel
 
+#### Scenario: Residual limit
+- **WHEN** the host times of the audio periods have a uniform jitter of ±0.4 ms, ±0.8 ms and ±1 ms (`crates/oosst-core/src/audio/clock.rs`)
+- **THEN** the residual is the RMS value of the jitter within 5 % (231, 462 and 577 µs), so the first two are within the 0.5 ms limit of docs/09 §2.1 and the third is not
+
 ### Requirement: FR-CAP-011 Simulator camera and microphone devices driven by scenario files
 With `--simulate <scenario.json>` the station SHALL replace the cameras and the microphones with one simulated camera `oosst-sim-camera` and one simulated microphone `oosst-sim-microphone`, driven by the scenario file. Real devices SHALL be hidden. The simulated devices SHALL feed the real pipeline, SHALL take mode and control changes, and SHALL accept injected faults.
 
@@ -296,3 +328,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 10 §6.2 · Origin: `docs/archive/04
 #### Scenario: High rate warning
 - **WHEN** the core compares 120 fps delivered with 60 fps requested at 95 % (`crates/oosst-core/src/devices/rate.rs`), and the diagnostics show this rate with the flag `high` (`web/src/deviceBanners.test.ts`, `web/src/readiness.test.ts`)
 - **THEN** `high` is true and `low` is false, 32 of 30 fps is high, 31.5 and 30.5 of 30 fps are not high, 32 of 30 fps at 90 % is not high, the banner is "Camera delivers 120.0 fps, more than the requested 60 fps. The camera did not apply the frame rate of the mode. Select the mode again on the Camera page of Settings.", and the readiness line is "120 fps of 60 fps. The camera did not apply the frame rate of the mode. Select the mode again."
+
+#### Scenario: Colours of the footer rates
+- **WHEN** the mode has 100 fps, the limit is 95 %, and the footer gets the rates 100, 95, 94.8, 50 and 49.9 fps (`web/src/stationStatus.test.ts`)
+- **THEN** the camera rate and the processing rate have the levels ok, ok, warning, warning and error

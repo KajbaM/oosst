@@ -160,21 +160,21 @@ Priority: M (Must) · Milestone: M6 · Ref: 09 §6.2 · Origin: `docs/archive/04
 - **THEN** the session actor gives the sound to the step as a tap, not as a shot candidate
 
 ### Requirement: FR-CAL-007 A calibration wizard chaining all steps, each also runnable individually
-The core wizard SHALL run orientation, image quality, scale lock, roll, A/V tap test and MPI zero in that order, with accept, retry and skip. Each step SHALL also run alone. The station SHALL run the wizard in a calibration phase of a camera session, and SHALL create a `quick_zero_then_free` session when no session runs.
+The core wizard SHALL run device check, orientation, image quality, scale lock, roll, A/V tap test, MPI zero and teach shots in that order, with accept, retry and skip. Each step SHALL also run alone. The station SHALL run the wizard in a calibration phase of a camera session, and SHALL create a `quick_zero_then_free` session when no session runs.
 
 Priority: M (Must) · Milestone: M6 · Ref: 13 §7.5 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** the core wizard chains the steps, the orientation step passes and the user skips the other steps (`crates/oosst-core/src/wizard/tests.rs`)
-- **THEN** accept without a result is refused with `NoResult`, the steps come in the order above, the statuses are passed then skipped, an upright camera changes nothing, a skip after the end is refused with `Finished`, and each step alone has one step
+- **WHEN** the core wizard chains the steps, the device check, the orientation and the image quality pass, and the user skips the other steps (`crates/oosst-core/src/wizard/tests.rs`)
+- **THEN** accept without a result is refused with `NoResult`, the steps come in the order above, the first three statuses are passed and the others are skipped, an upright camera changes nothing, a skip after the end is refused with `Finished`, and each step alone has one step
 
 #### Scenario: Wizard chains the steps
 - **WHEN** the user starts the calibration wizard
-- **THEN** the wizard runs orientation, image quality, scale lock, roll, tap test and zeroing in that order, and each step can also run alone
+- **THEN** the wizard runs device check, orientation, image quality, scale lock, roll, tap test, zeroing and teach shots in that order, and each step can also run alone
 
 #### Scenario: Start without a session
 - **WHEN** a client starts the wizard and no session runs (`crates/oosst-station/tests/calibration_wizard.rs`)
-- **THEN** a running camera session with preset `quick_zero_then_free` starts in a calibration phase with 6 steps, a second start gets 409, and stop returns the session to the free phase
+- **THEN** a running camera session with preset `quick_zero_then_free` starts in a calibration phase with 8 steps, a second start gets 409, and stop returns the session to the free phase
 
 #### Scenario: Start during a session
 - **WHEN** a client starts the orientation step during a free-training camera session
@@ -183,6 +183,18 @@ Priority: M (Must) · Milestone: M6 · Ref: 13 §7.5 · Origin: `docs/archive/04
 #### Scenario: Simulator mode with the default library
 - **WHEN** the wizard runs in simulator mode with the default library (`crates/oosst-station/tests/calibration_wizard.rs`, `web/e2e/wizard.spec.ts`)
 - **THEN** the wizard shows the result, stores no version, and states that the result is not stored
+
+#### Scenario: Device and mode check
+- **WHEN** the camera delivers 95 % or more of the requested rate, and the brightness change of the light is below `ui.footer.flicker_warn_pct` (`crates/oosst-core/src/wizard/tests.rs`)
+- **THEN** accept passes the step; a lower rate or flickering light refuses accept, a missing measurement gives `NoResult`, and automatic exposure gives only advice
+
+#### Scenario: Teach step
+- **WHEN** the step `teach_shots` is active and the equipment profile has no taught shot
+- **THEN** accept is refused with `NoResult`, and one taught fire kind (live or dry) passes the step without a parameter change
+
+#### Scenario: Summary at the end
+- **WHEN** the user accepts a mirrored orientation and the wizard ends (`web/e2e/wizard.spec.ts`)
+- **THEN** the summary shows `orientation.mirror_h` with the value before and after, and a wizard without a change shows "No change"
 
 ### Requirement: FR-CAL-010 MPI zeroing with N calibration shots (excluded from results)
 The MPI zero step SHALL collect `calibration.mpi_shots` calibration shots (default 5, range 3 to 20) and SHALL set Z_new = Z_old + (P_aim − MPI). Accept SHALL store a version with reason `mpi`. A zero change above the ring-8 radius SHALL give a warning. Calibration shots SHALL have kind `calibration` and SHALL not count in totals, series, statistics or metrics.
@@ -320,6 +332,15 @@ Priority: M (Must) · Milestone: M6 · Ref: 10 §8–9 · Origin: `docs/archive/
 #### Scenario: Profile endpoints
 - **WHEN** a client reads the calibration profile endpoints (`crates/oosst-station/src/calibration_api.rs`)
 - **THEN** the station lists the profiles, one profile, its versions in order and the current version, gives 404 for a target without a profile and 400 without a target
+
+#### Scenario: Restore of an earlier version
+- **WHEN** the user makes version 1 current again after a version 2 with another reference pixel and lens (`crates/oosst-station/src/ws_calibration_tests.rs`)
+- **THEN** the station stores a `manual` version with the values of version 1 and the parent version 2, and the live samples use these values
+- **AND** the values that are already current create no version, and the station refuses a running session, a profile of another equipment, an unknown version and an unknown profile
+
+#### Scenario: Change of the current equipment
+- **WHEN** the user makes another equipment profile current on a running station (`crates/oosst-station/src/ws_calibration_tests.rs`)
+- **THEN** the camera path uses the current version of that equipment and the target, or no version when it has none, and the versions of the first equipment stay
 
 ### Requirement: FR-CAL-016 Warnings for calibration age, target change and scale lock
 The readiness check SHALL warn when the current calibration version is older than `ui.footer.calibration_age_warn_days` (default 14), when the equipment is calibrated for another target but not for this one, when no version exists, or when the scale is not locked.
