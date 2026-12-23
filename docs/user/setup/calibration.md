@@ -34,6 +34,18 @@ Shoot a few shots. The shot markers are where the holes are on the paper.
 - After a shot, **Adjust last shot** on the Live view moves the shot to the real hole. In **Apply to**, you select which shots the new zero moves.
 - The nudge pad (key K) moves the zero in small steps.
 
+## Automatic correction in live fire
+
+OOSST can find the holes of live shots in the camera image and correct the zero itself. This function is off by default.
+
+1. Set Settings to the advanced mode.
+2. In the **Calibration** group, select **Find the holes and correct the zero**.
+3. Fire a shot. Then keep the target in view for about 1 second.
+
+The shot list on the Live view shows **Hole detection**: where the hole of the last shot is, and each change of the zero. After 3 clear holes, the zero moves by half of the median error. The shots that you fired before do not move.
+
+OOSST does not use a hole that is not clear, for example two holes at the same place. The list shows the reason. A dark background behind the target gives holes that the camera cannot see in the black: use a light background.
+
 ## Next
 
 - [A training session](../use/sessions.md)
