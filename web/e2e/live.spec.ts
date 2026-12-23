@@ -845,21 +845,21 @@ test('FR-SES-001 offers separate simulator and camera input modes', async ({ pag
 });
 
 test('FR-SES-001 camera sessions require a selected scale calibration', async ({ request }) => {
-  const settingsResponse = await request.get('/api/v1/settings');
-  const settings = (await settingsResponse.json()) as {
+  const settings = (await (await request.get('/api/v1/settings')).json()) as {
     selected_device_id: string | null;
     calibrations: Record<string, unknown>;
   };
-  const hasScale =
-    settings.selected_device_id !== null &&
-    Object.prototype.hasOwnProperty.call(
-      settings.calibrations,
-      `${settings.selected_device_id}|issf_10m_air_pistol`,
-    );
-  test.skip(hasScale, 'A saved scale calibration is available on this station.');
-
+  // An earlier test can store a scale for a target of this shared station.
+  // The rule is per camera and target, so use a target without a scale.
+  const target = [
+    'issf_10m_air_pistol',
+    'issf_10m_air_rifle',
+    'issf_25m_precision_pistol',
+    'issf_50m_rifle',
+  ].find((id) => !Object.hasOwn(settings.calibrations, `${settings.selected_device_id}|${id}`));
+  expect(target, 'a target without a stored scale').toBeDefined();
   const response = await request.post('/api/v1/session', {
-    data: { title: 'Uncalibrated camera', target_id: 'issf_10m_air_pistol', input_mode: 'camera' },
+    data: { title: 'Uncalibrated camera', target_id: target, input_mode: 'camera' },
   });
   expect(response.status()).toBe(409);
 });
