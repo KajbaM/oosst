@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   applyLaneEvent,
   drawnShot,
+  duplicateStations,
   emptyLane,
   parseStations,
   relayUrl,
@@ -153,6 +154,13 @@ describe('FR-HUB-004 hub grid model', () => {
     expect(drawnShot(lane('precision'))).toMatchObject({ number: 1 });
     expect(drawnShot(lane('rapid'))).toBeNull();
     expect(lane('rapid').lastShot).toMatchObject({ score_tenths: 104 });
+  });
+
+  it('FR-HUB-002 names the stations with a duplicate station id', () => {
+    const duplicate_stations = [{ station_id: 'a', name: 'Lane 2', lane: 2, address: '192.168.1.22' }];
+    expect(duplicateStations({ discovery: { duplicate_stations } })).toEqual(['Lane 2 (192.168.1.22)']);
+    expect(duplicateStations({ discovery: {} })).toEqual([]);
+    expect(duplicateStations(null)).toEqual([]);
   });
 
   it('FR-HUB-004 tile state: not paired, offline, connecting, connected and lost', () => {

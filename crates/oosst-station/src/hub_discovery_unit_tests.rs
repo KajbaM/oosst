@@ -311,12 +311,12 @@ fn nfr_sec_002_fr_hub_002_discovery_only_in_hub_mode() {
         (
             false,
             true,
-            json!({"state": "off", "reason": "lan_off", "identity_mismatches": 0, "ignored_records": 0}),
+            json!({"state": "off", "reason": "lan_off", "identity_mismatches": 0, "ignored_records": 0, "duplicate_stations": []}),
         ),
         (
             true,
             false,
-            json!({"state": "off", "reason": "mdns_off", "identity_mismatches": 0, "ignored_records": 0}),
+            json!({"state": "off", "reason": "mdns_off", "identity_mismatches": 0, "ignored_records": 0, "duplicate_stations": []}),
         ),
     ] {
         let hub = start(
@@ -356,7 +356,7 @@ fn nfr_sec_002_fr_hub_002_discovery_only_in_hub_mode() {
     .expect("hub");
     assert_eq!(
         failed.state_json(),
-        json!({"state": "failed", "error": "no multicast", "identity_mismatches": 0, "ignored_records": 0})
+        json!({"state": "failed", "error": "no multicast", "identity_mismatches": 0, "ignored_records": 0, "duplicate_stations": []})
     );
     // The hub does not advertise `_oosst._tcp` (docs/17 §1).
     assert!(!StationMode::Hub.advertises());
@@ -425,4 +425,48 @@ fn fr_hub_002_two_stations_with_real_mdns() {
         assert!(is_local_address(entry.address), "{entry:?}");
         assert_eq!(entry.state, Presence::Online);
     }
+}
+
+/// Two stations with one station id, for example from a copied SD card. The
+/// list keeps the first one, and the hub names the second one (A10).
+#[test]
+fn fr_hub_002_a_second_station_with_the_same_id_is_reported() {
+    let mut registry = Registry::default();
+    let resolved = |lane: u16, address: &str| Event::Resolved(sighting("copied", lane, &[address]));
+    let shown = |registry: &Registry| {
+        let entry = registry.get("copied").expect("entry");
+        (entry.lane, entry.address, entry.state)
+    };
+    registry.apply(resolved(1, "192.168.1.21"), 1_000);
+    assert!(registry.apply(resolved(2, "192.168.1.22"), 2_000).changed);
+    assert!(!registry.apply(resolved(2, "192.168.1.22"), 3_000).changed);
+    let first = (1, ip("192.168.1.21"), Presence::Online);
+    assert_eq!(shown(&registry), first);
+    let names: Vec<String> = registry.duplicates().into_iter().map(|s| s.name).collect();
+    assert_eq!(names, ["Lane 2"]);
+
+    // The first station refreshes its record or gets a new address.
+    registry.apply(resolved(1, "192.168.1.31"), 4_000);
+    assert_eq!(shown(&registry).1, ip("192.168.1.31"));
+    assert_eq!(registry.duplicates().len(), 1);
+
+    // The first station goes away: the list shows the second one.
+    registry.apply(
+        Event::Unreachable {
+            station_id: "copied".to_owned(),
+        },
+        5_000,
+    );
+    assert_eq!(shown(&registry), (2, ip("192.168.1.22"), Presence::Online));
+    assert!(registry.duplicates().is_empty());
+}
+
+/// A station with a new name at the same address is one station.
+#[test]
+fn fr_hub_002_a_renamed_station_is_not_a_duplicate() {
+    let mut registry = Registry::default();
+    registry.apply(Event::Resolved(sighting("a", 1, &["192.168.1.21"])), 1_000);
+    registry.apply(Event::Resolved(sighting("a", 5, &["192.168.1.21"])), 2_000);
+    assert_eq!(registry.get("a").map(|entry| entry.lane), Some(5));
+    assert!(registry.duplicates().is_empty());
 }

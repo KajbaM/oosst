@@ -112,6 +112,21 @@ export function parseStations(answer: unknown): HubStation[] {
     .sort((a, b) => a.lane - b.lane || a.station_id.localeCompare(b.station_id));
 }
 
+/**
+ * The stations that the list leaves out, because another online station has
+ * the same station id (FR-HUB-002): the name and the address of each one.
+ */
+export function duplicateStations(answer: unknown): string[] {
+  const discovery = isObject(answer) ? answer.discovery : null;
+  const list = isObject(discovery) ? discovery.duplicate_stations : null;
+  if (!Array.isArray(list)) return [];
+  return list
+    .filter(isObject)
+    .map(({ name, address }) =>
+      typeof address === 'string' ? `${String(name)} (${address})` : String(name),
+    );
+}
+
 /** The relay URL of `stationId` on the hub that served the page. */
 export function relayUrl(stationId: string, location: { protocol: string; host: string }): string {
   const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';

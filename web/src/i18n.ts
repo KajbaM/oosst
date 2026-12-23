@@ -7,6 +7,8 @@
 const en = {
   'hub.title': 'Range hub',
   'hub.gridLabel': 'Lanes',
+  'hub.duplicates':
+    'Another station has the same station id as {stations}. This occurs after a copy of a library or of an SD card. The hub shows only one of these stations.',
   'hub.empty': 'No station found. Start the stations on this network, or add a station by its address.',
   'hub.listFailed': 'Could not read the station list: {reason}',
   'hub.addressLabel': 'Station address',
