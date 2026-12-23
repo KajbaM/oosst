@@ -12,7 +12,11 @@ use crate::geometry::{tap_test, TAP_TEST_MAX_MAD_US, TAP_TEST_MIN_TAPS};
 use serde::Serialize;
 use std::collections::VecDeque;
 
-/// Time before the audio onset that gives the still aim, µs.
+/// The search for the shake starts this time before the audio onset, µs.
+/// So the step also finds a negative A/V offset: the sound of a slow audio
+/// input is late.
+pub const TAP_LEAD_US: i64 = 50_000;
+/// Time before the search that gives the normal motion of the aim, µs.
 pub const TAP_BASELINE_US: i64 = 200_000;
 /// Time after the audio onset in which the video onset must be, µs. It
 /// is the largest A/V offset (docs/09 §6.3).
@@ -32,10 +36,15 @@ pub const TAP_MAX_GAP_US: i64 = 12_000;
 const CONTINUES: f64 = 0.5;
 /// See [`TAP_MAX_GAP_US`]: one lost frame is not a gap at any frame rate.
 const TAP_GAP_FRAMES: f64 = 2.5;
-/// Smallest displacement threshold, raw px (0.3 px ÷ s in nominal mm).
+/// Smallest motion of a shake in one frame interval, raw px.
 pub const TAP_MIN_THRESHOLD_PX: f64 = 0.3;
-/// The threshold is at least this multiple of σ of the still aim.
+/// A shake is faster than this multiple of σ of the aim speed.
 const TAP_SIGMA_FACTOR: f64 = 6.0;
+/// The interval before the shake is a part of it when it is faster than
+/// this part of the threshold, in the same direction.
+const TAP_START_FACTOR: f64 = 0.5;
+/// The smallest cosine between two motions in the same direction.
+const TAP_SAME_DIRECTION: f64 = 0.7;
 /// Fewest detections in the baseline of a tap.
 const MIN_BASELINE_SAMPLES: usize = 5;
 /// Detections that the step keeps, µs before the newest one.
@@ -49,7 +58,8 @@ less. Tap sharply, at least 1 s apart, then do the step again.";
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TapProblem {
-    /// Fewer than 5 detections in the 200 ms before the sound.
+    /// Fewer than 5 detections in the 200 ms of the still aim before the
+    /// sound.
     NoStillAim,
     /// Frames are missing at the time of the image shake.
     FramesLost,
@@ -57,100 +67,148 @@ pub enum TapProblem {
     NoShake,
 }
 
-/// The video onset of a tap (docs/09 §6.2): the first time the displacement
-/// from the mean aim of the 200 ms before the audio onset is more than
-/// max(6σ, 0.3 px), interpolated between the bracketing frames
-/// ([`start_us`]). σ is the RMS distance of the baseline from its mean. The
-/// threshold in raw px is the docs/09 threshold in nominal mm times the
-/// scale s. The search starts at the audio onset, so a video onset before
-/// the audio onset is not found. `samples` must be in time order.
+/// The motion of the aim between two frames.
+#[derive(Clone, Copy)]
+struct Motion {
+    from: WizardSample,
+    to: WizardSample,
+}
+
+impl Motion {
+    fn us(&self) -> f64 {
+        (self.to.t_us - self.from.t_us) as f64
+    }
+
+    /// Speed, px/µs.
+    fn speed(&self) -> [f64; 2] {
+        [
+            (self.to.raw_u_px - self.from.raw_u_px) / self.us(),
+            (self.to.raw_v_px - self.from.raw_v_px) / self.us(),
+        ]
+    }
+}
+
+/// The video onset of a tap (docs/09 §6.2): the start of the first motion
+/// that is much faster than the aim of the shooter. The still aim is the
+/// 200 ms that end 50 ms before the audio onset. It gives the mean speed
+/// and σ of the speed. A shake differs from the mean by more than
+/// max(6σ, 0.3 px per frame interval) and moves 0.3 px or more. The sway of a shooter is slow, so it
+/// does not hide the shake, although it moves the aim further than the
+/// shake. `samples` must be in time order.
 ///
 /// A gap in the frames gives no onset: the shake can start at each time in
 /// the gap, so an interpolated time can be wrong by the length of the gap.
 pub fn video_onset_us(samples: &[WizardSample], audio_onset_us: i64) -> Result<i64, TapProblem> {
-    let start = samples.partition_point(|s| s.t_us < audio_onset_us - TAP_BASELINE_US);
-    let end = samples.partition_point(|s| s.t_us < audio_onset_us);
-    let baseline = samples.get(start..end).unwrap_or_default();
-    if baseline.len() < MIN_BASELINE_SAMPLES {
+    let search_us = audio_onset_us - TAP_LEAD_US;
+    let start = samples.partition_point(|s| s.t_us < search_us - TAP_BASELINE_US);
+    let search_end_us = audio_onset_us + TAP_SEARCH_US;
+    // The last motion ends at the first frame after the search.
+    let end = samples
+        .len()
+        .min(samples.partition_point(|s| s.t_us <= search_end_us) + 1);
+    let motions: Vec<Motion> = samples[start..end]
+        .windows(2)
+        .map(|pair| Motion {
+            from: pair[0],
+            to: pair[1],
+        })
+        .collect();
+    let first = motions.partition_point(|m| m.to.t_us < search_us);
+    let baseline = &motions[..first];
+    // N detections have N − 1 motions.
+    if baseline.len() + 1 < MIN_BASELINE_SAMPLES {
         return Err(TapProblem::NoStillAim);
     }
     let n = baseline.len() as f64;
-    let mean_u = baseline.iter().map(|s| s.raw_u_px).sum::<f64>() / n;
-    let mean_v = baseline.iter().map(|s| s.raw_v_px).sum::<f64>() / n;
-    let distance = |s: &WizardSample| libm::hypot(s.raw_u_px - mean_u, s.raw_v_px - mean_v);
+    let mean = [0, 1].map(|axis| baseline.iter().map(|m| m.speed()[axis]).sum::<f64>() / n);
+    let relative = |m: &Motion| {
+        let [u, v] = m.speed();
+        [u - mean[0], v - mean[1]]
+    };
+    let size = |[u, v]: [f64; 2]| libm::hypot(u, v);
     let variance = baseline
         .iter()
-        .map(|s| distance(s) * distance(s))
+        .map(|m| size(relative(m)) * size(relative(m)))
         .sum::<f64>()
         / n;
-    let threshold = (TAP_SIGMA_FACTOR * libm::sqrt(variance)).max(TAP_MIN_THRESHOLD_PX);
-    let mut previous = (
-        baseline[baseline.len() - 1].t_us,
-        distance(&baseline[baseline.len() - 1]),
-    );
-    let max_gap_us = max_gap_us(baseline);
-    let mut lost = false;
-    for (index, sample) in samples[end..].iter().enumerate() {
-        if sample.t_us > audio_onset_us + TAP_SEARCH_US {
-            break;
-        }
-        let d = distance(sample);
-        let gap = (sample.t_us - previous.0) as f64 > max_gap_us;
-        if d > threshold {
-            if gap {
-                return Err(TapProblem::FramesLost);
-            }
-            let next = samples[end..]
-                .get(index + 1)
-                .filter(|next| (next.t_us - sample.t_us) as f64 <= max_gap_us)
-                .map(|next| (next.t_us, distance(next)));
-            return Ok(start_us(previous, (sample.t_us, d), next).max(audio_onset_us));
-        }
-        lost |= gap;
-        previous = (sample.t_us, d);
+    let interval_us = short_interval_us(baseline);
+    let threshold =
+        (TAP_SIGMA_FACTOR * libm::sqrt(variance)).max(TAP_MIN_THRESHOLD_PX / interval_us);
+    let max_gap_us = (TAP_GAP_FRAMES * interval_us).max(TAP_MAX_GAP_US as f64);
+    let is_gap = |m: &Motion| m.us() > max_gap_us;
+
+    // Two frames with a short interval have a high speed from noise only, so
+    // the way also counts.
+    let is_shake = |m: &Motion| {
+        let speed = size(relative(m));
+        speed > threshold && speed * m.us() > TAP_MIN_THRESHOLD_PX
+    };
+    let found = (first..motions.len()).find(|&k| is_shake(&motions[k]));
+    // A shake can start in each gap up to the motion that the search found.
+    let ends_early = samples[end - 1].t_us as f64 + max_gap_us < search_end_us as f64;
+    let last = found.map_or(motions.len(), |index| index + 1);
+    if motions[first..last].iter().any(is_gap) || (found.is_none() && ends_early) {
+        return Err(TapProblem::FramesLost);
     }
-    lost |= (audio_onset_us + TAP_SEARCH_US - previous.0) as f64 > max_gap_us;
-    Err(if lost {
-        TapProblem::FramesLost
-    } else {
-        TapProblem::NoShake
-    })
+    let Some(mut index) = found else {
+        return Err(TapProblem::NoShake);
+    };
+    // The shake can start near the end of the interval before.
+    if index > 0 && !is_gap(&motions[index - 1]) {
+        let (a, b) = (relative(&motions[index - 1]), relative(&motions[index]));
+        let same = a[0] * b[0] + a[1] * b[1] > TAP_SAME_DIRECTION * size(a) * size(b);
+        if same && size(a) > TAP_START_FACTOR * threshold {
+            index -= 1;
+        }
+    }
+    let shake = motions[index];
+    // The way from the last still frame, without the mean motion of the aim.
+    let way = |s: &WizardSample| {
+        let us = (s.t_us - shake.from.t_us) as f64;
+        libm::hypot(
+            s.raw_u_px - shake.from.raw_u_px - mean[0] * us,
+            s.raw_v_px - shake.from.raw_v_px - mean[1] * us,
+        )
+    };
+    let next = motions
+        .get(index + 1)
+        .filter(|m| !is_gap(m))
+        .map(|m| (m.to.t_us, way(&m.to)));
+    Ok(start_us(
+        shake.from.t_us,
+        (shake.to.t_us, way(&shake.to)),
+        next,
+    ))
 }
 
-/// The time when the motion starts, µs (docs/09 §6.2). Each point is (time, displacement): the last frame below the threshold,
-/// the first frame above it and the frame after that.
+/// The time when the shake starts, µs (docs/09 §6.2). `t0` is the last
+/// frame before the shake. The points are (time, way from `t0`) of the next
+/// two frames.
 ///
-/// - The motion continues after the first frame above the threshold: the
-///   larger one of the two frame-to-frame speeds gives the time when the
-///   displacement was zero. It can be before the last frame below the
-///   threshold, but not by more than two frame intervals.
+/// - The motion continues in the second interval: the larger one of the two
+///   speeds gives the time when the way was zero.
 /// - The motion does not continue: the shake is shorter than the frame
-///   interval, and its start can be at each time between the two frames.
-///   The middle has no systematic error. A line from the frame before gives
-///   a time near that frame, which is too early by half an interval.
-fn start_us((t0, d0): (i64, f64), (t1, d1): (i64, f64), next: Option<(i64, f64)>) -> i64 {
-    let first_speed = (d1 - d0) / (t1 - t0) as f64;
+///   interval, and its start can be at each time in the interval. The
+///   middle has no systematic error.
+fn start_us(t0: i64, (t1, d1): (i64, f64), next: Option<(i64, f64)>) -> i64 {
     let time = match next {
-        Some((t2, d2)) if d2 - d1 >= CONTINUES * (d1 - d0) => {
-            let speed = first_speed.max((d2 - d1) / (t2 - t1) as f64);
+        Some((t2, d2)) if d2 - d1 >= CONTINUES * d1 => {
+            let speed = (d1 / (t1 - t0) as f64).max((d2 - d1) / (t2 - t1) as f64);
             t1 - libm::round(d1 / speed) as i64
         }
         _ => t0 + (t1 - t0) / 2,
     };
-    time.clamp(t0 - 2 * (t1 - t0), t1)
+    time.clamp(t0, t1)
 }
 
-/// The largest time between two frames that is not a gap, µs. It uses the
-/// 10 % quantile of the frame intervals of the baseline. So it follows the
-/// frame rate of the camera, also when most intervals have lost frames.
-fn max_gap_us(baseline: &[WizardSample]) -> f64 {
-    let mut intervals: Vec<i64> = baseline
-        .windows(2)
-        .map(|pair| pair[1].t_us - pair[0].t_us)
-        .collect();
+/// The 10 % quantile of the frame intervals, µs. It follows the frame rate
+/// of the camera, also when most intervals have lost frames.
+fn short_interval_us(motions: &[Motion]) -> f64 {
+    let mut intervals: Vec<i64> = motions.iter().map(|m| m.to.t_us - m.from.t_us).collect();
     intervals.sort_unstable();
-    let interval = intervals.get(intervals.len() / 10).copied().unwrap_or(0);
-    (TAP_GAP_FRAMES * interval as f64).max(TAP_MAX_GAP_US as f64)
+    intervals
+        .get(intervals.len() / 10)
+        .map_or(1.0, |us| (*us).max(1) as f64)
 }
 
 /// One tap.
@@ -256,7 +314,11 @@ impl TapTestStep {
         }
         self.samples.push_back(sample);
         self.first_us.get_or_insert(sample.t_us);
-        let oldest_pending = self.pending.iter().min().map(|t| t - TAP_BASELINE_US);
+        let oldest_pending = self
+            .pending
+            .iter()
+            .min()
+            .map(|t| t - TAP_LEAD_US - TAP_BASELINE_US);
         let keep_from = (sample.t_us - KEEP_US).min(oldest_pending.unwrap_or(i64::MAX));
         while self.samples.front().is_some_and(|s| s.t_us < keep_from) {
             self.samples.pop_front();
