@@ -25,6 +25,9 @@ import type { Target } from './types';
 /** Shots per traces request; the station allows at most 200. */
 const PAGE = 100;
 
+/** The files that have metric values: they wait for the metric rows. */
+const WITH_METRICS: ReadonlySet<ExportFormat> = new Set(['shots_csv', 'summary_json', 'report_pdf']);
+
 /**
  * Export menu of the History session header (FR-REP-007, FR-DATA-004). The
  * trace export uses the selected shot, or every valid shot without a selection.
@@ -41,7 +44,8 @@ export default function SessionExport({
 }: {
   session: ExportSessionInput;
   target: Target;
-  rows: { number: number; metrics: MetricValues }[];
+  /** The metric rows for `controlMs`, or `null` while they are not loaded. */
+  rows: { number: number; metrics: MetricValues }[] | null;
   shotNumber: number | null;
   controlMs: number;
   canvas: () => HTMLCanvasElement | null;
@@ -53,7 +57,9 @@ export default function SessionExport({
   const [reporting, setReporting] = useState(false);
   // Ctrl+P in History opens the PDF report of this session (FR-UI-003, docs/13 §5.1).
   useShortcutAction((action) => {
-    if (action === 'print_report') setReporting(true);
+    if (action !== 'print_report') return;
+    if (rows) setReporting(true);
+    else onError(t('export.noMetrics'));
   });
   async function traces(): Promise<TraceAnswer[]> {
     const numbers =
@@ -72,11 +78,13 @@ export default function SessionExport({
   }
   async function run(format: ExportFormat) {
     const name = exportFileName(snapshot.title, format);
+    if (!rows && WITH_METRICS.has(format)) throw new Error(t('export.noMetrics'));
+    const metricRows = rows ?? [];
     switch (format) {
       case 'shots_csv':
-        return download(name, shotsCsv(shotsExportInput(session, rows)), 'text/csv');
+        return download(name, shotsCsv(shotsExportInput(session, metricRows)), 'text/csv');
       case 'summary_json':
-        return download(name, summaryJson(shotsExportInput(session, rows)), 'application/json');
+        return download(name, summaryJson(shotsExportInput(session, metricRows)), 'application/json');
       case 'trace_csv':
         return download(name, traceCsv(traceExportInput(await traces(), snapshot.shots)), 'text/csv');
       case 'target_svg':
@@ -118,13 +126,13 @@ export default function SessionExport({
         >
           <option value="">{t('export.choose')}</option>
           {EXPORT_FORMATS.map((format) => (
-            <option key={format} value={format}>
+            <option key={format} value={format} disabled={!rows && WITH_METRICS.has(format)}>
               {t(`export.${format}`)}
             </option>
           ))}
         </select>
       </label>
-      {reporting && (
+      {reporting && rows && (
         <ReportDialog
           session={session}
           target={target}

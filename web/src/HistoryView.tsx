@@ -869,7 +869,7 @@ export default function HistoryView({
                             : undefined,
                         }}
                         target={detail.target}
-                        rows={metricRows?.rows ?? []}
+                        rows={metricRows?.control_ms === preferences.control_ms ? metricRows.rows : null}
                         shotNumber={shotNumber}
                         controlMs={preferences.control_ms}
                         canvas={() =>
