@@ -1289,6 +1289,19 @@ mod tests {
         // FR-SHOT-008: the bracketing frames 30 and 31, halfway.
         let interp = aim.interp.expect("interpolation record");
         assert_eq!((interp.seq_a, interp.seq_b, interp.weight), (30, 31, 0.5));
+        // FR-CAL-013: a zero change after the shot and before its decision
+        // is in the position, and the result has this zero.
+        assert_eq!((aim.zero.x_mm, aim.zero.y_mm), (0.0, 0.0));
+        let set_zero = |x_mm: f64| {
+            let mut store = settings.settings.write().expect("settings");
+            let calibration = store.calibrations.values_mut().next();
+            calibration.expect("calibration").zero_x_mm = x_mm;
+        };
+        set_zero(4.0);
+        let later = trigger(305).expect("interpolated");
+        assert_eq!(later.zero.x_mm, 4.0);
+        assert!((later.aim.x_mm - aim.aim.x_mm - 4.0).abs() < 1e-9);
+        set_zero(0.0);
         let rejected = |index: usize| {
             let mut sample = super::super::valid_test_sample(index as u64, 0.0, 0.0, 20.0);
             sample.flags = 0;

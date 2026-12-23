@@ -37,5 +37,10 @@ describe('FR-CAL-013 hole detection card', () => {
       'Shot 3: the zero does not use the hole (hole not clear).',
       'Not used: hole not clear 2, next shot too early 1',
     ]);
+    const stopped = result({ status: 'not_watched', holes: 3 });
+    expect(holeLines({ counts: { not_watched: 1 }, steps: 0, last: stopped }, shots)).toEqual([
+      'Shot 3: the zero does not use the hole (detection stopped, or no calibration).',
+      'Not used: detection stopped, or no calibration 1',
+    ]);
   });
 });

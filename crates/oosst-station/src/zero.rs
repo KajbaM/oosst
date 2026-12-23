@@ -45,6 +45,7 @@ fn default_scope(state: &AppState) -> CorrectionScope {
 /// The session, the selected camera of a camera session, and Z before a
 /// zero change.
 struct ZeroBase {
+    session_id: String,
     target_id: String,
     /// The selected camera of a camera session. Z is in its calibration.
     camera: Option<String>,
@@ -56,9 +57,9 @@ struct ZeroBase {
 /// Simulator sessions start from the session zero.
 async fn zero_base(state: &AppState) -> Result<ZeroBase, ApiError> {
     let current = snapshot(state).await?;
-    if current.session_id.is_none() {
+    let Some(session_id) = current.session_id.clone() else {
         return Err((StatusCode::CONFLICT, "No session is active".to_owned()));
-    }
+    };
     // Z of a camera session is in the camera calibration.
     let camera = if current.input_mode == "camera" {
         let settings = state.camera_settings.snapshot();
@@ -93,6 +94,7 @@ async fn zero_base(state: &AppState) -> Result<ZeroBase, ApiError> {
         },
     };
     Ok(ZeroBase {
+        session_id,
         target_id: current.target_id,
         camera: camera.map(|(device, _, _)| device),
         zero_old,
@@ -179,21 +181,27 @@ pub async fn change_zero(
     ))
 }
 
-/// The zero of the current session, for the hole detection.
-pub(crate) async fn current_zero(state: &AppState) -> Option<AimPosition> {
-    zero_base(state).await.ok().map(|base| base.zero_old)
+/// The zero of the session `session_id`, for the hole detection. None when
+/// it is not the current session.
+pub(crate) async fn current_zero(state: &AppState, session_id: &str) -> Option<AimPosition> {
+    let base = zero_base(state).await.ok()?;
+    (base.session_id == session_id).then_some(base.zero_old)
 }
 
 /// Applies the zero of the hole detection from now on (FR-CAL-013,
 /// docs/10 §6.6a). The recorded shots do not move. It stores a version
-/// with the reason `hole`. It changes nothing when the zero is not
-/// `expected` any more.
+/// with the reason `hole`. It changes nothing when `session_id` is not the
+/// current session or the zero is not `expected` any more.
 pub(crate) async fn apply_hole_zero(
     state: &AppState,
+    session_id: &str,
     expected: AimPosition,
     zero_new: AimPosition,
 ) -> Result<(), String> {
     let base = zero_base(state).await.map_err(|(_, message)| message)?;
+    if base.session_id != session_id {
+        return Err("The session of the shot ended".to_owned());
+    }
     if base.zero_old != expected {
         return Err("The zero changed at the same time".to_owned());
     }
