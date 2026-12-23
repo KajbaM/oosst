@@ -148,6 +148,15 @@ impl Tokens {
         Ok(removed)
     }
 
+    /// Deletes the token of `station_id`, if there is one: the user removed
+    /// the station from the list (FR-HUB-002).
+    pub fn unpair(&self, station_id: &str) -> Result<(), String> {
+        if lock(&self.map).remove(station_id).is_some() {
+            self.store()?;
+        }
+        Ok(())
+    }
+
     /// Writes the tokens to the file: a temporary file, then a rename.
     fn store(&self) -> Result<(), String> {
         let Some(path) = &self.file else {

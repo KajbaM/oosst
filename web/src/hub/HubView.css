@@ -26,6 +26,18 @@
   align-items: flex-end;
   gap: 8px;
 }
+.hub-remove {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.hub-remove p {
+  flex-basis: 100%;
+  margin: 0;
+}
 .hub-add label,
 .hub-pair label {
   display: flex;

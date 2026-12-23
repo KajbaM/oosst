@@ -287,6 +287,7 @@ pub const ROUTES: &[(&str, &str, Class)] = &[
     // The station list of the hub (docs/17 §4.9, FR-HUB-002).
     ("GET", "/api/v1/hub/stations", R),
     ("POST", "/api/v1/hub/stations", O),
+    ("DELETE", "/api/v1/hub/stations/{station_id}", O),
     ("POST", "/api/v1/hub/stations/{station_id}/pair", O),
     ("GET", "/api/v1/hub/stations/{station_id}/ws", R),
     (

@@ -702,6 +702,10 @@ Presets, implementation status (FR-MOD-002, FR-MOD-005; added 2026-11-17):
   - Errors: 502 `station_unreachable` when the connection fails or the name has no address; 504 `station_timeout` when the station does not answer in time; 502 `station_invalid_answer` with `details.reason`: `redirect` (a 3xx answer), `status` (another status than 200), `too_large`, `not_json`, `not_a_station` (`mode` is not `station`, for example another hub), `no_station_id` or `no_lane_number`.
   - The hub identifies the station by `station_id` of the answer. A second add of the same station keeps one entry with the new address.
   - The hub stores the manual stations in `hub-stations.v1.json` in its library folder: `{schema: "oosst.hub_stations.v1", stations: [{station_id, name, lane, url, address, port}]}`. At start the hub lists them as `offline` and reads each station once again. A file with another `schema` is not loaded; the log has a warning.
+- `DELETE /api/v1/hub/stations/{station_id}` (owner) removes a station from the list (FR-HUB-002). *Added 2026-12-23.*
+  - The hub deletes the entry, the stored address and the token of the station. The answer is `{station_id, removed: true}`; 404 `not_found` for a station that the hub does not list.
+  - The collected sessions stay in the History of the hub. The station keeps the hub in its list of paired clients until its owner revokes it (§4.8).
+  - A station that mDNS finds again comes back as not paired.
 - `POST /api/v1/hub/stations/{station_id}/pair` (owner) with `{pin}` pairs the hub with a listed station (FR-HUB-003). *Added 2026-12-20.*
   - The owner of the station starts a pairing for a role (§2), and the user types the PIN of the station on the hub. The hub sends `POST /api/v1/pairing/complete` `{pin, client_id, client_name}` to the station. `client_id` is the station id of the hub (`oosst-hub` when the hub has none), and `client_name` is `OOSST hub`. The station gives the role that its owner chose.
   - The answer is `{station_id, paired: true, role}`. It has no token.
@@ -805,6 +809,7 @@ Presets, implementation status (FR-MOD-002, FR-MOD-005; added 2026-11-17):
 | `/api/v1/history/sessions/{id}/traces` | `GET` read |
 | `/api/v1/hub/range/command` | `POST` coach |
 | `/api/v1/hub/stations` | `GET` read, `POST` owner |
+| `/api/v1/hub/stations/{station_id}` | `DELETE` owner |
 | `/api/v1/hub/stations/{station_id}/pair` | `POST` owner |
 | `/api/v1/hub/stations/{station_id}/targets/{target_id}` | `GET` read |
 | `/api/v1/hub/stations/{station_id}/ws` | `GET` read |
