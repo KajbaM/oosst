@@ -6,12 +6,14 @@ import { compareRows } from './compareRows';
 import { statisticsShotsJson } from './GroupStatistics';
 import { t } from './i18n';
 import type { SessionStatistics } from './SessionStats';
+import { resultShots } from './shotNumbers';
 import type { Shot } from './types';
 
+/** The statistics of the result shots, as the session info shows them (FR-SCO-005). */
 function statistics(shots: Shot[], rows: MetricCollection['rows']): SessionStatistics | null {
   try {
     return JSON.parse(
-      session_statistics_json(statisticsShotsJson(shots), JSON.stringify(rows)),
+      session_statistics_json(statisticsShotsJson(resultShots(shots)), JSON.stringify(rows)),
     ) as SessionStatistics;
   } catch {
     return null;
@@ -40,6 +42,7 @@ export default function SessionCompare({
   const [preferences] = useAnalysisPreferences();
   const [sessions, setSessions] = useState<{ id: string; title: string }[]>([]);
   const [otherId, setOtherId] = useState('');
+  const [error, setError] = useState('');
   const [other, setOther] = useState<{ shots: Shot[]; rows: MetricCollection['rows'] } | null>(null);
   useEffect(() => {
     let active = true;
@@ -47,8 +50,8 @@ export default function SessionCompare({
       .then((list) => {
         if (active) setSessions(Array.isArray(list) ? list.filter((item) => item.id !== sessionId) : []);
       })
-      .catch(() => {
-        if (active) setSessions([]);
+      .catch((reason: unknown) => {
+        if (active) setError(reason instanceof Error ? reason.message : t('compare.failed'));
       });
     return () => {
       active = false;
@@ -56,6 +59,7 @@ export default function SessionCompare({
   }, [sessionId]);
   useEffect(() => {
     setOther(null);
+    setError('');
     if (!otherId) return;
     let active = true;
     const id = encodeURIComponent(otherId);
@@ -69,8 +73,8 @@ export default function SessionCompare({
         if (active)
           setOther({ shots: detail.snapshot.shots, rows: Array.isArray(metrics.rows) ? metrics.rows : [] });
       })
-      .catch(() => {
-        if (active) setOther(null);
+      .catch((reason: unknown) => {
+        if (active) setError(reason instanceof Error ? reason.message : t('compare.failed'));
       });
     return () => {
       active = false;
@@ -103,6 +107,11 @@ export default function SessionCompare({
           </button>
         )}
       </header>
+      {error && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      )}
       {table && (
         <div className="table-scroll">
           <table className="stats-table" aria-label={t('compare.table')}>

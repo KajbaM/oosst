@@ -12,8 +12,15 @@ const sessionsById = {
 } as const;
 type Id = keyof typeof sessionsById;
 
+/** Session B also has shots that are not in its result (FR-SCO-005). */
+const OTHER_SHOTS: Record<number, { kind?: string; status?: string }> = {
+  6: { status: 'deleted' },
+  7: { status: 'excluded' },
+  8: { kind: 'sighter' },
+};
+
 const shotsFor = (id: Id) =>
-  [1, 2, 3, 4, 5].map((number) => ({
+  [1, 2, 3, 4, 5, ...(id === 'compare-b' ? [6, 7, 8] : [])].map((number) => ({
     id: number - 1,
     number,
     t_us: number * 5_000_000,
@@ -27,6 +34,7 @@ const shotsFor = (id: Id) =>
     display_number: number,
     series_index: 1,
     run: 1,
+    ...OTHER_SHOTS[number],
   }));
 const analysis = {
   shots: 5,
@@ -159,6 +167,7 @@ test('FR-HIST-005 History compares two sessions and uses one as the model', asyn
   await compare.getByLabel('Compare with').selectOption({ label: 'Compare fixture B' });
   const table = compare.getByRole('table', { name: 'Session comparison' });
   // Total of A: 101 … 105 tenths = 51.5. Total of B: 91 … 95 tenths = 46.5.
+  // The deleted, the excluded and the sighter shot of B do not count.
   const total = table.locator('tr[data-key="total"] td');
   await expect(total).toHaveText([/./, '51.50', '46.50', '+5.00']);
   await expect(table.locator('tr[data-key="n"] td').nth(3)).toHaveText('0.00');
