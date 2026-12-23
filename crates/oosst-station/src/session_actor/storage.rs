@@ -202,6 +202,7 @@ impl Actor {
             y_mm: trigger.aim.y_mm,
             pos_approx: trigger.pos_approx,
             interp: trigger.interp,
+            zero: Some(trigger.zero),
         });
         self.pending_audio = Some(meta);
         self.log_decision(

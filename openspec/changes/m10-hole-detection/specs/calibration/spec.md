@@ -21,6 +21,18 @@ Priority: C (Could) · Milestone: M10 · Ref: 10 §6.6a · Origin: `docs/archive
 - **WHEN** a simulated session with live shots has a zero error of (6, −4) mm and hole detection is on
 - **THEN** the zero goes to the correct value without a step past it, the stored shots do not move, and the session shows the last hole and the last step
 
+#### Scenario: Zero change between a shot and its result
+- **WHEN** the zero changes after a shot, before or after its decision, and before the detector has the result
+- **THEN** the zero rule uses the zero that is in the recorded position
+
+#### Scenario: New session before the result
+- **WHEN** a new session starts before the result of a shot of the last session
+- **THEN** the result does not change the zero, and the new session does not show it
+
+#### Scenario: Detection stops before the result
+- **WHEN** the session ends, or the camera, the target or the calibration changes, before the frames after the shot are complete
+- **THEN** the session shows the shot with the reason `not_watched`
+
 #### Scenario: Off by default
 - **WHEN** the user does not change the settings
 - **THEN** the station does not compare frames and does not change the zero
