@@ -1,4 +1,5 @@
 import { cardPrimitives, type Primitive, type PrintPage, type PrintTarget } from '../tools/print/drawing';
+import { wrapText } from '../tools/print/pdfText';
 
 /**
  * PDF session report pages (FR-PAR-015, docs/13 §8). A pure builder: the
@@ -92,10 +93,13 @@ class Layout {
     this.current.push(item);
   }
 
+  /** Adds `text` with a line break at the right margin. */
   text(text: string, x = MARGIN, size = TEXT, fill: 'black' | 'grey' = 'black') {
-    this.need(LINE);
-    this.add({ kind: 'text', x, y: this.y + size * 0.8, size, text, fill });
-    this.y += Math.max(LINE, size * 1.4);
+    for (const line of wrapText(text, size, MARGIN + WIDTH - x)) {
+      this.need(LINE);
+      this.add({ kind: 'text', x, y: this.y + size * 0.8, size, text: line, fill });
+      this.y += Math.max(LINE, size * 1.4);
+    }
   }
 
   heading(text: string) {
@@ -268,8 +272,12 @@ export function reportPages(input: ReportInput, sections: ReadonlySet<ReportSect
     for (const [key, value] of input.info) {
       layout.need(LINE);
       layout.add({ kind: 'text', x: MARGIN, y: layout.y + 2.4, size: TEXT, text: key, fill: 'grey' });
-      layout.add({ kind: 'text', x: MARGIN + 45, y: layout.y + 2.4, size: TEXT, text: value, fill: 'black' });
-      layout.y += LINE;
+      const x = MARGIN + 45;
+      for (const line of wrapText(value, TEXT, MARGIN + WIDTH - x)) {
+        layout.need(LINE);
+        layout.add({ kind: 'text', x, y: layout.y + 2.4, size: TEXT, text: line, fill: 'black' });
+        layout.y += LINE;
+      }
     }
   }
   if (sections.has('target')) {

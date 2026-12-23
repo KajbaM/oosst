@@ -1,10 +1,11 @@
 import type { Color, Primitive, PrintPage } from './drawing';
+import { PDF_ENCODING, pdfBytes } from './pdfText';
 
 /**
  * A small PDF 1.4 writer for the drawing list (FR-TOOL-001, design decision
  * 3): one page per sheet, uncompressed content streams, circles as four
- * Bézier curves, and the standard font Helvetica with WinAnsi encoding. The
- * content works in mm with y down: `cm` scales by 72 / 25.4 and flips y.
+ * Bézier curves, and the standard font Helvetica with WinAnsi encoding and
+ * more Latin letters (`pdfText.ts`). The content works in mm with y down: `cm` scales by 72 / 25.4 and flips y.
  */
 
 const PT_PER_MM = 72 / 25.4;
@@ -14,18 +15,8 @@ const GREY: Record<Color, string> = { black: '0', white: '1', grey: '0.6' };
 
 const num = (value: number) => String(Number(value.toFixed(4)));
 
-/** Latin-1 text in WinAnsi; other characters become a plain equivalent. */
-function winAnsi(text: string): string {
-  const special: Record<string, string> = { '−': '-', '–': '\x96', '—': '\x97', '’': '\x92' };
-  return Array.from(text, (char) => {
-    if (special[char]) return special[char];
-    const code = char.charCodeAt(0);
-    return code < 128 || (code >= 160 && code <= 255) ? char : '?';
-  }).join('');
-}
-
 function pdfString(text: string): string {
-  return `(${winAnsi(text).replace(/[\\()]/g, (char) => `\\${char}`)})`;
+  return `(${pdfBytes(text).replace(/[\\()]/g, (char) => `\\${char}`)})`;
 }
 
 function circlePath(cx: number, cy: number, r: number): string {
@@ -77,7 +68,7 @@ export function pdfDocument(pages: PrintPage[]): Uint8Array<ArrayBuffer> {
   objects.push(
     `<< /Type /Pages /Kids [${pageIds.map((id) => `${id} 0 R`).join(' ')}] /Count ${pages.length} >>`,
   );
-  objects.push('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
+  objects.push(`<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding ${PDF_ENCODING} >>`);
   for (const [index, page] of pages.entries()) {
     const width = page.width_mm * PT_PER_MM;
     const height = page.height_mm * PT_PER_MM;
@@ -103,6 +94,6 @@ export function pdfDocument(pages: PrintPage[]): Uint8Array<ArrayBuffer> {
   out += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
   out += offsets.map((offset) => `${String(offset).padStart(10, '0')} 00000 n \n`).join('');
   out += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
-  // Every character is one byte (WinAnsi), so the string length is the byte length.
+  // Every character is one byte (`pdfBytes`), so the string length is the byte length.
   return Uint8Array.from(out, (char) => char.charCodeAt(0));
 }

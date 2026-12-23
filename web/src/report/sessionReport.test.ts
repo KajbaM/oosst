@@ -4,6 +4,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { PrintPage, PrintTarget } from '../tools/print/drawing';
+import { textWidth } from '../tools/print/pdfText';
 import { pdfDocument } from '../tools/print/pdfWriter';
 import { reportPages, type ReportInput, type ReportSection } from './sessionReport';
 
@@ -100,5 +101,27 @@ describe('FR-PAR-015 PDF session report', () => {
     expect(text.startsWith('%PDF-1.4')).toBe(true);
     expect(text).toContain('(General information) Tj');
     expect(text).toContain('(Coach: steady hold) Tj');
+  });
+
+  it('fr_par_015_long_notes_break_in_the_margins', () => {
+    const words = Array.from({ length: 1200 }, (_, index) => `word${index}`);
+    const report = { ...input(1), notes: [`${words.join(' ')}\nSecond paragraph`, 'x'.repeat(300)] };
+    const pages = reportPages(report, new Set<ReportSection>(['notes']));
+    expect(pages.length).toBeGreaterThan(1);
+    const lines = pages.flatMap((page) =>
+      page.primitives.flatMap((item) => (item.kind === 'text' && item.size === 3 ? [item] : [])),
+    );
+    for (const line of lines) expect(line.x + textWidth(line.text, line.size)).toBeLessThanOrEqual(195);
+    const all = lines.map((line) => line.text);
+    expect(all.filter((line) => line.startsWith('word')).join(' ')).toBe(words.join(' '));
+    expect(all).toContain('Second paragraph');
+    expect(all.filter((line) => line.startsWith('x')).join('')).toHaveLength(300);
+  });
+
+  it('fr_par_015_long_info_values_break_in_their_column', () => {
+    const report = { ...input(1), info: [['Notes', 'warm hall '.repeat(40)]] as [string, string][] };
+    const pages = reportPages(report, new Set<ReportSection>(['info']));
+    const lines = texts(pages).filter((text) => text.startsWith('warm') || text.startsWith('hall'));
+    expect(lines.length).toBeGreaterThan(1);
   });
 });
