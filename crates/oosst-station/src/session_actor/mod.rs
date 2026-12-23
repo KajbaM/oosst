@@ -9,6 +9,7 @@
 
 mod drift;
 mod episodes;
+pub mod hole;
 mod lifecycle;
 mod metrics_job;
 pub mod mpi;
@@ -246,6 +247,13 @@ pub enum Command {
     /// The flag that makes the tracker measure the radius during the
     /// scale-lock step of the wizard (FR-CAL-004).
     MeasureRadius(Arc<std::sync::atomic::AtomicBool>),
+    /// The queue of the hole detection: each live shot goes into it
+    /// (FR-CAL-013).
+    HoleShots(tokio::sync::mpsc::Sender<hole::HoleShot>),
+    /// The running camera session, for the hole detection.
+    HoleSession(oneshot::Sender<Option<hole::HoleSession>>),
+    /// The result of the hole detection for one shot (A10).
+    HoleResult(hole::HoleResult),
     /// The camera settings: a target-swap break reads whether the selected
     /// camera has a scale for the new target (FR-MOD-008).
     CameraSettings(Arc<camera::CameraSettingsStore>),
@@ -568,6 +576,8 @@ pub struct Actor {
     newest_camera_at: Option<Instant>,
     /// Set while the scale-lock step runs (FR-CAL-004).
     measure_radius: Option<Arc<std::sync::atomic::AtomicBool>>,
+    /// The queue of the hole detection (FR-CAL-013).
+    hole_shots: Option<tokio::sync::mpsc::Sender<hole::HoleShot>>,
     /// The camera settings (FR-MOD-008); `None` in unit tests.
     camera: Option<Arc<camera::CameraSettingsStore>>,
     /// Calibration profiles (equipment, target) to create with the next
@@ -652,6 +662,7 @@ impl Actor {
             simulator: None,
             newest_camera_at: None,
             measure_radius: None,
+            hole_shots: None,
             camera: None,
             pending_profiles: Vec::new(),
             raw_pixels: None,
@@ -1179,6 +1190,11 @@ async fn run_command(
         }
         Command::Simulator(simulator) => actor.simulator = Some(simulator),
         Command::MeasureRadius(flag) => actor.measure_radius = Some(flag),
+        Command::HoleShots(sender) => actor.hole_shots = Some(sender),
+        Command::HoleSession(reply) => {
+            let _ = reply.send(actor.hole_session());
+        }
+        Command::HoleResult(result) => actor.hole_result(result),
         Command::CameraSettings(camera) => actor.camera = Some(camera),
         Command::NewSession { spec, reply } => {
             let mut result = outbox.commit(actor).await;

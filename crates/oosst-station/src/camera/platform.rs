@@ -563,6 +563,8 @@ fn stream_pipeline(
                         width: format.width,
                         height: format.height,
                         arrived_at: frame.arrived_at,
+                        at: session_instant(started_at, time.t_us),
+                        disc: disc_of(&released, sequence),
                     });
                     // An MJPEG frame goes to the preview as the camera sent it
                     // when it is not wider than the client limit.
@@ -759,6 +761,17 @@ fn stream_pipeline(
     result
 }
 
+/// The disc centre of the frame `sequence`: the tracker holds its sample
+/// for look-ahead, or released it at once.
+fn disc_of(released: &oosst_core::vision::Released, sequence: u64) -> Option<(f64, f64)> {
+    released
+        .held
+        .into_iter()
+        .chain(released.iter().map(|item| item.sample))
+        .find(|sample| sample.seq == sequence && sample.is_valid())
+        .map(|sample| (f64::from(sample.u_px), f64::from(sample.v_px)))
+}
+
 /// Full-frame search with the configured detector cascade (the same
 /// detectors and settings as live tracking, so the radius recorded at
 /// scale lock matches what the tracker measures).
@@ -778,6 +791,8 @@ pub fn detect_target(
                 height: luma.height(),
                 luma: luma.into_raw(),
                 arrived_at: std::time::Instant::now(),
+                at: std::time::Instant::now(),
+                disc: None,
             })
         }
     };
@@ -1366,6 +1381,8 @@ mod tests {
                 width: 96,
                 height: 96,
                 arrived_at,
+                at: arrived_at,
+                disc: None,
             })));
         settings
     }
