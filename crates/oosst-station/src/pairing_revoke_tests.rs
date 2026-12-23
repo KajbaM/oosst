@@ -2,7 +2,7 @@
 //! (FR-NET-006, FR-UI-004, docs/17 §2 and §4.8).
 
 use super::{
-    tokens::{bearer, call, cookie, hello, next, pair, socket, until},
+    tokens::{bearer, call, cookie, hello, next, pair, socket, socket_at, until},
     *,
 };
 
@@ -104,6 +104,56 @@ async fn fr_net_006_nfr_sec_004_revoke_closes_the_sockets_and_refuses_the_token(
     assert_eq!((status, error_code(&body)), (404, "not_found"), "{body}");
     let (_, body, _) = request(rig.owner, "GET", CLIENTS, "").await;
     assert_eq!(body["clients"].as_array().map(Vec::len), Some(1), "{body}");
+}
+
+/// FR-NET-006: the relay socket of a hub is a socket of the hub client. A
+/// revoke closes it, although the station of the lane still sends.
+#[tokio::test]
+async fn fr_net_006_revoke_closes_the_relay_sockets_of_a_hub() {
+    use crate::hub_discovery::{Discovery, Event, Sighting, Source};
+    let lane = station_named("s-1", true).await;
+    let address = lane.addr;
+    let rig = rig_of(crate::network_api::NetworkState::local(), |state| {
+        let discovery = Arc::new(Discovery::new(Arc::clone(&state.stats)));
+        discovery.apply(Event::Resolved(Sighting {
+            station_id: "s-1".to_owned(),
+            name: "Lane 1".to_owned(),
+            lane: 1,
+            addresses: vec![address.ip()],
+            port: address.port(),
+            instance: None,
+            url: None,
+            source: Source::Manual,
+        }));
+        discovery.tokens.insert_for_test("s-1", "station-token");
+        state.mode = crate::hub_mode::StationMode::Hub;
+        state.stations = Some(discovery);
+    })
+    .await;
+    let remote = rig.remote;
+    let open = |token: String| async move {
+        let cookie = [("cookie", format!("oosst_token={token}"))];
+        let mut ws = socket_at(remote, "/api/v1/hub/stations/s-1/ws", &cookie)
+            .await
+            .expect("relay");
+        let welcome = hello(&mut ws, Some(&token), &["state"]).await;
+        assert_eq!(welcome.expect("welcome")["type"], "welcome");
+        ws
+    };
+    let mut revoked = open(pair(&rig, "coach", "c-relay").await).await;
+    let mut kept = open(pair(&rig, "viewer", "v-relay").await).await;
+    let path = format!("{CLIENTS}/c-relay");
+    let (status, body, _) = request(rig.owner, "DELETE", &path, "").await;
+    assert_eq!(status, 200, "{body}");
+    let error = until(&mut revoked, "error").await;
+    assert_eq!(error["data"]["code"], "revoked", "{error}");
+    assert!(next(&mut revoked).await.is_none(), "the socket must close");
+    kept.send(Message::text(
+        json!({"type": "ping", "id": "p", "data": {"t0": 1}}).to_string(),
+    ))
+    .await
+    .expect("ping");
+    assert_eq!(until(&mut kept, "pong").await["id"], "p");
 }
 
 #[tokio::test]

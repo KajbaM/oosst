@@ -5,7 +5,7 @@ use axum::{
     http::{header, HeaderValue, StatusCode},
     response::{IntoResponse, Response},
     routing::{get, post, put},
-    Json, Router,
+    Extension, Json, Router,
 };
 use rust_embed::RustEmbed;
 use serde::{Deserialize, Serialize};
@@ -1736,6 +1736,7 @@ async fn camera_preview(
     State(state): State<AppState>,
     Path(id): Path<String>,
     Query(query): Query<PreviewQuery>,
+    paired: Option<Extension<access::Paired>>,
 ) -> Response {
     let limits = match camera::preview::PreviewLimits::from_query(query.max_fps, query.max_width) {
         Ok(limits) => limits,
@@ -1750,7 +1751,13 @@ async fn camera_preview(
         }
     });
     let stream = async_stream::stream! {
-        while let Some(frame) = receiver.recv().await {
+        loop {
+            let frame = tokio::select! {
+                frame = receiver.recv() => frame,
+                // The preview of a revoked client ends (FR-NET-006).
+                () = state.pairing.clients().revoked(paired.as_deref()) => break,
+            };
+            let Some(frame) = frame else { break };
             match frame {
                 Ok(frame) => {
                     let header = format!("--oosst-frame\r\nContent-Type: image/jpeg\r\nContent-Length: {}\r\n\r\n", frame.len());

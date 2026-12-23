@@ -29,12 +29,14 @@
 
 use crate::hub_discovery::Discovery;
 use crate::hub_stations_api::discovery;
+use crate::paired_clients::Paired;
 use crate::shooters_api::ApiError;
 use crate::AppState;
 use axum::extract::ws::{CloseFrame, Message, WebSocket};
 use axum::extract::{Path, State, WebSocketUpgrade};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
+use axum::Extension;
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
 use std::net::SocketAddr;
@@ -99,6 +101,7 @@ impl Drop for OpenGuard {
 pub async fn handler(
     State(state): State<AppState>,
     Path(station_id): Path<String>,
+    paired: Option<Extension<Paired>>,
     upgrade: WebSocketUpgrade,
 ) -> Response {
     let (discovery, address, token) = match target(&state, &station_id).await {
@@ -109,8 +112,16 @@ pub async fn handler(
     // that is open thus means a connected lane, also when the computer of
     // the station is off and the connect runs into its time-out.
     match connect(address, &token, &discovery).await {
-        Ok(station) => upgrade.on_upgrade(move |socket| async move {
-            relay(socket, discovery, &station_id, station, token).await;
+        Ok(station) => upgrade.on_upgrade(move |mut socket| async move {
+            let paired = paired.map(|client| client.0);
+            tokio::select! {
+                () = relay(&mut socket, discovery, &station_id, station, token) => {}
+                // The hub, not the station, refuses this browser client.
+                () = state.pairing.clients().revoked(paired.as_ref()) => {
+                    tracing::info!(%station_id, "hub relay: the owner revoked the client");
+                    crate::ws::close_revoked(socket).await;
+                }
+            }
         }),
         Err(error) => {
             discovery.relay.lost.fetch_add(1, Ordering::Relaxed);
@@ -149,7 +160,7 @@ async fn target(
 
 /// Relays the messages between the browser socket and the station socket.
 async fn relay(
-    mut browser: WebSocket,
+    browser: &mut WebSocket,
     discovery: Arc<Discovery>,
     station_id: &str,
     station: StationSocket,
@@ -214,7 +225,7 @@ async fn relay(
     }
     discovery.relay.lost.fetch_add(1, Ordering::Relaxed);
     tracing::info!(%station_id, "hub relay: the station connection closed");
-    close_lost(&mut browser).await;
+    close_lost(browser).await;
 }
 
 /// True for a station message that ends the pairing of the hub: `error`
