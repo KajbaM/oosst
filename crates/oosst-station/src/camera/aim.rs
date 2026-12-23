@@ -99,6 +99,37 @@ impl CameraSettingsStore {
         })
     }
 
+    /// Sets the zero of each camera calibration in the settings file to 0,
+    /// except for the targets of `versions` with the selected camera. After
+    /// a change of the equipment profile, the other zeros belong to the
+    /// former profile (docs/10 §8). Returns the number of changed zeros.
+    pub fn clear_former_zeros(&self, versions: &CalibrationVersions) -> Result<usize, String> {
+        let snapshot = self.snapshot();
+        let former: Vec<String> = snapshot
+            .calibrations
+            .iter()
+            .filter(|(key, camera)| {
+                let current = snapshot.selected_device_id.as_deref().is_some_and(|id| {
+                    versions.contains_key(&camera.target_id)
+                        && **key == super::calibration_key(id, &camera.target_id)
+                });
+                !current && (camera.zero_x_mm, camera.zero_y_mm) != (0.0, 0.0)
+            })
+            .map(|(key, _)| key.clone())
+            .collect();
+        if former.is_empty() {
+            return Ok(0);
+        }
+        self.update(|settings| {
+            for key in &former {
+                if let Some(camera) = settings.calibrations.get_mut(key) {
+                    [camera.zero_x_mm, camera.zero_y_mm] = [0.0, 0.0];
+                }
+            }
+        })?;
+        Ok(former.len())
+    }
+
     /// The current calibration version of the target, if one is loaded.
     pub fn calibration_version(&self, target_id: &str) -> Option<Arc<CalibrationVersion>> {
         self.versions.load().get(target_id).cloned()

@@ -436,10 +436,19 @@ async fn store(
 ///   profile.
 /// - A version that does not know its camera keeps its zero. The scale comes
 ///   from the calibration of the selected camera.
-/// - A target that has versions of other cameras only takes the calibration
-///   of the selected camera.
+/// - A target that has versions of other cameras only takes the scale of
+///   the selected camera.
+/// - The zero of a calibration without a version of this profile belongs to
+///   the former profile. It becomes 0.
 pub async fn load_equipment(state: &AppState) -> Result<(), String> {
     let foreign = load(state).await?;
+    if context(state).is_some() {
+        let versions = state.camera_settings.calibration_versions();
+        let cleared = state.camera_settings.clear_former_zeros(&versions)?;
+        if cleared > 0 {
+            tracing::info!(cleared, "zeros of the former equipment profile not used");
+        }
+    }
     let Some(device_id) = selected_camera(state) else {
         return Ok(());
     };
