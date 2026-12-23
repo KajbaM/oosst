@@ -403,8 +403,6 @@ async fn station_main(scratch: Option<&locations::Scratch>) -> anyhow::Result<()
         .context("loading trace settings")?
         .map_err(anyhow::Error::msg)?;
     logging::apply(app_settings.current().station.log_level);
-    // The daily backup keeps `storage.backups_keep` automatic backups.
-    data_api::spawn_daily(Arc::clone(&history_store), Arc::clone(&app_settings));
     camera_settings.tracking.app.store(app_settings.current());
     commands
         .send(Command::GapBreak(gap_break_override(
@@ -524,6 +522,8 @@ async fn station_main(scratch: Option<&locations::Scratch>) -> anyhow::Result<()
     if let Err(error) = calibration_sync::import(&state).await {
         tracing::warn!(%error, "camera calibrations not imported as versions");
     }
+    // The daily backup keeps `storage.backups_keep` automatic backups.
+    drop(tokio::spawn(data_api::run_daily(state.clone())));
     // The hub starts no capture task (FR-HUB-001).
     for task in state.mode.tasks() {
         match task {

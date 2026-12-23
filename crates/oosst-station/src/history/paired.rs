@@ -88,6 +88,33 @@ pub fn all(connection: &Connection) -> Result<Vec<Stored>, String> {
     Ok(clients)
 }
 
+/// Replaces all paired clients with `clients`, with their times. A restore
+/// of a backup keeps the clients of the live library with it (FR-NET-006).
+pub fn replace_all(connection: &mut Connection, clients: &[Stored]) -> Result<(), String> {
+    let error = |error: rusqlite::Error| error.to_string();
+    let transaction = connection.transaction().map_err(error)?;
+    transaction
+        .execute("DELETE FROM paired_client", [])
+        .map_err(error)?;
+    for client in clients {
+        transaction
+            .execute(
+                "INSERT INTO paired_client(client_id,client_name,role,token_hash,created_utc,last_seen_utc)
+                VALUES(?1,?2,?3,?4,?5,?6)",
+                params![
+                    client.client_id,
+                    client.client_name,
+                    client.role,
+                    client.token_hash.as_slice(),
+                    client.created_utc,
+                    client.last_seen_utc
+                ],
+            )
+            .map_err(error)?;
+    }
+    transaction.commit().map_err(error)
+}
+
 /// Deletes a client. Returns true when the row existed.
 pub fn delete(connection: &Connection, client_id: &str) -> Result<Value, String> {
     connection

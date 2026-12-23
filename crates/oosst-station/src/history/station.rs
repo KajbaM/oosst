@@ -37,6 +37,35 @@ pub fn station_id(connection: &Connection, candidate: &str) -> Result<Value, Str
     }
 }
 
+/// Writes the station id of the library `from` to the library `to`. The id
+/// belongs to the station, not to the content of a backup (FR-NET-004).
+/// Without an id in `from`, `to` does not change.
+pub fn copy(from: &Connection, to: &Connection) -> Result<(), String> {
+    use rusqlite::OptionalExtension;
+    let error = |error: rusqlite::Error| error.to_string();
+    let text: Option<String> = from
+        .query_row(
+            "SELECT value_json FROM app_setting WHERE key=?1",
+            [KEY],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(error)?;
+    let Some(text) = text else {
+        return Ok(());
+    };
+    to.execute(
+        &format!(
+            "INSERT INTO app_setting(key,value_json,updated_utc) VALUES(?1,?2,{NOW_UTC})
+            ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json,
+                updated_utc=excluded.updated_utc"
+        ),
+        params![KEY, text],
+    )
+    .map(|_| ())
+    .map_err(error)
+}
+
 #[cfg(test)]
 mod tests {
     use crate::history::HistoryStore;

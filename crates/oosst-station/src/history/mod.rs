@@ -52,6 +52,8 @@ mod streams;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_backup;
+#[cfg(test)]
 mod tests_import;
 #[cfg(test)]
 mod tests_ranges;
@@ -324,9 +326,6 @@ enum Op {
     /// Import a checked session file: path, session id, conflict choice
     /// (FR-DATA-005).
     Import(std::path::PathBuf, String, archive::OnConflict),
-    /// Write a backup: library path, kind (FR-SET-009).
-    /// Library, kind, and the automatic backups to keep (FR-DATA-006).
-    Backup(std::path::PathBuf, &'static str, usize),
     /// Restore a backup: library path, backup name (FR-SET-009).
     Restore(std::path::PathBuf, String),
     /// Delete every stored session: library path (FR-SET-009).
@@ -368,12 +367,11 @@ pub struct HistoryStats {
 }
 
 /// The op kinds of [`HistoryStats::write`], by the index of [`Op::kind`].
-const OP_KINDS: [&str; 9] = [
+const OP_KINDS: [&str; 8] = [
     "save",
     "save_light",
     "delete",
     "recompute",
-    "backup",
     "restore",
     "import",
     "close",
@@ -388,11 +386,10 @@ impl Op {
             Op::Save(_) => 0,
             Op::Delete(_) | Op::HistoryDelete { .. } | Op::DeleteSessions(_) => 2,
             Op::Recompute { .. } => 3,
-            Op::Backup(..) => 4,
-            Op::Restore(..) => 5,
-            Op::Import(..) => 6,
-            Op::Close => 7,
-            _ => 8,
+            Op::Restore(..) => 4,
+            Op::Import(..) => 5,
+            Op::Close => 6,
+            _ => 7,
         }
     }
 }
@@ -830,16 +827,6 @@ impl HistoryWriter {
             .map(|deleted| deleted == Value::Bool(true))
     }
 
-    /// Writes a backup of kind `auto`, `manual` or `safety` (FR-SET-009).
-    pub async fn backup(
-        &self,
-        library: std::path::PathBuf,
-        kind: &'static str,
-        keep: usize,
-    ) -> Result<Value, String> {
-        self.send(Op::Backup(library, kind, keep)).await
-    }
-
     /// Restores the backup `name` after a safety backup (FR-SET-009).
     pub async fn restore_backup(
         &self,
@@ -1118,21 +1105,17 @@ impl Writer {
             }
             Op::TargetDelete(id) => custom_targets::delete(&self.connection, id),
             Op::Import(path, id, on_conflict) => {
+                self.forget_all();
                 let answer = archive::import(&mut self.connection, path, id, *on_conflict)?;
                 self.recompute_import(&answer);
                 Ok(answer)
             }
-            Op::Backup(library, kind, keep) => {
-                let entry = backups::create(&self.connection, library, kind, &now_utc())?;
-                if *kind == "auto" {
-                    backups::prune(library, *keep)?;
-                }
-                Ok(entry)
-            }
             Op::Restore(library, name) => {
+                self.forget_all();
                 backups::restore(&mut self.connection, library, name, &now_utc())
             }
             Op::DeleteSessions(library) => {
+                self.forget_all();
                 backups::delete_sessions(&mut self.connection, library, &now_utc())
             }
             Op::PairedClient(client) => paired::insert(&self.connection, client),
@@ -1144,6 +1127,14 @@ impl Writer {
 }
 
 impl Writer {
+    /// Forgets the rows and streams written last: the operation replaces
+    /// stored sessions.
+    fn forget_all(&mut self) {
+        self.cache.clear();
+        self.aim = aim::AimStreams::default();
+        self.streams = streams::AuxStreams::default();
+    }
+
     /// Recomputes an imported session that another core version derived
     /// (FR-SCO-009, docs/16 §6). The answer of the import comes after it, so
     /// each later read has the values of this core version. A failure keeps
@@ -1222,20 +1213,7 @@ impl HistoryStore {
         #[cfg(test)]
         write_cost::apply_test_synchronous(&connection)?;
         schema::migrate(&mut connection, &path, version)?;
-        // A confirmed discard or History delete whose undo window was cut
-        // short by a crash still deletes the session (docs/12 §2,
-        // FR-REP-008).
-        let discarded: Vec<String> = connection
-            .prepare("SELECT id FROM session WHERE status='discarded'")
-            .map_err(error)?
-            .query_map([], |row| row.get(0))
-            .map_err(error)?
-            .collect::<Result<_, _>>()
-            .map_err(error)?;
-        for id in discarded {
-            delete(&mut connection, &id)?;
-        }
-        recover_interrupted(&connection)?;
+        settle(&mut connection)?;
         // Sessions derived by another core version are recomputed when the
         // writer is idle (docs/16 §6).
         let mut stale = recompute::stale_sessions(&connection)?;
@@ -1354,6 +1332,39 @@ impl HistoryStore {
             .busy_timeout(Duration::from_secs(5))
             .map_err(error)?;
         Ok(connection)
+    }
+
+    /// Writes a backup of kind `auto` or `manual` and deletes the automatic
+    /// backups after the newest `keep` (FR-SET-009, FR-DATA-006). It uses
+    /// its own read connection, so the saves of a session do not wait for
+    /// the copy of the library (NFR-REL-002). It blocks for the time of
+    /// the copy.
+    pub fn backup(&self, kind: &'static str, keep: usize) -> Result<Value, String> {
+        self.stats.queued.fetch_add(1, Ordering::Relaxed);
+        let result = self
+            .reader()
+            .and_then(|connection| backups::create(&connection, &self.path, kind, &now_utc()))
+            .and_then(|entry| {
+                if kind == "auto" {
+                    backups::prune(&self.path, keep)?;
+                }
+                Ok(entry)
+            });
+        // A failed backup counts as a History error (A10).
+        self.stats.record(&result);
+        result
+    }
+
+    /// The number of stored sessions.
+    pub fn session_count(&self) -> Result<u64, String> {
+        self.reader()?
+            .query_row(
+                "SELECT count(*) FROM session WHERE status!='discarded'",
+                [],
+                |row| row.get::<_, i64>(0),
+            )
+            .map(|count| count.unsigned_abs())
+            .map_err(error)
     }
 
     /// The paired clients (FR-NET-003). The station reads them once at
@@ -1717,6 +1728,24 @@ fn session_detail(connection: &Connection, id: &str) -> Result<Option<Value>, St
         "calibration_profile_id":profile_id,"raw_detections":raw_detections,
         "lane":lane_value(lane)}),
     ))
+}
+
+/// Brings a library to the state after a start of the station. No session
+/// is open, and no undo window is open: a confirmed discard or History
+/// delete whose window a crash cut short still deletes the session
+/// (docs/12 §2, FR-REP-008).
+fn settle(connection: &mut Connection) -> Result<(), String> {
+    let discarded: Vec<String> = connection
+        .prepare("SELECT id FROM session WHERE status='discarded'")
+        .map_err(error)?
+        .query_map([], |row| row.get(0))
+        .map_err(error)?
+        .collect::<Result<_, _>>()
+        .map_err(error)?;
+    for id in discarded {
+        delete(connection, &id)?;
+    }
+    recover_interrupted(connection)
 }
 
 /// Interrupted sessions become `recovered` (docs/12 §2, NFR-REL-001).
