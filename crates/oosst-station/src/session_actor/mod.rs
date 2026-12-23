@@ -253,7 +253,10 @@ pub enum Command {
     /// The running camera session, for the hole detection.
     HoleSession(oneshot::Sender<Option<hole::HoleSession>>),
     /// The result of the hole detection for one shot (A10).
-    HoleResult(hole::HoleResult),
+    HoleResult {
+        session_id: String,
+        result: hole::HoleResult,
+    },
     /// The camera settings: a target-swap break reads whether the selected
     /// camera has a scale for the new target (FR-MOD-008).
     CameraSettings(Arc<camera::CameraSettingsStore>),
@@ -439,6 +442,7 @@ struct PendingShot {
     score: oosst_core::Score,
     pos_approx: bool,
     interp: Option<view::ShotInterp>,
+    zero: Option<oosst_core::AimPosition>,
     timing_approx: bool,
     episode_start_us: i64,
     episode_id: Option<u64>,
@@ -1194,7 +1198,7 @@ async fn run_command(
         Command::HoleSession(reply) => {
             let _ = reply.send(actor.hole_session());
         }
-        Command::HoleResult(result) => actor.hole_result(result),
+        Command::HoleResult { session_id, result } => actor.hole_result(&session_id, result),
         Command::CameraSettings(camera) => actor.camera = Some(camera),
         Command::NewSession { spec, reply } => {
             let mut result = outbox.commit(actor).await;

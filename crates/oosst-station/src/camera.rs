@@ -376,6 +376,8 @@ impl TimedDetection {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TriggerAim {
     pub aim: oosst_core::AimPosition,
+    /// The zero in `aim`.
+    pub zero: oosst_core::AimPosition,
     /// Nearest-sample position instead of bracketing interpolation
     /// (`pos_approx`).
     pub pos_approx: bool,
@@ -1305,6 +1307,7 @@ impl CameraSettingsStore {
                     .raw_to_aim(u, v)
                     .map(|aim| TriggerAim {
                         aim,
+                        zero: calibration.transform.zero,
                         pos_approx: approx,
                         interp,
                     })
