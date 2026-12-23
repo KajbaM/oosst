@@ -1,0 +1,143 @@
+{
+  "schema": "oosst.dataset.v1",
+  "station_version": "0.8.6",
+  "core_version": "0.8.6",
+  "created_utc": "2026-12-23T04:43:14.228Z",
+  "duration_s": 24.0,
+  "camera": {
+    "device_id": "oosst-sim-camera",
+    "settings": {
+      "calibrations": {
+        "oosst-sim-camera|issf_10m_air_pistol": {
+          "image_height": 240,
+          "image_width": 320,
+          "px_per_nominal_mm": 2.0,
+          "quality_warning": null,
+          "radius_px": 59.5,
+          "saved_unix_ms": 1798000994150,
+          "target_id": "issf_10m_air_pistol",
+          "zero_x_mm": 0.0,
+          "zero_y_mm": 0.0
+        }
+      },
+      "controls": {},
+      "identities": {},
+      "modes": {
+        "oosst-sim-camera": {
+          "fourcc": "YUYV",
+          "height": 240,
+          "interval_denominator": 100,
+          "interval_numerator": 1,
+          "width": 320
+        }
+      },
+      "schema_version": 1,
+      "selected_device_id": "oosst-sim-camera",
+      "selected_equipment_id": "01a2a135-e75c-72c8-97a9-b8169a423c47",
+      "trace": {
+        "outside_hold_ms": 1500
+      }
+    }
+  },
+  "audio": {
+    "device": {
+      "id": "oosst-sim-microphone",
+      "name": "Simulated microphone",
+      "reason": "selected"
+    },
+    "samples": 1152000
+  },
+  "target_id": "issf_10m_air_pistol",
+  "calibration": null,
+  "audio_file": "audio.flac",
+  "audio_rate": 48000,
+  "audio_start_us": 55256,
+  "frames": 2372,
+  "dropped_frames": 0,
+  "dropped_audio_periods": 0,
+  "complete": true,
+  "scenario": {
+    "audio": {
+      "av_offset_ms": 0.0,
+      "click_db": -12,
+      "noise_db": -60,
+      "rate": 48000
+    },
+    "camera": {
+      "drop_probability": 0.01,
+      "jitter_us": 200,
+      "spikes": [
+        {
+          "dx_mm": 15,
+          "dy_mm": -5,
+          "t_s": 3.98
+        },
+        {
+          "dx_mm": -12,
+          "dy_mm": -10,
+          "t_s": 9.05
+        },
+        {
+          "dx_mm": 0,
+          "dy_mm": -16,
+          "t_s": 14.14
+        },
+        {
+          "dx_mm": 14,
+          "dy_mm": 0,
+          "t_s": 18.9
+        }
+      ]
+    },
+    "duration_s": 24,
+    "exposure_us": 1500,
+    "format": "YUYV",
+    "fps": 100,
+    "lighting": {
+      "black": 25,
+      "gradient": 20,
+      "noise_sigma": 0,
+      "paper": 200
+    },
+    "name": "Golden dataset, 10 m air pistol, partial target at the frame edge, spikes, lost frames, YUYV 100 fps",
+    "px_per_mm": 2.0,
+    "resolution": [
+      320,
+      240
+    ],
+    "seed": 21,
+    "shooter": {
+      "aim_time_s": [
+        1.0,
+        1.2
+      ],
+      "approach_s": [
+        0.4,
+        0.5
+      ],
+      "breath_mm": 0.6,
+      "flinch_mm": 0.0,
+      "follow_through_s": 1.0,
+      "hold_sigma_mm": 2.5,
+      "mpi_mm": [
+        0,
+        35
+      ],
+      "off_target_s": [
+        2.4,
+        2.6
+      ],
+      "pulse_mm": 0.2,
+      "tremor_hz": 9.5,
+      "tremor_mm": 0.1
+    },
+    "shots": {
+      "count": 10,
+      "fire_mode": "dry",
+      "recoil": false
+    },
+    "target_id": "issf_10m_air_pistol"
+  },
+  "notes": "",
+  "licence": "CC-BY-4.0"
+}

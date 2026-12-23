@@ -1,0 +1,82 @@
+{
+  "name": "Golden dataset, 10 m air pistol, partial target at the frame edge, spikes, lost frames, YUYV 100 fps",
+  "seed": 21,
+  "duration_s": 24,
+  "fps": 100,
+  "format": "YUYV",
+  "resolution": [
+    320,
+    240
+  ],
+  "target_id": "issf_10m_air_pistol",
+  "px_per_mm": 2.0,
+  "lighting": {
+    "paper": 200,
+    "black": 25,
+    "gradient": 20,
+    "noise_sigma": 0
+  },
+  "exposure_us": 1500,
+  "shooter": {
+    "hold_sigma_mm": 2.5,
+    "tremor_hz": 9.5,
+    "tremor_mm": 0.1,
+    "pulse_mm": 0.2,
+    "breath_mm": 0.6,
+    "flinch_mm": 0.0,
+    "aim_time_s": [
+      1.0,
+      1.2
+    ],
+    "off_target_s": [
+      2.4,
+      2.6
+    ],
+    "approach_s": [
+      0.4,
+      0.5
+    ],
+    "follow_through_s": 1.0,
+    "mpi_mm": [
+      0,
+      35
+    ]
+  },
+  "shots": {
+    "count": 10,
+    "fire_mode": "dry",
+    "recoil": false
+  },
+  "audio": {
+    "rate": 48000,
+    "click_db": -12,
+    "noise_db": -60,
+    "av_offset_ms": 0.0
+  },
+  "camera": {
+    "drop_probability": 0.01,
+    "jitter_us": 200,
+    "spikes": [
+      {
+        "t_s": 3.98,
+        "dx_mm": 15,
+        "dy_mm": -5
+      },
+      {
+        "t_s": 9.05,
+        "dx_mm": -12,
+        "dy_mm": -10
+      },
+      {
+        "t_s": 14.14,
+        "dx_mm": 0,
+        "dy_mm": -16
+      },
+      {
+        "t_s": 18.9,
+        "dx_mm": 14,
+        "dy_mm": 0
+      }
+    ]
+  }
+}
