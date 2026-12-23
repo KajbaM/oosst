@@ -133,18 +133,32 @@ fn microphone_item(state: &AppState) -> Value {
     microphone_facts(&state.audio.status())
 }
 
-/// The microphone item from the audio status.
+/// The microphone item from the audio status. An idle microphone is ready,
+/// as an idle camera: a camera session opens it (FR-CAP-009).
 fn microphone_facts(audio: &Value) -> Value {
-    let link = audio["link"]["status"].clone();
-    let error = device_error(&audio["link"], &audio["error"]);
-    let status = if audio["running"] == true && link == "connected" {
+    let link = &audio["link"];
+    let error = device_error(link, &audio["error"]);
+    let stopped = audio["stopped_by_user"] == true;
+    let running = audio["running"] == true && link["status"] == "connected";
+    let status = if running {
         "ok"
-    } else if link == "lost" || audio["input"].is_null() || !error.is_null() {
+    } else if link["status"] == "lost" || link["present"] == false || !error.is_null() {
         "fail"
+    } else if link["status"] == "idle" && link["present"] == true && !stopped {
+        "ok"
     } else {
         "warn"
     };
-    json!({"status": status, "device_id": audio["input"]["id"], "link": link, "error": error})
+    let input = &audio["input"]["id"];
+    let device_id = if input.is_null() {
+        &link["device_id"]
+    } else {
+        input
+    };
+    json!({
+        "status": status, "device_id": device_id, "link": link["status"], "running": running,
+        "present": link["present"], "stopped_by_user": stopped, "error": error,
+    })
 }
 
 fn warning_json(warnings: &[CalibrationWarning]) -> Value {
@@ -280,16 +294,28 @@ mod tests {
             (&back["status"], &back["error"]),
             (&json!("ok"), &Value::Null)
         );
-        // No capture yet and no error: only a check.
-        let idle = microphone_facts(&audio(
-            false,
-            json!({"status": "idle", "present": true, "last_error": null}),
-            Value::Null,
-        ));
+    }
+
+    /// FR-PRO-003, FR-CAP-009: before the first capture the checklist showed
+    /// "No microphone is selected", also with a connected microphone.
+    #[test]
+    fn fr_pro_003_an_idle_microphone_is_ready_when_a_session_opens_it() {
+        let idle = |present: Value, stopped: bool| {
+            microphone_facts(&json!({
+                "running": false, "input": null, "error": null, "stopped_by_user": stopped,
+                "link": {"status": "idle", "present": present, "device_id": "auto"},
+            }))
+        };
+        let ready = idle(json!(true), false);
         assert_eq!(
-            (&idle["status"], &idle["error"]),
-            (&json!("warn"), &Value::Null)
+            (&ready["status"], &ready["device_id"], &ready["running"]),
+            (&json!("ok"), &json!("auto"), &json!(false))
         );
+        // The user stopped it: a session does not open it.
+        assert_eq!(idle(json!(true), true)["status"], "warn");
+        assert_eq!(idle(json!(false), false)["status"], "fail");
+        // Before the first presence check.
+        assert_eq!(idle(Value::Null, false)["status"], "warn");
     }
 
     /// An unplugged device has no cause text: the user connects it again.
