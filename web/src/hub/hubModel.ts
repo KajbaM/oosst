@@ -41,6 +41,8 @@ export interface LaneShot {
   x_mm: number;
   y_mm: number;
   score_tenths: number;
+  /** The target face of the shot (docs/12 §3.4). */
+  target_id?: string;
 }
 
 /** The live state of one lane. */
@@ -145,7 +147,18 @@ function shotOf(value: unknown): LaneShot | null {
     typeof score_tenths !== 'number'
   )
     return null;
-  return { number, x_mm, y_mm, score_tenths };
+  const target_id = value.target_id;
+  return { number, x_mm, y_mm, score_tenths, ...(typeof target_id === 'string' ? { target_id } : {}) };
+}
+
+/**
+ * The shot that the tile draws: the last shot, when it is on the current
+ * face. After a target swap, a shot of the former face is not drawn; the
+ * tile still shows its score.
+ */
+export function drawnShot(lane: LaneState): LaneShot | null {
+  const shot = lane.lastShot;
+  return shot && (shot.target_id ?? lane.targetId) === lane.targetId ? shot : null;
 }
 
 /**

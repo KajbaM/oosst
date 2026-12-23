@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyLaneEvent,
+  drawnShot,
   emptyLane,
   parseStations,
   relayUrl,
@@ -143,6 +144,15 @@ describe('FR-HUB-004 hub grid model', () => {
     ];
     const lane = applyLaneEvent(emptyLane(), { type: 'state', data: { status: 'running', shots } }, 1);
     expect(lane.lastShot).toMatchObject({ number: 1 });
+  });
+
+  it('FR-HUB-004 a shot of the former face is not drawn after a target swap', () => {
+    const shots = [{ number: 1, x_mm: 0, y_mm: 0, score_tenths: 104, target_id: 'precision' }];
+    const lane = (target_id: string) =>
+      applyLaneEvent(emptyLane(), { type: 'state', data: { status: 'running', target_id, shots } }, 1);
+    expect(drawnShot(lane('precision'))).toMatchObject({ number: 1 });
+    expect(drawnShot(lane('rapid'))).toBeNull();
+    expect(lane('rapid').lastShot).toMatchObject({ score_tenths: 104 });
   });
 
   it('FR-HUB-004 tile state: not paired, offline, connecting, connected and lost', () => {
