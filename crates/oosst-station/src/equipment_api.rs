@@ -252,7 +252,8 @@ fn send_lane(state: &AppState, settings: &Settings) {
 pub async fn activate(state: &AppState, row: &Value) -> Result<(), String> {
     let _layers = LAYERS.lock().await;
     let id = row["id"].as_str().unwrap_or_default();
-    let changed = current_id(state).as_deref() != Some(id);
+    let former = current_id(state);
+    let changed = former.as_deref() != Some(id);
     let camera: EquipmentCamera =
         serde_json::from_value(row["camera"].clone()).map_err(|error| error.to_string())?;
     let mut layer = row["detection"].clone();
@@ -309,7 +310,12 @@ pub async fn activate(state: &AppState, row: &Value) -> Result<(), String> {
         }
     }
     selected?;
-    crate::calibration_sync::load(state).await
+    if changed && former.is_some() {
+        crate::calibration_sync::load_equipment(state).await
+    } else {
+        // At startup the import follows, and it reads the settings file.
+        crate::calibration_sync::load(state).await.map(|_| ())
+    }
 }
 
 /// Changes the shot fingerprints with `change` and stores them in the

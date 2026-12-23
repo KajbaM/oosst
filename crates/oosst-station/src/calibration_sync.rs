@@ -8,7 +8,10 @@
 //!   the current version and takes only the changed values, so the current
 //!   version stays the source of truth for the scale and the zero.
 //! - `import` stores the camera calibrations of the station settings file
-//!   as `import` versions at startup.
+//!   as `import` versions at startup and after the selection of another
+//!   camera. The scale belongs to one camera.
+//! - `load_equipment` loads the versions after a change of the equipment
+//!   profile and makes the settings file agree with them.
 //!
 //! - `store_wizard` stores an accepted result of the calibration wizard as
 //!   a `wizard` version (FR-CAL-007).
@@ -27,7 +30,7 @@ use crate::AppState;
 use oosst_core::geometry::CalibrationParams;
 use serde::Serialize;
 use serde_json::Value;
-use std::sync::Arc;
+use std::{collections::BTreeMap, sync::Arc};
 
 /// The library and the current equipment profile, outside simulator mode.
 fn context(state: &AppState) -> Option<(Arc<HistoryStore>, String)> {
@@ -80,20 +83,92 @@ fn current_versions(
     Ok(versions)
 }
 
+/// The newest version of each target in `foreign` that belongs to the
+/// camera `device_id`, by target.
+fn versions_of_camera(
+    history: &HistoryStore,
+    equipment_id: &str,
+    device_id: &str,
+    foreign: &[String],
+) -> Result<BTreeMap<String, CalibrationParams>, String> {
+    let mut found = BTreeMap::new();
+    for target_id in foreign {
+        let Some(current) = history.calibration_current(equipment_id, target_id)? else {
+            continue;
+        };
+        let profile = current["profile"]["id"].as_str().unwrap_or_default();
+        let newest = history
+            .calibration_versions(profile)?
+            .iter()
+            .rev()
+            .filter_map(|row| parse(row).ok().flatten())
+            .find(|version| version.params.camera_id.as_deref() == Some(device_id));
+        if let Some(version) = newest {
+            found.insert(target_id.clone(), version.params);
+        }
+    }
+    Ok(found)
+}
+
 /// Gives the current versions of the current equipment profile to the
-/// camera path (FR-CAL-015).
-pub async fn load(state: &AppState) -> Result<(), String> {
+/// camera path (FR-CAL-015). A version of another camera than the selected
+/// one is not valid for it. The newest version of the selected camera then
+/// becomes the current one. Returns the targets that have versions of other
+/// cameras only.
+pub async fn load(state: &AppState) -> Result<Vec<String>, String> {
     let Some((history, equipment_id)) = context(state) else {
         state
             .camera_settings
             .set_calibration_versions(CalibrationVersions::new());
-        return Ok(());
+        return Ok(Vec::new());
     };
-    let versions = tokio::task::spawn_blocking(move || current_versions(&history, &equipment_id))
-        .await
-        .map_err(|error| error.to_string())??;
+    let selected = state.camera_settings.snapshot().selected_device_id;
+    let profile_camera = state
+        .camera_settings
+        .equipment()
+        .and_then(|(_, camera)| camera.device_id);
+    let (store_of, equipment) = (Arc::clone(&history), equipment_id.clone());
+    let camera = selected.clone();
+    let (versions, mut foreign, restored) = tokio::task::spawn_blocking(move || {
+        let mut versions = current_versions(&store_of, &equipment)?;
+        let mut foreign = Vec::new();
+        if let Some(camera) = camera.as_deref() {
+            versions.retain(|target_id, version| {
+                let owner = version
+                    .params
+                    .camera_id
+                    .as_ref()
+                    .or(profile_camera.as_ref());
+                let own = owner.is_none_or(|owner| owner == camera);
+                if !own {
+                    foreign.push(target_id.clone());
+                }
+                own
+            });
+        }
+        let restored = match camera.as_deref() {
+            Some(camera) => versions_of_camera(&store_of, &equipment, camera, &foreign)?,
+            None => BTreeMap::new(),
+        };
+        Ok::<_, String>((versions, foreign, restored))
+    })
+    .await
+    .map_err(|error| error.to_string())??;
     state.camera_settings.set_calibration_versions(versions);
-    Ok(())
+    foreign.retain(|target_id| !restored.contains_key(target_id));
+    for (target_id, params) in restored {
+        let equipment_id = equipment_id.clone();
+        store(
+            state,
+            &history,
+            equipment_id,
+            &target_id,
+            VersionReason::Import,
+            params,
+        )
+        .await?;
+    }
+    Ok(foreign)
 }
 
 /// The values of a camera calibration that [`record`] takes into a new
@@ -321,16 +396,17 @@ pub async fn store_wizard(
     store(state, &history, equipment_id, target_id, reason, params).await
 }
 
-/// Writes a version and makes it current in the camera path. Returns the
-/// version row.
+/// Writes a version of the selected camera and makes it current in the
+/// camera path. Returns the version row.
 async fn store(
     state: &AppState,
     history: &HistoryStore,
     equipment_id: String,
     target_id: &str,
     reason: VersionReason,
-    params: CalibrationParams,
+    mut params: CalibrationParams,
 ) -> Result<Value, String> {
+    params.camera_id = state.camera_settings.snapshot().selected_device_id;
     let row = history
         .writer()
         .calibration_version_create(NewVersion {
@@ -352,26 +428,87 @@ async fn store(
     Ok(row)
 }
 
+/// Loads the versions after a change to another equipment profile, and makes
+/// them and the settings file agree (docs/10 §8).
+///
+/// - A version of the selected camera goes into the settings file. Thus the
+///   next import does not put the values of the former profile into this
+///   profile.
+/// - A version that does not know its camera keeps its zero. The scale comes
+///   from the calibration of the selected camera.
+/// - A target that has versions of other cameras only takes the calibration
+///   of the selected camera.
+pub async fn load_equipment(state: &AppState) -> Result<(), String> {
+    let foreign = load(state).await?;
+    let Some(device_id) = selected_camera(state) else {
+        return Ok(());
+    };
+    let versions = state.camera_settings.calibration_versions();
+    for (target_id, version) in versions.iter() {
+        if version.params.camera_id.is_none() {
+            let (reason, change) = (VersionReason::Import, CameraChange::Scale);
+            record(state, &device_id, target_id, reason, change).await?;
+        } else {
+            state
+                .camera_settings
+                .mirror_version(target_id, &version.params)?;
+        }
+    }
+    for target_id in &foreign {
+        let (reason, change) = (VersionReason::Import, CameraChange::All);
+        record(state, &device_id, target_id, reason, change).await?;
+    }
+    name_camera(state).await
+}
+
+/// The selected camera, when the station stores versions of it.
+fn selected_camera(state: &AppState) -> Option<String> {
+    context(state)?;
+    state.camera_settings.snapshot().selected_device_id
+}
+
+/// Stores each current version without a camera again, with the selected
+/// camera. A later selection of another camera then knows that the version
+/// is not valid for it. This occurs once for a version of an older station.
+async fn name_camera(state: &AppState) -> Result<(), String> {
+    let Some((history, equipment_id)) = context(state) else {
+        return Ok(());
+    };
+    let versions = state.camera_settings.calibration_versions();
+    for (target_id, version) in versions.iter() {
+        if version.params.camera_id.is_none() {
+            let (equipment_id, params) = (equipment_id.clone(), version.params.clone());
+            let reason = VersionReason::Import;
+            store(state, &history, equipment_id, target_id, reason, params).await?;
+        }
+    }
+    Ok(())
+}
+
 /// Stores the camera calibrations of the selected camera in the settings
 /// file as `import` versions of the current equipment profile, before the
-/// camera path uses the versions (docs/16 §4.7a).
+/// camera path uses the versions (docs/16 §4.7a). The station calls it at
+/// startup and after the selection of another camera. A calibration that
+/// fails does not stop the import of the others; the first error returns.
 pub async fn import(state: &AppState) -> Result<(), String> {
     load(state).await?;
     let settings = state.camera_settings.snapshot();
-    let Some(device_id) = settings.selected_device_id.as_deref() else {
+    let Some(device_id) = selected_camera(state) else {
         return Ok(());
     };
+    let mut result = Ok(());
     for (key, calibration) in &settings.calibrations {
         if *key == format!("{device_id}|{}", calibration.target_id) {
-            record(
+            let recorded = record(
                 state,
-                device_id,
+                &device_id,
                 &calibration.target_id,
                 VersionReason::Import,
                 CameraChange::All,
             )
-            .await?;
+            .await;
+            result = result.and(recorded);
         }
     }
-    Ok(())
+    result.and(name_camera(state).await)
 }
