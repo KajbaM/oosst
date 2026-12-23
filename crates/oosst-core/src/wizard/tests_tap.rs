@@ -47,35 +47,108 @@ fn synthetic(start_us: i64, speed: f64, audio_us: i64, noise: f64) -> Vec<Wizard
 
 #[test]
 fn fr_cal_006_video_onset_is_interpolated_between_frames() {
-    // The motion starts at 1.195 s at 0.025 px/ms. The displacement passes
-    // 0.3 px at 1.207 s, between the frames at 1.200 s (0.125 px) and
-    // 1.210 s (0.375 px). The onset is the start of the motion.
-    let samples = synthetic(1_195_000, 0.025, 1_190_000, 0.0);
+    // The shake starts at 1.195 s at 0.1 px/ms, between the frames at
+    // 1.190 s and 1.200 s (0.5 px).
+    let samples = synthetic(1_195_000, 0.1, 1_190_000, 0.0);
     let onset = video_onset_us(&samples, 1_190_000).expect("onset");
     assert!((onset - 1_195_000).abs() <= 1, "{onset}");
 
-    // A noisy baseline: σ = 0.1 px, so the threshold is 6σ = 0.6 px. The
-    // displacement passes it at 1.219 s, between 1.210 s and 1.220 s. The
-    // noise does not change the onset.
-    let samples = synthetic(1_195_000, 0.025, 1_190_000, 0.1);
+    // The noise of the aim does not change the onset.
+    let samples = synthetic(1_195_000, 0.1, 1_190_000, 0.05);
     let onset = video_onset_us(&samples, 1_190_000).expect("onset");
-    assert!((onset - 1_195_000).abs() <= 1, "{onset}");
+    assert!((onset - 1_195_000).abs() <= 100, "{onset}");
 
+    // The sound is late: the shake starts 30 ms before it (a negative
+    // offset).
+    let onset = video_onset_us(&samples, 1_225_000).expect("onset");
+    assert!((onset - 1_195_000).abs() <= 100, "{onset}");
+
+    // A slow motion of 0.25 px per frame is not a shake.
+    let slow = synthetic(1_195_000, 0.025, 1_190_000, 0.0);
+    assert_eq!(video_onset_us(&slow, 1_190_000), Err(TapProblem::NoShake));
     // No motion after the tap: no onset.
     let still = synthetic(i64::MAX / 2, 0.0, 1_190_000, 0.0);
     assert_eq!(video_onset_us(&still, 1_190_000), Err(TapProblem::NoShake));
-    // No baseline before the tap: no onset.
+    // No still aim before the tap: no onset.
     assert_eq!(
         video_onset_us(&samples[100..], 1_000_000),
         Err(TapProblem::NoStillAim)
     );
 }
 
+/// 1.4 s of a swaying aim, in px at 1.7 px/mm. The sway has a standard
+/// deviation of 2 mm, a tremor of 0.15 mm at 9.5 Hz and a pulse of 0.3 mm.
+/// The shake starts at `start_us`: 10 ms to `jolt_mm` and 100 ms back.
+fn swaying(phase: usize, fps: i64, start_us: i64, jolt_mm: f64) -> Vec<WizardSample> {
+    let wave = |hz: f64, mm: f64, turn: f64, t_us: i64| {
+        let angle = std::f64::consts::TAU * (hz * t_us as f64 / 1e6 + turn);
+        1.7 * mm * libm::sin(angle)
+    };
+    let turn = phase as f64 * 0.618;
+    let period_us = 1_000_000 / fps;
+    (0..fps * 14 / 10)
+        .map(|frame| {
+            let t_us = frame * period_us + phase as i64 * 977 % period_us;
+            let ms = (t_us - start_us) as f64 / 1000.0;
+            let jolt = if ms <= 0.0 {
+                0.0
+            } else if ms < 10.0 {
+                ms / 10.0
+            } else {
+                (1.0 - (ms - 10.0) / 100.0).max(0.0)
+            };
+            let axis = |k: f64| {
+                wave(0.4, 2.0, turn * k, t_us)
+                    + wave(0.9, 1.6, turn * k * 1.7, t_us)
+                    + wave(1.7, 1.2, turn * k * 2.3, t_us)
+                    + wave(9.5, 0.15, turn * k, t_us)
+                    + wave(1.2, 0.3, turn, t_us)
+            };
+            sample(
+                t_us,
+                320.0 + axis(1.0),
+                240.0 + axis(3.1) + 1.7 * jolt_mm * jolt,
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn fr_cal_006_the_sway_of_a_shooter_does_not_hide_the_taps() {
+    // The displacement rule found 20 to 45 % of these taps, and it did not
+    // find a shake before the sound.
+    let audio_us = 1_000_000;
+    for fps in [60, 100, 250] {
+        for offset_us in [-20_000, 12_000] {
+            let mut deltas: Vec<i64> = (0..100)
+                .filter_map(|phase| {
+                    let samples = swaying(phase, fps, audio_us + offset_us, 3.0);
+                    video_onset_us(&samples, audio_us).ok()
+                })
+                .map(|onset| onset - audio_us - offset_us)
+                .collect();
+            assert!(deltas.len() >= 95, "{fps} fps: {} of 100", deltas.len());
+            deltas.sort_unstable();
+            let median = deltas[deltas.len() / 2];
+            let limit = if fps == 60 { 2_500 } else { 1_000 };
+            assert!(
+                median.abs() <= limit,
+                "{fps} fps, {offset_us} µs: median error {median} µs"
+            );
+        }
+        // Without a tap, the sway is not a shake.
+        let wrong = (0..100)
+            .filter(|&phase| video_onset_us(&swaying(phase, fps, 0, 0.0), audio_us).is_ok())
+            .count();
+        assert!(wrong <= 5, "{fps} fps: {wrong} of 100 without a tap");
+    }
+}
+
 #[test]
 fn fr_cal_006_lost_frames_at_the_shake_give_no_onset() {
-    // Frames at 100 fps. The motion starts at 1.195 s, and the displacement
-    // passes the threshold between the frames at 1.200 s and 1.210 s.
-    let samples = synthetic(1_195_000, 0.025, 1_190_000, 0.0);
+    // Frames at 100 fps. The shake starts at 1.195 s, between the frames at
+    // 1.190 s and 1.200 s.
+    let samples = synthetic(1_195_000, 0.1, 1_190_000, 0.0);
     let without = |from_us: i64, to_us: i64| -> Vec<WizardSample> {
         samples
             .iter()
@@ -92,7 +165,7 @@ fn fr_cal_006_lost_frames_at_the_shake_give_no_onset() {
         Err(TapProblem::FramesLost)
     );
     // Lost frames before the baseline ends or after the onset do no harm.
-    for (from_us, to_us) in [(1_050_000, 1_120_000), (1_230_000, 1_300_000)] {
+    for (from_us, to_us) in [(1_000_000, 1_070_000), (1_230_000, 1_300_000)] {
         let onset = video_onset_us(&without(from_us, to_us), 1_190_000).expect("onset");
         assert!((onset - 1_195_000).abs() <= 1, "{onset}");
     }
@@ -101,7 +174,7 @@ fn fr_cal_006_lost_frames_at_the_shake_give_no_onset() {
     let sparse: Vec<_> = samples
         .iter()
         .copied()
-        .filter(|s| s.t_us < 1_050_000 || (s.t_us / 10_000) % 3 == 0 || s.t_us == 1_120_000)
+        .filter(|s| s.t_us < 1_000_000 || (s.t_us / 10_000) % 3 == 0 || s.t_us == 1_100_000)
         .collect();
     assert_eq!(
         video_onset_us(&sparse, 1_190_000),
@@ -114,6 +187,51 @@ fn fr_cal_006_lost_frames_at_the_shake_give_no_onset() {
         .filter(|s| !(1_200_000..=1_300_000).contains(&s.t_us))
         .collect();
     assert_eq!(video_onset_us(&gap, 1_190_000), Err(TapProblem::FramesLost));
+    // The frames stop before the end of the search and come again after it,
+    // or do not come again.
+    let still = synthetic(i64::MAX / 2, 0.0, 1_190_000, 0.0);
+    for back_us in [1_400_000, i64::MAX] {
+        let mut stop = still.clone();
+        stop.retain(|s| s.t_us <= 1_200_000);
+        stop.extend((back_us < i64::MAX).then(|| sample(back_us, 100.0, 100.0)));
+        assert_eq!(
+            video_onset_us(&stop, 1_190_000),
+            Err(TapProblem::FramesLost)
+        );
+    }
+    // The shake starts at 1.195 s and ends in the gap. The way back after
+    // the gap is not the onset.
+    let mut back = still;
+    for s in &mut back {
+        let since_us = s.t_us - 1_195_000;
+        s.raw_u_px += match since_us {
+            ..=0 => 0.0,
+            1..=10_000 => 5.1 * since_us as f64 / 10_000.0,
+            _ => (5.1 - 5.1 * (since_us - 10_000) as f64 / 100_000.0).max(0.0),
+        };
+    }
+    back.retain(|s| !(1_200_000..=1_270_000).contains(&s.t_us));
+    assert_eq!(
+        video_onset_us(&back, 1_190_000),
+        Err(TapProblem::FramesLost)
+    );
+}
+
+/// Two frames come 1 ms apart after a stall of the driver. The noise of the
+/// detection gives a high speed, but no shake.
+#[test]
+fn fr_cal_006_a_short_frame_interval_is_not_a_shake() {
+    let mut samples = synthetic(i64::MAX / 2, 0.0, 1_190_000, 0.0);
+    let at = samples.partition_point(|s| s.t_us <= 1_210_000);
+    let last = samples[at - 1];
+    samples.insert(
+        at,
+        sample(last.t_us + 1_000, last.raw_u_px + 0.05, last.raw_v_px),
+    );
+    assert_eq!(
+        video_onset_us(&samples, 1_190_000),
+        Err(TapProblem::NoShake)
+    );
 }
 
 /// The frames and the sound onsets of the tap scenario, with script time 0
