@@ -2192,6 +2192,7 @@ const en = {
   'report.col.score': 'Score',
   'report.col.direction': 'Direction',
   'export.noTarget': 'The target picture is not available.',
+  'export.noMetrics': 'The shot metrics are not loaded. Wait a moment, then export again.',
   'export.failed': 'The export failed.',
   'compare.with': 'Compare with',
   'compare.none': 'No session',
