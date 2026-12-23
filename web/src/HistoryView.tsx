@@ -347,6 +347,10 @@ export default function HistoryView({
     if (!sessionId) return;
     let active = true;
     let timer: number | undefined;
+    // The session was open at the last read, so the next read follows also
+    // after a failed one.
+    let open = false;
+    let failed = false;
     setError('');
     setDetail(null);
     async function poll() {
@@ -355,6 +359,8 @@ export default function HistoryView({
           `/api/v1/history/sessions/${encodeURIComponent(sessionId!)}`,
         );
         if (!active) return;
+        if (failed) setError('');
+        failed = false;
         setDetail(detail);
         if (autoSelect.current) {
           setShotNumber(
@@ -364,11 +370,13 @@ export default function HistoryView({
           );
           autoSelect.current = false;
         }
-        if (detail.snapshot.status === 'running' || detail.snapshot.status === 'paused')
-          timer = window.setTimeout(() => void poll(), 1000);
+        open = detail.snapshot.status === 'running' || detail.snapshot.status === 'paused';
       } catch (reason) {
-        if (active) setError(reason instanceof Error ? reason.message : t('history.couldNotLoadSession'));
+        if (!active) return;
+        failed = true;
+        setError(reason instanceof Error ? reason.message : t('history.couldNotLoadSession'));
       }
+      if (open) timer = window.setTimeout(() => void poll(), 1000);
     }
     void poll();
     return () => {
@@ -520,6 +528,7 @@ export default function HistoryView({
   function goToShot(number: number | null) {
     if (number === null) return;
     setResumeReplay(replaying.current);
+    setEpisodeNumber(null);
     setShotNumber(number);
     setScrollTarget({ number });
   }
@@ -535,6 +544,14 @@ export default function HistoryView({
     const header = area?.querySelector<HTMLElement>('thead');
     if (area && row) scrollRowIntoArea(area, row, header?.getBoundingClientRect().height ?? 0);
   }, [scrollTarget]);
+  /** Opens a session with its last shot. Another session unlocks the view (FR-REP-001). */
+  function openSession(id: string) {
+    if (id !== runningSessionId) picked.current = true;
+    if (locked && id !== runningSessionId) setBrowse(true);
+    autoSelect.current = true;
+    setSessionId(id);
+    setShotNumber(null);
+  }
   /** The session leaves the list at once and its detail closes. */
   function sessionDeleted(session: DeletedSession) {
     setConfirmDelete(false);
@@ -615,7 +632,7 @@ export default function HistoryView({
           {controls.historyDelete && (
             <SessionImport
               onImported={(id) => {
-                setSessionId(id);
+                openSession(id);
                 setReload((value) => value + 1);
               }}
             />
@@ -750,12 +767,7 @@ export default function HistoryView({
                   className={session.id === sessionId ? 'history-session selected' : 'history-session'}
                   aria-pressed={session.id === sessionId}
                   onClick={() => {
-                    // A click on another session unlocks the view (FR-REP-001).
-                    if (session.id !== runningSessionId) picked.current = true;
-                    if (locked && session.id !== runningSessionId) setBrowse(true);
-                    autoSelect.current = true;
-                    setSessionId(session.id);
-                    setShotNumber(null);
+                    openSession(session.id);
                     // The selected session shows on the Sessions sub-tab.
                     setTab('sessions');
                   }}
@@ -842,6 +854,7 @@ export default function HistoryView({
                         className="button button-secondary"
                         aria-pressed={shotNumber === null}
                         onClick={() => {
+                          setEpisodeNumber(null);
                           setShotNumber(null);
                         }}
                       >
@@ -1160,8 +1173,8 @@ export default function HistoryView({
                         ? {
                             shotUs: shot.shot.t_us,
                             audio: shot.audio ?? null,
-                            target: detail.target,
-                            projectileMm: detail.target.default_projectile_diameter_mm,
+                            target: shownTarget ?? detail.target,
+                            projectileMm: (shownTarget ?? detail.target).default_projectile_diameter_mm,
                             playheadUs,
                             brush,
                             onBrush: setBrush,

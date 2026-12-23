@@ -1,4 +1,5 @@
 /// <reference types="node" />
+import { Buffer } from 'node:buffer';
 import { expect, test, type Page } from '@playwright/test';
 
 /**
@@ -218,4 +219,90 @@ test('FR-REP-005 FR-MET-008 History lists and replays non-shot episodes', async 
   await expect(page.getByRole('heading', { name: 'Shot 1 replay', exact: true })).toBeVisible();
   await expect(rows.nth(0)).not.toHaveClass(/selected/);
   await expect(canvas).not.toHaveAttribute('data-trace-shot-us', '');
+
+  // The shot group and the shot navigation replace an episode too.
+  await panel.getByRole('button', { name: 'Replay episode 2' }).click();
+  await expect(rows.nth(0)).toHaveClass(/selected/);
+  await page.getByRole('button', { name: 'Shot group' }).click();
+  await expect(rows.nth(0)).not.toHaveClass(/selected/);
+  await panel.getByRole('button', { name: 'Replay episode 2' }).click();
+  await expect(rows.nth(0)).toHaveClass(/selected/);
+  await page.locator('.shot-navigation button:enabled').first().click();
+  await expect(rows.nth(0)).not.toHaveClass(/selected/);
+  await expect(page.getByRole('heading', { name: /^Shot \d replay$/ })).toBeVisible();
+});
+
+/** The answer of the mocked session route, with changed snapshot fields. */
+async function changedSession(page: Page, snapshot: object) {
+  const target = (await (await page.request.get('/api/v1/targets/issf_10m_air_pistol')).json()) as unknown;
+  return {
+    snapshot: {
+      session_id: 'episode-fixture',
+      status: 'ended',
+      title: TITLE,
+      target_id: 'issf_10m_air_pistol',
+      input_mode: 'simulator',
+      elapsed_us: 30_000_000,
+      shots,
+      ...snapshot,
+    },
+    target,
+    analysis,
+    started_utc: '2026-11-20T10:00:00Z',
+    updated_utc: '2026-11-20T10:00:30Z',
+    timing: {
+      duration_s: 20,
+      average_interval_s: null,
+      interval_sd_s: null,
+      interval_stability_pct: null,
+      intervals_s: [],
+    },
+  };
+}
+
+test('FR-REP-001 an open session updates again after a failed read', async ({ page }) => {
+  await mockHistory(page, []);
+  const answer = await changedSession(page, { status: 'running' });
+  let reads = 0;
+  await page.route(/\/api\/v1\/history\/sessions\/episode-fixture$/, (route) => {
+    reads += 1;
+    if (reads === 2) return route.fulfill({ status: 503, json: { error: { message: 'busy' } } });
+    return route.fulfill({
+      json: { ...answer, snapshot: { ...answer.snapshot, title: reads > 2 ? 'Later title' : TITLE } },
+    });
+  });
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'History' }).click();
+  await page.getByRole('button', { name: new RegExp(TITLE) }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'busy' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Later title', exact: true })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: 'busy' })).toHaveCount(0);
+});
+
+test('FR-DATA-005 an imported session opens with its own last shot', async ({ page }) => {
+  await mockHistory(page, []);
+  const imported = await changedSession(page, {
+    session_id: 'imported',
+    title: 'Imported fixture',
+    shots: shots.slice(0, 2),
+  });
+  await page.route(/\/api\/v1\/history\/sessions\/imported$/, (route) => route.fulfill({ json: imported }));
+  await page.route(/\/api\/v1\/history\/import/, (route) =>
+    route.fulfill({ json: { status: 'imported', id: 'imported' } }),
+  );
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'History' }).click();
+  await page.getByRole('button', { name: new RegExp(TITLE) }).click();
+  await page.getByRole('button', { name: 'Replay shot 4', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Shot 4 replay', exact: true })).toBeVisible();
+  await page
+    .locator('input[type="file"]')
+    .first()
+    .setInputFiles({
+      name: 'session.oosst',
+      mimeType: 'application/octet-stream',
+      buffer: Buffer.from('fixture'),
+    });
+  await expect(page.getByRole('heading', { name: 'Imported fixture', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Shot 2 replay', exact: true })).toBeVisible();
 });
