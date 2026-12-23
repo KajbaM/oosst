@@ -8,7 +8,7 @@
 //!   every stored session after a safety backup; 409 while a session is open.
 
 use crate::history::{backups, HistoryStore};
-use crate::session_actor::{Command, LibraryJob};
+use crate::session_actor::{Command, LibraryJob, SESSION_OPEN};
 use crate::shooters_api::{blocking, store, ApiError};
 use crate::AppState;
 use axum::{extract::State, http::StatusCode, Json};
@@ -21,6 +21,8 @@ fn writer_error(message: String) -> ApiError {
         ApiError::new(StatusCode::NOT_FOUND, "not_found", message)
     } else if message.starts_with(backups::DAMAGED) {
         ApiError::new(StatusCode::CONFLICT, "damaged_backup", message)
+    } else if message == SESSION_OPEN {
+        ApiError::new(StatusCode::CONFLICT, "conflict", message)
     } else {
         ApiError::internal(message)
     }
@@ -35,7 +37,7 @@ async fn refuse_open_session(state: &AppState) -> Result<(), ApiError> {
         return Err(ApiError::new(
             StatusCode::CONFLICT,
             "conflict",
-            "A session is open. End the session first",
+            SESSION_OPEN,
         ));
     }
     Ok(())
