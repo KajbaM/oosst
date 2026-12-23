@@ -151,6 +151,20 @@ impl ShotDelays {
 }
 
 impl Snapshot {
+    /// Moves the aim of the logged sounds in the scope of `plan`. A
+    /// rejected sound that the user promotes later then becomes a shot at
+    /// the same place as its trace (FR-CAL-011, docs/09 §5.3).
+    pub fn move_sound_events(&mut self, plan: &oosst_core::correction::CorrectionPlan) {
+        for event in &mut self.sound_events {
+            if let (Some(x_mm), Some(y_mm), true) =
+                (event.x_mm, event.y_mm, plan.moves_sample(event.t_us))
+            {
+                event.x_mm = Some(x_mm + plan.dx_mm);
+                event.y_mm = Some(y_mm + plan.dy_mm);
+            }
+        }
+    }
+
     /// The fire mode of `shot`: its own, else the session fire mode when
     /// it is one value (a session stored before the shot labels,
     /// FR-SHOT-015).
@@ -236,6 +250,18 @@ impl ShotView {
     /// not in totals, statistics or metrics (FR-CAL-010, docs/10 §6.6).
     pub fn counts_in_results(&self) -> bool {
         self.counts_in_statistics() && self.kind != ShotKind::Calibration
+    }
+
+    /// True when the correction `plan` moves this shot. A counted shot
+    /// moves by its number (docs/10 §6.7). A deleted, excluded or unscored
+    /// shot moves with the trace at its time, so it has the correct place
+    /// when the user restores or includes it.
+    pub fn moved_by(&self, plan: &oosst_core::correction::CorrectionPlan) -> bool {
+        if self.counts_in_statistics() {
+            plan.moves_shot(self.number)
+        } else {
+            plan.moves_sample(self.t_us)
+        }
     }
 
     /// The shot as the core correction planner sees it, with the session
