@@ -40,7 +40,6 @@ Found by the scenario batches (2026-11-24 to 2026-12-01) and updated since. Each
 - NFR-INST-001: the Windows zip and the per-user msi have the camera and the microphone. The msi install test passed in the Windows 10 and Windows 11 VMs. Open: the first release run of `msi-test.ps1` on a CI runner.
 - NFR-PORT-002: CI runs the full Playwright suite on Chromium (Ubuntu) and Edge (Windows), and the `@viewing` tests on Firefox and WebKit (Ubuntu, `e2e-firefox-webkit`). Open: Safari on iPadOS has no automated test; it is a manual check of the release checklist (docs/19 §8).
 - NFR-USA-001: a manual release check; the first-time setup time is not measured yet.
-- AT-SHOT-06 (batch 6): `at_shot_06_tap_test_with_8_taps_gives_the_offset_within_half_a_millisecond` (`crates/oosst-core/src/wizard/tests_tap.rs`, ignored) gives `av_offset_us` 12 756 µs with 8 simulated taps (`testdata/scenarios/cal_taps_8.json`); AT-SHOT-06 asks for 12.0 ± 0.5 ms. The code follows the threshold method of docs/09 §6.2, and the threshold crossing comes about 0.6 ms after the start of the image shake. A human decides: change the method (for example, go back from the crossing to the start of the motion), the limit, or the simulated shake. Run it with `cargo test -p oosst-core at_shot_06 -- --ignored`. `fr_cal_006_tap_test_accepts_a_consistent_offset` checks ±1 ms over 6 taps.
 
 ## Flaky tests
 
