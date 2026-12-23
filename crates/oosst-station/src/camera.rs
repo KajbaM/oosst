@@ -124,11 +124,17 @@ struct PipelineCounters {
     processed: AtomicU64,
     detected: AtomicU64,
     driver_gaps: AtomicU64,
+    /// Frames whose driver number did not increase (a repeat or a new start
+    /// of the driver count). The station keeps these frames (A10).
+    driver_sequence_anomalies: AtomicU64,
     pipeline_drops: AtomicU64,
     /// The pipeline drops of the earlier starts of the pipeline of this
     /// camera since the station started (A10, `drop-count-restart`). A new
     /// start sets the other counters to zero; this count keeps the drops.
     pipeline_drops_before: AtomicU64,
+    /// The number of this capture run. It is different for each start of a
+    /// capture, also on another camera.
+    run: u64,
     decode_errors: AtomicU64,
     preview_superseded: AtomicU64,
     preview_sent: AtomicU64,
@@ -265,8 +271,10 @@ impl Default for PipelineCounters {
             processed: AtomicU64::new(0),
             detected: AtomicU64::new(0),
             driver_gaps: AtomicU64::new(0),
+            driver_sequence_anomalies: AtomicU64::new(0),
             pipeline_drops: AtomicU64::new(0),
             pipeline_drops_before: AtomicU64::new(0),
+            run: 0,
             decode_errors: AtomicU64::new(0),
             preview_superseded: AtomicU64::new(0),
             preview_sent: AtomicU64::new(0),
@@ -503,6 +511,7 @@ impl PipelineCounters {
             "tracker_scale": self.tracker_scale.load_full().map(|scale| *scale),
             "detection": self.detection.load_full().map(|snapshot| snapshot.to_json()),
             "driver_gaps": self.driver_gaps.load(Ordering::Relaxed),
+            "driver_sequence_anomalies": self.driver_sequence_anomalies.load(Ordering::Relaxed),
             "pipeline_drops": self.pipeline_drops.load(Ordering::Relaxed),
             "pipeline_drops_since_station_start": self.pipeline_drops_since_station_start(),
             "decode_errors": self.decode_errors.load(Ordering::Relaxed),
@@ -690,16 +699,25 @@ pub struct CameraSample {
     pub raw_frame: Option<crate::history::RawFrame>,
 }
 
+/// The newest sample that a reader got: the capture run and the frame
+/// number in this run. Each start of a capture is a new run, and each run
+/// has its own frame numbers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LivePosition {
+    pub run: u64,
+    pub seq: u64,
+}
+
 /// Result of [`CameraSettingsStore::live_aims_since`].
 #[derive(Default)]
 pub struct LiveAims {
-    /// Every sample newer than the requested sequence, in sequence order.
+    /// Every sample newer than the requested position, in sequence order.
     pub samples: Vec<CameraSample>,
     /// The sample that the tracker holds for look-ahead, when it is newer
     /// than every classified sample (FR-DET-009).
     pub provisional: Option<CameraSample>,
-    /// Newest processed sequence (valid or not).
-    pub latest_seq: Option<u64>,
+    /// Newest processed sample (valid or not).
+    pub latest: Option<LivePosition>,
     /// Arrival time of the newest sample, valid or not.
     pub last_sample_at: Option<Instant>,
     /// Time without samples after which the input loop reports a stall.
@@ -1018,13 +1036,18 @@ impl CameraSettingsStore {
         }
     }
 
-    /// Every tracker sample newer than `after_seq`, valid or rejected, in
+    /// Every tracker sample newer than `after`, valid or rejected, in
     /// sequence order (A6, FR-TRK-001). The history ring is the bounded
     /// queue between the vision thread and the input loop: the vision
     /// thread overwrites the oldest entry and never waits (A4). Samples
     /// overwritten before this call are counted in `forward_overruns`
     /// (A10).
-    pub fn live_aims_since(&self, id: &str, target_id: &str, after_seq: Option<u64>) -> LiveAims {
+    pub fn live_aims_since(
+        &self,
+        id: &str,
+        target_id: &str,
+        after: Option<LivePosition>,
+    ) -> LiveAims {
         let mut result = LiveAims {
             gap_break: self.gap_break(id),
             ..LiveAims::default()
@@ -1052,9 +1075,16 @@ impl CameraSettingsStore {
             .collect();
         history.sort_by_key(|sample| sample.sample.seq);
         let newest = history.last().map(|sample| sample.sample.seq);
-        // A restarted pipeline starts its sequence again; start over then.
-        let after_seq = after_seq.filter(|after| newest.is_some_and(|newest| newest >= *after));
-        result.latest_seq = newest.or(after_seq);
+        // A new capture run has its own frame numbers; start over then.
+        let after_seq = after
+            .filter(|after| after.run == counters.run)
+            .map(|after| after.seq);
+        result.latest = newest
+            .map(|seq| LivePosition {
+                run: counters.run,
+                seq,
+            })
+            .or(after);
         result.last_sample_at = history.iter().map(|sample| sample.at).max();
         if let (Some(after), Some(newest)) = (after_seq, newest) {
             let capacity = counters.history.len() as u64;
@@ -1388,7 +1418,11 @@ impl CameraSettingsStore {
     /// New counters for a start of the pipeline of `device_id`. They keep
     /// the pipeline drops of the earlier starts (A10, `drop-count-restart`).
     fn start_performance(&self, device_id: &str) -> Arc<PipelineCounters> {
-        let counters = Arc::new(PipelineCounters::default());
+        static RUNS: AtomicU64 = AtomicU64::new(1);
+        let counters = Arc::new(PipelineCounters {
+            run: RUNS.fetch_add(1, Ordering::Relaxed),
+            ..PipelineCounters::default()
+        });
         let mut performance = self
             .performance
             .write()
