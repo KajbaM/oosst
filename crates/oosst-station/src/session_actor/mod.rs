@@ -1001,18 +1001,33 @@ async fn run_stored_job(
     Ok(result)
 }
 
+/// The refusal of a library job while a session is open (FR-SET-009).
+pub(crate) const SESSION_OPEN: &str = "A session is open. End the session first";
+
 /// Runs a library job, then closes the ended session that the actor holds.
 /// Without the close, the next periodic save writes the deleted or replaced
-/// session again (FR-SET-009).
+/// session again (FR-SET-009). A discarded session closes too: the end of
+/// its undo window would delete the session of a restored backup. The actor
+/// refuses the job while a session is open, because a client can start one
+/// after the check of the route.
 async fn run_library_job(
     actor: &mut Actor,
     writer: &history::HistoryWriter,
     outbox: &mut Outbox,
     job: LibraryJob,
 ) -> Result<Value, String> {
+    if matches!(
+        actor.snapshot.status.as_str(),
+        "created" | "running" | "paused"
+    ) {
+        return Err(SESSION_OPEN.to_owned());
+    }
     outbox.commit(actor).await?;
     let result = job.run(writer).await?;
-    if matches!(actor.snapshot.status.as_str(), "ended" | "recovered") {
+    if matches!(
+        actor.snapshot.status.as_str(),
+        "ended" | "recovered" | "discarded"
+    ) {
         actor.close_session();
         actor.publish_pending = true;
         outbox.saved.snapshot = Arc::new(actor.snapshot.clone());

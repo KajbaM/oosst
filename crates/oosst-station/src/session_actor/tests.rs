@@ -191,6 +191,72 @@ async fn fr_set_009_delete_all_closes_the_held_ended_session() {
     );
 }
 
+/// A client can start a session after the check of the route.
+#[tokio::test]
+async fn fr_set_009_the_actor_refuses_a_library_job_during_a_session() {
+    let folder = std::env::temp_dir().join(format!("oosst-actor-open-{}", uuid::Uuid::now_v7()));
+    std::fs::create_dir_all(&folder).expect("folder");
+    let path = folder.join("oosst.db");
+    let (store, writer) = history::HistoryStore::open(path.clone()).expect("database");
+    let (commands, receiver) = mpsc::channel(16);
+    let (events, _subscriber) = broadcast::channel(4096);
+    let actor = tokio::spawn(run_actor_with_history(receiver, events, Some(writer)));
+    let (reply, result) = oneshot::channel();
+    commands
+        .send(Command::NewSession {
+            spec: spec("Open session", &default_target(), "simulator"),
+            reply,
+        })
+        .await
+        .expect("new session");
+    result.await.expect("reply").expect("created");
+    let run = || async {
+        let (reply, result) = oneshot::channel();
+        let job = LibraryJob::DeleteSessions(path.clone());
+        commands
+            .send(Command::LibraryJob { job, reply })
+            .await
+            .expect("library job");
+        result
+            .await
+            .expect("reply")
+            .expect("the actor has a writer")
+    };
+    assert_eq!(run().await.expect_err("refused"), SESSION_OPEN);
+    let sessions = store.sessions().expect("list");
+    assert_eq!(sessions.as_array().map_or(0, Vec::len), 1);
+
+    // A discarded session closes with the job, so its undo window ends.
+    send_action(&commands, "session.end").await.expect("ended");
+    let (reply, result) = oneshot::channel();
+    commands
+        .send(Command::Action {
+            name: "session.discard".into(),
+            args: json!({"confirm": true}),
+            reply,
+        })
+        .await
+        .expect("discard");
+    result.await.expect("reply").expect("discarded");
+    run().await.expect("job done");
+    let (reply, result) = oneshot::channel();
+    commands
+        .send(Command::Snapshot(reply))
+        .await
+        .expect("snapshot");
+    assert_eq!(result.await.expect("reply").session_id, None);
+
+    let (reply, closed) = oneshot::channel();
+    commands
+        .send(Command::Shutdown(reply))
+        .await
+        .expect("shutdown");
+    closed.await.expect("shutdown reply").expect("closed");
+    actor.await.expect("actor stops");
+    drop(store);
+    std::fs::remove_dir_all(folder).expect("cleanup");
+}
+
 #[tokio::test]
 async fn fr_data_002_nfr_usa_005_storage_failure_pauses_without_publishing_uncommitted_shot() {
     let (commands, receiver) = mpsc::channel(16);
