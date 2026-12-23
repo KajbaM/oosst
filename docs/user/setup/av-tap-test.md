@@ -5,14 +5,22 @@ The sound reaches the computer a little earlier or later than the image. The tap
 ## Steps
 
 1. Start the calibration wizard (see [Calibrate the camera to the target](calibration.md)), or select only the step **A/V tap test** in **Steps**.
-2. Aim at the target so that it is in view.
+2. Aim at the target so that it is in view. A camera mode with 100 frames per second or more gives the best result. At 60 frames per second or less, the taps can look inconsistent although you tap correctly.
 3. Tap the barrel lightly 6 times, about 1 s apart.
-4. The wizard shows each tap with the time between sound and image shake. The result passes with 5 or more taps and a small spread.
+4. The wizard shows each tap with the time between sound and image shake. The result passes with 5 or more taps and a small spread. A sound without an image shake, for example a shot of a neighbour, is not a tap: the list shows why the wizard does not use it.
 5. Click **Accept**. If the taps are not consistent, click **Do the step again**.
 
 ## Check
 
 The result shows the A/V offset in ms. Settings → **Sound** shows the same value in **A/V offset (ms)**.
+
+## If a tap is not used
+
+| Text in the list | Do this |
+|---|---|
+| The target was not in view before it | Hold the aim on the target for a moment before each tap. |
+| The camera lost the target or frames at the shake | Tap more lightly. Close other programs that use much CPU time, or select a lower frame rate. |
+| No image shake found | Tap a little harder, or nearer to the camera. |
 
 ## When to do the test again
 
