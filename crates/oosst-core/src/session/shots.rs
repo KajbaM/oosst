@@ -30,6 +30,34 @@ impl SessionState {
             .rposition(|r| r.t_start_us <= t && r.t_end_us.is_none_or(|e| t < e))
     }
 
+    /// The target of the phase that is active at `t` (docs/12 §3.4): the
+    /// face of a shot at `t`, also when its decision comes after a target
+    /// change.
+    pub fn target_at(&self, t: i64) -> Option<&str> {
+        match self.plan.get(self.runs[self.run_at(t)?].step)? {
+            PlanStep::Phase { target_id, .. } => Some(target_id),
+            PlanStep::TargetSwap { .. } => None,
+        }
+    }
+
+    /// The newest closed phase that accepted shots: its start, its end and
+    /// its target. A decision that comes after the end can still give a
+    /// shot of this phase (docs/12 §4, Q-SES-3).
+    pub fn last_closed_phase(&self) -> Option<(i64, i64, &str)> {
+        self.runs.iter().rev().find_map(|run| {
+            let end = run.t_end_us?;
+            let (_, phase) = self.step_phase(run.step)?;
+            let PlanStep::Phase { target_id, .. } = self.plan.get(run.step)? else {
+                return None;
+            };
+            (phase.accept_shots && phase.shot_kind.is_some()).then_some((
+                run.t_start_us,
+                end,
+                target_id.as_str(),
+            ))
+        })
+    }
+
     /// Non-deleted shots of `run` that count towards its quota: in-window
     /// shots in windowed phases, all shots otherwise (docs/21 Q-MOD-4).
     pub fn quota_count(&self, run: usize) -> u32 {
@@ -45,6 +73,9 @@ impl SessionState {
         match self.status {
             SessionStatus::Running => {}
             SessionStatus::Paused => return self.reject(t, RejectReason::Paused, fx),
+            // The last phase can end the session while the decision of its
+            // last shot is open: the shot time counts (Q-SES-3).
+            SessionStatus::Ended if self.ended_us.is_some_and(|end| t < end) => {}
             _ => return self.reject(t, RejectReason::NoSession, fx),
         }
         let in_pause = self

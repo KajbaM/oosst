@@ -2271,7 +2271,7 @@ async fn run_inputs(state: AppState) {
         }
         let Ok(snapshot) = result.await else { break };
         let selected = state.camera_settings.snapshot().selected_device_id;
-        let active = snapshot.status == "running" && snapshot.input_mode == "camera";
+        let active = snapshot.needs_devices(decider.is_open(), Instant::now());
         forwarding = None;
         if camera_session != snapshot.session_id {
             camera_session.clone_from(&snapshot.session_id);

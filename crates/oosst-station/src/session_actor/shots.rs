@@ -239,14 +239,30 @@ impl Actor {
                 return Err(message);
             }
         };
-        if self.trace_gate.is_empty() {
+        // The tracking stopped with the session. The shot belongs to the
+        // aiming run at its time, one shot for each run (docs/12 §4).
+        let ended = self
+            .engine
+            .as_ref()
+            .is_some_and(|engine| engine.status == oosst_core::session::SessionStatus::Ended);
+        let last_run = if ended {
+            self.aiming_run(t_us).filter(|run| {
+                !self.snapshot.shots.iter().any(|shot| {
+                    shot.episode_start_us == run.start_us
+                        && shot.status != oosst_core::session::ShotStatus::Deleted
+                })
+            })
+        } else {
+            None
+        };
+        if !ended && self.trace_gate.is_empty() {
             self.aim_seq += 1;
             let seq = self.aim_seq;
             self.trace_gate.push(aim.x_mm, aim.y_mm, t_us, seq);
             self.record_trace_point();
             self.emit_aim(t_us, seq, aim.x_mm, aim.y_mm);
         }
-        if !self.trace_gate.can_shoot_at(t_us) {
+        if last_run.is_none() && !self.trace_gate.can_shoot_at(t_us) {
             let message = "Move aim outside the target and return before the next shot".to_owned();
             self.log_decision(
                 t_us,
@@ -266,7 +282,7 @@ impl Actor {
             timing_approx,
             Some(event_id),
             crate::history::source_name(source),
-            None,
+            last_run,
         )?;
         self.log_decision(
             t_us,
@@ -277,7 +293,32 @@ impl Actor {
             Some(&aim),
             false,
         );
+        if ended {
+            self.complete_followthrough_at_end();
+        }
         Ok(id)
+    }
+
+    /// The aiming run at `t_us`, or the newest run that ended not more than
+    /// `trace.trace_gap_ms` before it (FR-TRK-002).
+    fn aiming_run(&self, t_us: i64) -> Option<super::RunSpan> {
+        let trace_gap_us = i64::from(self.settings.trace.trace_gap_ms) * 1_000;
+        self.runs
+            .iter()
+            .rev()
+            .find(|run| run.start_us <= t_us)
+            .filter(|run| t_us - run.last_us <= trace_gap_us)
+            .copied()
+    }
+
+    /// The face of a shot at `t_us`: the target of the phase at that time,
+    /// also when a target change came before the decision (docs/12 §3.4).
+    fn face_at(&self, t_us: i64) -> Option<&Arc<oosst_core::Target>> {
+        self.engine
+            .as_ref()
+            .and_then(|engine| engine.target_at(t_us))
+            .and_then(|id| self.faces.get(id))
+            .or(self.target.as_ref())
     }
 
     /// Scores and submits an accepted decision to the engine. The live-trace
@@ -296,7 +337,7 @@ impl Actor {
         run: Option<super::RunSpan>,
     ) -> Result<u32, String> {
         let latch = source != "promoted";
-        let target = self.target.as_ref().ok_or("No target is selected")?;
+        let target = self.face_at(t_us).ok_or("No target is selected")?;
         // The face has the effective projectile (FR-SCO-006).
         let projectile = target.default_projectile_diameter_mm;
         let score = oosst_core::score_shot(target, aim.x_mm, aim.y_mm, projectile)
@@ -612,7 +653,7 @@ impl Actor {
         centers: ShotCenters,
         fire_mode: Option<FireMode>,
     ) -> Option<Value> {
-        let target = self.target.as_ref()?;
+        let target = self.face_at(t_us)?;
         let metrics = shot_metrics(
             points,
             target,
@@ -730,14 +771,7 @@ impl Actor {
             interp: event.interp,
             zero: None,
         };
-        let trace_gap_us = i64::from(self.settings.trace.trace_gap_ms) * 1_000;
-        let run = self
-            .runs
-            .iter()
-            .rev()
-            .find(|run| run.start_us <= event.t_us)
-            .filter(|run| event.t_us - run.last_us <= trace_gap_us)
-            .copied();
+        let run = self.aiming_run(event.t_us);
         let id = self.create_shot(
             event.t_us,
             &aim,
