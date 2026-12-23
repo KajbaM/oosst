@@ -508,8 +508,11 @@ impl ShotDecider {
             decision.reject(actor_reason(&error, &status), error);
         }
         if decision.accepted() && session_id == self.session_id {
-            self.history
-                .record(sound.onset_us, sound.candidate.features.peak_db);
+            self.history.record(
+                sound.onset_us,
+                pending.label.kind,
+                sound.candidate.features.peak_db,
+            );
         }
         // A teach run keeps the candidates that pass G2 and G3, also
         // outside a session (FR-SHOT-005).
