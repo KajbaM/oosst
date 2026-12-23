@@ -8,6 +8,11 @@ pub fn post_shot_us() -> i64 {
     i64::from(crate::settings::TraceSettings::default().post_shot_ms) * 1000
 }
 const MAX_POINTS: usize = 20_000;
+/// The shortest loss that ends a trace without a shot. The decision of a
+/// shot comes 60 to 110 ms after the shot (docs/09 §5). A loss that starts
+/// right after the shot must not end the trace before this decision, also
+/// when `trace.outside_hold_ms` is short (FR-TRK-002, docs/08 §7).
+const SHOT_DECISION_US: i64 = 300_000;
 
 #[derive(Clone, Copy, Deserialize, Serialize)]
 #[serde(default)]
@@ -437,9 +442,10 @@ impl LiveTrace {
 
     pub fn advance(&mut self, t_us: i64) {
         self.clock_us = self.clock_us.max(t_us);
-        if self.outside_since.is_some_and(|start| {
-            t_us.saturating_sub(start) >= i64::from(self.settings.outside_hold_ms) * 1000
-        }) {
+        if self
+            .outside_since
+            .is_some_and(|start| t_us.saturating_sub(start) >= self.outside_required_us())
+        {
             self.left_target = true;
             if self.shot_t_us.is_none() && self.currently_outside && !self.points.is_empty() {
                 self.end_episode();
@@ -451,6 +457,18 @@ impl LiveTrace {
         {
             self.finished = true;
             self.ghost = None;
+        }
+    }
+
+    /// How long the aim must be away before the trace ends: the setting
+    /// `trace.outside_hold_ms`. A trace without a shot also waits for the
+    /// decision of a shot from before the loss (FR-TRK-002).
+    fn outside_required_us(&self) -> i64 {
+        let hold = i64::from(self.settings.outside_hold_ms) * 1000;
+        if self.shot_t_us.is_none() {
+            hold.max(SHOT_DECISION_US)
+        } else {
+            hold
         }
     }
 
@@ -577,8 +595,7 @@ impl LiveTrace {
         self.advance(t_us);
         if !outside {
             if let Some(start) = self.outside_since.take() {
-                self.left_target =
-                    t_us.saturating_sub(start) >= i64::from(self.settings.outside_hold_ms) * 1000;
+                self.left_target = t_us.saturating_sub(start) >= self.outside_required_us();
                 if self.left_target && self.shot_t_us.is_none() {
                     self.end_episode();
                 }
@@ -758,7 +775,7 @@ impl LiveTrace {
             outside_elapsed_us: self
                 .outside_since
                 .map_or(0, |start| self.clock_us.saturating_sub(start)),
-            outside_required_us: i64::from(self.settings.outside_hold_ms) * 1000,
+            outside_required_us: self.outside_required_us(),
             canvas_half_width_mm: self.canvas_half_width,
             canvas_half_height_mm: self.canvas_half_height,
             finished: self.finished,
@@ -1135,6 +1152,41 @@ mod tests {
             trace.push(0.0, 0.0, 2_700_000, 101);
             assert!(trace.can_shoot_at(2_700_000), "{name}: next shot");
         }
+    }
+
+    /// With the shortest hold, a loss right after the shot does not end the
+    /// trace before the decision of the shot. The hold after the shot is
+    /// still the setting.
+    #[test]
+    fn fr_trk_002_a_short_outside_hold_waits_for_the_shot_decision() {
+        let mut trace = LiveTrace::default();
+        trace.set_canvas_bounds(10.0, 10.0);
+        trace
+            .set_settings(TraceSettings {
+                outside_hold_ms: 100,
+            })
+            .expect("shortest hold");
+        for (seq, t_us) in (0_i64..100).map(|k| (k as u64, k * 10_000)) {
+            trace.push(0.0, 0.0, t_us, seq);
+        }
+        for t_us in (1_000_000..=1_150_000).step_by(10_000) {
+            trace.observe_absence(t_us);
+        }
+        assert!(
+            trace.can_shoot_at(985_000),
+            "decision 165 ms after the shot"
+        );
+        trace.shot(985_000);
+        trace.advance(985_000 + post_shot_us() + 1);
+        assert!(!trace.is_held(), "the loss re-arms the trace");
+        trace.push(0.0, 0.0, 2_700_000, 100);
+        assert!(trace.can_shoot_at(2_700_000));
+
+        // Without a shot, the loss ends the trace after the decision time.
+        for t_us in (2_710_000..=3_020_000).step_by(10_000) {
+            trace.observe_absence(t_us);
+        }
+        assert!(!trace.can_shoot_at(2_700_000));
     }
 
     #[test]
