@@ -22,6 +22,12 @@ async fn club_target(port: u16) -> Value {
     document
 }
 
+async fn action(port: u16, name: &str) {
+    let body = Some(json!({"name": name}));
+    let (status, answer) = json_request(port, "POST", "/api/v1/session/action", body).await;
+    assert_eq!(status, 200, "{name}: {answer}");
+}
+
 #[tokio::test]
 async fn fr_sco_008_custom_target_create_patch_export_and_delete() {
     let folder = folder("custom-targets");
@@ -135,4 +141,67 @@ async fn fr_sco_008_session_on_a_custom_target_and_in_use_refusal() {
         json_request(station.port, "GET", &format!("/api/v1/targets/{id}"), None).await;
     assert_eq!(status, 200, "{document}");
     assert_eq!(document["name"], "Club pistol");
+}
+
+/// The delete of the target of the last session does not stop the next
+/// session: its stored row has a copy of the target.
+#[tokio::test]
+async fn fr_sco_008_delete_after_the_session_keeps_the_station_usable() {
+    let folder = folder("custom-targets-deleted");
+    let station = start(&folder, &[]).await;
+    let port = station.port;
+    let document = club_target(port).await;
+    let (_, row) = json_request(port, "POST", "/api/v1/targets", Some(document)).await;
+    let id = row["id"].as_str().expect("id").to_owned();
+    let session = |target: &str| Some(json!({"title": "Club", "target_id": target}));
+    let (status, first) = json_request(port, "POST", "/api/v1/session", session(&id)).await;
+    assert_eq!(status, 200, "{first}");
+    action(port, "session.end").await;
+    let (status, _) = json_request(port, "DELETE", &format!("/api/v1/targets/{id}"), None).await;
+    assert_eq!(status, 204);
+    let (status, next) = json_request(
+        port,
+        "POST",
+        "/api/v1/session",
+        session("issf_10m_air_pistol"),
+    )
+    .await;
+    assert_eq!(status, 200, "{next}");
+    let old = first["session_id"].as_str().expect("session id");
+    let (status, stored) =
+        json_request(port, "GET", &format!("/api/v1/sessions/{old}"), None).await;
+    assert_eq!(status, 200, "{stored}");
+}
+
+/// FR-MOD-008: the target of a later phase is in use from the start of the
+/// session, and a preset with a missing target does not start.
+#[tokio::test]
+async fn fr_mod_008_targets_of_later_phases_are_checked_and_in_use() {
+    let folder = folder("custom-targets-phases");
+    let station = start(&folder, &[]).await;
+    let port = station.port;
+    let document = club_target(port).await;
+    let (_, row) = json_request(port, "POST", "/api/v1/targets", Some(document)).await;
+    let id = row["id"].as_str().expect("id").to_owned();
+    let (_, mut preset) =
+        json_request(port, "GET", "/api/v1/presets/issf_25m_pistol_full", None).await;
+    let last = preset["phases"].as_array().expect("phases").len() - 1;
+    preset["phases"][last]["target_id"] = json!(id);
+    preset["name"] = json!("Club finish");
+    let (status, row) = json_request(port, "POST", "/api/v1/presets", Some(preset)).await;
+    assert_eq!(status, 201, "{row}");
+    let body = json!({"title": "Phases", "target_id": "issf_25m_precision_pistol",
+        "preset": row["id"]});
+    let (status, session) = json_request(port, "POST", "/api/v1/session", Some(body.clone())).await;
+    assert_eq!(status, 200, "{session}");
+    assert_ne!(session["target_id"], json!(id));
+    let target = format!("/api/v1/targets/{id}");
+    let (status, _) = json_request(port, "DELETE", &target, None).await;
+    assert_eq!(status, 409, "a later phase uses the target");
+    action(port, "session.cancel").await;
+    let (status, _) = json_request(port, "DELETE", &target, None).await;
+    assert_eq!(status, 204);
+    let (status, error) = json_request(port, "POST", "/api/v1/session", Some(body)).await;
+    assert_eq!(status, 409, "{error}");
+    assert!(error.to_string().contains(&id), "{error}");
 }

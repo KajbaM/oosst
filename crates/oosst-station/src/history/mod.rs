@@ -1987,8 +1987,6 @@ fn save(writer: &mut Writer, request: &SaveRequest) -> Result<(), String> {
     let Some(id) = snapshot.session_id.as_ref() else {
         return Ok(());
     };
-    let target =
-        crate::target_data(&snapshot.target_id).ok_or("Unknown target while saving history")?;
     let text = rows::snapshot_json(snapshot, &mut writer.cache)?;
     writer
         .stats
@@ -2022,6 +2020,10 @@ fn save(writer: &mut Writer, request: &SaveRequest) -> Result<(), String> {
         .map_err(error)?
         .is_some();
     if !exists {
+        // The row keeps its copy: the user can delete a custom target
+        // after the session, while later writes of the session come.
+        let target =
+            crate::target_data(&snapshot.target_id).ok_or("Unknown target while saving history")?;
         // The preset that the engine runs (FR-MOD-005). A later change of
         // a custom preset in `mode_preset` does not change the copy.
         let preset = request.preset_json.clone().or_else(|| {

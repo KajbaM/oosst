@@ -77,12 +77,6 @@ impl Actor {
             ),
             None => None,
         };
-        // A pending discard commits now: its session is being replaced.
-        if self.snapshot.status == "discarded" {
-            if let Some(id) = self.snapshot.session_id.take() {
-                self.pending_deletes.push(id);
-            }
-        }
         let session_id = uuid::Uuid::now_v7();
         let seed = session_id.as_u64_pair().1;
         let (engine, effects) = SessionState::new(
@@ -98,6 +92,13 @@ impl Actor {
         // The first phase's target takes precedence (docs/12 §3.1).
         let target_id = engine.current_target_id.clone();
         let target = load_target(&target_id)?;
+        let plan_targets = plan_targets(&engine)?;
+        // A pending discard commits now: its session is being replaced.
+        if self.snapshot.status == "discarded" {
+            if let Some(id) = self.snapshot.session_id.take() {
+                self.pending_deletes.push(id);
+            }
+        }
         let sources = oosst_core::targets::ProjectileSources {
             discipline_mm: discipline.map(|discipline| discipline.projectile_diameter_mm),
             equipment_mm: spec.equipment_projectile_mm,
@@ -119,6 +120,7 @@ impl Actor {
             status: "created".to_owned(),
             title: spec.title,
             target_id,
+            plan_targets,
             input_mode: spec.input_mode,
             preset_id: Some(engine.preset.id.clone()),
             preset_name: Some(engine.preset.name.clone()),
@@ -761,6 +763,26 @@ impl Actor {
         }));
         self.sync_swap();
     }
+}
+
+/// The targets of all phases of the plan. A missing target is an error
+/// before the session starts (FR-MOD-008): at the target change it is too
+/// late, the shots would score on the face of the phase before.
+fn plan_targets(engine: &SessionState) -> Result<Vec<String>, String> {
+    let mut targets: Vec<String> = Vec::new();
+    for step in &engine.plan {
+        let oosst_core::session::PlanStep::Phase { target_id, .. } = step else {
+            continue;
+        };
+        if targets.contains(target_id) {
+            continue;
+        }
+        load_target(target_id).map_err(|error| {
+            format!("The preset uses the target \"{target_id}\", which the station cannot load: {error}")
+        })?;
+        targets.push(target_id.clone());
+    }
+    Ok(targets)
 }
 
 fn load_target(target_id: &str) -> Result<oosst_core::Target, String> {

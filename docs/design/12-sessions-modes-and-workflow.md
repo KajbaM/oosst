@@ -132,6 +132,8 @@ When a phase's `target_id` differs from the current target (for example the 25 m
 
 Every shot stores its own `target_id`.
 
+The station loads the targets of all phases before it creates the session. When it cannot load a target, it refuses the session with an error that names the target. While the session is open, the target library refuses a change or a delete of each of these targets.
+
 *Implementation (2026-12-23, FR-MOD-008, FR-SCO-009, `history-target-swap`):* `session.target_json` has the face at the start of the session. At the first swap, the snapshot gets `faces`, a list of `{target_id, projectile_mm, target}`. It has the first face and each later face, with the effective projectile diameter and the target document. The history jobs, the shot metrics and the replay use the face of each shot. A session stored before this field gets a later face from the target library. When the library does not have the face, the shot keeps its stored score and metrics.
 
 *Implementation state (2026-11-17, FR-MOD-008):*

@@ -703,6 +703,10 @@ pub struct Snapshot {
     /// then `session.target_json`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub faces: Vec<SessionFace>,
+    /// The targets of all phases of the open session. The target library
+    /// refuses a change or a delete of these targets (FR-SCO-008).
+    #[serde(skip)]
+    pub plan_targets: Vec<String>,
     /// The warnings of the session (A10). Left out when it is empty.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<SessionWarning>,
@@ -837,6 +841,7 @@ impl Default for Snapshot {
             swap_skips_without_scale: 0,
             swap_profile_failures: 0,
             faces: Vec::new(),
+            plan_targets: Vec::new(),
             warnings: Vec::new(),
             hole_detection: None,
             notes: String::new(),

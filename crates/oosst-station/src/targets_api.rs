@@ -74,15 +74,14 @@ fn checked(mut document: Value, id: &str) -> Result<(String, String), ApiError> 
     Ok((target.name, text))
 }
 
-/// 409 when the created, running or paused session uses the target: the
-/// scoring of an open session must not change.
+/// 409 when the created, running or paused session uses the target in one
+/// of its phases: the scoring of an open session must not change.
 async fn refuse_in_use(state: &AppState, id: &str) -> Result<(), ApiError> {
     let snapshot = crate::session_api::snapshot(state)
         .await
         .map_err(|(status, message)| ApiError::new(status, "unavailable", message))?;
-    if snapshot.target_id == id
-        && ["created", "running", "paused"].contains(&snapshot.status.as_str())
-    {
+    let used = snapshot.target_id == id || snapshot.plan_targets.iter().any(|used| used == id);
+    if used && ["created", "running", "paused"].contains(&snapshot.status.as_str()) {
         return Err(ApiError::new(
             StatusCode::CONFLICT,
             "conflict",
