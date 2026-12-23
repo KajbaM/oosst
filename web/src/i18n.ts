@@ -2140,6 +2140,8 @@ const en = {
   'readiness.camera.lowFps': 'Only {delivered} of {requested} fps. Lower the frame rate or the exposure.',
   'readiness.camera.highFps':
     '{delivered} fps of {requested} fps. The camera did not apply the frame rate of the mode. Select the mode again.',
+  'readiness.camera.modeFallback':
+    'The camera does not have its saved mode {saved} now. It uses {used}. Connect it to the former USB port, or select a mode in Settings.',
   'readiness.camera.ready': 'Selected',
   'readiness.camera.flicker':
     'The light flickers at {hz} Hz ({pct} % brightness change). Use flicker-free light, or set Power Line Frequency in the camera controls.',
