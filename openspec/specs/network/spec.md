@@ -126,7 +126,7 @@ Priority: M (Must) · Milestone: M4–M8 · Ref: 17 §4 · Origin: `docs/archive
 - **THEN** each error answer has `error.code` and a text in `error.message`: 404 `not_found`, 405 `method_not_allowed` and 409 `invalid_state`
 
 ### Requirement: FR-NET-001 Local-only binding by default
-By default (`network.lan_enabled` false), the station SHALL listen on `127.0.0.1` only. With LAN access on, the station SHALL listen on all interfaces and SHALL give a remote client without a token only the UI files and the pairing endpoints. A change of `network.lan_enabled` SHALL apply after a restart.
+By default (`network.lan_enabled` false), the station SHALL listen on `127.0.0.1` only. With LAN access on, it SHALL listen on all interfaces and SHALL give a remote client without a token only the UI files and the pairing endpoints. A change SHALL apply after a restart. On Windows, the Network page SHALL then show the firewall commands. The station SHALL NOT run them.
 
 Priority: M (Must) · Milestone: M7 · Ref: 17 §1 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -141,6 +141,14 @@ Priority: M (Must) · Milestone: M7 · Ref: 17 §1 · Origin: `docs/archive/04-f
 #### Scenario: Toggle needs a restart
 - **WHEN** the owner changes `network.lan_enabled` on the Network page
 - **THEN** the station stores the value and the page states that the change applies after a restart
+
+#### Scenario: Windows firewall note
+- **WHEN** the owner opens the Network page of a station on Windows with `network.lan_enabled` true
+- **THEN** `GET /api/v1/network` has `firewall` with `system` `windows`, the path of the running `oosst-station.exe` and the two `netsh advfirewall` commands (delete the rules of the program, add an inbound allow rule for it on private networks), and the page shows them with a link to the Windows install page of the user guide
+
+#### Scenario: No firewall note on other systems
+- **WHEN** the station runs on Linux, or `network.lan_enabled` is false
+- **THEN** `firewall` is `null` on Linux, and the page shows no firewall note
 
 ### Requirement: FR-NET-003 Pairing with PIN or QR code
 The owner SHALL pair a remote client with a 6-digit PIN or a QR code, and SHALL choose its role, `coach` or `viewer`. The station SHALL limit the PIN attempts and their rate, SHALL enforce the permission table of docs/17 §2, and SHALL never give the role `owner` to a remote client.
@@ -158,6 +166,10 @@ Priority: M (Must) · Milestone: M7 · Ref: 17 §2 · Origin: `docs/archive/04-f
 #### Scenario: QR code default skips a virtual interface
 - **WHEN** `network.qr_host` is `null`, `docker0` has `172.17.0.1`, and the Wi-Fi interface with the default route has `192.168.100.9`
 - **THEN** `qr_payload` uses `192.168.100.9`, not `172.17.0.1`
+
+#### Scenario: QR code default skips a Windows virtual adapter
+- **WHEN** `network.qr_host` is `null` on Windows, `VirtualBox Host-Only Network` has `192.168.56.1`, `vEthernet (WSL)` has `172.29.16.1`, and `Wi-Fi` has `192.168.100.9`
+- **THEN** `qr_payload` uses `192.168.100.9`, and the two virtual adapters come after it in `addresses`
 
 #### Scenario: Selected host is not available
 - **WHEN** `network.qr_host` is `10.0.0.5` and the station has no such address now
