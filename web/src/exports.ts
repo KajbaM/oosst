@@ -1,8 +1,9 @@
 import { shots_csv_json, summary_json, trace_csv_json } from '../pkg/oosst_wasm';
 import type { MetricValues } from './analysisPreferences';
-import { cardPrimitives, type Primitive, type PrintTarget } from './tools/print/drawing';
+import { cardPrimitives, shiftPrimitive, type Primitive, type PrintTarget } from './tools/print/drawing';
 import { svgDocument } from './tools/print/svgWriter';
 import { t } from './i18n';
+import { faceGroups } from './sessionFace';
 import { statisticsShots } from './shotNumbers';
 import type { Shot, Snapshot, Target } from './types';
 
@@ -145,31 +146,41 @@ function printTarget(target: Target & Partial<PrintTarget>): PrintTarget {
   };
 }
 
+/** The space (mm) between two target faces in one drawing. */
+const FACE_GAP_MM = 10;
+
 /**
  * SVG of the target face in true nominal mm with one circle of the
  * projectile diameter per valid shot (docs/16 §7). +y of the shot is up.
+ * After a target swap, the faces are side by side, each with its own shots.
  */
-export function targetSvg(target: Target, shots: Shot[]): string {
-  const face = cardPrimitives(printTarget(target), { style: 'full', outerRings: true, scale: 1 });
-  const cx = target.card.width_mm / 2;
-  const cy = target.card.height_mm / 2;
-  const r = target.default_projectile_diameter_mm / 2;
-  const marks: Primitive[] = statisticsShots(shots)
-    .filter((shot) => Number.isFinite(shot.x_mm) && Number.isFinite(shot.y_mm))
-    .map((shot) => ({
-      kind: 'circle',
-      cx: cx + shot.x_mm,
-      cy: cy - shot.y_mm,
-      r,
-      fill: 'grey',
-      stroke: 'black',
-      width: 0.2,
-    }));
-  return svgDocument({
-    width_mm: target.card.width_mm,
-    height_mm: target.card.height_mm,
-    primitives: [...face, ...marks],
-  });
+export function targetSvg(target: Target, shots: Shot[], faces?: Snapshot['faces']): string {
+  const primitives: Primitive[] = [];
+  let left = 0;
+  let height = 0;
+  for (const group of faceGroups(target, faces, statisticsShots(shots))) {
+    if (left > 0) left += FACE_GAP_MM;
+    const { card } = group.target;
+    const cx = card.width_mm / 2;
+    const cy = card.height_mm / 2;
+    const r = group.target.default_projectile_diameter_mm / 2;
+    const marks: Primitive[] = group.shots
+      .filter((shot) => Number.isFinite(shot.x_mm) && Number.isFinite(shot.y_mm))
+      .map((shot) => ({
+        kind: 'circle',
+        cx: cx + shot.x_mm,
+        cy: cy - shot.y_mm,
+        r,
+        fill: 'grey',
+        stroke: 'black',
+        width: 0.2,
+      }));
+    const face = cardPrimitives(printTarget(group.target), { style: 'full', outerRings: true, scale: 1 });
+    primitives.push(...[...face, ...marks].map((item) => shiftPrimitive(item, left, 0)));
+    left += card.width_mm;
+    height = Math.max(height, card.height_mm);
+  }
+  return svgDocument({ width_mm: left, height_mm: height, primitives });
 }
 
 /** Starts the download of a file. */

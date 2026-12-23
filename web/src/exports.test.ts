@@ -108,4 +108,26 @@ describe('FR-DATA-004 FR-REP-007 History exports', () => {
     // +y of the shot is up: shot 1 at (1, −1) mm is below the centre.
     expect(svg).toContain('cx="86" cy="86" r="2.25"');
   });
+
+  it('fr_mod_008_svg_draws_each_shot_on_its_own_face', () => {
+    const rapid = { ...target, id: 'rapid', name: 'Rapid' };
+    const faces = [target, rapid].map((face) => ({
+      target_id: face.id,
+      projectile_mm: face.default_projectile_diameter_mm,
+      target: face,
+    }));
+    const shots = [
+      { ...shot(1), target_id: target.id },
+      { ...shot(2), target_id: 'rapid' },
+    ];
+    const svg = targetSvg(target, shots, faces);
+    // Two cards of 170 mm with 10 mm between them.
+    expect(svg).toContain('width="350mm"');
+    const x = [...svg.matchAll(/<circle cx="([\d.]+)"[^>]*r="2.25" fill="#999999"/g)].map((m) =>
+      Number(m[1]),
+    );
+    expect(x).toHaveLength(2);
+    expect(x[0]).toBeLessThan(170);
+    expect(x[1]).toBeGreaterThan(180);
+  });
 });

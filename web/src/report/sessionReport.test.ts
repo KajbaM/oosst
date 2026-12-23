@@ -13,6 +13,8 @@ const target = JSON.parse(
   readFileSync(resolve(here, '../../../data/targets/issf_10m_air_pistol.json'), 'utf8'),
 ) as PrintTarget;
 
+const face = { target, projectile_mm: 4.5 };
+
 const shot = (index: number) => ({
   number: String(index + 1),
   time: `${index * 5}.0`,
@@ -45,12 +47,9 @@ function input(count: number): ReportInput {
       ['Shooter', 'Ana'],
       ['Total', '101.0'],
     ],
-    target,
-    projectile_mm: 4.5,
-    shots,
-    group: { mpi: [1, -1], spread: [0, 1], caption: 'MPI and extreme spread' },
+    faces: [{ ...face, shots, group: { mpi: [1, -1], spread: [0, 1], caption: 'MPI and extreme spread' } }],
     columns: ['No.', 'Time', 'Score', 'Dir.', 'T'],
-    series: [{ title: 'Series 1', total: '101.0', shots }],
+    series: [{ title: 'Series 1', total: '101.0', shots, face }],
     trend: {
       points: shots.map((_, i) => [i + 1, 10.1]),
       average: shots.map((_, i) => [i + 1, 10.1]),
@@ -82,6 +81,18 @@ describe('FR-PAR-015 PDF session report', () => {
     expect(some).toContain('General information');
     expect(some).not.toContain('Graphs');
     expect(some).not.toContain('Coach notes');
+  });
+
+  it('fr_mod_008_each_target_face_has_its_own_shots', () => {
+    const report = input(3);
+    const rifle = { ...target, id: 'other', name: 'Other face' };
+    const second = { ...report.faces[0], target: rifle, projectile_mm: 9, shots: [shot(4)] };
+    const pages = reportPages({ ...report, faces: [report.faces[0], second] }, new Set(['target']));
+    // A shot is a grey circle with a thin black line.
+    const marks = (page: PrintPage) =>
+      page.primitives.filter((item) => item.kind === 'circle' && item.width === 0.15).length;
+    expect(pages.reduce((sum, page) => sum + marks(page), 0)).toBe(4);
+    expect(texts(pages)).toContain('Other face · MPI and extreme spread');
   });
 
   it('fr_par_015_long_tables_break_pages_with_a_footer', () => {

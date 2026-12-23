@@ -298,3 +298,23 @@ export function printPages(target: PrintTarget, options: PrintOptions, layout: P
     return { width_mm: layout.page_width_mm, height_mm: layout.page_height_mm, primitives };
   });
 }
+
+/** `item` moved by (dx, dy) mm on the page. */
+export function shiftPrimitive(item: Primitive, dx: number, dy: number): Primitive {
+  switch (item.kind) {
+    case 'circle':
+      return { ...item, cx: item.cx + dx, cy: item.cy + dy };
+    case 'line':
+      return { ...item, x1: item.x1 + dx, y1: item.y1 + dy, x2: item.x2 + dx, y2: item.y2 + dy };
+    case 'rect':
+    case 'text':
+      return { ...item, x: item.x + dx, y: item.y + dy };
+    case 'clip':
+      return {
+        ...item,
+        x: item.x + dx,
+        y: item.y + dy,
+        children: item.children.map((child) => shiftPrimitive(child, dx, dy)),
+      };
+  }
+}

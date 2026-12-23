@@ -11,10 +11,11 @@ import { statisticsShotsJson } from '../GroupStatistics';
 import { t } from '../i18n';
 import { formatScore } from '../score';
 import type { SessionStatistics } from '../SessionStats';
+import { faceGroups, shotFace } from '../sessionFace';
 import { resultShots, seriesShots, seriesTitle, statisticsShots } from '../shotNumbers';
 import type { PrintTarget } from '../tools/print/drawing';
 import type { Shot, Target } from '../types';
-import type { ReportInput, ReportShot } from './sessionReport';
+import type { ReportFace, ReportInput, ReportShot } from './sessionReport';
 
 /**
  * The report input from the core and the stored session (FR-PAR-015, A2):
@@ -92,11 +93,36 @@ export async function reportInput({
     };
   };
 
-  const group = JSON.parse(group_summary_json(statisticsShotsJson(valid))) as Group;
+  const reportFace = (face: Target): ReportFace => ({
+    target: face as unknown as PrintTarget,
+    projectile_mm: face.default_projectile_diameter_mm,
+  });
+  const faces = faceGroups(target, snapshot.faces, valid).map((face) => {
+    const group = JSON.parse(group_summary_json(statisticsShotsJson(face.shots))) as Group;
+    return {
+      ...reportFace(face.target),
+      shots: face.shots.map(reportShot),
+      group: {
+        mpi:
+          group.mpi_x_mm != null && group.mpi_y_mm != null
+            ? ([group.mpi_x_mm, group.mpi_y_mm] as [number, number])
+            : null,
+        spread: group.extreme_spread_pair,
+        caption: t('report.groupCaption', {
+          mpi:
+            group.mpi_x_mm == null
+              ? '--'
+              : `(${group.mpi_x_mm.toFixed(1)}, ${(group.mpi_y_mm ?? 0).toFixed(1)})`,
+          spread: mm(group.extreme_spread_mm),
+        }),
+      },
+    };
+  });
   const series = seriesShots(counted, allSeries).map((members, index) => ({
     title: seriesTitle(allSeries.series[index]),
     total: formatScore(allSeries.series[index].total_tenths),
     shots: members.map(reportShot),
+    face: reportFace(shotFace(target, snapshot.faces, members[0])),
   }));
 
   const trend = statistics.trend.points;
@@ -154,27 +180,14 @@ export async function reportInput({
       [t('report.date'), new Date(session.started_utc).toLocaleString()],
       [t('report.discipline'), session.disciplineName ?? snapshot.discipline_id ?? '--'],
       [t('report.mode'), snapshot.preset_name ?? snapshot.preset_id ?? '--'],
-      [t('report.target'), target.name],
+      [t('report.target'), faces.map((face) => face.target.name).join(' · ')],
       [t('report.shots'), String(statistics.shots)],
       [t('report.total'), `${formatScore(statistics.total_tenths)} (${statistics.total_int})`],
       ...allSeries.series.map(
         (item) => [seriesTitle(item), formatScore(item.total_tenths)] as [string, string],
       ),
     ],
-    target: target as unknown as PrintTarget,
-    projectile_mm: target.default_projectile_diameter_mm,
-    shots: valid.map(reportShot),
-    group: {
-      mpi: group.mpi_x_mm != null && group.mpi_y_mm != null ? [group.mpi_x_mm, group.mpi_y_mm] : null,
-      spread: group.extreme_spread_pair,
-      caption: t('report.groupCaption', {
-        mpi:
-          group.mpi_x_mm == null
-            ? '--'
-            : `(${group.mpi_x_mm.toFixed(1)}, ${(group.mpi_y_mm ?? 0).toFixed(1)})`,
-        spread: mm(group.extreme_spread_mm),
-      }),
-    },
+    faces,
     columns: [
       t('report.col.number'),
       t('report.col.time'),

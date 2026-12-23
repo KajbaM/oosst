@@ -1,4 +1,10 @@
-import { cardPrimitives, type Primitive, type PrintPage, type PrintTarget } from '../tools/print/drawing';
+import {
+  cardPrimitives,
+  shiftPrimitive,
+  type Primitive,
+  type PrintPage,
+  type PrintTarget,
+} from '../tools/print/drawing';
 import { wrapText } from '../tools/print/pdfText';
 
 /**
@@ -21,17 +27,23 @@ export interface ReportShot {
   y_mm: number;
 }
 
+export interface ReportFace {
+  target: PrintTarget;
+  projectile_mm: number;
+}
+
 export interface ReportInput {
   title: string;
   version: string;
   labels: Record<string, string>;
   info: [string, string][];
-  target: PrintTarget;
-  projectile_mm: number;
-  shots: ReportShot[];
-  group: { mpi: [number, number] | null; spread: [number, number] | null; caption: string };
+  /** The target faces with their shots; a session has more than one after a target swap. */
+  faces: (ReportFace & {
+    shots: ReportShot[];
+    group: { mpi: [number, number] | null; spread: [number, number] | null; caption: string };
+  })[];
   columns: string[];
-  series: { title: string; total: string; shots: ReportShot[] }[];
+  series: { title: string; total: string; shots: ReportShot[]; face: ReportFace }[];
   trend: { points: [number, number][]; average: [number, number][]; caption: string };
   correlation: {
     points: [number, number][];
@@ -120,19 +132,19 @@ class Layout {
 
 /** A target with shots, scaled to a square of `size` mm at (x, y). */
 function targetBlock(
-  input: ReportInput,
+  { target, projectile_mm }: ReportFace,
   shots: ReportShot[],
   x: number,
   y: number,
   size: number,
-  group?: ReportInput['group'],
+  group?: ReportInput['faces'][number]['group'],
 ): Primitive[] {
-  const card = Math.max(input.target.card.width_mm, input.target.card.height_mm);
+  const card = Math.max(target.card.width_mm, target.card.height_mm);
   const scale = size / card;
-  const face = cardPrimitives(input.target, { style: 'full', outerRings: true, scale });
+  const face = cardPrimitives(target, { style: 'full', outerRings: true, scale });
   const at = (mx: number, my: number): [number, number] => [
-    x + (input.target.card.width_mm * scale) / 2 + mx * scale,
-    y + (input.target.card.height_mm * scale) / 2 - my * scale,
+    x + (target.card.width_mm * scale) / 2 + mx * scale,
+    y + (target.card.height_mm * scale) / 2 - my * scale,
   ];
   const out: Primitive[] = [
     {
@@ -141,10 +153,10 @@ function targetBlock(
       y,
       w: size,
       h: size,
-      children: face.map((item) => shift(item, x, y)),
+      children: face.map((item) => shiftPrimitive(item, x, y)),
     },
   ];
-  const r = Math.max((input.projectile_mm * scale) / 2, 0.6);
+  const r = Math.max((projectile_mm * scale) / 2, 0.6);
   for (const shot of shots) {
     const [cx, cy] = at(shot.x_mm, shot.y_mm);
     out.push({ kind: 'circle', cx, cy, r, fill: 'grey', stroke: 'black', width: 0.15 });
@@ -163,25 +175,6 @@ function targetBlock(
     out.push({ kind: 'line', x1: cx, y1: cy - 2, x2: cx, y2: cy + 2, stroke: 'black', width: 0.3 });
   }
   return out;
-}
-
-function shift(item: Primitive, dx: number, dy: number): Primitive {
-  switch (item.kind) {
-    case 'circle':
-      return { ...item, cx: item.cx + dx, cy: item.cy + dy };
-    case 'line':
-      return { ...item, x1: item.x1 + dx, y1: item.y1 + dy, x2: item.x2 + dx, y2: item.y2 + dy };
-    case 'rect':
-    case 'text':
-      return { ...item, x: item.x + dx, y: item.y + dy };
-    case 'clip':
-      return {
-        ...item,
-        x: item.x + dx,
-        y: item.y + dy,
-        children: item.children.map((child) => shift(child, dx, dy)),
-      };
-  }
 }
 
 function table(layout: Layout, header: string[], rows: string[][]) {
@@ -283,18 +276,14 @@ export function reportPages(input: ReportInput, sections: ReadonlySet<ReportSect
   if (sections.has('target')) {
     layout.heading(L.target);
     const size = 120;
-    layout.need(size + LINE * 2);
-    for (const item of targetBlock(
-      input,
-      input.shots,
-      MARGIN + (WIDTH - size) / 2,
-      layout.y,
-      size,
-      input.group,
-    ))
-      layout.add(item);
-    layout.y += size + 2;
-    layout.text(input.group.caption, MARGIN, 2.8, 'grey');
+    for (const face of input.faces) {
+      layout.need(size + LINE * 2);
+      const x = MARGIN + (WIDTH - size) / 2;
+      for (const item of targetBlock(face, face.shots, x, layout.y, size, face.group)) layout.add(item);
+      layout.y += size + 2;
+      const name = input.faces.length > 1 ? `${face.target.name} · ` : '';
+      layout.text(`${name}${face.group.caption}`, MARGIN, 2.8, 'grey');
+    }
   }
   if (sections.has('series')) {
     layout.heading(L.series);
@@ -302,7 +291,7 @@ export function reportPages(input: ReportInput, sections: ReadonlySet<ReportSect
       const size = 45;
       layout.need(size + LINE * 4);
       layout.text(`${series.title} · ${series.total}`, MARGIN, 3.4);
-      for (const item of targetBlock(input, series.shots, MARGIN, layout.y, size)) layout.add(item);
+      for (const item of targetBlock(series.face, series.shots, MARGIN, layout.y, size)) layout.add(item);
       layout.y += size + 2;
       table(
         layout,
