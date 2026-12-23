@@ -64,7 +64,7 @@ Priority: M (Must) · Milestone: M4 · Ref: 16 §1 · Origin: `docs/archive/04-f
 - **THEN** the station stores them with one more write, and the clients receive their messages in the order of the changes after that commit
 
 ### Requirement: FR-DATA-003 Stream kinds aim.v1, audio.env.v1 and sys.perf.v1 stored in chunks
-The station SHALL store the `aim.v1`, `audio.env.v1` and `sys.perf.v1` streams of a session as `stream_chunk` rows in the binary chunk format of docs/16 §5, each chunk shorter than 1 s.
+The station SHALL store the `aim.v1`, `audio.env.v1` and `sys.perf.v1` streams of a session as `stream_chunk` rows in the binary chunk format of docs/16 §5, each chunk shorter than 1 s. While a session runs, `aim.v1` SHALL have one record for each processed camera frame, with the flags of the frame.
 
 Priority: M (Must) · Milestone: M4 · Ref: 16 §5 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -84,6 +84,15 @@ Priority: M (Must) · Milestone: M4 · Ref: 16 §5 · Origin: `docs/archive/04-f
 - **WHEN** a session stores a break, two camera samples with the confidence bytes 100 and 101 and the method masks 1 and 3, and one sample without a camera detection
 - **THEN** the `aim.v1` records have the confidence bytes 0, 100, 101 and 255 and the masks 0, 1, 3 and 0
 
+#### Scenario: One record for each processed frame
+- **WHEN** a camera session gets 300 frames with two frames that fail the jump gate in a trace, a loss of 50 frames and 20 valid samples outside the canvas while the trace is held
+- **THEN** the stream has 300 records with consecutive frame numbers and the reason flags of the rejected frames, and the samples outside each trace have the flag `OFF_TRACE`
+- **AND** the stored trace equals the live trace: the two rejected frames are no break, and the loss is a break
+
+#### Scenario: Frame with a wrong time stamp
+- **WHEN** a frame without a target has a time 100 ms after the next trace samples
+- **THEN** the next writes succeed and store each trace sample
+
 ### Requirement: FR-DATA-007 Recompute job for derived data, with a version stamp
 The station SHALL re-derive the scores, counted values, totals and shot metrics of an ended stored session from its stored inputs with `POST /api/v1/sessions/{id}/recompute`, and SHALL stamp the result with the core version in `computed_with`.
 
@@ -102,7 +111,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 16 §6 · Origin: `docs/archive/04-f
 - **THEN** each aim sample and shot is recomputed from raw detections with the version in force at its time, and the results carry the core version stamp
 
 ### Requirement: FR-DATA-009 record-raw and replay tools for datasets
-`oosst-station record-raw` SHALL record the raw frames, the audio, the device, mode, controls and calibration into a docs/19 §3.1 dataset without blocking a capture thread. `oosst-station replay --emit` SHALL play a dataset through the live pipeline and write shots, sound decisions and metrics. A replay SHALL drop no data, SHALL not depend on the CPU load, and SHALL fail when it drops data.
+`record-raw` SHALL record frames, audio, device, mode, controls and calibration into a dataset (docs/19 §3.1). It SHALL not block the capture of a real camera, and with `--simulate` it SHALL lose no data. `replay --emit` SHALL play a dataset through the live pipeline and write shots, decisions and metrics. A replay SHALL drop no data, SHALL not depend on CPU load, and SHALL fail on lost data.
 
 Priority: M (Must) · Milestone: M6 · Ref: 19 §3 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -131,8 +140,24 @@ Priority: M (Must) · Milestone: M6 · Ref: 19 §3 · Origin: `docs/archive/04-f
 - **THEN** `replay` writes the number of dropped frames, dropped audio samples and timeout decisions, and it exits with an error
 
 #### Scenario: Live capture keeps drop-oldest
-- **WHEN** a camera session runs with a real camera or the simulator, and the vision worker is late
+- **WHEN** a camera session runs with a real camera, or a live session runs with the simulator, and the vision worker is late
 - **THEN** the capture thread does not wait: it drops the oldest frame and counts it in `pipeline_drops` (A4)
+
+#### Scenario: Simulated recording with a slow pipeline
+- **WHEN** `record-raw --simulate` records a 15 s scenario with a vision delay of 30 ms per frame (`OOSST_REPLAY_VISION_DELAY_US=30000`, `crates/oosst-station/tests/record_raw.rs`)
+- **THEN** the manifest has `complete` true, the dataset has each frame of the scenario that the scenario does not drop itself (`camera.drop_probability`), the frames and the audio cover the same time window with the full duration (1501 frames at 100 fps and 720 000 samples at 48 kHz), the simulated camera reports 0 late frames, and a replay of the dataset gives the shots of `truth.json` within the docs/19 §3.3 tolerances
+
+#### Scenario: Simulated recording that hits the safety limit
+- **WHEN** a lossless recording does not reach the end of its duration within 10 × the duration plus 30 s
+- **THEN** `record-raw` ends the recording, writes `complete` false with the reason in the manifest, and exits with an error
+
+#### Scenario: A dataset run does not change the data of the user
+- **WHEN** `record-raw --simulate` and `replay` run without the `OOSST_*_PATH` overrides (`crates/oosst-station/tests/locations.rs`)
+- **THEN** the settings folder and the library folder of the user do not change, the station uses the default settings, and it deletes its temporary folder at the end
+
+#### Scenario: Replay with late audio
+- **WHEN** the audio of a replay starts 6 s late, longer than the frame history (`OOSST_REPLAY_AUDIO_DELAY_US=6000000`, `crates/oosst-station/tests/replay.rs`)
+- **THEN** the dataset camera waits for the audio, the microphone is not reported as lost, and the shots and the sound decisions are the same as in `expected.json`
 
 ### Requirement: FR-DATA-005 Import .oosst with conflict handling (transactional)
 The station SHALL import a `.oosst` session file in one transaction: a new session is added with its missing dependencies, an identical session changes nothing, and for a different session with the same id the user selects Replace, Copy or Cancel (`21` Q-DATA-12).

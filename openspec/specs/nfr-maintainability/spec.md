@@ -90,6 +90,10 @@ Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-re
 - **WHEN** a pull request adds a rule, a formula or an open question
 - **THEN** it is added only in its home of the root `AGENTS.md` table, and other places link to it
 
+#### Scenario: A pull request changes product code and no spec
+- **WHEN** the CI job `changelog` checks the changed files of a pull request (`tools/ci/check-pr-files.sh spec`, `xtask/src/pr_files.rs`)
+- **THEN** it fails when the pull request changes `crates/*/src`, `web/src` or `data` and no file in `openspec/specs/`, `openspec/changes/` or `docs/design/`, except when only test files or generated files change or when the pull request has the label `no-spec`
+
 ### Requirement: NFR-MAIN-006 Recomputation is deterministic
 The same inputs and the same core version SHALL give identical derived data on each platform, native and WASM, following the determinism rules in `14` §1, principle 8.
 

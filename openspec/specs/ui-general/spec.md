@@ -157,7 +157,7 @@ Priority: S (Should) · Milestone: M8 · Ref: 13 §12 · Origin: `docs/archive/0
 - **THEN** the token check of the web tests fails
 
 ### Requirement: FR-UI-009 One control style
-Each button, text or number input and select of the UI SHALL use the control height, font, padding and border of the design tokens. Controls in one row SHALL align on one line. A table SHALL scroll inside its panel and SHALL clip no text.
+Each button, text or number input and select of the UI SHALL use the control height, font, padding and border of the design tokens. Controls in one row SHALL align on one line. A disabled control SHALL look different from a control in use. A table SHALL scroll inside its panel and SHALL clip no text.
 
 Priority: S (Should) · Milestone: M9 · Ref: 13 §12
 
@@ -176,6 +176,10 @@ Priority: S (Should) · Milestone: M9 · Ref: 13 §12
 #### Scenario: Style check
 - **WHEN** a style sheet other than `web/src/theme.css` sets a height, a font size or a font family on a button, an input or a select with a literal value
 - **THEN** the style check of the web tests fails
+
+#### Scenario: Disabled controls
+- **WHEN** the user opens Settings → Library, where Make current and Delete of the current equipment profile are disabled (`web/e2e/controlStyle.spec.ts`)
+- **THEN** both buttons have the opacity 0.5 and the `not-allowed` cursor, and the enabled Edit button has the opacity 1
 
 ### Requirement: FR-UI-008 Simple and advanced mode
 The UI SHALL have a simple and an advanced mode, chosen per browser (`oosst.v1.view.ui_mode`, default `simple`). The simple mode SHALL hide the settings that the schema marks `advanced`, on every page, and the technical views. A hidden setting SHALL still apply, and its group SHALL show how many hidden settings are not the default.

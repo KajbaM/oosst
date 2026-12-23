@@ -39,6 +39,10 @@ Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-re
 - **WHEN** a browser opens the live view of a simulator station with a camera session, alone on the test machine (`web/e2e/wizard.spec.ts`)
 - **THEN** the station diagnostics show the `e2e_p95_ms` of the client, and it is above 0 and at most 50 ms
 
+#### Scenario: Small messages leave the station at once
+- **WHEN** a client connects to the station (`crates/oosst-station/src/network.rs`)
+- **THEN** the connection has `TCP_NODELAY`, so an `aim` message does not wait until the client confirms the message before it
+
 ### Requirement: NFR-LAT-003 Audio input buffering (device and adapter) ≤ 20 ms
 The station SHALL request an audio input buffer of at most 20 ms (device periods) and SHALL add no buffer in the adapter: each period goes to the worker queue in the device callback. The audio status SHALL report the requested buffer.
 
