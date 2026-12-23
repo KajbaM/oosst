@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { RotateCw } from 'lucide-react';
 import { errorMessage, requestJson } from './api';
 import CalibrationProfiles from './CalibrationProfiles';
@@ -63,7 +63,11 @@ export default function CalibrationSettings({
   const [profileId, setProfileId] = useState<string | null>(null);
   const [loads, setLoads] = useState(0);
 
+  // The target of the last request: an answer for a former target is late.
+  const wantedTarget = useRef(targetId);
+
   async function load(current: CurrentCalibration | null) {
+    if (wantedTarget.current !== targetId) return;
     const orientation = orientationOf(current?.version ?? null);
     setDraft(orientation);
     setStored(orientation);
@@ -75,10 +79,11 @@ export default function CalibrationSettings({
     const listed = await requestJson<{ versions: CalibrationVersion[] }>(
       `/api/v1/calibration-profiles/${encodeURIComponent(current.profile.id)}/versions`,
     );
-    setVersions([...listed.versions].reverse());
+    if (wantedTarget.current === targetId) setVersions([...listed.versions].reverse());
   }
 
   useEffect(() => {
+    wantedTarget.current = targetId;
     setError('');
     void fetchCurrentCalibration(targetId)
       .then(load)
