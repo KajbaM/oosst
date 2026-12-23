@@ -193,6 +193,8 @@ export default function CameraSettings({
   // hidden settings of the selected group that are not the default.
   const [uiMode] = useUiMode();
   const selectedDevice = devices.find((device) => device.id === deviceId) ?? null;
+  /** The saved camera is not in the list of the connected cameras. */
+  const disconnected = deviceId !== '' && !loading && !selectedDevice;
   const selectedFormat = modes?.formats.find((format) => format.fourcc === modeChoice?.fourcc) ?? null;
   const selectedSize =
     selectedFormat?.sizes.find(
@@ -217,20 +219,15 @@ export default function CameraSettings({
       setDevices(availableDevices);
       setTargets(targetOptions);
       setSavedSettings(savedSettings);
+      // The saved camera stays selected while it is not connected. Without a
+      // saved camera, the page selects the first camera that is ready.
       const preferredId = savedSettings.selected_device_id;
-      const selectedId =
-        preferredId && availableDevices.some((device) => device.id === preferredId && device.available)
-          ? preferredId
-          : (availableDevices.find((device) => device.available)?.id ?? availableDevices[0]?.id ?? '');
-      setDeviceId(selectedId);
-      if (
-        selectedId &&
-        selectedId !== preferredId &&
-        availableDevices.some((device) => device.id === selectedId && device.available)
-      ) {
+      const firstReady = availableDevices.find((device) => device.available)?.id;
+      setDeviceId(preferredId ?? firstReady ?? availableDevices[0]?.id ?? '');
+      if (!preferredId && firstReady) {
         await requestJson<CameraSettingsSnapshot>('/api/v1/settings/camera', {
           method: 'PUT',
-          body: JSON.stringify({ device_id: selectedId }),
+          body: JSON.stringify({ device_id: firstReady }),
         });
       }
     } catch (reason) {
@@ -252,6 +249,15 @@ export default function CameraSettings({
         setError(reason instanceof Error ? reason.message : t('camera.detectionSettingsUnavailable')),
       );
   }, [generation]);
+
+  /** Reads the calibrations again after the Calibration section stored a version. */
+  function reloadCalibration() {
+    void requestJson<CameraSettingsSnapshot>('/api/v1/settings')
+      .then(setSavedSettings)
+      .catch((reason: unknown) =>
+        setError(reason instanceof Error ? reason.message : t('camera.couldNotReadCamera')),
+      );
+  }
 
   function saveD1(patch: { threshold?: number; threshold_mode?: ThresholdMode }) {
     void requestJson('/api/v1/settings/app', { method: 'PATCH', body: JSON.stringify({ d1: patch }) }).catch(
@@ -596,7 +602,12 @@ export default function CameraSettings({
                 onChange={(event) => void selectDevice(event.target.value)}
                 disabled={loading || devices.length === 0}
               >
-                {devices.length === 0 && <option value="">{noCamerasText(platform?.camera_backend)}</option>}
+                {disconnected && (
+                  <option value={deviceId}>{t('camera.notConnectedOption', { id: deviceId })}</option>
+                )}
+                {devices.length === 0 && !disconnected && (
+                  <option value="">{noCamerasText(platform?.camera_backend)}</option>
+                )}
                 {devices.map((device) => (
                   <option key={device.id} value={device.id} disabled={!device.available}>
                     {device.name} · {device.id}
@@ -604,6 +615,7 @@ export default function CameraSettings({
                   </option>
                 ))}
               </select>
+              {disconnected && <span className="device-state">{t('camera.notConnected')}</span>}
               {selectedDevice && (
                 <span className={`device-state ${selectedDevice.available ? 'device-state-ready' : ''}`}>
                   {selectedDevice.available ? t('camera.ready') : t('camera.accessRequired')}
@@ -861,6 +873,7 @@ export default function CameraSettings({
             targetId={targetId}
             deviceId={selectedDevice?.available ? selectedDevice.id : ''}
             onOrientation={(value) => setOrientation({ targetId, value })}
+            onStored={reloadCalibration}
             wizard={sections.wizard}
           />
         )}
