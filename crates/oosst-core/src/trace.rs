@@ -454,9 +454,13 @@ impl LiveTrace {
         }
     }
 
+    /// True when a shot at `t_us` belongs to this trace: the trace has no
+    /// shot yet, and the aim was on the target at `t_us`. The decision comes
+    /// after the shot, so the aim can be away now: recoil or a camera stall
+    /// after `t_us` does not reject the shot (FR-TRK-002, docs/08 §7).
     pub fn can_shoot_at(&self, t_us: i64) -> bool {
         !self.finished
-            && !self.currently_outside
+            && (!self.currently_outside || self.outside_since.is_some_and(|start| t_us < start))
             && self.shot_t_us.is_none()
             && self.points.front().is_some_and(|point| point.t_us <= t_us)
     }
@@ -1100,6 +1104,37 @@ mod tests {
         trace.shot(0);
         trace.advance(post_shot_us() + 1);
         trace
+    }
+
+    /// The decision of a shot comes some time after the shot. Recoil or a
+    /// camera stall can take the target away before the decision.
+    #[test]
+    fn fr_trk_002_a_target_loss_after_the_shot_does_not_reject_the_shot() {
+        let aimed = || {
+            let mut trace = LiveTrace::default();
+            trace.set_canvas_bounds(10.0, 10.0);
+            for (seq, t_us) in (0_i64..100).map(|k| (k as u64, k * 10_000)) {
+                trace.push(0.0, 0.0, t_us, seq);
+            }
+            trace
+        };
+        // The target is lost at 1.0 s.
+        let mut lost = aimed();
+        lost.observe_absence(1_000_000);
+        // The aim leaves the canvas at 1.0 s.
+        let mut left = aimed();
+        left.push(0.0, 20.0, 1_000_000, 100);
+        for (name, mut trace) in [("lost", lost), ("left", left)] {
+            assert!(trace.can_shoot_at(985_000), "{name}: before the loss");
+            assert!(!trace.can_shoot_at(1_000_000), "{name}: at the loss");
+            assert!(!trace.can_shoot_at(1_050_000), "{name}: after the loss");
+            trace.shot(985_000);
+            assert_eq!(trace.shot_t_us(), Some(985_000), "{name}");
+            // The loss still re-arms the trace for the next shot.
+            trace.advance(2_600_000);
+            trace.push(0.0, 0.0, 2_700_000, 101);
+            assert!(trace.can_shoot_at(2_700_000), "{name}: next shot");
+        }
     }
 
     #[test]

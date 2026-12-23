@@ -84,6 +84,29 @@ impl Rig {
     }
 }
 
+/// Scenario "Target loss before the decision": recoil takes the target out
+/// of view 10 ms after the shot, and the decision comes 60 ms later. The
+/// shot is recorded, and the loss re-arms the trace for the next shot.
+#[test]
+fn fr_trk_002_recoil_before_the_decision_does_not_reject_the_shot() {
+    let mut rig = Rig::new();
+    rig.frames(0, 3_010_000, true);
+    rig.frames(3_010_000, 3_070_000, false);
+    rig.shot(2_998_000).expect("shot before the loss");
+    rig.frames(3_070_000, 3_400_000, false);
+    rig.frames(3_400_000, 5_000_000, true);
+    let shot = &rig.actor.snapshot.shots[0];
+    assert_eq!((shot.t_us, shot.episode_start_us), (2_998_000, 0));
+    rig.frames(5_000_000, 6_600_000, false);
+    rig.frames(6_600_000, 8_000_000, true);
+    rig.shot(8_000_000).expect("next shot");
+    // A sound after the loss is not a shot at the target.
+    let mut rig = Rig::new();
+    rig.frames(0, 3_000_000, true);
+    rig.frames(3_000_000, 3_070_000, false);
+    assert!(rig.shot(3_060_000).is_err());
+}
+
 /// Scenario "Target loss re-arms the held trace": 1600 ms without a target
 /// after the post-shot window re-arms the trace (`outside_hold_ms` 1500).
 #[test]
