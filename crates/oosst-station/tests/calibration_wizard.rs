@@ -240,11 +240,21 @@ async fn fr_cal_002_wizard_orientation_step_stores_a_wizard_version_from_now() {
     let started = request(port, "POST", WIZARD, Some(json!({"step": "orientation"}))).await;
     assert_eq!(started["storage"]["stored"], true, "{started}");
     let session_id = started["session_id"].as_str().expect("session").to_owned();
+    // FR-CAL-007: a zero change during the step stays after the accept.
+    let zero_y = started["wizard"]["params"]["zero_mm"][1]
+        .as_f64()
+        .expect("zero");
+    let nudge = json!({"change": {"kind": "nudge", "direction": "up", "step_mm": 0.5}, "scope": "from_now"});
+    request(port, "POST", "/api/v1/session/zero", Some(nudge)).await;
     let accepted = run_orientation(&station, &truth).await;
     assert_eq!(accepted["wizard"]["finished"], true, "{accepted}");
     let version = &accepted["version"];
     assert_eq!(version["reason"], "wizard", "{accepted}");
     assert_eq!(version["params"]["orientation"], truth);
+    assert!(
+        near(&version["params"]["zero_mm"][1], zero_y + 0.5, 1e-9),
+        "{accepted}"
+    );
 
     let current = request(
         port,
@@ -529,6 +539,10 @@ async fn fr_cal_010_at_cal_06_wizard_mpi_zero_through_the_station() {
     let zeroing = &started["wizard"]["zeroing"];
     assert_eq!(zeroing["required"], 3, "{started}");
     let zero_old = started["wizard"]["params"]["zero_mm"].clone();
+    // The step adds its result to this zero, so the zero cannot change now.
+    let nudge = json!({"change": {"kind": "nudge", "direction": "up", "step_mm": 0.5}, "scope": "from_now"});
+    let (status, refused) = json_request(port, "POST", "/api/v1/session/zero", Some(nudge)).await;
+    assert_eq!(status, 409, "{refused}");
 
     // The scenario fires at (1,1), (3,1) and (2,4) mm while the user aims
     // at the centre. Between the shots the aim leaves the target, so the

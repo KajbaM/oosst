@@ -194,6 +194,22 @@ impl Actor {
         Ok(())
     }
 
+    /// Refuses a zero change while the wizard still has its zeroing step
+    /// (FR-CAL-007, FR-CAL-010). The step adds its result to the zero of the
+    /// wizard start, so it would remove the change.
+    pub(crate) fn expect_no_zeroing(&self) -> Result<(), String> {
+        if self
+            .wizard
+            .as_ref()
+            .is_some_and(|run| run.wizard.zeroing_open())
+        {
+            return Err(
+                "The calibration wizard sets the zero. Finish or stop the wizard first.".to_owned(),
+            );
+        }
+        Ok(())
+    }
+
     /// A free phase changes to a calibration phase (docs/12 §3.5).
     fn enter_calibration_phase(&mut self) -> Result<(), String> {
         self.apply_command(EngineCommand::EnterCalibration)?;

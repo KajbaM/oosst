@@ -61,6 +61,22 @@ pub enum WizardStep {
     TeachShots,
 }
 
+impl WizardStep {
+    /// Copies only the result of this step from `accepted` to `current`
+    /// (FR-CAL-007). The other values of `current` can be newer than the
+    /// start of the wizard, so they stay.
+    pub fn copy_result(self, accepted: &CalibrationParams, current: &mut CalibrationParams) {
+        match self {
+            Self::Orientation => current.orientation = accepted.orientation.clone(),
+            Self::ScaleLock => current.scale = accepted.scale.clone(),
+            Self::Roll => current.roll_deg = accepted.roll_deg,
+            Self::TapTest => current.av_offset_us = accepted.av_offset_us,
+            Self::Zeroing => current.zero_mm = accepted.zero_mm,
+            Self::DeviceCheck | Self::ImageQuality | Self::TeachShots => {}
+        }
+    }
+}
+
 /// The order of the chained wizard (FR-CAL-007).
 pub const STEP_ORDER: [WizardStep; 8] = [
     WizardStep::DeviceCheck,
@@ -263,6 +279,16 @@ impl Wizard {
     /// The active step; `None` when the wizard is finished.
     pub fn current_step(&self) -> Option<WizardStep> {
         self.steps.get(self.current).map(|view| view.step)
+    }
+
+    /// True while the zeroing step is active or comes later. The step adds
+    /// its result to the zero of the wizard start, so the zero must not
+    /// change before the end of the step (FR-CAL-010).
+    pub fn zeroing_open(&self) -> bool {
+        self.steps
+            .iter()
+            .skip(self.current)
+            .any(|view| view.step == WizardStep::Zeroing)
     }
 
     pub fn is_finished(&self) -> bool {
