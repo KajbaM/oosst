@@ -858,6 +858,39 @@ async fn fr_data_001_fr_shot_009_session_rows_follow_the_snapshot_and_cascade_on
     cleanup(&path);
 }
 
+/// FR-SCO-006: the metrics, the correction and the target of a stored
+/// session use its effective projectile, and the recompute job agrees.
+#[tokio::test]
+async fn fr_sco_006_a_stored_session_uses_its_effective_projectile() {
+    let path = temp_path("projectile");
+    let (store, writer) = HistoryStore::open(path.clone()).expect("database");
+    let mut hold = Vec::new();
+    for (id, projectile_mm) in [("default", None), ("wide", Some(5.6))] {
+        // The hold at 8.3 mm scores 9 with 4.5 mm and 10 with 5.6 mm.
+        let mut state = snapshot(id, "ended", vec![legacy_shot(1, 1_000_000, 8.3, 90)]);
+        state.projectile_mm = projectile_mm;
+        let points = (0..=150)
+            .map(|i| point(i * 10_000, 8.3, i as u64, 0, i == 0))
+            .collect();
+        writer.save(state, points).await.expect("saved");
+        writer.recompute(id.into(), 750).await.expect("recomputed");
+        let detail = store.session(id).expect("read").expect("session");
+        assert_eq!(
+            detail["target"]["default_projectile_diameter_mm"],
+            projectile_mm.unwrap_or(4.5)
+        );
+        let read = store.session_metrics(id, 750).expect("read").expect("rows");
+        let stored = &detail["snapshot"]["shots"][0];
+        hold.push((stored["score_int"].as_i64(), stored["metrics"].clone()));
+        assert_eq!(stored["metrics"], read["rows"][0]["metrics"], "{id}");
+    }
+    assert_eq!((hold[0].0, hold[1].0), (Some(9), Some(10)));
+    assert_ne!(hold[0].1, hold[1].1, "the hold metrics use the projectile");
+    drop(writer);
+    drop(store);
+    cleanup(&path);
+}
+
 /// FR-DATA-007: the recompute job re-derives scores, counted values,
 /// totals and metrics from stored data and stamps `computed_with`.
 #[tokio::test]

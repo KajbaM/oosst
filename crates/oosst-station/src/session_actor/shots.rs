@@ -297,10 +297,8 @@ impl Actor {
     ) -> Result<u32, String> {
         let latch = source != "promoted";
         let target = self.target.as_ref().ok_or("No target is selected")?;
-        let projectile = self
-            .snapshot
-            .projectile_mm
-            .unwrap_or(target.default_projectile_diameter_mm);
+        // The face has the effective projectile (FR-SCO-006).
+        let projectile = target.default_projectile_diameter_mm;
         let score = oosst_core::score_shot(target, aim.x_mm, aim.y_mm, projectile)
             .map_err(|error| format!("Could not score shot: {error:?}"))?;
         if latch {
@@ -935,10 +933,6 @@ impl Actor {
         plan: &oosst_core::correction::CorrectionPlan,
     ) -> Result<(), String> {
         use oosst_core::correction::rescore;
-        let target = self
-            .target
-            .as_ref()
-            .ok_or_else(|| "No target is selected".to_owned())?;
         let mut moved = Vec::new();
         for shot in self
             .snapshot
@@ -950,6 +944,9 @@ impl Actor {
                 x_mm: shot.x_mm,
                 y_mm: shot.y_mm,
             });
+            let target = self
+                .face_of(shot)
+                .ok_or_else(|| "No target is selected".to_owned())?;
             let score = rescore(target, position)
                 .map_err(|error| format!("Could not score corrected shot: {error:?}"))?;
             moved.push((shot.id, position, score));

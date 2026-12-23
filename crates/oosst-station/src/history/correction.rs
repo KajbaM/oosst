@@ -56,7 +56,7 @@ pub(super) fn ended_session(
         _ => return Err("Session is active: correct its last shot in Live".to_owned()),
     }
     let snapshot = super::stored::parse(transaction, id, &text)?;
-    let target = serde_json::from_str(&target_json).map_err(error)?;
+    let target = recompute::session_target(&target_json, &snapshot)?;
     Ok((snapshot, target))
 }
 

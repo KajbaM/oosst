@@ -111,7 +111,8 @@ impl Actor {
         self.trace_gate
             .set_trace_gap_us(Some(i64::from(self.settings.trace.trace_gap_ms) * 1_000));
         self.trace_gate.configure_target(&target);
-        self.target = Some(Arc::new(target));
+        self.faces.clear();
+        self.set_face(target.with_projectile(Some(projectile_mm)));
         self.episodes = Some(EpisodeTracker::new(self.episode_config(&spec.input_mode)));
         self.snapshot = Snapshot {
             session_id: Some(session_id.to_string()),
@@ -563,19 +564,32 @@ impl Actor {
 
     /// Target swap between phases (docs/12 §3.4): later shots score on the
     /// new face; each shot keeps its own `target_id`.
-    fn switch_target(&mut self, target_id: String) {
+    pub(super) fn switch_target(&mut self, target_id: String) {
         match load_target(&target_id) {
             Ok(target) => {
                 self.trace_gate.configure_target(&target);
-                self.snapshot.projectile_mm = Some(oosst_core::targets::effective_projectile_mm(
-                    &target,
-                    self.projectile_sources,
-                ));
-                self.target = Some(Arc::new(target));
+                let projectile_mm =
+                    oosst_core::targets::effective_projectile_mm(&target, self.projectile_sources);
+                self.snapshot.projectile_mm = Some(projectile_mm);
+                self.set_face(target.with_projectile(Some(projectile_mm)));
                 self.snapshot.target_id = target_id;
             }
             Err(error) => tracing::warn!(%target_id, %error, "target swap without target data"),
         }
+    }
+
+    /// Makes `target`, with the effective projectile, the current face, and
+    /// keeps it for the later corrections of its shots.
+    fn set_face(&mut self, target: oosst_core::Target) {
+        let target = Arc::new(target);
+        self.faces.insert(target.id.clone(), Arc::clone(&target));
+        self.target = Some(target);
+    }
+
+    /// The face of `shot`: after a target swap, an earlier shot keeps the
+    /// face that it was shot on (docs/12 §3.4).
+    pub(super) fn face_of(&self, shot: &super::ShotView) -> Option<&Arc<oosst_core::Target>> {
+        self.faces.get(&shot.target_id).or(self.target.as_ref())
     }
 
     /// Takes the shot positions, scores, metrics, corrections and zero of

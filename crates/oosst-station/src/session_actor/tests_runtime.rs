@@ -511,6 +511,61 @@ fn fr_trk_002_fr_trk_004_shot_episodes_end_after_the_post_shot_window() {
     );
 }
 
+/// FR-SCO-006, FR-CAL-011: a correction and a zero change score the moved
+/// shots with the effective projectile, not with the target default.
+#[test]
+fn fr_sco_006_a_correction_keeps_the_effective_projectile() {
+    use oosst_core::{correction::CorrectionScope, AimPosition};
+    let (sender, _rx) = broadcast::channel(1024);
+    let mut actor = Actor::new(sender);
+    let mut session = spec("wide", &default_target(), "simulator");
+    session.projectile_mm = Some(5.6);
+    actor.new_session(session).expect("session");
+    actor.set_manual_clock(0);
+    camera_shot(&mut actor, 1_000_000, 9.3).expect("shot");
+    assert_eq!(actor.snapshot.shots[0].score_int, 9);
+    actor
+        .correct_last_shot(8.3, 0.0, CorrectionScope::FromShot)
+        .expect("correction");
+    assert_eq!(actor.snapshot.shots[0].score_int, 10, "8.3 mm with 5.6 mm");
+    let zero = |x_mm: f64| AimPosition { x_mm, y_mm: 0.0 };
+    actor
+        .change_zero(zero(-1.0), zero(-1.01), CorrectionScope::Session)
+        .expect("zero change");
+    assert_eq!(actor.snapshot.shots[0].score_int, 10, "8.29 mm with 5.6 mm");
+}
+
+/// FR-SCO-009: after a target swap (docs/12 §3.4), a correction scores
+/// each shot on the face that it was shot on.
+#[test]
+fn fr_sco_009_a_correction_after_a_target_swap_uses_the_face_of_each_shot() {
+    use oosst_core::correction::CorrectionScope;
+    let (precision, rapid) = ("issf_25m_precision_pistol", "issf_25m_rapid_fire_pistol");
+    let (sender, _rx) = broadcast::channel(1024);
+    let mut actor = Actor::new(sender);
+    actor
+        .new_session(spec("swap", precision, "simulator"))
+        .expect("session");
+    actor.set_manual_clock(0);
+    camera_shot(&mut actor, 1_000_000, 40.0).expect("precision shot");
+    actor.switch_target(rapid.to_owned());
+    camera_shot(&mut actor, 5_000_000, 40.0).expect("rapid shot");
+    // The phase of a preset gives this id. Free training has one phase.
+    Arc::make_mut(&mut actor.snapshot.shots[1]).target_id = rapid.to_owned();
+    let before: Vec<_> = actor
+        .snapshot
+        .shots
+        .iter()
+        .map(|shot| (shot.target_id.clone(), shot.score_int))
+        .collect();
+    assert_eq!(before, [(precision.to_owned(), 9), (rapid.to_owned(), 10)]);
+    actor
+        .correct_last_shot(40.1, 0.0, CorrectionScope::Session)
+        .expect("correction");
+    let after: Vec<_> = actor.snapshot.shots.iter().map(|s| s.score_int).collect();
+    assert_eq!(after, [9, 10]);
+}
+
 /// FR-SCO-006: without an override the discipline projectile scores the
 /// shot. A hit 29 mm from the centre of the 25 m precision target is a 10
 /// with 9.65 mm (centre fire) and a 9 with 5.6 mm (R10 = 25 mm).

@@ -95,7 +95,7 @@ fn episode_metrics(connection: &Connection, id: &str, rows: &mut [Value]) -> Res
         )
         .map_err(error)?;
     let snapshot = super::stored::parse(connection, id, &snapshot_json)?;
-    let target: oosst_core::Target = serde_json::from_str(&target_json).map_err(error)?;
+    let target = super::recompute::session_target(&target_json, &snapshot)?;
     let params = super::stored_metric_params(
         connection,
         id,
