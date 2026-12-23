@@ -277,7 +277,10 @@ pub fn check_file(path: &Path) -> Result<String, String> {
         .collect::<Result<_, _>>()
         .map_err(error)?;
     match ids.as_slice() {
-        [id] => Ok(id.clone()),
+        [id] => match super::stored::read(&connection, id) {
+            Ok(_) => Ok(id.clone()),
+            Err(problem) => Err(refused(&problem)),
+        },
         _ => Err(refused(&format!(
             "the file has {} sessions, not 1. Export the session again from History",
             ids.len()

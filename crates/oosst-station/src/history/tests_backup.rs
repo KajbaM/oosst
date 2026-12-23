@@ -127,6 +127,74 @@ async fn fr_data_006_fr_net_006_a_restore_keeps_the_paired_clients_of_now() {
     cleanup(&path, store, writer).await;
 }
 
+/// FR-HIST-001 "Unreadable session", FR-DATA-005: one damaged session does
+/// not hide the others and does not stop the start of the station, and an
+/// import refuses its file.
+#[tokio::test]
+async fn fr_hist_001_fr_data_005_an_unreadable_session_does_not_hide_the_others() {
+    let (path, store, writer) = library("unreadable");
+    save(&writer, "good", "ended").await;
+    for (id, status) in [("bad", "ended"), ("bad-open", "running")] {
+        save(&writer, id, status).await;
+    }
+    Connection::open(&path)
+        .expect("connection")
+        .execute(
+            "UPDATE session SET snapshot_json=CASE id WHEN 'bad' THEN '{\"status\":5}' ELSE '{' END
+            WHERE id LIKE 'bad%'",
+            [],
+        )
+        .expect("damage");
+    writer.close().await.expect("close");
+    drop((store, writer));
+
+    let (store, writer) = HistoryStore::open(path.clone()).expect("the station starts");
+    let sessions = store.sessions().expect("sessions");
+    let mut list: Vec<_> = sessions
+        .as_array()
+        .expect("list")
+        .iter()
+        .map(|session| (session["id"].as_str(), session["status"].as_str()))
+        .collect();
+    list.sort_unstable();
+    assert_eq!(
+        list,
+        [
+            (Some("bad"), Some("unreadable")),
+            (Some("bad-open"), Some("unreadable")),
+            (Some("good"), Some("ended")),
+        ]
+    );
+    let bad = sessions
+        .as_array()
+        .expect("list")
+        .iter()
+        .find(|session| session["id"] == "bad")
+        .expect("listed");
+    assert_eq!(bad["title"], "bad");
+    assert_eq!(bad["analysis"]["shots"], 0);
+    let progress = store.progress().expect("progress");
+    assert_eq!(progress.as_array().map(Vec::len), Some(1));
+    let problem = store.session("bad").expect_err("unreadable");
+    assert!(
+        problem.starts_with("The data of session bad cannot be read"),
+        "{problem}"
+    );
+
+    let file = path.with_file_name("bad.oosst");
+    super::archive::export(&path, "bad", &file, false).expect("export");
+    let refused = super::archive::check_file(&file).expect_err("refused");
+    assert!(refused.starts_with(super::archive::REFUSED), "{refused}");
+    writer.delete("bad".into()).await.expect("delete");
+    assert_eq!(store.session_count(), Ok(2));
+    // A delete from History without readable data ends at the next start.
+    let connection = Connection::open(&path).expect("connection");
+    super::removal::mark_deleted(&connection, "bad-open", std::time::Duration::ZERO)
+        .expect("deleted");
+    assert_eq!(super::removal::expired(&connection), Ok(Vec::new()));
+    cleanup(&path, store, writer).await;
+}
+
 /// FR-DATA-006 "Damaged backup": the restore refuses it and the library
 /// does not change.
 #[tokio::test]
