@@ -205,6 +205,62 @@ describe('station stream client (FR-NET-002)', () => {
     stream.stop();
   });
 
+  it('fr_net_002_a_silent_connection_connects_again_with_resume', () => {
+    const { sockets, statuses, advance, stream } = setup();
+    const seconds = (count: number, receive?: () => void) => {
+      for (let second = 0; second < count; second += 1) {
+        receive?.();
+        advance(1000);
+        vi.advanceTimersByTime(1000);
+      }
+    };
+    sockets[0].open();
+    sockets[0].receive(welcome('e1', 10));
+    // The perf message of each second keeps the connection.
+    seconds(30, () => sockets[0].receive({ type: 'perf', ch: 'perf', data: {} }));
+    expect(sockets).toHaveLength(1);
+    seconds(11);
+    expect(statuses.at(-1)?.state).toBe('connected');
+    seconds(1);
+    expect(sockets[0].readyState).toBe(3);
+    expect(statuses.at(-1)?.reconnects).toBe(1);
+    seconds(1);
+    expect(sockets).toHaveLength(2);
+    // The second socket does not open: the network is still away.
+    seconds(14);
+    expect(sockets).toHaveLength(3);
+    sockets[2].open();
+    expect(sockets[2].sent[0]).toMatchObject({
+      data: { resume: { epoch: 'e1', from_seq: { aim: 11, state: 4 } } },
+    });
+    expect(statuses.at(-1)?.state).toBe('connected');
+    stream.stop();
+  });
+
+  it('asks for one more snapshot after a second gap', () => {
+    const { sockets, advance, stream } = setup();
+    sockets[0].open();
+    sockets[0].receive(welcome('e1', 10));
+    const requests = () => sockets[0].sent.filter((message) => message.type === 'snapshot.get').length;
+    const gap = (from: number) =>
+      sockets[0].receive({
+        type: 'gap',
+        ch: 'state',
+        data: { from_seq: from, to_seq: from, reason: 'slow_client' },
+      });
+    gap(4);
+    expect(requests()).toBe(1);
+    advance(200);
+    vi.advanceTimersByTime(200);
+    gap(5);
+    gap(6);
+    expect(requests()).toBe(1);
+    advance(300);
+    vi.advanceTimersByTime(300);
+    expect(requests()).toBe(2);
+    stream.stop();
+  });
+
   it('estimates the clock offset from the best ping and reports client.perf (FR-NET-005)', () => {
     expect(clockSample(1000, 6000, 6100, 1300)).toEqual({ offset: 4900, rtt: 200 });
     expect(percentile([5, 1, 3, 2, 4], 50)).toBe(3);
