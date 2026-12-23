@@ -53,6 +53,43 @@ fn frame_queue_len(driver_buffers: u32) -> usize {
     driver_buffers as usize + 2
 }
 
+/// The frame numbers of one capture run (FR-CAP-003). They start with the
+/// driver number of the first frame and always increase. The history ring
+/// and its readers use them, so a driver that repeats a number or starts
+/// again at 0 causes no lost sample. The driver number only shows how many
+/// frames are missing.
+#[derive(Default)]
+struct FrameNumbers {
+    /// The driver number and the frame number of the last frame.
+    last: Option<(u32, u64)>,
+}
+
+/// The number of one frame in its capture run.
+#[derive(Debug, PartialEq, Eq)]
+struct FrameNumber {
+    number: u64,
+    /// The count of missing frames before this frame, `None` when the
+    /// driver number did not increase.
+    missing: Option<u64>,
+}
+
+impl FrameNumbers {
+    fn next(&mut self, driver: u32) -> FrameNumber {
+        let (number, missing) = match self.last {
+            None => (u64::from(driver), Some(0)),
+            Some((previous, number)) => {
+                let distance = driver.wrapping_sub(previous);
+                let missing = (1..u32::MAX / 2)
+                    .contains(&distance)
+                    .then(|| u64::from(distance - 1));
+                (number + 1 + missing.unwrap_or(0), missing)
+            }
+        };
+        self.last = Some((driver, number));
+        FrameNumber { number, missing }
+    }
+}
+
 /// Hands a captured frame to the vision thread. A live source drops the
 /// oldest frame when the queue is full (A4). A lossless source (`replay`
 /// and `record-raw --simulate`, FR-DATA-009) waits in steps of 1 ms until the queue has space, or until
@@ -321,8 +358,8 @@ fn stream_pipeline(
     if let Some(ready) = ready {
         let _ = ready.send(Ok(()));
     }
-    // Each frame with the instant when this thread read it.
-    let captured = crossbeam_queue::ArrayQueue::<(std::time::Instant, RawFrame)>::new(
+    // Each frame with the instant when this thread read it and its number.
+    let captured = crossbeam_queue::ArrayQueue::<(std::time::Instant, u64, RawFrame)>::new(
         frame_queue_len(buffer_count(settings)),
     );
     let preview = crossbeam_queue::ArrayQueue::<PreviewFrame>::new(1);
@@ -382,7 +419,7 @@ fn stream_pipeline(
                 let mut flicker_frames = 0_u32;
                 vision_ready.store(true, Ordering::Release);
                 while running.load(Ordering::Acquire) || !captured.is_empty() {
-                    let Some((read_at, frame)) = captured.pop() else {
+                    let Some((read_at, sequence, frame)) = captured.pop() else {
                         std::thread::park_timeout(Duration::from_millis(1));
                         continue;
                     };
@@ -463,7 +500,6 @@ fn stream_pipeline(
                         spare_luma = luma;
                         continue;
                     };
-                    let sequence = u64::from(frame.sequence);
                     // Mid-exposure driver time, else the arrival time with the
                     // fallback counted (FR-CAP-003).
                     let arrival_us = session_us(started_at, frame.arrived_at);
@@ -643,7 +679,7 @@ fn stream_pipeline(
                     }
                 }
             });
-        let mut previous_sequence: Option<u32> = None;
+        let mut numbers = FrameNumbers::default();
         let mut rate = oosst_core::devices::rate::RateMeter::default();
         let mut last_arrival: Option<std::time::Instant> = None;
         let mut last_read: Option<std::time::Instant> = None;
@@ -705,19 +741,17 @@ fn stream_pipeline(
                 counters
                     .delivered_fps_bits
                     .store(rate.fps().unwrap_or(f64::NAN).to_bits(), Ordering::Relaxed);
-                if let Some(previous) = previous_sequence {
-                    let distance = frame.sequence.wrapping_sub(previous);
-                    if distance > 1 && distance < u32::MAX / 2 {
-                        counters
-                            .driver_gaps
-                            .fetch_add(u64::from(distance - 1), Ordering::Relaxed);
-                    }
-                }
-                previous_sequence = Some(frame.sequence);
+                let FrameNumber { number, missing } = numbers.next(frame.sequence);
+                match missing {
+                    Some(missing) => counters.driver_gaps.fetch_add(missing, Ordering::Relaxed),
+                    None => counters
+                        .driver_sequence_anomalies
+                        .fetch_add(1, Ordering::Relaxed),
+                };
                 counters.captured.fetch_add(1, Ordering::Relaxed);
                 let stop =
                     || frames.is_closed() && !counters.session_capture.load(Ordering::Acquire);
-                if hand_over(captured, (read_done, frame), lossless, stop) {
+                if hand_over(captured, (read_done, number, frame), lossless, stop) {
                     counters.pipeline_drops.fetch_add(1, Ordering::Relaxed);
                 }
             }
@@ -1219,7 +1253,7 @@ mod tests {
             write(seq);
             if seq % 5 == 4 {
                 let aims = store.live_aims_since(id, target, last);
-                last = aims.latest_seq;
+                last = aims.latest;
                 forwarded.extend(aims.samples);
             }
         }
@@ -1241,6 +1275,68 @@ mod tests {
         let aims = store.live_aims_since(id, target, last);
         assert_eq!(aims.samples.len(), 512);
         assert_eq!(counters.forward_overruns.load(Ordering::Relaxed), 600 - 512);
+    }
+
+    /// FR-CAP-003 "Frame numbers of the station": a repeated driver number,
+    /// a step back and the wrap of the 32-bit counter give a larger frame
+    /// number, and only a jump forward counts missing frames.
+    #[test]
+    fn fr_cap_003_frame_numbers_always_increase() {
+        let numbers = |driver: &[u32]| {
+            let mut numbers = super::FrameNumbers::default();
+            driver
+                .iter()
+                .map(|&driver| numbers.next(driver))
+                .map(|frame| (frame.number, frame.missing))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            numbers(&[7, 8, 10, 10, 2, 3]),
+            [
+                (7, Some(0)),
+                (8, Some(0)),
+                (10, Some(1)),
+                (11, None),
+                (12, None),
+                (13, Some(0))
+            ]
+        );
+        let max = u64::from(u32::MAX);
+        assert_eq!(
+            numbers(&[u32::MAX, 0, 2]),
+            [(max, Some(0)), (max + 1, Some(0)), (max + 3, Some(1))]
+        );
+    }
+
+    /// FR-TRK-001, FR-CAP-008: after a new start of the capture, the reader
+    /// gets each sample of the new run, also when the new frame numbers are
+    /// near the last number of the former run.
+    #[test]
+    fn fr_trk_001_a_new_capture_run_loses_no_sample() {
+        let store = super::super::CameraSettingsStore::with_test_frames(&[]);
+        let (id, target) = ("synthetic-audio-camera", "issf_10m_air_pistol");
+        let mut last = None;
+        for seqs in [0..100_u64, 95..105, 0..3] {
+            let counters = store.start_performance(id);
+            for seq in seqs.clone() {
+                let at = std::time::Instant::now();
+                counters.history[seq as usize % counters.history.len()].store(Some(
+                    std::sync::Arc::new(super::super::TimedDetection {
+                        at,
+                        vision_end: at,
+                        sample: super::super::valid_test_sample(seq, 48.0, 48.0, 20.0),
+                        interpolated_join: false,
+                        width: 96,
+                        height: 96,
+                    }),
+                ));
+            }
+            let aims = store.live_aims_since(id, target, last);
+            last = aims.latest;
+            let got: Vec<u64> = aims.samples.iter().map(|s| s.sample.seq).collect();
+            assert_eq!(got, seqs.collect::<Vec<_>>());
+            assert!(store.live_aims_since(id, target, last).samples.is_empty());
+        }
     }
 
     #[test]
