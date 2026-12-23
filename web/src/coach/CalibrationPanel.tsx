@@ -174,6 +174,7 @@ export default function CalibrationPanel({ context }: CoachPanelProps) {
         ))}
       <div className="coach-calibration-target">
         <TargetView
+          key={context.snapshot.session_id ?? ''}
           {...context.targetView}
           correction={point && lastShot ? { shotNumber: lastShot.number, point, onPoint: setPoint } : null}
         />

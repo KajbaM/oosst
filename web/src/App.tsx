@@ -1364,6 +1364,8 @@ export default function App() {
                 />
               )}
               <TargetView
+                // The series and shot choices belong to one session.
+                key={snapshot.session_id ?? ''}
                 correction={
                   correctionPoint && correctedShot
                     ? {
@@ -1462,7 +1464,7 @@ export default function App() {
                       ) : (
                         <>
                           <AnalysisOptions />
-                          <AnalysisGraphs shots={activeShots} />
+                          <AnalysisGraphs shots={countedShots} />
                         </>
                       )}
                     </div>
