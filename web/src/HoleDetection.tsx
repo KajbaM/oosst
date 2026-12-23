@@ -10,6 +10,7 @@ const NOT_USED = [
   'few_frames',
   'next_shot',
   'zero_failed',
+  'not_watched',
 ] as const satisfies readonly Exclude<HoleStatus, 'used'>[];
 
 /** An offset as "2.1 mm right and 0.4 mm down". */

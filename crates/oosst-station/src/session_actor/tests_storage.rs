@@ -376,6 +376,7 @@ async fn fr_shot_008_interpolation_record_is_persisted() {
             x_mm: 1.0,
             y_mm: 2.0,
         },
+        zero: super::tests::ZERO,
         pos_approx: false,
         interp: Some(interp),
     };

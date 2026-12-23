@@ -173,6 +173,7 @@ impl Station {
                 x_mm: 1.0,
                 y_mm: 2.0,
             },
+            zero: super::tests::ZERO,
             pos_approx: false,
             interp: None,
         });

@@ -45,12 +45,19 @@ pub(super) fn act(actor: &mut Actor, name: &str) -> Result<(), String> {
         .map_err(|error| error.message)
 }
 
+/// No zero correction.
+pub(super) const ZERO: oosst_core::AimPosition = oosst_core::AimPosition {
+    x_mm: 0.0,
+    y_mm: 0.0,
+};
+
 pub(super) fn camera_aim(x_mm: f64, y_mm: f64) -> Result<shots::DecisionAim, String> {
     Ok(shots::DecisionAim {
         x_mm,
         y_mm,
         pos_approx: false,
         interp: None,
+        zero: None,
     })
 }
 
@@ -290,6 +297,7 @@ fn fr_shot_001_audio_shots_require_running_camera_session_and_valid_aim() {
     let trigger = |x_mm, y_mm| {
         Ok(camera::TriggerAim {
             aim: oosst_core::AimPosition { x_mm, y_mm },
+            zero: ZERO,
             pos_approx: false,
             interp: None,
         })
