@@ -539,19 +539,20 @@ fn fr_sco_006_a_correction_keeps_the_effective_projectile() {
 /// each shot on the face that it was shot on.
 #[test]
 fn fr_sco_009_a_correction_after_a_target_swap_uses_the_face_of_each_shot() {
+    use super::tests_phase_end::{timed_phases, PRECISION as precision, RAPID as rapid};
     use oosst_core::correction::CorrectionScope;
-    let (precision, rapid) = ("issf_25m_precision_pistol", "issf_25m_rapid_fire_pistol");
     let (sender, _rx) = broadcast::channel(1024);
     let mut actor = Actor::new(sender);
-    actor
-        .new_session(spec("swap", precision, "simulator"))
-        .expect("session");
+    let mut swap = spec("swap", precision, "simulator");
+    swap.preset = Some(Box::new(timed_phases(&[precision, rapid])));
+    actor.new_session(swap).expect("session");
     actor.set_manual_clock(0);
     camera_shot(&mut actor, 1_000_000, 40.0).expect("precision shot");
-    actor.switch_target(rapid.to_owned());
-    camera_shot(&mut actor, 5_000_000, 40.0).expect("rapid shot");
-    // The phase of a preset gives this id. Free training has one phase.
-    Arc::make_mut(&mut actor.snapshot.shots[1]).target_id = rapid.to_owned();
+    actor.set_manual_clock(4_000_000);
+    actor
+        .apply_command(oosst_core::session::Command::ConfirmTargetSwap)
+        .expect("target change");
+    camera_shot(&mut actor, 6_000_000, 40.0).expect("rapid shot");
     let before: Vec<_> = actor
         .snapshot
         .shots

@@ -136,6 +136,11 @@ impl ShotDecider {
         }
     }
 
+    /// True while a sound waits for its decision or its answer.
+    pub fn is_open(&self) -> bool {
+        !self.pending.is_empty() || self.awaiting.is_some()
+    }
+
     /// Copies the `audio.env.v1` records that the input loop takes for the
     /// session store (FR-SHOT-010).
     pub fn observe_envelope(&mut self, records: &[EnvelopeRecord]) {
@@ -343,8 +348,14 @@ impl ShotDecider {
         let params = GateParams::from_settings(&settings, pending.fire_mode);
         let t_shot_at = state.audio.instant_at(pending.t_shot_us);
         // G1 from the session engine state in the snapshot (docs/09 §5.3).
+        // The phase at the shot time counts, also when it closed before
+        // this decision (Q-SES-3).
+        let closed = snapshot.closed_at(t_shot_at);
+        let target_id = closed.map_or(&snapshot.target_id, |phase| &phase.target_id);
         let session = match (snapshot.status.as_str(), snapshot.input_mode.as_str()) {
             ("running", "camera") if snapshot.preview => SessionGate::Preview,
+            ("ended", "camera") if closed.is_some() && snapshot.preview => SessionGate::Preview,
+            ("running" | "ended", "camera") if closed.is_some() => SessionGate::Accepting,
             ("running", "camera") if snapshot.phase_accepts_shots == Some(false) => {
                 SessionGate::PhaseClosed
             }
@@ -359,11 +370,9 @@ impl ShotDecider {
             )
         });
         let context = match (active, camera_id) {
-            (true, Some(id)) => {
-                state
-                    .camera_settings
-                    .shot_context(id, &snapshot.target_id, t_shot_at, confirm)
-            }
+            (true, Some(id)) => state
+                .camera_settings
+                .shot_context(id, target_id, t_shot_at, confirm),
             (true, None) => Err("No camera selected".to_owned()),
             (false, _) => Err("No running camera session".to_owned()),
         };
@@ -430,7 +439,8 @@ impl ShotDecider {
         };
         // A paused camera session logs its decisions too (G1 `paused`).
         let in_session = snapshot.input_mode == "camera"
-            && matches!(snapshot.status.as_str(), "running" | "paused");
+            && (matches!(snapshot.status.as_str(), "running" | "paused")
+                || (snapshot.status == "ended" && closed.is_some()));
         let mut shot = None;
         if decision.accepted() {
             match aim {
@@ -1398,6 +1408,63 @@ mod tests {
             h.poll(&mut decider).await;
             assert_eq!(h.events()[0]["reason_code"], reason);
             assert!(h.shots.lock().expect("shots").is_empty());
+        }
+    }
+
+    /// Q-SES-3: G1 uses the phase at the shot time. A sound before the end
+    /// of a phase or of the session is a shot, a sound after it is not.
+    #[tokio::test]
+    async fn fr_mod_001_g1_uses_the_phase_at_the_shot_time() {
+        use crate::session_actor::view::ClosedPhase;
+        for (status, before_end, reason) in [
+            ("running", true, None),
+            ("ended", true, None),
+            ("running", false, Some("phase_closed")),
+            ("ended", false, Some("no_session")),
+        ] {
+            let at = Instant::now() + Duration::from_secs(1);
+            let mut h = harness(store(at, -500, 300, steady), json!({}));
+            h.snapshot.status = status.to_owned();
+            h.snapshot.phase_accepts_shots = Some(false);
+            // The target of the closed phase gives the aim, not the next one.
+            let target_id = h.snapshot.target_id.clone();
+            if before_end {
+                h.snapshot.target_id = "next".to_owned();
+            }
+            let until = if before_end {
+                at + Duration::from_millis(50)
+            } else {
+                at - Duration::from_millis(50)
+            };
+            let view = InputView {
+                closed: Some(ClosedPhase {
+                    from: at - Duration::from_secs(1),
+                    until,
+                    target_id,
+                }),
+                ..InputView::from(&h.snapshot)
+            };
+            let mut decider = ShotDecider::default();
+            h.state.audio.inject_candidate(-10.0, at);
+            let newest = Some(at + Duration::from_millis(300));
+            let forwarded = Forwarded {
+                classified_at: newest,
+                newest_at: newest,
+            };
+            while h.events().is_empty() {
+                assert!(
+                    decider
+                        .poll(&h.state, &view, true, Some(CAMERA), forwarded)
+                        .await
+                );
+                tokio::task::yield_now().await;
+            }
+            let event = &h.events()[0];
+            assert_eq!(event["reason_code"], json!(reason), "{status} {event}");
+            assert_eq!(
+                h.shots.lock().expect("shots").len(),
+                usize::from(reason.is_none())
+            );
         }
     }
 

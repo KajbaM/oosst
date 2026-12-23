@@ -499,6 +499,33 @@ fn fr_mod_001_late_shot_decision_is_classified_at_its_shot_time() {
     assert!(tick(&sim.state, 0).is_err());
 }
 
+/// Q-SES-3: the last window of the last phase ends the session. A shot in
+/// this window counts when its decision comes after the end.
+#[test]
+fn fr_mod_001_late_shot_decision_after_the_end_of_the_session_counts() {
+    let mut sim = Sim::new("drill_duel_cycles");
+    sim.cmd(0, Command::Start);
+    let schedule = sim.state.runs[0].schedule.clone().expect("windows");
+    let last = schedule.slots.last().expect("slot").clone();
+    assert_eq!(last.close_us, schedule.end_us);
+    sim.tick(last.close_us + S / 10);
+    assert_eq!(sim.state.status, SessionStatus::Ended);
+    let (start, end, target) = sim.state.last_closed_phase().expect("closed phase");
+    assert_eq!((start, end), (0, last.close_us));
+    assert_eq!(sim.state.target_at(end - 1), Some(target));
+    assert_eq!(sim.state.target_at(end), None);
+    let shot = created(&sim.shot(last.close_us - S / 20, score(9, 90))).expect("late");
+    assert!(!shot.out_of_window);
+    assert_eq!(shot.window_index, Some(last.series_index));
+    assert_eq!(sim.state.status, SessionStatus::Ended);
+    assert_eq!(summary(&sim.state).by_kind[&shot.kind].shots, 1);
+    // A sound after the end is not a shot.
+    assert_eq!(
+        rejected(&sim.shot(last.close_us, score(9, 90))),
+        Some(RejectReason::NoSession)
+    );
+}
+
 #[test]
 fn fr_mod_004_upcoming_cues_and_skip_and_extend() {
     let mut sim = Sim::new("issf_25m_pistol_precision_stage");

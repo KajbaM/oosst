@@ -154,6 +154,7 @@ The shot event reaches the UI ≤ 100 ms after **t_shot** (≤ 150 ms with G7) (
 When no camera session runs, no aim sample can arrive. The decision is then immediate (G1 rejects the candidate).
 
 **G7 frame rules.** Condition (a) uses each pair of consecutive frames whose later frame is in [t_shot, t_shot + `confirm_window_ms`]; both frames must have a raw detection (valid or rejected). Condition (b) counts rejected frames and missing frames. A missing frame is inferred from a time gap of more than one frame period, also after the last frame up to the window end. "Continuous tracking" before the first lost frame means valid samples without a gap longer than `gap_break_ms`, for ≥ 100 ms, ending ≤ `gap_break_ms` before that frame.
+- *Added 2026-12-23 (Q-SES-3).* The camera and the microphone stay on for 300 ms after the end of a camera session, and until each waiting sound has its decision. Thus the last shot before the end gets its frame after the shot. Gate G1 and the calibration use the phase and the target at the shot time.
 
 ### 5.3 Event log, rejection reasons and manual override (FR-SHOT-010..012)
 

@@ -40,6 +40,8 @@ mod tests_outbox;
 #[cfg(test)]
 mod tests_patch;
 #[cfg(test)]
+mod tests_phase_end;
+#[cfg(test)]
 mod tests_rearm;
 #[cfg(test)]
 mod tests_revision;
@@ -882,7 +884,22 @@ impl Actor {
     /// [`rest_snapshot`]: Self::rest_snapshot
     pub(crate) fn input_view(&mut self) -> InputView {
         self.sync_for_read();
-        InputView::from(&self.snapshot)
+        InputView {
+            closed: self.closed_phase(),
+            ..InputView::from(&self.snapshot)
+        }
+    }
+
+    /// The newest closed phase that accepted shots, with instants (A7).
+    fn closed_phase(&self) -> Option<view::ClosedPhase> {
+        let origin = self.clock_origin?;
+        let (from_us, until_us, target_id) = self.engine.as_ref()?.last_closed_phase()?;
+        let at = |us: i64| origin + Duration::from_micros(u64::try_from(us).unwrap_or(0));
+        Some(view::ClosedPhase {
+            from: at(from_us),
+            until: at(until_us),
+            target_id: target_id.to_owned(),
+        })
     }
 
     /// Brings the snapshot up to date for a reader: the clock views always,

@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 fn default_kind() -> ShotKind {
     ShotKind::Practice
@@ -443,6 +444,22 @@ pub struct EpisodeView {
     pub preview: bool,
 }
 
+/// A closed phase that accepted shots, as instants of the session clock. A
+/// shot counts for the phase at its shot time, also when its decision comes
+/// after the end of the phase or of the session (Q-SES-3).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ClosedPhase {
+    pub from: Instant,
+    pub until: Instant,
+    pub target_id: String,
+}
+
+impl ClosedPhase {
+    pub fn contains(&self, at: Instant) -> bool {
+        self.from <= at && at < self.until
+    }
+}
+
 /// The session fields that the input loop and the shot decider read each
 /// input tick (NFR-REL-002, NFR-LAT-004). The actor sends this small copy,
 /// not the whole snapshot: the copy of all shots grows with the session,
@@ -450,6 +467,8 @@ pub struct EpisodeView {
 /// copies.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct InputView {
+    /// The newest closed phase that accepted shots (Q-SES-3).
+    pub closed: Option<ClosedPhase>,
     pub session_id: Option<String>,
     pub status: String,
     pub input_mode: String,
@@ -462,6 +481,7 @@ pub struct InputView {
 impl From<&Snapshot> for InputView {
     fn from(snapshot: &Snapshot) -> Self {
         Self {
+            closed: None,
             session_id: snapshot.session_id.clone(),
             status: snapshot.status.clone(),
             input_mode: snapshot.input_mode.clone(),
@@ -470,6 +490,33 @@ impl From<&Snapshot> for InputView {
             phase_accepts_shots: snapshot.phase_accepts_shots,
             now_us: snapshot.now_us,
         }
+    }
+}
+
+/// How long the camera and the microphone stay on after the end of a camera
+/// session, for the decision of a last shot: the sound comes after its
+/// onset, and the decision needs a frame after the shot (docs/09 §5.2).
+const LAST_SHOT_TIME: Duration = Duration::from_millis(300);
+
+impl InputView {
+    /// True when the camera session needs its devices: it runs, or it
+    /// ended not longer than [`LAST_SHOT_TIME`] ago. `open` is true while a
+    /// sound waits for its decision.
+    pub fn needs_devices(&self, open: bool, now: Instant) -> bool {
+        self.input_mode == "camera"
+            && match self.status.as_str() {
+                "running" => true,
+                "ended" => self.closed.as_ref().is_some_and(|phase| {
+                    // An open decision has its own timeout.
+                    now < phase.until + LAST_SHOT_TIME || open
+                }),
+                _ => false,
+            }
+    }
+
+    /// The closed phase of a shot at `at`, when that phase accepted shots.
+    pub fn closed_at(&self, at: Instant) -> Option<&ClosedPhase> {
+        self.closed.as_ref().filter(|phase| phase.contains(at))
     }
 }
 
