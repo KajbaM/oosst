@@ -1,0 +1,93 @@
+{
+  "schema": "oosst.expected.v1",
+  "core_version": "0.8.6",
+  "shots": [
+    {
+      "t_us": 4636914,
+      "x_mm": -0.8049472865900498,
+      "y_mm": -1.2591326462052979,
+      "score_tenths": 108
+    },
+    {
+      "t_us": 10314351,
+      "x_mm": -1.1120196492305467,
+      "y_mm": -1.1718631460052364,
+      "score_tenths": 107
+    },
+    {
+      "t_us": 15993622,
+      "x_mm": 0.05534903204327131,
+      "y_mm": -0.8586818350675735,
+      "score_tenths": 108
+    },
+    {
+      "t_us": 21712976,
+      "x_mm": -1.0426693718304543,
+      "y_mm": -0.7304609653862673,
+      "score_tenths": 108
+    },
+    {
+      "t_us": 27246934,
+      "x_mm": -1.0999824587474094,
+      "y_mm": 1.5611524046299408,
+      "score_tenths": 107
+    }
+  ],
+  "sound_events": [
+    {
+      "t_us": 4636914,
+      "accepted": true,
+      "reason": null
+    },
+    {
+      "t_us": 6679685,
+      "accepted": false,
+      "reason": "rise"
+    },
+    {
+      "t_us": 10314351,
+      "accepted": true,
+      "reason": null
+    },
+    {
+      "t_us": 15993622,
+      "accepted": true,
+      "reason": null
+    },
+    {
+      "t_us": 20811039,
+      "accepted": false,
+      "reason": "relative_level"
+    },
+    {
+      "t_us": 21712976,
+      "accepted": true,
+      "reason": null
+    },
+    {
+      "t_us": 23679330,
+      "accepted": false,
+      "reason": "rise"
+    },
+    {
+      "t_us": 26277372,
+      "accepted": false,
+      "reason": "rise"
+    },
+    {
+      "t_us": 27246934,
+      "accepted": true,
+      "reason": null
+    },
+    {
+      "t_us": 28870997,
+      "accepted": false,
+      "reason": "not_aiming"
+    }
+  ],
+  "episodes": 0,
+  "tolerances": {
+    "shot_time_us": 500,
+    "position_mm": 0.05
+  }
+}

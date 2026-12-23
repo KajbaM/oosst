@@ -32,3 +32,7 @@ Priority: M (Must) · Milestone: M4 · Ref: 19 §4 · Origin: `docs/archive/04-f
 #### Scenario: Frame loop for load tests
 - **WHEN** a scenario sets `camera.frame_loop` to n frames and the simulated camera delivers the frames of two shots (`crates/oosst-core/src/simulator/scenario_tests.rs`, `crates/oosst-station/src/sim/camera.rs`)
 - **THEN** in the hold and the follow-through of each shot the camera delivers the n frames from the hold start of the first shot in a loop, in the other phases it delivers frame 0 without the target, it renders each of these frames once, and a value above 1000 is refused with the field name
+
+#### Scenario: Single wrong frame
+- **WHEN** a scenario has a `camera.spikes` entry with the error (−12, 5) mm (`crates/oosst-core/src/simulator/render_tests.rs`)
+- **THEN** the target in the frame nearest to its time is at the place of the wrong aim, the two frames before and after it do not change, and a time outside the scenario is refused

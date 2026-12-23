@@ -1,0 +1,57 @@
+{
+  "schema": "oosst.expected.v1",
+  "core_version": "0.8.6",
+  "shots": [
+    {
+      "t_us": 3979366,
+      "x_mm": -1.6270311380002767,
+      "y_mm": 32.267148354446405,
+      "score_tenths": 69
+    },
+    {
+      "t_us": 9013845,
+      "x_mm": 0.4188244002005206,
+      "y_mm": 35.86685346233692,
+      "score_tenths": 65
+    },
+    {
+      "t_us": 14116678,
+      "x_mm": -2.7775652638438686,
+      "y_mm": 37.74980329464246,
+      "score_tenths": 62
+    },
+    {
+      "t_us": 19220574,
+      "x_mm": 1.613879141503503,
+      "y_mm": 38.71796373631312,
+      "score_tenths": 61
+    }
+  ],
+  "sound_events": [
+    {
+      "t_us": 3979366,
+      "accepted": true,
+      "reason": null
+    },
+    {
+      "t_us": 9013845,
+      "accepted": true,
+      "reason": null
+    },
+    {
+      "t_us": 14116678,
+      "accepted": true,
+      "reason": null
+    },
+    {
+      "t_us": 19220574,
+      "accepted": true,
+      "reason": null
+    }
+  ],
+  "episodes": 0,
+  "tolerances": {
+    "shot_time_us": 500,
+    "position_mm": 0.05
+  }
+}
