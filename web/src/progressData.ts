@@ -3,6 +3,8 @@
  * `GET /api/v1/history/progress` (docs/17) for the sessions that pass the
  * History filters.
  */
+import { localDay } from './historyScope';
+
 export interface ProgressEntry {
   id: string;
   title: string;
@@ -21,6 +23,14 @@ export interface ProgressEntry {
   mean_radius_mm: number | null;
   complete: boolean;
   metrics: Record<string, number>;
+}
+
+/**
+ * The entries with the local calendar day of their start. The answer of
+ * the station has the UTC day; the filters of History use the local day.
+ */
+export function localEntries(entries: ProgressEntry[]): ProgressEntry[] {
+  return entries.map((entry) => ({ ...entry, date: localDay(entry.started_utc) }));
 }
 
 /** The value of `key` per session: `average`, `total`, `mean_radius` or a metric key. */
