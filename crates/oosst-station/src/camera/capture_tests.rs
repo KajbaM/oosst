@@ -231,3 +231,26 @@ fn fr_det_009_the_last_frame_of_a_capture_is_classified() {
     assert!(last.sample.is_valid());
     assert!(performance[ID].held.load_full().is_none());
 }
+
+/// FR-CAP-008 "Two cameras", A4: a camera with a slow open does not hold
+/// another camera, and no second open of the slow camera waits behind it.
+#[test]
+fn fr_cap_008_a_slow_open_does_not_hold_another_camera() {
+    let settings = std::sync::Arc::new(CameraSettingsStore::with_test_frames(&[]));
+    settings.finish_test_capture(ID);
+    let slow = settings.capture_start("slow");
+    let _opening = slow.lock().expect("lock");
+    let call = Instant::now();
+    super::ensure_session_capture("slow".to_owned(), std::sync::Arc::clone(&settings))
+        .expect("the open runs");
+    assert!(call.elapsed() < Duration::from_secs(1));
+    assert!(settings.performance_for("slow").is_none());
+
+    settings.set_test_source(Scripted::new(32, 32, vec![1, 2, 3], Duration::ZERO));
+    let (frames, _reader) = tokio::sync::mpsc::channel(2);
+    let error = stream_preview(ID, &settings, frames, PreviewLimits::default())
+        .expect_err("the script ends");
+    assert_eq!(error, "end of the script");
+    let doc = settings.performance_for(ID).expect("performance");
+    assert_eq!(count(&doc, "captured"), 3);
+}
