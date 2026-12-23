@@ -479,9 +479,11 @@ export default function HistoryView({
     () => (overlayMode === 'single' ? null : overlayTraces(overlayAnswers, overlayPosition, overlayPalette)),
     [overlayMode, overlayAnswers, overlayPosition, overlayPalette],
   );
+  const metricSettings = detail?.snapshot.metric_settings;
   const windowMetrics = useMemo(
-    () => (brush && shot && shownTarget ? brushMetrics(shot.points, shownTarget, brush) : null),
-    [brush, shot, shownTarget],
+    () =>
+      brush && shot && shownTarget ? brushMetrics(shot.points, shownTarget, brush, metricSettings) : null,
+    [brush, shot, shownTarget, metricSettings],
   );
   useEffect(() => {
     if (recorded.error) setError(recorded.error);
