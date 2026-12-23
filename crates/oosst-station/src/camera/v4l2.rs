@@ -334,8 +334,12 @@ pub fn preview_frame(id: &str, settings: &CameraSettingsStore) -> Result<Vec<u8>
             .next()
             .map_err(|error| format!("Could not capture a camera frame: {error}"))?;
         let bytes_used = (metadata.bytesused as usize).min(buffer.len());
-        if bytes_used == 0 {
-            tracing::warn!(camera = id, attempt, "Retrying empty camera frame");
+        if bytes_used == 0 || metadata.flags.contains(v4l::buffer::Flags::ERROR) {
+            tracing::warn!(
+                camera = id,
+                attempt,
+                "Retrying empty or damaged camera frame"
+            );
             continue;
         }
         match encode_preview_jpeg(
@@ -532,6 +536,7 @@ impl FrameSource for V4l2Source {
                     ),
                     exposure_us: None,
                     arrived_at,
+                    damaged: metadata.flags.contains(v4l::buffer::Flags::ERROR),
                 }
             })
             .map_err(|error| capture_error(&error, timeout, &self.bandwidth_message))?;

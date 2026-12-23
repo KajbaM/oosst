@@ -287,6 +287,7 @@ impl SimSensor {
                 // pipeline made the sensor wait: the frame time then does
                 // not fall back to a late arrival (FR-DATA-009).
                 arrived_at: due,
+                damaged: false,
             });
         }
     }
@@ -408,6 +409,7 @@ impl SimSensor {
                 }),
                 exposure_us: None,
                 arrived_at,
+                damaged: false,
             });
         }
     }

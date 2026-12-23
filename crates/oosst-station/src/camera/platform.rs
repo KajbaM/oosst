@@ -448,7 +448,10 @@ fn stream_pipeline(
                         fourcc,
                         y16_bits: app.camera.y16_bits,
                     };
-                    if decode_luma_into(&frame.bytes, &geometry, &mut luma).is_err() {
+                    // A damaged frame gives a wrong disc, so it is not tracked.
+                    if frame.damaged
+                        || decode_luma_into(&frame.bytes, &geometry, &mut luma).is_err()
+                    {
                         counters.decode_errors.fetch_add(1, Ordering::Relaxed);
                         spare_luma = luma;
                         continue;
@@ -968,7 +971,11 @@ pub(super) fn encode_preview_jpeg(
     quality: u8,
 ) -> Result<Vec<u8>, String> {
     if geometry.fourcc == "MJPG" {
-        return Ok(frame.to_vec());
+        // The setup view and the scale lock use this frame, so a frame with
+        // lost data is refused here too (FR-CAP-004).
+        return super::luma::decode_luma(frame, geometry)
+            .map(|_| frame.to_vec())
+            .map_err(|error| format!("Camera returned an incomplete frame: {error}"));
     }
     let luma = super::luma::decode_luma(frame, geometry)?;
     encode_luma_jpeg(&luma, geometry.width, geometry.height, quality)
