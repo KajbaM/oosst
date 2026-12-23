@@ -6,7 +6,7 @@ The simulator for development and tests: scenario files, the ground truth of a s
 ## Requirements
 
 ### Requirement: FR-SIM-001 Scenario-driven simulator
-The simulator SHALL take a scenario file (`--simulate <scenario.json>`) and SHALL give the aim trajectory, the camera frames, the microphone audio, the shots and the fault events as deterministic functions of the scenario and the scenario time.
+The simulator SHALL take a scenario file (`--simulate <scenario.json>`) and SHALL give the aim trajectory, the camera frames, the microphone audio, the shots and the fault events as deterministic functions of the scenario and the scenario time. With `camera.frame_loop` n, the simulated camera SHALL render each frame of its loop once and deliver the kept frames again.
 
 Priority: M (Must) · Milestone: M4 · Ref: 19 §4 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -33,6 +33,14 @@ Priority: M (Must) · Milestone: M4 · Ref: 19 §4 · Origin: `docs/archive/04-f
 #### Scenario: Simulator draws ring numbers
 - **WHEN** the simulator renders a target that has ring numbers
 - **THEN** the frames show the ring numbers as the target definition specifies
+
+#### Scenario: Frame loop for load tests
+- **WHEN** a scenario sets `camera.frame_loop` to n frames and the simulated camera delivers the frames of two shots (`crates/oosst-core/src/simulator/scenario_tests.rs`, `crates/oosst-station/src/sim/camera.rs`)
+- **THEN** in the hold and the follow-through of each shot the camera delivers the n frames from the hold start of the first shot in a loop, in the other phases it delivers frame 0 without the target, it renders each of these frames once, and a value above 1000 is refused with the field name
+
+#### Scenario: Single wrong frame
+- **WHEN** a scenario has a `camera.spikes` entry with the error (−12, 5) mm (`crates/oosst-core/src/simulator/render_tests.rs`)
+- **THEN** the target in the frame nearest to its time is at the place of the wrong aim, the two frames before and after it do not change, and a time outside the scenario is refused
 
 ### Requirement: FR-SIM-002 Ground-truth export for tests
 The station SHALL give the ground truth of the running scenario as an `oosst.sim.truth.v1` document at `GET /api/v1/simulator/truth`, with the planned shots, the sounds, the events, the A/V offset, the session origin and, on request, the sampled aim path.

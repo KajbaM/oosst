@@ -23,6 +23,10 @@ Priority: M (Must) · Milestone: M8 · Ref: 13 §6 · Origin: `docs/archive/04-f
 - **WHEN** History opens at 1280×800 and at 820×1180 (`web/e2e/controlStyle.spec.ts`)
 - **THEN** each filter is in its own row at the width of the sidebar, and each select and date input shows its complete text, for example "All disciplines" and not "All discipline"
 
+#### Scenario: Unreadable session
+- **WHEN** the library has one good session, one ended session and one running session with damaged data, and the station starts (`crates/oosst-station/src/history/tests_backup.rs`)
+- **THEN** the library opens, the list has the good session and two sessions with the status `unreadable`, the progress view has the good session only, and the detail of a damaged session gives an error that names it
+
 ### Requirement: FR-HIST-002 Progress charts
 The Progress sub-tab of History SHALL show, at full width, the score average or the mean of any metric versus the date, one point per session, ISO week or month, for the sessions of the History filters. The points SHALL be in time order on a date axis, with a legend that shows a value.
 
@@ -52,6 +56,10 @@ Priority: S (Should) · Milestone: M8 · Ref: 11 §6 · Origin: `docs/archive/04
 - **WHEN** the chart has points and no point is under the pointer, then the pointer is on the point of 2026-11-04 with the average 10.2
 - **THEN** the legend shows the value name and the value of the newest point, then "2026-11-04" and 10.2; it never shows "--" while the chart has points
 
+#### Scenario: Progress data does not load
+- **WHEN** the station answers the progress request with an error
+- **THEN** the Progress sub-tab shows the error and not an empty chart
+
 ### Requirement: FR-HIST-003 Personal bests per discipline and preset
 History SHALL show, for each discipline and preset, the best total of a complete session, the best series and the best average per 10 shots, with the date and the session, in a table of the Progress sub-tab that clips no text.
 
@@ -64,6 +72,10 @@ Priority: S (Should) · Milestone: M8 · Ref: 11 §6 · Origin: `docs/archive/04
 #### Scenario: Bests table is not clipped
 - **WHEN** the Progress sub-tab shows the bests of three disciplines at 1280×800 and at 820×1180 (`web/e2e/historyProgress.spec.ts`)
 - **THEN** each header and cell text of the bests table is complete, for example "Best total" and not "Bes", or the table scrolls inside its panel and no text is cut
+
+#### Scenario: Sighters are not in the bests
+- **WHEN** a session has 15 sighters and 10 match shots with the total 95.0
+- **THEN** its average per 10 shots is 95.0, and a session with only sighters gives no best
 
 ### Requirement: FR-HIST-004 Training-volume calendar (shots per day)
 History SHALL show the shots per day as a calendar heat map for the last 26 weeks, and the share of dry and live shots, at full width in the Progress sub-tab.

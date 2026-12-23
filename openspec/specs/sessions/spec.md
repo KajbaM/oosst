@@ -98,6 +98,10 @@ Priority: M (Must) · Milestone: M4 · Ref: 12 §1, §3.1, §4 · Origin: `docs/
 - **WHEN** a shot comes outside a series window
 - **THEN** `flag` keeps the score, `zero` counts 0 and keeps the real score, and `reject` creates no shot
 
+#### Scenario: Metrics after an exclusion in History
+- **WHEN** the user excludes a shot of a saved session, includes it again or changes its kind
+- **THEN** the stored metrics of all shots are equal to the metrics of a recompute of the changed session with the same control time
+
 ### Requirement: FR-SES-006 Undo, restore and delete with audit
 The engine SHALL soft-delete the last valid shot on Undo, delete any shot on Delete and give a deleted shot back on Restore, with an audit entry for each change. Deleted shots SHALL have no display number, and the later shots SHALL be renumbered.
 

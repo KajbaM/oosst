@@ -32,6 +32,10 @@ These items have no change yet.
 - A3: the Camera page keeps the device, the mode and the driver controls in the camera store of the equipment profile, not in the `camera.*` schema keys. The coverage test exempts these keys with the kind `flow`.
 - Tooling: the React Compiler rule `set-state-in-effect` of `eslint-plugin-react-hooks` 7 is off in `web/eslint.config.js`. It reports 56 places. Most of them set a state (an empty error text, a loading flag) at the start of a load when a view opens or its session changes. This is correct, but it makes one more render. The other rules of the set are on since 2026-12-23. Enable this rule in a change that moves the loads to one hook.
 - FR-TRK-002, `trace.outside_hold_ms`: with a value near the minimum (100 ms), a target loss right after a shot ends the held trace before the shot decision (60 to 110 ms after the shot). The station then rejects the shot. The default (1500 ms) does not have this problem. Found in the review of `shot-before-target-loss` on 2026-12-23; the case was there before that change.
+- FR-HUB-002: two stations that send the same station id by mDNS (for example a copied disk image) are not found as a fault. The hub shows one of them. Found in the review of the hub on 2026-12-23.
+- FR-HUB-003: no route removes a station that a user added by its address and that does not exist any more. The hub shows it as not connected.
+- History: the date filter of the session list uses the local day, and the Progress tab uses the UTC day (FR-HIST-001, FR-HIST-003). A session near midnight can be in different days.
+- FR-DATA-004: the CSV export does not change a text that starts with `=`, `+`, `-` or `@`, so a spreadsheet can read such a shooter name as a formula. A change of the text would not follow RFC 4180. The project owner decides.
 
 ## Requirements that the build does not meet or test yet
 
@@ -251,6 +255,18 @@ Windows (`windows-soak`, 2026-12-11): `nightly.yml` runs the same 2 h soak at 10
       | Resident memory start → end | 46.1 → 73.9 MB | 78.5 → 110.6 MB |
 
       - The History write of 3.39 s on Windows did not delay the aim samples and caused no drop. This is the result that the outbox had to give.
+
+    - Nightly run of the branch `session-scale-test` (2026-12-23, run 51242324999, commit `02d5866d`). All jobs pass.
+
+      | Soak of 2 h at 100 fps | Windows | Linux |
+      |---|---|---|
+      | p95 start → end (largest), limit 35 ms | 3.15 → 2.97 ms (3.31) | 2.29 → 2.26 ms (2.31) |
+      | Pipeline drops, late camera frames | 0, 0 of 726,253 | 0, 0 of 725,735 |
+      | Gaps of the two clients | 0 | 0 |
+      | Resident memory start → end | 47.1 → 72.5 MB | 78.1 → 113.3 MB |
+
+      - The longest History write on Windows took 4.96 s. It was a light write. It delayed no aim sample and caused no drop.
+      - One 5 min sample on Windows (6365 s) has no aim latency value (`NaN`), as in earlier runs.
 
     - The drift check failed twice with a change of less than 0.6 ms: Windows 2.77 → 3.29 ms and Linux 1.72 → 1.99 ms. The p95 of the 5 min samples moves between 2.77 and 3.47 ms in the same run, without a trend. The project owner decided about the drift check on 2026-12-22 (see the entry of 50880384274 above).
 
