@@ -17,13 +17,15 @@ export interface Readiness {
   camera: ReadinessItem & {
     device_id: string | null;
     link: string | null;
+    /** Why a connected device gives no data, for example a privacy setting. */
+    error?: string | null;
     requested_fps: number | null;
     delivered_fps: number | null;
     /** The camera delivers more frames than the mode requests (FR-CAP-012). */
     rate_high: boolean;
     flicker?: { light_hz: number; alias_hz: number; amplitude_pct: number; warn: boolean } | null;
   };
-  microphone: ReadinessItem & { device_id: string | null; link: string | null };
+  microphone: ReadinessItem & { device_id: string | null; link: string | null; error?: string | null };
   calibration: ReadinessItem & {
     warnings: { kind: 'missing' | 'old' | 'target_changed' | 'scale_not_locked'; age_days?: number }[];
     age_days: number | null;
@@ -44,7 +46,9 @@ export function readinessLines(
     camera.device_id == null
       ? t('readiness.camera.none')
       : camera.link === 'lost'
-        ? t('readiness.camera.lost')
+        ? camera.error
+          ? t('readiness.camera.error', { error: camera.error })
+          : t('readiness.camera.lost')
         : camera.flicker?.warn
           ? t('readiness.camera.flicker', {
               hz: camera.flicker.light_hz,
@@ -66,8 +70,9 @@ export function readinessLines(
                     requested: fps(camera.requested_fps),
                   })
                 : t('readiness.camera.ready');
-  const microphoneLine =
-    microphone.device_id == null
+  const microphoneLine = microphone.error
+    ? t('readiness.microphone.error', { error: microphone.error })
+    : microphone.device_id == null
       ? t('readiness.microphone.none')
       : microphone.link === 'lost'
         ? t('readiness.microphone.lost')

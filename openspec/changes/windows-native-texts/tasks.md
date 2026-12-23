@@ -27,7 +27,7 @@
 ## 5. Verification
 
 - [x] 5.1 `openspec validate --all --strict`, `cargo xtask ci`, `cargo xtask web`, the Windows clippy and the touched e2e specs.
-- [ ] 5.2 On Windows (VM or hardware): turn on LAN access, check the firewall prompt, the note and the two commands, and connect a second device. Block the microphone in the privacy settings and check the text.
+- [x] 5.2 On Windows (VM or hardware): turn on LAN access, check the firewall prompt, the note and the two commands, and connect a second device. Block the microphone in the privacy settings and check the text.
 
 ## Task notes
 
@@ -44,3 +44,10 @@ Task 5.2, Windows 11 VM (2026-12-12, commit `64cd067`, debug build, user `test` 
 - The host, as the second device (QEMU port forward to the guest port 8080, `Host: 10.0.2.15:8080`), got no answer (timeout). Then the two commands of `firewall.commands` ran as administrator: "Deleted 2 rule(s)." and "Ok.". One rule stayed: `OOSST station`, Allow, Private. With the network profile Public the host still got no answer; after `Set-NetConnectionProfile -NetworkCategory Private`, `GET /api/v1/info` and the UI page gave HTTP 200. **Cancel** in the prompt after that added no Block rule.
 - Settings → Station → Network showed the note with the program path `C:\oosst\target\debug\oosst-station.exe`, the two commands, the text about the Private profile and the help link.
 - Microphone privacy: with `ConsentStore\microphone` and `ConsentStore\microphone\NonPackaged` set to `Deny` in the registry of the user, the station still opened `Microphone (WN Camera VGA)`, with no error, and got samples (585600 samples, max −84 dBFS). So a registry change does not act as the switch of the Windows settings, or Windows gives a desktop app samples and no error. Not checked: the switch in Windows Settings → Privacy & security → Microphone. This is the row "Windows privacy block" of the release checklist (`RELEASING.md`).
+
+Task 5.2, microphone privacy switch, Windows 11 VM (2026-12-23, release build `530b3bd3`, the emulated sound card of `OOSST_VM_AUDIO=hda`, real clicks in Windows Settings → Privacy & security → Microphone):
+- "Let apps access your microphone" off while the capture runs: the capture stops, and `GET /api/v1/audio` gives "Windows blocks access to the microphone. Open Settings > Privacy > Microphone and allow desktop apps to use the microphone.".
+- On again: the capture runs again without a restart.
+- "Let desktop apps access your microphone" off: the same text, for a running capture and for a start.
+- The registry change of 2026-12-12 did not act as this switch.
+- Defect found: after a start with the block, the readiness checklist showed only "The microphone does not deliver sound yet.". The change `readiness-device-error` corrects it.
