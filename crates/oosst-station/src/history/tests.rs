@@ -2023,6 +2023,50 @@ async fn fr_par_014_delay_change_moves_audio_shots_and_rescores() {
     cleanup(&path);
 }
 
+/// FR-PAR-014: each shot keeps its own old delay. A shot without a sample
+/// at the new time stays, and the next change moves it by the difference to
+/// the delay that its time has, with and without a stored onset.
+#[tokio::test]
+async fn fr_par_014_a_skipped_shot_keeps_its_own_delay() {
+    for onset in [true, false] {
+        let path = temp_path("delay-skipped");
+        let (store, writer) = HistoryStore::open(path.clone()).expect("database");
+        let (mut state, points) = delay_session("delay", "ended");
+        // The trace ends at 2.5 s, so the shot at 2.495 s has no sample 15 ms
+        // later. It still has one 5 ms earlier.
+        let mut late = (*state.shots[0]).clone();
+        (late.id, late.number, late.t_us) = (2, 3, 2_495_000);
+        state.shots.push(Arc::new(late));
+        if onset {
+            for shot in state.shots.iter_mut().map(Arc::make_mut) {
+                shot.t_onset_us = Some(shot.t_us - 14_000);
+                shot.av_offset_us = Some(14_000);
+            }
+        }
+        writer.save(state, points).await.expect("saved");
+        let times = || -> Vec<i64> {
+            let detail = store.session("delay").expect("read").expect("session");
+            let shots = detail["snapshot"]["shots"].as_array().expect("shots");
+            shots
+                .iter()
+                .map(|s| s["t_us"].as_i64().expect("t"))
+                .collect()
+        };
+        let set = |delay_us| writer.shot_delay("delay".into(), delay_us, None);
+        let result = set(15_000).await.expect("delay");
+        assert_eq!(result["skipped"], serde_json::json!([2, 3]), "{result}");
+        assert_eq!(times(), [1_015_000, 2_000_000, 2_495_000]);
+        // Back to 0: the skipped shot has the delay 0 already.
+        let result = set(0).await.expect("back");
+        assert_eq!(result["moved"], serde_json::json!([1]), "{result}");
+        assert_eq!(times(), [1_000_000, 2_000_000, 2_495_000], "onset {onset}");
+        set(-5_000).await.expect("earlier");
+        assert_eq!(times(), [995_000, 2_000_000, 2_490_000], "onset {onset}");
+        drop((store, writer));
+        cleanup(&path);
+    }
+}
+
 /// FR-SHOT-008, docs/09 §7 step 5: the shot row has the time, the onset
 /// and the A/V offset of the shot. A later write follows a new shot time,
 /// and keeps the onset and the offset when the session state no longer has

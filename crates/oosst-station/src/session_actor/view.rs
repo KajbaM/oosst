@@ -120,6 +120,11 @@ pub struct ShotView {
     pub t_onset_us: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub av_offset_us: Option<i64>,
+    /// The shot delay in `t_us` after a delay change of a stored session,
+    /// µs, for a shot without the onset (FR-PAR-014). The shot can have
+    /// another delay than the session when it has no sample at its new time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delay_us: Option<i64>,
     /// Bracketing samples and weight of the shot position (docs/09 §7
     /// step 5); `None` without camera samples.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -257,6 +262,16 @@ impl ShotView {
     /// not (docs/12 §1). The core status rule decides.
     pub fn counts_in_statistics(&self) -> bool {
         self.status.counts_in_statistics()
+    }
+
+    /// The shot delay that is in `t_us` (FR-PAR-014): `t_shot − t_onset −
+    /// av_offset_us`, else the delay of the last delay change. `None` in a
+    /// session stored before these values existed.
+    pub fn used_delay_us(&self) -> Option<i64> {
+        self.t_onset_us
+            .zip(self.av_offset_us)
+            .map(|(onset, offset)| self.t_us - onset - offset)
+            .or(self.delay_us)
     }
 
     /// Valid shots that are not calibration shots: calibration shots are

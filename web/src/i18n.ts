@@ -2225,6 +2225,8 @@ const en = {
   'scopeGraphs.modelSeries': 'Model: {title}',
   'history.shotDelay.live': 'Shot delay of live shots (µs)',
   'history.shotDelay.dry': 'Shot delay of dry shots (µs)',
+  'history.shotDelay.applied':
+    'Shot delay applied: {moved} shots moved, {skipped} shots not moved (no sound or no trace at the new time).',
   'history.applyShotDelay': 'Apply delay',
   'scopeGraphs.tab.distance': 'Distance',
   'scopeGraphs.tab.coordination': 'Coordination',

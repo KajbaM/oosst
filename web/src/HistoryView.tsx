@@ -272,6 +272,8 @@ export default function HistoryView({
   // number of shots that the last recalibration moved.
   const [recalibrating, setRecalibrating] = useState(false);
   const [recalibrated, setRecalibrated] = useState<number | null>(null);
+  /** The shots of the last delay change (FR-PAR-014, A10). */
+  const [delayed, setDelayed] = useState<{ moved: number; skipped: number } | null>(null);
   // Delete of a saved session (FR-REP-008): the open confirmation and the
   // deleted session while its undo window is open.
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -280,6 +282,7 @@ export default function HistoryView({
   useEffect(() => {
     setRecalibrating(false);
     setRecalibrated(null);
+    setDelayed(null);
     setResumeReplay(false);
   }, [sessionId]);
 
@@ -579,10 +582,11 @@ export default function HistoryView({
   async function applyShotDelay(delayUs: number, kind: FireKind) {
     setError('');
     try {
-      await requestJson(`/api/v1/sessions/${encodeURIComponent(sessionId!)}/shot-delay`, {
-        method: 'POST',
-        body: JSON.stringify({ delay_us: delayUs, fire_kind: kind }),
-      });
+      const result = await requestJson<{ moved: number[]; skipped: number[] }>(
+        `/api/v1/sessions/${encodeURIComponent(sessionId!)}/shot-delay`,
+        { method: 'POST', body: JSON.stringify({ delay_us: delayUs, fire_kind: kind }) },
+      );
+      setDelayed({ moved: result.moved.length, skipped: result.skipped.length });
       setReload((value) => value + 1);
     } catch (reason) {
       setError(errorMessage(reason));
@@ -963,6 +967,11 @@ export default function HistoryView({
                             : t('history.recordedData')}
                       </span>
                     </div>
+                    {delayed && (
+                      <div className="calibration-warning" role="status">
+                        {t('history.shotDelay.applied', delayed)}
+                      </div>
+                    )}
                     {recalibrated !== null && (
                       <div className="calibration-warning" role="status">
                         {t('recalibrate.applied', {
