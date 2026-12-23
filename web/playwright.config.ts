@@ -90,9 +90,12 @@ export default defineConfig({
   // starts its own station with a 640 × 480 simulated camera. Its CPU load
   // can make the smooth zoom of a parallel test skip its steps, so it runs
   // in that project too.
+  // A test with the tag `@alone` measures a rate in the page. Parallel tests
+  // take CPU time from the page and make the rate too low, so it runs alone.
   projects: viewingProjects ?? [
     {
       name: 'shared-station',
+      grepInvert: /@alone/,
       testIgnore:
         /(settingsEffect|previewLimits|lensProfile|equipment|presets|sessionMeta|modes|wizard|lanPairing|soundLog|calibrationPanel|uiMode)\.spec\.ts/,
     },
@@ -119,6 +122,7 @@ export default defineConfig({
     { name: 'sound-log', testMatch: /soundLog\.spec\.ts/, dependencies: ['lan-pairing'] },
     { name: 'calibration-panel', testMatch: /calibrationPanel\.spec\.ts/, dependencies: ['sound-log'] },
     { name: 'ui-mode', testMatch: /uiMode\.spec\.ts/, dependencies: ['calibration-panel'] },
+    { name: 'rate-alone', testMatch: /audio\.spec\.ts/, grep: /@alone/, dependencies: ['ui-mode'] },
   ],
   webServer: {
     command: 'cargo run --manifest-path ../Cargo.toml -p oosst-station -- --no-open',
