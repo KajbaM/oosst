@@ -50,17 +50,21 @@ impl StoredPreset {
     /// The out-of-window policy of the phase `phase_index`: the session
     /// setting, else the preset, else the default.
     pub(super) fn policy(&self, phase_index: usize) -> OutOfWindowPolicy {
+        self.stored_policy(phase_index).unwrap_or_default()
+    }
+
+    /// As [`Self::policy`], but `None` when the session has no stored
+    /// policy for the phase.
+    pub(super) fn stored_policy(&self, phase_index: usize) -> Option<OutOfWindowPolicy> {
         let read = |value: Option<&Value>, pointer: &str| {
             serde_json::from_value::<OutOfWindowPolicy>(value?.pointer(pointer)?.clone()).ok()
         };
-        read(self.settings.as_ref(), "/session/out_of_window_policy")
-            .or_else(|| {
-                read(
-                    self.preset.as_ref(),
-                    &format!("/phases/{phase_index}/out_of_window_policy"),
-                )
-            })
-            .unwrap_or_default()
+        read(self.settings.as_ref(), "/session/out_of_window_policy").or_else(|| {
+            read(
+                self.preset.as_ref(),
+                &format!("/phases/{phase_index}/out_of_window_policy"),
+            )
+        })
     }
 
     /// The series size of the phase `phase_index`; 0 gives one series.
@@ -82,7 +86,7 @@ pub(super) fn run(
     request: &ShotExclusion,
 ) -> Result<Value, String> {
     let transaction = connection.transaction().map_err(error)?;
-    let (mut snapshot, _) = correction::ended_session(&transaction, id).map_err(|message| {
+    let (mut snapshot, faces) = correction::ended_session(&transaction, id).map_err(|message| {
         if message.starts_with("Session is active") {
             "Session is active: exclude the shot in Live".to_owned()
         } else {
@@ -109,6 +113,7 @@ pub(super) fn run(
         t_us: snapshot.now_us.max(snapshot.elapsed_us),
         applied_unix_ms: unix_ms(),
     });
+    recompute::refresh_metrics(&transaction, id, &mut snapshot, &faces)?;
     save(&transaction, id, &mut snapshot)?;
     transaction.commit().map_err(error)?;
     Ok(json!({

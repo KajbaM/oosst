@@ -57,6 +57,8 @@ mod tests;
 #[cfg(test)]
 mod tests_backup;
 #[cfg(test)]
+mod tests_derive;
+#[cfg(test)]
 mod tests_faces;
 #[cfg(test)]
 mod tests_import;

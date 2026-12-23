@@ -164,7 +164,8 @@ impl Shot {
     /// stored counting decision. A valid out-of-window shot that counted 0
     /// with a non-zero score was zeroed by the phase policy and stays at 0;
     /// any other valid shot counts its new score. Shots that are not valid
-    /// count 0.
+    /// count 0. Use it only for a session without a stored preset: a shot
+    /// with the old score 0 does not show if the policy zeroed it.
     pub fn rescore(&mut self, score: ShotScore) {
         let zeroed = self.status.counts_in_statistics()
             && self.out_of_window
@@ -180,6 +181,15 @@ impl Shot {
         } else {
             (0, 0)
         };
+    }
+
+    /// Recompute with the known out-of-window `policy` of the phase
+    /// (FR-DATA-007, docs/16 §6): sets a new score and counts it by the
+    /// policy. Unlike [`Self::rescore`], it is also correct for a shot with
+    /// the old score 0.
+    pub fn rescore_with(&mut self, score: ShotScore, policy: crate::settings::OutOfWindowPolicy) {
+        self.score = Some(score);
+        (self.counted_int, self.counted_tenths) = self.counted_values(policy);
     }
 }
 

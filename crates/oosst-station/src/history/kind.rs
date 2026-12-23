@@ -33,7 +33,7 @@ pub(super) fn run(
     request: &ShotKindChange,
 ) -> Result<Value, String> {
     let transaction = connection.transaction().map_err(error)?;
-    let (mut snapshot, _) = correction::ended_session(&transaction, id).map_err(|message| {
+    let (mut snapshot, faces) = correction::ended_session(&transaction, id).map_err(|message| {
         if message.starts_with("Session is active") {
             "Session is active: change the kind with shot.set_kind".to_owned()
         } else {
@@ -79,6 +79,7 @@ pub(super) fn run(
         t_us: snapshot.now_us.max(snapshot.elapsed_us),
         applied_unix_ms: unix_ms(),
     });
+    recompute::refresh_metrics(&transaction, id, &mut snapshot, &faces)?;
     exclusion::save(&transaction, id, &mut snapshot)?;
     transaction.commit().map_err(error)?;
     Ok(json!({

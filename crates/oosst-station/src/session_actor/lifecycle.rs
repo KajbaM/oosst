@@ -625,11 +625,13 @@ impl Actor {
                 if let Some(shot) = engine.shots.get_mut(view.id as usize) {
                     shot.position_mm = Some([view.x_mm, view.y_mm]);
                     if shot.score.is_some() {
-                        shot.rescore(session::ShotScore {
+                        shot.score = Some(session::ShotScore {
                             score_int: view.score_int,
                             score_tenths: view.score_tenths,
                             inner_ten: view.inner_ten,
                         });
+                        shot.counted_int = view.counted_int;
+                        shot.counted_tenths = view.counted_tenths;
                     }
                 }
             }
