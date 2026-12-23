@@ -600,6 +600,10 @@ pub struct Snapshot {
     /// The warnings of the session (A10). Left out when it is empty.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<SessionWarning>,
+    /// The hole detection of the session (FR-CAL-013, A10). Left out
+    /// without a result.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hole_detection: Option<super::hole::HoleDetectionView>,
     /// Session notes, tags and conditions (FR-SES-008, docs/16 §4.3).
     /// Each one is left out when it is empty, so stored snapshots keep
     /// their form (A12).
@@ -715,6 +719,7 @@ impl Default for Snapshot {
             swap_skips_without_scale: 0,
             swap_profile_failures: 0,
             warnings: Vec::new(),
+            hole_detection: None,
             notes: String::new(),
             tags: Vec::new(),
             conditions: BTreeMap::new(),

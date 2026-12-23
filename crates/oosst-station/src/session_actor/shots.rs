@@ -474,6 +474,7 @@ impl Actor {
             av_offset_us: pending.av_offset_us,
         };
         view.apply_engine(shot);
+        self.offer_hole_shot(&view);
         // Shots are kept in time order (late and promoted decisions).
         let index = self
             .snapshot
