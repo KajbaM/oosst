@@ -187,18 +187,21 @@ export default function AnalysisGraphs({
   const [preferences] = useAnalysisPreferences();
   const shotUs = lanes?.shotUs ?? 0;
   const laneAudio = lanes?.audio ?? null;
-  const laneTarget = lanes?.target ?? null;
+  // Each read of an open session gives a new target object with the same
+  // values. New lanes would reset the zoom of the user, so compare values.
+  const laneTargetJson = JSON.stringify(lanes?.target ?? null);
   const projectileMm = lanes?.projectileMm ?? 0;
   const visibleKey = preferences.visible_graphs.join('|');
   const hasLanes = lanes !== undefined;
   const laneData = useMemo(() => {
     if (!hasLanes || !timeline) return null;
-    return historyLanes({ timeline, audio: laneAudio, shotUs, target: laneTarget, projectileMm }).filter(
+    const target = JSON.parse(laneTargetJson) as object | null;
+    return historyLanes({ timeline, audio: laneAudio, shotUs, target, projectileMm }).filter(
       (lane) => lane.id === 'audio' || preferences.visible_graphs.includes(lane.id),
     );
     // `visibleKey` stands for `preferences.visible_graphs`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hasLanes, timeline, laneAudio, shotUs, laneTarget, projectileMm, visibleKey]);
+  }, [hasLanes, timeline, laneAudio, shotUs, laneTargetJson, projectileMm, visibleKey]);
   const toRelative = (us: number) => (us - shotUs) / 1_000_000;
   const toAbsolute = (s: number) => Math.round(shotUs + s * 1_000_000);
   const sessionSignature = shots.map((shot) => `${shot.number}:${shot.t_us}:${shot.score_tenths}`).join('|');

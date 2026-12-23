@@ -60,7 +60,7 @@ const analysis = {
   series_tenths: [109],
 };
 
-async function mockHistory(page: Page) {
+async function mockHistory(page: Page, status: string) {
   const target = (await (await page.request.get('/api/v1/targets/issf_10m_air_rifle')).json()) as unknown;
   await page.route(/\/api\/v1\/history\/sessions/, (route) => {
     const path = new URL(route.request().url()).pathname;
@@ -72,7 +72,7 @@ async function mockHistory(page: Page) {
             title: TITLE,
             target_id: 'issf_10m_air_rifle',
             input_mode: 'simulator',
-            status: 'ended',
+            status,
             elapsed_us: 10_000_000,
             started_utc: '2026-11-20T10:00:00Z',
             updated_utc: '2026-11-20T10:00:10Z',
@@ -108,7 +108,7 @@ async function mockHistory(page: Page) {
       json: {
         snapshot: {
           session_id: 'lanes-fixture',
-          status: 'ended',
+          status,
           title: TITLE,
           target_id: 'issf_10m_air_rifle',
           input_mode: 'simulator',
@@ -132,7 +132,7 @@ async function mockHistory(page: Page) {
 }
 
 /** Opens the first shot of the mocked session, with auto-replay off. */
-async function openShot(page: Page) {
+async function openShot(page: Page, status = 'ended') {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.addInitScript(() => {
     localStorage.setItem('oosst.v1.view.live.auto_replay', 'false');
@@ -148,7 +148,7 @@ async function openShot(page: Page) {
       }),
     );
   });
-  await mockHistory(page);
+  await mockHistory(page, status);
   await page.goto('/');
   await page.getByRole('tab', { name: 'History' }).click();
   await page.getByRole('button', { name: new RegExp(TITLE) }).click();
@@ -208,6 +208,28 @@ test('FR-REP-003 FR-MET-010 History lanes zoom together, follow the playhead and
   await panel.getByRole('button', { name: 'Clear selection' }).click();
   await expect(panel).toBeHidden();
   await expect(page.locator('canvas.target-canvas')).toHaveAttribute('data-brush-segments', '0');
+});
+
+// History reads an open session again each second.
+test('FR-REP-003 the zoom of the lanes stays while the session runs', async ({ page }) => {
+  let reads = 0;
+  page.on('response', (response) => {
+    if (new URL(response.url()).pathname.endsWith('/history/sessions/lanes-fixture')) reads += 1;
+  });
+  await openShot(page, 'running');
+  const lane = page.getByRole('group', { name: 'Timeline lanes' }).locator('[data-lane-id="speed"]');
+  await expect.poll(async () => Number(await lane.getAttribute('data-graph-points'))).toBeGreaterThan(100);
+  const range = async () => [
+    await lane.getAttribute('data-range-min'),
+    await lane.getAttribute('data-range-max'),
+  ];
+  const full = await range();
+  await page.getByRole('button', { name: 'Zoom lanes in', exact: true }).click();
+  const zoomed = await range();
+  expect(zoomed).not.toEqual(full);
+  const before = reads;
+  await expect.poll(() => reads, { timeout: 10_000 }).toBeGreaterThan(before + 1);
+  expect(await range()).toEqual(zoomed);
 });
 
 // A paused replay before the shot time hides the shot. A new selection of the
