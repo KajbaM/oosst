@@ -94,10 +94,12 @@ pub async fn list(State(state): State<AppState>) -> Result<Json<Value>, ApiError
     })))
 }
 
-/// One station of the list, with `paired` (FR-HUB-003).
+/// One station of the list, with `paired` (FR-HUB-003) and `collect`
+/// (FR-HUB-007).
 fn entry_json(discovery: &Discovery, entry: &Entry) -> Value {
     let mut station = json!(entry);
     station["paired"] = json!(discovery.tokens.is_paired(&entry.station_id));
+    station["collect"] = discovery.collect.lane_json(&entry.station_id);
     station
 }
 

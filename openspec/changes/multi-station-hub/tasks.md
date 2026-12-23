@@ -43,6 +43,8 @@
   - Result (2026-12-23): `hub_identity.rs` (docs/17 §4.9). Tests: `fr_hub_005_a_command_does_not_go_to_another_station_at_the_address`, `fr_hub_002_station_added_by_address` and `fr_hub_002_two_stations_with_one_id_are_refused`.
 - [x] 5a.3 Do not show old data as current data in the tiles and on the board, and show the custom target of a lane (FR-HUB-004, FR-HUB-006). Verify: the station and the web tests pass.
   - Result (2026-12-23): new target route of the hub (docs/17 §4.9). Tests: `fr_hub_004_the_target_of_a_lane_comes_from_its_station`, `hubModel.test.ts` and `boardModel.test.ts`.
+- [x] 5a.4 Collect a session again after a change on the station, keep a copy that the user changed or deleted on the hub, and show a collection that fails (FR-HUB-007). Verify: the station tests pass.
+  - Result (2026-12-23): collection journal in the library (docs/16 §4.5, docs/17 §4.9). Tests: `hub_collect.rs`, `fr_hub_007_the_journal_decides_what_the_hub_collects` and `fr_hub_007_a_session_that_fails_waits_longer_each_time`.
 
 ## 6. Close
 

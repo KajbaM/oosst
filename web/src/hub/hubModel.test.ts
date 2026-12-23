@@ -19,6 +19,7 @@ const station = (overrides: Partial<HubStation> = {}): HubStation => ({
   last_seen_unix_ms: 1,
   source: 'mdns',
   paired: true,
+  collect: { failed: 0, conflicts: 0, error: null },
   ...overrides,
 });
 
@@ -27,13 +28,23 @@ describe('FR-HUB-004 hub grid model', () => {
     const stations = parseStations({
       stations: [
         { station_id: 's-2', name: 'Lane 2', lane: 2, state: 'offline', paired: false },
-        { station_id: 's-1', name: 'Lane 1', lane: 1, state: 'online', paired: true, source: 'manual' },
+        {
+          station_id: 's-1',
+          name: 'Lane 1',
+          lane: 1,
+          state: 'online',
+          paired: true,
+          source: 'manual',
+          collect: { failed: 2, conflicts: 1, error: 'no file' },
+        },
         { name: 'no id', lane: 3 },
       ],
     });
     expect(stations.map((entry) => entry.station_id)).toEqual(['s-1', 's-2']);
     expect(stations[0]).toMatchObject({ state: 'online', paired: true, source: 'manual' });
     expect(stations[1]).toMatchObject({ state: 'offline', paired: false, source: 'mdns' });
+    expect(stations[0].collect).toEqual({ failed: 2, conflicts: 1, error: 'no file' });
+    expect(stations[1].collect).toEqual({ failed: 0, conflicts: 0, error: null });
     expect(parseStations(null)).toEqual([]);
   });
 
