@@ -1410,7 +1410,14 @@ impl HistoryStore {
             .map_err(error)?;
         let mut sessions = Vec::new();
         for (id, text, started, updated, lane) in rows {
-            let snapshot = stored::parse(&connection, &id, &text)?;
+            let snapshot = match stored::parse(&connection, &id, &text) {
+                Ok(snapshot) => snapshot,
+                Err(problem) => {
+                    tracing::warn!(%problem, "unreadable session in the list");
+                    sessions.push(stored::unreadable_entry(&connection, &id)?);
+                    continue;
+                }
+            };
             let analysis = group_analysis(&valid_shots(&snapshot));
             sessions.push(json!({"id":snapshot.session_id,"title":snapshot.title,"target_id":snapshot.target_id,
                 "input_mode":snapshot.input_mode,"status":snapshot.status,"elapsed_us":snapshot.elapsed_us,
@@ -1454,7 +1461,14 @@ impl HistoryStore {
             .map_err(error)?;
         let mut entries = Vec::new();
         for (id, text, started) in rows {
-            let mut snapshot = stored::parse(&connection, &id, &text)?;
+            // The session list shows a session that cannot be read (A10).
+            let mut snapshot = match stored::parse(&connection, &id, &text) {
+                Ok(snapshot) => snapshot,
+                Err(problem) => {
+                    tracing::warn!(%problem, "unreadable session not in the progress view");
+                    continue;
+                }
+            };
             snapshot.label_older_shots();
             let analysis = group_analysis(&valid_shots(&snapshot));
             // FR-SHOT-015: the dry shots of the shots that count.
@@ -1748,7 +1762,9 @@ fn settle(connection: &mut Connection) -> Result<(), String> {
     recover_interrupted(connection)
 }
 
-/// Interrupted sessions become `recovered` (docs/12 §2, NFR-REL-001).
+/// Interrupted sessions become `recovered` (docs/12 §2, NFR-REL-001). A
+/// session whose data cannot be read keeps its data: it must not stop the
+/// start of the station.
 fn recover_interrupted(connection: &Connection) -> Result<(), String> {
     let interrupted: Vec<(String, String)> = connection
         .prepare(
@@ -1760,8 +1776,16 @@ fn recover_interrupted(connection: &Connection) -> Result<(), String> {
         .collect::<Result<_, _>>()
         .map_err(error)?;
     for (id, text) in interrupted {
-        let mut snapshot = stored::parse(connection, &id, &text)?;
-        snapshot.status = "recovered".to_owned();
+        let text = match stored::parse(connection, &id, &text) {
+            Ok(mut snapshot) => {
+                snapshot.status = "recovered".to_owned();
+                stored::text(&snapshot)?
+            }
+            Err(problem) => {
+                tracing::warn!(%problem, "interrupted session not recovered");
+                text
+            }
+        };
         connection
             .execute(
                 &format!(
@@ -1769,7 +1793,7 @@ fn recover_interrupted(connection: &Connection) -> Result<(), String> {
                     ended_utc=coalesce(ended_utc,updated_utc,{}) WHERE id=?2",
                     schema::NOW_UTC
                 ),
-                params![stored::text(&snapshot)?, id],
+                params![text, id],
             )
             .map_err(error)?;
     }

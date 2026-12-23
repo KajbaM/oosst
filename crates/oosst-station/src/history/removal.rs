@@ -13,6 +13,11 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Value};
 use std::time::Duration;
 
+/// The status in the snapshot, or NULL when the data is not valid JSON. The
+/// function `json_extract` alone gives an error for the whole statement.
+const SNAPSHOT_STATUS: &str =
+    "CASE WHEN json_valid(snapshot_json) THEN json_extract(snapshot_json,'$.status') END";
+
 /// Marks an ended or recovered session as deleted until `window` expires.
 /// Returns `{id, discard_after_utc, undo_ms}`.
 pub(super) fn mark_deleted(
@@ -57,10 +62,10 @@ pub(super) fn restore(connection: &Connection, id: &str) -> Result<Value, String
     let changed = connection
         .execute(
             &format!(
-                "UPDATE session SET status=json_extract(snapshot_json,'$.status'),
+                "UPDATE session SET status={SNAPSHOT_STATUS},
                 discard_after_utc=NULL
                 WHERE id=?1 AND status='discarded'
-                AND json_extract(snapshot_json,'$.status') IN ('ended','recovered')
+                AND {SNAPSHOT_STATUS} IN ('ended','recovered')
                 AND discard_after_utc>{NOW_UTC}"
             ),
             [id],
@@ -82,7 +87,7 @@ pub(super) fn expired(connection: &Connection) -> Result<Vec<String>, String> {
     connection
         .prepare(&format!(
             "SELECT id FROM session WHERE status='discarded'
-            AND json_extract(snapshot_json,'$.status') IN ('ended','recovered')
+            AND {SNAPSHOT_STATUS} IN ('ended','recovered')
             AND discard_after_utc<={NOW_UTC}"
         ))
         .map_err(error)?

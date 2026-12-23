@@ -16,4 +16,5 @@
 | OOSST labels your dry shots as live, or your live shots as dry. | OOSST did not learn your shots yet, or the fingerprint is old. | Teach the dry shot and the live shot again in Settings → **Sound** → **Teach your shots**. Before you teach, set **Shots before teaching count as**. |
 | All shots are off in one direction. | The zero is not correct. | Do the **MPI zero** step of the [calibration](setup/calibration.md), or use **Adjust last shot**. |
 | The shots are too far from the centre or too near it. | The scale is not correct, for example after a change of distance or lens. | Do the **Scale lock** step again. |
+| A session in **History** has the status `unreadable`. | The stored data of this session is damaged, for example after a disk error. The other sessions are not affected. | Restore a backup from before the damage in Settings → **Station** → **Data**. Before the restore, OOSST makes a backup of the current library. |
 | The score of a shot looks wrong. | The session has the wrong target. | Check the target in the session header. Create a new session with the correct target. |
