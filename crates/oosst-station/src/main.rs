@@ -37,6 +37,7 @@ mod disciplines;
 mod equipment_api;
 mod headless;
 mod history;
+mod hole_watch;
 mod hub;
 mod hub_client;
 mod hub_collect;
@@ -528,6 +529,7 @@ async fn station_main(scratch: Option<&locations::Scratch>) -> anyhow::Result<()
             hub_mode::Task::Inputs => drop(tokio::spawn(run_inputs(state.clone()))),
             hub_mode::Task::DeviceWatch => drop(tokio::spawn(device_watch::run(state.clone()))),
             hub_mode::Task::Perf => drop(tokio::spawn(perf::run(state.clone(), perf::PERIOD))),
+            hub_mode::Task::HoleWatch => drop(tokio::spawn(hole_watch::run(state.clone()))),
         }
     }
     // `replay` (FR-DATA-009) plays the dataset and exits without a server.
