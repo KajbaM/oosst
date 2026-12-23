@@ -88,6 +88,14 @@ Priority: S (Should) · Milestone: - · Ref: 13, 17 §3 · Origin: project owner
 - **WHEN** a browser client opens the relay of a listed and paired station that does not answer
 - **THEN** the hub refuses the upgrade with 502 `station_unreachable` and counts it in `relay.lost`, so the tile never shows "Connected"
 
+#### Scenario: Custom target of a lane
+- **WHEN** a lane uses a custom target that only its own library has
+- **THEN** the tile shows that target, from `GET /api/v1/hub/stations/{station_id}/targets/{target_id}`
+
+#### Scenario: Lost samples and lost tracking
+- **WHEN** a lane sends a `gap`, and later `tracking_lost`
+- **THEN** the trace has no line across the lost samples, the tile shows the number of lost data parts, and the trace is empty after `tracking_lost`
+
 #### Scenario: The relay forwards no commands
 - **WHEN** a browser client of the hub sends `cmd` through the relay, or opens the relay of a station that the hub does not list or has no token for
 - **THEN** the hub answers the command with `ack` `not_allowed` and counts it in `relay.refused_messages`, and it refuses the upgrade with 404 `not_found` or 409 `not_paired`
@@ -113,6 +121,10 @@ Priority: S (Should) · Milestone: - · Ref: 07, 12 · Origin: project owner req
 #### Scenario: Score update
 - **WHEN** a lane records a shot
 - **THEN** the results board shows the new total of that lane within 1 s
+
+#### Scenario: Lane without a connection
+- **WHEN** the connection to a lane stops after 12 shots
+- **THEN** the row keeps the 12 shots and the total, and it shows the time of the last data
 
 ### Requirement: FR-HUB-007 Collection of finished sessions
 The hub SHALL copy the `.oosst` export of each finished session of a paired station into its own library with the import of FR-DATA-005. The station SHALL keep its own copy.

@@ -7,21 +7,27 @@
 //! - `POST /api/v1/hub/stations` (`owner`) with `{url}` adds a station by
 //!   its address. The hub reads `GET /api/v1/info` of the station and
 //!   stores the manual stations in [`FILE_NAME`] in its data folder.
-//! - In station mode both routes give 409 `not_supported_in_station_mode`
+//! - `GET /api/v1/hub/stations/{station_id}/targets/{target_id}` (`read`)
+//!   gives a target definition from the library of the lane (FR-HUB-004).
+//! - In station mode all routes give 409 `not_supported_in_station_mode`
 //!   and open no connection (NFR-SEC-002).
 
 use crate::{
-    hub_client::{self, Failure, StationInfo},
+    hub_client::{self, Call, Failure, StationInfo},
     hub_discovery::{self, Discovery, Entry, Event, Sighting, Source},
     shooters_api::ApiError,
     AppState,
 };
-use axum::{extract::State, http::StatusCode, Json};
+use axum::{
+    extract::{Path, State},
+    http::StatusCode,
+    Json,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
     net::{IpAddr, SocketAddr},
-    path::Path,
+    path::Path as FilePath,
     sync::Arc,
 };
 
@@ -220,6 +226,49 @@ pub async fn add(
     Ok(Json(entry_json(&discovery, &entry)))
 }
 
+/// `GET /api/v1/hub/stations/{station_id}/targets/{target_id}`: the target
+/// definition of the lane. The hub does not know a custom target of a
+/// station (FR-HUB-004, FR-SCO-008).
+pub async fn target(
+    State(state): State<AppState>,
+    Path((station_id, target_id)): Path<(String, String)>,
+) -> Result<Json<Value>, ApiError> {
+    let discovery = Arc::clone(discovery(&state)?);
+    let valid = |byte: u8| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_';
+    if target_id.is_empty() || !target_id.bytes().all(valid) {
+        return Err(ApiError::new(
+            StatusCode::BAD_REQUEST,
+            "invalid_args",
+            "a target id has only the characters a to z, 0 to 9 and _",
+        ));
+    }
+    let token = discovery.tokens.token(&station_id).ok_or_else(|| {
+        ApiError::new(
+            StatusCode::CONFLICT,
+            "not_paired",
+            "the hub is not paired with this station",
+        )
+    })?;
+    let (address, authority) = crate::hub_identity::address(&discovery, &station_id).await?;
+    let path = format!("/api/v1/targets/{target_id}");
+    let call = Call {
+        bearer: Some(&token),
+        ..Call::get(&path)
+    };
+    match hub_client::call(address, &authority, call, discovery.limits)
+        .await
+        .map_err(api_error)?
+    {
+        (200, target) if target.is_object() => Ok(Json(target)),
+        (404, _) => Err(ApiError::new(
+            StatusCode::NOT_FOUND,
+            "not_found",
+            "the station does not have this target",
+        )),
+        _ => Err(api_error(Failure::Answer("status"))),
+    }
+}
+
 /// Writes the manual stations to the file of `discovery`.
 fn save(discovery: &Discovery) -> Result<(), String> {
     let Some(path) = &discovery.file else {
@@ -255,7 +304,7 @@ fn save(discovery: &Discovery) -> Result<(), String> {
 }
 
 /// The manual stations of `path`. A missing file gives none.
-fn load(path: &Path) -> Result<Vec<Stored>, String> {
+fn load(path: &FilePath) -> Result<Vec<Stored>, String> {
     let text = match std::fs::read_to_string(path) {
         Ok(text) => text,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),

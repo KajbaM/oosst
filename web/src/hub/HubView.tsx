@@ -12,13 +12,14 @@ import {
   parseStations,
   relayUrl,
   tileState,
+  wallTime,
   type HubStation,
   type LaneState,
   type TileState,
 } from './hubModel';
 import HistoryView from '../HistoryView';
 import NetworkSettings from '../NetworkSettings';
-import { boardRow } from './boardModel';
+import { boardRow, type BoardLane } from './boardModel';
 import RangeBar from './RangeBar';
 import ResultsBoard from './ResultsBoard';
 import { keepSelection, refusals, type RangeResult } from './rangeModel';
@@ -44,13 +45,22 @@ const CANVAS_PIXELS = 320;
 
 const targets = new Map<string, Promise<Target>>();
 
-/** The target definition `id`, read once from the hub. */
-function loadTarget(id: string): Promise<Target> {
-  let target = targets.get(id);
+/** The time before the next try to read a target that the lane did not give. */
+const TARGET_RETRY_MS = 5000;
+
+/**
+ * The target definition `id` of a lane, read once from its station: a
+ * custom target is only in the library of the station (FR-SCO-008).
+ */
+function loadTarget(stationId: string, id: string): Promise<Target> {
+  const key = `${stationId}/${id}`;
+  let target = targets.get(key);
   if (!target) {
-    target = requestJson<Target>(`/api/v1/targets/${encodeURIComponent(id)}`);
-    target.catch(() => targets.delete(id));
-    targets.set(id, target);
+    target = requestJson<Target>(
+      `/api/v1/hub/stations/${encodeURIComponent(stationId)}/targets/${encodeURIComponent(id)}`,
+    );
+    target.catch(() => targets.delete(key));
+    targets.set(key, target);
   }
   return target;
 }
@@ -78,7 +88,7 @@ function drawLane(canvas: HTMLCanvasElement, target: Target | null, lane: LaneSt
     context.beginPath();
     lane.trace.forEach((point, index) => {
       const { x, y } = toCanvas(geometry, point);
-      if (index === 0) context.moveTo(x, y);
+      if (index === 0 || point.break) context.moveTo(x, y);
       else context.lineTo(x, y);
     });
     context.stroke();
@@ -87,14 +97,10 @@ function drawLane(canvas: HTMLCanvasElement, target: Target | null, lane: LaneSt
     const { x, y } = toCanvas(geometry, lane.lastShot);
     context.fillStyle = cssToken('--orange');
     context.beginPath();
-    context.arc(x, y, (target.default_projectile_diameter_mm * geometry.scale) / 2, 0, Math.PI * 2);
+    const projectileMm = lane.projectileMm ?? target.default_projectile_diameter_mm;
+    context.arc(x, y, (projectileMm * geometry.scale) / 2, 0, Math.PI * 2);
     context.fill();
   }
-}
-
-/** The time of `ms` (client clock) as a wall-clock time. */
-function wallTime(ms: number): string {
-  return new Date(Date.now() - (performance.now() - ms)).toLocaleTimeString();
 }
 
 function PairForm({ station, onPaired }: { station: HubStation; onPaired: () => void }) {
@@ -154,7 +160,7 @@ function LaneTile({
   onSelect: (selected: boolean) => void;
   refusal: string | undefined;
   /** Gets the lane state at each repaint, for the results board. */
-  onLane: (stationId: string, lane: LaneState) => void;
+  onLane: (stationId: string, lane: BoardLane) => void;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const live = useRef<LaneState>(emptyLane());
@@ -162,6 +168,7 @@ function LaneTile({
   const [lane, setLane] = useState<LaneState>(emptyLane);
   const [status, setStatus] = useState<StreamStatus | null>(null);
   const [target, setTarget] = useState<Target | null>(null);
+  const [targetFailed, setTargetFailed] = useState(false);
 
   useEffect(() => {
     if (!station.paired) return undefined;
@@ -179,35 +186,46 @@ function LaneTile({
       if (!dirty.current) return;
       dirty.current = false;
       setLane(live.current);
-      onLane(station.station_id, live.current);
     }, PAINT_INTERVAL_MS);
     return () => {
       window.clearInterval(paint);
       stream.stop();
       setStatus(null);
     };
-  }, [station.station_id, station.paired, onLane]);
+  }, [station.station_id, station.paired]);
 
   useEffect(() => {
-    if (!lane.targetId) return undefined;
+    const targetId = lane.targetId;
+    if (!targetId) return undefined;
     let active = true;
-    loadTarget(lane.targetId)
-      .then((loaded) => {
-        if (active) setTarget(loaded);
-      })
-      .catch(() => {
-        if (active) setTarget(null);
-      });
+    let retry: number | undefined;
+    const load = () =>
+      loadTarget(station.station_id, targetId)
+        .then((loaded) => {
+          if (!active) return;
+          setTarget(loaded);
+          setTargetFailed(false);
+        })
+        .catch(() => {
+          if (!active) return;
+          setTarget(null);
+          setTargetFailed(true);
+          retry = window.setTimeout(() => void load(), TARGET_RETRY_MS);
+        });
+    void load();
     return () => {
       active = false;
+      window.clearTimeout(retry);
     };
-  }, [lane.targetId]);
+  }, [station.station_id, lane.targetId]);
 
   useEffect(() => {
     if (canvas.current) drawLane(canvas.current, target, lane);
   }, [target, lane]);
 
   const state: TileState = tileState(station, status?.state ?? null);
+  // The board needs the connection too: an old total must not look current.
+  useEffect(() => onLane(station.station_id, { ...lane, state }), [station.station_id, lane, state, onLane]);
   const statusKey = lane.sessionStatus ? `hub.session.${lane.sessionStatus}` : '';
   const phase = lane.phase ?? (hasMessage(statusKey) ? t(statusKey) : lane.sessionStatus);
   return (
@@ -262,6 +280,10 @@ function LaneTile({
           {state === 'lost' && lane.lastDataMs !== null && (
             <p className="hub-lost">{t('hub.lastData', { time: wallTime(lane.lastDataMs) })}</p>
           )}
+          {targetFailed && lane.targetId && <p className="hub-lost">{t('hub.targetMissing')}</p>}
+          {status !== null && status.gaps > 0 && (
+            <p className="hub-lost">{t('hub.gaps', { count: status.gaps })}</p>
+          )}
         </>
       )}
     </article>
@@ -314,10 +336,10 @@ export default function HubView() {
   const [view, setView] = useState<'lanes' | 'history' | 'settings'>('lanes');
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [refused, setRefused] = useState<Map<string, string>>(() => new Map());
-  const laneStates = useRef(new Map<string, LaneState>());
-  const [boardLanes, setBoardLanes] = useState<Map<string, LaneState>>(() => new Map());
+  const laneStates = useRef(new Map<string, BoardLane>());
+  const [boardLanes, setBoardLanes] = useState<Map<string, BoardLane>>(() => new Map());
   const [disciplines, setDisciplines] = useState<Map<string, string>>(() => new Map());
-  const onLane = useCallback((stationId: string, lane: LaneState) => {
+  const onLane = useCallback((stationId: string, lane: BoardLane) => {
     laneStates.current.set(stationId, lane);
   }, []);
   useEffect(() => {

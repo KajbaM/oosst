@@ -34,7 +34,14 @@ export interface LaneShot {
 
 /** The live state of one lane. */
 export interface LaneState {
-  trace: { x_mm: number; y_mm: number }[];
+  /** `break` is true for the first sample after lost samples. */
+  trace: { x_mm: number; y_mm: number; break?: boolean }[];
+  /** The next aim sample starts a new part of the trace. */
+  broken: boolean;
+  /** The session of the values. Another session clears the trace. */
+  sessionId: string | null;
+  /** The effective projectile diameter of the session, mm (FR-SCO-006). */
+  projectileMm: number | null;
   lastShot: LaneShot | null;
   sessionStatus: Snapshot['status'] | null;
   /** The label of the timer phase, for example "Match". */
@@ -91,6 +98,9 @@ export function relayUrl(stationId: string, location: { protocol: string; host: 
 export function emptyLane(): LaneState {
   return {
     trace: [],
+    broken: false,
+    sessionId: null,
+    projectileMm: null,
     lastShot: null,
     sessionStatus: null,
     phase: null,
@@ -103,8 +113,9 @@ export function emptyLane(): LaneState {
   };
 }
 
+/** The shot of a message. A deleted shot gives null, as in the Live view. */
 function shotOf(value: unknown): LaneShot | null {
-  if (!isObject(value)) return null;
+  if (!isObject(value) || value.status === 'deleted') return null;
   const { number, x_mm, y_mm, score_tenths } = value;
   if (
     typeof number !== 'number' ||
@@ -120,14 +131,22 @@ function shotOf(value: unknown): LaneShot | null {
  * The lane after `event` at client time `nowMs`. An `aim` sample goes into
  * the trace, a `shot` becomes the last shot, and a `state` gives the
  * session status, the phase, the target and the newest shot of the list.
+ * A `gap` breaks the trace, and the end of the tracking clears it: the tile
+ * draws no line across lost samples and no trace of a lowered gun (A6).
  */
 export function applyLaneEvent(lane: LaneState, event: WireEvent, nowMs: number): LaneState {
   const next: LaneState = { ...lane, lastDataMs: nowMs };
   if (event.type === 'aim' && isObject(event.data)) {
     const { x_mm, y_mm } = event.data;
     if (typeof x_mm === 'number' && typeof y_mm === 'number') {
-      next.trace = [...lane.trace, { x_mm, y_mm }].slice(-TRACE_SAMPLES);
+      const point = lane.broken && lane.trace.length ? { x_mm, y_mm, break: true } : { x_mm, y_mm };
+      next.trace = [...lane.trace, point].slice(-TRACE_SAMPLES);
+      next.broken = false;
     }
+  } else if (event.type === 'gap') {
+    next.broken = true;
+  } else if (event.type === 'tracking_lost') {
+    next.trace = [];
   } else if (event.type === 'shot' || event.type === 'shot.created') {
     const shot = shotOf(event.data);
     if (shot && (lane.lastShot === null || shot.number >= lane.lastShot.number)) next.lastShot = shot;
@@ -138,6 +157,9 @@ export function applyLaneEvent(lane: LaneState, event: WireEvent, nowMs: number)
     const timer = isObject(data.timer) ? data.timer : null;
     next.phase = timer && typeof timer.label === 'string' && timer.label ? timer.label : null;
     const text = (value: unknown) => (typeof value === 'string' && value ? value : null);
+    next.sessionId = text(data.session_id);
+    next.projectileMm = typeof data.projectile_mm === 'number' ? data.projectile_mm : null;
+    if (next.sessionId !== lane.sessionId || next.targetId !== lane.targetId) next.trace = [];
     next.summary = isObject(data.summary) ? (data.summary as unknown as SessionSummary) : null;
     next.shooterName = text(data.shooter_name);
     next.disciplineId = text(data.discipline_id);
@@ -160,4 +182,9 @@ export function tileState(station: HubStation, connection: ConnectionState | nul
   if (connection === 'reconnecting') return 'lost';
   if (station.state === 'offline') return 'offline';
   return 'connecting';
+}
+
+/** The time of `ms` (client clock) as a wall-clock time. */
+export function wallTime(ms: number): string {
+  return new Date(Date.now() - (performance.now() - ms)).toLocaleTimeString();
 }

@@ -44,6 +44,7 @@ describe('FR-HUB-006 results board model', () => {
   it('FR-HUB-006 shows the match totals and the match series of the core summary', () => {
     const lane = {
       ...emptyLane(),
+      state: 'connected' as const,
       summary,
       shooterName: 'Ana',
       disciplineId: '10m_air_pistol',
@@ -60,14 +61,24 @@ describe('FR-HUB-006 results board model', () => {
       totalInt: 115,
       totalTenths: 1201,
       series: [96, 19],
+      oldSinceMs: null,
     });
   });
 
   it('FR-HUB-006 falls back to the preset name and shows no totals without shots', () => {
-    const row = boardRow(station, { ...emptyLane(), presetName: 'Free training' }, new Map());
+    const lane = { ...emptyLane(), state: 'connected' as const, presetName: 'Free training' };
+    const row = boardRow(station, lane, new Map());
     expect(row.discipline).toBe('Free training');
     expect(row.shots).toBeNull();
     expect(row.series).toEqual([]);
     expect(boardRow(station, undefined, new Map()).shooter).toBeNull();
+  });
+
+  it('FR-HUB-006 keeps the values of a lost lane with the time of the last data', () => {
+    const lane = { ...emptyLane(), summary, lastDataMs: 500 };
+    expect(boardRow(station, { ...lane, state: 'connected' }, new Map()).oldSinceMs).toBeNull();
+    const lost = boardRow(station, { ...lane, state: 'lost' }, new Map());
+    expect(lost).toMatchObject({ shots: 12, totalTenths: 1201, oldSinceMs: 500 });
+    expect(boardRow(station, { ...lane, state: 'offline' }, new Map()).oldSinceMs).toBe(500);
   });
 });

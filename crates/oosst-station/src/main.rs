@@ -1223,6 +1223,10 @@ fn router(state: AppState, policy: security::SharedPolicy) -> Router {
             post(hub_pairing::pair),
         )
         .route(
+            "/api/v1/hub/stations/{station_id}/targets/{target_id}",
+            get(hub_stations_api::target),
+        )
+        .route(
             "/api/v1/hub/stations/{station_id}/ws",
             get(hub_relay::handler),
         )

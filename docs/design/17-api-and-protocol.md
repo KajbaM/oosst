@@ -714,6 +714,9 @@ Presets, implementation status (FR-MOD-002, FR-MOD-005; added 2026-11-17):
   - When the station connection fails or closes, the hub closes the browser socket with code 1013 and the reason `station connection lost`. The browser shows "Connection lost" and connects again with `resume`.
   - *Added 2026-12-23.* The hub does not forward `error` with the code `revoked` or `unauthorized`: it is about the station token of the hub, not about the browser. The hub deletes the station token and closes the browser socket with 1013. The list then gives `paired` false.
   - Errors before the upgrade: 404 `not_found` for a station that the hub does not list, 409 `not_paired` without a station token, 502 `station_unreachable` when the station does not answer (*2026-12-23*: the hub connects to the station before the upgrade, so an open browser socket means a connected lane), the 400 error of the add route for an address that is not local, and 409 `not_supported_in_station_mode` on a station.
+- `GET /api/v1/hub/stations/{station_id}/targets/{target_id}` (read) gives the target definition from the station of the lane, as `GET /api/v1/targets/{id}` of that station (FR-HUB-004, FR-SCO-008). *Added 2026-12-23.*
+  - The hub does the identity check, then it sends the station token in the `Bearer` header, with the limits of the add route.
+  - Errors: 400 `invalid_args` for a target id with other characters than `a` to `z`, `0` to `9` and `_`; 409 `not_paired` without a station token; 404 `not_found` when the station does not have the target or the hub does not list the station; the 409 error of the identity check; and the 400, 502 and 504 errors of the add route.
 - **Identity check** (FR-HUB-002). *Added 2026-12-23.* An address can move from one lane to another lane, for example after a restart of the router. The hub reads `GET /api/v1/info` at the address and compares `station_id` before it sends a PIN, a token or a command.
   - With another station id, the hub sends nothing, keeps the token, shows the station as `offline`, and counts it in `discovery.identity_mismatches`. The route answers 409 `station_changed` with `details.answered`.
   - The hub checks each station every 15 s. The check also refreshes the name, the lane number and the state. For a manual station that does not answer, the hub resolves the added URL again. Thus a lane that starts after the hub appears without a new "Add station".
@@ -797,6 +800,7 @@ Presets, implementation status (FR-MOD-002, FR-MOD-005; added 2026-11-17):
 | `/api/v1/hub/range/command` | `POST` coach |
 | `/api/v1/hub/stations` | `GET` read, `POST` owner |
 | `/api/v1/hub/stations/{station_id}/pair` | `POST` owner |
+| `/api/v1/hub/stations/{station_id}/targets/{target_id}` | `GET` read |
 | `/api/v1/hub/stations/{station_id}/ws` | `GET` read |
 | `/api/v1/info` | `GET` public |
 | `/api/v1/live/aim` | `GET` read |
