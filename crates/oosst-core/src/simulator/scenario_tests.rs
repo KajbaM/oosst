@@ -15,7 +15,7 @@ use crate::vision::d3::D3;
 use crate::vision::fusion::FusedDetector;
 use crate::vision::live_d1::LiveD1;
 use crate::vision::{Detector, Hints, LumaFrame};
-use crate::{camera_to_aim, Target};
+use crate::{camera_to_aim, AimPosition, Target};
 
 const BASIC: &str = include_str!("../../../../testdata/scenarios/basic_ap10.json");
 const ACCURACY: &str = include_str!("../../../../testdata/scenarios/accuracy_ap10.json");
@@ -229,6 +229,86 @@ fn fr_shot_014_dry_shots_of_the_simulator_have_no_recoil() {
         let onset = recoil_onset_us(&samples, cycle.shot_us, 300.0);
         assert_eq!(onset, None, "shot {}", cycle.index);
     }
+}
+
+/// FR-CAL-013: rendered frames of live shots with recoil and holes. The
+/// detector finds the holes at the true aim plus the zero error, and the
+/// zero rule goes to the zero error.
+#[test]
+fn fr_cal_013_holes_of_simulated_shots_give_the_zero_error() {
+    use crate::geometry::{AimTransform, HoleZero, Orientation};
+    use crate::vision::hole::{find_hole, TargetPatch, TargetToImage, HIGH_CONFIDENCE};
+    const ORIGIN: AimPosition = AimPosition {
+        x_mm: 0.0,
+        y_mm: 0.0,
+    };
+    let offset = AimPosition {
+        x_mm: 6.0,
+        y_mm: -4.0,
+    };
+    let mut basic = scenario(BASIC);
+    basic.shots.recoil = true;
+    basic.shots.holes = true;
+    basic.shots.hole_offset_mm = [offset.x_mm, offset.y_mm];
+    let path = trajectory(&basic);
+    let renderer = FrameRenderer::new(&basic, &target());
+    let [width, height] = basic.resolution;
+    let map = TargetToImage::new(&AimTransform {
+        orientation: Orientation::default(),
+        raw_width_px: width,
+        raw_height_px: height,
+        reference_px: None,
+        px_per_mm: basic.px_per_mm,
+        roll_deg: 0.0,
+        zero: ORIGIN,
+    })
+    .expect("map");
+    let detector = cascade(&Settings::default());
+    let average = |from_us: i64| {
+        let mut patch = TargetPatch::new(80.0, 4.5);
+        for k in 0..8 {
+            let t_us = from_us + k * 40_000;
+            let luma = renderer.render(&path, t_us, t_us as u64);
+            let frame = LumaFrame::packed(width, height, &luma).expect("frame");
+            let found = detector.detect(&frame, &frame.full_roi(), &Hints::default());
+            if let Some(found) = found.first() {
+                patch.add(&frame, found.u, found.v, &map);
+            }
+        }
+        patch
+    };
+    let mut zero = HoleZero::default();
+    let mut current = ORIGIN;
+    let mut used = 0;
+    for cycle in &path.cycles()[..10] {
+        // The recoil ends 0.64 s after the shot at the latest.
+        let before = average(cycle.shot_us - 400_000);
+        let after = average(cycle.shot_us + 700_000);
+        let Ok(hole) = find_hole(&before, &after, 4.5) else {
+            continue;
+        };
+        // A hole that is partly in an old hole has a low confidence.
+        if hole.confidence < HIGH_CONFIDENCE {
+            continue;
+        }
+        used += 1;
+        let aim = path.aim_at(cycle.shot_us);
+        let error = libm::hypot(
+            hole.position.x_mm - aim.x_mm - offset.x_mm,
+            hole.position.y_mm - aim.y_mm - offset.y_mm,
+        );
+        assert!(error <= 0.5, "shot {}: {error} mm, {hole:?}", cycle.index);
+        let shot = AimPosition {
+            x_mm: aim.x_mm + current.x_mm,
+            y_mm: aim.y_mm + current.y_mm,
+        };
+        if let Some(new) = zero.add(hole.position, shot, current, current, 0.5, 3) {
+            current = new;
+        }
+    }
+    assert!(used >= 6, "{used} of 10 holes have a high confidence");
+    let left = libm::hypot(current.x_mm - offset.x_mm, current.y_mm - offset.y_mm);
+    assert!(left < 0.7, "{current:?}: {left} mm");
 }
 
 fn cascade(settings: &Settings) -> FusedDetector {

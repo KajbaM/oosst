@@ -248,6 +248,11 @@ pub struct Shots {
     pub fire_mode: SimFireMode,
     /// Muzzle flip after the shot (docs/19 §4.2 step 5).
     pub recoil: bool,
+    /// Draws a hole in the target for each shot (FR-CAL-013).
+    pub holes: bool,
+    /// Hole − true aim at the shot, nominal mm: the zero error that hole
+    /// detection must find.
+    pub hole_offset_mm: [f64; 2],
 }
 
 impl Default for Shots {
@@ -256,6 +261,8 @@ impl Default for Shots {
             count: 10,
             fire_mode: SimFireMode::Dry,
             recoil: false,
+            holes: false,
+            hole_offset_mm: [0.0, 0.0],
         }
     }
 }
@@ -522,6 +529,9 @@ impl Scenario {
             5.0,
         )?;
         check_range("shots.count", f64::from(self.shots.count), 0.0, 10_000.0)?;
+        for offset in self.shots.hole_offset_mm {
+            check_range("shots.hole_offset_mm", offset, -100.0, 100.0)?;
+        }
         check_range("audio.rate", f64::from(self.audio.rate), 8000.0, 192_000.0)?;
         check_range("audio.click_db", self.audio.click_db, -90.0, 0.0)?;
         check_range("audio.noise_db", self.audio.noise_db, -140.0, -10.0)?;

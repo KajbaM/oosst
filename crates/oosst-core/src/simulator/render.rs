@@ -102,6 +102,14 @@ pub fn ring_numbers(target: &Target) -> Vec<RingNumber> {
     numbers
 }
 
+/// The holes that the shots make in the target.
+#[derive(Clone, Copy, Debug)]
+struct HoleShape {
+    radius_mm: f64,
+    /// Hole − true aim at the shot, nominal mm.
+    offset_mm: [f64; 2],
+}
+
 /// The buffers that [`FrameRenderer::render_into`] reuses from one frame
 /// to the next. With them, a frame at 250 fps does not allocate a new
 /// 640×480 plane (about 2.5 MB), so a long simulated run does not stress
@@ -124,6 +132,8 @@ pub struct FrameRenderer {
     upright: (u32, u32),
     roll_deg: f64,
     numbers: Vec<RingNumber>,
+    /// The holes of the shots (FR-CAL-013); `None` draws no holes.
+    holes: Option<HoleShape>,
     /// Largest distance of a glyph corner from the target centre, px.
     numbers_extent_px: f64,
     px_per_mm: f64,
@@ -211,6 +221,10 @@ impl FrameRenderer {
             upright: orientation.oriented_size(width, height),
             roll_deg: scenario.camera.roll_deg,
             numbers,
+            holes: scenario.shots.holes.then_some(HoleShape {
+                radius_mm: target.default_projectile_diameter_mm / 2.0,
+                offset_mm: scenario.shots.hole_offset_mm,
+            }),
             numbers_extent_px,
             px_per_mm: s,
             radius_px: black_mm / 2.0 * s,
@@ -282,6 +296,35 @@ impl FrameRenderer {
         f64::from(hits) / f64::from(steps * steps)
     }
 
+    /// The centres of the holes at `t_us` in target coordinates, nominal
+    /// mm. A hole is in the target from its shot time.
+    pub fn holes_at(&self, trajectory: &Trajectory, t_us: i64) -> Vec<AimPosition> {
+        let Some(shape) = self.holes else {
+            return Vec::new();
+        };
+        trajectory
+            .cycles()
+            .iter()
+            .filter(|cycle| cycle.shot_us <= t_us)
+            .map(|cycle| {
+                let aim = trajectory.aim_at(cycle.shot_us);
+                AimPosition {
+                    x_mm: aim.x_mm + shape.offset_mm[0],
+                    y_mm: aim.y_mm + shape.offset_mm[1],
+                }
+            })
+            .collect()
+    }
+
+    /// Fraction of the upright pixel at offset (du, dv) px from the target
+    /// centre that a hole covers.
+    fn hole_coverage(holes: &[(f64, f64)], radius_px: f64, du: f64, dv: f64) -> f64 {
+        let distance = |(x, y): &(f64, f64)| libm::hypot(du - x, dv - y);
+        let nearest = holes.iter().map(distance).fold(f64::INFINITY, f64::min);
+        // A linear edge of one pixel is sufficient under the optical blur.
+        (radius_px - nearest + 0.5).clamp(0.0, 1.0)
+    }
+
     /// Radius of the black disk, px.
     pub fn radius_px(&self) -> f64 {
         self.radius_px
@@ -336,7 +379,8 @@ impl FrameRenderer {
         for _ in 0..h {
             plane.extend_from_slice(&self.background);
         }
-        self.draw_disk(&mut plane, &centres, scratch);
+        let holes = self.holes_at(trajectory, t_mid_us);
+        self.draw_disk(&mut plane, &centres, &holes, scratch);
         let (flicker_hz, amplitude) = self.flicker;
         if flicker_hz > 0.0 && amplitude != 0.0 {
             // The light level at mid-exposure scales the whole image.
@@ -351,10 +395,33 @@ impl FrameRenderer {
     /// Composites the motion-blurred, optically blurred disk coverage into
     /// the bounding box of the disk and the numbers. `centres` are upright
     /// positions; each upright pixel goes to its raw pixel.
-    fn draw_disk(&self, plane: &mut [f64], centres: &[(f64, f64)], scratch: &mut RenderScratch) {
+    fn draw_disk(
+        &self,
+        plane: &mut [f64],
+        centres: &[(f64, f64)],
+        holes: &[AimPosition],
+        scratch: &mut RenderScratch,
+    ) {
+        let hole_px = self.holes.map_or(0.0, |shape| shape.radius_mm) * self.px_per_mm;
+        // Hole centres as upright offsets from the target centre, px.
+        let holes: Vec<(f64, f64)> = holes
+            .iter()
+            .map(|hole| {
+                let turned = rotate(*hole, self.roll_deg);
+                (turned.x_mm * self.px_per_mm, -turned.y_mm * self.px_per_mm)
+            })
+            .collect();
+        let holes_extent_px = holes
+            .iter()
+            .map(|(x, y)| libm::hypot(*x, *y) + hole_px)
+            .fold(0.0, f64::max);
         let (w, h) = (i64::from(self.upright.0), i64::from(self.upright.1));
-        let margin =
-            self.radius_px.max(self.numbers_extent_px) + libm::ceil(3.0 * self.blur_sigma) + 2.0;
+        let margin = self
+            .radius_px
+            .max(self.numbers_extent_px)
+            .max(holes_extent_px)
+            + libm::ceil(3.0 * self.blur_sigma)
+            + 2.0;
         let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
         for &(u, v) in centres {
             x0 = x0.min(u - margin);
@@ -391,13 +458,20 @@ impl FrameRenderer {
                 patch[row * pw + column] = shapes
                     .iter()
                     .map(|shape| {
-                        let disk = shape.coverage(x as u32, y as u32);
-                        if self.numbers.is_empty() {
-                            return disk;
-                        }
+                        let mut dark = shape.coverage(x as u32, y as u32);
+                        let (du, dv) = (x as f64 - shape.u, y as f64 - shape.v);
                         // A number has the opposite colour of its background.
-                        let glyph = self.number_coverage(x as f64 - shape.u, y as f64 - shape.v);
-                        disk * (1.0 - glyph) + (1.0 - disk) * glyph
+                        if !self.numbers.is_empty() {
+                            let glyph = self.number_coverage(du, dv);
+                            dark = dark * (1.0 - glyph) + (1.0 - dark) * glyph;
+                        }
+                        // A hole is light in the black and dark on the paper.
+                        if !holes.is_empty() {
+                            let hole = Self::hole_coverage(&holes, hole_px, du, dv);
+                            let inside = libm::hypot(du, dv) <= self.radius_px;
+                            dark = dark * (1.0 - hole) + if inside { 0.0 } else { hole };
+                        }
+                        dark
                     })
                     .sum::<f64>()
                     * share;
