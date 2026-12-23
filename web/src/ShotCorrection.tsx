@@ -25,6 +25,7 @@ interface Preview {
 
 interface Props {
   target: Target;
+  /** The shots that count (`statisticsShots`): the station corrects the last of them. */
   shots: Shot[];
   inputMode: Snapshot['input_mode'];
   point: AimPoint;
@@ -134,7 +135,12 @@ export default function ShotCorrection({
     const keys = (event: KeyboardEvent) => {
       // A key that a tab list or a dialog took (NFR-USA-003) does not move the shot.
       if (event.defaultPrevented) return;
-      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) return;
+      if (
+        event.target instanceof HTMLInputElement ||
+        event.target instanceof HTMLSelectElement ||
+        event.target instanceof HTMLTextAreaElement
+      )
+        return;
       const direction = (
         {
           ArrowLeft: [-1, 0],
@@ -164,7 +170,7 @@ export default function ShotCorrection({
       } else {
         const result = await requestJson<{ session: Snapshot }>('/api/v1/session/correct-shot', {
           method: 'POST',
-          body: JSON.stringify({ x_mm: point.x_mm, y_mm: point.y_mm, scope }),
+          body: JSON.stringify({ shot_number: last?.number, x_mm: point.x_mm, y_mm: point.y_mm, scope }),
         });
         onApplied?.(result.session);
       }

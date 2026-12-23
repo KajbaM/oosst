@@ -1,9 +1,10 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { MousePointerClick } from 'lucide-react';
 import { t, type MessageKey } from '../i18n';
 import NudgePad, { type ZeroScope } from '../NudgePad';
 import ShotCorrection, { type CorrectionScope } from '../ShotCorrection';
 import { defaultAt, settingAt } from '../settingsSchema';
+import { statisticsShots } from '../shotNumbers';
 import TargetView from '../TargetView';
 import type { AimPoint } from '../types';
 import type { CoachPanelProps } from './panels';
@@ -54,8 +55,11 @@ export default function CalibrationPanel({ context }: CoachPanelProps) {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ text: string; large: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const shots = context.targetView.shots;
+  // The station corrects the last shot that counts, not an excluded one.
+  const shots = statisticsShots(context.targetView.shots);
   const lastShot = shots.at(-1);
+  // Another last shot (or session): the point was for the former shot.
+  useEffect(() => setPoint(null), [lastShot?.number, snapshot.session_id]);
   const live = Boolean(snapshot.session_id) && snapshot.status !== 'ended' && snapshot.status !== 'recovered';
   const nudge = access.nudge && live;
   const mpiZero = access.mpiZero && live;

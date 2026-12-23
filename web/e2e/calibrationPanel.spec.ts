@@ -65,7 +65,11 @@ function scenario(): string {
 }
 
 type LiveShot = { number: number; x_mm: number; y_mm: number; score_tenths: number };
-type LiveSession = { shots: LiveShot[]; corrections: { scope: string; first_shot: number; dx_mm: number }[] };
+type LiveSession = {
+  session_id: string;
+  shots: LiveShot[];
+  corrections: { scope: string; first_shot: number; dx_mm: number }[];
+};
 type Version = { reason: string; params: { zero_mm: [number, number] } };
 
 let station: ChildProcess | null = null;
@@ -219,6 +223,31 @@ test('FR-COACH-008 calibration panel nudge, last-shot correction and MPI zero', 
   const sixth = (await session(request)).shots[5];
   expect(Math.abs(sixth.x_mm)).toBeLessThan(0.1);
   expect(Math.abs(sixth.y_mm)).toBeLessThan(0.1);
+
+  // An excluded shot of the ended session is not the last shot: the
+  // correction is for shot 5, and the station refuses a request for shot 6.
+  const id = (await session(request)).session_id;
+  const post = (path: string, data: object) => request.post(`${base}/api/v1/${path}`, { data });
+  expect((await post('session/action', { name: 'session.end' })).ok()).toBe(true);
+  const summary = page.getByRole('dialog', { name: 'End of session summary' });
+  await summary.getByRole('button', { name: 'Keep session' }).click();
+  const exclude = (excluded: boolean) => post(`sessions/${id}/exclude-shot`, { shot_number: 6, excluded });
+  expect((await exclude(true)).ok()).toBe(true);
+  const last = page.locator('[data-panel="shots"] tbody tr[data-number="6"]');
+  await expect(last).toContainText('Excluded');
+  await panel.getByRole('button', { name: 'Adjust last shot' }).click();
+  const bar = panel.getByRole('region', { name: 'Shot correction' });
+  await expect(bar).toContainText('Correct shot 5');
+  const refused = await post('session/correct-shot', {
+    shot_number: 6,
+    x_mm: 0,
+    y_mm: 0,
+    scope: 'from_shot',
+  });
+  expect(refused.status()).toBe(409);
+  // Shot 6 counts again: the point for shot 5 goes away.
+  expect((await exclude(false)).ok()).toBe(true);
+  await expect(bar).toHaveCount(0);
 });
 
 /** The positions of the first five shots. */

@@ -278,8 +278,10 @@ pub enum Command {
         reply: oneshot::Sender<Result<(), String>>,
     },
     /// Move the last shot to (x, y) and apply the zero change to `scope`
-    /// (FR-CAL-011, FR-CAL-014).
+    /// (FR-CAL-011, FR-CAL-014). `shot_number` is the shot that the client
+    /// shows as the last one.
     CorrectShot {
+        shot_number: Option<usize>,
         x_mm: f64,
         y_mm: f64,
         scope: oosst_core::correction::CorrectionScope,
@@ -1248,12 +1250,15 @@ async fn run_command(
             }
         }
         Command::CorrectShot {
+            shot_number,
             x_mm,
             y_mm,
             scope,
             reply,
         } => {
-            let result = actor.correct_last_shot(x_mm, y_mm, scope);
+            let result = actor
+                .expect_last_shot(shot_number)
+                .and_then(|()| actor.correct_last_shot(x_mm, y_mm, scope));
             answer_after_commit(outbox, reply, result);
         }
         Command::ChangeZero {
