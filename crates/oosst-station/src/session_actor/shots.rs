@@ -44,6 +44,9 @@ pub(crate) struct DecisionAim {
     pub pos_approx: bool,
     /// The interpolation record (docs/09 §7 step 5).
     pub interp: Option<ShotInterp>,
+    /// The zero in the position. The simulator and a shot without a camera
+    /// decision do not have it.
+    pub zero: Option<oosst_core::AimPosition>,
 }
 
 fn reason_code(reason: RejectReason) -> String {
@@ -381,6 +384,7 @@ impl Actor {
             score,
             pos_approx: aim.pos_approx,
             interp: aim.interp,
+            zero: aim.zero,
             timing_approx,
             episode_start_us,
             episode_id,
@@ -474,7 +478,7 @@ impl Actor {
             av_offset_us: pending.av_offset_us,
         };
         view.apply_engine(shot);
-        self.offer_hole_shot(&view);
+        self.offer_hole_shot(&view, pending.zero);
         // Shots are kept in time order (late and promoted decisions).
         let index = self
             .snapshot
@@ -726,6 +730,7 @@ impl Actor {
             y_mm,
             pos_approx: event.pos_approx,
             interp: event.interp,
+            zero: None,
         };
         let trace_gap_us = i64::from(self.settings.trace.trace_gap_ms) * 1_000;
         let run = self
@@ -769,6 +774,7 @@ impl Actor {
                 y_mm,
                 pos_approx: false,
                 interp: None,
+                zero: None,
             }),
             true,
         )
@@ -800,6 +806,7 @@ impl Actor {
                     y_mm: trigger.aim.y_mm,
                     pos_approx: trigger.pos_approx,
                     interp: trigger.interp,
+                    zero: Some(trigger.zero),
                 })
             }
             // Not yet 300 ms of tracking after start or resume (G4).
@@ -825,6 +832,7 @@ impl Actor {
                     y_mm: aim.y_mm,
                     pos_approx: false,
                     interp: None,
+                    zero: None,
                 })
                 .ok_or_else(|| "No simulator target selected".to_owned())
         } else {

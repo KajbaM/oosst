@@ -242,7 +242,14 @@ export interface TargetSwapView {
 
 /** What happened to the hole of a live shot (FR-CAL-013). */
 export type HoleStatus =
-  'used' | 'low_confidence' | 'too_far' | 'no_change' | 'few_frames' | 'next_shot' | 'zero_failed';
+  | 'used'
+  | 'low_confidence'
+  | 'too_far'
+  | 'no_change'
+  | 'few_frames'
+  | 'next_shot'
+  | 'zero_failed'
+  | 'not_watched';
 
 /** The hole of one live shot (docs/10 §6.6a). */
 export interface HoleResult {

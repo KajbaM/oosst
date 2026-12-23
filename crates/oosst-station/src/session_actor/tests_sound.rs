@@ -252,6 +252,7 @@ fn fr_shot_011_promote_a_gate_rejected_audio_event_at_its_aim() {
             x_mm: 3.0,
             y_mm: -1.0,
         },
+        zero: super::tests::ZERO,
         pos_approx: false,
         interp: None,
     });
@@ -420,6 +421,7 @@ fn fr_shot_015_promoted_shot_keeps_the_fire_mode_of_its_event() {
             x_mm: 3.0,
             y_mm: -1.0,
         },
+        zero: super::tests::ZERO,
         pos_approx: false,
         interp: None,
     });

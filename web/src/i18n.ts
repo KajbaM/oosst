@@ -904,6 +904,7 @@ const en = {
   'holes.reason.few_frames': 'too few steady frames',
   'holes.reason.next_shot': 'next shot too early',
   'holes.reason.zero_failed': 'zero not stored',
+  'holes.reason.not_watched': 'detection stopped, or no calibration',
   'warnings.label': 'Session warnings',
   'warnings.swap_without_scale': 'Target change to {target} without a scale',
   'warnings.swap_profile_failed': 'No calibration profile for {target} after the target change',

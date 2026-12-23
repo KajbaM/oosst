@@ -226,8 +226,11 @@ A dark hole in the black with a dark background behind the target has no contras
 **In the station** (`hole_watch.rs`). One task looks at the newest camera frame each 25 ms while a camera session runs and the setting is on. It shares the frame with the camera pipeline, and the pipeline never waits for it (A4).
 
 - It takes only frames in which the tracker found the disc and in which the target moves slower than 150 mm/s.
-- The average before the shot has the steady frames of about the last 1.2 s, in parts of 8 frames. A shot removes each part that does not end at least 20 ms before the shot, because the message of a shot comes after the shot. Parts older than 5 s do not count, because the user can put up another target face.
+- The average before the shot has the steady frames of about the last 1.2 s, in parts of 8 frames. A shot removes each part that does not end at least 20 ms before the shot, because the message of a shot comes after the shot. Parts older than 5 s do not count, because the user can put up another target face. For the same reason, a part does not continue after 1 s without a steady frame.
 - The average after the shot has the first 10 steady frames from 500 ms after the shot. These frames are also the first part before the next shot.
+- The detector stops at the end of the session. The zero does not change after the end.
+- `Z_shot` is the zero in the recorded position. The station calculates the position with the zero at the decision, 60 ms or more after the shot. So the shot keeps this zero for the detector.
+- The result belongs to the session of the shot. When this session is not the current session, the result changes no zero and the next session does not show it.
 - The holes start again in a new session, and when the user or a calibration changes the zero.
 - The new zero applies from now on and makes a calibration version with the reason `hole`.
 
@@ -242,6 +245,7 @@ The session keeps the number of results for each status (A10):
 | `few_frames` | One average has fewer than 5 frames, or the target did not come back in 10 s. |
 | `next_shot` | The next shot came before the average after the shot was complete. |
 | `zero_failed` | The station did not store the new zero. |
+| `not_watched` | The camera had no calibration, the session ended, or the camera, the target, the calibration or the setting changed before the average after the shot was complete. |
 
 **Large-correction warning (FR-PAR-012):** if a single correction (last-shot, MPI or manual) moves the zero by more than the target's ring-8 scoring radius S_8, the UI warns that the camera mount may have shifted. It recommends re-running the calibration wizard rather than applying a large electronic correction.
 
