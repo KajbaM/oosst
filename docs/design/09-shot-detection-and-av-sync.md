@@ -56,13 +56,14 @@ It is fitted by robust least squares over a sliding window of the last 10 s of (
 4. **Trigger:** a candidate starts when `20·log10(e[n]) ≥ max(audio.abs_threshold_db, nf_db + audio.snr_margin_db)`.
    - Defaults: `abs_threshold_db` = −30 dBFS, `snr_margin_db` = 20 dB.
    - The UI shows the threshold as a line on the level meter, and also as the familiar 0–1 linear "threshold" (0.03 ≈ −30 dBFS).
-   - After a candidate is complete (n0 + 60 ms), the trigger arms again when e[n] is 6 dB below the trigger level of that candidate. Each later trigger makes a new candidate, which G3 can reject.
+   - After a candidate is complete (n0 + 60 ms), the trigger arms again when e[n] is below max(L_c − 6 dB, L_now − min(6 dB, `snr_margin_db` / 2)). L_c is the trigger level of that candidate, and L_now is the trigger level of now. Thus a noise that starts and stays (a fan) does not keep the trigger off: the noise floor, and with it L_now, follows the noise in about 2 s *(2026-12-23)*. A wait of more than 500 ms counts in `late_rearms`. Each later trigger makes a new candidate, which G3 can reject.
 5. **Onset refinement:**
    - Take the peak P of |y| at sample n_peak, within 10 ms after the trigger sample n_trig.
    - The onset n0 is the **first sample in [n_trig − 5 ms, n_peak]** where |y| ≥ `audio.onset_fraction` × P (default 0.3).
    - The window starts before the trigger because, for weak shots near the threshold, 0.3·P can be below the trigger level. Resolution is one sample (≈ 21 µs).
 6. **Onset time:** t_onset = t(n0) from the clock model (§2.1).
-7. **Gaps:** dropped samples (a gap in the sample index) of ≤ 1 s are filled with silence, so the filters stay continuous. A longer gap restarts the detector and abandons a candidate that is not complete. Both are counted (A10).
+7. **High-pass change:** a change of `audio.hp_hz` starts the filters and the noise floor again, with the warm-up of a start. An open candidate is aborted.
+8. **Gaps:** dropped samples (a gap in the sample index) of ≤ 1 s are filled with silence, so the filters stay continuous. A longer gap restarts the detector and abandons a candidate that is not complete. Both are counted (A10).
 
 ## 4. Candidate features
 
