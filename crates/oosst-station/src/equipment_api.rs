@@ -97,6 +97,9 @@ pub async fn update(
     body: Bytes,
 ) -> Result<Json<Value>, ApiError> {
     let patch = parse(&body, false)?;
+    // The lock keeps the stored profile and the equipment layer the same: a
+    // settings patch between the two steps would lose one of the changes.
+    let _layers = LAYERS.lock().await;
     let row = store(&state)?
         .writer()
         .equipment_update(id.clone(), patch)
@@ -106,7 +109,9 @@ pub async fn update(
         return Err(not_found());
     }
     if current_id(&state).as_deref() == Some(id.as_str()) {
-        activate(&state, &row).await.map_err(ApiError::internal)?;
+        activate_row(&state, &row)
+            .await
+            .map_err(ApiError::internal)?;
     }
     Ok(Json(row))
 }
@@ -133,13 +138,16 @@ pub async fn select(
             "End the session before you change the equipment",
         ));
     }
-    let store = store(&state)?;
-    let row = blocking(move || store.equipment(&request.id))
-        .await?
-        .ok_or_else(not_found)?;
-    activate(&state, &row).await.map_err(ApiError::internal)?;
+    store(&state)?;
+    if activate(&state, &request.id)
+        .await
+        .map_err(ApiError::internal)?
+        .is_none()
+    {
+        return Err(not_found());
+    }
     apply_camera(&state).await;
-    Ok(Json(json!({"current_id": row["id"]})))
+    Ok(Json(json!({"current_id": request.id})))
 }
 
 /// `DELETE /api/v1/equipment/{id}`: 204. The current profile, a profile
@@ -274,14 +282,31 @@ fn send_lane(state: &AppState, settings: &Settings) {
     });
 }
 
-/// Makes the profile `row` current (FR-PRO-002). Its detection and audio
+/// Makes the stored profile `id` current (FR-PRO-002) and gives its row.
+/// `None` when the library does not have it, for example after a delete.
+pub async fn activate(state: &AppState, id: &str) -> Result<Option<Value>, String> {
+    // The read of the row under the lock sees each earlier change.
+    let _layers = LAYERS.lock().await;
+    let Some(history) = state.history.clone() else {
+        return Ok(None);
+    };
+    let profile = id.to_owned();
+    let row = tokio::task::spawn_blocking(move || history.equipment(&profile))
+        .await
+        .map_err(|error| error.to_string())??;
+    if let Some(row) = &row {
+        activate_row(state, row).await?;
+    }
+    Ok(row)
+}
+
+/// Makes the profile `row` current. The caller holds [`LAYERS`]. Its detection and audio
 /// settings become the equipment layer at once. Its camera control values
 /// and mode apply at the next camera (re)open (FR-CAP-007). A change to
 /// another profile loads its shot fingerprints and forgets the accepted
 /// shots for training (FR-SHOT-005). A change of the current profile keeps
 /// the fingerprints in memory, because they are the stored values.
-pub async fn activate(state: &AppState, row: &Value) -> Result<(), String> {
-    let _layers = LAYERS.lock().await;
+async fn activate_row(state: &AppState, row: &Value) -> Result<(), String> {
     let id = row["id"].as_str().unwrap_or_default();
     let former = current_id(state);
     let changed = former.as_deref() != Some(id);
@@ -297,15 +322,9 @@ pub async fn activate(state: &AppState, row: &Value) -> Result<(), String> {
     let source_fire_mode = match state.history.clone() {
         Some(history) => {
             let profile = id.to_owned();
-            tokio::task::spawn_blocking(move || {
-                // A delete can come between the read of the row and the lock.
-                if history.equipment(&profile)?.is_none() {
-                    return Err(format!("Equipment profile {profile} was deleted"));
-                }
-                history.newest_fire_mode(Some(&profile))
-            })
-            .await
-            .map_err(|error| error.to_string())??
+            tokio::task::spawn_blocking(move || history.newest_fire_mode(Some(&profile)))
+                .await
+                .map_err(|error| error.to_string())??
         }
         None => None,
     };
@@ -444,6 +463,7 @@ pub async fn start(state: &AppState) -> Result<(), String> {
     let Some(mut row) = row else {
         return Ok(());
     };
+    let _layers = LAYERS.lock().await;
     let id = row["id"].as_str().unwrap_or_default().to_owned();
     let empty = row["camera"].as_object().is_some_and(Map::is_empty);
     if empty
@@ -458,7 +478,7 @@ pub async fn start(state: &AppState) -> Result<(), String> {
         };
         row = history.writer().equipment_update(id, patch).await?;
     }
-    activate(state, &row).await
+    activate_row(state, &row).await
 }
 
 /// Applies the profiles and the calibration versions of a restored library
