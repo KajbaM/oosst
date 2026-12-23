@@ -2,9 +2,18 @@ import { routeToPairing, storedClientToken } from './pairing';
 import { t } from './i18n';
 
 /** The `Authorization` header of a paired client (docs/17 §2); none on loopback. */
-export function authHeaders(): Record<string, string> {
+function authHeaders(): Record<string, string> {
   const token = storedClientToken();
   return token ? { authorization: `Bearer ${token}` } : {};
+}
+
+/**
+ * `fetch` for a station route, with the client token of a paired browser.
+ * Each request uses it: without the token, a station answers a tablet on
+ * the network with 401 (FR-NET-003). ESLint refuses a bare `fetch`.
+ */
+export function stationFetch(path: string, init?: RequestInit): Promise<Response> {
+  return fetch(path, { ...init, headers: { ...authHeaders(), ...init?.headers } });
 }
 
 /**
@@ -18,9 +27,9 @@ export class RequestError extends Error {
 }
 
 export async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(path, {
+  const response = await stationFetch(path, {
     ...init,
-    headers: { 'content-type': 'application/json', ...authHeaders(), ...init?.headers },
+    headers: { 'content-type': 'application/json', ...init?.headers },
   });
   if (!response.ok) {
     const body = await response.text();
@@ -33,7 +42,7 @@ export async function requestJson<T>(path: string, init?: RequestInit): Promise<
 
 /** Sends a DELETE request. The station answers 204 without a body. */
 export async function requestDelete(path: string): Promise<void> {
-  const response = await fetch(path, { method: 'DELETE', headers: authHeaders() });
+  const response = await stationFetch(path, { method: 'DELETE' });
   if (response.ok) return;
   const body = await response.text();
   if (response.status === 401 && errorCode(body) === 'unauthorized') routeToPairing('unauthorized');

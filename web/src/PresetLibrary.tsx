@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Copy, Download, ListChecks, Pencil, Save, Trash2, Upload } from 'lucide-react';
-import { authHeaders, errorProblems, RequestError, requestJson } from './api';
+import { errorProblems, RequestError, requestJson, stationFetch } from './api';
 import { t, type MessageKey } from './i18n';
 import PresetEditor from './PresetEditor';
 import { mergePatch, type JsonObject } from './presetForm';
@@ -94,9 +94,8 @@ export default function PresetLibrary() {
 
   async function remove(id: string) {
     const removed = await run('presets.deleteError', async () => {
-      const response = await fetch(`/api/v1/presets/${encodeURIComponent(id)}`, {
+      const response = await stationFetch(`/api/v1/presets/${encodeURIComponent(id)}`, {
         method: 'DELETE',
-        headers: authHeaders(),
       });
       if (!response.ok) throw new RequestError(await response.text());
     });
@@ -107,9 +106,7 @@ export default function PresetLibrary() {
     setError('');
     try {
       // fetch sends the client token of a paired client; a plain link does not.
-      const response = await fetch(`/api/v1/presets/${encodeURIComponent(id)}/export`, {
-        headers: authHeaders(),
-      });
+      const response = await stationFetch(`/api/v1/presets/${encodeURIComponent(id)}/export`);
       if (!response.ok) throw new RequestError(await response.text());
       const url = URL.createObjectURL(await response.blob());
       const link = document.createElement('a');

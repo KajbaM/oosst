@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { Upload } from 'lucide-react';
-import { authHeaders, errorProblems, RequestError } from './api';
+import { errorProblems, RequestError, stationFetch } from './api';
 import { t } from './i18n';
 import { DialogFocus } from './keyboard';
 
@@ -54,9 +54,9 @@ export default function SessionImport({ onImported }: { onImported: (id: string)
     setError('');
     setMessage('');
     try {
-      const response = await fetch(`/api/v1/history/import${choice ? `?on_conflict=${choice}` : ''}`, {
+      const response = await stationFetch(`/api/v1/history/import${choice ? `?on_conflict=${choice}` : ''}`, {
         method: 'POST',
-        headers: { ...authHeaders(), 'Content-Type': 'application/octet-stream' },
+        headers: { 'Content-Type': 'application/octet-stream' },
         body: file,
       });
       const text = await response.text();

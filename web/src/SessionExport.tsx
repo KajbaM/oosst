@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { authHeaders, RequestError, requestJson } from './api';
+import { RequestError, requestJson, stationFetch } from './api';
 import type { MetricValues } from './analysisPreferences';
 import {
   EXPORT_FORMATS,
@@ -94,9 +94,8 @@ export default function SessionExport({
         return;
       case 'session_oosst': {
         // fetch sends the client token of a paired client (FR-DATA-004).
-        const response = await fetch(
+        const response = await stationFetch(
           `/api/v1/history/sessions/${encodeURIComponent(snapshot.session_id ?? '')}/export.oosst`,
-          { headers: authHeaders() },
         );
         if (!response.ok) throw new RequestError(await response.text());
         return download(name, await response.blob(), 'application/vnd.sqlite3');
