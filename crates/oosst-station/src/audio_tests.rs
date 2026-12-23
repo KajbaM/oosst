@@ -489,3 +489,72 @@ fn fr_cap_009_a_camera_session_wants_the_selected_microphone() {
     assert_eq!(wanted(&service), None);
     assert_eq!(service.status()["stopped_by_user"], true);
 }
+
+/// FR-CAP-009: a stop wins over an open that was decided before it.
+#[test]
+fn fr_cap_009_no_open_after_the_user_stopped_the_capture() {
+    let service = simulated();
+    let config = || AudioConfig::from_settings(crate::sim::MICROPHONE_ID, &Settings::default());
+    // The supervisor read the wanted input, and then the user stopped it.
+    service.want_for_session();
+    service.stop_by_user();
+    service.start_run(config(), Opener::Retry).expect("no open");
+    assert!(!service.is_running());
+    // The same for a start of the user in another browser.
+    service.start_run(config(), Opener::User).expect("no open");
+    assert!(!service.is_running());
+    // A later start of the user opens it.
+    service
+        .start(config(), Arc::new(Settings::default()))
+        .expect("start");
+    assert!(service.is_running());
+    service.stop();
+}
+
+/// FR-CAP-009: the supervisor decided to open an input again, and then the
+/// user started another configuration. The start of the user stays.
+#[test]
+fn fr_cap_009_the_supervisor_does_not_replace_a_later_start() {
+    let service = simulated();
+    let old = AudioConfig::from_settings(crate::sim::MICROPHONE_ID, &Settings::default());
+    let mut settings = Settings::default();
+    settings.audio.abs_threshold_db -= 3.0;
+    let new = AudioConfig::from_settings(crate::sim::MICROPHONE_ID, &settings);
+    assert_ne!(old, new);
+    service
+        .start(new.clone(), Arc::new(settings))
+        .expect("start");
+    for opener in [Opener::Retry, Opener::Replace] {
+        service.start_run(old.clone(), opener).expect("no open");
+        let run = service.active_run().expect("runs");
+        assert_eq!(run.config, new);
+    }
+    // The same configuration that already runs does not open again.
+    let run = service.active_run().expect("runs");
+    service.start_run(new, Opener::Retry).expect("no open");
+    assert!(Arc::ptr_eq(&run, &service.active_run().expect("runs")));
+    service.stop();
+}
+
+/// FR-CAP-009: after an error of a start command, the end of the session
+/// ends the retries.
+#[test]
+fn fr_cap_009_a_failed_start_does_not_keep_the_microphone_of_a_session() {
+    let service = simulated();
+    service.want_for_session();
+    let gone = AudioConfig::from_settings("mic:Gone", &Settings::default());
+    service
+        .start(gone, Arc::new(Settings::default()))
+        .expect_err("no such input");
+    assert!(service.wanted.lock().expect("lock").is_some());
+    service.release_session();
+    assert!(service.wanted.lock().expect("lock").is_none());
+    assert!(!service.needs_restart());
+}
+
+fn simulated() -> AudioService {
+    let scenario = include_str!("../../../testdata/scenarios/basic_ap10.json");
+    let scenario = serde_json::from_str(scenario).expect("scenario");
+    let devices = crate::sim::SimDevices::new(scenario, "basic_ap10.json".into());
+    AudioService::with_simulator(devices.expect("devices"))
+}

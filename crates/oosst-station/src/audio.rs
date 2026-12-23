@@ -58,7 +58,7 @@ const RETRY_INTERVAL: Duration = Duration::from_secs(1);
 /// `POST /api/v1/audio/start` body. The three numeric fields are written
 /// through to the settings (`audio.abs_threshold_db`, `audio.refractory_ms`,
 /// `av_offset_us`), so the schema stays the single source (A3).
-#[derive(Clone, Deserialize, Serialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct AudioConfig {
     pub device_id: String,
@@ -527,7 +527,7 @@ impl AudioService {
             selection = selected,
             "Camera microphone connected: opening it in place of the system default"
         );
-        if let Err(error) = self.start_run(config.clone(), false) {
+        if let Err(error) = self.start_run(config.clone(), Opener::Replace) {
             self.link.lost(&config.device_id, &error, None);
         }
     }
@@ -1260,7 +1260,8 @@ impl AudioService {
             .wanted
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if wanted.is_some() {
+        // A stop of the user sets the flag before it takes this lock.
+        if wanted.is_some() || self.stopped_by_user.load(Ordering::Relaxed) {
             return;
         }
         let settings = self.settings();
@@ -1345,7 +1346,7 @@ impl AudioService {
             .next_retry
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = Instant::now() + RETRY_INTERVAL;
-        if let Err(error) = self.start_run(config.clone(), false) {
+        if let Err(error) = self.start_run(config.clone(), Opener::Retry) {
             self.link.lost(&config.device_id, &error, None);
         }
     }
@@ -1373,23 +1374,61 @@ impl AudioService {
         config.settings_patch()?;
         self.apply_settings(settings);
         self.stopped_by_user.store(false, Ordering::Relaxed);
-        self.for_session.store(false, Ordering::Relaxed);
-        self.start_run(config.clone(), true)?;
-        *self
-            .wanted
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(config);
-        Ok(())
+        // After an error, a capture that a session wants is still for the
+        // session only.
+        self.start_run(config, Opener::User)
     }
 
-    fn start_run(&self, config: AudioConfig, clear_events: bool) -> Result<(), String> {
+    /// Opens the input. It does nothing when a stop or another start came
+    /// after the decision to open. A stop changes `wanted` and
+    /// `stopped_by_user` before it takes the worker lock, so either this
+    /// check sees the stop, or the stop waits for the open and closes the
+    /// input. A start of the user changes `wanted` under the worker lock, so
+    /// the supervisor does not replace the new input with the old one.
+    fn start_run(&self, config: AudioConfig, opener: Opener) -> Result<(), String> {
         let mut worker = self
             .worker
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        self.stop_worker(&mut worker);
+        let still_wanted = || {
+            let wanted = self
+                .wanted
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            wanted.as_ref() == Some(&config)
+        };
+        let current = match opener {
+            Opener::User => !self.stopped_by_user.load(Ordering::Relaxed),
+            Opener::Retry => still_wanted() && !self.is_running(),
+            Opener::Replace => still_wanted(),
+        };
+        if !current {
+            return Ok(());
+        }
+        self.open(config.clone(), opener, &mut worker)?;
+        if opener == Opener::User {
+            let mut wanted = self
+                .wanted
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if !self.stopped_by_user.load(Ordering::Relaxed) {
+                *wanted = Some(config);
+                self.for_session.store(false, Ordering::Relaxed);
+            }
+        }
+        Ok(())
+    }
+
+    /// Stops the worker and starts a new one for `config`.
+    fn open(
+        &self,
+        config: AudioConfig,
+        opener: Opener,
+        worker: &mut Option<JoinHandle<()>>,
+    ) -> Result<(), String> {
+        self.stop_worker(worker);
         self.envelope_tail.clear();
-        if clear_events {
+        if opener == Opener::User {
             *self
                 .last_event
                 .write()
@@ -1489,6 +1528,18 @@ fn device_stopped(run: &AudioRun, reason: &str) {
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(reason.to_owned());
     }
+}
+
+/// Who opens the input.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Opener {
+    /// A start of the user. It clears the shown sound events.
+    User,
+    /// The supervisor, for the capture in `wanted` that does not run.
+    Retry,
+    /// The supervisor, for the camera microphone in place of the input that
+    /// runs.
+    Replace,
 }
 
 struct WorkerQueues {
