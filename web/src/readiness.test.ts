@@ -221,6 +221,23 @@ describe('FR-PRO-003 readiness banner line', () => {
     rate_high: false,
   };
 
+  it('fr_pro_003 nfr_usa_005 a device error shows its cause and not only the loss', () => {
+    const blocked = 'Windows blocks access to the microphone. Open Settings > Privacy > Microphone.';
+    for (const link of ['idle', 'lost']) {
+      const microphone = { status: 'fail' as const, device_id: 'mic', link, error: blocked };
+      expect(readinessLines(readiness({ microphone }), bytes).microphone).toBe(
+        `OOSST cannot use the microphone. ${blocked}`,
+      );
+    }
+    const camera = { ...readiness().camera, status: 'fail' as const, link: 'lost', error: 'It is in use.' };
+    expect(readinessLines(readiness({ camera }), bytes).camera).toBe(
+      'OOSST cannot use the camera. It is in use.',
+    );
+    expect(readinessLines(readiness({ camera: { ...camera, error: null } }), bytes).camera).toBe(
+      'The camera is lost. Connect it again.',
+    );
+  });
+
   it('fr_pro_003 one banner line for a failed item', () => {
     expect(readinessLine(readiness({ microphone: failedMicrophone }), bytes)).toEqual({
       item: 'microphone',
