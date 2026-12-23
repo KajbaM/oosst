@@ -292,9 +292,9 @@ export default function CameraSettings({
         if (!active) return;
         setModes(cameraModes);
         setSavedSettings(savedSettings);
-        const selectedMode = savedSettings.modes[selectedDevice.id] ?? preferredMode(cameraModes);
-        setModeChoice(selectedMode);
-        setActiveMode(savedSettings.modes[selectedDevice.id] ?? null);
+        const usedMode = cameraModes.fallback_mode ?? savedSettings.modes[selectedDevice.id] ?? null;
+        setModeChoice(usedMode ?? preferredMode(cameraModes));
+        setActiveMode(usedMode);
       })
       .catch((reason: unknown) => {
         if (active) setError(reason instanceof Error ? reason.message : t('camera.couldNotReadCamera'));

@@ -110,9 +110,14 @@ fn camera_item(state: &AppState) -> Value {
     // rate is (FR-CAP-012).
     let flicker = performance["flicker"].clone();
     let rate_high = rate["high"] == true;
+    // The camera does not have its saved mode now (FR-CAP-002).
+    let mode_fallback = selected
+        .as_deref()
+        .and_then(|id| state.camera_settings.mode_fallback(id));
     let status = if selected.is_none() || link["status"] == "lost" {
         "fail"
-    } else if rate["low"] == true || rate_high || flicker["warn"] == true {
+    } else if mode_fallback.is_some() || rate["low"] == true || rate_high || flicker["warn"] == true
+    {
         "warn"
     } else {
         "ok"
@@ -126,6 +131,10 @@ fn camera_item(state: &AppState) -> Value {
         "delivered_fps": rate["delivered_fps"],
         "rate_high": rate_high,
         "flicker": flicker,
+        "mode_fallback": mode_fallback.map(|(saved, used)| json!({
+            "saved": crate::camera::bandwidth::describe(&saved),
+            "used": crate::camera::bandwidth::describe(&used),
+        })),
     })
 }
 

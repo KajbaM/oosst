@@ -10,6 +10,15 @@ pub fn mode_fps(mode: &CameraModeSetting) -> f64 {
     f64::from(mode.interval_denominator) / f64::from(mode.interval_numerator.max(1))
 }
 
+/// True when both modes have the same format and size, and frame rates
+/// within 1 %. A driver can round the frame interval.
+pub fn same_mode(a: &CameraModeSetting, b: &CameraModeSetting) -> bool {
+    let (left, right) = (mode_fps(a), mode_fps(b));
+    a.fourcc == b.fourcc
+        && (a.width, a.height) == (b.width, b.height)
+        && (left - right).abs() <= 0.01 * left.max(right)
+}
+
 /// Every discrete mode of a modes document (`GET …/modes`).
 fn mode_list(modes: &Value) -> Vec<CameraModeSetting> {
     let mut list = Vec::new();
