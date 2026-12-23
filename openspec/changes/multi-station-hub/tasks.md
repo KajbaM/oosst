@@ -35,6 +35,11 @@
 - [x] 5.2 Add Q-HUB-1 to Q-HUB-3 to `docs/design/21`, and the milestone that the owner chooses to `docs/design/20`. Verify: `openspec validate --all --strict` passes.
   - Done 2026-12-19. The project owner chose the order: the Raspberry Pi station before the multi-station hub, and both before M10. The hub is M9.2 in docs/20. The multi-station dashboard of M12 moved to M9.2.
 
+## 5a. Corrections from the review of 2026-12-23
+
+- [x] 5a.1 Do not show a lane as connected before the station answers, and keep a revoke on one lane away from the browser pairing (FR-HUB-003, FR-HUB-004). Verify: the station tests pass.
+  - Result (2026-12-23): the relay connects to the station before the upgrade, and it does not forward `error` `revoked`. Tests: `fr_hub_004_no_browser_socket_without_a_station_connection` and `fr_hub_003_a_revoke_of_the_hub_on_a_lane_does_not_reach_the_browser`.
+
 ## 6. Close
 
 - [ ] 6.1 Run the full gates and a range test with 3 Raspberry Pi stations and 1 hub. Verify: all pass. Archive the change, then delete its archive folder.

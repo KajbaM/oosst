@@ -43,6 +43,10 @@ Priority: S (Should) · Milestone: - · Ref: 17 §2 · Origin: project owner req
 - **WHEN** the owner of the station revokes the hub client (FR-NET-006)
 - **THEN** the hub shows the lane as "Not paired" and sends no more commands to it
 
+#### Scenario: Revoke while a browser shows the lane
+- **WHEN** a station sends `error` `revoked` on the relay connection of the hub (`crates/oosst-station/src/hub_relay_tests.rs`)
+- **THEN** the hub deletes the token of that station, the list shows `paired` false, and the browser gets the close code 1013 and no `error`, so it keeps its own pairing with the hub
+
 #### Scenario: Pairing, restart and revoke over real sockets
 - **WHEN** a hub lists a station on loopback, the owner of the station starts a coach pairing, and the hub sends a wrong PIN, then the right PIN, then starts again on the same folder, and then the owner revokes the hub (`crates/oosst-station/src/pairing_tests.rs`, `crates/oosst-station/src/hub_pairing.rs`)
 - **THEN** the wrong PIN gives 409 `pairing_refused` with `remaining` 4, the right PIN gives `{station_id, paired: true, role: "coach"}` and a `paired_client` row `OOSST hub` on the station, the token file has mode 600 on Unix, the new hub lists the station as paired and its token check is valid, and after the revoke the token check deletes the token and the list shows `paired` false
@@ -67,6 +71,10 @@ Priority: S (Should) · Milestone: - · Ref: 13, 17 §3 · Origin: project owner
 #### Scenario: Lane connection lost
 - **WHEN** the connection between the hub and a station stops
 - **THEN** the hub closes the browser socket with code 1013 and the reason `station connection lost` and counts it in `relay.lost`, the tile shows "Connection lost" and the time of the last data, and after the reconnect the browser gets the missing data or an explicit `gap`
+
+#### Scenario: Lane computer is off
+- **WHEN** a browser client opens the relay of a listed and paired station that does not answer
+- **THEN** the hub refuses the upgrade with 502 `station_unreachable` and counts it in `relay.lost`, so the tile never shows "Connected"
 
 #### Scenario: The relay forwards no commands
 - **WHEN** a browser client of the hub sends `cmd` through the relay, or opens the relay of a station that the hub does not list or has no token for

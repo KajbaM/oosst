@@ -326,6 +326,15 @@ pub enum Check {
     Unknown,
 }
 
+/// Deletes `token` after the station refused it, so the list of the hub
+/// shows the lane as not paired (FR-HUB-003, A10).
+pub(crate) fn forget(discovery: &Discovery, station_id: &str, token: &str) {
+    tracing::warn!(%station_id, "the station revoked the token of the hub: not paired");
+    if let Err(error) = discovery.tokens.remove(station_id, token) {
+        tracing::warn!(%station_id, %error, "revoked hub token not deleted from the file");
+    }
+}
+
 /// Checks the token of `station_id` with `GET /api/v1/pairing/me`. A 401
 /// deletes the token and logs it (A10).
 pub async fn verify(discovery: &Discovery, station_id: &str) -> Check {
@@ -341,16 +350,10 @@ pub async fn verify(discovery: &Discovery, station_id: &str) -> Check {
     };
     match hub_client::call(address, &authority, call, discovery.limits).await {
         Ok((200, _)) => Check::Valid,
-        Ok((401, _)) => match discovery.tokens.remove(station_id, &token) {
-            Ok(_) => {
-                tracing::warn!(%station_id, "the station revoked the token of the hub: not paired");
-                Check::Revoked
-            }
-            Err(error) => {
-                tracing::warn!(%station_id, %error, "revoked hub token not deleted from the file");
-                Check::Revoked
-            }
-        },
+        Ok((401, _)) => {
+            forget(discovery, station_id, &token);
+            Check::Revoked
+        }
         Ok((status, _)) => {
             tracing::debug!(%station_id, status, "token check of the hub: unexpected status");
             Check::Unknown

@@ -101,11 +101,27 @@ pub async fn handler(
     Path(station_id): Path<String>,
     upgrade: WebSocketUpgrade,
 ) -> Response {
-    match target(&state, &station_id) {
-        Ok((discovery, address, token)) => upgrade.on_upgrade(move |socket| async move {
-            relay(socket, discovery, &station_id, address, token).await;
+    let (discovery, address, token) = match target(&state, &station_id) {
+        Ok(target) => target,
+        Err(error) => return error.into_response(),
+    };
+    // The station connection opens before the upgrade. A browser socket
+    // that is open thus means a connected lane, also when the computer of
+    // the station is off and the connect runs into its time-out.
+    match connect(address, &token, &discovery).await {
+        Ok(station) => upgrade.on_upgrade(move |socket| async move {
+            relay(socket, discovery, &station_id, station, token).await;
         }),
-        Err(error) => error.into_response(),
+        Err(error) => {
+            discovery.relay.lost.fetch_add(1, Ordering::Relaxed);
+            tracing::warn!(%station_id, %error, "hub relay: no station connection");
+            ApiError::new(
+                StatusCode::BAD_GATEWAY,
+                "station_unreachable",
+                "the station does not answer",
+            )
+            .into_response()
+        }
     }
 }
 
@@ -126,23 +142,14 @@ fn target(
     Ok((discovery, address, token))
 }
 
-/// Connects the browser socket to the station and relays the messages.
+/// Relays the messages between the browser socket and the station socket.
 async fn relay(
     mut browser: WebSocket,
     discovery: Arc<Discovery>,
     station_id: &str,
-    address: SocketAddr,
+    station: StationSocket,
     token: String,
 ) {
-    let station = match connect(address, &token, &discovery).await {
-        Ok(station) => station,
-        Err(error) => {
-            discovery.relay.lost.fetch_add(1, Ordering::Relaxed);
-            tracing::warn!(%station_id, %error, "hub relay: no station connection");
-            close_lost(&mut browser).await;
-            return;
-        }
-    };
     discovery.relay.connections.fetch_add(1, Ordering::Relaxed);
     discovery.relay.open.fetch_add(1, Ordering::Relaxed);
     let _open = OpenGuard(Arc::clone(&discovery));
@@ -180,7 +187,13 @@ async fn relay(
             },
             message = from_station.next() => {
                 let forward = match message {
-                    Some(Ok(tungstenite::Message::Text(text))) => Message::text(text.as_str()),
+                    Some(Ok(tungstenite::Message::Text(text))) => {
+                        if refuses_token(text.as_str()) {
+                            crate::hub_pairing::forget(&discovery, station_id, &token);
+                            break;
+                        }
+                        Message::text(text.as_str())
+                    }
                     Some(Ok(tungstenite::Message::Binary(bytes))) => Message::Binary(bytes),
                     // Tungstenite answers a ping of the station.
                     Some(Ok(tungstenite::Message::Ping(_) | tungstenite::Message::Pong(_)
@@ -197,6 +210,24 @@ async fn relay(
     discovery.relay.lost.fetch_add(1, Ordering::Relaxed);
     tracing::info!(%station_id, "hub relay: the station connection closed");
     close_lost(&mut browser).await;
+}
+
+/// True for a station message that ends the pairing of the hub: `error`
+/// with the code `revoked` or `unauthorized` (FR-NET-006). It is about the
+/// station token of the hub. The browser would read it as a revoke of its
+/// own hub token and leave the hub.
+fn refuses_token(text: &str) -> bool {
+    // Most messages are not an `error`: do not parse them.
+    if !text.contains("\"revoked\"") && !text.contains("\"unauthorized\"") {
+        return false;
+    }
+    serde_json::from_str::<Value>(text).is_ok_and(|message| {
+        message["type"] == "error"
+            && matches!(
+                message["data"]["code"].as_str(),
+                Some("revoked" | "unauthorized")
+            )
+    })
 }
 
 /// Closes the browser socket with [`LOST_CODE`] and [`LOST_REASON`].
@@ -276,6 +307,18 @@ fn from_browser(text: &str, token: &str) -> Result<String, Option<String>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fr_hub_003_the_relay_reads_a_refused_station_token() {
+        let message = |kind: &str, code: &str| {
+            json!({"type": kind, "id": null, "data": {"code": code}}).to_string()
+        };
+        assert!(refuses_token(&message("error", "revoked")));
+        assert!(refuses_token(&message("error", "unauthorized")));
+        assert!(!refuses_token(&message("error", "not_allowed")));
+        assert!(!refuses_token(&message("sound", "revoked")));
+        assert!(!refuses_token("\"revoked\""));
+    }
 
     #[test]
     fn fr_hub_004_relay_swaps_the_hello_token_and_refuses_commands() {
