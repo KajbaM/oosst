@@ -121,7 +121,7 @@ This appendix lists **every setting**, with its type, default, range, scope and 
 | `trace.store_nonshot` | bool | true | | Session | L |
 | `trace.outside_hold_ms` | int | 1500 | 100–10000 | App | L |
 
-`trace.outside_hold_ms` is the continuous time the aim must stay outside the whole target canvas (or be lost) before a held trace is released and another shot can be accepted (FR-LIVE-002, `17` §4.2).
+`trace.outside_hold_ms` is the continuous time the aim must stay outside the whole target canvas (or be lost) before a held trace is released and another shot can be accepted (FR-LIVE-002, `17` §4.2). A trace without a shot ends after this time, but not before 300 ms: the decision of a shot from before the loss comes later than the shot (`08` §7).
 
 ## Audio and shot detection (`09-shot-detection-and-av-sync.md`)
 
