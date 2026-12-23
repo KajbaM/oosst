@@ -71,7 +71,7 @@ Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-re
 - **THEN** the canvas has 400 trace points, more than 50 frames are drawn, the p95 draw time is at most 4 ms, and more frames are incremental than full
 
 ### Requirement: NFR-PERF-006 Station start time
-The station SHALL be ready within 5 s of its start, excluding slow camera firmware initialisation. Ready means that the UI answers, the microphone runs, and the camera of a camera session started at once is connected.
+The station SHALL be ready within 5 s of its start, excluding slow camera firmware initialisation. Ready means that the UI answers, and that the camera and the microphone of a camera session started at once are connected.
 
 Priority: S (Should) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 
