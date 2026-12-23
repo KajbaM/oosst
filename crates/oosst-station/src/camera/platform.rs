@@ -1477,6 +1477,7 @@ mod tests {
             versions: arc_swap::ArcSwap::default(),
             recorder: arc_swap::ArcSwapOption::empty(),
             replay_vision_delay_us: std::sync::atomic::AtomicU64::new(0),
+            fallback_modes: std::sync::RwLock::default(),
             test_source: std::sync::Mutex::new(None),
         };
         let mut luma = vec![220; 96 * 96];
