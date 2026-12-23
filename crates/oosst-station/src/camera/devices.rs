@@ -303,4 +303,63 @@ mod tests {
         assert_eq!(profile().mode, Some(mode("MJPG")));
         assert_eq!(profile().controls["gain"], json!(5));
     }
+
+    /// FR-CAP-002 "Fallback mode", A10: a camera that does not have its
+    /// saved mode now opens in another mode, and the saved mode stays. A
+    /// camera without a saved mode saves the mode of its first start.
+    #[test]
+    fn fr_cap_002_a_fallback_mode_does_not_replace_the_saved_mode() {
+        let scenario =
+            oosst_core::simulator::scenario::Scenario::from_json(SCENARIO).expect("scenario");
+        let simulator =
+            crate::sim::SimDevices::new(scenario, "basic_ap10.json".into()).expect("devices");
+        let store = CameraSettingsStore::simulated(simulator);
+        let mode = |width: u32, interval_numerator: u32| CameraModeSetting {
+            fourcc: "MJPG".to_owned(),
+            width,
+            height: 720,
+            interval_numerator,
+            interval_denominator: 6_000,
+        };
+        let (fast, slow, rounded) = (mode(1280, 100), mode(640, 200), mode(1280, 101));
+        store
+            .set_equipment("p", crate::camera::EquipmentCamera::default())
+            .expect("profile");
+        store.save_device("a", None).expect("select a");
+        // The first start.
+        store.note_open_mode("a", &fast).expect("first start");
+        assert_eq!(store.saved_mode("a"), Some(fast.clone()));
+        assert_eq!(store.mode_fallback("a"), None);
+        // A slower USB port does not have the mode.
+        store.note_open_mode("a", &slow).expect("fallback");
+        assert_eq!(store.saved_modes("a"), std::slice::from_ref(&fast));
+        assert_eq!(store.mode_for("a"), Some(slow.clone()));
+        assert_eq!(store.mode_fallback("a"), Some((fast.clone(), slow.clone())));
+        assert_eq!(store.snapshot().modes["a"], fast);
+        // The camera is at the first port again. The driver rounds the
+        // interval.
+        store.note_open_mode("a", &rounded).expect("saved mode");
+        assert_eq!(store.mode_for("a"), Some(fast.clone()));
+        assert_eq!(store.mode_fallback("a"), None);
+        // The user selects the mode that the slower port has.
+        store.note_open_mode("a", &slow).expect("fallback");
+        store.save_mode("a", slow.clone()).expect("selection");
+        assert_eq!(store.mode_for("a"), Some(slow));
+        assert_eq!(store.mode_fallback("a"), None);
+        assert!(store.mode_fallback("b").is_none());
+        // A profile without a camera has the fast mode. The slower port
+        // does not replace it, and the unplugged camera has no fallback.
+        let without_camera = crate::camera::EquipmentCamera {
+            mode: Some(fast.clone()),
+            ..Default::default()
+        };
+        store.set_equipment("q", without_camera).expect("profile");
+        let slow = mode(640, 200);
+        store.note_open_mode("a", &slow).expect("fallback");
+        let profile = store.equipment().expect("profile").1;
+        assert_eq!(profile.mode, Some(fast.clone()));
+        assert_eq!(store.mode_fallback("a"), Some((fast, slow)));
+        store.forget_fallback_mode("a");
+        assert_eq!(store.mode_fallback("a"), None);
+    }
 }

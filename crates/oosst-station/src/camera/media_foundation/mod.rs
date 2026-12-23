@@ -107,9 +107,7 @@ pub fn set_mode(
     let reader = reader::reader(&device)?;
     let types = reader::native_types(&reader)?;
     reader::select(&reader, &types, requested)?;
-    if settings.mode_for(id).as_ref() != Some(requested) {
-        settings.save_mode(id, requested.clone())?;
-    }
+    settings.save_mode(id, requested.clone())?;
     Ok(requested.clone())
 }
 
@@ -136,9 +134,7 @@ fn open(id: &str, settings: &CameraSettingsStore) -> Result<capture::MfSource, S
     // `session` moves into the source last, so each COM object of this
     // function is released before COM stops.
     let source = capture::open(session, device, ks, &mode)?;
-    if settings.mode_for(id).as_ref() != Some(&mode) {
-        settings.save_mode(id, mode)?;
-    }
+    settings.note_open_mode(id, &mode)?;
     Ok(source)
 }
 

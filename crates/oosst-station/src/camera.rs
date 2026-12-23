@@ -739,6 +739,9 @@ pub struct CameraSettingsStore {
     /// The scenario devices of `--simulate` (FR-CAP-011).
     simulator: Option<Arc<crate::sim::SimDevices>>,
     settings: RwLock<CameraSettings>,
+    /// The modes that opened in place of a saved mode, by camera id
+    /// (FR-CAP-002). They are not saved.
+    fallback_modes: RwLock<BTreeMap<String, CameraModeSetting>>,
     /// The current equipment profile id and its camera part. When it is
     /// set, it holds the control values and the mode (FR-CAP-007).
     equipment: RwLock<Option<(String, EquipmentCamera)>>,
@@ -839,6 +842,7 @@ impl CameraSettingsStore {
             persist: false,
             simulator: None,
             settings: RwLock::new(settings),
+            fallback_modes: RwLock::default(),
             equipment: RwLock::new(None),
             versions: arc_swap::ArcSwap::default(),
             recorder: arc_swap::ArcSwapOption::empty(),
@@ -907,6 +911,7 @@ impl CameraSettingsStore {
             persist: true,
             simulator: None,
             settings: RwLock::new(settings),
+            fallback_modes: RwLock::default(),
             equipment: RwLock::new(None),
             versions: arc_swap::ArcSwap::default(),
             recorder: arc_swap::ArcSwapOption::empty(),
@@ -942,6 +947,7 @@ impl CameraSettingsStore {
             persist: false,
             simulator: Some(simulator),
             settings: RwLock::new(settings),
+            fallback_modes: RwLock::default(),
             equipment: RwLock::new(None),
             versions: arc_swap::ArcSwap::default(),
             recorder: arc_swap::ArcSwapOption::empty(),
@@ -1442,7 +1448,7 @@ impl CameraSettingsStore {
     /// (FR-DET-008 conversion). `None` without a saved mode.
     pub fn saved_mode_width(&self) -> Option<u32> {
         let mode = match self.snapshot().selected_device_id {
-            Some(device) => self.mode_for(&device),
+            Some(device) => self.saved_mode(&device),
             None => self.equipment().and_then(|(_, camera)| camera.mode),
         };
         mode.map(|mode| mode.width)
@@ -1637,6 +1643,11 @@ impl CameraSettingsStore {
         if self.snapshot().selected_equipment_id.as_deref() == Some(id) {
             return Ok(());
         }
+        // The fallback was for the saved mode of the former profile.
+        self.fallback_modes
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clear();
         self.update(|settings| settings.selected_equipment_id = Some(id.to_owned()))
     }
 
@@ -1714,7 +1725,9 @@ impl CameraSettingsStore {
         })
     }
 
+    /// Saves the mode that the user selected. It replaces a fallback mode.
     fn save_mode(&self, device_id: &str, mode: CameraModeSetting) -> Result<(), String> {
+        self.set_fallback_mode(device_id, None);
         self.update_equipment_for(device_id, |camera| camera.mode = Some(mode.clone()));
         self.update(|settings| {
             settings.modes.insert(device_id.to_owned(), mode);
@@ -1724,7 +1737,7 @@ impl CameraSettingsStore {
     /// The saved modes for the camera, best first: the mode of the current
     /// profile, then the last mode of this camera.
     fn saved_modes(&self, device_id: &str) -> Vec<CameraModeSetting> {
-        let mut modes: Vec<CameraModeSetting> = self.mode_for(device_id).into_iter().collect();
+        let mut modes: Vec<CameraModeSetting> = self.saved_mode(device_id).into_iter().collect();
         if let Some(last) = self.snapshot().modes.get(device_id) {
             if !modes.contains(last) {
                 modes.push(last.clone());
@@ -1733,11 +1746,75 @@ impl CameraSettingsStore {
         modes
     }
 
-    fn mode_for(&self, device_id: &str) -> Option<CameraModeSetting> {
+    /// The saved mode of the camera: the mode of the current profile, else
+    /// the last mode of this camera.
+    fn saved_mode(&self, device_id: &str) -> Option<CameraModeSetting> {
         self.equipment_for(device_id)
             .flatten()
             .and_then(|camera| camera.mode)
             .or_else(|| self.snapshot().modes.get(device_id).cloned())
+    }
+
+    /// The mode that the camera uses: the fallback mode, else the saved
+    /// mode.
+    fn mode_for(&self, device_id: &str) -> Option<CameraModeSetting> {
+        self.fallback_mode(device_id)
+            .or_else(|| self.saved_mode(device_id))
+    }
+
+    /// The mode that opened in place of the saved mode, if any.
+    pub fn fallback_mode(&self, device_id: &str) -> Option<CameraModeSetting> {
+        self.fallback_modes
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(device_id)
+            .cloned()
+    }
+
+    /// The camera is not connected. The next open finds its modes again.
+    pub fn forget_fallback_mode(&self, device_id: &str) {
+        self.set_fallback_mode(device_id, None);
+    }
+
+    fn set_fallback_mode(&self, device_id: &str, mode: Option<CameraModeSetting>) {
+        let mut modes = self
+            .fallback_modes
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        match mode {
+            Some(mode) => modes.insert(device_id.to_owned(), mode),
+            None => modes.remove(device_id),
+        };
+    }
+
+    /// Notes the mode that the camera opened with (FR-CAP-002). A camera
+    /// can lose its saved mode for a time, for example at a slower USB
+    /// port. Then the saved mode stays, and the camera uses `mode` as a
+    /// fallback. A camera without a saved mode of its own saves `mode`.
+    #[cfg_attr(not(any(target_os = "linux", windows)), allow(dead_code))]
+    fn note_open_mode(&self, device_id: &str, mode: &CameraModeSetting) -> Result<(), String> {
+        let is_mode = |saved: &CameraModeSetting| bandwidth::same_mode(saved, mode);
+        if self.saved_mode(device_id).as_ref().is_some_and(is_mode) {
+            self.set_fallback_mode(device_id, None);
+            return Ok(());
+        }
+        // The mode of a profile without a camera can be from another camera.
+        // It is a mode of this camera when the station knows this camera.
+        let of_profile = self
+            .equipment()
+            .is_some_and(|(_, camera)| camera.device_id.as_deref() == Some(device_id));
+        let known = self.snapshot().modes.contains_key(device_id);
+        if known || (of_profile && self.saved_mode(device_id).is_some()) {
+            self.set_fallback_mode(device_id, Some(mode.clone()));
+            return Ok(());
+        }
+        self.save_mode(device_id, mode.clone())
+    }
+
+    /// The saved mode and the mode in use, while the camera uses a fallback
+    /// mode (A10).
+    pub fn mode_fallback(&self, device_id: &str) -> Option<(CameraModeSetting, CameraModeSetting)> {
+        Some((self.saved_mode(device_id)?, self.fallback_mode(device_id)?))
     }
 
     fn save_calibration(

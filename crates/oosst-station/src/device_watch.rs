@@ -68,5 +68,8 @@ fn check_camera(settings: &crate::camera::CameraSettingsStore, audio: &crate::au
     };
     let (present, identity) = crate::camera::presence(settings, &id);
     settings.link.set_present(Some(&id), present);
+    if !present {
+        settings.forget_fallback_mode(&id);
+    }
     audio.camera.store(identity.map(Arc::new));
 }

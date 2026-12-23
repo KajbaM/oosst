@@ -194,7 +194,20 @@ pub fn modes(id: &str, settings: &CameraSettingsStore) -> Result<Value, String> 
     ))
 }
 
+/// Checks a mode, sets it on the device and stores it (FR-CAP-002).
 pub fn set_mode(
+    id: &str,
+    requested: &CameraModeSetting,
+    settings: &CameraSettingsStore,
+) -> Result<CameraModeSetting, String> {
+    let actual = check_mode(id, requested, settings)?;
+    settings.save_mode(id, actual.clone())?;
+    Ok(actual)
+}
+
+/// Checks a mode and sets it on the device. Gives the mode that the driver
+/// applied.
+fn check_mode(
     id: &str,
     requested: &CameraModeSetting,
     settings: &CameraSettingsStore,
@@ -291,15 +304,13 @@ pub fn set_mode(
         interval_numerator: applied.interval.numerator,
         interval_denominator: applied.interval.denominator,
     };
-    if settings.mode_for(id).as_ref() != Some(&actual) {
-        settings.save_mode(id, actual.clone())?;
-    }
     Ok(actual)
 }
 
 pub fn preview_frame(id: &str, settings: &CameraSettingsStore) -> Result<Vec<u8>, String> {
     let selected_mode = start_mode(id, settings)?;
-    let selected_mode = set_mode(id, &selected_mode, settings)?;
+    let selected_mode = check_mode(id, &selected_mode, settings)?;
+    settings.note_open_mode(id, &selected_mode)?;
     let path = node_path(id, settings)?;
     let device = Device::with_path(&path).map_err(|error| open_error(&path, error))?;
     let fourcc_bytes: [u8; 4] = selected_mode
@@ -562,7 +573,8 @@ pub(super) fn open_source(
     settings: &CameraSettingsStore,
 ) -> Result<Box<dyn FrameSource>, String> {
     let selected_mode = start_mode(id, settings)?;
-    let selected_mode = set_mode(id, &selected_mode, settings)?;
+    let selected_mode = check_mode(id, &selected_mode, settings)?;
+    settings.note_open_mode(id, &selected_mode)?;
     let node = find_node(id, settings)?;
     if let Err(error) = settings.refresh_identity(id, &node.identity) {
         tracing::warn!(camera = id, %error, "Could not store the camera identity");
