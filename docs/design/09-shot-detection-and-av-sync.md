@@ -72,7 +72,7 @@ Computed over the window [n0 − 5 ms, n0 + 60 ms]:
 | Feature | Definition |
 |---|---|
 | `peak_db` | 20·log10(max \|y\|) |
-| `rise_ms` | Time from 10 % to 90 % of peak on the envelope |
+| `rise_ms` | Time from 10 % to 90 % of peak on the envelope. In noise the start is a = clamp(2·nf / peak, 0.1, 0.5) of the peak, and the time is multiplied by 0.8 / (0.9 − a) *(2026-12-23)* |
 | `decay_ms` | Time from the peak until the envelope falls 20 dB below the peak (capped at 60 ms) |
 | `crest` | peak / RMS over the window |
 | `bands_db[5]` | Energy in octave-ish bands 0.5–1, 1–2, 2–4, 4–8 and 8–16 kHz (bands above Nyquist are omitted), relative to the total in dB |

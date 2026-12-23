@@ -708,6 +708,43 @@ mod tests {
         }
     }
 
+    /// FR-SHOT-003 "Rise time in noise": a sharp click keeps a short rise
+    /// when 10 % of its peak is below the noise, and a slow sound keeps its
+    /// long rise.
+    #[test]
+    fn fr_shot_003_the_rise_time_in_noise_is_the_rise_of_the_sound() {
+        let ultra = OnsetConfig {
+            abs_threshold_db: -50.0,
+            snr_margin_db: 12.0,
+            ..OnsetConfig::default()
+        };
+        // An envelope floor of about −57 dBFS.
+        let bed = noise(48_000 * 41, 0.001_7);
+        let rises = |sound: &dyn Fn(usize) -> f32| {
+            let mut detector = OnsetDetector::new(ultra, 48_000).expect("detector");
+            let mut signal = bed.clone();
+            for second in 1..=40 {
+                for k in 0..4_800 {
+                    signal[second * 48_000 + k] += sound(k);
+                }
+            }
+            let found = run(&mut detector, &signal, 0);
+            assert!(found.len() >= 36, "{}", found.len());
+            assert!(found[0].features.snr_db < 20.0, "{:?}", found[0]);
+            let mut rises: Vec<f64> = found.iter().map(|c| c.features.rise_ms).collect();
+            rises.sort_unstable_by(f64::total_cmp);
+            rises
+        };
+        let tone =
+            |k: usize| libm::sinf(2.0 * core::f32::consts::PI * 3000.0 * k as f32 / 48_000.0);
+        // −41 dBFS, about 16 dB above the noise.
+        let sharp = rises(&|k| 0.009 * libm::expf(-(k as f32) / 96.0) * tone(k));
+        assert!(sharp[sharp.len() * 9 / 10] <= 3.0, "sharp {sharp:?}");
+        // An attack of 20 ms.
+        let slow = rises(&|k| 0.009 * (k as f32 / 960.0).min(1.0) * tone(k));
+        assert!(slow[slow.len() / 10] > 5.0, "slow {slow:?}");
+    }
+
     /// FR-SHOT-001 "Change of the high-pass": the step of the new filter is
     /// not a candidate.
     #[test]
