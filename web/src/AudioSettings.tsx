@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Mic, MicOff, RefreshCw, RotateCcw, Volume2 } from 'lucide-react';
 import { requestJson } from './api';
+import { publishAppSettings } from './appSettings';
 import {
   formatDbfs,
   meterPercent,
@@ -18,6 +19,7 @@ import {
   type TeachRun,
 } from './audioDetection';
 import AudioDetection from './AudioDetectionPanel';
+import DraftNumber from './DraftNumber';
 import EnvelopePlot from './EnvelopePlot';
 import './AudioSettings.css';
 import { EquipmentNote } from './EquipmentProfiles';
@@ -79,8 +81,30 @@ interface AudioStatus {
   link?: { status: 'idle' | 'connected' | 'lost'; retries: number; last_error: string | null };
 }
 
-/** Delay before a live threshold edit is sent, so a slider drag sends one request. */
-const LIVE_THRESHOLD_DEBOUNCE_MS = 120;
+/** Delay before a threshold edit is sent, so a slider drag sends one request. */
+const THRESHOLD_DEBOUNCE_MS = 120;
+
+/** The simulated microphone is a choice of one start; the station never stores it. */
+const SIMULATED_MICROPHONE = 'oosst-sim-microphone';
+
+/** The settings patch of one edit of the page. */
+function settingsPatch(edit: Partial<AudioConfig>): Record<string, unknown> {
+  const {
+    device_id: device,
+    threshold_dbfs: threshold,
+    refractory_ms: refractory,
+    av_offset_ms: offset,
+  } = edit;
+  const audio = {
+    ...(device === undefined ? {} : { device_id: device === 'auto' ? null : device }),
+    ...(threshold === undefined ? {} : { abs_threshold_db: threshold }),
+    ...(refractory === undefined ? {} : { refractory_ms: refractory }),
+  };
+  return {
+    ...(Object.keys(audio).length > 0 ? { audio } : {}),
+    ...(offset === undefined ? {} : { av_offset_us: Math.round(offset * 1000) }),
+  };
+}
 
 /** Range of the refractory time, from the settings schema (A3). */
 const REFRACTORY_BOUNDS = boundsAt('audio.refractory_ms');
@@ -97,13 +121,10 @@ export default function AudioSettings() {
   const [thresholdText, setThresholdText] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  // A live threshold edit that the station has not confirmed yet; polls must
-  // not move the slider back while it is pending.
-  const pendingThreshold = useRef<number | null>(null);
-  const liveTimer = useRef<number | undefined>(undefined);
-  // Set when a detection change (for example a preset) moved the stored
-  // threshold, so the next poll replaces the local copy.
-  const reloadConfig = useRef(false);
+  // The edits that the station has not confirmed yet. Each poll takes the
+  // values of the station and keeps these, so a poll does not undo an edit.
+  const edits = useRef<Partial<AudioConfig>>({});
+  const thresholdTimer = useRef<number | undefined>(undefined);
   // FR-UI-008: the simple mode hides the A/V offset. The refractory time
   // is basic (FR-SET-003).
   const shows = useHiddenSettings(
@@ -135,15 +156,7 @@ export default function AudioSettings() {
         if (!active) return;
         capturing = current.running;
         setStatus(current);
-        setConfig((config) => {
-          if (reloadConfig.current) {
-            reloadConfig.current = false;
-            return { ...current.config, device_id: config?.device_id ?? current.config.device_id };
-          }
-          if (!current.running) return config ?? current.config;
-          const pending = pendingThreshold.current;
-          return pending === null ? current.config : { ...current.config, threshold_dbfs: pending };
-        });
+        setConfig({ ...current.config, ...edits.current });
       } catch (reason) {
         if (active) setError(reason instanceof Error ? reason.message : t('audio.stationAudioUnavailable'));
       } finally {
@@ -155,8 +168,8 @@ export default function AudioSettings() {
     void poll();
     return () => {
       active = false;
+      // A threshold edit that waits is still sent.
       window.clearTimeout(timer);
-      window.clearTimeout(liveTimer.current);
     };
   }, []);
 
@@ -166,11 +179,14 @@ export default function AudioSettings() {
     const capturing = Boolean(status?.running || status?.link?.status === 'lost');
     setBusy(true);
     setError('');
+    window.clearTimeout(thresholdTimer.current);
     try {
       const next = await requestJson<AudioStatus>(capturing ? '/api/v1/audio/stop' : '/api/v1/audio/start', {
         method: 'POST',
         ...(capturing ? {} : { body: JSON.stringify(config) }),
       });
+      // The start stored all values of the page.
+      edits.current = {};
       setStatus(next);
       setConfig(next.config);
     } catch (reason) {
@@ -180,27 +196,58 @@ export default function AudioSettings() {
     }
   }
 
-  async function sendLiveThreshold(value: number) {
+  /** Removes the confirmed or refused edits. A newer edit of a value stays. */
+  function settle(edit: Partial<AudioConfig>) {
+    const open = { ...edits.current };
+    for (const key of Object.keys(edit) as (keyof AudioConfig)[]) {
+      if (open[key] === edit[key]) delete open[key];
+    }
+    edits.current = open;
+  }
+
+  /**
+   * Sends an edit at once (FR-SHOT-013). A running capture takes the
+   * threshold without a restart. Without a running capture the station
+   * stores the value: a camera session opens the microphone with it.
+   */
+  async function send(edit: Partial<AudioConfig>) {
     try {
-      const next = await requestJson<AudioStatus>('/api/v1/audio/threshold', {
-        method: 'PUT',
-        body: JSON.stringify({ threshold_dbfs: value }),
-      });
-      setStatus(next);
+      if (status?.running && edit.threshold_dbfs !== undefined) {
+        setStatus(
+          await requestJson<AudioStatus>('/api/v1/audio/threshold', {
+            method: 'PUT',
+            body: JSON.stringify({ threshold_dbfs: edit.threshold_dbfs }),
+          }),
+        );
+      } else {
+        const answer = await requestJson<{ settings: unknown }>('/api/v1/settings/app', {
+          method: 'PATCH',
+          body: JSON.stringify(settingsPatch(edit)),
+        });
+        publishAppSettings(answer.settings);
+      }
       setError('');
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : t('audio.couldNotChangeThreshold'));
+      setError(reason instanceof Error ? reason.message : t('audio.couldNotStoreSetting'));
     } finally {
-      if (pendingThreshold.current === value) pendingThreshold.current = null;
+      settle(edit);
     }
   }
 
+  function change(edit: Partial<AudioConfig>) {
+    edits.current = { ...edits.current, ...edit };
+    setConfig((config) => (config ? { ...config, ...edit } : null));
+    if (edit.device_id === SIMULATED_MICROPHONE) return;
+    if (edit.threshold_dbfs === undefined) {
+      void send(edit);
+      return;
+    }
+    window.clearTimeout(thresholdTimer.current);
+    thresholdTimer.current = window.setTimeout(() => void send(edit), THRESHOLD_DEBOUNCE_MS);
+  }
+
   function changeThreshold(value: number) {
-    setConfig((config) => (config ? { ...config, threshold_dbfs: value } : null));
-    if (!status?.running) return;
-    pendingThreshold.current = value;
-    window.clearTimeout(liveTimer.current);
-    liveTimer.current = window.setTimeout(() => void sendLiveThreshold(value), LIVE_THRESHOLD_DEBOUNCE_MS);
+    change({ threshold_dbfs: value });
   }
 
   async function resetPeak() {
@@ -253,9 +300,7 @@ export default function AudioSettings() {
           className="settings-control"
           data-setting-key="audio.device_id"
           value={config?.device_id ?? ''}
-          onChange={(event) =>
-            setConfig((config) => (config ? { ...config, device_id: event.target.value } : null))
-          }
+          onChange={(event) => change({ device_id: event.target.value })}
           disabled={disabled}
         >
           {devices.length === 0 && <option value="">{t('audio.noStationAudioInputs')}</option>}
@@ -359,36 +404,28 @@ export default function AudioSettings() {
         </div>
         <label hidden={!shows('audio.refractory_ms')}>
           {t('audio.refractoryMs')}
-          <input
+          <DraftNumber
             className="settings-control"
             data-setting-key="audio.refractory_ms"
-            type="number"
             min={REFRACTORY_BOUNDS.min}
             max={REFRACTORY_BOUNDS.max}
             step="50"
-            value={config?.refractory_ms ?? ''}
+            value={config?.refractory_ms}
             disabled={disabled}
-            onChange={(event) =>
-              setConfig((config) =>
-                config ? { ...config, refractory_ms: Number(event.target.value) } : null,
-              )
-            }
+            onCommit={(value) => change({ refractory_ms: Math.round(value) })}
           />
         </label>
         <label hidden={!shows('av_offset_us')}>
           {t('audio.vOffsetMs')}
-          <input
+          <DraftNumber
             className="settings-control"
             data-setting-key="av_offset_us"
-            type="number"
             min={AV_OFFSET_MS_BOUNDS.min}
             max={AV_OFFSET_MS_BOUNDS.max}
             step="0.5"
-            value={config?.av_offset_ms ?? ''}
+            value={config?.av_offset_ms}
             disabled={disabled}
-            onChange={(event) =>
-              setConfig((config) => (config ? { ...config, av_offset_ms: Number(event.target.value) } : null))
-            }
+            onCommit={(value) => change({ av_offset_ms: value })}
           />
         </label>
       </div>
@@ -523,9 +560,6 @@ export default function AudioSettings() {
         running={Boolean(status?.running)}
         fingerprints={status?.fingerprints ?? {}}
         teach={status?.teach ?? null}
-        onChanged={() => {
-          reloadConfig.current = true;
-        }}
       />
       <SettingsForm group="audioInput" />
       {(error || status?.error) && (

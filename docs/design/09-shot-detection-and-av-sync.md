@@ -262,6 +262,7 @@ Each shot has its own old delay (*2026-12-23*, `history-delay-per-shot`): `t_sho
 
 ## 9. Live audio indicators (UI)
 - Level meter (peak dBFS, 20 Hz updates). The Sound page reads `GET /api/v1/audio` every 50 ms while the input runs, and every 250 ms while it is stopped. The period counts from the start of each read. The `audio.level` channel (`17` §3.5) is not produced yet.
+- Without a running capture, the Sound page stores each change (microphone, threshold, refractory time, A/V offset) at once. A camera session opens the microphone itself, with the stored values.
 - Noise-floor marker, threshold line and peak-hold marker. A reset button clears the peak-hold.
 - A dot for each candidate, coloured by decision (green accepted, grey rejected, with a tooltip giving the reason).
 - In the Settings view, a 5 s scrolling envelope plot with markers at candidate onsets.

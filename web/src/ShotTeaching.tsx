@@ -20,7 +20,7 @@ interface Props {
   /** Writes `shot.untaught_fire_kind`; without it, the field is not shown. */
   onUntaught?: (kind: string) => void;
   /** Called after a change, so the status poll picks it up. */
-  onChanged: () => void;
+  onChanged?: () => void;
 }
 
 /**
@@ -50,7 +50,7 @@ export default function ShotTeaching({
       setError(reason instanceof Error ? reason.message : failure);
     } finally {
       setBusy(false);
-      onChanged();
+      onChanged?.();
     }
   }
 

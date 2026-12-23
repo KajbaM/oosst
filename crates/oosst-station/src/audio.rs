@@ -655,6 +655,22 @@ impl AudioService {
         }
     }
 
+    /// The microphone that the status shows: the input of the wanted
+    /// capture, or after a stop the stored selection, which a client can
+    /// change before the next start (FR-CAP-009). The simulated microphone
+    /// is never stored, so it stays the choice of the client.
+    fn reported_device<'a>(&self, of_run: &'a str, settings: &'a Settings) -> &'a str {
+        let wanted = self
+            .wanted
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .is_some();
+        if wanted || of_run == crate::sim::MICROPHONE_ID {
+            return of_run;
+        }
+        settings.audio.device_id.as_deref().unwrap_or("auto")
+    }
+
     pub fn status(&self) -> Value {
         self.collect_snippets();
         let settings = self.settings();
@@ -716,7 +732,10 @@ impl AudioService {
             // A retry after a loss installs a new run before its open
             // fails; it is not running until the input opened (FR-CAP-008).
             "running":run.running.load(Ordering::Acquire) && run.opened.load(Ordering::Acquire),
-            "config":AudioConfig::from_settings(&run.config.device_id, &settings),
+            "config":AudioConfig::from_settings(
+                self.reported_device(&run.config.device_id, &settings),
+                &settings,
+            ),
             "sample_rate":run.sample_rate.load(Ordering::Relaxed), "channels":1,
             // The stereo-to-mono step (docs/09 §2): the input channels,
             // the mode and the channel that `max` uses.
