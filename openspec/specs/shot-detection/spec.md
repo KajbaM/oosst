@@ -130,6 +130,10 @@ Priority: M (Must) · Milestone: M4 · Ref: 09 §5.2 · Origin: `docs/archive/04
 - **WHEN** a candidate arrives and no camera session runs
 - **THEN** the decision is immediate with reason `no_session`
 
+#### Scenario: The decision waits for the frame after the shot time
+- **WHEN** a sound comes at a frame time, the A/V offset is +14 ms, the camera gives 100 fps and the trace moves with at most 25 mm/s (AT-SHOT-11, `crates/oosst-station/src/shot_decision.rs`)
+- **THEN** the frame 10 ms after the sound does not decide, the frame 20 ms after the sound decides with `timing` `aim_sample` and `pos_approx` false, and the position error is at most 0.05 mm
+
 ### Requirement: FR-SHOT-007 Shot time = onset + A/V offset + per-fire-kind delay
 The station SHALL compute the shot time as `t_shot = t_onset + av_offset_us + shot.delay_us[fire_kind]` with the core function `shot_time_us`, where the fire kind (`dry` or `live`) is the label of the candidate (FR-SHOT-015). The A/V offset SHALL come from the current calibration version of the session target, or from the app setting when the target has no version.
 
@@ -180,6 +184,10 @@ Priority: M (Must) · Milestone: M4 · Ref: 09 §7 · Origin: `docs/archive/04-f
 - **WHEN** the station stores a shot
 - **THEN** the shot row stores the bracketing frame seqs, the interpolation weight, pos_approx and timing_approx
 
+#### Scenario: Onset and A/V offset of the decision
+- **WHEN** two shots use the A/V offsets 14 000 µs and 9 000 µs, and later the shot delay changes or the session state no longer has the sound event
+- **THEN** each shot row has the offset of its own decision and its onset, and `t_shot_us` is the new shot time
+
 ### Requirement: FR-SHOT-009 Store audio snippets of candidates (configurable)
 The station SHALL keep a 16-bit PCM snippet of [t_onset − 200 ms, t_onset + 400 ms] of each candidate as `audio.save_snippets` sets (`accepted+rejected` by default, `accepted` or `off`), SHALL store at most 300 rejected snippets per session, and SHALL count the snippets that the cap drops.
 
@@ -196,6 +204,10 @@ Priority: S (Should) · Milestone: M4 · Ref: 09 §8 · Origin: `docs/archive/04
 #### Scenario: Snippet as WAV
 - **WHEN** a client reads the snippet of a candidate with `GET /api/v1/audio/snippets/{id}`
 - **THEN** the answer is a WAV file of the candidate at 48 000 Hz, and an unknown id gives 404
+
+#### Scenario: Stored snippet
+- **WHEN** a session with the snippet of a rejected decision is stored (`crates/oosst-station/src/history/tests.rs`)
+- **THEN** the session has one attachment of the kind `audio_snippet` with the onset time and the sample rate, and the sound event has the id of the attachment
 
 ### Requirement: FR-SHOT-013 Live audio meter
 The Settings view SHALL show a live audio meter with the level, the noise floor, the effective trigger level, a peak hold of 1.5 s with a reset button, and a dot for each recent decision coloured by decision with the reason in the tooltip. Under the meter it SHALL show a 5 s scrolling envelope plot.
@@ -217,6 +229,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 09 §9 · Origin: `docs/archive/04-f
 #### Scenario: Scrolling envelope plot
 - **WHEN** the Microphone page is open
 - **THEN** the meter shows a 5 s scrolling envelope with the noise floor, the threshold, peak-hold and candidate markers
+
+#### Scenario: The meter has 20 updates each second
+- **WHEN** the Sound page is open and the input runs (`web/e2e/audio.spec.ts`)
+- **THEN** the page reads the level every 50 ms, and the time of a read does not make the period longer
 
 ### Requirement: FR-SHOT-005 Teach a live shot and a dry shot (fingerprints)
 The user SHALL teach a live shot and a dry shot. A teach run SHALL keep the candidates that pass G2 and G3, also outside a session, and SHALL train the fingerprint of that fire kind in the current equipment profile from the last 5 to 10. When a fingerprint exists, each sound event SHALL get a similarity in (0, 1] to each taught fire kind.
@@ -326,3 +342,28 @@ Priority: S (Should) · Milestone: M9 · Ref: 09 §5.1b
 #### Scenario: Labels in History and older sessions
 - **WHEN** a session has 30 dry and 10 live shots, and an older session with the fire mode `air` has 20 shots without a stored label (`crates/oosst-station/src/history/tests.rs`)
 - **THEN** the progress entries have `dry_shots` 30 and 0, the training volume counts 30 dry and 30 live shots, and the older session opens with each shot labelled `air`
+
+### Requirement: FR-SHOT-014 Live-fire A/V drift monitor with a re-calibration suggestion
+For each live audio shot, the station SHALL measure the time from the shot sound on the camera clock (t_onset + av_offset_us) to the start of the recoil. When the median of the last 10 shots with one A/V offset is outside −5 ms to 15 ms, the session SHALL get one warning `av_drift` that asks for a new tap test. The monitor SHALL NOT change the offset or a score.
+
+Priority: C (Could) · Milestone: M10 · Ref: 09 §6.4 · Origin: `docs/archive/04-functional-requirements.md`
+
+#### Scenario: Wrong offset
+- **WHEN** the recoil of live shots starts 22 ms after the shot sound
+- **THEN** the session has no warning after 9 shots, and one warning `av_drift` with a median of 22 ms ± 1.5 ms after 13 shots
+
+#### Scenario: Correct offset
+- **WHEN** the recoil of 12 live shots starts 5 ms after the shot sound
+- **THEN** the session has no warning
+
+#### Scenario: Simulated recoil
+- **WHEN** the offset is wrong by 0, 20 or −15 ms and the simulator gives shots with recoil at 100 fps
+- **THEN** the median is the error, at most 5 ms later, and only the errors 20 and −15 ms give a suggestion
+
+#### Scenario: Shots without recoil do not count
+- **WHEN** a shot is dry, or a shot with the label `live` has only the motion of a dry shot, or the frame period is more than 20 ms
+- **THEN** the shot does not count
+
+#### Scenario: New offset
+- **WHEN** a tap test gives a new A/V offset after a suggestion
+- **THEN** the monitor needs 10 new shots, and it can suggest again

@@ -18,6 +18,14 @@ Priority: M (Must) · Milestone: M1/M8 · Ref: 11 §2 · Origin: `docs/archive/0
 - **WHEN** samples are missing in the control window
 - **THEN** the percent values use the covered time only, and a coverage below the limit flags the shot as low coverage
 
+#### Scenario: Recoil flag
+- **WHEN** a session has a `dry` shot and a `cartridge` shot
+- **THEN** the metric row of the `cartridge` shot has the flag `recoil` = true and the row of the `dry` shot has `recoil` = false, live, in a History read and in the recompute job
+
+#### Scenario: A window without samples
+- **WHEN** a shot has no samples in the metric window (`fr_met_001_a_window_without_samples_gives_no_value`)
+- **THEN** the time shares, the speeds and the trace lengths have no value, `coverage_pct` is 0, and `da_mm` has its value from the shot position
+
 ### Requirement: FR-MET-004 Group statistics for any scope
 The core SHALL compute the group statistics (MPI, extreme spread, mean radius, R50, SD x and y, minimum enclosing circle) for any scope of valid shots.
 
@@ -39,6 +47,10 @@ Priority: M (Must) · Milestone: M1 · Ref: 18 §5 · Origin: `docs/archive/04-f
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the UI reads `metric_definitions_json` from the core
 - **THEN** the shot table column picker, the trend metric select and the chart value selects list every registry metric with its name and unit, and a metric added to the registry shows there without a UI code change
+
+#### Scenario: Default shot table columns come from the core
+- **WHEN** a browser without a column preference shows the shot table
+- **THEN** its columns are `shot_table_columns_json` of the core: `no`, `d`, `r`, `aiming_time_s`, `p10_0`, `p10a0`, `s1_mm_s`, `s2_mm_s` and `da_mm`
 
 ### Requirement: FR-MET-003 Extended stability, release and follow-through metrics
 The system SHALL compute, for each shot, the hold metrics of docs/11 §3.1 over W[−C, 0] relative to the AAP, and the release metrics of docs/11 §3.2 at the shot time. Each metric SHALL be in the metric registry with its key, name, unit, decimals and help. A metric without enough valid samples SHALL be `null`.
@@ -150,6 +162,15 @@ Priority: M (Must) · Milestone: M8 · Ref: 11 §2 · Origin: `docs/archive/04-f
 - **WHEN** a shot of a live session is deleted, restored, excluded or included after the next shot, and the actor writes the session
 - **THEN** within 2 s the live `interval_s` of the next shot equals a recompute of the stored session
 
+#### Scenario: Live trace metrics use the session settings
+- **WHEN** the session has `metrics.s2_window_ms` = 500 and the live trace is still at (0, 0) up to −400 ms and then moves along x at 10 mm/s
+- **THEN** the S2 value of the live panel is 8.0 ± 0.2 mm/s
+- **AND** in a later session with `metrics.s2_window_ms` = 250 it is 10.0 ± 0.2 mm/s
+
+#### Scenario: Settings change in a running session
+- **WHEN** `metrics.control_time_ms`, `metrics.s2_window_ms`, `metrics.da_mode` and `trace.trace_gap_ms` change after shot 3 of a session, and three more shots follow
+- **THEN** all six shots use the values of the session creation, live and in a History read, and the next session uses the new values
+
 ### Requirement: FR-MET-006 Correlation analysis between any two metrics
 The system SHALL compute, for two lists of paired values, n, the Pearson correlation r, the least-squares slope and intercept, and the two-sided p-value of r (t-test with df = n − 2). The values other than n SHALL be `null` when n is below the minimum n (`analysis.min_n_correlation`, default 5) or when a list has no variance. The UI SHALL read these values from the core through WASM.
 
@@ -218,6 +239,10 @@ Priority: M (Must) · Milestone: M8 · Ref: 11 §4 · Origin: `docs/archive/04-f
 #### Scenario: Series table in History
 - **WHEN** the user opens the statistics of a stored session
 - **THEN** the series table shows the ring counts and the mean of each visible metric for each series
+
+#### Scenario: Recoil is not in the averages
+- **WHEN** three shots have `ft_speed_mm_s` 2, 90 and 4 and `aiming_time_s` 4, 6 and 8, and the row of the second shot has `recoil` = true
+- **THEN** the session has `ft_speed_mm_s` n = 2 and mean = 3, and `aiming_time_s` n = 3 and mean = 6
 
 ### Requirement: FR-MET-007 Sequence and trend analysis
 The core SHALL give, for the score and for any metric, the values versus the shot number with a trailing moving average (`analysis.moving_average_window`, default 5), the cumulative average, and the first-half and second-half means. The statistics SHALL also split the shots by phase (FR-MET-005).

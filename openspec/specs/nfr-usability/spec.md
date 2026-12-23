@@ -73,7 +73,7 @@ Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-re
 - **THEN** the confirmation text field has the focus, Escape closes the confirmation without a delete, and the button has the focus again
 
 ### Requirement: NFR-USA-004 WCAG 2.1 AA contrast
-The UI SHALL meet the WCAG 2.1 AA contrast: a text colour has a contrast of at least 4.5:1 to its background in the dark and the light theme. A colour-vision-safe palette (`display.palette` `cvd_safe`, the Okabe–Ito colours without black) SHALL be available for every colour-coded visualisation.
+The UI SHALL meet the WCAG 2.1 AA contrast: a text colour has a contrast of at least 4.5:1 to its background in the dark and the light theme. A field border SHALL have a contrast of at least 3:1 to the field and to its surroundings. A colour-vision-safe palette (`display.palette` `cvd_safe`, the Okabe–Ito colours without black) SHALL be available for every colour-coded visualisation.
 
 Priority: S (Should) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 
@@ -92,6 +92,10 @@ Priority: S (Should) · Milestone: - · Origin: `docs/archive/05-non-functional-
 #### Scenario: The user selects the safe palette
 - **WHEN** the user sets "Trace palette" to `cvd_safe` with a custom interval preset that has a cyan interval (`web/e2e/ui.spec.ts` E2E-17, `web/src/TraceColorEditor.test.ts`)
 - **THEN** each trace colour is one of the 7 palette colours, no cyan pixel is drawn, the interval editor offers only the 7 palette colours, and the editor shows the "nearest safe color" help text
+
+#### Scenario: The borders of the fields
+- **WHEN** the test opens Live, the New session form, Coach, History, Diagnostics, each settings group and each tool in the dark and the light theme, and reads the border of each visible select, text area and text or number input that is not disabled (`web/e2e/contrast.spec.ts`)
+- **THEN** each border is at least 1 px wide and has a contrast of at least 3:1 to the field and to the background around the field, and no component style sheet sets another border colour (`web/src/themeTokens.test.ts`)
 
 #### Scenario: The History overlay uses the safe palette
 - **WHEN** the user shows all traces of a session with 4 shots in History (`web/e2e/traceOverlay.spec.ts`)
