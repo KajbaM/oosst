@@ -53,6 +53,14 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §6.1 · Origin: `docs/archive/04
 - **WHEN** the next shot in time is deleted
 - **THEN** Next shot goes to the next valid shot
 
+#### Scenario: Same shot selected again
+- **WHEN** the replay stands before the shot time, so the shot is not visible, and the user clicks the same time of a timeline graph again, or Replay shot of the same shot (`web/e2e/timelineLanes.spec.ts`)
+- **THEN** the click on the graph moves the playhead to its time again, and Replay shot shows the complete trace with the shot
+
+#### Scenario: A shot without its own samples
+- **WHEN** the user opens a promoted shot of an old session, and the stored samples of its episode end more than 1 s before the shot (`crates/oosst-station/src/history/tests.rs`)
+- **THEN** the replay shows no trace and the text "No recorded trace is available for this shot.", and it does not show the trace of another shot
+
 ### Requirement: FR-REP-008 Delete a saved session from History
 The system SHALL let the user delete a saved session from History. The system SHALL ask for confirmation, hide the session at once, offer undo for 10 s, and then delete the session with its shots, streams and audit entries. The system SHALL refuse to delete the running or paused session.
 

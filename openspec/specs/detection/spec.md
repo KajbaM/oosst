@@ -181,6 +181,10 @@ Priority: M (Must) · Milestone: M2 · Ref: 08 §6.2 · Origin: `docs/archive/04
 - **WHEN** the tracker with the default cascade sees a disc that moves 1 px per frame and on frame 10 only an impostor disc 30 px away (`crates/oosst-core/src/vision/accuracy_tests.rs`)
 - **THEN** frame 10 is not valid and has `SPIKE` or `REJECTED`, the 19 valid samples are within 0.1 px of the true position, and the 20 frames give 20 samples
 
+#### Scenario: The last sample before a loss waits one frame
+- **WHEN** the tracker confirms the held sample with a frame that has no target, so no new `aim` message follows (`crates/oosst-station/src/hub_tests.rs`, `session_actor/tests_runtime.rs`)
+- **THEN** a client with `spike_delay` true receives the held sample at that frame, no client receives a message about the confirmation, and the aim seq has no gap
+
 ### Requirement: FR-DET-010 Gap handling
 The tracker SHALL break the trace polyline when valid samples are more than `trace.gap_break_ms` apart (auto: max(40 ms, 3.5 frame periods)). It SHALL flag a join across a gap of at most `trace.interp_max_ms` (auto: 2.5 frame periods) for dashed drawing. Metrics SHALL fill only such gaps, by linear interpolation, with the flag `INTERPOLATED`.
 
@@ -269,12 +273,16 @@ Priority: M (Must) · Milestone: M6 · Ref: 08 §11 · Origin: `docs/archive/04-
 - **WHEN** the user changes D2 and D3 parameters, the tracking tolerances and the fixed dark threshold in Settings (`web/e2e/live.spec.ts`)
 - **THEN** an out-of-range rays value 400 is not sent, "Apply parameters" shows "Applied. The station uses these values from the next frame." and the station holds rays 120, `fixed_radius` on and `min_contrast` 40, the radius tolerance 15 and the gap break 150 ms are stored, the threshold 999 is clamped to 255, and each reset restores the defaults
 
+#### Scenario: Changed gate in a running pipeline
+- **WHEN** the simulated camera runs and the user changes `gate.min_confidence` to 1 and then back to the default (`web/e2e/devices.spec.ts`)
+- **THEN** the station rejects the next frames for their confidence, then accepts frames again, and the frame counter continues
+
 #### Scenario: A changed gate keeps the tracking state
 - **WHEN** the tracker gets a `gate.min_confidence` of 0.7 after 10 valid samples with the confidence 0.6, and then the default again (`crates/oosst-core/src/vision/tracker_tests.rs`)
 - **THEN** the state and the counters do not change with the settings, the next sample has the flag `REJ_CONFIDENCE`, the first sample after the default is valid, and the episode stays open without a second start
 
 ### Requirement: FR-DET-014 Live results and counters per detection method
-Settings → Detection methods SHALL show, for each detector, a live result (centre, radius, confidence, time) and how often it ran, found the disc and gave the result. It SHALL show the rejection counters by reason. The station SHALL report the counters of the fused detector and of the tracker gates.
+Settings → Detection methods SHALL show, for each detector, a live result (centre, radius, confidence, time) and how often it ran, found the disc and gave the result. It SHALL show the rejection counters by reason and a graph of the disc radius of the last 10 s with its spread. The station SHALL report the counters of the fused detector and of the tracker gates.
 
 Priority: S (Should) · Milestone: M6 · Ref: 13 §7.3 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -289,6 +297,14 @@ Priority: S (Should) · Milestone: M6 · Ref: 13 §7.3 · Origin: `docs/archive/
 #### Scenario: Counters per method and per reason
 - **WHEN** the fused detector and the tracker gates run (`crates/oosst-core/src/vision/fusion_config_tests.rs`, `crates/oosst-core/src/vision/tracker_tests.rs`)
 - **THEN** 3 cascade calls count D1 3 runs and 0 hits, D3 3 runs, hits and uses, and a mean time of 10 µs for each 10 µs tick, the counters reset and restore, and the tracker counts rejections by confidence, radius, jump and no candidate
+
+#### Scenario: Radius history of the station
+- **WHEN** the station gets 12 s of valid samples at 250 fps with the radius 50 px and one frame with 60 px (`crates/oosst-station/src/camera/radius_tail.rs`)
+- **THEN** the answer has 500 bins of 20 ms for the last 10 s, the median 50 px, the spread 0 and the limit 0.02, the bin of the wrong frame has the smallest radius 50 px and the largest radius 60 px, and the samples leave the answer after 10 s
+
+#### Scenario: Radius graph of a running camera
+- **WHEN** the preview of the simulated camera runs and the user opens Settings → Detection (`web/e2e/devices.spec.ts`, `web/src/radiusRenderer.test.ts`)
+- **THEN** the graph names the median radius and the spread with the limit 2 %, it shows the band of a stable radius, and D1 and D2 show the same radius within 1 px
 
 #### Scenario: Live result of each method
 - **WHEN** the fused detector runs a cascade in which D1 finds the disc in two calls, then only D3 finds it, then no method finds it (`crates/oosst-core/src/vision/fusion_config_tests.rs`), and the station makes a snapshot of 4 calls with D1 only (`crates/oosst-station/src/camera/platform.rs`)

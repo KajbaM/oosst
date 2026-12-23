@@ -47,6 +47,14 @@ Priority: M (Must) · Milestone: M2 · Ref: 08 §7 · Origin: `docs/archive/04-f
 - **WHEN** the trace is held and the camera sees the aim inside the canvas
 - **THEN** the live target still shows the completed trace of the last shot and does not draw the held samples
 
+#### Scenario: Target loss before the decision
+- **WHEN** the aim is on the target at the shot time, the target is lost 10 ms later, and the decision comes 60 ms after the loss
+- **THEN** the shot is recorded in the episode of the shot time, and the loss still counts for `trace.outside_hold_ms`
+
+#### Scenario: Sound after the target loss
+- **WHEN** the target is lost and a sound comes 60 ms later
+- **THEN** the sound is rejected with `not_aiming`
+
 ### Requirement: FR-TRK-003 Store non-shot episodes ≥ trace_min_duration_ms
 When `trace.store_nonshot` is true (default), the station SHALL store a non-shot episode that lasts `trace.trace_min_duration_ms` (default 2000) or longer, and SHALL count each shorter non-shot episode that it discards in `episodes_discarded`, which the End of session summary shows as "Discarded episodes".
 

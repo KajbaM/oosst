@@ -109,6 +109,22 @@ Priority: M (Must) · Milestone: M4–M8 · Ref: 17 §4 · Origin: `docs/archive
 - **WHEN** the test reads `17` §4.10, the permission table and the router (`crates/oosst-station/src/api_route_tests.rs`)
 - **THEN** the three have the same methods and paths, the classes of the document and of the permission table are the same, no planned route exists, and each full route that `17` names is in the route table or in the list of planned routes
 
+#### Scenario: A range of live samples
+- **WHEN** a client asks for `GET /api/v1/live/aim` with the epoch and the sequence numbers that it received over the WebSocket (`crates/oosst-station/tests/data_ranges.rs`, `crates/oosst-station/src/hub_tests.rs`)
+- **THEN** the answer has the same samples in batches of one episode with consecutive numbers, and another epoch or a start before the buffer gets 410 with `error.code` `gone`
+
+#### Scenario: A range of stored samples
+- **WHEN** a client asks for `GET /api/v1/sessions/{id}/aim` with a time range (`crates/oosst-station/src/history/tests_ranges.rs`)
+- **THEN** the answer has each stored record of the range in time order, a trace break is a record without a position, and an unknown session gets 404 with `error.code` `not_found`
+
+#### Scenario: Statistics of a part of a session
+- **WHEN** a client asks for `GET /api/v1/sessions/{id}/stats` with the scope `session`, `series:<n>` or `phase:<id>` and a list of shot kinds (`crates/oosst-station/src/history/tests_ranges.rs`)
+- **THEN** the statistics of the core cover only the shots of this part and of these kinds, without excluded shots and calibration shots, and an unknown series or phase gets 404 with `error.code` `not_found`
+
+#### Scenario: Each error has the JSON error body
+- **WHEN** a client reads or deletes an item that does not exist on each route with an id, sends a wrong method, asks for an unknown path under `/api/`, or sends a session command that the session refuses (`crates/oosst-station/src/api_route_tests.rs`)
+- **THEN** each error answer has `error.code` and a text in `error.message`: 404 `not_found`, 405 `method_not_allowed` and 409 `invalid_state`
+
 ### Requirement: FR-NET-001 Local-only binding by default
 By default (`network.lan_enabled` false), the station SHALL listen on `127.0.0.1` only. With LAN access on, the station SHALL listen on all interfaces and SHALL give a remote client without a token only the UI files and the pairing endpoints. A change of `network.lan_enabled` SHALL apply after a restart.
 
