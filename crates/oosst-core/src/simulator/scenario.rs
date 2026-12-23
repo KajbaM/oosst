@@ -167,6 +167,20 @@ pub struct CameraModel {
     /// so the host CPU renders no more frames. The ground truth does not
     /// describe these frames.
     pub frame_loop: u32,
+    /// Wrong images of the target for the spike filter (docs/08 §6.2).
+    pub spikes: Vec<ImageSpike>,
+}
+
+/// One frame in which the target is at another place. The ground truth
+/// keeps the true aim.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ImageSpike {
+    /// Scenario time. The frame nearest to it is wrong.
+    pub t_s: f64,
+    /// The error of the aim in this frame, nominal mm.
+    pub dx_mm: f64,
+    pub dy_mm: f64,
 }
 
 impl Default for CameraModel {
@@ -180,6 +194,7 @@ impl Default for CameraModel {
             roll_deg: 0.0,
             usb_speed_mbps: 0,
             frame_loop: 0,
+            spikes: Vec::new(),
         }
     }
 }
@@ -492,6 +507,11 @@ impl Scenario {
         )?;
         check_range("camera.ring_line_mm", self.camera.ring_line_mm, 0.0, 5.0)?;
         check_range("camera.roll_deg", self.camera.roll_deg, -45.0, 45.0)?;
+        for spike in &self.camera.spikes {
+            check_range("camera.spikes.t_s", spike.t_s, 0.0, self.duration_s)?;
+            check_range("camera.spikes.dx_mm", spike.dx_mm, -500.0, 500.0)?;
+            check_range("camera.spikes.dy_mm", spike.dy_mm, -500.0, 500.0)?;
+        }
         check_range(
             "camera.usb_speed_mbps",
             f64::from(self.camera.usb_speed_mbps),
