@@ -60,7 +60,7 @@ pub enum TapProblem {
 /// The video onset of a tap (docs/09 §6.2): the first time the displacement
 /// from the mean aim of the 200 ms before the audio onset is more than
 /// max(6σ, 0.3 px), interpolated between the bracketing frames
-/// ([`crossing_us`]). σ is the RMS distance of the baseline from its mean. The
+/// ([`start_us`]). σ is the RMS distance of the baseline from its mean. The
 /// threshold in raw px is the docs/09 threshold in nominal mm times the
 /// scale s. The search starts at the audio onset, so a video onset before
 /// the audio onset is not found. `samples` must be in time order.
@@ -104,7 +104,7 @@ pub fn video_onset_us(samples: &[WizardSample], audio_onset_us: i64) -> Result<i
                 .get(index + 1)
                 .filter(|next| (next.t_us - sample.t_us) as f64 <= max_gap_us)
                 .map(|next| (next.t_us, distance(next)));
-            return Ok(crossing_us(threshold, previous, (sample.t_us, d), next));
+            return Ok(start_us(previous, (sample.t_us, d), next).max(audio_onset_us));
         }
         lost |= gap;
         previous = (sample.t_us, d);
@@ -117,31 +117,27 @@ pub fn video_onset_us(samples: &[WizardSample], audio_onset_us: i64) -> Result<i
     })
 }
 
-/// The time when the displacement passes `threshold`, µs (docs/09 §6.2).
-/// Each point is (time, displacement): the last frame below the threshold,
+/// The time when the motion starts, µs (docs/09 §6.2). Each point is (time, displacement): the last frame below the threshold,
 /// the first frame above it and the frame after that.
 ///
 /// - The motion continues after the first frame above the threshold: the
-///   larger one of the two frame-to-frame speeds gives the time.
+///   larger one of the two frame-to-frame speeds gives the time when the
+///   displacement was zero. It can be before the last frame below the
+///   threshold, but not by more than two frame intervals.
 /// - The motion does not continue: the shake is shorter than the frame
 ///   interval, and its start can be at each time between the two frames.
 ///   The middle has no systematic error. A line from the frame before gives
 ///   a time near that frame, which is too early by half an interval.
-fn crossing_us(
-    threshold: f64,
-    (t0, d0): (i64, f64),
-    (t1, d1): (i64, f64),
-    next: Option<(i64, f64)>,
-) -> i64 {
+fn start_us((t0, d0): (i64, f64), (t1, d1): (i64, f64), next: Option<(i64, f64)>) -> i64 {
     let first_speed = (d1 - d0) / (t1 - t0) as f64;
     let time = match next {
         Some((t2, d2)) if d2 - d1 >= CONTINUES * (d1 - d0) => {
             let speed = first_speed.max((d2 - d1) / (t2 - t1) as f64);
-            t1 - libm::round((d1 - threshold) / speed) as i64
+            t1 - libm::round(d1 / speed) as i64
         }
         _ => t0 + (t1 - t0) / 2,
     };
-    time.clamp(t0, t1)
+    time.clamp(t0 - 2 * (t1 - t0), t1)
 }
 
 /// The largest time between two frames that is not a gap, µs. It uses the
