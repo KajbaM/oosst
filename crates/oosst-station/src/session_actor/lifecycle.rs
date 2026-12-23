@@ -156,6 +156,7 @@ impl Actor {
         self.last_aim_us = 0;
         self.pending_shifts.clear();
         self.pending_shot = None;
+        self.drift = Default::default();
         self.shot_points.clear();
         self.patch_keys.clear();
         self.announced_cues.clear();

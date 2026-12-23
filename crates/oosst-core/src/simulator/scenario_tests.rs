@@ -163,6 +163,74 @@ fn fr_sim_001_recoil_flips_the_muzzle_out_of_the_frame_and_returns() {
     );
 }
 
+/// FR-SHOT-014: the drift monitor on the recoil and the hold of the
+/// simulator at 100 fps. The target is not visible more than 150 mm from
+/// the centre. The median is the error of the A/V offset, at most 5 ms
+/// later, because the recoil must be larger than the hold.
+#[test]
+fn fr_shot_014_drift_monitor_measures_the_offset_error_of_simulated_recoil() {
+    use crate::audio::drift::{recoil_onset_us, DriftMonitor, DriftSample};
+    let mut basic = scenario(BASIC);
+    basic.shots.recoil = true;
+    let path = trajectory(&basic);
+    for (error_us, suggested) in [(0_i64, false), (20_000, true), (-15_000, true)] {
+        let mut monitor = DriftMonitor::default();
+        let mut suggestions = 0;
+        for cycle in path.cycles() {
+            // The recoil starts at the true shot time, `error_us` after the
+            // time that the wrong offset gives.
+            let sound_us = cycle.shot_us - error_us;
+            let samples: Vec<DriftSample> = (sound_us / 10_000 - 60..sound_us / 10_000 + 60)
+                .map(|frame| (frame * 10_000, path.aim_at(frame * 10_000)))
+                .filter(|(_, aim)| libm::hypot(aim.x_mm, aim.y_mm) < 150.0)
+                .map(|(t_us, aim)| DriftSample {
+                    t_us,
+                    x_mm: aim.x_mm,
+                    y_mm: aim.y_mm,
+                })
+                .collect();
+            let recoil_us = recoil_onset_us(&samples, sound_us, 300.0).expect("recoil");
+            suggestions += usize::from(monitor.add(0, recoil_us - sound_us).is_some());
+        }
+        let median_us = monitor.median_us().expect("10 shots");
+        assert!(
+            (error_us - 1_000..=error_us + 5_000).contains(&median_us),
+            "error {error_us} µs: median {median_us} µs"
+        );
+        assert_eq!(suggestions, usize::from(suggested), "error {error_us} µs");
+    }
+}
+
+/// FR-SHOT-014: before the user teaches the shots, each shot is `live`.
+/// The hold, the flinch and the follow-through of dry shots are not recoil,
+/// also for a shooter with a large hold and with one missing frame.
+#[test]
+fn fr_shot_014_dry_shots_of_the_simulator_have_no_recoil() {
+    use crate::audio::drift::{recoil_onset_us, DriftSample};
+    let mut basic = scenario(BASIC);
+    basic.shots.recoil = false;
+    basic.shooter.hold_sigma_mm = 12.0;
+    basic.shooter.flinch_mm = 3.0;
+    let path = trajectory(&basic);
+    assert!(path.cycles().len() >= 10);
+    for cycle in path.cycles() {
+        let first = cycle.shot_us / 10_000 - 60;
+        let samples: Vec<DriftSample> = (first..first + 120)
+            .filter(|frame| *frame != first + 61)
+            .map(|frame| {
+                let aim = path.aim_at(frame * 10_000);
+                DriftSample {
+                    t_us: frame * 10_000,
+                    x_mm: aim.x_mm,
+                    y_mm: aim.y_mm,
+                }
+            })
+            .collect();
+        let onset = recoil_onset_us(&samples, cycle.shot_us, 300.0);
+        assert_eq!(onset, None, "shot {}", cycle.index);
+    }
+}
+
 fn cascade(settings: &Settings) -> FusedDetector {
     FusedDetector::new(
         settings.detector.clone(),

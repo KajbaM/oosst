@@ -13,3 +13,9 @@ The sound reaches the computer a little earlier or later than the image. The tap
 ## Check
 
 The result shows the A/V offset in ms. Settings → **Sound** shows the same value in **A/V offset (ms)**.
+
+## When to do the test again
+
+Do the tap test again after you change the camera, the microphone or their USB connection.
+
+With live shots, OOSST also checks the offset itself. The session summary shows a message when the recoil of the last 10 live shots does not start with the shot sound. The message shows the measured time. Do the tap test again then.

@@ -244,6 +244,8 @@ export interface SessionWarning {
   target_id: string;
   t_us: number;
   message: string;
+  /** `av_drift`: the median time from the shot sound to the recoil, µs. */
+  delay_us?: number;
 }
 
 /** A built-in discipline (`GET /api/v1/disciplines`, `data/disciplines.json`). */
