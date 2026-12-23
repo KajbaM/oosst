@@ -254,6 +254,18 @@ Priority: M (Must) · Milestone: M6 · Ref: 09 §2 · Origin: `docs/archive/04-f
 - **WHEN** no capture runs and the user starts a camera session, then stops the capture and starts another camera session (`crates/oosst-station/tests/session_microphone.rs`, `crates/oosst-station/src/audio_tests.rs`)
 - **THEN** the station opens the selected input for the first session without a command of the user, tries again each second when the open fails, and does not open it for the second session
 
+#### Scenario: The user stops the microphone during an open
+- **WHEN** a session or the supervisor decides to open the input, and the user stops the capture before the open (`crates/oosst-station/src/audio_tests.rs`)
+- **THEN** the input stays closed until the user starts it
+
+#### Scenario: Failed start command in a session
+- **WHEN** a camera session wants the input, a start command for a missing input fails, and the session ends (`crates/oosst-station/src/audio_tests.rs`)
+- **THEN** the station does not try to open an input again
+
+#### Scenario: Start command during a retry of the supervisor
+- **WHEN** the supervisor decides to open the lost input again, and the user starts another configuration before the open (`crates/oosst-station/src/audio_tests.rs`)
+- **THEN** the configuration of the user stays open
+
 ### Requirement: FR-CAP-010 Capture audio with per-period host timestamps
 The station SHALL stamp each audio period with the host time and SHALL map sample indices to the session clock with a robust fit t(n) = a + b·n over the last 10 s, without pairs more than 2 ms from the line. It SHALL use the nominal rate until the fit spans 0.5 s, restart the fit after a host clock jump, and expose the RMS residual and the drift.
 
