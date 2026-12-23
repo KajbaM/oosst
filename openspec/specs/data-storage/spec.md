@@ -216,6 +216,10 @@ Priority: M (Must) · Milestone: M8 · Ref: 16 §7 · Origin: `docs/archive/04-f
 - **WHEN** a camera session with a target swap is exported and imported in another library
 - **THEN** the file has the calibration profile of each target, and the import keeps the scores and the calibration events
 
+#### Scenario: The page after an import
+- **WHEN** History shows shot 4 of a session and the user imports a session with two shots (`web/e2e/episodeReplay.spec.ts`)
+- **THEN** History opens the imported session with its shot 2
+
 ### Requirement: FR-DATA-004 Session export formats
 The system SHALL export a session as a `.oosst` session file, CSV of the shots and of the trace, a JSON summary, a PDF report and PNG or SVG images of the target.
 
@@ -256,6 +260,10 @@ Priority: M (Must) · Milestone: M8 · Ref: 16 §7 · Origin: `docs/archive/04-f
 #### Scenario: Metrics are not loaded
 - **WHEN** the browser does not have the shot metrics of the session for the selected control time
 - **THEN** the export of the shots CSV, the JSON summary and the PDF report is disabled, and the report shortcut shows a message
+
+#### Scenario: Session with two target faces
+- **WHEN** a session has shots on two target faces and the user exports the SVG or the PDF report (`fr_mod_008_svg_draws_each_shot_on_its_own_face`)
+- **THEN** the drawing has both faces, and each shot is on the face that it was shot on
 
 ### Requirement: FR-DATA-006 Automatic daily backups with a keep count
 The station SHALL write an automatic backup of the library at the start and then once per day, SHALL keep the newest `storage.backups_keep` automatic backups (default 7) and every manual backup, and SHALL restore a backup on request. Both SHALL run only without an open session. It SHALL list only complete backups and refuse a damaged one. A restore SHALL keep the paired clients.

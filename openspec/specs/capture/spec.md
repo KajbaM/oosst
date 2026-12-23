@@ -22,6 +22,14 @@ Priority: M (Must) · Milestone: M6 · Ref: 14 §8 · Origin: `docs/archive/04-f
 - **WHEN** the core matches a stored identity against the connected cameras (`crates/oosst-core/src/devices/identity.rs`)
 - **THEN** the serial `SN1` finds the camera on port 1-4 and not the `SN2` camera on port 3-1, another vendor:product never matches, upper-case ids match, without a serial the port 3-2 selects the camera, two equal cameras on new ports are `Ambiguous` and not selected, the metadata node (interface 1) is excluded, and a non-USB device matches by name
 
+#### Scenario: The saved camera is unplugged
+- **WHEN** the user opens Settings → Camera while the saved camera is not connected and another camera is connected (`web/e2e/calibrationProfiles.spec.ts`)
+- **THEN** the page shows the saved camera as "not connected" and does not change the stored selection, and the user can select the other camera
+
+#### Scenario: The station refuses a camera
+- **WHEN** the user selects another camera and the station refuses it (`web/e2e/calibrationProfiles.spec.ts`)
+- **THEN** the page shows the error and the former camera
+
 ### Requirement: FR-CAP-002 Enumerate formats, resolutions and frame rates
 The station SHALL list the formats, resolutions and frame rates of the camera and SHALL apply the selected mode. Each mode SHALL show its USB bandwidth estimate (MJPEG at 0.5 byte per pixel) against the budget of the USB link speed, with the level `ok`, `tight`, `insufficient` or `unknown`. A mode that does not fit SHALL show a lower mode, and a stream refused for bandwidth SHALL name it.
 

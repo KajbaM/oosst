@@ -26,6 +26,10 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §5.1, §10.1 · Origin: `docs/ar
 - **WHEN** the user creates a free-training session and selects Simulate shot
 - **THEN** the session is RUNNING, the shot table has 1 row, and the shot position is equal to the aim sample at the shot time
 
+#### Scenario: Edited custom target
+- **WHEN** a session with a custom target ended, the user makes the black of this target smaller and starts the next session, while the Live view stays open (`web/e2e/modes.spec.ts`)
+- **THEN** the Live view draws the new face
+
 ### Requirement: FR-LIVE-002 Incremental live trace with explicit gaps
 The Live view SHALL draw the live trace one sample at a time with the selected colour mode, SHALL break the trace at a pause, a tracking loss or a sequence gap, SHALL draw interpolated pieces dashed, solid or hidden, and SHALL keep the trace until the next episode starts. The ghost trace option SHALL show the previous trace.
 

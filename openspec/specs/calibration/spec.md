@@ -282,6 +282,12 @@ Priority: M (Must) · Milestone: M5 · Ref: 10 §6.6 · Origin: `docs/archive/04
 - **WHEN** the user corrects shot 4 of an ended session, and shot 5 is excluded and shot 6 is deleted (`crates/oosst-station/src/history/correction.rs`)
 - **THEN** the shots 5 and 6 move by the same distance and keep their status
 
+#### Scenario: The correction is for the shot that the user sees
+- **WHEN** the last shot is excluded and the user selects "Adjust last shot" (`web/e2e/calibrationPanel.spec.ts`)
+- **THEN** the correction is for the last shot that counts
+- **AND WHEN** another shot is the last one when the station gets the request
+- **THEN** the station refuses the request, and no shot and no zero changes
+
 ### Requirement: FR-CAL-012 Manual nudge (configurable step) and numeric zero entry
 A nudge SHALL add step·dir to Z, with Up = (0, +step) and Right = (+step, 0), and a step from `calibration.nudge_step_mm` (0.1, 0.25, 0.5, 1 or 2; default 0.5). A numeric entry SHALL set Z within ±500 mm. Each change SHALL use the correction path with a scope, and in a camera session SHALL store a `nudge` or `manual` version.
 
@@ -306,6 +312,10 @@ Priority: M (Must) · Milestone: M5 · Ref: 10 §6.6 · Origin: `docs/archive/04
 #### Scenario: Nudge pad
 - **WHEN** the user opens the nudge pad with `k`, nudges up, selects step 2 and scope `series`, presses Shift+ArrowRight and enters (−1.25, 3) mm (`web/e2e/ui.spec.ts`)
 - **THEN** the current zero shows `0.00 / 0.50 mm`, then `2.00 / 0.50 mm`, then `-1.25 / 3.00 mm`, and the step is stored in `oosst.v1.view.calibration.nudge_step_mm`
+
+#### Scenario: A paired browser reads the zero
+- **WHEN** a paired browser opens the nudge pad during a camera session (`web/src/api.test.ts`)
+- **THEN** the read of the current calibration version has the client token (FR-NET-003), as each request to the station, and the pad shows the zero of this version
 
 ### Requirement: FR-CAL-014 Retroactive application scope
 A zero change SHALL apply with scope `from_now` (default), `series` or `session`, and SHALL translate and rescore the shots and samples in scope. A change of the scale, roll, orientation or version of a stored session SHALL recompute the samples in scope from the raw detections. A session without raw detections SHALL allow only a zero correction. Each change SHALL write an audit entry.
@@ -393,6 +403,14 @@ Priority: M (Must) · Milestone: M6 · Ref: 10 §8–9 · Origin: `docs/archive/
 #### Scenario: Version of an older station
 - **WHEN** the current version does not name its camera, and the station starts two times (`crates/oosst-station/src/ws_calibration_tests.rs`)
 - **THEN** the first start stores the same values with the selected camera, and the second start adds no version
+
+#### Scenario: Equipment profile without a calibration
+- **WHEN** the current profile has the zero (1, 0) mm, the user selects a profile that has no version, and the station starts again (`crates/oosst-station/src/ws_calibration_tests.rs`)
+- **THEN** the new profile has the scale of the camera and the zero (0, 0), and the first profile keeps its zero
+
+#### Scenario: Zero fields after a restore
+- **WHEN** the user makes an earlier version with the zero (0, 0) current again (`web/e2e/calibrationProfiles.spec.ts`)
+- **THEN** the field "Zero X (mm)" of the camera preview shows 0
 
 ### Requirement: FR-CAL-016 Warnings for calibration age, target change and scale lock
 The readiness check SHALL warn when the current calibration version is older than `ui.footer.calibration_age_warn_days` (default 14), when the equipment is calibrated for another target but not for this one, when no version exists, or when the scale is not locked.

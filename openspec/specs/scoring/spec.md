@@ -217,3 +217,11 @@ Priority: S (Should) · Milestone: M8 · Ref: 13 §7.4 · Origin: `docs/archive/
 #### Scenario: Station refusal
 - **WHEN** the station refuses a save (for example, the open session uses the target)
 - **THEN** the editor shows the station message and keeps the edits
+
+#### Scenario: Delete after the session
+- **WHEN** the user ends a session on a custom target, deletes the target and starts a session on another target
+- **THEN** the station deletes the target and starts the session, and the stored session keeps its copy of the target
+
+#### Scenario: Type a decimal value
+- **WHEN** the user types a ring diameter of 0.50 mm key by key (`fr_sco_008_takes_a_decimal_typed_key_by_key`)
+- **THEN** the field shows `0.50` and the target has a ring diameter of 0.5 mm

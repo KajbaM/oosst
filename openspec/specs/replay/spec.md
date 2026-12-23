@@ -22,6 +22,10 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §6 · Origin: `docs/archive/04-f
 - **WHEN** the user filters by discipline, mode and date range
 - **THEN** the session list shows only the matching sessions
 
+#### Scenario: A read of an open session fails
+- **WHEN** History shows a running session and one read of it fails (`web/e2e/episodeReplay.spec.ts`)
+- **THEN** History shows the error, reads the session again after 1 s, and then shows the new state without the error
+
 ### Requirement: FR-REP-002 Shot replay
 The shot replay SHALL show the ghost trace and the progressive trace up to the playhead, in the colour modes of the trace. Its transport SHALL step ±1 sample and ±100 ms, jump to the shot, play at 0.1× to 4×, and loop a window around the shot.
 
@@ -132,6 +136,10 @@ Priority: M (Must) · Milestone: M8 · Ref: 13 §6.2 · Origin: `docs/archive/04
 - **WHEN** a client reads `GET /api/v1/history/sessions/{id}/shots/{number}`
 - **THEN** the response has `audio` with `envelope` (time and level in dBFS, at most one point per 10 ms) and `events` (onset time and decision) for the shot window, or `audio` = `null` when the session has no audio envelope
 
+#### Scenario: Zoom during a session
+- **WHEN** the user zooms the lanes of a shot while the session runs (`web/e2e/timelineLanes.spec.ts`)
+- **THEN** the lanes keep the zoom when History reads the session again
+
 ### Requirement: FR-REP-004 Overlay comparison of up to 10 shot traces aligned at the shot time
 History SHALL overlay the traces of up to 10 shots that the user selects, each in the window from −C to +`metrics.followthrough_ms` around its shot time, either moved so its shot point is at the target centre or in absolute coordinates. Each trace SHALL have its own colour, and a legend SHALL name the shots.
 
@@ -173,8 +181,8 @@ Priority: S (Should) · Milestone: M8 · Ref: 13 §6.1 · Origin: `docs/archive/
 - **THEN** the target shows the trace of episode 2 without a shot marker, and Play, step and seek work as for a shot
 
 #### Scenario: Back to a shot
-- **WHEN** the user then selects a shot in the shot table
-- **THEN** the target shows that shot, and no episode is selected
+- **WHEN** the user then selects a shot in the shot table, "Shot group", or the previous or next shot
+- **THEN** the target shows that shot or the group, and no episode is selected
 
 #### Scenario: Episode route
 - **WHEN** a client calls `GET /api/v1/history/sessions/{id}/episodes/{number}` for a stored non-shot episode

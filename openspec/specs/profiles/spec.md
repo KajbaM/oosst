@@ -71,6 +71,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 16 §4.1 · Origin: `docs/archive/04
 - **WHEN** a stored session has no `equipment_id` and a client deletes the default profile (`crates/oosst-station/src/history/profile_delete.rs`)
 - **THEN** the default profile stays, because the session uses it
 
+#### Scenario: Two changes at the same time
+- **WHEN** one client changes the current profile while another client changes a detection setting (`crates/oosst-station/src/ws_calibration_tests.rs`)
+- **THEN** the stored profile and the settings in use have the same values
+
 ### Requirement: FR-PRO-003 Readiness checklist on Home (camera, mic, calibration, disk)
 The station SHALL decide the camera, microphone, target calibration and disk space items, each `ok`, `warn` or `fail`. The top-bar readiness indicator SHALL show the worst status and SHALL open the checklist as a popover. An item that is not ready SHALL tell the next step and link to its settings group. A failed item SHALL give one Live banner line.
 

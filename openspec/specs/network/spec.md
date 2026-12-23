@@ -257,6 +257,10 @@ Priority: M (Must) · Milestone: M7 · Ref: 17 §4.8 · Origin: `docs/archive/04
 - **WHEN** a `coach` client calls a pairing list, start or revoke endpoint
 - **THEN** the station refuses it with 403 `not_allowed`
 
+#### Scenario: Revoke ends the relay and the preview
+- **WHEN** the owner of a hub revokes a client that watches a lane through the relay and has an open camera preview
+- **THEN** the hub closes the relay socket with `error` `revoked`, and the preview ends
+
 ### Requirement: FR-NET-010 Bounded session snapshot with a shot list revision
 The `state` message, the `welcome` snapshot and the `snapshot` reply SHALL carry at most the last 20 shots of the live session, with `shots_offset` and `shots_revision`. Each change of the shot list SHALL increment `shots_revision` and SHALL send one `shot.*` message with the new value. The UI SHALL keep the full shot list of the live session.
 
