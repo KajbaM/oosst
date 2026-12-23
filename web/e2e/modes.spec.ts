@@ -325,8 +325,18 @@ async function cueOutputs(page: Page): Promise<Record<string, string>> {
 test('FR-MOD-004 visual and mute choices change only this client', async ({ browser, request }) => {
   test.setTimeout(90_000);
   const preset = await importPreset(request, 'Short cue choices', [shortCueSeries]);
-  const contexts = await Promise.all([browser.newContext(), browser.newContext(), browser.newContext()]);
-  const [play, visual, mute] = await Promise.all(contexts.map((context) => context.newPage()));
+  const contexts = await Promise.all([1, 2, 3, 4].map(() => browser.newContext()));
+  const [play, visual, mute, coach] = await Promise.all(contexts.map((context) => context.newPage()));
+  // The spoken texts. The Coach page opens with the stored choice "mute".
+  for (const page of [play, coach]) {
+    await page.addInitScript(() => {
+      const spoken: string[] = [];
+      (window as unknown as { spoken: string[] }).spoken = spoken;
+      SpeechSynthesis.prototype.speak = (utterance) => void spoken.push(utterance.text);
+    });
+  }
+  await coach.addInitScript(() => localStorage.setItem('oosst.v1.view.live.signals', 'mute'));
+  const spoken = (page: Page) => page.evaluate(() => (window as unknown as { spoken: string[] }).spoken);
   // The mute page records each light frame or label that it shows.
   await mute.addInitScript(() => {
     const record = window as unknown as { signalShown: boolean };
@@ -338,6 +348,8 @@ test('FR-MOD-004 visual and mute choices change only this client', async ({ brow
     }).observe(document, { childList: true, subtree: true });
   });
   await Promise.all([play, visual, mute].map((page) => openLive(page)));
+  await coach.goto('/coach');
+  await expect(coach.locator('[data-panel="session"]')).toBeVisible();
   // Each client changes only its own choice (view setting live.signals).
   await visual.getByLabel('Signals', { exact: true }).selectOption('visual');
   await mute.getByLabel('Signals', { exact: true }).selectOption('mute');
@@ -363,6 +375,9 @@ test('FR-MOD-004 visual and mute choices change only this client', async ({ brow
   expect(new Set(Object.values(await cueOutputs(mute)))).toEqual(new Set(['none']));
   expect(await mute.evaluate(() => (window as unknown as { signalShown: boolean }).signalShown)).toBe(false);
   await expect(mute.getByTestId('light-frame')).toHaveCount(0);
+  // The choice also applies when the page opens at the Coach view.
+  expect(await spoken(play)).toContain('Attention');
+  expect(await spoken(coach)).toEqual([]);
   // The session can end on its own after the series, so the result is not checked.
   await request.post('/api/v1/session/action', { data: { name: 'session.end' } });
   await Promise.all(contexts.map((context) => context.close()));
