@@ -11,6 +11,9 @@ import { useToolDiscipline } from './toolFields';
 import { toolFromHash, type ToolDiscipline, type ToolId, type ToolTarget } from './toolsModel';
 import './Tools.css';
 
+/** The time before the next try to read a target that did not load. */
+const TARGET_RETRY_MS = 5000;
+
 /** The equipment values that the lens calculator starts from. */
 export interface EquipmentLens {
   pixel_pitch_mm: number | null;
@@ -75,10 +78,20 @@ export default function ToolsView({
   const discipline = disciplines.find((item) => item.id === disciplineId) ?? disciplines[0] ?? null;
   const targetId = discipline?.target_id ?? null;
   useEffect(() => {
-    if (!targetId || targets[targetId]) return;
-    requestJson<ToolTarget>(`/api/v1/targets/${targetId}`)
-      .then((target) => setTargets((current) => ({ ...current, [targetId]: target })))
-      .catch((reason: unknown) => setLoadError(errorMessage(reason)));
+    if (!targetId || targets[targetId]) return undefined;
+    let retry: number | undefined;
+    const load = () =>
+      requestJson<ToolTarget>(`/api/v1/targets/${targetId}`)
+        .then((target) => {
+          setTargets((current) => ({ ...current, [targetId]: target }));
+          setLoadError(null);
+        })
+        .catch((reason: unknown) => {
+          setLoadError(errorMessage(reason));
+          retry = window.setTimeout(() => void load(), TARGET_RETRY_MS);
+        });
+    void load();
+    return () => window.clearTimeout(retry);
   }, [targetId, targets]);
   const target = targetId ? (targets[targetId] ?? null) : null;
 

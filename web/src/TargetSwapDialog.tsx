@@ -38,9 +38,12 @@ export default function TargetSwapDialog({
   const [wizard, setWizard] = useState<WizardState | null>(null);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
+  const [pollError, setPollError] = useState('');
 
+  // The poll has its own error, so it does not remove the error of a command.
   const send = useCallback(async (path: string, method = 'GET', body?: object) => {
-    setError('');
+    const report = method === 'GET' ? setPollError : setError;
+    report('');
     try {
       const next = await requestJson<WizardState>(path, {
         method,
@@ -49,7 +52,7 @@ export default function TargetSwapDialog({
       setWizard(next);
       return next;
     } catch (reason) {
-      setError(t('swap.error', { message: errorMessage(reason) }));
+      report(t('swap.error', { message: errorMessage(reason) }));
       return null;
     }
   }, []);
@@ -138,7 +141,11 @@ export default function TargetSwapDialog({
             {notice && <p role="status">{notice}</p>}
           </div>
         )}
-        {error && <p className="dialog-error">{error}</p>}
+        {(error || pollError) && (
+          <p className="dialog-error" role="alert">
+            {error || pollError}
+          </p>
+        )}
         <div className="dialog-actions">
           {onSkip && (
             <button
