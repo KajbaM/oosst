@@ -1,0 +1,79 @@
+{
+  "name": "Golden dataset, 10 m air pistol, neighbour shots and handling noise, GREY 100 fps",
+  "seed": 31,
+  "duration_s": 30,
+  "fps": 100,
+  "format": "GREY",
+  "resolution": [
+    320,
+    240
+  ],
+  "target_id": "issf_10m_air_pistol",
+  "px_per_mm": 1.4,
+  "lighting": {
+    "paper": 200,
+    "black": 25,
+    "gradient": 20,
+    "noise_sigma": 0
+  },
+  "exposure_us": 1500,
+  "shooter": {
+    "hold_sigma_mm": 1.5,
+    "tremor_hz": 9.5,
+    "tremor_mm": 0.1,
+    "pulse_mm": 0.2,
+    "breath_mm": 0.6,
+    "flinch_mm": 0.0,
+    "aim_time_s": [
+      1.6,
+      2.0
+    ],
+    "off_target_s": [
+      2.4,
+      2.6
+    ],
+    "approach_s": [
+      0.4,
+      0.5
+    ],
+    "follow_through_s": 1.0
+  },
+  "shots": {
+    "count": 10,
+    "fire_mode": "dry",
+    "recoil": false
+  },
+  "audio": {
+    "rate": 48000,
+    "click_db": -12,
+    "noise_db": -60,
+    "av_offset_ms": 0.0
+  },
+  "events": [
+    {
+      "type": "handling_noise",
+      "t_s": 6.7,
+      "db": -20
+    },
+    {
+      "type": "neighbour_shot",
+      "t_s": 20.84,
+      "db": -26
+    },
+    {
+      "type": "handling_noise",
+      "t_s": 23.7,
+      "db": -20
+    },
+    {
+      "type": "handling_noise",
+      "t_s": 26.3,
+      "db": -20
+    },
+    {
+      "type": "neighbour_shot",
+      "t_s": 28.9,
+      "db": -24
+    }
+  ]
+}

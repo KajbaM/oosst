@@ -12,7 +12,7 @@
 //! seeded table. Motion blur is the mean coverage of several positions
 //! over the exposure time.
 
-use super::scenario::Scenario;
+use super::scenario::{seconds_to_us, ImageSpike, Scenario};
 use super::trajectory::Trajectory;
 use crate::geometry::{rotate, Orientation};
 use crate::vision::synth::{gaussian_blur_into, standard_normal, RingLine, SynthParams};
@@ -145,9 +145,25 @@ pub struct FrameRenderer {
     /// Light modulation (FR-PAR-011): frequency, Hz, and amplitude.
     flicker: (f64, f64),
     exposure_us: i64,
+    /// Start, end and aim error of each `camera.spikes` frame.
+    spikes: Vec<(i64, i64, AimPosition)>,
     background: Vec<f64>,
     noise: Vec<f32>,
     seed: u64,
+}
+
+/// The one frame period about the time of each spike.
+fn spikes(scenario: &Scenario) -> Vec<(i64, i64, AimPosition)> {
+    let period_us = seconds_to_us(1.0 / scenario.fps);
+    let spike = |spike: &ImageSpike| {
+        let start = seconds_to_us(spike.t_s) - period_us / 2;
+        let error = AimPosition {
+            x_mm: spike.dx_mm,
+            y_mm: spike.dy_mm,
+        };
+        (start, start + period_us, error)
+    };
+    scenario.camera.spikes.iter().map(spike).collect()
 }
 
 /// SplitMix64: a fixed integer hash for the per-frame noise offset.
@@ -234,6 +250,7 @@ impl FrameRenderer {
             blur_sigma: light.blur_sigma,
             flicker: (light.flicker_hz, light.flicker_amplitude),
             exposure_us: i64::from(scenario.exposure_us),
+            spikes: spikes(scenario),
             background,
             noise,
             seed: scenario.seed,
@@ -358,18 +375,30 @@ impl FrameRenderer {
     ) {
         let (w, h) = (self.width as usize, self.height as usize);
         let half = self.exposure_us / 2;
-        let start = self.upright_centre_px(&trajectory.aim_at(t_mid_us - half));
-        let end = self.upright_centre_px(&trajectory.aim_at(t_mid_us + half));
+        let spike = self
+            .spikes
+            .iter()
+            .find(|(start, end, _)| (*start..*end).contains(&t_mid_us))
+            .map_or((0.0, 0.0), |(_, _, error)| (error.x_mm, error.y_mm));
+        let centre_at = |t_us: i64| {
+            let aim = trajectory.aim_at(t_us);
+            self.upright_centre_px(&AimPosition {
+                x_mm: aim.x_mm + spike.0,
+                y_mm: aim.y_mm + spike.1,
+            })
+        };
+        let start = centre_at(t_mid_us - half);
+        let end = centre_at(t_mid_us + half);
         let travel = libm::hypot(end.0 - start.0, end.1 - start.1);
         let steps = (libm::ceil(travel / BLUR_STEP_PX) as usize).clamp(1, MAX_BLUR_STEPS);
         let centres: Vec<(f64, f64)> = if steps == 1 {
-            vec![self.upright_centre_px(&trajectory.aim_at(t_mid_us))]
+            vec![centre_at(t_mid_us)]
         } else {
             (0..steps)
                 .map(|k| {
                     let offset = (k as f64 + 0.5) / steps as f64 - 0.5;
                     let t = t_mid_us + libm::round(offset * self.exposure_us as f64) as i64;
-                    self.upright_centre_px(&trajectory.aim_at(t))
+                    centre_at(t)
                 })
                 .collect()
         };
