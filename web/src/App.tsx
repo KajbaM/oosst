@@ -65,6 +65,7 @@ import './LiveChrome.css';
 import { boolCodec, useViewSetting } from './viewSettings';
 import ThemeSelect from './ThemeSelect';
 import HelpLink from './HelpLink';
+import HoleDetection from './HoleDetection';
 import LiveGraphs from './LiveGraphs';
 import LivePanel from './LivePanel';
 import { pushAim, retractAim } from './liveAim';
@@ -1403,6 +1404,7 @@ export default function App() {
                             />{' '}
                             {t('app.showDeleted')}
                           </label>
+                          <HoleDetection view={snapshot.hole_detection} shots={snapshot.shots} />
                           <RejectedShots
                             events={soundLog.log.events}
                             onPromote={
