@@ -21,13 +21,13 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use std::{
     collections::BTreeMap,
-    net::{IpAddr, Ipv4Addr, Ipv6Addr},
+    net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
     path::PathBuf,
     sync::{
         atomic::{AtomicU64, Ordering},
         Arc, Mutex, PoisonError,
     },
-    time::{SystemTime, UNIX_EPOCH},
+    time::{Instant, SystemTime, UNIX_EPOCH},
 };
 
 /// True when `address` is a loopback, private (RFC 1918, `fc00::/7`) or
@@ -328,6 +328,11 @@ pub struct Discovery {
     pub limits: Limits,
     /// The station tokens of the hub (FR-HUB-003).
     pub tokens: crate::hub_pairing::Tokens,
+    /// The address and the time of the last identity check of each station
+    /// that was correct ([`crate::hub_identity`]).
+    pub identified: Mutex<BTreeMap<String, (SocketAddr, Instant)>>,
+    /// Identity checks that found another station (A10).
+    pub mismatches: AtomicU64,
     /// The counters of the relay (FR-HUB-004).
     pub relay: crate::hub_relay::RelayStats,
     /// The range command counters (FR-HUB-005).
@@ -360,6 +365,8 @@ impl Discovery {
             save: Mutex::new(()),
             limits: Limits::default(),
             tokens: crate::hub_pairing::Tokens::default(),
+            identified: Mutex::new(BTreeMap::new()),
+            mismatches: AtomicU64::new(0),
             relay: crate::hub_relay::RelayStats::default(),
             range: crate::hub_range::RangeStats::default(),
             collect: crate::hub_collect::CollectStats::default(),
@@ -416,6 +423,14 @@ impl Discovery {
         lock(&self.registry).restore(entry);
     }
 
+    /// Gives the station `station_id` the address where it answered.
+    pub fn move_to(&self, station_id: &str, address: IpAddr, port: u16) {
+        if let Some(entry) = lock(&self.registry).entries.get_mut(station_id) {
+            entry.address = address;
+            entry.port = port;
+        }
+    }
+
     /// The stations sorted by the lane number, then by the station id.
     pub fn stations(&self) -> Vec<Entry> {
         lock(&self.registry).entries()
@@ -430,6 +445,7 @@ impl Discovery {
     pub fn state_json(&self) -> Value {
         let mut value = lock(&self.browse).to_json();
         value["ignored_records"] = json!(self.ignored.load(Ordering::Relaxed));
+        value["identity_mismatches"] = json!(self.mismatches.load(Ordering::Relaxed));
         value
     }
 

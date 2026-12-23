@@ -11,7 +11,7 @@
 //!   and open no connection (NFR-SEC-002).
 
 use crate::{
-    hub_client::{self, Failure},
+    hub_client::{self, Failure, StationInfo},
     hub_discovery::{self, Discovery, Entry, Event, Sighting, Source},
     shooters_api::ApiError,
     AppState,
@@ -19,7 +19,11 @@ use crate::{
 use axum::{extract::State, http::StatusCode, Json};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::{net::IpAddr, path::Path, sync::Arc};
+use std::{
+    net::{IpAddr, SocketAddr},
+    path::Path,
+    sync::Arc,
+};
 
 /// The file of the manual stations in the data folder of the hub.
 pub const FILE_NAME: &str = "hub-stations.v1.json";
@@ -126,7 +130,57 @@ pub(crate) fn api_error(failure: Failure) -> ApiError {
 
 /// Reads the station at `url` and applies the answer. A refused address
 /// is counted and logged (A10).
-async fn check(discovery: &Discovery, url: &str) -> Result<Entry, Failure> {
+async fn check(discovery: &Discovery, url: &str) -> Result<Entry, ApiError> {
+    let (info, address, url) = read(discovery, url).await.map_err(api_error)?;
+    if let Some(other) = copy_of(discovery, &info, address).await {
+        tracing::warn!(station_id = %info.station_id, %address, %other,
+            "two stations have the same station id");
+        return Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "duplicate_station_id",
+            format!("the station at {other} has the same station id: one library is a copy of the other"),
+        )
+        .with_details(json!({"address": other.to_string()})));
+    }
+    let station_id = info.station_id.clone();
+    discovery.apply(Event::Resolved(Sighting {
+        station_id: info.station_id,
+        name: info.name,
+        lane: info.lane,
+        addresses: vec![address.ip()],
+        port: address.port(),
+        instance: None,
+        url: Some(url),
+        source: Source::Manual,
+    }));
+    discovery
+        .station(&station_id)
+        .ok_or_else(|| api_error(Failure::Answer("no_station_id")))
+}
+
+/// The listed address of another running station with the station id of
+/// `info`. A station that answers at two addresses has one epoch.
+async fn copy_of(
+    discovery: &Discovery,
+    info: &StationInfo,
+    address: SocketAddr,
+) -> Option<SocketAddr> {
+    let entry = discovery.station(&info.station_id)?;
+    let listed = SocketAddr::new(entry.address, entry.port);
+    if listed == address || !hub_discovery::is_local_address(entry.address) {
+        return None;
+    }
+    let answer = hub_client::get_info(listed, &listed.to_string(), discovery.limits).await;
+    let other = hub_client::station_info(&answer.ok()?).ok()?;
+    let copy = other.station_id == info.station_id && other.epoch != info.epoch;
+    copy.then_some(listed)
+}
+
+/// Reads the station at `url`: its values, its address and the URL text.
+async fn read(
+    discovery: &Discovery,
+    url: &str,
+) -> Result<(StationInfo, SocketAddr, String), Failure> {
     let parsed = hub_client::parse_url(url)?;
     let addresses = hub_client::addresses(&parsed, hub_discovery::is_local_address)
         .await
@@ -140,19 +194,7 @@ async fn check(discovery: &Discovery, url: &str) -> Result<Entry, Failure> {
         match hub_client::get_info(address, &parsed.authority(), discovery.limits).await {
             Ok(info) => {
                 let info = hub_client::station_info(&info)?;
-                discovery.apply(Event::Resolved(Sighting {
-                    station_id: info.station_id.clone(),
-                    name: info.name,
-                    lane: info.lane,
-                    addresses: vec![address.ip()],
-                    port: address.port(),
-                    instance: None,
-                    url: Some(parsed.text()),
-                    source: Source::Manual,
-                }));
-                return discovery
-                    .station(&info.station_id)
-                    .ok_or(Failure::Answer("no_station_id"));
+                return Ok((info, address, parsed.text()));
             }
             Err(failure) => last = failure,
         }
@@ -166,7 +208,7 @@ pub async fn add(
     Json(body): Json<AddStation>,
 ) -> Result<Json<Value>, ApiError> {
     let discovery = Arc::clone(discovery(&state)?);
-    let entry = check(&discovery, &body.url).await.map_err(api_error)?;
+    let entry = check(&discovery, &body.url).await?;
     tracing::info!(station_id = %entry.station_id, address = %entry.address, port = entry.port,
         "hub added a station by address");
     let saved = Arc::clone(&discovery);
@@ -229,38 +271,28 @@ fn load(path: &Path) -> Result<Vec<Stored>, String> {
     Ok(file.stations)
 }
 
-/// Adds the stored manual stations as offline, then reads each station
-/// once in a task. A load failure is logged; the hub runs on (A10).
-pub fn restore(discovery: Arc<Discovery>) {
-    let Some(path) = discovery.file.clone() else {
+/// Adds the stored manual stations as offline. The first check of
+/// [`crate::hub_identity::watch`] then finds them. A load failure is
+/// logged; the hub runs on (A10).
+pub fn restore(discovery: &Discovery) {
+    let Some(path) = &discovery.file else {
         return;
     };
-    let stored = match load(&path) {
-        Ok(stored) => stored,
-        Err(error) => {
-            tracing::warn!(%error, path = %path.display(), "hub station list not loaded");
-            return;
-        }
-    };
-    for station in &stored {
-        discovery.restore(Entry::manual(
-            station.station_id.clone(),
-            station.name.clone(),
-            station.lane,
-            station.address,
-            station.port,
-            station.url.clone(),
-        ));
-    }
-    tokio::spawn(async move {
-        for station in stored {
-            if let Err(failure) = check(&discovery, &station.url).await {
-                tracing::warn!(station_id = %station.station_id, url = %station.url,
-                    ?failure, "stored hub station not reached");
-                discovery.apply(Event::Unreachable {
-                    station_id: station.station_id,
-                });
+    match load(path) {
+        Ok(stored) => {
+            for station in stored {
+                discovery.restore(Entry::manual(
+                    station.station_id,
+                    station.name,
+                    station.lane,
+                    station.address,
+                    station.port,
+                    station.url,
+                ));
             }
         }
-    });
+        Err(error) => {
+            tracing::warn!(%error, path = %path.display(), "hub station list not loaded");
+        }
+    }
 }

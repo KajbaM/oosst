@@ -43,6 +43,7 @@ mod hub;
 mod hub_client;
 mod hub_collect;
 mod hub_discovery;
+mod hub_identity;
 mod hub_mode;
 mod hub_pairing;
 mod hub_range;
@@ -458,8 +459,8 @@ async fn station_main(scratch: Option<&locations::Scratch>) -> anyhow::Result<()
         hub_discovery::browse_mdns,
     );
     if let Some(discovery) = &stations {
-        hub_stations_api::restore(Arc::clone(discovery));
-        hub_pairing::watch(Arc::clone(discovery));
+        hub_stations_api::restore(discovery);
+        hub_identity::watch(Arc::clone(discovery));
     }
     let state = AppState {
         history: Some(history_store),
@@ -1520,6 +1521,9 @@ async fn info(State(state): State<AppState>) -> Json<Value> {
         "station_id": state.network.station_id(),
         "station_name": lane.name,
         "lane_number": lane.number,
+        // Another value for each run: two stations with one station id
+        // give two epochs (FR-HUB-002).
+        "epoch": state.hub.epoch(),
     }))
 }
 

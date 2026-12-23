@@ -44,6 +44,30 @@ async fn station(config: HubConfig, simulate: bool) -> Station {
     station_with(config, simulate.then_some("simulator"), Arc::new(camera)).await
 }
 
+/// A station with the station id `id`, for the hub tests: the hub checks
+/// the id at each address (FR-HUB-002).
+async fn station_named(id: &str, simulate: bool) -> Station {
+    let base = station(HubConfig::default(), simulate).await;
+    let mut state = base.state.clone();
+    state.network = Arc::new(crate::network_api::NetworkState::new(
+        false,
+        false,
+        Some(id.to_owned()),
+    ));
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    let addr = listener.local_addr().expect("address");
+    let policy = security::shared(security::Policy::new(addr.port(), &[]));
+    let app = crate::router(state.clone(), Arc::clone(&policy))
+        .into_make_service_with_connect_info::<SocketAddr>();
+    tokio::spawn(async move { axum::serve(listener, app).await });
+    Station {
+        addr,
+        state,
+        policy,
+        ..base
+    }
+}
+
 /// A station with a running session of `input_mode`, if one is given.
 async fn station_with(
     config: HubConfig,

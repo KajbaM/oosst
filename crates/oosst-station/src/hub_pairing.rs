@@ -7,7 +7,7 @@
 //!   the hub as `client_id`. The station gives the role that its owner
 //!   chose. The hub stores the client token for the station id in
 //!   [`TOKENS_FILE`] in its data folder, so a restart needs no new PIN.
-//! - [`watch`] checks each stored token every [`CHECK_INTERVAL`] with
+//! - [`crate::hub_identity::watch`] checks each stored token with
 //!   `GET /api/v1/pairing/me`. A station that answers 401 revoked the
 //!   token: the hub deletes it, logs it (A10), and the station list shows
 //!   the station with `paired` false ("Not paired").
@@ -18,6 +18,7 @@
 use crate::{
     hub_client::{self, Call, Failure},
     hub_discovery::{self, lock, Discovery},
+    hub_identity,
     hub_stations_api::{api_error, discovery},
     shooters_api::ApiError,
     AppState,
@@ -31,18 +32,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
     collections::BTreeMap,
-    net::SocketAddr,
     path::{Path as FilePath, PathBuf},
     sync::{Arc, Mutex},
-    time::Duration,
 };
 
 /// The file of the station tokens in the data folder of the hub.
 pub const TOKENS_FILE: &str = "hub-tokens.v1.json";
 /// The `schema` of [`TOKENS_FILE`] (A12).
 pub const TOKENS_SCHEMA: &str = "oosst.hub_tokens.v1";
-/// The time between two checks of the stored tokens.
-pub const CHECK_INTERVAL: Duration = Duration::from_secs(15);
 /// The client id of a hub without a station id.
 const FALLBACK_CLIENT_ID: &str = "oosst-hub";
 /// The client name of the hub on the station.
@@ -210,27 +207,6 @@ pub struct PairBody {
     pin: String,
 }
 
-/// The address and the `Host` header of a listed station. An address
-/// that is not local is refused and counted (ADR-023, A10).
-pub(crate) fn station_address(
-    discovery: &Discovery,
-    station_id: &str,
-) -> Result<(SocketAddr, String), ApiError> {
-    let entry = discovery.station(station_id).ok_or_else(|| {
-        ApiError::new(
-            StatusCode::NOT_FOUND,
-            "not_found",
-            "the hub does not list this station",
-        )
-    })?;
-    if !hub_discovery::is_local_address(entry.address) {
-        discovery.refused(entry.address, "pairing");
-        return Err(api_error(Failure::NotLocal(entry.address)));
-    }
-    let address = SocketAddr::new(entry.address, entry.port);
-    Ok((address, address.to_string()))
-}
-
 /// `POST /api/v1/hub/stations/{station_id}/pair` `{pin}` (FR-HUB-003).
 pub async fn pair(
     State(state): State<AppState>,
@@ -247,7 +223,7 @@ pub async fn pair(
         )
         .with_details(json!({"field": "pin"})));
     }
-    let (address, authority) = station_address(&discovery, &station_id)?;
+    let (address, authority) = hub_identity::address(&discovery, &station_id).await?;
     let client_id = state
         .network
         .station_id()
@@ -341,7 +317,7 @@ pub async fn verify(discovery: &Discovery, station_id: &str) -> Check {
     let Some(token) = discovery.tokens.token(station_id) else {
         return Check::Unknown;
     };
-    let Ok((address, authority)) = station_address(discovery, station_id) else {
+    let Ok((address, authority)) = hub_identity::address(discovery, station_id).await else {
         return Check::Unknown;
     };
     let call = Call {
@@ -366,6 +342,7 @@ pub async fn verify(discovery: &Discovery, station_id: &str) -> Check {
 }
 
 /// Checks each stored token once.
+#[cfg(test)]
 pub async fn verify_all(discovery: &Discovery) -> BTreeMap<String, Check> {
     let mut checks = BTreeMap::new();
     for station_id in discovery.tokens.paired_ids() {
@@ -373,16 +350,4 @@ pub async fn verify_all(discovery: &Discovery) -> BTreeMap<String, Check> {
         checks.insert(station_id, check);
     }
     checks
-}
-
-/// Checks the stored tokens every [`CHECK_INTERVAL`] in a task.
-pub fn watch(discovery: Arc<Discovery>) {
-    tokio::spawn(async move {
-        let mut interval = tokio::time::interval(CHECK_INTERVAL);
-        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-        loop {
-            interval.tick().await;
-            verify_all(&discovery).await;
-        }
-    });
 }

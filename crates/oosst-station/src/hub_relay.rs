@@ -101,7 +101,7 @@ pub async fn handler(
     Path(station_id): Path<String>,
     upgrade: WebSocketUpgrade,
 ) -> Response {
-    let (discovery, address, token) = match target(&state, &station_id) {
+    let (discovery, address, token) = match target(&state, &station_id).await {
         Ok(target) => target,
         Err(error) => return error.into_response(),
     };
@@ -126,20 +126,25 @@ pub async fn handler(
 }
 
 /// The station address and the station token, or the API error.
-fn target(
+async fn target(
     state: &AppState,
     station_id: &str,
 ) -> Result<(Arc<Discovery>, SocketAddr, String), ApiError> {
     let discovery = Arc::clone(discovery(state)?);
-    let (address, _) = crate::hub_pairing::station_address(&discovery, station_id)?;
-    let token = discovery.tokens.token(station_id).ok_or_else(|| {
-        ApiError::new(
+    let token = discovery.tokens.token(station_id);
+    if token.is_none() && discovery.station(station_id).is_some() {
+        return Err(ApiError::new(
             StatusCode::CONFLICT,
             "not_paired",
             "the hub is not paired with this station: pair it with the PIN of the station",
-        )
-    })?;
-    Ok((discovery, address, token))
+        ));
+    }
+    let (address, _) = crate::hub_identity::address(&discovery, station_id)
+        .await
+        .inspect_err(|_| {
+            discovery.relay.lost.fetch_add(1, Ordering::Relaxed);
+        })?;
+    Ok((discovery, address, token.unwrap_or_default()))
 }
 
 /// Relays the messages between the browser socket and the station socket.

@@ -77,11 +77,11 @@ fn new_match() -> Value {
 
 #[tokio::test]
 async fn fr_hub_005_range_start_reaches_4_lanes_within_100_ms() {
-    let mut stations = Vec::new();
-    for _ in 0..4 {
-        stations.push(station(HubConfig::default(), false).await);
-    }
     let ids = ["s-1", "s-2", "s-3", "s-4"];
+    let mut stations = Vec::new();
+    for id in ids {
+        stations.push(station_named(id, false).await);
+    }
     let listed: Vec<(&str, SocketAddr, bool)> = ids
         .iter()
         .zip(&stations)
@@ -126,12 +126,42 @@ async fn fr_hub_005_range_start_reaches_4_lanes_within_100_ms() {
     );
 }
 
+/// FR-HUB-002, FR-HUB-005: the addresses of two lanes changed places.
+/// The hub sends no command and no token to the wrong lane, and it keeps
+/// the tokens.
+#[tokio::test]
+async fn fr_hub_005_a_command_does_not_go_to_another_station_at_the_address() {
+    let first = station_named("s-1", false).await;
+    let second = station_named("s-2", false).await;
+    let hub = hub(&[("s-1", second.addr, true), ("s-2", first.addr, true)]).await;
+    let (status, answer) = range(
+        hub,
+        json!({"station_ids": ["s-1", "s-2"], "name": "session.new", "args": new_match()}),
+    )
+    .await;
+    assert_eq!(status, 200, "{answer}");
+    for lane in answer["lanes"].as_array().expect("lanes") {
+        assert_eq!(lane["ok"], false, "{answer}");
+        assert_eq!(lane["error"]["code"], "station_changed", "{answer}");
+    }
+    for station in [&first, &second] {
+        let (_, session) = http(station.addr, "GET", "/api/v1/session", None).await;
+        assert!(session["session_id"].is_null(), "{session}");
+    }
+    let (_, list) = http(hub, "GET", "/api/v1/hub/stations", None).await;
+    assert_eq!(list["discovery"]["identity_mismatches"], 2, "{list}");
+    for entry in list["stations"].as_array().expect("stations") {
+        assert_eq!(entry["paired"], true, "{list}");
+        assert_eq!(entry["state"], "offline", "{list}");
+    }
+}
+
 #[tokio::test]
 async fn fr_hub_005_a_lane_that_refuses_is_shown_with_the_reason() {
-    let free = station(HubConfig::default(), false).await;
+    let free = station_named("s-1", false).await;
     // A lane with a running session refuses a new session.
-    let busy = station(HubConfig::default(), true).await;
-    let unpaired = station(HubConfig::default(), false).await;
+    let busy = station_named("s-2", true).await;
+    let unpaired = station_named("s-3", false).await;
     let hub = hub(&[
         ("s-1", free.addr, true),
         ("s-2", busy.addr, true),
@@ -173,7 +203,7 @@ async fn fr_hub_005_a_lane_that_refuses_is_shown_with_the_reason() {
 
 #[tokio::test]
 async fn fr_hub_005_range_command_checks_the_body_and_the_mode() {
-    let lane = station(HubConfig::default(), false).await;
+    let lane = station_named("s-1", false).await;
     let hub = hub(&[("s-1", lane.addr, true)]).await;
     for (body, field) in [
         (json!({"station_ids": ["s-1"], "name": "shot.undo"}), "name"),

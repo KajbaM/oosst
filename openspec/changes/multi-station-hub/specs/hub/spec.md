@@ -14,7 +14,7 @@ Priority: S (Should) · Milestone: - · Ref: 14 §7 · Origin: project owner req
 - **THEN** the hub answers with the error `not_supported_in_hub_mode`
 
 ### Requirement: FR-HUB-002 Station discovery
-The hub SHALL list the stations that advertise `_oosst._tcp` with mDNS, with the station id, the name, the lane number, the address and the state (online, offline with the last time seen). The user SHALL also add a station by its address. The hub SHALL identify a station by its station id, not by its address.
+The hub SHALL list the stations that advertise `_oosst._tcp` with mDNS, with the station id, the name, the lane number, the address and the state (online, offline with the last time seen). The user SHALL also add a station by its address. The hub SHALL identify a station by its station id, not by its address, and SHALL check the id at the address before it sends a PIN, a token or a command.
 
 Priority: S (Should) · Milestone: - · Ref: 17 §1 · Origin: project owner request, 2026-12-15
 
@@ -25,6 +25,18 @@ Priority: S (Should) · Milestone: - · Ref: 17 §1 · Origin: project owner req
 #### Scenario: Station with a new address
 - **WHEN** a known station advertises again with another IP address
 - **THEN** the hub shows one entry for the station id, with the new address
+
+#### Scenario: Two stations changed their addresses
+- **WHEN** two paired lanes have exchanged their addresses and the user sends a range command to both (`crates/oosst-station/src/hub_range_tests.rs`)
+- **THEN** no lane gets a command, each lane gives `station_changed`, the hub shows both as offline and counts them in `discovery.identity_mismatches`, and both stay paired
+
+#### Scenario: Station starts after the hub
+- **WHEN** the stored address of a manual station is old and its lane number changed (`crates/oosst-station/src/hub_stations_tests.rs`)
+- **THEN** the next check finds the station at the added URL and shows it online with the new lane number
+
+#### Scenario: Two stations with one station id
+- **WHEN** the user adds a second running station with the station id of a listed station
+- **THEN** the hub answers 409 `duplicate_station_id` with the address of the listed station, and the list does not change
 
 #### Scenario: Station added by address
 - **WHEN** mDNS is blocked and the user adds `http://192.168.1.21:8080/`

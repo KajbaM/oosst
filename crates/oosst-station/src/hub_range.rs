@@ -34,7 +34,6 @@ use bytes::Bytes;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
-use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -131,8 +130,6 @@ fn request(body: &RangeCommand) -> Result<(&'static str, Value), ApiError> {
 /// A lane that the hub can send to.
 struct Lane {
     index: usize,
-    address: SocketAddr,
-    authority: String,
     token: String,
 }
 
@@ -159,13 +156,7 @@ fn lane(discovery: &Discovery, index: usize, station_id: &str) -> Result<Lane, V
             "the hub is not paired with this station",
         ));
     };
-    let address = SocketAddr::new(entry.address, entry.port);
-    Ok(Lane {
-        index,
-        address,
-        authority: address.to_string(),
-        token,
-    })
+    Ok(Lane { index, token })
 }
 
 fn micros(duration: Duration) -> i64 {
@@ -251,7 +242,18 @@ pub async fn command(
     let mut tasks = tokio::task::JoinSet::new();
     for lane in ready {
         let payload = Arc::clone(&payload);
+        let discovery = Arc::clone(&discovery);
+        let station_id = body.station_ids[lane.index].clone();
         tasks.spawn(async move {
+            // The command goes only to the station that the user selected.
+            let found = crate::hub_identity::recent_address(&discovery, &station_id).await;
+            let (address, authority) = match found {
+                Ok(found) => found,
+                Err(error) => {
+                    let error = json!({"code": error.code(), "message": error.message()});
+                    return (lane.index, start.elapsed(), start.elapsed(), Err(error));
+                }
+            };
             let sent = start.elapsed();
             let call = Call {
                 method: "POST",
@@ -259,8 +261,13 @@ pub async fn command(
                 body: Some(&payload),
                 bearer: Some(&lane.token),
             };
-            let answer = hub_client::call_raw(lane.address, &lane.authority, call, limits).await;
-            (lane.index, sent, start.elapsed(), answer)
+            let answer = hub_client::call_raw(address, &authority, call, limits).await;
+            (
+                lane.index,
+                sent,
+                start.elapsed(),
+                answer.map_err(failure_json),
+            )
         });
     }
     let mut earliest: Option<i64> = None;
@@ -290,13 +297,13 @@ pub async fn command(
                         code = %result["error"]["code"], "lane refused the range command");
                 }
             }
-            Err(failure) => {
+            Err(error) => {
                 discovery.range.failed.fetch_add(1, Ordering::Relaxed);
-                tracing::warn!(%station_id, name = %body.name, ?failure,
+                tracing::warn!(%station_id, name = %body.name, code = %error["code"],
                     "lane did not answer the range command");
                 result["ok"] = json!(false);
                 result["status"] = Value::Null;
-                result["error"] = failure_json(failure);
+                result["error"] = error;
             }
         }
         lanes[index] = result;
