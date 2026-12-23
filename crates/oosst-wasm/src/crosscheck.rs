@@ -389,6 +389,8 @@ fn metrics_section(h: &mut Fnv) {
             score_int: score.score_int,
             score_tenths: score.score_tenths,
             inner_ten: score.inner_ten,
+            counted_int: None,
+            counted_tenths: None,
         };
         let previous = (number > 1).then_some(shot_us - 700_000);
         let m = shot_metrics(
@@ -425,6 +427,8 @@ fn metrics_section(h: &mut Fnv) {
             series_index: None,
             kind: None,
             run: None,
+            counted_int: None,
+            counted_tenths: None,
         });
     }
     let stats = session_statistics(&shots, &rows, &SessionStatsOptions::default()).expect("stats");

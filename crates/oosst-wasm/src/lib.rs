@@ -321,6 +321,16 @@ pub fn shot_counts_in_statistics(status: &str) -> bool {
         .is_ok_and(oosst_core::session::ShotStatus::counts_in_statistics)
 }
 
+/// The core rule for the result of a session (FR-SCO-005): the kind of its
+/// result shots, `match` else `practice`, from the JSON list `kinds_json`
+/// of the kinds of its shots. `None` for a session with only sighters.
+#[wasm_bindgen]
+pub fn result_shot_kind(kinds_json: &str) -> Option<String> {
+    let kinds: Vec<oosst_core::session::ShotKind> = serde_json::from_str(kinds_json).ok()?;
+    let kind = oosst_core::session::ShotKind::of_result(kinds)?;
+    serde_json::to_value(kind).ok()?.as_str().map(str::to_owned)
+}
+
 /// Whole-session statistics (FR-MET-005, FR-MET-007): `shots_json` is the
 /// station's `Shot[]`, `metric_rows_json` the `rows` of a metric collection
 /// (`[]` or empty when unavailable). `series_size` defaults to the core's

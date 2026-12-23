@@ -16,6 +16,8 @@ fn fr_met_001_stationary_and_linear_vectors_match_spec_forward_hold_weighting() 
         score_int: 10,
         score_tenths: 109,
         inner_ten: true,
+        counted_int: None,
+        counted_tenths: None,
     };
     let mut points: Vec<_> = (0..=200)
         .map(|index| TracePoint {
@@ -91,6 +93,8 @@ fn fr_met_001_circle_and_missing_frames_match_metric_vectors() {
         score_int: 10,
         score_tenths: 105,
         inner_ten: false,
+        counted_int: None,
+        counted_tenths: None,
     };
     let points: Vec<_> = (0..=200)
         .map(|index| {
@@ -155,6 +159,8 @@ fn fr_met_001_mv5_aiming_time_starts_when_aim_enters_the_card() {
         score_int: 10,
         score_tenths: 109,
         inner_ten: true,
+        counted_int: None,
+        counted_tenths: None,
     };
     // Off the card until t = 3.88 s, then on it; shot at 10 s.
     let points: Vec<_> = (0..=1000)
@@ -219,6 +225,8 @@ fn fr_met_001_speed_windows_include_fractional_frame_boundaries() {
         score_int: 10,
         score_tenths: 105,
         inner_ten: false,
+        counted_int: None,
+        counted_tenths: None,
     };
     let points: Vec<_> = (0..=201)
         .map(|index| TracePoint {
@@ -309,6 +317,8 @@ fn metrics_at_end(points: &[TracePoint], params: &MetricParams) -> ShotMetrics {
             score_int: 0,
             score_tenths: 0,
             inner_ten: false,
+            counted_int: None,
+            counted_tenths: None,
         },
         last.t_us,
         None,
@@ -608,6 +618,8 @@ fn nfr_rel_002_fr_met_002_center_metrics_equal_the_full_metrics() {
         score_int: 10,
         score_tenths: 102,
         inner_ten: false,
+        counted_int: None,
+        counted_tenths: None,
     };
     let centers = ShotCenters {
         ten_a: (0.9, -0.2),
@@ -735,6 +747,8 @@ fn fr_met_002_mv18_da_options() {
         score_int: 0,
         score_tenths: 0,
         inner_ten: false,
+        counted_int: None,
+        counted_tenths: None,
     };
     let centers = ShotCenters {
         ten_a: (0.0, 0.0),
@@ -800,6 +814,8 @@ fn fr_met_001_p10_5_p10a5_and_l250_values() {
             score_int: 10,
             score_tenths: 102,
             inner_ten: false,
+            counted_int: None,
+            counted_tenths: None,
         },
         last.t_us,
         None,
@@ -903,6 +919,8 @@ fn fr_met_001_a_window_without_samples_gives_no_value() {
         score_int: 10,
         score_tenths: 100,
         inner_ten: false,
+        counted_int: None,
+        counted_tenths: None,
     };
     let metrics = shot_metrics(
         &[],

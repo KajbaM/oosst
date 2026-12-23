@@ -42,6 +42,8 @@ fn shot_at(points: &[TracePoint], index: usize) -> AnalysisShot {
         score_int: 10,
         score_tenths: 100,
         inner_ten: false,
+        counted_int: None,
+        counted_tenths: None,
     }
 }
 

@@ -137,7 +137,13 @@ pub struct ProgressEntry {
     /// this field: then the session fire mode counts for all shots.
     #[serde(default)]
     pub dry_shots: Option<u32>,
+    /// Each shot fired that counts, with the sighters (the training volume).
     pub shots: u32,
+    /// The shots of `total_tenths` and `series_tenths`: match shots, else
+    /// practice shots (FR-HIST-003). `None` in an entry without this field:
+    /// then `shots`.
+    #[serde(default)]
+    pub result_shots: Option<u32>,
     pub total_tenths: u64,
     #[serde(default)]
     pub series_tenths: Vec<u64>,
@@ -192,16 +198,17 @@ pub fn personal_bests(entries: &[ProgressEntry]) -> Vec<PersonalBests> {
             best_series: None,
             best_average_10: None,
         });
-        if entry.complete && entry.shots > 0 {
+        let shots = entry.result_shots.unwrap_or(entry.shots);
+        if entry.complete && shots > 0 {
             better(&mut bests.best_total, entry.total_tenths as f64, entry);
         }
         if let Some(series) = entry.series_tenths.iter().max() {
             better(&mut bests.best_series, *series as f64, entry);
         }
-        if entry.shots >= 10 {
+        if shots >= 10 {
             better(
                 &mut bests.best_average_10,
-                entry.total_tenths as f64 * 10.0 / f64::from(entry.shots),
+                entry.total_tenths as f64 * 10.0 / f64::from(shots),
                 entry,
             );
         }
@@ -380,11 +387,33 @@ mod tests {
             preset_name: Some("ISSF AP qualification".into()),
             fire_mode: Some("air".into()),
             dry_shots: None,
+            result_shots: None,
             shots,
             total_tenths: total,
             series_tenths: series.to_vec(),
             complete,
         }
+    }
+
+    /// FR-HIST-003: the average uses the shots of the total. The sighters
+    /// are only in the training volume.
+    #[test]
+    fn fr_hist_003_sighters_do_not_change_the_bests() {
+        let mut session = entry("a", "2026-12-20", 950, 25, &[950], true);
+        session.result_shots = Some(10);
+        let bests = personal_bests(&[session.clone()]);
+        let average = bests[0].best_average_10.as_ref().expect("average");
+        assert!((average.tenths - 950.0).abs() < 1e-9);
+        assert_eq!(
+            training_volume(&[session.clone()], "2026-12-21", 1).days[0].shots,
+            25
+        );
+        // A session with only sighters has no best.
+        session.result_shots = Some(0);
+        session.series_tenths.clear();
+        let bests = personal_bests(&[session]);
+        assert_eq!(bests[0].best_total, None);
+        assert_eq!(bests[0].best_average_10, None);
     }
 
     #[test]

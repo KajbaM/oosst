@@ -187,9 +187,21 @@ impl Snapshot {
             }))
     }
 
-    /// Gives each shot without a fire mode the session fire mode, for a
-    /// reader of a stored session (FR-SHOT-015).
+    /// Gives each shot of an older stored session the values that a reader
+    /// needs: the counted values of a session without a summary (its shots
+    /// all count with their score, but not a shot outside its window: the
+    /// policy can count it as 0), and the session fire mode of a shot
+    /// without a fire mode (FR-SHOT-015).
     pub fn label_older_shots(&mut self) {
+        if self.summary.is_none() {
+            for shot in &mut self.shots {
+                if shot.counts_in_statistics() && !shot.out_of_window && shot.counted_tenths == 0 {
+                    let shot = Arc::make_mut(shot);
+                    shot.counted_int = u32::from(shot.score_int);
+                    shot.counted_tenths = u32::from(shot.score_tenths);
+                }
+            }
+        }
         let Some(mode) = self
             .fire_mode
             .and_then(oosst_core::audio::SessionFireMode::single)

@@ -3,7 +3,7 @@ import { group_summary_json, session_statistics_json } from '../pkg/oosst_wasm';
 import { formatMetric, metricDefinitions, type MetricCollection } from './analysisPreferences';
 import { t } from './i18n';
 import type { SessionStatistics, TraceGroupStatistics } from './SessionStats';
-import { seriesShots, seriesTitle } from './shotNumbers';
+import { resultShots, seriesShots, seriesTitle } from './shotNumbers';
 import type { Shot } from './types';
 
 type GroupValues = SessionStatistics['group'];
@@ -21,13 +21,28 @@ const mm = (value: number | null | undefined) => (value == null ? '--' : value.t
 export function statisticsShotsJson(shots: Shot[]): string {
   return JSON.stringify(
     shots.map(
-      ({ number, t_us, x_mm, y_mm, score_int, score_tenths, inner_ten, kind, run, series_index }) => ({
+      ({
         number,
         t_us,
         x_mm,
         y_mm,
         score_int,
         score_tenths,
+        counted_int,
+        counted_tenths,
+        inner_ten,
+        kind,
+        run,
+        series_index,
+      }) => ({
+        number,
+        t_us,
+        x_mm,
+        y_mm,
+        score_int,
+        score_tenths,
+        counted_int,
+        counted_tenths,
         inner_ten,
         kind,
         run,
@@ -152,20 +167,23 @@ function GroupRow({
  */
 export function SummaryStatistics({ shots, metrics }: { shots: Shot[]; metrics: MetricCollection | null }) {
   const shotsJson = statisticsShotsJson(shots);
+  // The session row has the result shots, as the totals (FR-SCO-005).
+  const resultJson = statisticsShotsJson(resultShots(shots));
   const rowsJson = metrics ? JSON.stringify(metrics.rows) : '';
   const result = useMemo(() => {
     try {
-      const statistics = JSON.parse(session_statistics_json(shotsJson, rowsJson)) as SessionStatistics;
+      const all = JSON.parse(session_statistics_json(shotsJson, rowsJson)) as SessionStatistics;
+      const statistics = JSON.parse(session_statistics_json(resultJson, rowsJson)) as SessionStatistics;
       const scoped = JSON.parse(shotsJson) as Shot[];
-      const series = seriesShots(scoped, statistics).map((members, index) => ({
-        label: seriesTitle(statistics.series[index]),
+      const series = seriesShots(scoped, all).map((members, index) => ({
+        label: seriesTitle(all.series[index]),
         group: JSON.parse(group_summary_json(JSON.stringify(members))) as GroupValues,
       }));
       return { statistics, series };
     } catch (error) {
       return { error: error instanceof Error ? error.message : String(error) };
     }
-  }, [shotsJson, rowsJson]);
+  }, [shotsJson, resultJson, rowsJson]);
   if (!('statistics' in result) || !result.statistics) {
     return (
       <div className="settings-warning" role="alert">

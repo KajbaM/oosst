@@ -36,6 +36,8 @@ fn shot(x_mm: f64) -> AnalysisShot {
         score_int: 10,
         score_tenths: 106,
         inner_ten: false,
+        counted_int: None,
+        counted_tenths: None,
     }
 }
 

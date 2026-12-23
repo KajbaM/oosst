@@ -89,6 +89,10 @@ pub struct ExportShot {
     pub y_mm: f64,
     pub score_int: i32,
     pub score_tenths: i32,
+    /// The value of the shot in the totals (docs/07 §4.5). `None` is the
+    /// score.
+    #[serde(default)]
+    pub counted_tenths: Option<i32>,
     #[serde(default)]
     pub inner_ten: bool,
     #[serde(default)]
@@ -281,8 +285,12 @@ pub fn trace_csv(traces: &[ExportTrace]) -> String {
 /// Phase, kind and series of a summary series.
 type SeriesKey = (Option<u32>, String, Option<u32>);
 
+/// The rule for totals (FR-SES-005). A shot without a status counts.
 fn is_valid(shot: &ExportShot) -> bool {
-    shot.status.as_deref() != Some("deleted")
+    shot.status.as_deref().is_none_or(|status| {
+        serde_json::from_value::<crate::session::ShotStatus>(Value::from(status))
+            .is_ok_and(crate::session::ShotStatus::counts_in_statistics)
+    })
 }
 
 /// The JSON summary of a session: metadata, series, shots and metrics, and
@@ -305,7 +313,7 @@ pub fn summary(input: &ShotsExport) -> Value {
                     ))
                     .or_insert((0, 0));
                 entry.0 += 1;
-                entry.1 += i64::from(shot.score_tenths);
+                entry.1 += i64::from(shot.counted_tenths.unwrap_or(shot.score_tenths));
             }
             json!({
                 "record": shot.number,
@@ -321,6 +329,7 @@ pub fn summary(input: &ShotsExport) -> Value {
                 "direction_deg": extra.direction,
                 "score_int": shot.score_int,
                 "score_tenths": shot.score_tenths,
+                "counted_tenths": shot.counted_tenths,
                 "inner_ten": shot.inner_ten,
                 "out_of_window": shot.out_of_window,
                 "metrics": shot.metrics,

@@ -148,6 +148,12 @@ test('FR-REP-006 FR-MET-006 History charts: correlation, histogram, score by aim
   await page.getByRole('tab', { name: 'History' }).click();
   await page.getByRole('button', { name: new RegExp(TITLE) }).click();
   const charts = page.getByRole('region', { name: 'Charts' });
+  // The first scope is the result: the match shots without the sighters.
+  await expect(charts).toHaveAttribute('data-points', '5');
+  await page
+    .getByRole('region', { name: 'Session statistics dashboard' })
+    .getByLabel('Scope')
+    .selectOption({ label: 'Session' });
   // Correlation of aiming time and score: 7 shots, r from the core.
   await expect(charts).toHaveAttribute('data-points', '7');
   await expect(charts.locator('.analysis-charts-caption')).toContainText('r = 1.000');

@@ -35,8 +35,9 @@ const shots = [
 ];
 
 describe('FR-PAR-007 statistics scope', () => {
-  it('fr_par_007 lists the session, each series, each phase and the ticked shots', () => {
+  it('fr_par_007 lists the result, the session, each series, each phase and the ticked shots', () => {
     expect(scopeOptions(shots, true).map((option) => option.value)).toEqual([
+      'result',
       'session',
       'series:0|sighter|1',
       'series:1|match|1',
@@ -47,6 +48,16 @@ describe('FR-PAR-007 statistics scope', () => {
     ]);
     // Without ticked shots there is no ticked scope.
     expect(scopeOptions(shots, false).map((option) => option.value)).not.toContain('ticked');
+  });
+
+  it('fr_sco_005 has the result scope only when the session has other shots', () => {
+    const match = shots.filter((item) => item.kind === 'match');
+    expect(scopeOptions(match, false)[0].value).toBe('session');
+    const numbers = scopedShots(shots, 'result', []).map((item) => item.number);
+    expect(numbers).toEqual([3, 5]);
+    // A session with only sighters shows its sighters.
+    const sighters = shots.filter((item) => item.kind === 'sighter');
+    expect(scopedShots(sighters, 'result', [])).toHaveLength(2);
   });
 
   it('fr_par_007 gives the valid shots of each scope', () => {

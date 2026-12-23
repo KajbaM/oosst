@@ -4,6 +4,7 @@ use super::*;
 
 fn shot(number: u32, tenths: i32) -> ExportShot {
     ExportShot {
+        counted_tenths: None,
         number,
         display_number: Some(number),
         run: Some(0),
@@ -157,4 +158,20 @@ fn fr_data_004_centred_shot_has_no_direction() {
         .nth(1)
         .unwrap()
         .contains(",0.000,0.000,0.000,,10,10.9,"));
+}
+
+/// FR-SES-005, FR-SCO-005: the series of the summary have the shots that
+/// count, with their counted values.
+#[test]
+fn fr_data_004_summary_series_use_the_counted_values() {
+    let mut data = input();
+    data.shots.truncate(2);
+    let series = |data: &ShotsExport| summary(data)["series"][0].clone();
+    assert_eq!(series(&data)["total_tenths"], 206);
+    data.shots[1].counted_tenths = Some(0);
+    let mut excluded = shot(4, 100);
+    excluded.status = Some("excluded".into());
+    data.shots.push(excluded);
+    assert_eq!(series(&data)["shots"], 2);
+    assert_eq!(series(&data)["total_tenths"], 106);
 }
