@@ -1313,7 +1313,7 @@ async fn audio_start_with(
 
 async fn audio_stop(State(state): State<AppState>) -> Result<Json<Value>, StatusCode> {
     let audio = Arc::clone(&state.audio);
-    tokio::task::spawn_blocking(move || audio.stop())
+    tokio::task::spawn_blocking(move || audio.stop_by_user())
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     Ok(Json(state.audio.status()))
@@ -2260,6 +2260,7 @@ async fn run_inputs(state: AppState) {
                 .store(tracking_target.map(Arc::new));
         }
         if active {
+            state.audio.want_for_session();
             if let Some(id) = selected.as_ref() {
                 state.camera_settings.stop_other_session_captures(id);
                 let running = state
@@ -2291,6 +2292,7 @@ async fn run_inputs(state: AppState) {
                 forwarding = Some((id.clone(), snapshot.target_id.clone()));
             }
         } else {
+            state.audio.release_session();
             state.camera_settings.stop_session_capture();
             camera_cursor = CameraCursor::default();
             camera_visible = false;

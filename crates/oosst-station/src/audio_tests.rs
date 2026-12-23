@@ -451,3 +451,41 @@ fn fr_cap_008_microphone_loss_shows_before_the_input_closes() {
     assert!(closed);
     assert_eq!(link.snapshot().status, LinkStatus::Connected);
 }
+
+/// FR-CAP-009: a camera session opens the selected microphone, but not
+/// after the user stopped the capture.
+#[test]
+fn fr_cap_009_a_camera_session_wants_the_selected_microphone() {
+    use crate::device_link::LinkStatus;
+    let service = AudioService::new();
+    let mut settings = Settings::default();
+    settings.audio.device_id = Some("mic:Contact".to_owned());
+    service.apply_settings(Arc::new(settings));
+    let wanted = |service: &AudioService| {
+        let wanted = service.wanted.lock().expect("lock").clone();
+        wanted.map(|config| config.device_id)
+    };
+    assert!(!service.needs_restart());
+    service.want_for_session();
+    assert_eq!(wanted(&service).as_deref(), Some("mic:Contact"));
+    assert!(service.needs_restart());
+
+    // The open failed and the session ended: no more retries.
+    service.link.lost("mic:Contact", "gone", None);
+    service.release_session();
+    assert_eq!(wanted(&service), None);
+    assert_eq!(service.link.status(), LinkStatus::Idle);
+
+    // A capture that the user started and that is lost is still wanted.
+    *service.wanted.lock().expect("lock") = Some(AudioConfig::default());
+    service.link.lost("auto", "gone", None);
+    service.release_session();
+    assert_eq!(wanted(&service).as_deref(), Some("auto"));
+    assert_eq!(service.link.status(), LinkStatus::Lost);
+
+    // The user stopped the capture: a session does not open it again.
+    service.stop_by_user();
+    service.want_for_session();
+    assert_eq!(wanted(&service), None);
+    assert_eq!(service.status()["stopped_by_user"], true);
+}

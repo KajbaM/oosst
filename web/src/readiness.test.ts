@@ -238,6 +238,24 @@ describe('FR-PRO-003 readiness banner line', () => {
     );
   });
 
+  it('fr_pro_003 fr_cap_009 an idle microphone is ready, a stopped or missing one is not', () => {
+    const line = (microphone: Partial<ReturnType<typeof readiness>['microphone']>) =>
+      readinessLines(
+        readiness({ microphone: { status: 'ok', device_id: 'auto', link: 'idle', ...microphone } }),
+        bytes,
+      ).microphone;
+    expect(line({ running: false, present: true })).toBe('Selected. It opens when a session starts.');
+    expect(line({ status: 'fail', running: false, present: false })).toBe(
+      'The microphone is lost. Connect it again.',
+    );
+    expect(line({ status: 'warn', running: false, present: true, stopped_by_user: true })).toBe(
+      'The sound capture is stopped. Start it in Settings.',
+    );
+    expect(line({ status: 'warn', running: false, present: null })).toBe(
+      'The microphone does not deliver sound yet.',
+    );
+  });
+
   it('fr_pro_003 one banner line for a failed item', () => {
     expect(readinessLine(readiness({ microphone: failedMicrophone }), bytes)).toEqual({
       item: 'microphone',

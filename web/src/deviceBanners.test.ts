@@ -102,6 +102,27 @@ describe('FR-CAP-008 device loss banners', () => {
     expect(deviceBanners(value, true, true).map((banner) => banner.id)).toEqual(['camera', 'microphone']);
   });
 
+  it('fr_cap_008 a reason that is a sentence gives one period', () => {
+    const value = doc();
+    value.camera.performance = { ...performance, running: true };
+    value.audio = { running: false, link: link('lost', 'Windows blocks the microphone. Open Settings.') };
+    expect(deviceBanners(value, false, false)[0]?.text).toMatch(
+      /^Microphone lost: Windows blocks the microphone\. Open Settings\. Reconnecting/,
+    );
+  });
+
+  it('fr_cap_009 shows the stopped banner only when the user stopped the capture', () => {
+    const value = doc();
+    value.camera.performance = { ...performance, running: true };
+    // The station opens the microphone for the session.
+    value.audio = { running: false, stopped_by_user: false, link: link('idle') };
+    expect(deviceBanners(value, false, false)).toEqual([]);
+    value.audio = { running: false, stopped_by_user: true, link: link('idle') };
+    expect(deviceBanners(value, false, false).map((banner) => banner.text)).toEqual([
+      'The sound capture is stopped, so OOSST cannot detect shots. Click Start capture in Settings, Sound.',
+    ]);
+  });
+
   it('fr_cap_012 shows no frame rate warning while the session is paused', () => {
     const value = doc();
     value.camera.performance = {

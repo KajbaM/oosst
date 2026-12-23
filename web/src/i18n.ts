@@ -1343,9 +1343,9 @@ const en = {
   'banners.noAudio': 'no audio',
   'banners.microphoneLostNoShots':
     'Microphone lost: {reason}. {reconnecting} The station cannot detect shots.',
-  'banners.microphoneLost': 'Microphone lost: {lossReason}',
+  'banners.microphoneLost': 'Microphone lost: {lossReason}.',
   'banners.microphoneNotCapturingShots':
-    'The microphone does not capture sound. The station cannot detect shots.',
+    'The sound capture is stopped, so OOSST cannot detect shots. Click Start capture in Settings, Sound.',
   'diagnostics.eventsLostActor': '{internal_lagged_events} events lost in the actor',
   'diagnostics.eventsSkippedSlowClients': '{lagged_events} events skipped by slow clients',
   'diagnostics.clientOne': '{count} client',
@@ -2143,6 +2143,8 @@ const en = {
   'readiness.microphone.error': 'OOSST cannot use the microphone. {error}',
   'readiness.microphone.lost': 'The microphone is lost. Connect it again.',
   'readiness.microphone.idle': 'The microphone does not deliver sound yet.',
+  'readiness.microphone.selected': 'Selected. It opens when a session starts.',
+  'readiness.microphone.stopped': 'The sound capture is stopped. Start it in Settings.',
   'readiness.microphone.ready': 'Running',
   'readiness.calibration.missing': 'No calibration for this target. Run the calibration wizard.',
   'readiness.calibration.target_changed':

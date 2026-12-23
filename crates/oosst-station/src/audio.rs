@@ -438,6 +438,10 @@ pub struct AudioService {
     /// again.
     wanted: Mutex<Option<AudioConfig>>,
     next_retry: Mutex<Instant>,
+    /// A camera session opened the microphone, not the user (FR-CAP-009).
+    for_session: AtomicBool,
+    /// The user stopped the capture: a session does not open it again.
+    stopped_by_user: AtomicBool,
 }
 
 impl AudioService {
@@ -570,6 +574,8 @@ impl AudioService {
             camera: Arc::new(arc_swap::ArcSwapOption::empty()),
             wanted: Mutex::new(None),
             next_retry: Mutex::new(Instant::now()),
+            for_session: AtomicBool::new(false),
+            stopped_by_user: AtomicBool::new(false),
         }
     }
 
@@ -638,6 +644,7 @@ impl AudioService {
             "live_fire_mode": self.live_fire_mode(),
             "teach": teach,
             "snippets": snippets,
+            "stopped_by_user": self.stopped_by_user.load(Ordering::Relaxed),
             "last_event": *self.last_event.read().unwrap_or_else(std::sync::PoisonError::into_inner),
             "recent_events": *self.recent_events.read().unwrap_or_else(std::sync::PoisonError::into_inner),
         });
@@ -1240,6 +1247,56 @@ impl AudioService {
             .is_ok());
     }
 
+    /// A camera session wants the microphone, as it wants the camera
+    /// (FR-CAP-009). When no capture runs, the supervisor opens the selected
+    /// input within 250 ms, and each second after a failure (FR-CAP-008). It
+    /// does nothing after the user stopped the capture. Cheap: the input
+    /// loop calls it each tick.
+    pub fn want_for_session(&self) {
+        if self.is_running() || self.stopped_by_user.load(Ordering::Relaxed) {
+            return;
+        }
+        let mut wanted = self
+            .wanted
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if wanted.is_some() {
+            return;
+        }
+        let settings = self.settings();
+        let device_id = match &self.simulator {
+            Some(_) => crate::sim::MICROPHONE_ID,
+            None => settings.audio.device_id.as_deref().unwrap_or("auto"),
+        };
+        *wanted = Some(AudioConfig::from_settings(device_id, &settings));
+        self.for_session.store(true, Ordering::Relaxed);
+        *self
+            .next_retry
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Instant::now();
+    }
+
+    /// No camera session runs. A microphone that a session wanted and that
+    /// did not open is not wanted any more, as a lost camera. A capture that
+    /// runs continues.
+    pub fn release_session(&self) {
+        if self.is_running() || !self.for_session.swap(false, Ordering::Relaxed) {
+            return;
+        }
+        *self
+            .wanted
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+        self.link.idle();
+    }
+
+    /// The user stops the capture. A session does not open it again until
+    /// the user starts it.
+    pub fn stop_by_user(&self) {
+        self.stopped_by_user.store(true, Ordering::Relaxed);
+        self.stop();
+    }
+
     pub fn stop(&self) {
         *self
             .wanted
@@ -1315,6 +1372,8 @@ impl AudioService {
     pub fn start(&self, config: AudioConfig, settings: Arc<Settings>) -> Result<(), String> {
         config.settings_patch()?;
         self.apply_settings(settings);
+        self.stopped_by_user.store(false, Ordering::Relaxed);
+        self.for_session.store(false, Ordering::Relaxed);
         self.start_run(config.clone(), true)?;
         *self
             .wanted
