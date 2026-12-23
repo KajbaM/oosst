@@ -6,6 +6,7 @@ import { t } from '../i18n';
 import { notesByShot } from '../notes';
 import { recordedRenderers, useRecordedShot } from '../recordedShot';
 import { formatShotScore, useScoreMode } from '../scoreMode';
+import { shotFace } from '../sessionFace';
 import ShotKindSelect, { kindName } from '../ShotKindSelect';
 import { shotLabel, shotTime } from '../shotNumbers';
 import TargetView, { type Seek } from '../TargetView';
@@ -27,8 +28,13 @@ const drawerLabel = (shot: Shot) =>
  * the session commands (A11). A role without a command sees no control.
  */
 export default function ShotDrawer({ context, selection }: CoachPanelProps) {
-  const { snapshot, target, shotAccess: access } = context;
+  const { snapshot, target: sessionTarget, shotAccess: access } = context;
   const shot = snapshot.shots.find((item) => item.number === selection.shot);
+  // After a target swap, a shot keeps the face that it was shot on.
+  const target = useMemo(
+    () => sessionTarget && shotFace(sessionTarget, snapshot.faces, shot),
+    [sessionTarget, snapshot.faces, shot],
+  );
   const [preferences] = useAnalysisPreferences();
   const [scoreMode] = useScoreMode();
   const [seekAt, setSeekAt] = useState<Seek | null>(null);

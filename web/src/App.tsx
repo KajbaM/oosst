@@ -59,6 +59,7 @@ import {
 } from './shortcuts';
 import ShotSummary, { DistancePanel } from './ShotSummary';
 import ShotTable from './ShotTable';
+import { shotsOnFace } from './sessionFace';
 import { statisticsShots } from './shotNumbers';
 import { perfWindow, stationBanners, useStationStatus, type StationPerf } from './stationStatus';
 import StatusFooter from './StatusFooter';
@@ -679,7 +680,8 @@ export default function App() {
 
   const lastShot = activeShots.at(-1);
   // The station corrects the last shot that counts, not an excluded one.
-  const correctedShot = countedShots.at(-1);
+  // After a target swap, the first shot on the new face starts it again.
+  const correctedShot = shotsOnFace(countedShots.slice(-1), snapshot.faces, snapshot.target_id).at(0);
   const metricRevision = lastShot
     ? Math.min(snapshot.now_us ?? snapshot.elapsed_us, lastShot.t_us + 1_500_001)
     : 0;
@@ -864,7 +866,8 @@ export default function App() {
   const targetProps: CoachPanelContext['targetView'] = {
     target,
     trace,
-    shots: activeShots,
+    // After a target swap, the target shows only the shots on this face.
+    shots: shotsOnFace(activeShots, snapshot.faces, snapshot.target_id),
     live: liveView?.live ?? null,
     renderStyled: (settings, at, x, y) =>
       traceRef.current && target
