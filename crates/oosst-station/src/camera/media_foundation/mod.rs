@@ -148,8 +148,12 @@ pub fn preview_frame(id: &str, settings: &CameraSettingsStore) -> Result<Vec<u8>
     let format = source.format().clone();
     for attempt in 1..=8 {
         let frame = source.next_frame()?;
-        if frame.bytes.is_empty() {
-            tracing::warn!(camera = id, attempt, "Retrying empty camera frame");
+        if frame.bytes.is_empty() || frame.damaged {
+            tracing::warn!(
+                camera = id,
+                attempt,
+                "Retrying empty or damaged camera frame"
+            );
             continue;
         }
         let geometry = FrameGeometry {
