@@ -33,8 +33,8 @@ pub use roll::{
 pub use scale::{ScaleLockResult, ScaleLockStep, UNSTABLE_ADVICE};
 pub use tap::{
     video_onset_us, Tap, TapProblem, TapTestReport, TapTestStep, TapTestView, TAP_BASELINE_US,
-    TAP_MAX_GAP_US, TAP_MAX_TAPS, TAP_MIN_SPACING_US, TAP_MIN_THRESHOLD_PX, TAP_REPEAT_ADVICE,
-    TAP_SEARCH_US,
+    TAP_LEAD_US, TAP_MAX_GAP_US, TAP_MAX_TAPS, TAP_MIN_SPACING_US, TAP_MIN_THRESHOLD_PX,
+    TAP_REPEAT_ADVICE, TAP_SEARCH_US,
 };
 pub use zeroing::{
     ZeroingResult, ZeroingStep, ZeroingView, LARGE_ZERO_ADVICE, MPI_SHOTS_DEFAULT, MPI_SHOTS_RANGE,
