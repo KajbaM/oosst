@@ -260,6 +260,8 @@ When Z changes, the user chooses the scope:
 
 Recomputation uses the stored raw detections (§8). Scores and metrics are re-derived, and the audit log records the change.
 
+The shots of a scope follow the shot time, and not the record number (*2026-12-23*, `correction-by-time`). A promoted shot has the highest record number, but it is at its own time in the shot list. Thus the first shot of a scope and each shot after it in time move. The number orders the shots of one time.
+
 **Last-shot correction scopes.** For a last-shot correction (§6.6) "from now" would leave the corrected shot itself where it was, so the correction prompt offers instead (`oosst_core::correction::CorrectionScope`):
 
 | Scope | Effect |

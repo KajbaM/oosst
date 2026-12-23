@@ -60,6 +60,13 @@ pub(super) fn ended_session(
     Ok((snapshot, faces))
 }
 
+/// The shots of the time-ordered list `shots` up to the shot `last`, or all
+/// shots. The number of a promoted shot does not give its place.
+pub(super) fn up_to(shots: &[CorrectionShot], last: Option<usize>) -> &[CorrectionShot] {
+    let index = last.and_then(|number| shots.iter().position(|shot| shot.number == number));
+    index.map_or(shots, |index| &shots[..=index])
+}
+
 /// The control time of the last recompute (default when none).
 pub(super) fn stored_control_ms(snapshot: &Snapshot) -> u32 {
     snapshot
@@ -83,9 +90,10 @@ pub(super) fn run(
     let shots: Vec<CorrectionShot> = snapshot
         .shots
         .iter()
-        .filter(|shot| shot.counts_in_statistics() && shot.number <= request.shot_number)
+        .filter(|shot| shot.counts_in_statistics())
         .map(|shot| shot.correction_shot())
         .collect();
+    let shots = up_to(&shots, Some(request.shot_number));
     let Some(corrected) = shots.last().filter(|s| s.number == request.shot_number) else {
         return Err(format!("Shot {} not found", request.shot_number));
     };
@@ -116,7 +124,7 @@ pub(super) fn run(
         x_mm: request.x_mm,
         y_mm: request.y_mm,
     };
-    let plan = plan_last_shot_correction(target, zero_old, &shots, click, request.scope).map_err(
+    let plan = plan_last_shot_correction(target, zero_old, shots, click, request.scope).map_err(
         |error| match error {
             CorrectionError::NoShot => "No shot to correct".to_owned(),
             other => format!("Invalid correction: {other:?}"),
@@ -534,6 +542,41 @@ mod tests {
         let xs: Vec<f64> = shots.iter().map(|shot| shot.0).collect();
         assert_eq!(xs[..11], [1.0; 11]);
         assert_eq!(xs[11], 0.0);
+        drop((store, writer));
+        cleanup(&path);
+    }
+
+    /// FR-CAL-011, FR-SHOT-011: a promoted shot has the highest number and
+    /// an earlier time. The user can correct it and each shot after it, and
+    /// the scope follows the time.
+    #[tokio::test]
+    async fn fr_cal_011_correct_a_session_with_a_promoted_shot() {
+        let (path, store, writer, _version) = ended_session("correct-promoted").await;
+        let detail = store.session(SESSION).expect("read").expect("session");
+        let mut snapshot: Snapshot =
+            serde_json::from_value(detail["snapshot"].clone()).expect("snapshot");
+        // Record 13 is a promoted shot between the shots 4 and 5.
+        let mut promoted = (*snapshot.shots[3]).clone();
+        (promoted.id, promoted.number) = (12, 13);
+        promoted.t_us += 300_000;
+        snapshot.shots.insert(4, Arc::new(promoted));
+        writer.save(snapshot, Vec::new()).await.expect("saved");
+        let xs = || -> Vec<f64> { stored(&store, &path).0.iter().map(|shot| shot.0).collect() };
+
+        let last = request(12, CorrectionScope::FromShot);
+        let result = writer.correct_shot(SESSION.into(), last).await;
+        assert_eq!(result.expect("shot 12")["correction"]["shot_number"], 12);
+        let mut expected = [1.0; 13];
+        expected[11] = 0.0;
+        assert_eq!(xs(), expected, "the promoted shot stays");
+
+        let own = request(13, CorrectionScope::FromShot);
+        let result = writer.correct_shot(SESSION.into(), own).await;
+        assert_eq!(result.expect("shot 13")["correction"]["first_shot"], 13);
+        let expected = [
+            1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0,
+        ];
+        assert_eq!(xs(), expected, "the shots after the promoted shot move");
         drop((store, writer));
         cleanup(&path);
     }

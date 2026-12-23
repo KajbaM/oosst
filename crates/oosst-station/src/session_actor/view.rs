@@ -266,12 +266,12 @@ impl ShotView {
     }
 
     /// True when the correction `plan` moves this shot. A counted shot
-    /// moves by its number (docs/10 §6.7). A deleted, excluded or unscored
+    /// moves by its shot time (docs/10 §6.7). A deleted, excluded or unscored
     /// shot moves with the trace at its time, so it has the correct place
     /// when the user restores or includes it.
     pub fn moved_by(&self, plan: &oosst_core::correction::CorrectionPlan) -> bool {
         if self.counts_in_statistics() {
-            plan.moves_shot(self.number)
+            plan.moves_shot(self.t_us, self.number)
         } else {
             plan.moves_sample(self.t_us)
         }
@@ -282,6 +282,7 @@ impl ShotView {
     pub fn correction_shot(&self) -> oosst_core::correction::CorrectionShot {
         oosst_core::correction::CorrectionShot {
             number: self.number,
+            t_us: self.t_us,
             episode_start_us: self.episode_start_us,
             x_mm: self.x_mm,
             y_mm: self.y_mm,

@@ -685,7 +685,7 @@ pub fn shot_correction_preview_json(
     serde_json::to_string(&serde_json::json!({
         "plan": plan,
         "score": score,
-        "moved_shots": shots.iter().filter(|shot| plan.moves_shot(shot.number)).count(),
+        "moved_shots": shots.iter().filter(|shot| plan.moves_shot(shot.t_us, shot.number)).count(),
         "large_limit_mm": large_correction_limit_mm(&target),
     }))
     .map_err(|error| JsValue::from_str(&error.to_string()))
