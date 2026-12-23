@@ -11,9 +11,12 @@ import { t } from './i18n';
  */
 export type DeviceBanner = Omit<Banner, 'action'>;
 
-/** The reason without a "Camera lost: " or "Microphone lost: " prefix. */
+/**
+ * The reason without a "Camera lost: " or "Microphone lost: " prefix and
+ * without its last period: the banner text has the period.
+ */
 export function lossReason(error: string | null | undefined, prefix: string): string {
-  const text = (error ?? '').trim();
+  const text = (error ?? '').trim().replace(/\.$/, '');
   return text.toLowerCase().startsWith(prefix.toLowerCase()) ? text.slice(prefix.length).trim() : text;
 }
 
@@ -82,7 +85,8 @@ export function deviceBanners(
       tone: 'error',
       text: t('banners.microphoneLost', { lossReason: lossReason(doc.audio.error, 'Microphone lost:') }),
     });
-  } else if (!doc.audio.running) {
+  } else if (!doc.audio.running && doc.audio.stopped_by_user !== false) {
+    // Else the station opens the microphone for the session (FR-CAP-009).
     banners.push({
       id: 'microphone',
       tone: 'warn',

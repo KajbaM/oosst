@@ -159,6 +159,8 @@ export interface CameraPerformance {
 
 export interface AudioDiagnostics {
   running: boolean;
+  /** The user stopped the capture, so a session does not open it (FR-CAP-009). */
+  stopped_by_user?: boolean;
   sample_rate?: number;
   captured_samples?: number;
   dropped_samples?: number;
