@@ -554,7 +554,9 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [snapshot.target_id]);
+    // The user can edit a custom target between two sessions: each session
+    // reads its face again.
+  }, [snapshot.session_id, snapshot.target_id]);
 
   useEffect(() => {
     try {

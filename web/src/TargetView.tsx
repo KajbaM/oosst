@@ -283,6 +283,8 @@ function TargetViewContent({
   const [pickedShot, setPickedShot] = useState(0);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   // Cached layers (docs/13 §10.1): static target face and the trace.
+  // The definition, not only the id: an edited custom target keeps its id.
+  const faceDefinition = useMemo(() => JSON.stringify(target), [target]);
   const faceLayer = useRef<{ canvas: HTMLCanvasElement; key: string } | null>(null);
   const traceLayer = useRef<{ canvas: HTMLCanvasElement; key: string; drawn: TraceSegment[] } | null>(null);
   const [showGhost, setShowGhost] = useViewSetting(
@@ -687,7 +689,7 @@ function TargetViewContent({
     const geometryKey = `${pixels}|${centerX}|${centerY}|${scale}`;
 
     // Static layer: redrawn only when the view or the target changes.
-    const faceKey = `${geometryKey}|${target.id}|${display.paper_color}|${display.show_rings}`;
+    const faceKey = `${geometryKey}|${faceDefinition}|${display.paper_color}|${display.show_rings}`;
     if (!faceLayer.current || faceLayer.current.key !== faceKey) {
       const layer = faceLayer.current?.canvas ?? document.createElement('canvas');
       const context = prepareCanvas(layer, pixels);
@@ -875,6 +877,7 @@ function TargetViewContent({
   }, [
     canvasSize,
     correction,
+    faceDefinition,
     live,
     sessionGroup,
     group,
