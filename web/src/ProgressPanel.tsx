@@ -3,8 +3,15 @@ import { personal_bests_json, progress_json, training_volume_json } from '../pkg
 import { requestJson } from './api';
 import { DatePlot, dateLabels } from './AnalysisCharts';
 import { metricDefinitions } from './analysisPreferences';
+import { localDay } from './historyScope';
 import { t } from './i18n';
-import { groupTimes, progressPoints, type ProgressEntry, type ProgressGroup } from './progressData';
+import {
+  groupTimes,
+  localEntries,
+  progressPoints,
+  type ProgressEntry,
+  type ProgressGroup,
+} from './progressData';
 import { formatScore } from './score';
 
 /** The training calendar covers this many weeks (FR-HIST-004). */
@@ -36,7 +43,7 @@ function parse<T>(text: string): T | null {
   return answer.ok ? answer.result : null;
 }
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => localDay(new Date().toISOString());
 
 /** A `YYYY-MM-DD` day in the date format of the browser. */
 function dayLabel(date: string): string {
@@ -78,7 +85,7 @@ export default function ProgressPanel({
     void requestJson<ProgressEntry[]>('/api/v1/history/progress')
       .then((answer) => {
         if (!active) return;
-        setEntries(Array.isArray(answer) ? answer : []);
+        setEntries(Array.isArray(answer) ? localEntries(answer) : []);
         setError(null);
       })
       .catch((reason: unknown) => {

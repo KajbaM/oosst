@@ -2,9 +2,15 @@
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { initSync, progress_json } from '../pkg/oosst_wasm';
-import { groupTimes, progressPoints, type ProgressEntry, type ProgressGroup } from './progressData';
+import {
+  groupTimes,
+  localEntries,
+  progressPoints,
+  type ProgressEntry,
+  type ProgressGroup,
+} from './progressData';
 
 const here = dirname(fileURLToPath(import.meta.url));
 beforeAll(() => {
@@ -103,5 +109,19 @@ describe('FR-HIST-002 time order', () => {
       { start: '2026-11-04', started_utc: same, n: 1, mean: 2 },
     ]);
     expect(times[1]).toBeGreaterThan(times[0]);
+  });
+});
+
+describe('FR-HIST-004 local days', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('fr_hist_004_a_session_is_on_its_local_day', () => {
+    const late = { ...entry('late', '2026-11-02', 100, {}), started_utc: '2026-11-02T23:30:00.000Z' };
+    vi.stubEnv('TZ', 'Europe/Ljubljana');
+    expect(localEntries([late])[0].date).toBe('2026-11-03');
+    vi.stubEnv('TZ', 'America/New_York');
+    expect(localEntries([late])[0].date).toBe('2026-11-02');
+    const early = { ...late, started_utc: '2026-11-03T02:00:00.000Z' };
+    expect(localEntries([early])[0].date).toBe('2026-11-02');
   });
 });
