@@ -56,7 +56,7 @@ fn hello(client_id: &str, resume: Option<&Client>) -> Value {
 
 #[tokio::test]
 async fn e2e_02_fr_hub_004_two_hub_clients_receive_identical_aim_sequences() {
-    let station = station(HubConfig::default(), true).await;
+    let station = station_named("s-1", true).await;
     let (hub, discovery) = hub(station.addr, true).await;
     let mut first = Client::connect_hello_at(hub, RELAY, hello("browser-1", None)).await;
     let mut second = Client::connect_hello_at(hub, RELAY, hello("browser-2", None)).await;
@@ -111,7 +111,7 @@ fn station_info(client: &Client) -> Value {
 
 #[tokio::test]
 async fn e2e_03_fr_hub_004_reconnect_through_the_hub_resumes_without_missing_samples() {
-    let station = station(HubConfig::default(), true).await;
+    let station = station_named("s-1", true).await;
     let (hub, _discovery) = hub(station.addr, true).await;
     let mut client = Client::connect_hello_at(hub, RELAY, hello("browser-1", None)).await;
     client.collect(Duration::from_millis(800)).await;
@@ -144,6 +144,17 @@ async fn closing_station(
     let addr = listener.local_addr().expect("address");
     let (sender, received) = oneshot::channel();
     tokio::spawn(async move {
+        // The hub reads the station id first.
+        let (mut stream, _) = listener.accept().await.expect("accept");
+        let mut request = [0_u8; 1024];
+        let _ = stream.read(&mut request).await.expect("info request");
+        let info = json!({"mode": "station", "station_id": "s-1", "lane_number": 1}).to_string();
+        let info = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{info}",
+            info.len()
+        );
+        stream.write_all(info.as_bytes()).await.expect("info");
+        drop(stream);
         let (stream, _) = listener.accept().await.expect("accept");
         let mut bearer = None;
         // The tungstenite `Callback` trait fixes the error type of the closure.
@@ -249,7 +260,7 @@ async fn fr_hub_003_a_revoke_of_the_hub_on_a_lane_does_not_reach_the_browser() {
 
 #[tokio::test]
 async fn fr_hub_004_relay_needs_a_listed_and_paired_station() {
-    let station = station(HubConfig::default(), false).await;
+    let station = station_named("s-1", false).await;
     let (hub, _discovery) = hub(station.addr, false).await;
     let origin = format!("http://127.0.0.1:{}", hub.port());
     for (path, status) in [(RELAY, 409), ("/api/v1/hub/stations/s-9/ws", 404)] {

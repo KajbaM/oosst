@@ -647,7 +647,8 @@ async fn hub_paired(hub: SocketAddr) -> Value {
 #[tokio::test]
 async fn fr_hub_003_hub_pairs_by_pin_keeps_the_token_and_sees_a_revoke() {
     use crate::hub_pairing::{verify_all, Check, TOKENS_FILE};
-    let rig = rig().await;
+    let network = crate::network_api::NetworkState::new(false, false, Some("s-1".to_owned()));
+    let rig = rig_with(Arc::new(network)).await;
     let folder = std::env::temp_dir().join(format!("oosst-hub-pair-{}", uuid::Uuid::now_v7()));
     let (hub, _) = hub_of(&rig, &folder).await;
     let pair = "/api/v1/hub/stations/s-1/pair";

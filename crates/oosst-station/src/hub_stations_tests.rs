@@ -166,7 +166,8 @@ async fn fr_hub_002_station_added_by_address() {
     assert_eq!(stored["schema"], hub_stations_api::FILE_SCHEMA);
     assert_eq!(stored["stations"][0]["url"], url, "{stored}");
     let restarted = Arc::new(Discovery::new(Arc::clone(&hub.stats)).with_file(Some(file.clone())));
-    hub_stations_api::restore(Arc::clone(&restarted));
+    hub_stations_api::restore(&restarted);
+    crate::hub_identity::check_all(&restarted).await;
     let first = restarted.stations();
     assert_eq!(first.len(), 1);
     assert_eq!(first[0].source, Source::Manual);
@@ -181,9 +182,56 @@ async fn fr_hub_002_station_added_by_address() {
     })
     .await;
     assert!(online.is_ok(), "{:?}", restarted.stations());
+
+    // The stored address is old, and the lane number changed. The check
+    // finds the station again at the URL and shows the new number.
+    let old = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    let mut stale = stored.clone();
+    stale["stations"][0]["port"] = json!(old.local_addr().expect("address").port());
+    drop(old);
+    std::fs::write(&file, stale.to_string()).expect("file");
+    lane.state
+        .app_settings
+        .patch(&json!({"station": {"lane_number": 7}}))
+        .expect("lane number");
+    let moved = Arc::new(Discovery::new(Arc::clone(&hub.stats)).with_file(Some(file.clone())));
+    hub_stations_api::restore(&moved);
+    crate::hub_identity::check_all(&moved).await;
+    let found = &moved.stations()[0];
+    assert_eq!(found.state, Presence::Online, "{found:?}");
+    assert_eq!((found.port, found.lane), (lane.addr.port(), 7), "{found:?}");
     if let Some(folder) = file.parent() {
         let _ = std::fs::remove_dir_all(folder);
     }
+}
+
+/// FR-HUB-002: a copied library gives two stations with one station id.
+/// The second one does not replace the first one without a message.
+#[tokio::test]
+async fn fr_hub_002_two_stations_with_one_id_are_refused() {
+    let lane = || {
+        serve(
+            StationMode::Station,
+            Some("copied"),
+            None,
+            Limits::default(),
+        )
+    };
+    let (first, second) = (lane().await, lane().await);
+    let hub = serve(StationMode::Hub, None, None, Limits::default()).await;
+    let url = |station: &Station| format!("http://127.0.0.1:{}/", station.addr.port());
+    let (status, entry) = add(&hub, &url(&first)).await;
+    assert_eq!(status, 200, "{entry}");
+    let (status, error) = add(&hub, &url(&second)).await;
+    assert_eq!(status, 409, "{error}");
+    assert_eq!(error["error"]["code"], "duplicate_station_id", "{error}");
+    assert_eq!(
+        error["error"]["details"]["address"],
+        first.addr.to_string(),
+        "{error}"
+    );
+    let (_, body) = http(&hub, "GET", "/api/v1/hub/stations", None).await;
+    assert_eq!(json_of(&body)["stations"][0]["port"], first.addr.port());
 }
 
 #[tokio::test]

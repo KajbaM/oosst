@@ -311,12 +311,12 @@ fn nfr_sec_002_fr_hub_002_discovery_only_in_hub_mode() {
         (
             false,
             true,
-            json!({"state": "off", "reason": "lan_off", "ignored_records": 0}),
+            json!({"state": "off", "reason": "lan_off", "identity_mismatches": 0, "ignored_records": 0}),
         ),
         (
             true,
             false,
-            json!({"state": "off", "reason": "mdns_off", "ignored_records": 0}),
+            json!({"state": "off", "reason": "mdns_off", "identity_mismatches": 0, "ignored_records": 0}),
         ),
     ] {
         let hub = start(
@@ -356,7 +356,7 @@ fn nfr_sec_002_fr_hub_002_discovery_only_in_hub_mode() {
     .expect("hub");
     assert_eq!(
         failed.state_json(),
-        json!({"state": "failed", "error": "no multicast", "ignored_records": 0})
+        json!({"state": "failed", "error": "no multicast", "identity_mismatches": 0, "ignored_records": 0})
     );
     // The hub does not advertise `_oosst._tcp` (docs/17 §1).
     assert!(!StationMode::Hub.advertises());

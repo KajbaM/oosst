@@ -71,16 +71,13 @@ impl CollectStats {
 }
 
 /// The address, the `Host` header and the token of a paired station that
-/// has a local address.
-fn station(discovery: &Discovery, station_id: &str) -> Option<(SocketAddr, String, String)> {
-    let entry = discovery.station(station_id)?;
-    if !hub_discovery::is_local_address(entry.address) {
-        discovery.refused(entry.address, "collect");
-        return None;
-    }
+/// answers at its listed address.
+async fn station(discovery: &Discovery, station_id: &str) -> Option<(SocketAddr, String, String)> {
     let token = discovery.tokens.token(station_id)?;
-    let address = SocketAddr::new(entry.address, entry.port);
-    Some((address, address.to_string(), token))
+    let (address, authority) = crate::hub_identity::address(discovery, station_id)
+        .await
+        .ok()?;
+    Some((address, authority, token))
 }
 
 /// The ids of the finished sessions of a session list.
@@ -123,7 +120,7 @@ pub async fn collect_once(state: &AppState, discovery: &Discovery) -> usize {
 }
 
 async fn collect_station(state: &AppState, discovery: &Discovery, station_id: &str) -> usize {
-    let Some((address, authority, token)) = station(discovery, station_id) else {
+    let Some((address, authority, token)) = station(discovery, station_id).await else {
         return 0;
     };
     let stats = &discovery.collect;
