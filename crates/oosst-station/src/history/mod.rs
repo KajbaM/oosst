@@ -21,6 +21,7 @@
 //! - `profile_delete`: delete of an unused shooter or equipment profile.
 //! - `calibration`: calibration profiles and versions (FR-CAL-015).
 //! - `paired`: paired LAN clients (FR-NET-003).
+//! - `collected`: the collection journal of a hub (FR-HUB-007).
 
 pub(crate) mod aim;
 pub mod annotations;
@@ -28,6 +29,7 @@ pub mod archive;
 mod audio;
 pub mod backups;
 pub mod calibration;
+pub mod collected;
 pub mod correction;
 pub mod custom_targets;
 pub mod delay;
@@ -339,6 +341,9 @@ enum Op {
     /// Read the station id; store the candidate first if none exists
     /// (FR-NET-004).
     StationId(String),
+    /// Store a row of the collection journal: station id, session id,
+    /// entry (FR-HUB-007).
+    Collected(String, String, collected::Entry),
 }
 
 struct WriteRequest {
@@ -877,6 +882,18 @@ impl HistoryWriter {
             other => Err(format!("station id is not a string: {other}")),
         }
     }
+
+    /// Stores a row of the collection journal of a hub (FR-HUB-007).
+    pub async fn collected(
+        &self,
+        station_id: String,
+        session_id: String,
+        entry: collected::Entry,
+    ) -> Result<(), String> {
+        self.send(Op::Collected(station_id, session_id, entry))
+            .await
+            .map(|_| ())
+    }
 }
 
 /// The test side of [`HistoryWriter::gated`].
@@ -1122,6 +1139,9 @@ impl Writer {
             Op::PairedSeen(id, utc) => paired::seen(&self.connection, id, utc),
             Op::PairedDelete(id) => paired::delete(&self.connection, id),
             Op::StationId(candidate) => station::station_id(&self.connection, candidate),
+            Op::Collected(station, session, entry) => {
+                collected::store(&self.connection, station, session, entry)
+            }
         }
     }
 }

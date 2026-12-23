@@ -127,10 +127,26 @@ Priority: S (Should) · Milestone: - · Ref: 07, 12 · Origin: project owner req
 - **THEN** the row keeps the 12 shots and the total, and it shows the time of the last data
 
 ### Requirement: FR-HUB-007 Collection of finished sessions
-The hub SHALL copy the `.oosst` export of each finished session of a paired station into its own library with the import of FR-DATA-005. The station SHALL keep its own copy.
+The hub SHALL copy the `.oosst` export of each finished session of a paired station into its own library with the import of FR-DATA-005, and SHALL copy it again after a change on the station. The hub SHALL NOT replace a copy that the user changed on the hub, and SHALL NOT bring back a copy that the user deleted there. The station SHALL keep its own copy.
 
 Priority: C (Could) · Milestone: - · Ref: 16 §7 · Origin: project owner request, 2026-12-15
 
 #### Scenario: Session collected
 - **WHEN** a lane finishes a session while the hub is connected
 - **THEN** the session opens in the History of the hub with the same shots, scores and traces as on the station
+
+#### Scenario: Correction on the station after the collection
+- **WHEN** the user corrects a collected session on the station (`crates/oosst-station/tests/hub_collect.rs`)
+- **THEN** the copy in the library of the hub gets the corrected values
+
+#### Scenario: Session changed on the hub and on the station
+- **WHEN** a collected session changes on the hub and later on the station
+- **THEN** the hub keeps its copy, and the tile of the lane shows the number of conflicts
+
+#### Scenario: Copy deleted on the hub
+- **WHEN** the user deletes a collected session in the History of the hub
+- **THEN** the session does not come back, and the station keeps it
+
+#### Scenario: Session that the hub cannot copy
+- **WHEN** 4 sessions of a station always fail and a fifth session is good
+- **THEN** the hub collects the fifth session, and the tile of the lane shows the number of failed sessions with the last error

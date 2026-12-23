@@ -284,6 +284,14 @@ function LaneTile({
           {status !== null && status.gaps > 0 && (
             <p className="hub-lost">{t('hub.gaps', { count: status.gaps })}</p>
           )}
+          {station.collect.error !== null && (
+            <p className="hub-lost">
+              {t('hub.collectFailed', { count: station.collect.failed, reason: station.collect.error })}
+            </p>
+          )}
+          {station.collect.conflicts > 0 && (
+            <p className="hub-lost">{t('hub.collectConflicts', { count: station.collect.conflicts })}</p>
+          )}
         </>
       )}
     </article>

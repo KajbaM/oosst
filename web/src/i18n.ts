@@ -22,6 +22,9 @@ const en = {
   'hub.lastData': 'Connection lost. Last data at {time}.',
   'hub.targetMissing': 'The target of this lane is not available.',
   'hub.gaps': 'Lost data parts since the start of this page: {count}',
+  'hub.collectFailed': 'Sessions not copied to the hub: {count}. {reason}',
+  'hub.collectConflicts':
+    'Sessions changed on the hub and on the lane: {count}. Delete the session in History of the hub to copy it from the lane again.',
   'hub.pinLabel': 'PIN of the station',
   'hub.pinFor': 'PIN of {name}',
   'hub.pair': 'Pair',

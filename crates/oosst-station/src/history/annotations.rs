@@ -99,6 +99,13 @@ pub(super) fn run(
     if status == "discarded" {
         return Err("Session is discarded".to_owned());
     }
+    // A hub finds the changed session by this time (FR-HUB-007).
+    transaction
+        .execute(
+            &format!("UPDATE session SET updated_utc={NOW_UTC} WHERE id=?1"),
+            [session_id],
+        )
+        .map_err(error)?;
     let id = match change {
         AnnotationChange::Add(new) => {
             let shot_id: Option<String> = match &new.shot {

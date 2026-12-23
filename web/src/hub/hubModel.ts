@@ -19,6 +19,17 @@ export interface HubStation {
   last_seen_unix_ms: number;
   source: 'mdns' | 'manual';
   paired: boolean;
+  collect: LaneCollect;
+}
+
+/** The collection of the finished sessions of a station (FR-HUB-007). */
+export interface LaneCollect {
+  /** The sessions that wait for a new try. */
+  failed: number;
+  /** The sessions that changed on the hub and on the station. */
+  conflicts: number;
+  /** The last error, or null. */
+  error: string | null;
 }
 
 /** The aim samples that a tile keeps for its trace. */
@@ -63,6 +74,15 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
+function parseCollect(value: unknown): LaneCollect {
+  const { failed, conflicts, error } = isObject(value) ? value : {};
+  return {
+    failed: typeof failed === 'number' ? failed : 0,
+    conflicts: typeof conflicts === 'number' ? conflicts : 0,
+    error: typeof error === 'string' ? error : null,
+  };
+}
+
 function parseStation(value: unknown): HubStation | null {
   if (!isObject(value)) return null;
   const { station_id, name, lane, address, port, state, last_seen_unix_ms, source, paired } = value;
@@ -77,6 +97,7 @@ function parseStation(value: unknown): HubStation | null {
     last_seen_unix_ms: typeof last_seen_unix_ms === 'number' ? last_seen_unix_ms : 0,
     source: source === 'manual' ? 'manual' : 'mdns',
     paired: paired === true,
+    collect: parseCollect(value.collect),
   };
 }
 

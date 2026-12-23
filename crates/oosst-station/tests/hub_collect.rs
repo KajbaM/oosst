@@ -70,6 +70,19 @@ async fn shots(port: u16, id: &str) -> Vec<Value> {
         .collect()
 }
 
+/// Waits until the station list of the hub meets `done`.
+async fn wait_for(hub: u16, what: &str, done: impl Fn(&Value) -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(40);
+    loop {
+        let (_, list) = json_request(hub, "GET", "/api/v1/hub/stations", None).await;
+        if done(&list) {
+            return;
+        }
+        assert!(Instant::now() < deadline, "not in time: {what}: {list}");
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    }
+}
+
 #[tokio::test]
 async fn fr_hub_007_hub_collects_a_finished_session_of_a_paired_station() {
     let station_folder = folder("collect-station");
@@ -124,6 +137,31 @@ async fn fr_hub_007_hub_collects_a_finished_session_of_a_paired_station() {
         json!({"imported": 1, "conflicts": 0, "failed": 0}),
         "{list}"
     );
+
+    // A change on the station replaces the copy of the hub.
+    let path = format!("/api/v1/sessions/{id}");
+    let rename = |title: &str| Some(json!({"title": title}));
+    let (status, body) = json_request(station.port, "PATCH", &path, rename("Corrected")).await;
+    assert_eq!(status, 200, "{body}");
+    wait_for(hub.port, "the corrected session", |list| {
+        list["collect"]["imported"] == 2
+    })
+    .await;
+    let (_, copy) = json_request(hub.port, "GET", &path, None).await;
+    assert_eq!(copy["title"], "Corrected");
+    assert_eq!(shots(hub.port, &id).await, station_shots);
+
+    // The hub does not replace a copy that the user changed on the hub.
+    let (status, body) = json_request(hub.port, "PATCH", &path, rename("Hub title")).await;
+    assert_eq!(status, 200, "{body}");
+    let (status, body) = json_request(station.port, "PATCH", &path, rename("Lane title")).await;
+    assert_eq!(status, 200, "{body}");
+    wait_for(hub.port, "the conflict", |list| {
+        list["stations"][0]["collect"]["conflicts"] == 1
+    })
+    .await;
+    let (_, copy) = json_request(hub.port, "GET", &path, None).await;
+    assert_eq!(copy["title"], "Hub title");
 
     let _ = station.child.kill();
     let _ = hub.child.kill();

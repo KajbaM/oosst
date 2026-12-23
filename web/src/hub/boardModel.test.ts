@@ -13,6 +13,7 @@ const station: HubStation = {
   last_seen_unix_ms: 1,
   source: 'mdns',
   paired: true,
+  collect: { failed: 0, conflicts: 0, error: null },
 };
 
 const totals = (shots: number, total_int: number, total_tenths: number): Totals => ({
