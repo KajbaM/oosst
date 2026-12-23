@@ -16,7 +16,7 @@ Every frame delivered by a camera adapter (`14-system-architecture.md`) has:
 
 | Field | Type | Meaning |
 |---|---|---|
-| `seq` | u64 | Driver or adapter sequence number. Gaps mean dropped frames. |
+| `seq` | u64 | Frame number in the capture run. It starts with the driver sequence number of the first frame and always increases. Gaps mean dropped frames. *Implementation (2026-12-23, FR-CAP-003):* a driver number that does not increase gives the next frame number and counts in `driver_sequence_anomalies`. Each start of a capture is a new run, so a reader never compares numbers of two runs. |
 | `t_arrival_us` | i64 | Host time when the adapter dequeued the frame (session clock). Used for the arrival-latency figure (NFR-LAT-001). |
 | `t_capture_us` | i64 | **Mid-exposure time** on the session clock. It is computed from the driver timestamp: V4L2 buffer timestamp (CLOCK_MONOTONIC) or Media Foundation sample time (QPC). The adapter corrects to mid-exposure when the driver reports start-of-frame or end-of-frame and the exposure time is known. |
 | `width`, `height`, `stride` | u32 | Frame geometry |
