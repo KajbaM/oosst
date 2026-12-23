@@ -23,6 +23,9 @@ mod debug_tests;
 pub mod flicker;
 pub mod fusion;
 pub mod gaps;
+pub mod hole;
+#[cfg(test)]
+mod hole_tests;
 pub mod kalman;
 pub mod live_d1;
 pub mod luma;
