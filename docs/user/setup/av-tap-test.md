@@ -20,7 +20,7 @@ The result shows the A/V offset in ms. Settings → **Sound** shows the same val
 |---|---|
 | The target was not in view before it | Hold the aim on the target for a moment before each tap. |
 | The camera lost the target or frames at the shake | Tap more lightly. Close other programs that use much CPU time, or select a lower frame rate. |
-| No image shake found | Tap a little harder, or nearer to the camera. |
+| No image shake found | Tap a little harder, or nearer to the camera. Hold the aim as in the last second before a shot. |
 
 ## When to do the test again
 
