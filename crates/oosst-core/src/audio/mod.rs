@@ -8,6 +8,7 @@ pub mod channels;
 pub mod classify;
 pub mod clock;
 pub mod context;
+pub mod drift;
 pub mod dsp;
 pub mod event_record;
 pub mod features;
