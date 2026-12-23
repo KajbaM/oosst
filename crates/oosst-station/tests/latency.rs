@@ -51,21 +51,32 @@ async fn client(port: u16, name: &str) -> mpsc::UnboundedReceiver<(Instant, Valu
 }
 
 /// The first message of `kind` that `accept` takes, within 10 s.
+async fn next_of(
+    receiver: &mut mpsc::UnboundedReceiver<(Instant, Value)>,
+    kind: &str,
+    accept: impl Fn(&Value) -> bool,
+) -> Option<(Instant, Value)> {
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    loop {
+        let next = tokio::time::timeout_at(deadline, receiver.recv())
+            .await
+            .ok()?
+            .expect("client open");
+        if next.1["type"] == kind && accept(&next.1) {
+            return Some(next);
+        }
+    }
+}
+
+/// [`next_of`] for a message that must come.
 async fn wait_for(
     receiver: &mut mpsc::UnboundedReceiver<(Instant, Value)>,
     kind: &str,
     accept: impl Fn(&Value) -> bool,
 ) -> (Instant, Value) {
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
-    loop {
-        let next = tokio::time::timeout_at(deadline, receiver.recv())
-            .await
-            .unwrap_or_else(|_| panic!("no {kind} message"))
-            .expect("client open");
-        if next.1["type"] == kind && accept(&next.1) {
-            return next;
-        }
-    }
+    next_of(receiver, kind, accept)
+        .await
+        .unwrap_or_else(|| panic!("no {kind} message"))
 }
 
 async fn action(port: u16, name: &str) {
@@ -114,16 +125,38 @@ async fn nfr_lat_004_nfr_lat_005_shot_and_command_latency_at_two_clients() {
     // NFR-LAT-004: the first shot at both clients.
     let mut worst = Duration::ZERO;
     for receiver in &mut clients {
-        let (at, message) = wait_for(receiver, "shot.created", |_| true).await;
+        let Some((at, message)) = next_of(receiver, "shot.created", |_| true).await else {
+            // The reason of a missed shot: the decision, or no sound at all.
+            let (_, session) = json_request(port, "GET", "/api/v1/session", None).await;
+            panic!(
+                "no shot.created message: now {}, first true shot {}, shots {}, sound events {}, \
+                 rejections {}, episodes {}, aiming state {}",
+                session["now_us"],
+                truth["shots"][0],
+                session["shots"],
+                session["sound_events"],
+                session["rejections"],
+                session["episodes"],
+                session["aiming_state"],
+            );
+        };
         let t_shot = message["data"]["t_us"].as_i64().expect("shot time");
         let latency = at.saturating_duration_since(instant_of(t_shot + origin_us));
         worst = worst.max(latency);
     }
     println!("shot latency {worst:?}");
-    assert!(
-        worst <= Duration::from_millis(100),
-        "t_shot to shot.created {worst:?}"
-    );
+    if worst > Duration::from_millis(100) {
+        // `shot.created` comes after the commit of the shot, so a slow disk
+        // is a part of the latency. The two values show how large it is.
+        let (_, doc) = json_request(port, "GET", "/api/v1/diagnostics", None).await;
+        panic!(
+            "t_shot to shot.created {worst:?}; History writes {}, waits of the actor {}, \
+             stages of the aim latency {}",
+            doc["history"]["write_us"],
+            doc["session"]["history_wait_us"],
+            doc["session"]["aim_latency_stages_ms"],
+        );
+    }
 
     // NFR-LAT-005: pause and resume reach both clients within 150 ms.
     for (name, wanted) in [("session.pause", "paused"), ("session.resume", "running")] {
