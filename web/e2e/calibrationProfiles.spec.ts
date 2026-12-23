@@ -98,9 +98,14 @@ const cameraSettings = (zero: [number, number]) => ({
 // The settings page must not replace a camera that is only unplugged.
 test('FR-CAP-001 the saved camera stays selected while it is not connected', async ({ page }) => {
   const selected: unknown[] = [];
+  let refuse = false;
   await mockCamera(page, false, () => cameraSettings([0, 0]));
   await page.route('**/api/v1/settings/camera', (route) => {
     selected.push(route.request().postDataJSON());
+    if (refuse) {
+      const error = { code: 'conflict', message: 'Camera is in use', details: null };
+      return route.fulfill({ status: 409, json: { error } });
+    }
     return route.fulfill({ json: cameraSettings([0, 0]) });
   });
   await page.goto('/');
@@ -110,9 +115,17 @@ test('FR-CAP-001 the saved camera stays selected while it is not connected', asy
   await expect(select.locator('option:checked')).toHaveText('cam-saved · not connected');
   await expect(page.locator('.device-picker-row .device-state')).toHaveText('NOT CONNECTED');
   expect(selected).toEqual([]);
+  // The station refuses the other camera: the page shows the saved one and the error.
+  refuse = true;
+  await select.selectOption('cam-other');
+  await expect(page.getByRole('alert').filter({ hasText: 'Camera is in use' })).toBeVisible();
+  await expect(select).toHaveValue('cam-saved');
+  refuse = false;
+  selected.length = 0;
   // The user can select the connected camera.
   await select.selectOption('cam-other');
   await expect.poll(() => selected).toEqual([{ device_id: 'cam-other' }]);
+  await expect(select).toHaveValue('cam-other');
 });
 
 test('FR-SET-005 calibration profiles, current values and the version diff', async ({ page }) => {

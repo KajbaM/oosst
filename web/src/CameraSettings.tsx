@@ -363,8 +363,8 @@ export default function CameraSettings({
     };
   }, [previewing, deviceId]);
 
+  /** Selects a camera. The page keeps the former one when the station refuses the choice. */
   async function selectDevice(nextDeviceId: string) {
-    setDeviceId(nextDeviceId);
     setPreviewing(false);
     if (!nextDeviceId) return;
     try {
@@ -372,6 +372,7 @@ export default function CameraSettings({
         method: 'PUT',
         body: JSON.stringify({ device_id: nextDeviceId }),
       });
+      setDeviceId(nextDeviceId);
       setError('');
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : t('camera.couldNotSaveSelected'));
@@ -392,6 +393,7 @@ export default function CameraSettings({
       setError('');
       setPreviewing(false);
     } catch (reason) {
+      setModeChoice(activeMode ?? (modes ? preferredMode(modes) : null));
       setError(reason instanceof Error ? reason.message : t('camera.cameraModeCouldNot'));
     }
   }
