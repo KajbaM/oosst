@@ -92,6 +92,72 @@ fn fr_set_011_profiles_skip_identical_and_rename_same_name() {
     assert_eq!(plan.profiles[0].name.as_deref(), Some("Pistol (imported)"));
 }
 
+/// A second import of the same file adds nothing, also when the first
+/// import changed the name. A long name keeps its suffix.
+#[test]
+fn fr_set_011_a_second_import_of_a_renamed_profile_adds_nothing() {
+    let profile = |name: &str, notes: &str| {
+        json!({"id": "e1", "name": name, "gun_type": "air_pistol", "projectile_mm": 4.5,
+        "notes": notes, "camera": {}, "detection": {}, "audio": {}})
+    };
+    let import = |stored: &[Value], item: &Value| {
+        let file = json!({"schema": EXPORT_SCHEMA, "settings": {}, "equipment": [item]});
+        let plan = plan(
+            &file,
+            &Settings::default(),
+            &[],
+            stored,
+            oosst_core::audio::FireMode::Air,
+            None,
+        )
+        .unwrap_or_else(|problems| panic!("{problems:?}"));
+        let name = plan.profiles.first().and_then(|patch| patch.name.clone());
+        (plan.profile_skip, name)
+    };
+    let mut stored = vec![profile("Pistol", "")];
+    let club = profile("Pistol", "club");
+    let (_, name) = import(&stored, &club);
+    assert_eq!(name.as_deref(), Some("Pistol (imported)"));
+    stored.push(profile("Pistol (imported)", "club"));
+    assert_eq!(import(&stored, &club), (1, None));
+    let (_, name) = import(&stored, &profile("Pistol", "match"));
+    assert_eq!(name.as_deref(), Some("Pistol (imported 2)"));
+    let long = "P".repeat(80);
+    let (_, name) = import(&[profile(&long, "")], &profile(&long, "club"));
+    assert_eq!(name, Some(format!("{} (imported)", "P".repeat(69))));
+}
+
+/// A12: a profile of an older station imports with its other values. The
+/// row of the station that made the file still has the former keys.
+#[test]
+fn fr_set_011_a_profile_with_former_keys_imports() {
+    let old = json!({"id": "e1", "name": "Old", "gun_type": "air_pistol", "projectile_mm": 4.5,
+        "notes": "", "camera": {},
+        "detection": {"lens": {"k1": 0.1}, "d4": {"enabled": true}, "d1": {"threshold": 90}},
+        "audio": {"shot": {"gates": {"dry": {"G5": false}}, "velocity_lead_ms": 3.0}}});
+    let import = |stored: &[Value]| {
+        plan(
+            &json!({"schema": EXPORT_SCHEMA, "settings": {}, "equipment": [profile_fields(&old)]}),
+            &Settings::default(),
+            &[],
+            stored,
+            oosst_core::audio::FireMode::Air,
+            None,
+        )
+        .unwrap_or_else(|problems| panic!("{problems:?}"))
+    };
+    let new = import(&[]);
+    assert_eq!(new.profiles.len(), 1);
+    let detection = new.profiles[0].detection.as_ref().expect("detection");
+    assert_eq!(detection["d1"]["threshold"], 90);
+    let audio = new.profiles[0].audio.as_ref().expect("audio");
+    assert_eq!(audio["shot"]["gates"], json!({"relative_level": false}));
+    for former in ["k1", "d4", "G5", "velocity_lead_ms"] {
+        assert!(!format!("{detection}{audio}").contains(former), "{former}");
+    }
+    assert_eq!(import(std::slice::from_ref(&old)).profile_skip, 1);
+}
+
 #[test]
 fn fr_set_011_device_ids_stay_on_their_computer() {
     let mut base = Settings::default();
