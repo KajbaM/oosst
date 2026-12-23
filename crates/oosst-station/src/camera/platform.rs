@@ -90,6 +90,45 @@ impl FrameNumbers {
     }
 }
 
+/// The error of a capture that ended with a panic of one of its threads.
+const PIPELINE_FAULT: &str = "The camera pipeline stopped after an internal error";
+
+/// The bytes of a frame that stops the vision thread with a panic.
+#[cfg(test)]
+pub(super) const FAULT_FRAME: &[u8] = b"fault";
+
+/// Ends the threads of a capture when the capture thread leaves its scope,
+/// also with a panic. The scope waits for its threads.
+struct EndOnDrop<'a>(&'a AtomicBool);
+
+impl Drop for EndOnDrop<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
+}
+
+/// Tells the capture thread that its thread stopped with a panic.
+struct FaultOnPanic<'a>(&'a AtomicBool);
+
+impl Drop for FaultOnPanic<'_> {
+    fn drop(&mut self) {
+        if std::thread::panicking() {
+            self.0.store(true, Ordering::Release);
+        }
+    }
+}
+
+/// `crossbeam_utils::thread::scope` that gives a panic of `run` or of one
+/// of its threads as an error.
+fn caught_scope<'env, R>(
+    run: impl FnOnce(&crossbeam_utils::thread::Scope<'env>) -> R,
+) -> std::thread::Result<R> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        crossbeam_utils::thread::scope(run)
+    }))
+    .and_then(|result| result)
+}
+
 /// Hands a captured frame to the vision thread. A live source drops the
 /// oldest frame when the queue is full (A4). A lossless source (`replay`
 /// and `record-raw --simulate`, FR-DATA-009) waits in steps of 1 ms until the queue has space, or until
@@ -371,8 +410,11 @@ fn stream_pipeline(
     // Set when the vision thread enters its loop (`thread-start-priority`
     // design D5).
     let vision_ready = AtomicBool::new(false);
-    let result = crossbeam_utils::thread::scope(|scope| {
+    let fault = AtomicBool::new(false);
+    let result = caught_scope(|scope| {
         let running = &running;
+        let fault = &fault;
+        let _end = EndOnDrop(running);
         let counters = counters.as_ref();
         let captured = &captured;
         let preview = &preview;
@@ -384,6 +426,7 @@ fn stream_pipeline(
             .builder()
             .name("cam-vision".to_owned())
             .spawn(move |_| {
+                let _fault = FaultOnPanic(fault);
                 counters.vision_priority_raised.store(
                     crate::thread_priority::raise(crate::thread_priority::Class::High),
                     Ordering::Relaxed,
@@ -477,6 +520,8 @@ fn stream_pipeline(
                                 .store(Some(std::sync::Arc::new(scale)));
                         }
                     }
+                    #[cfg(test)]
+                    assert_ne!(frame.bytes, FAULT_FRAME, "a fault of the test");
                     let mut luma = std::mem::take(&mut spare_luma);
                     let geometry = FrameGeometry {
                         width: format.width,
@@ -624,6 +669,17 @@ fn stream_pipeline(
                         }
                     }
                 }
+                // No frame comes after the last one, so its sample does not
+                // wait for the look-ahead (docs/08 §6.2).
+                let last = tracker.flush();
+                if last.iter().next().is_some() {
+                    counters.record_released(
+                        &last,
+                        |t_us| session_instant(started_at, t_us),
+                        (format.width, format.height),
+                    );
+                    settings.tracking.samples_ready.notify_one();
+                }
             });
         let preview_sender = frames.clone();
         // The preview thread also sends the debug data (FR-DET-012). It
@@ -632,6 +688,7 @@ fn stream_pipeline(
             .builder()
             .name("cam-preview".to_owned())
             .spawn(move |_| {
+                let _fault = FaultOnPanic(fault);
                 let mut next_preview_at = Duration::ZERO;
                 let mut debug_output = DebugOutput::default();
                 while running.load(Ordering::Acquire) {
@@ -704,6 +761,9 @@ fn stream_pipeline(
                 if frames.is_closed() && !counters.session_capture.load(Ordering::Acquire) {
                     break Ok(());
                 }
+                if fault.load(Ordering::Acquire) {
+                    break Err(PIPELINE_FAULT.to_owned());
+                }
                 // The time outside `next_frame` since the last read (A10).
                 let read_at = std::time::Instant::now();
                 if let Some(last) = last_read {
@@ -749,8 +809,10 @@ fn stream_pipeline(
                         .fetch_add(1, Ordering::Relaxed),
                 };
                 counters.captured.fetch_add(1, Ordering::Relaxed);
-                let stop =
-                    || frames.is_closed() && !counters.session_capture.load(Ordering::Acquire);
+                let stop = || {
+                    fault.load(Ordering::Acquire)
+                        || frames.is_closed() && !counters.session_capture.load(Ordering::Acquire)
+                };
                 if hand_over(captured, (read_done, number, frame), lossless, stop) {
                     counters.pipeline_drops.fetch_add(1, Ordering::Relaxed);
                 }
@@ -770,10 +832,31 @@ fn stream_pipeline(
             Ok(()) => {}
         }
         capture_result
-    })
-    // A panic of a pipeline thread continues here, as with
-    // `std::thread::scope`.
-    .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
+    });
+    // A panic of a pipeline thread must not leave the capture without an
+    // end mark: the station then could not open the camera again. The panic
+    // becomes the loss of the camera, which the session retries (FR-CAP-008).
+    let result = match result {
+        Ok(result) => result,
+        Err(_) => {
+            tracing::error!(camera = id, "{PIPELINE_FAULT}");
+            // The frame of the fault and the frames that still waited (A10).
+            let lost = counters
+                .captured
+                .load(Ordering::Relaxed)
+                .saturating_sub(counters.processed.load(Ordering::Relaxed))
+                .saturating_sub(counters.pipeline_drops.load(Ordering::Relaxed))
+                .saturating_sub(counters.decode_errors.load(Ordering::Relaxed));
+            counters.pipeline_drops.fetch_add(lost, Ordering::Relaxed);
+            counters
+                .error
+                .store(Some(std::sync::Arc::new(PIPELINE_FAULT.to_owned())));
+            if selected && settings.link.status() != crate::device_link::LinkStatus::Lost {
+                settings.link.lost(id, PIPELINE_FAULT, None);
+            }
+            Err(PIPELINE_FAULT.to_owned())
+        }
+    };
     // Close the device before the end mark: a preview client that shared
     // this capture then opens the device again (see the shared branch).
     drop(source);

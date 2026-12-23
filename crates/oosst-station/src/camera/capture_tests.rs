@@ -3,6 +3,7 @@
 use super::platform::stream_preview;
 use super::preview::PreviewLimits;
 use super::{CameraSettingsStore, FrameSource, RawFrame, SourceFormat};
+use crate::device_link::LinkStatus;
 use serde_json::Value;
 use std::time::{Duration, Instant};
 
@@ -17,6 +18,12 @@ struct Scripted {
     pause: Duration,
     /// The numbers of the frames that the driver marks as damaged.
     damaged: Vec<u32>,
+    /// The number of the frame that stops the vision thread with a panic.
+    fault: Option<u32>,
+    /// The end of the script is a panic of the source.
+    panics: bool,
+    /// The bytes of each frame.
+    image: Vec<u8>,
 }
 
 impl Scripted {
@@ -32,6 +39,9 @@ impl Scripted {
             sequences: sequences.into_iter(),
             pause,
             damaged: Vec::new(),
+            fault: None,
+            panics: false,
+            image: vec![128; (width * height) as usize],
         })
     }
 }
@@ -43,9 +53,16 @@ impl FrameSource for Scripted {
 
     fn next_frame(&mut self) -> Result<RawFrame, String> {
         std::thread::sleep(self.pause);
-        let sequence = self.sequences.next().ok_or("end of the script")?;
+        let sequence = self.sequences.next();
+        assert!(sequence.is_some() || !self.panics, "a fault of the source");
+        let sequence = sequence.ok_or("end of the script")?;
+        let bytes = if self.fault == Some(sequence) {
+            super::platform::FAULT_FRAME.to_vec()
+        } else {
+            self.image.clone()
+        };
         Ok(RawFrame {
-            bytes: vec![128; (self.format.width * self.format.height) as usize],
+            bytes,
             sequence,
             stamp: None,
             exposure_us: Some(1_000),
@@ -154,4 +171,63 @@ fn fr_cap_003_a_driver_that_starts_its_numbers_again_loses_no_sample() {
         .collect();
     seqs.sort_unstable();
     assert_eq!(seqs, (500..507).collect::<Vec<_>>());
+}
+
+/// FR-CAP-008 "Fault of the camera pipeline": a panic of the vision thread or
+/// of the capture thread ends the capture with an error, and the next start
+/// of the capture works.
+#[test]
+fn fr_cap_008_a_fault_of_the_pipeline_is_a_lost_camera_that_starts_again() {
+    let settings = CameraSettingsStore::with_test_frames(&[]);
+    settings.finish_test_capture(ID);
+    let start = |source: Box<Scripted>| {
+        settings.set_test_source(source);
+        let (frames, _reader) = tokio::sync::mpsc::channel(2);
+        let error = stream_preview(ID, &settings, frames, PreviewLimits::default())
+            .expect_err("the capture ends");
+        let doc = settings.performance_for(ID).expect("performance");
+        (error, doc)
+    };
+    let pause = Duration::from_millis(5);
+    let mut vision = Scripted::new(32, 32, (0..1_000).collect(), pause);
+    vision.fault = Some(3);
+    let mut capture = Scripted::new(32, 32, (0..5).collect(), pause);
+    capture.panics = true;
+    for source in [vision, capture] {
+        let (error, doc) = start(source);
+        assert_eq!(error, "The camera pipeline stopped after an internal error");
+        assert_eq!(doc["running"], false, "{doc}");
+        assert_eq!(doc["error"], error.as_str(), "{doc}");
+        assert_eq!(settings.link.status(), LinkStatus::Lost);
+        assert!(count(&doc, "captured") < 100, "{doc}");
+        let ended = count(&doc, "processed") + count(&doc, "pipeline_drops");
+        assert_eq!(ended, count(&doc, "captured"), "{doc}");
+    }
+    let (error, doc) = start(Scripted::new(32, 32, (0..5).collect(), pause));
+    assert_eq!(error, "end of the script");
+    assert_eq!(count(&doc, "processed"), 5);
+}
+
+/// FR-DET-009 "End of the capture": no frame comes after the last frame, so
+/// the station classifies its sample without the look-ahead.
+#[test]
+fn fr_det_009_the_last_frame_of_a_capture_is_classified() {
+    let (width, height) = (320_i32, 240_i32);
+    let mut source = Scripted::new(320, 240, (0..12).collect(), Duration::from_millis(10));
+    source.image = (0..width * height)
+        .map(|index| {
+            let (x, y) = (index % width - 160, index / width - 120);
+            if x * x + y * y < 50 * 50 {
+                30
+            } else {
+                200
+            }
+        })
+        .collect();
+    let store = run_store(source);
+    let performance = store.performance.read().expect("performance");
+    let last = performance[ID].history[11].load_full().expect("sample");
+    assert_eq!(last.sample.seq, 11);
+    assert!(last.sample.is_valid());
+    assert!(performance[ID].held.load_full().is_none());
 }
