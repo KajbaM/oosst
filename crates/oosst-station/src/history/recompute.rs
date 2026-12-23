@@ -19,7 +19,7 @@ use super::{aim, analysis_shot, calibration, faces::Faces, read_points, rows, sc
 use crate::{session_actor::view::ShotInterp, ShotView, Snapshot};
 use oosst_core::{
     geometry::{shot_position, AimTransform, InterpolationLimits, ShotPosition, TimedSample},
-    metrics::shot_metrics,
+    metrics::{shot_metrics, MetricParams},
     session::{resummarize, Shot, ShotId, ShotScore},
 };
 use rusqlite::{params, Connection, Transaction};
@@ -210,6 +210,59 @@ fn unwrap_seq(anchor: u64, low: u64) -> u64 {
     anchor.wrapping_add_signed(i64::from(delta))
 }
 
+/// Derives the metrics of each shot from the stored samples, with the core
+/// centres (docs/11 §2.2). A shot on an unknown face keeps its metrics.
+fn derive_metrics(
+    transaction: &Transaction<'_>,
+    id: &str,
+    snapshot: &mut Snapshot,
+    faces: &Faces,
+    params: &MetricParams,
+) -> Result<(), String> {
+    let centers = super::snapshot_centers(snapshot, params);
+    let mut metrics = Vec::new();
+    for (index, view) in snapshot.shots.iter().enumerate() {
+        let Some(target) = faces.of(view) else {
+            metrics.push(view.metrics.clone());
+            continue;
+        };
+        let points = read_points(transaction, id, view)?;
+        let previous = crate::session_actor::view::previous_shot_us(&snapshot.shots, view.t_us);
+        let values = shot_metrics(
+            &points,
+            target,
+            &analysis_shot(view),
+            view.t_us,
+            previous,
+            centers[index],
+            &params.for_fire_mode(snapshot.shot_fire_mode(view)),
+        );
+        metrics.push(Some(serde_json::to_value(values).map_err(error)?));
+    }
+    for (view, values) in snapshot.shots.iter_mut().map(Arc::make_mut).zip(metrics) {
+        view.metrics = values;
+    }
+    Ok(())
+}
+
+/// Derives the stored metrics again after the status or the kind of a shot
+/// changed (FR-SES-005, FR-SES-011): the group centres, the series centres
+/// and the shot intervals of the other shots depend on it. The control time
+/// stays. A session without stored metrics stays without them.
+pub(super) fn refresh_metrics(
+    transaction: &Transaction<'_>,
+    id: &str,
+    snapshot: &mut Snapshot,
+    faces: &Faces,
+) -> Result<(), String> {
+    if snapshot.shots.iter().all(|shot| shot.metrics.is_none()) {
+        return Ok(());
+    }
+    let control_ms = super::correction::stored_control_ms(snapshot);
+    let params = super::stored_metric_params(transaction, id, control_ms)?;
+    derive_metrics(transaction, id, snapshot, faces, &params)
+}
+
 /// Re-derives the session in `transaction` and adds the `rescore` audit
 /// entry. The shot correction of a stored session (FR-CAL-011) uses it in
 /// its own transaction.
@@ -234,6 +287,7 @@ pub(super) fn rederive(
     }
     let mut snapshot = super::stored::parse(transaction, id, &text)?;
     let faces = Faces::load(&target_json, &snapshot)?;
+    let preset = super::exclusion::StoredPreset::read(transaction, id);
     let mut changed = Vec::new();
     let mut core_shots = Vec::new();
     let runs: Vec<usize> = snapshot
@@ -251,7 +305,11 @@ pub(super) fn rederive(
             oosst_core::score_shot(target, view.x_mm, view.y_mm, projectile).ok()
         });
         if let Some(score) = score {
-            shot.rescore(ShotScore::from(&score));
+            let score = ShotScore::from(&score);
+            match preset.stored_policy(view.phase_index) {
+                Some(policy) => shot.rescore_with(score, policy),
+                None => shot.rescore(score),
+            }
         }
         let new = shot.score.unwrap_or(ShotScore {
             score_int: view.score_int,
@@ -274,30 +332,7 @@ pub(super) fn rederive(
     if let Some(summary) = snapshot.summary.as_ref() {
         snapshot.summary = Some(resummarize(summary, &core_shots));
     }
-    // Metrics from the stored samples, with the core centres (docs/11 §2.2).
-    let centers = super::snapshot_centers(&snapshot, &params);
-    let mut metrics = Vec::new();
-    for (index, view) in snapshot.shots.iter().enumerate() {
-        let Some(target) = faces.of(view) else {
-            metrics.push(view.metrics.clone());
-            continue;
-        };
-        let points = read_points(transaction, id, view)?;
-        let previous = crate::session_actor::view::previous_shot_us(&snapshot.shots, view.t_us);
-        let values = shot_metrics(
-            &points,
-            target,
-            &analysis_shot(view),
-            view.t_us,
-            previous,
-            centers[index],
-            &params.for_fire_mode(snapshot.shot_fire_mode(view)),
-        );
-        metrics.push(Some(serde_json::to_value(values).map_err(error)?));
-    }
-    for (view, values) in snapshot.shots.iter_mut().map(Arc::make_mut).zip(metrics) {
-        view.metrics = values;
-    }
+    derive_metrics(transaction, id, &mut snapshot, &faces, &params)?;
     let text = super::stored::text(&snapshot)?;
     let summary = snapshot
         .summary
