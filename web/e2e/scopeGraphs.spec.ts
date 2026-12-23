@@ -148,6 +148,12 @@ test('FR-PAR-005 scope graphs show scope-averaged curves', async ({ page }) => {
   const graphs = page.getByRole('region', { name: 'Scope graphs' });
   // Distance: the grid −2000 … +500 ms in 10 ms steps.
   await expect(graphs).toHaveAttribute('data-points', '251');
+  // The first scope is the result: the match shots without the sighters.
+  await expect(graphs.locator('.analysis-charts-caption')).toHaveText('Mean of 5 shots');
+  await page
+    .getByRole('region', { name: 'Session statistics dashboard' })
+    .getByLabel('Scope')
+    .selectOption({ label: 'Session' });
   await expect(graphs.locator('.analysis-charts-caption')).toHaveText('Mean of 7 shots');
   const tab = (name: string) => graphs.getByRole('tab', { name, exact: true });
   await tab('Coordination').click();

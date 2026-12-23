@@ -172,6 +172,8 @@ impl Actor {
                 score_int: view.score_int,
                 score_tenths: view.score_tenths,
                 inner_ten: view.inner_ten,
+                counted_int: None,
+                counted_tenths: None,
             };
             // Only the centre parts that the analyzers read (core rule).
             let read = centers[index].read_by(&params);

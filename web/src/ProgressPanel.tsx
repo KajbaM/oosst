@@ -70,16 +70,20 @@ export default function ProgressPanel({
   disciplineNames: ReadonlyMap<string, string>;
 }) {
   const [entries, setEntries] = useState<ProgressEntry[]>([]);
+  const [error, setError] = useState<string | null>(null);
   const [value, setValue] = useState('average');
   const [grouping, setGrouping] = useState<'session' | 'week' | 'month'>('session');
   useEffect(() => {
     let active = true;
     void requestJson<ProgressEntry[]>('/api/v1/history/progress')
       .then((answer) => {
-        if (active) setEntries(Array.isArray(answer) ? answer : []);
+        if (!active) return;
+        setEntries(Array.isArray(answer) ? answer : []);
+        setError(null);
       })
-      .catch(() => {
-        if (active) setEntries([]);
+      .catch((reason: unknown) => {
+        // An empty view looks like a library without sessions (A10).
+        if (active) setError(reason instanceof Error ? reason.message : String(reason));
       });
     return () => {
       active = false;
@@ -127,6 +131,14 @@ export default function ProgressPanel({
       </>
     ) : (
       '--'
+    );
+  if (error !== null)
+    return (
+      <section className="progress-panel" aria-label={t('progress.title')}>
+        <div className="settings-warning" role="alert">
+          {t('progress.loadFailed', { message: error })}
+        </div>
+      </section>
     );
   return (
     <section className="progress-panel" aria-label={t('progress.title')} data-points={groups.length}>

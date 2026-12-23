@@ -11,7 +11,7 @@ import { statisticsShotsJson } from '../GroupStatistics';
 import { t } from '../i18n';
 import { formatScore } from '../score';
 import type { SessionStatistics } from '../SessionStats';
-import { seriesShots, seriesTitle, statisticsShots } from '../shotNumbers';
+import { resultShots, seriesShots, seriesTitle, statisticsShots } from '../shotNumbers';
 import type { PrintTarget } from '../tools/print/drawing';
 import type { Shot, Target } from '../types';
 import type { ReportInput, ReportShot } from './sessionReport';
@@ -62,10 +62,16 @@ export async function reportInput({
   version,
 }: ReportArgs): Promise<ReportInput> {
   const { snapshot } = session;
-  const valid = statisticsShots(snapshot.shots);
-  const statistics = JSON.parse(
-    session_statistics_json(statisticsShotsJson(valid), JSON.stringify(rows)),
-  ) as SessionStatistics;
+  const statisticsOf = (shots: Shot[]) =>
+    JSON.parse(
+      session_statistics_json(statisticsShotsJson(shots), JSON.stringify(rows)),
+    ) as SessionStatistics;
+  // The totals, the group and the graphs are the ones of the result (match
+  // shots, else practice shots). The series tables also have the sighters.
+  const counted = statisticsShots(snapshot.shots);
+  const allSeries = statisticsOf(counted);
+  const valid = resultShots(snapshot.shots);
+  const statistics = statisticsOf(valid);
   const definitions = metricDefinitions();
   const metricsOf = new Map(rows.map((row) => [row.number, row.metrics]));
   const columns = metricKeys
@@ -87,9 +93,9 @@ export async function reportInput({
   };
 
   const group = JSON.parse(group_summary_json(statisticsShotsJson(valid))) as Group;
-  const series = seriesShots(valid, statistics).map((members, index) => ({
-    title: seriesTitle(statistics.series[index]),
-    total: formatScore(statistics.series[index].total_tenths),
+  const series = seriesShots(counted, allSeries).map((members, index) => ({
+    title: seriesTitle(allSeries.series[index]),
+    total: formatScore(allSeries.series[index].total_tenths),
     shots: members.map(reportShot),
   }));
 
@@ -151,7 +157,7 @@ export async function reportInput({
       [t('report.target'), target.name],
       [t('report.shots'), String(statistics.shots)],
       [t('report.total'), `${formatScore(statistics.total_tenths)} (${statistics.total_int})`],
-      ...statistics.series.map(
+      ...allSeries.series.map(
         (item) => [seriesTitle(item), formatScore(item.total_tenths)] as [string, string],
       ),
     ],

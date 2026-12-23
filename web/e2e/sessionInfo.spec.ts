@@ -143,6 +143,9 @@ test('FR-PAR-007 FR-MET-005 FR-MET-007 session info panel scopes and metric tren
   const panel = page.getByRole('region', { name: 'Session statistics dashboard' });
   const info = panel.getByRole('definition').locator('xpath=..');
   const field = (key: string) => panel.locator(`.stats-info [data-info="${key}"] dd`);
+  // The first scope is the result: the match shots without the sighters.
+  await expect(field('n')).toHaveText('5');
+  await panel.getByLabel('Scope').selectOption({ label: 'Session' });
   await expect(field('n')).toHaveText('7');
   for (const key of ['mpi_off', 'es', 'mr', 'r50', 'sd', 'mec', 'ef_shots', 'duration', 'interval_stability'])
     await expect(field(key)).not.toHaveText('');

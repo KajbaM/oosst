@@ -35,6 +35,8 @@ fn nfr_rel_002_centres_with_equal_read_parts_give_equal_center_metrics() {
         score_int: 10,
         score_tenths: 102,
         inner_ten: false,
+        counted_int: None,
+        counted_tenths: None,
     };
     let target = target();
     let first = ShotCenters {
@@ -122,6 +124,8 @@ fn nfr_rel_002_fr_shot_006_compact_kept_samples_give_the_same_patch() {
         score_int: 10,
         score_tenths: 101,
         inner_ten: false,
+        counted_int: None,
+        counted_tenths: None,
     };
     let centers = ShotCenters {
         ten_a: (0.4, -0.3),

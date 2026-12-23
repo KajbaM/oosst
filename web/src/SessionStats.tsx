@@ -369,11 +369,12 @@ export default function SessionStats({
   tiles?: boolean;
 }) {
   // The info panel scope (FR-PAR-007): every value uses these shots.
-  const [scope, setScope] = useState('session');
+  // The first scope is the result, else the session (FR-SCO-005).
+  const [scope, setScope] = useState('');
   const [trendMetric, setTrendMetric] = useState('score');
   const [preferences] = useAnalysisPreferences();
   const options = scopeOptions(allShots, ticked.length > 0);
-  const scopeValue = options.some((option) => option.value === scope) ? scope : 'session';
+  const scopeValue = options.some((option) => option.value === scope) ? scope : options[0].value;
   const shots = scopedShots(allShots, scopeValue, ticked);
   const scopeListener = useLatest(onScopeShots);
   const scopeShotsRef = useLatest(shots);

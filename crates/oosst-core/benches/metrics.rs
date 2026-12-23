@@ -33,6 +33,8 @@ fn shot_metrics_2s(c: &mut Criterion) {
         score_int: 10,
         score_tenths: 100,
         inner_ten: false,
+        counted_int: None,
+        counted_tenths: None,
     };
     let full = MetricParams::default();
     // The live trace metrics skip the extended metrics (docs/11 §3).

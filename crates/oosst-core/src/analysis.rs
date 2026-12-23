@@ -10,6 +10,26 @@ pub struct AnalysisShot {
     pub score_int: u8,
     pub score_tenths: u16,
     pub inner_ten: bool,
+    /// The values of the shot in the totals (docs/07 §4.5): 0 for a shot
+    /// out of the window under the `zero` policy. `None` is the score.
+    #[serde(default)]
+    pub counted_int: Option<u32>,
+    #[serde(default)]
+    pub counted_tenths: Option<u32>,
+}
+
+impl AnalysisShot {
+    /// The integer value in the totals (FR-SCO-005).
+    fn total_int(&self) -> u64 {
+        self.counted_int
+            .map_or(u64::from(self.score_int), u64::from)
+    }
+
+    /// The value in tenths in the totals (FR-SCO-005).
+    fn total_tenths(&self) -> u64 {
+        self.counted_tenths
+            .map_or(u64::from(self.score_tenths), u64::from)
+    }
 }
 
 #[derive(Serialize)]
@@ -50,12 +70,29 @@ pub struct GroupAnalysis {
     pub worst_series: Option<usize>,
 }
 
+impl GroupAnalysis {
+    /// Sets the series totals, with the best and the worst series. Without
+    /// it, the series are groups of 10 shots.
+    pub fn set_series(&mut self, series_tenths: Vec<u64>) {
+        (self.best_series, self.worst_series) = best_and_worst(&series_tenths);
+        self.series_tenths = series_tenths;
+    }
+}
+
+/// The 1-based series with the highest and the lowest total. Ties go to
+/// the earliest series; a single series is both best and worst.
+fn best_and_worst(series_tenths: &[u64]) -> (Option<usize>, Option<usize>) {
+    let numbered = || series_tenths.iter().enumerate();
+    // `max_by_key` gives the last maximum, `min_by_key` the first minimum.
+    let best = numbered().rev().max_by_key(|(_, total)| **total);
+    let worst = numbered().min_by_key(|(_, total)| **total);
+    let number = |(index, _): (usize, &u64)| index + 1;
+    (best.map(number), worst.map(number))
+}
+
 pub fn group_analysis(shots: &[AnalysisShot]) -> GroupAnalysis {
     let count = shots.len();
-    let total_tenths = shots
-        .iter()
-        .map(|shot| u64::from(shot.score_tenths))
-        .sum::<u64>();
+    let total_tenths = shots.iter().map(AnalysisShot::total_tenths).sum::<u64>();
     let center = if count == 0 {
         None
     } else {
@@ -109,26 +146,14 @@ pub fn group_analysis(shots: &[AnalysisShot]) -> GroupAnalysis {
     let centres: Vec<(f64, f64)> = shots.iter().map(|shot| (shot.x_mm, shot.y_mm)).collect();
     let series_tenths: Vec<u64> = shots
         .chunks(10)
-        .map(|series| series.iter().map(|shot| u64::from(shot.score_tenths)).sum())
+        .map(|series| series.iter().map(AnalysisShot::total_tenths).sum())
         .collect();
-    // Ties go to the earliest series; a single series is both best and worst.
-    let best_series = series_tenths
-        .iter()
-        .enumerate()
-        .rev()
-        .max_by_key(|(_, total)| **total)
-        .map(|(index, _)| index + 1);
-    // `min_by_key` already returns the first minimum.
-    let worst_series = series_tenths
-        .iter()
-        .enumerate()
-        .min_by_key(|(_, total)| **total)
-        .map(|(index, _)| index + 1);
+    let (best_series, worst_series) = best_and_worst(&series_tenths);
     let mut ring_counts = BTreeMap::new();
     for shot in shots {
         *ring_counts.entry(shot.score_int).or_insert(0) += 1;
     }
-    let total_int: u64 = shots.iter().map(|shot| u64::from(shot.score_int)).sum();
+    let total_int: u64 = shots.iter().map(AnalysisShot::total_int).sum();
     GroupAnalysis {
         average_int: (count > 0).then(|| total_int as f64 / count as f64),
         ring_counts,
@@ -143,7 +168,9 @@ pub fn group_analysis(shots: &[AnalysisShot]) -> GroupAnalysis {
         sd_y_mm: variance.map(|value| libm::sqrt(value.1)),
         sd_radial_mm: variance.map(|value| libm::sqrt(value.0 + value.1)),
         score_sd_tenths: (count > 1).then(|| {
-            let mean = total_tenths as f64 / count as f64;
+            // The spread is the spread of the real scores.
+            let scores = shots.iter().map(|shot| f64::from(shot.score_tenths));
+            let mean = scores.sum::<f64>() / count as f64;
             libm::sqrt(
                 shots
                     .iter()
@@ -159,7 +186,10 @@ pub fn group_analysis(shots: &[AnalysisShot]) -> GroupAnalysis {
         total_int,
         total_tenths,
         average_tenths: (count > 0).then(|| total_tenths as f64 / count as f64),
-        inner_tens: shots.iter().filter(|shot| shot.inner_ten).count(),
+        inner_tens: shots
+            .iter()
+            .filter(|shot| shot.inner_ten && shot.total_int() > 0)
+            .count(),
         mpi_x_mm: center.map(|center| center.0),
         mpi_y_mm: center.map(|center| center.1),
         extreme_spread_mm: center.map(|_| libm::sqrt(spread_squared)),
@@ -352,6 +382,8 @@ mod tests {
             score_int: 9,
             score_tenths: 95,
             inner_ten: false,
+            counted_int: None,
+            counted_tenths: None,
         };
         let group = group_analysis(&[
             shot(5.0, 0.0),
@@ -384,6 +416,8 @@ mod tests {
                 score_int: 10,
                 score_tenths: 105,
                 inner_ten: true,
+                counted_int: None,
+                counted_tenths: None,
             },
             AnalysisShot {
                 x_mm: 3.0,
@@ -391,6 +425,8 @@ mod tests {
                 score_int: 9,
                 score_tenths: 99,
                 inner_ten: false,
+                counted_int: None,
+                counted_tenths: None,
             },
         ];
         let result = group_analysis(&shots);
@@ -459,6 +495,8 @@ mod tests {
             score_int: 10,
             score_tenths: 100,
             inner_ten: false,
+            counted_int: None,
+            counted_tenths: None,
         };
         let result = group_analysis(&vec![shot; 20]);
         assert_eq!(
@@ -475,6 +513,8 @@ mod tests {
             score_int: 10,
             score_tenths: 100,
             inner_ten: false,
+            counted_int: None,
+            counted_tenths: None,
         };
         let mut points: Vec<_> = (0..=100)
             .map(|index| TracePoint {

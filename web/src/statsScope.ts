@@ -1,11 +1,12 @@
 import { t } from './i18n';
-import { statisticsShots } from './shotNumbers';
+import { resultShots, statisticsShots } from './shotNumbers';
 import type { Shot } from './types';
 
 /**
  * The scope of the History session info panel (FR-PAR-007, docs/11 §4):
- * the session, one series, one phase (engine run), or the shots ticked for
- * the compare. Values: `session`, `series:<run>|<kind>|<index>`,
+ * the result (match shots, else practice shots, FR-SCO-005) when the
+ * session also has other shots, the session, one series, one phase (engine
+ * run), or the shots ticked for the compare. Values: `result`, `session`, `series:<run>|<kind>|<index>`,
  * `phase:<run>`, `ticked`.
  */
 export interface ScopeOption {
@@ -35,7 +36,14 @@ export function scopeOptions(shots: Shot[], hasTicked: boolean): ScopeOption[] {
     if (!phases.some((option) => option.value === `phase:${run}`))
       phases.push({ value: `phase:${run}`, label: t('stats.scope.phase', { phase: run + 1 }) });
   }
+  // The result comes first: its totals are the totals of the session list.
+  const result = resultShots(shots);
+  const resultOption = {
+    value: 'result',
+    label: t('stats.scope.result', { kind: t(`shot.kind.${result[0]?.kind ?? 'practice'}`) }),
+  };
   return [
+    ...(result.length < valid.length ? [resultOption] : []),
     { value: 'session', label: t('stats.scope.session') },
     ...series,
     ...phases,
@@ -49,5 +57,5 @@ export function scopedShots(shots: Shot[], value: string, ticked: readonly numbe
   if (value === 'ticked') return valid.filter((shot) => ticked.includes(shot.number));
   if (value.startsWith('series:')) return valid.filter((shot) => `series:${seriesKey(shot)}` === value);
   if (value.startsWith('phase:')) return valid.filter((shot) => `phase:${shot.run ?? 0}` === value);
-  return valid;
+  return value === 'result' ? resultShots(shots) : valid;
 }

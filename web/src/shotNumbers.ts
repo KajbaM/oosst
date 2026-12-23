@@ -3,7 +3,7 @@
  * show the display number of the session actor and key rows, links and
  * commands by the stable record number. Series come from the core.
  */
-import { session_statistics_json, shot_counts_in_statistics } from '../pkg/oosst_wasm';
+import { result_shot_kind, session_statistics_json, shot_counts_in_statistics } from '../pkg/oosst_wasm';
 import { t } from './i18n';
 import type { SessionStatistics } from './SessionStats';
 import type { Shot } from './types';
@@ -31,6 +31,18 @@ export function endsElimination(shot: Shot, points: readonly number[]): boolean 
  */
 export function statisticsShots(shots: Shot[]): Shot[] {
   return shots.filter((shot) => shot_counts_in_statistics(shot.status ?? 'valid'));
+}
+
+/**
+ * The shots of the result of a session (FR-SCO-005): its match shots, else
+ * its practice shots. The core rule decides. Sighters are not in the
+ * result; a session with only sighters shows its sighters.
+ */
+export function resultShots(shots: Shot[]): Shot[] {
+  const valid = statisticsShots(shots).filter((shot) => shot.kind !== 'calibration');
+  const kindOf = (shot: Shot) => shot.kind ?? 'practice';
+  const kind = result_shot_kind(JSON.stringify(valid.map(kindOf)));
+  return kind ? valid.filter((shot) => kindOf(shot) === kind) : valid;
 }
 
 /**

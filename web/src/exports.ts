@@ -3,6 +3,7 @@ import type { MetricValues } from './analysisPreferences';
 import { cardPrimitives, type Primitive, type PrintTarget } from './tools/print/drawing';
 import { svgDocument } from './tools/print/svgWriter';
 import { t } from './i18n';
+import { statisticsShots } from './shotNumbers';
 import type { Shot, Snapshot, Target } from './types';
 
 /**
@@ -80,6 +81,7 @@ export function shotsExportInput(
         y_mm: shot.y_mm,
         score_int: shot.score_int,
         score_tenths: shot.score_tenths,
+        counted_tenths: shot.counted_tenths ?? null,
         inner_ten: shot.inner_ten,
         out_of_window: shot.out_of_window ?? false,
         metrics,
@@ -152,8 +154,8 @@ export function targetSvg(target: Target, shots: Shot[]): string {
   const cx = target.card.width_mm / 2;
   const cy = target.card.height_mm / 2;
   const r = target.default_projectile_diameter_mm / 2;
-  const marks: Primitive[] = shots
-    .filter((shot) => shot.status !== 'deleted' && Number.isFinite(shot.x_mm) && Number.isFinite(shot.y_mm))
+  const marks: Primitive[] = statisticsShots(shots)
+    .filter((shot) => Number.isFinite(shot.x_mm) && Number.isFinite(shot.y_mm))
     .map((shot) => ({
       kind: 'circle',
       cx: cx + shot.x_mm,

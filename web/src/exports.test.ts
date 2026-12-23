@@ -94,6 +94,12 @@ describe('FR-DATA-004 FR-REP-007 History exports', () => {
     expect(csv).toBe('shot,t_s,rel_s,x_mm,y_mm,flags\r\n2,14.000000,-1.000000,1.000,2.000,\r\n');
   });
 
+  it('fr_ses_005_svg_and_summary_leave_out_excluded_shots', () => {
+    const excluded = [...snapshot.shots, shot(8, 'excluded'), shot(9, 'unscored')];
+    const marks = targetSvg(target, excluded).match(/<circle [^>]*r="2.25" fill="#999999"/g) ?? [];
+    expect(marks).toHaveLength(2);
+  });
+
   it('fr_data_004_svg_has_one_circle_per_valid_shot', () => {
     const svg = targetSvg(target, snapshot.shots);
     expect(svg).toContain('width="170mm"');

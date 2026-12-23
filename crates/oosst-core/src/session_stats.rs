@@ -32,6 +32,12 @@ pub struct SessionShot {
     pub score_int: u8,
     pub score_tenths: u16,
     pub inner_ten: bool,
+    /// The values of the shot in the totals (docs/07 §4.5). `None` is the
+    /// score.
+    #[serde(default)]
+    pub counted_int: Option<u32>,
+    #[serde(default)]
+    pub counted_tenths: Option<u32>,
     /// Shot time; timing statistics need it on every shot.
     #[serde(default)]
     pub t_us: Option<i64>,
@@ -71,6 +77,8 @@ impl Default for SessionStatsOptions {
 
 #[derive(Debug, PartialEq, Serialize)]
 pub struct ScoreSummary {
+    /// The means of the counted values: the total divided by the shots.
+    /// The other values use the real scores.
     pub mean_tenths: f64,
     pub mean_int: f64,
     pub median_tenths: f64,
@@ -298,6 +306,8 @@ fn analysis_shot(shot: &SessionShot) -> AnalysisShot {
         score_int: shot.score_int,
         score_tenths: shot.score_tenths,
         inner_ten: shot.inner_ten,
+        counted_int: shot.counted_int,
+        counted_tenths: shot.counted_tenths,
     }
 }
 
@@ -331,7 +341,11 @@ fn score_summary(shots: &[SessionShot]) -> Option<ScoreSummary> {
         .iter()
         .map(|shot| f64::from(shot.score_tenths))
         .collect();
-    let mean_tenths = mean(&tenths)?;
+    if shots.is_empty() {
+        return None;
+    }
+    let group: Vec<_> = shots.iter().map(analysis_shot).collect();
+    let group = group_analysis(&group);
     let mut sorted: Vec<u16> = shots.iter().map(|shot| shot.score_tenths).collect();
     sorted.sort_unstable();
     let middle = sorted.len() / 2;
@@ -345,12 +359,8 @@ fn score_summary(shots: &[SessionShot]) -> Option<ScoreSummary> {
     let best = shots.iter().rev().max_by_key(|shot| shot.score_tenths)?;
     let worst = shots.iter().min_by_key(|shot| shot.score_tenths)?;
     Some(ScoreSummary {
-        mean_tenths,
-        mean_int: shots
-            .iter()
-            .map(|shot| f64::from(shot.score_int))
-            .sum::<f64>()
-            / shots.len() as f64,
+        mean_tenths: group.average_tenths?,
+        mean_int: group.average_int?,
         median_tenths,
         sd_tenths: sample_sd(&tenths),
         best_tenths: best.score_tenths,
@@ -682,6 +692,8 @@ mod tests {
             series_index: None,
             kind: None,
             run: None,
+            counted_int: None,
+            counted_tenths: None,
         }
     }
 
@@ -752,6 +764,24 @@ mod tests {
         // Only live-fire shots: there is no follow-through average.
         let stats = session_statistics(&shots[1..2], &rows, &options).expect("stats");
         assert!(stats.metrics.iter().all(|m| m.key != "ft_speed_mm_s"));
+    }
+
+    /// FR-SCO-005, docs/07 §4.5: a shot out of the window counts as 0 in
+    /// the totals and the averages. The rings and the spread use its score.
+    #[test]
+    fn fr_sco_005_totals_and_averages_use_the_counted_values() {
+        let mut shots = vec![shot(1, 0.0, 0.0, 10, 109), shot(2, 0.0, 0.0, 10, 109)];
+        shots[1].counted_int = Some(0);
+        shots[1].counted_tenths = Some(0);
+        let stats = session_statistics(&shots, &[], &options()).expect("stats");
+        assert_eq!((stats.total_int, stats.total_tenths), (10, 109));
+        assert_eq!(stats.series[0].total_tenths, 109);
+        assert_eq!(stats.phases[0].total_tenths, 109);
+        assert_eq!(stats.inner_tens, 1);
+        let score = stats.score.expect("score");
+        assert!((score.mean_tenths - 54.5).abs() < 1e-9);
+        assert_eq!(score.sd_tenths, Some(0.0));
+        assert_eq!((score.worst_tenths, stats.ring_counts[0].count), (109, 2));
     }
 
     #[test]

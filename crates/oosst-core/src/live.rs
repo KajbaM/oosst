@@ -117,6 +117,8 @@ pub fn live_metrics(
             score_int: 0,
             score_tenths: 0,
             inner_ten: false,
+            counted_int: None,
+            counted_tenths: None,
         },
         reference,
         None,

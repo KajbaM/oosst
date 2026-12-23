@@ -31,14 +31,14 @@
         "sd_x_mm": 1.1683661091795523,
         "sd_y_mm": 0.0,
         "series_tenths": [
+          972,
           1079,
-          1081,
-          864
+          973
         ],
         "shots": 28,
         "total_int": 280,
         "total_tenths": 3024,
-        "worst_series": 3
+        "worst_series": 1
       },
       "calibration_profile_id": null,
       "lane": {
@@ -6088,14 +6088,14 @@
         "sd_x_mm": 1.1683661091795523,
         "sd_y_mm": 0.0,
         "series_tenths": [
+          972,
           1079,
-          1081,
-          864
+          973
         ],
         "shots": 28,
         "total_int": 280,
         "total_tenths": 3024,
-        "worst_series": 3
+        "worst_series": 1
       },
       "conditions": {},
       "discipline_id": null,

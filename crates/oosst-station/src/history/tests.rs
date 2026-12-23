@@ -2483,6 +2483,65 @@ async fn fr_par_014_older_session_change_for_live_moves_all_audio_shots() {
     cleanup(&path);
 }
 
+/// FR-SCO-005, FR-HIST-003: the session list and the progress entries have
+/// the totals and the series of the match shots, with the counted values.
+/// The sighters are in the training volume only.
+#[tokio::test]
+async fn fr_hist_003_sighters_are_not_in_the_totals() {
+    use oosst_core::session::{resummarize, Shot, ShotKind};
+    let path = temp_path("progress-sighters");
+    let (store, writer) = HistoryStore::open(path.clone()).expect("database");
+    let stored_shot = |number: usize, kind: ShotKind, counted: u32| ShotView {
+        kind,
+        counted_int: counted / 10,
+        counted_tenths: counted,
+        series_index: 1 + u32::from(number > 13),
+        ..legacy_shot(number, number as i64 * 1_000_000, 0.0, 100)
+    };
+    // 3 sighters, a series of 10, and a series of 2 with 1 shot out of the
+    // window that counts as 0.
+    let shots: Vec<ShotView> = (1..=15)
+        .map(|number| match number {
+            1..=3 => stored_shot(number, ShotKind::Sighter, 100),
+            15 => stored_shot(number, ShotKind::Match, 0),
+            _ => stored_shot(number, ShotKind::Match, 100),
+        })
+        .collect();
+    let core: Vec<Shot> = shots.iter().map(|s| recompute::core_shot(s, 0)).collect();
+    let engine = oosst_core::session::SessionSummary {
+        by_kind: Default::default(),
+        phases: Vec::new(),
+        series: Vec::new(),
+        ring_counts: Default::default(),
+        best_match_series: None,
+        worst_match_series: None,
+        deleted_shots: 0,
+        unscored_shots: 0,
+        excluded_shots: 0,
+        out_of_window_shots: 0,
+        rejected: Default::default(),
+        active_us: 0,
+        paused_us: 0,
+        issf_conform: true,
+        nonconformities: Vec::new(),
+    };
+    let mut session = snapshot("sighters", "ended", shots);
+    session.summary = Some(resummarize(&engine, &core));
+    writer.save(session, Vec::new()).await.expect("saved");
+    let progress = store.progress().expect("progress");
+    let entry = &progress[0];
+    assert_eq!(entry["shots"], 15, "the training volume");
+    assert_eq!(entry["result_shots"], 12);
+    assert_eq!(entry["total_tenths"], 1100);
+    assert_eq!(entry["series_tenths"], json!([1000, 100]));
+    let sessions = store.sessions().expect("sessions");
+    assert_eq!(sessions[0]["analysis"]["shots"], 12);
+    assert_eq!(sessions[0]["analysis"]["total_tenths"], 1100);
+    drop(writer);
+    drop(store);
+    cleanup(&path);
+}
+
 /// FR-SHOT-015 "Labels in History and older sessions": the progress
 /// entries have `dry_shots`, and the training volume counts each shot by
 /// its label; an older session counts with its session fire mode.

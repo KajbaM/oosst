@@ -1417,7 +1417,7 @@ impl HistoryStore {
 
     pub fn sessions(&self) -> Result<Value, String> {
         let connection = self.reader()?;
-        let mut statement = connection.prepare(&format!("SELECT id,snapshot_json,started_utc,updated_utc,{LANE_SQL} FROM session WHERE status!='discarded' ORDER BY started_utc DESC,id DESC LIMIT 500")).map_err(error)?;
+        let mut statement = connection.prepare(&format!("SELECT id,snapshot_json,started_utc,updated_utc,{LANE_SQL} FROM session WHERE status!='discarded' ORDER BY started_utc DESC,id DESC")).map_err(error)?;
         let rows = statement
             .query_map([], |row| {
                 Ok((
@@ -1433,7 +1433,7 @@ impl HistoryStore {
             .map_err(error)?;
         let mut sessions = Vec::new();
         for (id, text, started, updated, lane) in rows {
-            let snapshot = match stored::parse(&connection, &id, &text) {
+            let mut snapshot = match stored::parse(&connection, &id, &text) {
                 Ok(snapshot) => snapshot,
                 Err(problem) => {
                     tracing::warn!(%problem, "unreadable session in the list");
@@ -1441,7 +1441,8 @@ impl HistoryStore {
                     continue;
                 }
             };
-            let analysis = group_analysis(&valid_shots(&snapshot));
+            snapshot.label_older_shots();
+            let analysis = result_analysis(&snapshot, true);
             sessions.push(json!({"id":snapshot.session_id,"title":snapshot.title,"target_id":snapshot.target_id,
                 "input_mode":snapshot.input_mode,"status":snapshot.status,"elapsed_us":snapshot.elapsed_us,
                 "started_utc":started,"updated_utc":updated,"analysis":analysis,"lane":lane_value(lane),
@@ -1461,7 +1462,7 @@ impl HistoryStore {
         let mut statement = connection
             .prepare(
                 "SELECT id,snapshot_json,started_utc FROM session WHERE status!='discarded'
-                ORDER BY started_utc DESC,id DESC LIMIT 500",
+                ORDER BY started_utc DESC,id DESC",
             )
             .map_err(error)?;
         let rows = statement
@@ -1478,7 +1479,7 @@ impl HistoryStore {
         let mut means = connection
             .prepare(
                 "SELECT m.key,avg(m.value) FROM shot_metric m JOIN shot s ON s.id=m.shot_id
-                WHERE s.session_id=?1 AND s.status NOT IN ('deleted','excluded','unscored')
+                WHERE s.session_id=?1 AND s.status='valid' AND s.kind=?2
                 GROUP BY m.key ORDER BY m.key",
             )
             .map_err(error)?;
@@ -1493,8 +1494,13 @@ impl HistoryStore {
                 }
             };
             snapshot.label_older_shots();
-            let analysis = group_analysis(&valid_shots(&snapshot));
-            // FR-SHOT-015: the dry shots of the shots that count.
+            let analysis = result_analysis(&snapshot, false);
+            let kind = result_kind(&snapshot)
+                .and_then(|kind| serde_json::to_value(kind).ok()?.as_str().map(str::to_owned));
+            // The training volume counts each shot fired (FR-HIST-004).
+            let counted = snapshot.shots.iter().filter(|s| s.counts_in_results());
+            let shots = counted.count();
+            // FR-SHOT-015: the dry shots of these shots.
             let dry_shots = snapshot
                 .shots
                 .iter()
@@ -1504,7 +1510,7 @@ impl HistoryStore {
                 })
                 .count();
             let metrics: serde_json::Map<String, Value> = means
-                .query_map([&id], |row| {
+                .query_map(params![id, kind], |row| {
                     Ok((row.get::<_, String>(0)?, row.get::<_, f64>(1)?))
                 })
                 .map_err(error)?
@@ -1519,7 +1525,7 @@ impl HistoryStore {
                 "preset_id": snapshot.preset_id, "preset_name": snapshot.preset_name,
                 "fire_mode": snapshot.fire_mode.map(oosst_core::audio::SessionFireMode::as_str),
                 "dry_shots": dry_shots,
-                "shots": analysis.shots, "total_tenths": analysis.total_tenths,
+                "shots": shots, "result_shots": analysis.shots, "total_tenths": analysis.total_tenths,
                 "average_tenths": analysis.average_tenths, "series_tenths": analysis.series_tenths,
                 "mean_radius_mm": analysis.mean_radius_mm, "complete": snapshot.status == "ended",
                 "metrics": metrics,
@@ -1764,7 +1770,7 @@ fn session_detail(connection: &Connection, id: &str) -> Result<Option<Value>, St
     if let Some(mm) = faces::first_projectile(first, &snapshot) {
         target["default_projectile_diameter_mm"] = json!(mm);
     }
-    let analysis = group_analysis(&valid_shots(&snapshot));
+    let analysis = result_analysis(&snapshot, true);
     let timing = oosst_core::metrics::timing_analysis(
         &snapshot
             .shots
@@ -1903,15 +1909,39 @@ fn read_episode_points(
     Ok(points)
 }
 
-/// Shots that enter statistics (valid status, docs/12 §1). Calibration
-/// shots are not in the results (FR-CAL-010).
-fn valid_shots(snapshot: &Snapshot) -> Vec<AnalysisShot> {
-    snapshot
+/// The totals and the group values of the result of a session
+/// (FR-SCO-005, docs/11 §6): its match shots, else its practice shots, with
+/// the counted values and the series of the session summary. Sighters do
+/// not count. A session with only sighters shows its sighters when
+/// `sighters` is set.
+fn result_analysis(snapshot: &Snapshot, sighters: bool) -> oosst_core::analysis::GroupAnalysis {
+    let kind = result_kind(snapshot);
+    let shots: Vec<AnalysisShot> = snapshot
         .shots
         .iter()
         .filter(|shot| shot.counts_in_results())
+        .filter(|shot| kind.map_or(sighters, |kind| shot.kind == kind))
         .map(|shot| analysis_shot(shot))
-        .collect()
+        .collect();
+    let mut analysis = group_analysis(&shots);
+    if let Some(summary) = snapshot.summary.as_ref().filter(|_| kind.is_some()) {
+        let rows = summary.series.iter();
+        analysis.set_series(
+            rows.filter(|row| Some(row.kind) == kind && row.totals.shots > 0)
+                .map(|row| u64::from(row.totals.total_tenths))
+                .collect(),
+        );
+    }
+    analysis
+}
+
+/// The kind of the result shots of a session (FR-SCO-005).
+fn result_kind(snapshot: &Snapshot) -> Option<oosst_core::session::ShotKind> {
+    let counted = snapshot
+        .shots
+        .iter()
+        .filter(|shot| shot.counts_in_results());
+    oosst_core::session::ShotKind::of_result(counted.map(|shot| shot.kind))
 }
 
 fn analysis_shot(shot: &ShotView) -> AnalysisShot {
@@ -1921,6 +1951,8 @@ fn analysis_shot(shot: &ShotView) -> AnalysisShot {
         score_int: shot.score_int,
         score_tenths: shot.score_tenths,
         inner_ten: shot.inner_ten,
+        counted_int: Some(shot.counted_int),
+        counted_tenths: Some(shot.counted_tenths),
     }
 }
 

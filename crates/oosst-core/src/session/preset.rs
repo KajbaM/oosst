@@ -109,6 +109,19 @@ pub enum ShotKind {
     Calibration,
 }
 
+impl ShotKind {
+    /// The kind of the shots that are the result of a session with shots of
+    /// `kinds` (FR-SCO-005): match shots, else practice shots. Sighters and
+    /// calibration shots are never a result.
+    #[must_use]
+    pub fn of_result(kinds: impl IntoIterator<Item = ShotKind>) -> Option<ShotKind> {
+        kinds
+            .into_iter()
+            .filter(|kind| matches!(kind, ShotKind::Match | ShotKind::Practice))
+            .min()
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum EndCondition {
