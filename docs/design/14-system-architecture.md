@@ -180,6 +180,7 @@ Client → WS cmd → server task (role check) → SessionInbox → T5 apply →
 - **Stream:** mmap with 4 buffers. The timestamp comes from `v4l2_buffer.timestamp`.
 - **Hot-plug:** watched with udev or a poll every 1 s. On reopen, all stored controls are re-applied (`16-data-model-and-storage.md` §4.7).
   - *Implementation (2026-12-23, FR-CAP-008):* a panic of a thread of the camera pipeline ends the capture as a lost camera with the reason "The camera pipeline stopped after an internal error", so the recovery is the same.
+  - *Implementation (2026-12-23, FR-CAP-008):* the open of the session camera runs in its own task (`camera_opener.rs`). The input loop never waits for it, because the loop also decides the shots (A4).
   - *Implementation (FR-CAP-001, FR-CAP-008):* a watcher checks every 500 ms that the node of the selected camera is present (sysfs and `/dev`, without an open). The capture waits at most 4 frame periods (300–800 ms) for a frame. The camera id is the by-id alias or a USB identity id; the station finds a renumbered camera again by its stored USB identity (docs/21 Q-CAP-1, Q-CAP-3).
   - *Bandwidth (FR-CAP-002):* the mode list has a bandwidth estimate per mode against the USB link speed from sysfs. `ENOSPC` at stream start gives an error that names a lower mode (docs/21 Q-CAP-2).
 
