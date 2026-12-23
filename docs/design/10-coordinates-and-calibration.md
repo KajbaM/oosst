@@ -189,7 +189,7 @@ The live preview shows:
 *Implementation status (2026-11-11):* the wizard step finds each sweep as the motion between two still periods. The target centre moves by at least 30 px, and then it stays within 4.5 px for 0.5 s. A motion shorter than 3 s is not a sweep, so the step ignores the move from the end of one sweep to the start of the next sweep. The a_cam samples use the accepted orientation and lens, with no roll and no zero. The vertical sweep is checked after the roll correction (`21` Q-CAL-1). When the check fails, accept is refused, and the user must do the step again. Accept stores `roll_deg`.
 
 ### 6.5 A/V offset (FR-CAL-006)
-Defined in `09-shot-detection-and-av-sync.md` §6 (tap test).
+Defined in `09-shot-detection-and-av-sync.md` §6 (tap test). All targets of an equipment profile and a camera have the same offset (`09` §6.3).
 
 ### 6.6 Zeroing
 Zeroing sets **Z**. Four methods are available:

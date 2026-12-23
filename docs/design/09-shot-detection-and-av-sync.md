@@ -217,9 +217,13 @@ After the session, the owner can change the delay of a stored session (FR-PAR-01
 4. **Estimate:** Δ_i = t_video_i − t_audio_i, and `av_offset_us` = median(Δ_i).
    - Quality is reported as the MAD.
    - The result is accepted only with N ≥ 5 taps and MAD ≤ 3 ms. Otherwise the wizard asks the user to repeat.
-5. The result is stored in the calibration profile with a timestamp.
+5. The result is stored in the calibration profile with a timestamp. It applies to each target of the equipment profile, and Settings → Sound shows it (§6.3).
 
 ### 6.3 Manual adjustment
+- The offset belongs to the camera and the microphone, not to a target. Thus all targets of the equipment profile and the selected camera have the same offset, and the setting `av_offset_us` shows it *(2026-12-23)*:
+  - A write of the setting stores a calibration version (`manual`) for each target with another offset. Before, the setting had no effect on a target with a calibration version.
+  - An accepted tap test and a restored version also give their offset to the other targets and to the setting. Before, a tap test applied to one target only.
+  - After a start of the station, a change of the camera or a change of the equipment profile, the versions give the offset. When they differ (versions of an older station), the newest version with an offset other than 0 gives it. A camera without versions keeps the setting.
 - An A/V offset slider covers −200 to +200 ms in 0.5 ms steps.
 - While the slider is being moved, the **last shot is re-interpolated live** with the candidate offset. The user sees the shot marker move along the trace.
 

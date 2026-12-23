@@ -24,6 +24,7 @@ use axum::{
     http::StatusCode,
     Json,
 };
+use oosst_core::geometry::CalibrationParams;
 use oosst_core::settings::Settings;
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
@@ -220,7 +221,7 @@ pub async fn restore(
     })
     .await?;
     let profile = profile.ok_or_else(not_found)?;
-    let params = versions
+    let params: CalibrationParams = versions
         .iter()
         .find(|version| version["id"] == request.restore_version_id.as_str())
         .map(|version| serde_json::from_value(version["params"].clone()))
@@ -243,11 +244,16 @@ pub async fn restore(
         ));
     }
     let target_id = profile["target_id"].as_str().unwrap_or_default().to_owned();
-    crate::calibration_sync::change(&state, &target_id, VersionReason::Manual, |values| {
+    let (offset_us, reason) = (params.av_offset_us, VersionReason::Manual);
+    crate::calibration_sync::change(&state, &target_id, reason, |values| {
         *values = params;
     })
     .await
     .map_err(ApiError::internal)?;
+    // The A/V offset belongs to all targets (FR-SHOT-007).
+    crate::calibration_sync::share_av_offset(&state, offset_us, reason)
+        .await
+        .map_err(ApiError::internal)?;
     let equipment_id = current.unwrap_or_default();
     blocking(move || store.calibration_current(&equipment_id, &target_id))
         .await?
