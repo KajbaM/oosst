@@ -124,7 +124,7 @@ pub(super) fn run(
         .shots
         .iter_mut()
         .map(Arc::make_mut)
-        .filter(|shot| shot.counts_in_statistics() && plan.moves_shot(shot.number))
+        .filter(|shot| shot.moved_by(&plan))
     {
         let moved = plan.apply(AimPosition {
             x_mm: shot.x_mm,
@@ -133,6 +133,7 @@ pub(super) fn run(
         shot.x_mm = moved.x_mm;
         shot.y_mm = moved.y_mm;
     }
+    snapshot.move_sound_events(&plan);
     if snapshot.input_mode != "camera" {
         snapshot.zero_x_mm = plan.zero_x_mm;
         snapshot.zero_y_mm = plan.zero_y_mm;
@@ -390,6 +391,42 @@ mod tests {
             .expect("profile");
         assert_eq!(current, version["id"].as_str().expect("id"));
         drop((c, store, writer));
+        cleanup(&path);
+    }
+
+    /// FR-CAL-011: a correction in History also moves the deleted and the
+    /// excluded shots in its scope, as their traces.
+    #[tokio::test]
+    async fn fr_cal_011_correct_an_ended_session_with_uncounted_shots() {
+        let (path, store, writer, _) = ended_session("correct-uncounted").await;
+        let c = Connection::open(&path).expect("writer");
+        for (number, status) in [(5, "excluded"), (6, "deleted")] {
+            let changed = c
+                .execute(
+                    "UPDATE shot SET status=?2,
+                        snapshot_json=json_set(snapshot_json,'$.status',?2) WHERE number=?1",
+                    params![number, status],
+                )
+                .expect("status");
+            assert_eq!(changed, 1);
+        }
+        drop(c);
+        writer
+            .correct_shot(SESSION.into(), request(4, CorrectionScope::FromShot))
+            .await
+            .expect("corrected");
+        let detail = store.session(SESSION).expect("read").expect("session");
+        let shots = detail["snapshot"]["shots"].as_array().expect("shots");
+        let read = |index: usize| {
+            (
+                shots[index]["x_mm"].as_f64(),
+                shots[index]["status"].clone(),
+            )
+        };
+        assert_eq!(read(2).0, Some(1.0), "before the scope");
+        assert_eq!(read(4), (Some(0.0), json!("excluded")));
+        assert_eq!(read(5), (Some(0.0), json!("deleted")));
+        drop((store, writer));
         cleanup(&path);
     }
 

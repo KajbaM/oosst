@@ -566,6 +566,60 @@ fn fr_sco_009_a_correction_after_a_target_swap_uses_the_face_of_each_shot() {
     assert_eq!(after, [9, 10]);
 }
 
+/// FR-CAL-011, FR-SES-005: a correction also moves the deleted and the
+/// excluded shots and the rejected sounds in its scope, as their traces.
+/// The user can restore, include or promote them later.
+#[test]
+fn fr_cal_011_a_correction_moves_deleted_and_excluded_shots_and_rejected_sounds() {
+    use oosst_core::{correction::CorrectionScope, AimPosition};
+    let (mut actor, _rx) = simulator_actor(&default_target());
+    for number in 1..=3 {
+        camera_shot(&mut actor, number * 5_000_000, 12.0).expect("shot");
+    }
+    let rejected = actor.decide_shot(8_000_000, SoundSource::Camera, camera_aim(12.0, 0.0), false);
+    rejected.expect_err("a rejected sound");
+    let sound = actor.snapshot.sound_events.last().expect("event").id;
+    let id = |index: usize, actor: &Actor| json!({"shot_id": actor.snapshot.shots[index].id});
+    let (excluded, deleted) = (id(1, &actor), id(2, &actor));
+    actor.action("shot.exclude", &excluded).expect("exclude");
+    actor.action("shot.delete", &deleted).expect("delete");
+    // A zero change from now on moves nothing recorded, although the
+    // deleted shot has a higher number than the last counted shot.
+    actor.set_manual_clock(17_000_000);
+    let zero = |x_mm: f64| AimPosition { x_mm, y_mm: 0.0 };
+    actor
+        .change_zero(zero(0.0), zero(0.5), CorrectionScope::FromNow)
+        .expect("zero change");
+    let places = |actor: &Actor| -> Vec<f64> {
+        let shots = actor.snapshot.shots.iter().map(|shot| shot.x_mm);
+        shots.collect()
+    };
+    assert_eq!(places(&actor), [12.0, 12.0, 12.0]);
+    assert_eq!(
+        actor.snapshot.sound_events.last().expect("event").x_mm,
+        Some(12.0)
+    );
+
+    actor
+        .correct_last_shot(2.0, 0.0, CorrectionScope::Session)
+        .expect("correction");
+    assert_eq!(places(&actor), [2.0, 2.0, 2.0]);
+    let statuses: Vec<_> = actor.snapshot.shots.iter().map(|s| s.status).collect();
+    use oosst_core::session::ShotStatus::{Deleted, Excluded, Valid};
+    assert_eq!(statuses, [Valid, Excluded, Deleted], "the status stays");
+    actor.action("shot.include", &excluded).expect("include");
+    actor.action("shot.restore", &deleted).expect("restore");
+    actor
+        .action("shot.promote", &json!({"sound_event_id": sound}))
+        .expect("promote");
+    assert_eq!(places(&actor), [2.0; 4]);
+    let scores: Vec<_> = actor.snapshot.shots.iter().map(|s| s.score_int).collect();
+    assert_eq!(scores, [10; 4]);
+    actor.sync_snapshot();
+    let summary = actor.snapshot.summary.clone().expect("summary");
+    assert_eq!(summary.by_kind[&ShotKind::Practice].total_int, 40);
+}
+
 /// FR-SCO-006: without an override the discipline projectile scores the
 /// shot. A hit 29 mm from the centre of the 25 m precision target is a 10
 /// with 9.65 mm (centre fire) and a 9 with 5.6 mm (R10 = 25 mm).

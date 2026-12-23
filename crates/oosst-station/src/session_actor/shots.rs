@@ -938,7 +938,7 @@ impl Actor {
             .snapshot
             .shots
             .iter()
-            .filter(|shot| shot.counts_in_statistics() && plan.moves_shot(shot.number))
+            .filter(|shot| shot.moved_by(plan))
         {
             let position = plan.apply(oosst_core::AimPosition {
                 x_mm: shot.x_mm,
@@ -996,6 +996,7 @@ impl Actor {
         }
         self.trace_gate
             .translate_from(plan.dx_mm, plan.dy_mm, plan.from_us);
+        self.snapshot.move_sound_events(plan);
         for recorded in self.recorded_points.iter_mut().chain(&mut self.run_points) {
             if plan.moves_sample(recorded.point.t_us) {
                 recorded.point.x_mm += plan.dx_mm;
