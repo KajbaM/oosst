@@ -286,17 +286,21 @@ pub(crate) async fn create_session(
         return Err((StatusCode::BAD_REQUEST, "Unknown target id".to_owned()));
     }
     // A custom preset comes from the library (FR-MOD-005).
-    let preset = match request.preset.as_deref() {
-        Some(id) if presets::is_built_in(id) => {
-            presets::built_in(id).map_err(|error| (StatusCode::BAD_REQUEST, error))?;
-            None
-        }
-        Some(id) => Some(Box::new(
-            crate::presets_api::custom(&state, id)
+    // Without a preset, `session.default_preset` applies: it can be a
+    // custom preset too.
+    let preset_id = request.preset.clone().unwrap_or_else(|| {
+        let settings = state.app_settings.current();
+        settings.session.default_preset.clone()
+    });
+    let preset = if presets::is_built_in(&preset_id) {
+        presets::built_in(&preset_id).map_err(|error| (StatusCode::BAD_REQUEST, error))?;
+        None
+    } else {
+        Some(Box::new(
+            crate::presets_api::custom(&state, &preset_id)
                 .await
                 .map_err(|error| (StatusCode::BAD_REQUEST, error))?,
-        )),
-        None => None,
+        ))
     };
     if request
         .overrides
@@ -361,7 +365,7 @@ pub(crate) async fn create_session(
         title: request.title,
         target_id,
         input_mode: request.input_mode,
-        preset_id: request.preset,
+        preset_id: Some(preset_id),
         preset,
         projectile_mm: request.overrides.projectile_mm,
         shooter_id: request.shooter_id,

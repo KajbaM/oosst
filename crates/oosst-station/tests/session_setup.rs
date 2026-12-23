@@ -217,3 +217,30 @@ async fn fr_ses_001_fr_hub_006_new_session_takes_all_overrides() {
     drop(station);
     let _ = std::fs::remove_dir_all(folder);
 }
+
+/// FR-SES-001: a session without a preset uses `session.default_preset`,
+/// also when it is a custom preset (FR-MOD-005). After the delete of this
+/// preset, the station refuses the session and names the reason.
+#[tokio::test]
+async fn fr_ses_001_the_default_preset_can_be_a_custom_preset() {
+    let folder = folder("default-preset");
+    let station = start(&folder, &[]).await;
+    let port = station.port;
+    let (_, mut preset) = json_request(port, "GET", "/api/v1/presets/free_training", None).await;
+    preset["name"] = json!("Club training");
+    let custom = create(port, "/api/v1/presets", preset).await;
+    let patch = json!({"session": {"default_preset": custom}});
+    let (status, body) = json_request(port, "PATCH", "/api/v1/settings/app", Some(patch)).await;
+    assert_eq!(status, 200, "{body}");
+    let request = || Some(json!({"title": "Default", "input_mode": "simulator"}));
+    let (status, session) = json_request(port, "POST", "/api/v1/session", request()).await;
+    assert_eq!(status, 200, "{session}");
+    assert_eq!(session["preset_id"], json!(custom));
+    assert_eq!(session["preset_name"], "Club training");
+    end(port).await;
+    let path = format!("/api/v1/presets/{custom}");
+    let (status, _) = json_request(port, "DELETE", &path, None).await;
+    assert_eq!(status, 204);
+    let (status, answer) = json_request(port, "POST", "/api/v1/session", request()).await;
+    assert_eq!(status, 400, "{answer}");
+}
