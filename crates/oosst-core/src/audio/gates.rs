@@ -11,7 +11,7 @@
 //! the best similarity of the live or dry label ([`super::classify`]).
 
 use super::onset::Candidate;
-use crate::settings::{AudioPreset, GateSet, Settings};
+use crate::settings::{AudioPreset, FireKind, GateSet, Settings};
 use serde::{Deserialize, Serialize};
 
 /// Fire mode of a shot (docs/16 `session.fire_mode`): `dry` for a dry
@@ -181,43 +181,29 @@ impl GateParams {
     }
 }
 
-/// Accepted shots of the current session, for G3 and G5.
+/// The peak levels of the last 5 accepted shots.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct AcceptedHistory {
-    last_onset_us: Option<i64>,
-    peaks: [f64; 5],
-    len: usize,
+struct Peaks {
+    values: [f64; 5],
     next: usize,
     count: u64,
 }
 
-impl AcceptedHistory {
-    /// G5 needs this many accepted shots.
-    pub const MIN_SHOTS: u64 = 3;
-
-    pub fn record(&mut self, onset_us: i64, peak_db: f64) {
-        self.last_onset_us = Some(onset_us);
-        self.peaks[self.next] = peak_db;
-        self.next = (self.next + 1) % self.peaks.len();
-        self.len = (self.len + 1).min(self.peaks.len());
+impl Peaks {
+    fn push(&mut self, peak_db: f64) {
+        self.values[self.next] = peak_db;
+        self.next = (self.next + 1) % self.values.len();
         self.count += 1;
     }
 
-    pub fn last_onset_us(&self) -> Option<i64> {
-        self.last_onset_us
-    }
-
-    pub fn count(&self) -> u64 {
-        self.count
-    }
-
-    /// Median `peak_db` of the last 5 accepted shots, once ≥ 3 exist.
-    pub fn median_peak_db(&self) -> Option<f64> {
-        if self.count < Self::MIN_SHOTS {
+    /// The median, once [`AcceptedHistory::MIN_SHOTS`] shots exist.
+    fn median(&self) -> Option<f64> {
+        if self.count < AcceptedHistory::MIN_SHOTS {
             return None;
         }
-        let mut values = self.peaks;
-        let values = &mut values[..self.len];
+        let mut values = self.values;
+        let len = values.len().min(self.count as usize);
+        let values = &mut values[..len];
         values.sort_unstable_by(f64::total_cmp);
         let mid = values.len() / 2;
         Some(if values.len() % 2 == 1 {
@@ -225,6 +211,55 @@ impl AcceptedHistory {
         } else {
             (values[mid - 1] + values[mid]) / 2.0
         })
+    }
+}
+
+/// Accepted shots of the current session, for G3 and G5.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct AcceptedHistory {
+    last_onset_us: Option<i64>,
+    all: Peaks,
+    dry: Peaks,
+    live: Peaks,
+}
+
+impl AcceptedHistory {
+    /// G5 needs this many accepted shots.
+    pub const MIN_SHOTS: u64 = 3;
+
+    pub fn record(&mut self, onset_us: i64, kind: FireKind, peak_db: f64) {
+        self.last_onset_us = Some(onset_us);
+        self.all.push(peak_db);
+        match kind {
+            FireKind::Dry => self.dry.push(peak_db),
+            FireKind::Live => self.live.push(peak_db),
+        }
+    }
+
+    pub fn last_onset_us(&self) -> Option<i64> {
+        self.last_onset_us
+    }
+
+    pub fn count(&self) -> u64 {
+        self.all.count
+    }
+
+    /// The median `peak_db` that G5 compares a candidate of the fire kind
+    /// `kind` with (docs/09 §5):
+    ///
+    /// - the last 5 accepted shots of this fire kind, once 3 exist;
+    /// - else `None` for a candidate that matches a taught fingerprint
+    ///   (`taught`): a dry click is much quieter than the live shots before
+    ///   it;
+    /// - else the last 5 accepted shots, once 3 exist. A quiet neighbour
+    ///   shot can have the label of the other fire kind.
+    pub fn reference_peak_db(&self, kind: FireKind, taught: bool) -> Option<f64> {
+        let own = match kind {
+            FireKind::Dry => &self.dry,
+            FireKind::Live => &self.live,
+        };
+        own.median()
+            .or_else(|| if taught { None } else { self.all.median() })
     }
 
     pub fn reset(&mut self) {
@@ -366,7 +401,13 @@ pub fn evaluate(params: &GateParams, inputs: &GateInputs<'_>) -> GateDecision {
     );
 
     // G5 relative level.
-    let relative = inputs.history.median_peak_db().map(|median| {
+    let taught = inputs
+        .similarity
+        .is_some_and(|value| value >= params.fingerprint_min);
+    let reference = inputs
+        .history
+        .reference_peak_db(params.fire_mode.fire_kind(), taught);
+    let relative = reference.map(|median| {
         if features.peak_db >= median - params.rel_margin_db {
             Ok(())
         } else {
@@ -653,12 +694,12 @@ mod tests {
     fn fr_shot_004_at_shot_04_quieter_neighbour_is_relative_level() {
         let mut history = AcceptedHistory::default();
         let quiet = candidate(-25.0, 0.5);
-        assert_eq!(history.median_peak_db(), None);
+        assert_eq!(history.reference_peak_db(FireKind::Dry, false), None);
         for (index, peak) in [-12.0, -40.0, -9.0, -11.0, -10.0, -10.5].iter().enumerate() {
-            history.record(index as i64 * 1_000_000, *peak);
+            history.record(index as i64 * 1_000_000, FireKind::Dry, *peak);
         }
         // Last five: -40, -9, -11, -10, -10.5 → median -10.5.
-        assert_eq!(history.median_peak_db(), Some(-10.5));
+        assert_eq!(history.reference_peak_db(FireKind::Dry, false), Some(-10.5));
         assert_eq!(history.count(), 6);
         let decision = evaluate(&params(FireMode::Dry), &inputs(&quiet, &history));
         assert_eq!(decision.reason, Some(RejectReason::RelativeLevel));
@@ -682,16 +723,57 @@ mod tests {
         assert_eq!(history.last_onset_us(), None);
     }
 
+    /// FR-SHOT-004 "Dry clicks after live shots": a taught dry click is
+    /// compared with the dry clicks. A quiet sound that matches no taught
+    /// shot is still compared with all accepted shots.
+    #[test]
+    fn fr_shot_004_fr_shot_015_g5_compares_shots_of_the_same_fire_kind() {
+        let mut history = AcceptedHistory::default();
+        for index in 0..5 {
+            history.record(index * 1_000_000, FireKind::Live, -2.0);
+        }
+        let click = candidate(-16.0, 0.5);
+        let mut input = inputs(&click, &history);
+        input.similarity = Some(0.9);
+        let decision = evaluate(&params(FireMode::Dry), &input);
+        assert!(decision.accepted(), "{decision:?}");
+        assert_eq!(decision.statuses[4], GateStatus::Skipped);
+        // The neighbour shot: it is nearer to the dry click than to the own
+        // live shot, but it matches none.
+        for similarity in [None, Some(0.2)] {
+            input.similarity = similarity;
+            let decision = evaluate(&params(FireMode::Dry), &input);
+            assert_eq!(decision.reason, Some(RejectReason::RelativeLevel));
+        }
+        input.similarity = Some(0.9);
+        let decision = evaluate(&params(FireMode::Air), &input);
+        assert_eq!(decision.reason, Some(RejectReason::RelativeLevel));
+        // With 3 dry clicks, a much quieter sound is below their level.
+        let mut history = history.clone();
+        for index in 5..8 {
+            history.record(index * 1_000_000, FireKind::Dry, -16.0);
+        }
+        let mut input = inputs(&click, &history);
+        input.similarity = Some(0.2);
+        let decision = evaluate(&params(FireMode::Dry), &input);
+        assert_eq!(decision.statuses[4], GateStatus::Pass);
+        let quieter = candidate(-29.0, 0.5);
+        let mut input = inputs(&quieter, &history);
+        input.similarity = Some(0.9);
+        let decision = evaluate(&params(FireMode::Dry), &input);
+        assert_eq!(decision.reason, Some(RejectReason::RelativeLevel));
+    }
+
     /// AT-SHOT-05: a second click 120 ms after an accepted shot.
     #[test]
     fn fr_shot_004_at_shot_05_echo_within_refractory() {
         let mut history = AcceptedHistory::default();
-        history.record(10_000_000 - 120_000, -10.0);
+        history.record(10_000_000 - 120_000, FireKind::Dry, -10.0);
         let candidate = candidate(-10.0, 0.5);
         let decision = evaluate(&params(FireMode::Dry), &inputs(&candidate, &history));
         assert_eq!(decision.reason, Some(RejectReason::Refractory));
         assert!(decision.detail.starts_with("120 ms"), "{}", decision.detail);
-        history.record(10_000_000 - 500_000, -10.0);
+        history.record(10_000_000 - 500_000, FireKind::Dry, -10.0);
         assert!(evaluate(&params(FireMode::Dry), &inputs(&candidate, &history)).accepted());
     }
 

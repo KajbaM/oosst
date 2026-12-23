@@ -53,7 +53,11 @@ fn decide(
                 },
             );
             if decision.accepted() {
-                history.record(onset_us, candidate.features.peak_db);
+                history.record(
+                    onset_us,
+                    params.fire_mode.fire_kind(),
+                    candidate.features.peak_db,
+                );
             }
             (candidate, decision)
         })

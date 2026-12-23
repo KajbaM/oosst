@@ -144,7 +144,7 @@ mod tests {
         };
         let mut history = AcceptedHistory::default();
         for k in 0..3 {
-            history.record(k * 1_000_000, -10.0);
+            history.record(k * 1_000_000, crate::audio::FireKind::Dry, -10.0);
         }
         let inputs = GateInputs {
             session: SessionGate::Accepting,

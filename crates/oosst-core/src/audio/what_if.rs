@@ -49,7 +49,11 @@ pub fn what_if(
         let params = GateParams::from_settings(settings, fire_mode);
         let decision = evaluate(&params, &record.inputs(&history, label.best_similarity()));
         if decision.accepted() {
-            history.record(record.onset_us, record.candidate.features.peak_db);
+            history.record(
+                record.onset_us,
+                label.kind,
+                record.candidate.features.peak_db,
+            );
         }
         decisions[index] = Some(WhatIfDecision {
             label,
