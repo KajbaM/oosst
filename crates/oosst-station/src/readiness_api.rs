@@ -183,6 +183,10 @@ pub async fn readiness(
     let camera = camera_item(&state);
     let microphone = microphone_item(&state);
     let selected_equipment = state.camera_settings.equipment().map(|(id, _)| id);
+    let camera_id = match state.camera_settings.simulator() {
+        Some(_) => None,
+        None => state.camera_settings.snapshot().selected_device_id,
+    };
     let history = state.history.clone();
     let now_s = unix_now_s();
     let (calibration, disk) = blocking(move || {
@@ -203,7 +207,12 @@ pub async fn readiness(
         let version = current
             .as_ref()
             .map(|current| current["version"].clone())
-            .filter(|version| !version.is_null());
+            .filter(|version| !version.is_null())
+            // The values of another camera are not valid (FR-CAL-015).
+            .filter(|version| {
+                let owner = version["params"]["camera_id"].as_str();
+                owner.is_none() || camera_id.is_none() || owner == camera_id.as_deref()
+            });
         let params: Option<CalibrationParams> = version
             .as_ref()
             .and_then(|version| serde_json::from_value(version["params"].clone()).ok());

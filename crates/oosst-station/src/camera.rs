@@ -1557,6 +1557,30 @@ impl CameraSettingsStore {
             .clone()
     }
 
+    /// Selects a camera that is not connected, without a check. Adds its
+    /// calibration of `target_id` when the store has none.
+    #[cfg(test)]
+    pub fn select_test_camera(&self, device_id: &str, target_id: &str, px_per_nominal_mm: f64) {
+        self.save_device(device_id, None).expect("selection");
+        self.update(|settings| {
+            settings
+                .calibrations
+                .entry(calibration_key(device_id, target_id))
+                .or_insert_with(|| CameraCalibration {
+                    target_id: target_id.to_owned(),
+                    px_per_nominal_mm,
+                    image_width: 96,
+                    image_height: 96,
+                    zero_x_mm: 0.0,
+                    zero_y_mm: 0.0,
+                    quality_warning: None,
+                    radius_px: None,
+                    saved_unix_ms: None,
+                });
+        })
+        .expect("calibration");
+    }
+
     /// Makes `id` the current equipment profile without a camera part and
     /// without a save.
     #[cfg(test)]

@@ -44,6 +44,7 @@ fn locked() -> CalibrationParams {
             s_locked: Some(2.0),
             ..ScaleParams::default()
         },
+        camera_id: Some(CAMERA.to_owned()),
         ..CalibrationParams::default()
     }
 }
@@ -551,6 +552,221 @@ async fn fr_cal_015_equipment_change_loads_the_versions_of_the_new_equipment() {
     let profiles = store.calibration_profiles().expect("profiles");
     assert_eq!(profiles.len(), 2, "one profile for each equipment");
     drop((state, store, writer));
+    let _ = std::fs::remove_dir_all(folder);
+}
+
+/// FR-CAL-015: a version belongs to one camera. The selection of another
+/// camera makes the newest version of that camera current, or its
+/// calibration when it has no version. No value of the former camera stays.
+#[tokio::test]
+async fn fr_cal_015_the_selection_of_another_camera_uses_the_values_of_that_camera() {
+    let ManualRig {
+        folder,
+        store,
+        writer,
+        camera,
+        state,
+        ..
+    } = manual_rig();
+    crate::calibration_sync::import(&state)
+        .await
+        .expect("import");
+    let change = async |roll_deg: f64, x_mm: f64| {
+        crate::calibration_sync::change(
+            &state,
+            TARGET,
+            crate::history::calibration::VersionReason::Wizard,
+            |values| {
+                values.zero_mm = [x_mm, 0.0];
+                values.roll_deg = roll_deg;
+                values.av_offset_us = (roll_deg * 1_000.0) as i32;
+            },
+        )
+        .await
+        .expect("change")
+    };
+    let current = || {
+        let params = camera
+            .calibration_version(TARGET)
+            .expect("version")
+            .params
+            .clone();
+        (
+            params.scale.s_locked.expect("scale"),
+            params.zero_mm[0],
+            params.roll_deg,
+            params.av_offset_us,
+        )
+    };
+    let select = async |id: &str| {
+        camera.select_test_camera(id, TARGET, 4.0);
+        crate::apply_selected_camera(&state)
+            .await
+            .expect("selection");
+    };
+    change(3.0, 1.0).await;
+    assert_eq!(current(), (1.0, 1.0, 3.0, 3_000));
+    select("second-camera").await;
+    assert_eq!(current(), (4.0, 0.0, 0.0, 0));
+    change(-2.0, 0.5).await;
+    select(CAMERA).await;
+    assert_eq!(current(), (1.0, 1.0, 3.0, 3_000));
+    select("second-camera").await;
+    assert_eq!(current(), (4.0, 0.5, -2.0, -2_000));
+    let id = camera
+        .calibration_version(TARGET)
+        .expect("version")
+        .id
+        .clone();
+    select("second-camera").await;
+    let same = camera.calibration_version(TARGET).expect("version");
+    assert_eq!(same.id, id, "the same camera adds no version");
+
+    // A camera without a calibration of the target has no version.
+    camera.select_test_camera("third-camera", "another_target", 4.0);
+    crate::apply_selected_camera(&state)
+        .await
+        .expect("selection");
+    assert!(camera.calibration_version(TARGET).is_none());
+    drop((same, state, store, writer));
+    let _ = std::fs::remove_dir_all(folder);
+}
+
+/// FR-CAL-015, docs/10 §8: after a change of the equipment profile, the
+/// import of the next start does not put the values of the former profile
+/// into the new one. The profiles have no camera part, as the profiles that
+/// the web page creates. A profile that was calibrated with another camera
+/// does not change the calibration of the selected camera.
+#[tokio::test]
+async fn fr_cal_015_an_equipment_change_keeps_the_values_of_each_profile_and_camera() {
+    use crate::equipment_api::{select, CurrentRequest};
+    use axum::{extract::State, Json};
+    let ManualRig {
+        folder,
+        store,
+        writer,
+        camera,
+        state,
+        ..
+    } = manual_rig();
+    let first = camera.equipment().expect("equipment").0;
+    let patch = serde_json::from_value(json!({ "name": "Second" })).expect("patch");
+    let row = writer.equipment_create(patch).await.expect("equipment");
+    let second = text(&row["id"]);
+    let choose = async |id: &str| {
+        let request = serde_json::from_value::<CurrentRequest>(json!({ "id": id }));
+        let answer = select(State(state.clone()), Json(request.expect("request"))).await;
+        assert_eq!(answer.expect("equipment").0["current_id"], id);
+    };
+    let zero = async |x_mm: f64| {
+        crate::calibration_sync::change(
+            &state,
+            TARGET,
+            crate::history::calibration::VersionReason::Nudge,
+            |values| values.zero_mm = [x_mm, 0.0],
+        )
+        .await
+        .expect("nudge")
+    };
+    let current = || {
+        let version = camera.calibration_version(TARGET).expect("version");
+        (version.params.scale.s_locked, version.params.zero_mm[0])
+    };
+    let start = async || {
+        crate::calibration_sync::import(&state)
+            .await
+            .expect("import");
+        current()
+    };
+    let select_camera = async |id: &str| {
+        camera.select_test_camera(id, TARGET, 4.0);
+        crate::apply_selected_camera(&state)
+            .await
+            .expect("selection");
+    };
+    zero(1.0).await;
+    choose(&second).await;
+    zero(2.0).await;
+    choose(&first).await;
+    assert_eq!(start().await, (Some(1.0), 1.0));
+    choose(&second).await;
+    assert_eq!(start().await, (Some(1.0), 2.0));
+
+    // The first profile gets another camera. The second profile then takes
+    // the calibration of this camera, and each zero stays in its profile.
+    choose(&first).await;
+    select_camera("second-camera").await;
+    assert_eq!(current(), (Some(4.0), 0.0));
+    zero(5.0).await;
+    choose(&second).await;
+    assert_eq!(current().0, Some(4.0));
+    zero(6.0).await;
+    choose(&first).await;
+    assert_eq!(start().await, (Some(4.0), 5.0));
+    choose(&second).await;
+    assert_eq!(start().await, (Some(4.0), 6.0));
+    // The first camera has the values of both profiles from before.
+    select_camera(CAMERA).await;
+    assert_eq!(current(), (Some(1.0), 2.0));
+    choose(&first).await;
+    assert_eq!(start().await, (Some(1.0), 1.0));
+    drop((state, store, writer));
+    let _ = std::fs::remove_dir_all(folder);
+}
+
+/// FR-CAL-015, A12: a version of an older station does not name its camera.
+/// The start of the station gives it the selected camera once, and a later
+/// selection of another camera and back keeps all its values.
+#[tokio::test]
+async fn fr_cal_015_a_version_without_a_camera_gets_the_selected_camera_at_the_start() {
+    use crate::history::calibration::{NewVersion, VersionReason};
+    let ManualRig {
+        folder,
+        store,
+        writer,
+        camera,
+        state,
+        ..
+    } = manual_rig();
+    let old = CalibrationParams {
+        roll_deg: 3.0,
+        camera_id: None,
+        ..CalibrationParams::default()
+    };
+    let scale = ScaleParams {
+        mode: ScaleMode::Locked,
+        s_locked: Some(1.0),
+        ..ScaleParams::default()
+    };
+    writer
+        .calibration_version_create(NewVersion {
+            equipment_id: camera.equipment().expect("equipment").0,
+            target_id: TARGET.to_owned(),
+            reason: VersionReason::Wizard,
+            params: CalibrationParams { scale, ..old },
+        })
+        .await
+        .expect("version of an older station");
+    let import = async || {
+        crate::calibration_sync::import(&state)
+            .await
+            .expect("import");
+        let version = camera.calibration_version(TARGET).expect("version");
+        assert_eq!(version.params.camera_id.as_deref(), Some(CAMERA));
+        assert_eq!(version.params.roll_deg, 3.0);
+        version.id.clone()
+    };
+    let id = import().await;
+    assert_eq!(import().await, id, "one new version only");
+    camera.select_test_camera("second-camera", TARGET, 4.0);
+    crate::apply_selected_camera(&state)
+        .await
+        .expect("selection");
+    let version = camera.calibration_version(TARGET).expect("version");
+    assert_eq!(version.params.roll_deg, 0.0);
+    camera.select_test_camera(CAMERA, TARGET, 1.0);
+    import().await;
+    drop((version, state, store, writer));
     let _ = std::fs::remove_dir_all(folder);
 }
 

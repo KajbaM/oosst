@@ -48,6 +48,10 @@ pub struct CalibrationParams {
     pub lens: Option<LensSettings>,
     /// Reference pixel p0 in the oriented frame; `None` = image centre.
     pub reference_px: Option<[f64; 2]>,
+    /// The station id of the camera that these values belong to. `None` for
+    /// a version that is older than this field. The transform does not use it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub camera_id: Option<String>,
 }
 
 /// The lens keys of a stored version that FR-CAL-008 had (A12). The project
@@ -103,6 +107,7 @@ impl CalibrationParams {
             av_offset_us: settings.av_offset_us,
             lens: (settings.lens != LensSettings::default()).then(|| settings.lens.clone()),
             reference_px: calibration.reference_px,
+            camera_id: None,
         }
     }
 

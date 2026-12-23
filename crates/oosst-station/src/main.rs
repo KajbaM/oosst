@@ -1627,10 +1627,20 @@ async fn select_camera(
 ) -> Result<Json<Value>, (StatusCode, String)> {
     camera::select_device(&state.camera_settings, &request.device_id)
         .map_err(|error| (StatusCode::BAD_REQUEST, error))?;
-    save_equipment_camera(&state).await?;
+    apply_selected_camera(&state).await?;
     Ok(Json(
         serde_json::to_value(state.camera_settings.snapshot()).unwrap_or(Value::Null),
     ))
+}
+
+/// Stores the selected camera in the current equipment profile. Then makes
+/// its calibration current, because the scale of a version belongs to the
+/// camera that measured it (FR-CAL-015, docs/10 §8).
+async fn apply_selected_camera(state: &AppState) -> Result<(), (StatusCode, String)> {
+    // The camera path uses the new camera now, also when the save fails.
+    let imported = calibration_sync::import(state).await;
+    save_equipment_camera(state).await?;
+    imported.map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error))
 }
 
 async fn camera_modes(
