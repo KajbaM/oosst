@@ -127,9 +127,6 @@ const SCALE =
  * out of this list when a control for it is added (the test refuses both).
  */
 const SETTING_EXEMPTIONS: Readonly<Record<string, Exemption>> = {
-  'calibration.hole_detection.enabled': gap(`Hole detection is not implemented. ${NOT_READ}`),
-  'calibration.hole_detection.k': gap(`Hole detection is not implemented. ${NOT_READ}`),
-  'calibration.hole_detection.lambda': gap(`Hole detection is not implemented. ${NOT_READ}`),
   'calibration.reference_px': gap(
     'No calibration flow sets a reference pixel yet. The default `null` is the image centre (docs/10 §4.3).',
   ),

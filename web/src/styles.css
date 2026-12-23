@@ -2706,6 +2706,18 @@ td {
   padding: 0;
   list-style: none;
 }
+.hole-detection {
+  margin: 4px 0 8px;
+  padding: 6px 8px;
+  border-left: 3px solid var(--muted);
+  background: var(--surface-raised);
+  font-size: 12px;
+}
+.hole-detection h3,
+.hole-detection p {
+  margin: 0 0 4px;
+  font-size: 12px;
+}
 .rejected-shots .reason {
   color: var(--orange);
   font-weight: 600;

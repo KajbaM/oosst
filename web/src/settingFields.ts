@@ -218,6 +218,14 @@ export const SETTINGS_FORM_GROUPS = [
     ],
   },
   {
+    id: 'holes',
+    paths: [
+      'calibration.hole_detection.enabled',
+      'calibration.hole_detection.k',
+      'calibration.hole_detection.lambda',
+    ],
+  },
+  {
     id: 'lens',
     paths: ['lens.focal_mm', 'lens.pixel_pitch_mm'],
   },

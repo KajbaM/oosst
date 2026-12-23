@@ -222,6 +222,8 @@ export interface Snapshot {
   /** Target-swap breaks whose calibration profile the library did not store (A10). */
   swap_profile_failures?: number;
   warnings?: SessionWarning[];
+  /** The live-fire hole detection. Left out without a result (FR-CAL-013). */
+  hole_detection?: HoleDetectionView | null;
   /** Session metadata (FR-SES-008). The station leaves out an empty value. */
   notes?: string;
   tags?: string[];
@@ -236,6 +238,31 @@ export interface TargetSwapView {
   profile_id: string | null;
   /** The new target has a scale. Confirm needs it. */
   scale: boolean;
+}
+
+/** What happened to the hole of a live shot (FR-CAL-013). */
+export type HoleStatus =
+  'used' | 'low_confidence' | 'too_far' | 'no_change' | 'few_frames' | 'next_shot' | 'zero_failed';
+
+/** The hole of one live shot (docs/10 §6.6a). */
+export interface HoleResult {
+  shot_id: number;
+  status: HoleStatus;
+  hole_mm: [number, number] | null;
+  /** Hole − recorded shot, nominal mm. */
+  delta_mm: [number, number] | null;
+  confidence: number | null;
+  /** The holes in the median, and the number that a zero step needs. */
+  holes: number;
+  needed: number;
+  step_mm: [number, number] | null;
+}
+
+/** The hole detection of the session (A10). */
+export interface HoleDetectionView {
+  counts: Partial<Record<HoleStatus, number>>;
+  steps: number;
+  last: HoleResult | null;
 }
 
 /** A warning of the session (A10). */

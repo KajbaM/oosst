@@ -57,9 +57,10 @@ async function settings(page: Page): Promise<unknown> {
   return ((await (await page.request.get('/api/v1/settings/app')).json()) as { settings: unknown }).settings;
 }
 
-/** The generic forms of each Settings group: 11 forms, one for each form group of `settingFields.ts`. */
+/** The generic forms of each Settings group: 12 forms, one for each form group of `settingFields.ts`. */
 const FORMS_PER_GROUP: [SettingsGroupName, number][] = [
   ['Detection', 2],
+  ['Calibration', 1],
   ['Sound', 1],
   ['Scoring and display', 3],
   ['Library', 1],
