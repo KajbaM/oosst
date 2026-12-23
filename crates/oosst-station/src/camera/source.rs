@@ -26,6 +26,10 @@ pub struct RawFrame {
     /// pipeline uses it as the frame time only when `stamp` is not usable
     /// (FR-CAP-003).
     pub arrived_at: Instant,
+    /// The driver marked the frame as damaged, for example because USB
+    /// packets were lost. The pipeline counts the frame and does not track
+    /// it (FR-CAP-004, A10).
+    pub damaged: bool,
 }
 
 /// The image format that a source delivers.

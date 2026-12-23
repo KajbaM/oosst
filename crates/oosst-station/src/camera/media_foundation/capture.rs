@@ -22,9 +22,9 @@ use std::time::{Duration, Instant};
 use windows::Win32::Media::DirectShow::IAMCameraControl;
 use windows::Win32::Media::MediaFoundation::{
     IMFSample, IMFSourceReader, MFSampleExtension_DeviceTimestamp,
-    MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED, MF_SOURCE_READERF_ENDOFSTREAM,
-    MF_SOURCE_READERF_ERROR, MF_SOURCE_READERF_NATIVEMEDIATYPECHANGED,
-    MF_SOURCE_READERF_STREAMTICK,
+    MFSampleExtension_FrameCorruption, MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED,
+    MF_SOURCE_READERF_ENDOFSTREAM, MF_SOURCE_READERF_ERROR,
+    MF_SOURCE_READERF_NATIVEMEDIATYPECHANGED, MF_SOURCE_READERF_STREAMTICK,
 };
 
 /// The exposure value when the exposure is not known.
@@ -306,6 +306,11 @@ impl FrameSource for MfSource {
                     sample.GetSampleTime().ok(),
                 )
             };
+            // The camera driver sets the attribute on a frame with lost data
+            // (FR-CAP-004).
+            // SAFETY: plain attribute read of a valid sample.
+            let damaged = unsafe { sample.GetUINT32(&MFSampleExtension_FrameCorruption) }
+                .is_ok_and(|value| value != 0);
             let time_us =
                 stamp.map_or_else(|| session_us(self.base, arrived_at), |stamp| stamp.t_us);
             if self.streaming {
@@ -323,6 +328,7 @@ impl FrameSource for MfSource {
                 stamp,
                 exposure_us: self.exposure.exposure_us(),
                 arrived_at,
+                damaged,
             });
         }
     }

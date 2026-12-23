@@ -15,6 +15,8 @@ struct Scripted {
     sequences: std::vec::IntoIter<u32>,
     /// The time before each frame.
     pause: Duration,
+    /// The numbers of the frames that the driver marks as damaged.
+    damaged: Vec<u32>,
 }
 
 impl Scripted {
@@ -29,6 +31,7 @@ impl Scripted {
             },
             sequences: sequences.into_iter(),
             pause,
+            damaged: Vec::new(),
         })
     }
 }
@@ -47,6 +50,7 @@ impl FrameSource for Scripted {
             stamp: None,
             exposure_us: Some(1_000),
             arrived_at: Instant::now(),
+            damaged: self.damaged.contains(&sequence),
         })
     }
 
@@ -110,5 +114,18 @@ fn fr_cap_003_each_frame_is_processed_or_counted_as_a_pipeline_drop() {
     assert_eq!(captured, u64::from(frames));
     assert!(drops > 0, "{doc}");
     assert_eq!(processed + drops, captured, "{doc}");
+    assert_eq!(count(&doc, "driver_gaps"), 0);
+}
+
+/// FR-CAP-004 "Damaged frames", A10: a frame that the driver marks as
+/// damaged is counted and not processed.
+#[test]
+fn fr_cap_004_a_frame_that_the_driver_marks_as_damaged_is_counted_and_not_processed() {
+    let mut source = Scripted::new(32, 32, (0..10).collect(), Duration::from_millis(5));
+    source.damaged = vec![3, 7];
+    let doc = run(source);
+    assert_eq!(count(&doc, "captured"), 10);
+    assert_eq!(count(&doc, "decode_errors"), 2);
+    assert_eq!(count(&doc, "processed"), 8);
     assert_eq!(count(&doc, "driver_gaps"), 0);
 }
