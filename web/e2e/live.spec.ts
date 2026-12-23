@@ -1177,16 +1177,10 @@ test('FR-MET-005 session statistics dashboard matches the recorded shots in Hist
   type LiveShot = { number: number; score_int: number; score_tenths: number; inner_ten: boolean };
   const liveShots = async () =>
     ((await (await request.get('/api/v1/session')).json()) as { shots: LiveShot[] }).shots;
-  // Manual shots are gated by the simulator's aim (exit/return); keep asking
-  // until three are recorded instead of depending on the motion model.
+  // The simulator fires in the hold of each 11 s cycle. A manual shot can hit
+  // the approach, far from the centre and without the trace of the last second.
   await expect
-    .poll(
-      async () => {
-        await request.post('/api/v1/session/action', { data: { name: 'sim.shot' } });
-        return (await liveShots()).length;
-      },
-      { timeout: 60_000, intervals: [250] },
-    )
+    .poll(async () => (await liveShots()).length, { timeout: 60_000, intervals: [250] })
     .toBeGreaterThanOrEqual(3);
   expect((await request.post('/api/v1/session/action', { data: { name: 'session.end' } })).ok()).toBe(true);
   const shots = await liveShots();

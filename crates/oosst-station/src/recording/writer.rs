@@ -489,7 +489,14 @@ mod tests {
                 })
                 .expect("sample thread")
         };
-        // The writer is late: it starts after the queues are full.
+        // The writer is late: it starts after both queues are full. A loaded
+        // computer can need some time to fill them. The producers then get
+        // 100 ms more to wait in their next push.
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while !(tap.frames.is_full() && tap.samples.is_full()) {
+            assert!(Instant::now() < deadline, "the queues are not full");
+            std::thread::sleep(Duration::from_millis(1));
+        }
         std::thread::sleep(Duration::from_millis(100));
         let (mut seqs, mut values) = (Vec::new(), Vec::new());
         while seqs.len() < frames as usize || values.len() < samples as usize {
