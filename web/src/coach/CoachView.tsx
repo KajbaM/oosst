@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowDown, ArrowUp } from 'lucide-react';
 import { t } from '../i18n';
 import { useViewSetting } from '../viewSettings';
@@ -33,6 +33,9 @@ export default function CoachView({ context }: { context: CoachPanelContext }) {
   // The selected shot of the shot table, for the notes panel (FR-COACH-005)
   // and the shot drawer (FR-COACH-007).
   const [selectedShot, setSelectedShot] = useState<number | null>(null);
+  // A new session has other shots with the same numbers.
+  const sessionId = context.snapshot.session_id;
+  useEffect(() => setSelectedShot(null), [sessionId]);
   const selection = { shot: selectedShot, onSelect: setSelectedShot };
   const last = layout.panels.length - 1;
   return (

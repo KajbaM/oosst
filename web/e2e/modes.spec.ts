@@ -394,6 +394,19 @@ test('FR-MOD-008 swap dialog confirms the new target', async ({ page, request })
   await startSession(request, 'Target swap', preset);
   const dialog = page.getByRole('dialog', { name: 'Target change' });
   await expect(dialog).toHaveCount(0);
+  // The Live target shows the first shot, which is on the first face.
+  await expect
+    .poll(
+      async () => {
+        await request.post('/api/v1/session/action', { data: { name: 'sim.shot' } });
+        return (await runtimeSnapshot(request)).shots.length;
+      },
+      { timeout: 30_000, intervals: [250] },
+    )
+    .toBeGreaterThan(0);
+  const drawn = async () =>
+    ((await page.locator('canvas.target-canvas').getAttribute('data-shot-numbers')) ?? '').split(',');
+  await expect.poll(drawn).toContain('1');
   await action(request, 'session.phase.next');
   // The break shows the swap dialog. The simulator scale applies, so Confirm is enabled.
   await expect(dialog).toBeVisible();
@@ -408,6 +421,8 @@ test('FR-MOD-008 swap dialog confirms the new target', async ({ page, request })
   await expect(bar.getByTestId('timer-phase')).toHaveText('Second target');
   const snapshot = (await runtimeSnapshot(request)) as RuntimeSnapshot & { target_id: string };
   expect(snapshot.target_id).toBe('issf_25m_rapid_fire_pistol');
+  // The shot of the first face is not on the new face.
+  await expect.poll(drawn).not.toContain('1');
   await action(request, 'session.end');
 });
 

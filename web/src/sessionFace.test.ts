@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { shotFace } from './sessionFace';
-import type { Target } from './types';
+import { shotFace, shotsOnFace } from './sessionFace';
+import type { Shot, Target } from './types';
 
 const target = (id: string) => ({ id, name: id, default_projectile_diameter_mm: 4.5 }) as unknown as Target;
 
@@ -21,5 +21,16 @@ describe('fr_mod_008 face of a stored shot', () => {
     expect(shotFace(precision, undefined, { target_id: 'precision' })).toBe(precision);
     expect(shotFace(precision, faces, undefined)).toBe(precision);
     expect(shotFace(precision, faces, { target_id: 'precision' })).toBe(precision);
+  });
+
+  it('gives the shots on one face, and all shots without a swap', () => {
+    const shots = ['precision', 'precision', 'rapid', undefined].map(
+      (target_id, index) => ({ number: index + 1, target_id }) as Shot,
+    );
+    const numbers = (id: string, list?: typeof faces) =>
+      shotsOnFace(shots, list, id).map((shot) => shot.number);
+    expect(numbers('precision', faces)).toEqual([1, 2, 4]);
+    expect(numbers('rapid', faces)).toEqual([3, 4]);
+    expect(numbers('rapid')).toEqual([1, 2, 3, 4]);
   });
 });

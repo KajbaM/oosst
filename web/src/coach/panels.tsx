@@ -3,6 +3,7 @@ import { Plus } from 'lucide-react';
 import CompositeView from '../CompositeView';
 import { t } from '../i18n';
 import type LiveGraphs from '../LiveGraphs';
+import { shotsOnFace } from '../sessionFace';
 import SessionStats from '../SessionStats';
 import ShotTable from '../ShotTable';
 import TargetView from '../TargetView';
@@ -135,7 +136,12 @@ function ShotsPanel({ context, selection }: CoachPanelProps) {
 export const PANEL_VIEWS: Record<PanelId, (props: CoachPanelProps) => ReactNode> = {
   session: SessionPanel,
   target: ({ context }) => <TargetView {...context.targetView} />,
-  composite: ({ context }) => <CompositeView shots={context.countedShots} target={context.target} />,
+  composite: ({ context }) => (
+    <CompositeView
+      shots={shotsOnFace(context.countedShots, context.snapshot.faces, context.snapshot.target_id)}
+      target={context.target}
+    />
+  ),
   shots: ShotsPanel,
   stats: ({ context }) => <SessionStats {...context.stats} />,
   camera: CameraPanel,

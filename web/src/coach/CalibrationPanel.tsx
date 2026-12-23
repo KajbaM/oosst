@@ -4,7 +4,7 @@ import { t, type MessageKey } from '../i18n';
 import NudgePad, { type ZeroScope } from '../NudgePad';
 import ShotCorrection, { type CorrectionScope } from '../ShotCorrection';
 import { defaultAt, settingAt } from '../settingsSchema';
-import { statisticsShots } from '../shotNumbers';
+import { shotsOnFace } from '../sessionFace';
 import TargetView from '../TargetView';
 import type { AimPoint } from '../types';
 import type { CoachPanelProps } from './panels';
@@ -56,8 +56,8 @@ export default function CalibrationPanel({ context }: CoachPanelProps) {
   const [result, setResult] = useState<{ text: string; large: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);
   // The station corrects the last shot that counts, not an excluded one.
-  const shots = statisticsShots(context.targetView.shots);
-  const lastShot = shots.at(-1);
+  const shots = context.countedShots;
+  const lastShot = shotsOnFace(shots.slice(-1), snapshot.faces, snapshot.target_id).at(0);
   // Another last shot (or session): the point was for the former shot.
   useEffect(() => setPoint(null), [lastShot?.number, snapshot.session_id]);
   const live = Boolean(snapshot.session_id) && snapshot.status !== 'ended' && snapshot.status !== 'recovered';
