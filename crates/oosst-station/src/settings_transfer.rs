@@ -10,6 +10,7 @@
 
 use crate::history::equipment::EquipmentPatch;
 use crate::history::mode_presets::NewPreset;
+use crate::history::shooters::NAME_MAX;
 use crate::shooters_api::{blocking, ApiError};
 use crate::{access, presets, AppState};
 use axum::{
@@ -136,6 +137,68 @@ fn profile_fields(row: &Value) -> Value {
         out.insert(key.to_owned(), row.get(key).cloned().unwrap_or(Value::Null));
     }
     Value::Object(out)
+}
+
+/// The [`profile_fields`] of `row` with the settings of this version. An
+/// older station can have stored a former key, and it stays in the row
+/// until the next change of the profile (A12).
+fn migrated_profile(source: &str, row: &Value, image_width: Option<u32>) -> Value {
+    let mut fields = profile_fields(row);
+    let gun_type = fields["gun_type"]
+        .as_str()
+        .and_then(oosst_core::audio::GunType::parse);
+    let shot = oosst_core::settings::MigrateContext {
+        source_fire_mode: oosst_core::audio::FireMode::Dry,
+        live_fire_mode: oosst_core::audio::GunType::live_fire_mode_of(gun_type),
+        keep_defaults: false,
+    };
+    // FR-DET-008: the width of the camera mode of the profile, else of the
+    // saved camera mode, converts its former px detection settings.
+    let units = oosst_core::settings::UnitContext {
+        image_width: fields
+            .pointer("/camera/mode/width")
+            .and_then(Value::as_u64)
+            .and_then(|width| u32::try_from(width).ok())
+            .or(image_width),
+        keep_defaults: false,
+    };
+    for part in ["detection", "audio"] {
+        let layer = &mut fields[part];
+        if layer.is_object() {
+            crate::app_settings::migrate_shot_logged(source, layer, shot);
+            crate::app_settings::migrate_units_logged(source, layer, units);
+            crate::app_settings::log_retired(source, layer);
+        }
+    }
+    fields
+}
+
+/// The name that a profile of the file gets when a stored profile with
+/// other values has its name: `X (imported)`, then `X (imported 2)`.
+/// `None` when a stored profile is the same, also after such a rename.
+/// `Some(None)` keeps the name.
+fn import_name(fields: &Value, stored: &[Value]) -> Option<Option<String>> {
+    let name = fields["name"].as_str().unwrap_or_default();
+    let mut candidate = fields.clone();
+    for attempt in 0..=stored.len() {
+        if attempt > 0 {
+            let suffix = match attempt {
+                1 => " (imported)".to_owned(),
+                _ => format!(" (imported {attempt})"),
+            };
+            let keep = NAME_MAX.saturating_sub(suffix.chars().count());
+            let short: String = name.chars().take(keep).collect();
+            candidate["name"] = json!(format!("{}{suffix}", short.trim_end()));
+        }
+        if stored.contains(&candidate) {
+            return None;
+        }
+        if !stored.iter().any(|row| row["name"] == candidate["name"]) {
+            break;
+        }
+    }
+    let renamed = candidate["name"].as_str().unwrap_or_default();
+    Some((renamed != name).then(|| renamed.to_owned()))
 }
 
 /// A preset document without its id, for the duplicate check.
@@ -314,7 +377,10 @@ fn plan(
     }
     let mut profiles = Vec::new();
     let mut profile_skip = 0;
-    let stored_fields: Vec<Value> = profiles_stored.iter().map(profile_fields).collect();
+    let stored_fields: Vec<Value> = profiles_stored
+        .iter()
+        .map(|row| migrated_profile("stored profile", row, image_width))
+        .collect();
     for (index, item) in file["equipment"]
         .as_array()
         .map(Vec::as_slice)
@@ -322,38 +388,16 @@ fn plan(
         .iter()
         .enumerate()
     {
-        let fields = profile_fields(item);
-        if stored_fields.contains(&fields) {
+        let mut fields = migrated_profile("settings import", item, image_width);
+        let Some(name) = import_name(&fields, &stored_fields) else {
             profile_skip += 1;
             continue;
+        };
+        if let Some(name) = name {
+            fields["name"] = json!(name);
         }
         let mut object = fields.as_object().cloned().unwrap_or_default();
         object.retain(|_, value| !value.is_null());
-        let name = object
-            .get("name")
-            .and_then(Value::as_str)
-            .unwrap_or_default();
-        if stored_fields.iter().any(|stored| stored["name"] == name) {
-            object.insert("name".into(), json!(format!("{name} (imported)")));
-        }
-        // FR-DET-008: the width of the camera mode of the profile, else of
-        // the saved camera mode, converts its former px detection settings.
-        let width = object
-            .get("camera")
-            .and_then(|camera| camera.pointer("/mode/width"))
-            .and_then(Value::as_u64)
-            .and_then(|width| u32::try_from(width).ok())
-            .or(image_width);
-        if let Some(detection) = object.get_mut("detection") {
-            crate::app_settings::migrate_units_logged(
-                "settings import",
-                detection,
-                oosst_core::settings::UnitContext {
-                    image_width: width,
-                    keep_defaults: false,
-                },
-            );
-        }
         match serde_json::from_value::<EquipmentPatch>(Value::Object(object))
             .map_err(|error| error.to_string())
             .and_then(|patch| patch.validate(true).map_err(|invalid| invalid.message))
