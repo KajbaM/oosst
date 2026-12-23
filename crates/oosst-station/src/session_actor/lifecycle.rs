@@ -570,8 +570,12 @@ impl Actor {
                 self.trace_gate.configure_target(&target);
                 let projectile_mm =
                     oosst_core::targets::effective_projectile_mm(&target, self.projectile_sources);
+                if self.snapshot.faces.is_empty() {
+                    self.record_face(&self.snapshot.target_id.clone());
+                }
                 self.snapshot.projectile_mm = Some(projectile_mm);
                 self.set_face(target.with_projectile(Some(projectile_mm)));
+                self.record_face(&target_id);
                 self.snapshot.target_id = target_id;
             }
             Err(error) => tracing::warn!(%target_id, %error, "target swap without target data"),
@@ -584,6 +588,26 @@ impl Actor {
         let target = Arc::new(target);
         self.faces.insert(target.id.clone(), Arc::clone(&target));
         self.target = Some(target);
+    }
+
+    /// Adds the face `target_id` to the snapshot, one time. The History
+    /// jobs score each shot on its own face (docs/16 §6).
+    fn record_face(&mut self, target_id: &str) {
+        if self.snapshot.faces.iter().any(|f| f.target_id == target_id) {
+            return;
+        }
+        let Some(face) = self.faces.get(target_id) else {
+            return;
+        };
+        let document = crate::target_data(target_id)
+            .and_then(|json| serde_json::from_str::<serde_json::Value>(&json).ok());
+        if let Some(target) = document {
+            self.snapshot.faces.push(super::view::SessionFace {
+                target_id: target_id.to_owned(),
+                projectile_mm: face.default_projectile_diameter_mm,
+                target,
+            });
+        }
     }
 
     /// The face of `shot`: after a target swap, an earlier shot keeps the

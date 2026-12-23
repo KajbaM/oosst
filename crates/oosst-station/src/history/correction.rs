@@ -9,12 +9,12 @@
 //! adds a `last_shot` version for each version in scope with Z + Δ, and
 //! re-derives scores, totals and metrics with the recompute job.
 
-use super::{aim, calibration, error, recompute, SampleShift};
+use super::{aim, calibration, error, faces::Faces, recompute, SampleShift};
 use crate::session_actor::view::CorrectionRecord;
 use crate::Snapshot;
 use oosst_core::{
     correction::{plan_last_shot_correction, CorrectionError, CorrectionScope, CorrectionShot},
-    AimPosition, Target,
+    AimPosition,
 };
 use rusqlite::{params, Connection};
 use serde::Deserialize;
@@ -39,7 +39,7 @@ pub struct ShotCorrection {
 pub(super) fn ended_session(
     transaction: &rusqlite::Transaction<'_>,
     id: &str,
-) -> Result<(Snapshot, Target), String> {
+) -> Result<(Snapshot, Faces), String> {
     let (text, target_json, status): (String, String, String) = transaction
         .query_row(
             "SELECT snapshot_json,target_json,status FROM session WHERE id=?1",
@@ -56,8 +56,8 @@ pub(super) fn ended_session(
         _ => return Err("Session is active: correct its last shot in Live".to_owned()),
     }
     let snapshot = super::stored::parse(transaction, id, &text)?;
-    let target = recompute::session_target(&target_json, &snapshot)?;
-    Ok((snapshot, target))
+    let faces = Faces::load(&target_json, &snapshot)?;
+    Ok((snapshot, faces))
 }
 
 /// The control time of the last recompute (default when none).
@@ -78,7 +78,7 @@ pub(super) fn run(
     request: &ShotCorrection,
 ) -> Result<Value, String> {
     let transaction = connection.transaction().map_err(error)?;
-    let (mut snapshot, target) = ended_session(&transaction, id)?;
+    let (mut snapshot, faces) = ended_session(&transaction, id)?;
     // Deleted shots are not corrected, as in Live.
     let shots: Vec<CorrectionShot> = snapshot
         .shots
@@ -89,11 +89,14 @@ pub(super) fn run(
     let Some(corrected) = shots.last().filter(|s| s.number == request.shot_number) else {
         return Err(format!("Shot {} not found", request.shot_number));
     };
-    let corrected_t_us = snapshot
+    let view = snapshot
         .shots
         .iter()
-        .find(|shot| shot.number == corrected.number)
-        .map_or(corrected.episode_start_us, |shot| shot.t_us);
+        .find(|shot| shot.number == corrected.number);
+    let corrected_t_us = view.map_or(corrected.episode_start_us, |shot| shot.t_us);
+    let target = view
+        .and_then(|shot| faces.of(shot))
+        .unwrap_or_else(|| faces.first());
     let events = calibration::session_events(&transaction, id)?;
     let zero_old = match events
         .iter()
@@ -113,7 +116,7 @@ pub(super) fn run(
         x_mm: request.x_mm,
         y_mm: request.y_mm,
     };
-    let plan = plan_last_shot_correction(&target, zero_old, &shots, click, request.scope).map_err(
+    let plan = plan_last_shot_correction(target, zero_old, &shots, click, request.scope).map_err(
         |error| match error {
             CorrectionError::NoShot => "No shot to correct".to_owned(),
             other => format!("Invalid correction: {other:?}"),

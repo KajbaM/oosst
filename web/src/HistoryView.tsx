@@ -54,6 +54,7 @@ import SessionImport from './SessionImport';
 import { formatMetric, metricDefinitions, useAnalysisPreferences } from './analysisPreferences';
 import type { MetricCollection } from './analysisPreferences';
 import type { AimPoint, Shot, ShotKind, Snapshot, Target } from './types';
+import { shotFace } from './sessionFace';
 import { recordedRenderers, useRecordedShot } from './recordedShot';
 import ShotKindSelect from './ShotKindSelect';
 import { scrollRowIntoArea } from './scrollRow';
@@ -408,10 +409,21 @@ export default function HistoryView({
       active = false;
     };
   }, [sessionId, preferences.control_ms, shotCount, sessionStatus, recordingRevision, reload]);
+  // After a target swap, a shot keeps the face that it was shot on.
+  const shownTarget = useMemo(
+    () =>
+      detail &&
+      shotFace(
+        detail.target,
+        detail.snapshot.faces,
+        detail.snapshot.shots.find((item) => item.number === shotNumber),
+      ),
+    [detail, shotNumber],
+  );
   const recorded = useRecordedShot({
     sessionId,
     shotNumber,
-    target: detail?.target ?? null,
+    target: shownTarget,
     controlMs: preferences.control_ms,
     revision: `${recordingRevision}:${reload}`,
   });
@@ -456,10 +468,9 @@ export default function HistoryView({
     () => (overlayMode === 'single' ? null : overlayTraces(overlayAnswers, overlayPosition, overlayPalette)),
     [overlayMode, overlayAnswers, overlayPosition, overlayPalette],
   );
-  const detailTarget = detail?.target ?? null;
   const windowMetrics = useMemo(
-    () => (brush && shot && detailTarget ? brushMetrics(shot.points, detailTarget, brush) : null),
-    [brush, shot, detailTarget],
+    () => (brush && shot && shownTarget ? brushMetrics(shot.points, shownTarget, brush) : null),
+    [brush, shot, shownTarget],
   );
   useEffect(() => {
     if (recorded.error) setError(recorded.error);
@@ -980,7 +991,7 @@ export default function HistoryView({
                     )}
                     {correctionPoint && selectedShot && (
                       <ShotCorrection
-                        target={detail.target}
+                        target={shownTarget ?? detail.target}
                         shots={counted.filter((shot) => shot.number <= selectedShot.number)}
                         inputMode={detail.snapshot.input_mode}
                         point={correctionPoint}
@@ -1062,7 +1073,7 @@ export default function HistoryView({
                             }
                           : null
                       }
-                      target={detail.target}
+                      target={(episodeNumber === null && shownTarget) || detail.target}
                       trace={episodeNumber === null ? trace : recordedEpisode.trace}
                       recorded
                       live={episodeNumber === null && shot ? recordedLive : null}
@@ -1074,7 +1085,7 @@ export default function HistoryView({
                       traceOverlays={overlays}
                       {...recordedRenderers(
                         episodeNumber === null ? model : recordedEpisode.model,
-                        detail.target,
+                        (episodeNumber === null && shownTarget) || detail.target,
                       )}
                       autoPlay={resumeReplay}
                       onPlayingChange={(playing) => {

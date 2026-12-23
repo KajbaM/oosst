@@ -92,6 +92,17 @@ fn is_id_column(table: &str, column: &str) -> bool {
             .any(|(t, c)| (*t == "*" || *t == table) && *c == column)
 }
 
+/// The calibration profiles of a session: its own one and the ones of its
+/// calibration events. A target swap adds the profile of the new target
+/// (docs/12 §3.4).
+macro_rules! session_profiles {
+    () => {
+        "SELECT calibration_profile_id FROM {s}.session WHERE id=?1 UNION
+        SELECT v.profile_id FROM {s}.calibration_version v JOIN {s}.calibration_event e
+            ON e.version_id=v.id WHERE e.session_id=?1"
+    };
+}
+
 /// Dependencies of a session: `(table, filter)`.
 const DEPENDENCIES: [(&str, &str); 5] = [
     (
@@ -100,19 +111,25 @@ const DEPENDENCIES: [(&str, &str); 5] = [
     ),
     (
         "equipment_profile",
-        "id=(SELECT equipment_id FROM {s}.session WHERE id=?1)",
+        concat!(
+            "id IN (SELECT equipment_id FROM {s}.session WHERE id=?1 UNION
+            SELECT equipment_id FROM {s}.calibration_profile WHERE id IN (",
+            session_profiles!(),
+            "))"
+        ),
     ),
     (
         "target_definition",
-        "id=(SELECT target_id FROM {s}.session WHERE id=?1)",
+        "id IN (SELECT target_id FROM {s}.session WHERE id=?1 UNION
+            SELECT target_id FROM {s}.shot WHERE session_id=?1)",
     ),
     (
         "calibration_profile",
-        "id=(SELECT calibration_profile_id FROM {s}.session WHERE id=?1)",
+        concat!("id IN (", session_profiles!(), ")"),
     ),
     (
         "calibration_version",
-        "profile_id=(SELECT calibration_profile_id FROM {s}.session WHERE id=?1)",
+        concat!("profile_id IN (", session_profiles!(), ")"),
     ),
 ];
 
