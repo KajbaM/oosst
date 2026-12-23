@@ -2201,6 +2201,7 @@ const en = {
   'export.failed': 'The export failed.',
   'compare.with': 'Compare with',
   'compare.none': 'No session',
+  'compare.failed': 'Cannot load the session',
   'compare.useAsModel': 'Use as model',
   'compare.table': 'Session comparison',
   'compare.value': 'Value',
