@@ -483,6 +483,7 @@ impl Actor {
             return;
         };
         let mut view = ShotView {
+            delay_us: None,
             id: shot.id.0,
             episode_start_us: pending.episode_start_us,
             t_us: shot.t_us,

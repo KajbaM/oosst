@@ -68,11 +68,16 @@ pub(super) fn run(
             skipped.push(view.number);
             continue;
         }
-        let delta = delay_us - stored.get(kind);
-        if delta == 0 {
+        // Each shot has its own old delay: a shot that an earlier change
+        // skipped does not have the stored delay of the session.
+        let used = view.used_delay_us().unwrap_or_else(|| stored.get(kind));
+        let t_us = view.t_us + delay_us - used;
+        if view.t_onset_us.is_none() {
+            Arc::make_mut(&mut snapshot.shots[index]).delay_us = Some(used);
+        }
+        if t_us == view.t_us {
             continue;
         }
-        let t_us = view.t_us + delta;
         let points = read_points(&transaction, id, &view)?;
         match oosst_core::live::position_at(&points, t_us) {
             Some((x_mm, y_mm)) => {
@@ -80,6 +85,7 @@ pub(super) fn run(
                 shot.t_us = t_us;
                 shot.x_mm = x_mm;
                 shot.y_mm = y_mm;
+                shot.delay_us = shot.delay_us.map(|_| delay_us);
                 moved.push(view.number);
             }
             None => skipped.push(view.number),
