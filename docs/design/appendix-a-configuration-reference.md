@@ -84,7 +84,7 @@ This appendix lists **every setting**, with its type, default, range, scope and 
 | `d1.k_open` | int | 3 | 1–15, odd | Equip | L |
 | `d1.min_circularity` | number | 0.75 | 0.3–1 | Equip | L |
 | `d1.max_eccentricity` | number | 0.6 | 0–0.95 | Equip | L |
-| `d1.r_min_pct` / `d1.r_max_pct` | number, % of image width | 0.8 / 45 (auto ±25 % when the scale is locked) | 0.1–80 | Equip | L |
+| `d1.r_min_pct` / `d1.r_max_pct` | number, % of image width | 0.8 / 45 (auto ±25 % when the scale is locked) | 0.1–80, min ≤ max | Equip | L |
 | `d2.rays` | int | 90 | 24–360 | Equip | L |
 | `d2.search_band` | number | 0.35 | 0.1–0.6 | Equip | L |
 | `d2.min_gradient` | number | 4 | 1–100 | Equip | L |
