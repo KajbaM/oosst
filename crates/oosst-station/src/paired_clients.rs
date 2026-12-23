@@ -76,6 +76,8 @@ pub struct PairedClients {
     known: Mutex<Vec<Known>>,
     /// True on a `--headless` station: a stored `owner` role is valid.
     owner: AtomicBool,
+    /// Wakes [`Self::revoked`] after each change of `known`.
+    changed: tokio::sync::Notify,
 }
 
 impl PairedClients {
@@ -84,6 +86,7 @@ impl PairedClients {
             clock,
             known: Mutex::new(Vec::new()),
             owner: AtomicBool::new(false),
+            changed: tokio::sync::Notify::new(),
         }
     }
 
@@ -140,6 +143,7 @@ impl PairedClients {
         }
         tracing::info!(clients = known.len(), "paired clients loaded");
         *self.known() = known;
+        self.changed.notify_waiters();
     }
 
     /// Adds a client that the library has stored. A known `client_id` is
@@ -162,6 +166,8 @@ impl PairedClients {
             last_seen_utc: row.last_seen_utc,
             written: Some(self.clock.monotonic()),
         });
+        drop(known);
+        self.changed.notify_waiters();
         replaced
     }
 
@@ -173,6 +179,24 @@ impl PairedClients {
         })
     }
 
+    /// Waits until the token of `client` is not valid (FR-NET-006). A
+    /// response without an end stops then. Without a paired client (a
+    /// loopback peer), it waits forever.
+    pub async fn revoked(&self, client: Option<&Paired>) {
+        let Some(client) = client else {
+            return std::future::pending().await;
+        };
+        loop {
+            // Register before the check, so no change is missed.
+            let mut changed = std::pin::pin!(self.changed.notified());
+            changed.as_mut().enable();
+            if !self.is_current(&client.client_id, &client.token_hash) {
+                return;
+            }
+            changed.await;
+        }
+    }
+
     /// Removes a client, so its token stops working at once. Returns its
     /// name and role.
     pub fn remove(&self, client_id: &str) -> Option<(String, Role)> {
@@ -181,6 +205,8 @@ impl PairedClients {
             .iter()
             .position(|client| client.client_id == client_id)?;
         let client = known.remove(index);
+        drop(known);
+        self.changed.notify_waiters();
         Some((client.client_name, client.role))
     }
 
@@ -248,6 +274,28 @@ mod tests {
             created_utc: "2026-01-01T00:00:00.000Z".to_owned(),
             last_seen_utc: "2026-01-01T00:00:00.000Z".to_owned(),
         }
+    }
+
+    /// FR-NET-006: a revoke and a new pairing end the wait, another client
+    /// does not.
+    #[tokio::test]
+    async fn fr_net_006_a_revoke_and_a_new_pairing_end_the_wait() {
+        let clients = Arc::new(PairedClients::new(Arc::new(TestClock::new(0))));
+        clients.load(vec![
+            stored("a", "coach", "token-a"),
+            stored("b", "viewer", "token-b"),
+        ]);
+        let wait = |token: &str| {
+            let (clients, paired) = (Arc::clone(&clients), clients.authenticate(token));
+            tokio::spawn(async move { clients.revoked(paired.as_ref()).await })
+        };
+        let (first, second) = (wait("token-a"), wait("token-b"));
+        tokio::task::yield_now().await;
+        clients.remove("a").expect("client a");
+        first.await.expect("the revoke ends the wait");
+        assert!(!second.is_finished(), "client b keeps its token");
+        clients.insert(stored("b", "viewer", "token-b2"));
+        second.await.expect("the new pairing ends the wait");
     }
 
     #[test]

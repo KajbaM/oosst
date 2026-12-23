@@ -87,6 +87,14 @@ async fn rig() -> Rig {
 
 /// A rig with the network values `network` of the start.
 async fn rig_with(network: Arc<crate::network_api::NetworkState>) -> Rig {
+    rig_of(network, |_| {}).await
+}
+
+/// A rig whose station state `change` completes before the start.
+async fn rig_of(
+    network: Arc<crate::network_api::NetworkState>,
+    change: impl FnOnce(&mut AppState),
+) -> Rig {
     let camera = camera::CameraSettingsStore::with_audio_test_history(Instant::now());
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
     let station = station_on(
@@ -110,6 +118,7 @@ async fn rig_with(network: Arc<crate::network_api::NetworkState>) -> Rig {
         Arc::clone(&clock) as _,
         Arc::new(TestRandom::new(7)),
     ));
+    change(&mut state);
     Rig {
         pairing: Arc::clone(&state.pairing),
         events: state.events.clone(),

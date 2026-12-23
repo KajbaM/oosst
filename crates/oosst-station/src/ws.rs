@@ -185,6 +185,12 @@ async fn refuse(mut socket: WebSocket, code: &str, message: &str) {
     let _ = socket.send(Message::Close(None)).await;
 }
 
+/// Closes the socket of a revoked client with `error` `revoked`
+/// (FR-NET-006).
+pub(crate) async fn close_revoked(socket: WebSocket) {
+    refuse(socket, "revoked", "the owner revoked this client").await;
+}
+
 async fn serve(mut socket: WebSocket, state: AppState, role: Role, paired: Option<Paired>) {
     let _guard = state.stats.client();
     let hello = match tokio::time::timeout(HELLO_TIMEOUT, next_text(&mut socket)).await {
@@ -282,7 +288,7 @@ async fn serve(mut socket: WebSocket, state: AppState, role: Role, paired: Optio
             .is_current(&client.client_id, &client.token_hash)
     }) {
         drop(client);
-        return refuse(socket, "revoked", "the owner revoked this client").await;
+        return close_revoked(socket).await;
     }
     // The client's preview debug mode; dropping it disarms (FR-DET-012).
     let debug = state.camera_settings.tracking.debug.client();

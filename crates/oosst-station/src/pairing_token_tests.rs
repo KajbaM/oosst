@@ -42,7 +42,16 @@ pub(super) async fn socket(
     to: SocketAddr,
     extra: &[(&'static str, String)],
 ) -> Result<Socket, tokio_tungstenite::tungstenite::Error> {
-    let mut request = format!("ws://{to}/api/v1/ws")
+    socket_at(to, "/api/v1/ws", extra).await
+}
+
+/// Opens the WebSocket `path` as [`socket`] does.
+pub(super) async fn socket_at(
+    to: SocketAddr,
+    path: &str,
+    extra: &[(&'static str, String)],
+) -> Result<Socket, tokio_tungstenite::tungstenite::Error> {
+    let mut request = format!("ws://{to}{path}")
         .into_client_request()
         .expect("request");
     let origin = format!("http://127.0.0.1:{}", to.port());
