@@ -42,7 +42,7 @@ export function formFields(document: TargetDocument): TargetFormFields {
 }
 
 /** A number of a field; a text that is not a number stays as text, so the core refuses it. */
-function value(field: string): number | string {
+export function fieldNumber(field: string): number | string {
   const number = Number(field.trim());
   return field.trim() !== '' && Number.isFinite(number) ? number : field;
 }
@@ -52,21 +52,24 @@ function value(field: string): number | string {
  * `black_disk` detection reference follows the black diameter.
  */
 export function applyForm(document: TargetDocument, fields: TargetFormFields): TargetDocument {
-  const black = value(fields.black_diameter_mm);
+  const black = fieldNumber(fields.black_diameter_mm);
   const reference = object(document.detection_reference);
   return {
     ...document,
     name: fields.name,
     card: {
       ...object(document.card),
-      width_mm: value(fields.card_width_mm),
-      height_mm: value(fields.card_height_mm),
+      width_mm: fieldNumber(fields.card_width_mm),
+      height_mm: fieldNumber(fields.card_height_mm),
     },
     black: { ...object(document.black), diameter_mm: black },
-    inner_ten: { ...object(document.inner_ten), reference_diameter_mm: value(fields.inner_ten_mm) },
-    default_projectile_diameter_mm: value(fields.projectile_mm),
+    inner_ten: { ...object(document.inner_ten), reference_diameter_mm: fieldNumber(fields.inner_ten_mm) },
+    default_projectile_diameter_mm: fieldNumber(fields.projectile_mm),
     gauging: fields.gauging,
-    rings: fields.rings.map((ring) => ({ score: value(ring.score), diameter_mm: value(ring.diameter_mm) })),
+    rings: fields.rings.map((ring) => ({
+      score: fieldNumber(ring.score),
+      diameter_mm: fieldNumber(ring.diameter_mm),
+    })),
     ...(reference.feature === 'black_disk'
       ? { detection_reference: { ...reference, diameter_mm: black } }
       : {}),

@@ -4,7 +4,14 @@ import { validate_target_json } from '../pkg/oosst_wasm';
 import { errorProblems } from './api';
 import { t } from './i18n';
 import { tabListKeyDown } from './keyboard';
-import { addRing, applyForm, formFields, type TargetDocument, type TargetFormFields } from './targetForm';
+import {
+  addRing,
+  applyForm,
+  fieldNumber,
+  formFields,
+  type TargetDocument,
+  type TargetFormFields,
+} from './targetForm';
 import { LOGICAL_SIZE, drawTargetFace, prepareCanvas } from './targetRenderer';
 import type { Target } from './types';
 
@@ -57,6 +64,35 @@ function Preview({ target }: { target: TargetDocument }) {
  * one document; the core validates each change; the preview draws the
  * last valid document. `onSave` sends it; a refusal stays in the editor.
  */
+/**
+ * A number field that keeps the typed text while the text gives the same
+ * number, so "11." stays on the screen while the user types "11.5".
+ */
+export function NumberText({
+  value,
+  onChange,
+  label,
+}: {
+  value: string;
+  onChange: (text: string) => void;
+  label?: string;
+}) {
+  const [draft, setDraft] = useState(value);
+  const shown = String(fieldNumber(draft)) === value ? draft : value;
+  return (
+    <input
+      className="numeric-control"
+      inputMode="decimal"
+      aria-label={label}
+      value={shown}
+      onChange={(event) => {
+        setDraft(event.target.value);
+        onChange(event.target.value);
+      }}
+    />
+  );
+}
+
 export default function TargetEditor({
   title,
   document: initial,
@@ -105,12 +141,7 @@ export default function TargetEditor({
   const number = (label: string, key: keyof Omit<TargetFormFields, 'rings' | 'gauging' | 'name'>) => (
     <label>
       {label}
-      <input
-        className="numeric-control"
-        inputMode="decimal"
-        value={fields[key]}
-        onChange={(event) => setField({ [key]: event.target.value })}
-      />
+      <NumberText value={fields[key]} onChange={(text) => setField({ [key]: text })} />
     </label>
   );
 
@@ -171,19 +202,17 @@ export default function TargetEditor({
                 {fields.rings.map((ring, index) => (
                   <tr key={index}>
                     <td>
-                      <input
-                        className="numeric-control"
-                        aria-label={t('targetEditor.ringScoreOf', { index: index + 1 })}
+                      <NumberText
+                        label={t('targetEditor.ringScoreOf', { index: index + 1 })}
                         value={ring.score}
-                        onChange={(event) => setRing(index, 'score', event.target.value)}
+                        onChange={(text) => setRing(index, 'score', text)}
                       />
                     </td>
                     <td>
-                      <input
-                        className="numeric-control"
-                        aria-label={t('targetEditor.ringDiameterOf', { index: index + 1 })}
+                      <NumberText
+                        label={t('targetEditor.ringDiameterOf', { index: index + 1 })}
                         value={ring.diameter_mm}
-                        onChange={(event) => setRing(index, 'diameter_mm', event.target.value)}
+                        onChange={(text) => setRing(index, 'diameter_mm', text)}
                       />
                     </td>
                     <td>
