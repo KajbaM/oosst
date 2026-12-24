@@ -383,12 +383,23 @@ function StepScreen({ view, deviceId }: { view: WizardView; deviceId: string }) 
  */
 export default function CalibrationWizard({
   targetId,
+  targets = [],
+  onTarget,
   deviceId,
   onVersion,
+  onActive,
+  onLive,
 }: {
   targetId: string;
+  /** The targets of the station. The scale belongs to one target. */
+  targets?: { id: string; name: string }[];
+  onTarget?: (targetId: string) => void;
   deviceId: string;
   onVersion: () => void;
+  /** Tells the page that the wizard runs, so that it hides the manual tools. */
+  onActive?: (active: boolean) => void;
+  /** Opens the Live view, the next step after the last wizard step. */
+  onLive?: () => void;
 }) {
   const [state, setState] = useState<WizardState | null>(null);
   const [choice, setChoice] = useState<'chain' | Step>('chain');
@@ -432,8 +443,10 @@ export default function CalibrationWizard({
       } else if (path.endsWith('/accept') && next.storage && !next.storage.stored) {
         setNotice(t('wizard.notStored', { message: next.storage.message ?? '' }));
       }
+      return true;
     } catch (reason) {
       setError(t('wizard.error', { message: errorMessage(reason) }));
+      return false;
     } finally {
       setBusy(false);
     }
@@ -441,14 +454,35 @@ export default function CalibrationWizard({
 
   const view = state?.active ? state.wizard : null;
   const storage = state?.active ? state.storage : null;
+  const running = Boolean(view);
+  useEffect(() => {
+    onActive?.(running);
+    return () => onActive?.(false);
+  }, [running, onActive]);
   return (
-    <section className="calibration-wizard" aria-label={t('wizard.title')}>
+    <section className="settings-band calibration-wizard" aria-label={t('wizard.title')}>
       <h3>
         <Wand2 size={15} /> {t('wizard.title')}
       </h3>
       {!view ? (
         <div className="wizard-start">
           <p>{t('wizard.intro')}</p>
+          {onTarget && (
+            <label>
+              {t('app.target')}
+              <select
+                className="settings-control"
+                value={targetId}
+                onChange={(event) => onTarget(event.target.value)}
+              >
+                {targets.map((target) => (
+                  <option key={target.id} value={target.id}>
+                    {target.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <label>
             {t('wizard.stepChoice')}
             <select
@@ -561,8 +595,18 @@ export default function CalibrationWizard({
                   </button>
                 </>
               )}
+              {view.finished && onLive && (
+                <button
+                  className="button button-primary"
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void send(PATH, 'DELETE').then((closed) => closed && onLive())}
+                >
+                  {t('wizard.openLive')}
+                </button>
+              )}
               <button
-                className="button button-danger"
+                className={view.finished ? 'button button-secondary' : 'button button-danger'}
                 type="button"
                 disabled={busy}
                 onClick={() => void send(PATH, 'DELETE')}

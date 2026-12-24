@@ -135,7 +135,7 @@ async function acceptAndClose(wizard: Locator, reason: string) {
 
 const versions = (page: Page) =>
   page
-    .getByRole('region', { name: 'Calibration', exact: true })
+    .getByRole('region', { name: 'Manual calibration', exact: true })
     .getByRole('list', { name: 'Calibration versions' });
 
 test('FR-CAL-002 FR-CAL-007 wizard orientation step proposes the mirror and stores a version', async ({
@@ -244,10 +244,19 @@ test('FR-CAL-007 FR-CAL-003 chained wizard shows the image-quality checks, accep
     await expect(summary.getByRole('table')).toContainText('No change');
     await wizard.getByRole('button', { name: 'Close wizard' }).click();
     await expect(wizard.getByRole('button', { name: 'Start wizard' })).toBeVisible();
-    const state = (await (await request.get(`${station.base}/api/v1/calibration/wizard`)).json()) as {
-      active: boolean;
-    };
-    expect(state.active).toBe(false);
+    const wizardRuns = async () =>
+      (
+        (await (await request.get(`${station.base}/api/v1/calibration/wizard`)).json()) as {
+          active: boolean;
+        }
+      ).active;
+    expect(await wizardRuns()).toBe(false);
+    // The end of the wizard leads to the Live view with one button.
+    await startStep(wizard, 'Teach your shots');
+    await wizard.getByRole('button', { name: 'Skip step' }).click();
+    await wizard.getByRole('button', { name: 'Open the Live view' }).click();
+    await expect(page.locator('.live-grid')).toBeVisible();
+    expect(await wizardRuns()).toBe(false);
   } finally {
     await station.stop();
   }
@@ -293,8 +302,20 @@ test('FR-CAL-007 the wizard calibrates a new station that has no scale', async (
   });
   try {
     const wizard = await openWizard(page, station.base);
+    // The wizard comes before the manual values.
+    const manual = page.getByRole('heading', { name: 'Manual calibration' });
+    const preview = page.getByRole('region', { name: 'Camera preview' });
+    await expect(preview).toBeVisible();
+    expect((await wizard.boundingBox())!.y).toBeLessThan((await manual.boundingBox())!.y);
+    await expect(wizard.getByLabel('Target')).toHaveValue('issf_10m_air_pistol');
     await wizard.getByRole('button', { name: 'Start wizard' }).click();
     const steps = wizard.getByRole('list', { name: 'Wizard steps' });
+    // The running wizard has its own preview. The page shows no second one,
+    // no manual scale lock and no banner that sends the user to this page.
+    await expect(steps).toBeVisible();
+    await expect(preview).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Lock scale' })).toBeHidden();
+    await expect(page.getByText('Calibration missing for this camera and target.')).toBeHidden();
     const skip = wizard.getByRole('button', { name: 'Skip step' });
     await expect(steps).toContainText('Device and mode check · active');
     await skip.click();
@@ -312,6 +333,7 @@ test('FR-CAL-007 the wizard calibrates a new station that has no scale', async (
     await expect(steps).toContainText('Roll · active');
     await expect(skip).toBeEnabled();
     await wizard.getByRole('button', { name: 'Stop wizard' }).click();
+    await expect(preview).toBeVisible();
     // The session continues with aim points.
     await expect
       .poll(async () => {
