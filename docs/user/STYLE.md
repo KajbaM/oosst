@@ -35,7 +35,7 @@ This guide is for the people who write the pages in `docs/user/`. The readers ar
 ## Screenshots
 
 - Capture screenshots from the simulator (`oosst-station --simulate`) at a window width of 1280 px.
-- Save them as PNG in `docs/user/images/`, with a name that tells the page and the step: `quick-start-03-new-session.png`.
+- Save them as PNG in `docs/user/images/`, with a name that tells the page and the step: `sessions-new-session.png`.
 - Use a screenshot only when it helps to find a control. Do not show personal data.
 
 ## Links

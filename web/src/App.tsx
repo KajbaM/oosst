@@ -80,7 +80,8 @@ import { isNoteEvent, notesByShot, useSessionNotes } from './notes';
 import { LiveShots } from './liveShots';
 import { StationStream, laneLabel, stationSocketUrl } from './stream';
 import type { StreamStatus } from './stream';
-import SessionInputSource, { type InputMode } from './SessionInputSource';
+import SessionInputSource, { missingForCamera, type InputMode } from './SessionInputSource';
+import StartGuide, { DemoNotice, useGuideHidden } from './StartGuide';
 import SessionMoreDetails from './SessionMoreDetails';
 import { emptySetup, setupRequest, type SessionSetup } from './SessionSetupFields';
 import SessionStats from './SessionStats';
@@ -691,6 +692,12 @@ export default function App() {
     [commandRef],
   );
 
+  /** Leaves the demo for the camera setup (FR-UI-010). */
+  function setUpCamera() {
+    if (sessionRuns(snapshot)) void command('session.end');
+    openSettings('camera');
+  }
+
   async function recordCameraShot() {
     setError('');
     try {
@@ -878,9 +885,21 @@ export default function App() {
     readiness: readiness.readiness,
     error: Boolean(readiness.error),
   });
+  // FR-UI-010: before the first session, a station without a complete camera
+  // setup shows the start guide. It tells the next step, so there is no line.
+  const [guideHidden] = useGuideHidden();
+  const guide =
+    !guideHidden &&
+    !snapshot.session_id &&
+    can('session.new') &&
+    controlAccess.calibrationWizard &&
+    readiness.readiness !== null &&
+    missingForCamera(readiness.readiness).length > 0
+      ? readiness.readiness
+      : null;
   // FR-PRO-003: a failed item gives one Live banner line with one "Open settings".
   const line =
-    view === 'live' && readiness.readiness ? readinessLine(readiness.readiness, formatBytes) : null;
+    view === 'live' && !guide && readiness.readiness ? readinessLine(readiness.readiness, formatBytes) : null;
   const banners: Banner[] = withReadinessLine(
     stationBanners({
       doc: status.doc,
@@ -1370,6 +1389,19 @@ export default function App() {
           </section>
 
           {sessionNotices}
+          {guide && (
+            <StartGuide
+              readiness={guide}
+              targetId={snapshot.target_id}
+              onSnapshot={(next) => snapshotHandler.current?.(next)}
+              onOpenSettings={openSettings}
+            />
+          )}
+          <DemoNotice
+            sessionId={snapshot.session_id}
+            running={!noSession}
+            onSetup={controlAccess.calibrationWizard ? setUpCamera : undefined}
+          />
           <section className="live-grid">
             <div className="target-panel">
               {nudgeOpen && nudgeAvailable && (
