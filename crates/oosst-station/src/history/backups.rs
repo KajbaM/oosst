@@ -100,6 +100,8 @@ pub fn create(
     let dir = folder(library);
     std::fs::create_dir_all(&dir).map_err(error)?;
     remove_parts(&dir);
+    super::room::check_copy(connection, library)
+        .map_err(|problem| format!("Could not write the backup: {problem}"))?;
     let mut path = dir.join(format!("{PREFIX}{}-{kind}.db", stamp(utc)));
     // Two backups in one second: the later one waits for the next name.
     let mut second = 1;

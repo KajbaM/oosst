@@ -67,6 +67,25 @@ pub fn disk_low(free_bytes: u64, min_free_mb: u32) -> bool {
     free_bytes < u64::from(min_free_mb) * 1024 * 1024
 }
 
+/// The station stops the recording below this room (NFR-REL-014). The rest
+/// is for the end of the session, for deletes and for the settings.
+pub const STOP_ROOM_BYTES: u64 = 64 * 1024 * 1024;
+
+/// The station records again from this room (NFR-REL-014). The difference
+/// prevents a session that starts and stops again after some seconds.
+pub const START_ROOM_BYTES: u64 = 96 * 1024 * 1024;
+
+/// True when the disk has no room to record (NFR-REL-014). `was_low` is
+/// the last result.
+pub fn room_low(room_bytes: u64, was_low: bool) -> bool {
+    room_bytes
+        < if was_low {
+            START_ROOM_BYTES
+        } else {
+            STOP_ROOM_BYTES
+        }
+}
+
 /// Unix seconds of an RFC 3339 UTC time such as `2026-11-24T10:00:00Z` or
 /// `2026-11-24T10:00:00.123Z`. `None` for another form.
 pub fn unix_seconds(text: &str) -> Option<i64> {
@@ -173,6 +192,15 @@ mod tests {
         assert!(disk_low(1023 * 1024 * 1024, 1024));
         assert!(!disk_low(1024 * 1024 * 1024, 1024));
         assert!(!disk_low(0, 0));
+    }
+
+    /// NFR-REL-014: the recording stops below 64 MB and starts from 96 MB.
+    #[test]
+    fn nfr_rel_014_room_low_has_a_stop_and_a_start_limit() {
+        assert!(!room_low(STOP_ROOM_BYTES, false));
+        assert!(room_low(STOP_ROOM_BYTES - 1, false));
+        assert!(room_low(START_ROOM_BYTES - 1, true));
+        assert!(!room_low(START_ROOM_BYTES, true));
     }
 
     #[test]

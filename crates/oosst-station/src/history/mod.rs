@@ -11,6 +11,7 @@
 //!   (FR-SES-005).
 //! - `recalibration`: scale, roll and orientation changes of a stored
 //!   session from raw detections (FR-CAL-014).
+//! - `room`: the room on the disk for new data (NFR-REL-014).
 //! - `removal`: delete from History with an undo window (FR-REP-008).
 //! - `metadata`: title, notes, tags and conditions of a stored session
 //!   (FR-SES-008).
@@ -47,6 +48,7 @@ pub mod recalibration;
 mod recompute;
 mod removal;
 pub mod repair;
+mod room;
 mod rows;
 mod schema;
 pub mod shooters;
@@ -374,6 +376,8 @@ pub struct HistoryStats {
     save_problem: Mutex<Option<String>>,
     /// The error of the last backup, until a backup is good again.
     backup_problem: Mutex<Option<String>>,
+    /// The room on the disk (NFR-REL-014).
+    room: room::Room,
     /// The duration of each writer op (NFR-REL-002, `history-write-timing`).
     write: crate::write_timing::WindowMax,
     /// The byte length of the last `snapshot_json` of a full save.
@@ -488,9 +492,12 @@ impl HistoryStats {
                     .unwrap_or_else(std::sync::PoisonError::into_inner)
                     .clone()
             })
+            .or_else(|| self.room.problem())
     }
 
     fn snapshot(&self) -> Value {
+        // The user can delete files outside the station (NFR-REL-014).
+        self.room.refresh();
         let last_commit = self.last_commit_unix_ms.load(Ordering::Relaxed);
         let mut value = json!({
             "queued": self.queued.load(Ordering::Relaxed),
@@ -501,6 +508,7 @@ impl HistoryStats {
             "last_commit_unix_ms": (last_commit > 0).then_some(last_commit),
             "last_error": *self.last_error.lock().unwrap_or_else(std::sync::PoisonError::into_inner),
             "problem": self.problem(),
+            "room": self.room.snapshot(),
             "schema_version": LATEST_VERSION,
             "write_us": self.write.report(Instant::now(), &OP_KINDS),
             "snapshot_json_bytes": match self.snapshot_bytes.load(Ordering::Relaxed) {
@@ -525,6 +533,25 @@ pub struct HistoryWriter {
 }
 
 impl HistoryWriter {
+    /// The text for the user when the disk has no room to record
+    /// (NFR-REL-014), from the last measurement.
+    pub fn no_room(&self) -> Option<String> {
+        self.stats.room.problem()
+    }
+
+    /// As [`Self::no_room`], with the free space of this moment: the user
+    /// can delete files outside the station.
+    pub fn no_room_now(&self) -> Option<String> {
+        self.stats.room.refresh();
+        self.stats.room.problem()
+    }
+
+    /// Sets the free space of the disk for a test.
+    #[cfg(test)]
+    pub fn set_test_free(&self, bytes: Option<u64>) {
+        self.stats.room.set_test_free(bytes);
+    }
+
     #[cfg(test)]
     pub fn reject_shot_writes() -> Self {
         let (sender, mut receiver) = mpsc::channel::<WriteRequest>(128);
@@ -1300,7 +1327,11 @@ impl HistoryStore {
         // writer is idle (docs/16 §6).
         let mut stale = recompute::stale_sessions(&connection)?;
         let (sender, mut receiver) = mpsc::channel::<WriteRequest>(128);
-        let stats = Arc::new(HistoryStats::default());
+        let stats = Arc::new(HistoryStats {
+            room: room::Room::new(path.clone()),
+            ..HistoryStats::default()
+        });
+        stats.room.after_op(&connection, false);
         stats.cost.install(&mut connection)?;
         let mut writer = Writer {
             connection,
@@ -1348,7 +1379,11 @@ impl HistoryStore {
                 }
                 thread_stats.cost.begin();
                 writer.commit_started = None;
-                let result = writer.handle(&request.op);
+                let result = match thread_stats.room.problem() {
+                    // An import can be large (NFR-REL-014).
+                    Some(problem) if matches!(request.op, Op::Import(..)) => Err(problem),
+                    _ => writer.handle(&request.op),
+                };
                 // The phases first, so that no phase ends after the op.
                 thread_stats.cost.record(
                     request.op.kind(),
@@ -1358,6 +1393,8 @@ impl HistoryStore {
                 );
                 thread_stats.timed(request.op.kind(), started);
                 thread_stats.record(request.op.work(), &result);
+                let save = matches!(request.op, Op::Save(_));
+                thread_stats.room.after_op(&writer.connection, save);
                 // The restored library can have sessions of another core
                 // version (FR-SCO-009).
                 if matches!(request.op, Op::Restore(..)) && result.is_ok() {
@@ -1400,6 +1437,12 @@ impl HistoryStore {
         value["size_bytes"] = json!(size(&self.path));
         value["wal_bytes"] = json!(size(std::path::Path::new(&wal)));
         value
+    }
+
+    /// Free bytes of the disk and reusable bytes of the library
+    /// (FR-PRO-003, NFR-REL-014).
+    pub fn room_bytes(&self) -> Option<(u64, u64)> {
+        self.stats.room.bytes()
     }
 
     /// The library file (FR-DATA-004 export).

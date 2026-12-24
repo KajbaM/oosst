@@ -250,7 +250,9 @@ pub async fn readiness(
             "version_id": version.as_ref().map(|version| version["id"].clone()),
             "max_age_days": max_age_days,
         });
-        let free = free_bytes(history.path());
+        // SQLite uses the pages of deleted sessions again (NFR-REL-014).
+        let room = history.room_bytes();
+        let free = room.map(|(free, reusable)| free.saturating_add(reusable));
         let min_free_bytes = u64::from(min_free_mb) * 1024 * 1024;
         let disk = json!({
             "status": match free {
@@ -259,6 +261,7 @@ pub async fn readiness(
                 Some(_) => "ok",
             },
             "free_bytes": free,
+            "reusable_bytes": room.map(|(_, reusable)| reusable),
             "min_free_bytes": min_free_bytes,
         });
         Ok((calibration, disk))

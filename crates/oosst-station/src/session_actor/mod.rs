@@ -1239,6 +1239,10 @@ async fn run_command(
         Command::HoleResult { session_id, result } => actor.hole_result(&session_id, result),
         Command::CameraSettings(camera) => actor.camera = Some(camera),
         Command::NewSession { spec, reply } => {
+            if let Some(problem) = outbox.no_room() {
+                let _ = reply.send(Err(problem));
+                return ControlFlow::Continue(());
+            }
             let mut result = outbox.commit(actor).await;
             if result.is_ok() {
                 result = actor.new_session(spec);
@@ -1251,6 +1255,11 @@ async fn run_command(
             let _ = reply.send(result);
         }
         Command::Action { name, args, reply } => {
+            let records = matches!(name.as_str(), "session.start" | "session.resume");
+            if let Some(problem) = records.then(|| outbox.no_room()).flatten() {
+                let _ = reply.send(Err(CommandError::new("storage_error", problem)));
+                return ControlFlow::Continue(());
+            }
             let result = actor.action(&name, &args);
             if result.is_err() && !actor.dirty {
                 let _ = reply.send(result);
