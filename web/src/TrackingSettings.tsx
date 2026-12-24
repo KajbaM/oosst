@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Crosshair, RotateCcw } from 'lucide-react';
-import { requestJson } from './api';
+import { changeSettings, requestJson } from './api';
 import { EquipmentNote } from './EquipmentProfiles';
 import { useEquipment } from './equipment';
 import { t } from './i18n';
@@ -188,7 +188,7 @@ export default function TrackingSettings() {
     setBusy(true);
     setError('');
     try {
-      const result = await requestJson<{ settings: unknown; sources?: Record<string, string> }>(
+      const result = await changeSettings<{ settings: unknown; sources?: Record<string, string> }>(
         '/api/v1/settings/app',
         { method: 'PATCH', body: JSON.stringify(body) },
       );

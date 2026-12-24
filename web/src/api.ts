@@ -40,6 +40,25 @@ export async function requestJson<T>(path: string, init?: RequestInit): Promise<
   return response.json() as Promise<T>;
 }
 
+let lastChange: Promise<void> | null = null;
+
+/**
+ * Sends a change of the app settings after the answer to the change before
+ * it (FR-SET-001). The station checks each change against its settings of
+ * that moment. Two requests at the same time can arrive in the other
+ * order, and the station then refuses the second change, for example a new
+ * maximum below the former minimum.
+ */
+export function changeSettings<T>(path: string, init: RequestInit): Promise<T> {
+  const change = lastChange ? lastChange.then(() => requestJson<T>(path, init)) : requestJson<T>(path, init);
+  const ignore = () => undefined;
+  const ended: Promise<void> = change.then(ignore, ignore).then(() => {
+    if (lastChange === ended) lastChange = null;
+  });
+  lastChange = ended;
+  return change;
+}
+
 /** Sends a DELETE request. The station answers 204 without a body. */
 export async function requestDelete(path: string): Promise<void> {
   const response = await stationFetch(path, { method: 'DELETE' });

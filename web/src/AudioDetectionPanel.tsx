@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { requestJson } from './api';
+import { changeSettings, requestJson } from './api';
 import {
   delayBounds,
   delayPatch,
@@ -104,7 +104,7 @@ export default function AudioDetection({ running, fingerprints, teach }: Props) 
   async function patch(body: Record<string, unknown>, sentTexts: Readonly<Record<string, string>> = {}) {
     const sent = pending.sent(sentTexts);
     try {
-      const result = await requestJson<{ settings: DetectionSettingsDoc }>('/api/v1/settings/app', {
+      const result = await changeSettings<{ settings: DetectionSettingsDoc }>('/api/v1/settings/app', {
         method: 'PATCH',
         body: JSON.stringify(body),
       });
@@ -119,7 +119,7 @@ export default function AudioDetection({ running, fingerprints, teach }: Props) 
     // A preset can change each field, so each unedited field shows its answer.
     const sent = pending.sent(Object.fromEntries(fields.map((field) => [fieldId(field), null])));
     try {
-      const result = await requestJson<{ settings: DetectionSettingsDoc }>('/api/v1/audio/preset', {
+      const result = await changeSettings<{ settings: DetectionSettingsDoc }>('/api/v1/audio/preset', {
         method: 'PUT',
         body: JSON.stringify({ preset }),
       });

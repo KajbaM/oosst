@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Network, Plus, X } from 'lucide-react';
-import { errorMessage, requestJson } from './api';
+import { changeSettings, errorMessage, requestJson } from './api';
 import HelpLink from './HelpLink';
 import type { StationDiagnostics } from './diagnostics';
 import { t } from './i18n';
@@ -159,7 +159,7 @@ export default function NetworkSettings() {
     // Show the new value at once; the reload gives the stored value.
     setStored((current) => current && { ...current, [key]: value });
     try {
-      await requestJson('/api/v1/settings/app', {
+      await changeSettings('/api/v1/settings/app', {
         method: 'PATCH',
         body: JSON.stringify({ network: { [key]: value } }),
       });
@@ -175,7 +175,7 @@ export default function NetworkSettings() {
     // Show the new value at once; the reload gives the stored value.
     setInfo((current) => current && { ...current, qr_host: host || null });
     try {
-      await requestJson('/api/v1/settings/app', {
+      await changeSettings('/api/v1/settings/app', {
         method: 'PATCH',
         body: JSON.stringify({ network: { qr_host: host || null } }),
       });

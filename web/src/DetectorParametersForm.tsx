@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { RotateCcw } from 'lucide-react';
-import { requestJson } from './api';
+import { changeSettings, requestJson } from './api';
 import { hasMessage, t } from './i18n';
 import { PendingEdits } from './pendingEdits';
 import SettingsField from './SettingsField';
@@ -86,7 +86,7 @@ export default function DetectorParameters() {
     setError('');
     setApplied(false);
     try {
-      const result = await requestJson<AppDocument>('/api/v1/settings/app', {
+      const result = await changeSettings<AppDocument>('/api/v1/settings/app', {
         method: 'PATCH',
         body: JSON.stringify(body),
       });

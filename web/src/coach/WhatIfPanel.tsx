@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { requestJson } from '../api';
+import { changeSettings, requestJson } from '../api';
 import { parseField, reasonLabel } from '../audioDetection';
 import { formatDbfs } from '../audioMeter';
 import { t } from '../i18n';
@@ -117,7 +117,7 @@ export default function WhatIfPanel({ context }: CoachPanelProps) {
     if (!tested) return;
     setBusy(true);
     setError(null);
-    requestJson<AudioSettingsDoc>(SETTINGS_PATH, { method: 'PATCH', body: JSON.stringify(tested) })
+    changeSettings<AudioSettingsDoc>(SETTINGS_PATH, { method: 'PATCH', body: JSON.stringify(tested) })
       .then((result) => {
         setCurrent(result.settings.audio);
         setTested(null);

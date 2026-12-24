@@ -28,7 +28,7 @@ import SettingsNav, { useSettingsGroup } from './SettingsNav';
 import { settingsOfHiddenGroups } from './settingsGroups';
 import { type PreviewOrientation } from './previewOrientation';
 import { useEquipment } from './equipment';
-import { requestJson } from './api';
+import { changeSettings, requestJson } from './api';
 import type {
   CameraCalibration,
   CameraDevice,
@@ -290,9 +290,11 @@ export default function CameraSettings({
   }
 
   function saveD1(patch: { threshold?: number; threshold_mode?: ThresholdMode }) {
-    void requestJson('/api/v1/settings/app', { method: 'PATCH', body: JSON.stringify({ d1: patch }) }).catch(
-      (reason: unknown) =>
-        setError(reason instanceof Error ? reason.message : t('camera.detectionSettingsCouldNot')),
+    void changeSettings('/api/v1/settings/app', {
+      method: 'PATCH',
+      body: JSON.stringify({ d1: patch }),
+    }).catch((reason: unknown) =>
+      setError(reason instanceof Error ? reason.message : t('camera.detectionSettingsCouldNot')),
     );
   }
 
