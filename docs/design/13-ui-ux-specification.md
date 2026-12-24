@@ -361,6 +361,7 @@ Implementation notes (FR-REP-009):
   - The tile reads the target from the station of the lane (`17` §4.9), because a custom target is only in the library of that station (FR-SCO-008). Without the target, the tile shows "The target of this lane is not available." and tries again every 5 s. The mark of the last shot has the effective projectile diameter of the session (FR-SCO-006).
   - A `gap` breaks the trace line, and the tile shows the number of lost data parts since the start of the page. A lost tracking, a new session and a new target clear the trace. A deleted shot is not the last shot.
   - A lane that is not connected keeps its row on the board, with the wall-clock time of the last data below the name.
+- *Added 2026-12-24 (FR-HUB-004, Q-PI-2):* from a difference of 5 minutes, the tile tells how much the clock of its lane is behind or ahead of the hub (`clock_difference_ms`, `17` §4.9). Above the tiles, a warning tells the same for the clock of the hub and the clock of the browser.
 
 ## 6. History view (replay and analysis)
 

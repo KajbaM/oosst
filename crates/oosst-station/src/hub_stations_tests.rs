@@ -5,7 +5,7 @@ use super::roles::{http, http_wait};
 use super::*;
 use crate::{
     hub_client::Limits,
-    hub_discovery::{Discovery, Presence, Source},
+    hub_discovery::{self, Discovery, Presence, Source},
     hub_mode::StationMode,
     hub_stations_api,
 };
@@ -168,6 +168,11 @@ async fn fr_hub_002_station_added_by_address() {
     let restarted = Arc::new(Discovery::new(Arc::clone(&hub.stats)).with_file(Some(file.clone())));
     hub_stations_api::restore(&restarted);
     crate::hub_identity::check_all(&restarted).await;
+    // The check compares the clocks too (FR-HUB-004): one computer.
+    let clock = hub_discovery::lock(&restarted.clocks)
+        .get("lane-station-1")
+        .copied();
+    assert_eq!(clock, Some(0));
     let first = restarted.stations();
     assert_eq!(first.len(), 1);
     assert_eq!(first[0].source, Source::Manual);

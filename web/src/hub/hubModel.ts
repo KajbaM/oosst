@@ -1,4 +1,5 @@
 import type { ConnectionState } from '../stream';
+import { clockDifference } from '../stationClock';
 import type { SessionSummary, Snapshot, WireEvent } from '../types';
 
 /**
@@ -20,6 +21,8 @@ export interface HubStation {
   source: 'mdns' | 'manual';
   paired: boolean;
   collect: LaneCollect;
+  /** The clock of the station minus the clock of the hub, or null. */
+  clock_difference_ms: number | null;
 }
 
 /** The collection of the finished sessions of a station (FR-HUB-007). */
@@ -100,6 +103,7 @@ function parseStation(value: unknown): HubStation | null {
     source: source === 'manual' ? 'manual' : 'mdns',
     paired: paired === true,
     collect: parseCollect(value.collect),
+    clock_difference_ms: typeof value.clock_difference_ms === 'number' ? value.clock_difference_ms : null,
   };
 }
 
@@ -110,6 +114,15 @@ export function parseStations(answer: unknown): HubStation[] {
     .map(parseStation)
     .filter((station): station is HubStation => station !== null)
     .sort((a, b) => a.lane - b.lane || a.station_id.localeCompare(b.station_id));
+}
+
+/**
+ * The clock of the hub minus the clock of this browser, or null. The list
+ * was requested at `sent_ms` and came at `received_ms`.
+ */
+export function hubClockDifference(answer: unknown, sent_ms: number, received_ms: number): number | null {
+  const time = isObject(answer) ? answer.time_unix_ms : null;
+  return typeof time === 'number' ? clockDifference(time, sent_ms, received_ms) : null;
 }
 
 /**

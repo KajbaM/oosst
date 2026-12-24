@@ -3,6 +3,7 @@ import { errorMessage, requestJson } from '../api';
 import { hasMessage, t, type MessageKey } from '../i18n';
 import { formatScore } from '../score';
 import { defaultAt } from '../settingsSchema';
+import { clockDiffers, differenceText } from '../stationClock';
 import { StationStream, type StreamStatus } from '../stream';
 import { drawTargetFace, LOGICAL_SIZE, prepareCanvas, toCanvas, type ViewGeometry } from '../targetRenderer';
 import type { Discipline, Target } from '../types';
@@ -11,6 +12,7 @@ import {
   drawnShot,
   duplicateStations,
   emptyLane,
+  hubClockDifference,
   parseStations,
   relayUrl,
   tileState,
@@ -317,6 +319,13 @@ function LaneTile({
           {state === 'lost' && lane.lastDataMs !== null && (
             <p className="hub-lost">{t('hub.lastData', { time: wallTime(lane.lastDataMs) })}</p>
           )}
+          {clockDiffers(station.clock_difference_ms) && (
+            <p className="hub-lost">
+              {t(station.clock_difference_ms < 0 ? 'hub.laneClockBehind' : 'hub.laneClockAhead', {
+                difference: differenceText(station.clock_difference_ms),
+              })}
+            </p>
+          )}
           {targetFailed && lane.targetId && <p className="hub-lost">{t('hub.targetMissing')}</p>}
           {status !== null && status.gaps > 0 && (
             <p className="hub-lost">{t('hub.gaps', { count: status.gaps })}</p>
@@ -380,6 +389,7 @@ function AddStation({ onAdded }: { onAdded: () => void }) {
 export default function HubView() {
   const [stations, setStations] = useState<HubStation[]>([]);
   const [duplicates, setDuplicates] = useState<string[]>([]);
+  const [hubClock, setHubClock] = useState<number | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<'lanes' | 'history' | 'settings'>('lanes');
@@ -409,8 +419,10 @@ export default function HubView() {
     };
   }, []);
   const refresh = useCallback(() => {
+    const sent = Date.now();
     requestJson<unknown>('/api/v1/hub/stations')
       .then((answer) => {
+        setHubClock(hubClockDifference(answer, sent, Date.now()));
         const list = parseStations(answer);
         setStations(list);
         setDuplicates(duplicateStations(answer));
@@ -466,6 +478,13 @@ export default function HubView() {
         {error && (
           <p className="hub-error" role="alert">
             {t('hub.listFailed', { reason: error })}
+          </p>
+        )}
+        {clockDiffers(hubClock) && (
+          <p className="settings-warning" role="alert">
+            {t(hubClock < 0 ? 'hub.hubClockBehind' : 'hub.hubClockAhead', {
+              difference: differenceText(hubClock),
+            })}
           </p>
         )}
         {duplicates.length > 0 && (

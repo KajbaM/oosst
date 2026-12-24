@@ -1595,6 +1595,8 @@ async fn info(State(state): State<AppState>) -> Json<Value> {
         // Another value for each run: two stations with one station id
         // give two epochs (FR-HUB-002).
         "epoch": state.hub.epoch(),
+        // A hub shows a lane with a wrong clock (FR-HUB-004).
+        "time_unix_ms": hub_discovery::now_unix_ms(),
     }))
 }
 
