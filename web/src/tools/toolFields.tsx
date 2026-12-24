@@ -23,6 +23,8 @@ export const TOOL_NUMBER_KEYS = [
   'tools.eye_height_m',
   'tools.lens.pixel_pitch_um',
   'tools.lens.black_px',
+  'tools.sight.click_mm',
+  'tools.sight.click_distance_m',
   'tools.print.manual_k',
   'tools.print.ruler_measured_mm',
   'tools.print.custom_width_mm',
@@ -135,6 +137,47 @@ export function NumberField({
           {shown}
         </span>
       )}
+    </div>
+  );
+}
+
+/** A positive number of a text field, else null. */
+export function positive(text: string): number | null {
+  const value = Number(text);
+  return text.trim() !== '' && Number.isFinite(value) && value > 0 ? value : null;
+}
+
+/** A labelled number input whose value stays on the page only. */
+export function PageNumber({
+  id,
+  name,
+  label,
+  value,
+  step,
+  invalid,
+  onChange,
+}: {
+  id: string;
+  name?: string;
+  label: string;
+  value: string;
+  step: string;
+  invalid?: boolean;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div className="tool-field">
+      <label htmlFor={id}>{label}</label>
+      <input
+        id={id}
+        name={name}
+        type="number"
+        inputMode="decimal"
+        step={step}
+        value={value}
+        aria-invalid={invalid ? true : undefined}
+        onChange={(event) => onChange(event.target.value)}
+      />
     </div>
   );
 }

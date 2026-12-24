@@ -96,6 +96,33 @@ test('FR-TOOL-002 FR-TOOL-003 FR-TOOL-004 tools tab calculators', async ({ page 
   await expect(lens.locator('[data-output="focal"]')).toContainText('47.3');
   await expect(lens.locator('[data-output="fov"]')).toContainText('381');
 
+  // FR-TOOL-006: a row of the comparison sets the focal length.
+  await lens.getByRole('button', { name: 'Use 50 mm', exact: true }).click();
+  await expect(lens.locator('[data-output="black_px"]')).toContainText('105.7');
+  await lens.getByRole('radio', { name: 'Black diameter in px' }).check();
+  await expect(lens.locator('tr[data-verdict="best"]')).toHaveCount(1);
+
+  // On a phone, the table scrolls in its box and the page keeps its width.
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  if (size) await page.setViewportSize(size);
+
+  // FR-TOOL-008: a group left and high moves right and down.
+  await page.getByRole('link', { name: 'Sight adjustment' }).click();
+  const sight = page.getByRole('region', { name: 'Sight adjustment' });
+  await sight.getByLabel('One click moves the impact by (mm)').fill('1.5');
+  await sight.getByLabel('Group centre, right is + (mm)').fill('-8');
+  await sight.getByLabel('Group centre, up is + (mm)').fill('5');
+  await expect(sight.locator('[data-output="clicks_x"]')).toHaveText('5 clicks to the right');
+  await expect(sight.locator('[data-output="clicks_y"]')).toHaveText('3 clicks down');
+
+  // FR-TOOL-007: a card with a black of 31.7 mm belongs to 5 m.
+  await page.getByRole('link', { name: 'Reduced distance' }).click();
+  await reduced.getByLabel('Measured black diameter (mm)').fill('31.7');
+  await expect(reduced.locator('[data-output="card_distance"]')).toContainText('5.00 m');
+  await page.getByRole('link', { name: 'Lens / FOV' }).click();
+
   // The values stay after a reload.
   await page.reload();
   await expect(page.getByRole('region', { name: 'Lens / FOV' })).toBeVisible();
