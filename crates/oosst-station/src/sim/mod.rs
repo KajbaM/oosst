@@ -392,6 +392,15 @@ impl SimDevices {
         }
     }
 
+    /// Waits as long as the simulated camera needs for one answer
+    /// (`camera.answer_ms`).
+    pub fn wait_for_answer(&self) {
+        let answer = Duration::from_millis(self.scenario.camera.answer_ms.into());
+        if !answer.is_zero() {
+            std::thread::sleep(answer);
+        }
+    }
+
     pub fn camera_device(&self) -> CameraDevice {
         let connected = self.camera_connected();
         let speed = self.scenario.camera.usb_speed_mbps;

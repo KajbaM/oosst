@@ -586,8 +586,11 @@ pub async fn camera_shot(State(state): State<AppState>) -> Result<Json<Snapshot>
                 "Select a camera in Settings first".to_owned(),
             )
         })?;
-    let aim = camera::capture_aim(&camera_id, &current.target_id, &state.camera_settings)
-        .map_err(|error| (StatusCode::CONFLICT, error))?;
+    let aim = crate::camera_call(&state, move |settings| {
+        camera::capture_aim(&camera_id, &current.target_id, settings)
+    })
+    .await?
+    .map_err(|error| (StatusCode::CONFLICT, error))?;
     ask(&state, |reply| Command::CameraShot {
         x_mm: aim.x_mm,
         y_mm: aim.y_mm,

@@ -26,14 +26,20 @@ pub(super) fn simulator_for<'a>(
 /// The cameras: only the simulated camera in simulator mode (FR-CAP-011).
 pub fn enumerate(settings: &CameraSettingsStore) -> Vec<CameraDevice> {
     match settings.simulator() {
-        Some(simulator) => vec![simulator.camera_device()],
+        Some(simulator) => {
+            simulator.wait_for_answer();
+            vec![simulator.camera_device()]
+        }
         None => platform::enumerate(settings),
     }
 }
 
 pub fn modes(id: &str, settings: &CameraSettingsStore) -> Result<Value, String> {
     match simulator_for(settings, id)? {
-        Some(simulator) => Ok(simulator.modes_json()),
+        Some(simulator) => {
+            simulator.wait_for_answer();
+            Ok(simulator.modes_json())
+        }
         None => platform::modes(id, settings),
     }
 }
@@ -104,6 +110,7 @@ pub fn reapply(id: &str, settings: &CameraSettingsStore) -> Result<(), String> {
 pub fn controls(id: &str, settings: &CameraSettingsStore) -> Result<Vec<CameraControl>, String> {
     match simulator_for(settings, id)? {
         Some(simulator) => {
+            simulator.wait_for_answer();
             let saved = settings.saved_controls(id);
             let errors = simulator.reapply_errors();
             let specs = simulator.controls.specs();
@@ -136,6 +143,7 @@ pub fn set_control(
             let numeric = control_id
                 .parse::<u32>()
                 .map_err(|_| "Invalid control identifier".to_owned())?;
+            simulator.wait_for_answer();
             let read_back = simulator.controls.set(numeric, value)?;
             if !read_back.is_null() {
                 settings.save_control(id, control_id, read_back.clone())?;
