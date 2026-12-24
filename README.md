@@ -39,7 +39,7 @@ A small camera on your pistol or rifle sees the target. OOSST draws your aiming 
 ## Get started
 
 1. Install OOSST on [Linux](docs/user/install/linux.md) or on [Windows](docs/user/install/windows.md). The Windows build is experimental. It has an installer (`.msi`) and a portable zip, and it works with a USB camera and a microphone. We tested it in Windows 10 and Windows 11 virtual machines.
-2. Do the [quick start](docs/user/quick-start.md): your first scored shot in 10 steps, with the built-in simulator. You do not need a camera for it.
+2. Do the [quick start](docs/user/quick-start.md): your first scored shot in 4 steps, with the built-in demo. You do not need a camera for it.
 3. Read the [user guide](docs/user/index.md). For problems, see [troubleshooting](docs/user/troubleshooting.md) and the [FAQ](docs/user/faq.md).
 
 ## Support OOSST
