@@ -49,6 +49,7 @@ mod hub_pairing;
 mod hub_range;
 mod hub_relay;
 mod hub_stations_api;
+mod library_lock;
 mod locations;
 mod logging;
 mod mdns;
@@ -337,6 +338,29 @@ async fn station_main(scratch: Option<&locations::Scratch>) -> anyhow::Result<()
         }
         Err(message) => anyhow::bail!(message),
     };
+    // Only one station writes the library (NFR-REL-013, A5).
+    let library = history::default_path();
+    let library_lock = match library_lock::acquire(&library).await {
+        library_lock::Start::Free(lock) => lock,
+        library_lock::Start::Running(port) => {
+            let url = format!("http://127.0.0.1:{port}/");
+            let message = format!(
+                "OOSST runs already at {url} with the library {}",
+                library.display()
+            );
+            // A service or a script gets an error. A user gets the page.
+            if !options.open_browser || record.is_some() || replay.is_some() {
+                anyhow::bail!(message);
+            }
+            println!("{message}");
+            return cli::open_browser(&url).context("opening the browser");
+        }
+        library_lock::Start::Blocked => anyhow::bail!(
+            "another OOSST program uses the library {} and does not answer. \
+             Stop this program, then start OOSST again",
+            library.display()
+        ),
+    };
     // A station without a screen turns LAN access and mDNS on at its first
     // start (NFR-INST-010). A failure is logged; the station still starts.
     let first_boot = if options.headless {
@@ -606,6 +630,7 @@ async fn station_main(scratch: Option<&locations::Scratch>) -> anyhow::Result<()
     let port = address.port();
     let url = format!("http://127.0.0.1:{port}/");
     let policy = security::shared(security::Policy::from_env(port));
+    library_lock.publish(port);
     println!("OOSST station ready at {url} (listening on {address})");
     if options.hub {
         println!("OOSST hub mode: no camera, no microphone and no shooting session");
@@ -666,6 +691,8 @@ async fn station_main(scratch: Option<&locations::Scratch>) -> anyhow::Result<()
     stop_request::announce(reason);
     stop_advertisement(&advertisement).await;
     shut_down(&commands).await;
+    // The next station can open the library now.
+    drop(library_lock);
     Ok(())
 }
 
