@@ -133,12 +133,10 @@ impl<'a> ShotContext<'a> {
     /// (docs/11 §2.4).
     pub fn aap(&self) -> Option<(f64, f64)> {
         let control = self.control();
-        (control.covered > 0).then(|| {
-            (
-                control.x / control.covered as f64,
-                control.y / control.covered as f64,
-            )
-        })
+        (control.covered > 0).then_some((
+            control.x / control.covered as f64,
+            control.y / control.covered as f64,
+        ))
     }
 }
 
@@ -182,11 +180,11 @@ fn control_window(params: &MetricParams) -> AnalysisWindow {
 }
 
 fn per_second(path: f64, covered_us: i64) -> Option<f64> {
-    (covered_us > 0).then(|| path * 1_000_000.0 / covered_us as f64)
+    (covered_us > 0).then_some(path * 1_000_000.0 / covered_us as f64)
 }
 
 fn mean_position(w: &Window) -> Option<(f64, f64)> {
-    (w.covered > 0).then(|| (w.x / w.covered as f64, w.y / w.covered as f64))
+    (w.covered > 0).then_some((w.x / w.covered as f64, w.y / w.covered as f64))
 }
 
 fn distance(x: f64, y: f64) -> f64 {
@@ -270,7 +268,7 @@ impl ShotAnalyzer for HoldZone {
     fn compute(&self, ctx: &ShotContext<'_>, out: &mut MetricValues) {
         let control = ctx.control();
         let percent = |duration: i64| {
-            (control.covered > 0).then(|| 100.0 * duration as f64 / control.covered as f64)
+            (control.covered > 0).then_some(100.0 * duration as f64 / control.covered as f64)
         };
         out.number("p10_0", percent(control.p10));
         out.number("p10a0", percent(control.p10a));

@@ -60,7 +60,7 @@ const BORDER_CONFIDENCE_FACTOR: f64 = 0.5;
 /// `ring_line_width_px = ratio × r_expected`. `None` for invalid input.
 pub fn ring_line_ratio(ring_line_width_mm: f64, reference_diameter_mm: f64) -> Option<f64> {
     (ring_line_width_mm > 0.0 && reference_diameter_mm > 0.0)
-        .then(|| 2.0 * ring_line_width_mm / reference_diameter_mm)
+        .then_some(2.0 * ring_line_width_mm / reference_diameter_mm)
         .filter(|r| r.is_finite())
 }
 

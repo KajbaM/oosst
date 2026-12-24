@@ -142,7 +142,7 @@ fn edge_width_at(frame: &LumaFrame, u: f64, v: f64, r: f64, half: f64) -> Option
             count += 1;
         }
     }
-    (count >= RAYS / 4).then(|| sum / count as f64)
+    (count >= RAYS / 4).then_some(sum / count as f64)
 }
 
 /// Mean 10–90 % edge width over [`RAYS`] radial profiles of the circle. A

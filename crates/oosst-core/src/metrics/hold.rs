@@ -48,7 +48,7 @@ fn mean_radius(points: &[TracePoint], start: i64, end: i64, center: (f64, f64)) 
     let covered = for_each_weighted(points, start, end, |p, d| {
         sum += libm::hypot(p.x_mm - center.0, p.y_mm - center.1) * d as f64;
     });
-    (covered > 0).then(|| sum / covered as f64)
+    (covered > 0).then_some(sum / covered as f64)
 }
 
 /// Adds `hold_sd_mm`, `hold_ellipse_area_mm2`, `hold_ellipse_angle_deg`,
@@ -270,5 +270,5 @@ pub(super) fn weighted_mean_position(
         sx += p.x_mm * d as f64;
         sy += p.y_mm * d as f64;
     });
-    (covered > 0).then(|| (sx / covered as f64, sy / covered as f64))
+    (covered > 0).then_some((sx / covered as f64, sy / covered as f64))
 }

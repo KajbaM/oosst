@@ -245,7 +245,7 @@ impl AudioClock {
         self.stats = ClockStats {
             residual_rms_us: (pairs >= 2 && inliers > 0)
                 .then(|| libm::sqrt(sum_sq / f64::from(inliers))),
-            drift_ppm: slope_fitted.then(|| (slope / self.nominal_slope_us - 1.0) * 1e6),
+            drift_ppm: slope_fitted.then_some((slope / self.nominal_slope_us - 1.0) * 1e6),
             pairs,
             outliers: pairs - inliers,
             resyncs: self.stats.resyncs,

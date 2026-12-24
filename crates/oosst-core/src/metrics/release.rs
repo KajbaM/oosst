@@ -103,7 +103,7 @@ fn coordination_slope(points: &[TracePoint], start: i64, end: i64) -> Option<f64
         stt += (t - mean_t) * (t - mean_t);
         str_ += (t - mean_t) * (r - mean_r);
     }
-    (stt > 0.0).then(|| str_ / stt)
+    (stt > 0.0).then_some(str_ / stt)
 }
 
 /// `rel_*`, `coord_slope_mm_s`, `shift_best_*` and `release_quality`

@@ -114,7 +114,7 @@ pub fn elliptical_factor(points: &[(f64, f64)]) -> Option<f64> {
     };
     let width = extent(&mut points.iter().map(|p| p.0));
     let height = extent(&mut points.iter().map(|p| p.1));
-    (height > 0.0).then(|| width / height)
+    (height > 0.0).then_some(width / height)
 }
 
 #[cfg(test)]
