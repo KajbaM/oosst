@@ -445,6 +445,14 @@ export interface CameraRate {
   low: boolean;
   /** The delivered rate is above `200 - warn_pct` % of the requested rate: the mode rate did not apply. */
   high: boolean;
+  /** The open mode needs more than the USB link gives; absent in older stations. */
+  usb_limit?: UsbLimit | null;
+}
+
+/** The mode in use and a mode of the camera that fits the USB link, when the station knows one. */
+export interface UsbLimit {
+  mode: string;
+  suggested: string | null;
 }
 
 /** Connection state of a device (FR-CAP-008, NFR-REL-003). */
