@@ -88,6 +88,10 @@ Priority: S (Should) · Milestone: M6 · Ref: 13 §3 · Origin: `docs/archive/04
 - **WHEN** the free space of the library folder is compared with `storage.min_free_mb` (default 1024), and the limit is then set above the free space
 - **THEN** the disk item is `ok` for free space at or above the limit and `fail` below it (`crates/oosst-core/src/readiness.rs`, `crates/oosst-station/tests/readiness.rs`)
 
+#### Scenario: Deleted sessions give space
+- **WHEN** the library has pages without data after a delete of sessions (`crates/oosst-station/tests/readiness.rs`)
+- **THEN** `free_bytes` of the disk item is the free space of the disk and `reusable_bytes` together
+
 #### Scenario: Indicator shows the worst status
 - **WHEN** no session runs and the four items are `ok`, then the calibration is `warn`, then the microphone is `fail` (`web/src/readiness.test.ts`, `web/e2e/readiness.spec.ts`)
 - **THEN** the top-bar indicator shows "Ready" at the level `ok`, then "Check" at the level `warn`, then "Not ready" at the level `error`; while a session runs, it shows the input source (camera or simulator) and opens no popover

@@ -61,7 +61,7 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §5.1 · Origin: `docs/archive/04
 - **THEN** the PDF report dialog opens; the help overlay lists Ctrl+P for the report, and in another view the key keeps its browser action
 
 ### Requirement: FR-UI-004 Banners and toasts (devices, calibration, storage, version mismatch)
-The UI SHALL show a banner for each persistent condition (a lost device, an old calibration, a storage error, a version mismatch) and a toast for each event (a rejected trigger, a pairing event).
+The UI SHALL show a banner for each persistent condition (a lost device, an old calibration, a storage error, a version mismatch, a station clock that differs from the browser clock by 5 minutes or more) and a toast for each event (a rejected trigger, a pairing event).
 
 Priority: M (Must) · Milestone: M5 · Ref: 13 §2 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -88,6 +88,10 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §2 · Origin: `docs/archive/04-f
 #### Scenario: Sound without a session
 - **WHEN** the station sends a `trigger` message with `accepted` false and the reason code `no_session`, first without a session that waits, then while a session waits for Start (`web/e2e/ui.spec.ts`)
 - **THEN** the UI shows no toast in the first case, and the toast "Rejected shot trigger" in the second case
+
+#### Scenario: Different clocks
+- **WHEN** the station clock is 3 days behind the clock of the browser, and then is correct again (`web/e2e/ui.spec.ts`, `web/src/stationClock.test.ts`)
+- **THEN** the UI shows the banner "3 days behind the clock of this device", and removes it after the correction; a difference below 5 minutes shows no banner
 
 ### Requirement: FR-UI-005 Complete i18n catalogue for English
 The UI SHALL take each user-visible string from the `en` catalogue in `web/src/i18n.ts`, with no hard-coded string in the components. NFR-I18N-001 gives the full catalogue rules.
