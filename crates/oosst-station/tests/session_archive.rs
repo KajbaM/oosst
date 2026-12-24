@@ -5,7 +5,7 @@
 
 mod common;
 
-use common::{json_request, start};
+use common::{json_request, start, start_with_env};
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -361,11 +361,16 @@ async fn e2e_10_export_delete_import_gives_identical_data() {
 
 /// NFR-SEC-006 (docs/18 §7): a session file leaves out physiological
 /// streams unless the export asks for them.
+///
+/// FR-DATA-004, NFR-REL-014: the station has no usable temporary folder on
+/// Linux (`TMPDIR`), as on a full disk. The export must not need one.
 #[tokio::test]
-async fn nfr_sec_006_export_leaves_out_physiology_streams_unless_asked() {
+async fn nfr_sec_006_fr_data_004_export_in_memory_leaves_out_physiology_unless_asked() {
     let _serial = SERIAL.lock().await;
     let a = folder("archive-physiology");
-    let station = start(&a, &["--simulate", SHOTS]).await;
+    let no_folder = a.join("file");
+    std::fs::write(&no_folder, b"not a folder").expect("file");
+    let station = start_with_env(&a, &["--simulate", SHOTS], "TMPDIR", &no_folder).await;
     let port = station.port;
     let id = record(port).await;
     // A heart-rate stream of a future sensor, with one chunk.
