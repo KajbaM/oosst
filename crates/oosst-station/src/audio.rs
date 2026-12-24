@@ -18,6 +18,8 @@
 //! again every second ([`AudioService::supervise`]), with the same
 //! preference and fallback rules ([`input`]).
 
+#[cfg(target_os = "linux")]
+mod alsa_read;
 #[cfg(any(windows, test))]
 pub(crate) mod endpoint;
 mod envelope_tail;
@@ -1791,7 +1793,11 @@ fn open_native(
     sink: PeriodSink,
     camera: Option<&oosst_core::devices::identity::DeviceIdentity>,
 ) -> Result<Device, String> {
-    let context = Context::new(&[], None).map_err(|error| error.to_string())?;
+    #[cfg_attr(not(target_os = "linux"), allow(unused_mut))]
+    let mut context = Context::new(&[], None).map_err(|error| error.to_string())?;
+    // A removed USB microphone must end the capture (FR-CAP-008).
+    #[cfg(target_os = "linux")]
+    alsa_read::end_after_loss(&mut context);
     let mut config = DeviceConfig::new(DeviceType::Capture);
     let resolved = input::resolve(&context, &run.config.device_id, camera)?;
     tracing::info!(

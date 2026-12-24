@@ -200,6 +200,7 @@ Client → WS cmd → server task (role check) → SessionInbox → T5 apply →
 - A cross-platform audio library (miniaudio, ADR-009; the first design named cpal): WASAPI on Windows (shared mode, low-latency period; exclusive mode optional) and ALSA/PipeWire on Linux.
 - Requirements: ≤ 5.4 ms periods where the device allows it, and capture timestamps per callback.
 - *Implementation:* miniaudio (ALSA/PulseAudio on Linux, WASAPI on Windows). An access error names the setting that blocks the input: the privacy settings on Windows, the `audio` group on Linux (`windows-native-texts`). Stable input ids, the camera microphone preference and the fallback rules are in docs/21 Q-AUD-1. A stop callback or 500 ms without audio is a loss; the station opens the input again every 1 s while capture is wanted (docs/21 Q-CAP-4).
+- *Implementation (2026-12-24, FR-CAP-008):* on Linux without a sound server, miniaudio reads ALSA directly. Its read loop tries `-ENODEV` of a removed device again without an end, and the close of the input waits for the loop. `audio/alsa_read.rs` puts a function in front of `snd_pcm_readi` that reports such an error as an overrun. The recovery of miniaudio then fails, and the loop ends.
 
 ### 8.4 Simulator devices
 - **Simulated camera:** renders the configured target's black circle with sub-pixel anti-aliasing, noise and blur, moving along a synthetic aim trajectory, at a chosen fps and format.

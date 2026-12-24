@@ -249,7 +249,9 @@ pub fn ensure_session_capture(
                 PreviewLimits::default(),
             ) {
                 let _ = ready.try_send(Err(error.clone()));
-                tracing::warn!(camera=id, %error, "Session camera capture failed");
+                // The device link logs the loss and each new reason. The
+                // station tries again each second (docs/14 §10).
+                tracing::debug!(camera=id, %error, "Session camera capture failed");
             }
         })
         .map_err(|error| format!("Could not start the camera pipeline: {error}"))?;

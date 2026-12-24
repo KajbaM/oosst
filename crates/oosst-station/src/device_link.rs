@@ -103,6 +103,10 @@ impl DeviceLink {
         self.with(|state| {
             if state.status == LinkStatus::Lost {
                 state.retries += 1;
+                // A retry each second gives a new line only for a new reason.
+                if state.last_error.as_deref() != Some(reason) {
+                    tracing::warn!(device = device_id, reason, "Device not opened again");
+                }
             } else {
                 state.losses += 1;
                 state.lost_at = Some(Instant::now());
