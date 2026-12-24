@@ -85,10 +85,19 @@ fn open_error(path: &Path, error: std::io::Error) -> String {
     }
 }
 
+/// False for a node that never gives pictures, for example the metadata
+/// node that the UVC driver makes beside each camera. It is not a camera, so
+/// the camera list leaves it out (FR-CAP-001). `capabilities` are the ones
+/// of the node, not of the complete device.
+fn gives_pictures(capabilities: v4l::capability::Flags) -> bool {
+    use v4l::capability::Flags;
+    capabilities.intersects(Flags::VIDEO_CAPTURE | Flags::VIDEO_CAPTURE_MPLANE)
+}
+
 pub fn enumerate(settings: &CameraSettingsStore) -> Vec<CameraDevice> {
     super::nodes::list(&settings.identities())
         .into_iter()
-        .map(|node| {
+        .filter_map(|node| {
             let path = node.path;
             let id = node.id;
             let name = if node.identity.name.is_empty() {
@@ -98,8 +107,9 @@ pub fn enumerate(settings: &CameraSettingsStore) -> Vec<CameraDevice> {
             };
             let identity = Some(node.identity);
             let usb_speed_mbps = node.speed_mbps;
-            match Device::with_path(&path) {
+            Some(match Device::with_path(&path) {
                 Ok(device) => match device.query_caps() {
+                    Ok(caps) if !gives_pictures(caps.capabilities) => return None,
                     Ok(caps) => {
                         let single_planar_capture = caps
                             .capabilities
@@ -146,7 +156,7 @@ pub fn enumerate(settings: &CameraSettingsStore) -> Vec<CameraDevice> {
                     identity,
                     usb_speed_mbps,
                 },
-            }
+            })
         })
         .collect()
 }
@@ -769,6 +779,7 @@ fn raw_controls(device: &Device) -> Result<Vec<ControlSpec>, String> {
             )
         };
         match result {
+            Ok(()) if super::controls::is_control_class(query.type_) => {}
             Ok(()) => {
                 let name = query
                     .name
@@ -869,8 +880,20 @@ mod tests {
     use std::sync::Arc;
     use std::time::Instant;
 
-    /// FR-CAP-003 "Exposure read rate": the exposure is read one time in
-    /// each interval, and not for each frame.
+    /// FR-CAP-001: the metadata node of a UVC camera is not a camera.
+    #[test]
+    fn fr_cap_001_a_metadata_node_is_not_a_camera() {
+        use v4l::capability::Flags;
+        let streaming = Flags::STREAMING | Flags::EXT_PIX_FORMAT;
+        assert!(gives_pictures(streaming | Flags::VIDEO_CAPTURE));
+        // A multi-planar camera stays in the list with its diagnostic.
+        assert!(gives_pictures(streaming | Flags::VIDEO_CAPTURE_MPLANE));
+        assert!(!gives_pictures(streaming | Flags::META_CAPTURE));
+        assert!(!gives_pictures(streaming | Flags::VIDEO_OUTPUT));
+    }
+
+    /// FR-CAP-008: a new node without rights waits for the system, and only
+    /// an old node needs the group.
     #[test]
     fn fr_cap_008_a_new_node_without_rights_does_not_name_the_group() {
         let denied = || std::io::Error::from(std::io::ErrorKind::PermissionDenied);
@@ -884,6 +907,8 @@ mod tests {
         assert!(text.contains("Add this user to the video group"), "{text}");
     }
 
+    /// FR-CAP-003 "Exposure read rate": the exposure is read one time in
+    /// each interval, and not for each frame.
     #[test]
     fn fr_cap_003_the_exposure_is_read_once_per_interval() {
         assert_eq!(EXPOSURE_READ_INTERVAL, Duration::from_secs(1));
