@@ -493,6 +493,11 @@ Trend and Score-by-aiming-time charts are also available. Every graph supports *
   - Buttons: "Re-read from device", "Save to equipment profile", "Restore profile values".
 - Live preview with debug overlays and live stats: actual fps, exposure, mean brightness, contrast, sharpness index.
 - *Added 2026-12-24 (FR-CAL-003, change `focus-indicator`):* while the preview is open, a **focus bar** is below it (`10` §6.2). The bar has a mark at the limit of a sharp edge and a mark at the best value. "Reset best" starts the best value again, for example after a change of the distance. A text tells the user to turn the focus ring, or that the station does not find the black disc. The simple mode also has the bar. The image-quality step of the wizard has the same bar. The page reads the value 5 times per second.
+- *Added 2026-12-24 (FR-SET-013, change `preview-stays-visible`):* the preview stays in view while the user changes a setting of the groups Camera, Detection and Calibration.
+  - From a window width of 1180 px, the preview is in a column at the right, and it does not scroll with the settings.
+  - On a narrower screen, a running preview stays at the top with at most 30 % of the window height. A control that gets the keyboard focus scrolls to a place below it.
+  - The preview has the image, Start preview or Stop preview, and the focus bar. The threshold, Find target, the scale lock, the zero, the preview limits and the counters are with the settings.
+  - A change of the capture mode does not stop the preview.
 
 ### 7.2 Devices → Microphone
 - Device picker; live level meter with noise floor and threshold lines; 5 s scrolling envelope.

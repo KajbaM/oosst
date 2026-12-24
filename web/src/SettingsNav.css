@@ -102,3 +102,68 @@
     min-height: var(--hit-min);
   }
 }
+
+/* The camera preview stays in view while the user changes a setting
+   (docs/13 §7.1). A wide screen shows it in a column at the right. */
+.settings-columns .preview-tools-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.settings-columns .preview-tools [hidden] {
+  display: none;
+}
+@media (min-width: 1180px) {
+  .settings-page.settings-layout-wide {
+    width: min(100%, 1560px);
+  }
+  .settings-columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 42%);
+    grid-template-rows: auto 1fr;
+    column-gap: 28px;
+  }
+  .settings-columns > * {
+    grid-column: 1;
+    min-width: 0;
+  }
+  .settings-columns > .preview-band {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    align-self: start;
+    position: sticky;
+    top: 12px;
+    border-bottom: 0;
+  }
+}
+/* A narrow screen keeps a running preview at the top, with a limited height. */
+@media (max-width: 1179px) {
+  .settings-columns > .preview-band-live {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    padding: 10px 0;
+    background: var(--n-10-3);
+  }
+  .settings-columns > .preview-band-live .settings-section-heading {
+    margin-bottom: 8px;
+  }
+  .settings-columns > .preview-band-live .camera-preview-frame {
+    width: min(100%, 640px, calc(30vh * var(--preview-aspect)));
+  }
+  .settings-columns > .preview-band-live .camera-preview-image {
+    min-height: 0;
+  }
+  .settings-columns > .preview-band-live .focus-meter {
+    margin: 8px 0 0;
+  }
+  .settings-columns > .preview-band-live .focus-meter p:last-child {
+    display: none;
+  }
+  /* A control that gets the focus does not stay behind the preview. */
+  .settings-columns-rest :is(input, select, button, summary) {
+    scroll-margin-top: 55vh;
+  }
+}
