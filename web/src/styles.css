@@ -26,6 +26,10 @@
     --hit-min: 44px;
   }
 }
+/* One colour for each check box and radio button. */
+input:is([type='checkbox'], [type='radio']) {
+  accent-color: var(--lime);
+}
 
 * {
   box-sizing: border-box;
@@ -553,9 +557,6 @@ body {
   align-items: center;
   gap: 5px;
   white-space: nowrap;
-}
-.target-tools input[type='checkbox'] {
-  accent-color: var(--c-green-57);
 }
 .target-tools .icon-button {
   flex: 0 0 var(--control-height);
@@ -1447,7 +1448,11 @@ td {
 .session-dialog {
   width: min(100%, 440px);
   max-height: calc(100vh - 32px);
+  /* On a phone, `100vh` includes the part below the address bar. */
+  max-height: calc(100dvh - 32px);
   overflow-y: auto;
+  /* A field that gets the focus does not stop below the action row. */
+  scroll-padding-bottom: 84px;
   padding: 23px;
   color: var(--n-90);
   background: var(--n-14-2);
@@ -1534,6 +1539,16 @@ td {
   justify-content: flex-end;
   gap: 8px;
   margin-top: 19px;
+}
+/* The actions of a long dialog stay in view while the fields scroll. */
+.session-dialog > .dialog-actions {
+  position: sticky;
+  bottom: -23px;
+  z-index: 1;
+  margin: 19px -23px -23px;
+  padding: 12px 23px 16px;
+  background: var(--n-14-2);
+  border-top: 1px solid var(--n-24);
 }
 .settings-page {
   width: min(100%, 1120px);
@@ -2612,7 +2627,6 @@ td {
   flex: 0 0 16px;
   margin: 2px 0 0;
   padding: 0;
-  accent-color: var(--c-cyan-50);
 }
 .correction-dialog .correction-scopes label {
   margin: 0;

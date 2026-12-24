@@ -56,8 +56,13 @@ const OWNER = [
   'calib.mpi_zero',
 ];
 
-async function mockStation(page: Page, role: 'owner' | 'viewer', permissions: string[]) {
-  await page.route('**/api/v1/session', (route) => route.fulfill({ json: snapshot }));
+async function mockStation(
+  page: Page,
+  role: 'owner' | 'viewer',
+  permissions: string[],
+  state: object = snapshot,
+) {
+  await page.route('**/api/v1/session', (route) => route.fulfill({ json: state }));
   await page.route('**/api/v1/history/sessions/**', (route) =>
     route.fulfill({ json: { control_ms: 1000, definitions: [], rows: [] } }),
   );
@@ -94,7 +99,7 @@ async function mockStation(page: Page, role: 'owner' | 'viewer', permissions: st
           },
         }),
       );
-      socket.send(JSON.stringify({ type: 'state', data: snapshot }));
+      socket.send(JSON.stringify({ type: 'state', data: state }));
     });
   });
 }
@@ -400,6 +405,58 @@ test('FR-UI-007 the owner Live view fits a tablet and a phone', async ({ page })
     await loop.locator('summary').click();
   }
 });
+
+for (const [width, height, touch] of [
+  [1366, 768, false],
+  // The touch controls are 44 px high, so the action row is higher too.
+  [390, 844, true],
+] as const) {
+  test(`FR-UI-007 the actions of the New session dialog stay in view at ${width} px`, async ({ browser }) => {
+    const context = await browser.newContext({
+      viewport: { width, height },
+      hasTouch: touch,
+      isMobile: touch,
+    });
+    const page = await context.newPage();
+    try {
+      // The shared station can have a running session of another test.
+      const idle = { ...snapshot, session_id: null, status: 'idle', shots: [] };
+      await mockStation(page, 'owner', [...OWNER, 'session.new'], idle);
+      await page.route('**/api/v1/session', (route) =>
+        route.request().method() === 'POST'
+          ? route.fulfill({ status: 500, json: { error: 'Fixture error' } })
+          : route.fallback(),
+      );
+      await page.goto('/');
+      await page.getByRole('button', { name: 'New session' }).first().click();
+      const dialog = page.getByRole('form', { name: 'New session' });
+      const create = dialog.getByRole('button', { name: 'Create session' });
+      // No scroll is necessary to create a session.
+      await expect(create).toBeInViewport({ ratio: 1 });
+      const actionsTop = async () => (await dialog.locator('.dialog-actions').boundingBox())!.y;
+      // The actions do not cover a field that gets the focus.
+      const last = dialog.locator('input, select, textarea').last();
+      await last.focus();
+      const field = (await last.boundingBox())!;
+      expect(field.y + field.height).toBeLessThanOrEqual(await actionsTop());
+      // A failed request shows its error above the actions.
+      await dialog.getByLabel('Session name').focus();
+      await create.click();
+      const error = dialog.getByRole('alert');
+      await expect(error).toBeInViewport({ ratio: 1 });
+      const box = (await error.boundingBox())!;
+      expect(box.y + box.height).toBeLessThanOrEqual((await actionsTop()) + 1);
+      // The same error again: the user sees it after each attempt.
+      await dialog.getByLabel('Session name').focus();
+      await dialog.evaluate((form) => form.scrollTo(0, 0));
+      await expect(error).not.toBeInViewport({ ratio: 1 });
+      await create.click();
+      await expect(error).toBeInViewport({ ratio: 1 });
+    } finally {
+      await close(context, page);
+    }
+  });
+}
 
 test('FR-UI-007 phone viewer layout', async ({ browser }, testInfo) => {
   const { context, page } = await touchPage(browser, { width: 390, height: 844 });

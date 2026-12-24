@@ -72,6 +72,7 @@ import LiveGraphs from './LiveGraphs';
 import LivePanel from './LivePanel';
 import { pushAim, retractAim } from './liveAim';
 import { formatScore } from './score';
+import { showInView } from './showInView';
 import { t } from './i18n';
 import { DialogFocus, MAIN_CONTENT_ID, tabListKeyDown } from './keyboard';
 import { announcePairingEvent, isPairingEvent, pairingToast } from './pairing';
@@ -344,6 +345,13 @@ export default function App() {
   const [inputMode, setInputMode] = useState<'simulator' | 'camera'>('simulator');
   const [selectedTarget, setSelectedTarget] = useState(defaultSnapshot.target_id);
   const [error, setError] = useState('');
+  // Each failed "Create session" scrolls to its error, also when the same
+  // error is still there. An error of the stream does not scroll the form.
+  const [createFailures, setCreateFailures] = useState(0);
+  const createErrorRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (createFailures > 0) showInView(createErrorRef.current);
+  }, [createFailures]);
   // The latest rejected audio trigger, shown briefly in the live view.
   const [triggerNotice, setTriggerNotice] = useState<{ reason: string; level?: number; id: number } | null>(
     null,
@@ -649,6 +657,7 @@ export default function App() {
       setMetaText(emptyMetaText);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : t('app.couldNotCreateSession'));
+      setCreateFailures((count) => count + 1);
     }
   }
 
@@ -1603,7 +1612,7 @@ export default function App() {
                   </button>
                 </div>
                 {error && (
-                  <div className="dialog-error" role="alert">
+                  <div className="dialog-error" role="alert" ref={createErrorRef}>
                     {error}
                   </div>
                 )}

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Check, X } from 'lucide-react';
 import { errorMessage, requestJson } from './api';
+import { calibrationVersionText } from './calibrationVersionText';
 import { t } from './i18n';
 import type { MessageKey } from './i18n';
 import type { CorrectionScope } from './ShotCorrection';
@@ -183,14 +184,7 @@ export default function Recalibrate({
             >
               {versions.map((version) => (
                 <option key={version.id} value={version.id}>
-                  {t('calibration.versionSummary', {
-                    time: new Date(version.created_utc).toLocaleString(),
-                    reason: version.reason,
-                    rotate: version.params.orientation.rotate,
-                    roll: version.params.roll_deg,
-                    x: version.params.zero_mm[0],
-                    y: version.params.zero_mm[1],
-                  })}
+                  {calibrationVersionText(version)}
                 </option>
               ))}
             </select>

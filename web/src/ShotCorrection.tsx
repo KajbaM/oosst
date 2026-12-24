@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, X } from 'lucide-react';
 import { shot_correction_preview_json } from '../pkg/oosst_wasm';
 import { requestJson } from './api';
+import { showInView } from './showInView';
 import { t } from './i18n';
 import { DialogFocus } from './keyboard';
 import { formatScore } from './score';
@@ -326,14 +327,14 @@ export default function ShotCorrection({
               <p className="dialog-hint">{t('correction.cameraZeroOffsetTarget')}</p>
             )}
             {current.plan.large && (
-              <div className="dialog-error" role="alert">
+              <div className="dialog-error" role="alert" ref={showInView}>
                 {t('correction.correctionLargerThanRing', {
                   large_limit_mm: current.large_limit_mm.toFixed(1),
                 })}
               </div>
             )}
             {error && (
-              <div className="dialog-error" role="alert">
+              <div className="dialog-error" role="alert" ref={showInView}>
                 {error}
               </div>
             )}
