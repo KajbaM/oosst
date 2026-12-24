@@ -17,7 +17,7 @@ These items are **not yet decided** or **not verified**. For each, the spec defi
 | Q-MET-3 | Aiming-zone start for T | `card` (classic: "from entering the target") | Closed 2026-11-27 (project owner accepted the default) |
 | Q-MET-4 | Speed (S1/S2) smoothing | 20 ms centred moving average. Absolute values differ slightly from commercial trainers; see §3 validation. | Closed 2026-11-27 (project owner accepted the default) |
 | Q-MET-5 | The previous shot of `interval_s` (Δt) after a deleted or excluded shot | The latest shot before the shot that counts in the results (docs/11 §2): a deleted, excluded, rejected or calibration shot is not a previous shot. Before 2026-12-10 the recompute job used the shot with the next lower number, and the History read the shot before it in the list (`live-metrics-consistency`). | Open |
-| Q-SEN-1 | First sensor | Standard BLE Heart Rate: Garmin Venu 4 broadcast (BPM only) **and** chest straps. Polar H10 recommended for RR/cardiac phase. | Later (M11) |
+| Q-SEN-1 | First sensor | Standard BLE Heart Rate: Garmin Venu 4 broadcast (BPM only) **and** chest straps. Polar H10 recommended for RR/cardiac phase. | Later (M11); planned 2026-12-24 in `ble-heart-rate` |
 | Q-PLAT-2 | Windows support timing | **Decided 2026-11-05 (project owner): deferred.** Milestones M0–M6 close on Linux only; Windows adapters (Media Foundation, KS controls, WASAPI), the Windows CI job and Windows packaging move to a later milestone before 1.0. Code stays portable (no Linux-only assumptions in the core or protocol). | Decided (2026-12-01: the owner started the change `windows-support` after M6 on Linux; Closed when the adapters pass the hardware checks) |
 | Q-PLAT-1 | macOS support | Not a release target. The core and UI are portable; adapters would be needed (AVFoundation, CoreAudio). | Later |
 | Q-I18N-1 | When to add Slovenian | After v1.0 (M15) | Later |
@@ -49,6 +49,16 @@ These items are **not yet decided** or **not verified**. For each, the spec defi
 | Q-HUB-1 | Who can use the hub UI from a tablet (change `multi-station-hub`) | The hub has its own pairing, with the roles `owner`, `coach` and `viewer`, as on a station (FR-NET-003). | Open |
 | Q-HUB-2 | A station that is paired with a hub and with a local coach (change `multi-station-hub`) | Both can send commands. The station applies the commands in the order that it receives them, and each client sees the result. | Open |
 | Q-HUB-3 | Several hubs on one network (change `multi-station-hub`) | Allowed. Each hub pairs separately. | Open |
+| Q-SEN-2 | When the sensor work starts (`20` has it in M11 and M13, after M9 and M10; AGENTS.md §2 rule 1) | The changes are proposals only. The work starts after the owner gives the order. Recommended order: `sensor-streams`, `ble-heart-rate`, `respiration`, `gun-imu`, `trigger-pressure`, `garmin-watch-app`. The test on the watch (`garmin-watch-app` group 1) needs no product code and can start at once. | Open |
+| Q-SEN-3 | Is a Bluetooth link to a sensor permitted by A14 and NFR-SEC-002, and are the libraries of ADR-026 accepted (`btleplug`, `bluer`, `serialport`) | Yes for a link to a device that the user selected, because it has no IP address and no route to the internet. Nothing is built before the owner accepts ADR-026. | Open |
+| Q-SEN-4 | Board and firmware of the gun IMU (change `gun-imu`) | A small USB board with an IMU on it for the tests. The station defines the protocol only. The repository has no firmware until the owner selects the board and the place of the firmware. | Open |
+| Q-SEN-5 | Trigger force hardware, and its use with live fire (change `trigger-pressure`) | Not decided. Recommendation: a load button of about 22 N in a removable shoe with a fast ADC. The use is dry fire only. | Open |
+| Q-SEN-6 | Can a sensor confirm or reject a shot, for example the IMU against shots of the neighbour lanes | No. The sound decides the shot, as today. The sensors only add data. | Open |
+| Q-SEN-7 | Sensor for the respiration waveform (change `respiration`) | Not decided. The first version has only the rate from the RR intervals of a chest strap. | Open |
+| Q-SEN-8 | A breathing pacer in the UI (it shows when to inhale and to exhale) | Not planned. The request says "breath work", so the owner can mean this. | Open |
+| Q-SEN-9 | Distribution and licence of the watch app (change `garmin-watch-app`) | Source code in the repository with the project licence, manual installation on the watch, no store release. | Open |
+| Q-SEN-10 | Parser for FIT files (change `garmin-watch-app`). The licence of the FIT SDK does not agree with the AGPL. | No FIT import until the owner accepts a parser. Candidate: the crate `fitparser` (MIT). The origin of its message table is not verified. | Open |
+| Q-SEN-11 | Who can see heart rate and respiration (NFR-SEC-007) | Only the role `owner`, and only after the consent of the shooter. The owner can allow it for the coach. A hub never gets it. | Open |
 
 ## 2. Rules and data to verify
 

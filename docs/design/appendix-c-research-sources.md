@@ -43,7 +43,9 @@ These are the sources consulted while writing this specification (October 2026).
 ## C.4 Sensors (`18`)
 - Garmin, devices that broadcast heart rate: https://support.garmin.com/en-US/?faq=Zj1947s6pqAHzBCAhLhrC9
 - Bluetooth SIG Heart Rate Service 1.0: https://www.bluetooth.com/specifications/specs/heart-rate-service-1-0/
-- Community test (BLE broadcast without RR; ANT+ with RR): https://wearablesignal.com/garmin-cirqa-hrv-tracking/
+- Community test of a Garmin wrist band, not of the Venu 4 (BLE broadcast without RR; ANT+ with RR): https://wearablesignal.com/garmin-cirqa-hrv-tracking/
+- Garmin Venu 4 Owner's Manual (broadcast, activity setting, "Log HRV"): https://www8.garmin.com/manuals/webhelp/GUID-2CF5620C-E585-4E0A-9CC3-9565533EEE4D/EN-US/Venu_4_OM_EN-US.pdf
+- Garmin Connect IQ agreement: https://developer.garmin.com/downloads/connect-iq/sdks/agreement.html. FIT SDK licence: https://github.com/garmin/fit-python-sdk/blob/main/LICENSE.txt
 - Garmin Connect IQ API (developer.garmin.com/connect-iq/api-docs/Toybox/…): Sensor, SensorHistory, Complications, BluetoothLowEnergy, Communications.
 - Garmin FIT SDK: https://developer.garmin.com/fit/overview/
 - Polar BLE SDK and H10 documentation: https://github.com/polarofficial/polar-ble-sdk (documentation/products/PolarH10.md, technical_documentation).
@@ -52,6 +54,9 @@ These are the sources consulted while writing this specification (October 2026).
 
 ## C.5 Sports science (future analyzers)
 - Konttinen & Lyytinen (2003). Cardiac cycle and shot timing in rifle shooters. PubMed 14768841.
+- Helin et al. (1987). Timing of the triggering action in relation to the cardiac cycle. PubMed 3580727.
+- Liu et al. (2024). Hand tremors and air pistol performance. PubMed 38676055.
+- Liao et al. (2025). Trigger force and pistol motion of air pistol shooters. PubMed 40641463.
 - Mononen et al. (2007). Postural sway and aim-point stability vs. score. PubMed 17394480.
 - Laaksonen et al. (2018). Review: physiology and biathlon shooting. PubMed 30450247.
 - Köykkä et al. (2022). Shooting-technical factors. PubMed 34699638.
