@@ -3,6 +3,7 @@
 //!
 //! Pure functions only (A1); transcendental functions come from `libm` (A15).
 
+pub mod calculators;
 pub mod calibration;
 pub mod hole_zero;
 pub mod interpolate;
@@ -10,6 +11,7 @@ pub mod params;
 pub mod reduced;
 pub mod transform;
 
+pub use calculators::*;
 pub use calibration::*;
 pub use hole_zero::*;
 pub use interpolate::*;
