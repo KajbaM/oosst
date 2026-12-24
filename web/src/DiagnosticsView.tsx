@@ -8,6 +8,7 @@ import {
   formatBytes,
   formatDuration,
   historyHealth,
+  logHealth,
   sessionHealth,
   settingsHealth,
   stationHealth,
@@ -364,6 +365,17 @@ export default function DiagnosticsView({
               value={doc.settings.camera_load_error ?? t('diagnostics.loaded')}
             />
           </Section>
+
+          {doc.station.log && (
+            <Section title={t('diagnostics.log')} assessment={logHealth(doc.station.log)} technical>
+              <Row
+                label={t('diagnostics.logFile')}
+                value={doc.station.log.file && <code>{doc.station.log.file}</code>}
+              />
+              <Row label={t('diagnostics.size')} value={formatBytes(doc.station.log.bytes)} />
+              <Row label={t('diagnostics.lostLines')} value={doc.station.log.lost_lines} />
+            </Section>
+          )}
 
           <Section
             title={t('diagnostics.browser')}

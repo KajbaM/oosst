@@ -12,6 +12,8 @@ export interface StationDiagnostics {
     os: string;
     arch: string;
     uptime_s: number;
+    /** The log files (FR-DATA-010); absent in older station builds. */
+    log?: LogFileState | null;
     /** Device groups on Linux (NFR-INST-005); null elsewhere. */
     permissions?: {
       video: boolean | null;
@@ -75,6 +77,15 @@ export interface StationDiagnostics {
   settings: { app_load_error: string | null; camera_load_error: string | null };
   /** Simulated devices of `--simulate` (FR-CAP-011); null or absent with real devices. */
   simulator?: SimulatorStatus | null;
+}
+
+/** The log files of the station (FR-DATA-010). */
+export interface LogFileState {
+  file: string | null;
+  bytes: number;
+  lost_lines: number;
+  /** The error of the last write, or null. */
+  error: string | null;
 }
 
 /** `GET /api/v1/simulator` and the diagnostics `simulator` block (docs/19 §4). */
@@ -281,6 +292,13 @@ export function historyHealth(doc: StationDiagnostics): Assessment {
 export function settingsHealth(doc: StationDiagnostics): Assessment {
   const error = doc.settings.app_load_error ?? doc.settings.camera_load_error;
   return error ? { health: 'error', note: error } : ok();
+}
+
+export function logHealth(log: LogFileState): Assessment {
+  if (log.error) return { health: 'error', note: log.error };
+  if (log.lost_lines > 0)
+    return { health: 'warn', note: t('diagnostics.logLinesLost', { lines: log.lost_lines }) };
+  return ok();
 }
 
 export function stationHealth(doc: StationDiagnostics, wasmCoreVersion: string | null): Assessment {

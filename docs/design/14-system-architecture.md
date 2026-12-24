@@ -82,6 +82,7 @@ Thread names (NFR-PERF-009). Each thread that the station starts has a name of a
 | `camera-exposure` | V4L2 exposure control |
 | `audio-worker` | Audio DSP (T4) |
 | `history-writer` | SQLite writer (T6) |
+| `log-writer` | Writer of the log files (§11) |
 | `mdns-events` | mDNS events |
 | `hub-mdns-browse` | Search for stations (hub) |
 | `oosst-tray` | Notification area icon (Windows) |
@@ -241,10 +242,15 @@ Client → WS cmd → server task (role check) → SessionInbox → T5 apply →
 | Client disconnect | No effect on the pipeline. The client reconnects and resumes from its last seq. |
 
 ## 11. Observability
-- Structured logging (`tracing`) to rotating files under the data directory. The level is adjustable at runtime. *Not built (checked 2026-12-03): the station writes the log to standard output only; `station.log_level` changes the level at runtime (FR-SET-010).*
+- Structured logging (`tracing`) to the standard output and to log files (FR-DATA-010). `station.log_level` changes the level at runtime (FR-SET-010).
+  - *Implementation (2026-12-24, `log_file.rs`):* the files are in `logs/` beside the library: `oosst.log` and the older files `oosst.1.log` (the newest) to `oosst.4.log`. A file gets the next age at 5 MB, so the files use 25 MB at most.
+  - A thread that logs puts the line in a queue of 4096 lines and does not wait for the disk (A4). The thread `log-writer` writes the lines. It counts each line that the queue or the disk refuses; the diagnostics show the count and the last write error, and the log gets a line with the count (A10).
+  - The queue holds the lines from the start of the program. The writer starts when the station holds the lock of the library, so two stations never write the same file. The second start, and a dataset run (`replay`, `record-raw --simulate`), write no file.
+  - An error that ends the start (for example a damaged library) and each panic are in the file. The end of the program waits up to 2 s for the writer.
+  - The files have the levels `debug` and `trace` of the OOSST code only. A network library can log the content of a message at these levels, and a message can have the token of a client. The standard output has them.
 - The `perf` channel and the UI footer show capture fps, processing fps, dropped frames, rejected detections, tracking quality, pipeline latency p50/p95, CPU and the audio clock-model residual.
 - **Latency test mode:** the camera is pointed at the screen while the UI flashes a pattern. A 240 fps phone video or a photodiode measures the glass-to-glass latency; the station shows its own latency (Tools → Latency test, `13` §9, `19-testing-and-quality.md` §7).
-- **Diagnostics bundle** export, used for bug reports. *Implementation (FR-DATA-008):* one JSON file with the station diagnostics, the versions and the app and camera settings. The first design also had the logs, the device control dumps and the last 30 s of raw samples and audio in a zip; these parts are not built.
+- **Diagnostics bundle** export, used for bug reports. *Implementation (FR-DATA-008):* one JSON file with the station diagnostics, the versions, the app and camera settings and the last 512 KB of the log. The first design also had the device control dumps and the last 30 s of raw samples and audio in a zip; these parts are not built.
 
 ## 12. Repository layout (monorepo)
 ```

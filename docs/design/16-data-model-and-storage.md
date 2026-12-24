@@ -34,9 +34,9 @@ Contents:
 - `oosst.db.lock`: an empty file. The running station holds a lock on it (NFR-REL-013). `oosst.db.port`: the port of the running station.
 - `backups/`: automatic daily online backups. The last 7 are kept.
 - `exports/`: the default export folder.
-- `logs/`: rotating log files.
+- `logs/`: the log files, `oosst.log` and up to four older files of 5 MB (FR-DATA-010, `14` §11).
 
-*Not built (checked 2026-12-03):* the station makes no `exports/` or `logs/` folder. Exports are browser downloads, and the log goes to standard output (`14` §11).
+*Not built (checked 2026-12-24):* the station makes no `exports/` folder. Exports are browser downloads.
 
 ## 3. Entity overview
 

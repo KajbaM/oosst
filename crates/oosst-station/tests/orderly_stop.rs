@@ -105,6 +105,9 @@ async fn assert_orderly_end(station: &mut Running, folder: &Path) {
     // when the station closes the library.
     assert!(folder.join("oosst.db").is_file());
     assert!(!folder.join("oosst.db-wal").exists(), "library not closed");
+    // The last lines are in the log file too (FR-DATA-010).
+    let log = std::fs::read_to_string(folder.join("logs/oosst.log")).expect("log file");
+    assert!(log.contains("history library closed"), "{log}");
 }
 
 #[cfg(target_os = "linux")]

@@ -340,6 +340,8 @@ pub fn build(state: &AppState, actor: Result<ActorDiagnostics, String>) -> Value
                 .map(|runtime| runtime.metrics().num_workers()),
             // The active log level (`station.log_level`, FR-SET-010).
             "log_level": crate::logging::current().map(|level| level.to_string().to_lowercase()),
+            // The log files (FR-DATA-010).
+            "log": crate::log_file::diagnostics(),
             // Device groups on Linux (NFR-INST-005); null elsewhere.
             "permissions": crate::permissions::linux(),
             // The first-start file (NFR-INST-010); null without

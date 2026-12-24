@@ -28,6 +28,7 @@ const THREAD_NAMES: &[&str] = &[
     "camera-exposure",
     "audio-worker",
     "history-writer",
+    "log-writer",
     "mdns-events",
     "sim-camera",
     "sim-render",
