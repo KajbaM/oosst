@@ -130,4 +130,24 @@ async fn fr_set_009_fr_data_006_nfr_rel_006_backup_delete_restore_and_open_sessi
         2,
         "{kinds:?}"
     );
+
+    // Delete the manual backup, also while a session is open. Another
+    // delete, and a file that is not a backup, answer 404.
+    assert!(data(port).await["free_bytes"].as_u64().is_some());
+    let body = json!({"title": "Open", "target_id": "issf_10m_air_pistol", "input_mode": "camera"});
+    let (status, session) = json_request(port, "POST", "/api/v1/session", Some(body)).await;
+    assert_eq!(status, 200, "{session}");
+    let name = manual["name"].as_str().expect("name");
+    let route = format!("/api/v1/data/backups/{name}");
+    let (status, answer) = json_request(port, "DELETE", &route, None).await;
+    assert_eq!(status, 200, "{answer}");
+    assert_eq!(answer["deleted"]["name"], name);
+    let left = data(port).await["backups"].as_array().map_or(0, Vec::len);
+    assert_eq!(left, kinds.len() - 1);
+    for name in [name, "..%2Foosst.db"] {
+        let route = format!("/api/v1/data/backups/{name}");
+        let (status, answer) = json_request(port, "DELETE", &route, None).await;
+        assert_eq!(status, 404, "{answer}");
+    }
+    assert!(folder.join("oosst.db").is_file());
 }

@@ -1,7 +1,7 @@
 //! Library backups (FR-SET-009, docs/16 §8). The writer thread writes a
 //! consistent copy with `VACUUM INTO` to `backups/` next to the library.
 //! Automatic backups are daily and the newest 7 stay; manual and safety
-//! backups are never pruned. A restore copies a backup into the live
+//! backups stay until the owner deletes them. A restore copies a backup into the live
 //! library with the SQLite online backup API after a safety backup.
 //!
 //! A backup gets its name only when it is complete and on the disk. A
@@ -171,6 +171,22 @@ pub fn prune(library: &Path, keep: usize, written: Option<&str>) -> Result<usize
     Ok(old.len())
 }
 
+/// Deletes the backup `name` (FR-SET-009). It waits for the end of a backup
+/// or a restore that uses the folder.
+pub fn delete(library: &Path, name: &str) -> Result<Value, String> {
+    let _one = FOLDER_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let path = folder(library).join(name);
+    let found = entry(&path).filter(|_| !name.contains(['/', '\\']));
+    let Some(deleted) = found else {
+        return Err(format!("{NOT_FOUND}{name}"));
+    };
+    std::fs::remove_file(&path).map_err(error)?;
+    tracing::info!(name, "backup deleted by the user");
+    Ok(json!({ "deleted": deleted }))
+}
+
 /// Copies the backup `name` into the live library after a safety backup.
 /// The live library changes in one step at the end. The paired clients and
 /// the station id do not go back in time: a revoked client stays revoked
@@ -310,6 +326,33 @@ mod tests {
         good.execute_batch("CREATE TABLE t(x);").expect("table");
         create(&good, &library, "auto", utc).expect("backup");
         assert!(has_automatic_on(&library, "2026-11-21"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// FR-SET-009 "Delete a backup": only a file with the name of a backup
+    /// goes away.
+    #[test]
+    fn fr_set_009_delete_removes_one_backup_only() {
+        let dir = std::env::temp_dir().join(format!("oosst-backup-del-{}", uuid::Uuid::now_v7()));
+        std::fs::create_dir_all(dir.join("backups")).expect("folder");
+        let library = dir.join("oosst.db");
+        let file = |name: &str| dir.join("backups").join(name);
+        let (safety, auto) = (
+            "oosst-20261121T101500Z-safety.db",
+            "oosst-20261121T101500Z-auto.db",
+        );
+        for name in [safety, auto, "pre-migration-v3.db"] {
+            std::fs::write(file(name), b"x").expect("file");
+        }
+        std::fs::write(&library, b"x").expect("library");
+        let answer = delete(&library, safety).expect("deleted");
+        assert_eq!(answer["deleted"]["name"], safety);
+        assert!(!file(safety).exists() && file(auto).exists());
+        for name in [safety, "pre-migration-v3.db", "../oosst.db", ""] {
+            let refused = delete(&library, name).expect_err(name);
+            assert!(refused.starts_with(NOT_FOUND), "{refused}");
+        }
+        assert!(library.exists() && file("pre-migration-v3.db").exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
