@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { requestJson } from './api';
 import { hasMessage, t } from './i18n';
+import { PendingEdits } from './pendingEdits';
 import SettingsField from './SettingsField';
 import { settingField } from './settingFields';
 import { useHiddenSettings } from './uiMode';
@@ -35,6 +36,9 @@ function errorText(reason: unknown): string {
   }
 }
 
+/** The texts of a reset: each field gets its schema default. */
+const RESET_TEXTS = Object.fromEntries(PARAMETER_FIELDS.map((field) => [field.path, null]));
+
 type AppDocument = { settings: ParameterValues };
 
 /**
@@ -46,6 +50,7 @@ type AppDocument = { settings: ParameterValues };
 export default function DetectorParameters() {
   const [saved, setSaved] = useState<ParameterValues | null>(null);
   const [draft, setDraft] = useState<Record<string, string>>({});
+  const [pending] = useState(() => new PendingEdits());
   const [busy, setBusy] = useState(false);
   const [applied, setApplied] = useState(false);
   const [error, setError] = useState('');
@@ -71,8 +76,12 @@ export default function DetectorParameters() {
     };
   }, []);
 
-  /** Sends a patch; the answer replaces the inputs of `paths`, or of all fields. */
-  async function send(body: unknown, paths?: readonly string[]) {
+  /**
+   * Sends a patch of the fields in `texts`. The answer replaces the inputs
+   * of these fields only, and not an input that the user edited since.
+   */
+  async function send(body: unknown, texts: Readonly<Record<string, string | null>>) {
+    const patch = pending.sent(texts);
     setBusy(true);
     setError('');
     setApplied(false);
@@ -82,13 +91,16 @@ export default function DetectorParameters() {
         body: JSON.stringify(body),
       });
       // Read-back: show the values that the station holds now.
-      setSaved(result.settings);
+      const { paths, newest } = pending.answered(patch);
+      if (newest) setSaved(result.settings);
       const stored = parameterDraft(result.settings);
-      setDraft((previous) =>
-        paths ? { ...previous, ...Object.fromEntries(paths.map((path) => [path, stored[path]])) } : stored,
-      );
+      setDraft((previous) => ({
+        ...previous,
+        ...Object.fromEntries(paths.map((path) => [path, stored[path]])),
+      }));
       setApplied(true);
     } catch (reason) {
+      pending.answered(patch);
       setError(t('detection.params.saveError', { message: errorText(reason) }));
     } finally {
       setBusy(false);
@@ -98,8 +110,9 @@ export default function DetectorParameters() {
   /** Applies one field: a valid value that differs from the station value. */
   function commit(field: ParameterField, text: string) {
     const parsed = parseParameter(field, text);
-    if (!saved || 'error' in parsed || parsed.value === saved[field.group][field.key]) return;
-    void send({ [field.group]: { [field.key]: parsed.value } }, [field.path]);
+    if (!saved || 'error' in parsed) return;
+    if (!pending.mustSend(field.path, text, parsed.value !== saved[field.group][field.key])) return;
+    void send({ [field.group]: { [field.key]: parsed.value } }, { [field.path]: text });
   }
 
   if (!saved) {
@@ -129,7 +142,10 @@ export default function DetectorParameters() {
                 key={field.path}
                 field={settingField(field.path)}
                 text={text}
-                onChange={(value) => setDraft((previous) => ({ ...previous, [field.path]: value }))}
+                onChange={(value) => {
+                  pending.edited(field.path);
+                  setDraft((previous) => ({ ...previous, [field.path]: value }));
+                }}
                 onCommit={(value) => commit(field, value)}
                 label={fieldText(field)}
                 help={fieldText(field, '.help')}
@@ -149,7 +165,7 @@ export default function DetectorParameters() {
           className="button button-secondary"
           type="button"
           disabled={busy}
-          onClick={() => void send(parameterResetPatch())}
+          onClick={() => void send(parameterResetPatch(), RESET_TEXTS)}
         >
           <RotateCcw size={15} /> {t('settings.form.reset')}
         </button>

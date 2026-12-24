@@ -18,6 +18,7 @@ import {
 } from './audioDetection';
 import { EquipmentNote } from './EquipmentProfiles';
 import { t } from './i18n';
+import { PendingEdits, type PendingPatch } from './pendingEdits';
 import SettingsField from './SettingsField';
 import { settingField } from './settingFields';
 import ShotTeaching from './ShotTeaching';
@@ -30,6 +31,11 @@ const DELAYS = [
   { kind: 'live', field: settingField('shot.delay_us.live') },
   { kind: 'dry', field: settingField('shot.delay_us.dry') },
 ] as const;
+
+/** The dotted key of a field. */
+function fieldId(field: NumericField): string {
+  return `${field.group}.${field.key}`;
+}
 
 interface Props {
   /** The capture runs (a teach run needs it). */
@@ -53,6 +59,7 @@ export default function AudioDetection({ running, fingerprints, teach }: Props) 
   const gateList = useMemo(() => gates(), []);
   const [settings, setSettings] = useState<DetectionSettingsDoc | null>(null);
   const [texts, setTexts] = useState<Record<string, string>>({});
+  const [pending] = useState(() => new PendingEdits());
   const [error, setError] = useState('');
   // FR-UI-008: the simple mode hides the gate switches.
   const shows = useHiddenSettings(
@@ -77,30 +84,48 @@ export default function AudioDetection({ running, fingerprints, teach }: Props) 
     };
   }, []);
 
-  async function patch(body: Record<string, unknown>) {
+  /**
+   * Shows an answer: the new document, and the stored value in each field of
+   * the patch that the user did not edit since. Other texts stay.
+   */
+  function show(sent: PendingPatch, document: DetectionSettingsDoc) {
+    const { paths, newest } = pending.answered(sent);
+    if (newest) setSettings(document);
+    setTexts((all) => Object.fromEntries(Object.entries(all).filter(([path]) => !paths.includes(path))));
+    setError('');
+  }
+
+  function edit(path: string, text: string) {
+    pending.edited(path);
+    setTexts((all) => ({ ...all, [path]: text }));
+  }
+
+  /** Sends a patch. `sentTexts` has the input texts of the fields in it. */
+  async function patch(body: Record<string, unknown>, sentTexts: Readonly<Record<string, string>> = {}) {
+    const sent = pending.sent(sentTexts);
     try {
       const result = await requestJson<{ settings: DetectionSettingsDoc }>('/api/v1/settings/app', {
         method: 'PATCH',
         body: JSON.stringify(body),
       });
-      setSettings(result.settings);
-      setTexts({});
-      setError('');
+      show(sent, result.settings);
     } catch (reason) {
+      pending.answered(sent);
       setError(reason instanceof Error ? reason.message : t('audioDetection.stationDidNotAccept'));
     }
   }
 
   async function selectPreset(preset: string) {
+    // A preset can change each field, so each unedited field shows its answer.
+    const sent = pending.sent(Object.fromEntries(fields.map((field) => [fieldId(field), null])));
     try {
       const result = await requestJson<{ settings: DetectionSettingsDoc }>('/api/v1/audio/preset', {
         method: 'PUT',
         body: JSON.stringify({ preset }),
       });
-      setSettings(result.settings);
-      setTexts({});
-      setError('');
+      show(sent, result.settings);
     } catch (reason) {
+      pending.answered(sent);
       setError(reason instanceof Error ? reason.message : t('audioDetection.couldNotSelectPreset'));
     }
   }
@@ -115,8 +140,13 @@ export default function AudioDetection({ running, fingerprints, teach }: Props) 
   function commit(field: NumericField, text: string) {
     const parsed = parseField(text, field);
     if (parsed === null) return;
-    if (parsed !== value(field)) void patch(fieldPatch(field.group, field.key, parsed));
-    else setTexts(({ [`${field.group}.${field.key}`]: _done, ...rest }) => rest);
+    const id = fieldId(field);
+    const differs = parsed !== value(field);
+    if (pending.mustSend(id, text, differs)) {
+      void patch(fieldPatch(field.group, field.key, parsed), { [id]: text });
+    } else if (!differs) {
+      setTexts(({ [id]: _done, ...rest }) => rest);
+    }
   }
 
   const preset = typeof settings?.audio.preset === 'string' ? settings.audio.preset : 'standard';
@@ -155,7 +185,7 @@ export default function AudioDetection({ running, fingerprints, teach }: Props) 
           onCommit={(value) => void patch({ audio: { save_snippets: value } })}
         />
         {fields.map((field) => {
-          const id = `${field.group}.${field.key}`;
+          const id = fieldId(field);
           return (
             <SettingsField
               key={id}
@@ -164,7 +194,7 @@ export default function AudioDetection({ running, fingerprints, teach }: Props) 
               label={field.unit ? `${field.label} (${field.unit})` : field.label}
               step={field.step}
               disabled={!settings}
-              onChange={(text) => setTexts((all) => ({ ...all, [id]: text }))}
+              onChange={(text) => edit(id, text)}
               onCommit={(text) => commit(field, text)}
             />
           );
@@ -208,10 +238,12 @@ export default function AudioDetection({ running, fingerprints, teach }: Props) 
               label={t(`audioDetection.shotDelay.${kind}`)}
               step={100}
               disabled={!settings}
-              onChange={(text) => setTexts((all) => ({ ...all, [id]: text }))}
+              onChange={(text) => edit(id, text)}
               onCommit={(text) => {
                 const parsed = parseField(text, delayBounds(kind));
-                if (parsed !== null && Number.isInteger(parsed)) void patch(delayPatch(kind, parsed));
+                if (parsed !== null && Number.isInteger(parsed)) {
+                  void patch(delayPatch(kind, parsed), { [id]: text });
+                }
               }}
             />
           );

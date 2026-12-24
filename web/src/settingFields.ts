@@ -1,4 +1,5 @@
 import { validate_setting_json } from '../pkg/oosst_wasm';
+import type { PendingEdits } from './pendingEdits';
 import { defaultAt, enumAt, resolveSchema, settingAt, type SchemaNode } from './settingsSchema';
 
 /**
@@ -173,6 +174,31 @@ export function formPatch(
     }
   }
   return patch;
+}
+
+/**
+ * The merge patch of one committed text, or `null` when there is nothing to
+ * send: the text is not valid, or it is the value that the station has or
+ * gets from a patch that waits for its answer.
+ */
+export function changedPatch(
+  pending: PendingEdits,
+  field: SettingField,
+  settings: unknown,
+  text: string,
+): Record<string, unknown> | null {
+  const patch = formPatch([field], settings, { [field.path]: text });
+  if (!patch) return null;
+  const differs = Object.keys(patch).length > 0;
+  if (!pending.mustSend(field.path, text, differs)) return null;
+  // The stored value replaces a value that waits for its answer.
+  if (!differs) addToPatch(patch, field.path, valueAt(settings, field.path) ?? null);
+  return patch;
+}
+
+/** The texts of a reset patch: each field gets its schema default. */
+export function resetTexts(fields: readonly SettingField[]): Record<string, null> {
+  return Object.fromEntries(fields.map((field) => [field.path, null]));
 }
 
 /** The merge patch that sets each field to its schema default. */
