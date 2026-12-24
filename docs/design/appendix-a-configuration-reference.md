@@ -247,6 +247,8 @@ This appendix lists **every setting**, with its type, default, range, scope and 
 | `tools.eye_height_m` | number | 1.60 | 0.2–2.2 | Client | L |
 | `tools.lens.pixel_pitch_um` | number | 3.0 | 0.5–20.0; the start value is `lens.pixel_pitch_mm` when it is set | Client | L |
 | `tools.lens.black_px` | int | 100 | 20–600 | Client | L |
+| `tools.sight.click_mm` | number | 1.0 | 0.01–100; how far one click of the sight moves the impact at `tools.sight.click_distance_m`, mm | Client | L |
+| `tools.sight.click_distance_m` | number | 10.0 | 1–300; the distance of `tools.sight.click_mm`, m | Client | L |
 | `tools.print.style` | enum | `plain_black` | plain_black, full (FR-PAR-010) | Client | L |
 | `tools.print.outer_rings` | bool | true | Ring lines outside the black in the plain style | Client | L |
 | `tools.print.paper` | enum | `a4` | a4, a3, letter, custom | Client | L |
