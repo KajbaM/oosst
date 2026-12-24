@@ -87,7 +87,7 @@ export default function DeviceManager() {
                   t('devices.signal', { pct: Math.round(source.status.signal_pct) })}
               </p>
             )}
-            {[...source.status.errors, source.devices_error, source.controls_error]
+            {[...new Set([...source.status.errors, source.devices_error, source.controls_error])]
               .filter((message): message is string => Boolean(message))
               .map((message) => (
                 <p key={message} className="settings-warning" role="alert">

@@ -69,3 +69,18 @@ test('FR-EXT-006 every source shows as the same device card', async ({ page }) =
   await expect(sensor).toContainText('Battery 82 % Signal 64 %');
   await expect(sensor.getByRole('list', { name: 'Streams' })).toHaveText('hr.v1, irregular');
 });
+
+test('FR-EXT-006 a device card shows the same message only one time', async ({ page }) => {
+  const message = 'Camera cam-1 is not connected';
+  const lost = {
+    ...sources[0],
+    status: { connected: false, battery_pct: null, signal_pct: null, errors: [message] },
+    controls: [],
+    controls_error: message,
+  };
+  await page.route('**/api/v1/devices/sources', (route) => route.fulfill({ json: [lost] }));
+  await page.goto('/');
+  await openSettings(page, 'Camera');
+  const card = page.getByRole('article', { name: 'Camera' });
+  await expect(card.getByRole('alert')).toHaveText([message]);
+});

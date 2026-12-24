@@ -1924,6 +1924,7 @@ td {
 }
 .scale-lock-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   margin-top: 14px;
@@ -1936,6 +1937,9 @@ td {
 }
 .scale-lock-row select {
   min-width: 220px;
+}
+.scale-lock-row .button {
+  white-space: nowrap;
 }
 .scale-lock-value {
   margin-left: auto;

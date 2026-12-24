@@ -332,14 +332,12 @@ export default function CameraSettings({
   }, [selectedDevice]);
 
   useEffect(() => {
-    const selectedCalibration =
-      selectedDevice && savedSettings
-        ? (savedSettings.calibrations[`${selectedDevice.id}|${targetId}`] ?? null)
-        : null;
+    // A saved camera that is not connected keeps its scale lock.
+    const selectedCalibration = savedSettings?.calibrations[`${deviceId}|${targetId}`] ?? null;
     setCalibration(selectedCalibration);
     setZeroX(String(selectedCalibration?.zero_x_mm ?? 0));
     setZeroY(String(selectedCalibration?.zero_y_mm ?? 0));
-  }, [savedSettings, selectedDevice, targetId]);
+  }, [savedSettings, deviceId, targetId]);
 
   useEffect(() => {
     setPipelinePerformance(null);
@@ -833,10 +831,10 @@ export default function CameraSettings({
                         image_width: calibration.image_width,
                         image_height: calibration.image_height,
                       })
-                    : t('camera.scaleNotLocked')}
+                    : deviceId && t('camera.scaleNotLocked')}
                 </span>
               </div>
-              {calibration && (
+              {selectedDevice && calibration && (
                 <div className="zero-offset-row" hidden={noTargetTools}>
                   <label>
                     {t('camera.zeroXMm')}
