@@ -41,11 +41,6 @@
   text-decoration: underline;
   cursor: pointer;
 }
-/* A part that the simple mode hides keeps its fields mounted, so they still
-   count. The `hidden` attribute wins over the display of a settings class. */
-.settings-panel [hidden] {
-  display: none !important;
-}
 .settings-page-actions {
   display: flex;
   flex-wrap: wrap;

@@ -44,6 +44,8 @@ interface Props {
   fingerprints: Partial<Record<FireKind, TaughtFingerprint | null>>;
   /** The active teach run, or `null`. */
   teach: TeachRun | null;
+  /** The role can teach a shot (FR-NET-003). */
+  canTeach?: boolean;
 }
 
 /**
@@ -54,7 +56,7 @@ interface Props {
  * `/api/v1/settings/app` and applies live. The simple mode hides the
  * advanced settings (FR-UI-008).
  */
-export default function AudioDetection({ running, fingerprints, teach }: Props) {
+export default function AudioDetection({ running, fingerprints, teach, canTeach = true }: Props) {
   const fields = useMemo(() => detectionFields(), []);
   const gateList = useMemo(() => gates(), []);
   const [settings, setSettings] = useState<DetectionSettingsDoc | null>(null);
@@ -162,6 +164,7 @@ export default function AudioDetection({ running, fingerprints, teach }: Props) 
         running={running}
         fingerprints={fingerprints}
         teach={teach}
+        canTeach={canTeach}
         untaught={
           typeof settings?.shot.untaught_fire_kind === 'string' ? settings.shot.untaught_fire_kind : null
         }

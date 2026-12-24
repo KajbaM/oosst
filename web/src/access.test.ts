@@ -133,6 +133,7 @@ describe('FR-NET-003 role in the UI', () => {
       historyExclude: value,
       historyShotDelay: value,
       calibrationWizard: value,
+      teachShots: value,
       cameraShot: value,
     });
     expect(controls({ role: null, permissions: null })).toEqual(all(true));
@@ -145,6 +146,7 @@ describe('FR-NET-003 role in the UI', () => {
       historyRestore: false,
       historyShotDelay: false,
       calibrationWizard: false,
+      teachShots: false,
     });
     // A role or a permission list that is not valid gives no rights.
     socket.receive({

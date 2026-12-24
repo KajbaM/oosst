@@ -235,6 +235,13 @@ test('FR-HUB-004 FR-HUB-003 FR-HUB-005 FR-HUB-006 FR-HUB-007 hub grid of 4 lanes
     // The network settings of the hub: LAN access and mDNS (FR-NET-001).
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await expect(page.getByRole('checkbox', { name: 'LAN access' })).toBeVisible();
+    // The advanced network settings come with the advanced mode (FR-UI-008).
+    const mdns = page.locator('[data-setting-key="network.mdns"]');
+    const advanced = page.getByRole('switch', { name: 'Advanced mode' });
+    await advanced.uncheck();
+    await expect(mdns).toBeHidden();
+    await advanced.check();
+    await expect(mdns).toBeVisible();
     await page.getByRole('button', { name: 'Lanes', exact: true }).click();
     await expect(tile(1).getByRole('status')).toHaveText('Connected');
 

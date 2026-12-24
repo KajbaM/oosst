@@ -113,7 +113,8 @@ const AV_OFFSET_MS_BOUNDS = (({ min, max }) => ({ min: min / 1000, max: max / 10
   boundsAt('av_offset_us'),
 );
 
-export default function AudioSettings() {
+/** `canTeach`: the role can teach a shot (an `owner` route, FR-NET-003). */
+export default function AudioSettings({ canTeach = true }: { canTeach?: boolean }) {
   const bounds = useMemo(() => thresholdBounds(), []);
   const [devices, setDevices] = useState<AudioInput[]>([]);
   const [config, setConfig] = useState<AudioConfig | null>(null);
@@ -560,6 +561,7 @@ export default function AudioSettings() {
         running={Boolean(status?.running)}
         fingerprints={status?.fingerprints ?? {}}
         teach={status?.teach ?? null}
+        canTeach={canTeach}
       />
       <SettingsForm group="audioInput" />
       {(error || status?.error) && (

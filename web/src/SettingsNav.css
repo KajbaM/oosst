@@ -112,9 +112,6 @@
   gap: 12px;
   margin-bottom: 14px;
 }
-.settings-columns .preview-tools [hidden] {
-  display: none;
-}
 @media (min-width: 1180px) {
   .settings-page.settings-layout-wide {
     width: min(100%, 1560px);

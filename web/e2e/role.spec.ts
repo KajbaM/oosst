@@ -73,6 +73,10 @@ test('FR-UI-001 top bar shows the role badge', async ({ page }) => {
   await selectSettingsGroup(page, 'Camera');
   await expect(page.getByRole('heading', { level: 1, name: 'Camera', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Camera device' })).toHaveCount(0);
+  // The teach runs are owner routes (FR-SHOT-005).
+  await selectSettingsGroup(page, 'Sound');
+  await expect(page.getByText('Only an owner device can teach a shot.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Teach live shot' })).toHaveCount(0);
   // The calibration wizard is an owner route.
   await selectSettingsGroup(page, 'Calibration');
   await expect(page.locator('#calibration-title')).toBeVisible();

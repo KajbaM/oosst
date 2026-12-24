@@ -34,6 +34,10 @@ input:is([type='checkbox'], [type='radio']) {
 * {
   box-sizing: border-box;
 }
+/* A hidden part stays hidden also when its class sets `display` (FR-UI-008). */
+[hidden] {
+  display: none !important;
+}
 /* Keyboard focus (M9 accessibility, docs/13 §12): the signal amber ring on
    every focusable control. Mouse clicks do not show it. The rule has no
    element list, so it also applies to the scroll areas that the browser
@@ -2000,10 +2004,6 @@ td {
 }
 .zero-offset-row input {
   width: 105px;
-}
-/* The Camera page hides the target tools of the preview band (FR-SET-001). */
-.preview-band [hidden] {
-  display: none;
 }
 .camera-preview-image {
   display: block;

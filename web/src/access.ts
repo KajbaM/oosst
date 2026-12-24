@@ -76,6 +76,8 @@ export const CONTROL_COMMANDS = {
   /** `POST …/shot-delay` is an `owner` route (FR-PAR-014). */
   historyShotDelay: 'session.discard',
   calibrationWizard: 'calib.wizard.start',
+  /** The teach runs and the fingerprints are `owner` routes (FR-SHOT-005). */
+  teachShots: 'calib.wizard.start',
   cameraShot: 'session.end',
 } as const;
 

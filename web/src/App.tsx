@@ -243,8 +243,8 @@ export default function App() {
   const sections = useMemo(() => settingsSections(access), [access]);
   const controlAccess = useMemo(() => controls(access), [access]);
   const settingsPageSections = useMemo(
-    () => ({ ...sections, wizard: controlAccess.calibrationWizard }),
-    [sections, controlAccess.calibrationWizard],
+    () => ({ ...sections, wizard: controlAccess.calibrationWizard, teach: controlAccess.teachShots }),
+    [sections, controlAccess.calibrationWizard, controlAccess.teachShots],
   );
   // docs/17 §1: the deep link `/coach` opens the Coach view (FR-COACH-001).
   const [view, setView] = useState<'live' | 'coach' | 'settings' | 'history' | 'tools' | 'diagnostics'>(() =>

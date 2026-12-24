@@ -70,6 +70,7 @@ describe('FR-SHOT-005 teach your shots', () => {
     running: boolean,
     fingerprints: Partial<Record<FireKind, TaughtFingerprint | null>>,
     teach: TeachRun | null,
+    canTeach?: boolean,
   ) {
     await act(async () => {
       root.render(
@@ -77,6 +78,7 @@ describe('FR-SHOT-005 teach your shots', () => {
           running={running}
           fingerprints={fingerprints}
           teach={teach}
+          canTeach={canTeach}
           untaught="live"
           onUntaught={(kind) => untaught.push(kind)}
           onChanged={() => {
@@ -110,6 +112,13 @@ describe('FR-SHOT-005 teach your shots', () => {
       { url: '/api/v1/audio/fingerprint/teach', method: 'POST', body: { fire_kind: 'dry' } },
     ]);
     expect(changed).toBe(1);
+  });
+
+  it('fr_shot_005_fr_net_003_a_coach_sees_the_state_and_no_teach_button', async () => {
+    await show(true, { live: { shots: 7 } }, { fire_kind: 'dry', samples: 3, needed: 5 }, false);
+    expect(container.querySelectorAll('.audio-teach-list button')).toHaveLength(0);
+    expect(container.querySelector('[data-testid="teach-dry"]')?.textContent).toContain('3 of 5 shots');
+    expect(container.textContent).toContain('Only an owner device can teach a shot.');
   });
 
   it('fr_shot_005_teach_needs_the_capture_and_no_other_run', async () => {

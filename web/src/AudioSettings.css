@@ -153,9 +153,6 @@
   border: 1px solid var(--line);
   border-radius: var(--control-radius);
 }
-.audio-gate-list[hidden] {
-  display: none;
-}
 .audio-gate-list legend {
   padding: 0 4px;
   color: var(--soft);

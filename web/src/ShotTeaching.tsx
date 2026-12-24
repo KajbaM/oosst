@@ -21,6 +21,8 @@ interface Props {
   onUntaught?: (kind: string) => void;
   /** Called after a change, so the status poll picks it up. */
   onChanged?: () => void;
+  /** The role can teach a shot: the teach routes are `owner` routes (FR-NET-003). */
+  canTeach?: boolean;
 }
 
 /**
@@ -37,6 +39,7 @@ export default function ShotTeaching({
   untaught,
   onUntaught,
   onChanged,
+  canTeach = true,
 }: Props) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -108,37 +111,43 @@ export default function ShotTeaching({
                       needed: active.needed,
                     })}
                   </span>
-                  <button
-                    className="button button-primary"
-                    disabled={busy || active.samples < active.needed}
-                    onClick={() => void save()}
-                  >
-                    {t('audioTeach.save')}
-                  </button>
-                  <button
-                    className="button button-secondary"
-                    disabled={busy}
-                    onClick={() =>
-                      void remove('/api/v1/audio/fingerprint/teach', t('audioTeach.couldNotCancel'))
-                    }
-                  >
-                    {t('audioTeach.cancel')}
-                  </button>
+                  {canTeach && (
+                    <>
+                      <button
+                        className="button button-primary"
+                        disabled={busy || active.samples < active.needed}
+                        onClick={() => void save()}
+                      >
+                        {t('audioTeach.save')}
+                      </button>
+                      <button
+                        className="button button-secondary"
+                        disabled={busy}
+                        onClick={() =>
+                          void remove('/api/v1/audio/fingerprint/teach', t('audioTeach.couldNotCancel'))
+                        }
+                      >
+                        {t('audioTeach.cancel')}
+                      </button>
+                    </>
+                  )}
                 </>
               ) : (
                 <>
                   <span className="audio-teach-state">
                     {print ? t('audioTeach.taught', { shots: print.shots }) : t('audioTeach.notTaught')}
                   </span>
-                  <button
-                    className="button button-secondary"
-                    disabled={busy || !running || teach !== null}
-                    title={running ? undefined : t('audioTeach.startCaptureFirst')}
-                    onClick={() => void start(kind)}
-                  >
-                    {t(`audioTeach.teach.${kind}`)}
-                  </button>
-                  {print && (
+                  {canTeach && (
+                    <button
+                      className="button button-secondary"
+                      disabled={busy || !running || teach !== null}
+                      title={running ? undefined : t('audioTeach.startCaptureFirst')}
+                      onClick={() => void start(kind)}
+                    >
+                      {t(`audioTeach.teach.${kind}`)}
+                    </button>
+                  )}
+                  {canTeach && print && (
                     <button
                       className="button button-secondary"
                       disabled={busy}
@@ -155,7 +164,8 @@ export default function ShotTeaching({
           );
         })}
       </ul>
-      {!running && <p className="audio-teach-hint">{t('audioTeach.startCaptureFirst')}</p>}
+      {!canTeach && <p className="audio-teach-hint">{t('audioTeach.ownerOnly')}</p>}
+      {canTeach && !running && <p className="audio-teach-hint">{t('audioTeach.startCaptureFirst')}</p>}
       {error && (
         <div className="settings-warning" role="alert">
           {error}
