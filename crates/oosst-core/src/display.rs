@@ -626,6 +626,21 @@ mod tests {
         style_trace(trace.render(), settings, &target(), (0.0, 0.0), None)
     }
 
+    /// The UI validates the display settings for each drawn frame. One
+    /// generation of the settings schema takes some milliseconds, so 2000
+    /// validations are fast only when they share one schema.
+    #[test]
+    fn nfr_perf_005_the_check_of_the_display_settings_is_fast() {
+        let settings = DisplaySettings::default();
+        let started = std::time::Instant::now();
+        for _ in 0..2_000 {
+            settings.validate().expect("valid");
+        }
+        let took = started.elapsed();
+        eprintln!("2000 validations took {took:?}");
+        assert!(took < std::time::Duration::from_secs(2), "{took:?}");
+    }
+
     #[test]
     fn nfr_main_003_stored_display_settings_take_schema_defaults_per_field() {
         let schema = Settings::default().display;
