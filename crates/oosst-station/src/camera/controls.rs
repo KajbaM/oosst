@@ -24,8 +24,16 @@ pub enum ControlKind {
     Integer64,
     Bitmask,
     IntegerMenu,
-    /// Strings, compound and class controls: listed, not editable.
+    /// Strings and compound controls: listed, not editable.
     Unsupported,
+}
+
+/// True for a V4L2 control class (type 6), for example "User Controls". It
+/// is the heading of a group and not a control, so the station does not
+/// list it (FR-CAP-005). Only the V4L2 adapter uses it.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub fn is_control_class(v4l2_type: u32) -> bool {
+    v4l2_type == 6
 }
 
 impl ControlKind {
@@ -351,6 +359,11 @@ mod tests {
         let string = spec(7, ControlKind::Unsupported, "Name", (0, 0), 0);
         assert!(validate(&string, &json!("x")).is_err());
         assert_eq!(ControlKind::from_v4l2(8).name(), "bitmask");
+        // A control class is a heading, not a control (FR-CAP-005).
+        let classes: Vec<u32> = (1..=9)
+            .filter(|&kind| super::is_control_class(kind))
+            .collect();
+        assert_eq!(classes, [6]);
         assert_eq!(ControlKind::from_v4l2(5).name(), "int");
         assert_eq!(ControlKind::from_v4l2(7).name(), "unsupported");
     }
