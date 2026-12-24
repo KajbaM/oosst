@@ -1,7 +1,8 @@
 import { t } from './i18n';
 import type { Banner } from './Notifications';
 import { bannerGroup, readinessGroup, type SettingsGroup } from './settingsGroups';
-import type { Snapshot } from './types';
+import type { Snapshot, UsbLimit } from './types';
+import { usbLimitAdvice } from './usbLimit';
 
 /**
  * The answer of `GET /api/v1/readiness` (FR-PRO-003, FR-CAL-016). The
@@ -23,6 +24,8 @@ export interface Readiness {
     delivered_fps: number | null;
     /** The camera delivers more frames than the mode requests (FR-CAP-012). */
     rate_high: boolean;
+    /** The open mode needs more than the USB link gives (FR-CAP-012). */
+    usb_limit?: UsbLimit | null;
     /** The camera does not have its saved mode now, and uses another one (FR-CAP-002). */
     mode_fallback?: { saved: string; used: string } | null;
     flicker?: { light_hz: number; alias_hz: number; amplitude_pct: number; warn: boolean } | null;
@@ -72,9 +75,10 @@ export function readinessLines(
                   requested: fps(camera.requested_fps),
                 })
               : camera.status === 'warn'
-                ? t('readiness.camera.lowFps', {
+                ? t(camera.usb_limit ? 'readiness.camera.usbLimit' : 'readiness.camera.lowFps', {
                     delivered: fps(camera.delivered_fps),
                     requested: fps(camera.requested_fps),
+                    ...(camera.usb_limit && { advice: usbLimitAdvice(camera.usb_limit) }),
                   })
                 : camera.delivered_fps != null
                   ? t('readiness.camera.fps', {

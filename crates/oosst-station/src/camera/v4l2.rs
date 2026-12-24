@@ -606,10 +606,12 @@ pub(super) fn open_source(
     if let Err(error) = settings.refresh_identity(id, &node.identity) {
         tracing::warn!(camera = id, %error, "Could not store the camera identity");
     }
-    let bandwidth_message = super::bandwidth::insufficient_message(
-        &selected_mode,
-        &modes(id, settings).unwrap_or(Value::Null),
-        node.speed_mbps,
+    let modes = modes(id, settings).unwrap_or(Value::Null);
+    let bandwidth_message =
+        super::bandwidth::insufficient_message(&selected_mode, &modes, node.speed_mbps);
+    settings.note_usb_limit(
+        id,
+        super::bandwidth::usb_limit(&selected_mode, &modes, node.speed_mbps),
     );
     let path = node.path;
     let device = Device::with_path(&path).map_err(|error| open_error(&path, error))?;

@@ -130,6 +130,7 @@ fn camera_item(state: &AppState) -> Value {
         "requested_fps": rate["requested_fps"],
         "delivered_fps": rate["delivered_fps"],
         "rate_high": rate_high,
+        "usb_limit": rate["usb_limit"],
         "flicker": flicker,
         "mode_fallback": mode_fallback.map(|(saved, used)| json!({
             "saved": crate::camera::bandwidth::describe(&saved),
