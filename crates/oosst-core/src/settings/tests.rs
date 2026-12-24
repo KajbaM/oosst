@@ -342,6 +342,8 @@ fn fr_tool_003_tools_keys_have_client_scope_defaults_and_ranges() {
         ("tools.eye_height_m", json!(1.6)),
         ("tools.lens.pixel_pitch_um", json!(3.0)),
         ("tools.lens.black_px", json!(100)),
+        ("tools.sight.click_mm", json!(1.0)),
+        ("tools.sight.click_distance_m", json!(10.0)),
     ] {
         let leaf = leaf(key);
         assert_eq!(leaf.default, default, "{key}");
@@ -491,7 +493,9 @@ fn fr_set_001_retired_keys_are_stripped_and_not_in_the_schema() {
 
 /// The basic settings that the project owner approved on 2026-12-16
 /// (FR-UI-008), and `audio.refractory_ms` and `shot.untaught_fire_kind`
-/// (FR-SET-003, change `simple-shot-trigger`). Each other key is advanced.
+/// (FR-SET-003, change `simple-shot-trigger`). The change
+/// `shooter-calculators` proposes `tools.sight.*` for this list: the owner
+/// approves them with the merge. Each other key is advanced.
 const BASIC_KEYS: &[&str] = &[
     "audio.abs_threshold_db",
     "audio.device_id",
@@ -531,6 +535,8 @@ const BASIC_KEYS: &[&str] = &[
     "tools.practice_distance_m",
     "tools.print.copies",
     "tools.print.paper",
+    "tools.sight.click_distance_m",
+    "tools.sight.click_mm",
 ];
 
 /// The `x-oosst-level` of the leaf `key`, read from the generated schema

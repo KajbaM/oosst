@@ -74,6 +74,8 @@ Worked examples for p = 3 µm, W = 640 px and e = 0. Equivalent setups: any dist
 
 The setup assistant (`13-ui-ux-specification.md` §7.5) computes these values live from the detected circle. It also has a **lens calculator**: the inputs are pixel pitch, resolution, discipline and desired black Ø in px, and the output is the focal length.
 
+The **lens comparison** (FR-TOOL-006) uses the same formulas for the usual focal lengths: 6, 8, 12, 16, 25, 35, 50, 75, 90 and 100 mm. The room for the aim is `(min(W_px, H_px) / s − black Ø) / 2`: the distance that the aim can move while the whole black area stays in the image. The first choice has a black Ø of 80 px or more and a room of one black diameter or more. From these lenses, it is the one with the black Ø nearest to the wanted one, as a ratio.
+
 ## 4. Mounting the camera
 
 | ID | Requirement |
