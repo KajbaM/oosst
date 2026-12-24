@@ -12,6 +12,8 @@ A session contains your shots, traces and notes from start to end. OOSST saves i
 6. Optional: open **More details**. Select the **Shooter**, the **Equipment profile** and the **Discipline**, and write **Notes** and **Tags**. OOSST labels each shot live or dry from its sound. See [Teach your shots](../setup/camera-and-microphone.md#steps-teach-your-shots).
 7. Click **Create session**. Free training starts at once. A match mode waits for **Start**.
 
+![The New session dialog](../images/sessions-new-session.png)
+
 ## During the session
 
 | Control | What it does |
