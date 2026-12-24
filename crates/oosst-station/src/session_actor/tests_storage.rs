@@ -114,6 +114,7 @@ fn fr_cal_007_wizard_state_goes_to_the_state_channel_and_ends_with_the_session()
             stored: false,
             message: Some("not stored".to_owned()),
         },
+        scale_missing: false,
     };
     let reply = actor
         .wizard_request(WizardRequest::Start(Box::new(start.clone())))
@@ -164,6 +165,7 @@ fn fr_cal_006_wizard_takes_sounds_as_taps_in_the_tap_test() {
             stored: false,
             message: Some("not stored".to_owned()),
         },
+        scale_missing: false,
     };
     actor
         .wizard_request(WizardRequest::Start(Box::new(start)))

@@ -38,6 +38,8 @@ pub struct WizardStart {
     /// Ring-8 scoring radius of the target, mm (FR-PAR-012).
     pub large_limit_mm: f64,
     pub storage: WizardStorage,
+    /// The camera has no scale for the target yet (FR-CAL-007).
+    pub scale_missing: bool,
 }
 
 /// A wizard request to the actor.
@@ -156,6 +158,7 @@ impl Actor {
             mpi_shots,
             large_limit_mm,
             storage,
+            scale_missing,
         } = start;
         if self.wizard.is_some() {
             return Err("The calibration wizard runs already".to_owned());
@@ -184,6 +187,11 @@ impl Actor {
             None => Wizard::chain(params, width, height, black_diameter_mm),
         }
         .with_zeroing(mpi_shots, large_limit_mm);
+        let wizard = if scale_missing {
+            wizard.without_scale()
+        } else {
+            wizard
+        };
         self.wizard = Some(WizardRun {
             wizard,
             target_id,
@@ -279,6 +287,22 @@ impl Actor {
         if before != after {
             self.publish_wizard();
         }
+    }
+
+    /// Gives one valid sample to the wizard while the camera has no scale
+    /// for the target, so the sample has no aim point. The wizard steps up to
+    /// the scale lock need only the raw pixels (FR-CAL-007).
+    pub(crate) fn feed_wizard_unscaled(
+        &mut self,
+        (width, height): (u32, u32),
+        t_us: i64,
+        sample: &oosst_core::vision::AimSample,
+    ) {
+        let Some(run) = self.wizard.as_mut() else {
+            return;
+        };
+        run.wizard.set_frame(width, height);
+        self.feed_wizard(t_us, sample.u_px, sample.v_px, sample.r_px);
     }
 
     /// The audio onset of a sound: the tap-test step takes it as a tap

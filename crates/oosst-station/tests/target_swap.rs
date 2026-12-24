@@ -320,6 +320,62 @@ async fn fr_mod_008_scale_relock_in_the_swap_break_stores_a_version() {
     stop(station, &folder);
 }
 
+/// The camera has no scale for the new target. The scale lock of the swap
+/// dialog gives it one, so the user does not need to skip.
+#[tokio::test]
+async fn fr_mod_008_scale_lock_in_the_swap_break_without_a_scale() {
+    let folder = folder("first-lock");
+    let scenario = light_scale_lock_scenario(&folder);
+    let station = start(&folder, &["--simulate", &scenario]).await;
+    let port = station.port;
+    let preset = swap_preset(port, None, AIR_RIFLE).await;
+    start_session(port, "camera", AIR_PISTOL, &preset).await;
+    let session = enter_swap(port).await;
+    assert_eq!(session["target_swap"]["scale"], false, "{session}");
+
+    let body = json!({"step": "scale_lock"});
+    let started = request(port, "POST", WIZARD, Some(body)).await;
+    assert_eq!(started["wizard"]["scale_missing"], true, "{started}");
+    let mut state = Value::Null;
+    wait_for("the scale lock", Duration::from_secs(30), async || {
+        state = request(port, "GET", WIZARD, None).await;
+        !state["wizard"]["scale_lock"].is_null()
+    })
+    .await;
+    // The simulated black disc has 59.5 mm at 2.0 px/mm. The black of the
+    // new target has 30.5 mm.
+    let s_locked = state["wizard"]["scale_lock"]["s_locked"]
+        .as_f64()
+        .expect("s_locked");
+    assert!((s_locked - 2.0 * 59.5 / 30.5).abs() < 0.05, "{state}");
+    let accepted = request(port, "POST", &format!("{WIZARD}/accept"), None).await;
+    assert_eq!(accepted["version"]["reason"], "wizard", "{accepted}");
+    request(port, "DELETE", WIZARD, None).await;
+
+    // The session has the scale now, so Confirm continues.
+    wait_for(
+        "the scale of the break",
+        Duration::from_secs(5),
+        async || {
+            let session = request(port, "GET", SESSION, None).await;
+            assert_eq!(session["timer"]["kind"], "target_swap", "{session}");
+            session["target_swap"]["scale"] == true && session["actions"]["target_confirm"] == true
+        },
+    )
+    .await;
+    let confirm = json!({"name": "target.confirm"});
+    request(port, "POST", ACTION, Some(confirm)).await;
+    let session = request(port, "GET", SESSION, None).await;
+    assert_eq!(session["timer"]["label"], "Second target", "{session}");
+    assert_eq!(session["target_id"], AIR_RIFLE);
+    assert_eq!(
+        session["swap_skips_without_scale"],
+        Value::Null,
+        "{session}"
+    );
+    stop(station, &folder);
+}
+
 #[tokio::test]
 async fn fr_mod_008_skip_without_a_scale_warns_and_counts() {
     let folder = folder("skip");
@@ -334,12 +390,9 @@ async fn fr_mod_008_skip_without_a_scale_warns_and_counts() {
     assert_eq!(session["actions"]["target_confirm"], false, "{session}");
     assert_eq!(session["actions"]["skip"], true, "{session}");
 
-    // Confirm needs a scale. The scale lock needs a scale of the camera.
+    // Confirm needs a scale.
     let confirm = json!({"name": "target.confirm"});
     let (status, body) = json_request(port, "POST", ACTION, Some(confirm)).await;
-    assert_eq!(status, 409, "{body}");
-    let body = json!({"step": "scale_lock"});
-    let (status, body) = json_request(port, "POST", WIZARD, Some(body)).await;
     assert_eq!(status, 409, "{body}");
     let session = request(port, "GET", SESSION, None).await;
     assert_eq!(session["timer"]["kind"], "target_swap", "{session}");

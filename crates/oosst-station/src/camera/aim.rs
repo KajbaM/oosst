@@ -99,6 +99,50 @@ impl CameraSettingsStore {
         })
     }
 
+    /// Adds the camera calibration of the selected camera and the target
+    /// from the first scale lock of the calibration wizard (FR-CAL-007).
+    /// `frame` is the raw frame size. Does nothing when the camera has a
+    /// calibration for the target, or when `params` has no locked scale.
+    pub fn add_calibration(
+        &self,
+        target_id: &str,
+        (image_width, image_height): (u32, u32),
+        params: &CalibrationParams,
+    ) -> Result<(), String> {
+        let Some(device_id) = self.snapshot().selected_device_id else {
+            return Ok(());
+        };
+        let ScaleParams {
+            mode: ScaleMode::Locked,
+            s_locked: Some(s),
+            r_ref_mm,
+            ..
+        } = params.scale
+        else {
+            return Ok(());
+        };
+        if self.has_scale(target_id) {
+            return Ok(());
+        }
+        let [zero_x_mm, zero_y_mm] = params.zero_mm;
+        let calibration = CameraCalibration {
+            target_id: target_id.to_owned(),
+            px_per_nominal_mm: s,
+            image_width,
+            image_height,
+            zero_x_mm,
+            zero_y_mm,
+            quality_warning: None,
+            radius_px: r_ref_mm.map(|r_ref| s * r_ref),
+            saved_unix_ms: Some(super::unix_ms_now()),
+        };
+        self.update(|settings| {
+            settings
+                .calibrations
+                .insert(super::calibration_key(&device_id, target_id), calibration);
+        })
+    }
+
     /// Sets the zero of each camera calibration in the settings file to 0,
     /// except for the targets of `versions` with the selected camera. After
     /// a change of the equipment profile, the other zeros belong to the

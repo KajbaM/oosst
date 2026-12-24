@@ -284,6 +284,46 @@ test('FR-CAL-004 NFR-ACC-003 wizard scale lock shows the IQR report and the setu
   }
 });
 
+test('FR-CAL-007 the wizard calibrates a new station that has no scale', async ({ page, request }) => {
+  test.setTimeout(120_000);
+  const station = await startStation(request, (folder) => {
+    const scenario = readScenario('cal_scale_lock.json');
+    // The camera has no calibration, as after an installation.
+    return writeScenario(folder, { ...scenario, camera: { calibrated: false } });
+  });
+  try {
+    const wizard = await openWizard(page, station.base);
+    await wizard.getByRole('button', { name: 'Start wizard' }).click();
+    const steps = wizard.getByRole('list', { name: 'Wizard steps' });
+    const skip = wizard.getByRole('button', { name: 'Skip step' });
+    await expect(steps).toContainText('Device and mode check · active');
+    await skip.click();
+    await expect(steps).toContainText('Orientation · active');
+    await skip.click();
+    await expect(steps).toContainText('Image quality · active');
+    await wizard.getByRole('button', { name: 'Accept' }).click();
+    // The scale lock is necessary: the later steps need the scale.
+    await expect(steps).toContainText('Scale lock · active');
+    await expect(skip).toBeDisabled();
+    const screen = wizard.getByRole('group', { name: 'Scale lock' });
+    await expect(screen).toContainText(/Locked scale (1\.99|2\.00)\d* px\/mm/, { timeout: 30_000 });
+    await wizard.getByRole('button', { name: 'Accept' }).click();
+    await expect(wizard).toContainText('Calibration version stored (wizard).');
+    await expect(steps).toContainText('Roll · active');
+    await expect(skip).toBeEnabled();
+    await wizard.getByRole('button', { name: 'Stop wizard' }).click();
+    // The session continues with aim points.
+    await expect
+      .poll(async () => {
+        const session = await (await request.get(`${station.base}/api/v1/session`)).json();
+        return `${session.status} ${session.aiming_state}`;
+      })
+      .toBe('running TRACKING');
+  } finally {
+    await station.stop();
+  }
+});
+
 /** The horizontal sweep, then the vertical sweep (the station test `roll_scenario`). */
 function sweeps(folder: string): string {
   const scenario = readScenario('cal_sweep_horizontal.json');
@@ -627,10 +667,11 @@ test('FR-MOD-008 swap dialog re-locks the scale, and Skip continues without a sc
     await expect(dialog).toHaveCount(0);
     await expect(phase).toHaveText('Second target');
 
-    // No scale for the next target: Confirm is disabled, and Skip continues with a warning.
+    // No scale for the next target: Confirm is disabled. The dialog offers the
+    // scale lock, and Skip continues with a warning.
     await next();
     await expect(dialog.getByRole('alert')).toContainText('The camera has no scale for this target.');
-    await expect(dialog.getByRole('group', { name: 'Re-lock scale' })).toHaveCount(0);
+    await expect(relock.getByRole('button', { name: 'Lock scale', exact: true })).toBeVisible();
     await expect(dialog.getByRole('button', { name: 'Confirm' })).toBeDisabled();
     await dialog.getByRole('button', { name: 'Skip' }).click();
     await expect(dialog).toHaveCount(0);

@@ -92,6 +92,7 @@ fn feed_timed(
             interpolated_join: false,
             provisional: false,
             raw_frame: None,
+            unscaled: None,
         });
         work.sample.push(ms(started));
     }

@@ -51,6 +51,7 @@ fn session(targets: &[&str]) -> Actor {
             interpolated_join: false,
             provisional: false,
             raw_frame: None,
+            unscaled: None,
         });
     }
     actor
