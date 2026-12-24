@@ -103,7 +103,7 @@ test('FR-CAL-015 manual orientation and roll create a version and turn the previ
   await openSettings(page, 'Calibration');
   await page.getByRole('button', { name: 'Start preview' }).click();
   await expect(page.locator('.camera-preview-image')).toBeVisible();
-  const section = page.getByRole('region', { name: 'Calibration', exact: true });
+  const section = page.getByRole('region', { name: 'Manual calibration', exact: true });
   const versions = section.getByRole('list', { name: 'Calibration versions' });
   await expect(versions).toContainText('No calibration versions yet.');
   await expect.poll(() => turn(page)).toEqual({ degrees: 0, scale: 1, mirrored: false });
