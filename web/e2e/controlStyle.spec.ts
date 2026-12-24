@@ -65,6 +65,21 @@ async function controlFindings(page: Page): Promise<Finding[]> {
         fontSize: style.fontSize,
       });
     }
+    // Each check box and radio button has the one accent colour.
+    probe.style.color = 'var(--lime)';
+    document.body.append(probe);
+    const accent = getComputedStyle(probe).color;
+    probe.remove();
+    for (const box of document.querySelectorAll<HTMLElement>('input:is([type="checkbox"], [type="radio"])')) {
+      const color = getComputedStyle(box).accentColor;
+      if (color !== accent)
+        findings.push({
+          control: `check box "${box.closest('label')?.textContent?.trim().slice(0, 30)}" ${color}`,
+          height: 0,
+          fontFamily: '',
+          fontSize: '',
+        });
+    }
     return findings;
   }, EXEMPT);
 }

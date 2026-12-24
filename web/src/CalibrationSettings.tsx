@@ -3,6 +3,7 @@ import { RotateCw } from 'lucide-react';
 import { errorMessage, requestJson } from './api';
 import CalibrationProfiles from './CalibrationProfiles';
 import CalibrationWizard from './CalibrationWizard';
+import { calibrationVersionText } from './calibrationVersionText';
 import { t } from './i18n';
 import {
   DEFAULT_ORIENTATION as DEFAULT,
@@ -185,16 +186,7 @@ export default function CalibrationSettings({
       <ol className="calibration-versions" aria-label={t('calibration.versions')}>
         {versions.length === 0 && <li>{t('calibration.noVersions')}</li>}
         {versions.map((version) => (
-          <li key={version.id}>
-            {t('calibration.versionSummary', {
-              time: new Date(version.created_utc).toLocaleString(),
-              reason: version.reason,
-              rotate: version.params.orientation.rotate,
-              roll: version.params.roll_deg,
-              x: version.params.zero_mm[0],
-              y: version.params.zero_mm[1],
-            })}
-          </li>
+          <li key={version.id}>{calibrationVersionText(version)}</li>
         ))}
       </ol>
       <CalibrationProfiles selectedId={profileId} generation={loads} onRestored={versionStored} />

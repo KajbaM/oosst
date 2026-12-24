@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { errorMessage, requestJson } from './api';
 import type { WizardState } from './CalibrationWizard';
+import { showInView } from './showInView';
 import { t } from './i18n';
 import { useDialogFocus } from './keyboard';
 import type { Snapshot, TargetSwapView } from './types';
@@ -142,7 +143,7 @@ export default function TargetSwapDialog({
           </div>
         )}
         {(error || pollError) && (
-          <p className="dialog-error" role="alert">
+          <p className="dialog-error" role="alert" ref={error ? showInView : undefined}>
             {error || pollError}
           </p>
         )}
