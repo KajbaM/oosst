@@ -104,6 +104,7 @@ test('user-guide screenshots from the simulator', async ({ page, request }) => {
     await page.getByRole('button', { name: 'New session' }).click();
     const form = page.getByRole('form', { name: 'New session' });
     await form.getByLabel('Session name').fill('First try');
+    await form.getByRole('button', { name: 'Simulator' }).click();
     await form.getByRole('button', { name: 'Create session' }).click();
     await expect(page.getByTestId('summary-shots')).toHaveText(/^([3-9]|\d\d)$/, { timeout: 120_000 });
     await shot(page, 'quick-start-live.png');
