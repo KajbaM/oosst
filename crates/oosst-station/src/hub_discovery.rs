@@ -382,6 +382,8 @@ pub struct Discovery {
     pub file: Option<PathBuf>,
     /// One writer of the file at a time.
     pub save: Mutex<()>,
+    /// The file is damaged and still at its path (NFR-REL-009).
+    pub damaged: crate::stored_file::Damaged,
     /// The limits of the hub client.
     pub limits: Limits,
     /// The station tokens of the hub (FR-HUB-003).
@@ -421,6 +423,7 @@ impl Discovery {
             stats,
             file: None,
             save: Mutex::new(()),
+            damaged: crate::stored_file::Damaged::default(),
             limits: Limits::default(),
             tokens: crate::hub_pairing::Tokens::default(),
             identified: Mutex::new(BTreeMap::new()),

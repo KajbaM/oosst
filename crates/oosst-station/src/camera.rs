@@ -756,6 +756,11 @@ pub struct CameraSettingsStore {
     /// The scenario devices of `--simulate` (FR-CAP-011).
     simulator: Option<Arc<crate::sim::SimDevices>>,
     settings: RwLock<CameraSettings>,
+    /// One change of `settings` at a time. The disk write holds only this
+    /// lock, so a reader never waits for the disk (A4).
+    save: Mutex<()>,
+    /// The file is damaged and still at its path (NFR-REL-009).
+    damaged: crate::stored_file::Damaged,
     /// The modes that opened in place of a saved mode, by camera id
     /// (FR-CAP-002). They are not saved.
     fallback_modes: RwLock<BTreeMap<String, CameraModeSetting>>,
@@ -867,6 +872,8 @@ impl CameraSettingsStore {
             #[cfg(test)]
             test_source: Mutex::new(None),
             load_error: None,
+            save: Mutex::default(),
+            damaged: crate::stored_file::Damaged::default(),
             performance: RwLock::new(BTreeMap::new()),
         };
         let counters = store.start_performance(id);
@@ -908,7 +915,13 @@ impl CameraSettingsStore {
     }
 
     pub fn load() -> Self {
-        let path = settings_path();
+        Self::load_from(settings_path())
+    }
+
+    /// Loads `path`. A damaged file gives the defaults and a `load_error`.
+    /// The first save keeps it as `station-settings.v1.damaged.json`
+    /// (NFR-REL-009).
+    fn load_from(path: PathBuf) -> Self {
         let (mut settings, load_error) = match std::fs::read(&path) {
             Ok(contents) => match serde_json::from_slice(&contents) {
                 Ok(settings) => (settings, None),
@@ -935,7 +948,9 @@ impl CameraSettingsStore {
             replay_vision_delay_us: AtomicU64::new(0),
             #[cfg(test)]
             test_source: Mutex::new(None),
+            damaged: crate::stored_file::Damaged::new(load_error.is_some()),
             load_error,
+            save: Mutex::default(),
             performance: RwLock::new(BTreeMap::new()),
         }
     }
@@ -972,6 +987,8 @@ impl CameraSettingsStore {
             #[cfg(test)]
             test_source: Mutex::new(None),
             load_error: None,
+            save: Mutex::default(),
+            damaged: crate::stored_file::Damaged::default(),
             performance: RwLock::new(BTreeMap::new()),
         }
     }
@@ -1501,32 +1518,30 @@ impl CameraSettingsStore {
         self.update(|settings| settings.trace = trace)
     }
 
+    /// Changes the settings and saves them. Nothing changes when the save
+    /// fails.
     fn update(&self, update: impl FnOnce(&mut CameraSettings)) -> Result<(), String> {
-        if let Some(error) = &self.load_error {
-            return Err(format!("Camera settings could not be loaded: {error}"));
+        let _writer = self
+            .save
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut settings = self.snapshot();
+        update(&mut settings);
+        if self.persist {
+            let serialized =
+                serde_json::to_vec_pretty(&settings).map_err(|error| error.to_string())?;
+            self.damaged
+                .set_aside(&self.path)
+                .and_then(|()| {
+                    use crate::stored_file::{replace, Access};
+                    replace(&self.path, &serialized, Access::Default)
+                })
+                .map_err(|error| format!("Could not persist camera settings: {error}"))?;
         }
-        let mut settings = self
+        *self
             .settings
             .write()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let previous = settings.clone();
-        update(&mut settings);
-        if !self.persist {
-            return Ok(());
-        }
-        let serialized =
-            serde_json::to_vec_pretty(&*settings).map_err(|error| error.to_string())?;
-        let parent = self
-            .path
-            .parent()
-            .ok_or_else(|| "Camera settings path has no parent directory".to_owned())?;
-        if let Err(error) = std::fs::create_dir_all(parent)
-            .and_then(|()| std::fs::write(self.path.with_extension("json.tmp"), &serialized))
-            .and_then(|()| std::fs::rename(self.path.with_extension("json.tmp"), &self.path))
-        {
-            *settings = previous;
-            return Err(format!("Could not persist camera settings: {error}"));
-        }
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = settings;
         Ok(())
     }
 

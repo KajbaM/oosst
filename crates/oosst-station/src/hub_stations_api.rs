@@ -18,7 +18,7 @@ use crate::{
     hub_client::{self, Call, Failure, StationInfo},
     hub_discovery::{self, Discovery, Entry, Event, Sighting, Source},
     shooters_api::ApiError,
-    AppState,
+    stored_file, AppState,
 };
 use axum::{
     extract::{Path, State},
@@ -331,12 +331,11 @@ fn save(discovery: &Discovery) -> Result<(), String> {
         stations,
     };
     let text = serde_json::to_string_pretty(&file).map_err(|error| error.to_string())?;
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
-    }
-    let temporary = path.with_extension("json.tmp");
-    std::fs::write(&temporary, text).map_err(|error| error.to_string())?;
-    std::fs::rename(&temporary, path).map_err(|error| error.to_string())
+    discovery
+        .damaged
+        .set_aside(path)
+        .and_then(|()| stored_file::replace(path, text.as_bytes(), stored_file::Access::Default))
+        .map_err(|error| error.to_string())
 }
 
 /// The manual stations of `path`. A missing file gives none.
@@ -377,6 +376,7 @@ pub fn restore(discovery: &Discovery) {
             }
         }
         Err(error) => {
+            discovery.damaged.mark();
             tracing::warn!(%error, path = %path.display(), "hub station list not loaded");
         }
     }

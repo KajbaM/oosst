@@ -1406,6 +1406,85 @@ mod tests {
         std::fs::remove_file(&store.path).expect("cleanup");
     }
 
+    fn settings_folder(name: &str) -> std::path::PathBuf {
+        let folder =
+            std::env::temp_dir().join(format!("oosst-camera-{name}-{}", uuid::Uuid::now_v7()));
+        std::fs::create_dir_all(&folder).expect("folder");
+        folder
+    }
+
+    #[test]
+    fn nfr_rel_009_damaged_camera_settings_do_not_stop_the_next_save() {
+        // A power cut can leave an empty file or a file with zeros.
+        for damaged in [&b""[..], &[0; 64], b"{\"schema_version\":1,"] {
+            let folder = settings_folder("damaged");
+            let path = folder.join("station-settings.v1.json");
+            std::fs::write(&path, damaged).expect("damaged file");
+            let store = super::CameraSettingsStore::load_from(path.clone());
+            assert!(store.load_error().is_some());
+            assert_eq!(std::fs::read(&path).expect("file"), damaged);
+            for outside_hold_ms in [2000, 2500] {
+                store
+                    .save_trace_settings(oosst_core::trace::TraceSettings { outside_hold_ms })
+                    .expect("save");
+            }
+            let restored = super::CameraSettingsStore::load_from(path);
+            assert_eq!(restored.load_error(), None);
+            assert_eq!(restored.snapshot().trace.outside_hold_ms, 2500);
+            let copy = folder.join("station-settings.v1.damaged.json");
+            assert_eq!(std::fs::read(copy).expect("copy"), damaged);
+            std::fs::remove_dir_all(folder).expect("cleanup");
+        }
+    }
+
+    /// A4: the vision thread reads the settings while the disk is slow. A
+    /// named pipe without a reader stands for a disk that does not answer.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn nfr_rel_009_a_slow_save_does_not_stop_a_reader() {
+        use std::sync::mpsc::channel;
+        use std::time::Duration;
+        let folder = settings_folder("slow");
+        let path = folder.join("station-settings.v1.json");
+        let pipe = path.with_extension("json.tmp");
+        let made = std::process::Command::new("mkfifo").arg(&pipe).status();
+        assert!(made.expect("mkfifo").success());
+        let store = std::sync::Arc::new(super::CameraSettingsStore::load_from(path));
+        let former = store.snapshot().trace.outside_hold_ms;
+        let (saved, save_result) = channel();
+        let writer = std::sync::Arc::clone(&store);
+        let thread = std::thread::Builder::new().name("settings-save".to_owned());
+        thread
+            .spawn(move || {
+                let trace = oosst_core::trace::TraceSettings {
+                    outside_hold_ms: 2000,
+                };
+                let _ = saved.send(writer.save_trace_settings(trace));
+            })
+            .expect("thread");
+        // The save now waits for the pipe.
+        assert!(save_result
+            .recv_timeout(Duration::from_millis(300))
+            .is_err());
+        let (read, value) = channel();
+        let reader = std::sync::Arc::clone(&store);
+        let thread = std::thread::Builder::new().name("settings-read".to_owned());
+        thread
+            .spawn(move || {
+                let _ = read.send(reader.snapshot().trace.outside_hold_ms);
+            })
+            .expect("thread");
+        let value = value.recv_timeout(Duration::from_secs(5));
+        // A reader of the pipe ends the wait. The system cannot sync a
+        // pipe, so the save fails and nothing changes.
+        std::fs::read(&pipe).expect("pipe");
+        let result = save_result.recv_timeout(Duration::from_secs(5));
+        assert_eq!(value, Ok(former));
+        assert!(result.expect("the save ends").is_err());
+        assert_eq!(store.snapshot().trace.outside_hold_ms, former);
+        std::fs::remove_dir_all(folder).expect("cleanup");
+    }
+
     /// FR-DATA-009, A4, A10: a lossless source (a replay) and a slow vision
     /// thread lose no frame. A live source drops the oldest frame and
     /// counts it. A lossless source drops only when the capture stops.
@@ -1704,6 +1783,8 @@ mod tests {
             settings: std::sync::RwLock::new(super::super::CameraSettings::default()),
             equipment: std::sync::RwLock::new(None),
             load_error: None,
+            save: std::sync::Mutex::default(),
+            damaged: crate::stored_file::Damaged::default(),
             performance: std::sync::RwLock::new(std::collections::BTreeMap::new()),
             versions: arc_swap::ArcSwap::default(),
             recorder: arc_swap::ArcSwapOption::empty(),

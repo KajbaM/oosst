@@ -230,6 +230,8 @@ Client → WS cmd → server task (role check) → SessionInbox → T5 apply →
 | Camera unplugged | Status red, "camera lost" banner, retry every 1 s. On return: reopen, re-apply controls, resume. The session continues (pause recommended automatically). |
 | Audio device lost | Same pattern. No shots are accepted while the device is lost (warning banner). |
 | Station crash | On restart, sessions in `running` or `paused` state are marked `recovered` (terminal; opened in History). Up to the last flush (≤ 1 s of trace is lost; more during a slow commit, NFR-REL-001) is kept, and **all committed shots** are kept. |
+| Power cut during a settings save | The former or the new settings file is complete, never an empty file (NFR-REL-009). `stored_file::replace` writes a temporary file, syncs it, renames it, and syncs the folder. The same rule applies to the station list and the tokens of the hub. |
+| Damaged settings file at the start | The station starts with the default settings of this file and shows the reason. The next save moves the damaged file to `<name>.damaged.json`. |
 | Disk full or DB error | The session is paused, an alert is shown, and an export to another location is offered. |
 | Client disconnect | No effect on the pipeline. The client reconnects and resumes from its last seq. |
 
