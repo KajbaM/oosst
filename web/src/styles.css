@@ -2081,6 +2081,10 @@ td {
   margin: 0;
   font-variant-numeric: tabular-nums;
 }
+/* The text of an empty list has no number. */
+.calibration-versions-empty {
+  list-style: none;
+}
 .calibration-history {
   margin: 0;
   padding-left: 18px;

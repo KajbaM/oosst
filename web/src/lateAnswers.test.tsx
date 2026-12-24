@@ -255,6 +255,72 @@ describe('FR-CAP-002 the mode of a former camera', () => {
   });
 });
 
+describe('FR-CAP-001 a slow camera does not delay the stored values', () => {
+  const calibration = (px_per_nominal_mm: number) => ({
+    target_id: 'issf_10m_air_pistol',
+    px_per_nominal_mm,
+    image_width: 640,
+    image_height: 480,
+    zero_x_mm: 0,
+    zero_y_mm: 0,
+    quality_warning: null,
+  });
+  const stored = (scale: number) => ({
+    ...settings,
+    calibrations: { 'a|issf_10m_air_pistol': calibration(scale) },
+  });
+
+  it('fr_cap_001_the_targets_and_the_scale_show_before_the_cameras', async () => {
+    const cameras = gate<unknown>();
+    serve((url) => {
+      if (url.endsWith('/devices/cameras')) return cameras.promise;
+      return url.endsWith('/settings') ? stored(1.7) : other(url);
+    });
+    show(<CameraSettings />);
+    await settle(60);
+    expect(container.textContent).toContain('Pistol');
+    expect(container.textContent).toContain('1.700 px/mm');
+    cameras.open([camera('a'), camera('b')]);
+    await settle();
+    expect(container.textContent).toContain('1.700 px/mm');
+  });
+
+  it('fr_cap_001_the_camera_list_says_that_it_loads', async () => {
+    const cameras = gate<unknown>();
+    serve((url) => {
+      if (url.endsWith('/devices/cameras')) return cameras.promise;
+      return url.endsWith('/settings') ? { ...settings, selected_device_id: null } : other(url);
+    });
+    show(<CameraSettings />);
+    await settle(60);
+    const field = () => container.querySelector('#camera-device')?.textContent;
+    expect(field()).toBe('Loading cameras...');
+    cameras.open([]);
+    await settle();
+    expect(field()).not.toContain('Loading');
+  });
+
+  it('fr_cal_004_a_scale_lock_during_a_slow_modes_read_stays', async () => {
+    const modesRead = gate<unknown>();
+    serve((url) => {
+      if (url.endsWith('/a/modes')) return modesRead.promise;
+      if (url.endsWith('/calibration/scale')) return calibration(2.5);
+      return url.endsWith('/settings') ? stored(1.7) : other(url);
+    });
+    show(<CameraSettings />);
+    await settle(60);
+    const button = [...container.querySelectorAll('button')].find(
+      (item) => item.textContent?.trim() === 'Lock scale',
+    );
+    act(() => button?.click());
+    await settle();
+    expect(container.textContent).toContain('2.500 px/mm');
+    modesRead.open(modes(640));
+    await settle();
+    expect(container.textContent).toContain('2.500 px/mm');
+  });
+});
+
 describe('NFR-USA-005 a failed read does not say "Loading"', () => {
   it.each([
     ['shooters', <ShooterProfiles />],
