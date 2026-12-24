@@ -47,4 +47,4 @@ Priority: S (Should) · Milestone: M9 · Ref: 16 §8 · Origin: `docs/archive/04
 
 #### Scenario: Daily backup without room
 - **WHEN** the disk has no room for the automatic backup of the day (`crates/oosst-station/src/history/backups.rs`)
-- **THEN** the station first deletes the oldest automatic backups that the keep count deletes after the new backup, and then tries the backup
+- **THEN** the station first deletes the oldest automatic backups that the keep count deletes after the new backup, and then tries the backup; when their size is not sufficient, it deletes none
