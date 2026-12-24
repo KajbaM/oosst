@@ -44,6 +44,8 @@ All view settings go through one helper, `web/src/viewSettings.ts`. A key is `oo
 | `preview.max_fps`, `preview.max_width` | Preview limits of this browser: frames per second and width in px of the camera preview. Settings → Camera has the controls below the preview. A change opens a new preview stream (`08` §8.2). | `preview.max_fps`, `preview.max_width` |
 | `composite.center_mpi` | "Centre on MPI" of the composite: the drawing moves the group so its MPI is at the target centre (§6.3) | off |
 | `settings.group` | The last group of the Settings view: `camera`, `detection`, `calibration`, `sound`, `display`, `library` or `station` (§7) | `camera` |
+| `live.start_guide_hidden` | The user closed the start guide (§3.1) | off |
+| `live.demo_session` | The id of the last demo session of this browser, for its notice (§3.1) | empty |
 | `coach.layout` | Coach view layout: the preset (`tablet` or `wide`) and an ordered list of panels with `id`, `visible` and `span` (§5.2) | `tablet` preset |
 | `ui_mode` (full key `oosst.v1.view.ui_mode`) | Simple or advanced mode of the UI: `simple` or `advanced` (FR-UI-008, §7) | `simple` |
 
@@ -132,6 +134,17 @@ Each item links to its fix.
   - While a session runs, the indicator shows the input source ("SIMULATOR" or "CAMERA INPUT") and opens no popover.
   - When an item is `fail` and no session runs, the Live view shows one banner line (§2, FR-UI-004). The line has the next step of the first failed item in the order camera, microphone, calibration, disk, and "+N more" for the other failed items. Its "Open settings" button opens the group of that item. A `warn` item gives no line.
   - The line takes the place of a station banner of the same settings group, so the Live view shows no second "Open settings". Only the Live view shows the line.
+
+### 3.1 Start guide
+
+*Added 2026-12-24 (FR-UI-010, change `start-guide`).* Before the first session since the station start, the Live view of a station without a complete camera setup shows one band below the session bar. It has two parts:
+
+- **See how it works:** the button "Try a demo" starts a session with the simulator, the preset `free_training` and the title "Demo". The New session dialog does not open.
+- **Set up my camera:** the steps camera, microphone and calibration with their state from the readiness, the text of the first open step, and one button that opens its settings group. A step is open when its item is `fail`, as in the New session dialog (§4).
+
+The guide shows only to a client that can create a session and run the calibration wizard. It takes the place of the readiness line of §3. The button "Hide this guide" closes it for this browser.
+
+During the demo, a notice in the same place tells what the trace, the shots and the replay show. Its button "End the demo and set up my camera" ends the session and opens Settings → Camera.
 
 ## 4. New session dialog
 
