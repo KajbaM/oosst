@@ -1,8 +1,5 @@
 /* Calibration wizard (FR-CAL-007, docs/13 §7.5). */
 .calibration-wizard {
-  margin-top: 18px;
-  padding-top: 14px;
-  border-top: 1px solid var(--line);
   color: var(--soft);
   font-size: 11px;
 }
