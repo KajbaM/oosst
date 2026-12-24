@@ -52,6 +52,10 @@ COMMANDS:
                      the library, then exit. Stop the station first. The
                      next --headless start lets a device claim the owner
                      role again.
+    restore-library [--hub]
+                     Replace a damaged library with its newest good backup,
+                     then exit. Stop the station first. The damaged library
+                     stays beside the new one.
     -V, --version    Print the version and exit.
     -h, --help       Print this help.
 ";
@@ -108,6 +112,9 @@ pub enum Parsed {
     /// `reset-owner`: delete the owner clients of the library, then exit
     /// (FR-NET-003, Q-PI-4).
     ResetOwner,
+    /// `restore-library`: replace a damaged library with the newest good
+    /// backup, then exit (NFR-REL-010).
+    RestoreLibrary,
 }
 
 /// Parses the arguments after the program name. `env_port` is the value of
@@ -164,34 +171,14 @@ where
             other => Ok(other),
         };
     }
-    if args.first().is_some_and(|first| first == "reset-owner") {
-        args.remove(0);
-        // Only `--portable` and `--hub` (both resolved before, they select
-        // the library) and `--help` apply.
-        let plain = Options {
-            port: None,
-            open_browser: false,
-            tray: true,
-            simulate: None,
-            headless: false,
-            first_boot: None,
-            hub: false,
-        };
-        return match parse_station(args, None, None, false)? {
-            Parsed::Run(options)
-                if options
-                    == (Options {
-                        hub: options.hub,
-                        ..plain
-                    }) =>
-            {
-                Ok(Parsed::ResetOwner)
-            }
-            Parsed::Run(_) => {
-                Err("reset-owner takes no options except --portable and --hub".to_owned())
-            }
-            other => Ok(other),
-        };
+    for (command, parsed) in [
+        ("reset-owner", Parsed::ResetOwner),
+        ("restore-library", Parsed::RestoreLibrary),
+    ] {
+        if args.first().is_some_and(|first| first == command) {
+            args.remove(0);
+            return parse_library_command(args, command, parsed);
+        }
     }
     if args.first().is_some_and(|first| first == "replay") {
         args.remove(0);
@@ -222,6 +209,40 @@ where
         };
     }
     parse_station(args, env_port, env_no_tray, default_open)
+}
+
+/// Parses the options of a command that only changes the library. Only
+/// `--portable` and `--hub` (both resolved before, they select the library)
+/// and `--help` apply.
+fn parse_library_command(
+    args: Vec<OsString>,
+    command: &str,
+    parsed: Parsed,
+) -> Result<Parsed, String> {
+    let plain = Options {
+        port: None,
+        open_browser: false,
+        tray: true,
+        simulate: None,
+        headless: false,
+        first_boot: None,
+        hub: false,
+    };
+    match parse_station(args, None, None, false)? {
+        Parsed::Run(options)
+            if options
+                == (Options {
+                    hub: options.hub,
+                    ..plain
+                }) =>
+        {
+            Ok(parsed)
+        }
+        Parsed::Run(_) => Err(format!(
+            "{command} takes no options except --portable and --hub"
+        )),
+        other => Ok(other),
+    }
 }
 
 fn parse_station(
@@ -615,6 +636,16 @@ mod tests {
         }
         assert!(run(&["--firstboot", "first.toml"], None).is_err());
         assert!(run(&["--headless", "--firstboot"], None).is_err());
+    }
+
+    #[test]
+    fn nfr_rel_010_restore_library_command_parses() {
+        assert_eq!(run(&["restore-library"], None), Ok(Parsed::RestoreLibrary));
+        assert_eq!(
+            run(&["restore-library", "--hub"], None),
+            Ok(Parsed::RestoreLibrary)
+        );
+        assert!(run(&["restore-library", "--port", "9000"], None).is_err());
     }
 
     #[test]
