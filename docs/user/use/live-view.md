@@ -8,7 +8,7 @@ The Live view shows the target with your aiming trace, the last shot and its val
 
 - The top bar shows if the station is ready: **READY**, **CHECK** or **NOT READY**. Click it to see the readiness list: camera, microphone, calibration and disk space. Press Escape or click outside the list to close it.
 - When an item is not ready, the Live view shows one red line with the next step. Click **Open settings** to go to the settings that fix it. "+1 more" tells that more items are not ready. The readiness list shows all of them.
-- During a session, the top bar shows the input source: **SIMULATOR** or **CAMERA INPUT**.
+- During a session, the top bar shows the input source: **SIMULATOR** or **CAMERA INPUT**. A screen of 900 px width or less does not show it.
 
 ## The target
 

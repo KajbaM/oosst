@@ -46,7 +46,7 @@ To keep only the library in another folder, set **Library folder (after a restar
 
 ## Check
 
-OOSST opens at `http://127.0.0.1:8080`, and the top bar shows **STATION CONNECTED**.
+OOSST opens at `http://127.0.0.1:8080`, and the top bar shows the green connection symbol (on a wide screen with the text **STATION CONNECTED**).
 
 ## Next
 

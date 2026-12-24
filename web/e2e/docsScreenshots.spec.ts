@@ -63,6 +63,11 @@ test('user-guide screenshots from the simulator', async ({ page, request }) => {
         timeout: 30_000,
       })
       .toBe(true);
+    // Without a lane name, the top bar shows the host name of the computer.
+    const named = await request.patch(`${base}/api/v1/settings/app`, {
+      data: { station: { lane_name: 'Lane 1' } },
+    });
+    expect(named.ok()).toBe(true);
     await page.setViewportSize({ width: 1280, height: 800 });
 
     // Live view before a session: the readiness popover of the top bar.
