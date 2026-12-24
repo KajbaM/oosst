@@ -19,9 +19,9 @@ In 10 steps, you start OOSST, open a training session with the simulator, and se
 
    ![The New session dialog](images/quick-start-03-new-session.png)
 
-5. In **Session name**, type a name, for example "First try". Keep the mode **Free training**.
-6. Select the target **10 m Air Pistol**.
-7. Select the input source **Simulator**.
+5. Select the input source **Simulator**. The dialog starts with **Camera**, which needs a camera and a calibration.
+6. Select the target **10 m Air Pistol**. Keep the mode **Free training**.
+7. In **Session name**, type a name, for example "First try".
 8. Click **Create session**. The session starts, and the session time runs.
 9. Watch the target. The simulated shooter lowers the gun onto the target, aims, and fires. The trace shows the movement before the shot, and the shot appears with its score.
 10. When you have some shots, click **End session**. The summary shows your totals.

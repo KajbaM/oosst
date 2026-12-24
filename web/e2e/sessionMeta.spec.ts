@@ -23,9 +23,11 @@ test('FR-SES-008 metadata from the New session dialog appears in History', async
   await page.getByRole('button', { name: 'New session' }).click();
   const dialog = page.getByRole('form', { name: 'New session' });
   await dialog.getByLabel('Session name').fill(title);
+  await dialog.getByText('More details').click();
   await dialog.getByLabel('Notes').fill('Calm air, good light');
   await dialog.getByLabel('Tags').fill(`club, ${tag}`);
   await dialog.getByLabel('Conditions').fill('location: Range 2\ntemperature: 18 C');
+  await dialog.getByRole('button', { name: 'Simulator' }).click();
   await dialog.getByRole('button', { name: 'Create session' }).click();
   await expect(page.getByText('RUNNING')).toBeVisible();
 

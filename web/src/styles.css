@@ -1508,6 +1508,9 @@ td {
   background: var(--n-18-4);
   font-size: 11px;
 }
+.input-mode-switch + .dialog-hint {
+  margin: 8px 0;
+}
 .dialog-error {
   margin-top: 12px;
   padding: 9px 10px;
@@ -1541,6 +1544,38 @@ td {
 }
 .input-mode-option.active svg {
   color: var(--lime);
+}
+.session-more {
+  margin: 14px 0;
+  border-top: 1px solid var(--n-24);
+}
+.session-more > summary {
+  padding: 12px 0 2px;
+  color: var(--n-74-2);
+  font-size: 12px;
+  cursor: pointer;
+}
+.camera-session-missing {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+.camera-session-missing li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  color: var(--c-orange-71-2);
+  border-left: 3px solid var(--c-orange-56);
+  background: var(--n-16-3);
+  font-size: 11px;
+  line-height: 1.4;
+}
+.camera-session-missing .button {
+  flex: none;
 }
 .dialog-actions {
   display: flex;
