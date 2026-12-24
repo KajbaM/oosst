@@ -49,6 +49,7 @@ test('FR-LIVE-001 FR-LIVE-006 creates a session and receives a scored simulated 
   ).toBeVisible();
   await page.getByRole('button', { name: 'New session' }).click();
   await expect(page.getByRole('combobox', { name: 'Session preset' })).toHaveValue('free_training');
+  await page.getByRole('button', { name: 'Simulator' }).click();
   await page.getByRole('button', { name: 'Create session' }).click();
   // Free training starts when it is created (preset `start: auto`).
   await expect(page.getByText('RUNNING')).toBeVisible();
@@ -858,17 +859,49 @@ test('FR-SHOT-001 configures native threshold capture and keeps it active across
   await expect(page.getByRole('status', { name: 'Station audio diagnostics' })).toContainText('STOPPED');
 });
 
-test('FR-SES-001 offers separate simulator and camera input modes', async ({ page }) => {
+test('FR-SES-001 a new session starts with the camera, and the dialog names what is missing', async ({
+  page,
+}) => {
+  // The camera has a problem, the microphone is ready, the target has no calibration.
+  await page.route('**/api/v1/readiness?*', (route) =>
+    route.fulfill({
+      json: {
+        camera: {
+          status: 'fail',
+          device_id: null,
+          link: null,
+          requested_fps: null,
+          delivered_fps: null,
+          rate_high: false,
+        },
+        microphone: { status: 'ok', device_id: 'mic', link: 'connected' },
+        calibration: { status: 'fail', warnings: [{ kind: 'missing' }], age_days: null, max_age_days: 30 },
+        disk: { status: 'ok', free_bytes: 1e10, min_free_bytes: 5e8 },
+      },
+    }),
+  );
   await page.goto('/');
   await page.getByRole('button', { name: 'New session' }).click();
   const simulator = page.getByRole('button', { name: 'Simulator' });
   const camera = page.getByRole('button', { name: 'Camera', exact: true });
-  await expect(simulator).toHaveAttribute('aria-pressed', 'true');
-  await camera.click();
   await expect(camera).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByText(/shot time is approximate until you do the A\/V tap test/i)).toBeVisible();
+  const missing = page.getByRole('status', { name: 'Missing for a camera session' });
+  await expect(missing.getByRole('listitem')).toHaveCount(2);
+  await expect(missing.getByRole('button', { name: 'Select camera' })).toBeVisible();
+
+  // The simulator needs no camera setup.
   await simulator.click();
+  await expect(simulator).toHaveAttribute('aria-pressed', 'true');
+  await expect(missing).toHaveCount(0);
+
+  // The next dialog starts with the camera again.
   await page.getByRole('button', { name: 'Cancel' }).click();
+  await page.getByRole('button', { name: 'New session' }).click();
+  await expect(camera).toHaveAttribute('aria-pressed', 'true');
+  await missing.getByRole('button', { name: 'Calibrate' }).click();
+  await expect(page.getByRole('form', { name: 'New session' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Start wizard' })).toBeVisible();
 });
 
 test('FR-SES-001 camera sessions require a selected scale calibration', async ({ request }) => {
@@ -917,6 +950,7 @@ test('FR-SES-001 new session dialog takes shooter, equipment and discipline, and
   await page.goto('/');
   await page.getByRole('button', { name: 'New session' }).click();
   const dialog = page.getByRole('form', { name: 'New session' });
+  await dialog.getByText('More details').click();
   const shooterSelect = dialog.getByLabel('Shooter');
   await expect(shooterSelect.locator('option', { hasText: `Ana ${suffix}` })).toHaveCount(1);
   await expect(shooterSelect.locator('option', { hasText: `Old ${suffix}` })).toHaveCount(0);
@@ -927,6 +961,7 @@ test('FR-SES-001 new session dialog takes shooter, equipment and discipline, and
   await expect(dialog.getByLabel('Target')).toHaveValue('issf_25m_precision_pistol');
   // The station labels each shot live or dry, so the dialog has no fire mode.
   await expect(dialog.getByLabel('Fire mode')).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Simulator' }).click();
   await dialog.getByRole('button', { name: 'Create session' }).click();
   await expect(page.getByText('RUNNING')).toBeVisible();
 
