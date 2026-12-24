@@ -13,6 +13,7 @@ import {
   type WhatIfDecision,
   type WhatIfRow,
 } from '../whatIf';
+import { useLatest } from '../useLatest';
 import type { CoachPanelProps } from './panels';
 
 const SETTINGS_PATH = '/api/v1/settings/app';
@@ -54,6 +55,7 @@ export default function WhatIfPanel({ context }: CoachPanelProps) {
   const [applied, setApplied] = useState(false);
   const { whatIfAccess: access, snapshot } = context;
   const sessionId = snapshot.session_id;
+  const shownSession = useLatest(sessionId);
 
   useEffect(() => {
     if (!access) return;
@@ -102,6 +104,8 @@ export default function WhatIfPanel({ context }: CoachPanelProps) {
     setApplied(false);
     requestJson<unknown>(WHAT_IF_PATH, { method: 'POST', body: JSON.stringify(patch) })
       .then((body) => {
+        // The events of a former session are not the events of this one.
+        if (shownSession.current !== sessionId) return;
         setRows(parseWhatIf(body));
         setTested(patch);
       })

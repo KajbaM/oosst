@@ -242,7 +242,7 @@ export default function EquipmentProfiles() {
       )}
 
       {profiles === null ? (
-        <div className="settings-empty">{t('equipment.loading')}</div>
+        !error && <div className="settings-empty">{t('equipment.loading')}</div>
       ) : profiles.length === 0 ? (
         <div className="settings-empty">{t('equipment.empty')}</div>
       ) : (

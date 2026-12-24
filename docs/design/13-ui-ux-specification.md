@@ -490,6 +490,7 @@ Trend and Score-by-aiming-time charts are also available. Every graph supports *
 | read-only / inactive | Disabled, with the reason shown (for example "inactive while auto-exposure is on") |
 
   - Changes apply live, with a per-control debounce (independent timers), then a read-back. A typed value applies at Enter or when the field loses the focus. A mismatch shows an amber icon.
+  - A camera can answer after some seconds. The controls and the modes of a former camera go at once when the user selects another one, and late answers of that camera are ignored. The answer of an older change does not move a newer value. A change that waits for its debounce goes to its camera when the user leaves the page (change `late-answers`).
   - Buttons: "Re-read from device", "Save to equipment profile", "Restore profile values".
 - Live preview with debug overlays and live stats: actual fps, exposure, mean brightness, contrast, sharpness index.
 - *Added 2026-12-24 (FR-CAL-003, change `focus-indicator`):* while the preview is open, a **focus bar** is below it (`10` §6.2). The bar has a mark at the limit of a sharp edge and a mark at the best value. "Reset best" starts the best value again, for example after a change of the distance. A text tells the user to turn the focus ring, or that the station does not find the black disc. The simple mode also has the bar. The image-quality step of the wizard has the same bar. The page reads the value 5 times per second.

@@ -186,7 +186,7 @@ export default function PresetLibrary() {
       )}
 
       {presets === null ? (
-        <div className="settings-empty">{t('presets.loading')}</div>
+        !error && <div className="settings-empty">{t('presets.loading')}</div>
       ) : (
         <ul className="library-list" aria-label={t('presets.listLabel')}>
           {presets.map((preset) => (

@@ -88,7 +88,10 @@ export default function CalibrationSettings({
     setError('');
     void fetchCurrentCalibration(targetId)
       .then(load)
-      .catch((reason: unknown) => setError(t('calibration.loadError', { message: errorMessage(reason) })));
+      .catch((reason: unknown) => {
+        if (wantedTarget.current === targetId)
+          setError(t('calibration.loadError', { message: errorMessage(reason) }));
+      });
     // `load` changes on each render; the target is the only input.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [targetId, generation]);

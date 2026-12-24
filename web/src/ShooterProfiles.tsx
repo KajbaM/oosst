@@ -217,7 +217,7 @@ export default function ShooterProfiles() {
       )}
 
       {shooters === null ? (
-        <div className="settings-empty">{t('shooters.loading')}</div>
+        !error && <div className="settings-empty">{t('shooters.loading')}</div>
       ) : visible.length === 0 ? (
         <div className="settings-empty">{t('shooters.empty')}</div>
       ) : (
