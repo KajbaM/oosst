@@ -44,6 +44,20 @@ test('FR-SET-009 NFR-REL-006 data page shows backups, backs up, restores and del
   await confirm.getByRole('button', { name: 'Restore' }).click();
   await expect(band.getByRole('status')).toHaveText('The backup is restored.');
 
+  // Delete of one backup asks first. The backup of this test goes away.
+  const kept = await rows.count();
+  const manual = band.locator('li[data-kind="manual"]').first();
+  await manual.getByRole('button', { name: /^Delete the backup of/ }).click();
+  const removeBackup = band.getByRole('dialog', { name: 'Confirm the delete of the backup' });
+  await page.keyboard.press('Escape');
+  await expect(removeBackup).toHaveCount(0);
+  await expect(rows).toHaveCount(kept);
+  await manual.getByRole('button', { name: /^Delete the backup of/ }).click();
+  await removeBackup.getByRole('button', { name: 'Delete' }).click();
+  await expect(band.getByRole('status')).toHaveText('The backup is deleted.');
+  await expect(rows).toHaveCount(kept - 1);
+  await expect(band.getByTestId('free-space')).toHaveText(/[KMGT]iB$/);
+
   // Delete needs the typed word.
   await band.getByRole('button', { name: 'Delete all sessions' }).click();
   const remove = band.getByRole('dialog', { name: 'Confirm the delete' });

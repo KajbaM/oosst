@@ -1121,6 +1121,10 @@ fn router(state: AppState, policy: security::SharedPolicy) -> Router {
         .route("/api/v1/data", get(data_api::get))
         .route("/api/v1/data/backup", axum::routing::post(data_api::backup))
         .route(
+            "/api/v1/data/backups/{name}",
+            axum::routing::delete(data_api::delete_backup),
+        )
+        .route(
             "/api/v1/data/restore",
             axum::routing::post(data_api::restore),
         )

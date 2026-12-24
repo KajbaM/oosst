@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Archive, DatabaseBackup, RotateCcw, Trash2 } from 'lucide-react';
 import { errorProblems, requestJson } from './api';
+import { formatBytes } from './diagnostics';
 import { t } from './i18n';
 import { DialogFocus } from './keyboard';
 import './Library.css';
@@ -15,6 +16,8 @@ interface Backup {
 interface DataState {
   library_path: string;
   size_bytes: number;
+  /** `null` when the station cannot read it. An older station has none. */
+  free_bytes?: number | null;
   sessions: number;
   backups: Backup[];
   keep_automatic: number;
@@ -31,6 +34,7 @@ const megabytes = (bytes: number) => (bytes / 1_048_576).toFixed(1);
 export default function DataSettings() {
   const [state, setState] = useState<DataState | null>(null);
   const [restoring, setRestoring] = useState<Backup | null>(null);
+  const [removing, setRemoving] = useState<Backup | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [confirmText, setConfirmText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -38,6 +42,7 @@ export default function DataSettings() {
   const [error, setError] = useState('');
   // NFR-USA-003: each confirmation takes the focus; Escape cancels it.
   const restoreRef = useRef<HTMLDivElement | null>(null);
+  const removeRef = useRef<HTMLDivElement | null>(null);
   const deleteRef = useRef<HTMLDivElement | null>(null);
   const deleteButton = useRef<HTMLButtonElement | null>(null);
 
@@ -97,6 +102,12 @@ export default function DataSettings() {
             <dd data-testid="library-path">{state.library_path}</dd>
             <dt>{t('data.size')}</dt>
             <dd>{t('data.megabytes', { value: megabytes(state.size_bytes) })}</dd>
+            {state.free_bytes != null && (
+              <>
+                <dt>{t('data.free')}</dt>
+                <dd data-testid="free-space">{formatBytes(state.free_bytes)}</dd>
+              </>
+            )}
             <dt>{t('data.sessions')}</dt>
             <dd data-testid="session-count">{state.sessions}</dd>
           </dl>
@@ -117,9 +128,24 @@ export default function DataSettings() {
                     className="button button-secondary"
                     aria-label={t('data.restoreLabel', { when: new Date(backup.utc).toLocaleString() })}
                     disabled={busy}
-                    onClick={() => setRestoring(backup)}
+                    onClick={() => {
+                      setRemoving(null);
+                      setRestoring(backup);
+                    }}
                   >
                     <RotateCcw size={14} /> {t('data.restore')}
+                  </button>
+                  <button
+                    type="button"
+                    className="button button-secondary"
+                    aria-label={t('data.deleteBackupLabel', { when: new Date(backup.utc).toLocaleString() })}
+                    disabled={busy}
+                    onClick={() => {
+                      setRestoring(null);
+                      setRemoving(backup);
+                    }}
+                  >
+                    <Trash2 size={14} /> {t('data.deleteBackup')}
                   </button>
                 </div>
               </li>
@@ -152,6 +178,36 @@ export default function DataSettings() {
             }
           >
             {t('data.restoreYes')}
+          </button>
+        </div>
+      )}
+      {removing && <DialogFocus target={removeRef} trap={false} onEscape={() => setRemoving(null)} />}
+      {removing && (
+        <div
+          ref={removeRef}
+          className="library-actions library-confirm"
+          role="dialog"
+          aria-label={t('data.deleteBackupTitle')}
+        >
+          <span>{t('data.deleteBackupConfirm', { when: new Date(removing.utc).toLocaleString() })}</span>
+          <button type="button" className="button button-secondary" onClick={() => setRemoving(null)}>
+            {t('data.cancel')}
+          </button>
+          <button
+            type="button"
+            className="button button-danger"
+            disabled={busy}
+            onClick={() =>
+              void run(async () => {
+                await requestJson(`/api/v1/data/backups/${encodeURIComponent(removing.name)}`, {
+                  method: 'DELETE',
+                });
+                setRemoving(null);
+                return t('data.backupDeleted');
+              })
+            }
+          >
+            <Trash2 size={14} /> {t('data.deleteBackup')}
           </button>
         </div>
       )}

@@ -68,6 +68,14 @@ The calibration and the taught shots belong to the equipment profile. Make one p
 2. Click **Delete all sessions**.
 3. Type `DELETE` and confirm. OOSST makes a backup of the library first.
 
+## Delete a backup
+
+Each backup is a complete copy of your sessions. OOSST deletes old automatic backups. It keeps manual and safety backups until you delete them.
+
+1. Go to Settings → **Station** → **Data**. The page shows the free space of the disk.
+2. In the row of the backup, click **Delete**.
+3. Click **Delete** again to confirm. You cannot undo this.
+
 ## Delete a shooter or an equipment profile
 
 1. Go to Settings → **Library**.
