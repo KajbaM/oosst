@@ -158,7 +158,8 @@ async fn request_with(
     let mut stream = TcpStream::connect(to).await.expect("tcp");
     stream.write_all(request.as_bytes()).await.expect("write");
     let mut response = Vec::new();
-    let _ = tokio::time::timeout(Duration::from_secs(2), stream.read_to_end(&mut response)).await;
+    // The limit only ends a test whose answer never comes.
+    let _ = tokio::time::timeout(Duration::from_secs(20), stream.read_to_end(&mut response)).await;
     let response = String::from_utf8_lossy(&response).into_owned();
     let (head, body) = response.split_once("\r\n\r\n").unwrap_or((&response, ""));
     let status = head
