@@ -12,6 +12,7 @@
     - 30 min soaks: 60 fps 2 drops, 100 fps 2285 drops; the simulated camera is the limit (two `sim-render` threads at about 92 % CPU each).
 - [ ] 1.2 Write the real-camera soak (`nfr_perf_010_real_camera_soak_has_no_pipeline_drops`, `OOSST_SOAK_CAMERA`, `OOSST_SOAK_CAMERA_MODE`). On a Raspberry Pi 4 with a USB camera and a target in view, run it for 30 min at 640×480 MJPEG 60 fps and at 640×480 YUYV 100 fps or more. Run the simulated soak with the frame loop for 30 min at 60 fps. Verify: each run passes (NFR-PERF-010), and the results are in the task notes.
   - Progress (2026-12-20): the soak test is written. The simulated soak with the frame loop at MJPEG 60 fps has 0 drops and fails only the aim count check, and the soak at YUYV 100 fps has 32 drops (`openspec/GAPS.md`, Soak). The real-camera runs need the target card in view of the camera of the Raspberry Pi.
+  - Progress (2026-12-24): the simulated soak at YUYV 100 fps passes all checks (0 drops of 185635 frames), and at MJPEG 60 fps it has 0 drops and fails only the aim count check (`openspec/GAPS.md`, Soak).
 
 ## 2. Build and CI
 
