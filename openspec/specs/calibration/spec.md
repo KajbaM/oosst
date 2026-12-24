@@ -224,6 +224,14 @@ Priority: M (Must) · Milestone: M6 · Ref: 13 §7.5 · Origin: `docs/archive/04
 - **WHEN** the user accepts a mirrored orientation and the wizard ends (`web/e2e/wizard.spec.ts`)
 - **THEN** the summary shows `orientation.mirror_h` with the value before and after, and a wizard without a change shows "No change"
 
+#### Scenario: Another change while the wizard runs
+- **WHEN** a client nudges the zero up by 0.5 mm while the orientation step runs alone, and the user then accepts the step (`crates/oosst-station/tests/calibration_wizard.rs`)
+- **THEN** the new version has the accepted orientation and the nudged zero
+
+#### Scenario: Zero change before the zeroing step ends
+- **WHEN** a client changes the zero while the zeroing step is active or comes later in the wizard
+- **THEN** the station refuses the change with 409, and the message tells the user to finish or stop the wizard
+
 ### Requirement: FR-CAL-010 MPI zeroing with N calibration shots (excluded from results)
 The MPI zero step SHALL collect `calibration.mpi_shots` calibration shots (default 5, range 3 to 20) and SHALL set Z_new = Z_old + (P_aim − MPI). Accept SHALL store a version with reason `mpi`. A zero change above the ring-8 radius SHALL give a warning. Calibration shots SHALL have kind `calibration` and SHALL not count in totals, series, statistics or metrics.
 

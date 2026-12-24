@@ -50,6 +50,14 @@ Priority: M (Must) · Milestone: M5–M9 · Ref: 14 §6, 19 §6 · Origin: `docs
 - **WHEN** a client sets `d1.r_min_pct` above `d1.r_max_pct`
 - **THEN** the station refuses the patch with a message that names both settings, and nothing changes
 
+#### Scenario: Typing before the answer comes
+- **WHEN** the user changes a number field, leaves it, and types a second value before the station answers the first change (`web/src/pendingEdits.test.tsx`)
+- **THEN** the field keeps the second value, and the station gets it when the field loses focus
+
+#### Scenario: Quick change back
+- **WHEN** the user changes a field and changes it back to the former value before the station answers the first change
+- **THEN** the form sends both changes, and the station and the field have the former value
+
 ### Requirement: FR-SET-002 Camera page with dynamic controls
 The camera settings SHALL show a control panel made from the control list of the selected camera: an integer control has a slider, a number input, the minimum, maximum, default and current values and a reset to the default. Each change SHALL be written to the device and read back.
 
@@ -307,6 +315,14 @@ Priority: M (Must) · Milestone: M8 · Ref: 16 §7–8 · Origin: `docs/archive/
 #### Scenario: Delete all sessions
 - **WHEN** the owner types `DELETE` and confirms "Delete all sessions"
 - **THEN** the station backs up the library, deletes every stored session, and keeps shooters, equipment, calibration, presets, targets and settings
+
+#### Scenario: Session starts during the request
+- **WHEN** a client starts a session after the station checked a restore or a delete request (`fr_set_009_the_actor_refuses_a_library_job_during_a_session`)
+- **THEN** the station refuses the job with 409, and the library does not change
+
+#### Scenario: Restore during the undo window of a discard
+- **WHEN** the owner restores a backup or deletes all sessions while the undo window of a discarded session is open
+- **THEN** the station closes the discarded session, and the end of its undo window deletes nothing in the new library
 
 ### Requirement: FR-SET-010 About and diagnostics
 The Diagnostics view SHALL have an About section with the versions, the licence with its text, the source of this version (AGPL-3.0-or-later §13), and the third-party licences when installed, and SHALL offer the diagnostics bundle (FR-DATA-008), the log level and the latency test.
