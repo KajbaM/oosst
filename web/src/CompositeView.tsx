@@ -1,3 +1,4 @@
+import { useDisplayPreferences } from './displayPreferences';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { group_summary_json } from '../pkg/oosst_wasm';
 import { defaultAt, enumAt } from './settingsSchema';
@@ -97,6 +98,7 @@ export default function CompositeView({ shots, target }: Props) {
     () => (shifted ? (JSON.parse(group_summary_json(JSON.stringify(shown))) as GroupGeometry) : group),
     [shown, group, shifted],
   );
+  const [display] = useDisplayPreferences();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const overlaySet = useMemo(() => new Set(overlays), [overlays]);
   useEffect(() => {
@@ -107,11 +109,16 @@ export default function CompositeView({ shots, target }: Props) {
     if (!context) return;
     const outer = Math.max(...target.rings.map((ring) => ring.diameter_mm));
     const view = { centerX: 400, centerY: 400, scale: (520 / outer) * fitZoom(target, 'fit_black') };
-    drawTargetFace(context, target, view, { paper: '#edece5', showRings: true });
+    drawTargetFace(context, target, view, {
+      paper: '#edece5',
+      showRings: display.show_rings,
+      showInnerTen: display.show_inner_ten,
+      showNumbers: display.show_ring_numbers,
+    });
     drawGroupOverlay(context, view, shownGroup, shown, overlaySet);
     drawShots(context, view, target, shown, { highlight: null });
     drawCentre(context, view);
-  }, [target, shown, shownGroup, overlaySet]);
+  }, [target, shown, shownGroup, overlaySet, display]);
   return (
     <section className="composite-view" aria-label={t('composite.composite')}>
       <div className="composite-controls">

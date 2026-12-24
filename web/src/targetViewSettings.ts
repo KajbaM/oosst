@@ -30,6 +30,8 @@ export const TARGET_VIEW_SETTING_KEYS = [
   'display.speed_max_rings_per_s',
   'display.show_scores',
   'display.show_rings',
+  'display.show_inner_ten',
+  'display.show_ring_numbers',
   'display.paper_color',
   'display.zoom',
   'live.replay_loop.before_ms',

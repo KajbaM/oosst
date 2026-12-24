@@ -1,3 +1,4 @@
+import { innerTenRadius, ringNumbers } from './ringNumbers';
 import { shotLabel } from './shotNumbers';
 import type { AimPoint, Shot, Target, TraceSegment } from './types';
 
@@ -33,15 +34,33 @@ export function prepareCanvas(canvas: HTMLCanvasElement, pixels: number): Canvas
   return context;
 }
 
-/** The static target layer: paper, card, black, rings and inner-ten dot. */
+/** What the face shows (docs/13 §10.1). The colours of the lines keep the trace readable. */
+export interface FaceOptions {
+  paper: string;
+  /** Ring lines and white aiming lines (`display.show_rings`). */
+  showRings: boolean;
+  /** `display.show_inner_ten`. */
+  showInnerTen: boolean;
+  /** `display.show_ring_numbers`. */
+  showNumbers: boolean;
+}
+
+const BLACK = '#171a18';
+const LINE_ON_PAPER = '#323733';
+/** A white printed line, dimmed so that the trace stands out. */
+const LINE_ON_BLACK = '#7f8883';
+const RING_STROKE = 1.4;
+
+/** The static target layer: paper, card, black, rings, inner ten and numbers. */
 export function drawTargetFace(
   context: CanvasRenderingContext2D,
   target: Target,
   geometry: ViewGeometry,
-  options: { paper: string; showRings: boolean },
+  options: FaceOptions,
 ) {
   const { centerX, centerY, scale } = geometry;
   const cardRadius = (Math.min(target.card.width_mm, target.card.height_mm) * scale) / 2;
+  const blackRadius = (target.black.diameter_mm * scale) / 2;
   context.fillStyle = options.paper;
   context.fillRect(0, 0, LOGICAL_SIZE, LOGICAL_SIZE);
   context.fillRect(
@@ -50,18 +69,30 @@ export function drawTargetFace(
     (cardRadius + 44) * 2,
     (cardRadius + 44) * 2,
   );
-  context.fillStyle = '#171a18';
+  context.fillStyle = BLACK;
   context.beginPath();
-  context.arc(centerX, centerY, (target.black.diameter_mm * scale) / 2, 0, Math.PI * 2);
+  context.arc(centerX, centerY, blackRadius, 0, Math.PI * 2);
   context.fill();
-  context.strokeStyle = '#323733';
-  context.lineWidth = 1.4;
+  const circle = (radius: number) => {
+    context.strokeStyle = radius < blackRadius ? LINE_ON_BLACK : LINE_ON_PAPER;
+    context.beginPath();
+    context.arc(centerX, centerY, radius, 0, Math.PI * 2);
+    context.stroke();
+  };
   if (options.showRings) {
-    for (const ring of [...target.rings].sort((a, b) => b.diameter_mm - a.diameter_mm)) {
-      context.beginPath();
-      context.arc(centerX, centerY, (ring.diameter_mm * scale) / 2, 0, Math.PI * 2);
-      context.stroke();
+    const aiming = target.white_aiming_lines;
+    if (aiming) {
+      // From the edge of the black to the centre, as on the printed target.
+      const length = aiming.length_mm * scale;
+      const width = aiming.width_mm * scale;
+      context.fillStyle = options.paper;
+      context.fillRect(centerX - blackRadius, centerY - width / 2, length, width);
+      context.fillRect(centerX + blackRadius - length, centerY - width / 2, length, width);
     }
+    const { ring_line_width_mm: printed = 0 } = target;
+    context.lineWidth = Math.max(RING_STROKE, printed * scale);
+    for (const ring of [...target.rings].sort((a, b) => b.diameter_mm - a.diameter_mm))
+      circle((ring.diameter_mm * scale) / 2);
   }
   // The white centre dot comes from the definition (`white_center_dot`,
   // docs/07 §3), with the 10-ring diameter as in the target print tool, so a
@@ -72,6 +103,22 @@ export function drawTargetFace(
     context.beginPath();
     context.arc(centerX, centerY, (ten.diameter_mm * scale) / 2, 0, Math.PI * 2);
     context.fill();
+  }
+  const innerTen = options.showInnerTen ? innerTenRadius(target) : null;
+  if (innerTen !== null) {
+    context.lineWidth = RING_STROKE;
+    context.setLineDash([5, 4]);
+    circle(innerTen * scale);
+    context.setLineDash([]);
+  }
+  if (options.showNumbers) {
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    for (const number of ringNumbers(target, scale, options.showInnerTen)) {
+      context.fillStyle = number.onBlack ? LINE_ON_BLACK : LINE_ON_PAPER;
+      context.font = `${number.size}px sans-serif`;
+      context.fillText(String(number.score), centerX + number.x, centerY + number.y);
+    }
   }
 }
 
