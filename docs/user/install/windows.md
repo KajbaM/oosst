@@ -75,7 +75,7 @@ While OOSST runs, an icon in the notification area of the taskbar shows its stat
 
 Windows can hide a new icon. Then click the arrow **^** in the notification area to see it. To keep it visible, drag it from there to the taskbar.
 
-Click the icon to open OOSST in the browser. Right-click the icon for the menu: **Open UI** and **Quit**. **Quit** stops OOSST and saves the open session. When you close the console window, OOSST also stops.
+Click the icon to open OOSST in the browser. Right-click the icon for the menu: **Open UI** and **Quit**. **Quit** stops OOSST and saves the open session. When you close the console window, log out or shut down Windows, OOSST also saves the open session and stops.
 
 ## Where OOSST keeps your data
 

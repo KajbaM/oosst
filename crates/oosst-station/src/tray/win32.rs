@@ -30,7 +30,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     PostQuitMessage, RegisterClassExW, RegisterWindowMessageW, SetForegroundWindow, TrackPopupMenu,
     TranslateMessage, HICON, MF_GRAYED, MF_SEPARATOR, MF_STRING, MSG, SM_CXSMICON, TPM_NONOTIFY,
     TPM_RETURNCMD, TPM_RIGHTBUTTON, WINDOW_EX_STYLE, WM_APP, WM_CLOSE, WM_CONTEXTMENU, WM_DESTROY,
-    WM_NULL, WNDCLASSEXW, WS_OVERLAPPED,
+    WM_ENDSESSION, WM_NULL, WNDCLASSEXW, WS_OVERLAPPED,
 };
 
 /// The icon sends its mouse and keyboard events with this message.
@@ -46,6 +46,10 @@ const ICON_ID: u32 = 1;
 const POLL: Duration = Duration::from_secs(1);
 /// The end of the station waits at most this long for the icon delete.
 const CLOSE_WAIT: Duration = Duration::from_millis(500);
+/// Windows can end the process when the window procedure returns from
+/// `WM_ENDSESSION`. The window waits this long for the end of the station:
+/// the limit of the shutdown. Windows itself waits about 5 s.
+const END_SESSION_WAIT: Duration = crate::SHUTDOWN_TIMEOUT;
 /// The states in the order of their index.
 const STATES: [TrayState; 4] = [
     TrayState::Ready,
@@ -252,6 +256,26 @@ fn point_of(value: usize) -> (i32, i32) {
     (low, high)
 }
 
+/// Deletes the icon and tells it to [`CloseOnDrop`].
+fn delete_icon() {
+    let closed = with_window(|window| (window.hwnd, window.closed.take()));
+    if let Some((hwnd, closed)) = closed {
+        notify(NIM_DELETE, hwnd, HICON::default(), "");
+        if let Some(closed) = closed {
+            let _ = closed.send(());
+        }
+    }
+}
+
+/// The user logs out or the computer stops (NFR-REL-012): the station
+/// stops as with Quit. Windows does not send the console events of the
+/// logout and the shutdown to a program that has a window.
+fn end_session() {
+    tracing::info!("Windows ends the session");
+    delete_icon();
+    send(TrayAction::Quit);
+}
+
 extern "system" fn window_proc(
     hwnd: HWND,
     message: u32,
@@ -277,14 +301,17 @@ extern "system" fn window_proc(
             }
             LRESULT(0)
         }
-        WM_CLOSE => {
-            let closed = with_window(|window| (window.hwnd, window.closed.take()));
-            if let Some((hwnd, closed)) = closed {
-                notify(NIM_DELETE, hwnd, HICON::default(), "");
-                if let Some(closed) = closed {
-                    let _ = closed.send(());
-                }
+        WM_ENDSESSION => {
+            // `wParam` 0: another program cancelled the logout.
+            if wparam.0 != 0 {
+                end_session();
+                // The process ends during this wait.
+                std::thread::sleep(END_SESSION_WAIT);
             }
+            LRESULT(0)
+        }
+        WM_CLOSE => {
+            delete_icon();
             // SAFETY: the window belongs to this thread.
             let _ = unsafe { DestroyWindow(hwnd) };
             LRESULT(0)
@@ -515,5 +542,25 @@ mod tests {
         }
         assert_eq!(command_action(0), None);
         assert_eq!(point_of(0xffff_0010), (16, -1));
+    }
+
+    #[test]
+    fn nfr_rel_012_the_end_of_the_windows_session_stops_the_station() {
+        let (actions, mut clicks) = mpsc::channel(8);
+        let (closed_sender, closed) = std::sync::mpsc::channel();
+        let hwnd = create(
+            TrayState::Ready,
+            "http://127.0.0.1/".to_owned(),
+            actions,
+            closed_sender,
+        )
+        .expect("tray window");
+        // A cancelled logout changes nothing.
+        window_proc(hwnd, WM_ENDSESSION, WPARAM(0), LPARAM(0));
+        assert!(clicks.try_recv().is_err());
+        assert!(closed.try_recv().is_err());
+        end_session();
+        assert_eq!(clicks.try_recv(), Ok(TrayAction::Quit));
+        assert_eq!(closed.try_recv(), Ok(()));
     }
 }

@@ -533,7 +533,7 @@ impl Scenario {
             "camera.answer_ms",
             f64::from(self.camera.answer_ms),
             0.0,
-            10_000.0,
+            60_000.0,
         )?;
         let shooter = &self.shooter;
         check_range("shooter.hold_sigma_mm", shooter.hold_sigma_mm, 0.0, 200.0)?;

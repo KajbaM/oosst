@@ -17,7 +17,7 @@ You download one file, start it, and OOSST opens in your browser.
 4. Start the file: `./oosst-*-x86_64.AppImage`. The browser opens OOSST. An OOSST icon appears in the status area of the desktop.
 5. To stop OOSST, right-click the icon and select **Quit**.
 
-A click on the icon opens OOSST in the browser. The tooltip of the icon shows the state of OOSST and its address. On GNOME, the icon shows only with the AppIndicator extension. When you started OOSST in a terminal, Ctrl+C in the terminal also stops OOSST.
+A click on the icon opens OOSST in the browser. The tooltip of the icon shows the state of OOSST and its address. On GNOME, the icon shows only with the AppIndicator extension. When you started OOSST in a terminal, Ctrl+C in the terminal also stops OOSST. When you close the terminal or log out, OOSST saves the open session and stops.
 
 On Debian and Ubuntu, you can also install the `.deb` package: `sudo apt install ./oosst_<version>_amd64.deb`. Then start **OOSST** from the application menu.
 

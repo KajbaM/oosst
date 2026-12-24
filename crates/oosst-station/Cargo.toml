@@ -108,5 +108,6 @@ tower = { version = "0.5", default-features = false, features = ["util"] }
 
 [target.'cfg(windows)'.dev-dependencies]
 # The working set and the private bytes of the station process in the soak
-# test (NFR-REL-002, OpenSpec change `windows-soak`).
-windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_System_ProcessStatus", "Win32_System_Threading"] }
+# test (NFR-REL-002, OpenSpec change `windows-soak`). The console event of
+# the stop test (NFR-REL-012).
+windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_System_Console", "Win32_System_ProcessStatus", "Win32_System_Threading"] }

@@ -196,7 +196,7 @@ Shared-core group analysis and explicitly raw/time-weighted per-shot measurement
 **Behaviour:**
 - The icon shows one of four states: Ready (no session runs), Session runs, Session paused, and Camera lost (the selected camera is lost; this state has priority and asks for attention). The tray task reads the session status from the latest `state` message of the stream hub and the camera link status once per second. It never sends to the session actor (A4, A5).
 - The menu shows the state, Open UI and Quit. A click on the icon also opens the UI. Open UI uses the same browser call as the start (ADR-007).
-- Quit and Ctrl-C stop the station in the same way: the session actor commits the open session data, checkpoints the WAL, closes the history library and stops. A session that was open shows as `recovered` at the next start (docs/12 §2).
+- Quit and Ctrl-C stop the station in the same way: the session actor commits the open session data, checkpoints the WAL, closes the history library and stops. A session that was open shows as `recovered` at the next start (docs/12 §2). The stop requests of the operating system do the same (NFR-REL-012).
 - `--no-tray` or `OOSST_NO_TRAY=1` disables the tray. Tests and the Playwright stations use this. When no D-Bus session bus or no StatusNotifierWatcher is available, the station logs one warning and continues without a tray.
 
 **Consequences:**
