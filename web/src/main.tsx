@@ -12,6 +12,7 @@ import './theme.css';
 import './controls.css';
 import './styles.css';
 import { t } from './i18n';
+import ViewBoundary from './ViewBoundary';
 
 // The pairing page of a remote browser needs no core (FR-NET-003). On a
 // headless station with an open owner claim it is "Set up this station".
@@ -33,7 +34,9 @@ if (window.location.pathname === '/pair') {
       // A hub (`--hub`, FR-HUB-001) shows the grid of the lanes (FR-HUB-004).
       ReactDOM.createRoot(document.getElementById('root')!).render(
         <React.StrictMode>
-          <NotificationProvider>{mode === 'hub' ? <HubView /> : page}</NotificationProvider>
+          <ViewBoundary page>
+            <NotificationProvider>{mode === 'hub' ? <HubView /> : page}</NotificationProvider>
+          </ViewBoundary>
         </React.StrictMode>,
       );
     })
