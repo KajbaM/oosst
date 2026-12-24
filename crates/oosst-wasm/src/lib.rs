@@ -880,6 +880,40 @@ pub fn lens_json(input_json: &str) -> String {
     )
 }
 
+/// The lens comparison (FR-TOOL-006). The input is `LensTableInput` as JSON.
+#[wasm_bindgen]
+pub fn lens_table_json(input_json: &str) -> String {
+    tool_answer(
+        serde_json::from_str::<oosst_core::geometry::LensTableInput>(input_json).map(|input| {
+            oosst_core::geometry::lens_table(&input)
+                .map(|result| serde_json::to_value(result).unwrap_or_default())
+        }),
+    )
+}
+
+/// The practice distance of an existing card (FR-TOOL-007). The input is
+/// `CardDistanceInput` as JSON.
+#[wasm_bindgen]
+pub fn card_distance_json(input_json: &str) -> String {
+    tool_answer(
+        serde_json::from_str::<oosst_core::geometry::CardDistanceInput>(input_json).map(|input| {
+            oosst_core::geometry::card_distance(&input)
+                .map(|result| serde_json::to_value(result).unwrap_or_default())
+        }),
+    )
+}
+
+/// The clicks of the sight (FR-TOOL-008). The input is `SightInput` as JSON.
+#[wasm_bindgen]
+pub fn sight_clicks_json(input_json: &str) -> String {
+    tool_answer(
+        serde_json::from_str::<oosst_core::geometry::SightInput>(input_json).map(|input| {
+            oosst_core::geometry::sight_clicks(&input)
+                .map(|result| serde_json::to_value(result).unwrap_or_default())
+        }),
+    )
+}
+
 /// The page layout of the target print tool (FR-TOOL-001, docs/13 §9).
 /// The input is `PrintLayoutInput` as JSON; `paper` is `"a4"`, `"a3"`,
 /// `"letter"` or `{"custom": {"width_mm": w, "height_mm": h}}`.

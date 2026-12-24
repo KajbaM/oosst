@@ -1,4 +1,4 @@
-//! Tools view settings (FR-TOOL-002/003/004, docs/13 §9, appendix A). They
+//! Tools view settings (FR-TOOL-002/003/004/008, docs/13 §9, appendix A). They
 //! are the inputs of the tools, kept per client.
 
 use schemars::JsonSchema;
@@ -23,6 +23,7 @@ pub struct ToolsSettings {
     #[schemars(range(min = 0.2, max = 2.2), extend("x-oosst-level" = "basic"))]
     pub eye_height_m: f64,
     pub lens: ToolsLensSettings,
+    pub sight: ToolsSightSettings,
     pub print: ToolsPrintSettings,
 }
 
@@ -34,6 +35,7 @@ impl Default for ToolsSettings {
             eye_offset_m: 0.7,
             eye_height_m: 1.6,
             lens: ToolsLensSettings::default(),
+            sight: ToolsSightSettings::default(),
             print: ToolsPrintSettings::default(),
         }
     }
@@ -57,6 +59,28 @@ impl Default for ToolsLensSettings {
         Self {
             pixel_pitch_um: 3.0,
             black_px: 100,
+        }
+    }
+}
+
+/// The sight of the gun for the sight adjustment (FR-TOOL-008).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct ToolsSightSettings {
+    /// How far one click moves the impact at `click_distance_m`, mm. The
+    /// manual of the gun gives it.
+    #[schemars(range(min = 0.01, max = 100.0), extend("x-oosst-level" = "basic"))]
+    pub click_mm: f64,
+    /// The distance of `click_mm`, m.
+    #[schemars(range(min = 1.0, max = 300.0), extend("x-oosst-level" = "basic"))]
+    pub click_distance_m: f64,
+}
+
+impl Default for ToolsSightSettings {
+    fn default() -> Self {
+        Self {
+            click_mm: 1.0,
+            click_distance_m: 10.0,
         }
     }
 }
