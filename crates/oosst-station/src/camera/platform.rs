@@ -1868,6 +1868,9 @@ mod tests {
         // probe finds nothing: it uses the configured detector settings.
         // (The default cascade would fall back to D3, which needs no
         // threshold.)
+        // A new frame: on a busy computer, the first probe can take longer
+        // than the age limit of a frame.
+        let settings = settings_with_frame(std::time::Instant::now());
         let fixed = oosst_core::settings::Settings::default()
             .apply_patch(
                 &serde_json::json!({"detector": {"fusion": "single", "primary": "D1"}, "d1": {"threshold_mode": "fixed", "threshold": 20}}),
