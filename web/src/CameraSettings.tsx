@@ -22,6 +22,7 @@ import CameraPreview from './CameraPreview';
 import { PREVIEW_LIMIT_KEYS, PreviewLimitFields } from './previewLimits';
 import { type DebugView } from './PreviewDebugOverlay';
 import CalibrationSettings from './CalibrationSettings';
+import CalibrationWizard from './CalibrationWizard';
 import DeviceManager from './DeviceManager';
 import NetworkSettings from './NetworkSettings';
 import SettingsNav, { useSettingsGroup } from './SettingsNav';
@@ -160,6 +161,8 @@ function BandwidthNote({
 /** The Settings parts that the role can use (FR-NET-003); the station checks each request. */
 interface Props {
   sections?: { cameraDevice: boolean; network: boolean; wizard: boolean; teach: boolean };
+  /** Opens the Live view, the next step after the calibration wizard. */
+  onLive?: () => void;
 }
 
 /** A mode selection that waits for the end of the change before it. */
@@ -170,6 +173,7 @@ interface ModeChange {
 
 export default function CameraSettings({
   sections = { cameraDevice: true, network: true, wizard: true, teach: true },
+  onLive,
 }: Props) {
   const [devices, setDevices] = useState<CameraDevice[]>([]);
   // The camera back end names the adapter: V4L2, Media Foundation or the simulator (NFR-PORT-001).
@@ -214,6 +218,9 @@ export default function CameraSettings({
   const { generation } = useEquipment();
   // FR-SET-013: the view shows one group at a time.
   const [group, selectGroup] = useSettingsGroup();
+  // The versions that the calibration wizard stored while this page is open.
+  const [wizardVersions, setWizardVersions] = useState(0);
+  const [wizardRuns, setWizardRuns] = useState(false);
   // FR-UI-008: the simple mode hides the threshold and the debug view. The
   // caller puts the view in a `HiddenSettingsGroup`, which counts the
   // hidden settings of the selected group that are not the default.
@@ -592,7 +599,9 @@ export default function CameraSettings({
   // the Calibration page.
   const noTargetTools = group === 'camera';
   const thresholdShown = showsSetting(uiMode, 'd1.threshold_mode');
-  const previewShown = previewing && vision && Boolean(selectedDevice?.available);
+  // The running wizard has its own preview, and it does the work of the manual tools.
+  const wizardShown = group === 'calibration' && wizardRuns;
+  const previewShown = previewing && vision && !wizardShown && Boolean(selectedDevice?.available);
   const limitsShown = useShowsAny(PREVIEW_LIMIT_KEYS);
   const toolsShown = !noTargetTools || limitsShown || pipelinePerformance !== null;
   useHiddenSettings(
@@ -646,7 +655,7 @@ export default function CameraSettings({
         <AdvancedChangedNotice />
 
         {/* The preview stays in view beside or above the settings (docs/13 §7.1). */}
-        <div className={vision ? 'settings-columns' : ''}>
+        <div className={vision && !wizardShown ? 'settings-columns' : ''}>
           {group === 'camera' && sections.cameraDevice && (
             <section className="settings-band">
               <div className="settings-section-heading">
@@ -708,7 +717,7 @@ export default function CameraSettings({
           {/* Hidden, not removed: the band keeps its state in the other groups. */}
           <section
             className={`settings-band preview-band ${previewShown ? 'preview-band-live' : ''}`}
-            hidden={!vision}
+            hidden={!vision || wizardShown}
             aria-label={t('camera.cameraPreview')}
             ref={previewBand}
           >
@@ -766,7 +775,22 @@ export default function CameraSettings({
           </section>
 
           <div className="settings-columns-rest">
-            <section className="settings-band preview-tools" hidden={!vision || !toolsShown}>
+            {/* The wizard is the recommended way, so it comes before the manual values (FR-CAL-007). */}
+            {group === 'calibration' && sections.wizard && (
+              <CalibrationWizard
+                targetId={targetId}
+                targets={targets}
+                onTarget={setTargetId}
+                deviceId={selectedDevice?.available ? selectedDevice.id : ''}
+                onVersion={() => {
+                  setWizardVersions((count) => count + 1);
+                  reloadCalibration();
+                }}
+                onActive={setWizardRuns}
+                onLive={onLive}
+              />
+            )}
+            <section className="settings-band preview-tools" hidden={!vision || !toolsShown || wizardShown}>
               <div className="preview-tools-row" hidden={noTargetTools}>
                 <label className="detection-threshold" hidden={noTargetTools || !thresholdShown}>
                   {t('camera.threshold')}
@@ -932,10 +956,9 @@ export default function CameraSettings({
               <CalibrationSettings
                 key={`calibration-${generation}`}
                 targetId={targetId}
-                deviceId={selectedDevice?.available ? selectedDevice.id : ''}
+                revision={wizardVersions}
                 onOrientation={(value) => setOrientation({ targetId, value })}
                 onStored={reloadCalibration}
-                wizard={sections.wizard}
               />
             )}
 
