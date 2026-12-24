@@ -367,15 +367,32 @@ test('FR-DET-013 FR-DET-014 a running camera shows the disc radius and uses a ch
   const row = (name: RegExp) =>
     page.getByRole('status', { name: 'Detection cost' }).getByRole('row', { name }).getByRole('cell');
   const median = parseFloat((await graph.locator('figcaption span').textContent())!);
+  // A row shows one frame. The simulated shooter also aims away from the
+  // target. A frame without the full disc gives a weak candidate with another
+  // radius, so the test waits for a frame with the disc.
   for (const name of [/D1 · threshold blob/, /D2 · edge fit/]) {
-    await expect(row(name).nth(4)).toHaveText(/^\d+\.\d, \d+\.\d$/);
-    expect(Math.abs(parseFloat((await row(name).nth(5).textContent())!) - median)).toBeLessThan(1);
+    await expect
+      .poll(async () => Math.abs(parseFloat((await row(name).nth(5).textContent())!) - median), {
+        timeout: 15_000,
+      })
+      .toBeLessThan(1);
+    await expect(row(name).nth(4)).toHaveText(/^\d+\.\d, \d+\.\d$/, { timeout: 15_000 });
   }
 
   // A stricter gate acts on the next frames of the running pipeline. The
   // counters continue, because the detection settings did not change.
+  // The frames without the target also count as rejected. Over a full cycle
+  // of the shooter they are the smaller part.
+  await expect
+    .poll(
+      async () => {
+        const now = await tracker();
+        return now.rej_confidence / now.processed;
+      },
+      { timeout: 15_000 },
+    )
+    .toBeLessThan(0.5);
   const before = await tracker();
-  expect(before.rej_confidence).toBeLessThan(before.processed / 2);
   try {
     await patchGate({ min_confidence: 1 });
     await expect
