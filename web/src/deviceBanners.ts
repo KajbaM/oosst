@@ -1,6 +1,7 @@
 import type { StationDiagnostics } from './diagnostics';
 import type { Banner } from './Notifications';
 import { t } from './i18n';
+import { usbLimitAdvice } from './usbLimit';
 
 /**
  * Device banners of a live camera session (FR-CAP-008, FR-CAP-012,
@@ -54,9 +55,10 @@ export function deviceBanners(
     banners.push({
       id: 'camera-rate',
       tone: 'warn',
-      text: t('banners.cameraDeliversFpsRequested', {
+      text: t(rate.usb_limit ? 'banners.cameraUsbLimit' : 'banners.cameraDeliversFpsRequested', {
         delivered_fps: rate.delivered_fps?.toFixed(1),
         requested_fps: rate.requested_fps?.toFixed(0),
+        ...(rate.usb_limit && { advice: usbLimitAdvice(rate.usb_limit) }),
       }),
     });
   } else if (performance.rate?.high && performance.rate.delivered_fps !== null) {
