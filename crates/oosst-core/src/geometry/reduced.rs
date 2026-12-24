@@ -37,7 +37,7 @@ impl fmt::Display for ToolInputError {
 
 impl std::error::Error for ToolInputError {}
 
-fn positive(field: &'static str, value: f64) -> Result<f64, ToolInputError> {
+pub(super) fn positive(field: &'static str, value: f64) -> Result<f64, ToolInputError> {
     if value.is_finite() && value > 0.0 {
         Ok(value)
     } else {
