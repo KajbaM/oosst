@@ -55,6 +55,8 @@ describe('FR-UI-008 target view settings', () => {
       'display.shot_marker',
       'display.show_scores',
       'display.show_rings',
+      'display.show_inner_ten',
+      'display.show_ring_numbers',
       'display.zoom',
     ]);
     expect(TARGET_VIEW_SETTING_KEYS.every((key) => showsSetting('advanced', key))).toBe(true);

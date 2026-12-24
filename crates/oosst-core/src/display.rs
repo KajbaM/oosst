@@ -21,6 +21,10 @@ pub struct DisplaySettings {
     pub line_width: f64,
     pub show_scores: bool,
     pub show_rings: bool,
+    /// `display.show_inner_ten` (FR-LIVE-001).
+    pub show_inner_ten: bool,
+    /// `display.show_ring_numbers` (FR-LIVE-001).
+    pub show_ring_numbers: bool,
     pub paper_color: String,
     pub color_mode: String,
     pub fade_colors: bool,
@@ -81,6 +85,8 @@ impl Default for DisplaySettings {
             line_width: schema.trace_line_width_px,
             show_scores: schema.show_scores,
             show_rings: schema.show_rings,
+            show_inner_ten: schema.show_inner_ten,
+            show_ring_numbers: schema.show_ring_numbers,
             paper_color: schema.paper_color.clone(),
             color_mode: color_mode_name(schema.color_mode).into(),
             fade_colors: schema.fade_colors,
