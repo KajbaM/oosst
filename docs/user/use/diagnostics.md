@@ -24,6 +24,7 @@ Each section has a mark at the right. Put the mouse pointer on the mark to see t
 | **Audio** | The microphone state, the **Sample rate**, the **Dropped samples**, the sound **Candidates** and the **Last decision** about a sound. |
 | **History** | The folder (**Path**) and the **Size** of the library, and the writes to it (**Queued writes**, **Commits**, **Last commit**). |
 | **Settings** | Whether the settings files loaded. |
+| **Log** | The **File** with the messages of OOSST, its **Size**, and the **Lost lines**. This section shows in the advanced mode, and when OOSST cannot write the file. |
 | **Browser** | The values of this browser: the version of the OOSST code in the browser, the screen size and the language. |
 | **About** | The **OOSST version**, the **Core** and **Library schema** versions, the **Licence**, the **Source code**, and the **Licences of the third-party components**. Only this section shows the versions. |
 
@@ -32,7 +33,19 @@ When the station uses the simulator, the view also shows the **Simulator control
 ## Copy the diagnostics or download the bundle
 
 - **Copy diagnostics** copies the values of the view to the clipboard. Paste them into a message or an issue.
-- **Download diagnostics bundle** saves the file `oosst-diagnostics.json`. It has the diagnostics, the versions and your settings, but no shots and no traces. Only the station computer shows this button, not a paired tablet. Read the file before you give it to another person.
+- **Download diagnostics bundle** saves the file `oosst-diagnostics.json`. It has the diagnostics, the versions, your settings and the last messages of OOSST (the log), but no shots and no traces. The log can have folder names, device names and network addresses. Only the station computer shows this button, not a paired tablet. Read the file before you give it to another person.
+
+## The log file
+
+OOSST writes its messages to files in the folder `logs`, beside the library. Open the file `oosst.log` with a text editor when OOSST does not start. The last lines show the reason.
+
+| System | Folder |
+|---|---|
+| Windows | `%LOCALAPPDATA%\OOSST\logs` |
+| Linux | `~/.local/share/oosst/logs` |
+| Raspberry Pi without a screen | `/var/lib/oosst/.local/share/oosst/logs` |
+
+If you moved the library in the settings, the folder `logs` is in the new folder. OOSST keeps five files of 5 MB at most and deletes the oldest one.
 
 ## When to use the Diagnostics view
 

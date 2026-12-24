@@ -59,7 +59,7 @@ Open an issue on GitHub: [github.com/KajbaM/oosst/issues](https://github.com/Kaj
 1. What you did, step by step.
 2. What you saw, and what you expected.
 3. The OOSST version (Diagnostics → **About**), the operating system, the camera and the microphone.
-4. Optional: attach the file of **Download diagnostics bundle** from the **Diagnostics** view. The file has your settings and the names of the connected devices, but no shots and no traces. Read it before you attach it.
+4. Optional: attach the file of **Download diagnostics bundle** from the **Diagnostics** view. The file has your settings, the names of the connected devices and the last messages of OOSST, but no shots and no traces. Read it before you attach it. If OOSST does not start, attach the [log file](use/diagnostics.md#the-log-file).
 
 Search the open issues first. If somebody reported the same problem, add your information to that issue.
 

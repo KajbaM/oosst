@@ -5,6 +5,7 @@ import {
   formatBytes,
   formatDuration,
   historyHealth,
+  logHealth,
   sessionHealth,
   settingsHealth,
   stationHealth,
@@ -129,6 +130,16 @@ describe('FR-SET-010 diagnostics status badges', () => {
     expect(cameraHealth(doc).health).toBe('idle');
     doc.audio = { running: false };
     expect(audioHealth(doc).health).toBe('idle');
+  });
+
+  it('fr_data_010_lost_log_lines_and_write_errors_show', () => {
+    const log = { file: '/data/logs/oosst.log', bytes: 10, lost_lines: 0, error: null };
+    expect(logHealth(log).health).toBe('ok');
+    expect(logHealth({ ...log, lost_lines: 3 })).toEqual({ health: 'warn', note: '3 log lines were lost' });
+    expect(logHealth({ ...log, lost_lines: 3, error: 'disk full' })).toEqual({
+      health: 'error',
+      note: 'disk full',
+    });
   });
 
   it('nfr_rel_011_a_good_write_after_a_failed_one_is_a_warning', () => {

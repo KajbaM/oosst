@@ -29,7 +29,7 @@ test.beforeAll(async ({ request }) => {
       env: {
         ...process.env,
         OOSST_PORT: String(port),
-        OOSST_HISTORY_PATH: join(tmpdir(), `oosst-e2e-preview-${id}.db`),
+        OOSST_HISTORY_PATH: join(tmpdir(), `oosst-e2e-preview-${id}`, 'oosst.db'),
         OOSST_SETTINGS_PATH: join(tmpdir(), `oosst-e2e-preview-${id}.json`),
         OOSST_APP_SETTINGS_PATH: join(tmpdir(), `oosst-e2e-preview-${id}-app.json`),
       },

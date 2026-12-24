@@ -30,9 +30,17 @@ test('FR-SET-010 FR-DATA-008 about, licence and the diagnostics bundle', async (
   expect(file.suggestedFilename()).toBe('oosst-diagnostics.json');
   const path = await file.path();
   const { readFileSync } = await import('node:fs');
-  const bundle = JSON.parse(readFileSync(path, 'utf8')) as { schema: string; about: { license: string } };
+  const bundle = JSON.parse(readFileSync(path, 'utf8')) as {
+    schema: string;
+    about: { license: string };
+    log: string[];
+  };
   expect(bundle.schema).toBe('oosst.diagnostics_bundle.v1');
   expect(bundle.about.license).toBe('AGPL-3.0-or-later');
+  // FR-DATA-010: the bundle has the last lines of the log.
+  expect(bundle.log.some((line) => line.includes('station bound'))).toBe(true);
+  const log = page.getByRole('region', { name: 'Log diagnostics' });
+  await expect(log.locator('code')).toHaveText(/logs[\\/]oosst\.log$/);
 });
 
 /**

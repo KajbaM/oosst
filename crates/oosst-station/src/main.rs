@@ -51,6 +51,7 @@ mod hub_relay;
 mod hub_stations_api;
 mod library_lock;
 mod locations;
+mod log_file;
 mod logging;
 mod mdns;
 mod network;
@@ -221,6 +222,8 @@ const RUNTIME_WORKERS: usize = 4;
 const RUNTIME_END: Duration = Duration::from_secs(2);
 
 fn main() -> anyhow::Result<()> {
+    // The drop at the end writes the last lines to the log files.
+    let _log = logging::init();
     // A dataset run keeps its files in a temporary folder (FR-DATA-009).
     // The folder lives longer than the runtime, so no task uses it when the
     // drop deletes it.
@@ -244,11 +247,16 @@ fn main() -> anyhow::Result<()> {
         // not hold the process (NFR-REL-012).
         runtime.shutdown_timeout(RUNTIME_END);
     }
+    if let Err(error) = &result {
+        // The standard error output gets the error from `main`.
+        if log_file::is_open() {
+            tracing::error!("OOSST stops with an error: {error:#}");
+        }
+    }
     result
 }
 
 async fn station_main(scratch: Option<&locations::Scratch>) -> anyhow::Result<()> {
-    logging::init();
     #[cfg(windows)]
     raise_timer_resolution();
     // The stored app settings give the start values of `station.port` and
@@ -361,6 +369,11 @@ async fn station_main(scratch: Option<&locations::Scratch>) -> anyhow::Result<()
             library.display()
         ),
     };
+    // The log files are beside the library (FR-DATA-010). A dataset run has
+    // no folder that stays.
+    if scratch.is_none() {
+        log_file::open(library.with_file_name(log_file::FOLDER));
+    }
     // A station without a screen turns LAN access and mDNS on at its first
     // start (NFR-INST-010). A failure is logged; the station still starts.
     let first_boot = if options.headless {
