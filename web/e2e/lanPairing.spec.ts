@@ -353,8 +353,10 @@ test('FR-SET-008 QR code address selection changes the URL QR code and the pairi
     const chosen = first.addresses[first.addresses.length - 1];
     await selection.selectOption(chosen.host);
     await expect(section.getByRole('img', { name: `QR code of ${chosen.url}` })).toBeVisible();
-    await expect.poll(async () => (await network()).qr_url).toBe(chosen.url);
-    expect((await network()).qr_host).toBe(chosen.host);
+    // Wait for the stored setting. With one address, `qr_url` has this value
+    // also before the station stores the selection.
+    await expect.poll(async () => (await network()).qr_host).toBe(chosen.host);
+    expect((await network()).qr_url).toBe(chosen.url);
 
     // The pairing QR code uses the same address.
     await section.getByRole('button', { name: 'Add device' }).click();
