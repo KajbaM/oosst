@@ -32,7 +32,7 @@ Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-re
 
 #### Scenario: Update without room
 - **WHEN** the disk has no room for the copy before the migration, and the folder has 4 automatic backups (`crates/oosst-station/src/history/backups.rs`)
-- **THEN** the station deletes the oldest automatic backups until the copy has room, but keeps the newest one and every manual backup; without room after that, it does not start, changes nothing, and tells the needed and the free space
+- **THEN** the station deletes the oldest automatic backups until the copy has room, but keeps the newest one and every manual backup; when their size is not sufficient, it deletes none, does not start, and tells the needed and the free space
 
 #### Scenario: Restore of an older backup
 - **WHEN** a station that updated the library restores another backup of the older schema version (`crates/oosst-station/src/history/tests_v13.rs`)

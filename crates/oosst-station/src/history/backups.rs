@@ -8,7 +8,7 @@
 //! restore prepares a checked copy first, so a damaged backup or an error
 //! changes nothing in the live library.
 
-use super::{error, paired, schema, station};
+use super::{error, paired, room::NoRoom, schema, station};
 use rusqlite::{Connection, OpenFlags};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -168,14 +168,17 @@ pub(super) fn before_migration(
     let dir = folder(library);
     std::fs::create_dir_all(&dir).map_err(error)?;
     remove_parts(&dir);
-    make_room(library, 1, || super::room::check_copy(connection, library))
-        .and_then(|()| write_copy(connection, &dir.join(format!("{MIGRATION}{from}.db"))))
-        .map_err(|problem| {
-            format!(
-                "The update needs a copy of the library first, and OOSST could not write it: \
+    make_room(library, 1, Delete::OnlyIfSufficient, || {
+        super::room::check_copy(connection, library)
+    })
+    .map_err(|problem| problem.to_string())
+    .and_then(|()| write_copy(connection, &dir.join(format!("{MIGRATION}{from}.db"))))
+    .map_err(|problem| {
+        format!(
+            "The update needs a copy of the library first, and OOSST could not write it: \
                  {problem}. Delete files on this disk, then start OOSST again. No changes made"
-            )
-        })
+        )
+    })
 }
 
 /// Makes room at the start when the disk is too full to open the library
@@ -187,9 +190,21 @@ pub(super) fn make_room_at_start(library: &Path) {
     let _one = FOLDER_LOCK
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    if let Err(problem) = make_room(library, 1, || super::room::check_open(library)) {
+    if let Err(problem) = make_room(library, 1, Delete::AsMuchAsPossible, || {
+        super::room::check_open(library)
+    }) {
         tracing::error!(%problem, "no room on the disk at the start");
     }
+}
+
+/// What [`make_room`] does when all old backups together are too small.
+#[derive(Clone, Copy, PartialEq)]
+enum Delete {
+    /// It deletes nothing: a new copy is not possible, and the user keeps
+    /// the old ones.
+    OnlyIfSufficient,
+    /// It deletes them: each free byte helps the station to start.
+    AsMuchAsPossible,
 }
 
 /// Deletes the oldest automatic backups until `check` finds room for a new
@@ -198,11 +213,22 @@ pub(super) fn make_room_at_start(library: &Path) {
 fn make_room(
     library: &Path,
     keep: usize,
-    mut check: impl FnMut() -> Result<(), String>,
-) -> Result<(), String> {
+    delete: Delete,
+    mut check: impl FnMut() -> Result<(), NoRoom>,
+) -> Result<(), NoRoom> {
     let mut automatic = list(library);
     automatic.retain(|item| item["kind"] == "auto");
     let mut old = automatic.split_off(keep.min(automatic.len()));
+    let gain: u64 = old
+        .iter()
+        .filter_map(|item| item["size_bytes"].as_u64())
+        .sum();
+    if delete == Delete::OnlyIfSufficient {
+        check().or_else(|problem| match problem.missing <= gain {
+            true => Ok(()),
+            false => Err(problem),
+        })?;
+    }
     loop {
         let answer = check();
         let Some(oldest) = old.pop().filter(|_| answer.is_err()) else {
@@ -222,7 +248,7 @@ pub(super) fn make_room_for_daily(connection: &Connection, library: &Path, keep:
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let keep = keep.saturating_sub(1).max(1);
     // Without room, `create` gives the error.
-    let _ = make_room(library, keep, || {
+    let _ = make_room(library, keep, Delete::OnlyIfSufficient, || {
         super::room::check_copy(connection, library)
     });
 }
@@ -273,7 +299,9 @@ pub fn delete(library: &Path, name: &str) -> Result<Value, String> {
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let path = folder(library).join(name);
-    let found = entry(&path).filter(|_| !name.contains(['/', '\\']));
+    // `join` can leave the folder, for example with `../` or, on Windows,
+    // with `D:`. The name of the found file is then another one.
+    let found = entry(&path).filter(|found| found["name"] == name);
     let Some(deleted) = found else {
         return Err(format!("{NOT_FOUND}{name}"));
     };
@@ -293,7 +321,7 @@ pub fn restore(
     utc: &str,
 ) -> Result<Value, String> {
     let path = folder(library).join(name);
-    if name.contains(['/', '\\']) || entry(&path).is_none() {
+    if entry(&path).is_none_or(|found| found["name"] != name) {
         return Err(format!("{NOT_FOUND}{name}"));
     }
     check(library, name)?;
@@ -526,17 +554,23 @@ mod tests {
         let count = || list(&library).len();
         let room_for = |files: usize| {
             let library = library.clone();
-            move || match list(&library).len() <= files {
-                true => Ok(()),
-                false => Err("no room".to_owned()),
+            // Each file has one byte.
+            move || match list(&library).len().saturating_sub(files) {
+                0 => Ok(()),
+                missing => Err(NoRoom::of(missing as u64)),
             }
         };
-        make_room(&library, 1, room_for(5)).expect("room");
+        let only = Delete::OnlyIfSufficient;
+        make_room(&library, 1, only, room_for(5)).expect("room");
         assert_eq!(count(), 5, "nothing deleted");
-        make_room(&library, 1, room_for(4)).expect("room");
+        make_room(&library, 1, only, room_for(4)).expect("room");
         assert_eq!(count(), 4);
         assert!(!folder.join("oosst-20261101T000000Z-auto.db").exists());
-        make_room(&library, 1, room_for(0)).expect_err("no room");
+        // The two old backups are not sufficient, so they stay.
+        make_room(&library, 1, only, room_for(1)).expect_err("no room");
+        assert_eq!(count(), 4, "nothing deleted without a gain");
+        let all = Delete::AsMuchAsPossible;
+        make_room(&library, 1, all, room_for(1)).expect_err("no room");
         let mut names: Vec<String> = list(&library)
             .iter()
             .map(|item| item["name"].as_str().unwrap_or_default().to_owned())
