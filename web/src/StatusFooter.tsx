@@ -96,7 +96,9 @@ export default function StatusFooter({
         </span>
       ))}
       <span className="footer-right">
-        {snapshot.input_mode === 'camera' ? t('status.cameraLiveAim') : t('status.simulatedAimTrace30')}
+        {/* Without a session, `input_mode` has the start value and no input runs. */}
+        {snapshot.session_id !== null &&
+          (snapshot.input_mode === 'camera' ? t('status.cameraLiveAim') : t('status.simulatedAimTrace30'))}
       </span>
     </footer>
   );

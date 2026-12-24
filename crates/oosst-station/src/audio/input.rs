@@ -71,8 +71,22 @@ fn capture_devices(context: &Context) -> Result<(Vec<String>, Vec<DeviceId>), St
         unsafe { std::slice::from_raw_parts(infos.cast::<DeviceIdAndName>(), count as usize) };
     Ok(inputs
         .iter()
+        .filter(|input| !(cfg!(target_os = "linux") && is_alsa_null(input.id())))
         .map(|input| (input.name().to_owned(), input.id().clone()))
         .unzip())
+}
+
+/// True for the ALSA device `null`. It is not a microphone: it gives only
+/// zero samples ("Discard all samples (playback) or generate zero samples
+/// (capture)"). A Linux system without a sound server lists it first, also
+/// when no microphone is connected (FR-CAP-009).
+fn is_alsa_null(id: &DeviceId) -> bool {
+    // SAFETY: `DeviceId` is `repr(transparent)` over `ma_device_id`, a union
+    // of plain values. miniaudio sets the complete union to zero before it
+    // writes the id, so each byte is initialised, and the read of 5 bytes
+    // stays inside the value.
+    let start: [u8; 5] = unsafe { std::ptr::from_ref(id).cast::<[u8; 5]>().read() };
+    &start == b"null\0"
 }
 
 fn list(context: &Context) -> Result<Listed, String> {
@@ -208,7 +222,30 @@ pub fn resolve(
 
 #[cfg(test)]
 mod tests {
-    use super::{missing_reason, open_error};
+    use super::{is_alsa_null, missing_reason, open_error};
+
+    /// FR-CAP-009: the ALSA device `null` is not a microphone.
+    #[test]
+    fn fr_cap_009_the_alsa_null_device_is_not_an_input() {
+        let id = |name: &str| {
+            // SAFETY: `DeviceId` is `repr(transparent)` over a union of
+            // plain values, for which zero is a valid content.
+            let mut id: miniaudio::DeviceId = unsafe { std::mem::zeroed() };
+            // SAFETY: the union is longer than each name of this test.
+            unsafe {
+                std::ptr::copy_nonoverlapping(
+                    name.as_ptr(),
+                    std::ptr::from_mut(&mut id).cast::<u8>(),
+                    name.len(),
+                );
+            }
+            id
+        };
+        assert!(is_alsa_null(&id("null")));
+        for name in ["", ":3,0", "hw:CARD=VGA,DEV=0", "nullo", "default"] {
+            assert!(!is_alsa_null(&id(name)), "{name}");
+        }
+    }
 
     /// FR-CAP-009, A10: a microphone that the system blocks gives the
     /// setting that blocks it, not the miniaudio text "access denied".
