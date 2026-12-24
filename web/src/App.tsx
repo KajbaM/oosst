@@ -61,6 +61,7 @@ import ShotSummary, { DistancePanel } from './ShotSummary';
 import ShotTable from './ShotTable';
 import { shotsOnFace } from './sessionFace';
 import { statisticsShots } from './shotNumbers';
+import ViewBoundary from './ViewBoundary';
 import { perfWindow, stationBanners, useStationStatus, type StationPerf } from './stationStatus';
 import StatusFooter from './StatusFooter';
 import './LiveChrome.css';
@@ -1155,26 +1156,34 @@ export default function App() {
 
       {view === 'settings' ? (
         // FR-UI-008: the group counts the hidden settings that are not the default.
-        <HiddenSettingsGroup>
-          <SettingsPage sections={settingsPageSections} />
-        </HiddenSettingsGroup>
+        <ViewBoundary key="settings">
+          <HiddenSettingsGroup>
+            <SettingsPage sections={settingsPageSections} />
+          </HiddenSettingsGroup>
+        </ViewBoundary>
       ) : view === 'tools' ? (
-        <ToolsPage e2eP50Ms={streamStatus?.e2eP50Ms ?? null} e2eP95Ms={streamStatus?.e2eP95Ms ?? null} />
+        <ViewBoundary key="tools">
+          <ToolsPage e2eP50Ms={streamStatus?.e2eP50Ms ?? null} e2eP95Ms={streamStatus?.e2eP95Ms ?? null} />
+        </ViewBoundary>
       ) : view === 'diagnostics' ? (
-        <DiagnosticsPage simulatorControls={can('sim.shot')} bundle={sections.network} />
+        <ViewBoundary key="diagnostics">
+          <DiagnosticsPage simulatorControls={can('sim.shot')} bundle={sections.network} />
+        </ViewBoundary>
       ) : view === 'history' ? (
-        <HistoryPage
-          // A link of an earlier live session has no effect (FR-REP-001).
-          initialSessionId={historySelection.id === snapshot.session_id ? historySelection.id : null}
-          initialShotNumber={historySelection.id === snapshot.session_id ? historySelection.shot : null}
-          controls={controlAccess}
-          canSetKind={can('shot.set_kind')}
-          runningSessionId={
-            snapshot.status === 'running' || snapshot.status === 'paused' ? snapshot.session_id : null
-          }
-        />
+        <ViewBoundary key="history">
+          <HistoryPage
+            // A link of an earlier live session has no effect (FR-REP-001).
+            initialSessionId={historySelection.id === snapshot.session_id ? historySelection.id : null}
+            initialShotNumber={historySelection.id === snapshot.session_id ? historySelection.shot : null}
+            controls={controlAccess}
+            canSetKind={can('shot.set_kind')}
+            runningSessionId={
+              snapshot.status === 'running' || snapshot.status === 'paused' ? snapshot.session_id : null
+            }
+          />
+        </ViewBoundary>
       ) : view === 'coach' ? (
-        <>
+        <ViewBoundary key="coach">
           {sessionNotices}
           <CoachView
             context={{
@@ -1251,9 +1260,9 @@ export default function App() {
                   : undefined,
             }}
           />
-        </>
+        </ViewBoundary>
       ) : (
-        <>
+        <ViewBoundary key="live">
           <section className="session-bar">
             <div className="session-identity">
               <h1>{snapshot.session_id ? snapshot.title : t('app.readyWhenYou')}</h1>
@@ -1391,20 +1400,22 @@ export default function App() {
                   }}
                 />
               )}
-              <TargetView
-                // The series and shot choices belong to one session.
-                key={snapshot.session_id ?? ''}
-                correction={
-                  correctionPoint && correctedShot
-                    ? {
-                        shotNumber: correctedShot.number,
-                        point: correctionPoint,
-                        onPoint: setCorrectionPoint,
-                      }
-                    : null
-                }
-                {...targetProps}
-              />
+              {/* An error here keeps the session controls (NFR-REL-007). The series and shot
+                  choices belong to one session, so the key is the session. */}
+              <ViewBoundary key={snapshot.session_id ?? ''}>
+                <TargetView
+                  correction={
+                    correctionPoint && correctedShot
+                      ? {
+                          shotNumber: correctedShot.number,
+                          point: correctionPoint,
+                          onPoint: setCorrectionPoint,
+                        }
+                      : null
+                  }
+                  {...targetProps}
+                />
+              </ViewBoundary>
             </div>
 
             <aside className="live-side">
@@ -1424,7 +1435,9 @@ export default function App() {
                     onControlMs={(control_ms) => setAnalysisPreferences({ control_ms })}
                     lastShot={lastShot}
                   />
-                  <LiveGraphs {...liveGraphsProps} />
+                  <ViewBoundary>
+                    <LiveGraphs {...liveGraphsProps} />
+                  </ViewBoundary>
                   <section className="shots-section">
                     <div
                       className="side-tabs"
@@ -1462,40 +1475,42 @@ export default function App() {
                         {t('app.metricsUnavailable', { liveMetricsError })}
                       </div>
                     )}
-                    <div className="side-tab-body">
-                      {sideTab === 'shots' ? (
-                        <>
-                          <label className="show-deleted">
-                            <input
-                              type="checkbox"
-                              checked={showDeleted}
-                              onChange={(event) => setShowDeleted(event.target.checked)}
-                            />{' '}
-                            {t('app.showDeleted')}
-                          </label>
-                          <HoleDetection view={snapshot.hole_detection} shots={snapshot.shots} />
-                          <RejectedShots
-                            events={soundLog.log.events}
-                            onPromote={
-                              can('shot.promote')
-                                ? (id) => void command('shot.promote', { sound_event_id: id })
-                                : undefined
-                            }
-                            onRestore={
-                              can('shot.restore') ? (shotId) => editShot('shot.restore', shotId) : undefined
-                            }
-                          />
-                          <ShotTable {...shotTableProps} />
-                        </>
-                      ) : sideTab === 'stats' ? (
-                        <SessionStats {...statsProps} />
-                      ) : (
-                        <>
-                          <AnalysisOptions />
-                          <AnalysisGraphs shots={countedShots} />
-                        </>
-                      )}
-                    </div>
+                    <ViewBoundary key={sideTab}>
+                      <div className="side-tab-body">
+                        {sideTab === 'shots' ? (
+                          <>
+                            <label className="show-deleted">
+                              <input
+                                type="checkbox"
+                                checked={showDeleted}
+                                onChange={(event) => setShowDeleted(event.target.checked)}
+                              />{' '}
+                              {t('app.showDeleted')}
+                            </label>
+                            <HoleDetection view={snapshot.hole_detection} shots={snapshot.shots} />
+                            <RejectedShots
+                              events={soundLog.log.events}
+                              onPromote={
+                                can('shot.promote')
+                                  ? (id) => void command('shot.promote', { sound_event_id: id })
+                                  : undefined
+                              }
+                              onRestore={
+                                can('shot.restore') ? (shotId) => editShot('shot.restore', shotId) : undefined
+                              }
+                            />
+                            <ShotTable {...shotTableProps} />
+                          </>
+                        ) : sideTab === 'stats' ? (
+                          <SessionStats {...statsProps} />
+                        ) : (
+                          <>
+                            <AnalysisOptions />
+                            <AnalysisGraphs shots={countedShots} />
+                          </>
+                        )}
+                      </div>
+                    </ViewBoundary>
                   </section>
                 </>
               )}
@@ -1636,7 +1651,7 @@ export default function App() {
               </form>
             </div>
           )}
-        </>
+        </ViewBoundary>
       )}
       <StatusFooter
         connected={connected}

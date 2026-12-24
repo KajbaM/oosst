@@ -1672,6 +1672,34 @@ td {
   font-size: 11px;
   line-height: 1.5;
 }
+/* One part of the page has an error (NFR-REL-007). */
+.view-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 16px;
+  padding: 14px;
+  color: var(--soft);
+  border-left: 3px solid var(--c-orange-56);
+  background: var(--n-16-3);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.view-error > svg {
+  flex: 0 0 auto;
+  color: var(--c-orange-71-3);
+}
+.view-error > div {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.view-error p {
+  margin: 0;
+}
+.view-error code {
+  overflow-wrap: anywhere;
+}
 .settings-warning svg {
   flex: 0 0 auto;
   margin-top: 1px;

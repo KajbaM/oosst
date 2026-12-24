@@ -658,6 +658,7 @@ These are the defaults; all thresholds are configurable in Settings → Trace an
 - Below 1100 px width, the shot drawer is a sheet at the bottom of the screen, at most 60 % of the viewport height. Space below the grid lets the user scroll each panel above the sheet.
 - On a laptop screen of 768 px height, the shot log of the Live view has a minimum height of 160 px. Then the target, the control metrics, the graphs, the shot log and the session controls fit the viewport.
 - The phone layout of the Live view is one column: the target, the last shot, the control metrics, the graphs and the shot table.
+- An error of one view, of the target, of the Live graphs or of the side panel stops only this part (NFR-REL-007, `web/src/ViewBoundary.tsx`). The part shows the error text and "Try again". A new part of the page that can fail alone gets its own `ViewBoundary`.
 - The Playwright tests in `web/e2e/responsive.spec.ts` use 1366×768, 1024×768, 1180×820 in both orientations, and 390×844. The touch tests use a context with touch on.
 
 *Help (2026-11-21, NFR-USA-008):* the top bar has a **Help** link to the page of the user guide for the current view, and the Calibration section has **Help: calibration**. The guide (`docs/user/`) is rendered at build time and served by the station at `/help/`, so it works offline.

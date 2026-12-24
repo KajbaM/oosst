@@ -1248,3 +1248,41 @@ test('FR-LIVE-009 Space replays the last shot on the live target and pauses it',
   await page.getByRole('button', { name: 'Replay trace', exact: true }).click();
   await expect(canvas).toHaveAttribute('data-replay-active', 'true');
 });
+
+test('NFR-REL-007 an error of History does not stop the other views', async ({ page }) => {
+  await mockLive(page);
+  const summary = { id: 'broken', title: 'Broken', started_utc: '2026-12-24T08:00:00Z', shots: 1 };
+  await page.route('**/api/v1/history/sessions', (route) => route.fulfill({ json: [summary] }));
+  await openLive(page);
+  // The detail of the mock has no snapshot, so History has an error.
+  await page.getByRole('tab', { name: 'History' }).click();
+  const error = page.locator('.view-error');
+  await expect(error).toContainText('This part of the page has an error.');
+  await page.getByRole('tab', { name: 'Live' }).click();
+  await expect(page.getByRole('heading', { name: 'UI fixture', exact: true })).toBeVisible();
+  await expect(error).toHaveCount(0);
+  // The next visit reads the sessions again.
+  await page.route('**/api/v1/history/sessions', (route) => route.fulfill({ json: [] }));
+  await page.getByRole('tab', { name: 'History' }).click();
+  await expect(page.getByRole('heading', { name: 'Session history', exact: true })).toBeVisible();
+  await expect(error).toHaveCount(0);
+});
+
+test('NFR-REL-007 an error of the Live graphs keeps the target and the session controls', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const observe = ResizeObserver.prototype.observe;
+    ResizeObserver.prototype.observe = function (target, options) {
+      if (target.matches('.live-graphs .live-plot')) throw new Error('graph fixture error');
+      observe.call(this, target, options);
+    };
+  });
+  const mock = await mockLive(page);
+  await openLive(page);
+  aims(mock, 0, 100, wiggle);
+  await expect(page.locator('.view-error')).toContainText('graph fixture error');
+  await expect(page.locator('canvas.target-canvas')).toBeVisible();
+  await expect(page.locator('.session-bar').getByRole('heading', { name: 'UI fixture' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Shots' })).toBeVisible();
+});
