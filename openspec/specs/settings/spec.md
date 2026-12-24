@@ -300,7 +300,7 @@ Priority: M (Must) · Milestone: M8 · Ref: 13 §7.4 · Origin: `docs/archive/04
 - **THEN** the form shows nine number inputs with their schema defaults, the patch sets the whole `metrics.release_quality_weights` object with `v` 3, a part that is not a number is refused by the core validator, and Reset gives `v` 6 back
 
 ### Requirement: FR-SET-009 Data page (location, backups, export/import, delete)
-The Settings page SHALL have a Data section with the library location and size, the backups (the automatic daily backups of FR-DATA-006, a manual backup and a restore), the settings and session file transfers, and the deletion of all sessions after a confirmation.
+The Settings page SHALL have a Data section with the library location and size, the free space, the backups (the automatic daily backups of FR-DATA-006, a manual backup, a restore and a delete), the settings and session file transfers, and the deletion of all sessions after a confirmation.
 
 Priority: M (Must) · Milestone: M8 · Ref: 16 §7–8 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -319,6 +319,10 @@ Priority: M (Must) · Milestone: M8 · Ref: 16 §7–8 · Origin: `docs/archive/
 #### Scenario: Restore
 - **WHEN** the owner restores a backup and confirms it while no session is open
 - **THEN** the station first backs up the current library, then the library has the content of the backup, and History lists its sessions
+
+#### Scenario: Delete a backup
+- **WHEN** the owner deletes a backup and confirms it, also while a session is open (`crates/oosst-station/src/history/backups.rs`, `crates/oosst-station/tests/data_page.rs`, `web/e2e/dataPage.spec.ts`)
+- **THEN** only this backup goes away, a name that is not a backup in the list answers 404, and after the delete of the automatic backup of the day the running station writes no other one on this day
 
 #### Scenario: Restore refused during a session
 - **WHEN** a session is created, running or paused
