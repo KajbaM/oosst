@@ -46,6 +46,7 @@ pub use migrate::{
 pub use migrate_units::{migrate_units, UnitContext, UnitKeyChange, REFERENCE_WIDTH_PX};
 pub use shot::*;
 pub use tools::*;
+use validate::validate_node;
 pub use validate::validate_value;
 
 use schemars::{JsonSchema, Schema, SchemaGenerator};
@@ -119,16 +120,24 @@ impl std::error::Error for SettingsError {}
 impl Settings {
     /// The JSON Schema served at `/api/v1/settings/schema` (docs/17 §4.2).
     pub fn schema() -> Value {
-        let mut schema = Value::from(schemars::schema_for!(Settings));
-        mark_levels(&mut schema);
-        schema
+        Self::schema_once().clone()
+    }
+
+    /// The schema without a copy. It is generated once: the UI validates
+    /// the display settings for each drawn frame, and one generation takes
+    /// longer than the frame itself (NFR-PERF-005).
+    fn schema_once() -> &'static Value {
+        static SCHEMA: std::sync::OnceLock<Value> = std::sync::OnceLock::new();
+        SCHEMA.get_or_init(|| {
+            let mut schema = Value::from(schemars::schema_for!(Settings));
+            mark_levels(&mut schema);
+            schema
+        })
     }
 
     /// Validates `value` (a complete settings document) against the schema.
     pub fn validate_json(value: &Value) -> Result<(), SettingsError> {
-        // The schema is generated once: every patch validates against it.
-        static SCHEMA: std::sync::OnceLock<Value> = std::sync::OnceLock::new();
-        let errors = validate_value(SCHEMA.get_or_init(Self::schema), value);
+        let errors = validate_value(Self::schema_once(), value);
         if errors.is_empty() {
             Ok(())
         } else {
@@ -173,10 +182,10 @@ impl Settings {
 
     /// Every leaf setting with its dotted key, scope, apply mode and default.
     pub fn leaves() -> Vec<SettingLeaf> {
-        let schema = Self::schema();
+        let schema = Self::schema_once();
         let defaults = serde_json::to_value(Settings::default()).unwrap_or(Value::Null);
         let mut leaves = Vec::new();
-        walk(&schema, &schema, &defaults, "", None, None, &mut leaves);
+        walk(schema, schema, &defaults, "", None, None, &mut leaves);
         leaves
     }
 
@@ -198,29 +207,16 @@ impl Settings {
     /// The resolved JSON Schema node of the leaf `key` (for example its
     /// `minimum`, `maximum` and `description`), or `None` for an unknown key.
     pub fn leaf_schema(key: &str) -> Option<Value> {
-        let root = Self::schema();
-        leaf_node(&root, key).map(|node| resolve(&root, node).clone())
+        let root = Self::schema_once();
+        leaf_node(root, key).map(|node| resolve(root, node).clone())
     }
 
     /// Validates one value against the schema of the leaf `key`.
     pub fn validate_leaf(key: &str, value: &Value) -> Result<(), SettingsError> {
-        let root = Self::schema();
-        let node = leaf_node(&root, key)
+        let root = Self::schema_once();
+        let node = leaf_node(root, key)
             .ok_or_else(|| SettingsError(vec![format!("unknown setting `{key}`")]))?;
-        let mut wrapped = Map::new();
-        if let Some(defs) = root.get("$defs") {
-            wrapped.insert("$defs".into(), defs.clone());
-        }
-        let mut leaf_schema = node.clone();
-        if let (Value::Object(leaf), Value::Object(extra)) =
-            (&mut leaf_schema, Value::Object(wrapped))
-        {
-            leaf.extend(extra);
-        }
-        let errors = validate_value(&leaf_schema, value)
-            .into_iter()
-            .map(|e| e.replacen("$", key, 1))
-            .collect::<Vec<_>>();
+        let errors = validate_node(root, node, value, key);
         if errors.is_empty() {
             Ok(())
         } else {
