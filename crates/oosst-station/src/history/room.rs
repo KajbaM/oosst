@@ -140,10 +140,41 @@ fn reusable_bytes(connection: &Connection) -> Result<u64, String> {
     Ok(pragma(connection, "freelist_count")? * pragma(connection, "page_size")?)
 }
 
+/// The disk has no room. `missing` is the space that a delete must give.
+#[derive(Debug, PartialEq)]
+pub(super) struct NoRoom {
+    pub(super) missing: u64,
+    text: String,
+}
+
+#[cfg(test)]
+impl NoRoom {
+    pub(super) fn of(missing: u64) -> Self {
+        let text = "no room".to_owned();
+        Self { missing, text }
+    }
+}
+
+impl std::fmt::Display for NoRoom {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.text)
+    }
+}
+
+/// Another error of a check: no delete can correct it.
+impl From<String> for NoRoom {
+    fn from(text: String) -> Self {
+        Self {
+            missing: u64::MAX,
+            text,
+        }
+    }
+}
+
 /// An error when the disk has no room for a copy of the library. A copy
 /// has no free pages. Without this check, the copy fills the disk, and the
 /// writes of a session fail until the copy stops.
-pub(super) fn check_copy(connection: &Connection, library: &Path) -> Result<(), String> {
+pub(super) fn check_copy(connection: &Connection, library: &Path) -> Result<(), NoRoom> {
     let Some(free) = crate::readiness_api::free_bytes(library) else {
         return Ok(());
     };
@@ -164,23 +195,26 @@ pub(super) fn cannot_open(library: &Path) -> bool {
 
 /// An error while the disk has less than the room for the writes of a
 /// session.
-pub(super) fn check_open(library: &Path) -> Result<(), String> {
+pub(super) fn check_open(library: &Path) -> Result<(), NoRoom> {
     match crate::readiness_api::free_bytes(library) {
         Some(free) => copy_fits(0, free),
         None => Ok(()),
     }
 }
 
-fn copy_fits(used: u64, free: u64) -> Result<(), String> {
+fn copy_fits(used: u64, free: u64) -> Result<(), NoRoom> {
     let needed = used.saturating_add(STOP_ROOM_BYTES);
     if free >= needed {
         return Ok(());
     }
-    Err(format!(
-        "it needs {} MB, and the disk has {} MB free",
-        needed.div_ceil(MB),
-        free / MB
-    ))
+    Err(NoRoom {
+        missing: needed - free,
+        text: format!(
+            "it needs {} MB, and the disk has {} MB free",
+            needed.div_ceil(MB),
+            free / MB
+        ),
+    })
 }
 
 #[cfg(test)]
@@ -192,9 +226,10 @@ mod tests {
     #[test]
     fn nfr_rel_014_a_copy_keeps_the_room() {
         assert!(copy_fits(10 * MB, 74 * MB).is_ok());
+        let no_room = copy_fits(10 * MB, 74 * MB - 1).expect_err("no room");
         assert_eq!(
-            copy_fits(10 * MB, 74 * MB - 1).expect_err("no room"),
-            "it needs 74 MB, and the disk has 73 MB free"
+            (no_room.missing, no_room.to_string().as_str()),
+            (1, "it needs 74 MB, and the disk has 73 MB free")
         );
     }
 
