@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { AlertTriangle, Camera, Crosshair, RefreshCw } from 'lucide-react';
+import { AlertTriangle, Camera, Crosshair, Maximize, Minimize, RefreshCw } from 'lucide-react';
 import AudioSettings from './AudioSettings';
 import CameraControls from './CameraControls';
 import DetectionSettings from './DetectionSettings';
 import { FrameWidthContext } from './frameWidth';
+import { useFullscreen } from './fullscreen';
+import { PreviewWindowLink } from './PreviewPage';
 import ThresholdEditor from './ThresholdEditor';
 import TraceSettings from './TraceSettings';
 import TrackingSettings from './TrackingSettings';
@@ -182,6 +184,8 @@ export default function CameraSettings({
   const [activeMode, setActiveMode] = useState<CameraModeSetting | null>(null);
   const [loading, setLoading] = useState(true);
   const [previewing, setPreviewing] = useState(false);
+  const previewBand = useRef<HTMLElement>(null);
+  const fullscreen = useFullscreen(previewBand);
   const [debugView, setDebugView] = useState<DebugView>('raw');
   const [pipelinePerformance, setPipelinePerformance] = useState<CameraPerformance | null>(null);
   // D1 threshold settings live in the station settings document (A3).
@@ -681,6 +685,7 @@ export default function CameraSettings({
             className={`settings-band preview-band ${previewShown ? 'preview-band-live' : ''}`}
             hidden={!vision}
             aria-label={t('camera.cameraPreview')}
+            ref={previewBand}
           >
             <div className="settings-section-heading">
               <span className="settings-section-icon">
@@ -689,6 +694,24 @@ export default function CameraSettings({
               <div>
                 <h2>{t('camera.cameraPreview')}</h2>
               </div>
+              {previewShown && selectedDevice && (
+                <div className="preview-actions">
+                  {fullscreen.toggle && (
+                    <button
+                      type="button"
+                      className="button button-secondary icon-button"
+                      aria-label={t(fullscreen.active ? 'preview.exitFullScreen' : 'preview.fullScreen')}
+                      title={t(fullscreen.active ? 'preview.exitFullScreen' : 'preview.fullScreen')}
+                      onClick={fullscreen.toggle}
+                    >
+                      {fullscreen.active ? <Minimize size={15} /> : <Maximize size={15} />}
+                    </button>
+                  )}
+                  {!fullscreen.active && (
+                    <PreviewWindowLink deviceId={selectedDevice.id} targetId={targetId} />
+                  )}
+                </div>
+              )}
               <button
                 className="button button-secondary preview-toggle"
                 onClick={() => setPreviewing((current) => !current)}
@@ -701,6 +724,7 @@ export default function CameraSettings({
               <CameraPreview
                 deviceId={selectedDevice.id}
                 debugView={uiMode === 'advanced' ? debugView : 'raw'}
+                large={fullscreen.active}
                 targetId={targetId}
                 alt={t('camera.liveFrameSelectedCamera')}
                 orientation={orientation?.targetId === targetId ? orientation.value : undefined}

@@ -4,6 +4,8 @@ import initWasm, { core_version } from '../pkg/oosst_wasm';
 import App from './App';
 import { NotificationProvider } from './Notifications';
 import PairEntry from './ClaimPage';
+import PreviewPage from './PreviewPage';
+import { PREVIEW_PATH } from './previewWindow';
 import HubView from './hub/HubView';
 import { stationMode } from './hub/stationMode';
 import './theme.css';
@@ -26,10 +28,12 @@ if (window.location.pathname === '/pair') {
       return stationMode();
     })
     .then((mode) => {
+      // The camera preview in its own window (FR-SET-013).
+      const page = window.location.pathname === PREVIEW_PATH ? <PreviewPage /> : <App />;
       // A hub (`--hub`, FR-HUB-001) shows the grid of the lanes (FR-HUB-004).
       ReactDOM.createRoot(document.getElementById('root')!).render(
         <React.StrictMode>
-          <NotificationProvider>{mode === 'hub' ? <HubView /> : <App />}</NotificationProvider>
+          <NotificationProvider>{mode === 'hub' ? <HubView /> : page}</NotificationProvider>
         </React.StrictMode>,
       );
     })

@@ -470,6 +470,13 @@ const en = {
   'wizard.orientation.proposal':
     'Proposal: rotation {rotate}° · mirror horizontally {mirrorH} · mirror vertically {mirrorV}',
   'wizard.orientation.noProposal': 'No orientation fits the two moves. Do the step again.',
+  'preview.fullScreen': 'Full screen',
+  'preview.exitFullScreen': 'Exit full screen',
+  'preview.ownWindow': 'Open in its own window',
+  'preview.windowTitle': 'Camera preview',
+  'preview.noCamera': 'No camera is selected. Select a camera in Settings → Camera.',
+  'preview.failed': 'The camera preview stopped.',
+  'preview.tryAgain': 'Try again',
   'focus.label': 'Focus',
   'focus.value': '{value} %',
   'focus.reset': 'Reset best',

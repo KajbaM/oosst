@@ -141,3 +141,69 @@ test('FR-CAP-002 the camera ends in the mode that the user selected last', async
   await expect.poll(() => sent).toEqual([2, 1]);
   await expect(rate.locator('option:checked')).toHaveText('100 fps');
 });
+
+test('FR-SET-013 the preview fills the screen and its own window', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto(`${base}/`);
+  await openSettings(page, 'Camera');
+  await expect(page.getByRole('button', { name: 'Full screen' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Start preview' }).click();
+  const image = page.getByRole('img', { name: 'Live frame from the selected camera' });
+  const small = (await image.boundingBox())!;
+
+  // Full screen: a larger image with the focus bar, in the camera width.
+  await page.getByRole('button', { name: 'Full screen' }).click();
+  await expect(page.getByRole('button', { name: 'Exit full screen' })).toBeVisible();
+  await expect(image).toHaveAttribute('src', /max_width=1920$/);
+  await expect.poll(async () => (await image.boundingBox())!.height).toBeGreaterThan(1.4 * small.height);
+  await expect(page.getByRole('meter', { name: 'Focus' })).toBeInViewport({ ratio: 1 });
+  await expect(image).toBeInViewport({ ratio: 1 });
+  await page.getByRole('button', { name: 'Exit full screen' }).click();
+  await expect(image).toHaveAttribute('src', /max_width=640$/);
+  await expect(page.getByRole('heading', { name: 'Camera controls' })).toBeVisible();
+
+  // Its own window: the settings stay open in the first window.
+  const opened = page.waitForEvent('popup');
+  await page.getByRole('link', { name: 'Open in its own window' }).click();
+  const own = await opened;
+  await own.setViewportSize({ width: 1000, height: 860 });
+  const large = own.getByRole('img', { name: 'Live frame from the selected camera' });
+  await expect.poll(() => large.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBe(640);
+  expect((await large.boundingBox())!.width).toBeGreaterThan(900);
+  await expect(large).toBeInViewport({ ratio: 1 });
+  await expect(own.getByRole('meter', { name: 'Focus' })).toBeInViewport({ ratio: 1 });
+  await expect(own).toHaveTitle('Camera preview');
+  await expect(page.getByRole('button', { name: 'Stop preview' })).toBeVisible();
+
+  // Without a camera in the address, the page shows the selected camera.
+  await own.setViewportSize({ width: 390, height: 844 });
+  await own.goto(`${base}/preview`);
+  await expect.poll(() => large.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBe(640);
+  await expect(large).toBeInViewport({ ratio: 1 });
+  await own.goto(`${base}/preview?camera=missing`);
+  await expect(own.getByRole('alert')).toContainText('missing');
+  await expect(own.getByRole('button', { name: 'Try again' })).toBeVisible();
+});
+
+test('FR-SET-013 the preview window follows a new image size', async ({ page }) => {
+  let run = 1;
+  await page.route('**/api/v1/devices/cameras/*/performance', async (route) => {
+    const real = (await (await route.fetch()).json()) as object | null;
+    await route.fulfill({ json: { ...real, run } });
+  });
+  await page.route('**/api/v1/devices/cameras/*/modes', async (route) => {
+    const real = (await (await route.fetch()).json()) as object;
+    const size = run === 1 ? { width: 640, height: 480 } : { width: 1280, height: 720 };
+    const mode = { fourcc: 'MJPG', interval_numerator: 1, interval_denominator: 100, ...size };
+    await route.fulfill({ json: { ...real, fallback_mode: mode } });
+  });
+  await page.goto(`${base}/preview`);
+  const frame = page.locator('[style*="--preview-aspect"]');
+  const aspect = () =>
+    frame.evaluate((element: HTMLElement) =>
+      Number(element.style.getPropertyValue('--preview-aspect')).toFixed(2),
+    );
+  await expect.poll(aspect).toBe('1.33');
+  run = 2;
+  await expect.poll(aspect).toBe('1.78');
+});
