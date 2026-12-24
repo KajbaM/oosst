@@ -10,6 +10,7 @@ use super::{
     CameraCalibration, CameraCircleObservation, CameraSettingsStore, DetectionSnapshot,
     FrameSource, LatestLumaFrame, RawFrame,
 };
+use oosst_core::vision::quality::{QualityMeter, QualityUpdate};
 use std::{
     sync::atomic::{AtomicBool, Ordering},
     time::Duration,
@@ -468,6 +469,7 @@ fn stream_pipeline(
                 // made every 25 frames; the mean uses every 8th pixel (A4).
                 let mut flicker = oosst_core::vision::flicker::FlickerDetector::default();
                 let mut flicker_frames = 0_u32;
+                let mut quality_meter = QualityMeter::default();
                 vision_ready.store(true, Ordering::Release);
                 while running.load(Ordering::Acquire) || !captured.is_empty() {
                     let Some((read_at, sequence, frame)) = captured.pop() else {
@@ -599,21 +601,34 @@ fn stream_pipeline(
                     }
                     let released =
                         tracker.process(&luma_frame, time.t_us, sequence, &detector, None);
-                    // Image quality of the held circle in this frame (FR-CAL-003),
-                    // with the flicker report every 25 frames.
-                    if flicker_frames.is_multiple_of(25) {
-                        if let Some(held) = released.held {
-                            let quality = oosst_core::vision::quality::image_quality(
-                                &luma_frame,
-                                f64::from(held.u_px),
-                                f64::from(held.v_px),
-                                f64::from(held.r_px),
-                                frame.exposure_us.map(f64::from),
-                            );
-                            counters
-                                .image_quality
-                                .store(Some(std::sync::Arc::new(quality)));
-                        }
+                    // Image quality of the circle in this frame (FR-CAL-003).
+                    // Without the spike filter, the tracker holds no sample.
+                    let circle = released
+                        .held
+                        .or_else(|| {
+                            released
+                                .iter()
+                                .map(|item| item.sample)
+                                .find(|sample| sample.seq == sequence && sample.is_valid())
+                        })
+                        .map(|sample| {
+                            (
+                                f64::from(sample.u_px),
+                                f64::from(sample.v_px),
+                                f64::from(sample.r_px),
+                            )
+                        });
+                    match quality_meter.update(
+                        &luma_frame,
+                        time.t_us,
+                        circle,
+                        frame.exposure_us.map(f64::from),
+                    ) {
+                        QualityUpdate::Keep => {}
+                        QualityUpdate::Lost => counters.image_quality.store(None),
+                        QualityUpdate::New(quality) => counters
+                            .image_quality
+                            .store(Some(std::sync::Arc::new(quality))),
                     }
                     if let Some(frame) = debug_request.and_then(|_| detector.take_debug()) {
                         counters.debug.frames.fetch_add(1, Ordering::Relaxed);

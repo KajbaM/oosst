@@ -15,7 +15,9 @@ You select the camera and the microphone, see the target in the camera preview, 
 3. In **Capture mode**, select the mode with the highest frame rate (for example 640 × 480 at 100 fps). The station applies the mode at once.
 4. Click **Start preview**. The preview shows the camera image.
    - On a slow computer or a slow network, set a lower **Maximum preview fps (this browser)** or **Maximum preview width in px (this browser)** below the preview. These limits apply to this browser only. They do not change the camera mode or the tracking.
-5. Aim at the target. Turn the focus ring of the lens until the edge of the black area is sharp.
+5. Aim at the target. Turn the focus ring of the lens slowly until the bar **Focus** below the preview has its highest value.
+   - The white mark on the bar shows the best value. If you turn too far, turn back to this mark. The grey mark shows the value of a sharp image.
+   - If you change the distance or the target, click **Reset best**.
 6. Click the group **Calibration** in the list at the left. The preview continues.
 7. Click **Find target**. The preview marks the dark circle. The line under the preview shows the diameter of the circle and the confidence.
 8. In **ISSF target**, select your target, then click **Lock scale**. The line shows the scale in px/mm.

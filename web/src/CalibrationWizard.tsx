@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { Wand2 } from 'lucide-react';
 import { errorMessage, requestJson } from './api';
 import CalibrationDiffTable from './CalibrationDiffTable';
-import type { CameraPerformance } from './types';
+import { useCameraPerformance } from './cameraPerformance';
+import { FOCUS_POLL_MS, FocusMeter } from './FocusMeter';
 import { t, type MessageKey } from './i18n';
 import WizardCheck from './WizardCheck';
 import { DeviceCheckPanel, TeachShotsPanel, type DeviceCheck } from './WizardStationSteps';
@@ -120,29 +121,20 @@ function Advice({ text }: { text: string }) {
  * delivered frame rate; this panel reads them from the camera performance.
  */
 function ImageQualityPanel({ deviceId }: { deviceId: string }) {
-  const [performance, setPerformance] = useState<CameraPerformance | null>(null);
-  useEffect(() => {
-    if (!deviceId) return;
-    let active = true;
-    const load = () =>
-      requestJson<CameraPerformance | null>(
-        `/api/v1/devices/cameras/${encodeURIComponent(deviceId)}/performance`,
-      )
-        .then((answer) => active && setPerformance(answer))
-        .catch(() => active && setPerformance(null));
-    void load();
-    const timer = window.setInterval(() => void load(), 500);
-    return () => {
-      active = false;
-      window.clearInterval(timer);
-    };
-  }, [deviceId]);
+  const performance = useCameraPerformance(deviceId, FOCUS_POLL_MS);
   const quality = performance?.image_quality;
-  if (!quality) return <p className="wizard-instruction">{t('wizard.imageQuality.waiting')}</p>;
+  if (!quality)
+    return (
+      <>
+        <p className="wizard-instruction">{t('wizard.imageQuality.waiting')}</p>
+        <FocusMeter quality={null} />
+      </>
+    );
   const rate = performance?.rate;
   return (
     <>
       <p className="wizard-instruction">{t('wizard.imageQuality.instruction')}</p>
+      <FocusMeter quality={quality} />
       <ul className="wizard-checks" aria-label={t('wizard.imageQuality.checks')}>
         <WizardCheck
           ok={quality.sharp}

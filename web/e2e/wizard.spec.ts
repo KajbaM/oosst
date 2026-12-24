@@ -222,6 +222,7 @@ test('FR-CAL-007 FR-CAL-003 chained wizard shows the image-quality checks, accep
     await expect(checks).toContainText('Motion blur at 50 mm/s');
     await expect(checks).toContainText('Frame rate');
     await expect(checks.getByRole('listitem')).toHaveCount(4);
+    await expect(screen.getByRole('meter', { name: 'Focus' })).toBeVisible();
     // The step only advises: Accept passes it.
     await wizard.getByRole('button', { name: 'Accept' }).click();
     await expect(steps.getByRole('listitem').nth(2)).toHaveText('Image quality · passed');
