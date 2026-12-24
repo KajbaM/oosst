@@ -2095,11 +2095,43 @@
             "scale_source": "distance",
             "style": "plain_black"
           }
+        },
+        "sight": {
+          "$ref": "#/$defs/ToolsSightSettings",
+          "default": {
+            "click_distance_m": 10.0,
+            "click_mm": 1.0
+          }
         }
       },
       "type": "object",
       "x-apply": "live",
       "x-scope": "client"
+    },
+    "ToolsSightSettings": {
+      "additionalProperties": false,
+      "description": "The sight of the gun for the sight adjustment (FR-TOOL-008).",
+      "properties": {
+        "click_distance_m": {
+          "default": 10.0,
+          "description": "The distance of `click_mm`, m.",
+          "format": "double",
+          "maximum": 300.0,
+          "minimum": 1.0,
+          "type": "number",
+          "x-oosst-level": "basic"
+        },
+        "click_mm": {
+          "default": 1.0,
+          "description": "How far one click moves the impact at `click_distance_m`, mm. The\nmanual of the gun gives it.",
+          "format": "double",
+          "maximum": 100.0,
+          "minimum": 0.01,
+          "type": "number",
+          "x-oosst-level": "basic"
+        }
+      },
+      "type": "object"
     },
     "TraceColorPreset": {
       "enum": [
@@ -2633,6 +2665,10 @@
           "ruler_measured_mm": 100.0,
           "scale_source": "distance",
           "style": "plain_black"
+        },
+        "sight": {
+          "click_distance_m": 10.0,
+          "click_mm": 1.0
         }
       }
     },

@@ -313,6 +313,12 @@ h = h_eye + (H_target_real − h_eye) · k
 - Worked example: 10 m Air Pistol (H = 1.40 m), D = 5.0 m, e = 0.7 m, h_eye = 1.60 m. Then k = 5.7 / 10.7 = 0.5327, h = 1.60 − 0.20 · 0.5327 = 1.493 m and θ = −1.07°. The black diameter is 59.5 · k = 31.7 mm.
 - The lens values of §5 use the camera distance D, not D + e.
 - The Reduced distance tool also shows the longest practice distance at which the scaled card, the rulers and the footer fit on one A4 or A3 sheet. The page has a margin of 6 mm on each side and a band of 30 mm at the bottom for the rulers and the footer. The page can turn 90°; the card does not turn.
+- **Distance for an existing card** (FR-TOOL-007): the measured black diameter gives the scale, and the scale gives the distance. A card with k > 1 or D ≤ 0 has no practice distance.
+```
+k = measured black / black_diameter
+D = k · (D_nom + e) − e
+```
+- **Sight adjustment** (FR-TOOL-008): one click of a sight is an angle. The manual of the gun gives its movement `c` at the distance D_c, so one click moves the impact on the official target by `c_nom = c · D_nom / D_c`. The clicks for one axis are `round(−MPI / c_nom)`; a positive number moves the impact to the right or up. More than 1000 clicks are an input error.
 - The projectile used for scoring is **not** scaled. Scoring works in nominal mm, so the nominal calibre applies automatically.
 
 ---
