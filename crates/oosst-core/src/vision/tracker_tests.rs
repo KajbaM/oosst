@@ -476,6 +476,23 @@ fn fr_det_008_fr_det_014_each_gate_rejects_with_its_reason_flag() {
     assert_counters_add_up(c);
 }
 
+/// FR-DET-014: a disc of blank paper is not a target with a low confidence.
+#[test]
+fn fr_det_014_a_faint_disc_counts_as_no_target() {
+    let mut run = Run::new(config(LOCKED, true));
+    for confidence in [0.0, 0.02, 0.08, 0.4, 0.9] {
+        run.frame(vec![cand(300.0, 200.0, 20.0, confidence)]);
+    }
+    run.frame(vec![]);
+    run.flush();
+    let c = run.tracker.counters();
+    assert_eq!(
+        (c.rej_confidence, c.rej_faint, c.rej_no_candidate, c.valid),
+        (4, 2, 1, 1)
+    );
+    assert_counters_add_up(c);
+}
+
 /// FR-DET-013: a changed gate applies to the next frame, and the tracker
 /// keeps its state, its open episode and its counters.
 #[test]

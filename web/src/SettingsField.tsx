@@ -41,6 +41,8 @@ export function valueLabel(field: SettingField, value: unknown, choices?: readon
 export function fieldHint(field: SettingField, choices?: readonly Choice[]): string {
   if (field.kind === 'numbers') return t('settings.form.partsHint');
   const shown = valueLabel(field, field.default, choices);
+  // A select offers only its options, so a range says nothing.
+  if (choices || field.kind === 'enum') return t('settings.form.default', { default: shown });
   return field.min !== undefined && field.max !== undefined
     ? t('settings.form.range', { default: shown, min: field.min, max: field.max })
     : t('settings.form.default', { default: shown });

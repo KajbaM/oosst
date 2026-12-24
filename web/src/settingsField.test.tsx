@@ -152,6 +152,8 @@ describe('FR-SET-001 one field style', () => {
     expect(fieldHint(settingField('d1.adaptive_c'))).toBe('Default 7. Range 0 to 50.');
     expect(fieldHint(settingField('metrics.aiming_zone'))).toBe('Default Target card.');
     expect(fieldHint(settingField('metrics.da_mode'))).toBe('Default Centre to shot.');
+    // A select has no range: its options are the range.
+    expect(fieldHint(settingField('orientation.rotate'), [{ value: '0', label: '0°' }])).toBe('Default 0°.');
   });
 
   it.each(PAGES)('fr_set_001_each_field_of_%s_uses_the_field_component', async (_page, element) => {

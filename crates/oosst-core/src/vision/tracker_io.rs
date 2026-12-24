@@ -87,6 +87,11 @@ pub struct FrameReport {
     pub reacquired: bool,
 }
 
+/// A disc with a lower confidence is not a target (FR-DET-014, docs/08
+/// §6.1): the noise and the light of blank paper give at most 0.02. A black
+/// disc with 10 of 255 levels of contrast gives 0.08.
+pub const FAINT_CONFIDENCE: f64 = 0.05;
+
 /// Counters for diagnostics (A10, FR-DET-014). After [`Tracker::flush`],
 /// `processed == valid + rejected + spikes`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -98,6 +103,10 @@ pub struct TrackerCounters {
     pub spikes: u64,
     /// Per-reason counts (a sample may fail several gates).
     pub rej_confidence: u64,
+    /// The part of `rej_confidence` with a confidence below
+    /// [`FAINT_CONFIDENCE`]: the image has no target.
+    #[serde(default)]
+    pub rej_faint: u64,
     pub rej_radius: u64,
     pub rej_jump: u64,
     pub rej_no_candidate: u64,
