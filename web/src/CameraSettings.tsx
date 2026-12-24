@@ -159,7 +159,7 @@ function BandwidthNote({
 
 /** The Settings parts that the role can use (FR-NET-003); the station checks each request. */
 interface Props {
-  sections?: { cameraDevice: boolean; network: boolean; wizard: boolean };
+  sections?: { cameraDevice: boolean; network: boolean; wizard: boolean; teach: boolean };
 }
 
 /** A mode selection that waits for the end of the change before it. */
@@ -169,7 +169,7 @@ interface ModeChange {
 }
 
 export default function CameraSettings({
-  sections = { cameraDevice: true, network: true, wizard: true },
+  sections = { cameraDevice: true, network: true, wizard: true, teach: true },
 }: Props) {
   const [devices, setDevices] = useState<CameraDevice[]>([]);
   // The camera back end names the adapter: V4L2, Media Foundation or the simulator (NFR-PORT-001).
@@ -1045,7 +1045,7 @@ export default function CameraSettings({
               </>
             )}
             {group === 'camera' && <DeviceManager />}
-            {group === 'sound' && <AudioSettings key={`audio-${generation}`} />}
+            {group === 'sound' && <AudioSettings key={`audio-${generation}`} canTeach={sections.teach} />}
             {group === 'display' && <ScoringMetricsSettings />}
             {group === 'display' && <TraceSettings />}
             {group === 'library' && <ShooterProfiles />}

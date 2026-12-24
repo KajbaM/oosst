@@ -192,6 +192,9 @@
   flex-direction: column;
   gap: 12px;
 }
-.hub-lanes[hidden] {
-  display: none;
+
+/* The mode switch above the network settings of the hub (FR-UI-008). */
+.hub-settings-mode {
+  display: flex;
+  justify-content: flex-end;
 }

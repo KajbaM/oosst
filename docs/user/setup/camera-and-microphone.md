@@ -57,7 +57,7 @@ OOSST labels each shot **Live** or **Dry**. Before you teach, each shot counts a
 4. Click **Save**. The row shows **Taught** and the number of shots.
 5. For live fire, do the same with **Teach live shot** on the range.
 
-After you teach both, OOSST labels each shot from its sound. The fingerprints belong to the current equipment profile. To teach again, click the teach button again. To delete a fingerprint, click **Forget**. **Cancel** stops a teach run and saves nothing.
+After you teach both, OOSST labels each shot from its sound. The fingerprints belong to the current equipment profile. To teach again, click the teach button again. To delete a fingerprint, click **Forget**. Only an owner device has these buttons. **Cancel** stops a teach run and saves nothing.
 
 The gun type of the equipment profile tells if a live shot is an air shot or a cartridge shot. The equipment form shows **Live shots: air** or **Live shots: cartridge** next to **Gun type**.
 

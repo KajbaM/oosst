@@ -2639,6 +2639,7 @@ const en = {
   'audioTeach.teach.live': 'Teach live shot',
   'audioTeach.teach.dry': 'Teach dry shot',
   'audioTeach.forget': 'Forget',
+  'audioTeach.ownerOnly': 'Only an owner device can teach a shot.',
   'audioTeach.startCaptureFirst': 'Start the capture to teach a shot.',
   'audioTeach.couldNotStart': 'Could not start the teach run.',
   'audioTeach.couldNotSave': 'Could not save the fingerprint.',

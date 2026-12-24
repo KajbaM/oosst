@@ -21,6 +21,7 @@ import {
 } from './hubModel';
 import HistoryView from '../HistoryView';
 import NetworkSettings from '../NetworkSettings';
+import { AdvancedChangedNotice, HiddenSettingsGroup, UiModeSwitch } from '../uiMode';
 import { boardRow, type BoardLane } from './boardModel';
 import RangeBar from './RangeBar';
 import ResultsBoard from './ResultsBoard';
@@ -450,7 +451,16 @@ export default function HubView() {
       {/* The collected sessions of the stations (FR-HUB-007). */}
       {view === 'history' && <HistoryView initialSessionId={null} initialShotNumber={null} />}
       {/* The network of the hub: LAN access, mDNS and the paired tablets (FR-NET-001, Q-HUB-1). */}
-      {view === 'settings' && <NetworkSettings />}
+      {view === 'settings' && (
+        <HiddenSettingsGroup>
+          {/* The advanced network settings need the mode switch (FR-UI-008). */}
+          <div className="hub-settings-mode">
+            <UiModeSwitch />
+          </div>
+          <AdvancedChangedNotice />
+          <NetworkSettings />
+        </HiddenSettingsGroup>
+      )}
       {/* The lanes stay connected while the History shows. */}
       <div className="hub-lanes" hidden={view !== 'lanes'}>
         {error && (
