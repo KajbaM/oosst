@@ -891,6 +891,7 @@ export default function App() {
       snapshot,
       wasmCoreVersion: status.wasmCoreVersion,
       cameraStalled: status.cameraStalled,
+      clockDifferenceMs: status.clockDifferenceMs,
       now_ms: now,
     }),
     line,

@@ -6,6 +6,7 @@ import { cameraDrops, type StationDiagnostics } from './diagnostics';
 import type { Banner } from './Notifications';
 import { defaultAt } from './settingsSchema';
 import type { CameraSettingsSnapshot, Snapshot } from './types';
+import { clockBanner, clockDifference } from './stationClock';
 import { t } from './i18n';
 
 /**
@@ -392,6 +393,8 @@ export interface BannerInput {
   wasmCoreVersion: string;
   /** Processed frames did not advance across the last polls. */
   cameraStalled: boolean;
+  /** Station time minus browser time in ms; null before the first answer. */
+  clockDifferenceMs: number | null;
   now_ms: number;
 }
 
@@ -416,6 +419,8 @@ export function stationBanners(input: BannerInput): Omit<Banner, 'action'>[] {
       }),
     });
   }
+  const clock = clockBanner(input.clockDifferenceMs);
+  if (clock) banners.push(clock);
   const live = snapshot.status === 'running' || snapshot.status === 'paused';
   if (doc && live && snapshot.input_mode === 'camera') {
     banners.push(...deviceBanners(doc, input.cameraStalled, snapshot.status === 'paused'));
@@ -466,6 +471,7 @@ export interface StationStatus {
   settings: CameraSettingsSnapshot | null;
   thresholds: FooterThresholds;
   cameraStalled: boolean;
+  clockDifferenceMs: number | null;
   wasmCoreVersion: string;
 }
 
@@ -478,6 +484,7 @@ export function useStationStatus(): StationStatus {
     settings: null,
     thresholds: defaultThresholds(),
     cameraStalled: false,
+    clockDifferenceMs: null,
     wasmCoreVersion: core_version(),
   }));
   const samples = useRef<PollSample[]>([]);
@@ -490,6 +497,7 @@ export function useStationStatus(): StationStatus {
       try {
         const doc = await requestJson<StationDiagnostics>('/api/v1/diagnostics');
         if (!active) return;
+        const clockDifferenceMs = clockDifference(doc.generated_unix_ms, at, Date.now());
         samples.current = [...samples.current, { at_ms: at, doc }].filter(
           (sample) => at - sample.at_ms <= DROP_WINDOW_MS + POLL_MS,
         );
@@ -506,6 +514,7 @@ export function useStationStatus(): StationStatus {
           doc,
           pollError: null,
           cameraStalled: stalled,
+          clockDifferenceMs,
         }));
       } catch (reason) {
         if (active)

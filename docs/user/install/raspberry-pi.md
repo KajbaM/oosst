@@ -111,6 +111,17 @@ A power cut can damage the SD card. If `http://range-pi.local:8080/` does not op
 
 The sessions after the backup are only in the damaged library.
 
+## If the clock is wrong
+
+A Raspberry Pi has no clock that runs without power. It gets the time from the internet after each start. Without internet, it continues with the time of its last stop, and OOSST shows a banner about the clock. New sessions then get a wrong date.
+
+Connect the Raspberry Pi to a network with internet. The clock is correct after some seconds, and the banner goes away. The dates of old sessions do not change.
+
+Without internet, set the time after each start:
+
+1. Connect to the Raspberry Pi with SSH.
+2. Run `sudo date -s "2027-01-31 18:30"` with the current date and time.
+
 ## Where the service keeps your data
 
 The service runs as the user `oosst`. Its settings and sessions are in `/var/lib/oosst`.

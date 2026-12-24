@@ -1483,6 +1483,11 @@ const en = {
   'status.stationStatusUnavailable': 'Station status unavailable: {pollError}',
   'status.versionMismatchPageRuns':
     'Version mismatch: this page runs core {wasmCoreVersion}, the station runs {core_version}. Reload the page.',
+  'clock.days': '{value} days',
+  'clock.stationBehind':
+    'The clock of the station is {difference} behind the clock of this device. New sessions can get a wrong date. Correct the clock that is wrong.',
+  'clock.stationAhead':
+    'The clock of the station is {difference} ahead of the clock of this device. New sessions can get a wrong date. Correct the clock that is wrong.',
   'status.calibrationMissingCameraTarget': 'Calibration missing for this camera and target.',
   'status.calibrationDaysOldCheck':
     'Calibration is {days} days old. Check the zero or run the calibration wizard again.',
@@ -1944,6 +1949,7 @@ const en = {
   'stats.meanRadius': '/ {mm} mm',
   'stats.pace': 'Pace',
   'unit.minValue': '{value} min',
+  'unit.hValue': '{value} h',
   'stats.rings': 'Rings',
   'stats.decimal': 'Decimal',
   'stats.seriesStatistics': 'Series statistics',
