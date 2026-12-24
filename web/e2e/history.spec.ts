@@ -270,12 +270,19 @@ test('FR-REP-002 Previous and Next shot follow the valid shots in History @viewi
   await expect(previous).toBeDisabled();
   // The navigation scrolls only the shot list, never the page.
   await heading('1').evaluate((element) => element.scrollIntoView({ block: 'start' }));
-  const pageScroll = await page.evaluate(() => window.scrollY);
-  expect(pageScroll).toBeGreaterThan(0);
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  // The position in the window, not `scrollY`: a banner above the page can
+  // appear at this time. The browser then changes `scrollY` to keep the view.
+  const headingTop = () =>
+    page
+      .locator('h2, h3')
+      .filter({ hasText: / replay$/ })
+      .evaluate((element) => element.getBoundingClientRect().top);
+  const top = await headingTop();
   await next.click();
   await expect(heading('2')).toBeVisible();
   await expect(selected).toHaveAttribute('data-number', '2');
-  expect(await page.evaluate(() => window.scrollY)).toBe(pageScroll);
+  expect(Math.abs((await headingTop()) - top)).toBeLessThan(1);
   const area = page.locator('.history-shots .table-scroll');
   const areaBox = (await area.boundingBox())!;
   const rowBox = (await selected.boundingBox())!;

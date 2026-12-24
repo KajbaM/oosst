@@ -39,6 +39,7 @@ const snapshot = {
 };
 
 const OWNER = [
+  'detector.set',
   'session.pause',
   'session.end',
   'shot.undo',
@@ -60,6 +61,9 @@ async function mockStation(page: Page, role: 'owner' | 'viewer', permissions: st
   await page.route('**/api/v1/history/sessions/**', (route) =>
     route.fulfill({ json: { control_ms: 1000, definitions: [], rows: [] } }),
   );
+  // The shared station can have sessions of other tests. The mock above does
+  // not give their details, so History has no session to open.
+  await page.route('**/api/v1/history/sessions', (route) => route.fulfill({ json: [] }));
   await page.route(`**/api/v1/sessions/${snapshot.session_id}/annotations`, (route) =>
     route.fulfill({ json: [] }),
   );
@@ -322,6 +326,41 @@ test('FR-UI-007 pinch zoom on the live target', async ({ browser }) => {
     expect(Number(await canvas.getAttribute('data-zoom'))).toBeCloseTo(fitZoom, 3);
   } finally {
     await close(context, page);
+  }
+});
+
+test('FR-UI-007 the top bar keeps one row on a laptop with a running session', async ({ page }) => {
+  await mockStation(page, 'owner', OWNER);
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Responsive fixture', exact: true })).toBeVisible();
+  const bar = page.locator('.topbar');
+  // The owner has all six views.
+  await expect(bar.getByRole('tab')).toHaveCount(6);
+  const height = async () => (await bar.boundingBox())!.height;
+  const live = await height();
+  expect(live).toBeLessThan(50);
+  // The other views show the session status in the top bar.
+  await page.getByRole('tab', { name: 'History' }).click();
+  await expect(bar.locator('.topbar-session')).toBeVisible();
+  for (const width of [1366, 1440, 1536, 1600, 1920]) {
+    await page.setViewportSize({ width, height: 768 });
+    expect(await height(), `${width} px`).toBe(live);
+    expect(await noHorizontalScroll(page, width)).toBe(true);
+  }
+  // A long lane name and the longer input text do not make a second row.
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await bar.locator('.lane-badge').evaluate((badge) => (badge.textContent = 'A long name of a lane · 12'));
+  await bar
+    .locator('[data-readiness-indicator="source"]')
+    .evaluate((badge) => (badge.lastChild!.textContent = 'CAMERA INPUT'));
+  expect(await height()).toBe(live);
+  expect(await noHorizontalScroll(page, 1366)).toBe(true);
+  // A tablet needs two rows at most.
+  for (const width of [768, 1024, 1180]) {
+    await page.setViewportSize({ width, height: 768 });
+    expect(await height(), `${width} px`).toBeLessThan(90);
+    expect(await noHorizontalScroll(page, width)).toBe(true);
   }
 });
 

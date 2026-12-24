@@ -47,6 +47,9 @@ async function mockLive(
   await page.route('**/api/v1/history/sessions/**', (route) =>
     route.fulfill({ json: { control_ms: 1000, definitions: [], rows } }),
   );
+  // The shared station can have sessions of other tests. The mock above does
+  // not give their details, so History has no session to open.
+  await page.route('**/api/v1/history/sessions', (route) => route.fulfill({ json: [] }));
   await page.route('**/api/v1/settings/trace', (route) => route.fulfill({ json: { outside_hold_ms: 500 } }));
   let send: (event: object) => void = () => {};
   await page.routeWebSocket('**/api/v1/ws', (socket) => {
@@ -486,6 +489,11 @@ test('FR-LIVE-002 FR-DET-010 interpolated segments are dashed, solid or hidden',
   await openLive(page);
   await page.getByLabel('Zoom mode').selectOption('fit_black');
   const canvas = page.locator('canvas.target-canvas');
+  // The test counts the pixels with exactly the trace colour. At some canvas
+  // sizes no pixel has it, so the test uses one size on each platform (owner
+  // decision 2026-12-24). The sizes from 586 px to 591 px give clear counts.
+  await page.addStyleTag({ content: '.target-canvas { width: 589px !important; }' });
+  await expect(canvas).toHaveJSProperty('width', 589);
   // 10 ms samples with one missing sample (within `trace.interp_max_ms`).
   // One sample at the normal interval carries the station flag
   // `INTERP_JOIN` (bit 12, FR-DET-010), so its join is interpolated too.

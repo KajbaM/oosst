@@ -255,7 +255,7 @@ body {
 .view-tab.active svg {
   color: var(--lime);
 }
-/* 5 px: the signal select has the control height (FR-UI-009). See openspec/GAPS.md for the canvas size of ui.spec.ts:462. */
+/* 5 px: the signal select has the control height (FR-UI-009). */
 .session-bar {
   padding: 5px 18px;
   display: flex;
@@ -2857,6 +2857,56 @@ td {
   flex-wrap: wrap;
   justify-content: flex-end;
   row-gap: 6px;
+}
+/* Laptop and tablet (FR-UI-007): the items stay beside the product name. The bar
+   keeps its height on a laptop when a session adds its status. */
+@media (min-width: 761px) {
+  .topbar {
+    flex-wrap: nowrap;
+    column-gap: 10px;
+  }
+  .topbar-right {
+    flex: 1 1 0;
+  }
+}
+@media (min-width: 761px) and (max-width: 1599px) {
+  .topbar-right {
+    column-gap: 10px;
+  }
+  /* The green icon and its title show a good connection. A lost connection keeps its text. */
+  .connection.is-online .connection-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+/* Laptop: always one row. The lane name gives way first; its title shows the full name. */
+@media (min-width: 1360px) {
+  .topbar-right {
+    flex-wrap: nowrap;
+    white-space: nowrap;
+  }
+  .topbar-right > :not(.lane-badge) {
+    flex-shrink: 0;
+  }
+}
+@media (min-width: 761px) and (max-width: 1599px) {
+  .topbar-divider {
+    display: none;
+  }
+}
+/* Tablet in portrait: without the input badge and the tab icons, two rows hold all items, also with a wide system font. */
+@media (max-width: 900px) {
+  [data-readiness-indicator='source'],
+  .view-tab svg {
+    display: none;
+  }
+  .lane-badge {
+    max-width: 14ch;
+  }
 }
 /* Phone (FR-UI-007): the view tabs use one full row of the top bar. */
 @media (max-width: 760px) {
