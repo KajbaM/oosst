@@ -20,7 +20,7 @@ npm --prefix web run build
 cargo run -p oosst-station
 ```
 
-Open <http://127.0.0.1:8080>. The station embeds the built web UI. Station flags: `--port <n>`, `--open`/`--no-open`, `--tray`/`--no-tray`, `--simulate <scenario.json>`, `--portable`, `--version`, `--help`.
+Open <http://127.0.0.1:8080>. The station embeds the built web UI. Station flags: `--port <n>`, `--open`/`--no-open`, `--tray`/`--no-tray`, `--simulate <scenario.json>`, `--portable`, `--headless`, `--firstboot <file>`, `--hub`, `--version`, `--help`. Commands: `record-raw`, `replay`, `reset-owner`, `restore-library`. `oosst-station --help` describes each one.
 
 For UI work, keep the station running and start Vite in a second terminal. Vite runs at <http://127.0.0.1:5173> and proxies the station:
 
@@ -62,7 +62,7 @@ npm --prefix web run e2e  # builds the UI, starts a station on port 18080 with a
 
 ## Hardware
 
-Real hardware is needed for the camera and microphone adapters, the calibration and the release acceptance (M6 and the release checklist). The simulator is for development and UI tests. On Linux, OOSST uses V4L2 cameras and the system audio inputs. Windows support is in progress (`openspec/changes/windows-support`).
+Real hardware is needed for the camera and microphone adapters, the calibration and the release acceptance (M6 and the release checklist). The simulator is for development and UI tests. OOSST uses V4L2 cameras on Linux and Media Foundation cameras on Windows, and the audio inputs of the system.
 
 ## Add a language
 

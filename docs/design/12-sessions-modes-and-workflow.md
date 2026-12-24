@@ -195,7 +195,7 @@ The data is in `data/presets/`. **Timing values follow ISSF; everything is edita
 Finals exist in ISSF only for 10 m AR/AP, 50 m 3P, 25 m RFP and 25 m Pistol (women). The 25 m finals use hit/miss scoring (hit ≥ 10.2 for 25 m Pistol, ≥ 9.7 for RFP; `07-targets-and-scoring.md` §4.6). A preset `issf_25m_finals_hit_miss` can be added later; it is not required for v1.
 
 ## 6. Custom presets and drills
-- The **preset editor** (Settings → Presets) edits every field of §3: phases, windows and signals.
+- The **preset editor** (Settings → Library → Presets) edits every field of §3: phases, windows and signals.
 - A timeline preview shows the total duration and the signal times.
   - *Refined 2026-11-17 (FR-MOD-005).* The core calculates the preview with `oosst_core::session::preset_timeline`. It uses the run plan and the schedule builder of the engine, so the preview and the engine agree. The function is pure (A1).
   - `oosst-wasm` exports it as `preset_timeline_json(preset_json, session_target_id)`. The output is `{ok, problems, timeline}`. `timeline` is null when the preset is not valid.

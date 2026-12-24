@@ -146,15 +146,15 @@ Linux note: the user must have access to `/dev/video*` and audio devices. On a d
 3. Settings → Camera: choose the device and mode (for example 640×480 MJPEG at 100 fps).
    - Set exposure to manual, about 1–2 ms. Set gain so the image is bright enough.
    - Turn off auto-exposure priority.
-4. Run the **Calibration wizard**:
+4. Create a shooter profile and an equipment profile, and select them. The calibration belongs to the equipment profile.
+5. Run the **Calibration wizard**:
    1. Orientation.
    2. Focus and image quality (focus the lens until the sharpness indicator is green).
    3. Scale lock.
    4. Roll.
    5. A/V tap test.
    6. Zeroing (5 shots, MPI).
-5. Optional: run **Learn my shot** (audio fingerprint) for the fire mode.
-6. Create a shooter profile and an equipment profile. These are prefilled from steps 3–5.
+6. Optional: use **Teach your shots** (audio fingerprints) for each fire kind.
 7. Start a session.
 
 ## 9. Safety

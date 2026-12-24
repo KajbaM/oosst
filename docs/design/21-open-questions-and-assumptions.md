@@ -11,7 +11,7 @@ These items are **not yet decided** or **not verified**. For each, the spec defi
 | Q-LIC-1 | Which licence? | Decided 2026-11-11: **AGPL-3.0-or-later** (ADR-008, `LICENSE`). | Closed |
 | Q-UX-1 | Visual design direction | Tokens and guidelines in `13` §12; to be refined with real screens | Open |
 | Q-UX-2 | Default trace colour preset | "OOSST default" (user brief: blue from −0.25 s, red 0…+1 s, magenta after). Alternative: "classic" (blue from −0.2 s, red after). | Closed 2026-11-27 (project owner): "OOSST default" is the only preset. The "classic" preset is redundant and is removed (change `remove-classic-trace-preset`). |
-| Q-UX-3 | Which settings are "advanced" and closed by default in the Settings view (FR-SET-013, change `settings-layout`) | The settings schema has no basic or advanced flag. Only the detector parameters of the Detection group (D2, D3, the D1 blob form and the tracking filter form) are in a closed "Advanced parameters" part. Other forms show all fields. A schema flag (for example `x-advanced`) could close more fields. | Open |
+| Q-UX-3 | Which settings are "advanced" and closed by default in the Settings view (FR-SET-013, change `settings-layout`) | The settings schema gives each field a level (`x-oosst-level`). The simple mode shows only the `basic` fields. The advanced mode shows all fields (FR-UI-008). | Solved 2026-12-16 |
 | Q-MET-1 | DA definition default | `center_to_shot` (user brief and classic wording); `aap_to_shot` is always available as `aap_dev` | Closed 2026-11-27 (project owner accepted the default) |
 | Q-MET-2 | Centre of the "absolute ten" (10a0) | `mpi_session` (recomputed as shots are added) | Closed 2026-11-27 (project owner accepted the default) |
 | Q-MET-3 | Aiming-zone start for T | `card` (classic: "from entering the target") | Closed 2026-11-27 (project owner accepted the default) |
@@ -21,7 +21,7 @@ These items are **not yet decided** or **not verified**. For each, the spec defi
 | Q-PLAT-2 | Windows support timing | **Decided 2026-11-05 (project owner): deferred.** Milestones M0–M6 close on Linux only; Windows adapters (Media Foundation, KS controls, WASAPI), the Windows CI job and Windows packaging move to a later milestone before 1.0. Code stays portable (no Linux-only assumptions in the core or protocol). | Decided (2026-12-01: the owner started the change `windows-support` after M6 on Linux; Closed when the adapters pass the hardware checks) |
 | Q-PLAT-1 | macOS support | Not a release target. The core and UI are portable; adapters would be needed (AVFoundation, CoreAudio). | Later |
 | Q-I18N-1 | When to add Slovenian | After v1.0 (M15) | Later |
-| Q-DATA-1 | Record short debug video clips around shots | Off by default (attachment kind `preview_clip`) | Verify |
+| Q-DATA-1 | Record short debug video clips around shots | Not built. No code writes the attachment kind `preview_clip` | Verify |
 | Q-DATA-2 | Field types and units of `sys.perf.v1` (`16` §5.3 listed names only) | `t`, `drop` (cumulative dropped frames) unsigned integers; other fields float32: fps, CPU percent of one core, latency ms, temperature °C | Closed 2026-11-27 (project owner accepted the default) |
 | Q-DATA-4 | Version-1 traces after the migration to schema version 2 | Version-1 sessions keep their samples in `aim_sample` (f64, full sequence numbers) and are read from it. They are not converted to `aim.v1` chunks: the conversion to f32 and 16-bit sequence numbers would change stored values. New sessions store `aim.v1` chunks. | Closed 2026-11-27 (project owner accepted the default). The software has no release yet, so a later cleanup can remove the version-1 read path and the old migrations. |
 | Q-DATA-5 | What the station stores in `aim.v1` before raw recording (FR-DATA-009) exists | Accepted trace samples only, with calibrated x/y. `u_px`, `v_px` = NaN, `r_px` = 0, `conf` = 255, `methods` = 0, flag `VALID`. A trace break before a sample is a not-valid record (x, y NaN, flag `REJECTED`) at the time of that sample. Readers of station history return the 16-bit frame sequence, unwrapped within a read. *Closed 2026-12-22 (`aim-record-per-frame`):* the station stores one record for each processed camera frame, with its raw detection and its flags (`16` §5.3). | Closed 2026-12-22 |
@@ -43,7 +43,7 @@ These items are **not yet decided** or **not verified**. For each, the spec defi
 | Q-SHOT-8 | Default gates of the shot trigger (change `simple-shot-trigger`) | The default trigger is a sound over the threshold during a session, plus the refractory time. | Closed 2026-12-17 (decided 2026-12-16 by the project owner, implemented by the change `simple-shot-trigger`, `09` §5): the aiming gate (G4) and the relative-level gate (G5) stay on. Default: G1 to G5 on, G6 (fingerprint) off, G7 (recoil) on. G7 checks only live shots with the fire mode `cartridge`, as today. With G4 and G5 on, the default rejects handling noise and quieter neighbour shots. The simple mode hides all gate switches; the advanced mode can turn them off. |
 | Q-MET-6 | Metric selection presets (change `metric-presets`) | Three presets defined by the core: Aiming, Shot release and Scoring, with the metric sets of the proposal. No user-defined presets, and no presets for the graphs. The project owner reviews the three sets. | Open |
 | Q-PI-1 | Wi-Fi access point mode of the Raspberry Pi image (change `raspberry-pi-station`) | The image makes no Wi-Fi network of its own. The station uses the network of the range, or Ethernet. | Open |
-| Q-PI-2 | Wall clock of a Raspberry Pi 4, which has no real-time clock (change `raspberry-pi-station`) | The image runs `systemd-timesyncd`, and the hub (`multi-station-hub`) serves NTP. A station without a time source marks its session times as not synchronised. | Open |
+| Q-PI-2 | Wall clock of a Raspberry Pi 4, which has no real-time clock (change `raspberry-pi-station`) | The image runs `systemd-timesyncd`, and gets the time from the internet. The hub does not serve NTP. A station without a time source uses its wrong clock for the session times and does not mark them. | Open |
 | Q-PI-3 | Updates of a Raspberry Pi station (NFR-INST-004, change `raspberry-pi-station`) | Updates are manual: the user installs the new arm64 `.deb` with SSH, or writes a new image. An update through the UI is a later change. | Open |
 | Q-PI-4 | Owner role on a headless station (FR-NET-003, change `raspberry-pi-station`). FR-NET-003 gives the role `owner` only to a local client, and a Raspberry Pi has no local browser. | Owner claim: `oosst-station --headless` (the systemd unit of the `.deb`) turns LAN access and mDNS on at the first start. For `network.owner_claim_minutes` (default 30) after the start, while no owner token exists, the first LAN client that selects "Set up this station" gets a client token with the role `owner` (`POST /api/v1/pairing/claim`, the attempt limit of the PIN). Then the claim is closed until that token is revoked. `oosst-station reset-owner` deletes the owner tokens. No owner key and no SSH tunnel. Details: `17` §2, change design decision 6. | Decided 2026-12-20 (project owner): "keep it simple; the station must be connectable through the web interface out of the box" |
 | Q-HUB-1 | Who can use the hub UI from a tablet (change `multi-station-hub`) | The hub has its own pairing, with the roles `owner`, `coach` and `viewer`, as on a station (FR-NET-003). | Open |
@@ -124,7 +124,7 @@ These items are **not yet decided** or **not verified**. For each, the spec defi
 | A-02 | The camera is rigidly mounted to the gun, with no relative motion. |
 | A-03 | The target plane is perpendicular to the line of sight (small angles; perspective is ignored). |
 | A-04 | The station runs on a 4-core-class laptop or PC (Windows 10/11 or Linux). The local UI uses a Chromium-based browser (other browsers work for viewing). |
-| A-05 | One shooter per station. Multiple stations come later. |
+| A-05 | One shooter per station. A hub shows more than one station (ADR-023). |
 | A-06 | The microphone is on or near the gun, so the user's own shots are clearly louder than neighbours'. |
 | A-07 | Practice distances are 2.5–50 m with adequate, preferably flicker-free, lighting. |
 | A-08 | In dry fire, the click marks the shot moment. |
@@ -155,7 +155,7 @@ The `08` §9 budgets apply to the reference laptop (i5-8250U). `cargo xtask benc
 
 ## 7. Device handling defaults (M6)
 
-Details of device identity, hot-plug and bandwidth that `04`, `09` §2, `13` §7.1 and `14` §8, §10 do not fix. Each is a named constant or a pure rule in `oosst-core::devices` or in the station adapters.
+Details of device identity, hot-plug and bandwidth that the requirements, `09` §2, `13` §7.1 and `14` §8, §10 do not fix. Each is a named constant or a pure rule in `oosst-core::devices` or in the station adapters.
 
 | ID | Item | Default | Status |
 |---|---|---|---|
@@ -171,7 +171,7 @@ Details of device identity, hot-plug and bandwidth that `04`, `09` §2, `13` §7
 
 ## 8. Readiness checklist defaults (M6)
 
-Details of the readiness checklist (FR-PRO-003, FR-CAL-016, `13` §3) that `04` and `13` do not fix. The rules are in `oosst-core::readiness`.
+Details of the readiness checklist (FR-PRO-003, FR-CAL-016, `13` §3) that the requirements and `13` do not fix. The rules are in `oosst-core::readiness`.
 
 | ID | Item | Default | Status |
 |---|---|---|---|
@@ -205,7 +205,7 @@ Details of the readiness checklist (FR-PRO-003, FR-CAL-016, `13` §3) that `04` 
 
 ## 12. Requirements removed by the project owner
 
-The project owner removed these requirements from `could-requirements-backlog` (task 1.1). The change `remove-could-requirements` holds them until it removes their settings keys, code and design text.
+The project owner removed these requirements from `could-requirements-backlog` (task 1.1). The change `remove-could-requirements` removed their settings keys, code and design text.
 
 | ID | Requirement | Reason | Status |
 |---|---|---|---|
