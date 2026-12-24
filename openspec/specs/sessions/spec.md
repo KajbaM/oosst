@@ -207,6 +207,10 @@ Priority: M (Must) · Milestone: M7 · Ref: 16 §4.3 · Origin: `docs/archive/04
 - **WHEN** a client sends a tag that is empty or longer than 40 characters, or notes longer than 2000 characters
 - **THEN** the station refuses the change with 400 `invalid_args` and `details.field`
 
+#### Scenario: Next session starts with empty metadata
+- **WHEN** the user made a session with notes, tags and conditions, and opens the New session dialog again (`web/e2e/sessionMeta.spec.ts`)
+- **THEN** the notes, the tags and the conditions are empty
+
 ### Requirement: FR-SES-011 Change a shot's kind after the fact (audit)
 The user SHALL change the kind of a shot during a session and in a saved session. The station SHALL then renumber the shots and update the totals in one transaction, and SHALL write an audit entry.
 

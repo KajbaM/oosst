@@ -74,6 +74,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 18 §7 · Origin: `docs/archive/04-f
 - **WHEN** the station answers `GET /api/v1/devices/sources` in simulator mode and with the native adapters (`crates/oosst-station/src/sources.rs`)
 - **THEN** each source gives its devices, status, controls and streams through the one adapter interface (FR-EXT-002)
 
+#### Scenario: Absent device
+- **WHEN** the capture and the device watcher both find that the selected camera is not connected (`fr_ext_006_an_absent_device_gives_one_message`)
+- **THEN** the card shows the message "Camera … is not connected" one time
+
 ### Requirement: FR-EXT-004 Generic timeline-lane component able to plot any numeric stream
 The web client SHALL have one timeline-lane component that plots any list of time-stamped numeric series, with a label, a unit, optional reference lines and optional time markers. Each History shot lane SHALL use this component.
 

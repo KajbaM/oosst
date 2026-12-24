@@ -317,3 +317,7 @@ Priority: S (Should) · Milestone: M6 · Ref: 13 §7.3 · Origin: `docs/archive/
 #### Scenario: Live results and rejection rates on the page
 - **WHEN** the performance data has a D1 run without a disc, a D2 result of the last call, a D3 result that is 12 calls old, and the tracker counters (`web/e2e/live.spec.ts`)
 - **THEN** D1 shows "No disc", D2 shows its centre, radius and confidence, D3 shows its result with "12 calls ago", and the tracking diagnostics show the rate of valid frames and the rejection rates for no disc, confidence, radius and jump
+
+#### Scenario: Image without a target
+- **WHEN** the cascade runs on blank paper with a light gradient of 0 to 80 levels, and on a black disc with a contrast of 10 levels, and the tracker gets discs with the confidences 0, 0.02, 0.08, 0.4 and 0.9 (`crates/oosst-core/src/vision/robustness_tests.rs`, `crates/oosst-core/src/vision/tracker_tests.rs`), and then all frames of the performance data have only a faint disc (`web/e2e/live.spec.ts`)
+- **THEN** the paper gives a confidence below 0.025 and the disc above 0.075, the tracker counts 4 confidence rejections of which 2 are faint, and the page shows "No target in view" and no confidence warning

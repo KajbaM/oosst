@@ -58,6 +58,10 @@ Priority: M (Must) · Milestone: M5–M9 · Ref: 14 §6, 19 §6 · Origin: `docs
 - **WHEN** the user changes a field and changes it back to the former value before the station answers the first change
 - **THEN** the form sends both changes, and the station and the field have the former value
 
+#### Scenario: Hint of a list of options
+- **WHEN** a field offers a list of options, for example the image rotation (`web/src/settingsField.test.tsx`)
+- **THEN** its hint shows the default ("Default 0°.") and no range
+
 ### Requirement: FR-SET-002 Camera page with dynamic controls
 The camera settings SHALL show a control panel made from the control list of the selected camera: an integer control has a slider, a number input, the minimum, maximum, default and current values and a reset to the default. Each change SHALL be written to the device and read back.
 
@@ -365,3 +369,23 @@ Priority: S (Should) · Milestone: M9 · Ref: 13 §7, 13 §1.1 · Origin: projec
 #### Scenario: Narrow screen
 - **WHEN** the Settings view opens at a width of 390 px
 - **THEN** the tab list is a row above the group, and the page has no horizontal scroll
+
+#### Scenario: Preview stays in view
+- **WHEN** the user starts the preview in the group "Camera" and goes to each driver control and to the capture mode, with a window of 1366×768, 820×1180 and 390×844 px (`web/e2e/cameraPreview.spec.ts`)
+- **THEN** the complete preview image and the control are in the window, and the control is beside or below the image
+
+#### Scenario: Preview over a mode change
+- **WHEN** the preview runs at 100 fps and the user selects 50 fps in Capture mode (`web/e2e/cameraPreview.spec.ts`)
+- **THEN** the preview continues, and the page shows the delivered rate "of 50 fps"
+
+#### Scenario: Fast mode selections
+- **WHEN** the user selects 50 fps, and then 25 fps and 100 fps while the first change still runs (`web/e2e/cameraPreview.spec.ts`)
+- **THEN** the page sends 50 fps and then 100 fps, one at a time, and shows 100 fps
+
+#### Scenario: Large preview
+- **WHEN** the user clicks "Full screen", and then "Open in its own window", while the preview runs, and then opens `/preview` on a window of 390×844 px (`web/e2e/cameraPreview.spec.ts`)
+- **THEN** the image fills the screen or the window together with the focus bar, the stream has the camera width, the settings stay open in the first window, and `/preview` shows the selected camera
+
+#### Scenario: New image size in the preview window
+- **WHEN** `/preview` is open and the camera starts again in a mode with another image size (`web/e2e/cameraPreview.spec.ts`)
+- **THEN** the frame of the preview gets the new aspect ratio
