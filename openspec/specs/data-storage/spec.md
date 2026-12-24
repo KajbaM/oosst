@@ -266,7 +266,7 @@ Priority: M (Must) · Milestone: M8 · Ref: 16 §7 · Origin: `docs/archive/04-f
 - **THEN** the drawing has both faces, and each shot is on the face that it was shot on
 
 ### Requirement: FR-DATA-006 Automatic daily backups with a keep count
-The station SHALL write an automatic backup of the library at the start and then once per day, SHALL keep the newest `storage.backups_keep` automatic backups (default 7) and every manual backup, and SHALL restore a backup on request. Both SHALL run only without an open session. It SHALL list only complete backups and refuse a damaged one. A restore SHALL keep the paired clients.
+The station SHALL write an automatic backup of the library at the start and then once per day, SHALL keep the newest `storage.backups_keep` automatic backups (default 7, 0: none) and every manual backup, and SHALL restore a backup on request. Both SHALL run only without an open session. It SHALL list only complete backups and refuse a damaged one. A restore SHALL keep the paired clients.
 
 Priority: S (Should) · Milestone: M9 · Ref: 16 §8 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -301,6 +301,14 @@ Priority: S (Should) · Milestone: M9 · Ref: 16 §8 · Origin: `docs/archive/04
 #### Scenario: Backup during a write
 - **WHEN** a backup runs while a write of the library is open (`crates/oosst-station/src/history/tests_backup.rs`)
 - **THEN** the backup has the last committed content, and neither waits for the other
+
+#### Scenario: Wrong clock
+- **WHEN** the folder has 7 automatic backups with later times than the clock of the computer, and the station writes the backup of the day (`crates/oosst-station/src/history/tests_backup.rs`)
+- **THEN** the new backup stays, the oldest of the others is deleted, and the next check of this day writes no backup
+
+#### Scenario: No automatic backups
+- **WHEN** `storage.backups_keep` is 0 and the backup of the day is due
+- **THEN** the station deletes the automatic backups and writes none
 
 ### Requirement: FR-DATA-008 Diagnostics bundle export
 The owner SHALL download a diagnostics bundle: one JSON file with the station diagnostics, the about data (versions, licence) and the app and camera settings.
