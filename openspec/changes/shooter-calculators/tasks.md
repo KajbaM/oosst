@@ -5,10 +5,10 @@
 
 ## 2. Tools view
 
-- [ ] 2.1 Add the lens comparison and the image height, with tests
-- [ ] 2.2 Add the distance for an existing card, with tests
-- [ ] 2.3 Add the tool "Sight adjustment", with tests
+- [x] 2.1 Add the lens comparison and the image height, with tests
+- [x] 2.2 Add the distance for an existing card, with tests
+- [x] 2.3 Add the tool "Sight adjustment", with tests
 
 ## 3. Documents
 
-- [ ] 3.1 Update docs/06, docs/10, docs/13 and the user page of the Tools view
+- [x] 3.1 Update docs/06, docs/10, docs/13 and the user page of the Tools view
