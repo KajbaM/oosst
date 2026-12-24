@@ -1674,9 +1674,22 @@ async fn camera_set_mode(
     Path(id): Path<String>,
     Json(mode): Json<camera::CameraModeSetting>,
 ) -> Result<Json<Value>, (StatusCode, String)> {
-    let actual = camera::set_mode(&id, &mode, &state.camera_settings)
-        .map_err(|error| (StatusCode::BAD_REQUEST, error))?;
-    save_equipment_camera(&state).await?;
+    // A running capture stops first, so the change can wait for the camera.
+    // The task does not end with the request: a client that leaves early
+    // still gets its mode in the equipment profile.
+    let change = tokio::spawn(async move {
+        let settings = Arc::clone(&state.camera_settings);
+        let actual =
+            tokio::task::spawn_blocking(move || camera::change_mode(&id, &mode, &settings))
+                .await
+                .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?
+                .map_err(|error| (StatusCode::BAD_REQUEST, error))?;
+        save_equipment_camera(&state).await?;
+        Ok::<_, (StatusCode, String)>(actual)
+    });
+    let actual = change
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))??;
     serde_json::to_value(actual)
         .map(Json)
         .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))
