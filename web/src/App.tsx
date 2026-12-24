@@ -2,7 +2,6 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LiveTrace, group_summary_json } from '../pkg/oosst_wasm';
 import {
   Activity,
-  Camera,
   CircleDot,
   Crosshair,
   Hash,
@@ -13,7 +12,6 @@ import {
   MousePointerClick,
   Move,
   Plus,
-  Radio,
   Settings2,
   Wifi,
   Wrench,
@@ -82,7 +80,9 @@ import { isNoteEvent, notesByShot, useSessionNotes } from './notes';
 import { LiveShots } from './liveShots';
 import { StationStream, laneLabel, stationSocketUrl } from './stream';
 import type { StreamStatus } from './stream';
-import SessionSetupFields, { emptySetup, setupRequest, type SessionSetup } from './SessionSetupFields';
+import SessionInputSource, { type InputMode } from './SessionInputSource';
+import SessionMoreDetails from './SessionMoreDetails';
+import { emptySetup, setupRequest, type SessionSetup } from './SessionSetupFields';
 import SessionStats from './SessionStats';
 import SessionControls from './SessionControls';
 import CoachView from './coach/CoachView';
@@ -311,6 +311,14 @@ export default function App() {
     shot: null,
   });
   const [creating, setCreating] = useState(false);
+  // The dialog is part of the Live view. Each new session starts with the
+  // camera, also after a session with the simulator (FR-SES-001).
+  const openNewSession = () => {
+    setView('live');
+    setError('');
+    setInputMode('camera');
+    setCreating(true);
+  };
   const newSessionRef = useRef<HTMLFormElement | null>(null);
   const [presets, setPresets] = useState<PresetSummary[]>([]);
   // The choice of the user in the dialog; `null` uses the station setting.
@@ -343,7 +351,7 @@ export default function App() {
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [title, setTitle] = useState(t('app.practiceSession'));
   const [metaText, setMetaText] = useState<SessionMetaText>(emptyMetaText);
-  const [inputMode, setInputMode] = useState<'simulator' | 'camera'>('simulator');
+  const [inputMode, setInputMode] = useState<InputMode>('camera');
   const [selectedTarget, setSelectedTarget] = useState(defaultSnapshot.target_id);
   const [error, setError] = useState('');
   // Each failed "Create session" scrolls to its error, also when the same
@@ -631,14 +639,6 @@ export default function App() {
     event.preventDefault();
     setError('');
     try {
-      if (inputMode === 'camera') {
-        const settings = await requestJson<CameraSettingsSnapshot>('/api/v1/settings');
-        const cameraId = settings.selected_device_id;
-        if (!cameraId) throw new Error(t('app.selectCameraSettingsFirst'));
-        if (!settings.calibrations[`${cameraId}|${selectedTarget}`]) {
-          throw new Error(t('app.lockCameraScaleTarget'));
-        }
-      }
       const meta = metaRequest(metaText);
       if (!meta) throw new Error(t('session.conditionsError'));
       const sessionData = await requestJson<Snapshot>('/api/v1/session', {
@@ -841,9 +841,7 @@ export default function App() {
       can('session.new') &&
       (!snapshot.session_id || snapshot.status === 'ended' || snapshot.status === 'recovered')
     ) {
-      setView('live');
-      setError('');
-      setCreating(true);
+      openNewSession();
     } else if (action === 'pause_resume') {
       if (running && can('session.pause')) void command('session.pause');
       else if (snapshot.status === 'paused' && can('session.resume')) void command('session.resume');
@@ -1253,11 +1251,7 @@ export default function App() {
               onNewSession:
                 can('session.new') &&
                 (!snapshot.session_id || snapshot.status === 'ended' || snapshot.status === 'recovered')
-                  ? () => {
-                      setError('');
-                      setView('live');
-                      setCreating(true);
-                    }
+                  ? openNewSession
                   : undefined,
             }}
           />
@@ -1311,13 +1305,7 @@ export default function App() {
             <div className="session-actions">
               {can('session.new') &&
               (!snapshot.session_id || snapshot.status === 'ended' || snapshot.status === 'recovered') ? (
-                <button
-                  className="button button-primary"
-                  onClick={() => {
-                    setError('');
-                    setCreating(true);
-                  }}
-                >
+                <button className="button button-primary" onClick={openNewSession}>
                   <Plus size={16} /> {t('app.newSession')}
                 </button>
               ) : null}
@@ -1546,41 +1534,28 @@ export default function App() {
                     <X size={16} />
                   </button>
                 </div>
+                <SessionInputSource
+                  value={inputMode}
+                  setValue={setInputMode}
+                  targetId={selectedTarget}
+                  onOpenSettings={
+                    sections.tab
+                      ? (group) => {
+                          setCreating(false);
+                          openSettings(group);
+                        }
+                      : undefined
+                  }
+                />
                 <label>
-                  {t('app.sessionName')}
-                  <input
-                    value={title}
-                    data-autofocus
-                    onChange={(event) => setTitle(event.target.value)}
-                    required
-                    maxLength={80}
-                  />
-                </label>
-                <SessionSetupFields value={setup} setValue={setSetup} onTarget={setSelectedTarget} />
-                <label>
-                  {t('session.notes')}
-                  <textarea
-                    value={metaText.notes}
-                    onChange={(event) => setMetaText({ ...metaText, notes: event.target.value })}
-                    rows={2}
-                  />
-                </label>
-                <label>
-                  {t('session.tags')}
-                  <input
-                    value={metaText.tags}
-                    placeholder={t('session.tagsHint')}
-                    onChange={(event) => setMetaText({ ...metaText, tags: event.target.value })}
-                  />
-                </label>
-                <label>
-                  {t('session.conditions')}
-                  <textarea
-                    value={metaText.conditions}
-                    placeholder={t('session.conditionsHint')}
-                    onChange={(event) => setMetaText({ ...metaText, conditions: event.target.value })}
-                    rows={2}
-                  />
+                  {t('app.target')}
+                  <select value={selectedTarget} onChange={(event) => setSelectedTarget(event.target.value)}>
+                    {targets.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.name}
+                      </option>
+                    ))}
+                  </select>
                 </label>
                 <label>
                   {t('app.mode')}
@@ -1599,44 +1574,27 @@ export default function App() {
                   </select>
                 </label>
                 <label>
-                  {t('app.target')}
-                  <select value={selectedTarget} onChange={(event) => setSelectedTarget(event.target.value)}>
-                    {targets.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.name}
-                      </option>
-                    ))}
-                  </select>
+                  {t('app.sessionName')}
+                  <input
+                    value={title}
+                    data-autofocus
+                    onChange={(event) => setTitle(event.target.value)}
+                    required
+                    maxLength={80}
+                  />
                 </label>
-                <label>{t('app.inputSource')}</label>
-                <div className="input-mode-switch" role="group" aria-label={t('app.sessionInputSource')}>
-                  <button
-                    type="button"
-                    className={inputMode === 'simulator' ? 'input-mode-option active' : 'input-mode-option'}
-                    aria-pressed={inputMode === 'simulator'}
-                    onClick={() => setInputMode('simulator')}
-                  >
-                    <Radio size={15} /> {t('app.inputSimulator')}
-                  </button>
-                  <button
-                    type="button"
-                    className={inputMode === 'camera' ? 'input-mode-option active' : 'input-mode-option'}
-                    aria-pressed={inputMode === 'camera'}
-                    onClick={() => setInputMode('camera')}
-                  >
-                    <Camera size={15} /> {t('app.camera')}
-                  </button>
-                </div>
+                <SessionMoreDetails
+                  setup={setup}
+                  setSetup={setSetup}
+                  metaText={metaText}
+                  setMetaText={setMetaText}
+                  onTarget={setSelectedTarget}
+                />
                 {error && (
                   <div className="dialog-error" role="alert" ref={createErrorRef}>
                     {error}
                   </div>
                 )}
-                <p className="dialog-hint">
-                  {inputMode === 'simulator'
-                    ? t('app.syntheticTraceShotsPractice')
-                    : t('app.cameraTrackingNativeThreshold')}
-                </p>
                 <div className="dialog-actions">
                   <button
                     type="button"

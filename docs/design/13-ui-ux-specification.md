@@ -149,6 +149,8 @@ Actions: **Start**, Cancel.
 
 *Implementation (checked 2026-12-03):* the dialog has Session name, Mode (the preset), Target, Input source (Camera or Simulator), Shooter, Equipment profile, Discipline, Notes, Tags and Conditions. The actions are **Create session** and Cancel. Not built: the practice distance and print scale, the Scoring and metrics row (Settings → Scoring and display → Scoring and metrics has the defaults, §7.4), editable preset parameters with "Save as new preset" (Settings → Library → Presets has the editor), and the Checks row.
 
+*Changed 2026-12-24 (change `camera-first`, FR-SES-001):* each new dialog starts with the input source Camera. When the readiness of the camera, the microphone or the calibration is `fail` for the selected target, the dialog shows one line for each item, with a button that opens the settings group of the item. The simulator needs none of them. The input source, the target, the mode and the session name come first. The other fields are in the closed part "More details" (`oosst.v1.view.live.session_details`), which opens by itself when a shooter or a discipline is selected.
+
 *Changed 2026-12-17 (change `simple-shot-trigger`, FR-SES-001, FR-SHOT-015):* the dialog has no fire mode field. The station labels each shot live or dry (`09` §5.1b), and the gun type of the equipment profile gives the fire mode of the live shots.
 
 ## 5. Live views
