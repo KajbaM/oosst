@@ -327,6 +327,8 @@ pub struct StationInfo {
     pub lane: u16,
     /// The epoch of the station run. An older station gives none.
     pub epoch: Option<String>,
+    /// The clock of the station. An older station gives none.
+    pub time_unix_ms: Option<i64>,
 }
 
 /// Reads the station values. A hub or an answer without the station id
@@ -354,6 +356,7 @@ pub fn station_info(info: &Value) -> Result<StationInfo, Failure> {
         name: name.to_owned(),
         lane,
         epoch: info["epoch"].as_str().map(str::to_owned),
+        time_unix_ms: info["time_unix_ms"].as_i64(),
     })
 }
 
@@ -449,6 +452,7 @@ mod tests {
                 name: "Lane A".to_owned(),
                 lane: 3,
                 epoch: None,
+                time_unix_ms: None,
             })
         );
         for (info, reason) in [

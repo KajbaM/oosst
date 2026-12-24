@@ -391,6 +391,9 @@ pub struct Discovery {
     /// The address and the time of the last identity check of each station
     /// that was correct ([`crate::hub_identity`]).
     pub identified: Mutex<BTreeMap<String, (SocketAddr, Instant)>>,
+    /// The clock of each reached station minus the clock of the hub, ms
+    /// (FR-HUB-004), from the last identity check.
+    pub clocks: Mutex<BTreeMap<String, i64>>,
     /// Identity checks that found another station (A10).
     pub mismatches: AtomicU64,
     /// The counters of the relay (FR-HUB-004).
@@ -427,6 +430,7 @@ impl Discovery {
             limits: Limits::default(),
             tokens: crate::hub_pairing::Tokens::default(),
             identified: Mutex::new(BTreeMap::new()),
+            clocks: Mutex::new(BTreeMap::new()),
             mismatches: AtomicU64::new(0),
             relay: crate::hub_relay::RelayStats::default(),
             range: crate::hub_range::RangeStats::default(),

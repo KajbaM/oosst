@@ -54,11 +54,19 @@ pub(crate) async fn address(
     station_id: &str,
 ) -> Result<(SocketAddr, String), ApiError> {
     let (address, authority) = listed(discovery, station_id)?;
+    let sent_ms = hub_discovery::now_unix_ms();
     let info = hub_client::get_info(address, &authority, discovery.limits)
         .await
         .and_then(|info| hub_client::station_info(&info));
+    let received_ms = hub_discovery::now_unix_ms();
     match info {
         Ok(info) if info.station_id == station_id => {
+            if let Some(time_ms) = info.time_unix_ms {
+                hub_discovery::lock(&discovery.clocks).insert(
+                    station_id.to_owned(),
+                    clock_difference(time_ms, sent_ms, received_ms),
+                );
+            }
             seen(discovery, info, address);
             Ok((address, authority))
         }
@@ -76,6 +84,17 @@ pub(crate) async fn address(
             not_reached(discovery, station_id);
             Err(api_error(failure))
         }
+    }
+}
+
+/// Station time minus hub time in ms. The station answered between
+/// `sent_ms` and `received_ms`, so a time in this interval gives 0. The web
+/// client does the same for its station (`stationClock.ts`).
+fn clock_difference(station_ms: i64, sent_ms: i64, received_ms: i64) -> i64 {
+    if station_ms < sent_ms {
+        station_ms.saturating_sub(sent_ms)
+    } else {
+        station_ms.saturating_sub(received_ms).max(0)
     }
 }
 
@@ -128,6 +147,7 @@ fn other_station(discovery: &Discovery, station_id: &str, answered: &str, addres
 
 fn not_reached(discovery: &Discovery, station_id: &str) {
     hub_discovery::lock(&discovery.identified).remove(station_id);
+    hub_discovery::lock(&discovery.clocks).remove(station_id);
     discovery.apply(Event::Unreachable {
         station_id: station_id.to_owned(),
     });
@@ -190,4 +210,18 @@ pub fn watch(discovery: Arc<Discovery>) {
             check_all(&discovery).await;
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::clock_difference;
+
+    /// FR-HUB-004: a slow answer is no difference of the clocks.
+    #[test]
+    fn fr_hub_004_clock_difference_of_a_lane() {
+        assert_eq!(clock_difference(1_500, 1_000, 6_000), 0);
+        assert_eq!(clock_difference(400, 1_000, 6_000), -600);
+        assert_eq!(clock_difference(7_000, 1_000, 6_000), 1_000);
+        assert_eq!(clock_difference(i64::MIN, 1_000, 6_000), i64::MIN);
+    }
 }

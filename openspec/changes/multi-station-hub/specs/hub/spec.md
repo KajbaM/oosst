@@ -112,6 +112,10 @@ Priority: S (Should) · Milestone: - · Ref: 13, 17 §3 · Origin: project owner
 - **WHEN** a lane sends a `gap`, and later `tracking_lost`
 - **THEN** the trace has no line across the lost samples, the tile shows the number of lost data parts, and the trace is empty after `tracking_lost`
 
+#### Scenario: Wrong clock of a lane
+- **WHEN** the clock of a lane is 3 days behind the clock of the hub, and the clock of the hub is 2 hours ahead of the browser (`web/e2e/hub.spec.ts`, `crates/oosst-station/src/hub_identity.rs`)
+- **THEN** the tile of the lane shows "3 days behind the hub", and the hub view shows a warning for the clock of the hub; a difference below 5 minutes shows no warning
+
 #### Scenario: The relay forwards no commands
 - **WHEN** a browser client of the hub sends `cmd` through the relay, or opens the relay of a station that the hub does not list or has no token for
 - **THEN** the hub answers the command with `ack` `not_allowed` and counts it in `relay.refused_messages`, and it refuses the upgrade with 404 `not_found` or 409 `not_paired`
