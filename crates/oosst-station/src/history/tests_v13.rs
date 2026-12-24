@@ -125,6 +125,42 @@ async fn fr_data_001_migration_to_version_13_keeps_the_shots() {
     cleanup(&path);
 }
 
+/// NFR-INST-004 "Restore of an older backup": the copy of the update is in
+/// the list with the kind `update`, and a restore of another version-12
+/// backup does not replace it. Before, the older data replaced it.
+#[tokio::test]
+async fn nfr_inst_004_a_restore_keeps_the_copy_of_the_update() {
+    let path = temp_path("v12-restore");
+    std::fs::write(&path, V12_FIXTURE).expect("fixture");
+    let (store, writer) = HistoryStore::open(path.clone()).expect("library");
+    let folder = path.with_file_name("backups");
+    let update = folder.join("pre-migration-v12.db");
+    let before = std::fs::read(&update).expect("copy of the update");
+    let older = "oosst-20261101T000000Z-auto.db";
+    std::fs::write(folder.join(older), V12_FIXTURE).expect("older backup");
+    Connection::open(folder.join(older))
+        .expect("backup")
+        .execute_batch(&format!(
+            "PRAGMA foreign_keys=ON; DELETE FROM session WHERE id!='{ENDED}';"
+        ))
+        .expect("one session");
+    let restored = writer.restore_backup(path.clone(), older.to_owned()).await;
+    restored.expect("restored");
+    assert_eq!(store.session_count(), Ok(1));
+    assert!(std::fs::read(&update).expect("copy") == before);
+    // The copy of the update can be restored too.
+    let list = backups::list(&path);
+    let copy = list.iter().find(|item| item["kind"] == "update");
+    let name = copy.expect("in the list")["name"].as_str().expect("name");
+    let restored = writer.restore_backup(path.clone(), name.to_owned()).await;
+    restored.expect("restored");
+    assert_eq!(store.session_count(), Ok(shot_lists(&update).len() as u64));
+    assert_eq!(user_version(&update), 12);
+    writer.close().await.expect("close");
+    drop((store, writer));
+    cleanup(&path);
+}
+
 /// FR-DATA-005 (`session-shots-from-rows` task 3.4): a version-12 session
 /// file imports and reads as before. The file is the fixture with one
 /// session, as the export of a version-12 station writes it.

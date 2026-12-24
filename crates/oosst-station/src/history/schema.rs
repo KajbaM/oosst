@@ -246,6 +246,14 @@ pub fn migrate(connection: &mut Connection, path: &Path, from: u32) -> Result<()
     migrate_to(connection, path, from, LATEST_VERSION)
 }
 
+/// Brings a copy to [`LATEST_VERSION`]: a restored backup or a session
+/// file. Its source stays, so it gets no pre-migration backup. Before
+/// `backup-room`, a restore of an old backup replaced the pre-migration
+/// backup of the library.
+pub fn migrate_copy(connection: &mut Connection, from: u32) -> Result<(), String> {
+    steps(connection, from, LATEST_VERSION)
+}
+
 /// Brings the database from version `from` to version `to`. Tests use it
 /// to make libraries of earlier versions.
 pub(super) fn migrate_to(
@@ -255,8 +263,12 @@ pub(super) fn migrate_to(
     to: u32,
 ) -> Result<(), String> {
     if from > 0 && from < to {
-        backup(connection, path, from)?;
+        super::backups::before_migration(connection, path, from)?;
     }
+    steps(connection, from, to)
+}
+
+fn steps(connection: &mut Connection, from: u32, to: u32) -> Result<(), String> {
     for version in (from + 1)..=to {
         let transaction = connection
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
@@ -494,22 +506,6 @@ const V10_TARGET_DEFINITION: &str = "
         id TEXT PRIMARY KEY, name TEXT NOT NULL, json TEXT NOT NULL,
         version INTEGER NOT NULL CHECK(version >= 1),
         created_utc TEXT NOT NULL, updated_utc TEXT NOT NULL);";
-
-/// Writes a consistent copy of the library before it is migrated.
-fn backup(connection: &Connection, path: &Path, from: u32) -> Result<(), String> {
-    let Some(folder) = path.parent().map(|parent| parent.join("backups")) else {
-        return Ok(());
-    };
-    std::fs::create_dir_all(&folder).map_err(error)?;
-    let target = folder.join(format!("pre-migration-v{from}.db"));
-    if target.exists() {
-        std::fs::remove_file(&target).map_err(error)?;
-    }
-    connection
-        .execute("VACUUM INTO ?1", [target.to_string_lossy()])
-        .map_err(|e| format!("Could not back up the history database before migration: {e}"))?;
-    Ok(())
-}
 
 fn to_v2(transaction: &Transaction<'_>) -> Result<(), String> {
     transaction.execute_batch(V2_TABLES).map_err(error)?;

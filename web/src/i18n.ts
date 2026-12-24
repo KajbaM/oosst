@@ -2034,11 +2034,12 @@ const en = {
   'data.sessions': 'Sessions',
   'data.megabytes': '{value} MB',
   'data.backupHelp':
-    'The station writes one automatic backup each day and keeps the newest {keep}. Manual and safety backups stay until you delete them.',
+    'The station writes one automatic backup each day and keeps the newest {keep}. The other backups stay until you delete them.',
   'data.backups': 'Backups',
   'data.kind.auto': 'AUTOMATIC',
   'data.kind.manual': 'MANUAL',
   'data.kind.safety': 'SAFETY',
+  'data.kind.update': 'BEFORE UPDATE',
   'data.restore': 'Restore',
   'data.restoreLabel': 'Restore the backup of {when}',
   'data.restoreTitle': 'Confirm the restore',

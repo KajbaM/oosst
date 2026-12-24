@@ -1309,6 +1309,7 @@ impl HistoryStore {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent).map_err(error)?;
         }
+        backups::make_room_at_start(&path);
         let mut connection = Connection::open(&path).map_err(error)?;
         connection
             .busy_timeout(Duration::from_secs(5))
@@ -1477,7 +1478,12 @@ impl HistoryStore {
         self.stats.queued.fetch_add(1, Ordering::Relaxed);
         let result = self
             .reader()
-            .and_then(|connection| backups::create(&connection, &self.path, kind, &now_utc()))
+            .and_then(|connection| {
+                if kind == "auto" {
+                    backups::make_room_for_daily(&connection, &self.path, keep);
+                }
+                backups::create(&connection, &self.path, kind, &now_utc())
+            })
             .and_then(|entry| {
                 if kind == "auto" {
                     backups::prune(&self.path, keep, entry["name"].as_str())?;

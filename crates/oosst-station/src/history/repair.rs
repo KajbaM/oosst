@@ -93,6 +93,12 @@ fn newest_good(library: &Path) -> Option<(String, String)> {
 /// The message for a library that did not open with `reason`.
 pub fn start_error(library: &Path, reason: &str) -> String {
     let path = library.display();
+    if super::room::cannot_open(library) {
+        return format!(
+            "OOSST cannot open the library {path}, because its disk is full: {reason}. \
+             Delete files on this disk, then start OOSST again."
+        );
+    }
     if !matches!(damage(library), Ok(Some(_))) {
         return format!(
             "OOSST cannot open the library {path}: {reason}. \
@@ -172,7 +178,7 @@ fn prepare(library: &Path, backup: &str, staged: &Path) -> Result<bool, String> 
     copy.execute_batch("PRAGMA foreign_keys=ON;")
         .map_err(super::error)?;
     let version = schema::check(&copy)?;
-    schema::migrate(&mut copy, library, version)?;
+    schema::migrate_copy(&mut copy, version)?;
     super::settle(&mut copy)?;
     let damaged = open_unchanged(library)?;
     let clients = paired::all(&damaged);
