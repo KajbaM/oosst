@@ -11,7 +11,7 @@ The protocol guarantees **ordered, loss-aware delivery** of live data to **each 
 | Item | Value |
 |---|---|
 | Base URL | `http://<host>:<port>/`. Default port 8080; on conflict the station tries 8081–8089 and shows the actual URL. |
-| Static UI | `/` (single-page app; deep links such as `/live`, `/coach`, `/preview`, `/replay/<session>` fall back to `index.html`) |
+| Static UI | `/` (single-page app; deep links such as `/live`, `/coach`, `/preview`, `/replay/<session>` fall back to `index.html`). Scripts, styles and the WASM core have `Content-Encoding: gzip` for a client that accepts it. Files in `/assets/` have a hash in the name and stay in the browser cache (`immutable`). Each other file has `Cache-Control: no-cache` and an `ETag`; the answer to a known tag is 304 (NFR-PERF-012). |
 | REST | `/api/v1/...`, JSON (`application/json`, UTF-8) |
 | WebSocket | `/api/v1/ws` |
 | Binding | Default `127.0.0.1` (local only). **LAN access** is enabled in Settings → Station → Network, which binds `0.0.0.0` and enables pairing. |
