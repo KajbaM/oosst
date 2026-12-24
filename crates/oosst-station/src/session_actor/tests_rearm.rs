@@ -45,6 +45,7 @@ impl Rig {
                 interpolated_join: false,
                 provisional: false,
                 raw_frame: None,
+                unscaled: None,
             });
             self.actor.tick();
             t_us += 10_000;

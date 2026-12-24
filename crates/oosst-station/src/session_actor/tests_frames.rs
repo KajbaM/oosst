@@ -42,6 +42,7 @@ fn frame(origin: Instant, seq: u64, seen: Seen) -> camera::CameraSample {
         interpolated_join: false,
         provisional: false,
         raw_frame: None,
+        unscaled: None,
     }
 }
 

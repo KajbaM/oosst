@@ -29,3 +29,12 @@ export function canAccept(view: WizardView): boolean {
       return false;
   }
 }
+
+/**
+ * False at the scale lock of a camera that has no scale for the target yet,
+ * as on a new station: the later steps need the scale (FR-CAL-007). One step
+ * alone has no later steps.
+ */
+export function canSkip(view: WizardView): boolean {
+  return view.single || !view.scale_missing || view.current !== 'scale_lock';
+}

@@ -5,7 +5,7 @@ import CalibrationDiffTable from './CalibrationDiffTable';
 import { useCameraPerformance } from './cameraPerformance';
 import { FOCUS_POLL_MS, FocusMeter } from './FocusMeter';
 import { t, type MessageKey } from './i18n';
-import { canAccept } from './wizardAccept';
+import { canAccept, canSkip } from './wizardAccept';
 import WizardCheck from './WizardCheck';
 import { DeviceCheckPanel, TeachShotsPanel, type DeviceCheck } from './WizardStationSteps';
 import './CalibrationWizard.css';
@@ -87,6 +87,8 @@ export interface WizardView {
   /** Shots of each taught fingerprint, while the teach step is active. */
   taught: { live: number | null; dry: number | null } | null;
   samples_used: number;
+  /** The camera has no scale for the target: the scale lock is necessary. */
+  scale_missing: boolean;
   finished: boolean;
   /** The calibration at the start of the wizard and now (docs/13 §7.5). */
   base: unknown;
@@ -224,6 +226,7 @@ function StepScreen({ view, deviceId }: { view: WizardView; deviceId: string }) 
         return (
           <>
             <p className="wizard-instruction">{t('wizard.scale.instruction')}</p>
+            {!canSkip(view) && <p className="wizard-instruction">{t('wizard.scale.needed')}</p>}
             {waiting}
             <LensCalculatorLink />
           </>
@@ -551,7 +554,7 @@ export default function CalibrationWizard({
                   <button
                     className="button button-secondary"
                     type="button"
-                    disabled={busy}
+                    disabled={busy || !canSkip(view)}
                     onClick={() => void send(`${PATH}/skip`, 'POST')}
                   >
                     {t('wizard.skip')}

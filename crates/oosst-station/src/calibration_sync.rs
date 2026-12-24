@@ -379,6 +379,31 @@ pub fn wizard_base(
     Ok((params, camera.image_width, camera.image_height))
 }
 
+/// As [`wizard_base`], also for a camera without a scale for the target, as
+/// on a new station (FR-CAL-007). The flag is true when the scale is
+/// missing. The other values then come from the current version, else from
+/// the app settings. The frame size is 0 × 0 until the camera gives a frame.
+pub fn wizard_start_base(
+    state: &AppState,
+    target_id: &str,
+) -> Result<(CalibrationParams, u32, u32, bool), String> {
+    let store = &state.camera_settings;
+    if store.has_scale(target_id) {
+        let (params, width, height) = wizard_base(state, target_id)?;
+        return Ok((params, width, height, false));
+    }
+    let device_id = store
+        .snapshot()
+        .selected_device_id
+        .ok_or("Select a camera in Settings first")?;
+    let params = match store.calibration_version(target_id) {
+        Some(version) => version.params.clone(),
+        None => CalibrationParams::from_settings(&state.app_settings.current()),
+    };
+    let (width, height) = store.frame_size(&device_id).unwrap_or_default();
+    Ok((params, width, height, true))
+}
+
 /// Stores an accepted wizard result as a version of the current equipment
 /// profile and the target, with the reason `wizard`, or `mpi` for the MPI
 /// zero of the wizard and of `calib.mpi_zero`. The camera path uses it from
@@ -393,7 +418,25 @@ pub async fn store_wizard(
     let (history, equipment_id) = wizard_context(state)?;
     oosst_core::geometry::Orientation::from_settings(&params.orientation)
         .map_err(|error| format!("Invalid calibration: {error}"))?;
-    store(state, &history, equipment_id, target_id, reason, params).await
+    let device_id = state.camera_settings.snapshot().selected_device_id;
+    let frame = device_id.and_then(|id| state.camera_settings.frame_size(&id));
+    let row = store(
+        state,
+        &history,
+        equipment_id,
+        target_id,
+        reason,
+        params.clone(),
+    )
+    .await?;
+    // The first scale lock of this camera and target. From the next frame,
+    // the samples have an aim point.
+    if let Some(frame) = frame {
+        state
+            .camera_settings
+            .add_calibration(target_id, frame, &params)?;
+    }
+    Ok(row)
 }
 
 /// Writes a version of the selected camera and makes it current in the

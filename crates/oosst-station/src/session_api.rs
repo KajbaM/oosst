@@ -91,9 +91,19 @@ pub struct NewSessionRequest {
     tags: Vec<String>,
     #[serde(default)]
     conditions: BTreeMap<String, String>,
+    /// The session of the calibration wizard can start without a scale of
+    /// the camera for the target (FR-CAL-007). A client cannot set it.
+    #[serde(skip)]
+    without_scale: bool,
 }
 
 impl NewSessionRequest {
+    /// The session may start without a scale: the wizard measures it.
+    pub(crate) fn allow_without_scale(mut self) -> Self {
+        self.without_scale = true;
+        self
+    }
+
     /// Checks the title, notes, tags and conditions with the core
     /// validator (FR-SES-008, A2).
     fn check_meta(&self) -> Result<(), MetaError> {
@@ -327,13 +337,15 @@ pub(crate) async fn create_session(
                     "Select a camera in Settings first".to_owned(),
                 )
             })?;
-            if !settings
-                .calibrations
-                .contains_key(&format!("{camera_id}|{target_id}"))
+            if !request.without_scale
+                && !settings
+                    .calibrations
+                    .contains_key(&format!("{camera_id}|{target_id}"))
             {
                 return Err((
                     StatusCode::CONFLICT,
-                    "Lock the camera scale for this target in Settings first".to_owned(),
+                    "The camera has no scale for this target. Run the calibration wizard first"
+                        .to_owned(),
                 ));
             }
             true
