@@ -34,6 +34,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 14 §8 · Origin: `docs/archive/04-f
 - **WHEN** the Camera page opens and the camera list needs some seconds (`web/src/lateAnswers.test.tsx`)
 - **THEN** the camera field shows "Loading cameras...", and the targets, the stored camera and the stored scale show at once
 
+#### Scenario: Processors of a board
+- **WHEN** the station reads the V4L2 nodes of a Raspberry Pi, with the drivers `bcm2835-isp`, `bcm2835-codec`, `pispbe` and `rpi-hevc-dec` (`crates/oosst-station/src/camera/sysfs.rs`)
+- **THEN** the camera list does not have these nodes, and it has the USB camera and a node without a driver link
+
 ### Requirement: FR-CAP-002 Enumerate formats, resolutions and frame rates
 The station SHALL list the camera formats, resolutions and frame rates, and SHALL apply the selected mode, also to a running camera. Each mode SHALL show its bandwidth estimate (MJPEG at 0.5 byte per pixel) against the budget of the USB link, with the level `ok`, `tight`, `insufficient` or `unknown`. A mode that does not fit or a stream refused for bandwidth SHALL name a lower mode.
 
@@ -288,6 +292,14 @@ Priority: M (Must) · Milestone: M6 · Ref: 14 §10 · Origin: `docs/archive/04-
 #### Scenario: Repeated fault
 - **WHEN** a capture opens without an error and stops at once, again and again (`crates/oosst-station/src/camera_opener.rs`)
 - **THEN** the station opens it one time each second
+
+#### Scenario: Lost ALSA microphone
+- **WHEN** a USB microphone goes away on a computer without a sound server, and each read of ALSA gives `-ENODEV` (`crates/oosst-station/src/audio/alsa_read.rs`)
+- **THEN** the audio library gets an overrun, its recovery fails and its read loop ends, so the input closes, and the station opens the microphone again after its return
+
+#### Scenario: New camera node without access rights
+- **WHEN** the open of a camera node that is less than 5 s old gives "permission denied" (`crates/oosst-station/src/camera/v4l2.rs`)
+- **THEN** the reason says that the system sets the access rights, and an older node gives the advice to add the user to the group `video`
 
 ### Requirement: FR-CAP-009 Enumerate and select audio inputs
 The station SHALL list the audio inputs with stable ids and SHALL open the selected input. With `auto` (the default) it SHALL use the microphone of the selected camera, also when it appears later, else the system default. A running capture SHALL follow a new selection. A camera session SHALL open the input, unless the user stopped it. Another input SHALL never replace a lost selected input.
