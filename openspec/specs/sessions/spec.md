@@ -34,6 +34,18 @@ Priority: M (Must) · Milestone: M5 · Ref: 12 §1, 13 §4 · Origin: `docs/arch
 - **WHEN** the user selects a target in the New session dialog and a state message of the ended session comes (`web/e2e/live.spec.ts`)
 - **THEN** the dialog keeps the selected target
 
+#### Scenario: The camera is the first choice
+- **WHEN** the user opens the New session dialog, also after a session with the simulator (`web/e2e/live.spec.ts`)
+- **THEN** the input source is "Camera", and "Simulator" is the second choice
+
+#### Scenario: The optional fields are closed
+- **WHEN** the user opens the New session dialog in a new browser at 1366×768 (`web/e2e/responsive.spec.ts`)
+- **THEN** the input source, the target, the mode, the session name and "Create session" are in view without a scroll, and "More details" has the shooter, the equipment profile, the discipline, the notes, the tags and the conditions
+
+#### Scenario: The dialog names what a camera session needs
+- **WHEN** the input source is "Camera", no camera is selected and the target has no calibration (`web/e2e/live.spec.ts`, `web/src/SessionInputSource.test.ts`)
+- **THEN** the dialog shows one line for each of the two items before the user creates the session, "Select camera" opens the Camera settings, "Calibrate" opens the Calibration settings, and the simulator shows no such line
+
 ### Requirement: FR-SES-002 Lifecycle CREATED / RUNNING / PAUSED / ENDED / RECOVERED (terminal)
 The session engine SHALL allow only the transitions of docs/12 §2 between CREATED, RUNNING, PAUSED, ENDED and RECOVERED. Cancel SHALL be possible only from CREATED. Discard SHALL need a confirmation and SHALL delete the session only after a 10 s undo window.
 

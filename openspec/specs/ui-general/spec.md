@@ -22,6 +22,10 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §2 · Origin: `docs/archive/04-f
 - **WHEN** a client connects
 - **THEN** the top bar shows the connection status and the role badge `owner`, `coach` or `viewer` from `welcome.data.role`
 
+#### Scenario: Input of the session
+- **WHEN** a camera session, a simulator session or no session is open (`web/src/StatusFooter.test.tsx`)
+- **THEN** the footer shows "CAMERA · LIVE AIM" for the camera session, "SIMULATED AIM TRACE" for the simulator session, and neither of them without a session
+
 ### Requirement: FR-UI-002 Per-client view settings in localStorage
 The UI SHALL store each view setting of a client in the localStorage of that browser under a key that starts with `oosst.v1.view.`, and SHALL use the schema default for a stored value that is not valid.
 
