@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import PreviewDebugOverlay, { type DebugView } from './PreviewDebugOverlay';
 import { previewQuery, usePreviewLimits } from './previewLimits';
 import {
@@ -81,7 +81,15 @@ export default function CameraPreview({
     return () => element?.removeAttribute('src');
   }, []);
   return (
-    <div className="camera-preview-frame">
+    <div
+      className="camera-preview-frame"
+      style={
+        {
+          // The layout limits the height of the frame with its aspect ratio.
+          '--preview-aspect': (frameSize?.width ?? 4) / (frameSize?.height ?? 3),
+        } as CSSProperties
+      }
+    >
       {/* The oriented, roll-corrected frame (docs/10 §3): the image and its overlay turn together. */}
       <div className="camera-preview-oriented" style={transform ? { transform } : undefined}>
         <img
