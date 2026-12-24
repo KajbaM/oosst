@@ -2706,6 +2706,8 @@ const en = {
   'detection.framesFailTrackerS':
     '% of frames are below the minimum confidence of the tracker. The trace has gaps, and the station may reject the shots that the microphone detects.',
   'detection.detectionConfidenceWarning': 'Detection confidence warning',
+  'detection.noTarget': 'No target in view',
+  'detection.noTargetHelp': 'No target in view. Aim the camera at the target to check the detection.',
   'detection.withoutD2RefinementConfidence':
     ' Without D2 refinement, the confidence of D1 depends on the image contrast. Use Cascade with D2 refinement, or lower Minimum confidence in Tracking and detection.',
   'detection.improveLightingLowerMinimum':

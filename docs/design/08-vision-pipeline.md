@@ -155,6 +155,8 @@ A fused detection becomes a **valid sample** only if **all** of these hold:
 
 A sample that fails any gate is stored with flag `rejected` and the reason bits. It is **never drawn and never used in metrics**.
 
+*Added 2026-12-24 (`quiet-confidence-warning`):* the counter `rej_faint` counts the rejected samples with a confidence below 0.05. The detectors find such a disc in the noise and the light gradient of blank paper (at most 0.02). A black disc with a contrast of only 10 of 255 levels gives 0.08. A faint disc means "no target in view", so it gives no warning about the light or the minimum confidence. It is also a part of `rej_confidence`, and its sample keeps the flag `REJ_CONFIDENCE`.
+
 ### 6.2 Spike suppression (one-frame look-ahead)
 With `gate.spike_filter` = on (default), sample k is classified using samples k−1 and k+1. Sample k is marked `spike` and treated as rejected when all of these hold:
 - ‖c_k − ½(c_{k−1} + c_{k+1})‖ > J (k lies off the path between its neighbours)

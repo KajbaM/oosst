@@ -37,6 +37,14 @@ interface MethodWork {
   unavailable: number;
   last?: LastRun | null;
 }
+/** The tracker counters that the warnings use (FR-DET-014). */
+interface TrackerWork {
+  processed: number;
+  rej_confidence: number;
+  /** The part of `rej_confidence` from an image without a target. */
+  rej_faint: number;
+  rej_no_candidate: number;
+}
 interface DetectionWork {
   detector: DetectorSettings;
   calls: number;
@@ -146,8 +154,10 @@ export default function DetectionSettings({
   const [work, setWork] = useState<DetectionWork | null>(null);
   // Share of frames failing the tracker's confidence gate over the last
   // poll interval (counters are cumulative, so successive polls are diffed).
+  // A faint disc is noise of an image without a target: it has its own note.
   const [confidenceRejects, setConfidenceRejects] = useState<number | null>(null);
-  const previousTracker = useRef<{ processed: number; rej_confidence: number } | null>(null);
+  const [noTarget, setNoTarget] = useState(0);
+  const previousTracker = useRef<TrackerWork | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const latestRequest = useRef(0);
@@ -182,7 +192,7 @@ export default function DetectionSettings({
       void requestJson<{
         running?: boolean;
         detection?: DetectionWork | null;
-        tracker?: { processed: number; rej_confidence: number } | null;
+        tracker?: TrackerWork | null;
       } | null>(`/api/v1/devices/cameras/${encodeURIComponent(deviceId)}/performance`)
         .then((value) => {
           if (!active) return;
@@ -192,8 +202,10 @@ export default function DetectionSettings({
           previousTracker.current = tracker ?? null;
           if (!tracker || !previous || tracker.processed < previous.processed) return;
           const processed = tracker.processed - previous.processed;
-          if (processed >= 10)
-            setConfidenceRejects((tracker.rej_confidence - previous.rej_confidence) / processed);
+          if (processed < 10) return;
+          const faint = tracker.rej_faint - previous.rej_faint;
+          setConfidenceRejects((tracker.rej_confidence - previous.rej_confidence - faint) / processed);
+          setNoTarget((tracker.rej_no_candidate - previous.rej_no_candidate + faint) / processed);
         })
         .catch(() => active && setWork(null));
     poll();
@@ -464,6 +476,11 @@ export default function DetectionSettings({
             ? t('detection.withoutD2RefinementConfidence')
             : t('detection.improveLightingLowerMinimum')}
         </div>
+      )}
+      {work && !confidenceWarning && noTarget > 0.5 && (
+        <p className="detection-no-target" role="status" aria-label={t('detection.noTarget')}>
+          {t('detection.noTargetHelp')}
+        </p>
       )}
       {error && (
         <div className="settings-warning" role="alert">

@@ -6,6 +6,7 @@
 
 use super::accuracy_tests::cascade;
 use super::synth;
+use super::tracker_io::FAINT_CONFIDENCE;
 use super::types::{Candidate, Hints};
 use super::{LumaFrame, ScaleHints, Tracker, TrackerConfig};
 use crate::settings::Settings;
@@ -191,4 +192,45 @@ fn fr_det_005_the_tracker_accepts_each_frame_after_a_distance_change() {
     tracker.flush();
     let counters = tracker.counters();
     assert_eq!((counters.valid, counters.rejected), (12, 0), "{counters:?}");
+}
+
+/// FR-DET-014: `FAINT_CONFIDENCE` divides blank paper from a target with a
+/// very low contrast.
+#[test]
+fn fr_det_014_blank_paper_is_faint_and_a_pale_target_is_not() {
+    let detect = |size: (u32, u32), image: &[u8]| {
+        let frame = LumaFrame::packed(size.0, size.1, image).expect("frame");
+        cascade(&Settings::default())
+            .run(&frame, &frame.full_roi(), &Hints::default())
+            .fused
+    };
+    for size in [(640, 480), (1280, 960)] {
+        for gradient in [0.0, 10.0, 40.0, 80.0] {
+            for noise_sigma in [1.0, 6.0] {
+                let image = synth::render(&synth::SynthParams {
+                    width: size.0,
+                    height: size.1,
+                    r: 0.0,
+                    u: -500.0,
+                    v: -500.0,
+                    gradient,
+                    noise_sigma,
+                    ..Default::default()
+                });
+                let confidence = detect(size, &image).map_or(0.0, |c| c.confidence);
+                assert!(
+                    confidence < 0.5 * FAINT_CONFIDENCE,
+                    "{size:?}, gradient {gradient}, noise {noise_sigma}: {confidence:.3}"
+                );
+            }
+        }
+    }
+    let pale = Scene {
+        paper: 100.0,
+        black: 90.0,
+        noise: 2.0,
+        ..BASE
+    };
+    let confidence = detect(pale.size, &pale.render(7)).map_or(0.0, |c| c.confidence);
+    assert!(confidence > 1.5 * FAINT_CONFIDENCE, "{confidence:.3}");
 }

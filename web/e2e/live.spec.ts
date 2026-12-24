@@ -1375,18 +1375,23 @@ test('FR-SET-004 FR-DET-014 detection methods panel shows the measured cost per 
     unavailable: 0,
   });
   let polls = 0;
+  // Blank paper: each frame has a disc, but the disc is only noise.
+  let blankPolls = 0;
+  let blank = false;
   await page.route(`**/api/v1/devices/cameras/${deviceId}/performance`, (route) => {
-    polls += 1;
+    if (blank) blankPolls += 1;
+    else polls += 1;
     return route.fulfill({
       json: {
         running: true,
         // 80 % of the frames since the last poll failed the confidence gate.
         tracker: {
-          processed: 200 * polls,
+          processed: 200 * (polls + blankPolls),
           valid: 20 * polls,
-          rejected: 180 * polls,
+          rejected: 180 * polls + 200 * blankPolls,
           rej_no_candidate: 11 * polls,
-          rej_confidence: 160 * polls,
+          rej_confidence: 160 * polls + 200 * blankPolls,
+          rej_faint: 200 * blankPolls,
           rej_radius: 6 * polls,
           rej_jump: 3 * polls,
           spikes: 7,
@@ -1476,6 +1481,11 @@ test('FR-SET-004 FR-DET-014 detection methods panel shows the measured cost per 
   await expect(page.getByRole('alert', { name: 'Detection confidence warning' })).toContainText(
     '80 % of frames are below the minimum confidence',
   );
+  await expect(page.getByRole('status', { name: 'No target in view' })).toHaveCount(0);
+  // Without a target, the light and the confidence limit are not the problem.
+  blank = true;
+  await expect(page.getByRole('status', { name: 'No target in view' })).toBeVisible();
+  await expect(page.getByRole('alert', { name: 'Detection confidence warning' })).toHaveCount(0);
 });
 
 test('FR-CAL-011 last shot is adjusted on the target and the calibration change is scoped', async ({

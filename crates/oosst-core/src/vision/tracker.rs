@@ -526,6 +526,10 @@ impl Tracker {
         c.rejected += 1;
         let count = |bit: u16| u64::from(sample.flags & bit != 0);
         c.rej_confidence += count(flags::REJ_CONFIDENCE);
+        // The sample keeps the confidence in steps of 1/255.
+        if f64::from(sample.conf) < FAINT_CONFIDENCE * 255.0 {
+            c.rej_faint += count(flags::REJ_CONFIDENCE);
+        }
         c.rej_radius += count(flags::REJ_RADIUS);
         c.rej_jump += count(flags::REJ_JUMP);
         c.rej_no_candidate += count(flags::REJ_NO_CANDIDATE);

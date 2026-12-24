@@ -21,6 +21,7 @@ interface TrackerCounters {
   rejected: number;
   spikes: number;
   rej_confidence: number;
+  rej_faint: number;
   rej_radius: number;
   rej_jump: number;
   rej_no_candidate: number;
@@ -277,8 +278,8 @@ export default function TrackingSettings() {
             <span>
               {t('tracking.trackerCounters', {
                 valid: rate(tracker.valid, tracker.processed),
-                noDisk: rate(tracker.rej_no_candidate, tracker.processed),
-                confidence: rate(tracker.rej_confidence, tracker.processed),
+                noDisk: rate(tracker.rej_no_candidate + tracker.rej_faint, tracker.processed),
+                confidence: rate(tracker.rej_confidence - tracker.rej_faint, tracker.processed),
                 radius: rate(tracker.rej_radius, tracker.processed),
                 jump: rate(tracker.rej_jump, tracker.processed),
                 spikes: tracker.spikes,

@@ -11,6 +11,12 @@
   width: 64px;
 }
 
+.detection-no-target {
+  margin: 0 0 12px;
+  color: var(--soft);
+  font-size: 12px;
+}
+
 .detection-methods {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
