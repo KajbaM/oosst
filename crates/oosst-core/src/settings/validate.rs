@@ -21,6 +21,14 @@ pub fn validate_value(schema: &Value, value: &Value) -> Vec<String> {
     errors
 }
 
+/// As [`validate_value`], for the part `node` of the schema `root`. Each
+/// message starts with `path`.
+pub(super) fn validate_node(root: &Value, node: &Value, value: &Value, path: &str) -> Vec<String> {
+    let mut errors = Vec::new();
+    check(root, node, value, path, &mut errors);
+    errors
+}
+
 fn check(root: &Value, node: &Value, value: &Value, path: &str, errors: &mut Vec<String>) {
     let node = match node {
         Value::Bool(true) => return,
