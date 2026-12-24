@@ -339,9 +339,6 @@ fn soak_seconds() -> u64 {
         .unwrap_or(1800)
 }
 
-/// A camera mode from `OOSST_SOAK_CAMERA_MODE`, for example
-/// `YUYV 640x480 100`: the mode body of `PUT /api/v1/devices/cameras/{id}/mode`
-/// and the frame rate.
 /// Writes the camera settings of the soak folder with the camera
 /// `device` and a scale lock for the soak target. A camera session needs
 /// the lock, and the camera of a soak need not see a target: the soak
@@ -372,6 +369,9 @@ fn write_calibration(folder: &std::path::Path, device: &str, mode: &Value) {
     .expect("write the camera settings");
 }
 
+/// A camera mode from `OOSST_SOAK_CAMERA_MODE`, for example
+/// `YUYV 640x480 100`: the mode body of `PUT /api/v1/devices/cameras/{id}/mode`
+/// and the frame rate.
 fn camera_mode(text: &str) -> (Value, u32) {
     let parts: Vec<&str> = text.split_whitespace().collect();
     let [fourcc, size, fps] = parts[..] else {

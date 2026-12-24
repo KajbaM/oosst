@@ -7,3 +7,4 @@
   - Result (2026-12-20, development host, 200 s at 250 fps, release): with the loop of 250 frames the soak had 17 shots, the same as without the loop. The `sim-render` threads used 1.1 s of CPU in the run (0.00 core); `cam-vision` used 0.15 core. Aim latency p95 6.45 ms at the end.
 - [ ] 1.3 Run the 30 min soaks at 60 and 100 fps on the Raspberry Pi 4 again. Verify: the results are in `raspberry-pi-station` task 1.1 and in `openspec/GAPS.md`.
   - Progress (2026-12-20): MJPEG 60 fps, YUYV 100 fps and a part of MJPEG 100 fps are done; the results are in `openspec/GAPS.md` (Soak). The open item is the decision of the owner about the aim count check at 60 fps.
+  - Progress (2026-12-24): both runs again, with 0 drops and 0 late camera frames. YUYV 100 fps passes all checks. MJPEG 60 fps fails only the aim count check.
