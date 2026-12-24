@@ -6,7 +6,7 @@ The Live view: target and trace drawing, the last-shot card and the shot table, 
 ## Requirements
 
 ### Requirement: FR-LIVE-001 Live target rendered exactly from its definition, with zoom modes
-The Live view SHALL draw the target card, the black and the ring circles from the diameters of the target definition, and SHALL offer the zoom modes `fit_card`, `fit_scoring`, `fit_black` (default), `fit_9` and `auto`, plus a manual zoom.
+The Live view SHALL draw the card, the black, the rings, the inner ten ring and the ring numbers from the target definition. The user SHALL be able to hide the rings, the inner ten ring and the numbers. The view SHALL offer the zoom modes `fit_card`, `fit_scoring`, `fit_black` (default), `fit_9` and `auto`, plus a manual zoom.
 
 Priority: M (Must) · Milestone: M5 · Ref: 13 §5.1, §10.1 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -29,6 +29,18 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §5.1, §10.1 · Origin: `docs/ar
 #### Scenario: Edited custom target
 - **WHEN** a session with a custom target ended, the user makes the black of this target smaller and starts the next session, while the Live view stays open (`web/e2e/modes.spec.ts`)
 - **THEN** the Live view draws the new face
+
+#### Scenario: Inner ten ring
+- **WHEN** the Live view shows the 10 m air pistol target, then the 10 m air rifle target (`web/src/ringNumbers.test.ts`)
+- **THEN** the air pistol target has a dashed ring of 5.0 mm in the 10, and the air rifle target has none, because its inner ten is the 10 dot
+
+#### Scenario: Ring numbers
+- **WHEN** the Live view shows the 10 m air pistol target with a scale of 4 units for each mm, then of 12 units for each mm (`web/src/ringNumbers.test.ts`)
+- **THEN** the numbers 1 to 9 are in the middle of their ring bands on the four axes, and the 10 shows only at the larger scale
+
+#### Scenario: The user hides the inner ten ring and the numbers
+- **WHEN** the user clears "Show inner ten ring" and "Show ring numbers" in the display options (`web/e2e/live.spec.ts`)
+- **THEN** the target has no inner ten ring and no numbers, and this browser keeps both values
 
 ### Requirement: FR-LIVE-002 Incremental live trace with explicit gaps
 The Live view SHALL draw the live trace one sample at a time with the selected colour mode, SHALL break the trace at a pause, a tracking loss or a sequence gap, SHALL draw interpolated pieces dashed, solid or hidden, and SHALL keep the trace until the next episode starts. The ghost trace option SHALL show the previous trace.

@@ -169,6 +169,10 @@ Priority: M (Must) · Milestone: M7 · Ref: 12 §3.4 · Origin: `docs/archive/04
 - **WHEN** the station refuses "Accept" in the swap dialog (`web/e2e/wizard.spec.ts`)
 - **THEN** the dialog shows the error until the next command of the user
 
+#### Scenario: The camera has no scale for the new target
+- **WHEN** the break starts, the camera never had a scale for the new target, and the user does the scale lock of the swap dialog (`crates/oosst-station/tests/target_swap.rs`)
+- **THEN** the station stores the scale of the black disc of the new target, Confirm becomes available, and the session counts no skip without a scale
+
 ### Requirement: FR-MOD-009 Implicit window cues, quotas and extra-shot handling for windowed phases
 In a windowed phase, the engine SHALL emit the implicit window cues of docs/12 §3.2 without entries in `signals`. A shot beyond the shot count of its window SHALL be out of window and SHALL NOT count toward the phase quota.
 
