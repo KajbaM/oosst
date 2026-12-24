@@ -222,7 +222,8 @@ async fn fr_sco_009_a_shot_on_an_unknown_face_keeps_its_score() {
 async fn fr_data_005_a_session_with_a_target_swap_exports_and_imports() {
     let (path, _store, writer) = swapped("faces-export", true).await;
     let file = path.with_file_name("swapped.oosst");
-    archive::export(&path, SESSION, &file, false).expect("export");
+    let bytes = archive::export(&path, SESSION, false).expect("export");
+    std::fs::write(&file, bytes).expect("file");
     assert_eq!(archive::check_file(&file).expect("checked"), SESSION);
     let count = |path: &Path, table: &str| -> i64 {
         Connection::open(path)
