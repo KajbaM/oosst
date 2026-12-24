@@ -60,6 +60,27 @@ Notes:
 - An agent runs the command without help. A run takes a long time, so start it in the background and read `summary.txt` at the end.
 - The Windows VMs need the key login (see "Agent access"). Without it, the summary shows `ssh not set up` for that VM, and the command continues with the next platform.
 
+## Power-cut test
+
+`power-cut.mjs` checks that a power cut loses no published shot (NFR-REL-001) and no confirmed settings change (NFR-REL-009). It needs the disk of the Ubuntu VM, Node 22 and a debug build of the station on the host.
+
+```
+cargo build -p oosst-station
+node tools/vm/power-cut.mjs 5     # 5 power cuts, about 2 min
+```
+
+The script starts its own VM on a copy-on-write overlay in the temporary folder, so the disk of the Ubuntu VM does not change. For each cut:
+
+1. A station records a simulator session in the guest. A client on the host follows the shots and the aim samples.
+2. The script kills QEMU with SIGKILL: at the arrival of a shot, 0.2 to 1.7 s after a shot, or at the answer to a settings change. The guest loses all data that it did not sync.
+3. After the next boot, the script compares the library with the data that the client got, and runs `PRAGMA integrity_check`.
+
+A file without a sync is the control. Some of these files must be lost, else the cut does not lose data and the result is not valid.
+
+The second argument is an instance number. Instances 0, 1 and 2 can run at the same time (2 GB of memory each).
+
+Limit: the host keeps each write that the guest sent to its disk. So the test does not find a disk that reports a sync before the data is safe.
+
 ## Host requirements
 
 - `qemu-system-x86`, `qemu-utils` (`qemu-img`), OVMF (`/usr/share/OVMF`) and access to `/dev/kvm`.
