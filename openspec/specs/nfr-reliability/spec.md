@@ -26,6 +26,10 @@ Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-re
 - **WHEN** a write is in progress, the station records a shot, and then the write fails
 - **THEN** the shot command fails with "History write failed", the station publishes no `shot.created` for the shot, the session goes to `paused`, and the next write stores the trace samples of the failed write and the later samples
 
+#### Scenario: Power cut
+- **WHEN** the power of the computer fails at the arrival of `shot.created`, up to 1.7 s after it, or at the answer to a settings change (`tools/vm/power-cut.mjs`: QEMU is killed with SIGKILL), and the computer and the station start again
+- **THEN** the session is `recovered`, each published shot is stored with the same `score_tenths`, the trace loses at most 1 s, the changed setting has its new value, and `PRAGMA integrity_check` is `ok`
+
 ### Requirement: NFR-REL-002 Two-hour soak without degradation
 A simulated camera session of 2 hours at 250 fps with 2 connected clients SHALL show no degradation: resident memory growth below 50 MB after a warm-up of 600 s, no pipeline drop, no accumulating aim latency, and no gap for the clients (`19-testing-and-quality.md` §2.7). The warm-up lets the bounded replay rings of the hub fill (docs/17 §3.3).
 
