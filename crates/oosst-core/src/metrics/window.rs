@@ -29,7 +29,7 @@ pub(super) fn weighted_mean_distance(
         covered += duration;
         sum += libm::sqrt(dx * dx + dy * dy) * duration as f64;
     }
-    (covered > 0).then(|| sum / covered as f64)
+    (covered > 0).then_some(sum / covered as f64)
 }
 
 /// Duration-weighted population SDs of x and y about `center` over

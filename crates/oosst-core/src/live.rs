@@ -139,7 +139,7 @@ pub fn live_metrics(
         p10a0: metrics.number("p10a0"),
         p10_5: metrics.number("p10_5"),
         p10a5: metrics.number("p10a5"),
-        speed_mm_s: (covered_us > 0.0).then(|| l_mm * 1_000_000.0 / covered_us),
+        speed_mm_s: (covered_us > 0.0).then_some(l_mm * 1_000_000.0 / covered_us),
         s1_mm_s: metrics.number("s1_mm_s"),
         s2_mm_s: metrics.number("s2_mm_s"),
         l_mm,

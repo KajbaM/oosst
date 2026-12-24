@@ -155,7 +155,7 @@ pub fn group_analysis(shots: &[AnalysisShot]) -> GroupAnalysis {
     }
     let total_int: u64 = shots.iter().map(AnalysisShot::total_int).sum();
     GroupAnalysis {
-        average_int: (count > 0).then(|| total_int as f64 / count as f64),
+        average_int: (count > 0).then_some(total_int as f64 / count as f64),
         ring_counts,
         mpi_off_mm: center.map(|c| libm::sqrt(c.0 * c.0 + c.1 * c.1)),
         mpi_dir_deg: center.map(|c| crate::geometry::direction_deg(c.0, c.1)),
@@ -185,7 +185,7 @@ pub fn group_analysis(shots: &[AnalysisShot]) -> GroupAnalysis {
         shots: count,
         total_int,
         total_tenths,
-        average_tenths: (count > 0).then(|| total_tenths as f64 / count as f64),
+        average_tenths: (count > 0).then_some(total_tenths as f64 / count as f64),
         inner_tens: shots
             .iter()
             .filter(|shot| shot.inner_ten && shot.total_int() > 0)
@@ -348,18 +348,16 @@ pub fn shot_trace_analysis(
         weighted_x += (from.x_mm + to.x_mm) * 0.5 * duration as f64;
         weighted_y += (from.y_mm + to.y_mm) * 0.5 * duration as f64;
     }
-    let average = (covered_us > 0).then(|| {
-        (
-            weighted_x / covered_us as f64,
-            weighted_y / covered_us as f64,
-        )
-    });
+    let average = (covered_us > 0).then_some((
+        weighted_x / covered_us as f64,
+        weighted_y / covered_us as f64,
+    ));
     ShotTraceAnalysis {
         samples: points.len(),
         distance_mm: libm::sqrt(shot.x_mm * shot.x_mm + shot.y_mm * shot.y_mm),
         pre_shot_coverage_pct: covered_us as f64 / 10_000.0,
         raw_path_1s_mm: path,
-        raw_speed_1s_mm_s: (covered_us > 0).then(|| path / (covered_us as f64 / 1_000_000.0)),
+        raw_speed_1s_mm_s: (covered_us > 0).then_some(path / (covered_us as f64 / 1_000_000.0)),
         average_aim_x_mm: average.map(|value| value.0),
         average_aim_y_mm: average.map(|value| value.1),
         release_deviation_mm: average.map(|value| {
