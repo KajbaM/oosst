@@ -3,11 +3,14 @@ export interface Target {
   name: string;
   rings: { score: number; diameter_mm: number }[];
   black: { diameter_mm: number };
-  inner_ten: { reference_diameter_mm: number };
+  inner_ten: { rule?: string; reference_diameter_mm: number };
   card: { width_mm: number; height_mm: number };
   default_projectile_diameter_mm: number;
   /** A white dot of the 10-ring size in the black (docs/07 §3). */
   white_center_dot?: boolean;
+  /** Horizontal white lines at the left and right edge of the black (docs/07 §2.4). */
+  white_aiming_lines?: { length_mm: number; width_mm: number } | null;
+  ring_line_width_mm?: number;
 }
 
 export type ShotKind = 'match' | 'sighter' | 'practice' | 'calibration';

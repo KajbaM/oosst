@@ -21,6 +21,10 @@ export interface DisplayPreferences {
   line_width: number;
   show_scores: boolean;
   show_rings: boolean;
+  /** `display.show_inner_ten` (FR-LIVE-001). */
+  show_inner_ten: boolean;
+  /** `display.show_ring_numbers` (FR-LIVE-001). */
+  show_ring_numbers: boolean;
   paper_color: string;
   color_mode: 'time' | 'speed' | 'score' | 'group';
   fade_colors: boolean;

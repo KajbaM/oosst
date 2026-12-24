@@ -691,12 +691,17 @@ function TargetViewContent({
     const geometryKey = `${pixels}|${centerX}|${centerY}|${scale}`;
 
     // Static layer: redrawn only when the view or the target changes.
-    const faceKey = `${geometryKey}|${faceDefinition}|${display.paper_color}|${display.show_rings}`;
+    const faceKey = `${geometryKey}|${faceDefinition}|${display.paper_color}|${display.show_rings}|${display.show_inner_ten}|${display.show_ring_numbers}`;
     if (!faceLayer.current || faceLayer.current.key !== faceKey) {
       const layer = faceLayer.current?.canvas ?? document.createElement('canvas');
       const context = prepareCanvas(layer, pixels);
       if (context)
-        drawTargetFace(context, target, view, { paper: display.paper_color, showRings: display.show_rings });
+        drawTargetFace(context, target, view, {
+          paper: display.paper_color,
+          showRings: display.show_rings,
+          showInnerTen: display.show_inner_ten,
+          showNumbers: display.show_ring_numbers,
+        });
       faceLayer.current = { canvas: layer, key: faceKey };
     }
 
@@ -1321,6 +1326,28 @@ function TargetViewContent({
                 {t('target.showScoringRings')}
               </label>
             )}
+            {shows('display.show_inner_ten') && (
+              <label>
+                <input
+                  type="checkbox"
+                  checked={display.show_inner_ten}
+                  data-setting-key="display.show_inner_ten"
+                  onChange={(event) => setDisplay({ show_inner_ten: event.target.checked })}
+                />
+                {t('target.showInnerTen')}
+              </label>
+            )}
+            {shows('display.show_ring_numbers') && (
+              <label>
+                <input
+                  type="checkbox"
+                  checked={display.show_ring_numbers}
+                  data-setting-key="display.show_ring_numbers"
+                  onChange={(event) => setDisplay({ show_ring_numbers: event.target.checked })}
+                />
+                {t('target.showRingNumbers')}
+              </label>
+            )}
             {shows('display.paper_color') && (
               <label>
                 {t('target.canvasPaperColor')}
@@ -1546,6 +1573,8 @@ function TargetViewContent({
           data-line-width={display.line_width}
           data-show-scores={display.show_scores}
           data-show-rings={display.show_rings}
+          data-show-inner-ten={display.show_inner_ten}
+          data-show-ring-numbers={display.show_ring_numbers}
           data-paper-color={display.paper_color}
           data-color-mode={display.color_mode}
           data-max-trace-s={display.max_trace_s}
