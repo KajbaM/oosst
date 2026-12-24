@@ -85,6 +85,10 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §2 · Origin: `docs/archive/04-f
 - **WHEN** the station sends a pairing event on the `log` channel
 - **THEN** only `owner` connections receive it, and each `coach` or `viewer` connection gets a `withheld` message with the same `seq` and no data
 
+#### Scenario: Sound without a session
+- **WHEN** the station sends a `trigger` message with `accepted` false and the reason code `no_session`, first without a session that waits, then while a session waits for Start (`web/e2e/ui.spec.ts`)
+- **THEN** the UI shows no toast in the first case, and the toast "Rejected shot trigger" in the second case
+
 ### Requirement: FR-UI-005 Complete i18n catalogue for English
 The UI SHALL take each user-visible string from the `en` catalogue in `web/src/i18n.ts`, with no hard-coded string in the components. NFR-I18N-001 gives the full catalogue rules.
 
@@ -123,6 +127,22 @@ Priority: M (Must) · Milestone: M7 · Ref: 13 §11 · Origin: `docs/archive/04-
 - **WHEN** the Live view opens at 1366×768
 - **THEN** the target, the control metrics, the graphs, the shot log and the session controls fit the viewport without page scroll
 
+#### Scenario: Top bar with a running session
+- **WHEN** a session runs and the user opens History at 1366×768 (`web/e2e/responsive.spec.ts`)
+- **THEN** the top bar shows the session status and keeps the height that it has in the Live view, and at 768 px, 1024 px and 1180 px width it needs two rows at most
+
+#### Scenario: Live view of the owner on each screen size
+- **WHEN** the owner opens the Live view of a running session at 1366×768, 1180×820, 1024×768, 768×1024 and 390×844 (`web/e2e/responsive.spec.ts`)
+- **THEN** the page has no horizontal scroll, each metric tile and each view tab shows its full text, and the series totals and the loop panel stay on the screen
+
+#### Scenario: Time labels of the graphs
+- **WHEN** the Live graphs show an aiming trace (`web/e2e/ui.spec.ts`)
+- **THEN** no time label is cut at the bottom or at the right side of a graph
+
+#### Scenario: Actions of a long dialog
+- **WHEN** the user opens the New session dialog at 1366×768 or at 390×844 (`web/e2e/responsive.spec.ts`)
+- **THEN** "Create session" is in view without a scroll, the actions do not cover the field that has the focus, and an error of the request is in view
+
 ### Requirement: FR-UI-006 Dark and light themes
 The UI SHALL have a dark theme and a light theme with the same semantics, with every colour of the style sheets defined once as a design token, with no text smaller than 11 px, and SHALL keep the colour-vision-safe trace palette.
 
@@ -156,6 +176,10 @@ Priority: S (Should) · Milestone: M8 · Ref: 13 §12 · Origin: `docs/archive/0
 - **WHEN** a style sheet, a chart axis or a shot marker sets a text size smaller than 11 px
 - **THEN** the token check of the web tests fails
 
+#### Scenario: Colours of the charts
+- **WHEN** the user changes the theme while the Live graphs show a trace (`web/e2e/ui.spec.ts`, `web/src/themeTokens.test.ts`)
+- **THEN** the lines have the colours of the legend in the new theme, and each chart series has a contrast of 3:1 or more to the page and the panels in both themes
+
 ### Requirement: FR-UI-009 One control style
 Each button, text or number input and select of the UI SHALL use the control height, font, padding and border of the design tokens. Controls in one row SHALL align on one line. A disabled control SHALL look different from a control in use. A table SHALL scroll inside its panel and SHALL clip no text.
 
@@ -180,6 +204,10 @@ Priority: S (Should) · Milestone: M9 · Ref: 13 §12
 #### Scenario: Disabled controls
 - **WHEN** the user opens Settings → Library, where Make current and Delete of the current equipment profile are disabled (`web/e2e/controlStyle.spec.ts`)
 - **THEN** both buttons have the opacity 0.5 and the `not-allowed` cursor, and the enabled Edit button has the opacity 1
+
+#### Scenario: Colour of the check boxes
+- **WHEN** the control test opens Live, Coach, each Settings page, History and Tools (`web/e2e/controlStyle.spec.ts`)
+- **THEN** each check box and each radio button has the accent colour of the theme
 
 ### Requirement: FR-UI-008 Simple and advanced mode
 The UI SHALL have a simple and an advanced mode, chosen per browser (`oosst.v1.view.ui_mode`, default `simple`). The simple mode SHALL hide the settings that the schema marks `advanced`, on every page, and the technical views. A hidden setting SHALL still apply, and its group SHALL show how many hidden settings are not the default.

@@ -31,7 +31,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 14 §8 · Origin: `docs/archive/04-f
 - **THEN** the page shows the error and the former camera
 
 ### Requirement: FR-CAP-002 Enumerate formats, resolutions and frame rates
-The station SHALL list the formats, resolutions and frame rates of the camera and SHALL apply the selected mode. Each mode SHALL show its USB bandwidth estimate (MJPEG at 0.5 byte per pixel) against the budget of the USB link speed, with the level `ok`, `tight`, `insufficient` or `unknown`. A mode that does not fit SHALL show a lower mode, and a stream refused for bandwidth SHALL name it.
+The station SHALL list the camera formats, resolutions and frame rates, and SHALL apply the selected mode, also to a running camera. Each mode SHALL show its bandwidth estimate (MJPEG at 0.5 byte per pixel) against the budget of the USB link, with the level `ok`, `tight`, `insufficient` or `unknown`. A mode that does not fit or a stream refused for bandwidth SHALL name a lower mode.
 
 Priority: M (Must) · Milestone: M6 · Ref: 13 §7.1 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -70,6 +70,18 @@ Priority: M (Must) · Milestone: M6 · Ref: 13 §7.1 · Origin: `docs/archive/04
 #### Scenario: Fallback mode of a profile without a camera
 - **WHEN** the active equipment profile has a mode but no camera, a known camera opens in a slower mode, and the user then unplugs the camera (`crates/oosst-station/src/camera/devices.rs`)
 - **THEN** the mode of the profile stays, and the station shows no fallback mode after the camera is unplugged
+
+#### Scenario: Mode change of a running camera
+- **WHEN** two preview clients read the simulated camera at 100 fps and the user selects 50 fps, and a camera session runs at 100 fps and the user selects 25 fps (`crates/oosst-station/tests/camera_mode_change.rs`)
+- **THEN** the camera delivers 50 fps and 25 fps, both preview streams stay open, the session keeps its camera, and a second selection of 50 fps does not stop the camera
+
+#### Scenario: Mode change during a session
+- **WHEN** a camera session with an open preview changes the frame rate three times, and then selects another image size (`crates/oosst-station/tests/camera_mode_change.rs`)
+- **THEN** after each change the capture thread of the session opens the camera again, the preview stream stays open, and the other image size gets 400 while the camera continues
+
+#### Scenario: Selection of the fallback mode
+- **WHEN** a camera runs in a fallback mode and the user selects this mode (`crates/oosst-station/src/camera/devices.rs`)
+- **THEN** the station saves the mode, the fallback warning ends, and the camera does not stop
 
 ### Requirement: FR-CAP-003 Mid-exposure frame timestamps and drop detection
 The station SHALL time each frame at mid-exposure on the session clock from the driver timestamp and the exposure time. It SHALL use the arrival time without a usable driver timestamp, and the uncorrected driver time without the exposure time, and SHALL flag and count both. It SHALL count sequence gaps as drops, repair non-monotonic times, and never block the driver queue.

@@ -194,6 +194,10 @@ Priority: S (Should) · Milestone: M8 · Ref: 13 §6.1 · Origin: `docs/archive/
 - **AND WHEN** the episode does not exist or has no stored samples
 - **THEN** the route answers 404
 
+#### Scenario: Episode after a target swap
+- **WHEN** a session has a precision face and then a rapid-fire face with one non-shot episode on each (`crates/oosst-station/src/history/tests_faces.rs`), and the user replays an episode of the second face (`web/e2e/episodeReplay.spec.ts`)
+- **THEN** `episode.target_id` names the face of the episode, also for a session that an older station stored without `faces`, and the replay draws this face
+
 ### Requirement: FR-REP-006 Group and statistics tabs, with charts and correlation scatter
 History SHALL show, for the shots of the statistics scope, a histogram of the score or of any metric, a correlation scatter of any two metrics with the core regression line, r, p-value and n, the mean score per aiming-time bucket, and the time between shots against the score.
 

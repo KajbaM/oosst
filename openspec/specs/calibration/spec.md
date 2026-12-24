@@ -60,7 +60,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 10 §3 · Origin: `docs/archive/04-f
 - **THEN** the CSS transform is `rotate(95deg) scale(0.75, 0.75)`, and mirror_h with rotate 180 gives `rotate(180deg) scale(-1, 1)`
 
 ### Requirement: FR-CAL-003 Image-quality assistant
-The station SHALL measure the tracked circle: the 10–90 % edge width (target below 2 px), the contrast (median background − median black) / 255 (target above 0.35) and the blur at 50 mm/s for the exposure (target 0.1 mm or less). The wizard image-quality step SHALL show these checks and the frame rate check, with advice.
+The station SHALL measure the tracked circle: the 10–90 % edge width (target < 2 px), the contrast (median background − median black) / 255 (target above 0.35) and the blur at 50 mm/s for the exposure (target ≤ 0.1 mm). The wizard image-quality step SHALL show these checks and the frame rate check, with advice. That step and the camera preview SHALL show a focus bar with the best value.
 
 Priority: S (Should) · Milestone: M6 · Ref: 10 §6.2 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -75,6 +75,22 @@ Priority: S (Should) · Milestone: M6 · Ref: 10 §6.2 · Origin: `docs/archive/
 #### Scenario: Wizard step
 - **WHEN** the chained wizard reaches the image-quality step with the simulated camera (`web/e2e/wizard.spec.ts`)
 - **THEN** the step lists the sharpness, contrast, motion blur and frame rate checks, and Accept passes the step without a parameter change (`crates/oosst-core/src/wizard/tests.rs`)
+
+#### Scenario: Focus value far out of focus
+- **WHEN** the core measures synthetic frames with a blur σ from 12 px to 0.3 px (`crates/oosst-core/src/vision/quality.rs`), and the simulated camera has a blur σ of 5 px with `gate.spike_filter` off (`crates/oosst-station/tests/image_quality.rs`)
+- **THEN** each edge width is within 20 % of √((2.563 σ)² + 1.28²), the focus value rises with each step to the focus, and the camera reports a focus value of 7 % to 14 %
+
+#### Scenario: Focus bar of the camera preview
+- **WHEN** the user starts the preview in the Camera group with a sharp simulated camera, and the simulated shooter then lowers the pistol (`web/e2e/cameraPreview.spec.ts`)
+- **THEN** the bar shows 64 % or more with "The image is sharp.", then the text says that the station does not find the black disc, and the best value stays until "Reset best"
+
+#### Scenario: New start of the camera
+- **WHEN** the capture of the camera ends and starts again, for example after "Stop preview" or a mode change (`crates/oosst-station/tests/image_quality.rs`, `web/src/FocusMeter.test.tsx`)
+- **THEN** the performance answer of the ended capture has no image quality, and the bar starts without a best value; a failed read keeps the best value
+
+#### Scenario: Ring lines of the target
+- **WHEN** the core measures the black of the air rifle and the air pistol target with all its ring lines, with a radius of 30, 60 and 120 px and a blur σ from 9 px to 0.3 px (`crates/oosst-core/src/vision/quality.rs`)
+- **THEN** the focus value rises with each step to the focus, and it is within 20 % of the value without ring lines
 
 ### Requirement: FR-CAL-004 Scale modes locked/auto/manual
 The scale mode SHALL be `locked`, `auto` or `manual`. `locked` and `manual` SHALL use `s_locked`; `auto` SHALL use the running estimate, or refuse a transform without one. The scale-lock step SHALL set s_locked = median(r) / R_ref from the first window of at least 100 valid detections over at least 1 s, with R_ref half the black diameter, and SHALL report the radius spread.
@@ -108,6 +124,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 10 §4.2, §6.3 · Origin: `docs/arc
 #### Scenario: Manual scale
 - **WHEN** the core builds the aim transform with the mode `manual` and the entered scale 3.25 px/mm (`crates/oosst-core/src/geometry/params.rs`)
 - **THEN** the transform uses 3.25 px/mm with and without the estimate 1.5 px/mm, and `manual` without an entered scale is refused with `InvalidScale`
+
+#### Scenario: Saved camera that is not connected
+- **WHEN** the saved camera has a scale lock for the target and is not connected (`web/e2e/calibrationProfiles.spec.ts`)
+- **THEN** the Calibration page shows the stored scale in px/mm, and it shows no scale state when no camera is saved
 
 ### Requirement: FR-CAL-005 Roll wizard (PCA of a horizontal sweep, vertical verification)
 The roll step SHALL set φ = atan2(e_y, e_x) of the major eigenvector of the a_cam samples of a horizontal sweep, folded into (−45°, 45°]. It SHALL then check that the principal axis of a vertical sweep after the roll correction is within 90° ± 5°, and SHALL refuse accept when the check fails.
@@ -231,6 +251,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 13 §7.5 · Origin: `docs/archive/04
 #### Scenario: Zero change before the zeroing step ends
 - **WHEN** a client changes the zero while the zeroing step is active or comes later in the wizard
 - **THEN** the station refuses the change with 409, and the message tells the user to finish or stop the wizard
+
+#### Scenario: Accept button of a refused result
+- **WHEN** the orientation step has a result without a proposal, the vertical check of the roll failed, or the tap test is above the MAD limit (`web/src/wizardAccept.test.ts`)
+- **THEN** "Accept" is not active; it is active for a proposal, a correct vertical check and an accepted tap test
 
 ### Requirement: FR-CAL-010 MPI zeroing with N calibration shots (excluded from results)
 The MPI zero step SHALL collect `calibration.mpi_shots` calibration shots (default 5, range 3 to 20) and SHALL set Z_new = Z_old + (P_aim − MPI). Accept SHALL store a version with reason `mpi`. A zero change above the ring-8 radius SHALL give a warning. Calibration shots SHALL have kind `calibration` and SHALL not count in totals, series, statistics or metrics.
