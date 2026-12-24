@@ -57,8 +57,25 @@ fn find_node(id: &str, settings: &CameraSettingsStore) -> Result<super::nodes::N
         .ok_or_else(|| format!("Camera {id} is no longer connected"))
 }
 
+/// The system makes the node of a new camera first and sets its access
+/// rights a moment later.
+const NEW_NODE: Duration = Duration::from_secs(5);
+
+/// True when the node is so new that the system can still change its rights.
+fn is_new_node(path: &Path) -> bool {
+    std::fs::metadata(path)
+        .and_then(|node| node.created().or_else(|_| node.modified()))
+        .is_ok_and(|made| made.elapsed().is_ok_and(|age| age < NEW_NODE))
+}
+
 fn open_error(path: &Path, error: std::io::Error) -> String {
-    if error.kind() == std::io::ErrorKind::PermissionDenied {
+    let denied = error.kind() == std::io::ErrorKind::PermissionDenied;
+    if denied && is_new_node(path) {
+        format!(
+            "Cannot open {} yet: the system sets the access rights of the new camera.",
+            path.display()
+        )
+    } else if denied {
         format!(
             "Cannot open {}: permission denied. Add this user to the video group, then sign out and back in.",
             path.display()
@@ -854,6 +871,19 @@ mod tests {
 
     /// FR-CAP-003 "Exposure read rate": the exposure is read one time in
     /// each interval, and not for each frame.
+    #[test]
+    fn fr_cap_008_a_new_node_without_rights_does_not_name_the_group() {
+        let denied = || std::io::Error::from(std::io::ErrorKind::PermissionDenied);
+        let folder = std::env::temp_dir().join(format!("oosst-node-{}", uuid::Uuid::now_v7()));
+        std::fs::write(&folder, "").expect("new node");
+        let text = open_error(&folder, denied());
+        assert!(text.contains(" yet: the system sets"), "{text}");
+        std::fs::remove_file(&folder).expect("delete");
+        // The computer made this node at its start.
+        let text = open_error(Path::new("/dev/null"), denied());
+        assert!(text.contains("Add this user to the video group"), "{text}");
+    }
+
     #[test]
     fn fr_cap_003_the_exposure_is_read_once_per_interval() {
         assert_eq!(EXPOSURE_READ_INTERVAL, Duration::from_secs(1));

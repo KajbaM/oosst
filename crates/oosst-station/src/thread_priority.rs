@@ -5,6 +5,9 @@
 //! because the frame queue is short. So the camera, vision and audio threads
 //! run before the normal threads.
 
+use std::collections::BTreeSet;
+use std::sync::{Mutex, PoisonError};
+
 /// The class of a real-time thread (docs/14 §3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Class {
@@ -28,10 +31,25 @@ pub fn raise(class: Class) -> bool {
             true
         }
         Err(error) => {
-            tracing::warn!(thread, ?class, %error, "Could not raise the thread priority");
+            // The camera thread starts again each second while the camera is
+            // lost, so only the first refusal of each thread name warns.
+            if first_refusal(thread) {
+                tracing::warn!(thread, ?class, %error, "Could not raise the thread priority");
+            } else {
+                tracing::debug!(thread, ?class, %error, "Could not raise the thread priority");
+            }
             false
         }
     }
+}
+
+/// True for the first call with this thread name.
+fn first_refusal(thread: &str) -> bool {
+    static REFUSED: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+    REFUSED
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert(thread.to_owned())
 }
 
 /// Raises the priority of a thread that this thread has just started, so
@@ -231,5 +249,12 @@ mod tests {
                 assert!(child.1 >= 0, "{class:?}: {child:?}");
             }
         }
+    }
+
+    #[test]
+    fn nfr_perf_011_only_the_first_refusal_of_a_thread_name_warns() {
+        assert!(super::first_refusal("test-refused"));
+        assert!(!super::first_refusal("test-refused"));
+        assert!(super::first_refusal("test-refused-2"));
     }
 }
