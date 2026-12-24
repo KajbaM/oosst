@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { requestJson } from './api';
+import { useCameraPerformance } from './cameraPerformance';
 import type { FireKind, TaughtFingerprint, TeachRun } from './audioDetection';
 import { t } from './i18n';
 import ShotTeaching from './ShotTeaching';
 import WizardCheck from './WizardCheck';
+import { lowRateAdvice } from './usbLimit';
 
 /** `oosst_core::wizard::DeviceCheck`; `null` is not measured or not available. */
 export interface DeviceCheck {
@@ -31,7 +33,10 @@ function Advice({ text }: { text: string }) {
  * The device check (FR-CAL-007, docs/13 §7.5 step 1). The frame rate and the
  * flicker decide the step in the core; the two exposure checks give advice.
  */
-export function DeviceCheckPanel({ check }: { check: DeviceCheck | null }) {
+export function DeviceCheckPanel({ check, deviceId }: { check: DeviceCheck | null; deviceId: string }) {
+  // Only a low frame rate needs the reason from the camera performance.
+  const lowRate = check?.rate_ok === false;
+  const performance = useCameraPerformance(lowRate ? deviceId : null, 1000);
   if (!check) return <p className="wizard-instruction">{t('wizard.device.waiting')}</p>;
   const { rate, flicker } = check;
   return (
@@ -67,7 +72,7 @@ export function DeviceCheckPanel({ check }: { check: DeviceCheck | null }) {
         <WizardCheck advisory ok={check.exposure_manual} label={t('wizard.device.exposure')} />
         <WizardCheck advisory ok={check.exposure_priority_off} label={t('wizard.device.priority')} />
       </ul>
-      {check.rate_ok === false && <Advice text={t('wizard.imageQuality.fpsAdvice')} />}
+      {lowRate && <Advice text={lowRateAdvice(performance?.rate)} />}
       {check.flicker_ok === false && <Advice text={t('wizard.device.flickerAdvice')} />}
       {check.exposure_manual === false && <Advice text={t('wizard.device.exposureAdvice')} />}
       {check.exposure_priority_off === false && <Advice text={t('wizard.device.priorityAdvice')} />}
