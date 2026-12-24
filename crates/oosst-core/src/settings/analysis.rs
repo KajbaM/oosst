@@ -457,6 +457,12 @@ pub struct DisplaySettings {
     pub paper_color: String,
     #[schemars(extend("x-oosst-level" = "basic"))]
     pub show_rings: bool,
+    /// The dashed ring of the inner ten (FR-LIVE-001).
+    #[schemars(extend("x-oosst-level" = "basic"))]
+    pub show_inner_ten: bool,
+    /// The score of each ring, where it has space (FR-LIVE-001).
+    #[schemars(extend("x-oosst-level" = "basic"))]
+    pub show_ring_numbers: bool,
     /// Score labels next to the shot markers.
     #[schemars(extend("x-oosst-level" = "basic"))]
     pub show_scores: bool,
@@ -508,6 +514,8 @@ impl Default for DisplaySettings {
             signals: None,
             paper_color: "#edece5".into(),
             show_rings: true,
+            show_inner_ten: true,
+            show_ring_numbers: true,
             show_scores: false,
             fade_colors: false,
             speed_scale: SpeedScale::Auto,

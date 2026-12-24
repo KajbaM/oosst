@@ -45,7 +45,7 @@ function Preview({ target }: { target: TargetDocument }) {
       context,
       face,
       { centerX: center, centerY: center, scale: (LOGICAL_SIZE - 60) / card },
-      { paper: '#edece5', showRings: true },
+      { paper: '#edece5', showRings: true, showInnerTen: true, showNumbers: true },
     );
   }, [target]);
   return (
