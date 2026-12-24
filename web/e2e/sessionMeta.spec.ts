@@ -43,8 +43,12 @@ test('FR-SES-008 metadata from the New session dialog appears in History', async
   await expect(page.getByText('ENDED', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Close summary' }).click();
 
-  // A condition line without a name is refused in the dialog.
+  // The metadata of the last session does not go into the next session.
   await page.getByRole('button', { name: 'New session' }).click();
+  await expect(dialog.getByLabel('Notes')).toHaveValue('');
+  await expect(dialog.getByLabel('Tags')).toHaveValue('');
+  await expect(dialog.getByLabel('Conditions')).toHaveValue('');
+  // A condition line without a name is refused in the dialog.
   await dialog.getByLabel('Conditions').fill('no name here');
   await dialog.getByRole('button', { name: 'Create session' }).click();
   await expect(dialog.getByRole('alert')).toContainText('name: value');

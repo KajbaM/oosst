@@ -234,6 +234,25 @@ test('FR-UI-004 banners and toasts for version, storage and rejected triggers', 
   await expect(toast).toContainText('Target not visible at trigger');
   await toast.getByRole('button', { name: 'Dismiss message' }).click();
   await expect(toast).toHaveCount(0);
+  // Without a session, a sound is not a rejected shot. The second message
+  // shows that the page has read the first one.
+  const rejected = (reason_code: string, reason: string) => ({
+    type: 'trigger',
+    seq: 2,
+    t_us: 2000,
+    data: { accepted: false, reason_code, reason },
+  });
+  mock.send(rejected('no_session', 'No running session'));
+  mock.send({ ...rejected('refractory', 'Too early'), seq: 3 });
+  await expect(toast).toContainText('Too early');
+  mock.send({ ...rejected('no_session', 'No running session'), seq: 4 });
+  await toast.getByRole('button', { name: 'Dismiss message' }).click();
+  await expect(toast).toHaveCount(0);
+  // A session that waits for Start: the user fired and must know why it does not count.
+  mock.send({ type: 'state', data: { ...baseSnapshot, status: 'created' } });
+  await expect(page.getByText('CREATED', { exact: true })).toBeVisible();
+  mock.send({ ...rejected('no_session', 'No running session'), seq: 5 });
+  await expect(toast).toContainText('No running session');
 });
 
 test('FR-UI-002 view settings are per client under oosst.v1.view.*', async ({ page }) => {
