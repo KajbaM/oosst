@@ -7,6 +7,7 @@ const row = (number: number, kind: string, stored: number, metrics: EpisodeRow['
   t_start_us: number * 1_000_000,
   t_end_us: number * 1_000_000 + 2_500_000,
   shot_id: kind === 'shot' ? 's1' : null,
+  target_id: 'issf_10m_air_pistol',
   kind,
   stored,
   metrics,

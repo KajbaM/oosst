@@ -83,9 +83,10 @@ fn all(
         .map_err(error)
 }
 
-/// Adds `metrics` to each episode row (FR-MET-008, docs/11 §3.4): the
-/// hold metrics of a stored non-shot episode, else `null`. C is the
-/// control time of the last recompute of the session.
+/// Adds `metrics` and `target_id` to each episode row (FR-MET-008, docs/11
+/// §3.4): the hold metrics of a stored non-shot episode, else `null`, and
+/// the target of the episode (docs/12 §3.4). C is the control time of the
+/// last recompute of the session.
 fn episode_metrics(connection: &Connection, id: &str, rows: &mut [Value]) -> Result<(), String> {
     let (snapshot_json, target_json): (String, String) = connection
         .query_row(
@@ -104,9 +105,9 @@ fn episode_metrics(connection: &Connection, id: &str, rows: &mut [Value]) -> Res
     for row in rows.iter_mut() {
         let stored = row["stored"].as_i64() == Some(1) || row["stored"] == json!(true);
         let span = row["t_start_us"].as_i64().zip(row["t_end_us"].as_i64());
+        let target = faces.at(connection, id, row["t_start_us"].as_i64().unwrap_or(0))?;
         let metrics = match span {
             Some((start, end)) if stored && row["kind"] == "non_shot" => {
-                let target = faces.at(connection, id, start)?;
                 aim::read_points(connection, id, start, end)?.map(|points| {
                     json!(oosst_core::metrics::episode_metrics(
                         &points, target, start, end, &params
@@ -116,6 +117,7 @@ fn episode_metrics(connection: &Connection, id: &str, rows: &mut [Value]) -> Res
             _ => None,
         };
         row["metrics"] = metrics.unwrap_or(Value::Null);
+        row["target_id"] = json!(target.id);
     }
     Ok(())
 }

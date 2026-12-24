@@ -10,6 +10,8 @@ export interface EpisodeRow {
   t_start_us: number;
   t_end_us: number;
   shot_id: string | null;
+  /** The target of the episode: after a target swap, the later face. */
+  target_id: string;
   kind: string;
   stored: number | boolean;
   /** FR-MET-008 hold metrics; `null` for shot episodes and unstored ones. */

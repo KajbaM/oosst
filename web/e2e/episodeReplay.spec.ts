@@ -56,6 +56,7 @@ const episodeRows = [
     t_end_us: 5_500_000,
     shot_id: 's1',
     kind: 'shot',
+    target_id: 'issf_10m_air_pistol',
     stored: 1,
     metrics: null,
   },
@@ -66,6 +67,7 @@ const episodeRows = [
     t_end_us: 8_500_000,
     shot_id: null,
     kind: 'non_shot',
+    target_id: 'issf_10m_air_pistol',
     stored: 1,
     metrics: {
       duration_s: 2.5,
@@ -80,6 +82,7 @@ const episodeRows = [
     t_end_us: 14_000_000,
     shot_id: null,
     kind: 'non_shot',
+    target_id: 'issf_10m_air_pistol',
     stored: 1,
     metrics: {
       duration_s: 2,
@@ -230,6 +233,35 @@ test('FR-REP-005 FR-MET-008 History lists and replays non-shot episodes', async 
   await page.locator('.shot-navigation button:enabled').first().click();
   await expect(rows.nth(0)).not.toHaveClass(/selected/);
   await expect(page.getByRole('heading', { name: /^Shot \d replay$/ })).toBeVisible();
+});
+
+test('FR-REP-005 FR-MOD-008 an episode after a target swap shows its own face', async ({ page }) => {
+  const rapidId = 'issf_25m_rapid_fire_pistol';
+  await mockHistory(page, []);
+  const document = async (id: string) =>
+    (await (await page.request.get(`/api/v1/targets/${id}`)).json()) as unknown;
+  const faces = [
+    { target_id: 'issf_10m_air_pistol', projectile_mm: 4.5, target: await document('issf_10m_air_pistol') },
+    { target_id: rapidId, projectile_mm: 5.6, target: await document(rapidId) },
+  ];
+  const session = await changedSession(page, { faces });
+  await page.route(/\/history\/sessions\/episode-fixture$/, (route) => route.fulfill({ json: session }));
+  await page.route(/\/history\/sessions\/episode-fixture\/episodes\/3$/, (route) => {
+    const { metrics, ...episode } = episodeRows[2];
+    return route.fulfill({
+      json: { episode: { ...episode, target_id: rapidId }, points: episodePoints, metrics },
+    });
+  });
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'History' }).click();
+  await page.getByRole('button', { name: new RegExp(TITLE) }).click();
+  const panel = page.getByRole('region', { name: 'Non-shot episodes' });
+  const canvas = page.locator('canvas.target-canvas');
+  await panel.getByRole('button', { name: 'Replay episode 3' }).click();
+  await expect(canvas).toHaveAttribute('data-target-id', rapidId);
+  await expect.poll(async () => Number(await canvas.getAttribute('data-trace-points'))).toBeGreaterThan(200);
+  await panel.getByRole('button', { name: 'Replay episode 2' }).click();
+  await expect(canvas).toHaveAttribute('data-target-id', 'issf_10m_air_pistol');
 });
 
 /** The answer of the mocked session route, with changed snapshot fields. */
