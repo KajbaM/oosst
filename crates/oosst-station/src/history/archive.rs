@@ -285,7 +285,7 @@ pub fn check_file(path: &Path) -> Result<String, String> {
             "not an OOSST session file. Select a .oosst file that the History Export menu made",
         ));
     }
-    schema::migrate(&mut connection, path, version)?;
+    schema::migrate_copy(&mut connection, version)?;
     let ids: Vec<String> = connection
         .prepare("SELECT id FROM session")
         .map_err(error)?

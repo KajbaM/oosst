@@ -70,7 +70,7 @@ The calibration and the taught shots belong to the equipment profile. Make one p
 
 ## Delete a backup
 
-Each backup is a complete copy of your sessions. OOSST deletes old automatic backups. It keeps manual and safety backups until you delete them.
+Each backup is a complete copy of your sessions. OOSST deletes old automatic backups. It keeps the other backups until you delete them. The kind **BEFORE UPDATE** is the copy that OOSST made before an update.
 
 1. Go to Settings → **Station** → **Data**. The page shows the free space of the disk.
 2. In the row of the backup, click **Delete**.

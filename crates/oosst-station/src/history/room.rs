@@ -153,6 +153,24 @@ pub(super) fn check_copy(connection: &Connection, library: &Path) -> Result<(), 
     copy_fits(used, free)
 }
 
+/// SQLite cannot open the library below this free space: it needs room for
+/// the WAL file and its index.
+const OPEN_ROOM_BYTES: u64 = 8 * MB;
+
+/// True when the disk is too full to open the library.
+pub(super) fn cannot_open(library: &Path) -> bool {
+    crate::readiness_api::free_bytes(library).is_some_and(|free| free < OPEN_ROOM_BYTES)
+}
+
+/// An error while the disk has less than the room for the writes of a
+/// session.
+pub(super) fn check_open(library: &Path) -> Result<(), String> {
+    match crate::readiness_api::free_bytes(library) {
+        Some(free) => copy_fits(0, free),
+        None => Ok(()),
+    }
+}
+
 fn copy_fits(used: u64, free: u64) -> Result<(), String> {
     let needed = used.saturating_add(STOP_ROOM_BYTES);
     if free >= needed {

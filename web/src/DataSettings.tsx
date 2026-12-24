@@ -8,7 +8,7 @@ import './Library.css';
 
 interface Backup {
   name: string;
-  kind: 'auto' | 'manual' | 'safety';
+  kind: 'auto' | 'manual' | 'safety' | 'update';
   utc: string;
   size_bytes: number;
 }
