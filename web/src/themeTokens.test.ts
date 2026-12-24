@@ -209,6 +209,43 @@ describe('NFR-USA-004 text contrast', () => {
   });
 });
 
+describe('NFR-USA-003 chart contrast', () => {
+  it('fr_ui_006_nfr_usa_003_each_chart_series_reaches_3_to_1_in_both_themes', () => {
+    const failures: string[] = [];
+    for (const [theme, value] of themes()) {
+      for (const name of ['teal', 'blue', 'amber', 'violet', 'green', 'model', 'raw']) {
+        for (const background of ['--n-10-3', '--panel', '--surface']) {
+          const ratio = contrast(value(`--series-${name}`), value(background));
+          if (!(ratio >= 3))
+            failures.push(`${theme}: --series-${name} on ${background} = ${ratio.toFixed(2)}`);
+        }
+      }
+    }
+    expect(failures).toEqual([]);
+  });
+
+  it('fr_ui_006_the_charts_have_no_colour_literal', () => {
+    // The target face and the trace on it do not follow the theme.
+    const charts = [
+      'laneData.ts',
+      'AnalysisCharts.tsx',
+      'AnalysisGraphs.tsx',
+      'LiveGraphs.tsx',
+      'ScopeGraphs.tsx',
+      'SessionStats.tsx',
+      'TimelineLanes.tsx',
+    ];
+    const literals = charts.flatMap((name) =>
+      [
+        ...readFileSync(join(here, name), 'utf8').matchAll(
+          /['"](#[0-9a-fA-F]{3,8}|(?:rgb|hsl)a?\([^'"]*)['"]/g,
+        ),
+      ].map((match) => `${name}: ${match[1]}`),
+    );
+    expect(literals).toEqual([]);
+  });
+});
+
 describe('NFR-USA-003 focus ring contrast', () => {
   it('nfr_usa_003_focus_ring_token_reaches_3_to_1_on_the_backgrounds_in_both_themes', () => {
     // WCAG 2.1 SC 1.4.11: the focus ring (`--c-amber-50`, styles.css) is a

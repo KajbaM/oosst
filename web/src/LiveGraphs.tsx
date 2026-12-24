@@ -4,7 +4,7 @@ import 'uplot/dist/uPlot.min.css';
 import type { RingReference } from './coach/ringReference';
 import { t } from './i18n';
 import type { LiveGraphPoint } from './types';
-import { chartColors, useTheme } from './theme';
+import { canvasColor, chartColors, useTheme } from './theme';
 import { useLatest } from './useLatest';
 
 interface Props {
@@ -44,7 +44,7 @@ function series(points: LiveGraphPoint[]): uPlot.AlignedData {
 function drawReferences(plot: uPlot, references: RingReference[]) {
   const context = plot.ctx;
   context.save();
-  context.strokeStyle = '#d7dfd5';
+  context.strokeStyle = chartColors().axis;
   context.globalAlpha = 0.55;
   context.lineWidth = 1;
   context.setLineDash([2, 4]);
@@ -69,6 +69,9 @@ function makePlot(
   data: uPlot.AlignedData,
   references: RingReference[] = [],
 ) {
+  // The plots start again on a change of the theme, so one read is enough.
+  const windowColor = canvasColor('var(--chart-window)');
+  const shotColor = canvasColor('var(--chart-shot)');
   const top = Math.max(0, ...references.map((reference) => reference.distance_mm));
   // The distance scale holds the reference lines (FR-COACH-004).
   const scales: uPlot.Scales = references.length
@@ -119,7 +122,7 @@ function makePlot(
         {},
         {
           label,
-          stroke: color,
+          stroke: canvasColor(color),
           width: 1.5,
           spanGaps: false,
           points: { show: false },
@@ -127,7 +130,7 @@ function makePlot(
         },
         {
           label,
-          stroke: color,
+          stroke: canvasColor(color),
           width: 1.5,
           spanGaps: false,
           points: { show: false },
@@ -145,7 +148,7 @@ function makePlot(
             const to = Math.min(plot.bbox.left + plot.bbox.width, right);
             if (to <= from) return;
             context.save();
-            context.fillStyle = 'rgba(242, 194, 48, 0.12)';
+            context.fillStyle = windowColor;
             context.fillRect(from, plot.bbox.top, to - from, plot.bbox.height);
             context.restore();
           },
@@ -158,7 +161,7 @@ function makePlot(
             if (x < plot.bbox.left || x > plot.bbox.left + plot.bbox.width) return;
             const context = plot.ctx;
             context.save();
-            context.strokeStyle = '#ed3939';
+            context.strokeStyle = shotColor;
             context.lineWidth = 1.5;
             context.setLineDash([4, 3]);
             context.beginPath();
@@ -195,8 +198,8 @@ export default function LiveGraphs({ points, atShot, controlMs, references = [] 
     const lines = JSON.parse(referenceKey) as RingReference[];
     const data = series(latest.current);
     plots.current = [
-      makePlot(distanceHost.current, t('live.distance'), 'mm', '#8bcbb3', 1, overlay, data, lines),
-      makePlot(speedHost.current, t('live.speed'), 'mm/s', '#64a9f5', 2, overlay, data),
+      makePlot(distanceHost.current, t('live.distance'), 'mm', 'var(--series-teal)', 1, overlay, data, lines),
+      makePlot(speedHost.current, t('live.speed'), 'mm/s', 'var(--series-blue)', 2, overlay, data),
     ];
     const hosts = [distanceHost.current, speedHost.current];
     const observer = new ResizeObserver(() => {
