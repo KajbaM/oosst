@@ -22,6 +22,7 @@ pub use super::native::{controls, enumerate, modes, presence, set_control, set_m
 /// the platform adapter.
 fn preview_frame(id: &str, settings: &CameraSettingsStore) -> Result<Vec<u8>, String> {
     if let Some(simulator) = super::simulator_for(settings, id)? {
+        simulator.wait_for_answer();
         return crate::sim::camera::preview_jpeg(simulator);
     }
     super::native::preview_frame(id, settings)

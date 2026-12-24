@@ -167,6 +167,10 @@ pub struct CameraModel {
     /// so the host CPU renders no more frames. The ground truth does not
     /// describe these frames.
     pub frame_loop: u32,
+    /// Time of each answer of the device, ms: the list, the modes, a read or
+    /// a write of the controls, and a test frame. A real camera can need some
+    /// seconds (`camera-calls-off-async`). The frames are not delayed.
+    pub answer_ms: u32,
     /// Wrong images of the target for the spike filter (docs/08 §6.2).
     pub spikes: Vec<ImageSpike>,
 }
@@ -194,6 +198,7 @@ impl Default for CameraModel {
             roll_deg: 0.0,
             usb_speed_mbps: 0,
             frame_loop: 0,
+            answer_ms: 0,
             spikes: Vec::new(),
         }
     }
@@ -523,6 +528,12 @@ impl Scenario {
             f64::from(self.camera.frame_loop),
             0.0,
             f64::from(MAX_FRAME_LOOP),
+        )?;
+        check_range(
+            "camera.answer_ms",
+            f64::from(self.camera.answer_ms),
+            0.0,
+            10_000.0,
         )?;
         let shooter = &self.shooter;
         check_range("shooter.hold_sigma_mm", shooter.hold_sigma_mm, 0.0, 200.0)?;

@@ -1535,11 +1535,34 @@ async fn info(State(state): State<AppState>) -> Json<Value> {
     }))
 }
 
-async fn cameras(State(state): State<AppState>) -> Json<Value> {
-    Json(
-        serde_json::to_value(camera::enumerate(&state.camera_settings))
-            .unwrap_or(Value::Array(Vec::new())),
-    )
+/// Runs a call of the camera driver on a blocking thread (A4, NFR-REL-008).
+/// A driver call can take some seconds. On a worker of the async runtime it
+/// would stop the live streams of all clients.
+pub(crate) async fn camera_call<T: Send + 'static>(
+    state: &AppState,
+    call: impl FnOnce(&camera::CameraSettingsStore) -> T + Send + 'static,
+) -> Result<T, (StatusCode, String)> {
+    let settings = Arc::clone(&state.camera_settings);
+    tokio::task::spawn_blocking(move || call(&settings))
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))
+}
+
+/// Runs a camera change in its own task, so it does not end with the
+/// request: a client that leaves early still gets its change stored.
+async fn camera_change<T: Send + 'static>(
+    change: impl std::future::Future<Output = Result<T, (StatusCode, String)>> + Send + 'static,
+) -> Result<T, (StatusCode, String)> {
+    tokio::spawn(change)
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?
+}
+
+async fn cameras(State(state): State<AppState>) -> Result<Json<Value>, (StatusCode, String)> {
+    let cameras = camera_call(&state, camera::enumerate).await?;
+    Ok(Json(
+        serde_json::to_value(cameras).unwrap_or(Value::Array(Vec::new())),
+    ))
 }
 
 /// The JSON Schema of every setting (docs/14 §6, docs/17 §4.2).
@@ -1638,12 +1661,18 @@ async fn select_camera(
     State(state): State<AppState>,
     Json(request): Json<CameraSelectionRequest>,
 ) -> Result<Json<Value>, (StatusCode, String)> {
-    camera::select_device(&state.camera_settings, &request.device_id)
+    camera_change(async move {
+        camera_call(&state, move |settings| {
+            camera::select_device(settings, &request.device_id)
+        })
+        .await?
         .map_err(|error| (StatusCode::BAD_REQUEST, error))?;
-    apply_selected_camera(&state).await?;
-    Ok(Json(
-        serde_json::to_value(state.camera_settings.snapshot()).unwrap_or(Value::Null),
-    ))
+        apply_selected_camera(&state).await?;
+        Ok(Json(
+            serde_json::to_value(state.camera_settings.snapshot()).unwrap_or(Value::Null),
+        ))
+    })
+    .await
 }
 
 /// Stores the selected camera in the current equipment profile. Then makes
@@ -1660,13 +1689,14 @@ async fn camera_modes(
     State(state): State<AppState>,
     Path(id): Path<String>,
 ) -> Result<Json<Value>, (StatusCode, String)> {
-    camera::modes(&id, &state.camera_settings)
-        .map(|mut modes| {
-            // The mode in use when the camera lost its saved mode.
-            modes["fallback_mode"] = json!(state.camera_settings.fallback_mode(&id));
-            Json(modes)
-        })
-        .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error))
+    camera_call(&state, move |settings| {
+        let mut modes = camera::modes(&id, settings)?;
+        // The mode in use when the camera lost its saved mode.
+        modes["fallback_mode"] = json!(settings.fallback_mode(&id));
+        Ok(Json(modes))
+    })
+    .await?
+    .map_err(|error: String| (StatusCode::SERVICE_UNAVAILABLE, error))
 }
 
 async fn camera_set_mode(
@@ -1675,21 +1705,16 @@ async fn camera_set_mode(
     Json(mode): Json<camera::CameraModeSetting>,
 ) -> Result<Json<Value>, (StatusCode, String)> {
     // A running capture stops first, so the change can wait for the camera.
-    // The task does not end with the request: a client that leaves early
-    // still gets its mode in the equipment profile.
-    let change = tokio::spawn(async move {
-        let settings = Arc::clone(&state.camera_settings);
-        let actual =
-            tokio::task::spawn_blocking(move || camera::change_mode(&id, &mode, &settings))
-                .await
-                .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?
-                .map_err(|error| (StatusCode::BAD_REQUEST, error))?;
+    let actual = camera_change(async move {
+        let actual = camera_call(&state, move |settings| {
+            camera::change_mode(&id, &mode, settings)
+        })
+        .await?
+        .map_err(|error| (StatusCode::BAD_REQUEST, error))?;
         save_equipment_camera(&state).await?;
-        Ok::<_, (StatusCode, String)>(actual)
-    });
-    let actual = change
-        .await
-        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))??;
+        Ok(actual)
+    })
+    .await?;
     serde_json::to_value(actual)
         .map(Json)
         .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))
@@ -1699,7 +1724,8 @@ async fn camera_controls(
     State(state): State<AppState>,
     Path(id): Path<String>,
 ) -> Result<Json<Value>, (StatusCode, String)> {
-    camera::controls(&id, &state.camera_settings)
+    camera_call(&state, move |settings| camera::controls(&id, settings))
+        .await?
         .and_then(|controls| serde_json::to_value(controls).map_err(|error| error.to_string()))
         .map(Json)
         .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error))
@@ -1710,10 +1736,16 @@ async fn camera_set_control(
     Path((id, control_id)): Path<(String, String)>,
     Json(request): Json<CameraControlRequest>,
 ) -> Result<Json<Value>, (StatusCode, String)> {
-    let value = camera::set_control(&id, &control_id, &request.value, &state.camera_settings)
+    camera_change(async move {
+        let value = camera_call(&state, move |settings| {
+            camera::set_control(&id, &control_id, &request.value, settings)
+        })
+        .await?
         .map_err(|error| (StatusCode::BAD_REQUEST, error))?;
-    save_equipment_camera(&state).await?;
-    Ok(Json(value))
+        save_equipment_camera(&state).await?;
+        Ok(Json(value))
+    })
+    .await
 }
 
 /// Stores a camera change in the current equipment profile (FR-CAP-007).
@@ -1800,7 +1832,8 @@ async fn camera_detection(
     State(state): State<AppState>,
     Path(id): Path<String>,
 ) -> Result<Json<Value>, (StatusCode, String)> {
-    let detection = camera::detect_target(&id, &state.camera_settings)
+    let detection = camera_call(&state, move |settings| camera::detect_target(&id, settings))
+        .await?
         .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error))?;
     Ok(Json(match detection {
         Some(circle) => json!({
@@ -1827,22 +1860,25 @@ async fn camera_lock_scale(
         .ok_or_else(|| (StatusCode::BAD_REQUEST, "Unknown target id".to_owned()))?;
     let target: oosst_core::Target = serde_json::from_str(&target_json)
         .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
-    let calibration = camera::lock_scale(
-        &id,
-        &request.target_id,
-        target.black.diameter_mm,
-        &state.camera_settings,
-    )
-    .map_err(|error| (StatusCode::BAD_REQUEST, error))?;
-    calibration_sync::record(
-        &state,
-        &id,
-        &request.target_id,
-        history::calibration::VersionReason::Wizard,
-        calibration_sync::CameraChange::Scale,
-    )
-    .await
-    .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error))?;
+    let calibration = camera_change(async move {
+        let (camera_id, target_id) = (id.clone(), request.target_id.clone());
+        let calibration = camera_call(&state, move |settings| {
+            camera::lock_scale(&camera_id, &target_id, target.black.diameter_mm, settings)
+        })
+        .await?
+        .map_err(|error| (StatusCode::BAD_REQUEST, error))?;
+        calibration_sync::record(
+            &state,
+            &id,
+            &request.target_id,
+            history::calibration::VersionReason::Wizard,
+            calibration_sync::CameraChange::Scale,
+        )
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error))?;
+        Ok(calibration)
+    })
+    .await?;
     serde_json::to_value(calibration)
         .map(Json)
         .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))
@@ -2414,6 +2450,20 @@ async fn audio_step(
 mod tests {
     use super::*;
     use session_actor::{run_actor, NewSessionSpec};
+
+    /// NFR-REL-008: the change continues when the request ends early.
+    #[tokio::test]
+    async fn nfr_rel_008_a_camera_change_continues_when_the_client_leaves() {
+        let (stored, mut answer) = tokio::sync::mpsc::unbounded_channel();
+        let change = camera_change(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(80)).await;
+            let _ = stored.send(());
+            Ok(())
+        });
+        let left = tokio::time::timeout(std::time::Duration::from_millis(10), change).await;
+        assert!(left.is_err(), "the change ended too early");
+        assert_eq!(answer.recv().await, Some(()));
+    }
 
     /// Parses `valid`, then the same body with one more field. The first
     /// parse must pass and the second must fail.
