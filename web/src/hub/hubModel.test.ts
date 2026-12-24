@@ -4,6 +4,7 @@ import {
   drawnShot,
   duplicateStations,
   emptyLane,
+  hubClockDifference,
   parseStations,
   relayUrl,
   tileState,
@@ -22,6 +23,7 @@ const station = (overrides: Partial<HubStation> = {}): HubStation => ({
   source: 'mdns',
   paired: true,
   collect: { failed: 0, conflicts: 0, error: null },
+  clock_difference_ms: null,
   ...overrides,
 });
 
@@ -48,6 +50,21 @@ describe('FR-HUB-004 hub grid model', () => {
     expect(stations[0].collect).toEqual({ failed: 2, conflicts: 1, error: 'no file' });
     expect(stations[1].collect).toEqual({ failed: 0, conflicts: 0, error: null });
     expect(parseStations(null)).toEqual([]);
+  });
+
+  it('FR-HUB-004 reads the clocks of the lanes and of the hub', () => {
+    const answer = {
+      time_unix_ms: 5_000,
+      stations: [
+        { station_id: 's-1', name: 'Lane 1', lane: 1, clock_difference_ms: -700 },
+        { station_id: 's-2', name: 'Lane 2', lane: 2, clock_difference_ms: null },
+      ],
+    };
+    expect(parseStations(answer).map((entry) => entry.clock_difference_ms)).toEqual([-700, null]);
+    expect(hubClockDifference(answer, 4_900, 5_100)).toBe(0);
+    expect(hubClockDifference(answer, 1_000, 1_100)).toBe(3_900);
+    // An older hub sends no time.
+    expect(hubClockDifference({ stations: [] }, 1_000, 1_100)).toBeNull();
   });
 
   it('FR-HUB-004 builds the relay URL of a station', () => {

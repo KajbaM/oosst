@@ -93,6 +93,8 @@ pub async fn list(State(state): State<AppState>) -> Result<Json<Value>, ApiError
         "relay": discovery.relay.json(),
         "range": discovery.range.json(),
         "collect": discovery.collect.json(),
+        // The UI compares it with the clock of the browser (FR-HUB-004).
+        "time_unix_ms": hub_discovery::now_unix_ms(),
     })))
 }
 
@@ -102,6 +104,8 @@ fn entry_json(discovery: &Discovery, entry: &Entry) -> Value {
     let mut station = json!(entry);
     station["paired"] = json!(discovery.tokens.is_paired(&entry.station_id));
     station["collect"] = discovery.collect.lane_json(&entry.station_id);
+    station["clock_difference_ms"] =
+        json!(hub_discovery::lock(&discovery.clocks).get(&entry.station_id));
     station
 }
 

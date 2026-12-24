@@ -245,6 +245,24 @@ test('FR-HUB-004 FR-HUB-003 FR-HUB-005 FR-HUB-006 FR-HUB-007 hub grid of 4 lanes
     await page.getByRole('button', { name: 'Lanes', exact: true }).click();
     await expect(tile(1).getByRole('status')).toHaveText('Connected');
 
+    // The hub reads the clock of each lane. A wrong clock shows on the tile
+    // of the lane, and a wrong clock of the hub above the tiles.
+    const list = '**/api/v1/hub/stations';
+    type List = { time_unix_ms: number; stations: { lane: number; clock_difference_ms: number | null }[] };
+    const real = (await (await request.get(`${hub.base}/api/v1/hub/stations`)).json()) as List;
+    expect(real.stations.map((entry) => entry.clock_difference_ms)).toEqual([0, 0, 0, 0]);
+    await page.route(list, (route) => {
+      const stations = real.stations.map((entry) =>
+        entry.lane === 1 ? { ...entry, clock_difference_ms: -3 * 24 * 3_600_000 } : entry,
+      );
+      return route.fulfill({ json: { ...real, stations, time_unix_ms: Date.now() + 2 * 3_600_000 } });
+    });
+    await expect(tile(1).getByText('is 3 days behind the hub')).toBeVisible({ timeout: 10_000 });
+    await expect(tile(2).getByText('behind the hub')).toHaveCount(0);
+    await expect(page.getByText('The clock of the hub is 2 h ahead')).toBeVisible();
+    await page.unroute(list);
+    await expect(tile(1).getByText('behind the hub')).toHaveCount(0, { timeout: 10_000 });
+
     // A stopped station: "Connection lost" and the time of the last data.
     await stop(stations[2]);
     processes.splice(processes.indexOf(stations[2]), 1);

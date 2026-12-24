@@ -49,6 +49,8 @@ Each tile shows:
 
 When a lane stops, its tile shows **Connection lost** and the time of the last data. The tile connects again when the lane starts again.
 
+When the clock of a lane is wrong, its tile tells how much it is behind or ahead of the hub. The sessions of this lane then get a wrong date. A Raspberry Pi without internet can have a wrong clock: see [If the clock is wrong](../install/raspberry-pi.md#if-the-clock-is-wrong).
+
 To remove a station that you do not use any more, click **Remove from the list** on its tile, then **Remove** with the name of the station. The tile of a lane that works does not have this button. The hub deletes the address and the pairing of the station. The collected sessions stay in the History of the hub.
 
 The **Results** table below the tiles shows each lane with the shooter, the discipline, the shots, the total and the series totals. A new score shows in less than 1 second.
