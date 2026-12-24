@@ -20,11 +20,9 @@ You select the camera and the microphone, see the target in the camera preview, 
    - If you change the distance or the target, click **Reset best**.
    - For a larger image, click the button **Full screen** or **Open in its own window** above the preview.
    - If the computer is far from the gun, open the address of the station with `/preview` at its end on a paired phone. The phone shows the image and the bar **Focus**.
-6. Click the group **Calibration** in the list at the left. The preview continues.
-7. Click **Find target**. The preview marks the dark circle. The line under **Find target** shows the diameter of the circle and the confidence.
-8. In **ISSF target**, select your target, then click **Lock scale**. The line shows the scale in px/mm.
+6. Set up the microphone (next section), then [calibrate the camera to the target](calibration.md) with the calibration wizard.
 
-The **Camera** group does not have **Find target**, **Lock scale** or the zero. They are in the group **Calibration**, and in the advanced mode also in the group **Detection**. The settings apply at once, when you leave a field or select a value. See [Change a setting](../use/settings.md#change-a-setting).
+To see if OOSST finds the target, click the group **Calibration**, then **Find target**. The preview marks the dark circle. The line under **Find target** shows the diameter of the circle and the confidence. The settings apply at once, when you leave a field or select a value. See [Change a setting](../use/settings.md#change-a-setting).
 
 ## Steps: microphone
 
