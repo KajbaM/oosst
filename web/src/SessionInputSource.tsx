@@ -8,7 +8,7 @@ import { readinessGroup, type SettingsGroup } from './settingsGroups';
 export type InputMode = 'camera' | 'simulator';
 
 /** The readiness items that a camera session needs, in the order of the setup. */
-const CAMERA_SESSION_ITEMS = ['camera', 'microphone', 'calibration'] as const satisfies ReadinessKey[];
+export const CAMERA_SESSION_ITEMS = ['camera', 'microphone', 'calibration'] as const satisfies ReadinessKey[];
 
 type CameraSessionItem = (typeof CAMERA_SESSION_ITEMS)[number];
 

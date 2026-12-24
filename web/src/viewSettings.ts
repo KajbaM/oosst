@@ -47,6 +47,9 @@ export const boolCodec: ViewCodec<boolean> = {
   serialize: String,
 };
 
+/** Any text, for example an id. */
+export const textCodec: ViewCodec<string> = { parse: (raw) => raw, serialize: (value) => value };
+
 export function numberCodec(min: number, max: number, allowed?: number[]): ViewCodec<number> {
   return {
     parse: (raw) => {

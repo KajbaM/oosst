@@ -1,39 +1,43 @@
 # Quick start: your first scored shot
 
-In 10 steps, you start OOSST, open a training session with the simulator, and see scored shots with their aiming traces. You do not need a camera for this.
+In 4 steps, you see scored shots with their aiming traces. A simulated shooter fires them, so you need no camera. Then OOSST leads you through the setup of your own camera.
 
 ## Before you start
 
 - OOSST is installed. See [Install OOSST on Linux](install/linux.md) or [Install OOSST on Windows](install/windows.md).
 - You have a web browser (Chromium, Chrome, Firefox or Edge).
 
-## Steps
+## Steps: the demo
 
-1. Start OOSST from the application menu (Linux) or the start menu (Windows). The station starts, and your browser opens OOSST at `http://127.0.0.1:8080`.
-2. Make sure that the top bar shows the green connection symbol. On a wide screen, the text **STATION CONNECTED** is beside it. If the browser does not open, type the address yourself.
-3. Click **Live** in the top bar. The top bar shows the readiness: **READY**, **CHECK** or **NOT READY**. Click it to see the **Readiness** list: camera, microphone, calibration and disk space. A green mark means ready. For an amber or red item, read its line and click **Open settings** to fix it. For the simulator, you can ignore the calibration.
+1. Start OOSST from the application menu (Linux) or the start menu (Windows). Your browser opens OOSST. If the browser does not open, type the address `http://127.0.0.1:8080` yourself.
+2. In **See how it works**, click **Try a demo**. The session starts at once.
 
-   ![The Readiness list before a session](images/quick-start-02-readiness.png)
+   ![The start guide on the Live view](images/quick-start-guide.png)
 
-4. Click **New session**. The New session dialog opens.
-
-   ![The New session dialog](images/quick-start-03-new-session.png)
-
-5. Select the input source **Simulator**. The dialog starts with **Camera**, which needs a camera and a calibration.
-6. Select the target **10 m Air Pistol**. Keep the mode **Free training**.
-7. In **Session name**, type a name, for example "First try".
-8. Click **Create session**. The session starts, and the session time runs.
-9. Watch the target. The simulated shooter lowers the gun onto the target, aims, and fires. The trace shows the movement before the shot, and the shot appears with its score.
-10. When you have some shots, click **End session**. The summary shows your totals.
+3. Watch the target. The simulated shooter lowers the gun onto the target, aims, and fires. The line shows the movement before the shot, and the shot appears with its score. Click a row of the shot table to replay a shot.
+4. When you have some shots, click **End session** (the red button). The summary shows your totals.
 
 ![The Live view with a simulated session](images/quick-start-live.png)
+
+If you do not see the start guide, click **New session**, select **Simulator**, and click **Create session**.
+
+## Steps: your own camera
+
+1. Connect the camera and the microphone.
+2. In **Set up my camera** on the Live view, click the button for the next step. After the demo, click **Set up my camera** in the notice of the demo. A green mark shows each step that is done:
+   - **Camera:** select the camera. See [Set up the camera and the microphone](setup/camera-and-microphone.md).
+   - **Microphone:** select the microphone.
+   - **Calibration:** start the calibration wizard. See [Calibrate the camera to the target](setup/calibration.md).
+3. At the end of the wizard, click **Open the Live view**.
+4. Click **New session**. The input source is **Camera**. Click **Create session** and shoot.
 
 ## Check
 
 - The shot table at the right has one row for each shot.
-- **History** in the top bar lists your session.
+- **History** in the top bar lists your sessions.
+- The top bar shows **READY** when no session runs. For **CHECK** or **NOT READY**, click it. The list shows what is missing and has a button that opens the correct settings.
 
 ## Next
 
-- Set up the [camera and the microphone](setup/camera-and-microphone.md) to train with your own gun.
+- [A training session](use/sessions.md)
 - Learn the [Live view](use/live-view.md).
