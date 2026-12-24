@@ -179,6 +179,7 @@ pub async fn run_daily(state: AppState) {
         let Some(history) = state.history.clone() else {
             return;
         };
+        let keep = state.app_settings.current().storage.backups_keep as usize;
         let ms = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|elapsed| elapsed.as_millis())
@@ -190,9 +191,9 @@ pub async fn run_daily(state: AppState) {
         {
             continue;
         }
-        let keep = state.app_settings.current().storage.backups_keep as usize;
-        match blocking(move || history.backup("auto", keep)).await {
-            Ok(entry) => tracing::info!(name = %entry["name"], "daily backup written"),
+        match blocking(move || history.daily_backup(keep)).await {
+            Ok(Some(entry)) => tracing::info!(name = %entry["name"], "daily backup written"),
+            Ok(None) => {}
             Err(error) => {
                 tracing::error!(?error, "daily backup failed");
                 next_try = Some(tokio::time::Instant::now() + DAILY_RETRY);

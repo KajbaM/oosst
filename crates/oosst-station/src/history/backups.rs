@@ -150,11 +150,16 @@ fn remove_parts(dir: &Path) {
 }
 
 /// Deletes the automatic backups after the newest `keep`
-/// (`storage.backups_keep`, FR-DATA-006).
-pub fn prune(library: &Path, keep: usize) -> Result<usize, String> {
-    let old: Vec<String> = list(library)
+/// (`storage.backups_keep`, FR-DATA-006). The backup `written` is the
+/// newest one, also when the clock of the computer is wrong and its name
+/// has an older time than the others.
+pub fn prune(library: &Path, keep: usize, written: Option<&str>) -> Result<usize, String> {
+    let mut automatic = list(library);
+    automatic.retain(|item| item["kind"] == "auto");
+    // A stable sort: the others stay in the order "newest first".
+    automatic.sort_by_key(|item| written.is_none() || item["name"].as_str() != written);
+    let old: Vec<String> = automatic
         .into_iter()
-        .filter(|item| item["kind"] == "auto")
         .skip(keep)
         .filter_map(|item| item["name"].as_str().map(str::to_owned))
         .collect();
@@ -347,7 +352,7 @@ mod tests {
             .storage
             .backups_keep as usize;
         assert_eq!(keep, 7);
-        assert_eq!(prune(&library, keep).expect("prune"), 2);
+        assert_eq!(prune(&library, keep, None).expect("prune"), 2);
         let items = list(&library);
         assert_eq!(
             items.iter().filter(|item| item["kind"] == "auto").count(),
@@ -373,10 +378,26 @@ mod tests {
             .expect("auto");
         }
         let library = dir.join("oosst.db");
-        assert_eq!(prune(&library, 3).expect("prune"), 2);
+        assert_eq!(prune(&library, 3, None).expect("prune"), 2);
         assert_eq!(list(&library).len(), 3);
+        // The new backup stays when the clock of the computer is wrong.
+        let written = "oosst-20090101T000000Z-auto.db";
+        std::fs::write(dir.join("backups").join(written), b"x").expect("auto");
+        assert_eq!(prune(&library, 3, Some(written)).expect("prune"), 1);
+        let names: Vec<_> = list(&library)
+            .iter()
+            .map(|item| item["name"].clone())
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "oosst-20261105T000000Z-auto.db",
+                "oosst-20261104T000000Z-auto.db",
+                written
+            ]
+        );
         // 0 keeps no automatic backup.
-        assert_eq!(prune(&library, 0).expect("prune"), 3);
+        assert_eq!(prune(&library, 0, None).expect("prune"), 3);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
