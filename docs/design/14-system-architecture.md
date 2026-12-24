@@ -278,6 +278,7 @@ Client → WS cmd → server task (role check) → SessionInbox → T5 apply →
 
 ## 13. Build and packaging
 - A Cargo workspace for the crates. The web app is built with Vite and **embedded** into the station executable (for example via `rust-embed`), so one file runs everything.
+- The UI build writes a gzip file beside each script, style and WASM file (`web/vite.config.ts`). The station sends the gzip file to a client that reads gzip, so it compresses nothing at run time (NFR-PERF-012, `17` §1).
 - Release artefacts:
   - **Windows:** portable `.zip` (exe + README) and an MSI installer for one user.
   - **Linux:** AppImage, `.deb` and `.tar.gz`. An image for the Raspberry Pi 4.
