@@ -79,6 +79,8 @@ function drawLane(canvas: HTMLCanvasElement, target: Target | null, lane: LaneSt
   drawTargetFace(context, target, geometry, {
     paper: defaultAt<string>('display.paper_color'),
     showRings: true,
+    showInnerTen: true,
+    showNumbers: false,
   });
   if (lane.trace.length > 1) {
     context.strokeStyle = cssToken('--lime');

@@ -821,10 +821,22 @@
           "type": "boolean",
           "x-oosst-level": "advanced"
         },
+        "show_inner_ten": {
+          "default": true,
+          "description": "The dashed ring of the inner ten (FR-LIVE-001).",
+          "type": "boolean",
+          "x-oosst-level": "basic"
+        },
         "show_interpolated": {
           "$ref": "#/$defs/ShowInterpolated",
           "default": "dashed",
           "x-oosst-level": "advanced"
+        },
+        "show_ring_numbers": {
+          "default": true,
+          "description": "The score of each ring, where it has space (FR-LIVE-001).",
+          "type": "boolean",
+          "x-oosst-level": "basic"
         },
         "show_rings": {
           "default": true,
@@ -2438,7 +2450,9 @@
         "score_mode": null,
         "shot_marker": "true_calibre",
         "show_aap": true,
+        "show_inner_ten": true,
         "show_interpolated": "dashed",
+        "show_ring_numbers": true,
         "show_rings": true,
         "show_scores": false,
         "show_shots": "series",
