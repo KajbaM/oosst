@@ -27,7 +27,7 @@ The Raspberry Pi 4 has 4 Cortex-A72 cores at 1.5 GHz. MJPEG decode (`zune-jpeg`)
 ## Open questions
 These go to `docs/design/21` (task 4.2), with the conservative default in use until the owner decides.
 - Q-PI-1 Wi-Fi access point mode: should the image make its own Wi-Fi network when no network is configured? Default: no. The station uses the network of the range, or Ethernet.
-- Q-PI-2 Wall clock: the Raspberry Pi 4 has no real-time clock. Default: the image runs `systemd-timesyncd` and the hub (`multi-station-hub`) serves NTP. A station without a time source marks its session times as not synchronised.
+- Q-PI-2 Wall clock: the Raspberry Pi 4 has no real-time clock. Default: the image runs `systemd-timesyncd`, and the hub does not serve NTP. A station without a time source does not mark its session times; the UI shows a banner when the clocks differ (`station-clock`).
 - Q-PI-4 Owner role on a headless station: decided on 2026-12-20, see decision 6 and the FR-NET-003 delta of this change.
 - Q-PI-3 Updates: NFR-INST-004 says that updates are manual. Default: the user installs the new arm64 `.deb` with SSH, or writes a new image. An update through the UI is a later change.
 
