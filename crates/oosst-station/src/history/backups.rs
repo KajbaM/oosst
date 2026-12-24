@@ -1,8 +1,8 @@
 //! Library backups (FR-SET-009, docs/16 §8). The writer thread writes a
 //! consistent copy with `VACUUM INTO` to `backups/` next to the library.
-//! Automatic backups are daily and the newest 7 stay; manual and safety
-//! backups stay until the owner deletes them. A restore copies a backup into the live
-//! library with the SQLite online backup API after a safety backup.
+//! Automatic backups are daily and the newest 7 stay; the other backups
+//! stay until the owner deletes them. A restore copies a backup into the
+//! live library with the SQLite online backup API after a safety backup.
 //!
 //! A backup gets its name only when it is complete and on the disk. A
 //! restore prepares a checked copy first, so a damaged backup or an error
@@ -13,7 +13,7 @@ use rusqlite::{Connection, OpenFlags};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, UNIX_EPOCH};
 
 /// The extension of a file that is not complete.
 const PART: &str = "part";
@@ -24,6 +24,10 @@ static FOLDER_LOCK: Mutex<()> = Mutex::new(());
 /// The automatic backups that stay (docs/16 §8).
 const PREFIX: &str = "oosst-";
 const KINDS: [&str; 3] = ["auto", "manual", "safety"];
+
+/// The name of the copy that an update makes before the first migration,
+/// without the schema version. Its kind in the list is `update`.
+const MIGRATION: &str = "pre-migration-v";
 
 /// The backup folder of the library at `library`.
 pub fn folder(library: &Path) -> PathBuf {
@@ -45,6 +49,14 @@ fn stamp(utc: &str) -> String {
 /// `{name, kind, utc, size_bytes}` of a backup file name, or `None`.
 fn entry(path: &Path) -> Option<Value> {
     let name = path.file_name()?.to_str()?;
+    if let Some(version) = name.strip_prefix(MIGRATION) {
+        version.strip_suffix(".db")?.parse::<u32>().ok()?;
+        let meta = std::fs::metadata(path).ok()?;
+        let written = meta.modified().ok()?.duration_since(UNIX_EPOCH).ok()?;
+        let utc = super::utc_from_unix_ms(written.as_millis());
+        let utc = format!("{}Z", &utc[..19]);
+        return Some(json!({"name": name, "kind": "update", "utc": utc, "size_bytes": meta.len()}));
+    }
     let rest = name.strip_prefix(PREFIX)?.strip_suffix(".db")?;
     let (stamp, kind) = rest.rsplit_once('-')?;
     if !KINDS.contains(&kind) || stamp.len() != 16 {
@@ -73,7 +85,8 @@ pub fn list(library: &Path) -> Vec<Value> {
                 .collect()
         })
         .unwrap_or_default();
-    items.sort_by(|a, b| b["name"].as_str().cmp(&a["name"].as_str()));
+    let order = |item: &Value| (item["utc"].to_string(), item["name"].to_string());
+    items.sort_by_key(|item| std::cmp::Reverse(order(item)));
     items
 }
 
@@ -112,6 +125,14 @@ pub fn create(
         ));
         second += 1;
     }
+    write_copy(connection, &path)
+        .map_err(|problem| format!("Could not write the backup: {problem}"))?;
+    entry(&path).ok_or_else(|| "The backup was not written".to_owned())
+}
+
+/// Writes a complete copy of the library to `path`. The file has its name
+/// only when it is complete and on the disk.
+fn write_copy(connection: &Connection, path: &Path) -> Result<(), String> {
     let part = path.with_extension(PART);
     let written = connection
         .execute("VACUUM INTO ?1", [part.to_string_lossy()])
@@ -122,14 +143,88 @@ pub fn create(
                 .write(true)
                 .open(&part)
                 .and_then(|file| file.sync_all())
-                .and_then(|()| std::fs::rename(&part, &path))
+                .and_then(|()| std::fs::rename(&part, path))
                 .map_err(error)
         });
-    if let Err(problem) = written {
+    if written.is_err() {
         let _ = std::fs::remove_file(&part);
-        return Err(format!("Could not write the backup: {problem}"));
     }
-    entry(&path).ok_or_else(|| "The backup was not written".to_owned())
+    written
+}
+
+/// Writes the copy of the library before the first migration from the
+/// schema version `from` (NFR-INST-004). On a computer without a screen,
+/// the user cannot delete a file before the station starts. So the oldest
+/// automatic backups make room when the disk is too full; the newest one
+/// stays.
+pub(super) fn before_migration(
+    connection: &Connection,
+    library: &Path,
+    from: u32,
+) -> Result<(), String> {
+    let _one = FOLDER_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let dir = folder(library);
+    std::fs::create_dir_all(&dir).map_err(error)?;
+    remove_parts(&dir);
+    make_room(library, 1, || super::room::check_copy(connection, library))
+        .and_then(|()| write_copy(connection, &dir.join(format!("{MIGRATION}{from}.db"))))
+        .map_err(|problem| {
+            format!(
+                "The update needs a copy of the library first, and OOSST could not write it: \
+                 {problem}. Delete files on this disk, then start OOSST again. No changes made"
+            )
+        })
+}
+
+/// Makes room at the start when the disk is too full to open the library
+/// (NFR-REL-014). The newest automatic backup stays.
+pub(super) fn make_room_at_start(library: &Path) {
+    if !super::room::cannot_open(library) {
+        return;
+    }
+    let _one = FOLDER_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Err(problem) = make_room(library, 1, || super::room::check_open(library)) {
+        tracing::error!(%problem, "no room on the disk at the start");
+    }
+}
+
+/// Deletes the oldest automatic backups until `check` finds room for a new
+/// copy, but keeps the newest `keep` of them. Returns the last answer of
+/// `check`.
+fn make_room(
+    library: &Path,
+    keep: usize,
+    mut check: impl FnMut() -> Result<(), String>,
+) -> Result<(), String> {
+    let mut automatic = list(library);
+    automatic.retain(|item| item["kind"] == "auto");
+    let mut old = automatic.split_off(keep.min(automatic.len()));
+    loop {
+        let answer = check();
+        let Some(oldest) = old.pop().filter(|_| answer.is_err()) else {
+            return answer;
+        };
+        let name = oldest["name"].as_str().unwrap_or_default();
+        std::fs::remove_file(folder(library).join(name)).map_err(error)?;
+        tracing::warn!(name, "automatic backup deleted to make room for a new copy");
+    }
+}
+
+/// Makes room for the automatic backup of the day. It deletes only backups
+/// that [`prune`] deletes after the new backup.
+pub(super) fn make_room_for_daily(connection: &Connection, library: &Path, keep: usize) {
+    let _one = FOLDER_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let keep = keep.saturating_sub(1).max(1);
+    // Without room, `create` gives the error.
+    let _ = make_room(library, keep, || {
+        super::room::check_copy(connection, library)
+    });
 }
 
 /// Deletes the incomplete files of an earlier backup or restore that a
@@ -142,7 +237,7 @@ fn remove_parts(dir: &Path) {
         let ours = path
             .file_name()
             .and_then(|name| name.to_str())
-            .is_some_and(|name| name.starts_with(PREFIX));
+            .is_some_and(|name| name.starts_with(PREFIX) || name.starts_with(MIGRATION));
         if ours && path.extension().is_some_and(|extension| extension == PART) {
             if let Err(problem) = std::fs::remove_file(&path) {
                 tracing::warn!(path = %path.display(), %problem, "incomplete backup not deleted");
@@ -209,7 +304,7 @@ pub fn restore(
     let staged = folder(library).join(format!("{PREFIX}restore.{PART}"));
     let result = std::fs::copy(&path, &staged)
         .map_err(error)
-        .and_then(|_| prepare(connection, &staged, library))
+        .and_then(|_| prepare(connection, &staged))
         .and_then(|source| {
             let backup = rusqlite::backup::Backup::new(&source, connection).map_err(error)?;
             backup
@@ -224,13 +319,13 @@ pub fn restore(
 /// Brings the copy `staged` of a backup to the state that the live library
 /// gets: the latest schema, the sessions as after a start of the station,
 /// and the paired clients and the station id of the live library.
-fn prepare(live: &Connection, staged: &Path, library: &Path) -> Result<Connection, String> {
+fn prepare(live: &Connection, staged: &Path) -> Result<Connection, String> {
     let mut source = Connection::open(staged).map_err(error)?;
     source
         .execute_batch("PRAGMA foreign_keys=ON;")
         .map_err(error)?;
     let version = schema::check(&source)?;
-    schema::migrate(&mut source, library, version)?;
+    schema::migrate_copy(&mut source, version)?;
     super::settle(&mut source)?;
     paired::replace_all(&mut source, &paired::all(live)?)?;
     station::copy(live, &source)?;
@@ -341,18 +436,18 @@ mod tests {
             "oosst-20261121T101500Z-safety.db",
             "oosst-20261121T101500Z-auto.db",
         );
-        for name in [safety, auto, "pre-migration-v3.db"] {
+        for name in [safety, auto, "pre-migration-v.db"] {
             std::fs::write(file(name), b"x").expect("file");
         }
         std::fs::write(&library, b"x").expect("library");
         let answer = delete(&library, safety).expect("deleted");
         assert_eq!(answer["deleted"]["name"], safety);
         assert!(!file(safety).exists() && file(auto).exists());
-        for name in [safety, "pre-migration-v3.db", "../oosst.db", ""] {
+        for name in [safety, "pre-migration-v.db", "../oosst.db", ""] {
             let refused = delete(&library, name).expect_err(name);
             assert!(refused.starts_with(NOT_FOUND), "{refused}");
         }
-        assert!(library.exists() && file("pre-migration-v3.db").exists());
+        assert!(library.exists() && file("pre-migration-v.db").exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -364,10 +459,14 @@ mod tests {
         let file = dir.join("backups").join("oosst-20261121T101500Z-auto.db");
         std::fs::write(&file, b"x").expect("file");
         std::fs::write(dir.join("backups").join("pre-migration-v3.db"), b"x").expect("other");
-        let items = list(&dir.join("oosst.db"));
-        assert_eq!(items.len(), 1);
+        let mut items = list(&dir.join("oosst.db"));
+        assert_eq!(items.len(), 2);
+        // The copy of an update has the time of its file.
+        items.sort_by_key(|item| item["name"].to_string());
         assert_eq!(items[0]["utc"], "2026-11-21T10:15:00Z");
         assert_eq!(items[0]["kind"], "auto");
+        assert_eq!(items[1]["kind"], "update");
+        assert_eq!(items[1]["name"], "pre-migration-v3.db");
         assert!(has_automatic_on(&dir.join("oosst.db"), "2026-11-21"));
         assert!(!has_automatic_on(&dir.join("oosst.db"), "2026-11-22"));
         let _ = std::fs::remove_dir_all(&dir);
@@ -407,6 +506,49 @@ mod tests {
         assert!(!items
             .iter()
             .any(|item| item["name"] == "oosst-20261101T000000Z-auto.db"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// NFR-INST-004 "Update without room", FR-DATA-006 "Daily backup
+    /// without room": the oldest automatic backups go first, the newest
+    /// ones and the manual ones stay.
+    #[test]
+    fn nfr_inst_004_fr_data_006_old_automatic_backups_make_room() {
+        let dir = std::env::temp_dir().join(format!("oosst-backup-room-{}", uuid::Uuid::now_v7()));
+        let folder = dir.join("backups");
+        std::fs::create_dir_all(&folder).expect("folder");
+        for day in 1..=4 {
+            let name = format!("oosst-202611{day:02}T000000Z-auto.db");
+            std::fs::write(folder.join(name), b"x").expect("auto");
+        }
+        std::fs::write(folder.join("oosst-20261101T000000Z-manual.db"), b"x").expect("manual");
+        let library = dir.join("oosst.db");
+        let count = || list(&library).len();
+        let room_for = |files: usize| {
+            let library = library.clone();
+            move || match list(&library).len() <= files {
+                true => Ok(()),
+                false => Err("no room".to_owned()),
+            }
+        };
+        make_room(&library, 1, room_for(5)).expect("room");
+        assert_eq!(count(), 5, "nothing deleted");
+        make_room(&library, 1, room_for(4)).expect("room");
+        assert_eq!(count(), 4);
+        assert!(!folder.join("oosst-20261101T000000Z-auto.db").exists());
+        make_room(&library, 1, room_for(0)).expect_err("no room");
+        let mut names: Vec<String> = list(&library)
+            .iter()
+            .map(|item| item["name"].as_str().unwrap_or_default().to_owned())
+            .collect();
+        names.sort();
+        assert_eq!(
+            names,
+            [
+                "oosst-20261101T000000Z-manual.db",
+                "oosst-20261104T000000Z-auto.db"
+            ]
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
