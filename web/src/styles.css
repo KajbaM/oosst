@@ -1649,7 +1649,8 @@ td {
 }
 .device-detail-row {
   display: flex;
-  gap: 18px;
+  flex-wrap: wrap;
+  gap: 4px 18px;
   margin: 10px 0 0 103px;
   color: var(--n-57);
   font:
