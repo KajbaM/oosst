@@ -538,6 +538,53 @@ test('FR-MET-002 the live metrics use the metric settings of the session', async
   await expect(s2).toHaveText(/^10\.0/);
 });
 
+test('FR-UI-007 the time labels of the Live graphs are whole', async ({ page }) => {
+  const mock = await mockLive(page);
+  await openLive(page);
+  aims(mock, 0, 300, wiggle);
+  const canvases = page.locator('.live-graphs canvas');
+  await expect(canvases).toHaveCount(2);
+  // A label that the canvas cuts leaves pixels in the last row or column.
+  const edges = () =>
+    canvases.evaluateAll((items) =>
+      items.map((item) => {
+        const canvas = item as HTMLCanvasElement;
+        const context = canvas.getContext('2d')!;
+        const used = (x: number, y: number, width: number, height: number) =>
+          context.getImageData(x, y, width, height).data.some((value, index) => index % 4 === 3 && value > 0);
+        return {
+          drawn: used(0, 0, canvas.width, canvas.height),
+          bottom: used(0, canvas.height - 1, canvas.width, 1),
+          right: used(canvas.width - 1, 0, 1, canvas.height),
+        };
+      }),
+    );
+  const whole = { drawn: true, bottom: false, right: false };
+  await expect.poll(edges).toEqual([whole, whole]);
+});
+
+test('FR-UI-007 the metric tiles show long values on each screen size', async ({ page }) => {
+  const mock = await mockLive(page);
+  await openLive(page);
+  // A fast movement to and fro over 60 mm: the speed has three digits.
+  aims(mock, 0, 300, (index) => [Math.abs(((index * 1.3) % 120) - 60) - 30, 0]);
+  await expect(page.locator('.live-tiles [data-metric="s2"]')).toHaveText(/^1\d\d\.\d/);
+  for (const width of [1366, 1180, 1024, 768, 390, 375]) {
+    await page.setViewportSize({ width, height: 900 });
+    // The text can use the padding of the tile, but it stays inside the border.
+    const outside = await page.locator('.live-tile').evaluateAll((tiles) =>
+      tiles.flatMap((tile) => {
+        const range = document.createRange();
+        range.selectNodeContents(tile.querySelector('dd')!);
+        return range.getBoundingClientRect().right > tile.getBoundingClientRect().right - 1
+          ? [tile.textContent]
+          : [];
+      }),
+    );
+    expect(outside, `${width} px`).toEqual([]);
+  }
+});
+
 test('NFR-PERF-005 live target drawing stays within 4 ms per frame', async ({ page }) => {
   const mock = await mockLive(page);
   await openLive(page);

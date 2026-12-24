@@ -324,7 +324,8 @@ body {
 .session-meta {
   display: flex;
   align-items: center;
-  gap: 13px;
+  flex-wrap: wrap;
+  gap: 4px 13px;
   color: var(--n-73);
   font-size: 11px;
 }
@@ -2171,9 +2172,6 @@ td {
   .live-side {
     overflow: visible;
   }
-  .live-tiles {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
   .session-summary {
     width: 100%;
     gap: 14px;
@@ -2380,9 +2378,10 @@ td {
     SFMono-Regular,
     monospace;
 }
+/* Five columns, or fewer when a tile would be too narrow for its value and unit. */
 .live-tiles {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(max(82px, (100% - 4 * 5px) / 5), 1fr));
   gap: 5px;
   margin: 8px 0 0;
 }
@@ -2412,6 +2411,18 @@ td {
     monospace;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+/* Tablet and phone: a value such as 123.4 mm/s fits four columns. */
+@media (max-width: 1279px) {
+  .live-tile dd {
+    font-size: 15px;
+  }
+}
+/* A wide system font needs more space for a label such as "AAP to centre". */
+@media (max-width: 1439px) {
+  .live-tiles > .live-tile {
+    padding-inline: 2px;
+  }
 }
 .live-tile dd small {
   margin-left: 3px;
@@ -2917,10 +2928,10 @@ td {
   .view-switch {
     flex: 1 1 100%;
   }
+  /* The narrower UI font and the content width keep each name whole at 11 px, also with six tabs. */
   .view-tab {
-    flex: 1 1 0;
+    flex: 1 1 auto;
     justify-content: center;
-    /* The narrower UI font keeps "Diagnostics" whole at 11 px in a fifth of 390 px. */
     font-family: system-ui, sans-serif;
   }
 }
