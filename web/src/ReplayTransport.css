@@ -46,6 +46,18 @@
   background: var(--n-12);
   box-shadow: var(--shadow-overlay);
 }
+/* Phone (FR-UI-007): the panel starts at the left side of the transport, so it stays on the screen. */
+@media (max-width: 760px) {
+  .replay-transport {
+    position: relative;
+  }
+  .transport-loop {
+    position: static;
+  }
+  .transport-loop-panel {
+    bottom: calc(100% + 6px);
+  }
+}
 .transport-loop-panel label {
   display: flex;
   justify-content: space-between;

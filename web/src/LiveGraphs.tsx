@@ -89,11 +89,15 @@ function makePlot(
       scales,
       legend: { show: false },
       cursor: { sync: { key: 'oosst-live-graphs' }, drag: { x: false, y: false } },
-      padding: [6, 8, 0, 0],
+      // The right side holds half of the last time label.
+      padding: [6, 14, 0, 0],
       axes: [
         {
           stroke: chartColors().axis,
           grid: { show: false },
+          // The ticks (4), the gap (4) and the 11 px text fit in the size.
+          ticks: { size: 4 },
+          gap: 4,
           size: 22,
           font: '11px ui-monospace, monospace',
           values: (_plot, values, _axis, _space, increment) =>

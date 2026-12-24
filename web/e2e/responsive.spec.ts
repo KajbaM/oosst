@@ -364,6 +364,43 @@ test('FR-UI-007 the top bar keeps one row on a laptop with a running session', a
   }
 });
 
+test('FR-UI-007 the owner Live view fits a tablet and a phone', async ({ page }) => {
+  await mockStation(page, 'owner', OWNER);
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Responsive fixture', exact: true })).toBeVisible();
+  for (const [width, height] of [
+    [1366, 768],
+    [1180, 820],
+    [1024, 768],
+    [768, 1024],
+    [390, 844],
+  ]) {
+    await page.setViewportSize({ width, height });
+    const size = `${width} px`;
+    await expect.poll(() => noHorizontalScroll(page, width), { message: size }).toBe(true);
+    // Each metric tile, the series totals and the view tabs show their full text.
+    const cut = await page
+      .locator('.live-tile dt, .live-tile dd, .series-totals, .view-tab')
+      .evaluateAll((items) =>
+        items.filter((item) => item.scrollWidth > item.clientWidth + 1).map((item) => item.textContent),
+      );
+    expect(cut, size).toEqual([]);
+    const strip = (await page.locator('.series-totals').boundingBox())!;
+    expect(strip.x + strip.width, size).toBeLessThanOrEqual(width);
+    // The shot log is on the page or in its scroll area.
+    const log = page.locator('.shots-section tbody tr').first();
+    await log.scrollIntoViewIfNeeded();
+    await expect(log, size).toBeInViewport();
+    // The loop panel stays on the screen.
+    const loop = page.locator('.transport-loop');
+    await loop.locator('summary').click();
+    const panel = (await loop.locator('.transport-loop-panel').boundingBox())!;
+    expect(panel.x, size).toBeGreaterThanOrEqual(0);
+    expect(panel.x + panel.width, size).toBeLessThanOrEqual(width);
+    await loop.locator('summary').click();
+  }
+});
+
 test('FR-UI-007 phone viewer layout', async ({ browser }, testInfo) => {
   const { context, page } = await touchPage(browser, { width: 390, height: 844 });
   try {

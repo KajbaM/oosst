@@ -114,6 +114,16 @@
   color: var(--lime);
   font-size: 15px;
 }
+/* Tablet and phone (FR-UI-007): the series strip goes below the last shot. */
+@media (max-width: 1279px) {
+  .shot-summary {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  .last-shot-card {
+    justify-content: start;
+  }
+}
 
 /* Distance mode (FR-LIVE-004): readable from 1-3 m. */
 .distance-panel {
