@@ -1,11 +1,13 @@
+import { useState } from 'react';
 import { t } from '../i18n';
 import { distanceMessage, SetupFields, signed, type ToolSetup } from './SetupFields';
-import { NumberField, useToolNumber } from './toolFields';
-import { reducedDistance, type ReducedResult, type ToolAnswer } from './toolsModel';
+import { NumberField, PageNumber, positive, useToolNumber } from './toolFields';
+import { cardDistance, reducedDistance, type ReducedResult, type ToolAnswer } from './toolsModel';
 
 /**
  * The Reduced distance tool (FR-TOOL-002, FR-TOOL-003, docs/10 §7): print
  * scale, scaled sizes, mounting height, elevation angle and single-sheet fit.
+ * An existing card gives the practice distance (FR-TOOL-007).
  */
 export default function ReducedDistanceTool(setup: ToolSetup) {
   const distance = useToolNumber('tools.practice_distance_m');
@@ -21,6 +23,14 @@ export default function ReducedDistanceTool(setup: ToolSetup) {
         })
       : null;
   const result = answer?.ok ? answer.result : null;
+  const [measured, setMeasured] = useState('');
+  const measuredMm = positive(measured);
+  const card =
+    discipline && target && offset.value !== null && measuredMm !== null
+      ? cardDistance(discipline, target, { eye_offset_m: offset.value, measured_black_mm: measuredMm })
+      : null;
+  // One decimal place is 10 cm, too coarse for a distance of 5 m.
+  const cardMetres = card?.ok ? (card.result.practice_distance_mm / 1000).toFixed(2) : null;
   const sheet = (mm: number | null) =>
     mm === null ? t('tools.noFit') : t('tools.unit.m', { value: (mm / 1000).toFixed(2) });
 
@@ -64,6 +74,37 @@ export default function ReducedDistanceTool(setup: ToolSetup) {
           <dd data-output="a3">{sheet(result.max_single_sheet_mm.a3)}</dd>
         </dl>
       )}
+      <div className="tool-extra">
+        <h3>{t('tools.card.title')}</h3>
+        <p className="tool-help">{t('tools.card.help')}</p>
+        <div className="tool-inputs">
+          <PageNumber
+            id="tool-measured-black"
+            label={t('tools.card.measured')}
+            step="0.1"
+            value={measured}
+            invalid={(measured !== '' && measuredMm === null) || card?.ok === false}
+            onChange={setMeasured}
+          />
+        </div>
+        {cardMetres !== null && (
+          <p className="tool-answer" role="status">
+            <span data-output="card_distance">{t('tools.card.distance', { value: cardMetres })}</span>
+            <button
+              type="button"
+              className="button button-secondary"
+              onClick={() => distance.setText(cardMetres)}
+            >
+              {t('tools.card.use')}
+            </button>
+          </p>
+        )}
+        {card?.ok === false && target && (
+          <p className="settings-warning" role="alert">
+            {t('tools.card.invalid', { max: target.black.diameter_mm })}
+          </p>
+        )}
+      </div>
       {answer && !answer.ok && !distanceMessage(answer, discipline) && (
         <p className="settings-warning" role="alert">
           {answer.message}

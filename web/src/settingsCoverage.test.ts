@@ -121,7 +121,6 @@ const CAMERA_STORE =
 const SCALE =
   'The scale lock sets this value: Lock scale in Settings → Detection, or step 4 of the ' +
   'calibration wizard (docs/10 §4.2).';
-const SIGHT_TOOL = 'The sight calculator in the Tools view sets this value. The next pull request adds it.';
 
 /**
  * The schema keys without a UI control, each with its reason. A key moves
@@ -144,8 +143,6 @@ const SETTING_EXEMPTIONS: Readonly<Record<string, Exemption>> = {
     kind: 'fixed',
     reason: 'The only permitted value is `en`. A choice with one value is a placeholder (A11).',
   },
-  'tools.sight.click_distance_m': gap(SIGHT_TOOL),
-  'tools.sight.click_mm': gap(SIGHT_TOOL),
 };
 
 /** The keys of the controls that a field list makes, by module. */

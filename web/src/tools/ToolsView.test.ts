@@ -27,7 +27,45 @@ function type(input: HTMLInputElement, value: string) {
   input.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
+/** Two counted shots with the centre (−4, 2) mm, and one deleted shot. */
+const SESSION_WITH_SHOTS = {
+  title: 'Morning',
+  shots: [
+    {
+      number: 1,
+      x_mm: -6,
+      y_mm: 1,
+      score_int: 9,
+      score_tenths: 95,
+      inner_ten: false,
+      status: 'valid',
+      kind: 'practice',
+    },
+    {
+      number: 2,
+      x_mm: -2,
+      y_mm: 3,
+      score_int: 9,
+      score_tenths: 95,
+      inner_ten: false,
+      status: 'valid',
+      kind: 'practice',
+    },
+    {
+      number: 3,
+      x_mm: 60,
+      y_mm: 60,
+      score_int: 9,
+      score_tenths: 95,
+      inner_ten: false,
+      status: 'deleted',
+      kind: 'practice',
+    },
+  ],
+};
+
 let equipment: Record<string, unknown> = {};
+let session: Record<string, unknown> = {};
 
 beforeAll(() => {
   initSync({ module: readFileSync(resolve(here, '../../pkg/oosst_wasm_bg.wasm')) });
@@ -49,6 +87,7 @@ describe('FR-TOOL-002 FR-TOOL-003 FR-TOOL-004 Tools view', () => {
         if (url.endsWith('/api/v1/disciplines')) return respond(data('disciplines.json'));
         const targetId = /\/api\/v1\/targets\/([a-z0-9_]+)$/.exec(url)?.[1];
         if (targetId) return respond(data(`targets/${targetId}.json`));
+        if (url.endsWith('/api/v1/session')) return respond(JSON.stringify(session));
         if (url.endsWith('/api/v1/settings/app')) return respond(JSON.stringify({ settings: equipment }));
         return Promise.resolve(new Response('{}', { status: 404 }));
       }),
@@ -143,6 +182,93 @@ describe('FR-TOOL-002 FR-TOOL-003 FR-TOOL-004 Tools view', () => {
       window.dispatchEvent(new HashChangeEvent('hashchange'));
     });
     expect(container.querySelector('[data-tool="reduced"]')).not.toBeNull();
+  });
+
+  const byId = (id: string) => container.querySelector<HTMLInputElement>(`#${id}`)!;
+  const button = (name: string) =>
+    [...container.querySelectorAll<HTMLButtonElement>('button')].find(
+      (item) => (item.getAttribute('aria-label') ?? item.textContent) === name,
+    )!;
+
+  it('fr_tool_006 compares the usual lenses and marks the first choice', async () => {
+    equipment = {
+      lens: { focal_mm: null, pixel_pitch_mm: 0.003 },
+      camera: { width: 1280, height: 800 },
+    };
+    localStorage.setItem('oosst.v1.view.tools.practice_distance_m', '10');
+    await render('#tools/lens');
+    const rows = [...container.querySelectorAll<HTMLElement>('tr[data-focal]')];
+    expect(rows.map((row) => row.dataset.focal)).toEqual([
+      '6',
+      '8',
+      '12',
+      '16',
+      '25',
+      '35',
+      '50',
+      '75',
+      '90',
+      '100',
+    ]);
+    const best = rows.filter((row) => row.dataset.verdict === 'best');
+    expect(best.map((row) => row.dataset.focal)).toEqual(['50']);
+    expect(best[0].textContent).toContain('First choice');
+    expect(best[0].textContent).toContain('768 × 480');
+    expect(best[0].textContent).toContain('±210 mm');
+    expect(rows[0].dataset.verdict).toBe('outside');
+  });
+
+  it('fr_tool_006 uses the focal length of a row in the calculator', async () => {
+    await render('#tools/lens');
+    await act(async () => button('Use 75 mm').click());
+    expect(container.querySelector<HTMLInputElement>('input[name="focal_mm"]')!.value).toBe('75');
+    expect(button('Use 75 mm').getAttribute('aria-pressed')).toBe('true');
+    expect(output('black_px')).toContain('158.5');
+  });
+
+  it('fr_tool_007 gives the distance for an existing card', async () => {
+    await render('#tools/reduced');
+    expect(output('card_distance')).toBeNull();
+    await act(async () => type(byId('tool-measured-black'), '20'));
+    // 20 / 59.5 · 10.7 − 0.7 = 2.90 m.
+    expect(output('card_distance')).toContain('2.90 m');
+    await act(async () => button('Use this distance').click());
+    expect(input('tools.practice_distance_m').value).toBe('2.90');
+    expect(output('black')).toContain('20.0');
+  });
+
+  it('fr_tool_007 refuses a card that is larger than the target', async () => {
+    await render('#tools/reduced');
+    await act(async () => type(byId('tool-measured-black'), '80'));
+    expect(output('card_distance')).toBeNull();
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain('59.5 mm');
+  });
+
+  it('fr_tool_008 gives the clicks for a group centre', async () => {
+    await render('#tools/sight');
+    expect(output('clicks_x')).toBeNull();
+    await act(async () => type(input('tools.sight.click_mm'), '1.5'));
+    await act(async () => type(byId('tool-mpi-x'), '-8'));
+    await act(async () => type(byId('tool-mpi-y'), '1.5'));
+    expect(output('clicks_x')).toBe('5 clicks to the right');
+    expect(output('clicks_y')).toBe('1 click down');
+    expect(localStorage.getItem('oosst.v1.view.tools.sight.click_mm')).toBe('1.5');
+    await act(async () => type(byId('tool-mpi-x'), '5000'));
+    expect(output('clicks_x')).toBeNull();
+    expect(container.querySelector('[role="alert"]')).not.toBeNull();
+  });
+
+  it('fr_tool_008 takes the group of the last session', async () => {
+    session = { title: 'Morning', shots: [] };
+    await render('#tools/sight');
+    await act(async () => button('Use the group of the last session').click());
+    expect(container.querySelector('[role="status"]')?.textContent).toContain('no shots');
+    session = SESSION_WITH_SHOTS;
+    await act(async () => button('Use the group of the last session').click());
+    expect(byId('tool-mpi-x').value).toBe('-4.0');
+    expect(byId('tool-mpi-y').value).toBe('2.0');
+    expect(output('clicks_x')).toBe('4 clicks to the right');
+    expect(output('clicks_y')).toBe('2 clicks down');
   });
 
   describe('FR-UI-008 simple mode', () => {
