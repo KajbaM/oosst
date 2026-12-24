@@ -68,6 +68,8 @@ export interface StationDiagnostics {
         errors: number;
         last_commit_unix_ms: number | null;
         last_error: string | null;
+        /** The current storage problem; `null` after the next good write (NFR-REL-011). */
+        problem: string | null;
       }
     | { available: false };
   settings: { app_load_error: string | null; camera_load_error: string | null };
@@ -265,11 +267,11 @@ export function audioHealth(doc: StationDiagnostics): Assessment {
 export function historyHealth(doc: StationDiagnostics): Assessment {
   const history = doc.history;
   if (!history.available) return { health: 'warn', note: t('diagnostics.historyDatabaseUnavailable') };
-  if (history.errors > 0 || history.last_error) {
-    return {
-      health: 'error',
-      note: history.last_error ?? t('diagnostics.failedCommits', { errors: history.errors }),
-    };
+  if (history.problem) return { health: 'error', note: history.problem };
+  if (history.errors > 0) {
+    // The writes work again; the count stays visible (A10).
+    const failed = t('diagnostics.failedCommits', { errors: history.errors });
+    return { health: 'warn', note: history.last_error ? `${failed}: ${history.last_error}` : failed };
   }
   if (history.queued > 2)
     return { health: 'warn', note: t('diagnostics.writesQueued', { queued: history.queued }) };

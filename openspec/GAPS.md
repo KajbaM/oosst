@@ -33,6 +33,8 @@ These items have no change yet.
 - Tooling: the React Compiler rule `set-state-in-effect` of `eslint-plugin-react-hooks` 7 is off in `web/eslint.config.js`. It reports 56 places. Most of them set a state (an empty error text, a loading flag) at the start of a load when a view opens or its session changes. This is correct, but it makes one more render. The other rules of the set are on since 2026-12-23. Enable this rule in a change that moves the loads to one hook.
 - FR-DATA-004: the CSV export does not change a text that starts with `=`, `+`, `-` or `@`, so a spreadsheet can read such a shooter name as a formula. A change of the text would not follow RFC 4180. The project owner decides.
 
+- docs/14 §10, disk full: the UI does not offer an export to another location.
+
 ## Requirements that the build does not meet or test yet
 
 Found by the scenario batches (2026-11-24 to 2026-12-01) and updated since. Each **Must** requirement has a test by the rule of `cargo xtask traceability` (`LIMIT` 0 since 2026-12-08). `cargo xtask traceability --list` lists the requirements without a test.

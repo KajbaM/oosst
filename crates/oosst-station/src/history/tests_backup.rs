@@ -213,6 +213,9 @@ async fn fr_data_006_a_damaged_backup_is_refused_and_changes_nothing() {
         .restore_backup(path.clone(), name(&backup))
         .await
         .expect_err("damaged");
+    // The caller has the error; it is no problem of the storage
+    // (NFR-REL-011).
+    assert!(store.diagnostics()["problem"].is_null());
     assert!(error.starts_with(backups::DAMAGED), "{error}");
     assert_eq!(store.session_count(), Ok(2));
     assert_eq!(backups::list(&path).len(), 1, "no safety backup");

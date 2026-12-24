@@ -348,20 +348,14 @@ export function footerItems(input: FooterInput): FooterItem[] {
       label: t('status.rec'),
       value: !history.available
         ? 'off'
-        : history.errors > 0
+        : history.problem
           ? 'error'
           : history.queued > 2
             ? t('status.queued', { queued: history.queued })
             : 'ok',
-      level: !history.available
-        ? 'warn'
-        : history.errors > 0 || history.last_error
-          ? 'error'
-          : history.queued > 2
-            ? 'warn'
-            : 'ok',
+      level: !history.available ? 'warn' : history.problem ? 'error' : history.queued > 2 ? 'warn' : 'ok',
       title: history.available
-        ? (history.last_error ?? t('status.sessionStorage'))
+        ? (history.problem ?? t('status.sessionStorage'))
         : t('status.historyDatabaseUnavailable'),
     });
   }
@@ -446,13 +440,11 @@ export function stationBanners(input: BannerInput): Omit<Banner, 'action'>[] {
     const history = doc.history;
     if (!history.available) {
       banners.push({ id: 'storage', tone: 'warn', text: t('status.storageUnavailableSessionsNot') });
-    } else if (history.errors > 0 || history.last_error) {
+    } else if (history.problem) {
       banners.push({
         id: 'storage',
         tone: 'error',
-        text: t('status.storageError', {
-          value: history.last_error ?? t('status.failedWrites', { errors: history.errors }),
-        }),
+        text: t('status.storageError', { value: history.problem }),
       });
     }
     const settingsError = doc.settings.app_load_error ?? doc.settings.camera_load_error;
