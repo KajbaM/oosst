@@ -3,17 +3,12 @@ import { t } from '../i18n';
 import { defaultAt } from '../settingsSchema';
 import { showsSetting, useUiMode } from '../uiMode';
 import { distanceMessage, SetupFields, type ToolSetup } from './SetupFields';
-import { NumberField, useToolNumber } from './toolFields';
+import LensTable from './LensTable';
+import { NumberField, PageNumber, positive, useToolNumber } from './toolFields';
 import { lensValues, type LensResult, type ToolAnswer } from './toolsModel';
 import type { EquipmentLens } from './ToolsView';
 
 type Given = 'black_px' | 'focal_mm';
-
-/** A positive number of a text field, else null. */
-function positive(text: string): number | null {
-  const value = Number(text);
-  return text.trim() !== '' && Number.isFinite(value) && value > 0 ? value : null;
-}
 
 /**
  * The lens calculator (FR-TOOL-004, docs/06 §3): focal length from a wanted
@@ -36,10 +31,12 @@ export default function LensTool(props: ToolSetup & { equipment: EquipmentLens |
   const [mode] = useUiMode();
   const blackShown = showsSetting(mode, blackPx.key);
   const [width, setWidth] = useState(() => String(defaultAt<number>('camera.width')));
+  const [height, setHeight] = useState(() => String(defaultAt<number>('camera.height')));
   const [focal, setFocal] = useState('');
   useEffect(() => {
     if (!equipment) return;
     if (equipment.width_px) setWidth(String(equipment.width_px));
+    if (equipment.height_px) setHeight(String(equipment.height_px));
     if (equipment.focal_mm) {
       setFocal(String(equipment.focal_mm));
       setGiven('focal_mm');
@@ -48,6 +45,7 @@ export default function LensTool(props: ToolSetup & { equipment: EquipmentLens |
 
   const { discipline, target } = setup;
   const widthPx = positive(width);
+  const heightPx = positive(height);
   const focalMm = positive(focal);
   const givenValue = given === 'black_px' ? blackPx.value : focalMm;
   const answer: ToolAnswer<LensResult> | null =
@@ -81,19 +79,24 @@ export default function LensTool(props: ToolSetup & { equipment: EquipmentLens |
           distanceMessage={answer ? distanceMessage(answer, discipline) : null}
         />
         <NumberField field={pitch} label={t('tools.pixelPitch')} step="0.1" />
-        <div className="tool-field">
-          <label htmlFor="tool-width-px">{t('tools.widthPx')}</label>
-          <input
-            id="tool-width-px"
-            name="width_px"
-            type="number"
-            inputMode="numeric"
-            step="1"
-            value={width}
-            aria-invalid={widthPx === null || !Number.isInteger(widthPx) ? true : undefined}
-            onChange={(event) => setWidth(event.target.value)}
-          />
-        </div>
+        <PageNumber
+          id="tool-width-px"
+          name="width_px"
+          label={t('tools.widthPx')}
+          step="1"
+          value={width}
+          invalid={widthPx === null || !Number.isInteger(widthPx)}
+          onChange={setWidth}
+        />
+        <PageNumber
+          id="tool-height-px"
+          name="height_px"
+          label={t('tools.heightPx')}
+          step="1"
+          value={height}
+          invalid={heightPx === null || !Number.isInteger(heightPx)}
+          onChange={setHeight}
+        />
         <fieldset className="tool-given">
           <legend>{t('tools.lens.given')}</legend>
           <label>
@@ -118,19 +121,15 @@ export default function LensTool(props: ToolSetup & { equipment: EquipmentLens |
         {given === 'black_px' ? (
           <NumberField field={blackPx} label={t('tools.blackPx')} step="1" />
         ) : (
-          <div className="tool-field">
-            <label htmlFor="tool-focal-mm">{t('tools.focal')}</label>
-            <input
-              id="tool-focal-mm"
-              name="focal_mm"
-              type="number"
-              inputMode="decimal"
-              step="0.1"
-              value={focal}
-              aria-invalid={focalMm === null ? true : undefined}
-              onChange={(event) => setFocal(event.target.value)}
-            />
-          </div>
+          <PageNumber
+            id="tool-focal-mm"
+            name="focal_mm"
+            label={t('tools.focal')}
+            step="0.1"
+            value={focal}
+            invalid={focalMm === null}
+            onChange={setFocal}
+          />
         )}
       </div>
       {result && (
@@ -165,6 +164,32 @@ export default function LensTool(props: ToolSetup & { equipment: EquipmentLens |
               {t('tools.lens.rangeWarning')}
             </p>
           )}
+          {discipline &&
+            target &&
+            distance.value !== null &&
+            offset.value !== null &&
+            pitch.value !== null &&
+            widthPx !== null &&
+            heightPx !== null &&
+            Number.isInteger(heightPx) && (
+              <LensTable
+                discipline={discipline}
+                target={target}
+                inputs={{
+                  practice_distance_m: distance.value,
+                  eye_offset_m: offset.value,
+                  pixel_pitch_um: pitch.value,
+                  width_px: widthPx,
+                  height_px: heightPx,
+                  wanted_black_px: blackPx.saved,
+                }}
+                focal={given === 'focal_mm' ? focalMm : null}
+                onSelect={(value) => {
+                  setFocal(String(value));
+                  setGiven('focal_mm');
+                }}
+              />
+            )}
         </>
       )}
       {answer && !answer.ok && !distanceMessage(answer, discipline) && (
