@@ -68,26 +68,17 @@ pub async fn export(
     Query(query): Query<ExportQuery>,
 ) -> Result<Response, ApiError> {
     let history = store(&state)?;
-    let folder = job_folder("export")?;
-    let out = folder.join("session.oosst");
-    let job = {
-        let history = history.clone();
-        let out = out.clone();
-        let id = id.clone();
-        move || -> Result<(Vec<u8>, String), String> {
-            let title = history
-                .session(&id)?
-                .and_then(|detail| detail["snapshot"]["title"].as_str().map(str::to_owned))
-                .ok_or_else(|| "Session not found".to_owned())?;
-            archive::export(history.path(), &id, &out, query.include_physiology)?;
-            let bytes = std::fs::read(&out).map_err(|error| error.to_string())?;
-            Ok((bytes, title))
-        }
+    let job = move || -> Result<(Vec<u8>, String), String> {
+        let title = history
+            .session(&id)?
+            .and_then(|detail| detail["snapshot"]["title"].as_str().map(str::to_owned))
+            .ok_or_else(|| "Session not found".to_owned())?;
+        let bytes = archive::export(history.path(), &id, query.include_physiology)?;
+        Ok((bytes, title))
     };
     let result = tokio::task::spawn_blocking(job)
         .await
         .map_err(|error| ApiError::internal(error.to_string()))?;
-    let _ = std::fs::remove_dir_all(&folder);
     let (bytes, title) = result.map_err(|message| {
         if message == "Session not found" {
             ApiError::new(StatusCode::NOT_FOUND, "not_found", message)

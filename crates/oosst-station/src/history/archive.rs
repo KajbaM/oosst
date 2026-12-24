@@ -208,17 +208,13 @@ fn copy(
         .map_err(error)
 }
 
-/// Writes the session `id` of the library at `library` to a new file `out`.
-/// Writes the session file. Streams of a physiology kind are left out
-/// unless `include_physiology` (NFR-SEC-006).
-pub fn export(
-    library: &Path,
-    id: &str,
-    out: &Path,
-    include_physiology: bool,
-) -> Result<(), String> {
-    let mut connection = Connection::open(out).map_err(error)?;
-    schema::migrate(&mut connection, out, 0)?;
+/// The session file of the session `id` of the library at `library`.
+/// Streams of a physiology kind are left out unless `include_physiology`
+/// (NFR-SEC-006). The file is made in memory: an export must also work
+/// when the disk of the station is full (NFR-REL-014).
+pub fn export(library: &Path, id: &str, include_physiology: bool) -> Result<Vec<u8>, String> {
+    let mut connection = Connection::open_in_memory().map_err(error)?;
+    schema::migrate_copy(&mut connection, 0)?;
     connection
         .execute("ATTACH DATABASE ?1 AS src", [library.to_string_lossy()])
         .map_err(error)?;
@@ -268,7 +264,8 @@ pub fn export(
     connection
         .execute("DETACH DATABASE src", [])
         .map_err(error)?;
-    Ok(())
+    let file = connection.serialize(rusqlite::MAIN_DB).map_err(error)?;
+    Ok(file.to_vec())
 }
 
 /// Checks a session file and migrates it in place (it is a temporary copy).

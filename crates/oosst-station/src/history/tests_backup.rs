@@ -204,7 +204,8 @@ async fn fr_hist_001_fr_data_005_an_unreadable_session_does_not_hide_the_others(
     );
 
     let file = path.with_file_name("bad.oosst");
-    super::archive::export(&path, "bad", &file, false).expect("export");
+    let bytes = super::archive::export(&path, "bad", false).expect("export");
+    std::fs::write(&file, bytes).expect("file");
     let refused = super::archive::check_file(&file).expect_err("refused");
     assert!(refused.starts_with(super::archive::REFUSED), "{refused}");
     writer.delete("bad".into()).await.expect("delete");
