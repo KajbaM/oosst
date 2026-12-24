@@ -76,6 +76,7 @@ mod shot_decision;
 mod sim;
 mod sources;
 mod station_platform;
+mod stop_request;
 mod stored_file;
 mod target_registry;
 mod targets_api;
@@ -215,6 +216,9 @@ fn raise_timer_resolution() {
 /// processor core (NFR-PERF-009, docs/15 ADR-020).
 const RUNTIME_WORKERS: usize = 4;
 
+/// The longest wait at the end for device calls that still run.
+const RUNTIME_END: Duration = Duration::from_secs(2);
+
 fn main() -> anyhow::Result<()> {
     // A dataset run keeps its files in a temporary folder (FR-DATA-009).
     // The folder lives longer than the runtime, so no task uses it when the
@@ -230,9 +234,15 @@ fn main() -> anyhow::Result<()> {
         .enable_all()
         .build()?;
     let result = runtime.block_on(station_main(scratch.as_ref()));
-    // Before the drop of `scratch`: a task of the runtime has the library
-    // open, and Windows does not delete an open file.
-    drop(runtime);
+    if scratch.is_some() {
+        // Before the drop of `scratch`: a task of the runtime has the library
+        // open, and Windows does not delete an open file.
+        drop(runtime);
+    } else {
+        // The library is closed. A call of a camera driver that hangs must
+        // not hold the process (NFR-REL-012).
+        runtime.shutdown_timeout(RUNTIME_END);
+    }
     result
 }
 
@@ -651,9 +661,9 @@ async fn station_main(scratch: Option<&locations::Scratch>) -> anyhow::Result<()
             stop_advertisement(&advertisement).await;
             return result.context("serving station");
         }
-        reason = stop_request(&quit) => reason,
+        reason = stop_request::wait(&quit) => reason,
     };
-    println!("OOSST station stops ({reason})");
+    stop_request::announce(reason);
     stop_advertisement(&advertisement).await;
     shut_down(&commands).await;
     Ok(())
@@ -790,22 +800,6 @@ async fn stop_advertisement(advertisement: &SharedAdvertisement) {
 /// The longest wait for the session actor to commit and close the history
 /// library at shutdown.
 const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(10);
-
-/// Waits for Ctrl-C or the tray Quit action (NFR-INST-002). Both stop the
-/// station in the same way.
-async fn stop_request(quit: &tokio::sync::Notify) -> &'static str {
-    tokio::select! {
-        result = tokio::signal::ctrl_c() => match result {
-            Ok(()) => "Ctrl-C",
-            Err(error) => {
-                tracing::warn!(%error, "no Ctrl-C handler; use the tray Quit action to stop");
-                quit.notified().await;
-                "tray Quit"
-            }
-        },
-        () = quit.notified() => "tray Quit",
-    }
-}
 
 /// Stops the station: the session actor commits the open session data and
 /// closes the history library (NFR-REL-001). A session that was open shows
