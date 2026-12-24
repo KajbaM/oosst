@@ -45,9 +45,9 @@ oosst-station.exe --help in a terminal shows the options.
 Camera and microphone
 ---------------------
 - OOSST uses USB cameras through Media Foundation. In Settings, the
-  Camera setup section shows the camera, its modes and its controls.
+  group Camera shows the camera, its modes and its controls.
 - When the camera has a microphone, OOSST selects that microphone
-  automatically. In Settings, the microphone section shows the inputs.
+  automatically. In Settings, the group Sound shows the inputs.
 
 Where OOSST keeps your data
 ---------------------------
