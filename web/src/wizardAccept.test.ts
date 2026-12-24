@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { WizardView } from './CalibrationWizard';
-import { canAccept } from './wizardAccept';
+import { canAccept, canSkip } from './wizardAccept';
 
 /** The parts of the wizard view that the test needs. */
 function view(parts: Partial<WizardView>): WizardView {
@@ -8,6 +8,16 @@ function view(parts: Partial<WizardView>): WizardView {
 }
 
 const right = { rotate: 0, mirror_h: false, mirror_v: false };
+
+describe('FR-CAL-007 skip button of the wizard', () => {
+  it('fr_cal_007 the scale lock of a new station is necessary', () => {
+    const step = (parts: Partial<WizardView>) => canSkip(view({ single: false, ...parts }));
+    expect(step({ current: 'scale_lock', scale_missing: true })).toBe(false);
+    expect(step({ current: 'scale_lock', scale_missing: false })).toBe(true);
+    expect(step({ current: 'orientation', scale_missing: true })).toBe(true);
+    expect(step({ current: 'scale_lock', scale_missing: true, single: true })).toBe(true);
+  });
+});
 
 describe('FR-CAL-007 accept button of the wizard', () => {
   it('fr_cal_007 an orientation result without a proposal is not accepted', () => {

@@ -156,6 +156,7 @@ impl Station {
                 interpolated_join: false,
                 provisional: false,
                 raw_frame: None,
+                unscaled: None,
             }))
             .await;
         }

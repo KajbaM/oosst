@@ -509,6 +509,7 @@ const en = {
   'wizard.imageQuality.fpsAdvice':
     'Turn off auto-exposure priority, or lower the exposure time, so the camera keeps its frame rate.',
   'wizard.scale.instruction': 'Aim at the target and hold the gun still for at least 1 s.',
+  'wizard.scale.needed': 'The camera has no scale for this target yet. You cannot skip this step.',
   'wizard.scale.report':
     '{samples} detections in {seconds} s · median radius {median} px · IQR {iqr} px · spread {spread} %',
   'wizard.scale.locked': 'Locked scale {scale} px/mm (R_ref {rref} mm)',
@@ -912,8 +913,9 @@ const en = {
   'swap.instruction': 'Replace the target face with the {target} target face.',
   'swap.simulator': 'The simulator scale applies. A scale re-lock is not necessary.',
   'swap.noScale':
-    'The camera has no scale for this target. Lock the camera scale in Settings, or skip the break. Without a scale, the station cannot score shots on this target.',
+    'The camera has no scale for this target. Lock the scale with a 1 s steady aim, or skip the break. Without a scale, the station cannot score shots on this target.',
   'swap.relock': 'Re-lock scale',
+  'swap.lock': 'Lock scale',
   'swap.relockHint': 'The reference diameter changes. Re-lock the scale with a 1 s steady aim.',
   'swap.relocked': 'Scale locked: {scale} px/mm.',
   'swap.confirm': 'Confirm',
@@ -1515,7 +1517,8 @@ const en = {
   'app.stationError': 'Station error',
   'app.liveStreamGapWas': 'The station reported a gap in the live stream.',
   'app.selectCameraSettingsFirst': 'Select a camera in Settings first.',
-  'app.lockCameraScaleTarget': 'Lock the camera scale for this target in Settings first.',
+  'app.lockCameraScaleTarget':
+    'The camera has no scale for this target. Run the calibration wizard in Settings, Calibration first.',
   'app.couldNotCreateSession': 'Could not create session.',
   'app.stationCommandFailed': 'Station command failed.',
   'app.lockCameraScaleSettings': 'Lock the camera scale for {targetName} in Settings first.',

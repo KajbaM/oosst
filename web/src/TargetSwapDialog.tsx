@@ -24,7 +24,7 @@ interface Props {
 /**
  * The swap dialog of a target-swap break (FR-MOD-008, docs/12 §3.4). In a
  * camera session it offers the wizard step `scale_lock` for the new
- * target. Confirm needs a scale for the new target. Skip always continues;
+ * target, also when the camera has no scale for it yet. Confirm needs a scale for the new target. Skip always continues;
  * without a scale the station writes a counted warning.
  */
 export default function TargetSwapDialog({
@@ -59,7 +59,7 @@ export default function TargetSwapDialog({
   }, []);
 
   // A re-lock can run already, for example after a reload.
-  const relockAllowed = camera && swap.scale && canRelock;
+  const relockAllowed = camera && canRelock;
   useEffect(() => {
     if (relockAllowed) void send(WIZARD);
   }, [relockAllowed, send]);
@@ -107,7 +107,7 @@ export default function TargetSwapDialog({
         )}
         {relockAllowed && (
           <div className="target-swap-relock" role="group" aria-label={t('swap.relock')}>
-            <p className="dialog-hint">{t('swap.relockHint')}</p>
+            {swap.scale && <p className="dialog-hint">{t('swap.relockHint')}</p>}
             {running ? (
               result ? (
                 <>
@@ -136,7 +136,7 @@ export default function TargetSwapDialog({
                   void send(WIZARD, 'POST', { target_id: swap.to, step: 'scale_lock' });
                 }}
               >
-                {t('swap.relock')}
+                {t(swap.scale ? 'swap.relock' : 'swap.lock')}
               </button>
             )}
             {notice && <p role="status">{notice}</p>}
