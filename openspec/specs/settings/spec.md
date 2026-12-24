@@ -146,6 +146,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 13 §7.4 · Origin: `docs/archive/04
 - **WHEN** the user applies a manual orientation and roll, or runs a wizard step (`web/e2e/orientation.spec.ts`, `web/e2e/wizard.spec.ts`)
 - **THEN** each creates a calibration version of the current profile
 
+#### Scenario: Versions of the selected profile only
+- **WHEN** the user selects another profile and the station answers late (`web/src/lateAnswers.test.tsx`)
+- **THEN** the versions of the former profile go at once, so that "Restore" cannot send a version of another profile
+
 ### Requirement: FR-SET-008 Network page (LAN, URL/QR, pairing, clients, revoke, HTTPS)
 Settings SHALL have a Network page for the owner only. The page SHALL show the LAN access and mDNS toggles, the URLs with a QR code and its address selection, the pairing, and the paired clients with Revoke. The page SHALL show no HTTPS control until FR-NET-007 is implemented.
 

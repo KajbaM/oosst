@@ -118,6 +118,10 @@ Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-re
 - **WHEN** the history writer refuses a shot write during a session (`crates/oosst-station/src/session_actor/tests.rs`)
 - **THEN** the action gives an error that contains "History write failed", the session becomes `paused`, and no uncommitted shot is published
 
+#### Scenario: A failed read does not show "Loading"
+- **WHEN** the read of the shooters, the equipment profiles, the presets, the camera modes or the camera controls fails (`web/src/lateAnswers.test.tsx`)
+- **THEN** the page shows the error, and no text says that the page still loads the data
+
 ### Requirement: NFR-USA-006 Touch-friendly coach UI (hit targets ≥ 44 px) on tablets
 On a touch screen (`pointer: coarse`), each interactive control of the Coach view SHALL have a hit target of 44 px or more in width and height.
 
