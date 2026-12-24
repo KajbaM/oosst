@@ -35,6 +35,12 @@ The **Camera** group does not have **Find target**, **Lock scale** or the zero. 
 5. If the shot does not reach the line, lower **Threshold (dBFS)**. If noise goes above the line, raise the threshold.
 6. Keep **Refractory (ms)** at 500 ms. Increase it when one shot gives two sound candidates, for example from an echo.
 
+**Audio preset** sets the threshold and the checks of a sound together:
+
+- **Standard** is for air guns and for dry fire with a clear click.
+- **Ultra sensitive** also finds a quiet click. It accepts only sounds like a taught shot, so teach your shots first.
+- **Live cartridge** is for cartridge guns. The threshold is higher, and the target must move after the shot (recoil).
+
 You click **Start capture** only for this test: a camera session opens the microphone itself. If you click **Stop capture**, OOSST does not open it until you click **Start capture** or start OOSST again.
 
 A shot counts only during a running session, while the gun aims at the target. A sound that is much quieter than your earlier shots does not count, for example a shot of a neighbour.

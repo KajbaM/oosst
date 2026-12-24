@@ -12,12 +12,25 @@
 | The banner "Camera lost" or "Microphone lost" shows. | The USB cable is loose, or the device stopped. | Connect the device again. OOSST connects it again automatically. If this takes long, pause the session. |
 | **Find target** finds no dark circle. | The image is too dark, too bright or not sharp, or the target is not in view. | Improve the light, turn the focus ring until the bar **Focus** has its highest value, aim at the target, and try again. |
 | The trace jumps or breaks often. | Low light, a low frame rate, or reflections on the target. | Use more light without glare, select a mode with a higher frame rate, and check the tracking quality in the footer. |
-| OOSST detects no shots. | The sound does not go above the threshold, or the gun was not aiming at the target. | Lower **Threshold (dBFS)** in Settings → **Sound**. A shot counts only while the trace is on the target. |
+| OOSST detects no shots. | The sound does not go above the threshold, or the gun was not aiming at the target. | Lower **Threshold (dBFS)** in Settings → **Sound**. A shot counts only while the trace is on the target. To count a shot that OOSST rejected, click **Promote** in the list **Rejected shots**. |
 | OOSST detects shots that you did not fire. | Noise from neighbours or handling goes above the threshold. | Raise the threshold, or use a contact microphone. In the advanced mode, keep the gates **Gun aims at the target** and **Not much quieter than my shots** on. |
 | OOSST labels your dry shots as live, or your live shots as dry. | OOSST did not learn your shots yet, or the fingerprint is old. | Teach the dry shot and the live shot again in Settings → **Sound** → **Teach your shots**. Before you teach, set **Shots before teaching count as**. |
 | All shots are off in one direction. | The zero is not correct. | Do the **MPI zero** step of the [calibration](setup/calibration.md), or use **Adjust last shot**. |
 | The shots are too far from the centre or too near it. | The scale is not correct, for example after a change of distance or lens. | Do the **Scale lock** step again. |
 | The banner "OOSST could not read a settings file" shows. | A settings file is damaged, for example after a power cut. | Check the camera, the microphone and the settings, and set them again. The next save keeps the damaged file with `damaged` in its name. The sessions are not affected. Start OOSST again, and the banner goes away. |
-| OOSST does not start, and the message says that the library is damaged. | The disk or a power cut damaged the file with your sessions. | Open a terminal and run `oosst-station restore-library`. OOSST puts the newest good backup in place and keeps the damaged file. The sessions after this backup are only in the damaged file. For the Raspberry Pi, see [If the library is damaged](install/raspberry-pi.md#if-the-library-is-damaged). |
+| OOSST does not start, and the message says that the library is damaged. | The disk or a power cut damaged the file with your sessions. | Open a terminal and run the command `restore-library`: see [Run a command of OOSST](#run-a-command-of-oosst). OOSST puts the newest good backup in place and keeps the damaged file. The sessions after this backup are only in the damaged file. For the Raspberry Pi, see [If the library is damaged](install/raspberry-pi.md#if-the-library-is-damaged). |
 | A session in **History** has the status `unreadable`. | The stored data of this session is damaged, for example after a disk error. The other sessions are not affected. | Restore a backup from before the damage in Settings → **Station** → **Data**. Before the restore, OOSST makes a backup of the current library. |
 | The score of a shot looks wrong. | The session has the wrong target. | Check the target in the session header. Create a new session with the correct target. |
+
+## Run a command of OOSST
+
+Some steps use a command, for example `restore-library`, or an option, for example `--hub`. Stop OOSST first. Then open a terminal and type the program and the command:
+
+| Installation | Example |
+|---|---|
+| Linux, `.deb` package | `oosst-station restore-library` |
+| Linux, AppImage | `./oosst-<version>-x86_64.AppImage restore-library`, in the folder of the AppImage |
+| Windows, msi | `"%LOCALAPPDATA%\Programs\OOSST\oosst-station.exe" restore-library`, in the Command Prompt |
+| Windows, zip | `oosst-station.exe restore-library`, in the Command Prompt, in the folder of the program |
+
+When OOSST does not start from the menu, start it in a terminal without a command. The terminal then shows the message.

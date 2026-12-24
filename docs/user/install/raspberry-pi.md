@@ -115,13 +115,11 @@ The sessions after the backup are only in the damaged library.
 
 The service runs as the user `oosst`. Its settings and sessions are in `/var/lib/oosst`.
 
+On a Raspberry Pi with a desktop, OOSST can also run without the service. Then the places are the same as on other Linux computers. See [Install OOSST on Linux](linux.md#where-oosst-keeps-your-data).
+
 ## Check
 
 `oosst-station --version` in a terminal shows the version that you installed.
-
-## Where OOSST keeps your data
-
-The places are the same as on other Linux computers. See [Install OOSST on Linux](linux.md#where-oosst-keeps-your-data).
 
 ## Remove OOSST
 

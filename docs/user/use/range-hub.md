@@ -13,7 +13,7 @@ Each lane is a station with its own camera. The hub is a computer on the same ne
 
 ## Start the hub
 
-1. On the hub computer, start OOSST with the option `--hub`: `oosst-station --hub`. The browser shows the page **Range hub**. If no browser opens, open the address that OOSST shows.
+1. On the hub computer, start OOSST with the option `--hub` in a terminal: see [Run a command of OOSST](../troubleshooting.md#run-a-command-of-oosst). The browser shows the page **Range hub**. If no browser opens, open the address that OOSST shows.
 2. Type the address of a lane station in **Station address**, for example `http://192.168.1.21:8080/`. The lane station shows its address in Settings → **Station** → **Network**.
 3. Click **Add station**. The hub shows a tile for the lane.
 4. Do steps 2 and 3 for each lane. The hub keeps the list when you start it again.
@@ -23,7 +23,7 @@ The hub connects only to stations on the local network.
 The hub can also find the lane stations on the network by itself:
 
 1. On the hub page, click **Settings**.
-2. Turn on **LAN access** and **mDNS advertisement**.
+2. Turn on **LAN access**.
 3. Start the hub again. The change applies after a restart. The hub shows a tile for each lane station that it finds.
 
 With LAN access on, a tablet can also open the hub. Pair the tablet with **Add device** on the **Settings** page of the hub, as for a station. See [Coach view on a tablet](coach-view.md).

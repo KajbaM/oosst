@@ -41,7 +41,32 @@ A change applies at once. There is no **Apply** button.
 - When a value is not permitted, the field shows the problem. OOSST does not send the value, and the setting keeps its last value. Correct the value and leave the field again.
 - Each group of settings has one **Reset to defaults** button. It sets all the settings of that group to their default values.
 
+**Theme** in the top bar selects the dark or the light colours for this browser.
+
 Buttons that start an action stay, for example **Start preview**, **Find target**, **Lock scale** and **Start capture**.
+
+## Make a shooter or an equipment profile
+
+1. Go to Settings → **Library**.
+2. Click **New shooter** or **New equipment profile**.
+3. Fill in the form. For equipment, select the **Gun type**. It tells OOSST if a live shot is an air shot or a cartridge shot.
+4. Save the form.
+
+The calibration and the taught shots belong to the equipment profile. Make one profile for each gun.
+
+## Make your own target
+
+1. Go to Settings → **Library** → **Targets**.
+2. Click **Copy** on a target that is similar.
+3. Change the values and save the target.
+
+**Export** saves a target as a file. **Import target file** adds a target from a file.
+
+## Delete all sessions
+
+1. Go to Settings → **Station** → **Data**.
+2. Click **Delete all sessions**.
+3. Type `DELETE` and confirm. OOSST makes a backup of the library first.
 
 ## Delete a shooter or an equipment profile
 
@@ -61,7 +86,7 @@ OOSST keeps a shooter or an equipment profile that is in use, and shows the reas
 - This browser remembers the last group. The next time you open Settings, it shows that group.
 - The address of the page shows the group, for example `#settings/sound`. Open such an address to go to that group.
 - **Open settings** in the readiness list of the top bar, or in the red line of the Live view, goes to the group that fixes the item. For example, a calibration item opens **Calibration**.
-- A coach does not see the camera selection, the network or the data. Only the owner of the station can change them.
+- A coach does not see the camera selection, the calibration wizard, the network or the data. A coach also cannot teach shots. Only the owner of the station can do this.
 
 ## Related pages
 

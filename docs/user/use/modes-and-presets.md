@@ -15,3 +15,20 @@ OOSST has the ISSF qualification and final modes for 10 m air pistol and air rif
 5. Click **Save**. The **New session** dialog shows your mode.
 
 You can **Export** a mode as a file. On another station, click **Import preset file** to add it.
+
+## Signals
+
+A match mode gives beeps, voice commands and light signals. **Signals** in the Live view selects **Play**, **Visual only** or **Mute** for this browser.
+
+If the Live view shows **Turn on sound**, click it. The browser plays no sound before that.
+
+## Change of the target face
+
+Some 25 m modes use two target faces. At the change, the session stops and the dialog **Target change** opens.
+
+1. Replace the target face with the one that the dialog names.
+2. Click **Re-lock scale**. Aim at the new target and hold the gun still for at least 1 second.
+3. Click **Accept**.
+4. Click **Confirm**. The session continues.
+
+**Skip** continues without a new scale. If the camera never had a scale for the new target, OOSST cannot score the shots on it.

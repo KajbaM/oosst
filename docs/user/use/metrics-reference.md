@@ -117,7 +117,7 @@ The ring width is the distance between two ring lines. On the decimal scale, the
 
 ## Settings for the metrics
 
-The settings are in Settings → **Scoring and display** → **Metrics**. A change applies to the next session. It also applies to a saved session when you calculate it again in History.
+The settings are in Settings → **Scoring and display** → **Metrics**. They show only in the advanced mode. See [Simple and advanced mode](settings.md#simple-and-advanced-mode). A change applies to the next session. It also applies to a saved session when you calculate it again in History.
 
 | Setting | Default | Range | What it changes |
 |---|---|---|---|
@@ -571,7 +571,7 @@ In Live and Coach, the tiles under **Session info** show some of these values wi
 
 ## Holds without a shot
 
-When you aim and do not fire, OOSST can store the hold as a non-shot episode (**Store episodes without a shot**). OOSST does not store a hold that is shorter than **Shortest stored episode without a shot (ms)** (default 2000 ms). History shows these holds in **Non-shot episodes**: **Duration**, **Hold radius** (the **Hold mean radius**), **Hold ratio** and **Sway frequency**. The values use the last part of the hold, with the length of the control time. Full formulas: [design document, section 3.4](https://github.com/KajbaM/oosst/blob/main/docs/design/11-metrics-and-analytics.md#34-non-shot-episodes-holds-without-a-shot).
+When you aim and do not fire, OOSST can store the hold as a non-shot episode (**Store episodes without a shot**, a setting of the advanced mode). OOSST does not store a hold that is shorter than **Shortest stored episode without a shot (ms)** (default 2000 ms). History shows these holds in **Non-shot episodes**: **Duration**, **Hold radius** (the **Hold mean radius**), **Hold ratio** and **Sway frequency**. The values use the last part of the hold, with the length of the control time. Full formulas: [design document, section 3.4](https://github.com/KajbaM/oosst/blob/main/docs/design/11-metrics-and-analytics.md#34-non-shot-episodes-holds-without-a-shot).
 
 Use the mode **Drill: 8 s hold without shooting** to train your hold without a shot.
 
