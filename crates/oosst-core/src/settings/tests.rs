@@ -509,6 +509,8 @@ const BASIC_KEYS: &[&str] = &[
     "display.max_trace_s",
     "display.score_mode",
     "display.shot_marker",
+    "display.show_inner_ten",
+    "display.show_ring_numbers",
     "display.show_rings",
     "display.show_scores",
     "display.show_shots",

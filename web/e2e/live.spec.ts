@@ -250,6 +250,17 @@ test('FR-LIVE-002 visual settings change canvas and persist without changing sho
   await page.getByLabel('Show scoring rings', { exact: true }).uncheck();
   await expect(canvas).toHaveAttribute('data-show-rings', 'false');
   expect(await canvas.evaluate((element: HTMLCanvasElement) => element.toDataURL())).not.toBe(withRings);
+  // The inner ten ring and the ring numbers are separate options, on by default (FR-LIVE-001).
+  for (const [label, attribute] of [
+    ['Show inner ten ring', 'data-show-inner-ten'],
+    ['Show ring numbers', 'data-show-ring-numbers'],
+  ]) {
+    await expect(canvas).toHaveAttribute(attribute, 'true');
+    const before = await canvas.evaluate((element: HTMLCanvasElement) => element.toDataURL());
+    await page.getByLabel(label, { exact: true }).uncheck();
+    await expect(canvas).toHaveAttribute(attribute, 'false');
+    expect(await canvas.evaluate((element: HTMLCanvasElement) => element.toDataURL())).not.toBe(before);
+  }
   await page.getByRole('button', { name: 'Warm card paper', exact: true }).click();
   await expect(canvas).toHaveAttribute('data-paper-color', '#f4e7b5');
   const pixel = await canvas.evaluate((element: HTMLCanvasElement) =>

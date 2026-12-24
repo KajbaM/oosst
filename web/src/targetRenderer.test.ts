@@ -37,17 +37,19 @@ const target = (dot: boolean): Target => ({
   white_center_dot: dot,
 });
 
+const options = { paper: 'paper', showRings: false, showInnerTen: false, showNumbers: false };
+
 describe('FR-SCO-001 target face from the definition', () => {
   it('fr_sco_001_white_centre_dot_follows_the_definition_not_the_id', () => {
     const geometry = { centerX: 0, centerY: 0, scale: 1 };
     const withDot = recorder();
-    drawTargetFace(withDot.context, target(true), geometry, { paper: 'paper', showRings: false });
+    drawTargetFace(withDot.context, target(true), geometry, options);
     expect(withDot.fills).toEqual([
       { r: 10, color: withDot.fills[0].color },
       { r: 2, color: 'paper' },
     ]);
     const without = recorder();
-    drawTargetFace(without.context, target(false), geometry, { paper: 'paper', showRings: false });
+    drawTargetFace(without.context, target(false), geometry, options);
     expect(without.fills).toHaveLength(1);
   });
 });

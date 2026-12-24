@@ -26,7 +26,7 @@ function TargetPreview({ target, name }: { target: Target; name: string }) {
       context,
       target,
       { centerX: center, centerY: center, scale: (LOGICAL_SIZE - 100) / card },
-      { paper: '#edece5', showRings: true },
+      { paper: '#edece5', showRings: true, showInnerTen: true, showNumbers: true },
     );
   }, [target]);
   return (

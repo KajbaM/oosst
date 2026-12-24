@@ -1683,6 +1683,8 @@ const en = {
   'target.speedColorMaximumRings': 'Speed colour maximum (rings/s)',
   'target.showScoresTarget': 'Show scores on target',
   'target.showScoringRings': 'Show scoring rings',
+  'target.showInnerTen': 'Show inner ten ring',
+  'target.showRingNumbers': 'Show ring numbers',
   'target.canvasPaperColor': 'Canvas paper colour',
   'target.paperColorPresets': 'Paper colour presets',
   'target.neutral': 'Neutral',
