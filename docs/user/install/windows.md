@@ -100,7 +100,7 @@ Settings → **Station** → **Data** shows the location of the library and its 
 
 ## Check
 
-OOSST opens at `http://127.0.0.1:8080`, and the top bar shows **STATION CONNECTED**. Settings → **Camera** names the camera back end **MEDIA FOUNDATION**.
+OOSST opens at `http://127.0.0.1:8080`, and the top bar shows the green connection symbol (on a wide screen with the text **STATION CONNECTED**). Settings → **Camera** names the camera back end **MEDIA FOUNDATION**.
 
 ## Next
 
