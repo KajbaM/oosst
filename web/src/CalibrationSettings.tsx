@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { RotateCw } from 'lucide-react';
 import { errorMessage, requestJson } from './api';
 import CalibrationProfiles from './CalibrationProfiles';
-import CalibrationWizard from './CalibrationWizard';
 import { calibrationVersionText } from './calibrationVersionText';
 import { t } from './i18n';
 import {
@@ -33,22 +32,20 @@ const MIRROR_V = settingField('orientation.mirror_v');
  * Settings → Calibration (docs/13 §7.4): manual orientation and roll of the
  * current equipment profile and the target, and the version history. Each
  * apply creates a calibration version (FR-CAL-002, FR-CAL-005, FR-CAL-015).
- * The calibration wizard runs here too (FR-CAL-007).
+ * The calibration wizard is above this section (FR-CAL-007).
  */
 export default function CalibrationSettings({
   targetId,
-  deviceId,
+  revision,
   onOrientation,
   onStored,
-  wizard = true,
 }: {
   targetId: string;
-  deviceId: string;
+  /** A new value reads the calibration again: the wizard stored a version. */
+  revision: number;
   onOrientation: (orientation: PreviewOrientation) => void;
-  /** Called after a wizard result or a restored version changed the calibration. */
+  /** Called after a restored version changed the calibration. */
   onStored: () => void;
-  /** False hides the wizard: only the owner runs it (FR-NET-003). */
-  wizard?: boolean;
 }) {
   const [draft, setDraft] = useState<PreviewOrientation>(DEFAULT);
   // The orientation of the current version; an unchanged value is not sent again.
@@ -57,7 +54,7 @@ export default function CalibrationSettings({
   const [versions, setVersions] = useState<CalibrationVersion[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  // A stored wizard version loads the versions again.
+  // A restored version loads the versions again.
   const [generation, setGeneration] = useState(0);
   // The profile of the current equipment and target, and a counter of the
   // loads, so the profile list reads a new version (FR-SET-005).
@@ -94,7 +91,7 @@ export default function CalibrationSettings({
       });
     // `load` changes on each render; the target is the only input.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [targetId, generation]);
+  }, [targetId, generation, revision]);
 
   const rollValue = Number(roll);
   const rollValid = roll.trim() !== '' && rollValue >= ROLL.min && rollValue <= ROLL.max;
@@ -133,7 +130,7 @@ export default function CalibrationSettings({
     }
   }
 
-  /** The wizard stored a version, or an earlier version is current again. */
+  /** An earlier version is current again. */
   function versionStored() {
     setGeneration((value) => value + 1);
     onStored();
@@ -201,7 +198,6 @@ export default function CalibrationSettings({
           {error}
         </div>
       )}
-      {wizard && <CalibrationWizard targetId={targetId} deviceId={deviceId} onVersion={versionStored} />}
     </section>
   );
 }

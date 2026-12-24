@@ -297,6 +297,7 @@ export default function App() {
     window.history.replaceState(null, '', `${window.location.pathname}${settingsHash(group)}`);
     window.dispatchEvent(new HashChangeEvent('hashchange'));
   }, []);
+  const openLive = useCallback(() => setView('live'), []);
   // Only the Live and Coach views show the live trace. The other views
   // compute it at most once per second, for the status footer (NFR-PERF-005).
   const liveTraceShown = view === 'live' || view === 'coach';
@@ -893,16 +894,19 @@ export default function App() {
       now_ms: now,
     }),
     line,
-  ).map((banner) => {
-    if (banner.id === READINESS_BANNER_ID)
-      return line && sections.tab
-        ? { ...banner, action: { label: t('app.openSettings'), onClick: () => openSettings(line.group) } }
+  )
+    // The Settings view shows the missing scale and the wizard itself (FR-UI-004).
+    .filter((banner) => !(view === 'settings' && banner.id === 'calibration'))
+    .map((banner) => {
+      if (banner.id === READINESS_BANNER_ID)
+        return line && sections.tab
+          ? { ...banner, action: { label: t('app.openSettings'), onClick: () => openSettings(line.group) } }
+          : banner;
+      const group = bannerGroup(banner.id);
+      return group
+        ? { ...banner, action: { label: t('app.openSettings'), onClick: () => openSettings(group) } }
         : banner;
-    const group = bannerGroup(banner.id);
-    return group
-      ? { ...banner, action: { label: t('app.openSettings'), onClick: () => openSettings(group) } }
-      : banner;
-  });
+    });
 
   // The Live view and the Coach view use the same props (FR-COACH-001, A2).
   const targetProps: CoachPanelContext['targetView'] = {
@@ -1157,7 +1161,7 @@ export default function App() {
         // FR-UI-008: the group counts the hidden settings that are not the default.
         <ViewBoundary key="settings">
           <HiddenSettingsGroup>
-            <SettingsPage sections={settingsPageSections} />
+            <SettingsPage sections={settingsPageSections} onLive={openLive} />
           </HiddenSettingsGroup>
         </ViewBoundary>
       ) : view === 'tools' ? (

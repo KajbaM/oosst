@@ -10,7 +10,7 @@ The calibration relates the camera image to the target. It finds which way is up
 ## Steps
 
 1. Click **Settings**, then click the group **Calibration**.
-2. In **Steps**, keep **All steps in order**, then click **Start wizard**. The wizard shows the live preview and the first step.
+2. At the top of the page, select your **Target**. Keep **All steps in order** in **Steps**, then click **Start wizard**. The wizard shows the live preview and the first step.
 3. **Device and mode check:** point the camera at the target. The wizard measures the frame rate and the flicker of the light. It also gives advice when the exposure is automatic. Click **Accept** when the two measurements pass.
 4. **Orientation:** move the muzzle to the right and hold it still, then move it up and hold it still. The wizard proposes the rotation and the mirror. Click **Accept**.
 5. **Image quality:** aim at the target. The wizard shows four checks: sharpness, contrast, motion blur and frame rate. If a check fails, follow its advice (for example, turn the focus ring until the edge width is as small as possible). Click **Accept**.
@@ -19,7 +19,7 @@ The calibration relates the camera image to the target. It finds which way is up
 8. **A/V tap test:** tap the barrel lightly 6 times, about 1 s apart, with the target in view. The wizard measures the delay between the sound and the image. Click **Accept** when the result passes.
 9. **MPI zero:** aim at the centre and fire the calibration shots. The wizard moves the zero so that the mean point of impact is at the centre. Click **Accept**.
 10. **Teach your shots** (optional): click **Teach live shot** or **Teach dry shot**, fire at least 5 shots of that kind, then click **Save** and **Accept**. The station then labels each shot live or dry.
-11. The summary shows what changed. Click **Close wizard**.
+11. The summary shows what changed. Click **Open the Live view** to train, or **Close wizard** to stay on this page.
 
 If a step fails, click **Do the step again**. To go to the next step without a result, click **Skip step**. Each accepted step stores a new calibration version, so you can return to an earlier version later.
 

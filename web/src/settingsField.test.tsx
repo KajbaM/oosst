@@ -54,10 +54,9 @@ const PAGES: [string, ReactElement][] = [
     <CalibrationSettings
       key="calibration"
       targetId="issf_10m_air_pistol"
-      deviceId=""
+      revision={0}
       onOrientation={() => undefined}
       onStored={() => undefined}
-      wizard={false}
     />,
   ],
   [
