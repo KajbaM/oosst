@@ -5,11 +5,11 @@ A session contains your shots, traces and notes from start to end. OOSST saves i
 ## Start a session
 
 1. In the **Live** view, click **New session**.
-2. Type a **Session name**.
-3. Select the **Mode**: **Free training**, or a match mode (see [Modes and presets](modes-and-presets.md)).
-4. Select the **Target**.
-5. Select the **Input source**: **Camera** for your gun, or **Simulator** to try OOSST.
-6. Optional: select the **Shooter**, the **Equipment profile** and the **Discipline**, and write **Notes** and **Tags**. OOSST labels each shot live or dry from its sound. See [Teach your shots](../setup/camera-and-microphone.md#steps-teach-your-shots).
+2. Keep the **Input source** **Camera** for your gun, or select **Simulator** to try OOSST. If the dialog shows a missing item, click its button, for example **Calibrate**.
+3. Select the **Target**.
+4. Select the **Mode**: **Free training**, or a match mode (see [Modes and presets](modes-and-presets.md)).
+5. Type a **Session name**.
+6. Optional: open **More details**. Select the **Shooter**, the **Equipment profile** and the **Discipline**, and write **Notes** and **Tags**. OOSST labels each shot live or dry from its sound. See [Teach your shots](../setup/camera-and-microphone.md#steps-teach-your-shots).
 7. Click **Create session**. Free training starts at once. A match mode waits for **Start**.
 
 ## During the session

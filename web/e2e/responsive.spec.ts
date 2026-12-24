@@ -434,7 +434,11 @@ for (const [width, height, touch] of [
       // No scroll is necessary to create a session.
       await expect(create).toBeInViewport({ ratio: 1 });
       const actionsTop = async () => (await dialog.locator('.dialog-actions').boundingBox())!.y;
+      // The input source and the target show without a scroll.
+      await expect(dialog.getByRole('group', { name: 'Session input source' })).toBeInViewport({ ratio: 1 });
+      await expect(dialog.getByLabel('Target')).toBeInViewport({ ratio: 1 });
       // The actions do not cover a field that gets the focus.
+      await dialog.getByText('More details').click();
       const last = dialog.locator('input, select, textarea').last();
       await last.focus();
       const field = (await last.boundingBox())!;

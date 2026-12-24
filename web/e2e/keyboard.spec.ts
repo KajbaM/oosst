@@ -344,6 +344,10 @@ test('NFR-USA-003 keyboard: the session dialogs take the focus, keep it, close w
   // The keyboard fills in the dialog and creates the session.
   await page.keyboard.press('Enter');
   await expect(setup.getByLabel('Session name')).toBeFocused();
+  await setup.getByRole('button', { name: 'Simulator' }).focus();
+  await page.keyboard.press('Space');
+  await setup.getByLabel('Session name').focus();
+  await page.keyboard.press('Control+A');
   await page.keyboard.type('Keyboard session');
   await page.keyboard.press('Enter');
   await expect(setup).toHaveCount(0);
