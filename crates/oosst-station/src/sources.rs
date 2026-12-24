@@ -217,15 +217,21 @@ fn camera_control(device_id: &str, control: CameraControl) -> ControlDescriptor 
     }
 }
 
+/// The end of each message about a device that the station does not find.
+const NOT_CONNECTED: &str = "is not connected";
+
 /// Status from a device link; `connected` also when the watcher finds the
-/// device.
-fn link_status(link: &LinkState) -> SourceStatus {
+/// device. The error of the link can already tell that the device is not
+/// connected; then the result of the watcher adds no second message.
+fn link_status(link: &LinkState, device: &str) -> SourceStatus {
     let mut errors = Vec::new();
     if link.status == LinkStatus::Lost {
         errors.extend(link.last_error.clone());
     }
     if let (Some(false), Some(id)) = (link.present, &link.device_id) {
-        errors.push(format!("Device {id} is not connected"));
+        if !errors.iter().any(|error| error.ends_with(NOT_CONNECTED)) {
+            errors.push(format!("{device} {id} {NOT_CONNECTED}"));
+        }
     }
     SourceStatus {
         connected: link.status == LinkStatus::Connected || link.present == Some(true),
@@ -260,7 +266,7 @@ impl SourceAdapter for CameraSource {
     }
 
     fn status(&self) -> SourceStatus {
-        link_status(&self.settings.link.snapshot())
+        link_status(&self.settings.link.snapshot(), "Camera")
     }
 
     /// The controls of the selected camera. Reading them re-applies the
@@ -373,7 +379,7 @@ impl SourceAdapter for AudioSource {
     }
 
     fn status(&self) -> SourceStatus {
-        link_status(&self.audio.link.snapshot())
+        link_status(&self.audio.link.snapshot(), "Microphone")
     }
 
     fn controls(&self) -> Result<Vec<ControlDescriptor>, String> {
@@ -470,6 +476,24 @@ mod tests {
             .iter()
             .map(|stream| stream.kind.id)
             .collect()
+    }
+
+    /// FR-EXT-006: the capture and the device watcher both find that the
+    /// camera is absent. The card gets one message.
+    #[test]
+    fn fr_ext_006_an_absent_device_gives_one_message() {
+        let link = crate::device_link::DeviceLink::default();
+        link.set_present(Some("cam"), false);
+        let absent = ["Camera cam is not connected"];
+        assert_eq!(link_status(&link.snapshot(), "Camera").errors, absent);
+        link.lost("cam", absent[0], None);
+        assert_eq!(link_status(&link.snapshot(), "Camera").errors, absent);
+        // Another reason does not tell that the device is absent.
+        link.lost("cam", "Camera stopped", None);
+        assert_eq!(
+            link_status(&link.snapshot(), "Camera").errors,
+            ["Camera stopped", absent[0]]
+        );
     }
 
     /// FR-EXT-002, docs/18 §2: the simulator adapter answers discover,

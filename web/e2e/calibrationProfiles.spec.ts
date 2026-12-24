@@ -95,6 +95,37 @@ const cameraSettings = (zero: [number, number]) => ({
   },
 });
 
+test('FR-CAL-004 the Calibration page shows the scale lock of a saved camera that is not connected', async ({
+  page,
+}) => {
+  await mockCamera(page, false, () => cameraSettings([0, 0]));
+  await page.goto('/');
+  await openSettings(page, 'Calibration');
+  await expect(page.locator('.scale-lock-value')).toContainText('1.700 px/mm');
+  // Beside the preview the row is narrow: the button keeps one line.
+  const button = page.getByRole('button', { name: 'Lock scale' });
+  const target = page.locator('#scale-target');
+  for (const width of [1280, 1100, 900, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    const [a, b] = [(await button.boundingBox())!, (await target.boundingBox())!];
+    expect(a.height, `${width} px`).toBe(b.height);
+  }
+  await expect(page.locator('.zero-offset-row')).toHaveCount(0);
+});
+
+test('FR-CAL-004 the Calibration page gives no scale state without a camera', async ({ page }) => {
+  await mockCamera(page, false, () => ({
+    ...cameraSettings([0, 0]),
+    selected_device_id: null,
+    calibrations: {},
+  }));
+  await page.route('**/api/v1/devices/cameras', (route) => route.fulfill({ json: [] }));
+  await page.goto('/');
+  await openSettings(page, 'Calibration');
+  await expect(page.getByRole('button', { name: 'Lock scale' })).toBeDisabled();
+  await expect(page.locator('.scale-lock-value')).toHaveText('');
+});
+
 // The settings page must not replace a camera that is only unplugged.
 test('FR-CAP-001 the saved camera stays selected while it is not connected', async ({ page }) => {
   const selected: unknown[] = [];
