@@ -73,6 +73,7 @@ const doc = {
     errors: 0,
     last_commit_unix_ms: null,
     last_error: null,
+    problem: null,
   },
   settings: { app_load_error: null, camera_load_error: null },
 };

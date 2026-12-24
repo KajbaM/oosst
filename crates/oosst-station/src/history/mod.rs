@@ -370,6 +370,10 @@ pub struct HistoryStats {
     snippets: AtomicU64,
     last_commit_unix_ms: AtomicU64,
     last_error: Mutex<Option<String>>,
+    /// The error of the last save, until a save is good again (NFR-REL-011).
+    save_problem: Mutex<Option<String>>,
+    /// The error of the last backup, until a backup is good again.
+    backup_problem: Mutex<Option<String>>,
     /// The duration of each writer op (NFR-REL-002, `history-write-timing`).
     write: crate::write_timing::WindowMax,
     /// The byte length of the last `snapshot_json` of a full save.
@@ -377,6 +381,16 @@ pub struct HistoryStats {
     /// The phases of each save and the WAL checkpoints
     /// (`windows-write-cost`).
     cost: write_cost::WriteCost,
+}
+
+/// The source of a History result for the counters.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Work {
+    Save,
+    Backup,
+    /// Its caller gets the error, for example the refusal of a restore. It
+    /// is counted, but it is not a problem of the storage.
+    Other,
 }
 
 /// The op kinds of [`HistoryStats::write`], by the index of [`Op::kind`].
@@ -392,6 +406,13 @@ const OP_KINDS: [&str; 8] = [
 ];
 
 impl Op {
+    fn work(&self) -> Work {
+        match self {
+            Op::Save(_) => Work::Save,
+            _ => Work::Other,
+        }
+    }
+
     /// The index of the kind of this op in [`OP_KINDS`] (diagnostics).
     fn kind(&self) -> u8 {
         match self {
@@ -415,8 +436,9 @@ impl HistoryStats {
             .record(now, now.saturating_duration_since(started), kind);
     }
 
-    fn record<T>(&self, result: &Result<T, String>) {
+    fn record<T>(&self, work: Work, result: &Result<T, String>) {
         self.queued.fetch_sub(1, Ordering::Relaxed);
+        self.set_problem(work, result.as_ref().err());
         match result {
             Ok(_) => {
                 self.commits.fetch_add(1, Ordering::Relaxed);
@@ -437,6 +459,37 @@ impl HistoryStats {
         }
     }
 
+    /// Keeps the problem of the last save or backup. The log has one line
+    /// for the start and one for the end of a problem, not one for each
+    /// failed try (A10).
+    fn set_problem(&self, work: Work, error: Option<&String>) {
+        let (slot, name) = match work {
+            Work::Save => (&self.save_problem, "save"),
+            Work::Backup => (&self.backup_problem, "backup"),
+            Work::Other => return,
+        };
+        let mut problem = slot
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        match (&*problem, error) {
+            (None, Some(error)) => tracing::error!(%error, work = name, "History write failed"),
+            (Some(_), None) => tracing::info!(work = name, "History writes work again"),
+            _ => {}
+        }
+        *problem = error.cloned();
+    }
+
+    /// The current problem of the storage, or `None`.
+    fn problem(&self) -> Option<String> {
+        [&self.save_problem, &self.backup_problem]
+            .into_iter()
+            .find_map(|slot| {
+                slot.lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .clone()
+            })
+    }
+
     fn snapshot(&self) -> Value {
         let last_commit = self.last_commit_unix_ms.load(Ordering::Relaxed);
         let mut value = json!({
@@ -447,6 +500,7 @@ impl HistoryStats {
             "snippets_stored": self.snippets.load(Ordering::Relaxed),
             "last_commit_unix_ms": (last_commit > 0).then_some(last_commit),
             "last_error": *self.last_error.lock().unwrap_or_else(std::sync::PoisonError::into_inner),
+            "problem": self.problem(),
             "schema_version": LATEST_VERSION,
             "write_us": self.write.report(Instant::now(), &OP_KINDS),
             "snapshot_json_bytes": match self.snapshot_bytes.load(Ordering::Relaxed) {
@@ -486,7 +540,7 @@ impl HistoryWriter {
                         }
                         _ => Ok(Value::Null),
                     };
-                    thread_stats.record(&result);
+                    thread_stats.record(request.op.work(), &result);
                     let _ = request.reply.send(result);
                 }
             })
@@ -520,7 +574,7 @@ impl HistoryWriter {
                     };
                     if let Some(Err(error)) = verdict {
                         let result = Err(error);
-                        gated_stats.record(&result);
+                        gated_stats.record(Work::Save, &result);
                         let _ = request.reply.send(result);
                         continue;
                     }
@@ -563,7 +617,7 @@ impl HistoryWriter {
         self.stats.queued.fetch_add(1, Ordering::Relaxed);
         if let Err(error) = self.sender.send(WriteRequest { op, reply }).await {
             let error = error.to_string();
-            self.stats.record::<()>(&Err(error.clone()));
+            self.stats.record::<()>(Work::Save, &Err(error.clone()));
             return Err(error);
         }
         result.await.map_err(|error| error.to_string())?
@@ -1288,7 +1342,7 @@ impl HistoryStore {
                 if matches!(request.op, Op::Close) {
                     let result = writer.close();
                     thread_stats.timed(request.op.kind(), started);
-                    thread_stats.record(&result);
+                    thread_stats.record(Work::Other, &result);
                     let _ = request.reply.send(result);
                     break;
                 }
@@ -1303,7 +1357,7 @@ impl HistoryStore {
                     Instant::now(),
                 );
                 thread_stats.timed(request.op.kind(), started);
-                thread_stats.record(&result);
+                thread_stats.record(request.op.work(), &result);
                 // The restored library can have sessions of another core
                 // version (FR-SCO-009).
                 if matches!(request.op, Op::Restore(..)) && result.is_ok() {
@@ -1379,7 +1433,7 @@ impl HistoryStore {
                 Ok(entry)
             });
         // A failed backup counts as a History error (A10).
-        self.stats.record(&result);
+        self.stats.record(Work::Backup, &result);
         result
     }
 

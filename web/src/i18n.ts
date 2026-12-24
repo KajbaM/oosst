@@ -1497,7 +1497,6 @@ const en = {
   'network.ms': '{e2e_p50_ms} / {e2e_p95_ms} ms',
   'diagnostics.cameraLost': 'Camera lost',
   'diagnostics.microphoneLost': 'Microphone lost',
-  'status.failedWrites': '{errors} failed writes',
   'app.practiceSession': 'Practice session',
   'app.stationUnavailableStartOosst': 'Station unavailable. Start the OOSST station to connect.',
   'app.stationError': 'Station error',

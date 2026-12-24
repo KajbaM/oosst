@@ -339,6 +339,10 @@ pub(super) fn waits(command: &Command) -> bool {
     )
 }
 
+/// The wait before the next automatic try after a failed write
+/// (NFR-REL-011).
+const RETRY_WAIT: Duration = Duration::from_secs(1);
+
 /// The write outbox: the write in progress, and the batch of the next one.
 pub(super) struct Outbox {
     pub(super) writer: Option<history::HistoryWriter>,
@@ -351,9 +355,12 @@ pub(super) struct Outbox {
     events: broadcast::Sender<ServerEvent>,
     /// The start of the last write.
     last_start: Instant,
-    /// A write failed in this iteration of the actor loop. The next try
-    /// starts in the next iteration, so a broken disk makes no busy loop.
+    /// A write failed in this iteration of the actor loop. No write starts
+    /// in the same iteration.
     failed: bool,
+    /// The time of the next automatic try after a failed write
+    /// (NFR-REL-011). A command does not wait for it.
+    retry_at: Option<Instant>,
     events_broadcast: u64,
     internal_lagged: u64,
     /// How often the outbox stopped the input of the actor (A10).
@@ -379,6 +386,7 @@ impl Outbox {
             events,
             last_start: Instant::now(),
             failed: false,
+            retry_at: None,
             events_broadcast: 0,
             internal_lagged: 0,
             limit_count: 0,
@@ -419,7 +427,10 @@ impl Outbox {
             return;
         };
         match write.end(actor, &mut self.saved, result) {
-            Ok(()) => self.publish(actor, batch),
+            Ok(()) => {
+                self.retry_at = None;
+                self.publish(actor, batch);
+            }
             Err(error) => self.fail(actor, batch, &error),
         }
     }
@@ -440,7 +451,10 @@ impl Outbox {
         self.last_start = Instant::now();
         let result = commit_history(actor, self.writer.as_ref(), &mut self.saved).await;
         match &result {
-            Ok(()) => self.publish(actor, batch),
+            Ok(()) => {
+                self.retry_at = None;
+                self.publish(actor, batch);
+            }
             Err(error) => self.fail(actor, batch, error),
         }
         result
@@ -459,7 +473,11 @@ impl Outbox {
         let due = self.uncommitted(actor)
             || (self.last_start.elapsed() >= flush && actor.periodic_save_due());
         let failed = std::mem::take(&mut self.failed);
-        let start = self.idle() && due && !waiting && !failed;
+        // A full disk stays full for a time. Without this wait, each sample
+        // of the camera started a write, and each client got its error.
+        let too_early =
+            self.staged.answers.is_empty() && self.retry_at.is_some_and(|at| Instant::now() < at);
+        let start = self.idle() && due && !waiting && !failed && !too_early;
         let light =
             start && self.staged.answers.is_empty() && light_write_allowed(actor, &self.saved);
         if let Some(writer) = self.writer.as_ref().filter(|_| start && !light) {
@@ -541,6 +559,7 @@ impl Outbox {
     /// the next write can fail too (design D4).
     fn fail(&mut self, actor: &mut Actor, batch: Batch, error: &str) {
         self.failed = true;
+        self.retry_at = Some(Instant::now() + RETRY_WAIT);
         self.stage();
         let later = std::mem::take(&mut self.staged);
         for answer in batch.answers.into_iter().chain(later.answers) {

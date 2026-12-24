@@ -233,7 +233,7 @@ Client → WS cmd → server task (role check) → SessionInbox → T5 apply →
 | Power cut during a settings save | The former or the new settings file is complete, never an empty file (NFR-REL-009). `stored_file::replace` writes a temporary file, syncs it, renames it, and syncs the folder. The same rule applies to the station list and the tokens of the hub. |
 | Damaged settings file at the start | The station starts with the default settings of this file and shows the reason. The next save moves the damaged file to `<name>.damaged.json`. |
 | Damaged library at the start | The station does not start and does not change the library. The message names the file, the reason and the newest good backup. `oosst-station restore-library` restores this backup (NFR-REL-010, `16` §8). |
-| Disk full or DB error | The session is paused, an alert is shown, and an export to another location is offered. |
+| Disk full or DB error | The session is paused, and the storage banner shows the error. The station tries the write again once per second, and each command that needs a write tries at once. After the first good write the banner goes away, and the user can resume the session. No recorded sample is lost (NFR-REL-011). *Not built:* the offer of an export to another location. |
 | Client disconnect | No effect on the pipeline. The client reconnects and resumes from its last seq. |
 
 ## 11. Observability

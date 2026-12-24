@@ -208,14 +208,24 @@ test('FR-UI-001 simulator tracking quality comes from the live trace', async ({ 
   await expect(track).toHaveAttribute('data-level', 'ok');
 });
 
-test('FR-UI-004 banners and toasts for version, storage and rejected triggers', async ({ page }) => {
+test('FR-UI-004 NFR-REL-011 banners and toasts for version, storage and rejected triggers', async ({
+  page,
+}) => {
+  let problem: string | null = 'disk full';
   await page.route('**/api/v1/diagnostics', async (route) => {
     const real = (await (await route.fetch()).json()) as {
       station: { core_version: string };
       history: Record<string, unknown>;
     };
     real.station.core_version = '9.9.9';
-    real.history = { ...real.history, available: true, errors: 2, last_error: 'disk full', queued: 0 };
+    real.history = {
+      ...real.history,
+      available: true,
+      errors: 2,
+      last_error: 'disk full',
+      problem,
+      queued: 0,
+    };
     await route.fulfill({ json: real });
   });
   const mock = await mockLive(page);
@@ -227,6 +237,10 @@ test('FR-UI-004 banners and toasts for version, storage and rejected triggers', 
   await version.getByRole('button', { name: 'Hide warning' }).click();
   await expect(version).toHaveCount(0);
   await expect(page.locator('[data-banner="storage"]')).toBeVisible();
+  // The writes work again: the banner goes away.
+  problem = null;
+  await expect(page.locator('[data-banner="storage"]')).toHaveCount(0);
+  await expect(page.locator('[data-footer="rec"]')).toHaveAttribute('data-level', 'ok');
   mock.send({
     type: 'trigger',
     seq: 1,

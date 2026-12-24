@@ -390,6 +390,38 @@ async fn nfr_rel_001_failed_write_with_later_changes() {
     assert_eq!(samples, fed);
 }
 
+/// NFR-REL-011: a disk that stays full gets one automatic try per second,
+/// and the clients do not get an error for each camera sample. The next
+/// good write stores the samples of the failed one and ends the problem.
+#[tokio::test]
+async fn nfr_rel_011_a_full_disk_gets_one_try_per_second() {
+    let mut station = Station::new("outbox-retry").await;
+    station.hold_a_write().await;
+    let before = station.samples;
+    for _ in 0..200 {
+        station.gate.fail();
+    }
+    // 600 ms of samples: the held write fails, and no other write starts.
+    station.feed(60).await;
+    let events = station.events();
+    let errors = events.iter().filter(|event| event.kind == "error").count();
+    assert_eq!(errors, 1, "{:?}", kinds(&events));
+    let problem = |station: &Station| station.store.diagnostics()["problem"].clone();
+    assert_eq!(problem(&station), "test storage failure");
+    // The next automatic try comes after 1 s and fails too.
+    station.feed(70).await;
+    let events = station.events();
+    let errors = events.iter().filter(|event| event.kind == "error").count();
+    assert_eq!(errors, 1, "{:?}", kinds(&events));
+    station.gate.set_open(true);
+    station.feed(110).await;
+    assert_eq!(problem(&station), Value::Null);
+    assert_eq!(station.store.diagnostics()["errors"], 2);
+    // The session is paused since the failure, so it has no later samples.
+    let (_, samples) = station.stop().await;
+    assert!(samples >= before, "{samples} of {before}");
+}
+
 /// FR-DATA-002: the changes during one write give one more write, and
 /// their messages go out in order after it.
 #[tokio::test]

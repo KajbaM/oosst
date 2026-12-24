@@ -80,6 +80,7 @@ function healthy(): StationDiagnostics {
       errors: 0,
       last_commit_unix_ms: 1,
       last_error: null,
+      problem: null,
     },
     settings: { app_load_error: null, camera_load_error: null },
   };
@@ -118,7 +119,7 @@ describe('FR-SET-010 diagnostics status badges', () => {
     const doc = healthy();
     doc.session = { available: false, error: 'session actor stopped' };
     doc.audio = { running: false, error: 'device lost' };
-    if (doc.history.available) doc.history.errors = 1;
+    if (doc.history.available) doc.history.problem = 'disk full';
     doc.settings.app_load_error = 'bad json';
     expect(sessionHealth(doc)).toEqual({ health: 'error', note: 'session actor stopped' });
     expect(audioHealth(doc)).toEqual({ health: 'error', note: 'device lost' });
@@ -128,6 +129,12 @@ describe('FR-SET-010 diagnostics status badges', () => {
     expect(cameraHealth(doc).health).toBe('idle');
     doc.audio = { running: false };
     expect(audioHealth(doc).health).toBe('idle');
+  });
+
+  it('nfr_rel_011_a_good_write_after_a_failed_one_is_a_warning', () => {
+    const doc = healthy();
+    if (doc.history.available) Object.assign(doc.history, { errors: 3, last_error: 'disk full' });
+    expect(historyHealth(doc)).toEqual({ health: 'warn', note: '3 failed commits: disk full' });
   });
 
   it('formats uptime and sizes', () => {
