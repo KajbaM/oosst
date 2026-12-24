@@ -97,7 +97,15 @@ async function zoomSettled(page: Page) {
     .toBe(true);
 }
 
+/**
+ * The pixels of each colour in the target canvas. The attributes of the
+ * canvas change with the render, and the drawing follows in an effect. So
+ * the function waits until the frame of the last render is complete.
+ */
 async function pixelCount(page: Page, colors: string[]) {
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(null)))),
+  );
   return page.locator('canvas.target-canvas').evaluate((element: HTMLCanvasElement, wanted) => {
     const context = element.getContext('2d');
     if (!context) throw new Error('Missing canvas');
