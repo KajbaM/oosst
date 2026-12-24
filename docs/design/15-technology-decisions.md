@@ -607,3 +607,35 @@ Shared-core group analysis and explicitly raw/time-weighted per-shot measurement
 - A shot during a write is published after the end of this write and of the next one.
 - A command other than a shot can wait up to the time of two commits. Before, it waited for one commit.
 - The pipeline drops of the Windows soak do not come from the actor wait, so this decision does not change them.
+
+## ADR-026 - Sensor links: Bluetooth Low Energy and USB serial libraries
+
+**Status:** Proposed (2026-12-24, OpenSpec changes `sensor-streams`, `ble-heart-rate` and `garmin-watch-app`; `21` Q-SEN-3). No code uses it before the project owner accepts it.
+
+**Context:** The project owner asked for sensors on the gun and on the body (`18`). A heart rate sensor uses Bluetooth Low Energy (BLE). A microcontroller sensor uses USB serial. A Garmin watch app can only be a BLE central, so the station must also be a BLE peripheral for it. The workspace has no BLE and no serial library. A14 permits no outbound network call.
+
+**Decision (proposed):**
+- BLE central role: `btleplug` on Linux (BlueZ) and Windows.
+- BLE peripheral role, only for the watch app: `bluer` on Linux and `GattServiceProvider` of the `windows` crate on Windows.
+- USB serial: `serialport`. Its licence MPL-2.0 needs an exception in `deny.toml`. MPL-2.0 permits the combination with the AGPL.
+- `btleplug` and `bluer` use the C library `libdbus`. The build links it statically (feature `vendored` of the crate `dbus`), so the `.deb` depends only on `libc6`, as now.
+- A BLE link to a sensor that the user selected is a local device link, as a USB cable. It has no IP address, so A14 and NFR-SEC-002 do not forbid it. The radio stays off until the user turns the sensors on.
+
+**Options that we examined** (crates.io, 2026-12-24):
+
+| Option | Result |
+|---|---|
+| `btleplug` 0.13.7 (MIT, Apache-2.0, BSD-3-Clause; 2026-12-20) | Selected for the central role: Linux and Windows, active, many users. It has no peripheral role. |
+| `bluer` 0.17.4 (BSD-2-Clause; 2025-06-06) for both roles | Linux only. Selected for the peripheral role only. |
+| `bluest` 0.7.0 (BSD-2-Clause or Apache-2.0; 2026-12-01) | Second choice. It uses `bluer` on Linux, so one library is sufficient there. It has fewer users. |
+| `ble-peripheral-rust` 0.2.0 (MIT; 2024-12-28) | Not selected: no release for two years. |
+| SimpleBLE binding | Rejected: the licence is not an OSI licence. |
+| Own code on `zbus` and `windows` | Not selected now. It has no C library, but we must maintain the BlueZ and Windows code. |
+| Web Bluetooth and Web Serial in the browser | Rejected as the primary path: a secure context is necessary, Firefox and Safari do not have it, and a second clock comes between the sensor and the station (`18` §6). |
+| ANT+ | Rejected: it needs a USB stick, and the certification program ended on 2025-06-30. |
+
+**Consequences:**
+- The tree gets a second version of the `windows` crate (0.62 from `btleplug`), which makes the Windows build slower. `deny.toml` permits more than one version.
+- The binary on Linux contains `libdbus`. The third-party notices must name it. The licence of the static library must be checked before the acceptance (not verified).
+- The peripheral role depends on the Bluetooth adapter. The UI must show when an adapter does not have it.
+- The rights of the service user for BlueZ on Raspberry Pi OS are not verified.
