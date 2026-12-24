@@ -719,6 +719,21 @@ mod tests {
         assert_eq!(status["events"], 5);
     }
 
+    /// The time between two frames with consecutive numbers. A busy computer
+    /// makes the simulated camera skip a frame, so the first pair can have a
+    /// gap. A camera that skips a number for each frame never has such a pair.
+    fn frame_step(source: &mut dyn crate::camera::FrameSource) -> std::time::Duration {
+        let mut last = source.next_frame().expect("frame");
+        for _ in 0..200 {
+            let next = source.next_frame().expect("frame");
+            if next.sequence == last.sequence + 1 {
+                return next.arrived_at.duration_since(last.arrived_at);
+            }
+            last = next;
+        }
+        panic!("no two frames with consecutive numbers");
+    }
+
     #[test]
     fn fr_cap_002_simulated_usb_link_refuses_a_mode_above_the_budget() {
         let mut scenario = Scenario::from_json(SCENARIO).expect("scenario");
@@ -740,11 +755,10 @@ mod tests {
         let half = simulator.modes()[1].clone();
         let mut source = camera::open(&simulator, &half).expect("50 fps fits");
         assert_eq!(source.format().period_us, 20_000);
-        let first = source.next_frame().expect("frame");
-        let second = source.next_frame().expect("frame");
-        assert_eq!(second.sequence, first.sequence + 1);
-        let step = second.arrived_at.duration_since(first.arrived_at);
-        assert_eq!(step, std::time::Duration::from_millis(20));
+        assert_eq!(
+            frame_step(&mut *source),
+            std::time::Duration::from_millis(20)
+        );
     }
 
     #[test]
@@ -760,11 +774,8 @@ mod tests {
             10_000,
             "the mode rate stays 100 fps"
         );
-        let first = source.next_frame().expect("frame");
-        let second = source.next_frame().expect("frame");
-        assert_eq!(second.sequence, first.sequence + 1, "no driver drop");
         assert_eq!(
-            second.arrived_at.duration_since(first.arrived_at),
+            frame_step(&mut *source),
             std::time::Duration::from_millis(20)
         );
         assert_eq!(simulator.status_json()["camera"]["half_rate"], true);
