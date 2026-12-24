@@ -292,7 +292,17 @@ Windows (`windows-soak`, 2026-12-11): `nightly.yml` runs the same 2 h soak at 10
 
     - With the loop, the `sim-render` threads used 1.9 s of CPU in 30 min, and `cam-vision` used 0.44 core at 60 fps. So the simulated camera is no longer the limit.
     - The aim count check `received > seconds × 50` needs a duty of 83 % at 60 fps, because the session has aim samples only while the simulated shooter aims. The owner decides if the check scales with the frame rate, for example `seconds × min(50, fps / 2)`. The value stays the same at 100 fps and more.
-    - The YUYV drops at 100 fps fail NFR-PERF-010 (YUYV at 100 fps or more, 0 drops). The first 2 drops came in the first 90 s and 1 after the camera fault of the scenario at 120 s. The cause is not known yet.
+    - The YUYV drops at 100 fps fail NFR-PERF-010 (YUYV at 100 fps or more, 0 drops). The first 2 drops came in the first 90 s and 1 after the camera fault of the scenario at 120 s. The cause is not known; the second run (below) has no drops.
+  - Simulated soak with the frame loop, second run (2026-12-24, stack #411 to #413, release build on the Raspberry Pi, 1800 s for each run, the station service stopped):
+
+    | Source | Drops | Late camera frames | p95 start → end (largest) | RSS start → end | Result |
+    |---|---|---|---|---|---|
+    | MJPEG 60 fps, loop of 60 frames | 0 | 0 of 111390 | 8.98 → 8.78 ms (9.46) | 67492 → 78216 kB | fails only the aim count: 57431 aim samples, the check needs more than 90000 |
+    | YUYV 100 fps, loop of 100 frames | 0 | 0 of 185635 | 5.73 → 4.12 ms (6.14) | 131832 → 147028 kB | passes all checks |
+
+    - The YUYV run had 32 drops on 2026-12-20 and has none now. The changes `thread-priority` and `history-write-outbox` came between the two runs. The p95 is about half of the value of 2026-12-20.
+    - The highest temperature was about 63 °C, and the Raspberry Pi did not throttle. `cam-vision` used 0.45 core at 60 fps.
+    - The aim count check at 60 fps still waits for the decision of the owner (see above).
   - Real-camera soak (2026-12-20): the first run stopped at the start, because a camera session needs a scale lock (409 "Lock the camera scale for this target in Settings first"). The soak now writes a scale lock into its own settings file. The camera of the Raspberry Pi sees no target now (`detection` `found: false`), and the soak needs the target card in view for the aim latency. The runs at MJPEG 60 fps and YUYV 120 fps are open.
 
 - Windows 11 VM soak (`windows-soak` task 2.1, 2026-12-11, release build, 8 vCPU and 8 GB, system allocator, the code of `f444e84`, `OOSST_SOAK_SECONDS=2400`, `OOSST_SOAK_WARMUP_SECONDS=600`, `OOSST_SOAK_FPS=100`, 122 shots). The host was not idle (load average up to 16 from other work), so only the memory values are valid:
