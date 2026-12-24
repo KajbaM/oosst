@@ -7,6 +7,7 @@ import { FOCUS_POLL_MS, FocusMeter } from './FocusMeter';
 import { t, type MessageKey } from './i18n';
 import { canAccept, canSkip } from './wizardAccept';
 import WizardCheck from './WizardCheck';
+import { lowRateAdvice } from './usbLimit';
 import { DeviceCheckPanel, TeachShotsPanel, type DeviceCheck } from './WizardStationSteps';
 import './CalibrationWizard.css';
 
@@ -168,7 +169,7 @@ function ImageQualityPanel({ deviceId }: { deviceId: string }) {
       {!quality.sharp && <Advice text={t('wizard.imageQuality.focusAdvice')} />}
       {!quality.contrast_ok && <Advice text={t('wizard.imageQuality.contrastAdvice')} />}
       {!quality.exposure_ok && <Advice text={t('wizard.imageQuality.exposureAdvice')} />}
-      {rate?.low && <Advice text={t('wizard.imageQuality.fpsAdvice')} />}
+      {rate?.low && <Advice text={lowRateAdvice(rate)} />}
     </>
   );
 }
@@ -187,7 +188,7 @@ function StepScreen({ view, deviceId }: { view: WizardView; deviceId: string }) 
   const waiting = <p className="wizard-waiting">{t('wizard.waiting', { samples: view.samples_used })}</p>;
   switch (view.current) {
     case 'device_check':
-      return <DeviceCheckPanel check={view.device_check} />;
+      return <DeviceCheckPanel check={view.device_check} deviceId={deviceId} />;
     case 'teach_shots':
       return <TeachShotsPanel />;
     case 'orientation': {
