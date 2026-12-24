@@ -237,14 +237,18 @@ export default function CameraSettings({
     setLoading(true);
     setError('');
     try {
-      const [availableDevices, savedSettings, targetOptions] = await Promise.all([
+      // The targets and the stored values show at once. The cameras can need
+      // some seconds.
+      const [availableDevices, savedSettings] = await Promise.all([
         requestJson<CameraDevice[]>('/api/v1/devices/cameras'),
-        requestJson<CameraSettingsSnapshot>('/api/v1/settings'),
-        requestJson<{ id: string; name: string }[]>('/api/v1/targets'),
+        requestJson<CameraSettingsSnapshot>('/api/v1/settings').then((stored) => {
+          setSavedSettings(stored);
+          if (stored.selected_device_id) setDeviceId(stored.selected_device_id);
+          return stored;
+        }),
+        requestJson<{ id: string; name: string }[]>('/api/v1/targets').then(setTargets),
       ]);
       setDevices(availableDevices);
-      setTargets(targetOptions);
-      setSavedSettings(savedSettings);
       // The saved camera stays selected while it is not connected. Without a
       // saved camera, the page selects the first camera that is ready.
       const preferredId = savedSettings.selected_device_id;
@@ -324,12 +328,16 @@ export default function CameraSettings({
     const encodedId = encodeURIComponent(selectedDevice.id);
     void Promise.all([
       requestJson<CameraModes>(`/api/v1/devices/cameras/${encodedId}/modes`),
-      requestJson<CameraSettingsSnapshot>('/api/v1/settings'),
+      // The page shows the stored values now, not after the modes: a scale
+      // lock during a slow read of the modes would go from the page.
+      requestJson<CameraSettingsSnapshot>('/api/v1/settings').then((stored) => {
+        if (active) setSavedSettings(stored);
+        return stored;
+      }),
     ])
       .then(([cameraModes, savedSettings]) => {
         if (!active) return;
         setModes(cameraModes);
-        setSavedSettings(savedSettings);
         const usedMode = cameraModes.fallback_mode ?? savedSettings.modes[selectedDevice.id] ?? null;
         setModeChoice(usedMode ?? preferredMode(cameraModes));
         setActiveMode(usedMode);
@@ -664,7 +672,9 @@ export default function CameraSettings({
                     <option value={deviceId}>{t('camera.notConnectedOption', { id: deviceId })}</option>
                   )}
                   {devices.length === 0 && !disconnected && (
-                    <option value="">{noCamerasText(platform?.camera_backend)}</option>
+                    <option value="">
+                      {loading ? t('camera.loadingCameras') : noCamerasText(platform?.camera_backend)}
+                    </option>
                   )}
                   {devices.map((device) => (
                     <option key={device.id} value={device.id} disabled={!device.available}>

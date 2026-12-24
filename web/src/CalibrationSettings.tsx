@@ -187,7 +187,9 @@ export default function CalibrationSettings({
         />
       </form>
       <ol className="calibration-versions" aria-label={t('calibration.versions')}>
-        {versions.length === 0 && <li>{t('calibration.noVersions')}</li>}
+        {versions.length === 0 && (
+          <li className="calibration-versions-empty">{t('calibration.noVersions')}</li>
+        )}
         {versions.map((version) => (
           <li key={version.id}>{calibrationVersionText(version)}</li>
         ))}

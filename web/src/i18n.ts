@@ -2476,6 +2476,7 @@ const en = {
   'camera.zeroYMm': 'Zero Y (mm)',
   'camera.connectUvcCameraRescan': 'Connect a UVC camera and rescan devices.',
   'camera.captureMode': 'Capture mode',
+  'camera.loadingCameras': 'Loading cameras...',
   'camera.loadingCameraModes': 'Loading camera modes...',
   'camera.loadingCameraControls': 'Loading camera controls...',
   'camera.couldNotReadModes': 'Could not read the camera modes.',
