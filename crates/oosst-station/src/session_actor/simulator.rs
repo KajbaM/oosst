@@ -246,6 +246,9 @@ impl Actor {
             }
             self.release_confirmed(t_us);
             self.record_frame(t_us, None, raw_pixels(&sample));
+            if let Some(frame) = camera.unscaled {
+                self.feed_wizard_unscaled(frame, t_us, &sample);
+            }
             self.camera_rejected(t_us);
             return;
         };

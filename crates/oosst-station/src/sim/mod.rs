@@ -369,9 +369,10 @@ impl SimDevices {
     }
 
     /// The exact calibration of the scenario geometry: scale from
-    /// `px_per_mm`, no zero offset (docs/10 §4).
+    /// `px_per_mm`, no zero offset (docs/10 §4). `None` when the scenario has
+    /// `camera.calibrated` = false (FR-CAL-007).
     pub fn calibration(&self) -> Option<CameraCalibration> {
-        Some(CameraCalibration {
+        self.scenario.camera.calibrated.then(|| CameraCalibration {
             target_id: self.scenario.target_id.clone(),
             px_per_nominal_mm: self.scenario.px_per_mm,
             image_width: self.scenario.resolution[0],

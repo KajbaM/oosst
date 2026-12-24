@@ -171,6 +171,10 @@ pub struct CameraModel {
     /// a write of the controls, and a test frame. A real camera can need some
     /// seconds (`camera-calls-off-async`). The frames are not delayed.
     pub answer_ms: u32,
+    /// The station starts with the exact calibration of the scenario
+    /// geometry for the simulated camera (docs/10 §4). `false`: the camera
+    /// has no calibration, as on a new station (FR-CAL-007).
+    pub calibrated: bool,
     /// Wrong images of the target for the spike filter (docs/08 §6.2).
     pub spikes: Vec<ImageSpike>,
 }
@@ -199,6 +203,7 @@ impl Default for CameraModel {
             usb_speed_mbps: 0,
             frame_loop: 0,
             answer_ms: 0,
+            calibrated: true,
             spikes: Vec::new(),
         }
     }

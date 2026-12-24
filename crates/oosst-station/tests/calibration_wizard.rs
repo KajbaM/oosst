@@ -609,3 +609,113 @@ async fn fr_cal_010_at_cal_06_wizard_mpi_zero_through_the_station() {
     drop(station);
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+/// `scenario` with a camera that has no calibration, as on a new station.
+fn new_station_scenario(folder: &Path, scenario: &str) -> String {
+    let mut scenario: Value =
+        serde_json::from_str(&std::fs::read_to_string(scenario).expect("scenario")).expect("json");
+    scenario["camera"]["calibrated"] = json!(false);
+    let file = folder.join("new_station.json");
+    std::fs::write(&file, scenario.to_string()).expect("scenario file");
+    file.to_string_lossy().into_owned()
+}
+
+/// Waits for the orientation result of an upright camera, then accepts it.
+async fn accept_upright(station: &Station, truth: &Value) -> Value {
+    let port = station.port;
+    let mut state = Value::Null;
+    wait_for(
+        "the orientation result",
+        Duration::from_secs(40),
+        async || {
+            state = request(port, "GET", WIZARD, None).await;
+            !state["wizard"]["orientation"].is_null()
+        },
+    )
+    .await;
+    assert_eq!(
+        state["wizard"]["orientation"]["proposal"], *truth,
+        "{state}"
+    );
+    request(port, "POST", &format!("{WIZARD}/accept"), None).await
+}
+
+/// FR-CAL-007 "New station": the chained wizard starts without a scale of
+/// the camera, measures it, and the session then has aim points.
+#[tokio::test]
+async fn fr_cal_007_the_wizard_calibrates_a_new_station() {
+    let folder = folder("new-station");
+    let scenario = new_station_scenario(&folder, RIGHT_UP);
+    let station = start(&folder, &["--simulate", &scenario]).await;
+    let port = station.port;
+
+    // A normal camera session still needs a scale.
+    let new = json!({"title": "no scale", "input_mode": "camera", "target_id": TARGET});
+    let (status, body) = json_request(port, "POST", "/api/v1/session", Some(new)).await;
+    assert_eq!(status, 409, "{body}");
+    // A step that needs aim points does not start alone.
+    let (status, body) = json_request(port, "POST", WIZARD, Some(json!({"step": "zeroing"}))).await;
+    assert_eq!(status, 409, "{body}");
+    let session = request(port, "GET", "/api/v1/session", None).await;
+    assert_eq!(session["status"], "idle", "no session stays: {session}");
+
+    let started = request(port, "POST", WIZARD, Some(json!({"target_id": TARGET}))).await;
+    assert_eq!(started["wizard"]["scale_missing"], true, "{started}");
+    let skipped = request(port, "POST", &format!("{WIZARD}/skip"), None).await;
+    assert_eq!(skipped["wizard"]["current"], "orientation", "{skipped}");
+    // The orientation needs only the raw pixels.
+    let truth = json!({"rotate": 0, "mirror_h": false, "mirror_v": false});
+    let accepted = accept_upright(&station, &truth).await;
+    assert_eq!(accepted["wizard"]["current"], "image_quality", "{accepted}");
+    request(port, "POST", &format!("{WIZARD}/accept"), None).await;
+    let (status, body) = json_request(port, "POST", &format!("{WIZARD}/skip"), None).await;
+    assert_eq!(status, 409, "the scale lock is necessary: {body}");
+    let session = request(port, "GET", "/api/v1/session", None).await;
+    assert_eq!(session["status"], "running", "{session}");
+
+    let mut state = Value::Null;
+    wait_for("the scale lock", Duration::from_secs(20), async || {
+        state = request(port, "GET", WIZARD, None).await;
+        !state["wizard"]["scale_lock"].is_null()
+    })
+    .await;
+    let accepted = request(port, "POST", &format!("{WIZARD}/accept"), None).await;
+    assert_eq!(accepted["wizard"]["scale_missing"], false, "{accepted}");
+    assert_eq!(accepted["version"]["reason"], "wizard", "{accepted}");
+    let scale = accepted["version"]["params"]["scale"]["s_locked"].as_f64();
+    assert!(scale.is_some_and(|s| (s - 1.7).abs() < 0.02), "{accepted}");
+    // The camera has a calibration now: the tracker uses its radius.
+    wait_for("the tracker scale", Duration::from_secs(10), async || {
+        let hints = tracker_scale(port).await;
+        hints["px_per_mm"]
+            .as_f64()
+            .is_some_and(|s| (s - 1.7).abs() < 0.02)
+    })
+    .await;
+    // The session continues after the wizard.
+    let stopped = request(port, "DELETE", WIZARD, None).await;
+    assert_eq!(stopped["active"], false, "{stopped}");
+    let session = request(port, "GET", "/api/v1/session", None).await;
+    assert_eq!(session["status"], "running", "{session}");
+    drop(station);
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+/// FR-CAL-007 "New station": a wizard that stops before the first scale lock
+/// leaves no session, because the session would have no aim points.
+#[tokio::test]
+async fn fr_cal_007_a_stop_without_a_scale_discards_the_session() {
+    let folder = folder("new-station-stop");
+    let scenario = new_station_scenario(&folder, SCALE_LOCK);
+    let station = start(&folder, &["--simulate", &scenario]).await;
+    let port = station.port;
+    let started = request(port, "POST", WIZARD, Some(json!({}))).await;
+    assert_eq!(started["wizard"]["current"], "device_check", "{started}");
+    request(port, "DELETE", WIZARD, None).await;
+    let session = request(port, "GET", "/api/v1/session", None).await;
+    assert_eq!(session["status"], "discarded", "{session}");
+    let stored = request(port, "GET", "/api/v1/history/sessions", None).await;
+    assert_eq!(stored.as_array().map(Vec::len), Some(0), "{stored}");
+    drop(station);
+    let _ = std::fs::remove_dir_all(&folder);
+}

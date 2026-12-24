@@ -19,6 +19,9 @@
 //!   measured camera state or the taught shots to the wizard.
 //! - `DELETE /api/v1/calibration/wizard` stops the wizard and ends its
 //!   calibration phase.
+//! - On a new station, the camera has no scale for the target. The wizard
+//!   then starts too, and its scale lock is necessary. When it stops before
+//!   the scale lock, its session is discarded.
 
 use crate::calibration_sync;
 use crate::history::calibration::VersionReason;
@@ -126,7 +129,8 @@ async fn wizard_session(
         "input_mode": "camera",
         "preset": WIZARD_PRESET,
     }))
-    .map_err(|error| ApiError::internal(error.to_string()))?;
+    .map_err(|error| ApiError::internal(error.to_string()))?
+    .allow_without_scale();
     // The wizard routes are owner only, so no command check is necessary.
     let session = crate::session_api::create_session(state, request)
         .await
@@ -134,8 +138,9 @@ async fn wizard_session(
     Ok((session.target_id, true))
 }
 
-/// Ends and discards the session that a failed wizard start created, so no
-/// empty calibration session stays in the history.
+/// Ends and discards the session of a failed wizard start, or of a wizard
+/// that ended without a scale, so no empty calibration session stays in the
+/// history.
 async fn discard_session(state: &AppState) {
     for (name, args) in [
         ("session.end", Value::Null),
@@ -144,7 +149,7 @@ async fn discard_session(state: &AppState) {
         let name = name.to_owned();
         let result = ask(state, |reply| Command::Action { name, args, reply }).await;
         if !matches!(result, Ok(Ok(()))) {
-            tracing::warn!(?result, "session of a failed wizard start not discarded");
+            tracing::warn!(?result, "empty calibration session not discarded");
             return;
         }
     }
@@ -173,6 +178,16 @@ pub async fn start(State(state): State<AppState>, bytes: Bytes) -> Result<Json<V
     if active.state.active {
         return Err(conflict("The calibration wizard runs already"));
     }
+    // A step that needs aim points starts no session without a scale.
+    if request.step.is_some_and(|step| !step.runs_without_scale()) {
+        let session = snapshot(&state).await.map_err(unavailable)?;
+        let target_id = request.target_id.as_deref().unwrap_or(&session.target_id);
+        if !state.camera_settings.has_scale(target_id) {
+            return Err(conflict(
+                "The camera has no scale for this target. Run the step Scale lock first.",
+            ));
+        }
+    }
     let (target_id, created) = wizard_session(&state, request.target_id).await?;
     let started = start_wizard(&state, request.step, target_id).await;
     if started.is_err() && created {
@@ -187,8 +202,8 @@ async fn start_wizard(
     step: Option<WizardStep>,
     target_id: String,
 ) -> Result<WizardReply, ApiError> {
-    let (params, width, height) =
-        calibration_sync::wizard_base(state, &target_id).map_err(conflict)?;
+    let (params, width, height, scale_missing) =
+        calibration_sync::wizard_start_base(state, &target_id).map_err(conflict)?;
     let target = crate::target_data(&target_id)
         .and_then(|json| oosst_core::Target::load(&json).ok())
         .ok_or_else(|| conflict("The session target has no target data"))?;
@@ -202,6 +217,7 @@ async fn start_wizard(
         mpi_shots: state.app_settings.current().calibration.mpi_shots,
         large_limit_mm: oosst_core::correction::large_correction_limit_mm(&target),
         storage: calibration_sync::wizard_storage(state),
+        scale_missing,
     }));
     send(state, start).await
 }
@@ -228,8 +244,8 @@ pub async fn accept(State(state): State<AppState>) -> Result<Json<Value>, ApiErr
         (Some(accepted), Some(step), Some(target_id)) if stored => {
             // Another client can store a version while the wizard runs, for
             // example a zero change. Only the accepted value changes.
-            let (mut params, _, _) =
-                calibration_sync::wizard_base(&state, target_id).map_err(conflict)?;
+            let (mut params, ..) =
+                calibration_sync::wizard_start_base(&state, target_id).map_err(conflict)?;
             step.copy_result(accepted, &mut params);
             let av_offset_us = params.av_offset_us;
             let row = calibration_sync::store_wizard(&state, target_id, params, reason)
@@ -260,6 +276,18 @@ pub async fn skip(State(state): State<AppState>) -> Result<Json<Value>, ApiError
 }
 
 pub async fn stop(State(state): State<AppState>) -> Result<Json<Value>, ApiError> {
-    let reply = send(&state, WizardRequest::Stop).await?;
+    let mut reply = send(&state, WizardRequest::Stop).await?;
+    // The wizard ended before the first scale lock of this camera and
+    // target. Its session has no aim points, so it does not continue
+    // (FR-CAL-007).
+    let session = snapshot(&state).await.map_err(unavailable)?;
+    if matches!(session.status.as_str(), "running" | "paused")
+        && session.preset_id.as_deref() == Some(WIZARD_PRESET)
+        && session.input_mode == "camera"
+        && !state.camera_settings.has_scale(&session.target_id)
+    {
+        discard_session(&state).await;
+        reply = send(&state, WizardRequest::Get).await?;
+    }
     Ok(body(&reply, Value::Null))
 }

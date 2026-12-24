@@ -141,7 +141,7 @@ The station loads the targets of all phases before it creates the session. When 
 - The camera path follows the session target. From the first frame of the break, it uses the current version of the new profile.
 - The snapshot has `target_swap {from, to, profile_id, scale}` while the break runs (`17` §3.4).
 - `scale` is true in a simulator session, because the scale of the simulator applies. In a camera session, `scale` is true when the selected camera has a calibration for the new target.
-- In a camera session, the swap dialog offers the wizard single step `scale_lock` inside the break (§3.5). The accepted result is a version with reason `wizard` that applies from now.
+- In a camera session, the swap dialog offers the wizard single step `scale_lock` inside the break (§3.5). The accepted result is a version with reason `wizard` that applies from now. *Changed 2026-12-24 (`wizard-without-scale`):* the step also runs when the camera has no scale for the new target. Its accept gives the camera this scale, and Confirm becomes available.
 - Confirm (`target.confirm`) needs `scale`. Without it, the station refuses `target.confirm`, and `actions.target_confirm` is false.
 - `timer.skip` always continues. Without `scale`, the station writes a warning `swap_without_scale` to the log and to the snapshot `warnings`, and it counts it in `swap_skips_without_scale` (A10).
 - When the library does not store the profile of the new target, the break continues without `profile_id`. The station writes a warning `swap_profile_failed` to the log and to the snapshot `warnings`, and it counts it in `swap_profile_failures` (A10).

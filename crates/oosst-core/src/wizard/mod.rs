@@ -62,6 +62,15 @@ pub enum WizardStep {
 }
 
 impl WizardStep {
+    /// True for a step that can run before the camera has a scale for the
+    /// target: each step up to the scale lock uses only raw pixels.
+    pub fn runs_without_scale(self) -> bool {
+        matches!(
+            self,
+            Self::DeviceCheck | Self::Orientation | Self::ImageQuality | Self::ScaleLock
+        )
+    }
+
     /// Copies only the result of this step from `accepted` to `current`
     /// (FR-CAL-007). The other values of `current` can be newer than the
     /// start of the wizard, so they stay.
@@ -118,6 +127,9 @@ pub enum WizardError {
     /// The step rejected its result; the user must do the step again.
     Rejected,
     Finished,
+    /// The camera has no scale for the target, so the later steps cannot
+    /// run without the scale lock.
+    ScaleNeeded,
 }
 
 impl std::fmt::Display for WizardError {
@@ -126,6 +138,9 @@ impl std::fmt::Display for WizardError {
             Self::NoResult => "the step has no result to accept",
             Self::Rejected => "the step rejected the result; do the step again",
             Self::Finished => "the wizard is finished",
+            Self::ScaleNeeded => {
+                "the camera has no scale for this target; the scale lock is necessary"
+            }
         })
     }
 }
@@ -165,6 +180,9 @@ pub struct WizardView {
     pub samples_used: u64,
     /// Valid detections that no step used (A10).
     pub samples_unused: u64,
+    /// The camera has no scale for the target yet: the user cannot skip the
+    /// scale lock (FR-CAL-007).
+    pub scale_missing: bool,
     pub finished: bool,
     /// True when the accepted results differ from the start parameters.
     pub changed: bool,
@@ -197,6 +215,8 @@ pub struct Wizard {
     large_limit_mm: f64,
     samples_used: u64,
     samples_unused: u64,
+    /// The camera has no scale for the target yet (FR-CAL-007).
+    scale_missing: bool,
 }
 
 impl Wizard {
@@ -261,6 +281,7 @@ impl Wizard {
             large_limit_mm: f64::INFINITY,
             samples_used: 0,
             samples_unused: 0,
+            scale_missing: false,
         };
         wizard.steps[0].status = StepStatus::Active;
         wizard
@@ -274,6 +295,20 @@ impl Wizard {
         self.mpi_shots = shots.clamp(*MPI_SHOTS_RANGE.start(), *MPI_SHOTS_RANGE.end());
         self.large_limit_mm = large_limit_mm;
         self
+    }
+
+    /// Starts without a scale of the camera for the target, as on a new
+    /// station. The scale lock is then necessary (FR-CAL-007).
+    pub fn without_scale(mut self) -> Self {
+        self.scale_missing = true;
+        self
+    }
+
+    /// Sets the raw frame size of the samples. A wizard without a scale
+    /// starts before the station knows it. The other values of the step
+    /// stay.
+    pub fn set_frame(&mut self, width: u32, height: u32) {
+        self.frame = (width, height);
     }
 
     /// The active step; `None` when the wizard is finished.
@@ -430,6 +465,7 @@ impl Wizard {
                     r_ref_mm: Some(report.r_ref_mm),
                     measured_at: None,
                 };
+                self.scale_missing = false;
                 self.advance(StepStatus::Passed);
                 Ok(())
             }
@@ -482,6 +518,10 @@ impl Wizard {
     pub fn skip(&mut self) -> Result<(), WizardError> {
         if self.is_finished() {
             return Err(WizardError::Finished);
+        }
+        if self.scale_missing && !self.single && self.current_step() == Some(WizardStep::ScaleLock)
+        {
+            return Err(WizardError::ScaleNeeded);
         }
         self.advance(StepStatus::Skipped);
         Ok(())
@@ -539,6 +579,7 @@ impl Wizard {
             taught: (self.current_step() == Some(WizardStep::TeachShots)).then_some(self.taught),
             samples_used: self.samples_used,
             samples_unused: self.samples_unused,
+            scale_missing: self.scale_missing,
             finished: self.is_finished(),
             changed: self.changed(),
             base: self.base.clone(),
