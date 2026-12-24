@@ -51,6 +51,28 @@ pub(super) fn name(entry: &serde_json::Value) -> String {
     entry["name"].as_str().expect("backup name").to_owned()
 }
 
+/// FR-DATA-006 "Wrong clock" and "No automatic backups": the backup of the
+/// day stays beside 7 backups with later times, and with 0 the station
+/// writes no backup.
+#[tokio::test]
+async fn fr_data_006_the_daily_backup_stays_and_zero_writes_none() {
+    let (path, store, writer) = library("daily");
+    let folder = path.parent().expect("folder").join("backups");
+    std::fs::create_dir_all(&folder).expect("backup folder");
+    for day in 1..=7 {
+        let file = folder.join(format!("oosst-209901{day:02}T000000Z-auto.db"));
+        std::fs::write(file, b"x").expect("later backup");
+    }
+    let entry = store.daily_backup(7).expect("backup").expect("written");
+    let day = &entry["utc"].as_str().expect("time")[..10];
+    // Without this, the next check writes the backup again.
+    assert!(backups::has_automatic_on(&path, day));
+    assert_eq!(backups::list(&path).len(), 7);
+    assert_eq!(store.daily_backup(0), Ok(None));
+    assert!(backups::list(&path).is_empty());
+    cleanup(&path, store, writer).await;
+}
+
 /// FR-DATA-006 "Restore of a backup of an open session": the restored
 /// session is not open, so History can delete it. A session in its undo
 /// window at the time of the backup does not come back.

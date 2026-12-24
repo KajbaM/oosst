@@ -1416,6 +1416,15 @@ impl HistoryStore {
         Ok(connection)
     }
 
+    /// Writes the automatic backup of the day. With `keep` 0 no automatic
+    /// backup stays, so it only deletes the old ones and returns `None`.
+    pub fn daily_backup(&self, keep: usize) -> Result<Option<Value>, String> {
+        if keep == 0 {
+            return backups::prune(&self.path, 0, None).map(|_| None);
+        }
+        self.backup("auto", keep).map(Some)
+    }
+
     /// Writes a backup of kind `auto` or `manual` and deletes the automatic
     /// backups after the newest `keep` (FR-SET-009, FR-DATA-006). It uses
     /// its own read connection, so the saves of a session do not wait for
@@ -1428,7 +1437,7 @@ impl HistoryStore {
             .and_then(|connection| backups::create(&connection, &self.path, kind, &now_utc()))
             .and_then(|entry| {
                 if kind == "auto" {
-                    backups::prune(&self.path, keep)?;
+                    backups::prune(&self.path, keep, entry["name"].as_str())?;
                 }
                 Ok(entry)
             });
