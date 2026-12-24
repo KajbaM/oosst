@@ -22,6 +22,14 @@ const en = {
   'hub.roundTrip': 'Round trip',
   'hub.rttMs': '{ms} ms',
   'hub.lastData': 'Connection lost. Last data at {time}.',
+  'hub.laneClockBehind':
+    'The clock of this lane is {difference} behind the hub. Correct the clock that is wrong.',
+  'hub.laneClockAhead':
+    'The clock of this lane is {difference} ahead of the hub. Correct the clock that is wrong.',
+  'hub.hubClockBehind':
+    'The clock of the hub is {difference} behind the clock of this device. Correct the clock that is wrong.',
+  'hub.hubClockAhead':
+    'The clock of the hub is {difference} ahead of the clock of this device. Correct the clock that is wrong.',
   'hub.targetMissing': 'The target of this lane is not available.',
   'hub.gaps': 'Lost data parts since the start of this page: {count}',
   'hub.collectFailed': 'Sessions not copied to the hub: {count}. {reason}',

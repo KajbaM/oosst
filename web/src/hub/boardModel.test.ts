@@ -14,6 +14,7 @@ const station: HubStation = {
   source: 'mdns',
   paired: true,
   collect: { failed: 0, conflicts: 0, error: null },
+  clock_difference_ms: null,
 };
 
 const totals = (shots: number, total_int: number, total_tenths: number): Totals => ({

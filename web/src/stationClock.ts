@@ -22,9 +22,14 @@ export function clockDifference(station_ms: number, sent_ms: number, received_ms
   return 0;
 }
 
+/** True when the user must know the difference. */
+export function clockDiffers(difference_ms: number | null): difference_ms is number {
+  return difference_ms !== null && Math.abs(difference_ms) >= CLOCK_WARN_MS;
+}
+
 /** One unit is sufficient: the text must not change at each poll. */
-function differenceText(ms: number): string {
-  const minutes = Math.round(ms / 60_000);
+export function differenceText(difference_ms: number): string {
+  const minutes = Math.round(Math.abs(difference_ms) / 60_000);
   if (minutes < 120) return t('unit.minValue', { value: minutes });
   const hours = Math.round(minutes / 60);
   return hours < 48 ? t('unit.hValue', { value: hours }) : t('clock.days', { value: Math.round(hours / 24) });
@@ -32,8 +37,8 @@ function differenceText(ms: number): string {
 
 /** The banner for a station clock that differs, or null. */
 export function clockBanner(difference_ms: number | null): Omit<Banner, 'action'> | null {
-  if (difference_ms === null || Math.abs(difference_ms) < CLOCK_WARN_MS) return null;
-  const difference = differenceText(Math.abs(difference_ms));
+  if (!clockDiffers(difference_ms)) return null;
+  const difference = differenceText(difference_ms);
   return {
     id: 'clock',
     tone: 'warn',
