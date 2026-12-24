@@ -31,6 +31,7 @@ This document defines the persistent data model, the storage layout, the binary 
 
 Contents:
 - `oosst.db`: the library database, in WAL mode.
+- `oosst.db.lock`: an empty file. The running station holds a lock on it (NFR-REL-013). `oosst.db.port`: the port of the running station.
 - `backups/`: automatic daily online backups. The last 7 are kept.
 - `exports/`: the default export folder.
 - `logs/`: rotating log files.
