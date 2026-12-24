@@ -2278,9 +2278,10 @@ pub(crate) async fn forward_camera_samples(
 /// (NFR-LAT-001). Shot decisions run every `INPUT_TICK`, so the wait adds at
 /// most 5 ms to the shot latency (NFR-LAT-004). The tick also forwards the
 /// samples of a wake that the loop did not see. The session snapshot and the capture control run
-/// every `HOUSEKEEPING_TICKS` ticks (20 ms).
+/// every `HOUSEKEEPING_TICKS` ticks (20 ms). An idle station has only the
+/// housekeeping ticks.
 const INPUT_TICK: Duration = Duration::from_millis(5);
-const HOUSEKEEPING_TICKS: u64 = 4;
+const HOUSEKEEPING_TICKS: u32 = 4;
 
 /// Forwards the new camera samples and reports a stall as a tracking loss.
 async fn forward_and_watch(
@@ -2325,7 +2326,7 @@ async fn run_inputs(state: AppState) {
     let mut camera_session = None;
     let mut camera_visible = false;
     let mut opener = camera_opener::CameraOpener::new();
-    let mut tick = 0_u64;
+    let mut tick = 0_u32;
     // The camera that the last housekeeping tick forwards from, with the
     // session target.
     let mut forwarding: Option<(String, String)> = None;
@@ -2460,6 +2461,12 @@ async fn run_inputs(state: AppState) {
             return;
         }
         last = Some((snapshot, active, selected));
+        // Without a camera session, a microphone capture and a decision,
+        // only the housekeeping has work.
+        if !active && !decider.is_open() && !state.audio.is_running() {
+            ticker.reset_after(INPUT_TICK * HOUSEKEEPING_TICKS);
+            tick = 0;
+        }
     }
 }
 
