@@ -1084,7 +1084,11 @@ export default function App() {
           <ThemeSelect />
           <LanguageSelect />
           {streamStatus?.station && (
-            <span className="lane-badge" aria-label={t('app.lane')} title={t('app.laneNameNumber')}>
+            <span
+              className="lane-badge"
+              aria-label={t('app.lane')}
+              title={`${t('app.laneNameNumber')}: ${laneLabel({ name: streamStatus.station.name, number: streamStatus.station.lane_number })}`}
+            >
               {laneLabel({ name: streamStatus.station.name, number: streamStatus.station.lane_number })}
             </span>
           )}
@@ -1102,9 +1106,12 @@ export default function App() {
             data-aim-first-seq={streamStatus?.aimFirstSeq ?? ''}
             data-aim-last-seq={streamStatus?.aimLastSeq ?? ''}
             data-aim-received={streamStatus?.aimReceived ?? 0}
+            title={connected ? t('app.stationConnected') : undefined}
           >
             {connected ? <Wifi size={15} /> : <WifiOff size={15} />}
-            {connected ? t('app.stationConnected') : t('app.waitingStation')}
+            <span className="connection-text">
+              {connected ? t('app.stationConnected') : t('app.waitingStation')}
+            </span>
           </span>
           <span className="topbar-divider" />
           <ReadinessIndicator
