@@ -37,7 +37,7 @@ describe('FR-CAL-007 device check of the calibration wizard', () => {
   });
 
   const show = (check: DeviceCheck | null) => {
-    act(() => root.render(createElement(DeviceCheckPanel, { check })));
+    act(() => root.render(createElement(DeviceCheckPanel, { check, deviceId: 'cam' })));
     return {
       states: [...container.querySelectorAll('li strong')].map((item) => item.textContent),
       advice: container.querySelectorAll('[role="alert"]').length,
