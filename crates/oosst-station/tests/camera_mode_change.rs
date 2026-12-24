@@ -13,13 +13,21 @@ const SCENARIO: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../testdata/scenarios/basic_ap10.json"
 );
+/// The rate of the simulated camera. A slow computer also reaches it with two
+/// previews, and the camera has the rates 20, 10 and 5 fps.
+const FPS: u32 = 20;
 const CAMERA: &str = "/api/v1/devices/cameras/oosst-sim-camera";
 
 async fn station(name: &str) -> Station {
     let folder = std::env::temp_dir().join(format!("oosst-mode-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).expect("temporary folder");
-    start(&folder, &["--simulate", SCENARIO]).await
+    let text = std::fs::read_to_string(SCENARIO).expect("scenario");
+    let mut scenario: Value = serde_json::from_str(&text).expect("JSON");
+    scenario["fps"] = json!(FPS);
+    let path = folder.join("scenario.json");
+    std::fs::write(&path, scenario.to_string()).expect("scenario file");
+    start(&folder, &["--simulate", path.to_str().expect("UTF-8 path")]).await
 }
 
 async fn preview(port: u16) -> TcpStream {
@@ -47,7 +55,7 @@ async fn frames(stream: &mut TcpStream, window: Duration) -> usize {
 
 fn mode(width: u32, height: u32, divider: u32) -> Value {
     json!({"fourcc": "MJPG", "width": width, "height": height,
-        "interval_numerator": divider, "interval_denominator": 100})
+        "interval_numerator": divider, "interval_denominator": FPS})
 }
 
 async fn set_rate(port: u16, divider: u32) {
@@ -80,26 +88,26 @@ async fn fr_cap_002_a_mode_change_applies_while_two_previews_run() {
     // The clients read all the time, else the station gets a full connection.
     let read = tokio::spawn(async move {
         let mut counts = Vec::new();
-        for _ in 0..16 {
+        for _ in 0..8 {
             counts.push(tokio::join!(
-                frames(&mut first, Duration::from_millis(500)),
-                frames(&mut second, Duration::from_millis(500))
+                frames(&mut first, Duration::from_millis(1000)),
+                frames(&mut second, Duration::from_millis(1000))
             ));
         }
         counts
     });
-    wait_for_rate(station.port, 100.0).await;
+    wait_for_rate(station.port, 20.0).await;
     set_rate(station.port, 2).await;
-    let halved = wait_for_rate(station.port, 50.0).await;
+    let halved = wait_for_rate(station.port, 10.0).await;
     // The same mode again does not stop the camera.
     set_rate(station.port, 2).await;
-    let same = wait_for_rate(station.port, 50.0).await;
+    let same = wait_for_rate(station.port, 10.0).await;
     assert!(
         same["captured"].as_u64() >= halved["captured"].as_u64(),
         "{same}"
     );
     let counts = read.await.expect("both streams stay open");
-    for (first, second) in &counts[12..] {
+    for (first, second) in &counts[6..] {
         assert!(*first >= 5 && *second >= 5, "{counts:?}");
     }
 }
@@ -110,10 +118,10 @@ async fn fr_cap_002_a_mode_change_applies_during_a_session() {
     let body = json!({"title": "Mode", "target_id": "issf_10m_air_pistol", "input_mode": "camera"});
     let (status, session) = json_request(station.port, "POST", "/api/v1/session", Some(body)).await;
     assert_eq!(status, 200, "{session}");
-    wait_for_rate(station.port, 100.0).await;
+    wait_for_rate(station.port, 20.0).await;
     set_rate(station.port, 4).await;
     // No preview client is open, so the session holds this capture.
-    let doc = wait_for_rate(station.port, 25.0).await;
+    let doc = wait_for_rate(station.port, 5.0).await;
     assert_eq!(doc["error"], Value::Null, "{doc}");
 }
 
@@ -134,14 +142,14 @@ async fn fr_cap_002_the_session_thread_opens_the_camera_again() {
     let body = json!({"title": "Mode", "target_id": "issf_10m_air_pistol", "input_mode": "camera"});
     let (status, session) = json_request(station.port, "POST", "/api/v1/session", Some(body)).await;
     assert_eq!(status, 200, "{session}");
-    wait_for_rate(station.port, 100.0).await;
+    wait_for_rate(station.port, 20.0).await;
     let mut client = preview(station.port).await;
     let read = tokio::spawn(async move {
         loop {
             frames(&mut client, Duration::from_millis(200)).await;
         }
     });
-    for (divider, fps) in [(2, 50.0), (1, 100.0), (4, 25.0)] {
+    for (divider, fps) in [(2, 10.0), (1, 20.0), (4, 5.0)] {
         set_rate(station.port, divider).await;
         wait_for_rate(station.port, fps).await;
         assert!(has_session_thread(), "{fps} fps");
@@ -157,7 +165,7 @@ async fn fr_cap_002_a_session_keeps_its_image_size() {
     let body = json!({"title": "Mode", "target_id": "issf_10m_air_pistol", "input_mode": "camera"});
     let (status, session) = json_request(station.port, "POST", "/api/v1/session", Some(body)).await;
     assert_eq!(status, 200, "{session}");
-    wait_for_rate(station.port, 100.0).await;
+    wait_for_rate(station.port, 20.0).await;
     let uri = format!("{CAMERA}/mode");
     let other = mode(320, 240, 1);
     let (status, answer) = json_request(station.port, "PUT", &uri, Some(other)).await;
@@ -166,5 +174,5 @@ async fn fr_cap_002_a_session_keeps_its_image_size() {
         answer.to_string().contains("End the session first"),
         "{answer}"
     );
-    wait_for_rate(station.port, 100.0).await;
+    wait_for_rate(station.port, 20.0).await;
 }

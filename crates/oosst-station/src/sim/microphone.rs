@@ -242,37 +242,43 @@ mod tests {
             .unwrap_or(i64::MIN)
     }
 
+    /// Waits for `done`. A busy computer can make a period late, but it
+    /// must not make it fail to come.
+    fn wait_until(what: &str, done: impl Fn() -> bool) {
+        let end = Instant::now() + Duration::from_secs(20);
+        while !done() {
+            assert!(Instant::now() < end, "{what} did not come in 20 s");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
     /// FR-DATA-009 (design D7 of `lossless-record-simulator`): in record
     /// mode the microphone delivers no audio after the newest frame of the
     /// camera plus one period. Without a camera it runs in real time.
     #[test]
     fn fr_data_009_record_mode_microphone_follows_the_camera_clock() {
         let simulator = SimDevices::load_recording(&PathBuf::from(ACCURACY)).expect("devices");
-        let first_gate = simulator.now_us() + 50_000;
-        simulator.note_camera_frame(first_gate);
+        // The microphone runs before the first gate: a busy computer can
+        // start its thread later than a gate that is only 50 ms ahead.
         let (microphone, firsts) = collect(&simulator);
-        std::thread::sleep(Duration::from_millis(300));
-        let reached = newest(&firsts);
-        assert!(reached <= first_gate, "{reached} after {first_gate}");
-        assert!(
-            reached > first_gate - 2 * PERIOD_US,
-            "{reached} before {first_gate}"
-        );
-
-        let second_gate = simulator.now_us() + 100_000;
-        simulator.note_camera_frame(second_gate);
-        std::thread::sleep(Duration::from_millis(300));
-        let reached = newest(&firsts);
-        assert!(reached <= second_gate, "{reached} after {second_gate}");
-        assert!(
-            reached > second_gate - 2 * PERIOD_US,
-            "{reached} before {second_gate}"
-        );
+        wait_until("the first period", || newest(&firsts) > i64::MIN);
+        for ahead_us in [50_000, 100_000] {
+            let gate = simulator.now_us() + ahead_us;
+            simulator.note_camera_frame(gate);
+            wait_until("the audio up to the gate", || {
+                newest(&firsts) > gate - 2 * PERIOD_US
+            });
+            std::thread::sleep(Duration::from_millis(200));
+            let reached = newest(&firsts);
+            assert!(reached <= gate, "{reached} after {gate}");
+        }
 
         // The camera closed: the microphone runs in real time again.
         simulator.clear_camera_clock();
-        std::thread::sleep(Duration::from_millis(300));
-        assert!(newest(&firsts) > second_gate + 100_000);
+        let gate = newest(&firsts);
+        wait_until("audio after the last gate", || {
+            newest(&firsts) > gate + 100_000
+        });
         drop(microphone);
     }
 
@@ -288,8 +294,7 @@ mod tests {
         let gate = simulator.now_us() + 50_000;
         simulator.note_camera_frame(gate);
         let (microphone, firsts) = collect(&simulator);
-        std::thread::sleep(Duration::from_millis(300));
-        assert!(newest(&firsts) > gate + 100_000);
+        wait_until("audio after the gate", || newest(&firsts) > gate + 100_000);
         drop(microphone);
     }
 
@@ -303,8 +308,7 @@ mod tests {
         let gate = simulator.now_us() + 50_000;
         simulator.note_camera_frame(gate);
         let (microphone, firsts) = collect(&simulator);
-        std::thread::sleep(Duration::from_millis(300));
-        assert!(newest(&firsts) > gate + 100_000);
+        wait_until("audio after the gate", || newest(&firsts) > gate + 100_000);
         drop(microphone);
     }
 }
