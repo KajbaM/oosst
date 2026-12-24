@@ -5,6 +5,7 @@ import CameraControls from './CameraControls';
 import DetectionSettings from './DetectionSettings';
 import { FrameWidthContext } from './frameWidth';
 import { useFullscreen } from './fullscreen';
+import { useLatest } from './useLatest';
 import { PreviewWindowLink } from './PreviewPage';
 import ThresholdEditor from './ThresholdEditor';
 import TraceSettings from './TraceSettings';
@@ -175,9 +176,13 @@ export default function CameraSettings({
   const [platform, setPlatform] = useState<StationPlatform | null>(null);
   const [targets, setTargets] = useState<{ id: string; name: string }[]>([]);
   const [deviceId, setDeviceId] = useState('');
+  // A camera can answer after seconds. The answer of a camera that is not
+  // selected any more does not change the page.
+  const shownDevice = useLatest(deviceId);
   const [targetId, setTargetId] = useState('issf_10m_air_pistol');
   const [savedSettings, setSavedSettings] = useState<CameraSettingsSnapshot | null>(null);
   const [modes, setModes] = useState<CameraModes | null>(null);
+  const [modesFailed, setModesFailed] = useState(false);
   const [modeChoice, setModeChoice] = useState<CameraModeSetting | null>(null);
   const nextMode = useRef<ModeChange | null>(null);
   const changingMode = useRef(false);
@@ -310,6 +315,12 @@ export default function CameraSettings({
     }
     let active = true;
     setError('');
+    // The modes and the check result of another camera go at once.
+    setModes(null);
+    setModesFailed(false);
+    setModeChoice(null);
+    setActiveMode(null);
+    setDetection(null);
     const encodedId = encodeURIComponent(selectedDevice.id);
     void Promise.all([
       requestJson<CameraModes>(`/api/v1/devices/cameras/${encodedId}/modes`),
@@ -324,7 +335,9 @@ export default function CameraSettings({
         setActiveMode(usedMode);
       })
       .catch((reason: unknown) => {
-        if (active) setError(reason instanceof Error ? reason.message : t('camera.couldNotReadCamera'));
+        if (!active) return;
+        setModesFailed(true);
+        setError(reason instanceof Error ? reason.message : t('camera.couldNotReadCamera'));
       });
     return () => {
       active = false;
@@ -419,17 +432,19 @@ export default function CameraSettings({
   }
 
   async function sendMode(deviceId: string, mode: CameraModeSetting) {
+    const shown = () => shownDevice.current === deviceId;
     try {
       const actual = await requestJson<CameraModeSetting>(
         `/api/v1/devices/cameras/${encodeURIComponent(deviceId)}/mode`,
         { method: 'PUT', body: JSON.stringify(mode) },
       );
+      if (!shown()) return;
       if (!nextMode.current) setModeChoice(actual);
       setActiveMode(actual);
       setError('');
       // A running preview continues: the station keeps its stream.
     } catch (reason) {
-      if (!nextMode.current) setModeChoice(activeMode ?? (modes ? preferredMode(modes) : null));
+      if (shown() && !nextMode.current) setModeChoice(activeMode ?? (modes ? preferredMode(modes) : null));
       setError(reason instanceof Error ? reason.message : t('camera.cameraModeCouldNot'));
     }
   }
@@ -442,6 +457,7 @@ export default function CameraSettings({
       const result = await requestJson<CameraDetection>(
         `/api/v1/devices/cameras/${encodeURIComponent(selectedDevice.id)}/detection`,
       );
+      if (shownDevice.current !== selectedDevice.id) return;
       setDetection(result);
       setPreviewing(true);
     } catch (reason) {
@@ -460,7 +476,7 @@ export default function CameraSettings({
         `/api/v1/devices/cameras/${encodeURIComponent(selectedDevice.id)}/calibration/scale`,
         { method: 'POST', body: JSON.stringify({ target_id: targetId }) },
       );
-      setCalibration(result);
+      // The page shows the calibration of its camera and target from here.
       setSavedSettings((current) =>
         current
           ? {
@@ -469,7 +485,7 @@ export default function CameraSettings({
             }
           : current,
       );
-      setPreviewing(true);
+      if (shownDevice.current === selectedDevice.id) setPreviewing(true);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : t('camera.scaleLockFailed'));
     } finally {
@@ -500,7 +516,6 @@ export default function CameraSettings({
           body: JSON.stringify({ target_id: targetId, zero_x_mm: zeroXmm, zero_y_mm: zeroYmm }),
         },
       );
-      setCalibration(updated);
       setSavedSettings((current) =>
         current
           ? {
@@ -941,7 +956,9 @@ export default function CameraSettings({
                       </div>
                     </div>
                     {!modes || !modeChoice ? (
-                      <div className="settings-empty">{t('camera.loadingCameraModes')}</div>
+                      <div className="settings-empty">
+                        {t(modesFailed ? 'camera.couldNotReadModes' : 'camera.loadingCameraModes')}
+                      </div>
                     ) : (
                       <div className="mode-picker-grid">
                         <label>

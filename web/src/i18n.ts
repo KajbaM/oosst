@@ -2477,6 +2477,8 @@ const en = {
   'camera.connectUvcCameraRescan': 'Connect a UVC camera and rescan devices.',
   'camera.captureMode': 'Capture mode',
   'camera.loadingCameraModes': 'Loading camera modes...',
+  'camera.loadingCameraControls': 'Loading camera controls...',
+  'camera.couldNotReadModes': 'Could not read the camera modes.',
   'camera.pixelFormat': 'Pixel format',
   'camera.resolution': 'Resolution',
   'camera.frameRate': 'Frame rate',

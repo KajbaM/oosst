@@ -47,7 +47,7 @@ export default function CalibrationProfiles({
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [names, setNames] = useState<Record<string, string>>({});
   const [chosen, setChosen] = useState<string | null>(null);
-  const [versions, setVersions] = useState<Version[]>([]);
+  const [loaded, setLoaded] = useState<{ profileId: string; versions: Version[] } | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -75,13 +75,18 @@ export default function CalibrationProfiles({
 
   const profileId = chosen ?? selectedId ?? profiles[0]?.id ?? null;
 
+  // The versions of another profile never show under this one: "Restore"
+  // sends the version with the shown profile.
+  const listed = loaded?.profileId === profileId ? loaded.versions : null;
+  const versions = listed ?? [];
+
   useEffect(() => {
-    if (!profileId) return setVersions([]);
+    if (!profileId) return;
     let active = true;
     void requestJson<{ versions: Version[] }>(
       `/api/v1/calibration-profiles/${encodeURIComponent(profileId)}/versions`,
     )
-      .then((listed) => active && setVersions([...listed.versions].reverse()))
+      .then((answer) => active && setLoaded({ profileId, versions: [...answer.versions].reverse() }))
       .catch(
         (reason: unknown) =>
           active && setError(t('calibration.profilesError', { message: errorMessage(reason) })),
@@ -182,7 +187,7 @@ export default function CalibrationProfiles({
           </div>
         </dl>
       ) : (
-        profile && <p>{t('calibration.noVersions')}</p>
+        listed && profile && <p>{t('calibration.noVersions')}</p>
       )}
       <ol className="calibration-history" aria-label={t('calibration.history')}>
         {versions.map((version, index) => {

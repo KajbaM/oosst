@@ -1315,7 +1315,11 @@ export default function HistoryView({
                 </>
               ) : (
                 <p className="history-empty">
-                  {sessionId ? t('history.loadingSavedSession') : t('history.selectSavedSession')}
+                  {!sessionId
+                    ? t('history.selectSavedSession')
+                    : error
+                      ? t('history.couldNotLoadSession')
+                      : t('history.loadingSavedSession')}
                 </p>
               )}
             </section>

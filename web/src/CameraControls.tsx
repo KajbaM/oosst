@@ -14,7 +14,8 @@ import { useUiMode } from './uiMode';
  * int (slider, number, reset and range labels), bool (toggle), menu and
  * int menu (select), button (action), bitmask (one box per bit). A
  * disabled control shows why. Each change is debounced per control, then
- * read back; a different read-back value shows an amber mark.
+ * read back; a different read-back value shows an amber mark. A camera can
+ * answer after seconds, so a late answer never replaces newer data.
  */
 type ControlValue = number | boolean | null;
 
@@ -38,50 +39,79 @@ function display(value: ControlValue | string | undefined): string {
   return String(value);
 }
 
-export default function CameraControls({
-  deviceId,
-  onError,
-}: {
+interface Props {
   deviceId: string;
   onError: (message: string) => void;
-}) {
-  const [controls, setControls] = useState<CameraControl[]>([]);
-  const [loading, setLoading] = useState(false);
+}
+
+/** Each camera has its own panel, so it never shows the controls of another. */
+export default function CameraControls(props: Props) {
+  return <ControlsPanel key={props.deviceId} {...props} />;
+}
+
+function ControlsPanel({ deviceId, onError }: Props) {
+  /** The controls of the last read; null before the first answer. */
+  const [read, setControls] = useState<CameraControl[] | null>(null);
+  const controls = read ?? [];
+  const [loading, setLoading] = useState(true);
   /** Read-back values that differ from the request, by control id. */
   const [mismatch, setMismatch] = useState<Record<string, string>>({});
   // FR-UI-008: the simple mode hides the driver details (type, id, range).
   const [uiMode] = useUiMode();
   const details = uiMode === 'advanced';
-  const timers = useRef(new Map<string, number>());
+  /** The changes that wait for the end of their debounce, by control id. */
+  const waiting = useRef(new Map<string, { timer: number; send: () => void }>());
+  /** The number of changes of each control: only the last one shows its answer. */
+  const changes = useRef(new Map<string, number>());
+  const open = useRef(true);
+  const reads = useRef(0);
   const encodedId = encodeURIComponent(deviceId);
 
   const reload = useCallback(async () => {
+    const number = ++reads.current;
+    const wanted = () => open.current && number === reads.current;
     setLoading(true);
     try {
-      setControls(await requestJson<CameraControl[]>(`/api/v1/devices/cameras/${encodedId}/controls`));
+      const answer = await requestJson<CameraControl[]>(`/api/v1/devices/cameras/${encodedId}/controls`);
+      if (!wanted()) return;
+      // A change that is not sent yet is newer than the answer.
+      setControls((current) =>
+        answer.map((item) => {
+          const newer = waiting.current.has(item.id) && current?.find((shown) => shown.id === item.id);
+          return newer ? { ...item, current: newer.current } : item;
+        }),
+      );
     } catch (reason) {
-      onError(reason instanceof Error ? reason.message : t('camera.couldNotReadControls'));
+      if (wanted()) onError(reason instanceof Error ? reason.message : t('camera.couldNotReadControls'));
     } finally {
-      setLoading(false);
+      if (wanted()) setLoading(false);
     }
   }, [encodedId, onError]);
 
   useEffect(() => {
-    setMismatch({});
+    open.current = true;
     void reload();
-    const pending = timers.current;
+    const pending = waiting.current;
     return () => {
-      for (const timer of pending.values()) window.clearTimeout(timer);
+      open.current = false;
+      // The user leaves before the end of a debounce: the change goes out now.
+      for (const { timer, send } of pending.values()) {
+        window.clearTimeout(timer);
+        send();
+      }
       pending.clear();
     };
   }, [reload]);
 
   async function apply(control: CameraControl, value: ControlValue) {
+    const number = changes.current.get(control.id);
+    const newest = () => changes.current.get(control.id) === number;
     try {
       const readBack = await requestJson<ControlValue>(
         `/api/v1/devices/cameras/${encodedId}/controls/${control.id}`,
         { method: 'PUT', body: JSON.stringify({ value }) },
       );
+      if (!open.current || !newest()) return;
       setMismatch((current) => {
         const next = { ...current };
         if (control.kind !== 'button' && readBack !== value) {
@@ -97,29 +127,30 @@ export default function CameraControls({
       if (RELOAD_KINDS.has(control.kind)) {
         await reload();
       } else {
-        setControls((current) =>
-          current.map((item) => (item.id === control.id ? { ...item, current: readBack } : item)),
-        );
+        setValue(control.id, readBack);
       }
     } catch (reason) {
       onError(reason instanceof Error ? reason.message : t('camera.cameraDidNotApply'));
-      await reload();
+      if (open.current) await reload();
     }
   }
 
+  function setValue(id: string, value: ControlValue) {
+    setControls(
+      (current) => current?.map((item) => (item.id === id ? { ...item, current: value } : item)) ?? null,
+    );
+  }
+
   function change(control: CameraControl, value: ControlValue) {
-    if (control.kind !== 'button') {
-      setControls((current) =>
-        current.map((item) => (item.id === control.id ? { ...item, current: value } : item)),
-      );
-    }
-    const previous = timers.current.get(control.id);
-    if (previous !== undefined) window.clearTimeout(previous);
+    if (control.kind !== 'button') setValue(control.id, value);
+    changes.current.set(control.id, (changes.current.get(control.id) ?? 0) + 1);
+    window.clearTimeout(waiting.current.get(control.id)?.timer);
+    const send = () => void apply(control, value);
     const timer = window.setTimeout(() => {
-      timers.current.delete(control.id);
-      void apply(control, value);
+      waiting.current.delete(control.id);
+      send();
     }, DEBOUNCE_MS);
-    timers.current.set(control.id, timer);
+    waiting.current.set(control.id, { timer, send });
   }
 
   function editor(control: CameraControl, disabled: boolean) {
@@ -256,7 +287,11 @@ export default function CameraControls({
         </button>
       </div>
       {controls.length === 0 ? (
-        <div className="settings-empty">{t('camera.cameraExposesNoAdjustable')}</div>
+        <div className="settings-empty">
+          {loading
+            ? t('camera.loadingCameraControls')
+            : t(read ? 'camera.cameraExposesNoAdjustable' : 'camera.couldNotReadControls')}
+        </div>
       ) : (
         <div className="controls-list">
           {controls.map((control) => {
