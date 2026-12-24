@@ -30,10 +30,16 @@ function useLimit(key: LimitKey): [number, (value: number) => void] {
   return useViewSetting(VIEW, key, numberCodec(min, max), defaultAt<number>(path));
 }
 
-export function usePreviewLimits(): PreviewLimits {
+/**
+ * The limits of a preview stream. A `large` preview (full screen or its own
+ * window) shows the width of the camera, unless the user set a width.
+ */
+export function usePreviewLimits(large = false): PreviewLimits {
   const [max_fps] = useLimit('max_fps');
   const [max_width] = useLimit('max_width');
-  return { max_fps, max_width };
+  const path = 'preview.max_width';
+  const widest = large && max_width === defaultAt<number>(path);
+  return { max_fps, max_width: widest ? boundsAt(path).max : max_width };
 }
 
 /** The query of the MJPEG preview stream for `limits`. */

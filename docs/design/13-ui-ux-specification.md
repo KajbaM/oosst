@@ -498,6 +498,11 @@ Trend and Score-by-aiming-time charts are also available. Every graph supports *
   - On a narrower screen, a running preview stays at the top with at most 30 % of the window height. A control that gets the keyboard focus scrolls to a place below it.
   - The preview has the image, Start preview or Stop preview, and the focus bar. The threshold, Find target, the scale lock, the zero, the preview limits and the counters are with the settings.
   - A change of the capture mode does not stop the preview.
+- *Added 2026-12-24 (FR-SET-013, change `preview-window`):* a running preview has two more buttons.
+  - "Full screen" shows the image and the focus bar on the full screen. A browser that cannot do this, for example on a phone, does not show the button.
+  - "Open in its own window" opens `/preview` (`17` §1), for example on a second screen. The settings stay open in the first window. When the browser blocks the window, the link opens a tab.
+  - `/preview` without a query shows the selected camera of the station, so a paired phone next to the gun can show the image and the focus bar.
+  - These large previews use the camera width, at most 1920 px. When the user sets "Maximum preview width in px (this browser)" to a value that is not the default, this value applies.
 
 ### 7.2 Devices → Microphone
 - Device picker; live level meter with noise floor and threshold lines; 5 s scrolling envelope.

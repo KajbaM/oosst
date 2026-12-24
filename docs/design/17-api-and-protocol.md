@@ -11,7 +11,7 @@ The protocol guarantees **ordered, loss-aware delivery** of live data to **each 
 | Item | Value |
 |---|---|
 | Base URL | `http://<host>:<port>/`. Default port 8080; on conflict the station tries 8081–8089 and shows the actual URL. |
-| Static UI | `/` (single-page app; deep links such as `/live`, `/coach`, `/replay/<session>` fall back to `index.html`) |
+| Static UI | `/` (single-page app; deep links such as `/live`, `/coach`, `/preview`, `/replay/<session>` fall back to `index.html`) |
 | REST | `/api/v1/...`, JSON (`application/json`, UTF-8) |
 | WebSocket | `/api/v1/ws` |
 | Binding | Default `127.0.0.1` (local only). **LAN access** is enabled in Settings → Network, which binds `0.0.0.0` and enables pairing. |

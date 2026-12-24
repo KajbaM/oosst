@@ -18,6 +18,8 @@ You select the camera and the microphone, see the target in the camera preview, 
 5. Aim at the target. Turn the focus ring of the lens slowly until the bar **Focus** below the preview has its highest value.
    - The white mark on the bar shows the best value. If you turn too far, turn back to this mark. The grey mark shows the value of a sharp image.
    - If you change the distance or the target, click **Reset best**.
+   - For a larger image, click the button **Full screen** or **Open in its own window** above the preview.
+   - If the computer is far from the gun, open the address of the station with `/preview` at its end on a paired phone. The phone shows the image and the bar **Focus**.
 6. Click the group **Calibration** in the list at the left. The preview continues.
 7. Click **Find target**. The preview marks the dark circle. The line under **Find target** shows the diameter of the circle and the confidence.
 8. In **ISSF target**, select your target, then click **Lock scale**. The line shows the scale in px/mm.

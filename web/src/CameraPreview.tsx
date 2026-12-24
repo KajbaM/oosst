@@ -23,6 +23,8 @@ interface Props {
   orientation?: PreviewOrientation | null;
   /** Raw frame size, for the fit of a quarter turn. */
   frameSize?: { width: number; height: number } | null;
+  /** The preview fills the screen or a window (FR-SET-013). */
+  large?: boolean;
   onError?: () => void;
   /** The confidence of the newest fused circle, while the overlay runs. */
   onConfidence?: (confidence: number | null) => void;
@@ -63,6 +65,7 @@ export default function CameraPreview({
   alt,
   orientation,
   frameSize,
+  large = false,
   onError,
   onConfidence,
 }: Props) {
@@ -72,7 +75,7 @@ export default function CameraPreview({
     ? previewTransform(applied, frameSize?.width ?? 4, frameSize?.height ?? 3)
     : undefined;
   // The preview limits of this browser (FR-SET-001): a change opens a new stream.
-  const limits = usePreviewLimits();
+  const limits = usePreviewLimits(large);
   const image = useRef<HTMLImageElement>(null);
   useEffect(() => {
     const element = image.current;

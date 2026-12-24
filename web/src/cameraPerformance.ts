@@ -8,7 +8,7 @@ import type { CameraPerformance } from './types';
  * The next read starts after the answer, so a slow station gets one request
  * at a time.
  */
-export function useCameraPerformance(deviceId: string, periodMs: number): CameraPerformance | null {
+export function useCameraPerformance(deviceId: string | null, periodMs: number): CameraPerformance | null {
   const [performance, setPerformance] = useState<CameraPerformance | null>(null);
   useEffect(() => {
     if (!deviceId) return;
