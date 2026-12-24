@@ -2,6 +2,7 @@
 //!
 //! - `GET /api/v1/data`: `{library_path, size_bytes, sessions, backups}`.
 //! - `POST /api/v1/data/backup`: a manual backup.
+//! - `DELETE /api/v1/data/backups/{name}`: deletes one backup.
 //! - `POST /api/v1/data/restore` `{name}`: restores a backup after a safety
 //!   backup; 409 while a session is open.
 //! - `POST /api/v1/data/delete-sessions` `{confirm: "DELETE"}`: deletes
@@ -11,7 +12,11 @@ use crate::history::{backups, HistoryStore};
 use crate::session_actor::{Command, LibraryJob, SESSION_OPEN};
 use crate::shooters_api::{blocking, store, ApiError};
 use crate::AppState;
-use axum::{extract::State, http::StatusCode, Json};
+use axum::{
+    extract::{Path, State},
+    http::StatusCode,
+    Json,
+};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::time::Duration;
@@ -59,6 +64,8 @@ pub async fn get(State(state): State<AppState>) -> Result<Json<Value>, ApiError>
     Ok(Json(json!({
         "library_path": path.display().to_string(),
         "size_bytes": size,
+        // With the pages of deleted sessions (NFR-REL-014).
+        "free_bytes": history.room_bytes().map(|(free, reusable)| free.saturating_add(reusable)),
         "sessions": count,
         "backups": backups::list(&path),
         "keep_automatic": state.app_settings.current().storage.backups_keep,
@@ -72,6 +79,20 @@ pub async fn backup(State(state): State<AppState>) -> Result<Json<Value>, ApiErr
     blocking(move || history.backup("manual", keep))
         .await
         .map(Json)
+}
+
+/// `DELETE /api/v1/data/backups/{name}`. It works during a session too,
+/// because the owner can need the space on the disk (NFR-REL-014).
+pub async fn delete_backup(
+    State(state): State<AppState>,
+    Path(name): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    let library = store(&state)?.path().to_path_buf();
+    tokio::task::spawn_blocking(move || backups::delete(&library, &name))
+        .await
+        .map_err(|error| ApiError::internal(error.to_string()))?
+        .map(Json)
+        .map_err(writer_error)
 }
 
 #[derive(Deserialize)]
@@ -174,6 +195,9 @@ pub async fn run_daily(state: AppState) {
     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     // `None` until a backup fails: the first check runs at the start.
     let mut next_try: Option<tokio::time::Instant> = None;
+    // The day of the last backup. The user can delete this backup, and then
+    // no other backup of the same day comes.
+    let mut done = String::new();
     loop {
         interval.tick().await;
         let Some(history) = state.history.clone() else {
@@ -185,8 +209,11 @@ pub async fn run_daily(state: AppState) {
             .map(|elapsed| elapsed.as_millis())
             .unwrap_or_default();
         let today = crate::history::utc_from_unix_ms(ms)[..10].to_owned();
+        if backups::has_automatic_on(history.path(), &today) {
+            done.clone_from(&today);
+        }
         if next_try.is_some_and(|at| tokio::time::Instant::now() < at)
-            || backups::has_automatic_on(history.path(), &today)
+            || done == today
             || refuse_open_session(&state).await.is_err()
         {
             continue;
