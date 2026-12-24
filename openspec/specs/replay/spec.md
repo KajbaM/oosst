@@ -26,6 +26,10 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §6 · Origin: `docs/archive/04-f
 - **WHEN** History shows a running session and one read of it fails (`web/e2e/episodeReplay.spec.ts`)
 - **THEN** History shows the error, reads the session again after 1 s, and then shows the new state without the error
 
+#### Scenario: Link to a shot of an earlier session
+- **WHEN** the user opens a shot from the Live view, a newer session ends, and the user opens History again (`web/e2e/live.spec.ts`)
+- **THEN** History opens the newer session, and a session of the list opens with its last shot
+
 ### Requirement: FR-REP-002 Shot replay
 The shot replay SHALL show the ghost trace and the progressive trace up to the playhead, in the colour modes of the trace. Its transport SHALL step ±1 sample and ±100 ms, jump to the shot, play at 0.1× to 4×, and loop a window around the shot.
 

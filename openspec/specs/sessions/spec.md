@@ -30,6 +30,10 @@ Priority: M (Must) · Milestone: M5 · Ref: 12 §1, 13 §4 · Origin: `docs/arch
 - **WHEN** the user sets "Default session preset" to a custom preset and opens the New session dialog
 - **THEN** the dialog has this preset selected, and `POST /api/v1/session` without `preset` uses it too
 
+#### Scenario: State message while the dialog is open
+- **WHEN** the user selects a target in the New session dialog and a state message of the ended session comes (`web/e2e/live.spec.ts`)
+- **THEN** the dialog keeps the selected target
+
 ### Requirement: FR-SES-002 Lifecycle CREATED / RUNNING / PAUSED / ENDED / RECOVERED (terminal)
 The session engine SHALL allow only the transitions of docs/12 §2 between CREATED, RUNNING, PAUSED, ENDED and RECOVERED. Cancel SHALL be possible only from CREATED. Discard SHALL need a confirmation and SHALL delete the session only after a 10 s undo window.
 
@@ -105,6 +109,18 @@ Priority: M (Must) · Milestone: M4 · Ref: 12 §1, §3.1, §4 · Origin: `docs/
 #### Scenario: Metrics after an exclusion in History
 - **WHEN** the user excludes a shot of a saved session, includes it again or changes its kind
 - **THEN** the stored metrics of all shots are equal to the metrics of a recompute of the changed session with the same control time
+
+#### Scenario: Metrics after an exclusion in Live
+- **WHEN** the user excludes a shot of the live session (`web/e2e/live.spec.ts`)
+- **THEN** the shot table shows the new metric values of the other shots without a new shot
+
+#### Scenario: Excluded shot on the target
+- **WHEN** the user excludes a shot and the target shows all shots with the group overlay (`web/e2e/live.spec.ts`)
+- **THEN** the shot stays on the target, and the mean point of impact, the group circles and the session graphs do not use it
+
+#### Scenario: Shot choice of the target in a new session
+- **WHEN** the user selects shot 1 on the target and a new session starts (`web/e2e/live.spec.ts`)
+- **THEN** the target shows the last shot of the new session
 
 ### Requirement: FR-SES-006 Undo, restore and delete with audit
 The engine SHALL soft-delete the last valid shot on Undo, delete any shot on Delete and give a deleted shot back on Restore, with an audit entry for each change. Deleted shots SHALL have no display number, and the later shots SHALL be renumbered.

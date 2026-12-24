@@ -80,6 +80,10 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §5.1, §5.3 · Origin: `docs/arc
 - **WHEN** the user undoes the last shot of the current series
 - **THEN** the series strip shows one shot less and the series total drops by the score of that shot
 
+#### Scenario: Series strip with an excluded shot and a sighter
+- **WHEN** a match has a sighter of 5.0, an excluded match shot of 3.0 and match shots of 10.4 and 9.8 (`fr_ses_005_the_series_strip_totals_only_counted_shots`)
+- **THEN** the series total and the session total are 20.2, the average is 10.10, and the series has 3 dots
+
 ### Requirement: FR-LIVE-004 Distance mode for reading from the shooting position
 The Live view SHALL have a distance mode (F2 or the Distance mode button) that shows the last score at 72 px or larger, the series total and the timer, with the target canvas at 60 % or more of the screen width and no page scroll.
 
