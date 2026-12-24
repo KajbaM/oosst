@@ -168,3 +168,108 @@ Priority: M (Must) · Milestone: - · Ref: 14 §8.1
 #### Scenario: The client leaves before the answer
 - **WHEN** the request of a mode change, a control change or a scale lock ends before the camera answers (`crates/oosst-station/src/main.rs`)
 - **THEN** the change continues, and the station stores it
+
+### Requirement: NFR-REL-009 A power cut does not damage the settings
+The station SHALL replace a settings file, the station list or the tokens of the hub only with a file whose data is on the disk. When the station cannot read such a file at the start, it SHALL start with the default values, SHALL show the reason for a settings file, and SHALL accept the next save. That save SHALL keep the damaged file as `<name>.damaged.json`.
+
+Priority: M (Must) · Milestone: - · Ref: 14 §10
+
+#### Scenario: Damaged camera settings
+- **WHEN** the camera settings file is empty, has only zeros or is not complete, the station starts, and a client changes a trace setting (`crates/oosst-station/src/camera/platform.rs`)
+- **THEN** the station stores the change, `station-settings.v1.damaged.json` has the content of the damaged file, and the next start reads the settings without an error
+
+#### Scenario: Damaged app settings or hub tokens
+- **WHEN** the app settings file or the token file of the hub is damaged, and the station saves a new value (`crates/oosst-station/src/app_settings.rs`, `crates/oosst-station/src/hub_pairing.rs`)
+- **THEN** the station stores the value and keeps the damaged file
+
+#### Scenario: A write that fails
+- **WHEN** the station cannot write the temporary file (`crates/oosst-station/src/stored_file.rs`)
+- **THEN** the save fails with an error, and the former file and the values in use do not change
+
+#### Scenario: Slow disk
+- **WHEN** the disk does not answer during a save of the camera settings (`crates/oosst-station/src/camera/platform.rs`)
+- **THEN** the vision thread reads the former settings without a wait
+
+### Requirement: NFR-REL-010 The user can restore a damaged library
+When the library does not open, the station SHALL stop without a change of the library. The message SHALL name the library, the reason and what to do. `oosst-station restore-library` SHALL put the newest good backup in the place of a damaged library and SHALL keep the damaged library with its WAL file. It SHALL change nothing for a good library, for a library in use, or without a good backup.
+
+Priority: M (Must) · Milestone: - · Ref: 16 §8
+
+#### Scenario: Library with a damaged header
+- **WHEN** the start of the library file has no valid content, the newest backup is damaged and an older backup is good, and the user runs `restore-library` (`crates/oosst-station/src/history/tests_repair.rs`)
+- **THEN** the library has the sessions of the older backup, `oosst.damaged-1.db` has the content of the damaged library, and its WAL file is beside it
+
+#### Scenario: Paired devices
+- **WHEN** the owner revoked a device after the backup, and a page of the session table is damaged
+- **THEN** the other devices stay paired, and the revoked device stays revoked; when the list of the devices is not readable, no device is paired and the command says so
+
+#### Scenario: Command refused
+- **WHEN** the library is good, the station runs, or no good backup exists
+- **THEN** the command ends with an error that gives the reason, and no file changes
+
+#### Scenario: Message at the start
+- **WHEN** the station starts with a damaged library
+- **THEN** it stops with a message that has the path of the library, the time of the newest good backup and the command `oosst-station restore-library`
+
+### Requirement: NFR-REL-011 Recovery from a failed write of the library
+After a failed write of the library, the station SHALL pause the session and SHALL keep the recorded samples for the next write. It SHALL start at most one automatic write per second until a write is good. The UI SHALL show the storage error until the next good write, and the diagnostics SHALL keep the number of failed writes. The log SHALL have one line for the start and one for the end of the problem.
+
+Priority: M (Must) · Milestone: - · Ref: 14 §10
+
+#### Scenario: Disk stays full
+- **WHEN** a write fails, the camera sends 100 samples per second, and the next writes fail too (`crates/oosst-station/src/session_actor/tests_outbox.rs`)
+- **THEN** the clients get one error for each try, with one try per second, and the session is `paused`
+
+#### Scenario: Space again
+- **WHEN** the next write is good
+- **THEN** the library has the samples of the failed write, `history.problem` of `GET /api/v1/diagnostics` is `null`, `history.errors` keeps its count, and the storage banner goes away (`web/e2e/ui.spec.ts`)
+
+#### Scenario: Refused command
+- **WHEN** the owner restores a damaged backup and the station refuses it
+- **THEN** the answer of the command has the reason, and the storage banner does not show
+
+### Requirement: NFR-REL-012 A stop request of the operating system closes the library
+The station SHALL stop as it does for Quit when the operating system asks it to stop: it commits the open session, closes the library and ends with exit code 0. On Linux the requests are `SIGTERM` and `SIGHUP`. On Windows they are Ctrl-Break, the close of the console window, and, with the tray icon, the logout and the shutdown. The station SHALL ignore `SIGHUP` when its parent process set it to ignored.
+
+Priority: M (Must) · Milestone: - · Ref: 14 §10
+
+#### Scenario: Signal on Linux
+- **WHEN** a session runs, the reader of the console output is gone, and the station gets `SIGTERM` or `SIGHUP` (`crates/oosst-station/tests/orderly_stop.rs`)
+- **THEN** the station ends with exit code 0, and no `oosst.db-wal` file stays beside the library
+
+#### Scenario: Station without its terminal
+- **WHEN** `nohup` started the station and the station gets `SIGHUP`
+- **THEN** the station continues and the session stays `running`
+
+#### Scenario: Console event on Windows
+- **WHEN** a session runs and the station gets Ctrl-Break
+- **THEN** the station ends with exit code 0, and no `oosst.db-wal` file stays beside the library
+
+#### Scenario: Logout from Windows
+- **WHEN** the tray window gets `WM_ENDSESSION` (`crates/oosst-station/src/tray/win32.rs`)
+- **THEN** the window deletes the icon and starts the Quit action, and it waits at most 10 s for the end of the station; a cancelled logout changes nothing
+
+#### Scenario: Camera that does not answer
+- **WHEN** a camera request waits 60 s for its answer and the station gets `SIGTERM`
+- **THEN** the library closes, and the station ends at most 2 s later without the answer of the camera
+
+### Requirement: NFR-REL-013 One station for each library
+While a station has a library open, a second start with this library SHALL NOT open it. The second start SHALL open the browser at the running station and end with exit code 0. Without a browser (`--no-open`), it SHALL end with an error that has the address of the running station. A start SHALL wait up to 15 s for a station that starts or stops. After a crash of the station, the next start SHALL open the library.
+
+Priority: M (Must) · Milestone: - · Ref: 14 §10
+
+#### Scenario: Second start by a user
+- **WHEN** a session runs, and the user starts OOSST again (`crates/oosst-station/tests/one_station.rs`)
+- **THEN** the page of the running station opens, the second process ends with exit code 0, and the session stays `running`
+
+#### Scenario: Second start by a service
+- **WHEN** a station runs and a second one starts with `--no-open` and the same library
+- **THEN** it ends with exit code 1 and the message "OOSST runs already at http://127.0.0.1:<port>/"
+
+#### Scenario: Start directly after Quit
+- **WHEN** the first station closes its library while the second start waits (`crates/oosst-station/src/library_lock.rs`)
+- **THEN** the second start gets the library
+
+#### Scenario: Start after a crash
+- **WHEN** the station process is killed with SIGKILL and the station starts again (`crates/oosst-station/tests/crash_recovery.rs`)
+- **THEN** the station opens the library at once

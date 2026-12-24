@@ -62,6 +62,10 @@ Priority: M (Must) · Milestone: M5–M9 · Ref: 14 §6, 19 §6 · Origin: `docs
 - **WHEN** a field offers a list of options, for example the image rotation (`web/src/settingsField.test.tsx`)
 - **THEN** its hint shows the default ("Default 0°.") and no range
 
+#### Scenario: Two quick changes that depend on each other
+- **WHEN** the user sets the minimum radius of the disc from 0.8 % to 0.1 % and at once the maximum to 0.5 %, and the station answers the first change late (`web/src/pendingEdits.test.tsx`)
+- **THEN** the browser sends the second change after the answer to the first one, the station accepts both, and a refused change does not stop the change after it
+
 ### Requirement: FR-SET-002 Camera page with dynamic controls
 The camera settings SHALL show a control panel made from the control list of the selected camera: an integer control has a slider, a number input, the minimum, maximum, default and current values and a reset to the default. Each change SHALL be written to the device and read back.
 
