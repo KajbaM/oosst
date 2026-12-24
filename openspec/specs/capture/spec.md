@@ -38,6 +38,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 14 §8 · Origin: `docs/archive/04-f
 - **WHEN** the station reads the V4L2 nodes of a Raspberry Pi, with the drivers `bcm2835-isp`, `bcm2835-codec`, `pispbe` and `rpi-hevc-dec` (`crates/oosst-station/src/camera/sysfs.rs`)
 - **THEN** the camera list does not have these nodes, and it has the USB camera and a node without a driver link
 
+#### Scenario: Metadata node of a camera
+- **WHEN** the UVC driver makes the node `video1` for the metadata beside the camera node `video0` (`crates/oosst-station/src/camera/v4l2.rs`)
+- **THEN** the camera list has `video0` only, and a node with multi-planar capture stays in the list with the reason why the station cannot use it
+
 ### Requirement: FR-CAP-002 Enumerate formats, resolutions and frame rates
 The station SHALL list the camera formats, resolutions and frame rates, and SHALL apply the selected mode, also to a running camera. Each mode SHALL show its bandwidth estimate (MJPEG at 0.5 byte per pixel) against the budget of the USB link, with the level `ok`, `tight`, `insufficient` or `unknown`. A mode that does not fit or a stream refused for bandwidth SHALL name a lower mode.
 
@@ -194,6 +198,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 14 §8 · Origin: `docs/archive/04-f
 - **WHEN** the station describes the controls of a camera (`crates/oosst-station/src/camera/controls.rs`)
 - **THEN** an inactive "Exposure Time, Absolute" next to "Auto Exposure" gives "Inactive while Auto Exposure is on", a read-only control gives "Read-only", an inactive "Gain" without a matching automatic control gives "Inactive while an automatic mode controls it", V4L2 type 8 is `bitmask` and type 7 is `unsupported`
 
+#### Scenario: Headings of the driver
+- **WHEN** a V4L2 driver lists the control classes "User Controls" and "Camera Controls" (type 6) between its controls (`crates/oosst-station/src/camera/controls.rs`)
+- **THEN** the control list does not have them, because a class is the heading of a group and not a control
+
 ### Requirement: FR-CAP-006 Set controls live with read-back verification and per-control debounce
 The station SHALL check a control value against the type, range, step, menu items and bitmask of the control, and SHALL refuse a write to a read-only or inactive control. It SHALL write the value and return the read-back value. The UI SHALL debounce the changes of each control and SHALL show a read-back value that differs from the request. A late answer SHALL NOT replace newer data.
 
@@ -349,6 +357,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 09 §2 · Origin: `docs/archive/04-f
 #### Scenario: Another camera
 - **WHEN** `auto` runs on the microphone of the camera and the user selects another camera, with or without a microphone (`crates/oosst-core/src/devices/identity.rs`)
 - **THEN** the station opens the microphone of the new camera or the system default, and `default` and `mic:<name>` keep their input
+
+#### Scenario: Null device of ALSA
+- **WHEN** a Linux system without a sound server lists the ALSA device `null`, "Discard all samples (playback) or generate zero samples (capture)" (`crates/oosst-station/src/audio/input.rs`)
+- **THEN** the input list does not have it, and when no other input is connected, `auto` and `default` are `Missing`
 
 ### Requirement: FR-CAP-010 Capture audio with per-period host timestamps
 The station SHALL stamp each audio period with the host time and SHALL map sample indices to the session clock with a robust fit t(n) = a + b·n over the last 10 s, without pairs more than 2 ms from the line. It SHALL use the nominal rate until the fit spans 0.5 s, restart the fit after a host clock jump, and expose the RMS residual and the drift.
