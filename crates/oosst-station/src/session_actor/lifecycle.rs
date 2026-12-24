@@ -699,6 +699,21 @@ impl Actor {
         self.mark_changed();
     }
 
+    /// Pauses a running session, because the disk has no room to record
+    /// (NFR-REL-014). The clients get `problem` with the paused state.
+    pub(crate) fn pause_without_room(&mut self, problem: &str) {
+        if self.engine.as_ref().map(|e| e.status) != Some(SessionStatus::Running) {
+            return;
+        }
+        self.refresh_clock();
+        if let Err(error) = self.apply_command(EngineCommand::Pause) {
+            tracing::warn!(%error, "pause without room on the disk refused");
+            return;
+        }
+        let t_us = self.clock_us;
+        self.emit("error", "state", t_us, json!({ "message": problem }));
+    }
+
     /// Refreshes the clock-driven views (cheap; for frequent reads).
     pub(crate) fn sync_clock_views(&mut self) {
         self.snapshot.now_us = self.clock_us;

@@ -79,6 +79,9 @@ async fn fr_cal_016_fr_pro_003_calibration_and_disk_items() {
         .as_u64()
         .expect("free bytes on Linux and Windows");
     assert!(free > 0, "{disk}");
+    // The pages of deleted sessions are a part of it (NFR-REL-014).
+    let reusable = disk["reusable_bytes"].as_u64().expect("reusable bytes");
+    assert!(reusable <= free, "{disk}");
     assert_eq!(disk["min_free_bytes"], 1024 * 1024 * 1024_u64);
     let expected = if free < 1024 * 1024 * 1024 {
         "fail"

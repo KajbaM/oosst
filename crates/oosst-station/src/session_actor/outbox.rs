@@ -464,6 +464,9 @@ impl Outbox {
     /// starts the next write or publishes. `waiting` is true when commands
     /// wait: they run before the next write, so one write contains them.
     pub(super) async fn settle(&mut self, actor: &mut Actor, waiting: bool) {
+        if let Some(problem) = self.writer.as_ref().and_then(|w| w.no_room()) {
+            actor.pause_without_room(&problem);
+        }
         // Shots, edits and lifecycle changes commit before they are
         // published (NFR-REL-001). Trace samples are durable at least every
         // `storage.stream_flush_ms`: the write starts one flush margin
@@ -586,6 +589,11 @@ impl Outbox {
         while let Ok(event) = self.pending.try_recv() {
             self.send(event);
         }
+    }
+
+    /// The reason why no recording can start now (NFR-REL-014).
+    pub(super) fn no_room(&self) -> Option<String> {
+        self.writer.as_ref()?.no_room_now()
     }
 
     /// True when the actor must take no more input before the end of the

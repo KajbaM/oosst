@@ -426,6 +426,71 @@ async fn nfr_rel_011_a_full_disk_gets_one_try_per_second() {
     assert!(samples >= before, "{samples} of {before}");
 }
 
+/// NFR-REL-014 "Disk almost full" and "Room again": the station pauses the
+/// session while the disk still has room for the last writes, refuses a
+/// start and a resume, and ends the session.
+#[tokio::test]
+async fn nfr_rel_014_an_almost_full_disk_pauses_the_session() {
+    const MB: u64 = 1024 * 1024;
+    let mut station = Station::new("outbox-room").await;
+    let writer = station.store.writer().clone();
+    writer.set_test_free(Some(63 * MB));
+    // The writer measures at most once per second.
+    let deadline = Instant::now() + Duration::from_secs(20);
+    loop {
+        station.feed(10).await;
+        if station.snapshot().await.await.expect("snapshot").status == "paused" {
+            break;
+        }
+        assert!(Instant::now() < deadline, "not paused");
+    }
+    let events = station.events();
+    let errors: Vec<&str> = events
+        .iter()
+        .filter(|event| event.kind == "error")
+        .filter_map(|event| event.data["message"].as_str())
+        .collect();
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert!(errors[0].starts_with("The disk is almost full: 63 MB free"));
+    let history = station.store.diagnostics();
+    assert_eq!(history["problem"], errors[0]);
+    assert_eq!(
+        (&history["errors"], &history["room"]["low"]),
+        (&json!(0), &json!(true))
+    );
+
+    let resume = station.action("session.resume").await;
+    let refused = resume.await.expect("reply").expect_err("no room");
+    assert_eq!(
+        (refused.code, &*refused.message),
+        ("storage_error", errors[0])
+    );
+    // 95 MB are not sufficient for a start; 96 MB are.
+    writer.set_test_free(Some(95 * MB));
+    let resume = station.action("session.resume").await;
+    resume.await.expect("reply").expect_err("no room");
+    writer.set_test_free(Some(96 * MB));
+    let resume = station.action("session.resume").await;
+    resume.await.expect("reply").expect("room");
+    assert_eq!(station.store.diagnostics()["problem"], Value::Null);
+
+    // The storage banner follows the free space without a command.
+    writer.set_test_free(Some(10 * MB));
+    assert_eq!(station.store.diagnostics()["room"]["low"], json!(true));
+    writer.set_test_free(Some(100 * MB));
+    assert_eq!(station.store.diagnostics()["problem"], Value::Null);
+    writer.set_test_free(Some(10 * MB));
+    let end = station.action("session.end").await;
+    end.await.expect("reply").expect("the end needs no room");
+    let (reply, result) = oneshot::channel();
+    let spec = spec("room", &default_target(), "camera");
+    station.send(Command::NewSession { spec, reply }).await;
+    let refused = result.await.expect("reply").expect_err("no room");
+    assert!(refused.starts_with("The disk is almost full"), "{refused}");
+    let (stored, _) = station.stop().await;
+    assert_eq!(stored.status, "ended");
+}
+
 /// FR-DATA-002: the changes during one write give one more write, and
 /// their messages go out in order after it.
 #[tokio::test]
