@@ -712,6 +712,10 @@ pub struct CameraSample {
     pub provisional: bool,
     /// The raw frame of the transform that gave `aim` (FR-DATA-007).
     pub raw_frame: Option<crate::history::RawFrame>,
+    /// The raw frame size of a valid sample when the camera has no
+    /// calibration for the target. Only the calibration wizard uses such a
+    /// sample: it has no aim point (FR-CAL-007).
+    pub unscaled: Option<(u32, u32)>,
 }
 
 /// The newest sample that a reader got: the capture run and the frame
@@ -1092,10 +1096,12 @@ impl CameraSettingsStore {
             gap_break: self.gap_break(id),
             ..LiveAims::default()
         };
-        let Ok(calibration) = self.aim_calibration(id, target_id) else {
-            return result;
-        };
-        result.calib_version_id.clone_from(&calibration.version_id);
+        // Without a calibration, the samples have no aim point. The
+        // calibration wizard measures the scale from them (FR-CAL-007).
+        let calibration = self.aim_calibration(id, target_id).ok();
+        result.calib_version_id = calibration
+            .as_ref()
+            .and_then(|calibration| calibration.version_id.clone());
         let Some(counters) = self
             .performance
             .read()
@@ -1137,21 +1143,30 @@ impl CameraSettingsStore {
             None => sample.at.elapsed() <= result.gap_break,
         };
         let forward = |sample: &TimedDetection, provisional: bool| {
-            let matches = sample.width == calibration.camera.image_width
-                && sample.height == calibration.camera.image_height;
+            let calibration = calibration.as_ref();
+            let camera = calibration
+                .map(|calibration| &calibration.camera)
+                .filter(|camera| {
+                    (camera.image_width, camera.image_height) == (sample.width, sample.height)
+                });
             let aim = sample
                 .centre()
-                .filter(|_| matches)
-                .and_then(|(u, v)| calibration.transform.raw_to_aim(u, v).ok());
+                .filter(|_| camera.is_some())
+                .zip(calibration)
+                .and_then(|((u, v), calibration)| calibration.transform.raw_to_aim(u, v).ok());
             CameraSample {
                 at: sample.at,
                 vision_end: Some(sample.vision_end),
                 sample: sample.sample,
-                raw_frame: aim.map(|_| crate::history::RawFrame {
-                    width_px: calibration.camera.image_width,
-                    height_px: calibration.camera.image_height,
-                    auto_px_per_mm: calibration.camera.px_per_nominal_mm,
+                raw_frame: aim.and(camera).map(|camera| crate::history::RawFrame {
+                    width_px: camera.image_width,
+                    height_px: camera.image_height,
+                    auto_px_per_mm: camera.px_per_nominal_mm,
                 }),
+                unscaled: sample
+                    .centre()
+                    .filter(|_| calibration.is_none())
+                    .map(|_| (sample.width, sample.height)),
                 aim,
                 interpolated_join: sample.interpolated_join,
                 provisional,
@@ -1164,6 +1179,22 @@ impl CameraSettingsStore {
             .filter(|held| newest.is_none_or(|newest| held.sample.seq > newest) && fresh(held))
             .map(|held| forward(&held, true));
         result
+    }
+
+    /// The raw frame size of the newest camera frame of a running capture.
+    pub(crate) fn frame_size(&self, id: &str) -> Option<(u32, u32)> {
+        let counters = self
+            .performance
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(id)
+            .cloned()?;
+        let newest = counters
+            .history
+            .iter()
+            .filter_map(|slot| slot.load_full())
+            .max_by_key(|sample| sample.at);
+        newest.map(|sample| (sample.width, sample.height))
     }
 
     /// `trace.gap_break_ms` resolved for the device's camera mode.

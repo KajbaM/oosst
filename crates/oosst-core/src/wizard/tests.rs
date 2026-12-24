@@ -559,3 +559,46 @@ fn fr_cal_007_the_zeroing_step_is_open_until_it_ends() {
     let alone = Wizard::single(WizardStep::Orientation, params, 640, 480, 59.5);
     assert!(!alone.zeroing_open());
 }
+
+/// FR-CAL-007 "New station": without a scale of the camera, the wizard runs
+/// up to the scale lock, refuses to skip it, and then continues.
+#[test]
+fn fr_cal_007_a_wizard_without_a_scale_needs_the_scale_lock() {
+    let mut wizard = Wizard::chain(CalibrationParams::default(), 0, 0, 59.5).without_scale();
+    assert!(wizard.view().scale_missing);
+    for step in [
+        WizardStep::DeviceCheck,
+        WizardStep::Orientation,
+        WizardStep::ImageQuality,
+    ] {
+        assert_eq!(wizard.current_step(), Some(step));
+        assert!(step.runs_without_scale());
+        wizard.skip().expect("skip");
+    }
+    assert_eq!(wizard.skip(), Err(WizardError::ScaleNeeded));
+    assert_eq!(wizard.current_step(), Some(WizardStep::ScaleLock));
+    wizard.set_frame(640, 480);
+    for index in 0..150_i64 {
+        wizard.feed(WizardSample {
+            t_us: index * 10_000,
+            raw_u_px: 320.0,
+            raw_v_px: 240.0,
+            r_px: 59.5,
+        });
+    }
+    wizard.accept().expect("scale lock");
+    assert!(!wizard.view().scale_missing);
+    assert_eq!(wizard.params().scale.s_locked, Some(2.0));
+    // The later steps need the scale, but the user can skip each of them.
+    for step in [
+        WizardStep::Roll,
+        WizardStep::TapTest,
+        WizardStep::Zeroing,
+        WizardStep::TeachShots,
+    ] {
+        assert!(!step.runs_without_scale());
+        assert_eq!(wizard.current_step(), Some(step));
+        wizard.skip().expect("skip");
+    }
+    assert!(wizard.is_finished());
+}

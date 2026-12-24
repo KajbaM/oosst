@@ -27,8 +27,8 @@ If the Live view shows **Turn on sound**, click it. The browser plays no sound b
 Some 25 m modes use two target faces. At the change, the session stops and the dialog **Target change** opens.
 
 1. Replace the target face with the one that the dialog names.
-2. Click **Re-lock scale**. Aim at the new target and hold the gun still for at least 1 second.
+2. Click **Re-lock scale**, or **Lock scale** when the camera never had a scale for this target. Aim at the new target and hold the gun still for at least 1 second.
 3. Click **Accept**.
 4. Click **Confirm**. The session continues.
 
-**Skip** continues without a new scale. If the camera never had a scale for the new target, OOSST cannot score the shots on it.
+**Skip** continues without a new scale. If the camera has no scale for the new target, OOSST cannot score the shots on it.
