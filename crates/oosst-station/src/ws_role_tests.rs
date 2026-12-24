@@ -26,6 +26,10 @@ async fn session_status(station: &Station) -> String {
     result.await.expect("reply").status
 }
 
+/// A settings change waits for the disk (NFR-REL-009), and a busy disk can
+/// need some seconds. The limit only ends a test whose answer never comes.
+pub(super) const ANSWER_WAIT: Duration = Duration::from_secs(20);
+
 /// Sends one HTTP request from a browser on the station origin and
 /// returns the status code and the body.
 pub(super) async fn http(
@@ -34,7 +38,7 @@ pub(super) async fn http(
     path: &str,
     body: Option<Value>,
 ) -> (u16, String) {
-    http_wait(station, method, path, body, Duration::from_secs(2)).await
+    http_wait(station, method, path, body, ANSWER_WAIT).await
 }
 
 /// [`http`] that waits up to `wait` for the whole answer.

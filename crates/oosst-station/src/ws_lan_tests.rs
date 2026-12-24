@@ -84,7 +84,8 @@ async fn send(
             }
         }
     };
-    let _ = tokio::time::timeout(Duration::from_secs(2), read).await;
+    // The limit only ends a test whose answer never comes.
+    let _ = tokio::time::timeout(Duration::from_secs(20), read).await;
     let response = String::from_utf8_lossy(&response).into_owned();
     let status = response
         .split(' ')
