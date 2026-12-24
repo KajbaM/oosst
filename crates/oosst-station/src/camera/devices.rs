@@ -362,4 +362,39 @@ mod tests {
         store.forget_fallback_mode("a");
         assert_eq!(store.mode_fallback("a"), None);
     }
+
+    /// FR-CAP-002: the user selects the mode in which the camera already
+    /// runs as a fallback. The selection replaces the saved mode, and the
+    /// camera does not stop.
+    #[test]
+    fn fr_cap_002_the_selection_of_the_fallback_mode_saves_it() {
+        let scenario =
+            oosst_core::simulator::scenario::Scenario::from_json(SCENARIO).expect("scenario");
+        let simulator =
+            crate::sim::SimDevices::new(scenario, "basic_ap10.json".into()).expect("devices");
+        let store = CameraSettingsStore::simulated(simulator);
+        let mode = |interval_numerator: u32| CameraModeSetting {
+            fourcc: "MJPG".to_owned(),
+            width: 640,
+            height: 480,
+            interval_numerator,
+            interval_denominator: 100,
+        };
+        store.note_open_mode("a", &mode(1)).expect("first start");
+        store.note_open_mode("a", &mode(2)).expect("fallback");
+        let counters = store.start_performance("a");
+        let format = super::super::SourceFormat {
+            width: 640,
+            height: 480,
+            stride: 640,
+            fourcc: "MJPG".to_owned(),
+            period_us: 20_000,
+        };
+        assert!(counters.format.set(format).is_ok());
+        let answer = super::super::live_mode::change_mode("a", &mode(2), &store);
+        assert_eq!(answer, Ok(mode(2)));
+        assert_eq!(store.mode_fallback("a"), None);
+        assert_eq!(store.saved_mode("a"), Some(mode(2)));
+        assert!(!counters.reopen.load(std::sync::atomic::Ordering::Acquire));
+    }
 }

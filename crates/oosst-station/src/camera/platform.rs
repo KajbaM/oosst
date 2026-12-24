@@ -328,6 +328,22 @@ fn tracker_config(
         .expect("default tracker configuration")
 }
 
+/// What a preview client does after a capture ended.
+#[derive(Clone, Copy, PartialEq)]
+enum Next {
+    End,
+    /// The capture ended while the client still reads: open it again.
+    Reopen,
+    /// As `Reopen`, but the capture belongs to a session.
+    ReopenAfterSession,
+}
+
+/// The longest wait of a preview client for the session that opens its
+/// capture again: one retry of the input loop (1 s) and the open.
+const SESSION_REOPEN: Duration = Duration::from_secs(3);
+
+/// Runs the capture of one client, or shares the running one, until the
+/// client leaves. Each new capture starts with free buffers.
 fn stream_pipeline(
     id: &str,
     settings: &CameraSettingsStore,
@@ -336,6 +352,41 @@ fn stream_pipeline(
     ready: Option<&std::sync::mpsc::SyncSender<Result<(), String>>>,
     limits: PreviewLimits,
 ) -> Result<(), String> {
+    let mut next = run_pipeline(id, settings, &frames, session_capture, ready, limits)?;
+    while next != Next::End {
+        if next == Next::ReopenAfterSession {
+            // The thread of the session has the raised priority, and the
+            // thread of this client has not (docs/14 §3).
+            let deadline = std::time::Instant::now() + SESSION_REOPEN;
+            while !capture_runs(id, settings)
+                && !frames.is_closed()
+                && std::time::Instant::now() < deadline
+            {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        }
+        next = run_pipeline(id, settings, &frames, false, None, limits)?;
+    }
+    Ok(())
+}
+
+fn capture_runs(id: &str, settings: &CameraSettingsStore) -> bool {
+    settings
+        .performance
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .get(id)
+        .is_some_and(|counters| counters.elapsed_us.load(Ordering::Acquire) == 0)
+}
+
+fn run_pipeline(
+    id: &str,
+    settings: &CameraSettingsStore,
+    frames: &tokio::sync::mpsc::Sender<Result<Vec<u8>, String>>,
+    session_capture: bool,
+    ready: Option<&std::sync::mpsc::SyncSender<Result<(), String>>>,
+    limits: PreviewLimits,
+) -> Result<Next, String> {
     let start = settings.capture_start(id);
     let starting = start
         .lock()
@@ -354,7 +405,7 @@ fn stream_pipeline(
             if let Some(ready) = ready {
                 let _ = ready.send(Ok(()));
             }
-            return Ok(());
+            return Ok(Next::End);
         }
         drop(starting);
         while !frames.is_closed() && counters.elapsed_us.load(Ordering::Acquire) == 0 {
@@ -379,10 +430,7 @@ fn stream_pipeline(
         }
         // The capture that this client shared stopped (its owner left)
         // while this client still reads: this client starts the capture.
-        if !frames.is_closed() {
-            return stream_pipeline(id, settings, frames, false, None, limits);
-        }
-        return Ok(());
+        return Ok(next_capture(&counters, frames));
     }
     let mut source = open_source(id, settings)?;
     let format = source.format().clone();
@@ -400,6 +448,8 @@ fn stream_pipeline(
     counters
         .period_us
         .store(format.period_us, Ordering::Relaxed);
+    // The counters are new, so the cell is empty.
+    let _ = counters.format.set(format.clone());
     // The link state follows the selected camera only (FR-CAP-008).
     let selected = settings.snapshot().selected_device_id.as_deref() == Some(id);
     drop(starting);
@@ -787,6 +837,9 @@ fn stream_pipeline(
                 if fault.load(Ordering::Acquire) {
                     break Err(PIPELINE_FAULT.to_owned());
                 }
+                if counters.reopen.load(Ordering::Acquire) {
+                    break Ok(());
+                }
                 // The time outside `next_frame` since the last read (A10).
                 let read_at = std::time::Instant::now();
                 if let Some(last) = last_read {
@@ -901,7 +954,29 @@ fn stream_pipeline(
         backpressure_drops = counters.backpressure_drops.load(Ordering::Relaxed),
         "Camera pipeline stopped"
     );
-    result
+    // The preview client of this capture keeps its stream over a mode
+    // change (FR-CAP-002), also when a read failed at the same time. The
+    // input loop opens the capture of a session.
+    if counters.reopen.load(Ordering::Acquire) {
+        return Ok(next_capture(&counters, frames));
+    }
+    result.map(|()| Next::End)
+}
+
+/// The next step of a preview client whose capture ended.
+fn next_capture(
+    counters: &super::PipelineCounters,
+    frames: &tokio::sync::mpsc::Sender<Result<Vec<u8>, String>>,
+) -> Next {
+    if frames.is_closed() {
+        Next::End
+    } else if counters.reopen.load(Ordering::Acquire)
+        && counters.session_capture.load(Ordering::Acquire)
+    {
+        Next::ReopenAfterSession
+    } else {
+        Next::Reopen
+    }
 }
 
 /// The disc centre of the frame `sequence`: the tracker holds its sample

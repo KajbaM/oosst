@@ -16,6 +16,7 @@ pub(crate) mod controls;
 pub(crate) mod debug;
 mod devices;
 pub(crate) mod frame_time;
+mod live_mode;
 mod luma;
 // Only the V4L2 and the Media Foundation adapters open a camera without a
 // saved mode.
@@ -39,8 +40,11 @@ mod source;
 pub(crate) mod sysfs;
 
 pub use aim::{with_camera, CalibrationVersion, CalibrationVersions};
+#[cfg(test)]
+pub use devices::set_mode;
 use devices::simulator_for;
-pub use devices::{controls, enumerate, modes, reapply, set_control, set_mode};
+pub use devices::{controls, enumerate, modes, reapply, set_control};
+pub use live_mode::change_mode;
 pub use source::{FrameSource, RawFrame, SourceFormat};
 
 struct LatestLumaFrame {
@@ -113,6 +117,10 @@ impl ArrivalHistogram {
 
 struct PipelineCounters {
     session_capture: AtomicBool,
+    /// The capture stops and starts again, for a new mode (FR-CAP-002).
+    reopen: AtomicBool,
+    /// The format of the open camera.
+    format: std::sync::OnceLock<SourceFormat>,
     history: Vec<arc_swap::ArcSwapOption<TimedDetection>>,
     /// The valid sample that the tracker holds for look-ahead after the
     /// newest frame (FR-DET-009, docs/08 §6.2), if any.
@@ -262,6 +270,8 @@ impl Default for PipelineCounters {
     fn default() -> Self {
         Self {
             session_capture: AtomicBool::new(false),
+            reopen: AtomicBool::new(false),
+            format: std::sync::OnceLock::new(),
             history: (0..512).map(|_| arc_swap::ArcSwapOption::empty()).collect(),
             held: arc_swap::ArcSwapOption::empty(),
             tracker_scale: arc_swap::ArcSwapOption::empty(),
