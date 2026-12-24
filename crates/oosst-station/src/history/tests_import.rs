@@ -159,7 +159,8 @@ async fn fr_sco_009_an_imported_session_of_another_core_is_rescored() {
     let source = folder.join("source.db");
     older_core_library(&source, "old").await;
     let file = folder.join("session.oosst");
-    archive::export(&source, "old", &file, false).expect("export");
+    let bytes = archive::export(&source, "old", false).expect("export");
+    std::fs::write(&file, bytes).expect("file");
     let library = folder.join("oosst.db");
     let (store, writer) = HistoryStore::open(library.clone()).expect("library");
     let import = |on_conflict| writer.import_session(file.clone(), "old".into(), on_conflict);

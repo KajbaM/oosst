@@ -59,7 +59,7 @@ fn fr_data_005_copy_of_a_version_1_session_keeps_its_aim_samples() {
     );
     assert!(samples > 0);
     let out = path.with_file_name("session.oosst");
-    export(&path, id, &out, false).expect("export");
+    std::fs::write(&out, export(&path, id, false).expect("export")).expect("file");
     assert_eq!(check_file(&out).expect("file"), id);
     connection
         .execute("UPDATE session SET title='Changed' WHERE id=?1", [id])

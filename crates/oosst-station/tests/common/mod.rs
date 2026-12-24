@@ -41,6 +41,15 @@ pub async fn start(folder: &Path, args: &[&str]) -> Station {
     spawn(command, folder, args).await
 }
 
+/// As [`start`], with one more environment variable.
+pub async fn start_with_env(folder: &Path, args: &[&str], name: &str, value: &Path) -> Station {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_oosst-station"));
+    command
+        .env("OOSST_HISTORY_PATH", folder.join("oosst.db"))
+        .env(name, value);
+    spawn(command, folder, args).await
+}
+
 /// The name of the station folder in the OS folders (docs/16 §2):
 /// `%LOCALAPPDATA%\OOSST` on Windows, `$XDG_DATA_HOME/oosst` else.
 #[allow(dead_code)]
