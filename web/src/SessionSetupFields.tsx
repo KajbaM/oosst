@@ -42,19 +42,20 @@ interface Props {
   setValue: Dispatch<SetStateAction<SessionSetup>>;
   /** Sets the session target to the target of the selected discipline. */
   onTarget: (targetId: string) => void;
+  /** Tells why a list did not load. */
+  onError: (message: string) => void;
 }
 
-export default function SessionSetupFields({ value, setValue, onTarget }: Props) {
+export default function SessionSetupFields({ value, setValue, onTarget, onError }: Props) {
   const [shooters, setShooters] = useState<Shooter[]>([]);
   const [equipment, setEquipment] = useState<EquipmentProfile[]>([]);
   const [disciplines, setDisciplines] = useState<Discipline[]>([]);
-  const [error, setError] = useState('');
 
   // The lists load each time the dialog opens. Archived shooters are not in the default list.
   useEffect(() => {
     let active = true;
     const fail = (reason: unknown) => {
-      if (active) setError(t('session.setupLoadError', { message: errorMessage(reason) }));
+      if (active) onError(t('session.setupLoadError', { message: errorMessage(reason) }));
     };
     requestJson<{ shooters: Shooter[] }>('/api/v1/shooters')
       .then((body) => active && setShooters(body.shooters))
@@ -73,7 +74,7 @@ export default function SessionSetupFields({ value, setValue, onTarget }: Props)
     return () => {
       active = false;
     };
-  }, [setValue]);
+  }, [setValue, onError]);
 
   return (
     <>
@@ -122,11 +123,6 @@ export default function SessionSetupFields({ value, setValue, onTarget }: Props)
           ))}
         </select>
       </label>
-      {error && (
-        <div className="dialog-error" role="alert">
-          {error}
-        </div>
-      )}
     </>
   );
 }
