@@ -50,3 +50,4 @@
 ## 6. Close
 
 - [ ] 6.1 Run the full gates and a range test with 3 Raspberry Pi stations and 1 hub. Verify: all pass. Archive the change, then delete its archive folder.
+  - Progress (2026-12-24): a range test with 1 hub and 2 simulated lanes on a Linux computer, and 1 simulated lane on a Raspberry Pi 4 in the same network. All 9 sessions of 3 range commands ran on the 3 lanes. The spread of the start was 21 ms and 22 ms (limit 100 ms). A block of the network traffic of the Raspberry Pi for 43 s showed the lane as not connected, a range command in this time named the lane that did not answer, and the lane came back by itself. A test with 3 Raspberry Pi stations with cameras is open.
