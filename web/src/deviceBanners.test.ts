@@ -192,4 +192,23 @@ describe('FR-CAP-012 low delivered frame rate', () => {
       },
     ]);
   });
+
+  it('fr_cap_012 names the mode that needs more than the USB link gives', () => {
+    const value = doc();
+    value.camera.performance = {
+      ...performance,
+      rate: {
+        requested_fps: 100,
+        delivered_fps: 30.0,
+        delivered_pct: 30,
+        warn_pct: 95,
+        low: true,
+        high: false,
+        usb_limit: { mode: 'YUYV 640×480 at 100 fps', suggested: null },
+      },
+    };
+    expect(deviceBanners(value, false, false).map((banner) => banner.text)).toEqual([
+      'Camera delivers 30.0 fps of the requested 100 fps. The USB link is too slow for YUYV 640×480 at 100 fps. Select a mode with MJPG or a lower frame rate on the Camera page of Settings.',
+    ]);
+  });
 });

@@ -86,6 +86,23 @@ describe('FR-PRO-003 FR-CAL-016 readiness lines', () => {
       bytes,
     );
     expect(lines.camera).toBe('Only 61 of 100 fps. Lower the frame rate or the exposure.');
+    const usb = readinessLines(
+      readiness({
+        camera: {
+          status: 'warn',
+          device_id: 'cam',
+          link: 'connected',
+          requested_fps: 100,
+          delivered_fps: 30.1,
+          rate_high: false,
+          usb_limit: { mode: 'YUYV 640×480 at 100 fps', suggested: 'MJPG 640×480 at 100 fps' },
+        },
+      }),
+      bytes,
+    );
+    expect(usb.camera).toBe(
+      'Only 30 of 100 fps. The USB link is too slow for YUYV 640×480 at 100 fps. Select MJPG 640×480 at 100 fps on the Camera page of Settings.',
+    );
     const flicker = readinessLines(
       readiness({
         camera: {
