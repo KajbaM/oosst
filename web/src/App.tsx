@@ -199,6 +199,7 @@ export default function App() {
   const [metricPatches, setMetricPatches] = useState(0);
   const [readPatches, setReadPatches] = useState(0);
   const [snapshot, setSnapshot] = useState(defaultSnapshot);
+  const sessionStatusRef = useLatest(snapshot.status);
   const [targets, setTargets] = useState<{ id: string; name: string }[]>([]);
   const [face, setFace] = useState<Target | null>(null);
   // FR-SCO-006: the shots, the correction and the trace colours use the
@@ -498,8 +499,17 @@ export default function App() {
           liveTrace.translate_from(plan.dx_mm, plan.dy_mm, plan.from_us ?? Number.NaN);
           refreshTrace();
         } else if (event.type === 'trigger' && typeof event.data === 'object' && event.data !== null) {
-          const decision = event.data as { accepted: boolean; reason: string; level_dbfs?: number };
-          if (!decision.accepted)
+          const decision = event.data as {
+            accepted: boolean;
+            reason: string;
+            reason_code?: string | null;
+            level_dbfs?: number;
+          };
+          // Without a session, no sound can be a shot, and the microphone
+          // settings still show the sound (A10). A session that waits for
+          // Start has the same reason code: there the user can miss a shot.
+          const waitsForStart = sessionStatusRef.current === 'created';
+          if (!decision.accepted && (decision.reason_code !== 'no_session' || waitsForStart))
             setTriggerNotice({
               reason: decision.reason,
               level: decision.level_dbfs,
@@ -541,7 +551,7 @@ export default function App() {
       snapshotHandler.current = null;
       liveTrace.free();
     };
-  }, [notifyRef, receiveNote, receiveSound, spikeDelayRef]);
+  }, [notifyRef, receiveNote, receiveSound, sessionStatusRef, spikeDelayRef]);
 
   // A change of the spike delay connects the stream again with the new value.
   useEffect(() => {
@@ -635,6 +645,8 @@ export default function App() {
       });
       snapshotHandler.current?.(sessionData);
       setCreating(false);
+      // The notes, tags and conditions belong to one session (FR-SES-008).
+      setMetaText(emptyMetaText);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : t('app.couldNotCreateSession'));
     }

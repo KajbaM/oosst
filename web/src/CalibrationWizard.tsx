@@ -5,6 +5,7 @@ import CalibrationDiffTable from './CalibrationDiffTable';
 import { useCameraPerformance } from './cameraPerformance';
 import { FOCUS_POLL_MS, FocusMeter } from './FocusMeter';
 import { t, type MessageKey } from './i18n';
+import { canAccept } from './wizardAccept';
 import WizardCheck from './WizardCheck';
 import { DeviceCheckPanel, TeachShotsPanel, type DeviceCheck } from './WizardStationSteps';
 import './CalibrationWizard.css';
@@ -371,31 +372,6 @@ function StepScreen({ view, deviceId }: { view: WizardView; deviceId: string }) 
   }
 }
 
-/** True when the active step has a result that the user can accept. */
-function hasResult(view: WizardView): boolean {
-  switch (view.current) {
-    // The image-quality step only advises: accept passes it (FR-CAL-003).
-    case 'image_quality':
-      return true;
-    case 'device_check':
-      return Boolean(view.device_check?.passed);
-    case 'teach_shots':
-      return view.taught?.live != null || view.taught?.dry != null;
-    case 'orientation':
-      return view.orientation !== null;
-    case 'scale_lock':
-      return view.scale_lock !== null;
-    case 'roll':
-      return view.roll?.vertical_ok != null;
-    case 'tap_test':
-      return Boolean(view.tap_test?.result);
-    case 'zeroing':
-      return Boolean(view.zeroing?.result);
-    default:
-      return false;
-  }
-}
-
 /**
  * Settings → Calibration → Calibration wizard (FR-CAL-007, docs/13 §7.5,
  * docs/17 §4.3). The station owns the wizard. The panel starts the chain or
@@ -416,12 +392,15 @@ export default function CalibrationWizard({
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
+  // The error of the state poll ends with the next correct answer.
+  const [pollError, setPollError] = useState('');
 
   const refresh = useCallback(async () => {
     try {
       setState(await requestJson<WizardState>(PATH));
+      setPollError('');
     } catch (reason) {
-      setError(t('wizard.error', { message: errorMessage(reason) }));
+      setPollError(t('wizard.error', { message: errorMessage(reason) }));
     }
   }, []);
 
@@ -556,7 +535,7 @@ export default function CalibrationWizard({
                   <button
                     className="button button-primary"
                     type="button"
-                    disabled={busy || !hasResult(view)}
+                    disabled={busy || !canAccept(view)}
                     onClick={() => void send(`${PATH}/accept`, 'POST')}
                   >
                     {t('wizard.accept')}
@@ -596,7 +575,7 @@ export default function CalibrationWizard({
           {notice}
         </p>
       )}
-      {error && <Advice text={error} />}
+      {(error || pollError) && <Advice text={error || pollError} />}
     </section>
   );
 }
