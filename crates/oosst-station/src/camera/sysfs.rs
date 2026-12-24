@@ -64,6 +64,29 @@ pub fn video_identity(sys_root: &Path, node: &str) -> (DeviceIdentity, Option<u3
     (identity, speed)
 }
 
+/// The drivers of the image and video processors of a board. Their V4L2
+/// nodes look like cameras, because they give frames, but they have no
+/// sensor: they convert the frames that a program gives them.
+/// - Raspberry Pi 4: `bcm2835-isp` and `bcm2835-codec`.
+/// - Raspberry Pi 5: `pispbe`.
+/// - Both: `rpi-hevc-dec`.
+const PROCESSOR_DRIVERS: [&str; 4] = ["bcm2835-isp", "bcm2835-codec", "pispbe", "rpi-hevc-dec"];
+
+/// True when the V4L2 node belongs to an image or video processor and not
+/// to a camera (FR-CAP-001).
+pub fn is_processor(sys_root: &Path, node: &str) -> bool {
+    let driver = sys_root
+        .join("class/video4linux")
+        .join(node)
+        .join("device/driver");
+    std::fs::canonicalize(driver).is_ok_and(|driver| {
+        driver
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| PROCESSOR_DRIVERS.contains(&name))
+    })
+}
+
 /// The USB identities of the sound cards.
 pub fn sound_cards(sys_root: &Path) -> Vec<DeviceIdentity> {
     let Ok(entries) = std::fs::read_dir(sys_root.join("class/sound")) else {
@@ -168,6 +191,33 @@ pub(crate) mod tests {
         assert_eq!(missing, DeviceIdentity::default());
         assert_eq!(speed, None);
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn fr_cap_001_the_image_processor_of_a_board_is_not_a_camera() {
+        let root = fake_sysfs(None);
+        for (node, driver) in [
+            ("video0", "uvcvideo"),
+            ("video10", "bcm2835-codec"),
+            ("video14", "bcm2835-isp"),
+            ("video19", "rpi-hevc-dec"),
+            ("video20", "pispbe"),
+        ] {
+            let device = root.join("class/video4linux").join(node).join("device");
+            std::fs::create_dir_all(&device).expect("device");
+            let folder = root.join("bus/drivers").join(driver);
+            std::fs::create_dir_all(&folder).expect("driver");
+            std::os::unix::fs::symlink(&folder, device.join("driver")).expect("link");
+        }
+        assert!(!is_processor(&root, "video0"), "a USB camera");
+        for node in ["video10", "video14", "video19", "video20"] {
+            assert!(is_processor(&root, node), "{node}");
+        }
+        // A node without a driver link, for example a virtual camera.
+        assert!(!is_processor(&root, "video1"));
+        assert!(!is_processor(&root, "video99"));
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

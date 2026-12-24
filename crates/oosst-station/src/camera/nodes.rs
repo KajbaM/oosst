@@ -108,28 +108,32 @@ fn by_id_alias(by_id_dir: &Path, path: &Path) -> Option<String> {
         .and_then(|entry| entry.file_name().to_str().map(str::to_owned))
 }
 
-/// Lists the V4L2 nodes with their stable ids.
+/// Lists the V4L2 nodes with their stable ids. The list does not have the
+/// image and video processors of a board (FR-CAP-001).
 #[cfg(target_os = "linux")]
 pub fn list(stored: &BTreeMap<String, DeviceIdentity>) -> Vec<Node> {
     let sys_root = Path::new(super::sysfs::SYS_ROOT);
     let mut nodes: Vec<Node> = v4l::context::enum_devices()
         .into_iter()
-        .map(|node| {
+        .filter_map(|node| {
             let path = node.path().to_path_buf();
             let node_name = path
                 .file_name()
                 .and_then(|name| name.to_str())
                 .unwrap_or("unknown-camera")
                 .to_owned();
+            if super::sysfs::is_processor(sys_root, &node_name) {
+                return None;
+            }
             let (identity, speed_mbps) = super::sysfs::video_identity(sys_root, &node_name);
             let id = by_id_alias(Path::new("/dev/v4l/by-id"), &path)
                 .unwrap_or_else(|| fallback_id(&node_name, &identity));
-            Node {
+            Some(Node {
                 id,
                 path,
                 identity,
                 speed_mbps,
-            }
+            })
         })
         .collect();
     assign_stored_ids(&mut nodes, stored);
