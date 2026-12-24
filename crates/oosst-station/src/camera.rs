@@ -163,6 +163,7 @@ struct PipelineCounters {
     /// Latest light modulation report of the vision worker (FR-PAR-011).
     pub(crate) flicker: arc_swap::ArcSwapOption<oosst_core::vision::flicker::FlickerReport>,
     /// Latest image-quality metrics of the tracked circle (FR-CAL-003).
+    /// `None` before a detection and after a lost target.
     pub(crate) image_quality: arc_swap::ArcSwapOption<oosst_core::vision::quality::ImageQuality>,
     /// Nominal frame period of the opened mode, µs (0 before the open).
     period_us: AtomicI64,
@@ -499,6 +500,8 @@ impl PipelineCounters {
         let captured = self.captured.load(Ordering::Relaxed);
         let processed = self.processed.load(Ordering::Relaxed);
         serde_json::json!({
+            // The number of this capture: a new value means a new start.
+            "run": self.run,
             "running": ended_us == 0, "elapsed_s": seconds,
             "captured": captured, "processed": processed,
             "capture_fps": captured as f64 / seconds,
@@ -534,7 +537,9 @@ impl PipelineCounters {
             // Light modulation of the last 2 s (FR-PAR-011); null before 1 s of frames.
             "flicker": self.flicker.load_full().map(|report| serde_json::json!(*report)),
             // Sharpness, contrast and blur of the tracked circle (FR-CAL-003).
-            "image_quality": self.image_quality.load_full().map(|quality| serde_json::json!(*quality)),
+            // A capture that ended has no current value.
+            "image_quality": self.image_quality.load_full().filter(|_| ended_us == 0)
+                .map(|quality| serde_json::json!(*quality)),
             "error": self.error.load_full().map(|error| (*error).clone()),
         })
     }

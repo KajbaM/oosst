@@ -1,0 +1,49 @@
+/* Focus bar of the camera image (FR-CAL-003, docs/13 §7.1). */
+.focus-meter {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 6px 12px;
+  width: min(100%, 640px);
+  margin: 10px 0;
+  color: var(--soft);
+  font-size: 11px;
+}
+.focus-meter-track {
+  position: relative;
+  height: 14px;
+  background: var(--n-15-2);
+  border: 1px solid var(--n-30);
+}
+.focus-meter-track .focus-meter-value {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--orange);
+}
+.focus-meter-sharp .focus-meter-track .focus-meter-value {
+  background: var(--lime);
+}
+.focus-meter-track .focus-meter-target,
+.focus-meter-track .focus-meter-best {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  transform: translateX(-1px);
+}
+.focus-meter-track .focus-meter-target {
+  background: var(--n-57);
+}
+.focus-meter-track .focus-meter-best {
+  background: var(--paper);
+}
+.focus-meter strong {
+  min-width: 42px;
+  color: var(--paper);
+  font-size: 13px;
+  text-align: right;
+}
+.focus-meter p {
+  grid-column: 1 / -1;
+  margin: 0;
+}

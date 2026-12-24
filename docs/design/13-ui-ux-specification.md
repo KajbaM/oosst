@@ -492,6 +492,7 @@ Trend and Score-by-aiming-time charts are also available. Every graph supports *
   - Changes apply live, with a per-control debounce (independent timers), then a read-back. A typed value applies at Enter or when the field loses the focus. A mismatch shows an amber icon.
   - Buttons: "Re-read from device", "Save to equipment profile", "Restore profile values".
 - Live preview with debug overlays and live stats: actual fps, exposure, mean brightness, contrast, sharpness index.
+- *Added 2026-12-24 (FR-CAL-003, change `focus-indicator`):* while the preview is open, a **focus bar** is below it (`10` §6.2). The bar has a mark at the limit of a sharp edge and a mark at the best value. "Reset best" starts the best value again, for example after a change of the distance. A text tells the user to turn the focus ring, or that the station does not find the black disc. The simple mode also has the bar. The image-quality step of the wizard has the same bar. The page reads the value 5 times per second.
 
 ### 7.2 Devices → Microphone
 - Device picker; live level meter with noise floor and threshold lines; 5 s scrolling envelope.

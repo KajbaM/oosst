@@ -36,6 +36,7 @@ import type {
   CameraPerformance,
   CameraSettingsSnapshot,
 } from './types';
+import LiveFocusMeter from './FocusMeter';
 import { t } from './i18n';
 import { AdvancedChangedNotice, showsSetting, UiModeSwitch, useHiddenSettings, useUiMode } from './uiMode';
 import { cameraBackendLabel, noCamerasText, parsePlatform, type StationPlatform } from './platform';
@@ -708,6 +709,9 @@ export default function CameraSettings({
             />
           ) : (
             <div className="camera-preview-empty">{t('camera.previewOffStartingBriefly')}</div>
+          )}
+          {previewing && vision && selectedDevice?.available && (
+            <LiveFocusMeter deviceId={selectedDevice.id} />
           )}
           <PreviewLimitFields />
           {pipelinePerformance && (

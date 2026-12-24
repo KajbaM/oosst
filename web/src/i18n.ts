@@ -470,6 +470,13 @@ const en = {
   'wizard.orientation.proposal':
     'Proposal: rotation {rotate}° · mirror horizontally {mirrorH} · mirror vertically {mirrorV}',
   'wizard.orientation.noProposal': 'No orientation fits the two moves. Do the step again.',
+  'focus.label': 'Focus',
+  'focus.value': '{value} %',
+  'focus.reset': 'Reset best',
+  'focus.sharp': 'The image is sharp.',
+  'focus.turnTheLens': 'The image is not sharp. Turn the focus ring until the bar has its highest value.',
+  'focus.noDisc': 'The station does not find the black disc. Point the camera at the target.',
+  'focus.detail': 'Best value {best} % · edge width {width} px',
   'wizard.imageQuality.waiting':
     'Aim at the target. The station measures the image when it tracks the black circle.',
   'wizard.imageQuality.instruction':

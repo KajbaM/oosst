@@ -398,6 +398,8 @@ export interface WireEvent {
 }
 
 export interface CameraPerformance {
+  /** The number of the capture: a new value means that the camera started again. */
+  run: number;
   running: boolean;
   elapsed_s: number;
   captured: number;
@@ -414,9 +416,12 @@ export interface CameraPerformance {
   rate?: CameraRate;
   /** Light modulation of the last 2 s (FR-PAR-011); null before 1 s of frames. */
   flicker?: { light_hz: number; alias_hz: number; amplitude_pct: number; warn: boolean } | null;
-  /** Image quality of the tracked circle (FR-CAL-003); null before a detection. */
+  /** Image quality of the tracked circle (FR-CAL-003); null before a detection and after a lost target. */
   image_quality?: {
     edge_width_px: number | null;
+    /** Focus value of the edge width, 0 to 100 %, and the value at the limit of a sharp edge. */
+    focus_pct: number | null;
+    focus_target_pct: number;
     contrast: number | null;
     blur_mm: number | null;
     sharp: boolean;
