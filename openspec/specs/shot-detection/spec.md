@@ -283,6 +283,10 @@ Priority: S (Should) · Milestone: M7 · Ref: 09 §5.1 · Origin: `docs/archive/
 - **WHEN** an `air_pistol` equipment profile has stored fingerprints for `dry`, `air` and `cartridge` (`crates/oosst-station/src/history/tests.rs`)
 - **THEN** after the migration the profile has `dry` from `dry` and `live` from `air`, the `cartridge` template is kept under `retired` and is not used, and the station logs each moved and each retired template
 
+#### Scenario: A coach cannot teach
+- **WHEN** a client with the role `coach` opens Settings → Sound (`web/e2e/role.spec.ts`, `web/src/ShotTeaching.test.tsx`)
+- **THEN** the page shows the state of each fingerprint and the text "Only an owner device can teach a shot.", and it has no button to teach, save, cancel or forget
+
 ### Requirement: FR-SHOT-010 Sound event log with decisions, reasons and a waveform
 The station SHALL log each decided sound candidate of a session with its decision, its reason code (docs/09 §5.3), its level, its fire kind, its similarities and its envelope from 250 ms before to 250 ms after the onset.
 

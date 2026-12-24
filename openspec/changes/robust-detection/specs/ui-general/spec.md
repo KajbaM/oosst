@@ -34,3 +34,7 @@ Priority: S (Should) · Milestone: M9 · Ref: 13 §1
 #### Scenario: No empty tab in the simple mode
 - **WHEN** the browser is in the simple mode and opens Settings, and then `/#settings/detection` (`web/e2e/uiMode.spec.ts`, `web/src/settingsGroups.test.ts`)
 - **THEN** the tabs are Camera, Calibration, Sound, Library and Station, each with content, and the link shows Calibration, which has the same target tools; the advanced mode shows all seven tabs
+
+#### Scenario: Hub settings
+- **WHEN** the browser is in the simple mode and opens the Settings of the hub page, then turns on the advanced mode there (`web/e2e/hub.spec.ts`)
+- **THEN** the page first hides the mDNS setting, and it shows the mDNS setting after the switch

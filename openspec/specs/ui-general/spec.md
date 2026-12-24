@@ -237,3 +237,7 @@ Priority: S (Should) · Milestone: M9 · Ref: 13 §1
 #### Scenario: Every setting has a level
 - **WHEN** the settings coverage test runs
 - **THEN** it fails for a key of the served settings schema without `x-oosst-level` `basic` or `advanced`
+
+#### Scenario: Hub settings
+- **WHEN** the browser is in the simple mode and opens the Settings of the hub page, then turns on the advanced mode there (`web/e2e/hub.spec.ts`)
+- **THEN** the page first hides the mDNS setting, and it shows the mDNS setting after the switch
