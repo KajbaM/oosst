@@ -346,6 +346,65 @@ test('FR-CAL-007 the wizard calibrates a new station that has no scale', async (
   }
 });
 
+test('FR-UI-010 the start guide opens a demo with one click, and the next step of the camera setup', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(90_000);
+  const station = await startStation(request, (folder) =>
+    writeScenario(folder, { ...readScenario('cal_scale_lock.json'), camera: { calibrated: false } }),
+  );
+  try {
+    await page.goto(station.base);
+    const guide = page.getByRole('region', { name: 'Get started' });
+    const steps = guide.getByRole('list', { name: 'Steps of the camera setup' }).getByRole('listitem');
+    await expect(steps).toHaveText(['Camera(done)', 'Microphone(done)', 'Calibration(open)']);
+    // The guide tells the next step, so the page has no second line for it.
+    await expect(page.getByRole('button', { name: 'Open settings' })).toHaveCount(0);
+    await guide.getByRole('button', { name: 'Calibrate' }).click();
+    await expect(page.getByRole('button', { name: 'Start wizard' })).toBeVisible();
+    await page.getByRole('tab', { name: 'Live', exact: true }).click();
+
+    // The demo runs at once, without the New session dialog.
+    await guide.getByRole('button', { name: 'Try a demo' }).click();
+    const notice = page.getByRole('region', { name: 'About the demo' });
+    await expect(notice).toContainText('This is a demo with a simulated shooter');
+    await expect(guide).toBeHidden();
+    const session = async () =>
+      (await (await request.get(`${station.base}/api/v1/session`)).json()) as {
+        status: string;
+        input_mode: string;
+      };
+    expect(await session()).toMatchObject({ status: 'running', input_mode: 'simulator' });
+    await expect(page.getByTestId('summary-shots')).not.toHaveText('0', { timeout: 30_000 });
+    await notice.getByRole('button', { name: 'End the demo and set up my camera' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Camera' })).toBeVisible();
+    await expect.poll(async () => (await session()).status).toBe('ended');
+  } finally {
+    await station.stop();
+  }
+});
+
+test('FR-UI-010 a hidden start guide stays hidden, and the readiness line comes back', async ({
+  page,
+  request,
+}) => {
+  const station = await startStation(request, (folder) =>
+    writeScenario(folder, { ...readScenario('cal_scale_lock.json'), camera: { calibrated: false } }),
+  );
+  try {
+    await page.goto(station.base);
+    const guide = page.getByRole('region', { name: 'Get started' });
+    await guide.getByRole('button', { name: 'Hide this guide' }).click();
+    await expect(page.getByRole('button', { name: 'Open settings' })).toHaveCount(1);
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'Open settings' })).toHaveCount(1);
+    await expect(guide).toBeHidden();
+  } finally {
+    await station.stop();
+  }
+});
+
 /** The horizontal sweep, then the vertical sweep (the station test `roll_scenario`). */
 function sweeps(folder: string): string {
   const scenario = readScenario('cal_sweep_horizontal.json');

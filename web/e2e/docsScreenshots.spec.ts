@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -20,6 +20,13 @@ const root = join(process.cwd(), '..');
 const images = join(root, 'docs', 'user', 'images');
 const binary = join(root, 'target', 'debug', 'oosst-station');
 const scenario = join(root, 'testdata', 'scenarios', 'basic_ap10.json');
+/** The same scenario without a calibration, as after an installation. */
+function newStation(folder: string): string {
+  const file = join(folder, 'scenario.json');
+  const content = JSON.parse(readFileSync(scenario, 'utf8')) as object;
+  writeFileSync(file, JSON.stringify({ ...content, camera: { calibrated: false } }));
+  return file;
+}
 
 async function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -45,7 +52,7 @@ test('user-guide screenshots from the simulator', async ({ page, request }) => {
   const port = await freePort();
   const child: ChildProcess = spawn(
     binary,
-    ['--no-open', '--no-tray', '--port', String(port), '--simulate', scenario],
+    ['--no-open', '--no-tray', '--port', String(port), '--simulate', newStation(folder)],
     {
       env: {
         ...process.env,
@@ -70,17 +77,15 @@ test('user-guide screenshots from the simulator', async ({ page, request }) => {
     expect(named.ok()).toBe(true);
     await page.setViewportSize({ width: 1280, height: 800 });
 
-    // Live view before a session: the readiness popover of the top bar.
+    // Live view of a new station: the start guide.
     await page.goto(`${base}/`);
-    await page.getByRole('button', { name: /^Readiness: / }).click();
-    await expect(page.getByRole('dialog', { name: 'Readiness checklist' })).toBeVisible();
-    await shot(page, 'quick-start-02-readiness.png');
-    await page.keyboard.press('Escape');
+    await expect(page.getByRole('region', { name: 'Get started' })).toBeVisible();
+    await shot(page, 'quick-start-guide.png');
 
     // The New session dialog.
     await page.getByRole('button', { name: 'New session' }).click();
     await expect(page.getByRole('form', { name: 'New session' })).toBeVisible();
-    await shot(page, 'quick-start-03-new-session.png');
+    await shot(page, 'sessions-new-session.png');
     await page.keyboard.press('Escape');
 
     // Settings: the device cards.
@@ -98,14 +103,12 @@ test('user-guide screenshots from the simulator', async ({ page, request }) => {
     await teach.evaluate((element) => element.scrollIntoView({ block: 'center' }));
     await shot(page, 'setup-sound.png');
 
-    // The Live view with a simulated session (quick start, step 10). It comes
-    // last, because the session changes the top bar of the other views.
+    // The Live view with the demo session (quick start, step 4). It comes
+    // last, because the session changes the top bar of the other views. The
+    // image is also in the README, so it does not have the notice of the demo.
     await page.getByRole('tab', { name: 'Live' }).click();
-    await page.getByRole('button', { name: 'New session' }).click();
-    const form = page.getByRole('form', { name: 'New session' });
-    await form.getByLabel('Session name').fill('First try');
-    await form.getByRole('button', { name: 'Simulator' }).click();
-    await form.getByRole('button', { name: 'Create session' }).click();
+    await page.getByRole('button', { name: 'Try a demo' }).click();
+    await page.getByRole('button', { name: 'Hide this guide' }).click();
     await expect(page.getByTestId('summary-shots')).toHaveText(/^([3-9]|\d\d)$/, { timeout: 120_000 });
     await shot(page, 'quick-start-live.png');
   } finally {
