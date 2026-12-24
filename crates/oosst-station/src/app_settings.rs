@@ -59,6 +59,8 @@ pub struct AppSettingsStore {
     write: Mutex<()>,
     /// Why the saved file could not be used, shown to the user (A10).
     load_error: Option<String>,
+    /// The file is damaged and still at its path (NFR-REL-009).
+    damaged: crate::stored_file::Damaged,
     /// The settings of a version 1 file, until [`Self::convert_v1`]
     /// converts them with the context of the library.
     v1_settings: Mutex<Option<Value>>,
@@ -92,7 +94,8 @@ impl AppSettingsStore {
 
     /// Loads `path`. A missing file gives defaults; an unreadable or invalid
     /// file gives defaults plus a visible `load_error`, and the file is left
-    /// untouched until the user saves a valid change.
+    /// untouched until the user saves a valid change. That save keeps the
+    /// damaged file as `settings.v2.damaged.json` (NFR-REL-009).
     #[cfg(test)]
     pub fn load_from(path: PathBuf) -> Self {
         Self::load_with_fallback(path, None, None)
@@ -159,8 +162,10 @@ impl AppSettingsStore {
                 }
             },
         };
+        let damaged = crate::stored_file::Damaged::new(load_error.is_some() && source == path);
         Self {
             path,
+            damaged,
             base: ArcSwap::from_pointee(settings.clone()),
             equipment: ArcSwap::from_pointee(Value::Object(serde_json::Map::new())),
             current: ArcSwap::from_pointee(settings),
@@ -249,6 +254,9 @@ impl AppSettingsStore {
         let layer = layer.map_or_else(|| self.equipment.load_full(), Arc::new);
         let next = Arc::new(base.apply_patch(&layer)?);
         self.keep_v1_copy()
+            .map_err(|error| SettingsError(vec![format!("saving settings: {error}")]))?;
+        self.damaged
+            .set_aside(&self.path)
             .map_err(|error| SettingsError(vec![format!("saving settings: {error}")]))?;
         write_atomically(&self.path, &base)
             .map_err(|error| SettingsError(vec![format!("saving settings: {error}")]))?;
@@ -450,12 +458,8 @@ fn write_atomically(path: &Path, settings: &Settings) -> Result<(), String> {
         settings: serde_json::to_value(settings).map_err(|e| e.to_string())?,
     };
     let text = serde_json::to_string_pretty(&file).map_err(|e| e.to_string())?;
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
-    let temporary = path.with_extension("json.tmp");
-    std::fs::write(&temporary, text).map_err(|e| e.to_string())?;
-    std::fs::rename(&temporary, path).map_err(|e| e.to_string())
+    crate::stored_file::replace(path, text.as_bytes(), crate::stored_file::Access::Default)
+        .map_err(|e| e.to_string())
 }
 
 fn default_path(config_dir: &std::path::Path) -> PathBuf {
@@ -773,6 +777,21 @@ mod tests {
             assert!(store.load_error().is_some());
             assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
         }
+    }
+
+    #[test]
+    fn nfr_rel_009_a_save_keeps_the_damaged_settings_file() {
+        let path = temp_path("settings.v2.json");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, "{not json").unwrap();
+        let store = AppSettingsStore::load_from(path.clone());
+        store.patch(&json!({"kf": {"q": 10.0}})).unwrap();
+        store.patch(&json!({"kf": {"q": 11.0}})).unwrap();
+        let restored = AppSettingsStore::load_from(path.clone());
+        assert_eq!(restored.load_error(), None);
+        assert_eq!(restored.current().kf.q, 11.0);
+        let copy = path.with_file_name("settings.v2.damaged.json");
+        assert_eq!(std::fs::read_to_string(copy).unwrap(), "{not json");
     }
 
     #[test]

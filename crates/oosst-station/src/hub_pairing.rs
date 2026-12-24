@@ -21,7 +21,7 @@ use crate::{
     hub_identity,
     hub_stations_api::{api_error, discovery},
     shooters_api::ApiError,
-    AppState,
+    stored_file, AppState,
 };
 use axum::{
     extract::{Path, State},
@@ -71,18 +71,22 @@ pub struct Tokens {
     file: Option<PathBuf>,
     map: Mutex<BTreeMap<String, StoredToken>>,
     save: Mutex<()>,
+    /// The file is damaged and still at its path (NFR-REL-009).
+    damaged: stored_file::Damaged,
 }
 
 impl Tokens {
     /// The tokens of `file`. A load failure is logged, and the hub starts
     /// without tokens (A10).
     pub fn open(file: PathBuf) -> Self {
+        let damaged = stored_file::Damaged::default();
         let map = match load(&file) {
             Ok(tokens) => tokens
                 .into_iter()
                 .map(|token| (token.station_id.clone(), token))
                 .collect(),
             Err(error) => {
+                damaged.mark();
                 tracing::warn!(%error, path = %file.display(), "hub station tokens not loaded");
                 BTreeMap::new()
             }
@@ -91,6 +95,7 @@ impl Tokens {
             file: Some(file),
             map: Mutex::new(map),
             save: Mutex::new(()),
+            damaged,
         }
     }
 
@@ -168,28 +173,11 @@ impl Tokens {
             tokens: lock(&self.map).values().cloned().collect(),
         };
         let text = serde_json::to_string_pretty(&file).map_err(|error| error.to_string())?;
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
-        }
-        let temporary = path.with_extension("json.tmp");
-        write_private(&temporary, text.as_bytes()).map_err(|error| error.to_string())?;
-        std::fs::rename(&temporary, path).map_err(|error| error.to_string())
+        self.damaged
+            .set_aside(path)
+            .and_then(|()| stored_file::replace(path, text.as_bytes(), stored_file::Access::Owner))
+            .map_err(|error| error.to_string())
     }
-}
-
-/// Writes `bytes` to a new file that only the user can read on Unix.
-fn write_private(path: &FilePath, bytes: &[u8]) -> std::io::Result<()> {
-    use std::io::Write;
-    let mut options = std::fs::OpenOptions::new();
-    options.write(true).create(true).truncate(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    let mut file = options.open(path)?;
-    file.write_all(bytes)?;
-    file.sync_all()
 }
 
 /// The tokens of `path`. A missing file gives none.
@@ -359,4 +347,24 @@ pub async fn verify_all(discovery: &Discovery) -> BTreeMap<String, Check> {
         checks.insert(station_id, check);
     }
     checks
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nfr_rel_009_a_new_token_keeps_the_damaged_token_file() {
+        let folder =
+            std::env::temp_dir().join(format!("oosst-hub-tokens-{}", uuid::Uuid::now_v7()));
+        std::fs::create_dir_all(&folder).expect("folder");
+        let path = folder.join(TOKENS_FILE);
+        std::fs::write(&path, "{\"schema\":").expect("damaged file");
+        Tokens::open(path.clone()).insert_for_test("station-a", "token-a");
+        let restored = Tokens::open(path.clone());
+        assert_eq!(restored.token("station-a").as_deref(), Some("token-a"));
+        let copy = std::fs::read_to_string(stored_file::damaged_path(&path)).expect("copy");
+        assert_eq!(copy, "{\"schema\":");
+        std::fs::remove_dir_all(folder).expect("cleanup");
+    }
 }

@@ -76,6 +76,7 @@ mod shot_decision;
 mod sim;
 mod sources;
 mod station_platform;
+mod stored_file;
 mod target_registry;
 mod targets_api;
 mod thread_priority;

@@ -1488,7 +1488,8 @@ const en = {
     'Calibration is {days} days old. Check the zero or run the calibration wizard again.',
   'status.storageUnavailableSessionsNot': 'Storage is not available. The station does not save sessions.',
   'status.storageError': 'Storage error: {value}',
-  'status.settingsCouldNotLoaded': 'Could not load the settings: {settingsError}',
+  'status.settingsCouldNotLoaded':
+    'OOSST could not read a settings file, so its default settings apply. The next save keeps the damaged file. {settingsError}',
   'status.requestFailed': 'request failed',
   'station.stationNotConnected': 'The station is not connected.',
   'station.stationCommandFailed': 'Station command failed.',
@@ -2533,7 +2534,8 @@ const en = {
     'Time without a valid detection before the tracker searches the whole frame again.',
   'tracking.framesLock': 'Frames to lock on',
   'tracking.consecutiveValidFramesNeeded': 'Consecutive valid frames needed before an aiming episode starts.',
-  'tracking.savedSettingsCouldNot': 'Saved settings could not be read: {load_error}',
+  'tracking.savedSettingsCouldNot':
+    'OOSST could not read the saved settings, so the default settings apply. {load_error}',
   'tracking.trackingSettingsUnavailable': 'Tracking settings unavailable',
   'tracking.couldNotSaveTracking': 'Could not save tracking settings',
   'tracking.trackingDetection': 'Tracking and detection',
