@@ -449,6 +449,7 @@ export default function HistoryView({
     sessionId,
     number: episodeNumber,
     target: detail?.target ?? null,
+    faces: detail?.snapshot.faces,
   });
   useEffect(() => {
     setEpisodeNumber(null);
@@ -1112,7 +1113,7 @@ export default function HistoryView({
                             }
                           : null
                       }
-                      target={(episodeNumber === null && shownTarget) || detail.target}
+                      target={(episodeNumber === null ? shownTarget : recordedEpisode.face) || detail.target}
                       trace={episodeNumber === null ? trace : recordedEpisode.trace}
                       recorded
                       live={episodeNumber === null && shot ? recordedLive : null}
@@ -1124,7 +1125,7 @@ export default function HistoryView({
                       traceOverlays={overlays}
                       {...recordedRenderers(
                         episodeNumber === null ? model : recordedEpisode.model,
-                        (episodeNumber === null && shownTarget) || detail.target,
+                        (episodeNumber === null ? shownTarget : recordedEpisode.face) || detail.target,
                       )}
                       autoPlay={resumeReplay}
                       onPlayingChange={(playing) => {

@@ -1516,6 +1516,7 @@ function TargetViewContent({
             pointers.current.delete(event.pointerId);
             tapStart.current = null;
           }}
+          data-target-id={target?.id ?? ''}
           data-trace-points={trace?.points ?? 0}
           data-overlay-traces={traceOverlays?.length ?? 0}
           data-brush-segments={

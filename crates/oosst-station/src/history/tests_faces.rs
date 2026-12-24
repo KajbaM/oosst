@@ -2,14 +2,17 @@
 //! FR-DATA-005, docs/12 §3.4): each shot keeps the face that it was shot
 //! on, and the session file has the calibration of each face.
 
+use super::tests::point;
 use super::*;
 use crate::history::{
     calibration::{CalibrationEvent, NewVersion, VersionReason},
     correction::ShotCorrection,
     rows::{Extra, RunRow},
 };
-use crate::session_actor::view::SessionFace;
-use oosst_core::{correction::CorrectionScope, geometry::CalibrationParams};
+use crate::session_actor::view::{EpisodeKind, EpisodeView, SessionFace};
+use oosst_core::{
+    correction::CorrectionScope, geometry::CalibrationParams, vision::EpisodeEndReason,
+};
 use std::path::{Path, PathBuf};
 
 const SESSION: &str = "swapped";
@@ -80,6 +83,30 @@ async fn swapped(name: &str, faces: bool) -> (PathBuf, Arc<HistoryStore>, Histor
         .expect("created");
     snapshot.target_id = RAPID.into();
     snapshot.shots = vec![shot(1, PRECISION, 9), shot(2, RAPID, 10)];
+    // One episode without a shot on each face.
+    let episode = |id, t_start_us| EpisodeView {
+        id,
+        t_start_us,
+        t_end_us: t_start_us + 1_500_000,
+        kind: EpisodeKind::NonShot,
+        shot_ids: Vec::new(),
+        valid_samples: 151,
+        end_reason: EpisodeEndReason::PostShot,
+        preview: false,
+    };
+    snapshot.episodes = vec![episode(1, 3_000_000), episode(2, 8_000_000)];
+    let mut points = Vec::new();
+    for (seq, start) in [(0, 3_000_000), (1000, 8_000_000)] {
+        points.extend((0..=150_u32).map(|i| {
+            point(
+                start + i64::from(i) * 10_000,
+                1.0,
+                seq + u64::from(i),
+                start,
+                i == 0,
+            )
+        }));
+    }
     if faces {
         snapshot.faces = [PRECISION, RAPID]
             .map(|id| SessionFace {
@@ -91,6 +118,7 @@ async fn swapped(name: &str, faces: bool) -> (PathBuf, Arc<HistoryStore>, Histor
     }
     writer
         .commit(SaveRequest {
+            points,
             calibration_events,
             extra: Extra {
                 runs: vec![run(0, PRECISION, 0), run(1, RAPID, 5_000_000)],
@@ -141,6 +169,21 @@ async fn fr_sco_009_history_scores_each_shot_on_its_own_face() {
             .await
             .expect("corrected");
         assert_eq!(scores(&path), [(9, 9), (10, 10)], "faces {faces}");
+        cleanup(&path);
+    }
+}
+
+/// FR-REP-005, FR-MOD-008: the episode answer names the face that was up,
+/// so the replay draws the correct target.
+#[tokio::test]
+async fn fr_rep_005_an_episode_names_its_face_after_a_target_swap() {
+    for faces in [true, false] {
+        let (path, store, _writer) = swapped("faces-episode", faces).await;
+        let face = |number| {
+            let detail = store.episode(SESSION, number).expect("read");
+            detail.expect("episode")["episode"]["target_id"].clone()
+        };
+        assert_eq!([face(1), face(2)], [PRECISION, RAPID], "faces {faces}");
         cleanup(&path);
     }
 }
