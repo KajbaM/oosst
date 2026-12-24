@@ -10,6 +10,8 @@
 
 The user's first candidate device is a **Garmin Venu 4** smartwatch.
 
+*Planned 2026-12-24.* The project owner asked for the sensors. Six OpenSpec changes describe the work, in this order: `sensor-streams` (common base), `ble-heart-rate`, `respiration`, `gun-imu`, `trigger-pressure`, `garmin-watch-app`. No sensor code exists yet. ADR-026 (proposed) has the choice of the libraries, and `21` Q-SEN-1 to Q-SEN-11 have the questions for the owner.
+
 ---
 
 ## 1. Extension points (must exist in v1)
@@ -57,30 +59,36 @@ struct StreamSample { stream: StreamHandle, t_src: Option<i64 /*device time, ns*
 Every sensor stream is mapped to the session clock by a **per-stream clock model** (X4):
 - **Device timestamps available** (for example Polar PMD frames carry sensor time): fit `t_session = a + b·t_device` by robust regression. Use the **lower envelope** of (arrival − device time), because transport latency is positive and variable. Refit continuously over a 60 s window. Store the residual.
 - **No device timestamps** (for example the standard BLE Heart Rate Measurement): t = arrival time − the typical transport latency (configurable, default 30 ms for BLE notifications). Mark the stream as `coarse` (±50 ms).
-- **Event-based alignment.** This is the most accurate method for gun-mounted sensors. The **tap test** (`09-shot-detection-and-av-sync.md` §6.2) also produces a spike in a gun-mounted accelerometer. Cross-correlating the accelerometer spike with the audio onset gives a sub-millisecond offset. The wizard reuses the same procedure.
+- **RR intervals without a time** *(corrected 2026-12-24)*. A Heart Rate Measurement comes up to one second after its last beat, so the arrival time is not the time of the beat. The sum of the RR intervals gives the distance between the beats. A line through the lower envelope of the arrival times gives their position. In a simulation, the width of the error band was 15 ms (median) after 20 min and 31 ms after 2 min. A constant delay in the sensor stays unknown (`ble-heart-rate`, design decision 4).
+- **Device with an answer to a time request** (USB serial): the pair with the smallest round trip gives the offset, as in `17` §3.8. The expected error is 1.5 ms or less (synthetic test).
+- **Camera and IMU**: the angular rate and the aim velocity show the same movement. Their cross-correlation gives the offset to the camera without a tap (`gun-imu`, design decision 2).
+- **Event-based alignment.** This is the most accurate method for gun-mounted sensors. The **tap test** (`09-shot-detection-and-av-sync.md` §6.2) also produces a spike in a gun-mounted accelerometer. At 1000 Hz, one tap gives the offset to about 1 ms, and the median of 5 or more taps is better (*corrected 2026-12-24*: a sub-millisecond offset is not verified). The wizard reuses the same procedure.
 - **Post-hoc imports** (FIT files): align by wall clock (UTC), then refine by cross-correlation of heart rate with any live HR stream if one is available, else offer manual nudging in the timeline.
-- The stream's clock metadata (method, offset, drift, residual) is stored in `stream.clock_json`. Analyzers use it to decide whether a metric is valid. For example, cardiac phase at the shot requires a residual ≤ 10 ms.
+- The stream's clock metadata (method, offset, drift, residual) is stored in `stream.clock_json`. Analyzers use it to decide whether a metric is valid. For example, cardiac phase at the shot requires a residual ≤ 10 ms. With the standard Heart Rate Service this is a relative phase, because the constant delay of the sensor is not known.
 
-## 4. Device notes (research summary, 2026)
+## 4. Device notes (research summary, 2026; Garmin rows and ADC data checked again on 2026-12-24)
 
 | Device | Live data to a laptop | Path | Notes |
 |---|---|---|---|
-| **Garmin Venu 4** (also Venu 3) | Heart rate **BPM only**, about 1 Hz | "Broadcast heart rate" is open and unauthenticated. Over standard BLE (Heart Rate Service 0x180D) it is readable by any BLE central, native or Chrome Web Bluetooth. | Over **BLE the watch broadcast carries no RR intervals**. Its simultaneous **ANT+** broadcast does include beat timing, so a USB ANT+ stick can give RR natively. Sources: Garmin support "Devices that broadcast heart rate data"; community tests. |
-| Garmin Venu 4 + Connect IQ app | Accelerometer, gyroscope and heart-beat intervals (sensor listener; rates device-dependent) | Only through a **phone relay**: `Communications.transmit()` to a companion phone app, then the network to the station. The watch cannot act as a BLE peripheral for a laptop. | Not real-time and not deterministic (≫ 100 ms). Respiration is available only as a slow breaths/min value, not a waveform. **Lowest priority.** |
-| Garmin FIT files | HRV (RR arrays), HR, respiration rate, … (post-hoc) | Import the activity FIT file and parse it with the FIT SDK (JS/C++ SDKs exist) | Good for post-session HRV analysis. Alignment per §3. |
+| **Garmin Venu 4** (also Venu 3) | Heart rate in **BPM**, over standard BLE (Heart Rate Service 0x180D), also during an activity | "Broadcast Heart Rate" on the watch. Each BLE central can read it. | The [manual](https://www8.garmin.com/manuals/webhelp/GUID-2CF5620C-E585-4E0A-9CC3-9565533EEE4D/EN-US/Venu_4_OM_EN-US.pdf) shows a Bluetooth and an ANT+ symbol for the broadcast. **RR intervals over BLE: probably not, not verified for the Venu 4.** The reports are from [another watch](https://forums.garmin.com/sports-fitness/running-multisport/f/forerunner-745/243411/broadcast-heart-rate-r-r-intervals) and from a [wrist band](https://wearablesignal.com/garmin-cirqa-hrv-tracking/); the band sends RR over ANT+. The service has no field for respiration. Update rate and pairing need: not verified. |
+| Garmin Venu 4 + Connect IQ app (API level 6.0) | Beat intervals in ms, respiration rate as a number, accelerometer and gyroscope in blocks of 1 to 4 s | **Watch app writes to a GATT server on the station.** *(Corrected 2026-12-24: a phone relay is not necessary.)* The app has the [BLE central role only](https://developer.garmin.com/connect-iq/api-docs/Toybox/BluetoothLowEnergy.html) and writes 20 bytes at most. So the station is the peripheral. | A web request through the phone needs HTTPS, so a LAN station is not reachable. The respiration rate is slow, and its accuracy for a standing shooter is not verified. Change `garmin-watch-app`. **Lowest priority**, after a test on the watch. |
+| Garmin FIT files | Beat intervals (`hrv`), HR, respiration rate (`enhanced_respiration_rate`), … (post-hoc) | Import the activity FIT file. The watch needs "Log HRV". The content for a Venu 4 is not verified. | The [licence of the FIT SDK](https://github.com/garmin/fit-python-sdk/blob/main/LICENSE.txt) (section 2 d) does not agree with the AGPL, so the station needs another parser (Q-SEN-10). Alignment per §3. |
 | **Polar H10** chest strap | HR + **RR** (1 Hz, standard HRS); **ECG 130 Hz**; accelerometer 25–200 Hz (±2–8 g) | HRS through any BLE central. ECG and accelerometer through Polar's PMD service, which has a published protocol specification. | **Recommended first sensor for cardiac-phase analysis.** The accelerometer also gives chest movement, from which breathing can be derived. |
 | Polar Verity Sense, Movesense | HR, PPG/ECG, IMU | BLE (standard HRS + vendor services) | Alternatives |
-| **DIY gun IMU** (ESP32/nRF52 + IMU such as BMI270/ICM-42688) | Accelerometer and gyroscope at 200–1000 Hz | BLE GATT custom service, or USB serial | Tremor, vibration, cant, recoil. Mounted on the gun, so it is also tap-test synchronisable. |
-| **DIY trigger force** (load cell + ADC ≥ 500 SPS, for example ADS1220) | Force in N, 500–2000 Hz | BLE or serial | An HX711 (≤ 80 SPS) is too slow for detailed pull profiles. A **trigger contact switch** could become an additional, exact shot-trigger source. |
+| **DIY gun IMU** (ESP32/nRF52 + IMU such as BMI270, ICM-42688-P or LSM6DSV16X) | Accelerometer and gyroscope at 200–1000 Hz | USB serial first (1000 Hz), BLE GATT later (400 Hz) | Tremor, vibration, cant, movement at the release. The recoil goes above ±16 g (not measured). Candidates with links: change `gun-imu`. |
+| **DIY trigger force** (load cell + ADC ≥ 500 SPS, for example ADS1220 with up to 2000 SPS) | Force in N, 500–2000 Hz | USB serial first, BLE later | An HX711 (≤ 80 SPS) and a NAU7802 (≤ 320 SPS) are too slow for detailed pull profiles. The range must be 20 N or more. Hardware not decided (Q-SEN-5). A **trigger contact switch** could become an additional, exact shot-trigger source. Safety rules and candidates: change `trigger-pressure`. |
 | Respiration belt (for example a strain or inductive belt) | Breathing waveform 10–50 Hz | BLE or USB (vendor-specific) | Or derive breathing from the H10 accelerometer or from ECG (EDR) |
 
-**Recommended integration order (future milestones):**
-1. Standard BLE Heart Rate Service. This covers the Garmin Venu 4 broadcast (BPM) and chest straps (BPM + RR).
-2. Polar PMD (ECG and accelerometer).
-3. FIT import (Garmin post-hoc HRV).
-4. DIY gun IMU and trigger force over BLE or serial.
-5. Optional ANT+ stick (Garmin RR live).
-6. Optional Connect IQ companion via a phone relay.
+**Recommended integration order** *(changed 2026-12-24)*:
+1. Common base with simulated sensors (`sensor-streams`).
+2. Standard BLE Heart Rate Service (`ble-heart-rate`). This covers the Garmin Venu 4 broadcast (BPM) and chest straps (BPM + RR).
+3. Respiration rate from RR intervals, then a waveform from a belt (`respiration`).
+4. DIY gun IMU over USB serial (`gun-imu`).
+5. DIY trigger force over USB serial (`trigger-pressure`). It can use the same board as the IMU.
+6. Connect IQ app and FIT import (`garmin-watch-app`), after a test on the watch.
+7. Later, without a change yet: Polar PMD (ECG and accelerometer). An ANT+ stick is not planned: the certification program ended on 2025-06-30, and we found no maintained Rust crate.
+
+**Respiration accuracy.** RR intervals give only a rate over about 60 s, and only below half of the heart rate. They cannot show the breath hold before a shot. Only a waveform sensor can show the hold. We found no validation for standing shooters.
 
 ## 5. Shot-context analyzers (metric plugins)
 
@@ -105,12 +113,13 @@ trait ShotAnalyzer {
 |---|---|---|
 | `hr.bpm_at_shot` | Mean HR over [−5 s, 0] | HR |
 | `hr.delta_10s` | HR(−1 s) − HR(−10 s) | HR |
-| `hr.cardiac_phase_pct` | (t_shot − t_last_R) / RR_current × 100. Shooting in the early part of the cardiac cycle is associated with better accuracy (Konttinen & Lyytinen 2003). | RR or ECG, clock residual ≤ 10 ms |
-| `resp.phase_at_shot`, `resp.hold_s` | Breathing phase at the shot; duration of the breath hold before the shot | Respiration |
-| `imu.tremor_8_12_rms` | Band-limited 8–12 Hz RMS of angular velocity over [−1 s, 0] (physiological tremor band) | Gun IMU |
+| `hr.cardiac_phase_pct` | (t_shot − t_last_R) / RR_current × 100. The studies do not agree: Helin 1987 found the diastole for champions; Konttinen 2003 found good results from 0 to 50 % and from 70 to 99 % of the RR interval. The results from 50 to 70 % were weaker. | RR or ECG, clock residual ≤ 10 ms |
+| `resp.level_at_shot_pct`, `resp.hold_s` | Lung level at the shot (0 = out, 100 = in); duration of the breath hold before the shot | Respiration waveform |
+| `imu.tremor_8_12_rms` | Band-limited 8–12 Hz RMS of angular velocity over the last 1 s before the shot (physiological tremor band) | Gun IMU |
 | `imu.sway_vel` | Mean angular sway velocity in the last 1 s | Gun IMU |
 | `imu.cant_deg` | Mean cant (roll) of the gun during the hold | Gun IMU |
-| `trigger.pull_ms`, `trigger.peak_n`, `trigger.smoothness` | Pull duration (from 10 % of peak to release), peak force, and the jerk of the force profile | Trigger force |
+| `imu.release_peak_dps` | Largest change of the angular rate in the last 100 ms | Gun IMU |
+| `trigger.pull_ms`, `trigger.peak_n`, `trigger.jump_pct`, `trigger.hold_150ms_pct` | Pull duration (from 10 % of peak to release), peak force, the largest rise in 50 ms, and the force that stays 0.15 s after the shot | Trigger force |
 | `aim.pulse_coupling` | Coherence between aim-trace oscillation and the RR rhythm | Aim + RR |
 
 ## 6. Browser bridge (future)
@@ -131,6 +140,7 @@ The station converts client timestamps to the session clock using the `ping/pong
 Constraints:
 - Web Bluetooth requires a **secure context**: localhost, or HTTPS with a trusted certificate.
 - On **Linux**, Chrome's Web Bluetooth needs an experimental flag.
+- [Firefox and Safari](https://caniuse.com/web-bluetooth) do not have Web Bluetooth.
 - Native BLE in the station is therefore the primary path. The bridge is secondary.
 
 ## 7. UI implications (designed in v1, populated later)
@@ -140,3 +150,12 @@ Constraints:
 - **Live views:** an optional widget area that shows any live stream's latest value or sparkline (for example "HR 72").
 - **Replay/Analysis:** a timeline lane per stream, aligned to the shot (§X6); per-shot metric cards; correlation of any metric with score.
 - **Privacy:** physiological data is local only. Exports offer "exclude physiological streams".
+  *Planned (NFR-SEC-007, `ble-heart-rate`):* the shooter gives consent before the first recording. Only the role `owner` receives the data by default. The exports also leave out the metrics with the namespace `hr` or `resp`.
+
+## 8. Wire protocol for microcontroller sensors (planned)
+
+The IMU and the trigger force sensor use one protocol, `oosst.sensor.v1`, so the choice of the microcontroller stays open. The definition is in `openspec/changes/sensor-streams/design.md`, decision 6. The implementation moves it to `17`. Summary:
+- The first transport is a USB serial port (CDC ACM) with COBS frames. A BLE service is a later option.
+- Each frame has a type, a sequence number, the device time in µs, a length and a CRC-32.
+- The device describes its streams in a `hello` message with the kind ids of §1 X1.
+- The station sends only time requests and stream settings. No message moves a part of a gun.
