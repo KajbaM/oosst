@@ -5,15 +5,17 @@ import { publishAppSettings } from './appSettings';
 import { t } from './i18n';
 import SettingsField, { type Choice } from './SettingsField';
 import {
+  changedPatch,
   formDraft,
-  formPatch,
   resetPatch,
+  resetTexts,
   settingField,
   SETTINGS_FORM_GROUPS,
   type SettingField,
   type SettingsFormGroup,
 } from './settingFields';
 import { useEquipment } from './equipment';
+import { PendingEdits } from './pendingEdits';
 import { useHiddenSettings } from './uiMode';
 import './detectionSettings.css';
 
@@ -52,6 +54,7 @@ export default function SettingsForm({ group, choices = {} }: Props) {
   // Source layer of each key without its default (FR-SET-012).
   const [sources, setSources] = useState<Record<string, string>>({});
   const [draft, setDraft] = useState<Record<string, string>>({});
+  const [pending] = useState(() => new PendingEdits());
   const [busy, setBusy] = useState(false);
   const [applied, setApplied] = useState(false);
   const [error, setError] = useState('');
@@ -81,10 +84,11 @@ export default function SettingsForm({ group, choices = {} }: Props) {
   }, [fields, generation]);
 
   /**
-   * Sends a patch. The answer replaces the inputs of `changed` only, so a
-   * text that another field holds stays.
+   * Sends a patch of the fields in `texts`. The answer replaces the inputs
+   * of these fields only, and not an input that the user edited since.
    */
-  async function send(body: unknown, changed: readonly SettingField[]) {
+  async function send(body: unknown, texts: Readonly<Record<string, string | null>>) {
+    const patch = pending.sent(texts);
     setBusy(true);
     setError('');
     setApplied(false);
@@ -96,12 +100,17 @@ export default function SettingsForm({ group, choices = {} }: Props) {
           body: JSON.stringify(body),
         },
       );
-      setSaved(result.settings);
-      setSources(result.sources ?? {});
-      publishAppSettings(result.settings);
-      setDraft((previous) => ({ ...previous, ...formDraft(changed, result.settings) }));
+      const { paths, newest } = pending.answered(patch);
+      if (newest) {
+        setSaved(result.settings);
+        setSources(result.sources ?? {});
+        publishAppSettings(result.settings);
+      }
+      const answered = fields.filter((field) => paths.includes(field.path));
+      setDraft((previous) => ({ ...previous, ...formDraft(answered, result.settings) }));
       setApplied(true);
     } catch (reason) {
+      pending.answered(patch);
       setError(t('settings.form.saveError', { message: errorText(reason) }));
     } finally {
       setBusy(false);
@@ -110,8 +119,8 @@ export default function SettingsForm({ group, choices = {} }: Props) {
 
   /** Applies one field: a valid text that differs from the station value. */
   function commit(field: SettingField, text: string) {
-    const patch = saved ? formPatch([field], saved, { [field.path]: text }) : null;
-    if (patch && Object.keys(patch).length > 0) void send(patch, [field]);
+    const patch = saved ? changedPatch(pending, field, saved, text) : null;
+    if (patch) void send(patch, { [field.path]: text });
   }
 
   if (saved && !fields.some((field) => shows(field.path))) return null;
@@ -137,7 +146,10 @@ export default function SettingsForm({ group, choices = {} }: Props) {
             field={field}
             text={draft[field.path] ?? ''}
             // A functional update: two quick changes must not lose the first one.
-            onChange={(value) => setDraft((previous) => ({ ...previous, [field.path]: value }))}
+            onChange={(value) => {
+              pending.edited(field.path);
+              setDraft((previous) => ({ ...previous, [field.path]: value }));
+            }}
             onCommit={(value) => commit(field, value)}
             choices={choices[field.path]}
             source={sources[field.path]}
@@ -150,7 +162,7 @@ export default function SettingsForm({ group, choices = {} }: Props) {
           className="button button-secondary"
           type="button"
           disabled={busy}
-          onClick={() => void send(resetPatch(fields), fields)}
+          onClick={() => void send(resetPatch(fields), resetTexts(fields))}
         >
           <RotateCcw size={15} /> {t('settings.form.reset')}
         </button>

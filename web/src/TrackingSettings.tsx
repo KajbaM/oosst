@@ -4,8 +4,16 @@ import { requestJson } from './api';
 import { EquipmentNote } from './EquipmentProfiles';
 import { useEquipment } from './equipment';
 import { t } from './i18n';
+import { PendingEdits } from './pendingEdits';
 import SettingsField from './SettingsField';
-import { formDraft, formPatch, resetPatch, settingField, type SettingField } from './settingFields';
+import {
+  changedPatch,
+  formDraft,
+  resetPatch,
+  resetTexts,
+  settingField,
+  type SettingField,
+} from './settingFields';
 import { useHiddenSettings } from './uiMode';
 interface TrackerCounters {
   processed: number;
@@ -119,6 +127,7 @@ export default function TrackingSettings() {
   const [saved, setSaved] = useState<unknown>(null);
   const [sources, setSources] = useState<Record<string, string>>({});
   const [draft, setDraft] = useState<Record<string, string>>({});
+  const [pending] = useState(() => new PendingEdits());
   const [deviceId, setDeviceId] = useState<string | null>(null);
   const [performance, setPerformance] = useState<Performance | null>(null);
   const [busy, setBusy] = useState(false);
@@ -169,19 +178,28 @@ export default function TrackingSettings() {
     };
   }, [deviceId]);
 
-  /** Sends a patch; the answer replaces the inputs of `changed` only. */
-  async function send(patch: unknown, changed: readonly SettingField[]) {
+  /**
+   * Sends a patch of the fields in `texts`. The answer replaces the inputs
+   * of these fields only, and not an input that the user edited since.
+   */
+  async function send(body: unknown, texts: Readonly<Record<string, string | null>>) {
+    const patch = pending.sent(texts);
     setBusy(true);
     setError('');
     try {
       const result = await requestJson<{ settings: unknown; sources?: Record<string, string> }>(
         '/api/v1/settings/app',
-        { method: 'PATCH', body: JSON.stringify(patch) },
+        { method: 'PATCH', body: JSON.stringify(body) },
       );
-      setSaved(result.settings);
-      setSources(result.sources ?? {});
-      setDraft((previous) => ({ ...previous, ...formDraft(changed, result.settings) }));
+      const { paths, newest } = pending.answered(patch);
+      if (newest) {
+        setSaved(result.settings);
+        setSources(result.sources ?? {});
+      }
+      const answered = SCHEMA_FIELDS.filter((field) => paths.includes(field.path));
+      setDraft((previous) => ({ ...previous, ...formDraft(answered, result.settings) }));
     } catch (reason) {
+      pending.answered(patch);
       const text = reason instanceof Error ? reason.message : t('tracking.couldNotSaveTracking');
       try {
         setError((JSON.parse(text) as { errors: string[] }).errors.join('; '));
@@ -195,8 +213,8 @@ export default function TrackingSettings() {
 
   /** Applies one field: a valid value that differs from the station value. */
   function commit(field: SettingField, text: string) {
-    const patch = saved ? formPatch([field], saved, { [field.path]: text }) : null;
-    if (patch && Object.keys(patch).length > 0) void send(patch, [field]);
+    const patch = saved ? changedPatch(pending, field, saved, text) : null;
+    if (patch) void send(patch, { [field.path]: text });
   }
 
   // FR-UI-008: the simple mode does not show a section without a basic setting.
@@ -220,7 +238,10 @@ export default function TrackingSettings() {
               key={field.schema.path}
               field={field.schema}
               text={draft[field.schema.path] ?? ''}
-              onChange={(value) => setDraft((previous) => ({ ...previous, [field.schema.path]: value }))}
+              onChange={(value) => {
+                pending.edited(field.schema.path);
+                setDraft((previous) => ({ ...previous, [field.schema.path]: value }));
+              }}
               onCommit={(value) => commit(field.schema, value)}
               label={field.label}
               help={field.help}
@@ -235,7 +256,7 @@ export default function TrackingSettings() {
               className="button button-secondary"
               type="button"
               disabled={busy}
-              onClick={() => void send(resetPatch(SCHEMA_FIELDS), SCHEMA_FIELDS)}
+              onClick={() => void send(resetPatch(SCHEMA_FIELDS), resetTexts(SCHEMA_FIELDS))}
             >
               <RotateCcw size={15} /> {t('settings.form.reset')}
             </button>
