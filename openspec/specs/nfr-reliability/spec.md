@@ -138,3 +138,33 @@ Priority: S (Should) · Milestone: - · Origin: `docs/archive/05-non-functional-
 #### Scenario: Restore refused
 - **WHEN** a session is open, or the backup name is not a backup of the list (for example `../oosst.db`)
 - **THEN** the station answers 409, or 404, and the library does not change
+
+### Requirement: NFR-REL-007 An error of one part of the page stops only this part
+An error of the UI in one view SHALL NOT remove the top bar and the other views. In the Live view, an error of the target, the graphs or the side panel SHALL NOT remove the session controls. The part with the error SHALL show the error text and a control that draws the part again.
+
+Priority: S (Should) · Milestone: - · Ref: 13 §11
+
+#### Scenario: Error in one view
+- **WHEN** History gets an answer that it cannot draw (`web/e2e/ui.spec.ts`)
+- **THEN** History shows "This part of the page has an error.", and the user can open the Live view
+
+#### Scenario: Error in the Live graphs
+- **WHEN** the graphs of the Live view have an error (`web/e2e/ui.spec.ts`)
+- **THEN** the target, the shot table and the session controls stay on the page
+
+#### Scenario: Error outside the parts
+- **WHEN** the page itself has an error
+- **THEN** the page shows the error and the button "Load the page again"
+
+### Requirement: NFR-REL-008 A slow camera does not stop the station
+A camera driver call of an API request SHALL NOT run on a worker of the async runtime. While a camera does not answer, the station SHALL answer the other requests and SHALL continue the live streams. A mode change, a control change and a scale lock SHALL be stored also when the client leaves before the answer.
+
+Priority: M (Must) · Milestone: - · Ref: 14 §8.1
+
+#### Scenario: More camera requests than workers
+- **WHEN** the simulated camera needs 1.5 s for each answer (`camera.answer_ms`), and 6 clients at the same time read the camera list, the modes or the controls, select the camera, write a control or check the target (`crates/oosst-station/tests/slow_camera.rs`)
+- **THEN** each camera request gets its answer, and `GET /api/v1/info` answers in less than 700 ms during that time
+
+#### Scenario: The client leaves before the answer
+- **WHEN** the request of a mode change, a control change or a scale lock ends before the camera answers (`crates/oosst-station/src/main.rs`)
+- **THEN** the change continues, and the station stores it

@@ -30,6 +30,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 14 §8 · Origin: `docs/archive/04-f
 - **WHEN** the user selects another camera and the station refuses it (`web/e2e/calibrationProfiles.spec.ts`)
 - **THEN** the page shows the error and the former camera
 
+#### Scenario: Cameras that answer late
+- **WHEN** the Camera page opens and the camera list needs some seconds (`web/src/lateAnswers.test.tsx`)
+- **THEN** the camera field shows "Loading cameras...", and the targets, the stored camera and the stored scale show at once
+
 ### Requirement: FR-CAP-002 Enumerate formats, resolutions and frame rates
 The station SHALL list the camera formats, resolutions and frame rates, and SHALL apply the selected mode, also to a running camera. Each mode SHALL show its bandwidth estimate (MJPEG at 0.5 byte per pixel) against the budget of the USB link, with the level `ok`, `tight`, `insufficient` or `unknown`. A mode that does not fit or a stream refused for bandwidth SHALL name a lower mode.
 
@@ -82,6 +86,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 13 §7.1 · Origin: `docs/archive/04
 #### Scenario: Selection of the fallback mode
 - **WHEN** a camera runs in a fallback mode and the user selects this mode (`crates/oosst-station/src/camera/devices.rs`)
 - **THEN** the station saves the mode, the fallback warning ends, and the camera does not stop
+
+#### Scenario: Another camera while the first one answers
+- **WHEN** the user selects camera B while camera A reads its modes, changes its mode or checks the target (`web/src/lateAnswers.test.tsx`)
+- **THEN** the modes and the check result of camera A go at once, the page shows "Loading camera modes..." until camera B answers, and the late answer of camera A does not change the page
 
 ### Requirement: FR-CAP-003 Mid-exposure frame timestamps and drop detection
 The station SHALL time each frame at mid-exposure on the session clock from the driver timestamp and the exposure time. It SHALL use the arrival time without a usable driver timestamp, and the uncorrected driver time without the exposure time, and SHALL flag and count both. It SHALL count sequence gaps as drops, repair non-monotonic times, and never block the driver queue.
@@ -183,7 +191,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 14 §8 · Origin: `docs/archive/04-f
 - **THEN** an inactive "Exposure Time, Absolute" next to "Auto Exposure" gives "Inactive while Auto Exposure is on", a read-only control gives "Read-only", an inactive "Gain" without a matching automatic control gives "Inactive while an automatic mode controls it", V4L2 type 8 is `bitmask` and type 7 is `unsupported`
 
 ### Requirement: FR-CAP-006 Set controls live with read-back verification and per-control debounce
-The station SHALL check a control value against the type, range, step, menu items and bitmask of the control, and SHALL refuse a write to a read-only or inactive control. It SHALL write the value and return the read-back value. The UI SHALL debounce the changes of each control on its own and SHALL show a read-back value that differs from the request.
+The station SHALL check a control value against the type, range, step, menu items and bitmask of the control, and SHALL refuse a write to a read-only or inactive control. It SHALL write the value and return the read-back value. The UI SHALL debounce the changes of each control and SHALL show a read-back value that differs from the request. A late answer SHALL NOT replace newer data.
 
 Priority: M (Must) · Milestone: M6 · Ref: 13 §7.1 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -198,6 +206,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 13 §7.1 · Origin: `docs/archive/04
 #### Scenario: Debounce and mismatch mark
 - **WHEN** the user sets Brightness to 141, 143 and 145 at once and changes another control, and the camera keeps 144 (`web/e2e/devices.spec.ts`)
 - **THEN** the page writes only 145, not before 180 ms, the other control has its own write, the field shows 144 with the amber text "The camera kept 144 instead of 145", and the next value that the camera keeps removes the text
+
+#### Scenario: Slow camera
+- **WHEN** a camera answers after the user selected another camera, or after the user moved the same control again (`web/src/CameraControls.test.tsx`)
+- **THEN** the page shows only the controls of the selected camera, a read-back of an older change does not move the control, and a change that waits for its debounce goes to its own camera at once when the user leaves
 
 ### Requirement: FR-CAP-007 Persist control values in the equipment profile
 The station SHALL store the camera control values in the current equipment profile, and SHALL not store buttons. On every camera (re)open and at session start it SHALL apply the stored values of the current profile in a defined order: automatic-mode controls first, then the other controls, each group in id order. A control change SHALL go into the current profile only.

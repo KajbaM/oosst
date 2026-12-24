@@ -93,7 +93,7 @@ Priority: S (Should) · Milestone: M6 · Ref: 10 §6.2 · Origin: `docs/archive/
 - **THEN** the focus value rises with each step to the focus, and it is within 20 % of the value without ring lines
 
 ### Requirement: FR-CAL-004 Scale modes locked/auto/manual
-The scale mode SHALL be `locked`, `auto` or `manual`. `locked` and `manual` SHALL use `s_locked`; `auto` SHALL use the running estimate, or refuse a transform without one. The scale-lock step SHALL set s_locked = median(r) / R_ref from the first window of at least 100 valid detections over at least 1 s, with R_ref half the black diameter, and SHALL report the radius spread.
+The scale modes `locked` and `manual` SHALL use `s_locked`. The mode `auto` SHALL use the running estimate, or refuse a transform without one. The scale-lock step SHALL set s_locked = median(r) / R_ref (R_ref: half the black diameter) from the first window of ≥ 100 valid detections over ≥ 1 s, and SHALL report the radius spread. "Lock scale" SHALL refuse a disc below the tracking gate.
 
 Priority: M (Must) · Milestone: M6 · Ref: 10 §4.2, §6.3 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -128,6 +128,14 @@ Priority: M (Must) · Milestone: M6 · Ref: 10 §4.2, §6.3 · Origin: `docs/arc
 #### Scenario: Saved camera that is not connected
 - **WHEN** the saved camera has a scale lock for the target and is not connected (`web/e2e/calibrationProfiles.spec.ts`)
 - **THEN** the Calibration page shows the stored scale in px/mm, and it shows no scale state when no camera is saved
+
+#### Scenario: Lock scale without a certain disc
+- **WHEN** "Lock scale" on the Camera page finds only a spot with the radius 5.89 px and the confidence 0.00, and `gate.min_confidence` is 0.5 (`crates/oosst-station/src/camera/platform.rs`)
+- **THEN** the station refuses the lock with the confidence, the limit and the advice about the aim, the focus and the light, and the stored scale does not change
+
+#### Scenario: Scale lock while the camera reads its modes
+- **WHEN** the user locks the scale before the camera gives its modes (`web/src/lateAnswers.test.tsx`)
+- **THEN** the page keeps the new scale after the modes arrive
 
 ### Requirement: FR-CAL-005 Roll wizard (PCA of a horizontal sweep, vertical verification)
 The roll step SHALL set φ = atan2(e_y, e_x) of the major eigenvector of the a_cam samples of a horizontal sweep, folded into (−45°, 45°]. It SHALL then check that the principal axis of a vertical sweep after the roll correction is within 90° ± 5°, and SHALL refuse accept when the check fails.
