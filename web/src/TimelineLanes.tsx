@@ -4,7 +4,7 @@ import 'uplot/dist/uPlot.min.css';
 import { ArrowLeft, ArrowRight, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react';
 import { t } from './i18n';
 import { fullRange, panRange, zoomRange, type Lane, type Range } from './laneData';
-import { chartColors, useTheme } from './theme';
+import { canvasColor, chartColors, useTheme } from './theme';
 import { useLatest } from './useLatest';
 
 /** One zoom step of the buttons and the wheel. */
@@ -34,10 +34,10 @@ function drawOverlay(plot: uPlot, lane: Lane, overlay: Overlay) {
   if (overlay.brush) {
     const from = plot.valToPos(overlay.brush[0], 'x', true);
     const to = plot.valToPos(overlay.brush[1], 'x', true);
-    context.fillStyle = 'rgba(255, 255, 255, 0.12)';
+    context.fillStyle = canvasColor('var(--chart-band)');
     context.fillRect(Math.max(left, from), top, Math.min(left + width, to) - Math.max(left, from), height);
   }
-  context.strokeStyle = '#7f897d';
+  context.strokeStyle = canvasColor('var(--chart-mark)');
   context.fillStyle = chartColors().axis;
   context.setLineDash([4 * ratio, 4 * ratio]);
   for (const reference of lane.references) {
@@ -62,7 +62,7 @@ function drawOverlay(plot: uPlot, lane: Lane, overlay: Overlay) {
     const x = plot.valToPos(overlay.playhead, 'x', true);
     if (x >= left && x <= left + width) {
       context.setLineDash([]);
-      context.strokeStyle = '#ffd23f';
+      context.strokeStyle = canvasColor('var(--chart-playhead)');
       context.lineWidth = 1.5 * ratio;
       context.beginPath();
       context.moveTo(x, top);
@@ -119,7 +119,7 @@ function LanePlot({
           {},
           ...lane.series.map((series) => ({
             label: series.label,
-            stroke: series.color,
+            stroke: canvasColor(series.color),
             width: 1.5,
             spanGaps: false,
             points: { show: false },

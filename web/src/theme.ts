@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useLayoutEffect } from 'react';
 import { settingField } from './settingFields';
 import { defaultAt } from './settingsSchema';
 import { enumCodec, useViewSetting } from './viewSettings';
@@ -21,10 +21,20 @@ export function useTheme(): [Theme, (theme: Theme) => void] {
 /** Sets `data-theme` on the root element, so the tokens of the theme apply. */
 export function useThemeRoot(): Theme {
   const [theme] = useTheme();
-  useEffect(() => {
+  // Before the effects of the charts, which read the tokens.
+  useLayoutEffect(() => {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
   return theme;
+}
+
+/**
+ * The colour of a token for a canvas, which does not know `var(--token)`.
+ * Each other colour stays as it is.
+ */
+export function canvasColor(color: string): string {
+  const token = /^var\((--[\w-]+)\)$/.exec(color);
+  return token ? getComputedStyle(document.documentElement).getPropertyValue(token[1]).trim() : color;
 }
 
 /** Axis and grid colours of the charts from the tokens of the current theme. */

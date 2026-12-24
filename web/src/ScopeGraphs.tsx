@@ -167,7 +167,7 @@ export default function ScopeGraphs({
           {
             label: t('scopeGraphs.modelSeries', { title: model.title }),
             values: values(model),
-            color: '#c9c9c9',
+            color: 'var(--series-model)',
             line: true,
             dash: [6, 4],
           },
@@ -184,9 +184,9 @@ export default function ScopeGraphs({
     plot = {
       x: seconds,
       series: [
-        { label: t('scopeGraphs.r'), values: curves.r_mm, color: '#8bcbb3', line: true },
-        { label: t('analysis.x'), values: curves.x_mm, color: '#64a9f5', line: true },
-        { label: t('analysis.y'), values: curves.y_mm, color: '#e4b54e', line: true },
+        { label: t('scopeGraphs.r'), values: curves.r_mm, color: 'var(--series-teal)', line: true },
+        { label: t('analysis.x'), values: curves.x_mm, color: 'var(--series-blue)', line: true },
+        { label: t('analysis.y'), values: curves.y_mm, color: 'var(--series-amber)', line: true },
         ...modelSeries((m) => m.curves.r_mm),
       ],
       bars: false,
@@ -197,13 +197,13 @@ export default function ScopeGraphs({
     plot = {
       x: seconds,
       series: [
-        { label: t('scopeGraphs.r'), values: curves.r_mm, color: '#8bcbb3', line: true },
+        { label: t('scopeGraphs.r'), values: curves.r_mm, color: 'var(--series-teal)', line: true },
         {
           label: t('scopeGraphs.release'),
           values: curves.r_mm.map((value, index) =>
             range && index >= range[0] && index <= range[1] ? value : null,
           ),
-          color: '#d99bd8',
+          color: 'var(--series-violet)',
           line: true,
         },
         ...modelSeries((m) => m.curves.r_mm),
@@ -223,7 +223,7 @@ export default function ScopeGraphs({
         {
           label: t('scopeGraphs.meanScore'),
           values: scope.shift.mean_tenths.map((value) => (value == null ? null : value / 10)),
-          color: '#d99bd8',
+          color: 'var(--series-violet)',
           line: true,
         },
         ...modelSeries((m) => m.shift.mean_tenths.map((value) => (value == null ? null : value / 10))),
@@ -234,7 +234,7 @@ export default function ScopeGraphs({
     plot = {
       x: seconds,
       series: [
-        { label: t('analysis.speed'), values: curves.speed_mm_s, color: '#64a9f5', line: true },
+        { label: t('analysis.speed'), values: curves.speed_mm_s, color: 'var(--series-blue)', line: true },
         ...modelSeries((m) => m.curves.speed_mm_s),
       ],
       bars: false,
@@ -247,12 +247,12 @@ export default function ScopeGraphs({
         {
           label: t('scopeGraphs.ten'),
           values: bars.map((bar) => (bar.ten ? bar.score : null)),
-          color: '#e4b54e',
+          color: 'var(--series-amber)',
         },
         {
           label: t('stats.score'),
           values: bars.map((bar) => (bar.ten ? null : bar.score)),
-          color: '#64a9f5',
+          color: 'var(--series-blue)',
         },
       ],
       bars: true,
@@ -264,7 +264,7 @@ export default function ScopeGraphs({
         {
           label: t('scopeGraphs.share'),
           values: chance.shares.map((share) => share.share_pct),
-          color: '#a7cf75',
+          color: 'var(--series-green)',
         },
       ],
       bars: true,

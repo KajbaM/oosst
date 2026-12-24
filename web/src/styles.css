@@ -808,6 +808,10 @@ body {
   background: var(--n-18-2);
   box-shadow: inset 3px 0 var(--lime);
 }
+/* The selected row is darker or lighter than the page, so its small text needs more contrast. */
+.history-session.selected :is(time, small:not(.history-tags)) {
+  color: var(--n-74);
+}
 .history-session strong {
   color: var(--n-94-2);
   font-size: 13px;
@@ -2479,10 +2483,10 @@ td {
   margin-left: 6px;
 }
 .live-graphs-key .key-distance {
-  background: var(--c-teal-67);
+  background: var(--series-teal);
 }
 .live-graphs-key .key-speed {
-  background: var(--c-blue-68);
+  background: var(--series-blue);
 }
 .live-graphs-key .key-window {
   height: 9px;

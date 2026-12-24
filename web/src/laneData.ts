@@ -52,12 +52,12 @@ export interface WindowMetrics {
 }
 
 const COLORS = {
-  distance: '#8bcbb3',
-  x: '#64a9f5',
-  y: '#e4b54e',
-  speed: '#64a9f5',
-  rawSpeed: '#3f5f7f',
-  audio: '#d99bd8',
+  distance: 'var(--series-teal)',
+  x: 'var(--series-blue)',
+  y: 'var(--series-amber)',
+  speed: 'var(--series-blue)',
+  rawSpeed: 'var(--series-raw)',
+  audio: 'var(--series-violet)',
 };
 
 /** Series from the timeline points; a break inserts a gap (`null`). */

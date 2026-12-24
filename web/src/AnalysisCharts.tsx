@@ -7,7 +7,7 @@ import { chartPairs, chartValues, type MetricRows } from './chartData';
 import { t } from './i18n';
 import { useAppSetting } from './appSettings';
 import type { Shot } from './types';
-import { chartColors, useTheme } from './theme';
+import { canvasColor, chartColors, useTheme } from './theme';
 
 type ChartKind = 'correlation' | 'histogram' | 'buckets' | 'intervals';
 
@@ -52,11 +52,11 @@ export function Plot({
           {},
           ...series.map((item) => ({
             label: item.label,
-            stroke: item.color,
-            fill: bars ? item.color : undefined,
+            stroke: canvasColor(item.color),
+            fill: bars ? canvasColor(item.color) : undefined,
             width: item.line ? 1.5 : bars ? 1 : 0,
             dash: item.dash,
-            points: { show: !item.line && !bars, size: 6, fill: item.color },
+            points: { show: !item.line && !bars, size: 6, fill: canvasColor(item.color) },
             paths: bars && !item.line ? uPlot.paths.bars?.({ size: [0.8, 60] }) : undefined,
           })),
         ],
@@ -228,7 +228,9 @@ export default function AnalysisCharts({ shots, rows }: { shots: Shot[]; rows: M
       return {
         caption: t('charts.histogramCaption', { n: values.length }),
         x: bins.map((bin) => (bin.from + bin.to) / 2),
-        series: [{ label: t('charts.count'), values: bins.map((bin) => bin.count), color: '#64a9f5' }],
+        series: [
+          { label: t('charts.count'), values: bins.map((bin) => bin.count), color: 'var(--series-blue)' },
+        ],
         bars: true,
         points: values.length,
       };
@@ -243,7 +245,11 @@ export default function AnalysisCharts({ shots, rows }: { shots: Shot[]; rows: M
         caption: t('charts.bucketCaption', { width: bucket }),
         x: buckets.map((item) => (item.from + item.to) / 2),
         series: [
-          { label: t('charts.meanScore'), values: buckets.map((item) => item.mean), color: '#e4b54e' },
+          {
+            label: t('charts.meanScore'),
+            values: buckets.map((item) => item.mean),
+            color: 'var(--series-amber)',
+          },
         ],
         bars: true,
         points: buckets.length,
@@ -273,8 +279,14 @@ export default function AnalysisCharts({ shots, rows }: { shots: Shot[]; rows: M
           : t('charts.needShots', { min: minN, n: correlation?.n ?? pairs.length }),
       x: pairs.map((pair) => pair.x),
       series: [
-        { label: `${nameOf(yk)} / ${nameOf(xk)}`, values: pairs.map((pair) => pair.y), color: '#8bcbb3' },
-        ...(line ? [{ label: t('charts.regression'), values: line, color: '#d99bd8', line: true }] : []),
+        {
+          label: `${nameOf(yk)} / ${nameOf(xk)}`,
+          values: pairs.map((pair) => pair.y),
+          color: 'var(--series-teal)',
+        },
+        ...(line
+          ? [{ label: t('charts.regression'), values: line, color: 'var(--series-violet)', line: true }]
+          : []),
       ],
       bars: false,
       points: pairs.length,

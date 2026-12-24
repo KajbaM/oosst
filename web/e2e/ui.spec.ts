@@ -585,6 +585,29 @@ test('FR-UI-007 the metric tiles show long values on each screen size', async ({
   }
 });
 
+test('FR-UI-006 the Live graphs change their colours with the theme', async ({ page }) => {
+  const mock = await mockLive(page);
+  await openLive(page);
+  aims(mock, 0, 300, wiggle);
+  const graph = page.locator('.live-graphs canvas').first();
+  // The pixels of the distance line with the exact colour of the legend.
+  const legendPixels = () =>
+    graph.evaluate((item) => {
+      const canvas = item as HTMLCanvasElement;
+      const key = getComputedStyle(document.querySelector('.key-distance')!).backgroundColor;
+      const [r, g, b] = key.match(/\d+/g)!.map(Number);
+      const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
+      let count = 0;
+      for (let i = 0; i < data.length; i += 4)
+        if (data[i] === r && data[i + 1] === g && data[i + 2] === b && data[i + 3] === 255) count += 1;
+      return count;
+    });
+  await expect.poll(legendPixels).toBeGreaterThan(20);
+  await page.getByLabel('Theme').selectOption('light');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await expect.poll(legendPixels).toBeGreaterThan(20);
+});
+
 test('NFR-PERF-005 live target drawing stays within 4 ms per frame', async ({ page }) => {
   const mock = await mockLive(page);
   await openLive(page);

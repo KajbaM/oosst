@@ -11,6 +11,19 @@
   --chart-grid-faint: #2c352f;
   /* The line of the History progress chart (FR-HIST-002). */
   --chart-progress: #8bcbb3;
+  /* The series and the marks of the charts. Each one has 3:1 to the panel (NFR-USA-003). */
+  --series-teal: #8bcbb3;
+  --series-blue: #64a9f5;
+  --series-amber: #e4b54e;
+  --series-violet: #d99bd8;
+  --series-green: #a7cf75;
+  --series-model: #c9c9c9;
+  --series-raw: #5580a8;
+  --chart-mark: #7f897d;
+  --chart-playhead: #ffd23f;
+  --chart-shot: #ed3939;
+  --chart-band: rgb(255 255 255 / 0.12);
+  --chart-window: rgb(242 194 48 / 0.12);
   --c-amber-50: #ffb000;
   --c-amber-57: #f2c230;
   --c-amber-57-2: #e3b341;
@@ -197,6 +210,18 @@
   --chart-grid: hsl(135 10% 77%);
   --chart-grid-faint: hsl(140 9% 81%);
   --chart-progress: hsl(158 38% 31%);
+  --series-teal: hsl(158 38% 31%);
+  --series-blue: hsl(211 88% 37%);
+  --series-amber: hsl(41 74% 28%);
+  --series-violet: hsl(302 40% 42%);
+  --series-green: hsl(87 56% 28%);
+  --series-model: hsl(0 0% 35%);
+  --series-raw: hsl(210 34% 46%);
+  --chart-mark: hsl(110 5% 42%);
+  --chart-playhead: hsl(41 100% 30%);
+  --chart-shot: hsl(0 70% 42%);
+  --chart-band: rgb(0 0 0 / 0.1);
+  --chart-window: rgb(242 194 48 / 0.22);
   --c-amber-50: hsl(41 100% 24%);
   --c-amber-57: hsl(45 88% 25%);
   --c-amber-57-2: hsl(42 74% 28%);

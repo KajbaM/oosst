@@ -8,7 +8,7 @@ import { useAnalysisPreferences } from './analysisPreferences';
 import { t } from './i18n';
 import TimelineLanes from './TimelineLanes';
 import { historyLanes, type Range, type ShotAudio } from './laneData';
-import { chartColors, useTheme } from './theme';
+import { canvasColor, chartColors, useTheme } from './theme';
 import { useLatest } from './useLatest';
 
 interface PlotData {
@@ -66,7 +66,7 @@ function Chart({
           {},
           ...data.series.map((series) => ({
             label: series.label,
-            stroke: series.color,
+            stroke: canvasColor(series.color),
             width: 1.6,
             spanGaps: false,
             points: { show: data.x.length < 80, size: 5 },
@@ -81,7 +81,7 @@ function Chart({
               const x = plot.valToPos(0, 'x', true);
               const context = plot.ctx;
               context.save();
-              context.strokeStyle = '#7f897d';
+              context.strokeStyle = canvasColor('var(--chart-mark)');
               context.lineWidth = 1;
               context.setLineDash([4, 4]);
               context.beginPath();
@@ -209,7 +209,11 @@ export default function AnalysisGraphs({
     const session: PlotData = {
       x: shots.map((shot) => shot.t_us / 1_000_000),
       series: [
-        { label: t('analysis.shotScore'), color: '#e4b54e', values: shots.map((shot) => shot.score_tenths) },
+        {
+          label: t('analysis.shotScore'),
+          color: 'var(--series-amber)',
+          values: shots.map((shot) => shot.score_tenths),
+        },
       ],
       shotNumbers: shots.map((shot) => shot.number),
     };
@@ -218,7 +222,7 @@ export default function AnalysisGraphs({
       series: [
         {
           label: t('analysis.interval'),
-          color: '#8bcbb3',
+          color: 'var(--series-teal)',
           values: shots.slice(1).map((shot, index) => (shot.t_us - shots[index].t_us) / 1_000_000),
         },
       ],
@@ -252,22 +256,22 @@ export default function AnalysisGraphs({
     return {
       score_time: session,
       intervals: interval,
-      distance: make([{ key: 'distance_mm', label: t('analysis.distance'), color: '#8bcbb3' }]),
+      distance: make([{ key: 'distance_mm', label: t('analysis.distance'), color: 'var(--series-teal)' }]),
       speed: make([
-        { key: 'speed_smooth_mm_s', label: t('analysis.speedSmoothed'), color: '#64a9f5' },
-        { key: 'speed_mm_s', label: t('analysis.rawSampleSpeed'), color: '#3f5f7f' },
+        { key: 'speed_smooth_mm_s', label: t('analysis.speedSmoothed'), color: 'var(--series-blue)' },
+        { key: 'speed_mm_s', label: t('analysis.rawSampleSpeed'), color: 'var(--series-raw)' },
       ]),
       xy: make([
-        { key: 'x_mm', label: t('analysis.x'), color: '#64a9f5' },
-        { key: 'y_mm', label: t('analysis.y'), color: '#e4b54e' },
+        { key: 'x_mm', label: t('analysis.x'), color: 'var(--series-blue)' },
+        { key: 'y_mm', label: t('analysis.y'), color: 'var(--series-amber)' },
       ]),
-      score: make([{ key: 'score_tenths', label: t('analysis.aimScore'), color: '#a7cf75' }]),
+      score: make([{ key: 'score_tenths', label: t('analysis.aimScore'), color: 'var(--series-green)' }]),
       shift: {
         x: (shift ?? []).map((point) => point.offset_ms),
         series: [
           {
             label: t('analysis.scoreShiftedRelease'),
-            color: '#d99bd8',
+            color: 'var(--series-violet)',
             values: (shift ?? []).map((point) => point.score_tenths),
           },
         ],
