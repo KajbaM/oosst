@@ -264,6 +264,18 @@ Priority: M (Must) · Milestone: M6 · Ref: 13 §7.5 · Origin: `docs/archive/04
 - **WHEN** the orientation step has a result without a proposal, the vertical check of the roll failed, or the tap test is above the MAD limit (`web/src/wizardAccept.test.ts`)
 - **THEN** "Accept" is not active; it is active for a proposal, a correct vertical check and an accepted tap test
 
+#### Scenario: New station
+- **WHEN** the camera has no scale for the target, and the user starts the wizard with all steps (`crates/oosst-station/tests/calibration_wizard.rs`, `web/e2e/wizard.spec.ts`)
+- **THEN** the wizard starts a camera session, the steps up to the scale lock measure from the raw pixels, "Skip step" is not active at the scale lock, and after its accept the camera has a calibration and the session has aim points
+
+#### Scenario: New station and one step alone
+- **WHEN** the camera has no scale for the target, and a client starts one of the steps roll, tap test, zeroing or teach shots alone (`crates/oosst-station/tests/calibration_wizard.rs`)
+- **THEN** the station answers 409 with the text "The camera has no scale for this target. Run the step Scale lock first.", and it creates no session
+
+#### Scenario: Stop before the first scale lock
+- **WHEN** the user stops the wizard and the camera still has no scale for the target (`crates/oosst-station/tests/calibration_wizard.rs`)
+- **THEN** the station ends and discards the session of the wizard, because it would have no aim points
+
 ### Requirement: FR-CAL-010 MPI zeroing with N calibration shots (excluded from results)
 The MPI zero step SHALL collect `calibration.mpi_shots` calibration shots (default 5, range 3 to 20) and SHALL set Z_new = Z_old + (P_aim − MPI). Accept SHALL store a version with reason `mpi`. A zero change above the ring-8 radius SHALL give a warning. Calibration shots SHALL have kind `calibration` and SHALL not count in totals, series, statistics or metrics.
 
