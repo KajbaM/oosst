@@ -603,7 +603,7 @@ pub(crate) fn unix_ms_now() -> u64 {
         })
 }
 
-#[derive(Clone, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct CameraCalibration {
     pub target_id: String,
     pub px_per_nominal_mm: f64,

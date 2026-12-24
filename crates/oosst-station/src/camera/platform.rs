@@ -1034,6 +1034,9 @@ pub fn detect_target(
     }))
 }
 
+/// Measures the scale from one frame and stores it. A disc below the
+/// tracking gate gives an error, and the stored scale does not change: the
+/// tracker would reject the correct disc with a wrong scale (FR-CAL-004).
 pub fn lock_scale(
     id: &str,
     target_id: &str,
@@ -1047,25 +1050,41 @@ pub fn lock_scale(
         "No dark circular target found; adjust lighting, focus or the detection threshold"
             .to_owned()
     })?;
+    let min_confidence = settings.tracking.app.load().gate.min_confidence;
+    let calibration = measured_scale(&observation, target_id, black_diameter_mm, min_confidence)?;
+    settings.save_calibration(id, calibration.clone())?;
+    Ok(calibration)
+}
+
+/// The calibration that a found disc gives.
+fn measured_scale(
+    observation: &CameraCircleObservation,
+    target_id: &str,
+    black_diameter_mm: f64,
+    min_confidence: f64,
+) -> Result<CameraCalibration, String> {
+    if observation.confidence < min_confidence {
+        return Err(format!(
+            "The scale did not change: the station is not sure that it sees the black disc \
+             (confidence {:.2}, the limit is {min_confidence:.2}). Aim at the target, correct the \
+             focus or the light, then lock the scale again",
+            observation.confidence
+        ));
+    }
     let px_per_nominal_mm =
         oosst_core::scale_from_black_diameter(observation.radius_px, black_diameter_mm)
             .map_err(|error| format!("Scale lock failed: {error:?}"))?;
-    let calibration = CameraCalibration {
+    Ok(CameraCalibration {
         target_id: target_id.to_owned(),
         px_per_nominal_mm,
         image_width: observation.image_width,
         image_height: observation.image_height,
         zero_x_mm: 0.0,
         zero_y_mm: 0.0,
-        quality_warning: scale_quality_warning(
-            &observation,
-            settings.tracking.app.load().gate.min_confidence,
-        ),
+        quality_warning: scale_quality_warning(observation, min_confidence),
         radius_px: Some(observation.radius_px),
         saved_unix_ms: Some(super::unix_ms_now()),
-    };
-    settings.save_calibration(id, calibration.clone())?;
-    Ok(calibration)
+    })
 }
 
 pub fn set_zero(
@@ -1258,7 +1277,7 @@ pub(super) fn encode_luma_jpeg(
 }
 #[cfg(test)]
 mod tests {
-    use super::{scale_quality_warning, CameraCircleObservation};
+    use super::{measured_scale, scale_quality_warning, CameraCircleObservation};
     use oosst_core::vision::flags;
     use std::sync::atomic::Ordering;
 
@@ -1286,6 +1305,36 @@ mod tests {
             .is_some_and(|warning| warning.contains("confidence 0.40")));
         // The gate is the setting, not a fixed value.
         assert_eq!(scale_quality_warning(&observation(50.0, 0.4), 0.3), None);
+    }
+
+    /// FR-CAL-004: seen on 2026-12-24 with the simulated camera beside the
+    /// target: a spot of 5.9 px with the confidence 0.00 replaced a good
+    /// scale of 1.7 px/mm with 0.198 px/mm.
+    #[test]
+    fn fr_cal_004_an_uncertain_disc_does_not_lock_the_scale() {
+        let observation = |radius_px: f64, confidence: f64| CameraCircleObservation {
+            image_width: 640,
+            image_height: 480,
+            center_x_px: 320.0,
+            center_y_px: 240.0,
+            radius_px,
+            confidence,
+        };
+        let lock = |radius_px, confidence| {
+            measured_scale(&observation(radius_px, confidence), "t", 59.5, 0.5)
+        };
+        let error = lock(5.89, 0.0).expect_err("a spot");
+        assert!(error.starts_with("The scale did not change"), "{error}");
+        assert!(
+            error.contains("confidence 0.00, the limit is 0.50"),
+            "{error}"
+        );
+        assert!(lock(50.575, 0.49).is_err());
+        let locked = lock(50.575, 0.5).expect("at the limit");
+        assert!((locked.px_per_nominal_mm - 1.7).abs() < 1e-9);
+        assert_eq!(locked.quality_warning, None);
+        // A small disc is certain: it locks with the warning.
+        assert!(lock(20.0, 0.9).expect("small").quality_warning.is_some());
     }
 
     /// A calibration from before `robust-detection` can hold the warning of

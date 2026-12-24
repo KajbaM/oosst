@@ -189,6 +189,8 @@ The live preview shows:
 
 *Implementation status (2026-11-11):* the wizard step (`oosst_core::wizard`, `geometry::scale_lock`) uses the first window that has at least 100 valid detections and spans at least 1 s. The quartiles use linear interpolation between the closest ranks. R_ref is half the black diameter of the target. The warning does not block the result: the user can accept it or do the step again. Accept stores `scale` with `mode: locked`, `s_locked` and `r_ref_mm`. While the step runs, the tracker measures the radius and does not hold it at the expected radius of the camera calibration (`08` §4.2), so the step measures r.
 
+*Lock scale (2026-12-24, change `scale-lock-needs-disc`):* the button "Lock scale" on the Camera page measures one frame. It refuses a disc with a confidence below `gate.min_confidence`, and the stored scale does not change. A wrong scale would make the tracker reject the correct disc (§4.2).
+
 ### 6.4 Roll (FR-CAL-005)
 1. The user slowly sweeps the muzzle horizontally left and right across the target for 3–5 s. The shooter keeps the gun level.
 2. The system computes the principal axis of the a_cam samples (PCA): `φ = atan2(e_y, e_x)` of the major eigenvector, folded into (−45°, 45°].
