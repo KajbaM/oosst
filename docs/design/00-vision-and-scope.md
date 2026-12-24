@@ -48,11 +48,11 @@
 - The views Live, Coach, History (replay and analysis), Settings (with the calibration wizard), Tools (target printing, calculators) and Diagnostics (`13`).
 - LAN coach access with pairing and roles. Multiple simultaneous clients.
 - Export: `.oosst` session files, CSV, JSON, PDF report, PNG/SVG.
+- Live-fire **hole detection** for automatic calibration (optional, off by default).
+- A hub page for several stations (ADR-023).
 
 ### Designed for, implemented later
 - Physiological and motion sensors (heart rate, ECG, breathing, IMU, trigger force), starting with the Garmin Venu 4 heart-rate broadcast and the Polar H10.
-- Live-fire **hole detection** for automatic calibration (optional, toggleable).
-- Multi-station coach dashboard (several lanes).
 - Offline browser-only analysis (PWA), and experimental browser-only capture.
 - Additional languages (Slovenian first).
 - Electronic scoring target integration.
@@ -71,7 +71,7 @@
 | Language | Rust (core and station), TypeScript/React (UI) | ADR-002, ADR-003 |
 | Storage | SQLite library + `.oosst` session files; chunked binary streams | ADR-004, `16` |
 | Transport | WebSocket (binary + JSON) + REST | ADR-005, `17` |
-| Vision | Own detectors (threshold/moments, radial edge fit, Hough, NCC) + fusion; no OpenCV at runtime | ADR-006, `08` |
+| Vision | Own detectors (threshold/moments, radial edge fit, Hough) + fusion; no OpenCV at runtime | ADR-006, `08` |
 | Scoring | ISSF tables (Rule Book 2025 edition, effective Oct 2026); integer-micrometre arithmetic | `07` |
 
 ## 7. Success criteria for release 1.0

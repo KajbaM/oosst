@@ -103,8 +103,7 @@ jobs:
           path: dist
           compression-level: 0
 
-  # The experimental Windows zip (simulator only; the Windows camera adapter
-  # of ADR-019 is not done yet).
+  # The Windows zip and the msi for one user (NFR-INST-001).
   build-windows:
     needs: check
     runs-on: windows-latest

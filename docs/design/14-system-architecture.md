@@ -42,7 +42,7 @@ This document describes the system's components, runtime structure, data flows, 
 │                      └────────────────────┘   Preview encoder (on demand) ◀── latest luma frame     │
 └────────────────────────────────────────────────────────────────────────────────────────────────────┘
 
-┌───────────── oosst-web (browser SPA, served by station; also installable PWA) ─────────────┐
+┌───────────── oosst-web (browser SPA, served by the station) ───────────────────────────────┐
 │ Views (Live/Coach/Replay/History/Settings/Wizards/Tools) · Renderers (Canvas2D/WebGL)      │
 │ Protocol client (WS + REST) · View-settings store (localStorage) · oosst-core.wasm         │
 └────────────────────────────────────────────────────────────────────────────────────────────┘
@@ -55,7 +55,7 @@ This document describes the system's components, runtime structure, data flows, 
 | **oosst-station** | Native app: adapters, pipeline threads, session actor host, storage, server, discovery, CLI | One executable with the web UI embedded |
 | **oosst-codec** | Non-generic JPEG encoding for the station (preview frames, simulated MJPEG camera) | Built optimised in dev builds (ADR-018) |
 | **oosst-web** | User interface | TypeScript, React, Vite (see ADR) |
-| **Tools** | `oosst-station replay` (runs recorded raw data through the pipeline), `oosst-station sim` (simulator), `oosst-station bench` | Subcommands of the station binary |
+| **Tools** | `oosst-station replay` (runs recorded raw data through the pipeline), `oosst-station record-raw` (records raw data), `oosst-station --simulate` (simulator) | Subcommands and a flag of the station binary. `cargo bench` runs the benchmarks |
 
 ## 3. Station runtime: threads, queues and priorities
 
@@ -83,6 +83,8 @@ Thread names (NFR-PERF-009). Each thread that the station starts has a name of a
 | `audio-worker` | Audio DSP (T4) |
 | `history-writer` | SQLite writer (T6) |
 | `mdns-events` | mDNS events |
+| `hub-mdns-browse` | Search for stations (hub) |
+| `oosst-tray` | Notification area icon (Windows) |
 | `sim-camera`, `sim-render-N` | Simulated camera |
 | `sim-mic`, `sim-mic-play` | Simulated microphone |
 
@@ -220,7 +222,7 @@ Client → WS cmd → server task (role check) → SessionInbox → T5 apply →
   - *Rank order (FR-NET-003, ADR-016; added 2026-11-19).* The refresh task also reads `/proc/net/route` and keeps the LAN hosts in a rank order: addresses of interfaces with a default route, other addresses, addresses of virtual interfaces and link-local addresses, then `<host>.local` and the host name. The QR codes use `network.qr_host` when the station has it, else the first host of this order.
   - *Windows (`windows-native-texts`, 2026-12-11).* Windows has no `/proc/net/route`, so no address has the kind `default_route`. The interface names are the adapter names. The adapters whose names start with `vEthernet` (Hyper-V, WSL), `VirtualBox` or `VMware` are virtual interfaces. Windows Defender Firewall must allow `oosst-station.exe` for LAN access and mDNS; `GET /api/v1/network` gives the administrator commands (`17` §4.8). The station does not change a firewall rule.
   - The role comes from the socket peer address, never from a header (`17` §2). A non-loopback peer that passes the `Host` and `Origin` checks is not `owner`. It needs a client token.
-- **No outbound network connections.** No telemetry, no update checks unless the user enables them explicitly.
+- **No outbound network connections**, except the connections of a hub to its stations on local addresses (ADR-023). No telemetry and no update checks.
 - Path handling uses ids, never user-supplied file paths. All inputs are validated with schemas.
 
 ## 10. Reliability and recovery
@@ -269,9 +271,9 @@ Client → WS cmd → server task (role check) → SessionInbox → T5 apply →
 ## 13. Build and packaging
 - A Cargo workspace for the crates. The web app is built with Vite and **embedded** into the station executable (for example via `rust-embed`), so one file runs everything.
 - Release artefacts:
-  - **Windows:** portable `.zip` (exe + README) and an optional MSI installer.
-  - **Linux:** AppImage, `.deb` and `.tar.gz`.
-- A double-click starts the station, opens the default browser at `http://localhost:<port>/`, and shows a tray/console indicator.
+  - **Windows:** portable `.zip` (exe + README) and an MSI installer for one user.
+  - **Linux:** AppImage, `.deb` and `.tar.gz`. An image for the Raspberry Pi 4.
+- A double-click starts the station, opens the default browser at `http://127.0.0.1:<port>/`, and shows a tray icon.
 - On a Linux desktop with a status tray, a tray icon shows the station state (Ready, Session runs, Session paused, Camera lost). Its menu gives Open UI and Quit. Quit stops the station as Ctrl-C does: the session actor commits the open data and closes the history library. `--no-tray` or `OOSST_NO_TRAY=1` disables the tray. Without a tray host, the station logs one warning and continues (ADR-011).
 - On Windows, an icon in the notification area of the taskbar shows the same four states, with one shape and colour for each state. A click on the icon opens the UI, and its right-click menu gives Open UI and Quit (ADR-021).
 - CI matrix: `windows-latest` and `ubuntu-22.04`. It builds, then runs unit, property, golden and end-to-end tests (Playwright against the station in simulator mode), and packages.

@@ -13,7 +13,7 @@ The UI is a **web single-page application** (`oosst-web`). The station serves it
 5. **Timing honesty.** The trace is drawn from sample timestamps. Gaps are shown as gaps. Interpolated pieces are dashed. Latency is shown in the footer.
 6. **Distinct visual identity.** Avoid the generic AI dashboard look (§12).
 7. **Accessibility.** Keyboard operable; WCAG 2.1 AA contrast; a colour-blind-safe trace palette option; all icons have labels or tooltips.
-8. **i18n-ready.** All strings in a message catalogue (ICU MessageFormat). English is the default. Units are metric. Number and date formats are locale-aware.
+8. **i18n-ready.** All strings in a message catalogue (ICU MessageFormat). English is the default. Units are metric. Dates use the format of the browser. Numbers always use a decimal point.
 
 ### 1.1 Per-client view settings (implementation)
 
@@ -31,7 +31,7 @@ All view settings go through one helper, `web/src/viewSettings.ts`. A key is `oo
 | `live.replay_speed`, `live.replay_loop_on`, `live.replay_loop` | Replay speed and loop window | 1×, off, `live.replay_loop.*` |
 | `live.columns` | Shot table columns | Classic set (§5.3) |
 | `live.score_mode` | `decimal` or `integer` (shortcut D, and the "Integer scores" button of the live view) | `decimal` |
-| `live.spike_delay` | Spike delay of this client: the station sends a new aim point one frame late, so a spike can be removed (FR-DET-009). Settings → Trace has the control. A change connects the stream again with a resume. | `display.spike_delay` (on) |
+| `live.spike_delay` | Spike delay of this client: the station sends a new aim point one frame late, so a spike can be removed (FR-DET-009). Settings → Scoring and display has the control. A change connects the stream again with a resume. | `display.spike_delay` (on) |
 | `live.distance_mode` | Distance mode | off |
 | `composite.scope` | `series`, `session` or `custom` | `display.scope` |
 | `calibration.nudge_step_mm` | Nudge step | `calibration.nudge_step_mm` |
@@ -104,7 +104,7 @@ The stream client id (`oosst.v1.client_id`, docs/17), the client token (`oosst.v
   - A control that calls a REST route uses a command of the same role class (`web/src/access.ts`). The History delete and restore use `session.discard` and `session.discard.undo` (owner). The History recalibrate, shot correction and shot exclusion use `calib.set_zero`, `calib.last_shot` and `shot.exclude` (coach). The calibration wizard uses `calib.wizard.start` (owner). A camera shot uses `session.end` (coach).
   - A remote browser without a valid client token goes to `/pair`. This occurs on a REST answer 401 `unauthorized`, on `error` `revoked` or `unauthorized` of the stream, and on a 401 of a read route after the WebSocket upgrade fails. The client deletes the stored token first. The `/pair` page tells the reason. A client that opened the station on a loopback address (`localhost`, `127.x`, `::1`) is the owner and never goes to `/pair`.
   - The Tools tab is after History. Every role sees it, because the tools send no station command (§9).
-  - The Settings tab needs `detector.set`, so a `viewer` has no Settings view. The camera device and capture mode need `camera.set_mode`. Only an `owner` sees Settings → Network (§7.4).
+  - The Settings tab needs `detector.set`, so a `viewer` has no Settings view. The camera device and capture mode need `camera.set_mode`. Only an `owner` sees Settings → Station → Network (§7.4).
   - An owner client shows a toast for each pairing event of the `log` channel (`pairing.paired`, `pairing.ended`, `pairing.revoked`, `17` §4.8). The toast has the client name and the event.
 
 ## 3. Readiness checklist
@@ -113,7 +113,7 @@ The product has no Home view (`21` A-RDY-1, closed 2026-11-27). The first design
 
 - The Live view has **New session**, and it shows the running or paused session.
 - History lists the sessions (§6). A recovered session (after a crash) is terminal; History opens it like an ended session.
-- Settings → **Shooters** has the shooter profiles (§7.4).
+- Settings → Library → **Shooters** has the shooter profiles (§7.4).
 
 **Readiness checklist** (live):
 
@@ -146,7 +146,7 @@ All fields are prefilled from the selected preset and the shooter's last session
 
 Actions: **Start**, Cancel.
 
-*Implementation (checked 2026-12-03):* the dialog has Session name, Mode (the preset), Target, Input source (Camera or Simulator), Shooter, Equipment profile, Discipline, Notes, Tags and Conditions. The actions are **Create session** and Cancel. Not built: the practice distance and print scale, the Scoring and metrics row (Settings → Scoring and metrics has the defaults, §7.4), editable preset parameters with "Save as new preset" (Settings → Presets has the editor), and the Checks row.
+*Implementation (checked 2026-12-03):* the dialog has Session name, Mode (the preset), Target, Input source (Camera or Simulator), Shooter, Equipment profile, Discipline, Notes, Tags and Conditions. The actions are **Create session** and Cancel. Not built: the practice distance and print scale, the Scoring and metrics row (Settings → Scoring and display → Scoring and metrics has the defaults, §7.4), editable preset parameters with "Save as new preset" (Settings → Library → Presets has the editor), and the Checks row.
 
 *Changed 2026-12-17 (change `simple-shot-trigger`, FR-SES-001, FR-SHOT-015):* the dialog has no fire mode field. The station labels each shot live or dry (`09` §5.1b), and the gun type of the equipment profile gives the fire mode of the live shots.
 
@@ -345,7 +345,7 @@ Implementation notes (FR-REP-009):
 - The toolbar has the title and the form "Station address" with "Add station" (`POST /api/v1/hub/stations`). An error of the hub shows below the form.
 - The view reads `GET /api/v1/hub/stations` every 2 s. It shows one tile for each station, in lane order.
 - Each tile has the lane number, the station name and the connection state: Not paired, Offline, Connecting, Connected or Connection lost.
-- A tile without a token shows a PIN field and "Pair" (`POST /api/v1/hub/stations/{station_id}/pair`). The station shows the PIN in Settings → Network → Add device.
+- A tile without a token shows a PIN field and "Pair" (`POST /api/v1/hub/stations/{station_id}/pair`). The station shows the PIN in Settings → Station → Network → Add device.
 - A paired tile opens the relay socket `GET /api/v1/hub/stations/{station_id}/ws` (`17` §4.9). It uses the same stream client as the station UI, so it gets the resume, the `gap` messages and the round-trip time.
 - The tile shows the target face of the lane with the last 150 aim samples and the last shot. Below the target it shows the last score, the phase (the timer label, else the session status) and the round-trip time in ms.
 - When the relay closes with "station connection lost", the tile shows "Connection lost" and the wall-clock time of the last data. The tile connects again with the back-off of the stream client.
@@ -590,7 +590,7 @@ The Tools view has a list of the tools on the left and the selected tool on the 
 |---|---|
 | **Target print** (`#tools/print`) | FR-TOOL-001, FR-PAR-010. **Scale:** from the Reduced distance tool (discipline, D, e), or k entered directly (0.02–1.0). **Style:** "**plain black disc**" (default; one solid black disc with no ring lines, numbers, white dot or aiming lines inside it; ring lines outside the black are an option, on by default; recommended for detection), or "full official target" (all rings, white ring lines inside the black, and the white parts of the definition such as the AR 10-dot and the rapid-fire aiming lines). **Page:** A4, A3, Letter or custom (100 × 100 to 1000 × 1500 mm), in the orientation with fewer sheets (portrait on a tie); a margin of 6 mm and a bottom band of 30 mm (`10-coordinates-and-calibration.md` §7). **Marks:** a thin grey card outline; centre marks as short lines on the four card edges (never inside the black); a **100 mm verification ruler** (true) and a 100 nominal-mm ruler (100 · k mm), each with a tick at each 10 mm of its own scale, on the first sheet; a footer on each sheet with the target, the discipline, D, e, k, the printer correction, the date and the OOSST version. **Tiling:** a card larger than the area is put on the fewest sheets, with an overlap of 10 mm, alignment crosses in each overlap and the label "row r / column c"; the tool shows the sheet count before the export. **Copies:** one copy, or "fill the sheet" with as many cards as fit, 4 mm apart, with grey cut lines. **Printer correction:** the user enters the measured length of the true ruler (90–110 mm); every item on the page is then drawn at 100 / measured of its size. **Output:** PDF with one page per sheet (a small built-in writer, standard font Helvetica), or SVG of the sheet that the preview shows, in true mm. The definition gives no start of the rapid-fire white aiming lines, so the tool draws each line from the black edge toward the centre. Warnings: print at 100 % ("Actual size", no "Fit to page"), and use carbon-based black such as laser toner for infrared cameras. |
 | **Reduced distance** (`#tools/reduced`) | The distance scaling calculator (FR-TOOL-003) and the height calculator (FR-TOOL-002) on one page, `10-coordinates-and-calibration.md` §7. Inputs: discipline, practice distance D (muzzle to target), eye offset e (eye to muzzle, default 0.7 m), eye height. Outputs: k = (D + e)/(D_nom + e), card size, black diameter, 10-ring diameter, mount height of the target centre, elevation angle, and the longest practice distance for one A4 or A3 sheet. |
-| **Lens / FOV** calculator (`#tools/lens`) | `06-hardware-and-physical-setup.md` §3 (FR-TOOL-004). Inputs: discipline, D, e, pixel pitch, image width, and a wanted black diameter in px or a focal length. Outputs: focal length or black diameter in px, px per nominal mm and FOV_x in nominal mm. A warning shows when the black diameter is outside 80–200 px. The start values come from `lens.pixel_pitch_mm`, `lens.focal_mm` and `camera.width` of the equipment profile. *Implementation (2026-11-27):* Settings → Equipment profiles has the form "Lens of this profile" with `lens.focal_mm` and `lens.pixel_pitch_mm`. The scale-lock step of the calibration wizard links here. |
+| **Lens / FOV** calculator (`#tools/lens`) | `06-hardware-and-physical-setup.md` §3 (FR-TOOL-004). Inputs: discipline, D, e, pixel pitch, image width, and a wanted black diameter in px or a focal length. Outputs: focal length or black diameter in px, px per nominal mm and FOV_x in nominal mm. A warning shows when the black diameter is outside 80–200 px. The start values come from `lens.pixel_pitch_mm`, `lens.focal_mm` and `camera.width` of the equipment profile. *Implementation (2026-11-27):* Settings → Library → Equipment has the form "Lens of this profile" with `lens.focal_mm` and `lens.pixel_pitch_mm`. The scale-lock step of the calibration wizard links here. |
 | **Latency test** (`#tools/latency`) | `19-testing-and-quality.md` §7 (FR-TOOL-005). A dark disc jumps between two positions every 500 ms (full screen on request) for the glass-to-glass check with a 240 fps phone video; the panel shows the station latency (capture to sending, p95) and the browser latency (capture to arrival, p50/p95). |
 | **Tap test** | Shortcut to the A/V wizard. *Not built (2026-12-03): the Tools view has no tap-test entry. The A/V tap test is a step of the calibration wizard (§7.5).* |
 
@@ -608,7 +608,7 @@ The Tools view has a list of the tools on the left and the selected tool on the 
 - Performance: ≤ 4 ms per frame at 60 Hz on the reference laptop; ≥ 30 fps on a 2019 tablet.
 
 ### 10.2 Trace colour modes
-These are the defaults; all thresholds are configurable in Settings → Trace and display.
+These are the defaults; all thresholds are configurable in the **Display options** of the Live view.
 
 | Mode | Rule |
 |---|---|
