@@ -7,7 +7,6 @@ use axum::{
     routing::{get, post, put},
     Extension, Json, Router,
 };
-use rust_embed::RustEmbed;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
@@ -84,6 +83,7 @@ mod target_registry;
 mod targets_api;
 mod thread_priority;
 mod tray;
+mod web_assets;
 #[cfg(windows)]
 mod windows_device_tree;
 mod wizard_api;
@@ -93,10 +93,6 @@ mod ws;
 mod zero;
 
 pub(crate) use session_actor::{Command, ShotView, Snapshot};
-
-#[derive(RustEmbed)]
-#[folder = "../../web/dist/"]
-struct WebAssets;
 
 #[derive(Clone)]
 struct AppState {
@@ -1299,8 +1295,8 @@ fn router(state: AppState, policy: security::SharedPolicy) -> Router {
         )
         .route("/api/v1/hub/range/command", post(hub_range::command))
         .route("/api/v1/ws", get(ws::handler))
-        .route("/", get(index))
-        .route("/{*path}", get(static_asset))
+        .route("/", get(web_assets::index))
+        .route("/{*path}", get(web_assets::static_asset))
         // The permission check runs first, then the hub mode check, then
         // the check of the body.
         .route_layer(axum::middleware::from_fn(json_object_body))
@@ -2139,50 +2135,6 @@ async fn session_snapshot_value(state: &AppState) -> Option<Value> {
     Some(snapshot.wire_value())
 }
 
-async fn index() -> Response {
-    asset_response("index.html")
-}
-
-/// The UI file of `path`. A path under `/api/` is not a page of the UI: a
-/// client with a wrong path gets 404, not the UI with the status 200.
-async fn static_asset(Path(path): Path<String>) -> Response {
-    if path == "api" || path.starts_with("api/") {
-        return (StatusCode::NOT_FOUND, "The station has no such route").into_response();
-    }
-    asset_response(&path)
-}
-
-/// The UI file of a request path and the file name that gives its type. A
-/// client route such as `/pair` has no file, so it gets `index.html` with
-/// the type of `index.html` (FR-NET-003). Else the browser downloads it.
-fn resolve_asset<T>(path: &str, get: impl Fn(&str) -> Option<T>) -> Option<(&str, T)> {
-    let path = if path.is_empty() { "index.html" } else { path };
-    get(path)
-        .map(|file| (path, file))
-        .or_else(|| get("index.html").map(|file| ("index.html", file)))
-}
-
-fn asset_response(path: &str) -> Response {
-    match resolve_asset(path, WebAssets::get) {
-        Some((path, file)) => {
-            let mime = mime_guess::from_path(path).first_or_octet_stream();
-            let mut response = Response::new(Body::from(file.data));
-            *response.status_mut() = StatusCode::OK;
-            response.headers_mut().insert(
-                header::CONTENT_TYPE,
-                HeaderValue::from_str(mime.as_ref())
-                    .unwrap_or(HeaderValue::from_static("application/octet-stream")),
-            );
-            response
-        }
-        None => (
-            StatusCode::NOT_FOUND,
-            "Web app assets are missing. Run `npm --prefix web run build`.",
-        )
-            .into_response(),
-    }
-}
-
 /// The document of a built-in or a custom target (FR-SCO-001, FR-SCO-008).
 fn target_data(id: &str) -> Option<std::borrow::Cow<'static, str>> {
     builtin_target(id)
@@ -2575,33 +2527,6 @@ mod tests {
         refuses_extra_field::<ZeroCalibrationRequest>(
             r#"{"target_id":"t","zero_x_mm":0.0,"zero_y_mm":0.0}"#,
         );
-    }
-
-    /// A client route gets `index.html` as HTML, not as a download.
-    #[test]
-    fn fr_net_003_client_route_is_served_as_html() {
-        let files = |name: &str| {
-            ["index.html", "assets/app.js"]
-                .contains(&name)
-                .then_some(name.len())
-        };
-        for (request, served, mime) in [
-            ("", "index.html", "text/html"),
-            ("pair", "index.html", "text/html"),
-            ("live", "index.html", "text/html"),
-            // The Coach view deep link (FR-COACH-001, docs/17 §1).
-            ("coach", "index.html", "text/html"),
-            ("assets/app.js", "assets/app.js", "text/javascript"),
-        ] {
-            let (name, _) = resolve_asset(request, files).expect("file");
-            assert_eq!(name, served, "{request}");
-            assert_eq!(
-                mime_guess::from_path(name).first_or_octet_stream().as_ref(),
-                mime,
-                "{request}"
-            );
-        }
-        assert!(resolve_asset("pair", |_: &str| None::<()>).is_none());
     }
 
     #[tokio::test]
