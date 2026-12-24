@@ -768,6 +768,9 @@ pub struct CameraSettingsStore {
     /// The modes that opened in place of a saved mode, by camera id
     /// (FR-CAP-002). They are not saved.
     fallback_modes: RwLock<BTreeMap<String, CameraModeSetting>>,
+    /// The open modes that need more than the USB link gives, by camera id
+    /// (FR-CAP-012). They are not saved.
+    usb_limits: RwLock<BTreeMap<String, bandwidth::UsbLimit>>,
     /// The current equipment profile id and its camera part. When it is
     /// set, it holds the control values and the mode (FR-CAP-007).
     equipment: RwLock<Option<(String, EquipmentCamera)>>,
@@ -869,6 +872,7 @@ impl CameraSettingsStore {
             simulator: None,
             settings: RwLock::new(settings),
             fallback_modes: RwLock::default(),
+            usb_limits: RwLock::default(),
             equipment: RwLock::new(None),
             versions: arc_swap::ArcSwap::default(),
             recorder: arc_swap::ArcSwapOption::empty(),
@@ -946,6 +950,7 @@ impl CameraSettingsStore {
             simulator: None,
             settings: RwLock::new(settings),
             fallback_modes: RwLock::default(),
+            usb_limits: RwLock::default(),
             equipment: RwLock::new(None),
             versions: arc_swap::ArcSwap::default(),
             recorder: arc_swap::ArcSwapOption::empty(),
@@ -984,6 +989,7 @@ impl CameraSettingsStore {
             simulator: Some(simulator),
             settings: RwLock::new(settings),
             fallback_modes: RwLock::default(),
+            usb_limits: RwLock::default(),
             equipment: RwLock::new(None),
             versions: arc_swap::ArcSwap::default(),
             recorder: arc_swap::ArcSwapOption::empty(),
@@ -1019,13 +1025,34 @@ impl CameraSettingsStore {
     }
 
     pub fn performance_for(&self, device_id: &str) -> Option<Value> {
-        self.performance
+        let mut performance = self
+            .performance
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .get(device_id)
             .map(|counters| {
                 counters.snapshot(f64::from(self.tracking.app.load().ui.footer.fps_warn_pct))
-            })
+            })?;
+        performance["rate"]["usb_limit"] = serde_json::json!(self
+            .usb_limits
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(device_id));
+        Some(performance)
+    }
+
+    /// Notes the USB limit of the mode that opens, or that it has none
+    /// (FR-CAP-012).
+    #[cfg_attr(not(any(target_os = "linux", windows)), allow(dead_code))]
+    fn note_usb_limit(&self, device_id: &str, limit: Option<bandwidth::UsbLimit>) {
+        let mut limits = self
+            .usb_limits
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        match limit {
+            Some(limit) => limits.insert(device_id.to_owned(), limit),
+            None => limits.remove(device_id),
+        };
     }
 
     /// The delivered rate and the flicker of a camera for the device check

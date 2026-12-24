@@ -3,6 +3,7 @@
 
 use super::CameraModeSetting;
 use oosst_core::devices::bandwidth::{check, suggest_lower_mode, BandwidthLevel, ModeOption};
+use serde::Serialize;
 use serde_json::{json, Value};
 
 /// Frames per second of a frame interval.
@@ -82,6 +83,39 @@ pub fn describe(mode: &CameraModeSetting) -> String {
         mode.width,
         mode.height
     )
+}
+
+/// The open mode needs more than the USB link gives, so the camera cannot
+/// deliver its frame rate (FR-CAP-012).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct UsbLimit {
+    /// The mode in use, for example `YUYV 640×480 at 100 fps`.
+    pub mode: String,
+    /// A mode of the camera that fits, when the station knows one.
+    pub suggested: Option<String>,
+}
+
+/// The USB limit of an open mode. A driver can start the stream of such a
+/// mode, and the camera then delivers fewer frames. The size of an MJPEG
+/// frame is only an estimate, so MJPEG gives no limit.
+pub fn usb_limit(
+    mode: &CameraModeSetting,
+    modes: &Value,
+    speed_mbps: Option<u32>,
+) -> Option<UsbLimit> {
+    let level = check(
+        &mode.fourcc,
+        mode.width,
+        mode.height,
+        mode_fps(mode),
+        speed_mbps.unwrap_or(0),
+    )
+    .level;
+    let compressed = matches!(mode.fourcc.as_str(), "MJPG" | "JPEG");
+    (level == BandwidthLevel::Insufficient && !compressed).then(|| UsbLimit {
+        mode: describe(mode),
+        suggested: suggestion(mode, modes, speed_mbps).map(|lower| describe(&lower)),
+    })
 }
 
 fn mb_s(bytes_per_s: Option<f64>) -> Value {
@@ -219,6 +253,26 @@ mod tests {
             unknown["formats"][0]["sizes"][0]["frame_rates"][0]["bandwidth"]["level"],
             "unknown"
         );
+    }
+
+    #[test]
+    fn fr_cap_012_usb_limit_names_the_mode_and_a_mode_that_fits() {
+        let limit = usb_limit(&grey(100), &modes(), Some(480)).expect("limit");
+        assert_eq!(limit.mode, "GREY 640×480 at 100 fps");
+        assert_eq!(limit.suggested.as_deref(), Some("GREY 640×480 at 50 fps"));
+        // Without the mode list, there is no suggestion.
+        let limit = usb_limit(&grey(100), &Value::Null, Some(480)).expect("limit");
+        assert_eq!(limit.suggested, None);
+        assert_eq!(usb_limit(&grey(50), &modes(), Some(480)), None);
+        assert_eq!(usb_limit(&grey(100), &modes(), Some(5000)), None);
+        assert_eq!(usb_limit(&grey(100), &modes(), None), None);
+        let mjpeg = CameraModeSetting {
+            fourcc: "MJPG".to_owned(),
+            width: 1920,
+            height: 1080,
+            ..grey(60)
+        };
+        assert_eq!(usb_limit(&mjpeg, &modes(), Some(480)), None);
     }
 
     #[test]

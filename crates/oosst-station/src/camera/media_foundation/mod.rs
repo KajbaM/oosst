@@ -122,6 +122,12 @@ fn open(id: &str, settings: &CameraSettingsStore) -> Result<capture::MfSource, S
         if let Err(error) = settings.refresh_identity(id, &camera.identity) {
             tracing::warn!(camera = id, %error, "Could not store the camera identity");
         }
+        // The mode list needs a second open of the device, so the limit has
+        // no suggested mode here.
+        settings.note_usb_limit(
+            id,
+            super::bandwidth::usb_limit(&mode, &Value::Null, camera.speed_mbps),
+        );
         let device = camera.open()?;
         let ks = KsDevice::of(&device.source);
         (device, ks)
