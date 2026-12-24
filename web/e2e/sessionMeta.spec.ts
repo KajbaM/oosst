@@ -40,7 +40,7 @@ test('FR-SES-008 metadata from the New session dialog appears in History', async
     conditions: { location: 'Range 2', temperature: '18 C' },
   });
   await page.getByRole('button', { name: 'End session' }).click();
-  await expect(page.getByText('ENDED')).toBeVisible();
+  await expect(page.getByText('ENDED', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Close summary' }).click();
 
   // A condition line without a name is refused in the dialog.

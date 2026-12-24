@@ -62,7 +62,7 @@ test('FR-LIVE-001 FR-LIVE-006 creates a session and receives a scored simulated 
   await page.getByRole('button', { name: 'Resume' }).click();
   await expect(page.getByText('RUNNING')).toBeVisible();
   await page.getByRole('button', { name: 'End session' }).click();
-  await expect(page.getByText('ENDED')).toBeVisible();
+  await expect(page.getByText('ENDED', { exact: true })).toBeVisible();
 });
 
 test('FR-DATA-001 previous shots and session analysis survive browser reload', async ({
@@ -950,7 +950,7 @@ test('FR-SES-001 new session dialog takes shooter, equipment and discipline, and
   };
   expect(row).toMatchObject({ shooter_id: shooter.id, fire_mode: null });
   await page.getByRole('button', { name: 'End session' }).click();
-  await expect(page.getByText('ENDED')).toBeVisible();
+  await expect(page.getByText('ENDED', { exact: true })).toBeVisible();
 });
 
 test('M0 serves the settings JSON Schema with appendix-A metadata', async ({ request }) => {
@@ -988,6 +988,10 @@ test('FR-SET-004 tracking tolerances are edited in Settings and reach the statio
   page,
   request,
 }) => {
+  // A failed first run can leave its values in the shared station.
+  await request.patch('/api/v1/settings/app', {
+    data: { gate: { radius_pct: null }, trace: { gap_break_ms: null } },
+  });
   await page.goto('/');
   await openSettings(page, 'Detection');
   const panel = page.getByRole('region', { name: 'Tracking and detection' });
@@ -1721,7 +1725,7 @@ test('E2E-01 FR-SCO-005 ten simulated shots give the shot list, scores and core 
   const toast = page.getByRole('status', { name: 'Session discarded' });
   await expect(toast).toBeVisible();
   await toast.getByRole('button', { name: 'Undo discard' }).click();
-  await expect(page.getByText('ENDED')).toBeVisible();
+  await expect(page.getByText('ENDED', { exact: true })).toBeVisible();
   expect((await runtimeSnapshot(request)).status).toBe('ended');
 });
 
