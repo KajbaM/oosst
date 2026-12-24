@@ -208,6 +208,22 @@ test('FR-UI-001 simulator tracking quality comes from the live trace', async ({ 
   await expect(track).toHaveAttribute('data-level', 'ok');
 });
 
+test('FR-UI-004 a station clock that differs shows a banner', async ({ page }) => {
+  const DAY_MS = 24 * 3600 * 1000;
+  let shift_ms = -3 * DAY_MS;
+  await page.route('**/api/v1/diagnostics', async (route) => {
+    const real = (await (await route.fetch()).json()) as { generated_unix_ms: number };
+    await route.fulfill({ json: { ...real, generated_unix_ms: real.generated_unix_ms + shift_ms } });
+  });
+  await mockLive(page);
+  await openLive(page);
+  const clock = page.locator('[data-banner="clock"]');
+  await expect(clock).toContainText('3 days behind the clock of this device');
+  // The clock is correct again: the banner goes away.
+  shift_ms = 0;
+  await expect(clock).toHaveCount(0);
+});
+
 test('FR-UI-004 NFR-REL-011 banners and toasts for version, storage and rejected triggers', async ({
   page,
 }) => {
