@@ -306,6 +306,25 @@ async fn station_main(scratch: Option<&locations::Scratch>) -> anyhow::Result<()
             );
             return Ok(());
         }
+        // NFR-REL-010: the library does not open.
+        Ok(cli::Parsed::RestoreLibrary) => {
+            let path = history::default_path();
+            let restored = history::repair::restore_damaged(&path).map_err(anyhow::Error::msg)?;
+            println!(
+                "OOSST restore-library: {} has the backup {} from {}. \
+                 The damaged library is {}.",
+                path.display(),
+                restored.backup,
+                restored.utc,
+                restored.kept.display()
+            );
+            if !restored.paired {
+                println!(
+                    "The damaged library had no readable list of paired devices. Pair them again."
+                );
+            }
+            return Ok(());
+        }
         Err(message) => anyhow::bail!(message),
     };
     // A station without a screen turns LAN access and mDNS on at its first
@@ -327,8 +346,13 @@ async fn station_main(scratch: Option<&locations::Scratch>) -> anyhow::Result<()
     let stats = Arc::new(diagnostics::StationStats::with_first_boot(first_boot));
     let hub = hub::Hub::new(hub::HubConfig::from_settings(&defaults), Arc::clone(&stats));
     hub.spawn_pump(events.subscribe());
-    let (history_store, history_writer) =
-        history::HistoryStore::open(history::default_path()).map_err(anyhow::Error::msg)?;
+    let (history_store, history_writer) = history::HistoryStore::open(history::default_path())
+        .map_err(|reason| {
+            anyhow::Error::msg(history::repair::start_error(
+                &history::default_path(),
+                &reason,
+            ))
+        })?;
     // Custom targets resolve like built-ins (FR-SCO-008); a read error is
     // visible in the log and the built-ins still work (A10).
     if let Some(hint) = permissions::linux()["hint"].as_str() {

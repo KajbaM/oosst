@@ -9,7 +9,7 @@ use std::{
     sync::Arc,
 };
 
-fn library(name: &str) -> (PathBuf, Arc<HistoryStore>, HistoryWriter) {
+pub(super) fn library(name: &str) -> (PathBuf, Arc<HistoryStore>, HistoryWriter) {
     let folder = std::env::temp_dir().join(format!("oosst-{name}-{}", uuid::Uuid::now_v7()));
     let path = folder.join("oosst.db");
     let (store, writer) = HistoryStore::open(path.clone()).expect("library");
@@ -22,7 +22,7 @@ async fn cleanup(path: &Path, store: Arc<HistoryStore>, writer: HistoryWriter) {
     let _ = std::fs::remove_dir_all(path.parent().expect("folder"));
 }
 
-async fn save(writer: &HistoryWriter, id: &str, status: &str) {
+pub(super) async fn save(writer: &HistoryWriter, id: &str, status: &str) {
     let snapshot = Snapshot {
         session_id: Some(id.into()),
         status: status.into(),
@@ -37,7 +37,7 @@ async fn save(writer: &HistoryWriter, id: &str, status: &str) {
         .expect("saved");
 }
 
-fn client(id: &str, token: u8) -> paired::NewClient {
+pub(super) fn client(id: &str, token: u8) -> paired::NewClient {
     paired::NewClient {
         client_id: id.into(),
         client_name: id.into(),
@@ -47,7 +47,7 @@ fn client(id: &str, token: u8) -> paired::NewClient {
     }
 }
 
-fn name(entry: &serde_json::Value) -> String {
+pub(super) fn name(entry: &serde_json::Value) -> String {
     entry["name"].as_str().expect("backup name").to_owned()
 }
 

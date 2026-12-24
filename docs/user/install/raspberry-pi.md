@@ -99,6 +99,18 @@ Remove the owner and let a new device become the owner:
    OOSST shows **Set up this station** again.
 4. Select **Continue as the owner**.
 
+## If the library is damaged
+
+A power cut can damage the SD card. If `http://range-pi.local:8080/` does not open:
+
+1. Connect to the Raspberry Pi with SSH.
+2. Run `journalctl -u oosst -n 20`. The message tells if the library is damaged, and the time of the newest good backup.
+3. Run: `sudo systemctl stop oosst && sudo -u oosst -H oosst-station restore-library && sudo systemctl start oosst`.
+   The command tells which backup it used, and where the damaged library is.
+4. If the command tells you to pair the devices again, open the page on your device and select **Continue as the owner**.
+
+The sessions after the backup are only in the damaged library.
+
 ## Where the service keeps your data
 
 The service runs as the user `oosst`. Its settings and sessions are in `/var/lib/oosst`.

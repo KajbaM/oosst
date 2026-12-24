@@ -46,6 +46,7 @@ pub mod ranges;
 pub mod recalibration;
 mod recompute;
 mod removal;
+pub mod repair;
 mod rows;
 mod schema;
 pub mod shooters;
@@ -64,6 +65,8 @@ mod tests_faces;
 mod tests_import;
 #[cfg(test)]
 mod tests_ranges;
+#[cfg(test)]
+mod tests_repair;
 #[cfg(test)]
 mod tests_v13;
 mod write_cost;

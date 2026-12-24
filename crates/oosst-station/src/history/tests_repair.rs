@@ -1,0 +1,139 @@
+//! A damaged library (NFR-REL-010).
+
+use super::repair::{restore_damaged, start_error};
+use super::tests_backup::{client, library, name, save};
+use super::{HistoryStore, HistoryWriter};
+use rusqlite::Connection;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+/// A closed library with the session `before` and the clients `stays` and
+/// `revoked` in its only backup. After the backup, the owner revoked
+/// `revoked`, and the station stored the session `after`.
+async fn closed_library(folder: &str) -> (PathBuf, String) {
+    let (path, store, writer) = library(folder);
+    save(&writer, "before", "ended").await;
+    for (id, token) in [("stays", 1), ("revoked", 2)] {
+        writer.paired_client(client(id, token)).await.expect("pair");
+    }
+    let backup = store.backup("manual", 7).expect("backup");
+    assert!(writer
+        .paired_delete("revoked".into())
+        .await
+        .expect("revoke"));
+    save(&writer, "after", "ended").await;
+    close(store, writer).await;
+    (path, name(&backup))
+}
+
+async fn close(store: Arc<HistoryStore>, writer: HistoryWriter) {
+    writer.close().await.expect("close");
+    drop((store, writer));
+}
+
+/// The ids of the sessions and of the paired clients of the library.
+async fn content(path: &Path) -> (Vec<String>, Vec<String>) {
+    let (store, writer) = HistoryStore::open(path.to_owned()).expect("the library opens");
+    let sessions = store.sessions().expect("sessions");
+    let sessions = sessions.as_array().expect("list").iter();
+    let sessions = sessions
+        .filter_map(|session| session["id"].as_str().map(str::to_owned))
+        .collect();
+    let clients = store.paired_clients().expect("clients").into_iter();
+    let clients = clients.map(|client| client.client_id).collect();
+    close(store, writer).await;
+    (sessions, clients)
+}
+
+fn overwrite(path: &Path, from: usize, byte: u8) -> Vec<u8> {
+    let mut bytes = std::fs::read(path).expect("library");
+    let to = bytes.len().min(from + 4096);
+    bytes[from..to].fill(byte);
+    std::fs::write(path, &bytes).expect("damage");
+    bytes
+}
+
+fn remove(path: &Path) {
+    std::fs::remove_dir_all(path.parent().expect("folder")).expect("cleanup");
+}
+
+#[tokio::test]
+async fn nfr_rel_010_an_unreadable_library_gets_the_newest_good_backup() {
+    let (path, backup) = closed_library("repair-header").await;
+    let damaged = overwrite(&path, 0, 0xA5);
+    let reason = HistoryStore::open(path.clone()).err().expect("damaged");
+    let message = start_error(&path, &reason);
+    assert!(message.contains(&path.display().to_string()), "{message}");
+    assert!(
+        message.contains("oosst-station restore-library"),
+        "{message}"
+    );
+    assert_eq!(std::fs::read(&path).expect("library"), damaged);
+
+    // A newer backup that is damaged too is not used.
+    let bad = path
+        .with_file_name("backups")
+        .join("oosst-20991231T000000Z-auto.db");
+    std::fs::write(bad, b"no library").expect("bad backup");
+    // The WAL file of the damaged library must not go into the backup.
+    std::fs::write(path.with_file_name("oosst.db-wal"), b"old").expect("wal");
+    let restored = restore_damaged(&path).expect("restored");
+    assert_eq!(restored.backup, backup);
+    assert_eq!(std::fs::read(&restored.kept).expect("kept"), damaged);
+    let kept_wal = path.with_file_name("oosst.damaged-1.db-wal");
+    assert_eq!(std::fs::read(kept_wal).expect("kept WAL"), b"old");
+    // The paired devices are not readable. A revoked one must not return.
+    assert!(!restored.paired);
+    let (sessions, clients) = content(&path).await;
+    assert_eq!(sessions, ["before"]);
+    assert!(clients.is_empty(), "{clients:?}");
+    remove(&path);
+}
+
+#[tokio::test]
+async fn nfr_rel_010_fr_net_006_a_damaged_page_keeps_the_paired_devices() {
+    let (path, _) = closed_library("repair-page").await;
+    let page: u32 = Connection::open(&path)
+        .expect("library")
+        .query_row(
+            "SELECT rootpage FROM sqlite_master WHERE name='session'",
+            [],
+            |row| row.get(0),
+        )
+        .expect("page");
+    overwrite(&path, (page as usize - 1) * 4096, 0xFF);
+    let restored = restore_damaged(&path).expect("restored");
+    assert!(restored.paired);
+    let (sessions, clients) = content(&path).await;
+    assert_eq!(sessions, ["before"]);
+    assert_eq!(clients, ["stays"]);
+    remove(&path);
+}
+
+#[tokio::test]
+async fn nfr_rel_010_a_good_library_or_one_in_use_does_not_change() {
+    let (path, _) = closed_library("repair-good").await;
+    let refused = restore_damaged(&path).expect_err("a good library");
+    assert!(refused.contains("is not damaged"), "{refused}");
+    let (store, writer) = HistoryStore::open(path.clone()).expect("library");
+    let refused = restore_damaged(&path).expect_err("in use");
+    assert!(refused.contains("Stop OOSST first"), "{refused}");
+    close(store, writer).await;
+    assert!(!path.with_file_name("oosst.damaged-1.db").exists());
+    let (sessions, _) = content(&path).await;
+    assert_eq!(sessions.len(), 2);
+    remove(&path);
+}
+
+#[tokio::test]
+async fn nfr_rel_010_without_a_good_backup_nothing_changes() {
+    let (path, backup) = closed_library("repair-none").await;
+    std::fs::remove_file(path.with_file_name("backups").join(backup)).expect("no backup");
+    let damaged = overwrite(&path, 0, 0xA5);
+    let refused = restore_damaged(&path).expect_err("no backup");
+    assert!(refused.contains("There is no good backup"), "{refused}");
+    let message = start_error(&path, "file is not a database");
+    assert!(message.contains("There is no good backup"), "{message}");
+    assert_eq!(std::fs::read(&path).expect("library"), damaged);
+    remove(&path);
+}

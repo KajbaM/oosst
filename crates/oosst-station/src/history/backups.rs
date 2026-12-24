@@ -178,12 +178,7 @@ pub fn restore(
     if name.contains(['/', '\\']) || entry(&path).is_none() {
         return Err(format!("{NOT_FOUND}{name}"));
     }
-    {
-        let source =
-            Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(error)?;
-        check_content(&source, name)?;
-        schema::check(&source)?;
-    }
+    check(library, name)?;
     let safety = create(connection, library, "safety", utc)?;
     let _one = FOLDER_LOCK
         .lock()
@@ -217,6 +212,16 @@ fn prepare(live: &Connection, staged: &Path, library: &Path) -> Result<Connectio
     paired::replace_all(&mut source, &paired::all(live)?)?;
     station::copy(live, &source)?;
     Ok(source)
+}
+
+/// An error for the backup `name` with damaged content or with an unknown
+/// schema.
+pub(super) fn check(library: &Path, name: &str) -> Result<(), String> {
+    let path = folder(library).join(name);
+    let source =
+        Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(error)?;
+    check_content(&source, name)?;
+    schema::check(&source).map(|_| ())
 }
 
 /// An error for a backup with damaged content.
