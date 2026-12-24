@@ -24,6 +24,7 @@ mod alsa_read;
 pub(crate) mod endpoint;
 mod envelope_tail;
 mod input;
+mod presence;
 #[cfg(windows)]
 mod windows_endpoint;
 
@@ -435,6 +436,8 @@ pub struct AudioService {
     pub link: Arc<crate::device_link::DeviceLink>,
     /// The last error of the presence check (logged once per change).
     presence_error: Mutex<Option<String>>,
+    /// When the presence check lists the inputs again.
+    presence_pace: Mutex<presence::ListPace>,
     /// Identity of the selected camera, for the camera microphone
     /// preference (FR-CAP-009). The device watcher updates it.
     pub camera: Arc<arc_swap::ArcSwapOption<oosst_core::devices::identity::DeviceIdentity>>,
@@ -463,6 +466,8 @@ impl AudioService {
     /// and sets the presence of the device link (FR-EXT-002, FR-CAP-008).
     /// So a missing microphone shows also when no capture runs. A failed
     /// device listing leaves the presence as it is and is logged once.
+    /// Without a change of the sound cards, not each call lists the inputs
+    /// ([`presence::ListPace`]).
     pub fn check_presence(&self) {
         let selected = self
             .settings()
@@ -477,7 +482,18 @@ impl AudioService {
             )),
             None => {
                 self.follow_selection(&selected);
-                input::choice(&selected, self.camera.load().as_deref()).map(|choice| {
+                let camera = self.camera.load();
+                let key = presence::sound_cards()
+                    .map(|cards| format!("{selected}\n{:?}\n{cards}", camera.as_deref()));
+                let due = self
+                    .presence_pace
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .due(key, Instant::now());
+                if !due {
+                    return;
+                }
+                input::choice(&selected, camera.as_deref()).map(|choice| {
                     self.reopen_for_camera_microphone(&selected, &choice);
                     (selected, choice != MicChoice::Missing)
                 })
@@ -618,6 +634,7 @@ impl AudioService {
             simulator: None,
             link: Arc::new(crate::device_link::DeviceLink::default()),
             presence_error: Mutex::new(None),
+            presence_pace: Mutex::default(),
             camera: Arc::new(arc_swap::ArcSwapOption::empty()),
             wanted: Mutex::new(None),
             next_retry: Mutex::new(Instant::now()),

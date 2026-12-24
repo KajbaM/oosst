@@ -38,6 +38,8 @@ mic ─▶ capture adapter ─▶ ring buffer (5 s) ─▶ high-pass ─▶ enve
 
 *Implementation (2026-12-16, FR-CAP-009):* the station resolves `auto` when it opens the input. The microphone presence check (each 1 s) also applies `oosst_core::devices::identity::auto_reopens`. When `auto` runs on the system default (`NoCameraMicrophone`) and the camera microphone is listed again, the station opens the camera microphone. This is the case after a replug of the camera, or when the user selects the camera after the capture started.
 
+*Added 2026-12-24 (FR-CAP-009, `idle-cost`):* a list of the inputs needs a new audio context. So on Linux the presence check lists them only after a change of the sound cards (`/proc/asound/cards`), of the selection or of the camera, then each second for 5 s, because a sound server shows a new card later. Without a change, it lists them each 5 s: a sound server can add an input without a card, for example a Bluetooth microphone.
+
 *Implementation (2026-12-23, FR-CAP-009):* the same check follows a change of the selection. When `audio.device_id` changes while a capture runs or is lost, for example because another equipment profile became current, the station closes the former input and opens the selected input. When `auto` runs on the microphone of a camera and the user selects another camera, the station resolves `auto` again: it opens the microphone of the new camera, or the system default when the new camera has no microphone.
 
 ### 2.1 Audio clock model
