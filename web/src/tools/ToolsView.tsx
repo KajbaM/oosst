@@ -1,4 +1,4 @@
-import { Calculator, Camera, Printer, Ruler, Timer } from 'lucide-react';
+import { Calculator, Camera, Crosshair, Printer, Ruler, Timer } from 'lucide-react';
 import { type JSX, useEffect, useState } from 'react';
 import { errorMessage, requestJson } from '../api';
 import { t } from '../i18n';
@@ -7,6 +7,7 @@ import LatencyTool from './LatencyTool';
 import LensTool from './LensTool';
 import TargetPrintTool from './print/TargetPrintTool';
 import ReducedDistanceTool from './ReducedDistanceTool';
+import SightTool from './SightTool';
 import { useToolDiscipline } from './toolFields';
 import { toolFromHash, type ToolDiscipline, type ToolId, type ToolTarget } from './toolsModel';
 import './Tools.css';
@@ -19,12 +20,13 @@ export interface EquipmentLens {
   pixel_pitch_mm: number | null;
   focal_mm: number | null;
   width_px: number | null;
+  height_px?: number | null;
 }
 
 interface AppSettings {
   settings?: {
     lens?: { pixel_pitch_mm?: number | null; focal_mm?: number | null };
-    camera?: { width?: number | null };
+    camera?: { width?: number | null; height?: number | null };
   };
 }
 
@@ -70,6 +72,7 @@ export default function ToolsView({
           pixel_pitch_mm: answer.settings?.lens?.pixel_pitch_mm ?? null,
           focal_mm: answer.settings?.lens?.focal_mm ?? null,
           width_px: answer.settings?.camera?.width ?? null,
+          height_px: answer.settings?.camera?.height ?? null,
         }),
       )
       .catch(() => setEquipment({ pixel_pitch_mm: null, focal_mm: null, width_px: null }));
@@ -98,6 +101,7 @@ export default function ToolsView({
   const links: { id: ToolId; label: string; icon: JSX.Element }[] = [
     { id: 'reduced', label: t('tools.reduced.title'), icon: <Ruler size={15} /> },
     { id: 'lens', label: t('tools.lens.title'), icon: <Camera size={15} /> },
+    { id: 'sight', label: t('tools.sight.title'), icon: <Crosshair size={15} /> },
     { id: 'print', label: t('print.title'), icon: <Printer size={15} /> },
     { id: 'latency', label: t('tools.latency.title'), icon: <Timer size={15} /> },
   ];
@@ -140,6 +144,8 @@ export default function ToolsView({
             <ReducedDistanceTool {...setup} />
           ) : tool === 'lens' ? (
             <LensTool {...setup} equipment={equipment} />
+          ) : tool === 'sight' ? (
+            <SightTool {...setup} />
           ) : tool === 'latency' ? (
             <LatencyTool e2eP50Ms={e2eP50Ms} e2eP95Ms={e2eP95Ms} />
           ) : (

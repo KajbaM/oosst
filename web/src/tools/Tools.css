@@ -138,7 +138,8 @@
 }
 @media (max-width: 720px) {
   .tools-page .tools-layout {
-    grid-template-columns: 1fr;
+    /* Not `1fr`: the lens table scrolls in its box, the page does not grow. */
+    grid-template-columns: minmax(0, 1fr);
   }
   .tools-page .tools-list {
     flex-direction: row;
@@ -151,6 +152,53 @@
   .tools-page .tool-field select {
     min-height: var(--hit-min);
   }
+}
+
+/* The lens comparison, the printed target and the answer lines (FR-TOOL-006 to FR-TOOL-008). */
+.tools-page .tool-table,
+.tools-page .tool-extra {
+  margin-top: 24px;
+}
+.tools-page .tool-extra .tool-inputs {
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+}
+.tools-page .tool-panel h3 {
+  margin: 0 0 6px;
+  font-size: 13px;
+}
+.tools-page .tool-table-scroll {
+  overflow-x: auto;
+}
+.tools-page .tool-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.tools-page .tool-table th,
+.tools-page .tool-table td {
+  padding: 4px 12px 4px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.tools-page .tool-table thead th {
+  color: var(--n-74);
+  font-size: 11px;
+}
+.tools-page .tool-table tr[data-verdict='best'] td {
+  color: var(--lime);
+}
+.tools-page .tool-table tr[data-verdict='outside'] td {
+  color: var(--muted);
+}
+.tools-page .tool-answer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin: 12px 0 0;
+  font-size: 12px;
 }
 
 /* Latency test (FR-TOOL-005): the disc jumps between two positions. */
