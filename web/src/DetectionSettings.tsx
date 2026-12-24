@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Cpu, RotateCcw } from 'lucide-react';
-import { requestJson } from './api';
+import { changeSettings, requestJson } from './api';
 import { enumValues, groupKeys, settingSchema } from './settingsSchema';
 import './detectionSettings.css';
 import { EquipmentNote } from './EquipmentProfiles';
@@ -227,10 +227,13 @@ export default function DetectionSettings({
     setBusy(true);
     setError('');
     try {
-      const result = await requestJson<{ settings: { detector: DetectorSettings } }>('/api/v1/settings/app', {
-        method: 'PATCH',
-        body: JSON.stringify({ detector: patch }),
-      });
+      const result = await changeSettings<{ settings: { detector: DetectorSettings } }>(
+        '/api/v1/settings/app',
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ detector: patch }),
+        },
+      );
       if (request === latestRequest.current) setSettings(result.settings.detector);
     } catch (reason) {
       setError(errorText(reason, t('detection.couldNotSaveDetection')));

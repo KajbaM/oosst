@@ -174,11 +174,33 @@ describe('FR-SET-001 the settings forms keep the typed text', () => {
     leave(input);
     typeText(input, before);
     leave(input);
+    // The second change waits for the answer to the first one.
+    expect(answers).toHaveLength(1);
+    answers[0]();
+    await settle();
     expect(answers).toHaveLength(2);
     answers[1]();
-    answers[0]();
     await settle();
     expect(input.value).toBe(before);
     expect(value(key)).toBe(before);
+  });
+
+  it('fr_set_001_two_quick_changes_reach_the_station_in_order', async () => {
+    const minimum = await field(<SettingsForm key="order" group="d1" />, 'd1.r_min_pct');
+    const maximum = container.querySelector<HTMLInputElement>('input[data-setting-key="d1.r_max_pct"]');
+    if (!maximum) throw new Error('no maximum');
+    // The new maximum is below the former minimum of 0.8.
+    typeText(minimum, '0.1');
+    leave(minimum);
+    typeText(maximum, '0.5');
+    leave(maximum);
+    expect(value('d1.r_min_pct')).toBe('0.1');
+    expect(answers).toHaveLength(1);
+    answers[0]();
+    await settle();
+    expect(value('d1.r_max_pct')).toBe('0.5');
+    answers[1]();
+    await settle();
+    expect(maximum.value).toBe('0.5');
   });
 });

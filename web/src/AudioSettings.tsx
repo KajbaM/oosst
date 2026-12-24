@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Mic, MicOff, RefreshCw, RotateCcw, Volume2 } from 'lucide-react';
-import { requestJson } from './api';
+import { changeSettings, requestJson } from './api';
 import { publishAppSettings } from './appSettings';
 import {
   formatDbfs,
@@ -214,13 +214,13 @@ export default function AudioSettings() {
     try {
       if (status?.running && edit.threshold_dbfs !== undefined) {
         setStatus(
-          await requestJson<AudioStatus>('/api/v1/audio/threshold', {
+          await changeSettings<AudioStatus>('/api/v1/audio/threshold', {
             method: 'PUT',
             body: JSON.stringify({ threshold_dbfs: edit.threshold_dbfs }),
           }),
         );
       } else {
-        const answer = await requestJson<{ settings: unknown }>('/api/v1/settings/app', {
+        const answer = await changeSettings<{ settings: unknown }>('/api/v1/settings/app', {
           method: 'PATCH',
           body: JSON.stringify(settingsPatch(edit)),
         });

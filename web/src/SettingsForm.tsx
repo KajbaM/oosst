@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { RotateCcw } from 'lucide-react';
-import { requestJson } from './api';
+import { changeSettings, requestJson } from './api';
 import { publishAppSettings } from './appSettings';
 import { t } from './i18n';
 import SettingsField, { type Choice } from './SettingsField';
@@ -93,7 +93,7 @@ export default function SettingsForm({ group, choices = {} }: Props) {
     setError('');
     setApplied(false);
     try {
-      const result = await requestJson<{ settings: unknown; sources?: Record<string, string> }>(
+      const result = await changeSettings<{ settings: unknown; sources?: Record<string, string> }>(
         '/api/v1/settings/app',
         {
           method: 'PATCH',

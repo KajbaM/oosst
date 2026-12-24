@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { errorProblems, requestDelete, requestJson, stationFetch } from './api';
+import { changeSettings, errorProblems, requestDelete, requestJson, stationFetch } from './api';
 import { storeClientToken } from './pairing';
 import { fetchCurrentCalibration } from './previewOrientation';
 
@@ -27,6 +27,38 @@ describe('errorProblems', () => {
     });
     expect(errorProblems(new Error(conflict))).toBe('Built-in presets are read-only');
     expect(errorProblems(new Error('offline'))).toBe('offline');
+  });
+});
+
+describe('changeSettings', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('fr_set_001_a_change_waits_for_the_change_before_it', async () => {
+    const sent: string[] = [];
+    const answers: ((status: number) => void)[] = [];
+    vi.stubGlobal('fetch', (path: string) => {
+      sent.push(path);
+      return new Promise<Response>((done) => answers.push((status) => done(Response.json({}, { status }))));
+    });
+    const change = (path: string) => changeSettings(path, { method: 'PATCH' });
+    const first = change('/first');
+    const second = change('/second');
+    const third = change('/third');
+    expect(sent).toEqual(['/first']);
+    // A refused change does not stop the changes after it.
+    answers[0](400);
+    await expect(first).rejects.toThrow();
+    await vi.waitFor(() => expect(sent).toEqual(['/first', '/second']));
+    answers[1](200);
+    await second;
+    await vi.waitFor(() => expect(sent).toHaveLength(3));
+    answers[2](200);
+    await third;
+    // Without a change that waits, the request goes at once.
+    await Promise.resolve();
+    void change('/fourth');
+    expect(sent).toHaveLength(4);
+    answers[3](200);
   });
 });
 
