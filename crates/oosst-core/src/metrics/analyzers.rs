@@ -7,7 +7,7 @@ use super::centers::ShotCenters;
 use super::hold::{extended_hold, weighted_mean_position};
 use super::registry::{analyzer_ids, MetricValues, RECOIL};
 use super::release::Release;
-use super::window::{weighted_mean_distance, weighted_spread, window, Window};
+use super::window::{weighted_mean_distance, weighted_spread, window, Samples, Window};
 use super::MetricParams;
 use crate::settings::{AimingZone, DaMode, TenACenter};
 use crate::stream::StreamKind;
@@ -47,6 +47,7 @@ pub struct ShotContext<'a> {
     /// MPI of the shot's kind group (docs/11 §2.3 `mpi_to_shot`).
     pub mpi: (f64, f64),
     pub params: &'a MetricParams,
+    pub(super) samples: Samples<'a>,
     control: OnceCell<Window>,
     s1: OnceCell<Window>,
     s2: OnceCell<Window>,
@@ -66,11 +67,12 @@ impl<'a> ShotContext<'a> {
         params: &'a MetricParams,
     ) -> Self {
         let centers = centers.into();
+        let samples = Samples::new(points);
         // The AAP does not depend on the centre (docs/11 §2.4).
         let center = match params.ten_a_center {
             TenACenter::Aap => {
                 let start = shot_us - i64::from(params.control_ms) * 1000;
-                weighted_mean_position(points, start, shot_us).unwrap_or(centers.ten_a)
+                weighted_mean_position(&samples, start, shot_us).unwrap_or(centers.ten_a)
             }
             _ => centers.ten_a,
         };
@@ -83,6 +85,7 @@ impl<'a> ShotContext<'a> {
             center,
             mpi: centers.mpi,
             params,
+            samples,
             control: OnceCell::new(),
             s1: OnceCell::new(),
             s2: OnceCell::new(),
@@ -148,7 +151,7 @@ fn cell_window<'c>(
 ) -> &'c Window {
     cell.get_or_init(|| {
         window(
-            ctx.points,
+            &ctx.samples,
             ctx.target,
             start,
             end,
@@ -361,15 +364,15 @@ impl ShotAnalyzer for Hold {
         let start = ctx.shot_us - ctx.control_us();
         let aap = ctx.aap();
         if ctx.params.extended {
-            extended_hold(ctx.points, ctx.target, start, ctx.shot_us, aap, out);
+            extended_hold(&ctx.samples, ctx.target, start, ctx.shot_us, aap, out);
         }
         out.number(
             "hold_mr_mm",
-            aap.and_then(|c| weighted_mean_distance(ctx.points, start, ctx.shot_us, c)),
+            aap.and_then(|c| weighted_mean_distance(&ctx.samples, start, ctx.shot_us, c)),
         );
-        let spread = aap.and_then(|c| weighted_spread(ctx.points, start, ctx.shot_us, c));
-        out.number("hold_sd_x_mm", spread.map(|s| s.1));
-        out.number("hold_sd_y_mm", spread.map(|s| s.2));
+        let spread = aap.and_then(|c| weighted_spread(&ctx.samples, start, ctx.shot_us, c));
+        out.number("hold_sd_x_mm", spread.map(|s| s.0));
+        out.number("hold_sd_y_mm", spread.map(|s| s.1));
     }
 }
 

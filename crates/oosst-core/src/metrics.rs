@@ -35,7 +35,7 @@ use crate::{
     analysis::AnalysisShot, interpolate_aim, score_shot, trace::TracePoint, AimPosition, Target,
 };
 use serde::{Deserialize, Serialize};
-use window::max_gap;
+use window::{max_gap, Samples};
 
 /// Metric window parameters, derived from the settings schema so no window
 /// length is restated here (A3). Implements FR-MET-002 (docs/11 §2).
@@ -189,9 +189,10 @@ pub fn episode_metrics(
     end_us: i64,
     params: &MetricParams,
 ) -> EpisodeMetrics {
+    let samples = Samples::new(points);
     let part = |from: i64| {
         let mut out = MetricValues::default();
-        hold::window_hold(points, target, from.max(start_us), end_us, &mut out);
+        hold::window_hold(&samples, target, from.max(start_us), end_us, &mut out);
         out.sort_by_registry();
         out
     };
@@ -222,12 +223,13 @@ pub fn window_metrics(
     to_us: i64,
     smoothing_ms: u32,
 ) -> WindowMetrics {
-    let sums = window::window(points, target, from_us, to_us, (0.0, 0.0), smoothing_ms);
+    let samples = Samples::new(points);
+    let sums = window::window(&samples, target, from_us, to_us, (0.0, 0.0), smoothing_ms);
     let covered = sums.covered;
     let some = |value: f64| (covered > 0).then_some(value);
     WindowMetrics {
         covered_ms: covered as f64 / 1000.0,
-        mean_distance_mm: window::weighted_mean_distance(points, from_us, to_us, (0.0, 0.0)),
+        mean_distance_mm: window::weighted_mean_distance(&samples, from_us, to_us, (0.0, 0.0)),
         p10_pct: some(100.0 * sums.p10 as f64 / covered.max(1) as f64),
         speed_mm_s: some(sums.path * 1_000_000.0 / covered.max(1) as f64),
         length_mm: some(sums.path),
@@ -314,7 +316,11 @@ pub struct ShiftPoint {
 }
 
 pub fn shift_curve(points: &[TracePoint], target: &Target, shot_us: i64) -> Vec<ShiftPoint> {
-    let gap = max_gap(points);
+    shift_curve_of(&Samples::new(points), target, shot_us)
+}
+
+fn shift_curve_of(samples: &Samples<'_>, target: &Target, shot_us: i64) -> Vec<ShiftPoint> {
+    let (points, gap) = (samples.points, samples.gap);
     (-1000..=100)
         .step_by(10)
         .map(|offset| {

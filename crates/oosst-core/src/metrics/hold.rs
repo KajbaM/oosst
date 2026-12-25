@@ -2,7 +2,7 @@
 //! (FR-MET-003, docs/11 §3.1). The shot analyzer `core.hold` and the
 //! episode metrics (FR-MET-008, docs/11 §3.4) share these functions.
 
-use super::window::max_gap;
+use super::window::Samples;
 use super::MetricValues;
 use crate::{score_shot, trace::TracePoint, Target};
 
@@ -15,37 +15,10 @@ const FREQ_MAX_DECI_HZ: u32 = 200;
 /// ones use the zero-crossing estimate.
 const SPECTRUM_MIN_US: i64 = 1_000_000;
 
-/// Calls `f` for each sample that has weight in W[start, end], with its
-/// forward-hold duration (docs/11 §1, the AAP weights). Returns the
-/// covered time.
-fn for_each_weighted(
-    points: &[TracePoint],
-    start: i64,
-    end: i64,
-    mut f: impl FnMut(&TracePoint, i64),
-) -> i64 {
-    let gap = max_gap(points);
-    let mut covered = 0_i64;
-    for pair in points.windows(2) {
-        let (before, after) = (&pair[0], &pair[1]);
-        if after.t_us - before.t_us <= 0 {
-            continue;
-        }
-        let duration =
-            after.t_us.min(before.t_us.saturating_add(gap)).min(end) - before.t_us.max(start);
-        if duration <= 0 {
-            continue;
-        }
-        covered += duration;
-        f(before, duration);
-    }
-    covered
-}
-
 /// The time-weighted mean distance from `center` over W[start, end].
-fn mean_radius(points: &[TracePoint], start: i64, end: i64, center: (f64, f64)) -> Option<f64> {
+fn mean_radius(samples: &Samples<'_>, start: i64, end: i64, center: (f64, f64)) -> Option<f64> {
     let mut sum = 0.0;
-    let covered = for_each_weighted(points, start, end, |p, d| {
+    let covered = samples.for_each_weighted(start, end, |p, d| {
         sum += libm::hypot(p.x_mm - center.0, p.y_mm - center.1) * d as f64;
     });
     (covered > 0).then_some(sum / covered as f64)
@@ -56,7 +29,7 @@ fn mean_radius(points: &[TracePoint], start: i64, end: i64, center: (f64, f64)) 
 /// W[start, end] about `center` (the AAP). `settling` reads
 /// W[end − 3000 ms, end].
 pub(super) fn extended_hold(
-    points: &[TracePoint],
+    samples: &Samples<'_>,
     target: &Target,
     start: i64,
     end: i64,
@@ -73,12 +46,12 @@ pub(super) fn extended_hold(
         ] {
             out.number(key, None);
         }
-        out.number("hold_freq_hz", frequency(points, start, end));
+        out.number("hold_freq_hz", frequency(samples, start, end));
         return;
     };
     let (mut sr, mut srr, mut sxx, mut syy, mut sxy) = (0.0, 0.0, 0.0, 0.0, 0.0);
     let mut inside = 0_i64;
-    let covered = for_each_weighted(points, start, end, |p, d| {
+    let covered = samples.for_each_weighted(start, end, |p, d| {
         let (dx, dy, w) = (p.x_mm - c.0, p.y_mm - c.1, d as f64);
         let r = libm::hypot(dx, dy);
         sr += r * w;
@@ -126,9 +99,9 @@ pub(super) fn extended_hold(
             out.number(key, None);
         }
     }
-    out.number("hold_freq_hz", frequency(points, start, end));
-    let early = mean_radius(points, end - 3_000_000, end - 1_500_000, c);
-    let late = mean_radius(points, end - 1_500_000, end, c);
+    out.number("hold_freq_hz", frequency(samples, start, end));
+    let early = mean_radius(samples, end - 3_000_000, end - 1_500_000, c);
+    let late = mean_radius(samples, end - 1_500_000, end, c);
     out.number(
         "settling",
         early
@@ -156,8 +129,9 @@ fn detrend(values: &mut [f64]) {
 }
 
 /// The dominant sway frequency over W[start, end] (docs/11 §3.1).
-fn frequency(points: &[TracePoint], start: i64, end: i64) -> Option<f64> {
-    let within: Vec<&TracePoint> = points
+fn frequency(samples: &Samples<'_>, start: i64, end: i64) -> Option<f64> {
+    let within: Vec<&TracePoint> = samples
+        .around(start, end)
         .iter()
         .filter(|p| p.t_us >= start && p.t_us <= end)
         .collect();
@@ -244,29 +218,29 @@ fn frequency(points: &[TracePoint], start: i64, end: i64) -> Option<f64> {
 /// `hold_mr_mm` and the [`extended_hold`] metrics over W[start, end],
 /// about the time-weighted mean position of that window (docs/11 §3.4).
 pub(super) fn window_hold(
-    points: &[TracePoint],
+    samples: &Samples<'_>,
     target: &Target,
     start: i64,
     end: i64,
     out: &mut MetricValues,
 ) {
-    let center = weighted_mean_position(points, start, end);
+    let center = weighted_mean_position(samples, start, end);
     out.number(
         "hold_mr_mm",
-        center.and_then(|c| mean_radius(points, start, end, c)),
+        center.and_then(|c| mean_radius(samples, start, end, c)),
     );
-    extended_hold(points, target, start, end, center, out);
+    extended_hold(samples, target, start, end, center, out);
 }
 
 /// The time-weighted mean position over W[start, end] (the AAP rule of
 /// docs/11 §2.4).
 pub(super) fn weighted_mean_position(
-    points: &[TracePoint],
+    samples: &Samples<'_>,
     start: i64,
     end: i64,
 ) -> Option<(f64, f64)> {
     let (mut sx, mut sy) = (0.0, 0.0);
-    let covered = for_each_weighted(points, start, end, |p, d| {
+    let covered = samples.for_each_weighted(start, end, |p, d| {
         sx += p.x_mm * d as f64;
         sy += p.y_mm * d as f64;
     });

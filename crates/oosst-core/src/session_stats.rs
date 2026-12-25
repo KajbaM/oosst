@@ -15,6 +15,7 @@ use crate::metrics::{
 };
 use crate::session::ShotKind;
 use serde::{Deserialize, Serialize};
+use std::borrow::Borrow;
 use std::collections::BTreeMap;
 
 /// Shots per display series unless the caller chooses otherwise (ISSF series).
@@ -228,18 +229,30 @@ pub fn metric_trend(points: &[(u32, Option<f64>)], window: usize) -> MetricTrend
     }
 }
 
-fn phase_stats(shots: &[SessionShot], rows: &[MetricRow]) -> Vec<PhaseStats> {
+/// The metric rows by shot number. The first row wins if a number repeats.
+type RowsByShot<'a> = BTreeMap<u32, &'a MetricRow>;
+
+/// The statistics read the rows for each series and each phase, so the map
+/// is made one time for a session (NFR-PERF-014).
+fn rows_by_shot(rows: &[MetricRow]) -> RowsByShot<'_> {
+    let mut by_number = BTreeMap::new();
+    for row in rows {
+        by_number.entry(row.number).or_insert(row);
+    }
+    by_number
+}
+
+fn phase_stats(shots: &[SessionShot], rows: &RowsByShot<'_>) -> Vec<PhaseStats> {
     let mut runs: Vec<usize> = shots.iter().map(|shot| shot.run.unwrap_or(0)).collect();
     runs.sort_unstable();
     runs.dedup();
     runs.into_iter()
         .map(|run| {
-            let phase: Vec<SessionShot> = shots
+            let phase: Vec<&SessionShot> = shots
                 .iter()
                 .filter(|shot| shot.run.unwrap_or(0) == run)
-                .cloned()
                 .collect();
-            let analysis: Vec<_> = phase.iter().map(analysis_shot).collect();
+            let analysis: Vec<_> = phase.iter().map(|shot| analysis_shot(shot)).collect();
             let group = group_analysis(&analysis);
             PhaseStats {
                 run,
@@ -370,18 +383,14 @@ fn score_summary(shots: &[SessionShot]) -> Option<ScoreSummary> {
     })
 }
 
-fn ring_counts(shots: &[SessionShot]) -> Vec<RingCount> {
-    let top = shots
-        .iter()
-        .map(|shot| shot.score_int)
-        .max()
-        .unwrap_or(10)
-        .max(10);
+fn ring_counts(shots: &[impl Borrow<SessionShot>]) -> Vec<RingCount> {
+    let scores = || shots.iter().map(|shot| shot.borrow().score_int);
+    let top = scores().max().unwrap_or(10).max(10);
     (0..=top)
         .rev()
         .map(|score| RingCount {
             score,
-            count: shots.iter().filter(|shot| shot.score_int == score).count(),
+            count: scores().filter(|&other| other == score).count(),
         })
         .collect()
 }
@@ -472,7 +481,7 @@ fn series_stats(
     shots: &[SessionShot],
     membership: &[usize],
     series_size: usize,
-    rows: &[MetricRow],
+    rows: &RowsByShot<'_>,
 ) -> Vec<SeriesStats> {
     let mut groups: Vec<Vec<&SessionShot>> = Vec::new();
     for (shot, &series) in shots.iter().zip(membership) {
@@ -489,7 +498,6 @@ fn series_stats(
             let last = chunk.last()?;
             let analysis: Vec<_> = chunk.iter().map(|shot| analysis_shot(shot)).collect();
             let group = group_analysis(&analysis);
-            let owned: Vec<SessionShot> = chunk.iter().map(|shot| (*shot).clone()).collect();
             Some(SeriesStats {
                 number: index + 1,
                 series_index: first.series_index,
@@ -508,8 +516,8 @@ fn series_stats(
                 mpi_y_mm: group.mpi_y_mm,
                 mean_radius_mm: group.mean_radius_mm,
                 extreme_spread_mm: group.extreme_spread_mm,
-                ring_counts: ring_counts(&owned),
-                metrics: metric_aggregates(&owned, rows),
+                ring_counts: ring_counts(chunk),
+                metrics: metric_aggregates(chunk, rows),
             })
         })
         .collect()
@@ -547,15 +555,11 @@ fn trend(shots: &[SessionShot], membership: &[usize], window: usize) -> Trend {
 /// Hold values of the shots in scope that have a trace (FR-MET-004). A
 /// row needs `aap_x_mm`, `aap_y_mm`, `hold_sd_x_mm`, `hold_sd_y_mm` and
 /// `coverage_pct`; `control_ms` defaults to the schema default.
-fn shot_holds(shots: &[SessionShot], rows: &[MetricRow]) -> Vec<ShotHold> {
-    let mut by_number: BTreeMap<u32, &MetricRow> = BTreeMap::new();
-    for row in rows {
-        by_number.entry(row.number).or_insert(row);
-    }
+fn shot_holds(shots: &[SessionShot], rows: &RowsByShot<'_>) -> Vec<ShotHold> {
     shots
         .iter()
         .filter_map(|shot| {
-            let metrics = &by_number.get(&shot.number)?.metrics;
+            let metrics = &rows.get(&shot.number)?.metrics;
             let number = |key: &str| metrics.get(key)?.as_f64().filter(|v| v.is_finite());
             let control_ms = number("control_ms").unwrap_or(f64::from(default_control_ms()));
             Some(ShotHold {
@@ -569,15 +573,13 @@ fn shot_holds(shots: &[SessionShot], rows: &[MetricRow]) -> Vec<ShotHold> {
         .collect()
 }
 
-fn metric_aggregates(shots: &[SessionShot], rows: &[MetricRow]) -> Vec<MetricAggregate> {
-    // One row per shot in scope; the first row wins if a number repeats.
-    let mut by_number: BTreeMap<u32, &MetricRow> = BTreeMap::new();
-    for row in rows {
-        by_number.entry(row.number).or_insert(row);
-    }
+fn metric_aggregates(
+    shots: &[impl Borrow<SessionShot>],
+    rows: &RowsByShot<'_>,
+) -> Vec<MetricAggregate> {
     let mut values: BTreeMap<&str, Vec<f64>> = BTreeMap::new();
     for shot in shots {
-        let Some(row) = by_number.get(&shot.number) else {
+        let Some(row) = rows.get(&shot.borrow().number) else {
             continue;
         };
         let recoil = row.metrics.get(RECOIL).and_then(serde_json::Value::as_bool) == Some(true);
@@ -639,10 +641,11 @@ pub fn session_statistics(
     }
     let results = shots_in_results(shots);
     let shots = results.as_slice();
+    let rows = &rows_by_shot(metric_rows);
     let analysis: Vec<_> = shots.iter().map(analysis_shot).collect();
     let group = group_analysis(&analysis);
     let membership = series_of_shots(shots, options.series_size);
-    let series = series_stats(shots, &membership, options.series_size, metric_rows);
+    let series = series_stats(shots, &membership, options.series_size, rows);
     let best_series = series
         .iter()
         .rev()
@@ -663,12 +666,12 @@ pub fn session_statistics(
         ring_counts: ring_counts(shots),
         decimal_buckets: decimal_buckets(shots),
         series,
-        phases: phase_stats(shots, metric_rows),
+        phases: phase_stats(shots, rows),
         best_series,
         worst_series,
         trend: trend(shots, &membership, options.trend_window),
-        metrics: metric_aggregates(shots, metric_rows),
-        trace_group: trace_group_analysis(&shot_holds(shots, metric_rows)),
+        metrics: metric_aggregates(shots, rows),
+        trace_group: trace_group_analysis(&shot_holds(shots, rows)),
         timing: times
             .filter(|times| !times.is_empty())
             .map(|times| timing_analysis(&times)),

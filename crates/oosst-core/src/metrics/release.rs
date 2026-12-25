@@ -3,9 +3,9 @@
 
 use super::analyzers::{AnalysisWindow, ShotAnalyzer, ShotContext};
 use super::registry::{analyzer_ids, MetricValues};
-use super::window::{max_gap, smoothed_within, weighted_mean_distance};
-use super::{shift_curve, MetricParams};
-use crate::{display::ring_width, geometry::direction_deg, trace::TracePoint, AimPosition};
+use super::window::{smoothed_within, weighted_mean_distance, Samples};
+use super::{shift_curve_of, MetricParams};
+use crate::{display::ring_width, geometry::direction_deg, AimPosition};
 
 /// The release speed uses the last 3 segments before the shot.
 const RELEASE_SEGMENTS: usize = 3;
@@ -41,15 +41,14 @@ impl Segment {
 }
 
 /// The segments of W[start, end] that do not cross a break or a gap.
-fn segments(points: &[TracePoint], start: i64, end: i64, smoothing_ms: u32) -> Vec<Segment> {
-    let gap = max_gap(points);
-    let (within, smoothed) = smoothed_within(points, start, end, smoothing_ms, gap);
+fn segments(samples: &Samples<'_>, start: i64, end: i64, smoothing_ms: u32) -> Vec<Segment> {
+    let (within, smoothed) = smoothed_within(samples, start, end, smoothing_ms);
     within
         .windows(2)
         .zip(smoothed.windows(2))
         .filter(|(pair, _)| {
             let dt = pair[1].t_us - pair[0].t_us;
-            !pair[1].break_before && dt > 0 && dt <= gap
+            !pair[1].break_before && dt > 0 && dt <= samples.gap
         })
         .map(|(pair, p)| Segment {
             t0: pair[0].t_us,
@@ -81,8 +80,9 @@ fn last_reversal(segments: &[Segment], component: impl Fn(&Segment) -> f64) -> O
 
 /// Least-squares slope of R(t) = ‖p(t)‖ over the samples of W[start, end]
 /// (mm/s).
-fn coordination_slope(points: &[TracePoint], start: i64, end: i64) -> Option<f64> {
-    let samples: Vec<(f64, f64)> = points
+fn coordination_slope(samples: &Samples<'_>, start: i64, end: i64) -> Option<f64> {
+    let samples: Vec<(f64, f64)> = samples
+        .around(start, end)
         .iter()
         .filter(|p| p.t_us >= start && p.t_us <= end)
         .map(|p| {
@@ -128,7 +128,7 @@ impl ShotAnalyzer for Release {
             return;
         }
         let start = ctx.shot_us - i64::from(params.control_ms) * 1000;
-        let all = segments(ctx.points, start, ctx.shot_us, params.speed_smoothing_ms);
+        let all = segments(&ctx.samples, start, ctx.shot_us, params.speed_smoothing_ms);
         // The contiguous segments that end at the shot.
         let mut first = all.len().saturating_sub(1);
         while first > 0 && all[first - 1].t1 == all[first].t0 {
@@ -177,11 +177,11 @@ impl ShotAnalyzer for Release {
         );
         out.number(
             "coord_slope_mm_s",
-            coordination_slope(ctx.points, ctx.shot_us - COORDINATION_US, ctx.shot_us),
+            coordination_slope(&ctx.samples, ctx.shot_us - COORDINATION_US, ctx.shot_us),
         );
 
         // The best score of the shift curve; a tie goes to the Δ nearest 0.
-        let best = shift_curve(ctx.points, ctx.target, ctx.shot_us)
+        let best = shift_curve_of(&ctx.samples, ctx.target, ctx.shot_us)
             .into_iter()
             .filter_map(|p| p.score_tenths.map(|s| (p.offset_ms, s)))
             .max_by_key(|(offset, score)| (*score, -offset.abs()));
@@ -190,7 +190,7 @@ impl ShotAnalyzer for Release {
 
         // release_quality (experimental) with the weights of the settings.
         let w = ring_width(ctx.target);
-        let mr = aap.and_then(|c| weighted_mean_distance(ctx.points, start, ctx.shot_us, c));
+        let mr = aap.and_then(|c| weighted_mean_distance(&ctx.samples, start, ctx.shot_us, c));
         let aap_dev = aap.map(|c| libm::hypot(ctx.shot.x_mm - c.0, ctx.shot.y_mm - c.1));
         let k = &params.release_weights;
         let quality = match (rel_v, rel_a, aap_dev, rel_inward, mr) {
