@@ -95,6 +95,59 @@ async fn nfr_rel_001_write_stores_the_state_of_its_start() {
     assert_eq!(times.len(), 100);
 }
 
+/// NFR-REL-001, FR-CAL-014 "Correction that is not stored": the write of a
+/// zero change with the scope "session" fails. The samples in memory go back,
+/// and the next write does not move the stored samples.
+#[tokio::test]
+async fn nfr_rel_001_fr_cal_014_a_failed_correction_moves_no_sample() {
+    use oosst_core::{correction::CorrectionScope, AimPosition};
+    let at = |x_mm| AimPosition { x_mm, y_mm: 0.0 };
+    let (_store, writer, mut gate, path) = gated_store("outbox-correction");
+    let (mut actor, origin) = camera_actor();
+    let mut saved = Saved::default();
+    feed(&mut actor, origin, 0, 400_000);
+    gate.release();
+    commit_history(&mut actor, Some(&writer), &mut saved)
+        .await
+        .expect("first write");
+    assert!(!gate.arrived().await, "a full write");
+    feed(&mut actor, origin, 400_000, 800_000);
+    actor
+        .change_zero(at(0.0), at(0.5), CorrectionScope::Session)
+        .expect("zero change");
+    // The camera has the old zero until the station stored the new one.
+    feed(&mut actor, origin, 800_000, 900_000);
+    let xs = |actor: &Actor| -> Vec<f64> {
+        let recorded = actor.recorded_points.iter().map(|r| r.point.x_mm);
+        let gate = actor.trace_gate.points();
+        recorded.chain(gate.iter().map(|p| p.x_mm)).collect()
+    };
+    assert!(xs(&actor).contains(&0.5) && xs(&actor).contains(&0.0));
+    gate.fail();
+    commit_history(&mut actor, Some(&writer), &mut saved)
+        .await
+        .expect_err("failed write");
+    assert!(actor.pending_shifts.is_empty() && actor.snapshot.corrections.is_empty());
+    assert!(
+        xs(&actor).len() > 100,
+        "the samples wait for the next write"
+    );
+    assert!(xs(&actor).iter().all(|x| *x == 0.0), "{:?}", xs(&actor));
+
+    assert!(!gate.arrived().await, "a full write");
+    gate.release();
+    commit_history(&mut actor, Some(&writer), &mut saved)
+        .await
+        .expect("next write");
+    let id = actor.snapshot.session_id.clone().expect("id");
+    let connection = rusqlite::Connection::open(&path).expect("library");
+    let stored = history::aim::read_points(&connection, &id, 0, 1_000_000)
+        .expect("read")
+        .expect("samples");
+    assert!(stored.len() > 200, "{} samples", stored.len());
+    assert!(stored.iter().all(|point| point.x_mm == 0.0));
+}
+
 /// The actor loop with a recording camera session and a gated library.
 struct Station {
     path: std::path::PathBuf,

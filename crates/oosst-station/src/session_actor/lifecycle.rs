@@ -680,6 +680,7 @@ impl Actor {
         // The revision never goes back: a client with the newer list sees a
         // higher revision and loads the list again (FR-NET-010).
         let revision = self.snapshot.shots_revision.max(snapshot.shots_revision) + 1;
+        self.take_back_shifts();
         self.snapshot = snapshot;
         self.snapshot.shots_revision = revision;
         // The earlier snapshot has earlier episodes: copy all at the next sync.
