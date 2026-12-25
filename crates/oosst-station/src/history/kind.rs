@@ -59,6 +59,7 @@ pub(super) fn run(
         .iter()
         .map(|shot| NumberingRule {
             capacity: None,
+            quota: None,
             series_size: preset.series_size(shot.phase_index),
             policy: preset.policy(shot.phase_index),
         })

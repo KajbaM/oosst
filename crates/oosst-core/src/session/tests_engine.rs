@@ -186,6 +186,23 @@ fn fr_par_008_the_preview_at_the_shot_time_counts() {
     assert_eq!(sim.state.preview_since(), Some(7 * S));
 }
 
+/// docs/12 §4: Undo deletes the last valid shot, not an excluded one.
+#[test]
+fn fr_ses_006_undo_does_not_take_an_excluded_shot() {
+    let mut sim = Sim::new("free_training");
+    for i in 1..=2 {
+        sim.shot(i * S, score(9, 90));
+    }
+    sim.cmd(3 * S, Command::Exclude { shot_id: ShotId(1) });
+    sim.cmd(4 * S, Command::Undo);
+    let statuses: Vec<_> = sim.state.shots.iter().map(|s| s.status).collect();
+    assert_eq!(statuses, [ShotStatus::Deleted, ShotStatus::Excluded]);
+    assert_eq!(
+        sim.try_cmd(5 * S, Command::Undo),
+        Err(SessionError::NothingToUndo)
+    );
+}
+
 #[test]
 fn fr_ses_006_undo_restore_delete_renumber_and_audit() {
     let mut sim = Sim::new("free_training");

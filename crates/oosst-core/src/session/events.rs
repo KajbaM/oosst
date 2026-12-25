@@ -517,7 +517,7 @@ impl fmt::Display for SessionError {
             Self::ShotAlreadyExcluded(id) => write!(f, "shot {} is already excluded", id.0),
             Self::WindowFull(id) => write!(
                 f,
-                "restoring shot {} would exceed its window under the reject policy",
+                "restoring shot {} would exceed the shot count of its window or phase under the reject policy",
                 id.0
             ),
             Self::DiscardNotConfirmed => f.write_str("discard needs confirm: true"),
