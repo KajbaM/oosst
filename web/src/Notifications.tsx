@@ -108,9 +108,39 @@ export function useNotify(): Notify {
   return useContext(NotifyContext);
 }
 
-/** Persistent condition banners; a dismissed banner returns when its text changes. */
-export function BannerStack({ banners }: { banners: Banner[] }) {
+const NO_BANNERS: readonly string[] = [];
+/** A condition that is away for this time and comes back is a new one. */
+export const BANNER_RETURN_MS = 10_000;
+
+/**
+ * Persistent condition banners. A dismissed banner returns when its text
+ * changes, or when its condition ended and comes again. A condition that
+ * comes and goes in a short time stays dismissed.
+ */
+export function BannerStack({
+  banners,
+  unknown = NO_BANNERS,
+}: {
+  banners: Banner[];
+  /** Banners that this view does not show: their condition can still exist. */
+  unknown?: readonly string[];
+}) {
   const [dismissed, setDismissed] = useState<Record<string, string>>({});
+  const ended = Object.keys(dismissed)
+    .filter((id) => !unknown.includes(id) && !banners.some((banner) => banner.id === id))
+    .join('|');
+  useEffect(() => {
+    if (!ended) return;
+    const ids = ended.split('|');
+    const timer = window.setTimeout(
+      () =>
+        setDismissed((current) =>
+          Object.fromEntries(Object.entries(current).filter(([id]) => !ids.includes(id))),
+        ),
+      BANNER_RETURN_MS,
+    );
+    return () => window.clearTimeout(timer);
+  }, [ended]);
   const visible = useMemo(
     () => banners.filter((banner) => dismissed[banner.id] !== banner.text),
     [banners, dismissed],

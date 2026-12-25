@@ -127,6 +127,11 @@ import { useStateOf } from './useStateOf';
 // The refresh interval of the live trace in a view that does not show it
 // (only the status footer reads it there, NFR-PERF-005).
 const HIDDEN_TRACE_REFRESH_MS = 1000;
+/** The banners that a view does not show, although their condition can exist (FR-UI-004). */
+const HIDDEN_OUTSIDE_LIVE = [READINESS_BANNER_ID];
+const HIDDEN_IN_SETTINGS = [READINESS_BANNER_ID, 'calibration'];
+const hiddenBanners = (view: string) =>
+  view === 'live' ? undefined : view === 'settings' ? HIDDEN_IN_SETTINGS : HIDDEN_OUTSIDE_LIVE;
 /** The time from a `shot.metrics_patch` to the read of the stored metrics. */
 const METRIC_PATCH_DELAY_MS = 400;
 
@@ -414,6 +419,9 @@ export default function App() {
         if (active) acceptSnapshot(loaded);
       },
     });
+    // Each event gives its own toast, also with the same text (FR-UI-004, A10).
+    const announceStationError = (text: string) =>
+      notifyRef.current({ tone: 'error', label: t('app.stationMessage'), key: 'station-error', text });
     const showLiveShots = () => setSnapshot((current) => ({ ...current, shots: liveShots.shots }));
     const acceptSnapshot = (received: Snapshot) => {
       const next: Snapshot = { ...received, shots: liveShots.accept(received) };
@@ -432,6 +440,8 @@ export default function App() {
         next.status === 'ended'
       )
         setSummaryOpen(true);
+      // The cues of the former session have another session clock (FR-MOD-004).
+      if (sessionId && next.session_id !== sessionId) signalOutput.sessionChanged();
       sessionId = next.session_id;
       targetId = next.target_id;
       status = next.status;
@@ -543,13 +553,13 @@ export default function App() {
           announcePairingEvent(pairing);
           notifyRef.current(pairingToast(pairing, event.seq));
         } else if (event.type === 'error') {
-          setError((event.data as { message?: string })?.message ?? t('app.stationError'));
+          announceStationError((event.data as { message?: string })?.message ?? t('app.stationError'));
         } else if (event.type === 'gap') {
           // A missed `shot` or `state` message: load the shot list again.
           liveShots.gap(event.ch);
           liveTrace.break_path();
           refreshTrace();
-          setError(t('app.liveStreamGapWas'));
+          announceStationError(t('app.liveStreamGapWas'));
         }
       },
     });
@@ -910,7 +920,7 @@ export default function App() {
     line,
   )
     // The Settings view shows the missing scale and the wizard itself (FR-UI-004).
-    .filter((banner) => !(view === 'settings' && banner.id === 'calibration'))
+    .filter((banner) => !(hiddenBanners(view) ?? []).includes(banner.id))
     .map((banner) => {
       if (banner.id === READINESS_BANNER_ID)
         return line && sections.tab
@@ -1149,7 +1159,7 @@ export default function App() {
         </div>
       </header>
       <div id={MAIN_CONTENT_ID} className="main-content-start" tabIndex={-1} />
-      <BannerStack banners={banners} />
+      <BannerStack banners={banners} unknown={hiddenBanners(view)} />
 
       {view === 'settings' ? (
         // FR-UI-008: the group counts the hidden settings that are not the default.

@@ -160,6 +160,27 @@ describe('cue scheduler (FR-MOD-004, docs/12 §3.3)', () => {
     scheduler.clockChanged();
     expect(scheduler.notPlayed()).toEqual({ total: 3, reasons: { no_voice: 1, late: 1, no_clock: 1 } });
   });
+
+  it('fr_mod_004_a_new_session_plays_a_cue_with_the_same_session_time', () => {
+    let clientMs = 0;
+    let offsetMs = 0;
+    const clock = {
+      toClientMs: (tUs: number) => tUs / 1000 + offsetMs,
+      toStationUs: (ms: number) => ms * 1000,
+    };
+    const { output, starts, cancels } = recordingOutput();
+    const scheduler = new CueScheduler({ clock, output, now: () => clientMs });
+    scheduler.receive({ signal_type: 'beep', value: 'long', t_us: 1_000_000 });
+    scheduler.receive({ signal_type: 'light', value: 'red', t_us: 5_000_000 });
+    // After 3 s, a new session starts: the red light of the former session does not come.
+    clientMs = offsetMs = 3_000;
+    scheduler.stop();
+    expect(cancels()).toBe(1);
+    scheduler.clockChanged();
+    scheduler.receive({ signal_type: 'beep', value: 'long', t_us: 1_000_000 });
+    expect(starts.map((start) => start.atMs)).toEqual([1000, 5000, 4000]);
+    expect(scheduler.notPlayed().total).toBe(0);
+  });
 });
 
 /** A Web Audio context that records the scheduled tones. */

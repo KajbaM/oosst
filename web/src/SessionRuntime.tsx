@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { RotateCcw, Trash2, X } from 'lucide-react';
 import type { MetricCollection } from './analysisPreferences';
 import { ConformityFlag } from './Conformity';
@@ -7,6 +7,7 @@ import { hasMessage, t } from './i18n';
 import { useDialogFocus } from './keyboard';
 import { formatScore } from './score';
 import { soundEventAction } from './soundLog';
+import { useStateOf } from './useStateOf';
 import type { SessionSummary, SessionWarning, Shot, ShotKind, Snapshot, SoundEvent, Totals } from './types';
 
 /** Kinds in the order a headline total prefers them. */
@@ -203,10 +204,16 @@ interface DiscardToastProps {
 
 /** The 10 s undo toast of a confirmed discard (FR-SES-002/004). */
 export function DiscardToast({ snapshot, onUndo }: DiscardToastProps) {
-  const remaining =
-    snapshot.discard_at_us !== null && snapshot.discard_at_us !== undefined
-      ? Math.max(0, Math.ceil((snapshot.discard_at_us - (snapshot.now_us ?? 0)) / 1_000_000))
-      : 0;
+  const { discard_at_us: until, now_us: now = 0 } = snapshot;
+  // The station does not send a `state` each second for a simulator session.
+  const received = `${until}|${now}`;
+  const [elapsedMs, setElapsedMs] = useStateOf(received, 0);
+  useEffect(() => {
+    const start = performance.now();
+    const timer = window.setInterval(() => setElapsedMs(performance.now() - start), 250);
+    return () => window.clearInterval(timer);
+  }, [received, setElapsedMs]);
+  const remaining = Math.max(0, Math.ceil(((until ?? now) - now) / 1_000_000 - elapsedMs / 1000));
   return (
     <div className="notice discard-toast" role="status" aria-label={t('session.sessionDiscarded')}>
       {t('session.sessionDiscardedDeleted')} {remaining} {t('session.s')}
