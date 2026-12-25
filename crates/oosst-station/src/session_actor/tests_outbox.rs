@@ -148,6 +148,34 @@ async fn nfr_rel_001_fr_cal_014_a_failed_correction_moves_no_sample() {
     assert!(stored.iter().all(|point| point.x_mm == 0.0));
 }
 
+/// FR-SES-002 "Recovered status": the station stops during a pause. After
+/// the next start, the pause and the phase have an end.
+#[tokio::test]
+async fn fr_ses_002_the_open_pause_of_a_recovered_session_ends() {
+    let path = library("outbox-recovered-pause");
+    let (store, writer) = history::HistoryStore::open(path.clone()).expect("library");
+    let (mut actor, origin) = camera_actor();
+    feed(&mut actor, origin, 0, 400_000);
+    actor.action("session.pause", &json!({})).expect("pause");
+    commit_history(&mut actor, Some(&writer), &mut Saved::default())
+        .await
+        .expect("commit");
+    let now_us = actor.snapshot.now_us;
+    writer.close().await.expect("closed");
+    drop(store);
+    let (_store, writer) = history::HistoryStore::open(path.clone()).expect("reopen");
+    writer.close().await.expect("closed");
+    let connection = rusqlite::Connection::open(&path).expect("library");
+    for table in ["pause_interval", "phase"] {
+        let end: Option<i64> = connection
+            .query_row(&format!("SELECT t_end_us FROM {table}"), [], |row| {
+                row.get(0)
+            })
+            .expect("one row");
+        assert_eq!(end, Some(now_us), "{table}");
+    }
+}
+
 /// The actor loop with a recording camera session and a gated library.
 struct Station {
     path: std::path::PathBuf,

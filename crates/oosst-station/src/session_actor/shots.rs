@@ -124,11 +124,12 @@ impl Actor {
         message: String,
         shot_id: Option<u32>,
         aim: Option<&DecisionAim>,
-        count_reason: bool,
     ) -> u64 {
         let id = self.next_sound_event;
         self.next_sound_event += 1;
-        if let (Some(reason), true) = (reason.as_ref(), count_reason) {
+        // The only place that counts: the engine and the station gates
+        // refuse with the same reasons (A10, docs/12 §8).
+        if let Some(reason) = reason.as_ref() {
             *self.snapshot.rejections.entry(reason.clone()).or_insert(0) += 1;
         }
         let audio = if source == SoundSource::Audio {
@@ -216,7 +217,6 @@ impl Actor {
                 message.clone(),
                 None,
                 aim.as_ref(),
-                false,
             );
             return Err(format!("Shot rejected ({code}): {message}"));
         }
@@ -230,7 +230,6 @@ impl Actor {
                     message.clone(),
                     None,
                     None,
-                    true,
                 );
                 return Err(message);
             }
@@ -267,7 +266,6 @@ impl Actor {
                 message.clone(),
                 None,
                 Some(&aim),
-                true,
             );
             return Err(message);
         }
@@ -287,7 +285,6 @@ impl Actor {
             "shot recorded".into(),
             Some(id),
             Some(&aim),
-            false,
         );
         if ended {
             self.complete_followthrough_at_end();

@@ -2036,6 +2036,7 @@ fn recover_interrupted(connection: &Connection) -> Result<(), String> {
         let text = match stored::parse(connection, &id, &text) {
             Ok(mut snapshot) => {
                 snapshot.status = "recovered".to_owned();
+                end_open_intervals(connection, &id, snapshot.now_us)?;
                 stored::text(&snapshot)?
             }
             Err(problem) => {
@@ -2051,6 +2052,24 @@ fn recover_interrupted(connection: &Connection) -> Result<(), String> {
                     schema::NOW_UTC
                 ),
                 params![text, id],
+            )
+            .map_err(error)?;
+    }
+    Ok(())
+}
+
+/// Ends the open pause and the open phase of an interrupted session at its
+/// last stored time, as the engine does for a recovered session
+/// (FR-SES-002).
+fn end_open_intervals(connection: &Connection, id: &str, now_us: i64) -> Result<(), String> {
+    for table in ["pause_interval", "phase"] {
+        connection
+            .execute(
+                &format!(
+                    "UPDATE {table} SET t_end_us=max(t_start_us,?1)
+                     WHERE session_id=?2 AND t_end_us IS NULL"
+                ),
+                params![now_us, id],
             )
             .map_err(error)?;
     }
