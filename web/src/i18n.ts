@@ -551,6 +551,8 @@ const en = {
   'wizard.zero.large':
     'Large zero change. The camera mount may have moved. Run the calibration wizard again before you apply a large change.',
   'wizard.finished': 'All steps are complete.',
+  'wizard.ready':
+    'The station is ready to measure shots. The next steps are optional. They make the position and the time of the shots more exact.',
   'wizard.stored': 'Calibration version stored ({reason}).',
   'wizard.notStored': 'The result is not stored: {message}',
   'wizard.error': 'Wizard request failed: {message}',

@@ -328,12 +328,21 @@ test('FR-CAL-007 the wizard calibrates a new station that has no scale', async (
     await expect(skip).toBeDisabled();
     const screen = wizard.getByRole('group', { name: 'Scale lock' });
     await expect(screen).toContainText(/Locked scale (1\.99|2\.00)\d* px\/mm/, { timeout: 30_000 });
+    // Before the scale lock, the wizard does not say that the station is ready.
+    const ready = wizard.getByText('The station is ready to measure shots.');
+    const openLive = wizard.getByRole('button', { name: 'Open the Live view' });
+    await expect(wizard.getByRole('button', { name: 'Stop wizard' })).toBeVisible();
+    await expect(ready).toBeHidden();
+    await expect(openLive).toBeHidden();
     await wizard.getByRole('button', { name: 'Accept' }).click();
     await expect(wizard).toContainText('Calibration version stored (wizard).');
     await expect(steps).toContainText('Roll · active');
     await expect(skip).toBeEnabled();
-    await wizard.getByRole('button', { name: 'Stop wizard' }).click();
-    await expect(preview).toBeVisible();
+    // The other steps are optional: the user can train now.
+    await expect(ready).toBeVisible();
+    await expect(wizard.getByRole('button', { name: 'Close wizard' })).toBeVisible();
+    await openLive.click();
+    await expect(page.locator('.live-grid')).toBeVisible();
     // The session continues with aim points.
     await expect
       .poll(async () => {

@@ -95,6 +95,9 @@
   color: var(--lime);
   font-size: 12px;
 }
+.wizard-ready {
+  color: var(--lime);
+}
 .wizard-result {
   font-variant-numeric: tabular-nums;
 }

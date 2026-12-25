@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { WizardView } from './CalibrationWizard';
-import { canAccept, canSkip } from './wizardAccept';
+import { canAccept, canSkip, stationReady } from './wizardAccept';
 
 /** The parts of the wizard view that the test needs. */
 function view(parts: Partial<WizardView>): WizardView {
@@ -16,6 +16,22 @@ describe('FR-CAL-007 skip button of the wizard', () => {
     expect(step({ current: 'scale_lock', scale_missing: false })).toBe(true);
     expect(step({ current: 'orientation', scale_missing: true })).toBe(true);
     expect(step({ current: 'scale_lock', scale_missing: true, single: true })).toBe(true);
+  });
+});
+
+describe('FR-CAL-007 ready note of the wizard', () => {
+  it('fr_cal_007 the station is ready after the scale lock of the chain', () => {
+    const steps = (status: 'pending' | 'active' | 'passed' | 'skipped') =>
+      view({ single: false, finished: false, steps: [{ step: 'scale_lock', status }] });
+    expect(stationReady(steps('pending'), true)).toBe(false);
+    expect(stationReady(steps('active'), true)).toBe(false);
+    expect(stationReady(steps('passed'), true)).toBe(true);
+    // Only a camera that has a scale can skip this step.
+    expect(stationReady(steps('skipped'), true)).toBe(true);
+    // The simulator with the default library stores no calibration.
+    expect(stationReady(steps('passed'), false)).toBe(false);
+    expect(stationReady({ ...steps('passed'), finished: true }, true)).toBe(false);
+    expect(stationReady({ ...steps('passed'), single: true }, true)).toBe(false);
   });
 });
 
