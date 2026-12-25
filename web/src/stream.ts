@@ -14,6 +14,7 @@ import { defaultAt } from './settingsSchema';
 import type { WireEvent } from './types';
 import { t } from './i18n';
 import { watchWake } from './wake';
+import { isSensorChannel, isSensorFrame, type LiveSensors } from './sensors/liveSensors';
 
 /**
  * WebSocket client of the station protocol `oosst.v1` (docs/17 §3).
@@ -184,6 +185,8 @@ export interface StreamOptions {
   onStatus?: (status: StreamStatus) => void;
   /** Called after each clock sample, so signal cues can be scheduled again (FR-MOD-004). */
   onClock?: () => void;
+  /** The store of the sensor values. Without it, the client gets no sensor frame (FR-SEN-009). */
+  sensors?: LiveSensors;
   /** Per-client `display.spike_delay` (default from the settings schema). */
   spikeDelay?: boolean;
   clientName?: string;
@@ -220,6 +223,8 @@ export class StationStream {
   private resumeSent = false;
   private epoch: string | null = null;
   private readonly lastSeq = new Map<string, number>();
+  /** The channels of the sensors that this client can get. */
+  private sensorChannels: string[] = [];
   private readonly timers = new Set<number>();
   /** The planned next attempt to connect. */
   private reconnect: number | undefined;
@@ -279,6 +284,7 @@ export class StationStream {
 
   start(): void {
     this.stopped = false;
+    if (this.options.sensors) this.options.sensors.onWanted = () => this.subscribeSensors();
     this.connect();
     this.perfInterval = window.setInterval(() => this.reportPerf(), PERF_INTERVAL_MS);
     this.measureFrames();
@@ -291,6 +297,7 @@ export class StationStream {
 
   stop(): void {
     this.stopped = true;
+    if (this.options.sensors) this.options.sensors.onWanted = null;
     this.unwatch?.();
     this.unwatch = null;
     for (const timer of this.timers) window.clearTimeout(timer);
@@ -572,18 +579,35 @@ export class StationStream {
       this.lastSeq.clear();
       if (isObject(data.channels)) {
         for (const [ch, info] of Object.entries(data.channels)) {
-          if (isObject(info) && typeof info.last_seq === 'number') this.lastSeq.set(ch, info.last_seq);
+          // A sensor value has no resume: only the newest one shows.
+          if (isObject(info) && typeof info.last_seq === 'number' && !isSensorChannel(ch))
+            this.lastSeq.set(ch, info.last_seq);
         }
       }
       if (epoch !== this.epoch) this.update({ aimFirstSeq: null, aimLastSeq: null, aimReceived: 0 });
       this.dispatchSnapshot(data.snapshot);
     }
     this.epoch = epoch;
+    this.sensorChannels = Object.keys(isObject(data.binary_codes) ? data.binary_codes : {}).filter(
+      isSensorChannel,
+    );
+    this.options.sensors?.welcome(data.binary_codes);
+    if (!this.options.sensors?.wanted) this.subscribeSensors();
     this.update({ protocol: PROTOCOL, epoch, station: parseStation(data.station), ...parseAccess(data) });
     this.clock.clear();
     this.pingBurst();
     window.clearInterval(this.pingInterval);
     this.pingInterval = window.setInterval(() => this.ping(), PING_INTERVAL_MS);
+  }
+
+  /**
+   * The station sends all channels to a new connection. The client gets the
+   * sensor channels only while a view shows the values (FR-SEN-009).
+   */
+  private subscribeSensors(): void {
+    if (!this.greeted) return;
+    const type = this.options.sensors?.wanted ? 'subscribe' : 'unsubscribe';
+    for (const ch of this.sensorChannels) this.send({ type, data: { ch } });
   }
 
   /** Replays the snapshot messages (latest `state`, `trace_settings`, …). */
@@ -608,6 +632,8 @@ export class StationStream {
   private gap(message: WireEvent): void {
     const data = isObject(message.data) ? message.data : {};
     this.update({ gaps: this.status.gaps + 1 });
+    // The live value of a sensor needs no earlier frame, and the trace has no gap.
+    if (isSensorChannel(message.ch)) return;
     // A new station run: the welcome snapshot already reset the view.
     if (data.reason === 'epoch') return;
     if (typeof message.ch === 'string' && typeof data.to_seq === 'number') {
@@ -618,6 +644,10 @@ export class StationStream {
   }
 
   private receiveBinary(buffer: ArrayBuffer): void {
+    if (isSensorFrame(buffer)) {
+      this.options.sensors?.receive(buffer, this.now());
+      return;
+    }
     const batch = decodeAimBatch(buffer);
     if (!batch) return;
     const now = this.now();

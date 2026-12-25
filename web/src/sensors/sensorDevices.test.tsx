@@ -7,6 +7,8 @@ import { initSync } from '../../pkg/oosst_wasm';
 import { resetAppSettings } from '../appSettings';
 import DeviceManager, { type SourceListing } from '../DeviceManager';
 import { readinessItems, readinessLine, readinessLines, worstStatus, type Readiness } from '../readiness';
+import { liveSensors } from './liveSensors';
+import SensorValues from './SensorValues';
 
 declare global {
   // React's act() environment flag for non-RTL tests.
@@ -131,7 +133,44 @@ describe('FR-SEN-006 the card of a sensor', () => {
   it('fr_sen_002_a_station_without_a_sensor_transport_has_no_sensor_control', async () => {
     transports = [];
     await show(<DeviceManager canSelect />);
+    expect(container.querySelector('.sensor-switch')).toBeNull();
     expect(container.querySelector('[data-setting-key="sensors.enabled"]')).toBeNull();
+  });
+
+  it('fr_sen_009_the_switch_of_the_live_values_is_a_setting_of_the_browser', async () => {
+    await show(<DeviceManager canSelect />);
+    act(() => container.querySelector<HTMLInputElement>('.sensor-switch input')?.click());
+    expect(localStorage.getItem('oosst.v1.view.live.sensor_values')).toContain('true');
+  });
+});
+
+describe('FR-SEN-009 the live values', () => {
+  const force = new Uint8Array(32);
+  const view = new DataView(force.buffer);
+  view.setUint8(0, 0x10);
+  view.setUint8(1, 1);
+  view.setUint16(2, 1, true);
+  view.setFloat32(28, 12.34, true);
+
+  it('fr_sen_009_an_old_value_shows_no_data', async () => {
+    sources = [sensor('a')];
+    liveSensors.welcome({ 'sensor.trigger.force.v1': 0x10 });
+    await show(<SensorValues />);
+    const tile = () => container.querySelector('.live-tile')?.textContent;
+    expect(tile()).toBe('Trigger forceno data');
+    liveSensors.receive(force.buffer, performance.now());
+    await wait(300);
+    expect(tile()).toBe('Trigger force12.3N');
+    await wait(5300);
+    expect(tile()).toBe('Trigger forceno data');
+  });
+
+  it('fr_sen_009_the_page_wants_no_values_after_the_view_ends', async () => {
+    await show(<SensorValues />);
+    expect(liveSensors.wanted).toBe(true);
+    expect(container.textContent).toContain('No sensor is selected.');
+    await show(<p />);
+    expect(liveSensors.wanted).toBe(false);
   });
 });
 

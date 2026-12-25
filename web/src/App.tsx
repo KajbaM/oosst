@@ -101,6 +101,9 @@ import TargetSwapDialog from './TargetSwapDialog';
 import SignalOutput, { useSignalChoice } from './SignalOutput';
 import { signalOutput } from './cueOutput';
 import { liveTimer } from './timerCountdown';
+import { liveSensors } from './sensors/liveSensors';
+import SensorValues from './sensors/SensorValues';
+import { SENSOR_VALUES_VIEW } from './sensors/sensorView';
 import { createTraceRefresh, type TraceRefresh } from './traceRefresh';
 import type {
   AimPoint,
@@ -179,6 +182,8 @@ export default function App() {
     boolCodec,
     defaultAt<boolean>('display.distance_mode'),
   );
+  // FR-SEN-009: the sensor values of this browser (Settings → Camera → Devices).
+  const [showSensors] = useViewSetting(...SENSOR_VALUES_VIEW);
   // FR-DET-009: the spike delay of this browser (Settings → Trace).
   const [spikeDelay] = useViewSetting(
     'live',
@@ -463,6 +468,7 @@ export default function App() {
     // reconnect, explicit gaps, clock sync and 1 Hz client.perf.
     const stream = new StationStream({
       url: stationSocketUrl(),
+      sensors: liveSensors,
       spikeDelay: spikeDelayRef.current,
       onStatus: setStreamStatus,
       // FR-MOD-004: a new clock sample can move the time of a scheduled cue.
@@ -1428,6 +1434,11 @@ export default function App() {
                     onControlMs={(control_ms) => setAnalysisPreferences({ control_ms })}
                     lastShot={lastShot}
                   />
+                  {showSensors && (
+                    <ViewBoundary>
+                      <SensorValues />
+                    </ViewBoundary>
+                  )}
                   <ViewBoundary>
                     <LiveGraphs {...liveGraphsProps} />
                   </ViewBoundary>

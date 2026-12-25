@@ -46,6 +46,7 @@ All view settings go through one helper, `web/src/viewSettings.ts`. A key is `oo
 | `settings.group` | The last group of the Settings view: `camera`, `detection`, `calibration`, `sound`, `display`, `library` or `station` (§7) | `camera` |
 | `live.start_guide_hidden` | The user closed the start guide (§3.1) | off |
 | `live.demo_session` | The id of the last demo session of this browser, for its notice (§3.1) | empty |
+| `live.sensor_values` | The Live view of this client shows the newest value of each selected sensor (FR-SEN-009). Settings → Camera → Devices has the control. The Coach view has the panel "Sensors" for the same values, hidden in both presets | off |
 | `coach.layout` | Coach view layout: the preset (`tablet` or `wide`) and an ordered list of panels with `id`, `visible` and `span` (§5.2) | `tablet` preset |
 | `ui_mode` (full key `oosst.v1.view.ui_mode`) | Simple or advanced mode of the UI: `simple` or `advanced` (FR-UI-008, §7) | `simple` |
 
@@ -578,7 +579,7 @@ Trend and Score-by-aiming-time charts are also available. Every graph supports *
 - Detection: "D1 · threshold blob" (`d1.*` except the threshold and its mode, which are on the camera preview) and "Tracking filter and camera format" (`kf.q`, `tracking.acquire_downscale`, `trace.interp_max_ms`, `camera.y16_bits`).
 - Camera → Devices: one card for each input (`18` §7). *Added 2026-12-25 (FR-SEN-002, FR-SEN-006, change `sensor-streams`):*
   - Each external sensor has its own card: connection, battery, signal, rate and lost samples of each stream, and clock quality. The owner has the button "Select" or "Forget".
-  - Below the cards come the settings `sensors.*`. A station that has no way to connect a sensor does not show them (A11).
+  - Below the cards come the settings `sensors.*` and the switch for the live values (`live.sensor_values`, §1.1). A station that has no way to connect a sensor shows none of them (A11).
   - The list reads the station again when `sensors.enabled` changes.
 - Trace: "Trace recording" (`trace.post_shot_ms`, `trace.trace_gap_ms`, `trace.trace_min_duration_ms`, `trace.store_nonshot`) and the spike delay of this browser (`live.spike_delay`, §1.1).
 - Station: "Session defaults" (`session.*`, `calibration.default_scope`, `calibration.mpi_shots`), "Lane and coaching" (`station.lane_name`, `station.lane_number`, `station.log_level`, `station.port`, `station.open_browser`, `network.pairing_ttl_s`, `network.aim_replay_buffer_s`, `network.owner_claim_minutes`, `network.client_queue_max_mb`, `preview.jpeg_quality`, `coach.quick_tags`), "Data storage" (`storage.*`, `station.data_dir`, `station.portable`) and "Status bar warnings" (`ui.footer.*`). The default preset is a choice of the presets of `GET /api/v1/presets`. The field lists are in `web/src/settingFields.ts`.

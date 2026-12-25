@@ -224,7 +224,7 @@ test('FR-UI-007 NFR-USA-006 tablet coach layout without horizontal scroll and wi
       await page.getByText('Edit layout').click();
       const editor = page.getByRole('group', { name: 'Panels' });
       for (const box of await editor.getByRole('checkbox').all()) await box.check();
-      await expect(page.locator('.coach-panel')).toHaveCount(11);
+      await expect(page.locator('.coach-panel')).toHaveCount(12);
       // Open the shot drawer.
       const row = page.locator('[data-panel="shots"] tbody tr[data-number="3"]');
       // The middle of a narrow row can be a row button: tap the first cell.
