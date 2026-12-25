@@ -198,7 +198,7 @@ const en = {
   'settings.group.storage': 'Data storage',
   'settings.scoringMetrics.title': 'Scoring and metrics',
   'settings.scoringMetrics.help':
-    'A metric change applies to the next session and to a History recompute. An analysis change applies to History at once.',
+    'A metric change applies to the next session. A stored session keeps its metric settings. An analysis change applies to History at once.',
   'settings.group.metrics': 'Metrics',
   'settings.group.analysis': 'Analysis',
   'settings.field.metrics.control_time_ms': 'Control time C (ms)',
