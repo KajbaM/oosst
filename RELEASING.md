@@ -19,7 +19,8 @@ This page is for the maintainers. It tells how to make a release and what to che
 6. The release workflow checks the tag (`cargo xtask release-check`), runs the gates, builds the Linux packages (AppImage, `.deb` and `.tar.gz`, with `SHA256SUMS` and the SBOM) and the experimental Windows zip and msi, and creates a draft release with the changelog section as notes. The Windows job runs a smoke test of the zip (`packaging/windows/smoke-test.ps1`) and an install test of the msi (`packaging/windows/msi-test.ps1`). If the Windows job fails, the draft has the Linux packages only. A pull request that changes the release pipeline (`release.yml`, `xtask/src/package.rs`, `packaging/`) runs the same build jobs as a dry run: no tag check and no release.
 7. Do the release checklist below on the draft artifacts.
 8. Write the tested cameras, microphones and operating systems in the section "Release checklist" of the draft release notes (NFR-MAIN-010).
-9. Publish the draft release on GitHub.
+9. Before 1.0.0, mark the draft as a pre-release: `gh release edit vx.y.z --prerelease`. The workflow does this only for a version with `-rc.`.
+10. Publish the draft release on GitHub.
 
 ## Release checklist
 
@@ -39,7 +40,7 @@ Do the hardware checklist of [docs/19 §8](docs/design/19-testing-and-quality.md
 | Windows privacy block | In Windows Settings, block the camera and the microphone for desktop apps. Start OOSST: the readiness checklist shows the text that names the Windows privacy setting for each device. Allow both again: the devices open after a restart, and a device that was in use before the block opens again without a restart. |
 | Windows LAN access | Turn on LAN access. Run the two `netsh` commands from the note in Settings → Station → Network as an administrator. Set the network to Private. A tablet on the same network opens the QR code address. |
 | Windows upgrade and uninstall | Start the previous release (zip or msi) and record a session. Install the new msi: the library migrates and keeps all sessions. When the previous release has an msi, install the new msi over it. Uninstall in Windows Settings → Apps: the start menu entries go, and `%LOCALAPPDATA%\OOSST\oosst.db` stays. |
-| Raspberry Pi image (NFR-INST-010) | Follow "The ready image" of `docs/user/install/raspberry-pi.md` on a Raspberry Pi 4 with a microSD card of 16 GB or more, with Wi-Fi and with `lane_number = 3` in `oosst-firstboot.toml`. A tablet opens `http://<host name>.local:8080/` within 2 min after the start, becomes the owner and shows the live view of a USB camera. Settings → Station shows lane 3. `df -h /` shows the size of the card. |
+| Raspberry Pi image (NFR-INST-010) | The manifest contains the download address of the published release, so Raspberry Pi Imager cannot use it with a draft. Do this check directly after you publish. To do it before, download the image and the manifest of the draft, start `python3 -m http.server` in the download folder, and change `url` in the copy of the manifest to `http://localhost:8000/<image file>`. Follow "The ready image" of `docs/user/install/raspberry-pi.md` on a Raspberry Pi 4 with a microSD card of 16 GB or more, with Wi-Fi and with `lane_number = 3` in `oosst-firstboot.toml`. A tablet opens `http://<host name>.local:8080/` within 2 min after the start, becomes the owner and shows the live view of a USB camera. Settings → Station shows lane 3. `df -h /` shows the size of the card. |
 | Stereo microphone | Open a stereo input. Speak near one side: Settings → Sound shows "STEREO · CHANNEL n" of that side within 2 s. Set "Channel of a stereo input" to the mean: it shows "2 CHANNELS MIXED". A dry-fire shot is detected in both modes (`audio.channel_mode`, docs/09 §2). |
 
 ## Hardware matrix

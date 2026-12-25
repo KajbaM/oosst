@@ -1,6 +1,6 @@
-# docs/19 §1: dependency and licence audit. The project licence is still open
-# (docs/21 Q-LIC-1), so only permissive licences compatible with both an
-# MIT/Apache-2.0 and a GPL-3.0 outcome are allowed.
+# docs/19 §1: dependency and licence audit. OOSST has the licence
+# AGPL-3.0-or-later (ADR-008). Only licences that are compatible with it are
+# allowed.
 
 [graph]
 all-features = false

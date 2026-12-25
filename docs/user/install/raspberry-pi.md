@@ -2,7 +2,9 @@
 
 A Raspberry Pi can be the OOSST station of a lane.
 
-> The Raspberry Pi station is new in 0.8.6. We tested it on a Raspberry Pi 4 (4 GB) with a USB 3 camera. Tracking in 1280×720 works well. In 1920×1080 MJPEG, the Raspberry Pi 4 processes only about 40 frames each second, so use 1280×720 or less.
+> We tested the Raspberry Pi station on a Raspberry Pi 4 (4 GB) with a USB 3 camera. Tracking in 1280×720 works well. In 1920×1080 MJPEG, the Raspberry Pi 4 processes only about 40 frames each second, so use 1280×720 or less.
+
+> The ready image is new in 0.9.0. We tested it only in a virtual machine, not on a Raspberry Pi yet. If it does not start, use the package, and [tell us](../faq.md#i-found-a-bug-what-do-i-do).
 
 There are three ways to install OOSST on a Raspberry Pi:
 
@@ -131,6 +133,22 @@ On a Raspberry Pi with a desktop, OOSST can also run without the service. Then t
 ## Check
 
 `oosst-station --version` in a terminal shows the version that you installed.
+
+## Update
+
+Your sessions and settings stay. At the first start, a new version can change the library. OOSST then makes a copy of the library first. The older version cannot open the changed library.
+
+Do not write the ready image again: this deletes your sessions. Use the package `oosst_<version>_arm64.deb` for the update, also on the ready image.
+
+1. End the session.
+2. Make sure that the microSD card has free space for one more copy of the library: `df -h /` shows the free space.
+3. Copy `oosst_<version>_arm64.deb` to the Raspberry Pi, for example with `scp`. You need the user and SSH that you set in Raspberry Pi Imager.
+4. Install the package: `sudo apt install ./oosst_<version>_arm64.deb`. The service starts again by itself. Without the service, stop OOSST before this step and start it after this step.
+5. Open the page of the station. With a large library, the first start can take more than 30 s.
+
+Settings → **Station** → **Data** shows this copy with the kind **BEFORE UPDATE**. The version is in Diagnostics → **About**.
+
+If you use a hub, update the hub and all lanes on the same day.
 
 ## Remove OOSST
 

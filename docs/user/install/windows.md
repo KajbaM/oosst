@@ -93,6 +93,21 @@ Settings → **Station** → **Data** shows the location of the library and its 
 2. In the same folder, make an empty file with the name `portable` (no file extension).
 3. Start OOSST. OOSST keeps the settings and the library in the folder `data\` beside `oosst-station.exe`.
 
+## Update
+
+Your sessions and settings stay. At the first start, a new version can change the library. OOSST then makes a copy of the library first. The older version cannot open the changed library.
+
+1. End the session. Then stop OOSST: right-click its icon and click **Quit**.
+2. Make sure that the disk has free space for one more copy of the library.
+3. Install the new version:
+   - msi: download the new msi and double-click it. It replaces the old version.
+   - zip: extract the new zip to a new folder. If you use OOSST on a USB drive, first move the file `portable` and the folder `data` from the old folder to the new folder. Then delete the old folder.
+4. Start OOSST. With a large library, the first start takes longer.
+
+Settings → **Station** → **Data** shows this copy with the kind **BEFORE UPDATE**. The version is in Diagnostics → **About**.
+
+If a tablet cannot connect after the update, do the steps of [Allow LAN access](#allow-lan-access) again.
+
 ## Uninstall
 
 1. If you installed the msi: open Windows **Settings** → **Apps**, select **OOSST** and click **Uninstall**. If you use the zip: delete the folder of OOSST.

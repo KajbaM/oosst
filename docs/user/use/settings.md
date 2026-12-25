@@ -14,7 +14,7 @@ The **Settings** view has the settings of the station. The settings are in seven
 | **Library** | The shooters, the equipment profiles, the targets and the session presets |
 | **Station** | The session defaults, the lane, the data storage, the status bar warnings, the network, the data and the settings file |
 
-The groups **Camera**, **Detection** and **Calibration** show the camera preview at the top. When you change the group, the preview continues. Under the preview, the **Camera** group shows only the preview limits and the frame counters. The groups **Detection** and **Calibration** also show the threshold, **Find target**, the result of the target detection, **Lock scale** and the zero (**Zero X (mm)**, **Zero Y (mm)**).
+The groups **Camera**, **Detection** and **Calibration** show the camera preview: at the right on a wide screen, and at the top on a small screen. When you change the group, the preview continues. Under the preview, the **Camera** group shows only the preview limits and the frame counters. The groups **Detection** and **Calibration** also show the threshold, **Find target**, the result of the target detection, **Lock scale** and the zero (**Zero X (mm)**, **Zero Y (mm)**).
 
 ## Simple and advanced mode
 

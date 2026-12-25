@@ -559,7 +559,7 @@ These values are not in the shot table or in the **Shots (CSV)** export. Thus th
 | **Pace (average time per shot)** | `avg_time_per_shot_s` | s | The shooting time divided by the number of shots minus 1. | Your pace. |
 | **Interval stability** | `interval_stability_pct` | % | 100 × (1 − SD of the shot intervals / mean shot interval). The value is not less than 0. | 100 % is a fully constant rhythm. |
 
-In Live and Coach, the tiles under **Session info** show some of these values with shorter names. History shows these values only in **Session info**. **Aim stability** is **Aim stability (mm)**. **Aim accuracy** is **Aim accuracy (mm)**. **Elliptical factor (trace)** is **Elliptical factor (traces)**.
+In Live and Coach, the tiles under **Session info** show some of these values with shorter names. History shows these values only in **Session info**. **Aim stability** is **Aim stability (mm)**. **Aim accuracy** is **Aim accuracy (mm)**.
 
 **Metric averages** shows the values of each metric of this page: the mean ± SD, the minimum to the maximum, and the number of shots with a value.
 

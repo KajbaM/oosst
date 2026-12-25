@@ -16,7 +16,7 @@ A small camera on your pistol or rifle sees the target. OOSST draws your aiming 
 [![Platform: Windows (experimental)](https://img.shields.io/badge/platform-Windows%20%28experimental%29-e0b84a?style=flat-square&labelColor=171b19)](docs/user/install/windows.md)
 [![Works offline](https://img.shields.io/badge/works-offline-8ed35b?style=flat-square&labelColor=171b19)](docs/user/safety.md)
 
-**Install:** [**Linux**](docs/user/install/linux.md) · [**Windows**](docs/user/install/windows.md) · [**Quick start**](docs/user/quick-start.md) · [**User guide**](docs/user/index.md) · [**FAQ**](docs/user/faq.md) · [**Support OOSST**](#support-oosst)
+**Install:** [**Linux**](docs/user/install/linux.md) · [**Windows**](docs/user/install/windows.md) · [**Raspberry Pi**](docs/user/install/raspberry-pi.md) · [**Quick start**](docs/user/quick-start.md) · [**User guide**](docs/user/index.md) · [**FAQ**](docs/user/faq.md) · [**Support OOSST**](#support-oosst)
 
 <br>
 
@@ -34,11 +34,12 @@ A small camera on your pistol or rifle sees the target. OOSST draws your aiming 
 | **Sessions and matches** | Training sessions and match modes with sighters, series and timers. |
 | **Metrics** | Hold and release metrics, group statistics, charts, progress over time and session comparison. |
 | **Coach view** | Follow the shooter on a tablet or a phone on the same network. |
+| **Range hub** | One screen for all lanes of a range: start a match on all lanes, follow the results and collect the sessions. |
 | **Your data stays with you** | No internet and no telemetry. Exports to CSV, JSON, PDF and images. Automatic daily backups. |
 
 ## Get started
 
-1. Install OOSST on [Linux](docs/user/install/linux.md) or on [Windows](docs/user/install/windows.md). The Windows build is experimental. It has an installer (`.msi`) and a portable zip, and it works with a USB camera and a microphone. We tested it in Windows 10 and Windows 11 virtual machines.
+1. Install OOSST on [Linux](docs/user/install/linux.md), on [Windows](docs/user/install/windows.md) or on a [Raspberry Pi](docs/user/install/raspberry-pi.md). The Windows build is experimental. It has an installer (`.msi`) and a portable zip, and it works with a USB camera and a microphone. We tested it in Windows 10 and Windows 11 virtual machines.
 2. Do the [quick start](docs/user/quick-start.md): your first scored shot in 4 steps, with the built-in demo. You do not need a camera for it.
 3. Read the [user guide](docs/user/index.md). For problems, see [troubleshooting](docs/user/troubleshooting.md) and the [FAQ](docs/user/faq.md).
 
@@ -56,7 +57,7 @@ You can also help when you [report a bug](docs/user/faq.md#i-found-a-bug-what-do
 
 ## Status
 
-Version 0.8.6 is a pre-release. It runs on Linux, also on a Raspberry Pi 4 or 5 without a screen. On Windows it is experimental. The msi installer and the zip work with a USB camera and a microphone, and with the simulator. We tested Windows in Windows 10 and Windows 11 virtual machines. A test on real Windows hardware comes next. The work for version 1.0 continues. The roadmap is in [`docs/design/20-roadmap-and-milestones.md`](docs/design/20-roadmap-and-milestones.md), and the known gaps are in [`openspec/GAPS.md`](openspec/GAPS.md).
+Version 0.9.0 is a pre-release. It runs on Linux, also on a Raspberry Pi 4 or 5 without a screen. The ready image for the Raspberry Pi is new, and we tested it only in a virtual machine. On Windows it is experimental. The msi installer and the zip work with a USB camera and a microphone, and with the simulator. We tested Windows in Windows 10 and Windows 11 virtual machines. A test on real Windows hardware comes next. The work for version 1.0 continues. The roadmap is in [`docs/design/20-roadmap-and-milestones.md`](docs/design/20-roadmap-and-milestones.md), and the known gaps are in [`openspec/GAPS.md`](openspec/GAPS.md).
 
 ## For developers
 

@@ -8,6 +8,7 @@ Each lane is a station with its own camera. The hub is a computer on the same ne
 
 - Each lane station is installed and calibrated. See the [quick start](../quick-start.md).
 - Each lane station and the hub are on the same local network.
+- The hub and all lane stations have the same OOSST version. Update them together.
 - On each lane station, set **Lane number** and **Lane name**: Settings → **Station**. The hub sorts the lanes by the lane number.
 - On each lane station, turn on **LAN access**: Settings → **Station** → **Network**. Start the station again. The change applies after a restart.
 
