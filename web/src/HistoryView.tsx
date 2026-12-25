@@ -61,7 +61,7 @@ import ShotKindSelect from './ShotKindSelect';
 import { scrollRowIntoArea } from './scrollRow';
 import { enumCodec, useViewSetting } from './viewSettings';
 import { tabListKeyDown } from './keyboard';
-import { EMPTY_SCOPE, matchesScope, scopeCodec, scopeOptions } from './historyScope';
+import { EMPTY_SCOPE, matchesScope, matchesSearch, scopeCodec, scopeOptions } from './historyScope';
 import { usePlayhead } from './playhead';
 import { useLoad } from './useLoad';
 import { useStateOf } from './useStateOf';
@@ -99,7 +99,8 @@ interface SessionSummary {
   notes?: string;
   tags?: string[];
   conditions?: Record<string, string>;
-  /** Discipline and session mode of the scope filters (FR-REP-001). */
+  /** Shooter, discipline and session mode of the scope filters (FR-REP-001, FR-HIST-001). */
+  shooter_id?: string | null;
   discipline_id?: string | null;
   preset_id?: string | null;
   preset_name?: string | null;
@@ -458,9 +459,18 @@ export default function HistoryView({
   const shown = sessions.filter(
     (session) =>
       matchesScope(session, scope) &&
-      `${session.title} ${session.target_id} ${session.input_mode} ${session.status} ${session.notes ?? ''} ${(session.tags ?? []).join(' ')}`
-        .toLowerCase()
-        .includes(filter.toLowerCase()),
+      matchesSearch(filter, [
+        session.title,
+        session.target_id,
+        session.input_mode,
+        session.status,
+        session.notes,
+        ...(session.tags ?? []),
+        session.lane && laneLabel(session.lane),
+        session.shooter_id && shooterNames.get(session.shooter_id),
+        session.discipline_id && disciplineNames.get(session.discipline_id),
+        session.preset_name,
+      ]),
   );
   const shownIds = useMemo(() => new Set(shown.map((session) => session.id)), [shown]);
   const options = useMemo(
