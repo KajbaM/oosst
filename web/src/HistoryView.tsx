@@ -62,6 +62,7 @@ import { scrollRowIntoArea } from './scrollRow';
 import { enumCodec, useViewSetting } from './viewSettings';
 import { tabListKeyDown } from './keyboard';
 import { EMPTY_SCOPE, matchesScope, scopeCodec, scopeOptions } from './historyScope';
+import { usePlayhead } from './playhead';
 import { useLoad } from './useLoad';
 import { useStateOf } from './useStateOf';
 
@@ -222,7 +223,7 @@ export default function HistoryView({
   // Each selection of a shot shows its complete trace again, also when the
   // shot is already selected and its replay stands before the shot (FR-REP-002).
   const [selection, setSelection] = useState(0);
-  const [playheadUs, setPlayheadUs] = useState<number | null>(null);
+  const playhead = usePlayhead();
   // Trace overlays (FR-REP-004, FR-PAR-004).
   const [overlayMode, setOverlayMode] = useViewSetting<OverlayMode>(
     'history',
@@ -1063,7 +1064,7 @@ export default function HistoryView({
                       selectedShotNumber={shotNumber}
                       shots={episodeNumber === null ? shownShots : []}
                       seekRef={seekRef}
-                      onPlayheadChange={setPlayheadUs}
+                      onPlayheadChange={playhead.set}
                       brush={brush}
                       traceOverlays={overlays}
                       {...renderers}
@@ -1139,7 +1140,7 @@ export default function HistoryView({
                             sensors: sensors.lanes,
                             target: shownTarget ?? detail.target,
                             projectileMm: (shownTarget ?? detail.target).default_projectile_diameter_mm,
-                            playheadUs,
+                            playhead,
                             brush,
                             onBrush: setBrush,
                           }

@@ -301,6 +301,9 @@ function TargetViewContent({
   const faceDefinition = useMemo(() => JSON.stringify(target), [target]);
   const faceLayer = useRef<{ canvas: HTMLCanvasElement; key: string } | null>(null);
   const traceLayer = useRef<{ canvas: HTMLCanvasElement; key: string; drawn: TraceSegments } | null>(null);
+  const shotLayer = useRef<{ canvas: HTMLCanvasElement; key: string; drawn: readonly unknown[] } | null>(
+    null,
+  );
   const [showGhost, setShowGhost] = useViewSetting(
     'live',
     'ghost',
@@ -773,12 +776,31 @@ function TargetViewContent({
 
     const visibleShots =
       playhead === null ? scopedShots : scopedShots.filter((shot) => shot.t_us <= playhead);
-    if (groupOn) drawGroupOverlay(context, view, group, groupShots, overlaySet);
-    drawShots(context, view, target, visibleShots, {
-      highlight: visibleShots.at(-1)?.number,
-      label: display.show_scores ? (shot) => formatScore(shot.score_tenths) : undefined,
-      marker: display.shot_marker,
-    });
+    // Shot layer: a session can have many shots, and a frame of a trace or of
+    // a replay changes them only when it passes the time of a shot. The count
+    // is sufficient for that: a later playhead only adds shots.
+    if (visibleShots.length || groupOn) {
+      const shotKey = `${geometryKey}|${visibleShots.length}|${target.default_projectile_diameter_mm}|${display.show_scores}|${display.shot_marker}|${groupOn}`;
+      const drawn = [scopedShots, group, groupShots, overlaySet];
+      let shotsDrawn = shotLayer.current;
+      if (shotsDrawn?.key !== shotKey || shotsDrawn.drawn.some((value, index) => value !== drawn[index])) {
+        const layer = shotsDrawn?.canvas ?? layerCanvas();
+        const context = prepareCanvas(layer, pixels);
+        if (context) {
+          if (groupOn) drawGroupOverlay(context, view, group, groupShots, overlaySet);
+          drawShots(context, view, target, visibleShots, {
+            highlight: visibleShots.at(-1)?.number,
+            label: display.show_scores ? (shot) => formatScore(shot.score_tenths) : undefined,
+            marker: display.shot_marker,
+          });
+        }
+        shotsDrawn = { canvas: layer, key: shotKey, drawn };
+        shotLayer.current = shotsDrawn;
+      }
+      context.setTransform(1, 0, 0, 1, 0, 0);
+      context.drawImage(shotsDrawn.canvas, 0, 0);
+      context.setTransform(pixels / LOGICAL_SIZE, 0, 0, pixels / LOGICAL_SIZE, 0, 0);
+    }
     if (displayTrace?.head) {
       const point = toCanvas(view, displayTrace.head);
       context.beginPath();
