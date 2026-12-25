@@ -4,41 +4,372 @@ All notable changes to OOSST are in this file. The format follows [Keep a Change
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-25
+
+### Highlights
+
+- **Try OOSST with one click.** A new station shows **Try a demo** with a simulated shooter, and **Set up my camera** with one next step at a time.
+- **Easier calibration.** The wizard checks your camera, finds the target, teaches your shots, and tells you when the station is ready. The focus bar and a large camera preview help you to focus the lens.
+- **More robust tracking.** The new defaults keep the target in more situations. The black disc can be as large as you like: there is no maximum size any more.
+- **Range hub.** One screen for all lanes: start a match on all lanes, follow the results and collect the sessions.
+- **Raspberry Pi image.** Write one image to a microSD card and use OOSST from your phone or tablet. The image is new: we tested it only in a virtual machine.
+- **New tools.** Compare lenses, use a printed target of any size, and calculate the clicks of your sights.
+- **Your sessions are safer** on a full disk, after a power cut and with a damaged library. A new command restores the newest good backup.
+- **Faster and lighter.** Live, Coach, History and the first page load need much less processor time and data.
+- **Experimental, off by default:** OOSST can find the holes of live shots in the camera image and correct the zero. We did not test it with a real gun yet.
+
+### Before you update
+
+1. End the session before you stop the old version.
+2. Make sure that the disk has free space for one more copy of the library. The first start copies the library to `backups/pre-migration-v12.db` and then changes the library. On a Raspberry Pi with a large library, this can take more than 30 s.
+3. There is no way back with the new library: OOSST 0.8.6 cannot open it, and it cannot open new session files. The copy has your sessions from before the update.
+4. If you use a hub, update the hub and all lanes at the same time.
+5. Do the A/V tap test again after the update: Settings → **Calibration**. The time of the sound is more exact now.
+
+After the update:
+
+- A setting that you did not change gets the new default. Your own values stay.
+- A new session starts with the input source **Camera**. For the simulator, select **Simulator** in the New session dialog.
+- A changed metric setting applies to the next session, not to the open session.
+
+The install pages of the user guide have the steps of an update for each system.
+
+### Added
+
+- **Range hub:** the hub (`oosst-station --hub`) now has its own page for all lanes of a range. The new page "Run a range with the hub" of the user guide tells how to use it (`docs/user/use/range-hub.md`).
+- Range hub: pair the hub with each lane by the PIN that the lane shows. A restart of the hub needs no new PIN (FR-HUB-003).
+- Range hub: each lane has a tile with the live target, the last score, the phase and the connection. A tile also shows a lost connection, a clock that differs by 5 minutes or more, and a station id that two stations have (FR-HUB-002, FR-HUB-004).
+- Range hub: send New session, Start, Next phase, Pause, Resume or End to the selected lanes at the same time. The bar shows how many lanes did the command, and each other lane shows its reason (FR-HUB-005).
+- Range hub: the results board shows the shots, the total and the series of each lane within 1 s of a shot (FR-HUB-006).
+- Range hub: the hub copies each finished session of the paired lanes into its own History. The lane keeps its session (FR-HUB-007).
+- Range hub: the hub has a Settings page for LAN access, and you can remove a station from the list (FR-HUB-002, FR-NET-003).
+- Live-fire A/V drift monitor (FR-SHOT-014, `av-drift-monitor`): when the recoil of the last 10 live shots does not start with the shot sound, the session summary shows the measured time and asks for a new tap test.
+- Calibration (FR-CAL-015, `calibration-restore`): each earlier version in the version history has the button "Use this version again". It stores the values of that version as a new version.
+- `oosst-station restore-library` (NFR-REL-010, `damaged-library-restore`): the command replaces a damaged library with its newest good backup and keeps the damaged library.
+- You can delete a backup in Settings → **Station** → **Data**. The page also shows the free space of the disk (FR-SET-009, `delete-backup`).
+- Focus bar below the camera preview and in the image-quality step of the wizard (FR-CAL-003): turn the focus ring until the bar has its highest value. A mark shows the best value.
+- Live-fire hole detection (FR-CAL-013, `m10-hole-detection`): the station finds the new hole of each live shot in the camera image and corrects the zero for the next shots. The Live view shows each result, each change of the zero and why a hole was not used. A result does not go to another session, and a change of the zero between a shot and its result does not count twice. It is off by default (Settings → Calibration, advanced mode). It is not tested with a real gun yet.
+- Settings → **Detection**: the table of the detectors shows the live centre, radius and confidence of each detector, next to its time per run (FR-DET-014).
+- Three read routes for other programs (FR-NET-008, `planned-routes`): a range of live samples (`GET /api/v1/live/aim`), a range of stored samples (`GET /api/v1/sessions/{id}/aim`) and the statistics of a session, a series or a phase (`GET /api/v1/sessions/{id}/stats`).
+- Large camera preview (FR-SET-013): the buttons **Full screen** and **Open in its own window**, and the page `/preview` for a paired phone next to the gun.
+- Settings → **Library**: you can delete a shooter or an equipment profile that you do not use. A shooter with sessions stays; archive it instead. An equipment profile with sessions or calibration versions also stays (FR-PRO-001, FR-PRO-002).
+- Settings → **Detection**: a graph of the disc radius of the last 10 s, with its median and spread. A stable radius shows that the detection is correct (FR-DET-014).
+- Lane of a Raspberry Pi station before its first start (NFR-INST-010, `raspberry-pi-station`): the first start of the service reads the lane number and the lane name from `oosst-firstboot.toml` on the boot partition (`oosst-station --headless --firstboot <FILE.toml>`). A file with an error does not stop the station, and the diagnostics show the result in `station.first_boot`.
+- Raspberry Pi image (NFR-INST-010, `raspberry-pi-station`): a release has `oosst-<version>-rpi-arm64.img.xz` for a Raspberry Pi 4 or 5 without a screen, with its checksum and a list file for Raspberry Pi Imager 2.0.11 or newer. Imager sets the host name, the Wi-Fi network and SSH. The image has no password and no SSH key, and OOSST starts as a service.
+- **Compare lenses** in the lens calculator: a table of the usual focal lengths with the size of the black area, the field of view and the room for the aim. The table marks the first choice for your camera and discipline (FR-TOOL-006, `shooter-calculators`).
+- **I have a printed target** in the reduced-distance calculator: enter the measured black diameter and get the practice distance (FR-TOOL-007, `shooter-calculators`).
+- **Sight adjustment**, a new tool: how many clicks move your group to the centre (FR-TOOL-008, `shooter-calculators`).
+- A start guide on the Live view of a new station. **Try a demo** starts a session with a simulated shooter with one click and tells what you see. **Set up my camera** shows the steps camera, microphone and calibration, and one button for the next step (FR-UI-010, `start-guide`).
+- A banner tells you when the clock of the station and the clock of your device differ by 5 minutes or more. New sessions could get a wrong date without a warning, for example on a Raspberry Pi without internet (FR-UI-004, `station-clock`).
+- OOSST writes its log to files in the folder `logs` beside the library, 25 MB at most. When OOSST does not start, the last lines of `oosst.log` show the reason (FR-DATA-010, `station-log-file`).
+- The diagnostics bundle has the last lines of the log (FR-DATA-008).
+- The target shows the inner ten as a dashed ring, and the value of each ring as a number. **Display options** has a switch for each (FR-LIVE-001, `target-face-details`).
+- Calibration wizard (FR-CAL-007, `wizard-device-check`): the wizard checks the camera first: the frame rate and the flicker of the light must pass, and automatic exposure gives advice.
+- Calibration wizard: an optional last step to teach the live and the dry shot, and a summary of the changed calibration values.
+- After the scale lock, the calibration wizard says that the station is ready and that the next steps are optional, with a button to the Live view (FR-CAL-007, `wizard-ready-note`).
+- Warning for a high camera frame rate (FR-CAP-012): when the camera delivers more than `200 - ui.footer.fps_warn_pct` % (default 105 %) of the frame rate of the mode, the camera did not apply the mode. The UI shows the banner "Camera delivers 120.0 fps, more than the requested 60 fps…" with the advice to select the mode again, the readiness item of the camera is `warn`, and the Camera page shows "above the requested rate". The camera performance has `rate.high`, and the camera item of `GET /api/v1/readiness` has `rate_high`.
+- **Preparation for external sensors** (heart rate, respiration, movement of the gun and trigger force). This version has only simulated sensors for a simulator scenario: you cannot connect a real sensor yet. The settings, Live, Coach, History and the session files are ready for sensor values. All of it is off by default (FR-SEN-001 to FR-SEN-010, `sensor-streams`).
+
 ### Changed
 
-- Actor load test (NFR-REL-002, `actor-load-own-work`): the limit of 15 ms for a write after a change applies to the work of the session actor, without the disk time of the History writer. The actor does not wait for the disk in a session. The test prints the time of the whole write and of its phases. Project owner decision, 2026-12-22.
-- Soak drift check (NFR-REL-002, `soak-drift-floor`): the aim latency p95 at the end of the soak can be 1.1 × the start value or the start value + 1 ms, whichever is larger. At a p95 of 2 to 3 ms, the samples move by 0.2 to 0.6 ms without a trend. Project owner decision, 2026-12-22.
+- One device can open at most 8 camera previews at the same time, and all devices in the network together 24 (FR-COACH-002, NFR-REL-016).
+- A camera session stores each processed frame with its raw detection and its reject flags, not only the samples of the traces (FR-DATA-003, A9).
+- API errors (NFR-SEC-003, `api-input-validation`): each 400 answer has a JSON error body with a code, also for a body that is not JSON and for a wrong path or query value. The web client shows the message of the error, not its JSON text.
+- The level meter of the Sound page has 20 updates each second (FR-SHOT-013, `audio-level-20hz`). Before, it had about 6.
+- A new session starts with the input source **Camera**. The dialog shows the input source, the target, the mode and the name first; the other fields are in **More details**. When the camera, the microphone or the calibration is missing, the New session dialog says it and opens the correct settings (FR-SES-001, `camera-first`).
+- The Camera page shows a repeated camera name, resolution or frame rate one time, and the camera id only when two cameras have the same name (FR-CAP-001, FR-CAP-002, `camera-list-names`).
+- The station writes the camera settings file only when a value changed. This saves writes on an SD card (NFR-REL-009, `camera-settings-saves`).
+- The borders of the inputs and selects are stronger in the dark and the light theme, so that you can see each field (contrast 3:1, NFR-USA-004).
+- The session list and the progress page of History open faster when the library has many sessions (NFR-PERF-013, `history-large-library`).
+- The library and the session files (`.oosst`) have the new schema version 14 (NFR-REL-002, NFR-PERF-013, ADR-024, `session-shots-from-rows`, `history-large-library`). Each shot is stored once, so a save of a session with 900 shots writes 186 KB instead of 1.3 MB. OOSST 0.8.6 and older cannot open the new library or a new session file.
+- History opens a session with fewer requests: the station computes the metrics of the shots once, not two times (FR-REP-001, `history-loads`).
+- A refresh, a correction or an excluded shot in History keeps the session on the page until the new values arrive.
+- History reads the metrics, the traces and the episodes of a long session faster, and a recompute needs less time. For a session with 1000 shots in 2 hours, the metrics of all shots need about 0.3 s. Before, they needed more than 2 s. All values stay the same (NFR-PERF-017, `history-sample-range`).
+- OOSST uses about a third of the processor time while no session runs (Raspberry Pi 4: 5 % of a core before, 1.7 % now). It checks for work less often, and on Linux it lists the audio inputs only when the sound cards change or each 5 s (FR-CAP-009, `idle-cost`).
+- A live session uses less processor time (NFR-PERF-003, `live-loop-cost`): the input loop reads only new samples, and the audio clock does not sort its window again for each period. The results are the same.
+- A long hold does not make the Live view and the Coach view slow. After 15 s of aiming, one frame of the trace takes about 1 ms instead of 13 ms in the core. The two views use about a quarter to a third less processor time (NFR-PERF-015, `live-trace-cost`).
+- The averages leave out the follow-through values of live-fire shots with recoil. History shows a note for such a shot (FR-MET-001, FR-MET-005).
+- The metric "Distance to centre" has the name "DA distance", because the DA setting can select another distance (FR-MET-009).
+- The Live view computes the metrics of a long aiming time about 10 times faster, and the statistics of a session with many shots need about a third of the time or less. All values stay the same (NFR-PERF-014, `metric-windows`).
+- On a phone, the target of the Live view comes before its display controls, and "Try a demo" shows the target at once (FR-UI-007, FR-UI-010, `phone-target-first`).
+- The camera preview stays in view while you change a setting in the groups Camera, Detection and Calibration (FR-SET-013): at the right on a wide screen, at the top on a small screen. A change of the capture mode does not stop it.
+- Dialogs (FR-UI-007): the actions of a long dialog, for example "Create session", stay in view.
+- Check boxes (FR-UI-009): each check box has the same colour.
+- A replay in History needs much less time of the browser. With a session of 1241 shots it now runs at 60 frames per second and not at 19 (NFR-PERF-015, `replay-frame-cost`).
+- Detection defaults for robust tracking (FR-DET-001, FR-DET-002, FR-DET-008, `robust-detection`): maximum radius 45 % of the image width, minimum edge gradient 4, radius tolerance 20 % and jump tolerance 3 %. A value that you changed stays; "Reset to defaults" gives the new values.
+- The black disc has no maximum size any more (NFR-ACC-003, FR-TOOL-004): the scale lock, the calibration wizard and the lens calculator warn only about a disc that is too small.
+- The simple mode of Settings shows no tab for a group without visible content (FR-UI-008).
+- The Live view and the Coach view use about half of the processor time in the browser, and a replay uses about a third less. This helps tablets and old laptops most (NFR-PERF-005, `schema-once`).
+- Only the owner can read or export stored heart rate and respiration data (FR-SEN-040).
+- After an update, a station uses the new default of each setting that you did not change (FR-SET-001, FR-SET-011, `settings-new-defaults`). The settings file and the settings export have only the changed values. From a file of 0.8.6 or older, the four former detection defaults go once.
+- The A/V tap test uses the start of the image shake, not the time when the shake passes the noise threshold. The offset is about 0.8 ms smaller and does not depend on the noise of the aim (FR-CAL-006).
+- The ring lines in the black are light, and the 25 m rapid fire target shows its white aiming lines (FR-LIVE-001, `target-face-details`).
+- The web UI loads faster over Wi-Fi: the first load moves about 0.8 MB instead of 2.7 MB, and a reload moves almost nothing (NFR-PERF-012, `ui-load-cost`).
+- The target detection uses less processor time (NFR-PERF-002, `vision-cost`). On a Raspberry Pi 4, a search in the full frame takes 2.3 ms instead of 7.9 ms, so the station loses no frame at 100 fps when the shooter aims again. The results are the same.
+- The calibration wizard is the first section of Settings → Calibration. While it runs, the page shows one camera preview and no manual tools, and the banner "Calibration missing" does not show in Settings. The end of the wizard has a button to the Live view (FR-CAL-007, FR-UI-004, `wizard-first`).
+- The station refuses a zero change before the zeroing step of the calibration wizard ends, and tells you to finish or stop the wizard (FR-CAL-010).
 - Start of the real-time threads (NFR-PERF-011, `thread-start-priority`): on Windows the camera, vision and audio threads have their raised priority from their start. Before, a new thread waited at the normal priority for its first time slice, so a camera open under full CPU load lost frames.
 - Pipeline drops over a reconnect (A10, NFR-REL-002, NFR-PERF-001, `drop-count-restart`): `camera.performance.pipeline_drops_since_station_start` counts the drops of all starts of the camera pipeline. The soak checks it, so the drops before the reconnect of the scenario at 120 s are no longer hidden.
 - Aim latency (NFR-LAT-001, `aim-wake`): the vision thread wakes the input loop for each frame, so a camera sample does not wait up to 5 ms for the next input tick. The wait of a sample between vision and session actor is 0.3 ms (p95) instead of 1.7 to 5.1 ms.
 - Priority of the real-time threads (NFR-PERF-011, FR-CAP-003, `thread-priority`): the camera, vision and audio threads run before the normal threads of the computer, so a virus scan or an update does not cause lost frames on Windows. The frame queue holds all buffers of the driver plus two frames. The diagnostics show `max_queue_wait_us` and `vision_priority_raised`. The Linux service gets the right for `SCHED_FIFO`. The simulated camera renders the frames of its frame loop before its first frame, so a load test does not skip frames.
 - Shot decisions during a slow History commit (NFR-LAT-001, `history-write-outbox`): the input loop does not wait for the answer of a shot, so the camera samples continue across a shot. The soak lines show the lost camera samples and the write outbox.
 - Write outbox of the session actor (NFR-LAT-001, NFR-REL-001, FR-DATA-002, ADR-025, `history-write-outbox`): a slow History commit does not stop the camera samples. During a commit, only aim messages go to the clients. All other messages and the command answers wait for the commit that contains them. `GET /api/v1/diagnostics` shows `session.history_outbox`.
-- History writes of the session actor (FR-DATA-002, NFR-REL-001, `history-write-outbox`): a write now has a start step and an end step, and the rollback state after a failed write is the state at the start of the last full write. The behaviour of the station does not change.
-- CI concurrency: a push to `main` no longer cancels the running CI run of `main`; the new run waits. A new push to a pull request still cancels the older run of that pull request. Only one Nightly run is active at a time.
-- History library schema 13 (NFR-REL-002, ADR-024, `session-shots-from-rows`): each shot record is stored once, in its shot row, and `session.snapshot_json` has an empty shot list. A full write at 900 shots writes 186 KB instead of 1.3 MB, so it causes fewer WAL checkpoints. The first start migrates the library and writes `backups/pre-migration-v12.db`. **Compatibility:** a station of version 0.8.x or older refuses a library or a `.oosst` file of version 13 ("Install a newer station"), and a hub of an older version cannot collect the sessions of a newer station.
-- History reads and writes of a session (NFR-REL-002, `session-shots-from-rows`): all reads of a stored session go through one read function, and a session text without a shot list gets its shots from the shot rows. Correction and recompute also write the changed shot rows. The stored form does not change yet.
-- Diagnostics of the History writes (NFR-REL-002, `windows-write-cost`): `GET /api/v1/diagnostics` shows `history.write_phases_us` (the statements, the commit and the WAL checkpoint of each save) and `history.checkpoints`. The writer does the WAL checkpoint itself, as SQLite did before: a passive checkpoint when the WAL has 1000 pages or more. The soak lines and the actor load test show the values, and the Nightly Windows job runs the actor load test before the soak.
-- OpenSpec: the changes `camera-mode-frame-rate` and `camera-rate-overspeed` are archived. The capture spec has the scenario "Each open keeps the selected frame rate" (FR-CAP-002) and the high rate warning (FR-CAP-012).
-
-### Added
-
-- Settings of the hub: the hub view has a Settings button with the Network section, so the user can turn on LAN access and mDNS of the hub and pair tablets with it.
-- User guide page "Run a range with the hub" (`docs/user/use/range-hub.md`): start the hub, add and pair the lanes, follow the lanes and the results, start a match on all lanes and find the collected sessions.
-- Collection of finished sessions on the hub (FR-HUB-007): every 10 s the hub imports the `.oosst` export of each ended session of a paired station into its own library. The station keeps its copy. The hub view has a History button, and `GET /api/v1/hub/stations` has the counters in `collect`.
-- Results board of the hub (FR-HUB-006): a table below the lane grid with the shooter, the discipline, the shots, the total and the series totals of each lane. The values come from the core summary of each station and show within 1 s of a shot. The session snapshot has the new field `shooter_name`.
-- Range bar of the hub view (FR-HUB-005): select lanes on their tiles, select a built-in preset and send New session, Start, Next phase, Pause, Resume or End to the selected lanes. The bar shows on how many lanes the command applied and the time between the lane starts. Each tile of a lane that refused shows the reason of its station.
-- Range commands of the hub (FR-HUB-005): `POST /api/v1/hub/range/command` sends `session.new`, `session.start`, `session.phase.next`, `session.pause`, `session.resume` or `session.end` to the selected lanes in parallel. The answer gives the result of each lane with the reason of a refusal, and `spread_us`, an upper limit of the time between the starts of the lanes. `GET /api/v1/hub/stations` has the counters in `range`.
-- Frame loop of the simulated camera (FR-SIM-001): the scenario field `camera.frame_loop` (frames, default 0, at most 1000) makes the camera render the frames of the first hold once and play them in the hold of each shot, with a frame without the target between the shots. The soak uses 1 s of frames (`OOSST_SOAK_FRAME_LOOP`, 0 turns it off), so on a Raspberry Pi 4 it measures the station and not the render workers of the simulator. The simulator status shows `camera.frames_rendered` and `camera.frame_loop`.
-- Real-camera soak (NFR-PERF-010): `nfr_perf_010_real_camera_soak_has_no_pipeline_drops` runs the soak checks with the USB camera `OOSST_SOAK_CAMERA` in the mode `OOSST_SOAK_CAMERA_MODE` (for example `YUYV 640x480 120`), and it also checks that the camera rate is not low. It is the acceptance test of the Raspberry Pi 4 frame rates. `OOSST_SOAK_FORMAT` sets the pixel format of the simulated soak, for example `YUYV`.
-- Hub view (FR-HUB-004): a station that runs with `--hub` shows a grid of the lanes. Each tile shows the live target with the trace and the last shot, the last score, the phase, the connection state and the round-trip time. A tile without a token pairs with the PIN of the station, and the toolbar adds a station by its address. When a station stops, its tile shows "Connection lost" and the time of the last data.
-- Hub relay (FR-HUB-004): `GET /api/v1/hub/stations/{station_id}/ws` connects a browser client of the hub to one lane. The hub opens one station WebSocket for each browser client with its station token, so each client gets the sequence numbers, the replay and the `gap` messages of the station. The relay sends no command to the station (`ack` `not_allowed`), and a lost station connection closes the browser socket with code 1013. `GET /api/v1/hub/stations` has the counters in `relay`.
-- Hub pairing (FR-HUB-003): `POST /api/v1/hub/stations/{station_id}/pair` `{pin}` pairs the hub with a listed station with the PIN that the station shows. The hub is a client of the station with the role that the owner of the station chose. It stores one token for each station in `hub-tokens.v1.json` (mode 600 on Unix), so a restart needs no new PIN. Every 15 s it checks each token with the new station route `GET /api/v1/pairing/me`, and a revoked token makes the station "Not paired" (`paired` false in `GET /api/v1/hub/stations`).
-- Warning for a high camera frame rate (FR-CAP-012): when the camera delivers more than `200 - ui.footer.fps_warn_pct` % (default 105 %) of the frame rate of the mode, the camera did not apply the mode. The UI shows the banner "Camera delivers 120.0 fps, more than the requested 60 fps…" with the advice to select the mode again, the readiness item of the camera is `warn`, and the Camera page shows "above the requested rate". The camera performance has `rate.high`, and the camera item of `GET /api/v1/readiness` has `rate_high`.
 
 ### Fixed
 
+- The aiming time of a live shot counts the whole stay on the target. Before, the live value and the stored value stopped at 5.5 s, and only a read in History gave the correct value. The station corrects the stored values of earlier sessions after the update, while no session runs (FR-MET-001, `aiming-time-whole-run`).
+- The time of a sound is correct on audio systems that give two or more periods at once (FR-CAP-010).
+- The A/V offset in Settings → Sound applies to the shots, and an accepted A/V tap test applies to all targets, not only to the target of the test. Settings shows the result of the tap test (FR-SHOT-007, FR-CAL-006).
+- Automatic backups (FR-DATA-006, `backup-loop`): with a wrong clock of the computer, or with "Automatic backups to keep" at 0, the station wrote a full copy of the library each minute and deleted it at once. Now the backup of the day stays, and with 0 the station writes none.
+- When the disk has no room for the copy that an update makes, OOSST deletes the oldest automatic backups first. Before, OOSST did not start, and on a Raspberry Pi without a screen there was no way out (NFR-INST-004, `backup-room`).
+- OOSST also starts on a completely full disk: it deletes the oldest automatic backups and keeps the newest one (NFR-REL-014).
+- The copy that an update makes is in the list of the backups, so you can restore or delete it.
+- A restore of an older backup does not replace the copy that an update made.
+- The calibration wizard shows "No value" and not "Fail" for the motion blur when the camera does not report its exposure time (FR-CAL-003, `blur-no-value`).
+- On a Raspberry Pi, the camera list has only cameras. Before, it also had the image and video processors of the board, and a user could select one of them (FR-CAP-001, `board-video-nodes`).
+- Settings → Calibration (FR-CAL-002, `calibration-loads`): the orientation and roll fields wait for the stored values. Before, a very fast change could replace the other stored values with defaults.
+- Calibration wizard: an old state of the wizard does not come back for a moment after you select a button.
+- Detection page: the confidence warning does not mix the counters of two cameras after you select another camera.
+- Sound page: the error of one failed read goes away when the next read works.
+- Target change dialog: an error does not flash while the station does not answer.
+- Station (NFR-REL-008): a camera that answers slowly does not stop the live streams and the other requests. Before, some open camera requests stopped the whole station until the camera answered.
+- Camera (FR-CAP-007): the station stores a control change and a scale lock also when the page closes before the camera answers.
+- A change of the camera uses the calibration of that camera at once. Before, the station used the scale, the roll and the A/V offset of the former camera (FR-CAL-015).
+- A start of the station after a change of the equipment profile keeps the zero and the scale of that profile (FR-CAL-015).
+- Camera page (FR-CAP-001, `camera-loads`): the error of one failed read goes away when the next read works. Before, it stayed until you selected another camera.
+- Camera page: an edited zero offset stays in its field when the page reads the stored values again.
+- A camera that does not have its saved mode at another USB port keeps the saved mode. The readiness list shows the mode in use (FR-CAP-002).
+- A change of the camera mode applies to a camera that runs (FR-CAP-002). Before, the camera kept its former mode while a preview or a session was open, or the change failed.
+- Change of the camera (FR-CAP-002, FR-PRO-002, `camera-mode-per-device`): the equipment profile no longer keeps the mode and the controls of the former camera. Before, the new camera could fail to open with "Invalid argument (os error 22)". A mode or control change on another camera no longer changes the profile.
+- A camera that opens slowly does not delay the shot decisions and the sound of the session (FR-CAP-008).
+- The start of a camera session no longer shows the banner "Camera lost: no frames" while the station still opens the camera (FR-CAP-008, `camera-opening-banner`).
+- Camera page (FR-CAP-001, FR-CAL-004): the targets and the stored scale show at once, also when the camera needs some seconds, and a scale lock in that time stays on the page.
+- The Camera page does not replace the saved camera while it is unplugged (FR-CAP-001).
+- The zero fields show the new zero after the calibration wizard and after the restore of a version (FR-CAL-015).
+- The top bar shows "Not ready" when the selected camera is not connected, also before a session starts. Before, it showed "Ready" (NFR-USA-005, `camera-readiness`).
+- A camera control value, a mode or a selected camera that the station could not save is no longer in use after the error (FR-CAP-007, `camera-save-first`).
+- A zero change is stored for the camera also when the tablet or the browser disconnects before the answer. Before, the next session could start with the former zero (NFR-REL-008, `camera-settings-saves`).
+- The target and the charts come back when the browser loses its pictures, for example after a sleep of the laptop. Before, they stayed empty (NFR-REL-018, `canvas-restore`).
+- The trend chart of the session statistics gets the colours of the new theme at once (FR-UI-006, `canvas-restore`).
+- After an internal error of the camera pipeline, the station opens the camera again. Before, it needed a new start (FR-CAP-008).
+- The station stores the sample of the last camera frame of a capture (FR-DET-009).
+- Camera controls (FR-CAP-007, `capture-gaps`): on Linux, a stored control value that the camera does not keep after a restart now shows an error at the control. Before, only the Windows station did this.
+- The nudge pad shows the correct zero, and a taught shot can be deleted, on a paired tablet (FR-NET-003).
+- After a target swap, the Live view and the Coach view show each shot only on its own target face (FR-MOD-008).
+- The Coach view clears the selected shot when a new session starts (FR-COACH-007).
+- The signal choice (play, visual only, mute) also applies when the page opens at the Coach view (FR-MOD-004).
+- The Compare panel does not count deleted shots, excluded shots and sighters (FR-HIST-005).
+- The station now ends the connection of a tablet that left the Wi-Fi after 60 seconds. Before, the client list could show it for 15 minutes (NFR-REL-016, `connection-limits`).
+- A client that reads the camera controls or the device list no longer writes the stored values to the camera during a capture (FR-CAP-007, `control-reads`).
+- The correlation chart shows no correlation when a metric has the same value for each shot. Before, a rounding error could give a perfect correlation (FR-MET-006, `core-edge-values`).
+- A very large extension of the time (`timer.extend`) is refused. Before, it ended the phase at once (FR-MOD-007, `core-edge-values`).
+- A last-shot correction that moves the zero by more than the permitted ±500 mm is refused. Before, the station stored it and then refused each manual change of the zero (FR-CAL-011, `core-edge-values`).
+- A shot correction does not move an earlier promoted shot, and each shot of a session with a promoted shot can be corrected in History (FR-CAL-014).
+- A correction also moves the deleted and the excluded shots and the rejected sounds in its scope. Before, a shot that the user restored, included or promoted after a correction had the old place and score (FR-CAL-011).
+- "Adjust last shot" corrects the shot that the user sees. An excluded last shot or a new shot does not lead to a correction of another shot (FR-CAL-011).
+- A damaged camera frame is counted and not tracked. Before, a frame with lost data could give a wrong disc without an error (FR-CAP-004).
+- The message for a library that does not open names the file, the reason and what to do. Before, it was only "file is not a database".
+- The commands `replay` and `record-raw --simulate` do not write to the library of the user any more. They use the default settings and a temporary library (FR-DATA-009).
+- The New session dialog starts with the preset of the setting "Default session preset", and the setting can be a custom preset (FR-SES-001).
+- A constant noise that starts during a session, for example a fan, does not stop the shot detection any more (FR-SHOT-001).
+- A change of the high-pass frequency does not make a false sound event (FR-SHOT-001).
+- Calibration (FR-CAL-004): the page shows the scale lock of a saved camera that is not connected.
+- Devices (FR-EXT-006): the card of an absent device shows the message one time.
+- After an internal error of the microphone code, the station shows "Microphone lost" and opens the microphone again. Before, it found no more shots and showed nothing (FR-CAP-008, `device-faults`).
+- After the selection of another camera, the camera state belongs to the new camera (FR-CAP-008, `device-faults`).
+- "Find target" and "Lock scale" work with a camera that gives only a few pictures per second in weak light (FR-CAL-004, `device-faults`).
+- A camera opens also when the station cannot read or set one of its controls. The log shows the reason (FR-CAP-007, `device-faults`).
+- When the system cannot list the cameras, the Camera page shows the reason and not an empty list (FR-CAP-001, `device-faults`).
+- The wizard and the list of sources show the camera mode that runs, also when the saved mode is not available (FR-CAP-002, `device-faults`).
+- A disabled button, input or select looks different from a control that you can use (FR-UI-009).
+- Full disk (NFR-REL-011, `disk-full-recovery`): the station tries a failed write once per second. Before, it tried about 200 times per second and sent each error to all clients.
+- The banner "Storage error" goes away after the next good write. Before, it stayed until a restart.
+- When the disk is almost full, OOSST pauses the session while it still has room to save it. You can end the session, delete sessions and change settings. Before, a full disk stopped all of these, and on a Raspberry Pi without a screen there was no way out (NFR-REL-014, `disk-room`).
+- The readiness list counts the space of deleted sessions as free, because OOSST uses it again (FR-PRO-003).
+- An open Live or Coach view shows the new face of an edited custom target in the next session (FR-LIVE-001).
+- Live and History (FR-PAR-001, FR-REP-002, `effect-rule-on`): a new aiming episode does not show the replay position of the former episode for a moment. Another target starts in the centre at once. In History, the replay continues when you press Next shot again before the trace of the next shot is loaded.
+- Coach (FR-COACH-005, `effect-rule`): the notes, the shot drawer and the what-if result of the former session or shot do not show for a moment after a change. A late error of the former shot does not show in the drawer of the next shot.
+- A correction, the metrics, the shot markers and the report use the projectile diameter of the session. Before, they used the default diameter of the target. For example, a correction in a centre-fire session gave scores that were too low (FR-SCO-006).
+- After a target change in a match, a correction scores each shot on its own target face (FR-SCO-009).
+- A change of the equipment profile and a settings change at the same time do not leave old settings in use (FR-PRO-002).
+- The export of a session file (`.oosst`) works also when the disk of the station is full (FR-DATA-004, `export-full-disk`).
+- The SVG, PNG and PDF exports and the History target draw each shot on its own target face after a target swap (FR-DATA-004, FR-MOD-008).
+- The shots CSV, the JSON summary and the PDF report wait for the shot metrics; they had empty metric values when you exported too early (FR-DATA-004).
+- A change now finishes when the browser closes the connection before the answer. Before, the station could store a new setting and continue with the old one, and the owner claim of a headless station could stay blocked until a restart (NFR-REL-015, `finish-changes`).
+- Sound page: a change stays when an older answer of the station comes late (FR-SHOT-013). Before, the page could show the old threshold for one second, and "Start capture" then stored the old value.
+- A preview that opens during a change of the camera mode does not take the camera from the running session (NFR-PERF-011). Before, the camera of the session could run without its raised priority.
+- The sharpness value also works far out of focus and with the spike filter off, and it ends after a lost target (FR-CAL-003).
+- No camera sample is lost when the camera driver repeats a frame number or starts its count again. The camera performance document counts these frames in `driver_sequence_anomalies` (FR-CAP-003).
+- The controls of the charts in History have the same look as all other controls (FR-UI-009, `history-coach-details`).
+- A shot that a delay change skipped has the correct time after the next delay change, and History shows the number of skipped shots (FR-PAR-014).
+- A miss outside its series window still counts 0 after a correction in History, when the phase has the `zero` policy (FR-DATA-007).
+- The metrics of the other shots are correct after you exclude a shot or change its kind in History (FR-SES-005).
+- The deletion of a session no longer reads the data of all other sessions (NFR-PERF-013, `history-large-library`).
+- The text filter of the session list finds the characters `%` and `_` exactly (FR-NET-008, `history-large-library`).
+- History shows an error when the episodes, the overlay traces, the scope graphs or the model session do not load. Before, the episode list said that the session has no episodes (NFR-USA-005, `history-loads`).
+- The error of one shot or of a failed refresh goes away after the next good read.
+- **History**: Replay shot shows the shot again when the replay of the same shot stands before the shot (FR-REP-002).
+- "Shot group", "Previous shot" and "Next shot" close an episode replay (FR-REP-005).
+- An imported session opens with its own last shot (FR-DATA-005).
+- History continues to update a running session after a failed read (FR-REP-001).
+- The timeline lanes use the target face of the shot after a target change (FR-REP-003).
+- History keeps the correct scores of a session with a target change. A recompute or a correction used the first target for all shots (FR-SCO-009).
+- The export of a camera session with a target change to an `.oosst` file works (FR-DATA-005).
+- The session list, the personal bests and the PDF report do not count sighters. A shot that counts as 0 has the value 0 in these totals (FR-SCO-005, FR-HIST-003).
+- The series of the History totals are the series of the session (FR-SCO-005).
+- History and Progress show all sessions, not only the newest 500. Progress shows a load error (FR-HIST-002).
+- The target SVG and the JSON summary leave out excluded shots (FR-DATA-004).
+- Many corrections of one session stay fast. Before, each correction for the complete session doubled the number of stored calibration versions, and after about 14 corrections the next one needed some seconds (FR-CAL-011, FR-CAL-014, `history-versions-in-force`).
+- After an update, OOSST calculates the old sessions again only while no session is open. Before, a shot could appear late for this reason (NFR-REL-017, `history-writer-guard`).
+- An internal error in one History operation no longer stops the saving of the later shots (NFR-REL-017, `history-writer-guard`).
+- A file with an unusual name in the backup folder no longer stops the daily backup and the Data page (NFR-REL-017, `history-writer-guard`).
+- The settings import accepts equipment profiles of an older station, and a second import of the same file adds no profile (FR-SET-011).
+- After the import of a session file of an older version, History shows the scores and the metrics of this version at once, not after the next start. The restore of an older backup also starts the recompute (FR-SCO-009).
+- Custom targets with inward gauging: a ring that is smaller than the projectile gives no score. Before, each shot scored this ring at any distance (FR-SCO-002). The built-in targets were not affected.
+- Each error answer of the REST API has the JSON error body with a code and a message (FR-NET-008, `json-error-bodies`). An API path that does not exist gets 404, and not the page of the UI.
+- The timeline lanes keep the zoom while the session runs (FR-REP-003).
+- Camera page (FR-CAP-002, FR-CAP-006): a slow camera cannot show its controls or modes under another camera, a control does not move back to an older value, and a change is not lost when you leave the page at once.
+- Settings and Coach (FR-SET-005, FR-SHOT-012): the version list and the what-if table do not show data of a former calibration profile or session.
+- Settings and History (NFR-USA-005): after a failed read, the page shows the error and not "Loading..." without an end.
+- A backup that a full disk or a power loss stops does not count as a backup, and a damaged backup is not restored (FR-DATA-006).
+- A restore of a backup keeps the paired clients of now. Before, a revoked client could connect again (FR-DATA-006, FR-NET-006).
+- A session that was open at the time of a backup is `recovered` after the restore, so it can be deleted (FR-DATA-006).
+- The daily backup does not delay the saves of a session (FR-DATA-006, NFR-REL-002).
+- The Data page counts more than 500 sessions (FR-SET-009).
+- A restore of the library and "Delete all sessions" cannot run during a session that starts at the same time (FR-SET-009).
+- A restore keeps a session that the user discarded some seconds before (FR-SET-009).
+- Light theme (FR-UI-006): the lines of the charts have dark colours that agree with the legend.
+- On a laptop screen of 1366 × 768 px, the first row of the shot table stays visible in a running session and in the demo (FR-UI-007, FR-UI-010, `live-demo-fits`).
+- Live view (FR-UI-007): the time labels of the graphs are whole. On a tablet and on a phone, the metric tiles, the series totals, the session data and the loop panel fit the screen.
+- The live values in the Live view use the metric settings of the session, as the shot table does (FR-MET-002).
+- A metric setting that changes during a session applies to the next session. Before, it changed the live values of the later shots, and History showed other values (FR-MET-002).
+- Late live samples (NFR-LAT-002, FR-DET-009, `live-send-at-once`): the station sends each live message at once. Before, one or two samples per second came 20 to 40 ms late at the browser.
+- The last sample before a tracking loss reaches the live view one frame after its capture, and not up to 100 ms later.
+- The New session dialog keeps the selected target when a state message comes (FR-SES-001).
+- The metric columns of the Live view are correct after an exclusion (FR-SES-005).
+- History opens the most recent session after an old link, and it selects the last shot of a session from the list (FR-REP-001).
+- The shortcut K opens the nudge pad only for an open session (FR-LIVE-007).
+- When the USB link is too slow for the camera mode, OOSST now names the mode and a mode that fits. Before, it told you to change the exposure (FR-CAP-012, `low-rate-usb`).
+- The help text of the metric settings says that a stored session keeps its metric settings. Before, it said that a recompute applies a change to a stored session (FR-SET-006, `metric-help-text`).
+- The station opens the selected microphone after a change of the equipment profile, of the microphone setting or of the camera. Before, a running capture kept the old microphone (FR-CAP-009, FR-PRO-002).
+- The microphone stays closed when the user stops it while the station opens it (FR-CAP-009, `microphone-stop-race`).
+- A start of another microphone stays, also when the station opens the old one again at the same time.
+- After a failed start of the microphone in a session, the station does not try to open it again after the end of the session.
+- A camera session opens the selected microphone itself (FR-CAP-009, `microphone-with-session`). Before, with real devices, the user had to click **Start capture** after each start of OOSST, or the session detected no shots.
+- The readiness checklist does not show "No microphone is selected" for a connected microphone before the first capture (FR-PRO-003).
+- The number field of a camera control sends only the complete value to the camera, and accepts a negative value (FR-SET-002).
+- The number fields of the target view and of the replay loop can be cleared and typed again (FR-SET-001).
+- A second start of OOSST opens the page of the running station and ends (NFR-REL-013, `one-station`). Before, a second station opened the same library and marked the running session as `recovered`.
+- `systemctl stop`, a restart of the computer, the logout and the close of the terminal stop the station as Quit does (NFR-REL-012, `orderly-stop`). Before, the station ended at once and lost the last part of the trace of an open session.
+- A camera driver that does not answer no longer delays the end of the station.
+- A coach sees no teach buttons, because only an owner device can teach a shot. Before, the buttons gave an error (FR-SHOT-005, `owner-controls`).
+- A preset has limits for its phases, windows, shots, signals and times. Before, a very large count stopped the station (FR-MOD-005).
+- The settings refuse a smallest disc radius above the largest one (FR-SET-001).
+- The capture thread has the raised priority also when a session joins the preview of a camera (NFR-PERF-011, `preview-capture-thread`).
+- Camera preview during a session (FR-COACH-002, `preview-cost`): with an MJPEG camera, the preview shows the picture of the camera in colour, and the station does not encode each frame again. This saves processor time on a Raspberry Pi.
+- The camera preview closes its connection also in Safari. Before, the preview and other requests stopped after 6 opened previews (FR-COACH-002, NFR-PORT-002, `preview-fetch-stream`).
+- The camera preview continues when the camera returns after a short loss, or shows why it stopped (NFR-USA-005, `preview-fetch-stream`).
+- When the camera preview gives no picture, the Camera page and the preview window show the reason and the next step, for example missing access rights (NFR-USA-005, `preview-reason`).
+- An equipment profile without a calibration does not take the zero of the former profile (FR-CAL-015).
+- The Progress tab uses the local day of a session, as the date filter of History does (FR-HIST-004).
+- Settings → Detection shows "No target in view" when the camera sees no target (FR-DET-014). Before, it gave a warning about the light and the minimum confidence.
+- A setting with a list of options, for example the image rotation, shows no number range (FR-SET-001).
+- The status footer and the banners check the age of their values each second. Before, an old camera value stayed when the station sent nothing more.
+- Calibration (FR-CAL-010): the list of versions shows the roll and the zero with two decimals at most.
+- The readiness checklist shows why the microphone or the camera gives no data (FR-PRO-003, NFR-USA-005, `readiness-device-error`), for example when a privacy setting of Windows blocks it. Before, it showed only "The microphone does not deliver sound yet."
+- The camera, control and microphone lists have only real entries on Linux: no metadata node of a camera, no headings of the driver, no ALSA device that gives only silence (FR-CAP-001, FR-CAP-005, FR-CAP-009, `real-device-lists`).
+- The footer shows "SIMULATED AIM TRACE" only in a simulator session (FR-UI-001, `real-device-lists`).
+- The Camera page shows the camera and the mode in use after the station refused a choice (FR-CAP-001).
+- The Calibration page does not show the orientation of the former target after a fast change (FR-CAL-002).
+- Dry clicks after live shots of the same session are not rejected as too quiet, when the dry shot is taught (FR-SHOT-004, FR-SHOT-015).
+- History (FR-REP-005): after a target swap, the replay of an episode without a shot shows the face that was in use. Before, it always showed the first face.
+- A promoted shot of a session before 2026-11-17 does not show the trace of the previous shot any more. The samples of such a shot were not stored, so the replay says that no trace is available (FR-REP-002).
+- The trace length of a shot without a trace has no value. It was 0 (FR-MET-001).
+- The PDF report shows the complete text of long notes and prints letters such as `č`, `š`, `ž` and `€` (FR-PAR-015).
+- Quiet clicks near the noise level are not rejected as "not sharp" any more, for example with the preset for very quiet clicks (FR-SHOT-003, FR-PAR-009).
+- The cascade detection does not lose its confidence when the distance to the target changes after the scale lock, when the camera is not square to the target, or when the disc is large (FR-DET-002, FR-DET-005). In these cases the centre could also be wrong by 1 px or more.
+- Camera page (FR-CAL-004): "Lock scale" refuses a disc that the station is not sure about, and keeps the stored scale. Before, a wrong spot could replace a good scale, and the tracking then stopped.
+- Two quick changes of settings (FR-SET-001, `settings-in-order`): the browser sends one change at a time, so the station does not refuse the second change because it arrived first.
+- A settings field keeps the value that you type while the station still answers an earlier change (FR-SET-001).
+- Settings after a power cut (NFR-REL-009, `settings-survive-power-cut`): the station stores the settings files on the disk before it replaces the former files, so a power cut does not leave an empty file.
+- A damaged camera settings file does not block the station. Before, each save failed and the equipment profile did not apply, until a person deleted the file. Now the default settings apply, and the next save keeps the damaged file as `station-settings.v1.damaged.json`.
+- A short "outside hold" time (`trace.outside_hold_ms` below 300 ms) does not reject a shot when the target is lost right after the shot (FR-TRK-002).
+- A shot in the last moment of the last phase counts, although the session ends before the station decides (FR-MOD-001).
+- A rejected sound can become a shot after the end of the session, and after a target change it scores on the correct target (FR-SHOT-011).
+- A shot is not rejected with `not_aiming` when recoil or a short camera stall takes the target out of view after the shot (FR-TRK-002, `shot-before-target-loss`).
+- The stored A/V offset of a shot is the offset that the shot decision used, also after a tap test (FR-SHOT-008, `shot-time-record`). Before, the row had the offset of the app settings.
+- The stored sound onset of a shot is not lost after 200 more sounds, and the stored shot time follows a change of the shot delay.
+- A browser or tablet notices a dead connection after 12 s and connects again. Before, it could show old data as connected for minutes after a loss of Wi-Fi or a sleep (FR-NET-002).
+- The target swap dialog keeps the error of a refused command (FR-MOD-008).
+- A printed target has the local date (FR-TOOL-001), and the Tools page tries again when a target does not load.
+- The sound event log shows how many audio snippets the station did not store (FR-SHOT-009, `snippet-counters`).
+- The station stores a change on the Sound page also while the capture is stopped. Before, a camera session opened the former microphone with the former threshold (FR-SHOT-013).
+- The A/V offset field accepts a negative value (FR-SHOT-013).
+- Stored sessions keep the detection confidence and the detection methods of each camera sample (FR-DATA-003, A9, `stored-detection-confidence`). Before, each stored sample had full confidence and no method. The method mask of a cascade detection now has the bits of both methods.
+- After a sleep of the tablet or a visit to another browser tab, the page connects to the station at once. Before, it could show old data for up to 12 s, and the start signals could come at a wrong time for up to 40 s (FR-NET-013, `stream-wake`).
+- The A/V tap test gives the correct offset at each frame rate. At 60 fps, it was about 5 ms too small (FR-CAL-006).
+- The A/V tap test does not use taps with lost frames, and a sound of a neighbour does not block the next tap. The wizard shows why it does not use a sound (FR-CAL-006).
+- The A/V tap test finds the taps also when you hold the gun: the normal sway of the aim does not hide the shake any more. It also measures a negative offset, when the sound arrives after the image (FR-CAL-006).
+- The number fields of the target editor accept a decimal value that the user types key by key (FR-SCO-008).
+- The mean point of impact, the group circles and the session graphs do not use excluded or unscored shots (FR-SES-005).
+- The choice of a series or a shot on the target ends with the session (FR-SES-005).
+- The totals and the average of the series strip and of the distance panel do not use excluded shots and sighters (FR-LIVE-003, FR-SCO-005).
+- The delete of a custom target after a session does not stop later sessions (FR-SCO-008).
+- A preset with a missing target in a later phase does not start, and the message names the target. Before, the shots of that phase scored on the face of the phase before (FR-MOD-008).
+- The target library refuses a change or a delete of each target that the open session uses (FR-SCO-008).
+- Each text has a contrast of at least 4.5:1 in the dark and the light theme. 51 text styles were below this limit, most of them in the light theme (NFR-USA-004).
+- Tools (FR-TOOL-002, `tool-loads`): when the list of the disciplines does not load, the view tries again after 5 s. Before, you had to open the view again.
+- Tools: a value that you type in the lens calculator stays when the values of the equipment arrive later.
+- Top bar (FR-UI-007): on a laptop screen the bar keeps one row when a session runs, so the page does not move when a session starts. On a tablet it needs two rows in place of three.
+- One session with damaged data does not hide the other sessions in History and does not stop the start of the station. History shows it with the status `unreadable` (FR-HIST-001, FR-DATA-005).
+- On a computer without a sound server, for example a Raspberry Pi without a screen, OOSST opens a USB microphone again after its cable was unplugged. Before, OOSST detected no shot until a restart (FR-CAP-008, `usb-device-return`).
+- After you plug the camera in again, OOSST does not tell you to join the group `video` while Linux still sets the access rights.
+- UI (NFR-REL-007): an error in one view or in one graph does not make the whole page empty. The part shows the error and "Try again", and the session controls continue.
+- Settings → Network (NFR-USA-009, `view-loads`): the error of one failed read goes away when the next read works. Before, it stayed until you left the page.
+- Settings (NFR-USA-009, `view-loads`): a slow station gets one read of a list at a time, not a new read every 5 seconds.
+- Target detection (NFR-PERF-016, `vision-cost`): a straight edge in the search area, for example the edge of a sheet of paper in a shadow, no longer stops the detection for seconds. A wrong scale also does not stop it.
+- The metrics of a brushed time window in History use the speed smoothing of the session (FR-MET-010).
+- Calibration wizard (FR-CAL-007): **Accept** is active only for a result that the station accepts, and the error of a short network loss goes away.
+- The New session dialog starts with empty notes, tags and conditions (FR-SES-008).
+- A loud sound without a session gives no "Shot trigger rejected" message (FR-UI-004). A session that waits for Start still gives it.
+- The calibration wizard keeps a zero change or another new calibration value that you make while the wizard runs (FR-CAL-007).
+- The calibration wizard closes its camera preview when it ends. Before, some closed previews could stop the page from loading data (FR-CAL-007, `wizard-preview`).
+- When the wizard gets no camera picture, it shows the reason and "Try again" (FR-CAL-007, `wizard-preview`).
+- The calibration wizard starts on a new station. Before, it asked for a locked camera scale, which is a step of the wizard itself (FR-CAL-007, `wizard-without-scale`).
+- The **Target change** dialog locks the scale of a target that the camera has no scale for. Before, the only choice was to skip the break (FR-MOD-008, `wizard-without-scale`).
 - Camera frame rate on Linux (FR-CAP-002): the station now opens a UVC camera at the saved frame rate. Before, a mode with a lower rate than the default rate of the camera, for example 60 fps on a 120 fps camera, ran at the default rate: the UVC driver sets the default frame interval when the format changes, and the pipeline set only the format. The pipeline takes its frame period from the frame interval that the driver applies, and it logs a warning when that interval is not the saved one.
+
+### Security
+
+- Input checks of the API (NFR-SEC-003, `api-input-validation`): the station refuses each request body that is not a JSON object. Before, `POST /api/v1/session` with the body `[]` created a session, and `POST /api/v1/audio/start` with an unknown field started the microphone. A test checks each write route.
+- One device in the network can no longer use up all connections of the station. Before, 1024 open connections locked out also the browser of the owner. The station now accepts at most 64 connections from one device, and 512 from the network (NFR-REL-016, `connection-limits`).
+- A pairing can no longer take the owner role from the owner device of a headless station. Before, another device could then become the owner in the first 30 minutes after the start (FR-NET-012, `keep-owner`).
+- A revoke also ends the camera preview of the client (FR-NET-006).
+
+### For developers
+
+- The simulator can show single wrong frames (`camera.spikes`, FR-SIM-001), and the replay gate has two more synthetic datasets (FR-DATA-009, `golden-synthetic-set`).
+- The draft release notes have a section "Release checklist" with a link to `RELEASING.md` and lines for the tested cameras, microphones and operating systems (NFR-MAIN-010).
+- The soak test runs with all simulated sensors when `OOSST_SOAK_SENSORS=1` is set (FR-SEN-001, `sensor-streams`).
+- Simulator: `shots.holes` draws a hole in the target for each shot, and `shots.hole_offset_mm` gives the zero error of the simulated gun (FR-CAL-013, `m10-hole-detection`).
+- CI fails when a pull request changes product code and no spec (NFR-MAIN-005). The label `no-spec` skips the check.
+- Frame loop of the simulated camera (FR-SIM-001): the scenario field `camera.frame_loop` (frames, default 0, at most 1000) makes the camera render the frames of the first hold once and play them in the hold of each shot, with a frame without the target between the shots. The soak uses 1 s of frames (`OOSST_SOAK_FRAME_LOOP`, 0 turns it off), so on a Raspberry Pi 4 it measures the station and not the render workers of the simulator. The simulator status shows `camera.frames_rendered` and `camera.frame_loop`.
+- Real-camera soak (NFR-PERF-010): `nfr_perf_010_real_camera_soak_has_no_pipeline_drops` runs the soak checks with the USB camera `OOSST_SOAK_CAMERA` in the mode `OOSST_SOAK_CAMERA_MODE` (for example `YUYV 640x480 120`), and it also checks that the camera rate is not low. It is the acceptance test of the Raspberry Pi 4 frame rates. `OOSST_SOAK_FORMAT` sets the pixel format of the simulated soak, for example `YUYV`.
+- Changelog fragments (NFR-MAIN-011, `changelog-fragments`): a pull request writes its changelog entries in its own file `changelog.d/<change>.md`, so two open pull requests do not have a merge conflict in `CHANGELOG.md`. `cargo xtask version` adds the fragments to the release section and deletes them, `cargo xtask changelog` shows them, and `cargo xtask ci` and `cargo xtask release-check` check them.
+- The checks of a pull request do not depend on the speed of the apt mirror (NFR-MAIN-012). Chromium and Firefox use only the libraries of the runner image, and the packages of WebKit come from a cache.
+- The checks of a pull request run in jobs at the same time, and only `main` saves build caches (NFR-MAIN-004). `cargo xtask ci checks` and `cargo xtask ci tests` run the two parts of `cargo xtask ci`.
+- Each worker of the end-to-end tests has its own station, so tests that run at the same time do not change each other.
+- Nightly runs of a branch (NFR-MAIN-004, `ci-release-process`): a push to a branch cancels the manual Nightly runs of its older commits. The runs of `main` and a push that changes only documents cancel nothing.
+- The code of the station start, the router, the input loop and the microphone, camera, settings and History routes is now in separate modules (`split-main`). The behaviour does not change.
+- Actor load test (NFR-REL-002, `actor-load-own-work`): the limit of 15 ms for a write after a change applies to the work of the session actor, without the disk time of the History writer. The actor does not wait for the disk in a session. The test prints the time of the whole write and of its phases. Project owner decision, 2026-12-22.
+- Soak drift check (NFR-REL-002, `soak-drift-floor`): the aim latency p95 at the end of the soak can be 1.1 × the start value or the start value + 1 ms, whichever is larger. At a p95 of 2 to 3 ms, the samples move by 0.2 to 0.6 ms without a trend. Project owner decision, 2026-12-22.
+- CI concurrency: a push to `main` no longer cancels the running CI run of `main`; the new run waits. A new push to a pull request still cancels the older run of that pull request. Only one Nightly run is active at a time.
+- Diagnostics of the History writes (NFR-REL-002, `windows-write-cost`): `GET /api/v1/diagnostics` shows `history.write_phases_us` (the statements, the commit and the WAL checkpoint of each save) and `history.checkpoints`. The writer does the WAL checkpoint itself, as SQLite did before: a passive checkpoint when the WAL has 1000 pages or more. The soak lines and the actor load test show the values, and the Nightly Windows job runs the actor load test before the soak.
+- The API document (docs/17 §4.10) has a table with each REST route, its methods and its role class. A test compares the table with the station (FR-NET-008).
+- The key `reserved` of a stream kind in `GET /api/v1/devices/sources`. The station can store each kind of the registry (FR-EXT-001, `sensor-streams`).
+- A recording of the simulated devices (`record-raw --simulate`) always has the same number of frames and audio samples, also on a busy computer (FR-DATA-009).
+- A replay on a loaded computer keeps its first samples (FR-DATA-009, `replay-first-samples`).
+- A `replay` gives the same decisions when its audio starts late (FR-DATA-009).
 
 ## [0.8.6] - 2026-12-20
 
