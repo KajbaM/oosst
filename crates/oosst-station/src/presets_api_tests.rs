@@ -12,6 +12,7 @@ struct Rig {
     addr: SocketAddr,
     /// The router of `addr`, for requests without a socket.
     app: axum::Router,
+    state: AppState,
     path: PathBuf,
     _store: Arc<HistoryStore>,
 }
@@ -46,7 +47,7 @@ async fn rig() -> Rig {
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
     let addr = listener.local_addr().expect("address");
     let policy = security::shared(security::Policy::new(addr.port(), &[]));
-    let router = crate::router(state, policy);
+    let router = crate::router(state.clone(), policy);
     let app = router
         .clone()
         .into_make_service_with_connect_info::<SocketAddr>();
@@ -54,6 +55,7 @@ async fn rig() -> Rig {
     Rig {
         addr,
         app: router,
+        state,
         path,
         _store: store,
     }
@@ -476,3 +478,5 @@ async fn nfr_sec_003_a_body_of_the_wrong_shape_gets_invalid_args() {
 
 #[path = "api_route_tests.rs"]
 mod api_routes;
+#[path = "change_task_tests.rs"]
+mod change_task;

@@ -1214,10 +1214,16 @@ async fn fr_cal_012_nudge_creates_a_version() {
 
     // NFR-REL-008: the client leaves before the answer. The change in the
     // session also goes to the camera.
-    let left = zero(ZeroChange::Set {
-        x_mm: 3.0,
-        y_mm: 4.0,
-    });
+    let app = axum::Router::new()
+        .route("/zero", axum::routing::post(change_zero))
+        .route_layer(axum::middleware::from_fn(crate::change_task))
+        .with_state(state.clone());
+    let body = json!({"change": {"kind": "set", "x_mm": 3.0, "y_mm": 4.0}, "scope": "from_now"});
+    let request = axum::http::Request::post("/zero")
+        .header("content-type", "application/json")
+        .body(axum::body::Body::from(body.to_string()))
+        .expect("request");
+    let left = tower::ServiceExt::oneshot(app, request);
     let left = tokio::time::timeout(Duration::ZERO, left).await;
     assert!(left.is_err(), "the answer came at once");
     let stored = tokio::time::timeout(Duration::from_secs(10), async {

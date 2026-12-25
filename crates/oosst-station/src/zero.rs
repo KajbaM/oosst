@@ -153,10 +153,6 @@ pub async fn change_zero(
     State(state): State<AppState>,
     Json(request): Json<ZeroRequest>,
 ) -> Result<Json<Value>, ApiError> {
-    crate::camera_change(apply_zero_change(state, request)).await
-}
-
-async fn apply_zero_change(state: AppState, request: ZeroRequest) -> Result<Json<Value>, ApiError> {
     let scope = request.scope.unwrap_or_else(|| default_scope(&state));
     let base = zero_base(&state).await?;
     let zero_old = base.zero_old;
