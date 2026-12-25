@@ -8,7 +8,7 @@ import type { ShiftPoint, TimelinePoint } from './analysisPreferences';
 import { useAnalysisPreferences } from './analysisPreferences';
 import { t } from './i18n';
 import TimelineLanes from './TimelineLanes';
-import { historyLanes, type Range, type ShotAudio } from './laneData';
+import { historyLanes, type Lane, type Range, type ShotAudio } from './laneData';
 import { canvasColor, chartColors, useTheme } from './theme';
 import { useLatest } from './useLatest';
 
@@ -160,6 +160,8 @@ function Chart({
 export interface LaneOptions {
   shotUs: number;
   audio: ShotAudio | null;
+  /** The lanes of the sensors of the session (FR-SEN-010). */
+  sensors: Lane[];
   target: object | null;
   projectileMm: number;
   /** Absolute playhead time (µs) or `null`. */
@@ -189,6 +191,7 @@ export default function AnalysisGraphs({
   const [preferences] = useAnalysisPreferences();
   const shotUs = lanes?.shotUs ?? 0;
   const laneAudio = lanes?.audio ?? null;
+  const sensorLanes = lanes?.sensors;
   // Each read of an open session gives a new target object with the same
   // values. New lanes would reset the zoom of the user, so compare values.
   const laneTargetJson = JSON.stringify(lanes?.target ?? null);
@@ -198,12 +201,13 @@ export default function AnalysisGraphs({
   const laneData = useMemo(() => {
     if (!hasLanes || !timeline) return null;
     const target = JSON.parse(laneTargetJson) as object | null;
-    return historyLanes({ timeline, audio: laneAudio, shotUs, target, projectileMm }).filter(
+    const own = historyLanes({ timeline, audio: laneAudio, shotUs, target, projectileMm }).filter(
       (lane) => lane.id === 'audio' || preferences.visible_graphs.includes(lane.id),
     );
+    return [...own, ...(sensorLanes ?? [])];
     // `visibleKey` stands for `preferences.visible_graphs`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hasLanes, timeline, laneAudio, shotUs, laneTargetJson, projectileMm, visibleKey]);
+  }, [hasLanes, timeline, laneAudio, sensorLanes, shotUs, laneTargetJson, projectileMm, visibleKey]);
   const toRelative = (us: number) => (us - shotUs) / 1_000_000;
   const toAbsolute = (s: number) => Math.round(shotUs + s * 1_000_000);
   const sessionSignature = shots.map((shot) => `${shot.number}:${shot.t_us}:${shot.score_tenths}`).join('|');
