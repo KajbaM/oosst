@@ -24,6 +24,8 @@ mod tests_live;
 
 pub use listing::{diagnostics, forget, readiness, select, sources};
 pub use live::{LiveFrame, LiveStream};
+#[cfg(test)]
+pub use manager::Link;
 pub use manager::{Selection, Sensors};
 pub use queue::{BatchClock, Samples, SensorBatch, SensorStream};
 

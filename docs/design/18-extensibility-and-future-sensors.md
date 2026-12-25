@@ -1,6 +1,6 @@
 # 18 — Extensibility and Future Sensors
 
-**Status:** v1 does **not** implement any sensors. This document defines the extension points that v1 **must** contain, so that sensors can be added later without redesign:
+**Status:** v1 does **not** implement any sensor hardware. *2026-12-25:* the common base (`sensor-streams`) runs with simulated sensors (`19` §4.6). This document defines the extension points that v1 **must** contain, so that sensors can be added later without redesign:
 - heart rate and beat-to-beat (RR) intervals
 - ECG
 - breathing
@@ -24,7 +24,7 @@ The user's first candidate device is a **Garmin Venu 4** smartwatch.
 | X4 | **Per-stream clock model** | `oosst-core::sensor::clock` | The audio has its own model (`09` §2.1). *Added 2026-12-25 (FR-SEN-003):* the generic model for the sensors (§3). |
 | X5 | **Shot-context analyzers (metric plugins)** | `oosst-core::metrics` | All v1 metrics are implemented as analyzers in a registry, keyed by metric id (§5) |
 | X6 | **Generic timeline lanes in the UI** | `oosst-web` Replay/Analysis | v1 shows lanes for distance, X/Y, speed and audio envelope through the generic lane component, so any stream can be plotted |
-| X7 | **Live channel per stream** | `17-api-and-protocol.md` `sensor.<kind>` | Channel mechanism generic. Codes 0x10+ reserved. |
+| X7 | **Live channel per stream** | `17-api-and-protocol.md` `sensor.<kind>` | Channel mechanism generic. *Added 2026-12-25 (FR-SEN-005):* codes 0x10 to 0x16 for the sensor kinds (`17` §3.5.4). |
 | X8 | **Browser ingest path** | Protocol message `sensor.announce` + binary channel codes 0x10+ (`17` §3.5, reserved) | Message schema defined, not implemented |
 | X9 | **Device manager UI pattern** | Settings → Devices | Camera and microphone are shown as devices with status, which is the same UI later used for sensors |
 

@@ -24,6 +24,7 @@ pub mod controls;
 pub mod dataset;
 pub mod microphone;
 mod render_ahead;
+pub mod sensors;
 
 use crate::camera::{CameraCalibration, CameraDevice, CameraModeSetting};
 use oosst_core::simulator::render::FrameRenderer;

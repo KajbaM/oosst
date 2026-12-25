@@ -34,6 +34,7 @@ const THREAD_NAMES: &[&str] = &[
     "sim-render",
     "sim-mic",
     "sim-mic-play",
+    "sensor",
 ];
 
 #[test]
