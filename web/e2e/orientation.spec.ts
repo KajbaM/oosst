@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { PreviewStream } from './previewStream';
 import { openSettings } from './settingsNav';
 
 // Calibration versions need the library and no simulator (docs/10 §8). The
@@ -13,12 +14,12 @@ const port = Number(process.env.OOSST_E2E_PORT ?? '18080') + 300;
 const base = `http://127.0.0.1:${port}`;
 const camera = 'e2e-orientation-camera';
 const target = 'issf_10m_air_pistol';
-const frame =
-  '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480"><rect width="640" height="480" fill="gray"/></svg>';
 
 let station: ChildProcess | null = null;
+let stream: PreviewStream;
 
 test.beforeAll(async ({ request }) => {
+  stream = await PreviewStream.start();
   const id = randomUUID();
   station = spawn(
     join(process.cwd(), '..', 'target', 'debug', 'oosst-station'),
@@ -42,11 +43,13 @@ test.beforeAll(async ({ request }) => {
 });
 
 test.afterAll(() => {
+  stream.close();
   station?.kill();
   station = null;
 });
 
 async function mockCamera(page: Page) {
+  await stream.draw(page);
   await page.route('**/api/v1/devices/cameras', (route) =>
     route.fulfill({
       json: [
@@ -75,7 +78,7 @@ async function mockCamera(page: Page) {
   });
   await page.route(`**/api/v1/devices/cameras/${camera}/**`, (route) => {
     const path = new URL(route.request().url()).pathname;
-    if (path.endsWith('/preview')) return route.fulfill({ contentType: 'image/svg+xml', body: frame });
+    if (path.endsWith('/preview')) return route.continue({ url: stream.url });
     if (path.endsWith('/modes')) return route.fulfill({ json: { formats: [], usb: null } });
     if (path.endsWith('/controls')) return route.fulfill({ json: [] });
     return route.fulfill({ json: null });

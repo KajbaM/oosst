@@ -50,6 +50,8 @@ const click = (text: string) => {
 async function show(element: ReactElement, station?: Station) {
   if (station)
     vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      // The preview has no picture yet.
+      if (url.includes('/preview?')) return new Promise<Response>(() => undefined);
       requests.push(url);
       const answer = await station(url, init?.method ?? 'GET');
       return answer === undefined

@@ -1,5 +1,4 @@
 import { useEffect, useRef, type CSSProperties } from 'react';
-import { errorMessage, stationFetch } from './api';
 import PreviewDebugOverlay, { type DebugView } from './PreviewDebugOverlay';
 import { previewQuery, usePreviewLimits } from './previewLimits';
 import {
@@ -9,6 +8,8 @@ import {
   previewTransform,
   type PreviewOrientation,
 } from './previewOrientation';
+import { pictureView, readPreview } from './previewStream';
+import { useLatest } from './useLatest';
 import { useLoad } from './useLoad';
 
 interface Props {
@@ -34,24 +35,6 @@ interface Props {
   onConfidence?: (confidence: number | null) => void;
 }
 
-/** The longest wait for the reason of a preview without a picture. */
-const REASON_TIMEOUT_MS = 5000;
-
-/**
- * Why the station gives no picture (NFR-USA-005). An image element does not
- * tell the text of an error answer, so this asks the station again.
- */
-async function previewReason(source: string): Promise<string> {
-  try {
-    const response = await stationFetch(source, { signal: AbortSignal.timeout(REASON_TIMEOUT_MS) });
-    if (response.status === 503) return errorMessage(await response.text());
-    await response.body?.cancel();
-  } catch {
-    // The station does not answer: there is no reason to show.
-  }
-  return '';
-}
-
 /** The orientation of the current calibration version, when `enabled`. */
 function useCurrentOrientation(targetId: string, enabled: boolean): PreviewOrientation | null {
   const { data, loading, error } = useLoad(enabled ? currentCalibrationPath(targetId) : null, {
@@ -65,7 +48,7 @@ function useCurrentOrientation(targetId: string, enabled: boolean): PreviewOrien
  * The MJPEG camera preview with its debug overlay. Camera settings and the
  * Coach camera panel use it (A2). While it is mounted, the station sends
  * the preview frames and, for a debug mode other than `raw`, the debug
- * data. At unmount it stops the image request and closes the debug
+ * data. At unmount it stops the stream request and closes the debug
  * socket, so the station sends nothing more to this client (FR-COACH-002).
  * The image and the overlay turn together with the calibration
  * orientation and roll (docs/10 §3).
@@ -89,18 +72,20 @@ export default function CameraPreview({
   // The preview limits of this browser (FR-SET-001): a change opens a new stream.
   const limits = usePreviewLimits(large);
   const image = useRef<HTMLImageElement>(null);
-  useEffect(() => {
-    const element = image.current;
-    // A removed element can keep its multipart request open. Removing the
-    // source stops the request.
-    return () => element?.removeAttribute('src');
-  }, []);
+  const failed = useLatest(onError);
   const source = `/api/v1/devices/cameras/${encodeURIComponent(deviceId)}/preview${previewQuery(limits)}`;
-  const failed = async () => {
-    const reason = await previewReason(source);
-    // Another camera or a closed preview does not get this reason.
-    if (image.current?.getAttribute('src') === source) onError?.(reason);
-  };
+  useEffect(() => {
+    if (!image.current) return;
+    // Not the source of the image: WebKit keeps that connection open after
+    // the image is gone, and an image does not report a stream that breaks.
+    const stream = new AbortController();
+    const view = pictureView(image.current);
+    void readPreview(source, stream.signal, view.show, (reason) => failed.current?.(reason));
+    return () => {
+      stream.abort();
+      view.end();
+    };
+  }, [source, failed]);
   return (
     <div
       className="camera-preview-frame"
@@ -113,13 +98,7 @@ export default function CameraPreview({
     >
       {/* The oriented, roll-corrected frame (docs/10 §3): the image and its overlay turn together. */}
       <div className="camera-preview-oriented" style={transform ? { transform } : undefined}>
-        <img
-          ref={image}
-          className="camera-preview-image"
-          src={source}
-          alt={alt}
-          onError={onError && (() => void failed())}
-        />
+        <img ref={image} className="camera-preview-image" data-source={source} alt={alt} />
         {debugView !== 'raw' && (
           <PreviewDebugOverlay view={debugView} targetId={targetId} onConfidence={onConfidence} />
         )}

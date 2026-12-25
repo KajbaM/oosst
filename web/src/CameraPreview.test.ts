@@ -42,7 +42,9 @@ describe('FR-COACH-002 camera preview orientation (docs/10 §3)', () => {
   };
 
   it('fr_coach_002_preview_applies_the_calibration_orientation', async () => {
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify(current), { status: 200 }));
+    const calibrations = vi.fn(async (..._: unknown[]) => new Response(JSON.stringify(current)));
+    const fetchMock = (path: string, init: RequestInit) =>
+      path.includes('/preview?') ? new Promise<Response>(() => undefined) : calibrations(path, init);
     vi.stubGlobal('fetch', fetchMock);
     const props = {
       deviceId: 'cam',
@@ -54,14 +56,14 @@ describe('FR-COACH-002 camera preview orientation (docs/10 §3)', () => {
     await act(async () => {
       root.render(createElement(CameraPreview, { ...props, frameSize: { width: 160, height: 120 } }));
     });
-    expect(fetchMock).toHaveBeenCalledWith(
+    expect(calibrations).toHaveBeenCalledWith(
       '/api/v1/calibration-profiles/current?target_id=issf_10m_air_pistol',
       { headers: {}, signal: expect.any(AbortSignal) },
     );
     // Mirror first, then the quarter turn and the roll; the quarter turn fits 120 / 160.
     expect(oriented()).toBe(serialized('rotate(91.5deg) scale(-0.75, 0.75)'));
     // Camera settings gives its orientation: the preview uses it and reads nothing.
-    fetchMock.mockClear();
+    calibrations.mockClear();
     await act(async () => {
       root.render(
         createElement(CameraPreview, {
@@ -71,39 +73,36 @@ describe('FR-COACH-002 camera preview orientation (docs/10 §3)', () => {
         }),
       );
     });
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(calibrations).not.toHaveBeenCalled();
     expect(oriented()).toBe(serialized('rotate(180deg) scale(1, 1)'));
   });
 
   it('nfr_usa_005_a_preview_without_a_picture_gives_the_reason_of_the_station', async () => {
     const denied = 'Cannot open /dev/video0: permission denied.';
     const body = JSON.stringify({ error: { code: 'unavailable', message: denied } });
-    const answers = [new Response(body, { status: 503 }), new Response('frame', { status: 200 })];
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => answers.shift()),
-    );
+    const fetchMock = vi.fn(async (_: string, _init: RequestInit) => new Response(body, { status: 503 }));
+    vi.stubGlobal('fetch', fetchMock);
     const reasons: string[] = [];
-    act(() =>
-      root.render(
-        createElement(CameraPreview, {
-          deviceId: 'cam',
-          debugView: 'raw' as const,
-          targetId: 'issf_10m_air_pistol',
-          alt: 'frame',
-          orientation: null,
-          onError: (reason: string) => reasons.push(reason),
-        }),
-      ),
+    const props = {
+      deviceId: 'cam',
+      debugView: 'raw' as const,
+      targetId: 'issf_10m_air_pistol',
+      alt: 'frame',
+      orientation: null,
+      onError: (reason: string) => reasons.push(reason),
+    };
+    await act(async () => {
+      root.render(createElement(CameraPreview, props));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(reasons).toEqual([denied]);
+    expect(fetchMock.mock.calls[0][0]).toMatch(
+      /^\/api\/v1\/devices\/cameras\/cam\/preview\?.*framing=length$/,
     );
-    const image = host.querySelector('img');
-    for (let count = 0; count < 2; count += 1)
-      await act(async () => {
-        image?.dispatchEvent(new Event('error'));
-        await new Promise((resolve) => setTimeout(resolve, 0));
-      });
-    // The second answer has a picture again, so there is no reason.
-    expect(reasons).toEqual([denied, '']);
+
+    // Another camera has its own stream, and the former one ends.
+    await act(async () => root.render(createElement(CameraPreview, { ...props, deviceId: 'other' })));
+    expect(fetchMock.mock.calls.map((call) => call[1].signal?.aborted)).toEqual([true, false]);
   });
 
   it('fr_coach_002_frame_size_comes_from_the_mode_or_the_calibration', () => {

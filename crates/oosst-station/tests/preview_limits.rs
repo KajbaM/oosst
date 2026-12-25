@@ -67,6 +67,23 @@ fn jpeg_parts(body: &[u8]) -> Vec<&[u8]> {
     parts
 }
 
+/// The complete pictures of a `framing=length` answer, and its header.
+fn length_frames(answer: &[u8]) -> (String, Vec<&[u8]>) {
+    let body = find(answer, b"\r\n\r\n", 0).expect("header") + 4;
+    let head = String::from_utf8_lossy(&answer[..body]).into_owned();
+    let mut frames = Vec::new();
+    let mut rest = &answer[body..];
+    while let Some((length, after)) = rest.split_first_chunk::<4>() {
+        let length = u32::from_le_bytes(*length) as usize;
+        let Some((frame, next)) = after.split_at_checked(length) else {
+            break;
+        };
+        frames.push(frame);
+        rest = next;
+    }
+    (head, frames)
+}
+
 #[tokio::test]
 async fn fr_set_001_preview_stream_follows_the_client_limits() {
     let folder = std::env::temp_dir().join(format!("oosst-preview-limits-{}", std::process::id()));
@@ -107,6 +124,35 @@ async fn fr_set_001_preview_stream_follows_the_client_limits() {
         let frame = image::load_from_memory(part).expect("jpeg");
         assert_eq!((frame.width(), frame.height()), (320, 240));
     }
+
+    // FR-COACH-002: the stream of the UI has the length before each picture.
+    let answer = read_for(
+        port,
+        &format!("{base}?max_fps=5&max_width=320&framing=length"),
+        window,
+    )
+    .await;
+    let (head, frames) = length_frames(&answer);
+    assert!(
+        head.contains("content-type: application/octet-stream"),
+        "{head}"
+    );
+    assert!(
+        (10..=22).contains(&frames.len()),
+        "{} frames in 4 s at 5 fps",
+        frames.len()
+    );
+    for frame in &frames {
+        let frame = image::load_from_memory(frame).expect("jpeg");
+        assert_eq!((frame.width(), frame.height()), (320, 240));
+    }
+    let refused = read_for(
+        port,
+        &format!("{base}?framing=other"),
+        Duration::from_secs(3),
+    )
+    .await;
+    assert!(refused.starts_with(b"HTTP/1.0 400"));
     drop(station);
     let _ = std::fs::remove_dir_all(&folder);
 }

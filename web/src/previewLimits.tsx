@@ -42,9 +42,9 @@ export function usePreviewLimits(large = false): PreviewLimits {
   return { max_fps, max_width: widest ? boundsAt(path).max : max_width };
 }
 
-/** The query of the MJPEG preview stream for `limits`. */
+/** The query of the preview stream for `limits` (`previewStream.ts` reads it). */
 export function previewQuery(limits: PreviewLimits): string {
-  return `?max_fps=${limits.max_fps}&max_width=${limits.max_width}`;
+  return `?max_fps=${limits.max_fps}&max_width=${limits.max_width}&framing=length`;
 }
 
 function LimitField({ settingKey, label }: { settingKey: LimitKey; label: string }) {
