@@ -72,11 +72,11 @@ impl SessionState {
                 self.set_status(Running, t, fx);
             }
             Command::SetPreview { on } => {
-                self.preview = *on;
+                self.preview_changes.set(&mut self.preview, *on, t);
                 fx.push(Effect::PreviewChanged { on: *on, t_us: t });
             }
             Command::SetSighter { on } => {
-                self.sighter = *on;
+                self.sighter_changes.set(&mut self.sighter, *on, t);
                 fx.push(Effect::SighterChanged { on: *on, t_us: t });
             }
             Command::NextPhase => {

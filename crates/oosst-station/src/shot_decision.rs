@@ -360,9 +360,10 @@ impl ShotDecider {
         // this decision (Q-SES-3).
         let closed = snapshot.closed_at(t_shot_at);
         let target_id = closed.map_or(&snapshot.target_id, |phase| &phase.target_id);
+        let preview = snapshot.preview_at(t_shot_at);
         let session = match (snapshot.status.as_str(), snapshot.input_mode.as_str()) {
-            ("running", "camera") if snapshot.preview => SessionGate::Preview,
-            ("ended", "camera") if closed.is_some() && snapshot.preview => SessionGate::Preview,
+            ("running", "camera") if preview => SessionGate::Preview,
+            ("ended", "camera") if closed.is_some() && preview => SessionGate::Preview,
             ("running" | "ended", "camera") if closed.is_some() => SessionGate::Accepting,
             ("running", "camera") if snapshot.phase_accepts_shots == Some(false) => {
                 SessionGate::PhaseClosed
@@ -1478,6 +1479,42 @@ mod tests {
             h.poll(&mut decider).await;
             assert_eq!(h.events()[0]["reason_code"], reason);
             assert!(h.shots.lock().expect("shots").is_empty());
+        }
+    }
+
+    /// Q-SES-3: G1 uses the preview at the shot time. The user can switch
+    /// the preview on while the decision of a shot is open.
+    #[tokio::test]
+    async fn fr_par_008_g1_uses_the_preview_at_the_shot_time() {
+        for (preview_after_shot, reason) in [(true, None), (false, Some("preview"))] {
+            let at = Instant::now() + Duration::from_secs(1);
+            let mut h = harness(store(at, -500, 300, steady), json!({}));
+            h.snapshot.preview = true;
+            let from = if preview_after_shot {
+                at + Duration::from_millis(50)
+            } else {
+                at - Duration::from_millis(50)
+            };
+            let view = InputView {
+                preview_from: Some(from),
+                ..InputView::from(&h.snapshot)
+            };
+            let mut decider = ShotDecider::default();
+            h.state.audio.inject_candidate(-10.0, at);
+            let newest = Some(at + Duration::from_millis(300));
+            let forwarded = Forwarded {
+                classified_at: newest,
+                newest_at: newest,
+            };
+            while h.events().is_empty() {
+                assert!(
+                    decider
+                        .poll(&h.state, &view, true, Some(CAMERA), forwarded)
+                        .await
+                );
+                tokio::task::yield_now().await;
+            }
+            assert_eq!(h.events()[0]["reason_code"], json!(reason));
         }
     }
 

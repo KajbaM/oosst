@@ -903,8 +903,15 @@ impl Actor {
         self.sync_for_read();
         InputView {
             closed: self.closed_phase(),
+            preview_from: self.preview_from(),
             ..InputView::from(&self.snapshot)
         }
+    }
+
+    /// The start of the current preview as an instant (A7).
+    fn preview_from(&self) -> Option<Instant> {
+        let since_us = self.engine.as_ref()?.preview_since()?;
+        Some(self.clock_origin? + Duration::from_micros(u64::try_from(since_us).ok()?))
     }
 
     /// The newest closed phase that accepted shots, with instants (A7).
