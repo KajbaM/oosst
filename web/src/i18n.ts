@@ -2414,6 +2414,8 @@ const en = {
   'scopeGraphs.shots': 'Mean of {n} shots',
   'scopeGraphs.coordination': 'Coordination slope {mean} ± {sd} mm/s',
   'scopeGraphs.expectedTotal': 'Expected total {total}',
+  'scopeGraphs.oneFace':
+    'Only the shots on {target}. Select a shot on another target to see the graphs of that target.',
   'charts.chart': 'Chart',
   'charts.kind.correlation': 'Correlation',
   'charts.kind.histogram': 'Histogram',

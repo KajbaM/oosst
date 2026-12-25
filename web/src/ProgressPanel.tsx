@@ -72,12 +72,15 @@ function daysBetween(from: string, to: string): string[] {
 export default function ProgressPanel({
   allowed,
   disciplineNames,
+  revision,
 }: {
   allowed: ReadonlySet<string>;
   disciplineNames: ReadonlyMap<string, string>;
+  /** A new value reads the sessions again. */
+  revision: string;
 }) {
   // An empty view looks like a library without sessions, so an error shows (A10).
-  const { data, error } = useLoad<ProgressEntry[]>('/api/v1/history/progress');
+  const { data, error } = useLoad<ProgressEntry[]>('/api/v1/history/progress', { revision });
   const entries = useMemo(() => (Array.isArray(data) ? localEntries(data) : []), [data]);
   const [value, setValue] = useState('average');
   const [grouping, setGrouping] = useState<'session' | 'week' | 'month'>('session');

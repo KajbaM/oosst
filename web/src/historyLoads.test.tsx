@@ -18,6 +18,7 @@ declare global {
 // jsdom has no canvas, so the graphs draw nothing.
 vi.mock('uplot', () => ({
   default: class {
+    static paths = {};
     setSize() {}
     setData() {}
     setScale() {}
@@ -107,7 +108,7 @@ const click = (text: string) => {
   act(() => button.click());
 };
 
-async function open(station: Station) {
+async function open(station: Station, runningSessionId: string | null = null) {
   vi.stubGlobal('fetch', async (url: string) => {
     const path = url.split('?')[0];
     requests.push(path);
@@ -116,9 +117,16 @@ async function open(station: Station) {
       ? Response.json({ error: { message: `refused ${path.split('/').at(-1)}` } }, { status: 500 })
       : Response.json(answer);
   });
-  act(() => root.render(<HistoryView initialSessionId={null} initialShotNumber={null} />));
+  show(runningSessionId);
   await wait();
 }
+
+const show = (runningSessionId: string | null) =>
+  act(() =>
+    root.render(
+      <HistoryView initialSessionId={null} initialShotNumber={null} runningSessionId={runningSessionId} />,
+    ),
+  );
 
 beforeAll(() => {
   initSync({ module: readFileSync(resolve(here, '../pkg/oosst_wasm_bg.wasm')) });
@@ -204,5 +212,97 @@ describe('NFR-USA-009 the loads of the History view', () => {
     answer(detail('a'));
     await wait();
     expect(container.querySelector('tr[data-number="2"]')).not.toBeNull();
+  });
+
+  it('fr_rep_001_a_session_that_waits_for_start_follows_the_start', async () => {
+    let status = 'created';
+    await open((path) => {
+      const answer = library(path);
+      if (!path.endsWith('/sessions/a')) return answer;
+      const { snapshot, ...rest } = detail('a');
+      return {
+        ...rest,
+        snapshot: { ...snapshot, status, shots: status === 'created' ? [] : snapshot.shots },
+      };
+    });
+    expect(container.querySelector('tr[data-number="2"]')).toBeNull();
+    // The station runs the session, and the library has the start later.
+    show('a');
+    await wait();
+    status = 'running';
+    await wait(1100);
+    expect(container.querySelector('tr[data-number="2"]')).not.toBeNull();
+  });
+
+  it('fr_rep_001_a_refresh_reads_each_part_of_the_open_session', async () => {
+    localStorage.setItem('oosst.v1.view.history.overlay_mode', 'all');
+    await open(library);
+    const reads = () =>
+      ['', '/metrics', '/traces', '/shots/2'].map((part) => count(`/api/v1/history/sessions/a${part}`));
+    const episodes = () => count('/api/v1/sessions/a/episodes');
+    // The overlay and the scope graphs read the traces.
+    expect([...reads(), episodes()]).toEqual([1, 1, 2, 1, 1]);
+    click('Refresh');
+    await wait();
+    expect([...reads(), episodes()]).toEqual([2, 2, 4, 2, 2]);
+  });
+
+  it('fr_hist_002_a_refresh_reads_the_progress_again', async () => {
+    localStorage.setItem('oosst.v1.view.history.tab', 'progress');
+    await open((path) => (path.endsWith('/history/progress') ? [] : library(path)));
+    expect(count('/api/v1/history/progress')).toBe(1);
+    click('Refresh');
+    await wait();
+    expect(count('/api/v1/history/progress')).toBe(2);
+  });
+
+  it('fr_par_005_the_scope_graphs_use_the_shots_of_one_face', async () => {
+    const face = (id: string) => ({
+      target_id: id,
+      target: JSON.parse(readFileSync(resolve(here, `../../data/targets/${id}.json`), 'utf8')) as object,
+      projectile_mm: 5.6,
+    });
+    const [precision, rapid] = ['issf_25m_precision_pistol', 'issf_25m_rapid_fire_pistol'];
+    await open((path) => {
+      if (!path.endsWith('/sessions/a')) return library(path);
+      const answer = detail('a');
+      return {
+        ...answer,
+        target: face(precision).target,
+        snapshot: {
+          ...answer.snapshot,
+          faces: [face(precision), face(rapid)],
+          shots: [
+            { ...shot(1), target_id: precision },
+            { ...shot(2), target_id: rapid },
+            { ...shot(3), target_id: rapid },
+          ],
+        },
+      };
+    });
+    const graphs = () => container.querySelector('.scope-graphs')!;
+    const tab = [...graphs().querySelectorAll('button')].find((item) => item.textContent === 'Probability')!;
+    act(() => tab.click());
+    // The last shot is on the second face: two shots of 10 points.
+    expect(graphs().textContent).toMatch(/Only the shots on .*[Rr]apid/);
+    expect(graphs().textContent).toContain('20.0');
+    act(() => container.querySelector<HTMLElement>('tr[data-number="1"] button')?.click());
+    await wait();
+    expect(graphs().textContent).toMatch(/Only the shots on .*[Pp]recision/);
+    expect(graphs().textContent).toContain('10.0');
+  });
+
+  it('fr_data_005_an_import_shows_the_session_also_from_the_progress_tab', async () => {
+    localStorage.setItem('oosst.v1.view.history.tab', 'progress');
+    await open((path) => {
+      if (path.endsWith('/history/import')) return { status: 'imported', id: 'b' };
+      return path.endsWith('/history/progress') ? [] : library(path);
+    });
+    const input = container.querySelector<HTMLInputElement>('.session-import input')!;
+    Object.defineProperty(input, 'files', { value: [new File(['x'], 'b.oosst')] });
+    act(() => void input.dispatchEvent(new Event('change', { bubbles: true })));
+    await wait();
+    expect(container.querySelector<HTMLElement>('#history-panel-sessions')?.hidden).toBe(false);
+    expect(container.querySelector('.history-session-heading h2')?.textContent).toBe('Session b');
   });
 });

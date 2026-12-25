@@ -326,7 +326,8 @@ export default function HistoryView({
 
   const sessionPath = sessionId && `/api/v1/history/sessions/${encodeURIComponent(sessionId)}`;
   const opened = useLoad<SessionDetail>(sessionPath, {
-    revision: reload,
+    // A session that waited for Start and runs now is read again.
+    revision: `${reload}:${sessionId === runningSessionId}`,
     read: async (path, signal) => {
       const answer = await requestJson<SessionDetail>(path, { signal });
       if (autoSelect) {
@@ -341,7 +342,12 @@ export default function HistoryView({
       return answer;
     },
     // An open session changes, also when one read failed.
-    pollMs: (data) => (data && ['running', 'paused'].includes(data.snapshot.status) ? 1000 : null),
+    pollMs: (data) => {
+      const status = data?.snapshot.status;
+      // The library can still have the state before the start.
+      const starts = status === 'created' && sessionId === runningSessionId;
+      return starts || status === 'running' || status === 'paused' ? 1000 : null;
+    },
   });
   const detail = opened.data;
 
@@ -378,6 +384,11 @@ export default function HistoryView({
   );
   // The target draws one face, so it shows only the shots and traces on it.
   const faceId = shownTarget?.id ?? '';
+  // Each scope graph uses one target too.
+  const graphShots = useMemo(
+    () => shotsOnFace(chartShots, detail?.snapshot.faces, faceId),
+    [chartShots, detail?.snapshot.faces, faceId],
+  );
   const recorded = useRecordedShot({
     sessionId,
     shotNumber,
@@ -399,6 +410,7 @@ export default function HistoryView({
     number: episodeNumber,
     target: detail?.target ?? null,
     faces: detail?.snapshot.faces,
+    revision: reload,
   });
   // The trace that the target view shows: the episode, else the shot.
   const replayFace =
@@ -416,7 +428,7 @@ export default function HistoryView({
     sessionPath && overlayKey
       ? `${sessionPath}/traces?shots=${overlayKey}&before_ms=${preferences.control_ms}&after_ms=${defaultAt<number>('metrics.followthrough_ms')}`
       : null,
-    { subject: sessionId ?? '' },
+    { subject: sessionId ?? '', revision: reload },
   );
   const overlayAnswers = Array.isArray(overlayRead.data?.traces) ? overlayRead.data.traces : NO_TRACES;
   const overlays = useMemo(
@@ -596,6 +608,7 @@ export default function HistoryView({
             <SessionImport
               onImported={(id) => {
                 openSession(id);
+                setTab('sessions');
                 readAgain();
               }}
             />
@@ -784,7 +797,11 @@ export default function HistoryView({
               aria-labelledby="history-tab-progress"
               className="history-progress"
             >
-              <ProgressPanel allowed={shownIds} disciplineNames={disciplineNames} />
+              <ProgressPanel
+                allowed={shownIds}
+                disciplineNames={disciplineNames}
+                revision={`${reload}:${runningSessionId}`}
+              />
             </div>
           )}
           {/* The Sessions panel stays mounted, so the replay keeps its state. */}
@@ -882,9 +899,11 @@ export default function HistoryView({
                       <ScopeGraphs
                         sessionId={sessionId}
                         sessions={otherSessions}
-                        shots={chartShots}
+                        shots={graphShots}
                         rows={metricRows?.rows ?? []}
-                        target={detail.target}
+                        target={shownTarget ?? detail.target}
+                        oneFace={Boolean(detail.snapshot.faces?.length)}
+                        revision={reload}
                         modelId={modelId}
                         onModelId={setModelId}
                       />
@@ -1254,7 +1273,7 @@ export default function HistoryView({
                   {sessionId && (
                     <EpisodeList
                       sessionId={sessionId}
-                      revision={recordingRevision}
+                      revision={`${recordingRevision}:${reload}`}
                       selected={episodeNumber}
                       onReplay={replayEpisode}
                     />
