@@ -1,10 +1,11 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { Check, Pencil, Trash2, X } from 'lucide-react';
-import { errorMessage, requestJson } from '../api';
+import { errorMessage } from '../api';
 import { t } from '../i18n';
 import { noteAuthor, noteTime, type Annotation } from '../notes';
 import { defaultAt } from '../settingsSchema';
 import { recordLabel } from '../shotNumbers';
+import { useLoad } from '../useLoad';
 import type { CoachPanelProps, NoteCommand } from './panels';
 
 interface AppSettingsDoc {
@@ -13,21 +14,11 @@ interface AppSettingsDoc {
 
 /** The quick tags of `coach.quick_tags`: the station value, else the schema default (A3). */
 function useQuickTags(): string[] {
-  const [tags, setTags] = useState<string[]>(() => defaultAt<string[]>('coach.quick_tags'));
-  useEffect(() => {
-    let active = true;
-    requestJson<AppSettingsDoc>('/api/v1/settings/app')
-      .then((doc) => {
-        const value = doc.settings.coach?.quick_tags;
-        if (active && Array.isArray(value) && value.every((tag) => typeof tag === 'string')) setTags(value);
-      })
-      // The default tags stay. The station checks each note again.
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, []);
-  return tags;
+  // The default tags stay after a failed read. The station checks each note again.
+  const tags = useLoad<AppSettingsDoc>('/api/v1/settings/app').data?.settings.coach?.quick_tags;
+  return Array.isArray(tags) && tags.every((tag) => typeof tag === 'string')
+    ? tags
+    : defaultAt<string[]>('coach.quick_tags');
 }
 
 /**

@@ -1,8 +1,8 @@
 import { Calculator, Camera, Crosshair, Printer, Ruler, Timer } from 'lucide-react';
 import { type JSX, useEffect, useState } from 'react';
-import { errorMessage, requestJson } from '../api';
 import { t } from '../i18n';
 import { AdvancedChangedNotice, HiddenSettingsGroup, UiModeSwitch } from '../uiMode';
+import { useLoad } from '../useLoad';
 import LatencyTool from './LatencyTool';
 import LensTool from './LensTool';
 import TargetPrintTool from './print/TargetPrintTool';
@@ -12,8 +12,9 @@ import { useToolDiscipline } from './toolFields';
 import { toolFromHash, type ToolDiscipline, type ToolId, type ToolTarget } from './toolsModel';
 import './Tools.css';
 
-/** The time before the next try to read a target that did not load. */
-const TARGET_RETRY_MS = 5000;
+/** The time before the next try of a read that failed; a good answer ends the reads. */
+const RETRY_MS = 5000;
+const retry = (_: unknown, error: string | null) => (error === null ? null : RETRY_MS);
 
 /** The equipment values that the lens calculator starts from. */
 export interface EquipmentLens {
@@ -44,10 +45,6 @@ export default function ToolsView({
   e2eP95Ms?: number | null;
 } = {}) {
   const [tool, setTool] = useState<ToolId>(() => toolFromHash(window.location.hash) ?? 'reduced');
-  const [disciplines, setDisciplines] = useState<ToolDiscipline[]>([]);
-  const [targets, setTargets] = useState<Record<string, ToolTarget>>({});
-  const [equipment, setEquipment] = useState<EquipmentLens | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
   const [disciplineId, setDisciplineId] = useToolDiscipline();
 
   useEffect(() => {
@@ -62,41 +59,22 @@ export default function ToolsView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useEffect(() => {
-    requestJson<{ disciplines: ToolDiscipline[] }>('/api/v1/disciplines')
-      .then((answer) => setDisciplines(answer.disciplines))
-      .catch((reason: unknown) => setLoadError(errorMessage(reason)));
-    requestJson<AppSettings>('/api/v1/settings/app')
-      .then((answer) =>
-        setEquipment({
-          pixel_pitch_mm: answer.settings?.lens?.pixel_pitch_mm ?? null,
-          focal_mm: answer.settings?.lens?.focal_mm ?? null,
-          width_px: answer.settings?.camera?.width ?? null,
-          height_px: answer.settings?.camera?.height ?? null,
-        }),
-      )
-      .catch(() => setEquipment({ pixel_pitch_mm: null, focal_mm: null, width_px: null }));
-  }, []);
+  const list = useLoad<{ disciplines: ToolDiscipline[] }>('/api/v1/disciplines', { pollMs: retry });
+  const disciplines = list.data?.disciplines ?? [];
+  const settings = useLoad<AppSettings>('/api/v1/settings/app').data?.settings;
+  const equipment: EquipmentLens = {
+    pixel_pitch_mm: settings?.lens?.pixel_pitch_mm ?? null,
+    focal_mm: settings?.lens?.focal_mm ?? null,
+    width_px: settings?.camera?.width ?? null,
+    height_px: settings?.camera?.height ?? null,
+  };
 
   const discipline = disciplines.find((item) => item.id === disciplineId) ?? disciplines[0] ?? null;
-  const targetId = discipline?.target_id ?? null;
-  useEffect(() => {
-    if (!targetId || targets[targetId]) return undefined;
-    let retry: number | undefined;
-    const load = () =>
-      requestJson<ToolTarget>(`/api/v1/targets/${targetId}`)
-        .then((target) => {
-          setTargets((current) => ({ ...current, [targetId]: target }));
-          setLoadError(null);
-        })
-        .catch((reason: unknown) => {
-          setLoadError(errorMessage(reason));
-          retry = window.setTimeout(() => void load(), TARGET_RETRY_MS);
-        });
-    void load();
-    return () => window.clearTimeout(retry);
-  }, [targetId, targets]);
-  const target = targetId ? (targets[targetId] ?? null) : null;
+  const loaded = useLoad<ToolTarget>(discipline && `/api/v1/targets/${discipline.target_id}`, {
+    pollMs: retry,
+  });
+  const target = loaded.data;
+  const loadError = list.error ?? loaded.error;
 
   const links: { id: ToolId; label: string; icon: JSX.Element }[] = [
     { id: 'reduced', label: t('tools.reduced.title'), icon: <Ruler size={15} /> },

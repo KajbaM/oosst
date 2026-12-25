@@ -25,6 +25,7 @@ import {
 import HistoryView from '../HistoryView';
 import NetworkSettings from '../NetworkSettings';
 import { AdvancedChangedNotice, HiddenSettingsGroup, UiModeSwitch } from '../uiMode';
+import { useLoad } from '../useLoad';
 import { boardRow, type BoardLane } from './boardModel';
 import RangeBar from './RangeBar';
 import ResultsBoard from './ResultsBoard';
@@ -53,16 +54,13 @@ const CANVAS_PIXELS = 320;
 const TARGET_RETRY_MS = 5000;
 
 /**
- * The target definition `id` of a lane, read from its station: a custom
+ * The route of the target definition `id` of a lane, read from its station: a custom
  * target is only in the library of the station (FR-SCO-008). A tile reads
  * it for each session, because a user can change a custom target between
  * two sessions.
  */
-function loadTarget(stationId: string, id: string): Promise<Target> {
-  return requestJson<Target>(
-    `/api/v1/hub/stations/${encodeURIComponent(stationId)}/targets/${encodeURIComponent(id)}`,
-  );
-}
+const targetPath = (stationId: string, id: string) =>
+  `/api/v1/hub/stations/${encodeURIComponent(stationId)}/targets/${encodeURIComponent(id)}`;
 
 function cssToken(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -210,8 +208,11 @@ function LaneTile({
   const dirty = useRef(false);
   const [lane, setLane] = useState<LaneState>(emptyLane);
   const [status, setStatus] = useState<StreamStatus | null>(null);
-  const [target, setTarget] = useState<Target | null>(null);
-  const [targetFailed, setTargetFailed] = useState(false);
+  const face = useLoad<Target>(lane.targetId ? targetPath(station.station_id, lane.targetId) : null, {
+    revision: lane.sessionId ?? undefined,
+    pollMs: (_, error) => (error === null ? null : TARGET_RETRY_MS),
+  });
+  const target = face.error === null ? face.data : null;
 
   useEffect(() => {
     if (!station.paired) return undefined;
@@ -236,31 +237,6 @@ function LaneTile({
       setStatus(null);
     };
   }, [station.station_id, station.paired]);
-
-  useEffect(() => {
-    const targetId = lane.targetId;
-    if (!targetId) return undefined;
-    let active = true;
-    let retry: number | undefined;
-    const load = () =>
-      loadTarget(station.station_id, targetId)
-        .then((loaded) => {
-          if (!active) return;
-          setTarget(loaded);
-          setTargetFailed(false);
-        })
-        .catch(() => {
-          if (!active) return;
-          setTarget(null);
-          setTargetFailed(true);
-          retry = window.setTimeout(() => void load(), TARGET_RETRY_MS);
-        });
-    void load();
-    return () => {
-      active = false;
-      window.clearTimeout(retry);
-    };
-  }, [station.station_id, lane.targetId, lane.sessionId]);
 
   useEffect(() => {
     if (canvas.current) drawLane(canvas.current, target, lane);
@@ -330,7 +306,7 @@ function LaneTile({
               })}
             </p>
           )}
-          {targetFailed && lane.targetId && <p className="hub-lost">{t('hub.targetMissing')}</p>}
+          {face.error !== null && <p className="hub-lost">{t('hub.targetMissing')}</p>}
           {status !== null && status.gaps > 0 && (
             <p className="hub-lost">{t('hub.gaps', { count: status.gaps })}</p>
           )}
@@ -390,18 +366,41 @@ function AddStation({ onAdded }: { onAdded: () => void }) {
   );
 }
 
+const NO_LIST = { stations: [] as HubStation[], duplicates: [] as string[], hubClock: null };
+
 export default function HubView() {
-  const [stations, setStations] = useState<HubStation[]>([]);
-  const [duplicates, setDuplicates] = useState<string[]>([]);
-  const [hubClock, setHubClock] = useState<number | null>(null);
-  const [loaded, setLoaded] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<'lanes' | 'history' | 'settings'>('lanes');
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [refused, setRefused] = useState<Map<string, string>>(() => new Map());
   const laneStates = useRef(new Map<string, BoardLane>());
   const [boardLanes, setBoardLanes] = useState<Map<string, BoardLane>>(() => new Map());
-  const [disciplines, setDisciplines] = useState<Map<string, string>>(() => new Map());
+  // Without the list the board shows the preset name.
+  const disciplines = new Map(
+    useLoad<{ disciplines?: Discipline[] }>('/api/v1/disciplines').data?.disciplines?.map((item) => [
+      item.id,
+      item.name,
+    ]),
+  );
+  const {
+    data,
+    error,
+    reload: refresh,
+  } = useLoad('/api/v1/hub/stations', {
+    pollMs: LIST_INTERVAL_MS,
+    read: async (path, signal) => {
+      const sent = Date.now();
+      const answer = await requestJson<unknown>(path, { signal });
+      const stations = parseStations(answer);
+      const paired = stations.filter((station) => station.paired).map((station) => station.station_id);
+      setSelected((current) => keepSelection(current, paired));
+      return {
+        stations,
+        duplicates: duplicateStations(answer),
+        hubClock: hubClockDifference(answer, sent, Date.now()),
+      };
+    },
+  });
+  const { stations, duplicates, hubClock } = data ?? NO_LIST;
   const onLane = useCallback((stationId: string, lane: BoardLane) => {
     laneStates.current.set(stationId, lane);
   }, []);
@@ -409,43 +408,6 @@ export default function HubView() {
     const timer = window.setInterval(() => setBoardLanes(new Map(laneStates.current)), BOARD_INTERVAL_MS);
     return () => window.clearInterval(timer);
   }, []);
-  useEffect(() => {
-    let active = true;
-    requestJson<{ disciplines?: Discipline[] }>('/api/v1/disciplines')
-      .then((answer) => {
-        if (active) setDisciplines(new Map((answer.disciplines ?? []).map((item) => [item.id, item.name])));
-      })
-      .catch(() => {
-        // Without the list the board shows the preset name.
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
-  const refresh = useCallback(() => {
-    const sent = Date.now();
-    requestJson<unknown>('/api/v1/hub/stations')
-      .then((answer) => {
-        setHubClock(hubClockDifference(answer, sent, Date.now()));
-        const list = parseStations(answer);
-        setStations(list);
-        setDuplicates(duplicateStations(answer));
-        setSelected((current) =>
-          keepSelection(
-            current,
-            list.filter((station) => station.paired).map((station) => station.station_id),
-          ),
-        );
-        setError(null);
-      })
-      .catch((reason: unknown) => setError(errorMessage(reason)))
-      .finally(() => setLoaded(true));
-  }, []);
-  useEffect(() => {
-    refresh();
-    const timer = window.setInterval(refresh, LIST_INTERVAL_MS);
-    return () => window.clearInterval(timer);
-  }, [refresh]);
   const paired = stations.filter((station) => station.paired);
   return (
     <main className="hub-view">
@@ -505,7 +467,7 @@ export default function HubView() {
           onClear={() => setSelected(new Set())}
           onResult={(result: RangeResult) => setRefused(refusals(result))}
         />
-        {loaded && stations.length === 0 && <p className="hub-empty">{t('hub.empty')}</p>}
+        {data && stations.length === 0 && <p className="hub-empty">{t('hub.empty')}</p>}
         <section className="hub-grid" aria-label={t('hub.gridLabel')}>
           {stations.map((station) => (
             <LaneTile

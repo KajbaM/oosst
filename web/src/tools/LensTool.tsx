@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { t } from '../i18n';
 import { defaultAt } from '../settingsSchema';
 import { showsSetting, useUiMode } from '../uiMode';
@@ -16,32 +16,28 @@ type Given = 'black_px' | 'focal_mm';
  * camera values start from the equipment profile; a change here does not
  * change the profile.
  */
-export default function LensTool(props: ToolSetup & { equipment: EquipmentLens | null }) {
+export default function LensTool(props: ToolSetup & { equipment: EquipmentLens }) {
   const { equipment, ...setup } = props;
   const distance = useToolNumber('tools.practice_distance_m');
   const offset = useToolNumber('tools.eye_offset_m');
   const pitch = useToolNumber(
     'tools.lens.pixel_pitch_um',
-    equipment?.pixel_pitch_mm ? Number((equipment.pixel_pitch_mm * 1000).toPrecision(6)) : null,
+    equipment.pixel_pitch_mm ? Number((equipment.pixel_pitch_mm * 1000).toPrecision(6)) : null,
   );
   const blackPx = useToolNumber('tools.lens.black_px');
-  const [given, setGiven] = useState<Given>('black_px');
+  const [chosen, setGiven] = useState<Given | null>(null);
+  const given = chosen ?? (equipment.focal_mm ? 'focal_mm' : 'black_px');
   // FR-UI-008: the simple mode hides the wanted black diameter; the result
   // list then shows the value that the calculation uses.
   const [mode] = useUiMode();
   const blackShown = showsSetting(mode, blackPx.key);
-  const [width, setWidth] = useState(() => String(defaultAt<number>('camera.width')));
-  const [height, setHeight] = useState(() => String(defaultAt<number>('camera.height')));
-  const [focal, setFocal] = useState('');
-  useEffect(() => {
-    if (!equipment) return;
-    if (equipment.width_px) setWidth(String(equipment.width_px));
-    if (equipment.height_px) setHeight(String(equipment.height_px));
-    if (equipment.focal_mm) {
-      setFocal(String(equipment.focal_mm));
-      setGiven('focal_mm');
-    }
-  }, [equipment]);
+  // The equipment profile gives each value until the user types one.
+  const [typedWidth, setWidth] = useState<string | null>(null);
+  const [typedHeight, setHeight] = useState<string | null>(null);
+  const [typedFocal, setFocal] = useState<string | null>(null);
+  const width = typedWidth ?? String(equipment.width_px || defaultAt<number>('camera.width'));
+  const height = typedHeight ?? String(equipment.height_px || defaultAt<number>('camera.height'));
+  const focal = typedFocal ?? String(equipment.focal_mm || '');
 
   const { discipline, target } = setup;
   const widthPx = positive(width);

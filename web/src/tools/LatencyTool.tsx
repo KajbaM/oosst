@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { Maximize2, Play, Square } from 'lucide-react';
-import { requestJson } from '../api';
 import { t } from '../i18n';
+import { useLoad } from '../useLoad';
+
+interface LatencyDoc {
+  session?: { aim_latency_ms?: { p95?: number } | null };
+}
 
 /** Time between two jumps of the disc (docs/19 §7). */
 const JUMP_MS = 500;
@@ -24,7 +28,8 @@ export default function LatencyTool({
   const [running, setRunning] = useState(false);
   const [right, setRight] = useState(false);
   const [jumps, setJumps] = useState(0);
-  const [captureP95, setCaptureP95] = useState<number | null>(null);
+  const station = useLoad<LatencyDoc>('/api/v1/diagnostics', { pollMs: 1000 });
+  const captureP95 = station.error === null ? (station.data?.session?.aim_latency_ms?.p95 ?? null) : null;
   const stage = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -35,20 +40,6 @@ export default function LatencyTool({
     }, JUMP_MS);
     return () => window.clearInterval(timer);
   }, [running]);
-
-  useEffect(() => {
-    let active = true;
-    const load = () =>
-      requestJson<{ session?: { aim_latency_ms?: { p95?: number } | null } }>('/api/v1/diagnostics')
-        .then((doc) => active && setCaptureP95(doc.session?.aim_latency_ms?.p95 ?? null))
-        .catch(() => active && setCaptureP95(null));
-    void load();
-    const timer = window.setInterval(() => void load(), 1000);
-    return () => {
-      active = false;
-      window.clearInterval(timer);
-    };
-  }, []);
 
   const ms = (value: number | null) =>
     value == null ? '--' : t('tools.latency.ms', { value: value.toFixed(0) });

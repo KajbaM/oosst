@@ -1,7 +1,6 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Activity, Clipboard, ClipboardCheck, Download } from 'lucide-react';
 import { core_version } from '../pkg/oosst_wasm';
-import { requestJson } from './api';
 import {
   audioHealth,
   cameraHealth,
@@ -21,6 +20,7 @@ import SimulatorControls from './SimulatorControls';
 import './DiagnosticsView.css';
 import { t } from './i18n';
 import { UiModeSwitch, useUiMode } from './uiMode';
+import { useLoad } from './useLoad';
 
 const POLL_MS = 1000;
 
@@ -108,34 +108,10 @@ export default function DiagnosticsView({
   /** The owner downloads the diagnostics bundle (FR-DATA-008). */
   bundle?: boolean;
 }) {
-  const [doc, setDoc] = useState<StationDiagnostics | null>(null);
-  const [error, setError] = useState('');
+  const { data: doc, error } = useLoad<StationDiagnostics>('/api/v1/diagnostics', { pollMs: POLL_MS });
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
   const browser = useMemo(() => browserInfo(), []);
   const [mode] = useUiMode();
-
-  useEffect(() => {
-    let active = true;
-    let timer: number | undefined;
-    async function poll() {
-      try {
-        const next = await requestJson<StationDiagnostics>('/api/v1/diagnostics');
-        if (!active) return;
-        setDoc(next);
-        setError('');
-      } catch (reason) {
-        if (active)
-          setError(reason instanceof Error ? reason.message : t('diagnostics.stationDiagnosticsUnavailable'));
-      } finally {
-        if (active) timer = window.setTimeout(() => void poll(), POLL_MS);
-      }
-    }
-    void poll();
-    return () => {
-      active = false;
-      window.clearTimeout(timer);
-    };
-  }, []);
 
   async function copy() {
     const text = JSON.stringify({ station: doc, browser, copied_at: new Date().toISOString() }, null, 2);
