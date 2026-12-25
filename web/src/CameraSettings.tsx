@@ -984,7 +984,7 @@ export default function CameraSettings({
                 )}
               </>
             )}
-            {group === 'camera' && <DeviceManager />}
+            {group === 'camera' && <DeviceManager canSelect={sections.cameraDevice} />}
             {group === 'sound' && <AudioSettings key={`audio-${generation}`} canTeach={sections.teach} />}
             {group === 'display' && <ScoringMetricsSettings />}
             {group === 'display' && <TraceSettings />}

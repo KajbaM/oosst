@@ -120,9 +120,12 @@ export function groupForKey(
 }
 
 /** The group that fixes a readiness item that is not ready (docs/13 §3). */
-export function readinessGroup(item: 'camera' | 'microphone' | 'calibration' | 'disk'): SettingsGroup {
+export function readinessGroup(
+  item: 'camera' | 'microphone' | 'calibration' | 'disk' | 'sensors',
+): SettingsGroup {
   switch (item) {
     case 'camera':
+    case 'sensors':
       return 'camera';
     case 'microphone':
       return 'sound';

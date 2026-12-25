@@ -158,6 +158,8 @@ async fn fr_sen_002_fr_ext_002_the_user_selects_a_simulated_sensor() {
     let port = station.port;
     assert_eq!(sensors(port).await, Vec::<Value>::new());
     assert_eq!(status(port, "PUT", IMU).await, 409);
+    let ways = ok(port, "GET", "/api/v1/devices/sensors", None).await;
+    assert_eq!(ways, json!({"enabled": false, "transports": ["simulator"]}));
     #[cfg(target_os = "linux")]
     let threads = |station: &Station| {
         let names = threads::thread_names(station.child.id());
