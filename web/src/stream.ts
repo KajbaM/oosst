@@ -452,6 +452,8 @@ export class StationStream {
       this.connect();
       return;
     }
+    // A connection that starts has its own time limit.
+    if (this.socket.readyState !== 1) return;
     const socket = this.socket;
     const since = this.now();
     this.ping();

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { errorProblems, requestJson } from './api';
+import { t } from './i18n';
 import { useLatest } from './useLatest';
 
 interface Options<T> {
@@ -45,6 +46,12 @@ export interface Loaded<T> {
   replace: (data: Change<T>) => void;
 }
 
+/**
+ * The longest wait for an answer. A station that lost its power gives none,
+ * and without a limit the next read of a poll would never start.
+ */
+const ANSWER_LIMIT_MS = 30_000;
+
 type Change<T> = T | ((shown: T) => T);
 
 interface Answer<T> {
@@ -78,13 +85,16 @@ export function useLoad<T>(path: string | null, options: Options<T> = {}): Loade
     if (path === null || subject === null) return;
     let running: AbortController | null = null;
     let timer: number | undefined;
+    let limit: number | undefined;
     const stop = () => {
       window.clearTimeout(timer);
+      window.clearTimeout(limit);
       running?.abort();
     };
     const shown = () => (last.current?.subject === subject ? last.current.data : null);
     const show = (data: T | null, error: string | null) => {
       running = null;
+      window.clearTimeout(limit);
       last.current = { subject, request, data, error };
       setAnswer(last.current);
       const { pollMs } = latest.current;
@@ -94,6 +104,10 @@ export function useLoad<T>(path: string | null, options: Options<T> = {}): Loade
     const read = () => {
       stop();
       const { signal } = (running = new AbortController());
+      limit = window.setTimeout(() => {
+        running?.abort();
+        show(shown(), t('station.noAnswer'));
+      }, ANSWER_LIMIT_MS);
       const answered = (latest.current.read ?? readJson<T>)(path, signal, shown());
       return answered.then(
         (data) => {

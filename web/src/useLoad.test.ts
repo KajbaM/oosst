@@ -1,6 +1,7 @@
 import { act, createElement, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { t } from './i18n';
 import { useLoad, type Loaded } from './useLoad';
 
 declare global {
@@ -152,6 +153,24 @@ describe('NFR-USA-009 useLoad', () => {
     act(() => void vi.advanceTimersByTime(5000));
     expect(requests).toHaveLength(first + 1);
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('nfr_usa_009_a_read_without_an_answer_ends_after_30_s', async () => {
+    const view = mount();
+    view.show('/a', { pollMs: 1000 });
+    await last().answer('A');
+    act(() => void vi.advanceTimersByTime(1000));
+    const hung = last();
+    const count = requests.length;
+    await act(() => vi.advanceTimersByTimeAsync(29_999));
+    expect(view.now().error).toBeNull();
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    expect(hung.aborted()).toBe(true);
+    expect(view.now()).toMatchObject({ data: 'A', error: t('station.noAnswer') });
+    act(() => void vi.advanceTimersByTime(1000));
+    expect(requests).toHaveLength(count + 1);
+    await last().answer('B');
+    expect(view.now()).toMatchObject({ data: 'B', error: null });
   });
 
   it('nfr_usa_009_the_data_can_end_the_poll', async () => {
