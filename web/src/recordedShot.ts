@@ -44,57 +44,63 @@ interface Request {
   revision: string | number;
 }
 
+interface ShotAnswer {
+  request: string;
+  shot: ShotDetail | null;
+  trace: TraceRender | null;
+  live: LiveMetrics | null;
+  error: string | null;
+}
+const EMPTY: ShotAnswer = { request: '', shot: null, trace: null, live: null, error: null };
+
 /**
  * Reads one stored shot and loads its samples into a core trace model.
  * Gives the shot detail, the rendered trace, the AAP of the control window,
  * the model and the error of the last read.
  */
 export function useRecordedShot({ sessionId, shotNumber, target, controlMs, revision }: Request) {
-  const [shot, setShot] = useState<ShotDetail | null>(null);
-  const [trace, setTrace] = useState<TraceRender | null>(null);
-  const [live, setLive] = useState<LiveMetrics | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [answer, setAnswer] = useState<ShotAnswer | null>(null);
   const model = useRef<LiveTrace | null>(null);
   const targetJson = target ? JSON.stringify(target) : null;
+  // The answer of another request never shows (NFR-USA-009).
+  const request = JSON.stringify([sessionId, shotNumber, targetJson, controlMs, revision]);
   useEffect(() => {
-    setShot(null);
-    setTrace(null);
-    setError(null);
     if (!sessionId || !shotNumber || !targetJson) return;
-    let active = true;
     let loaded: LiveTrace | null = null;
+    const reading = new AbortController();
     void requestJson<ShotDetail>(
       `/api/v1/history/sessions/${encodeURIComponent(sessionId)}/shots/${shotNumber}?control_ms=${controlMs}`,
+      { signal: reading.signal },
     )
       .then((shot) => {
-        if (!active) return;
+        if (reading.signal.aborted) return;
         if (!Array.isArray(shot.points)) throw new Error(t('shot.stationSentNoShot'));
         loaded = new LiveTrace();
         loaded.configure_target_json(targetJson);
         loaded.set_control_ms(controlMs);
         loaded.load_recorded_json(JSON.stringify(shot.points), shot.shot.t_us);
         model.current = loaded;
-        // The AAP of the shot's control window, for the AAP cross.
-        setLive(
-          JSON.parse(loaded.live_metrics_json(0, 0, shot.shot.x_mm, shot.shot.y_mm)) as LiveMetrics | null,
-        );
         const render = unpackTrace(loaded.render_packed());
         if (!shot.complete) {
           render.finished = false;
           render.phase = 'tracking';
         }
-        setTrace(render);
-        setShot(shot);
+        // The AAP of the shot's control window, for the AAP cross.
+        const live = JSON.parse(
+          loaded.live_metrics_json(0, 0, shot.shot.x_mm, shot.shot.y_mm),
+        ) as LiveMetrics | null;
+        setAnswer({ request, shot, trace: render, live, error: null });
       })
       .catch((reason: unknown) => {
-        if (active) setError(errorMessage(reason));
+        if (!reading.signal.aborted) setAnswer({ ...EMPTY, request, error: errorMessage(reason) });
       });
     return () => {
-      active = false;
+      reading.abort();
       if (model.current === loaded) model.current = null;
       loaded?.free();
     };
-  }, [sessionId, shotNumber, targetJson, controlMs, revision]);
+  }, [request, sessionId, shotNumber, targetJson, controlMs]);
+  const { shot, trace, live, error } = answer?.request === request ? answer : EMPTY;
   return { shot, trace, live, model, error };
 }
 

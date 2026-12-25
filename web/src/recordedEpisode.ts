@@ -14,6 +14,15 @@ export interface EpisodeDetail {
   metrics: NonNullable<EpisodeRow['metrics']>;
 }
 
+interface EpisodeAnswer {
+  request: string;
+  episode: EpisodeDetail | null;
+  face: Target | null;
+  trace: TraceRender | null;
+  error: string | null;
+}
+const EMPTY: EpisodeAnswer = { request: '', episode: null, face: null, trace: null, error: null };
+
 /**
  * Reads one stored non-shot episode and loads it into a core trace model
  * without a shot, for the History replay (FR-REP-005). `face` is the target
@@ -32,44 +41,40 @@ export function useRecordedEpisode({
   /** The faces of a session with a target swap. */
   faces: Snapshot['faces'];
 }) {
-  const [episode, setEpisode] = useState<EpisodeDetail | null>(null);
-  const [face, setFace] = useState<Target | null>(null);
-  const [trace, setTrace] = useState<TraceRender | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [answer, setAnswer] = useState<EpisodeAnswer | null>(null);
   const model = useRef<LiveTrace | null>(null);
   const facesJson = target ? JSON.stringify([target, faces ?? null]) : null;
+  // The answer of another request never shows (NFR-USA-009).
+  const request = JSON.stringify([sessionId, number, facesJson]);
   useEffect(() => {
-    setEpisode(null);
-    setFace(null);
-    setTrace(null);
-    setError(null);
     if (!sessionId || number === null || !facesJson) return;
     const [first, later] = JSON.parse(facesJson) as [Target, Snapshot['faces'] | null];
-    let active = true;
+    const reading = new AbortController();
     let loaded: LiveTrace | null = null;
     void requestJson<EpisodeDetail>(
       `/api/v1/history/sessions/${encodeURIComponent(sessionId)}/episodes/${number}`,
+      { signal: reading.signal },
     )
       .then((detail) => {
-        if (!active) return;
+        if (reading.signal.aborted) return;
         if (!Array.isArray(detail.points)) throw new Error(t('episodes.noSamples'));
         const shown = shotFace(first, later ?? undefined, detail.episode);
         loaded = new LiveTrace();
         loaded.configure_target_json(JSON.stringify(shown));
         loaded.load_episode_json(JSON.stringify(detail.points));
         model.current = loaded;
-        setTrace(unpackTrace(loaded.render_packed()));
-        setFace(shown);
-        setEpisode(detail);
+        const trace = unpackTrace(loaded.render_packed());
+        setAnswer({ request, episode: detail, face: shown, trace, error: null });
       })
       .catch((reason: unknown) => {
-        if (active) setError(errorMessage(reason));
+        if (!reading.signal.aborted) setAnswer({ ...EMPTY, request, error: errorMessage(reason) });
       });
     return () => {
-      active = false;
+      reading.abort();
       if (model.current === loaded) model.current = null;
       loaded?.free();
     };
-  }, [sessionId, number, facesJson]);
+  }, [request, sessionId, number, facesJson]);
+  const { episode, face, trace, error } = answer?.request === request ? answer : EMPTY;
   return { episode, face, trace, model, error };
 }

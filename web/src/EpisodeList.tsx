@@ -1,10 +1,9 @@
-import { useEffect, useState } from 'react';
 import { Play } from 'lucide-react';
-import { requestJson } from './api';
 import { formatMetric, metricDefinitions } from './analysisPreferences';
 import { episodeDuration, replayableEpisodes, type EpisodeRow } from './episodeRows';
 import { t } from './i18n';
 import { shotTime } from './shotNumbers';
+import { useLoad } from './useLoad';
 
 /**
  * The History Episodes panel (FR-REP-005, FR-MET-008): the stored
@@ -22,26 +21,21 @@ export default function EpisodeList({
   selected: number | null;
   onReplay: (number: number) => void;
 }) {
-  const [rows, setRows] = useState<EpisodeRow[] | null>(null);
+  const { data, error } = useLoad<EpisodeRow[]>(
+    `/api/v1/sessions/${encodeURIComponent(sessionId)}/episodes`,
+    { revision },
+  );
+  const rows = data && replayableEpisodes(data);
   // Units from the metric registry (FR-MET-009).
   const unit = (key: string) => metricDefinitions().find((definition) => definition.key === key)?.unit ?? '';
-  useEffect(() => {
-    let active = true;
-    setRows(null);
-    void requestJson<EpisodeRow[]>(`/api/v1/sessions/${encodeURIComponent(sessionId)}/episodes`)
-      .then((answer) => {
-        if (active) setRows(replayableEpisodes(answer));
-      })
-      .catch(() => {
-        if (active) setRows([]);
-      });
-    return () => {
-      active = false;
-    };
-  }, [sessionId, revision]);
   return (
     <section className="episode-list" aria-label={t('episodes.title')}>
       <h3>{t('episodes.title')}</h3>
+      {error && (
+        <p className="form-error" role="alert">
+          {t('episodes.loadError', { message: error })}
+        </p>
+      )}
       {rows === null ? null : rows.length === 0 ? (
         <p className="history-empty">{t('episodes.none')}</p>
       ) : (
