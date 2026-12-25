@@ -209,7 +209,7 @@ Priority: M (Must) · Milestone: M4 · Ref: 09 §7 · Origin: `docs/archive/04-f
 - **THEN** each shot row has the offset of its own decision and its onset, and `t_shot_us` is the new shot time
 
 ### Requirement: FR-SHOT-009 Store audio snippets of candidates (configurable)
-The station SHALL keep a 16-bit PCM snippet of [t_onset − 200 ms, t_onset + 400 ms] of each candidate as `audio.save_snippets` sets (`accepted+rejected` by default, `accepted` or `off`), SHALL store at most 300 rejected snippets per session, and SHALL count the snippets that the cap drops.
+The station SHALL keep a 16-bit PCM snippet of [t_onset − 200 ms, t_onset + 400 ms] of each candidate as `audio.save_snippets` sets (`accepted+rejected` by default, `accepted` or `off`), SHALL store at most 300 rejected snippets per session, and SHALL count and show the snippets that it does not store.
 
 Priority: S (Should) · Milestone: M4 · Ref: 09 §8 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -228,6 +228,10 @@ Priority: S (Should) · Milestone: M4 · Ref: 09 §8 · Origin: `docs/archive/04
 #### Scenario: Stored snippet
 - **WHEN** a session with the snippet of a rejected decision is stored (`crates/oosst-station/src/history/tests.rs`)
 - **THEN** the session has one attachment of the kind `audio_snippet` with the onset time and the sample rate, and the sound event has the id of the attachment
+
+#### Scenario: Snippets that are not stored
+- **WHEN** 17 snippets wait for a decision that does not come, or the session has more rejected snippets than the limit (`crates/oosst-station/src/session_actor/tests_storage.rs`, `web/src/coach/SoundLogPanel.test.tsx`)
+- **THEN** `snippets_dropped` or `snippets_capped` counts each lost snippet, each client gets the new count, and the sound event log panel shows each count that is not 0
 
 ### Requirement: FR-SHOT-013 Live audio meter
 The Settings view SHALL show a live audio meter with the level, the noise floor, the effective trigger level, a peak hold of 1.5 s with a reset button, and a dot for each recent decision coloured by decision with the reason in the tooltip. Under the meter it SHALL show a 5 s scrolling envelope plot.

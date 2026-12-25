@@ -139,7 +139,7 @@ Priority: S (Should) · Milestone: M9 · Ref: 14 §3, 15 ADR-020 · Origin: Open
 - **THEN** it prints one line for each thread name, with a trailing number removed (`sim-render-0` to `sim-render-3` give `sim-render`), with the CPU seconds and the share of one core, and the number of threads
 
 ### Requirement: NFR-PERF-011 Priority of the real-time threads
-The camera capture thread of a session, the vision thread and the audio DSP thread SHALL run at a raised thread priority, so that other programs at the normal priority do not delay them. When the operating system refuses the priority, the station SHALL log a warning, SHALL continue at the normal priority, and SHALL show the refusal of the vision thread in the diagnostics.
+Each camera capture thread, the vision thread and the audio DSP thread SHALL run at a raised thread priority, so that other programs at the normal priority do not delay them. When the operating system refuses the priority, the station SHALL log a warning, SHALL continue at the normal priority, and SHALL show the refusal of the vision thread in the diagnostics.
 
 Priority: M (Must) · Milestone: M9 · Ref: 14 §3 · Origin: OpenSpec change thread-priority
 
@@ -162,6 +162,10 @@ Priority: M (Must) · Milestone: M9 · Ref: 14 §3 · Origin: OpenSpec change th
 #### Scenario: New preview client during a mode change
 - **WHEN** a preview client comes while a mode change stops the capture of a session (`crates/oosst-station/src/camera/capture_tests.rs`)
 - **THEN** the client does not open the camera; it waits at most 3 s for the capture thread of the session, which has the raised priority
+
+#### Scenario: A session joins a preview
+- **WHEN** a preview client opens the camera, and then a session uses the same capture (`crates/oosst-station/src/camera/capture_tests.rs`)
+- **THEN** the capture runs on the thread `cam-capture` with the raised priority from its start, and the thread of the client keeps its priority
 
 ### Requirement: NFR-PERF-012 Size of a UI load
 The station SHALL send the scripts, the styles and the WASM core with gzip to a client that reads gzip. The first load of the UI SHALL move at most 1.2 MB, and a reload at most 100 kB. After an update of the station, the next load SHALL show the new UI.
@@ -219,7 +223,7 @@ Priority: S (Should) · Milestone: - · Ref: 16 §4.7a, 16 §5
 - **THEN** the totals and the texts of each entry are equal to the ones of the session, and a session whose text is not JSON is in the list with the status `unreadable`
 
 ### Requirement: NFR-PERF-015 Cost of a frame of a long trace
-The UI SHALL read the segments of a trace from the core as numbers, without a text and without an object for each segment. A frame of the live trace SHALL render only the parts of the page that show the trace. A full trace SHALL NOT cause a new drawing of the complete trace for each new sample.
+The UI SHALL read the segments of a trace from the core as numbers, without a text and without an object for each segment. A frame of the live trace or of a replay SHALL render only the parts of the page that show the trace. A full trace SHALL NOT cause a new drawing of the complete trace for each new sample.
 
 Priority: S (Should) · Milestone: - · Origin: `live-trace-cost`
 
@@ -238,6 +242,11 @@ Priority: S (Should) · Milestone: - · Origin: `live-trace-cost`
 #### Scenario: State message with the same shots
 - **WHEN** a `state` message has the shots that the client already has (`web/src/liveShots.test.ts`)
 - **THEN** the client keeps the same shot list, and the views do not calculate the statistics again
+
+#### Scenario: Frame of a replay
+- **WHEN** a replay in History moves its playhead (`web/src/TimelineLanes.test.tsx`, `web/src/TargetView.test.tsx`)
+- **THEN** the line of the playhead moves on every lane, and no lane draws again
+- **AND** the page around the target does not render, and the shot markers draw again only when the playhead passes the time of a shot
 
 ### Requirement: NFR-PERF-017 Reads of the samples of a long session
 A read of the stored samples of many shots or episodes of one session SHALL read the times of the sample chunks one time. For each shot or episode, it SHALL then read only the chunks from the first to the last one that overlap its time range. A range SHALL have all its samples for each length and each order of the chunks.

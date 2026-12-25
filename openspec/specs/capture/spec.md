@@ -276,6 +276,18 @@ Priority: M (Must) · Milestone: M6 · Ref: 16 §4.7 · Origin: `docs/archive/04
 - **WHEN** the camera opens and the station cannot read its controls, or cannot apply a stored value again
 - **THEN** the camera opens and gives pictures, and the station log has a warning with the camera, the control and the reason
 
+#### Scenario: A save that fails
+- **WHEN** the station cannot write its settings file, and a client changes a control value, the mode or the selected camera (`crates/oosst-station/src/camera/devices.rs`)
+- **THEN** the client gets the error, and the current profile keeps its camera, mode and control values
+
+#### Scenario: Read of the controls during a capture
+- **WHEN** a capture of the camera runs, and a client reads the control list or the device list (`crates/oosst-station/src/camera/devices.rs`)
+- **THEN** the station writes no value to the camera, and a control whose value was not applied at the last open still has its re-apply error
+
+#### Scenario: Read of the controls without a capture
+- **WHEN** no capture of the camera runs, and a client reads `GET /api/v1/devices/cameras/{id}/controls`
+- **THEN** the station applies the stored values first, because the device can lose them, and the device list `GET /api/v1/devices/sources` still writes nothing
+
 ### Requirement: FR-CAP-008 Detect camera and microphone disconnects within 1 s
 The station SHALL detect the loss of the camera or the microphone within 1 s of the last data, also when the microphone stops without an error (500 ms watchdog). It SHALL show the loss with its reason in the diagnostics and in a banner, open the device again by itself, apply the stored camera controls again and keep the session running. A renumbered camera node SHALL keep its stored id.
 
