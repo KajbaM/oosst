@@ -76,7 +76,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 16 §4.1 · Origin: `docs/archive/04
 - **THEN** the stored profile and the settings in use have the same values
 
 ### Requirement: FR-PRO-003 Readiness checklist on Home (camera, mic, calibration, disk)
-The station SHALL decide the camera, microphone, target calibration and disk space items, each `ok`, `warn` or `fail`. The top-bar readiness indicator SHALL show the worst status and SHALL open the checklist as a popover. An item that is not ready SHALL tell the next step and link to its settings group. A failed item SHALL give one Live banner line.
+The station SHALL decide the camera, microphone, target calibration and disk space items, each `ok`, `warn` or `fail`. The top-bar indicator SHALL show the worst status and open the checklist as a popover. An item that is not ready SHALL tell the next step and link to its settings group. A failed item SHALL give one Live banner line, but not while the start guide shows (FR-UI-010).
 
 Priority: S (Should) · Milestone: M6 · Ref: 13 §3 · Origin: `docs/archive/04-functional-requirements.md`
 
