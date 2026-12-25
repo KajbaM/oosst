@@ -425,7 +425,7 @@ Priority: M (Must) · Milestone: M4 · Ref: 19 §4 · Origin: `docs/archive/04-f
 - **THEN** more than one worker thread renders the frames ahead of their time, each frame has the same bytes as a direct render of its index, and a new script origin or a new rate step gives frames of the new trajectory and step only
 
 ### Requirement: FR-CAP-012 Warning for a low delivered frame rate
-The station SHALL measure the delivered frame rate over a 2 s window, reported once the window spans 1 s. It SHALL show a banner with both rates and advice when the rate is below `ui.footer.fps_warn_pct` (default 95 %) or above `200 - ui.footer.fps_warn_pct` % (default 105 %) of the requested rate, and SHALL clear the banner when the rate recovers.
+The station SHALL measure the delivered frame rate over a 2 s window, reported once the window spans 1 s. It SHALL show a banner with both rates and advice while the rate is below `ui.footer.fps_warn_pct` (default 95 %) or above `200 - ui.footer.fps_warn_pct` % (default 105 %) of the requested rate. For a mode above the USB budget, the advice SHALL name the mode.
 
 Priority: M (Must) · Milestone: M6 · Ref: 10 §6.2 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -452,3 +452,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 10 §6.2 · Origin: `docs/archive/04
 #### Scenario: Colours of the footer rates
 - **WHEN** the mode has 100 fps, the limit is 95 %, and the footer gets the rates 100, 95, 94.8, 50 and 49.9 fps (`web/src/stationStatus.test.ts`)
 - **THEN** the camera rate and the processing rate have the levels ok, ok, warning, warning and error
+
+#### Scenario: Mode above the USB budget
+- **WHEN** a camera opens in YUYV 640×480 at 100 fps on a 480 Mbit/s link, delivers 30 fps, and also has MJPG 640×480 at 100 fps (`crates/oosst-station/src/camera/bandwidth.rs`, `web/src/readiness.test.ts`, `web/src/deviceBanners.test.ts`)
+- **THEN** the readiness line is "Only 30 of 100 fps. The USB link is too slow for YUYV 640×480 at 100 fps. Select MJPG 640×480 at 100 fps on the Camera page of Settings.", and the banner and the wizard give the same advice; a camera without a mode that fits gets the advice to select MJPG or a lower frame rate
