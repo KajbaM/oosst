@@ -110,14 +110,10 @@ fn restore_in_scope(
         ));
     }
     let events = calibration::session_events(transaction, id)?;
-    let cut = from_us.unwrap_or(i64::MIN);
-    let first = events.iter().rposition(|e| e.t_us <= cut).unwrap_or(0);
-    let restored: Vec<_> = events
-        .get(first..)
-        .unwrap_or_default()
-        .iter()
+    let restored: Vec<_> = calibration::in_scope(events, from_us, None)
+        .into_iter()
         .map(|event| calibration::CalibrationEvent {
-            t_us: event.t_us.max(from_us.unwrap_or(event.t_us)),
+            t_us: event.t_us,
             version_id: version_id.to_owned(),
         })
         .collect();
@@ -594,6 +590,27 @@ mod tests {
             .await
             .expect_err("no raw detections");
         assert_eq!(refused, NO_RAW);
+        fixture.cleanup();
+    }
+
+    /// FR-CAL-014: a restore adds one event for each time that has a version
+    /// in force, also after earlier restores.
+    #[tokio::test]
+    async fn fr_cal_014_each_restore_adds_one_event_for_each_time() {
+        let fixture = session("restores", &[(6_000_000, locked(4.0))], "ended").await;
+        for count in 1..=4_i64 {
+            fixture
+                .recalibrate(json!({"scope": "session", "version_id": fixture.version["id"]}))
+                .await
+                .expect("restored");
+            let events: i64 = Connection::open(&fixture.path)
+                .expect("reader")
+                .query_row("SELECT count(*) FROM calibration_event", [], |row| {
+                    row.get(0)
+                })
+                .expect("count");
+            assert_eq!(events, 2 + 2 * count);
+        }
         fixture.cleanup();
     }
 

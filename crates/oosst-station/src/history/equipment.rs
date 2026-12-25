@@ -244,7 +244,6 @@ impl HistoryStore {
         read(&self.reader()?, id)
     }
 
-    /// The default profile: the first one created (docs/16 §4.7a).
     /// The fire mode of the newest session, of the equipment profile
     /// `equipment_id` when given (the source gate set of design decision 6).
     /// `mixed` and an unknown value give `None`.
@@ -268,6 +267,7 @@ impl HistoryStore {
             .and_then(|mode| serde_json::from_value(Value::String(mode)).ok()))
     }
 
+    /// The default profile: the first one created (docs/16 §4.7a).
     pub fn default_equipment_id(&self) -> Result<Option<String>, String> {
         self.reader()?
             .query_row(
