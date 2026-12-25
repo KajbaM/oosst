@@ -47,13 +47,10 @@ fn read_exposure(state: &AppState, device_id: &str) -> (Option<bool>, Option<boo
 /// earlier read, so a poll of the wizard state sends no request to the
 /// camera.
 pub async fn device_input(state: &AppState, known: Option<&DeviceInput>) -> DeviceInput {
-    let settings = state.camera_settings.snapshot();
-    let Some(device_id) = settings.selected_device_id else {
+    let Some(device_id) = state.camera_settings.snapshot().selected_device_id else {
         return DeviceInput::default();
     };
     let measured = state.camera_settings.device_input(&device_id);
-    let format = settings.modes.get(&device_id);
-    let format = format.map(|mode| mode.fourcc.clone());
     let (exposure_manual, exposure_priority_off) = match known {
         Some(known) => (known.exposure_manual, known.exposure_priority_off),
         None => {
@@ -64,7 +61,6 @@ pub async fn device_input(state: &AppState, known: Option<&DeviceInput>) -> Devi
         }
     };
     DeviceInput {
-        format,
         exposure_manual,
         exposure_priority_off,
         ..measured

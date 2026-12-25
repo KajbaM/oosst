@@ -26,8 +26,8 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 
 /// The cameras of Media Foundation (FR-CAP-001). The list does not open a
-/// device. An error gives an empty list and a warning in the log.
-pub fn enumerate(settings: &CameraSettingsStore) -> Vec<CameraDevice> {
+/// device.
+pub fn enumerate(settings: &CameraSettingsStore) -> Result<Vec<CameraDevice>, String> {
     let list = || -> Result<Vec<CameraDevice>, String> {
         let _session = Session::start()?;
         Ok(devices::list(&settings.identities())?
@@ -53,10 +53,7 @@ pub fn enumerate(settings: &CameraSettingsStore) -> Vec<CameraDevice> {
             })
             .collect())
     };
-    list().unwrap_or_else(|error| {
-        tracing::warn!(%error, "Could not list the cameras");
-        Vec::new()
-    })
+    list().inspect_err(|error| tracing::warn!(%error, "Could not list the cameras"))
 }
 
 /// The identity of the camera when it is connected. It does not open the

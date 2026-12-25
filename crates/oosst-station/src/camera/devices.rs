@@ -24,11 +24,12 @@ pub(super) fn simulator_for<'a>(
 }
 
 /// The cameras: only the simulated camera in simulator mode (FR-CAP-011).
-pub fn enumerate(settings: &CameraSettingsStore) -> Vec<CameraDevice> {
+/// An error tells why the system gave no list.
+pub fn enumerate(settings: &CameraSettingsStore) -> Result<Vec<CameraDevice>, String> {
     match settings.simulator() {
         Some(simulator) => {
             simulator.wait_for_answer();
-            vec![simulator.camera_device()]
+            Ok(vec![simulator.camera_device()])
         }
         None => platform::enumerate(settings),
     }
@@ -310,6 +311,36 @@ mod tests {
         store.save_device("a", None).expect("select a again");
         assert_eq!(profile().mode, Some(mode("MJPG")));
         assert_eq!(profile().controls["gain"], json!(5));
+    }
+
+    /// FR-CAP-002, FR-EXT-002: at a port without the saved mode, the camera
+    /// runs a fallback mode. The stream list and the checks of the wizard
+    /// describe the mode that runs.
+    #[test]
+    fn fr_cap_002_the_stream_and_the_wizard_show_the_fallback_mode() {
+        let store = std::sync::Arc::new(CameraSettingsStore::with_audio_test_history(
+            std::time::Instant::now(),
+        ));
+        let mode = |fourcc: &str, rate: u32| CameraModeSetting {
+            fourcc: fourcc.to_owned(),
+            width: 1280,
+            height: 720,
+            interval_numerator: 1,
+            interval_denominator: rate,
+        };
+        store.save_device("a", None).expect("select a");
+        store.save_mode("a", mode("MJPG", 60)).expect("saved mode");
+        store
+            .note_open_mode("a", &mode("YUYV", 10))
+            .expect("fallback");
+        let adapter = crate::sources::CameraSource {
+            settings: std::sync::Arc::clone(&store),
+        };
+        assert_eq!(
+            crate::sources::SourceAdapter::streams(&adapter)[0].rate_hz,
+            Some(10.0)
+        );
+        assert_eq!(store.device_input("a").format.as_deref(), Some("YUYV"));
     }
 
     /// FR-CAP-002 "Fallback mode", A10: a camera that does not have its

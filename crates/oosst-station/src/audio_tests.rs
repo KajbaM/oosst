@@ -616,6 +616,44 @@ fn fr_cap_009_the_status_shows_the_stored_microphone_after_a_stop() {
     assert_eq!(shown(), crate::sim::MICROPHONE_ID);
 }
 
+/// FR-CAP-008 "Fault of the audio worker": a panic of the DSP worker is a
+/// lost microphone, and the supervisor opens the input again. Before, the
+/// status showed a running microphone that found no sound.
+#[test]
+fn fr_cap_008_a_fault_of_the_audio_worker_is_a_lost_microphone_that_starts_again() {
+    use crate::device_link::LinkStatus;
+    let service = simulated();
+    let config = AudioConfig::from_settings(crate::sim::MICROPHONE_ID, &Settings::default());
+    service
+        .start(config, Arc::new(Settings::default()))
+        .expect("start");
+    let run = service.active_run().expect("runs");
+    let wait = |what: &str, done: &dyn Fn() -> bool| {
+        let started = Instant::now();
+        while !done() {
+            assert!(started.elapsed() < Duration::from_secs(10), "{what}");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    };
+    wait("audio arrives", &|| {
+        service.link.status() == LinkStatus::Connected
+    });
+    run.fault.store(true, Ordering::Relaxed);
+    wait("the loss shows", &|| {
+        service.link.status() == LinkStatus::Lost
+    });
+    let status = service.status();
+    assert_eq!(status["running"], false, "{status}");
+    assert_eq!(status["error"], WORKER_FAULT, "{status}");
+    wait("the supervisor opens the input", &|| {
+        service.supervise();
+        service.link.status() == LinkStatus::Connected
+    });
+    assert!(service.is_running());
+    assert_eq!(service.link.snapshot().recoveries, 1);
+    service.stop();
+}
+
 fn simulated() -> AudioService {
     let scenario = include_str!("../../../testdata/scenarios/basic_ap10.json");
     let scenario = serde_json::from_str(scenario).expect("scenario");

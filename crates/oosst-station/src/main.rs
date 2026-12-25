@@ -1620,7 +1620,9 @@ async fn camera_change<T: Send + 'static>(
 }
 
 async fn cameras(State(state): State<AppState>) -> Result<Json<Value>, (StatusCode, String)> {
-    let cameras = camera_call(&state, camera::enumerate).await?;
+    let cameras = camera_call(&state, camera::enumerate)
+        .await?
+        .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error))?;
     Ok(Json(
         serde_json::to_value(cameras).unwrap_or(Value::Array(Vec::new())),
     ))

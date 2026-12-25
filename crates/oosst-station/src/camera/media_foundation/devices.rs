@@ -164,7 +164,7 @@ pub fn find(id: &str, settings: &CameraSettingsStore) -> Result<Camera, String> 
     list(&settings.identities())?
         .into_iter()
         .find(|camera| camera.id == id)
-        .ok_or_else(|| format!("Camera {id} is no longer connected"))
+        .ok_or_else(|| format!("Camera {id} is not connected"))
 }
 
 /// The symbolic links of the present camera interfaces

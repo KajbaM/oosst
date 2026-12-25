@@ -254,7 +254,7 @@ impl SourceAdapter for CameraSource {
     }
 
     fn discover(&self) -> Result<Vec<DeviceInfo>, String> {
-        Ok(camera::enumerate(&self.settings)
+        Ok(camera::enumerate(&self.settings)?
             .into_iter()
             .map(|device| {
                 camera_info(
@@ -282,13 +282,12 @@ impl SourceAdapter for CameraSource {
     }
 
     fn streams(&self) -> Vec<StreamDescriptor> {
-        let settings = self.settings.snapshot();
-        let fps = settings
-            .selected_device_id
-            .as_ref()
-            .and_then(|id| settings.modes.get(id))
-            .map(camera::bandwidth::mode_fps);
-        vec![aim_stream(settings.selected_device_id, fps)]
+        let device_id = self.settings.snapshot().selected_device_id;
+        let mode = device_id
+            .as_deref()
+            .and_then(|id| self.settings.mode_for(id));
+        let fps = mode.as_ref().map(camera::bandwidth::mode_fps);
+        vec![aim_stream(device_id, fps)]
     }
 }
 
@@ -494,6 +493,19 @@ mod tests {
             link_status(&link.snapshot(), "Camera").errors,
             ["Camera stopped", absent[0]]
         );
+    }
+
+    /// FR-EXT-006: the camera adapter names an absent camera with the words
+    /// that [`link_status`] knows.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn fr_ext_006_the_reason_of_the_camera_adapter_is_not_repeated() {
+        let store = CameraSettingsStore::with_audio_test_history(std::time::Instant::now());
+        let reason = camera::modes("usb-ffff_ffff-none-index0", &store).expect_err("absent");
+        let link = crate::device_link::DeviceLink::default();
+        link.lost("usb-ffff_ffff-none-index0", &reason, None);
+        link.set_present(Some("usb-ffff_ffff-none-index0"), false);
+        assert_eq!(link_status(&link.snapshot(), "Camera").errors, [reason]);
     }
 
     /// FR-EXT-002, docs/18 §2: the simulator adapter answers discover,

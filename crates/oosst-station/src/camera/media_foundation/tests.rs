@@ -18,6 +18,7 @@ fn store() -> CameraSettingsStore {
 /// The first camera of the list.
 fn first_camera(settings: &CameraSettingsStore) -> CameraDevice {
     enumerate(settings)
+        .expect("camera list")
         .into_iter()
         .next()
         .expect("this test needs a camera")
@@ -26,7 +27,7 @@ fn first_camera(settings: &CameraSettingsStore) -> CameraDevice {
 #[test]
 fn fr_cap_001_enumerate_and_presence_work_without_a_camera() {
     let settings = store();
-    let cameras = enumerate(&settings);
+    let cameras = enumerate(&settings).expect("camera list");
     for camera in &cameras {
         assert!(check_id(&camera.id).is_ok(), "{}", camera.id);
         assert!(camera.available);
@@ -44,7 +45,7 @@ fn fr_cap_001_enumerate_and_presence_work_without_a_camera() {
     assert!(presence("../video0", &settings).is_none());
     assert_eq!(
         modes(missing, &settings).err().as_deref(),
-        Some("Camera usb-ffff_ffff-none-index0 is no longer connected")
+        Some("Camera usb-ffff_ffff-none-index0 is not connected")
     );
     assert!(controls(missing, &settings).is_err());
     assert!(open_source(missing, &settings).is_err());
@@ -272,7 +273,10 @@ fn fr_cap_008_unplugged_camera_ends_the_stream() {
     eprintln!("connect the camera again now");
     let back = wait_for(|| presence(&camera.id, &settings).is_some());
     eprintln!("the camera is back after {} ms", back.as_millis());
-    assert!(enumerate(&settings).iter().any(|item| item.id == camera.id));
+    assert!(enumerate(&settings)
+        .expect("camera list")
+        .iter()
+        .any(|item| item.id == camera.id));
     let mut again = open(&camera.id, &settings).expect("open after the reconnect");
     again.next_frame().expect("frame after the reconnect");
 }

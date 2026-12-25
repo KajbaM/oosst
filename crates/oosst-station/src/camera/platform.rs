@@ -453,8 +453,9 @@ fn run_pipeline(
         .store(format.period_us, Ordering::Relaxed);
     // The counters are new, so the cell is empty.
     let _ = counters.format.set(format.clone());
-    // The link state follows the selected camera only (FR-CAP-008).
-    let selected = settings.snapshot().selected_device_id.as_deref() == Some(id);
+    // The link state follows the camera that is selected at the time of the
+    // report (FR-CAP-008): a client can select another one during a capture.
+    let selected = || settings.is_selected(id);
     drop(starting);
     if let Some(ready) = ready {
         let _ = ready.send(Ok(()));
@@ -863,7 +864,7 @@ fn run_pipeline(
                         .store(first.max(1), Ordering::Relaxed);
                 }
                 last_read = Some(read_done);
-                if last_arrival.is_none() && selected {
+                if last_arrival.is_none() && selected() {
                     settings.link.connected(id);
                 }
                 last_arrival = Some(frame.arrived_at);
@@ -903,11 +904,11 @@ fn run_pipeline(
                 counters
                     .error
                     .store(Some(std::sync::Arc::new(error.clone())));
-                if selected {
+                if selected() {
                     settings.link.lost(id, error, last_arrival);
                 }
             }
-            Ok(()) if selected => settings.link.idle(),
+            Ok(()) if selected() => settings.link.idle(),
             Ok(()) => {}
         }
         capture_result
@@ -930,7 +931,7 @@ fn run_pipeline(
             counters
                 .error
                 .store(Some(std::sync::Arc::new(PIPELINE_FAULT.to_owned())));
-            if selected && settings.link.status() != crate::device_link::LinkStatus::Lost {
+            if selected() && settings.link.status() != crate::device_link::LinkStatus::Lost {
                 settings.link.lost(id, PIPELINE_FAULT, None);
             }
             Err(PIPELINE_FAULT.to_owned())
@@ -2022,6 +2023,41 @@ mod tests {
             .err()
             .expect("stale frame rejected");
         assert!(error.contains("falling behind"));
+    }
+
+    /// FR-CAL-004 "Target check with a slow camera": in weak light a camera with
+    /// automatic exposure can deliver 5 fps. Its newest frame is then up to
+    /// 200 ms old, and the station is not late.
+    #[test]
+    fn fr_cal_004_find_target_works_at_a_low_delivered_rate() {
+        let arrived = std::time::Instant::now() - std::time::Duration::from_millis(220);
+        let settings = settings_with_frame(arrived);
+        let id = "not-a-connected-camera";
+        let find = |delivered_fps: f64| {
+            settings.performance.read().expect("performance")[id]
+                .delivered_fps_bits
+                .store(delivered_fps.to_bits(), Ordering::Relaxed);
+            settings.active_frame_for(id).map(|frame| frame.is_some())
+        };
+        assert_eq!(find(5.0), Ok(true));
+        assert!(find(30.0).expect_err("late").contains("falling behind"));
+        assert!(find(f64::NAN).expect_err("late").contains("falling behind"));
+    }
+
+    /// FR-CAL-004 "Target check with a slow camera": a very low measured rate
+    /// does not make an old frame acceptable. The limit is at most 1 s.
+    #[test]
+    fn fr_cal_004_find_target_refuses_an_old_frame_at_each_rate() {
+        let arrived = std::time::Instant::now() - std::time::Duration::from_millis(1_500);
+        let settings = settings_with_frame(arrived);
+        let id = "not-a-connected-camera";
+        for delivered_fps in [0.0, 0.01, 1.0, 5.0] {
+            settings.performance.read().expect("performance")[id]
+                .delivered_fps_bits
+                .store(f64::to_bits(delivered_fps), Ordering::Relaxed);
+            let error = settings.active_frame_for(id).err().expect("old frame");
+            assert!(error.contains("falling behind"), "{delivered_fps} fps");
+        }
     }
 
     use super::super::luma::decode_luma;

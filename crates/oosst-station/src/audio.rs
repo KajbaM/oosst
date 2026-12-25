@@ -58,6 +58,9 @@ const FIRST_AUDIO_TIMEOUT: Duration = Duration::from_millis(1500);
 /// The wait between two open attempts while the input is lost.
 const RETRY_INTERVAL: Duration = Duration::from_secs(1);
 
+/// The error of a capture that ended with a panic of the DSP worker.
+const WORKER_FAULT: &str = "Microphone lost: the audio worker stopped after an internal error";
+
 /// `POST /api/v1/audio/start` body. The three numeric fields are written
 /// through to the settings (`audio.abs_threshold_db`, `audio.refractory_ms`,
 /// `av_offset_us`), so the schema stays the single source (A3).
@@ -238,6 +241,9 @@ struct AudioRun {
     /// `max` uses (docs/09 §2). The simulated microphone has 1 channel.
     input_channels: AtomicU32,
     selected_channel: AtomicU32,
+    /// A test sets it to stop the worker with a panic.
+    #[cfg(test)]
+    fault: AtomicBool,
 }
 
 impl AudioRun {
@@ -277,6 +283,8 @@ impl AudioRun {
             last_data_us: AtomicI64::new(i64::MIN),
             input_channels: AtomicU32::new(1),
             selected_channel: AtomicU32::new(0),
+            #[cfg(test)]
+            fault: AtomicBool::new(false),
         }
     }
 }
@@ -1546,15 +1554,17 @@ impl AudioService {
             .name("audio-worker".to_owned())
             .spawn(move || {
                 crate::thread_priority::raise(crate::thread_priority::Class::Critical);
-                let result = capture(
-                    &run,
-                    &queues,
-                    &ids,
-                    &ready,
-                    simulator,
-                    camera.as_deref(),
-                    &link,
-                );
+                let result = without_panic(|| {
+                    capture(
+                        &run,
+                        &queues,
+                        &ids,
+                        &ready,
+                        simulator,
+                        camera.as_deref(),
+                        &link,
+                    )
+                });
                 // `capture` reports a loss after the open itself
                 // (`end_capture`, FR-CAP-008).
                 if let Err(error) = result {
@@ -1610,6 +1620,14 @@ fn device_stopped(run: &AudioRun, reason: &str) {
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(reason.to_owned());
     }
+}
+
+/// Gives a panic of `run` as [`WORKER_FAULT`]. A worker that ended with a
+/// panic would leave a run that looks active and finds no sound; as a lost
+/// microphone, the supervisor opens the input again (FR-CAP-008).
+fn without_panic(run: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(run))
+        .unwrap_or_else(|_| Err(WORKER_FAULT.to_owned()))
 }
 
 /// Who opens the input.
@@ -1966,7 +1984,8 @@ fn capture(
     };
     run.opened.store(true, Ordering::Release);
     let _ = ready.send(Ok(()));
-    let result = watch(run, queues, link, &samples, &periods, &mut worker, watchdog);
+    let result =
+        without_panic(|| watch(run, queues, link, &samples, &periods, &mut worker, watchdog));
     end_capture(run, link, result, move || {
         drop(simulated_input);
         drop(native);
@@ -2019,6 +2038,8 @@ fn watch(
     let mut seen = run.captured.load(Ordering::Relaxed);
     let mut last_data_at: Option<Instant> = None;
     while run.running.load(Ordering::Acquire) {
+        #[cfg(test)]
+        assert!(!run.fault.load(Ordering::Relaxed), "a fault of the test");
         // Watchdog (NFR-REL-003): audio must keep arriving.
         let captured = run.captured.load(Ordering::Relaxed);
         let now = Instant::now();

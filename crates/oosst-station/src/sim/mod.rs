@@ -651,7 +651,7 @@ mod tests {
         assert!(snapshot
             .calibrations
             .contains_key(&format!("{CAMERA_ID}|issf_10m_air_pistol")));
-        let cameras = crate::camera::enumerate(&store);
+        let cameras = crate::camera::enumerate(&store).expect("cameras");
         assert_eq!(cameras.len(), 1);
         assert_eq!(cameras[0].id, CAMERA_ID);
         assert!(
