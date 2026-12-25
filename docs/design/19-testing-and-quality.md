@@ -72,6 +72,8 @@ cd web && OOSST_E2E_BROWSERS=firefox,webkit npx playwright test
 
 *(2026-12-25, `ci-parallel-jobs`)* Each Playwright worker has its own station on the ports from `OOSST_E2E_PORT`, with its own settings and library. The tests of one worker run one after the other and share its station. The number of workers is half of the processors, but at most 6. With a larger `--workers`, workers share stations.
 
+*(2026-12-25, `ci-browser-install`)* `tools/ci/install-browsers.sh` installs the browsers in CI (NFR-MAIN-012). Chromium and Firefox use the libraries of the runner image. WebKit needs 161 MB of apt packages, which come from a cache that only `main` saves.
+
 Playwright WebKit is the WebKit engine, not Safari on iPadOS. So the release checklist (§8) has a manual check on an iPad.
 
 The end-to-end tests must cover:

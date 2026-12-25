@@ -138,9 +138,34 @@ jobs:
       # An artifact does not keep the permission to run a file.
       - if: runner.os == 'Linux'
         run: chmod +x target/debug/oosst-station
+      # The apt packages of WebKit, so that a slow mirror does not stop the job
+      # (`tools/ci/install-browsers.sh`, NFR-MAIN-012). Only `main` saves them,
+      # as the build caches. The packages of an older runner image are also
+      # useful: apt downloads only what differs.
+      - if: matrix.part == 'viewing'
+        id: packages
+        run: |
+          playwright=$(node -p "require('./web/node_modules/playwright-core/package.json').version")
+          echo "images=webkit-packages-$ImageOS-" >> "$GITHUB_OUTPUT"
+          echo "key=webkit-packages-$ImageOS-$ImageVersion-$playwright" >> "$GITHUB_OUTPUT"
+          echo "OOSST_APT_CACHE=$HOME/webkit-packages" >> "$GITHUB_ENV"
+      - if: matrix.part == 'viewing'
+        id: packages-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.OOSST_APT_CACHE }}
+          key: ${{ steps.packages.outputs.key }}
+          restore-keys: ${{ steps.packages.outputs.images }}
       - if: runner.os == 'Linux'
         timeout-minutes: 30
         run: tools/ci/install-browsers.sh ${{ matrix.part == 'viewing' && 'firefox webkit' || 'chromium' }}
+        env:
+          OOSST_APT_CACHE_HIT: ${{ steps.packages-cache.outputs.cache-hit }}
+      - if: matrix.part == 'viewing' && github.ref == 'refs/heads/main' && steps.packages-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ env.OOSST_APT_CACHE }}
+          key: ${{ steps.packages.outputs.key }}
       # As in the job `rust-tests`: the test stations write to the fast disk.
       - if: runner.os == 'Windows'
         run: |
