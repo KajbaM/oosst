@@ -49,6 +49,9 @@ pub use source::{FrameSource, RawFrame, SourceFormat};
 
 struct LatestLumaFrame {
     luma: Vec<u8>,
+    /// The frame as the camera sent it, in an MJPEG mode. A preview client
+    /// gets it without a new encoding.
+    mjpeg: Option<Vec<u8>>,
     width: u32,
     height: u32,
     arrived_at: Instant,
@@ -151,6 +154,10 @@ struct PipelineCounters {
     decode_errors: AtomicU64,
     preview_superseded: AtomicU64,
     preview_sent: AtomicU64,
+    /// Preview frames that a client of the running capture did not get,
+    /// because it read too slowly (A10). The camera lost no frame, so `drops`
+    /// of the `perf` message does not have this count.
+    preview_skipped: AtomicU64,
     preview_errors: AtomicU64,
     backpressure_drops: AtomicU64,
     processing_us: AtomicU64,
@@ -295,6 +302,7 @@ impl Default for PipelineCounters {
             decode_errors: AtomicU64::new(0),
             preview_superseded: AtomicU64::new(0),
             preview_sent: AtomicU64::new(0),
+            preview_skipped: AtomicU64::new(0),
             preview_errors: AtomicU64::new(0),
             backpressure_drops: AtomicU64::new(0),
             processing_us: AtomicU64::new(0),
@@ -584,6 +592,7 @@ impl PipelineCounters {
             "processing_fps": processed as f64 / seconds,
             "preview_fps": self.preview_sent.load(Ordering::Relaxed) as f64 / seconds,
             "preview_sent": self.preview_sent.load(Ordering::Relaxed),
+            "preview_skipped": self.preview_skipped.load(Ordering::Relaxed),
             "processing_mean_us": self.processing_us.load(Ordering::Relaxed) / processed.max(1),
             "detections": self.detected.load(Ordering::Relaxed),
             "tracker": self.tracker.load_full().map(|counters| *counters),

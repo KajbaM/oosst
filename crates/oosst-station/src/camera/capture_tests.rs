@@ -353,3 +353,83 @@ fn fr_cap_002_a_new_preview_waits_for_the_session_after_a_mode_change() {
         assert_eq!(doc["running"], false, "{doc}");
     });
 }
+
+/// FR-COACH-002 "Preview of an MJPEG camera": a client that shares the running
+/// capture gets each MJPEG frame at most once and as the camera sent it. A
+/// client with a smaller width limit gets a smaller JPEG.
+#[test]
+fn fr_coach_002_a_shared_preview_sends_the_mjpeg_frame_of_the_camera() {
+    let (width, height) = (320_u32, 240_u32);
+    let settings = std::sync::Arc::new(CameraSettingsStore::with_test_frames(&[]));
+    settings.finish_test_capture(ID);
+    let mut source = Scripted::new(
+        width,
+        height,
+        (0..1_000).collect(),
+        Duration::from_millis(60),
+    );
+    source.format.fourcc = "MJPG".to_owned();
+    let luma: Vec<u8> = (0..width * height).map(|i| (i % width) as u8).collect();
+    let jpeg = super::platform::encode_luma_jpeg(&luma, width, height, 90).expect("jpeg");
+    source.image = jpeg.clone();
+    settings.set_test_source(source);
+    super::ensure_session_capture(ID.to_owned(), std::sync::Arc::clone(&settings))
+        .expect("session capture");
+
+    let preview = |max_width: u32, count: usize| {
+        let (frames, mut reader) = tokio::sync::mpsc::channel(64);
+        let store = std::sync::Arc::clone(&settings);
+        let limits = PreviewLimits {
+            max_width,
+            ..PreviewLimits::default()
+        };
+        let before = count_captured(&settings);
+        let client = std::thread::Builder::new()
+            .name("test-preview".to_owned())
+            .spawn(move || stream_preview(ID, &store, frames, limits))
+            .expect("thread");
+        let got: Vec<Vec<u8>> = (0..count)
+            .map_while(|_| reader.blocking_recv())
+            .map(|frame| frame.expect("jpeg"))
+            .collect();
+        let captured = count_captured(&settings) - before;
+        drop(reader);
+        client.join().expect("client").expect("end of the client");
+        assert_eq!(got.len(), count);
+        (got, captured)
+    };
+    let (full, captured) = preview(width, 8);
+    assert!(full.iter().all(|frame| *frame == jpeg));
+    assert!(captured >= 7, "8 frames of {captured}");
+    let (small, _) = preview(width / 2, 1);
+    let small = image::load_from_memory(&small[0]).expect("image");
+    assert_eq!((small.width(), small.height()), (width / 2, height / 2));
+
+    // A client that does not read misses frames of the preview. They have
+    // their own counter, because the camera lost no frame (A10).
+    let (frames, reader) = tokio::sync::mpsc::channel(1);
+    let store = std::sync::Arc::clone(&settings);
+    let slow = std::thread::Builder::new()
+        .name("test-slow".to_owned())
+        .spawn(move || stream_preview(ID, &store, frames, PreviewLimits::default()))
+        .expect("thread");
+    let doc = || settings.performance_for(ID).expect("performance");
+    let started = Instant::now();
+    while count(&doc(), "preview_skipped") < 3 {
+        assert!(started.elapsed() < Duration::from_secs(10), "{}", doc());
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    drop(reader);
+    slow.join().expect("client").expect("end of the client");
+    let doc = doc();
+    let drops = ["pipeline_drops", "backpressure_drops", "preview_errors"];
+    assert_eq!(drops.map(|key| count(&doc, key)), [0; 3], "{doc}");
+    settings.stop_other_session_captures("no camera");
+}
+
+fn count_captured(settings: &CameraSettingsStore) -> u64 {
+    count(
+        &settings.performance_for(ID).expect("performance"),
+        "captured",
+    )
+}
