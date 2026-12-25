@@ -155,7 +155,7 @@ function ImageQualityPanel({ deviceId }: { deviceId: string }) {
           })}
         />
         <WizardCheck
-          ok={quality.exposure_ok}
+          ok={quality.blur_mm == null ? null : quality.exposure_ok}
           label={t('wizard.imageQuality.blur', {
             blur: quality.blur_mm == null ? '--' : quality.blur_mm.toFixed(3),
           })}
@@ -170,7 +170,15 @@ function ImageQualityPanel({ deviceId }: { deviceId: string }) {
       </ul>
       {!quality.sharp && <Advice text={t('wizard.imageQuality.focusAdvice')} />}
       {!quality.contrast_ok && <Advice text={t('wizard.imageQuality.contrastAdvice')} />}
-      {!quality.exposure_ok && <Advice text={t('wizard.imageQuality.exposureAdvice')} />}
+      {!quality.exposure_ok && (
+        <Advice
+          text={t(
+            quality.blur_mm == null
+              ? 'wizard.imageQuality.exposureUnknown'
+              : 'wizard.imageQuality.exposureAdvice',
+          )}
+        />
+      )}
       {rate?.low && <Advice text={lowRateAdvice(rate)} />}
     </>
   );

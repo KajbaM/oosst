@@ -511,6 +511,8 @@ const en = {
     'Add light on the target, or raise the exposure or the gain a little.',
   'wizard.imageQuality.exposureAdvice':
     'Set the exposure time to 2 ms or less, and add light if the image gets dark.',
+  'wizard.imageQuality.exposureUnknown':
+    'The camera does not report its exposure time, so the station cannot calculate the blur. Use much light: the camera then uses a shorter exposure time.',
   'wizard.imageQuality.fpsAdvice':
     'Turn off auto-exposure priority, or lower the exposure time, so the camera keeps its frame rate.',
   'wizard.scale.instruction': 'Aim at the target and hold the gun still for at least 1 s.',
