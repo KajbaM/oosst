@@ -4,6 +4,7 @@ import { t } from '../i18n';
 import LiveGraphs from '../LiveGraphs';
 import { DEBUG_VIEWS, type DebugView } from '../PreviewDebugOverlay';
 import type { CoachPanelContext } from './panels';
+import { useStateOf } from '../useStateOf';
 import { ringReferenceDistances } from './ringReference';
 import { useOnScreen } from './visibility';
 
@@ -20,14 +21,23 @@ export function CameraPanel({ context }: { context: CoachPanelContext }) {
   // `roi` shows the detected circle and the calibrated centre crosshair.
   const [view, setView] = useState<DebugView>('roi');
   const [confidence, setConfidence] = useState<number | null>(null);
-  const [failed, setFailed] = useState(false);
   const { snapshot, camera } = context;
+  // Another session or camera starts the preview again.
+  const [error, setError] = useStateOf(`${snapshot.session_id} ${camera.deviceId}`, '');
   const cameraSession =
     snapshot.input_mode === 'camera' && (snapshot.status === 'running' || snapshot.status === 'paused');
   let body;
   if (!cameraSession) body = <p className="coach-empty">{t('coach.camera.needsSession')}</p>;
   else if (!camera.deviceId) body = <p className="coach-empty">{t('coach.camera.noCamera')}</p>;
-  else if (failed) body = <p className="coach-empty">{t('coach.camera.error')}</p>;
+  else if (error !== '')
+    body = (
+      <div className="coach-empty" role="alert">
+        <p>{error}</p>
+        <button type="button" className="button button-secondary" onClick={() => setError('')}>
+          {t('preview.tryAgain')}
+        </button>
+      </div>
+    );
   else if (!onScreen) body = <p className="coach-empty">{t('coach.camera.offScreen')}</p>;
   else
     body = (
@@ -37,7 +47,9 @@ export function CameraPanel({ context }: { context: CoachPanelContext }) {
         targetId={snapshot.target_id}
         alt={t('coach.camera.alt')}
         frameSize={camera.frameSize}
-        onError={() => setFailed(true)}
+        onError={(reason) =>
+          setError(reason ? t('readiness.camera.error', { error: reason }) : t('preview.failed'))
+        }
         onConfidence={(value) => setConfidence(value === null ? null : Math.round(value * 100))}
       />
     );
