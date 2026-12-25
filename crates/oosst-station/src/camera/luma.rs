@@ -5,6 +5,7 @@
 //! decoded plane through the same extractor, so one implementation checks
 //! the geometry of every format (A2).
 
+use super::jpeg_scan;
 use oosst_core::vision::luma::{extract_luma_into, LumaError, PixelFormat, RawFrame};
 
 /// How the station gets the luma plane of a V4L2 FourCC.
@@ -80,8 +81,31 @@ pub(super) fn decode_luma_into(
 /// can fill the missing rows with grey, and a grey half disc is a wrong
 /// measurement. A camera can have unusual headers, padding, or no end
 /// marker, so these are accepted.
+///
+/// A frame that lost a USB packet has less image data, and each block after
+/// the loss is at a wrong position. [`jpeg_scan`] makes such a loss
+/// visible.
 fn decode_mjpeg_luma_into(
     bytes: &[u8],
+    geometry: &FrameGeometry<'_>,
+    out: &mut Vec<u8>,
+) -> Result<(), String> {
+    let data = jpeg_scan::image_data(bytes)
+        .map_err(|problem| format!("Could not decode camera frame: {problem}"))?;
+    match decode_jpeg(data.bytes, !data.complete, geometry, out) {
+        Err(problem) if !data.complete => match jpeg_scan::complete(bytes) {
+            Some(bytes) => decode_jpeg(bytes, false, geometry, out),
+            None => Err(problem),
+        },
+        result => result,
+    }
+}
+
+/// The Y plane of the JPEG frame `bytes` into `out`. In the strict mode,
+/// missing or wrong image data is an error.
+fn decode_jpeg(
+    bytes: &[u8],
+    strict: bool,
     geometry: &FrameGeometry<'_>,
     out: &mut Vec<u8>,
 ) -> Result<(), String> {
@@ -95,7 +119,7 @@ fn decode_mjpeg_luma_into(
         |error: zune_jpeg::errors::DecodeErrors| format!("Could not decode camera frame: {error}");
     decoder.decode_headers().map_err(failed)?;
     // The strict mode after the headers applies to the image data only.
-    decoder.set_options(decoder.options().set_strict_mode(true));
+    decoder.set_options(decoder.options().set_strict_mode(strict));
     let (width, height) = decoder
         .dimensions()
         .ok_or_else(|| "Could not decode camera frame: no image size".to_owned())?;
@@ -127,7 +151,7 @@ pub(super) fn decode_luma(bytes: &[u8], geometry: &FrameGeometry<'_>) -> Result<
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::{decode_luma, decode_luma_into, FrameGeometry};
     use oosst_core::vision::luma::{extract_luma, PixelFormat, RawFrame, Y16_DEFAULT_BITS};
 
@@ -265,7 +289,7 @@ mod tests {
     }
 
     /// A 640×480 colour JPEG of a target with sensor noise.
-    fn target_jpeg() -> (Vec<u8>, FrameGeometry<'static>) {
+    pub(in crate::camera) fn target_jpeg() -> (Vec<u8>, FrameGeometry<'static>) {
         let (w, h) = (640_u32, 480_u32);
         let mut noise = 1_u32;
         let rgb: Vec<u8> = (0..w * h)
@@ -323,6 +347,27 @@ mod tests {
             ("zeros before a header", header_zeros),
         ] {
             assert!(decode_luma(&frame, &size).expect(name) == good, "{name}");
+        }
+    }
+
+    /// FR-CAP-004 "Lost USB packet": a frame with its end marker, but without
+    /// a part of its image data. The loss is at 40 positions of the frame.
+    #[test]
+    fn fr_cap_004_a_jpeg_that_lost_a_usb_packet_is_refused() {
+        let (jpeg, size) = target_jpeg();
+        for lost in [512, 1024, 3060] {
+            for step in 0..40 {
+                let start = 700 + step * (jpeg.len() - lost - 702) / 39;
+                let frame = [&jpeg[..start], &jpeg[start + lost..]].concat();
+                assert!(frame.ends_with(&[0xFF, 0xD9]));
+                let padded = [frame.as_slice(), &[0; 700]].concat();
+                for (name, frame) in [("frame", frame), ("padded frame", padded)] {
+                    assert!(
+                        decode_luma(&frame, &size).is_err(),
+                        "{name} without {lost} bytes at {start}"
+                    );
+                }
+            }
         }
     }
 

@@ -39,6 +39,9 @@ jpeg-encoder = "0.7"
 zune-core = "0.5"
 zune-jpeg = "0.5"
 libm.workspace = true
+# The marker search in an MJPEG frame (FR-CAP-004). The crate is already in
+# the tree through `axum`.
+memchr = "2"
 # mDNS/DNS-SD advertisement of `_oosst._tcp` (FR-NET-004, ADR-013). The
 # `log` output reaches `tracing`; the async API is not used.
 mdns-sd = { version = "0.23", default-features = false, features = ["logging"] }
