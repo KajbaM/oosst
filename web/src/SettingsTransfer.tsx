@@ -1,8 +1,10 @@
 import { Download, FileJson, Upload } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { errorMessage, requestJson } from './api';
+import { reloadAppSettings } from './appSettings';
 import './Library.css';
 import { downloadFromStation } from './download';
+import { settingsReplaced } from './equipment';
 import { t } from './i18n';
 import { DialogFocus } from './keyboard';
 import { importProblems, isImportPlan, planLines, type ImportPlan } from './importPlan';
@@ -67,6 +69,9 @@ export default function SettingsTransfer() {
       await requestJson<unknown>('/api/v1/settings/import', { method: 'POST', body: pending.text });
       setPending(null);
       setStatus(t('settingsFile.imported'));
+      // The open forms and the views show the values of the file.
+      settingsReplaced();
+      void reloadAppSettings();
     } catch (reason) {
       setProblems(importProblems(reason));
     } finally {

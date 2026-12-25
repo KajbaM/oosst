@@ -33,6 +33,12 @@ export function loadAppSettings(): Promise<void> {
   return loading;
 }
 
+/** Reads the settings again, for example after an import of a settings file. */
+export function reloadAppSettings(): Promise<void> {
+  loading = null;
+  return loadAppSettings();
+}
+
 /** The value at a dotted key of the settings, or `undefined`. */
 export function valueAt(value: unknown, path: string): unknown {
   let node = value;
