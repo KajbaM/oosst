@@ -606,6 +606,8 @@ The wizard ends with a summary: the difference between the calibration at the st
 
 *Changed 2026-12-24 (change `wizard-first`, FR-CAL-007):* the wizard is the first section of Settings → Calibration. The manual tools, the manual values and the version history follow. While the wizard runs, the page hides its own preview and the manual tools, and the Settings view shows no calibration banner. The end of the wizard has the button "Open the Live view".
 
+*Changed 2026-12-25 (change `wizard-ready-note`, FR-CAL-007):* after the scale lock, the wizard with all steps says that the station is ready to measure shots and that the next steps are optional. It then has the button "Open the Live view", and "Stop wizard" becomes "Close wizard".
+
 *Implementation (2026-12-23, `oosst_core::wizard`, `10` §6):* the wizard has the eight steps.
 - Step 1: the frame rate (`ui.footer.fps_warn_pct`, FR-CAP-012) and the flicker (`ui.footer.flicker_warn_pct`, FR-PAR-011) decide the step. Automatic exposure and an auto-exposure priority that is on give only advice, because a camera can hide these controls. "Do the step again" reads the controls again.
 - Step 8 has the teach buttons of the microphone settings page (§7.2). One taught fire kind passes it. The step changes no calibration parameter.

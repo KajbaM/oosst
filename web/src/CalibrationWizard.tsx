@@ -5,7 +5,7 @@ import CalibrationDiffTable from './CalibrationDiffTable';
 import { useCameraPerformance } from './cameraPerformance';
 import { FOCUS_POLL_MS, FocusMeter } from './FocusMeter';
 import { t, type MessageKey } from './i18n';
-import { canAccept, canSkip } from './wizardAccept';
+import { canAccept, canSkip, stationReady } from './wizardAccept';
 import { useLoad } from './useLoad';
 import WizardCheck from './WizardCheck';
 import WizardPreview from './WizardPreview';
@@ -441,6 +441,7 @@ export default function CalibrationWizard({
   const view = state?.active ? state.wizard : null;
   const storage = state?.active ? state.storage : null;
   const running = Boolean(view);
+  const ready = view !== null && stationReady(view, storage?.stored === true);
   useEffect(() => {
     onActive?.(running);
     return () => onActive?.(false);
@@ -548,6 +549,11 @@ export default function CalibrationWizard({
                 {t('wizard.notStored', { message: storage.message ?? '' })}
               </p>
             )}
+            {ready && (
+              <p className="wizard-ready" role="status">
+                {t('wizard.ready')}
+              </p>
+            )}
             <div className="wizard-actions">
               {!view.finished && (
                 <>
@@ -577,9 +583,9 @@ export default function CalibrationWizard({
                   </button>
                 </>
               )}
-              {view.finished && onLive && (
+              {(view.finished || ready) && onLive && (
                 <button
-                  className="button button-primary"
+                  className={view.finished ? 'button button-primary' : 'button button-secondary'}
                   type="button"
                   disabled={busy}
                   onClick={() => void send(PATH, 'DELETE').then((closed) => closed && onLive())}
@@ -588,12 +594,12 @@ export default function CalibrationWizard({
                 </button>
               )}
               <button
-                className={view.finished ? 'button button-secondary' : 'button button-danger'}
+                className={view.finished || ready ? 'button button-secondary' : 'button button-danger'}
                 type="button"
                 disabled={busy}
                 onClick={() => void send(PATH, 'DELETE')}
               >
-                {t(view.finished ? 'wizard.close' : 'wizard.stop')}
+                {t(view.finished || ready ? 'wizard.close' : 'wizard.stop')}
               </button>
             </div>
           </div>

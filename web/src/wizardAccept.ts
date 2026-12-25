@@ -38,3 +38,15 @@ export function canAccept(view: WizardView): boolean {
 export function canSkip(view: WizardView): boolean {
   return view.single || !view.scale_missing || view.current !== 'scale_lock';
 }
+
+/**
+ * True when the chained wizard is past the scale lock, but not at its end
+ * (FR-CAL-007): the camera has a stored scale, so the station can already
+ * measure shots, and the next steps are optional.
+ */
+export function stationReady(view: WizardView, stored: boolean): boolean {
+  const scale = view.steps.find(({ step }) => step === 'scale_lock');
+  return (
+    stored && !view.single && !view.finished && (scale?.status === 'passed' || scale?.status === 'skipped')
+  );
+}
