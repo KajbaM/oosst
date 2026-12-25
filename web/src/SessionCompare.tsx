@@ -55,7 +55,9 @@ export default function SessionCompare({
   onUseAsModel: (id: string) => void;
 }) {
   const [preferences] = useAnalysisPreferences();
-  const [otherId, setOtherId] = useState('');
+  const [chosenId, setChosenId] = useState('');
+  // The open session is not in `sessions`: it has no comparison with itself.
+  const otherId = sessions.some((item) => item.id === chosenId) ? chosenId : '';
   const { data: other, error } = useLoad<Side>(
     otherId ? `/api/v1/history/sessions/${encodeURIComponent(otherId)}` : null,
     {
@@ -75,7 +77,7 @@ export default function SessionCompare({
         <h3>{t('compare.title')}</h3>
         <label>
           {t('compare.with')}
-          <select value={otherId} onChange={(event) => setOtherId(event.target.value)}>
+          <select value={otherId} onChange={(event) => setChosenId(event.target.value)}>
             <option value="">{t('compare.none')}</option>
             {sessions.map((item) => (
               <option key={item.id} value={item.id}>
