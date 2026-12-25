@@ -242,6 +242,7 @@ test('E2E-11 pair a coach with a PIN; a viewer cannot run commands', async ({ pa
 
     // A remote browser without a token goes to the pairing page.
     const coachPage = await coach.newPage();
+    await startInAdvancedMode(coachPage);
     await coachPage.goto(`${remote}/`);
     await expect(coachPage).toHaveURL(`${remote}/pair?reason=unauthorized`);
     await expect(coachPage.getByText('This device is not paired with the station.')).toBeVisible();
@@ -264,6 +265,14 @@ test('E2E-11 pair a coach with a PIN; a viewer cannot run commands', async ({ pa
       await sessionAction(coachPage, 'session.discard', { session_id: sessionId, confirm: true }),
     ).toMatchObject({ status: 403, body: { error: { code: 'not_allowed' } } });
     expect((await session()).status).toBe('running');
+
+    // A coach gets no field that only the owner can change (docs/17 §2).
+    await openSettings(coachPage, 'Station');
+    const lane = coachPage.getByRole('form', { name: 'Lane and coaching' });
+    await expect(lane.getByRole('spinbutton', { name: 'Camera preview JPEG quality' })).toBeVisible();
+    await expect(lane.getByRole('spinbutton', { name: 'Lane number' })).toHaveCount(0);
+    await expect(coachPage.getByRole('form', { name: 'Data storage' })).toHaveCount(0);
+    await coachPage.getByRole('tab', { name: 'Live', exact: true }).click();
 
     // The owner adds a viewer, and the viewer pairs with the PIN.
     const viewerPin = await addDevice(section, 'viewer');

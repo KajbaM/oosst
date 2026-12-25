@@ -302,8 +302,10 @@ pub const ROUTES: &[(&str, &str, Class)] = &[
     ("POST", "/api/v1/hub/range/command", C),
 ];
 
-/// Settings groups that only the owner can change (docs/17 §2).
-const OWNER_SETTINGS: [&str; 2] = ["network", "station"];
+/// Settings groups that only the owner can change (docs/17 §2): the
+/// network, the station and the data management. `OWNER_SETTINGS` of
+/// `web/src/access.ts` has the same groups.
+const OWNER_SETTINGS: [&str; 3] = ["network", "station", "storage"];
 
 pub fn command_class(name: &str) -> Option<Class> {
     COMMANDS.iter().find_map(|(row, class)| {
@@ -678,6 +680,10 @@ mod tests {
             Role::Coach,
             &json!({"station.port": 1})
         ));
+        // `storage.backups_keep` 0 deletes the automatic backups.
+        let storage = json!({"storage": {"backups_keep": 0}});
+        assert!(settings_patch_allowed(Role::Owner, &storage));
+        assert!(!settings_patch_allowed(Role::Coach, &storage));
         assert!(settings_patch_allowed(Role::Coach, &json!({"metrics": {}})));
         assert!(settings_patch_allowed(
             Role::Coach,
