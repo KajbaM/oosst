@@ -129,6 +129,10 @@ Priority: M (Must) · Milestone: M4–M8 · Ref: 17 §4 · Origin: `docs/archive
 - **WHEN** a client reads or deletes an item that does not exist on each route with an id, sends a wrong method, asks for an unknown path under `/api/`, or sends a session command that the session refuses (`crates/oosst-station/src/api_route_tests.rs`)
 - **THEN** each error answer has `error.code` and a text in `error.message`: 404 `not_found`, 405 `method_not_allowed` and 409 `invalid_state`
 
+#### Scenario: Text filter of the session list
+- **WHEN** the library has the sessions "100% dry" and "100 dry", and a client asks for `GET /api/v1/sessions?q=` with the text `0%` (`crates/oosst-station/src/history/tests_reads.rs`)
+- **THEN** the answer has only the session "100% dry", because `%`, `_` and `\` in the filter stand for themselves
+
 ### Requirement: FR-NET-001 Local-only binding by default
 By default (`network.lan_enabled` false), the station SHALL listen on `127.0.0.1` only. With LAN access on, it SHALL listen on all interfaces and SHALL give a remote client without a token only the UI files and the pairing endpoints. A change SHALL apply after a restart. On Windows, the Network page SHALL then show the firewall commands. The station SHALL NOT run them.
 
@@ -318,3 +322,41 @@ Priority: S (Should) · Milestone: M9 · Ref: 17 §3.4 · Origin: OpenSpec chang
 #### Scenario: The lists of a state message do not grow with the session
 - **WHEN** an actor-level session reaches 300 shots and then 900 shots with the same shot cycle
 - **THEN** the JSON length of `shots`, `episodes` and `sound_events` together in the `state` message at 900 shots is at most 10 % larger than at 300 shots
+
+### Requirement: FR-NET-012 A pairing does not replace the owner
+The station SHALL refuse a pairing with the `client_id` of a client that has the role `owner`, with 409 `is_owner`. The owner SHALL keep its role and its token, the owner claim SHALL stay closed, and the pairing SHALL stay open for another device.
+
+Priority: M (Must) · Milestone: - · Ref: 17 §2
+
+#### Scenario: Pairing with the id of the owner
+- **WHEN** a device owns a `--headless` station, and a client in the claim window sends the correct PIN with the `client_id` of the owner (`crates/oosst-station/src/pairing_claim_tests.rs`)
+- **THEN** the client gets 409 `is_owner`, the token of the owner still opens the owner routes, no claim is possible, and another `client_id` can pair with the same PIN
+
+#### Scenario: Text of the pairing page
+- **WHEN** the station refuses the pairing with 409 (`web/src/PairPage.test.ts`)
+- **THEN** the page shows "This device is the owner of the station. Pair another device."
+
+### Requirement: FR-NET-013 Wake of the client device
+When the page is visible again or the network comes back, the client SHALL connect at once if it has no connection, and SHALL end an open connection that gives no message in 3 s. The client SHALL replace its clock samples when a new sample shows that a clock stopped. A hidden page SHALL NOT count lost render frames.
+
+Priority: S (Should) · Milestone: - · Ref: 17 §3.8 · Origin: `stream-wake`
+
+#### Scenario: Page visible again without a connection
+- **WHEN** the client waits for its next attempt to connect, and the page is visible again or the browser is online again (`web/src/streamWake.test.ts`)
+- **THEN** the client connects at once, makes no second socket, and starts again with the shortest delay between two attempts
+
+#### Scenario: Socket that died in the sleep
+- **WHEN** the page is visible again and the open socket gives no message in 3 s
+- **THEN** the client closes the socket and connects again with a resume
+
+#### Scenario: Live socket after the wake
+- **WHEN** the page is visible again and the station sends a message in 3 s
+- **THEN** the client keeps the socket
+
+#### Scenario: Clock that stopped in the sleep
+- **WHEN** the offset of a new clock sample differs from the best sample by more than half of both round trips and 5 ms
+- **THEN** the client uses only the new sample, also when its round trip is longer
+
+#### Scenario: Hidden page
+- **WHEN** the page is hidden for 60 s and visible again
+- **THEN** `client.perf` counts no lost frame for this time

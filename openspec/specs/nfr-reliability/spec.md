@@ -161,7 +161,7 @@ Priority: S (Should) · Milestone: - · Ref: 13 §11
 - **THEN** the page shows the error and the button "Load the page again"
 
 ### Requirement: NFR-REL-008 A slow camera does not stop the station
-A camera driver call of an API request SHALL NOT run on a worker of the async runtime. While a camera does not answer, the station SHALL answer the other requests and SHALL continue the live streams. A mode change, a control change and a scale lock SHALL be stored also when the client leaves before the answer.
+A camera driver call of an API request SHALL NOT run on a worker of the async runtime. While a camera does not answer, the station SHALL answer the other requests and SHALL continue the live streams. A mode change, a control change, a scale lock and a zero change SHALL be stored also when the client leaves before the answer.
 
 Priority: M (Must) · Milestone: - · Ref: 14 §8.1
 
@@ -172,6 +172,10 @@ Priority: M (Must) · Milestone: - · Ref: 14 §8.1
 #### Scenario: The client leaves before the answer
 - **WHEN** the request of a mode change, a control change or a scale lock ends before the camera answers (`crates/oosst-station/src/main.rs`)
 - **THEN** the change continues, and the station stores it
+
+#### Scenario: The client leaves before the answer of a zero change
+- **WHEN** a client sends `POST /api/v1/session/zero` during a camera session and leaves before the answer (`crates/oosst-station/src/ws_calibration_tests.rs`)
+- **THEN** the session, the camera calibration and the calibration version all get the new zero
 
 ### Requirement: NFR-REL-009 A power cut does not damage the settings
 The station SHALL replace a settings file, the station list or the tokens of the hub only with a file whose data is on the disk. When the station cannot read such a file at the start, it SHALL start with the default values, SHALL show the reason for a settings file, and SHALL accept the next save. That save SHALL keep the damaged file as `<name>.damaged.json`.
@@ -193,6 +197,10 @@ Priority: M (Must) · Milestone: - · Ref: 14 §10
 #### Scenario: Slow disk
 - **WHEN** the disk does not answer during a save of the camera settings (`crates/oosst-station/src/camera/platform.rs`)
 - **THEN** the vision thread reads the former settings without a wait
+
+#### Scenario: Equal settings
+- **WHEN** the station saves camera settings that are equal to the stored settings (`crates/oosst-station/src/camera/platform.rs`)
+- **THEN** the station does not write the file, and it writes the file again when the file is absent or damaged
 
 ### Requirement: NFR-REL-010 The user can restore a damaged library
 When the library does not open, the station SHALL stop without a change of the library. The message SHALL name the library, the reason and what to do. `oosst-station restore-library` SHALL put the newest good backup in the place of a damaged library and SHALL keep the damaged library with its WAL file. It SHALL change nothing for a good library, for a library in use, or without a good backup.
@@ -306,3 +314,79 @@ Priority: M (Must) · Milestone: - · Ref: 14 §10
 #### Scenario: Full disk at the start
 - **WHEN** the station starts with less than 8 MB free, and the folder has 4 automatic backups
 - **THEN** it deletes the oldest automatic backups until 64 MB are free, but keeps the newest one, and starts; without room after that, the message says that the disk is full
+
+### Requirement: NFR-REL-017 The History work in the background does not delay or stop the recording
+While a session is `created`, `running` or `paused`, the station SHALL NOT start the recompute of a stored session in the background. It SHALL continue this work after the end of the session. When one History operation has an internal error, the station SHALL give an error for this operation only, and SHALL store the next shots.
+
+Priority: M (Must) · Milestone: - · Ref: 16 §6
+
+#### Scenario: Update with an old library
+- **WHEN** the station starts with 40 sessions of an older core version, and a session starts at once (`crates/oosst-station/src/history/tests_writer.rs`)
+- **THEN** the station recomputes no more session while the session is `running` or `paused`, and it recomputes all 40 sessions after the end
+
+#### Scenario: Internal error in one operation
+- **WHEN** a History operation panics while a session runs
+- **THEN** the operation gives an error, `history.errors` of `GET /api/v1/diagnostics` counts it, and the next save of the session is good
+
+#### Scenario: Other file in the backup folder
+- **WHEN** the backup folder has a file with a name such as `oosst-my-library-copy1-auto.db` (`crates/oosst-station/src/history/backups.rs`)
+- **THEN** the list of the backups does not show it, and the daily backup continues
+
+### Requirement: NFR-REL-015 A change finishes when the client leaves
+The station SHALL finish each accepted request that changes data, settings or devices, also when the client closes the connection before the answer. A stored value and the value in use SHALL agree after such a request. A defect in one change request SHALL give 500 `internal` and SHALL NOT stop the station.
+
+Priority: M (Must) · Milestone: - · Ref: 17 §4
+
+#### Scenario: The client leaves during a settings change
+- **WHEN** a client sends `PATCH /api/v1/settings/app` and closes the connection at the first wait of the request (`crates/oosst-station/src/change_task_tests.rs`)
+- **THEN** the settings file and the camera path have the new value
+
+#### Scenario: The client leaves during the owner claim
+- **WHEN** a client sends `POST /api/v1/pairing/claim` to a `--headless` station and closes the connection while the station stores the owner (`crates/oosst-station/src/change_task_tests.rs`)
+- **THEN** the owner is stored, and the claim is not reserved: after the removal of this owner, the claim is open again
+
+#### Scenario: A request has a defect
+- **WHEN** the handler of a change request panics (`crates/oosst-station/src/change_task_tests.rs`)
+- **THEN** the client gets 500 with the JSON error body of docs/17 and the code `internal`
+
+### Requirement: NFR-REL-016 One device cannot use up the station
+The station SHALL accept at most 64 open connections (160 on a hub) from one LAN address and 512 from all LAN addresses, SHALL count each connection that it closes for this reason, and SHALL have no limit for a loopback peer. It SHALL end the connection of a device that does not answer for 60 s. It SHALL run at most 32 camera previews, 24 of them for LAN addresses and 8 for one LAN address. A WebSocket message of a client SHALL have at most 256 KiB.
+
+Priority: M (Must) · Milestone: - · Ref: 14 §9
+
+#### Scenario: Too many connections from one address
+- **WHEN** one LAN address has 64 open connections and opens one more (`crates/oosst-station/src/connections.rs`)
+- **THEN** the station closes the new connection, another address and a loopback peer can connect, and a closed connection gives its place back
+
+#### Scenario: Too many connections from many addresses
+- **WHEN** 512 LAN addresses have one open connection each
+- **THEN** the station closes the next connection of a LAN address, and a loopback peer can connect 512 times
+
+#### Scenario: A device disappears
+- **WHEN** a device leaves the network without the end of its connection
+- **THEN** the connection has a keepalive and, on Linux, a user timeout of 60 s, so the system ends it
+
+#### Scenario: Too many previews
+- **WHEN** 32 camera previews run and a client opens one more (`crates/oosst-station/src/connection_limit_tests.rs`)
+- **THEN** the client gets 503 `unavailable` with a text that tells to close a preview, and after the end of one preview the next request gets the preview
+
+#### Scenario: One device opens many previews
+- **WHEN** one LAN address has 8 camera previews and opens one more (`crates/oosst-station/src/connection_limit_tests.rs`)
+- **THEN** the client gets 503 `unavailable`, and another address and the browser at the station get a preview
+
+#### Scenario: A WebSocket message above the limit
+- **WHEN** a client sends a text message of 256 KiB + 1 byte (`crates/oosst-station/src/connection_limit_tests.rs`)
+- **THEN** the station closes this connection, and the other clients keep their streams
+
+### Requirement: NFR-REL-018 Pictures come back after a loss of the canvas
+When the browser gives an empty canvas back (event `contextrestored`), the UI SHALL draw each target, chart and preview again from its data, without an action of the user. The UI SHALL NOT use a cached layer from before the loss.
+
+Priority: S (Should) · Milestone: - · Origin: `canvas-restore`
+
+#### Scenario: History after a loss of all canvases
+- **WHEN** all canvases of the History view are empty and the browser sends `contextrestored` (`web/e2e/scopeGraphs.spec.ts`)
+- **THEN** the target and each chart have the same pixels as before
+
+#### Scenario: Loss of a cached layer
+- **WHEN** the browser sends `contextrestored` for a layer that is not in the page (`web/src/canvasRestore.test.tsx`)
+- **THEN** each picture draws again

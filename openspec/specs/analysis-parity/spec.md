@@ -18,6 +18,10 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §5.1 · Origin: `docs/design/03-
 - **WHEN** the aim leaves the canvas for the outside hold and comes back during the auto-replay
 - **THEN** the new trace starts at the first sample after the return, the replay stops, and the replay position is cleared
 
+#### Scenario: The first picture of a new episode
+- **WHEN** the first sample of a new episode arrives while a replay plays (`web/src/TargetView.test.tsx`)
+- **THEN** the first picture of the new episode shows its complete trace without a replay position, and a late animation frame of the former replay changes nothing
+
 ### Requirement: FR-PAR-002 Colour-interval model
 The core SHALL colour each trace sample by its time relative to the shot with a before-shot colour, an after-shot colour and an ordered list of intervals {begin_ms, end_ms, colour}, where a later interval wins in an overlap. The core SHALL have one preset, "OOSST default". A stored preset value `classic` SHALL load as "OOSST default" (`21` Q-UX-2).
 

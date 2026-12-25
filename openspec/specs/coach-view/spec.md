@@ -52,6 +52,14 @@ Priority: M (Must) · Milestone: M7 · Ref: 13 §5.2 · Origin: `docs/archive/04
 - **WHEN** the user hides the panel or leaves the Coach view
 - **THEN** the client closes the preview stream and sets its debug mode to `raw`, and the station counts no preview frames for that client
 
+#### Scenario: Preview of an MJPEG camera
+- **WHEN** a session uses a camera with MJPEG 320×240 frames 60 ms apart, and a preview client with 25 fps shares the capture (`crates/oosst-station/src/camera/capture_tests.rs`)
+- **THEN** the client gets the bytes of each frame as the camera sent them, and at most once; a client with the width limit 160 gets a JPEG of 160×120 px
+
+#### Scenario: Preview client that does not read
+- **WHEN** a preview client that shares the capture of a session does not read its frames
+- **THEN** `camera.performance.preview_skipped` of `GET /api/v1/diagnostics` counts each frame that the client does not get, and the counts of lost camera frames do not change
+
 ### Requirement: FR-COACH-004 Live distance and speed graphs for the current episode
 The Coach view SHALL have a live graphs panel that shows the distance from the centre and the speed of the current aiming episode against time. The graphs SHALL show the 10-ring and 9-ring distances as reference lines, and SHALL mark each shot and its control window.
 
@@ -85,6 +93,10 @@ Priority: M (Must) · Milestone: M7 · Ref: 13 §5.2 · Origin: `docs/archive/04
 #### Scenario: Quick tags come from the settings schema
 - **WHEN** the station has no changed value for `coach.quick_tags`
 - **THEN** the panel shows "flinch", "good follow-through", "late", "breathing" and "trigger"
+
+#### Scenario: Notes of the former session
+- **WHEN** the session changes from a session with the note "flinch" to a session without notes (`web/src/viewLoads.test.tsx`)
+- **THEN** no render of the new session shows the note "flinch"
 
 ### Requirement: FR-COACH-006 Sound event log panel with promote and reject
 The Coach view SHALL have a sound event log panel. Each row SHALL show the decision, the reason, the level, the similarity and a mini waveform, newest first. The panel SHALL let the user promote a rejected event and reject an accepted shot (FR-SHOT-011).

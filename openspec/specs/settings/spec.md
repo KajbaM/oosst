@@ -281,7 +281,7 @@ Priority: M (Must) · Milestone: M8 · Ref: 13 §7.4 · Origin: `docs/archive/04
 
 #### Scenario: Metrics settings form
 - **WHEN** the user opens the Settings page
-- **THEN** the "Metrics" form has a control for each `metrics.*` key with the schema range, and Apply stores the values in the app settings for the next session and the History recompute
+- **THEN** the "Metrics" form has a control for each `metrics.*` key with the schema range, and Apply stores the values in the app settings for the next session, and the page says that a stored session keeps its metric settings (FR-MET-002)
 
 #### Scenario: Analysis settings reach History
 - **WHEN** the user sets `analysis.min_n_correlation` to 3 on the Settings page

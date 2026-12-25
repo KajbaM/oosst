@@ -52,6 +52,14 @@ Priority: M (Must) · Milestone: M8 · Ref: 10 §7 · Origin: `docs/archive/04-f
 - **WHEN** the user enters an eye height outside the range of `tools.eye_height_m`
 - **THEN** the tool shows a validation message and shows no mounting height
 
+#### Scenario: Failed read of the disciplines
+- **WHEN** the first read of the disciplines fails, and the next read works (`web/src/viewLoads.test.tsx`)
+- **THEN** the Tools view shows the error, reads the disciplines again after 5 s, and shows no error after the good answer
+
+#### Scenario: Equipment values after a typed value
+- **WHEN** the user types an image width of 1000 px, and the equipment profile with 1920 × 1080 px arrives later (`web/src/viewLoads.test.tsx`)
+- **THEN** the width stays 1000 px, and the height becomes 1080 px
+
 ### Requirement: FR-TOOL-004 Lens/FOV calculator
 The system SHALL have a lens calculator. For a discipline, a practice distance, an eye offset, a pixel pitch and an image width, it SHALL calculate the focal length from a wanted black diameter in px, or the black diameter in px from a focal length. It SHALL show the scale in px per nominal mm and the horizontal field of view in nominal mm.
 

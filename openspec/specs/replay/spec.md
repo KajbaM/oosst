@@ -30,6 +30,18 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §6 · Origin: `docs/archive/04-f
 - **WHEN** the user opens a shot from the Live view, a newer session ends, and the user opens History again (`web/e2e/live.spec.ts`)
 - **THEN** History opens the newer session, and a session of the list opens with its last shot
 
+#### Scenario: Reads of a stored session
+- **WHEN** the user opens History with a stored session (`web/src/historyLoads.test.tsx`)
+- **THEN** the browser reads the session list, the session and the shot metrics one time each
+
+#### Scenario: Refresh of the open session
+- **WHEN** the user refreshes History, and the station answers later (`web/src/historyLoads.test.tsx`)
+- **THEN** the session stays on the page until the answer
+
+#### Scenario: One part of a session does not load
+- **WHEN** the read of one shot or of the episode list fails (`web/src/historyLoads.test.tsx`)
+- **THEN** History shows the error, does not say that the session has no episodes, and removes the error of the shot after another shot loads
+
 ### Requirement: FR-REP-002 Shot replay
 The shot replay SHALL show the ghost trace and the progressive trace up to the playhead, in the colour modes of the trace. Its transport SHALL step ±1 sample and ±100 ms, jump to the shot, play at 0.1× to 4×, and loop a window around the shot.
 
@@ -68,6 +80,10 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §6.1 · Origin: `docs/archive/04
 #### Scenario: A shot without its own samples
 - **WHEN** the user opens a promoted shot of an old session, and the stored samples of its episode end more than 1 s before the shot (`crates/oosst-station/src/history/tests.rs`)
 - **THEN** the replay shows no trace and the text "No recorded trace is available for this shot.", and it does not show the trace of another shot
+
+#### Scenario: Next shot two times
+- **WHEN** a replay plays, and the user presses Next shot again before the trace of the next shot is loaded (`web/src/TargetView.test.tsx`)
+- **THEN** the replay plays the shot that is selected last
 
 ### Requirement: FR-REP-008 Delete a saved session from History
 The system SHALL let the user delete a saved session from History. The system SHALL ask for confirmation, hide the session at once, offer undo for 10 s, and then delete the session with its shots, streams and audit entries. The system SHALL refuse to delete the running or paused session.

@@ -19,7 +19,7 @@ Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-re
 - **THEN** `camera.performance.pipeline_drops` is 0 after the new start, and `camera.performance.pipeline_drops_since_station_start` is 4
 
 ### Requirement: NFR-PERF-002 Vision processing per frame (track mode, cascade)
-Vision processing per frame in track mode with the cascade, including the MJPEG luma decode, SHALL take p50 ≤ 1.5 ms and p95 ≤ 2.5 ms on the reference laptop. `cargo xtask bench` SHALL check each `08` §9 stage against its budget scaled by the calibration factor, with a margin of 15 % on the p50 budget and no margin on the p95 budget.
+Vision processing per frame in track mode with the cascade, including the MJPEG luma decode, SHALL take p50 ≤ 1.5 ms and p95 ≤ 2.5 ms on the reference laptop. `cargo xtask bench` SHALL check each `08` §9 stage against its budget scaled by the calibration factor, with a margin of 15 % on the p50 budget and no margin on the p95 budget. A faster form of a stage SHALL give bit-identical results.
 
 Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 
@@ -39,14 +39,26 @@ Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-re
 - **WHEN** the calibration factor is 1 and the p50 of a stage is 14.9 % above its budget
 - **THEN** the check passes, and a p50 15.1 % above its budget or a p95 above its budget fails the check with the stage name
 
+#### Scenario: Fast loops give the same bits
+- **WHEN** the unit tests compare the loops of D1, D2 and D3 with the definition for each pixel or sample (`crates/oosst-core/src/vision/binary.rs`, `d1/threshold.rs`, `d2_tests.rs`, `d3_tests.rs`), and `cargo xtask ci` replays the golden datasets
+- **THEN** the histogram, the masks, the votes, the edges, the derivatives, the samples and the selected circle are equal in each bit, and no golden result changes
+
 ### Requirement: NFR-PERF-003 Station CPU load at 100 fps
-The station process SHALL use at most 35 % of one core at 100 fps (MJPEG 640×480, audio on, 2 connected clients, preview off).
+The station process SHALL use at most 35 % of one core at 100 fps (MJPEG 640×480, audio on, 2 connected clients, preview off). The input loop SHALL read only the samples that it did not read before, and SHALL count each sample that it lost.
 
 Priority: S (Should) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the nightly release run replays a 20 s MJPEG 640×480 dataset at 100 fps with audio through the live pipeline (`crates/oosst-station/tests/cpu.rs`)
 - **THEN** the user and system CPU time of the station process over 10 s is at most 35 % of the wall time
+
+#### Scenario: Read position of the input loop
+- **WHEN** the ring of 512 samples gets the samples 0, 1, 4 and 5, then 6 to 599, and a reader has the position 0, then 5 (`crates/oosst-station/src/camera/platform.rs`)
+- **THEN** the reader gets 1, 4 and 5 without a loss, then the 512 samples 88 to 599 and a loss of 82, and a sample that the vision thread overwrites during the read counts as lost
+
+#### Scenario: Order of the audio clock
+- **WHEN** the audio clock gets periods with jitter, clock steps and a full window (`crates/oosst-core/src/audio/clock.rs`)
+- **THEN** the order that it keeps between two periods gives the same bits for the rate and the offset as a full sort of the window
 
 ### Requirement: NFR-PERF-004 Station resident memory ≤ 300 MB in steady state
 The station SHALL keep its resident memory at or below 300 MB in steady state. The resident memory SHALL grow by 50 MB or less over a 2-hour session.
@@ -147,6 +159,10 @@ Priority: M (Must) · Milestone: M9 · Ref: 14 §3 · Origin: OpenSpec change th
 - **WHEN** a raised thread starts another thread on Linux
 - **THEN** the new thread has the normal priority
 
+#### Scenario: New preview client during a mode change
+- **WHEN** a preview client comes while a mode change stops the capture of a session (`crates/oosst-station/src/camera/capture_tests.rs`)
+- **THEN** the client does not open the camera; it waits at most 3 s for the capture thread of the session, which has the raised priority
+
 ### Requirement: NFR-PERF-012 Size of a UI load
 The station SHALL send the scripts, the styles and the WASM core with gzip to a client that reads gzip. The first load of the UI SHALL move at most 1.2 MB, and a reload at most 100 kB. After an update of the station, the next load SHALL show the new UI.
 
@@ -163,3 +179,92 @@ Priority: S (Should) · Milestone: M9 · Ref: 14 §13, 17 §1
 #### Scenario: New version of the station
 - **WHEN** the browser has the `index.html` of an older station in its cache (`crates/oosst-station/src/web_assets.rs`)
 - **THEN** the browser asks the station with the old tag, and the station sends the new `index.html` with the status 200
+
+### Requirement: NFR-PERF-014 Metric time for long traces and long sessions
+The core SHALL compute a metric window from the samples of the window and at most one sample on each side. The core SHALL compute the median sample period of a trace one time for each shot. The session statistics SHALL make the table of the metric rows one time for each call. The extreme spread SHALL compare only the points that can be an end of it.
+
+Priority: S (Should) · Milestone: - · Ref: 11 §1, 19 §2.7
+
+#### Scenario: A window reads only its own samples
+- **WHEN** the core computes the window sums, the mean distance and the spread of random windows on random traces with breaks and equal times (`crates/oosst-core/src/metrics/window.rs`)
+- **THEN** the values are equal, bit for bit, to the values of a walk over all samples, and the window reads at most two samples more than it contains
+
+#### Scenario: Samples that are not in time order
+- **WHEN** the samples of a trace are not in time order
+- **THEN** each window reads all samples
+
+#### Scenario: Extreme spread of a large group
+- **WHEN** the core selects the points for the extreme spread of random groups and of groups with many equal distances (`crates/oosst-core/src/group.rs`)
+- **THEN** the distance is equal, bit for bit, and the pair is the same as in a test of all pairs, and fewer than 100 points of a group of 1000 shots stay for the test
+
+#### Scenario: Benchmark of long inputs
+- **WHEN** a developer runs `cargo bench -p oosst-core --bench metrics`
+- **THEN** it reports the time of the live metrics and of all metrics for a trace of 60 s at 100 Hz, and the time of the statistics of 1000 shots
+
+### Requirement: NFR-PERF-013 History stays fast with a large library
+With 500 stored sessions and 30 000 shots, the station SHALL give the session list and the progress data of History in 1 s or less on the reference computer. The time to open or delete one session SHALL NOT grow with the number of the other stored sessions: each table with rows of a session SHALL have an index for them.
+
+Priority: S (Should) · Milestone: - · Ref: 16 §4.7a, 16 §5
+
+#### Scenario: Session list and progress data
+- **WHEN** the library has 500 sessions with 60 shots, 90 sounds and 15 minutes of samples each, and the release build reads the session list and the progress data (`crates/oosst-station/src/history/tests_large.rs`, an ignored test, because its library has 3.8 GB)
+- **THEN** the median of three reads is 1 s or less for each of the two
+
+#### Scenario: No read of all rows
+- **WHEN** the station deletes a session, and the rows of the other tables go away with it (`crates/oosst-station/src/history/tests_reads.rs`)
+- **THEN** each table finds these rows with an index, also in a library that an earlier version made
+
+#### Scenario: Same values
+- **WHEN** the station reads only the necessary parts of the stored texts for the session list
+- **THEN** the totals and the texts of each entry are equal to the ones of the session, and a session whose text is not JSON is in the list with the status `unreadable`
+
+### Requirement: NFR-PERF-015 Cost of a frame of a long trace
+The UI SHALL read the segments of a trace from the core as numbers, without a text and without an object for each segment. A frame of the live trace SHALL render only the parts of the page that show the trace. A full trace SHALL NOT cause a new drawing of the complete trace for each new sample.
+
+Priority: S (Should) · Milestone: - · Origin: `live-trace-cost`
+
+#### Scenario: Segments as numbers
+- **WHEN** the web reads a trace with gaps from the core (`web/src/traceSegments.test.ts`, `crates/oosst-wasm/src/packed.rs`)
+- **THEN** the numbers of each segment equal the times, the positions, the colours and the interpolation mark of the core render
+
+#### Scenario: New frame of the live trace
+- **WHEN** the live trace gets a new frame (`web/src/liveView.test.tsx`)
+- **THEN** the parts that show the trace render again, and the page around them does not render
+
+#### Scenario: Full trace
+- **WHEN** a trace with the maximum of 20 000 samples gets more samples (`crates/oosst-core/src/trace.rs`)
+- **THEN** it drops its oldest 1000 samples in one step, and the next 999 samples drop none
+
+#### Scenario: State message with the same shots
+- **WHEN** a `state` message has the shots that the client already has (`web/src/liveShots.test.ts`)
+- **THEN** the client keeps the same shot list, and the views do not calculate the statistics again
+
+### Requirement: NFR-PERF-017 Reads of the samples of a long session
+A read of the stored samples of many shots or episodes of one session SHALL read the times of the sample chunks one time. For each shot or episode, it SHALL then read only the chunks from the first to the last one that overlap its time range. A range SHALL have all its samples for each length and each order of the chunks.
+
+Priority: S (Should) · Milestone: - · Ref: 16 §5.1
+
+#### Scenario: Work of a long session
+- **WHEN** the station reads the metrics of all shots, recomputes the session or changes its shot delay, for a session with 20 shots and one with 80 shots, with samples from the start to the end (`crates/oosst-station/src/history/tests_samples.rs`)
+- **THEN** the longer session needs at most 5 times the operations of the SQLite machine
+
+#### Scenario: Equal samples
+- **WHEN** the station recorded a session with a pause, trace breaks and camera frames with a wrong time stamp, with the default and the largest `storage.chunk_target_ms`
+- **THEN** each range that starts or ends at a limit of a chunk, 1 µs before it or 1 µs after it has the samples of the complete stream in its time, in the same order
+
+#### Scenario: Imported session with a long chunk
+- **WHEN** an imported session has a chunk that is longer than `storage.chunk_target_ms` permits, and chunk numbers that do not follow the time
+- **THEN** each range has the samples of the complete stream in its time
+
+### Requirement: NFR-PERF-016 Limited time of one detection
+The time of one detection SHALL have a limit that is the same for each radius of an expected or fitted circle. D2 SHALL cast no rays when each of their samples is outside the search area. D2 SHALL cast no second set of rays for a free radius above the width plus the height of the search area, because such a circle cannot have the coverage of a valid result.
+
+Priority: M (Must) · Milestone: - · Ref: 08 §4.2
+
+#### Scenario: Straight edge in the search area
+- **WHEN** D2 refines a predicted disc of 70 px in a 320×240 frame with a straight light edge at x = 255.5, and the edge points fit a circle with a radius above 10⁶ px (`crates/oosst-core/src/vision/d2_tests.rs`)
+- **THEN** the refinement ends in less than 1 s in a debug build, and its result is not valid
+
+#### Scenario: Expected radius that does not fit the area
+- **WHEN** a wrong scale gives an expected radius of 10⁴ px, 10⁸ px or 10³⁰⁰ px, and D2 refines a predicted disc in a 160×160 frame with a free and with a held radius
+- **THEN** D2 has no result, and all refinements together end in less than 1 s in a debug build
