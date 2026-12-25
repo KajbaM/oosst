@@ -209,7 +209,7 @@ fn stored_chunks(store: &history::HistoryStore, id: &str, kind: &str) -> (Value,
         .unwrap_or_else(|| panic!("no {kind} stream in {rows}"));
     let stream_id = stream["id"].as_str().expect("stream id");
     let bytes = store
-        .stream_chunks(id, stream_id, None, None)
+        .stream_chunks(id, stream_id, (None, None), true)
         .expect("chunks")
         .expect("stream");
     let mut chunks = Vec::new();

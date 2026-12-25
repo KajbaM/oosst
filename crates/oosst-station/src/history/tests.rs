@@ -634,7 +634,7 @@ async fn fr_data_003_samples_are_stored_as_aim_v1_chunks() {
     );
     // REST chunks are uncompressed and length-prefixed.
     let body = store
-        .stream_chunks("chunks", &stream, Some(0), Some(500_000))
+        .stream_chunks("chunks", &stream, (Some(0), Some(500_000)), false)
         .expect("read")
         .expect("stream");
     let length = u32::from_le_bytes(body[0..4].try_into().expect("length")) as usize;
@@ -678,7 +678,7 @@ async fn fr_data_003_aim_records_keep_the_confidence_and_the_methods() {
         .query_row("SELECT id FROM stream", [], |r| r.get(0))
         .expect("stream");
     let body = store
-        .stream_chunks("confidence", &stream, None, None)
+        .stream_chunks("confidence", &stream, (None, None), false)
         .expect("read")
         .expect("stream");
     let records =

@@ -51,6 +51,7 @@ A new trait `SensorAdapter` has `discover` and `open`. An open device has `run`,
 - A batch carries the segment of its samples, so a dropped batch does not lose a segment of another batch. The adapter gives all arrivals of one read to the clock before it maps the first frame.
 
 ### 4. Storage uses the existing tables
+*Refined 2026-12-25 (implementation of group 5):* one stream row for each device and kind. The session actor finds a loss from the sample numbers of the batches, so a pause is not a loss. `meta_json` has the sum as `lost_samples`. The actor empties the queues before each session command, so the samples from before a pause or the end are in the session.
 - The history writer gets one generic writer for each open sensor stream. `audio.env.v1` and `sys.perf.v1` already use this pattern (`history/streams.rs`).
 - A uniform stream starts a new chunk when the measured time differs from the uniform time by more than half a period. Thus the drift of the device clock does not accumulate.
 - `stream.meta_json` has the scales, the range, the calibration of the device and the adapter version. `stream.source_json` has the device id, the name and the firmware.

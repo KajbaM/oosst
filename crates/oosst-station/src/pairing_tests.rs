@@ -33,6 +33,7 @@ struct Rig {
     /// The producer side of the hub.
     events: broadcast::Sender<crate::ServerEvent>,
     _store: Arc<HistoryStore>,
+    writer: crate::history::HistoryWriter,
 }
 
 impl Drop for Rig {
@@ -109,7 +110,7 @@ async fn rig_of(
     let folder = std::env::temp_dir().join(format!("oosst-pairing-{}", uuid::Uuid::now_v7()));
     std::fs::create_dir_all(&folder).expect("folder");
     let path = folder.join("oosst.db");
-    let (store, _writer) = HistoryStore::open(path.clone()).expect("library");
+    let (store, writer) = HistoryStore::open(path.clone()).expect("library");
     let clock = Arc::new(TestClock::new(T0_MS));
     let mut state = station.state.clone();
     state.history = Some(Arc::clone(&store));
@@ -129,6 +130,7 @@ async fn rig_of(
         clock,
         path,
         _store: store,
+        writer,
     }
 }
 
@@ -741,4 +743,45 @@ async fn fr_hub_003_station_mode_refuses_the_pair_route() {
         (409, "not_supported_in_station_mode"),
         "{body}"
     );
+}
+
+/// FR-SEN-040: a coach gets no physiological stream of a stored session and
+/// no session file with one. The owner gets both.
+#[tokio::test]
+async fn fr_sen_040_a_coach_gets_no_stored_physiological_stream() {
+    let rig = rig().await;
+    crate::history::tests_sensors::save_each_kind(&rig.writer, "s").await;
+    let kinds = async |to: SocketAddr| -> Vec<(String, String)> {
+        let (status, rows, _) = request(to, "GET", "/api/v1/sessions/s/streams", "").await;
+        assert_eq!(status, 200, "{rows}");
+        let text = |value: &Value| value.as_str().expect("text").to_owned();
+        let rows = rows.as_array().expect("list");
+        rows.iter()
+            .map(|row| (text(&row["kind"]), text(&row["id"])))
+            .collect()
+    };
+    let owner = kinds(rig.owner).await;
+    assert_eq!(owner.len(), 7);
+    let coach: Vec<String> = kinds(rig.coach)
+        .await
+        .into_iter()
+        .map(|row| row.0)
+        .collect();
+    assert_eq!(coach, ["imu.v1", "trigger.force.v1"]);
+    for (kind, id) in &owner {
+        let path = format!("/api/v1/sessions/s/streams/{id}/chunks");
+        let shown = if coach.contains(kind) { 200 } else { 404 };
+        assert_eq!(request(rig.owner, "GET", &path, "").await.0, 200, "{kind}");
+        assert_eq!(
+            request(rig.coach, "GET", &path, "").await.0,
+            shown,
+            "{kind}"
+        );
+    }
+    let export = "/api/v1/history/sessions/s/export.oosst";
+    let opted = format!("{export}?include_physiology=true");
+    assert_eq!(request(rig.owner, "GET", &opted, "").await.0, 200);
+    assert_eq!(request(rig.coach, "GET", export, "").await.0, 200);
+    let (status, text, _) = request(rig.coach, "GET", &opted, "").await;
+    assert_eq!((status, error_code(&text)), (403, "not_allowed"), "{text}");
 }

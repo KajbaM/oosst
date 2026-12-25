@@ -51,6 +51,8 @@ mod tests_rows;
 #[cfg(test)]
 mod tests_runtime;
 #[cfg(test)]
+mod tests_sensors;
+#[cfg(test)]
 mod tests_sound;
 #[cfg(test)]
 mod tests_storage;
@@ -590,6 +592,7 @@ pub struct Actor {
     simulator: Option<Arc<crate::sim::SimDevices>>,
     /// The external sensors (FR-SEN-001); `None` in unit tests.
     sensors: Option<Arc<crate::sensors::Sensors>>,
+    sensor_next: sensors::NextSamples,
     /// The newest camera frame time that reached the actor. In a replay,
     /// the session clock follows it (FR-DATA-009).
     newest_camera_at: Option<Instant>,
@@ -681,6 +684,7 @@ impl Actor {
             wizard: None,
             simulator: None,
             sensors: None,
+            sensor_next: sensors::NextSamples::new(),
             newest_camera_at: None,
             measure_radius: None,
             hole_shots: None,
@@ -860,6 +864,7 @@ impl Actor {
             || !self.pending_snippets.is_empty()
             || !self.pending_streams.audio_env.is_empty()
             || !self.pending_streams.perf.is_empty()
+            || !self.pending_streams.sensors.is_empty()
             || !self.pending_calibration_events.is_empty()
             || !self.pending_profiles.is_empty()
             || self.patch_unsaved

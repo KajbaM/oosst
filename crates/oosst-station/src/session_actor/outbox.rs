@@ -84,6 +84,7 @@ impl Rows {
         );
         front(self.streams.audio_env, &mut actor.pending_streams.audio_env);
         front(self.streams.perf, &mut actor.pending_streams.perf);
+        front(self.streams.sensors, &mut actor.pending_streams.sensors);
     }
 }
 
