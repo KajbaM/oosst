@@ -1611,7 +1611,7 @@ pub(crate) async fn camera_call<T: Send + 'static>(
 
 /// Runs a camera change in its own task, so it does not end with the
 /// request: a client that leaves early still gets its change stored.
-async fn camera_change<T: Send + 'static>(
+pub(crate) async fn camera_change<T: Send + 'static>(
     change: impl std::future::Future<Output = Result<T, (StatusCode, String)>> + Send + 'static,
 ) -> Result<T, (StatusCode, String)> {
     tokio::spawn(change)
@@ -1951,6 +1951,14 @@ async fn camera_set_zero(
     State(state): State<AppState>,
     Path(id): Path<String>,
     Json(request): Json<ZeroCalibrationRequest>,
+) -> Result<Json<Value>, (StatusCode, String)> {
+    camera_change(apply_camera_zero(state, id, request)).await
+}
+
+async fn apply_camera_zero(
+    state: AppState,
+    id: String,
+    request: ZeroCalibrationRequest,
 ) -> Result<Json<Value>, (StatusCode, String)> {
     let calibration = camera::set_zero(
         &id,

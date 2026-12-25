@@ -1211,6 +1211,22 @@ async fn fr_cal_012_nudge_creates_a_version() {
         30..40,
     )
     .await;
+
+    // NFR-REL-008: the client leaves before the answer. The change in the
+    // session also goes to the camera.
+    let left = zero(ZeroChange::Set {
+        x_mm: 3.0,
+        y_mm: 4.0,
+    });
+    let left = tokio::time::timeout(Duration::ZERO, left).await;
+    assert!(left.is_err(), "the answer came at once");
+    let stored = tokio::time::timeout(Duration::from_secs(10), async {
+        let zero = || camera.calibration_version(TARGET).map(|v| v.params.zero_mm);
+        while zero() != Some([3.0, 4.0]) {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    });
+    stored.await.expect("the camera has the zero");
     ask(&commands, |reply| Command::Action {
         name: "session.end".into(),
         args: Value::Null,

@@ -1488,6 +1488,28 @@ mod tests {
         std::fs::remove_dir_all(folder).expect("cleanup");
     }
 
+    /// NFR-REL-009 "Equal settings": a save without a change does not write
+    /// the file. Each write waits for the disk and wears an SD card.
+    #[cfg(unix)]
+    #[test]
+    fn nfr_rel_009_equal_settings_are_not_written_again() {
+        use std::os::unix::fs::MetadataExt;
+        let folder = settings_folder("equal");
+        let path = folder.join("station-settings.v1.json");
+        let store = super::CameraSettingsStore::load_from(path.clone());
+        let save = |outside_hold_ms| {
+            let trace = oosst_core::trace::TraceSettings { outside_hold_ms };
+            store.save_trace_settings(trace).expect("save");
+            std::fs::metadata(&path).expect("file").ino()
+        };
+        let first = save(2000);
+        assert_eq!(save(2000), first, "an equal value writes nothing");
+        assert_ne!(save(1500), first, "a change replaces the file");
+        std::fs::remove_file(&path).expect("remove");
+        save(1500);
+        std::fs::remove_dir_all(folder).expect("cleanup");
+    }
+
     /// FR-DATA-009, A4, A10: a lossless source (a replay) and a slow vision
     /// thread lose no frame. A live source drops the oldest frame and
     /// counts it. A lossless source drops only when the capture stops.
