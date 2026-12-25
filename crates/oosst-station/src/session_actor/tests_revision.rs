@@ -153,7 +153,7 @@ fn fr_net_010_shot_messages_rebuild_the_full_list() {
     // A placement correction (FR-CAL-014) moves the shots of the session:
     // one `shot.updated` for each moved shot.
     actor
-        .correct_last_shot(0.5, -0.5, CorrectionScope::Session)
+        .correct_last_shot(None, 0.5, -0.5, CorrectionScope::Session)
         .expect("correction");
     let before = client.revision;
     let counted = actor

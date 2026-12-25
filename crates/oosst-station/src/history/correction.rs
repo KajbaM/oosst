@@ -13,7 +13,9 @@ use super::{aim, calibration, error, faces::Faces, recompute, SampleShift};
 use crate::session_actor::view::CorrectionRecord;
 use crate::Snapshot;
 use oosst_core::{
-    correction::{plan_last_shot_correction, CorrectionError, CorrectionScope, CorrectionShot},
+    correction::{
+        plan_last_shot_correction, valid_zero, CorrectionError, CorrectionScope, CorrectionShot,
+    },
     AimPosition,
 };
 use rusqlite::{params, Connection};
@@ -172,6 +174,8 @@ pub(super) fn run(
 
     // Each version in force in the scope gets a copy with Z + Δ, at the
     // same time or at the cut (docs/16 §4.7a).
+    // Another version in the scope can have another Z.
+    let in_range = std::cell::Cell::new(true);
     let versions = calibration::derive_in_scope(
         &transaction,
         id,
@@ -182,9 +186,17 @@ pub(super) fn run(
             let mut params = params.clone();
             params.zero_mm[0] += plan.dx_mm;
             params.zero_mm[1] += plan.dy_mm;
+            let [x_mm, y_mm] = params.zero_mm;
+            in_range.set(in_range.get() && valid_zero(AimPosition { x_mm, y_mm }).is_ok());
             params
         },
     )?;
+    if !in_range.get() {
+        return Err(format!(
+            "Invalid correction: {:?}",
+            CorrectionError::InvalidCoordinate
+        ));
+    }
 
     transaction
         .execute(
@@ -401,6 +413,44 @@ mod tests {
             )
             .expect("profile");
         assert_eq!(current, version["id"].as_str().expect("id"));
+        drop((c, store, writer));
+        cleanup(&path);
+    }
+
+    /// FR-CAL-011 "Zero outside the range of the settings": each version in
+    /// the scope has its own Z. A refused correction changes nothing.
+    #[tokio::test]
+    async fn fr_cal_011_each_zero_in_the_scope_is_in_the_range() {
+        let (path, store, writer, version) = ended_session("correct-range").await;
+        let low = writer
+            .calibration_version_create(NewVersion {
+                equipment_id: store
+                    .default_equipment_id()
+                    .expect("read")
+                    .expect("default"),
+                target_id: "issf_10m_air_pistol".to_owned(),
+                reason: VersionReason::Manual,
+                params: CalibrationParams {
+                    zero_mm: [-499.5, 0.0],
+                    ..CalibrationParams::default()
+                },
+            })
+            .await
+            .expect("version");
+        let c = Connection::open(&path).expect("writer");
+        c.execute(
+            "INSERT INTO calibration_event(id,session_id,t_us,version_id) VALUES('low',?1,9000000,?2)",
+            params![SESSION, low["id"].as_str().expect("id")],
+        )
+        .expect("event");
+        let before = stored(&store, &path);
+        let message = writer
+            .correct_shot(SESSION.into(), request(4, CorrectionScope::Session))
+            .await
+            .expect_err("-500.5 mm");
+        assert!(message.contains("InvalidCoordinate"), "{message}");
+        assert_eq!(stored(&store, &path), before);
+        assert_eq!(before.0[3].2, version["id"].as_str().expect("id"));
         drop((c, store, writer));
         cleanup(&path);
     }

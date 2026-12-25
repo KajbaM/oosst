@@ -283,6 +283,9 @@ pub fn check_file(path: &Path) -> Result<String, String> {
         ));
     }
     schema::migrate_copy(&mut connection, version)?;
+    // The file can come from a running session. In this library nobody
+    // records it, so it is a recovered session (NFR-REL-017).
+    super::recover_interrupted(&connection)?;
     let ids: Vec<String> = connection
         .prepare("SELECT id FROM session")
         .map_err(error)?

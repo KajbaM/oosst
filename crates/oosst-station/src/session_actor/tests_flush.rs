@@ -508,7 +508,7 @@ async fn nfr_rel_002_fr_met_002_live_metrics_equal_a_recompute() {
             // A placement correction of the whole session (FR-CAL-014).
             60 => drop(
                 actor
-                    .correct_last_shot(0.5, -0.5, CorrectionScope::Session)
+                    .correct_last_shot(None, 0.5, -0.5, CorrectionScope::Session)
                     .expect("correction"),
             ),
             // A rejected decision 2 s before the last shot, then promoted

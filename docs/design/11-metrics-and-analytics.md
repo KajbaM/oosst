@@ -60,7 +60,7 @@ The "previous valid shot" of `interval_s` is the latest shot before the shot tha
 
 The inside test of `scoring_area` is ‖p‖ ≤ S_min, where S_min is the outermost ring radius plus the projectile radius. The inside test of `black_x2` is ‖p‖ ≤ the black diameter. With `episode`, every valid sample is inside. Gaps shorter than `trace_gap_ms` do not end the stay for any option.
 
-*Added 2026-12-25 (`aiming-time-whole-run`):* T is the only per-shot metric without a fixed window. The live session therefore gives the metrics all samples of the aiming run, not only the control time. The live value and a read of the stored session are equal.
+*Added 2026-12-25 (`aiming-time-whole-run`):* T is the only per-shot metric without a fixed window. The live session therefore gives the metrics all samples of the aiming run, not only the control time. The live value and a read of the stored session are equal. The live trace keeps at least 19 000 samples, so a live T has a limit of about 190 s at 100 fps. A recompute in History uses all stored samples.
 
 ### 2.2 Absolute-ten centre c_a (10a0)
 The classic definition of 10a0 is the share of time inside an imaginary 10 ring drawn around the shooter's **average shot coordinate**, shown as a yellow cross. `metrics.ten_a_center` options:

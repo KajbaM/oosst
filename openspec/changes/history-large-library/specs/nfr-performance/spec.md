@@ -15,4 +15,4 @@ Priority: S (Should) · Milestone: - · Ref: 16 §4.7a, 16 §5
 
 #### Scenario: Same values
 - **WHEN** the station reads only the necessary parts of the stored texts for the session list
-- **THEN** the totals and the texts of each entry are equal to the ones of the session, and a session with damaged data is in the list with the status `unreadable`
+- **THEN** the totals and the texts of each entry are equal to the ones of the session, and a session whose text is not JSON is in the list with the status `unreadable`

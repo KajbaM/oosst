@@ -524,7 +524,12 @@ pub async fn correct_shot(
     State(state): State<AppState>,
     Json(request): Json<CorrectShotRequest>,
 ) -> Result<Json<Value>, ApiError> {
+    // Z of a camera session is in the camera calibration, so the range
+    // check of the core needs it before a shot moves. A camera without a
+    // calibration has no Z to change.
+    let base = crate::zero::zero_base(&state).await.ok();
     let plan = ask(&state, |reply| Command::CorrectShot {
+        zero_old: base.as_ref().map(|base| base.zero_old),
         shot_number: request.shot_number,
         x_mm: request.x_mm,
         y_mm: request.y_mm,
@@ -533,42 +538,14 @@ pub async fn correct_shot(
     })
     .await?
     .map_err(|message| (StatusCode::CONFLICT, message))?;
-    let current = snapshot(&state).await?;
-    let mut camera_zero = Value::Null;
-    if current.input_mode == "camera" {
-        // Z lives in the camera calibration: Z_new = Z_old + Δ (docs/10 §6.6).
-        let settings = state.camera_settings.snapshot();
-        if let Some(device) = settings.selected_device_id.as_deref() {
-            if let Some(calibration) = settings
-                .calibrations
-                .get(&format!("{device}|{}", current.target_id))
-            {
-                // The current version is the source of truth for Z.
-                let [x_mm, y_mm] =
-                    crate::calibration_sync::version_zero(&state, &current.target_id)
-                        .unwrap_or([calibration.zero_x_mm, calibration.zero_y_mm]);
-                let updated = camera::set_zero(
-                    device,
-                    &current.target_id,
-                    x_mm + plan.dx_mm,
-                    y_mm + plan.dy_mm,
-                    &state.camera_settings,
-                )
-                .map_err(|error| (StatusCode::CONFLICT, error))?;
-                crate::calibration_sync::record(
-                    &state,
-                    device,
-                    &current.target_id,
-                    crate::history::calibration::VersionReason::LastShot,
-                    crate::calibration_sync::CameraChange::Zero,
-                )
-                .await
-                .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error))?;
-                camera_zero =
-                    json!({"zero_x_mm": updated.zero_x_mm, "zero_y_mm": updated.zero_y_mm});
-            }
+    let camera_zero = match &base {
+        Some(base) => {
+            let reason = crate::history::calibration::VersionReason::LastShot;
+            crate::zero::store_zero(&state, base, &plan, reason).await?
         }
-    }
+        None => Value::Null,
+    };
+    let current = snapshot(&state).await?;
     Ok(Json(
         json!({"correction": plan, "camera_zero": camera_zero, "session": current}),
     ))

@@ -525,7 +525,7 @@ fn fr_sco_006_a_correction_keeps_the_effective_projectile() {
     camera_shot(&mut actor, 1_000_000, 9.3).expect("shot");
     assert_eq!(actor.snapshot.shots[0].score_int, 9);
     actor
-        .correct_last_shot(8.3, 0.0, CorrectionScope::FromShot)
+        .correct_last_shot(None, 8.3, 0.0, CorrectionScope::FromShot)
         .expect("correction");
     assert_eq!(actor.snapshot.shots[0].score_int, 10, "8.3 mm with 5.6 mm");
     let zero = |x_mm: f64| AimPosition { x_mm, y_mm: 0.0 };
@@ -572,7 +572,7 @@ fn fr_sco_009_a_correction_after_a_target_swap_uses_the_face_of_each_shot() {
         [(precision, &json!(precision)), (rapid, &json!(rapid))]
     );
     actor
-        .correct_last_shot(40.1, 0.0, CorrectionScope::Session)
+        .correct_last_shot(None, 40.1, 0.0, CorrectionScope::Session)
         .expect("correction");
     let after: Vec<_> = actor.snapshot.shots.iter().map(|s| s.score_int).collect();
     assert_eq!(after, [9, 10]);
@@ -613,7 +613,7 @@ fn fr_cal_011_a_correction_moves_deleted_and_excluded_shots_and_rejected_sounds(
     );
 
     actor
-        .correct_last_shot(2.0, 0.0, CorrectionScope::Session)
+        .correct_last_shot(None, 2.0, 0.0, CorrectionScope::Session)
         .expect("correction");
     assert_eq!(places(&actor), [2.0, 2.0, 2.0]);
     let statuses: Vec<_> = actor.snapshot.shots.iter().map(|s| s.status).collect();

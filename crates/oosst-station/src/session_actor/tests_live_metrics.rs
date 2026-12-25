@@ -127,7 +127,7 @@ async fn fr_met_002_fr_cal_014_live_metrics_after_a_correction() {
     let mut events = session.actor.events.subscribe();
     session
         .actor
-        .correct_last_shot(0.5, -0.5, CorrectionScope::Session)
+        .correct_last_shot(None, 0.5, -0.5, CorrectionScope::Session)
         .expect("correction");
     let before = session.actor.snapshot.shots[0].metrics.clone();
     session.settle().await;
@@ -279,7 +279,7 @@ async fn fr_met_002_metrics_result_of_an_old_revision_is_not_applied() {
     let mut session = Session::new("live-revision", 4).await;
     session
         .actor
-        .correct_last_shot(0.5, -0.5, CorrectionScope::Session)
+        .correct_last_shot(None, 0.5, -0.5, CorrectionScope::Session)
         .expect("correction");
     commit_history(
         &mut session.actor,

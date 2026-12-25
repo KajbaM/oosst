@@ -39,6 +39,10 @@ Priority: M (Must) · Milestone: M5 · Ref: 10 §6.6 · Origin: `docs/archive/04
 - **AND WHEN** another shot is the last one when the station gets the request
 - **THEN** the station refuses the request, and no shot and no zero changes
 
+#### Scenario: Zero outside the range of the settings
+- **WHEN** a last-shot correction or a manual change gives a zero outside the range of `calibration.zero_mm` (±500 mm)
+- **THEN** the station refuses the correction, and no shot and no zero changes
+
 #### Scenario: Many corrections of one session
 - **WHEN** the user corrects a stored session eight times with the scope `session`, or a running session gets eight retroactive corrections (`crates/oosst-station/src/history/tests_derive.rs`)
 - **THEN** each correction adds one calibration version and one version event, because it copies only the version in force at each time

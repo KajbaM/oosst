@@ -42,6 +42,37 @@ fn fr_data_005_every_id_column_is_mapped_or_a_library_reference() {
     assert!(checked > 20, "{checked} columns");
 }
 
+/// NFR-REL-017: a session file of a running session gives a recovered
+/// session. No later start of the station changes it, and the background
+/// work does not wait for it.
+#[test]
+fn nfr_rel_017_the_file_of_a_running_session_is_a_recovered_session() {
+    let path = temp_path("archive-running");
+    std::fs::write(&path, V1_FIXTURE).expect("fixture");
+    let mut connection = Connection::open(&path).expect("library");
+    let version = schema::check(&connection).expect("check");
+    schema::migrate(&mut connection, &path, version).expect("migrate");
+    let id = "01a1b256-0762-7213-94cc-9b31fb14ea9c";
+    connection
+        .execute("UPDATE session SET status='running' WHERE id=?1", [id])
+        .expect("running");
+    let out = path.with_file_name("session.oosst");
+    std::fs::write(&out, export(&path, id, false).expect("export")).expect("file");
+    assert_eq!(check_file(&out).expect("file"), id);
+    let answer = import(&mut connection, &out, id, OnConflict::Copy).expect("import");
+    let copy = answer["id"].as_str().expect("new id");
+    let status: String = connection
+        .query_row("SELECT status FROM session WHERE id=?1", [copy], |row| {
+            row.get(0)
+        })
+        .expect("stored");
+    assert_eq!(status, "recovered");
+    drop(connection);
+    if let Some(folder) = path.parent() {
+        let _ = std::fs::remove_dir_all(folder);
+    }
+}
+
 /// Design risk 2: a version-1 session keeps its trace in `aim_sample`
 /// (no `id` column). The copy has the samples under the new session id.
 #[test]

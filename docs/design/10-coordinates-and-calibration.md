@@ -214,7 +214,7 @@ Zeroing sets **Z**. Four methods are available:
 
 Zeroing changes always create a new **calibration version** (§8).
 
-Each new zero must be in the range of `calibration.zero_mm` (±500 mm). The core refuses a last-shot correction, a group zero or a manual change outside this range (*2026-12-25*, `core-edge-values`).
+Each new zero must be in the range of `calibration.zero_mm` (±500 mm). The core refuses a last-shot correction, a group zero or a manual change outside this range (*2026-12-25*, `core-edge-values`). In a camera session, the check uses Z of the camera calibration. A correction in History tests each version in its scope.
 
 ### 6.6a Hole detector (FR-CAL-013)
 The camera moves with the gun, so the target moves in the image. The detector (`oosst_core::vision::hole`) puts the pixels of each steady frame into a grid that is fixed to the target:

@@ -886,8 +886,11 @@ impl Actor {
     /// Moves the last shot to the clicked position and applies the zero
     /// change Δ to the shots and samples in `scope` and to all future
     /// simulated aims (FR-CAL-011, FR-CAL-014, docs/10 §6.6–6.7).
+    /// `zero_old` is Z of a camera session, which is in the camera
+    /// calibration; `None` uses Z of the session.
     pub(crate) fn correct_last_shot(
         &mut self,
+        zero_old: Option<oosst_core::AimPosition>,
         x_mm: f64,
         y_mm: f64,
         scope: oosst_core::correction::CorrectionScope,
@@ -912,10 +915,10 @@ impl Actor {
             .collect();
         let plan = plan_last_shot_correction(
             target,
-            oosst_core::AimPosition {
+            zero_old.unwrap_or(oosst_core::AimPosition {
                 x_mm: self.snapshot.zero_x_mm,
                 y_mm: self.snapshot.zero_y_mm,
-            },
+            }),
             &shots,
             oosst_core::AimPosition { x_mm, y_mm },
             scope,
