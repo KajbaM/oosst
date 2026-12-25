@@ -72,6 +72,11 @@ impl StationMode {
         self == Self::Station
     }
 
+    /// True when the mode opens capture devices and sensors (FR-HUB-001).
+    pub fn has_devices(self) -> bool {
+        self == Self::Station
+    }
+
     /// The background tasks of the mode. The hub starts none: it opens no
     /// camera and no microphone (FR-HUB-001, docs/design/14 §7).
     pub fn tasks(self) -> &'static [Task] {

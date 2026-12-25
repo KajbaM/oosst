@@ -11,6 +11,7 @@ async fn station_in(mode: StationMode) -> Station {
     let camera = camera::CameraSettingsStore::with_audio_test_history(Instant::now());
     let base = station_with(HubConfig::default(), None, Arc::new(camera)).await;
     let state = AppState {
+        sensors: Arc::default(),
         mode,
         ..base.state.clone()
     };

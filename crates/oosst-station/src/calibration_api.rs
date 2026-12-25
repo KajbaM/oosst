@@ -301,6 +301,7 @@ mod tests {
         let (commands, _) = tokio::sync::mpsc::channel(1);
         let stats = Arc::new(diagnostics::StationStats::new());
         AppState {
+            sensors: Arc::default(),
             history: Some(store),
             commands,
             events: tokio::sync::broadcast::channel(1).0,

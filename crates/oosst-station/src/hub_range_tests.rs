@@ -29,6 +29,7 @@ async fn hub(stations: &[(&str, SocketAddr, bool)]) -> SocketAddr {
         }
     }
     let state = AppState {
+        sensors: Arc::default(),
         mode: crate::hub_mode::StationMode::Hub,
         stations: Some(discovery),
         ..base.state.clone()

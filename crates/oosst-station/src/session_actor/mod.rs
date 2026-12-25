@@ -16,6 +16,7 @@ pub mod mpi;
 pub mod notes;
 mod outbox;
 mod patch_job;
+mod sensors;
 mod shots;
 mod simulator;
 mod sound;
@@ -246,6 +247,9 @@ pub enum Command {
     /// The simulated devices: a new session moves the script origin of the
     /// scenario to its session time 0 (docs/19 §4.5).
     Simulator(Arc<crate::sim::SimDevices>),
+    /// The external sensors: the actor empties their queues on its tick
+    /// (FR-SEN-001).
+    Sensors(Arc<crate::sensors::Sensors>),
     /// The flag that makes the tracker measure the radius during the
     /// scale-lock step of the wizard (FR-CAL-004).
     MeasureRadius(Arc<std::sync::atomic::AtomicBool>),
@@ -584,6 +588,8 @@ pub struct Actor {
     wizard: Option<wizard::WizardRun>,
     /// The simulated devices in simulator mode (docs/19 §4.5).
     simulator: Option<Arc<crate::sim::SimDevices>>,
+    /// The external sensors (FR-SEN-001); `None` in unit tests.
+    sensors: Option<Arc<crate::sensors::Sensors>>,
     /// The newest camera frame time that reached the actor. In a replay,
     /// the session clock follows it (FR-DATA-009).
     newest_camera_at: Option<Instant>,
@@ -674,6 +680,7 @@ impl Actor {
             pending_calibration_events: Vec::new(),
             wizard: None,
             simulator: None,
+            sensors: None,
             newest_camera_at: None,
             measure_radius: None,
             hole_shots: None,
@@ -1233,6 +1240,7 @@ async fn run_command(
             let _ = reply.send(actor.clock_origin);
         }
         Command::Simulator(simulator) => actor.simulator = Some(simulator),
+        Command::Sensors(sensors) => actor.sensors = Some(sensors),
         Command::MeasureRadius(flag) => actor.measure_radius = Some(flag),
         Command::HoleShots(sender) => actor.hole_shots = Some(sender),
         Command::HoleSession(reply) => {

@@ -82,6 +82,7 @@ Thread names (NFR-PERF-009). Each thread that the station starts has a name of a
 | `camera-exposure` | V4L2 exposure control |
 | `audio-worker` | Audio DSP (T4) |
 | `history-writer` | SQLite writer (T6) |
+| `sensor-N` | One selected external sensor (FR-SEN-001): open, read, new try after a loss. No thread runs while `sensors.enabled` is false |
 | `log-writer` | Writer of the log files (§11) |
 | `mdns-events` | mDNS events |
 | `hub-mdns-browse` | Search for stations (hub) |
@@ -99,7 +100,7 @@ Rules:
   - *2026-12-22 (`thread-start-priority`):* on Windows the thread that starts a real-time thread raises its priority through the thread handle at once. Reason: a new thread starts at the normal priority, and under full CPU load it waits about 100 ms for its first time slice on the Windows Server runner.
   - Also at the raised priority, a new thread can start up to 100 ms late under full CPU load. So the capture loop reads its first frame only when the vision thread runs (at most 1 s wait), and the simulated camera starts its frame clock at this first read (`thread-start-priority` D4, D5).
 - Allocation in steady state is avoided on T1–T4. Buffers are pooled.
-- Data enters through source adapters (`18-extensibility-and-future-sensors.md` §2): camera frames go to T2, audio to T3/T4, low-rate sensor samples directly to T5. Only derived samples and events reach the session actor.
+- Data enters through source adapters (`18-extensibility-and-future-sensors.md` §2): camera frames go to T2, audio to T3/T4, sensor samples directly to T5. *2026-12-25 (`sensor-streams`):* each sensor stream has a bounded queue of 256 batches of its own (drop-oldest, with a counter). T5 empties the queues on its 33 ms tick, so a sensor uses no capacity of the `SessionInbox`. Only derived samples and events reach the session actor.
 
 ## 4. Clocks and time
 

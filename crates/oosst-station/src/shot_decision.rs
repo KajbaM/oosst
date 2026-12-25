@@ -740,6 +740,7 @@ mod tests {
         let (events, _) = broadcast::channel(64);
         let stats = Arc::new(diagnostics::StationStats::new());
         let state = AppState {
+            sensors: Arc::default(),
             hub: crate::hub::Hub::new(crate::hub::HubConfig::default(), Arc::clone(&stats)),
             pairing: crate::pairing::Pairing::system(),
             network: crate::network_api::NetworkState::local(),

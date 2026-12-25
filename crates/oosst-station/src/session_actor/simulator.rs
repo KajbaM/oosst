@@ -23,6 +23,7 @@ impl Actor {
     /// episode time-outs and follow-through completion.
     pub(crate) fn tick(&mut self) {
         self.release_held_sounds(Instant::now());
+        self.take_sensors();
         if self.engine.is_none() {
             return;
         }

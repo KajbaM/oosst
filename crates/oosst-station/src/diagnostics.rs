@@ -381,6 +381,8 @@ pub fn build(state: &AppState, actor: Result<ActorDiagnostics, String>) -> Value
             .camera_settings
             .simulator()
             .map(|simulator| simulator.status_json()),
+        // The external sensors, or null while they are off (FR-SEN-006).
+        "sensors": crate::sensors::diagnostics(&state.sensors),
         "history": history,
         "settings": {
             "app_load_error": state.app_settings.load_error(),
@@ -426,6 +428,7 @@ mod tests {
         result.await.expect("reply").expect("session");
         let stats = Arc::new(StationStats::new());
         let state = AppState {
+            sensors: Arc::default(),
             hub: crate::hub::Hub::new(crate::hub::HubConfig::default(), Arc::clone(&stats)),
             pairing: crate::pairing::Pairing::system(),
             network: crate::network_api::NetworkState::local(),

@@ -148,6 +148,7 @@ async fn station_build(
         result.await.expect("reply").expect("session");
     }
     let state = AppState {
+        sensors: Arc::default(),
         history: store,
         commands: commands.clone(),
         events,

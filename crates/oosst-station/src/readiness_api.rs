@@ -1,7 +1,8 @@
 //! `GET /api/v1/readiness?target_id=…` (FR-PRO-003, FR-CAL-016; docs/13 §3).
 //!
 //! The readiness checklist: camera (link and frame rate), microphone,
-//! calibration (age, target, scale lock) and free disk space. Each item has
+//! calibration (age, target, scale lock), free disk space and the selected
+//! sensors. Each item has
 //! `status` `ok`, `warn` or `fail`. The rules are in `oosst_core::readiness`.
 
 use crate::shooters_api::{blocking, ApiError};
@@ -272,12 +273,17 @@ pub async fn readiness(
         Ok((calibration, disk))
     })
     .await?;
-    Ok(Json(json!({
+    let mut items = json!({
         "camera": camera,
         "microphone": microphone,
         "calibration": calibration,
         "disk": disk,
-    })))
+    });
+    // Only with a selected sensor (FR-SEN-006).
+    if let Some(sensors) = crate::sensors::readiness(&state.sensors) {
+        items["sensors"] = sensors;
+    }
+    Ok(Json(items))
 }
 
 #[cfg(test)]

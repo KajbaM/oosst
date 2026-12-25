@@ -158,6 +158,8 @@ pub const ROUTES: &[(&str, &str, Class)] = &[
     ("GET", "/api/v1/settings/trace", R),
     ("PUT", "/api/v1/settings/trace", C),
     ("GET", "/api/v1/devices/sources", R),
+    ("PUT", "/api/v1/devices/sensors/{id}", O),
+    ("DELETE", "/api/v1/devices/sensors/{id}", O),
     ("GET", "/api/v1/devices/cameras", R),
     ("GET", "/api/v1/devices/cameras/{id}/modes", R),
     ("PUT", "/api/v1/devices/cameras/{id}/mode", O),

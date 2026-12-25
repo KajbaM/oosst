@@ -26,6 +26,7 @@ async fn serve(
         Arc::new(discovery)
     });
     let state = AppState {
+        sensors: Arc::default(),
         mode,
         stations,
         network: Arc::new(crate::network_api::NetworkState::new(

@@ -29,6 +29,7 @@ async fn hub(station: SocketAddr, paired: bool) -> (SocketAddr, Arc<Discovery>) 
         discovery.tokens.insert_for_test("s-1", "station-token");
     }
     let state = AppState {
+        sensors: Arc::default(),
         mode: crate::hub_mode::StationMode::Hub,
         stations: Some(Arc::clone(&discovery)),
         ..base.state.clone()

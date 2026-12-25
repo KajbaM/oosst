@@ -1,17 +1,16 @@
 //! Source adapters (docs/18 §2 and §1 X3, FR-EXT-002).
 //!
 //! Each input of the station is a source adapter: the camera (V4L2), the
-//! microphone (audio) and the simulator. Each adapter gives the same four
+//! microphone (audio), the simulator and each external sensor. Each adapter gives the same four
 //! answers through [`SourceAdapter`]: the devices that it finds, its status,
-//! its controls and the streams that it produces. A later sensor adds one
-//! more adapter. `GET /api/v1/devices/sources` lists the inputs through this
+//! its controls and the streams that it produces. `GET /api/v1/devices/sources` lists the inputs through this
 //! interface only.
 //!
 //! The adapters call the same device functions as the device endpoints, so
 //! each answer has one implementation. They do not start a capture and they
 //! do not touch the real-time threads (A4). The capture calls of docs/18 §2
-//! (`open`, `start`, `stop`) stay in the camera pipeline and in the audio
-//! service.
+//! (`open`, `start`, `stop`) stay in the camera pipeline, in the audio
+//! service and in the sensor manager (`crate::sensors`).
 
 use crate::{
     audio::AudioService,
@@ -36,6 +35,8 @@ pub enum SourceKind {
     Camera,
     Audio,
     Simulator,
+    /// One external sensor (FR-SEN-002).
+    Sensor,
 }
 
 /// A device that an adapter finds.
@@ -106,6 +107,11 @@ pub trait SourceAdapter: Send + Sync {
     /// station could not read them.
     fn controls(&self) -> Result<Vec<ControlDescriptor>, String>;
     fn streams(&self) -> Vec<StreamDescriptor>;
+    /// The selection and the counters of a sensor (docs/17 §4.1); `None`
+    /// for each other input.
+    fn sensor(&self) -> Option<Value> {
+        None
+    }
 }
 
 /// The answers of one adapter (`GET /api/v1/devices/sources`).
@@ -118,6 +124,8 @@ pub struct SourceListing {
     pub controls: Vec<ControlDescriptor>,
     pub controls_error: Option<String>,
     pub streams: Vec<StreamDescriptor>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sensor: Option<Value>,
 }
 
 impl SourceListing {
@@ -132,6 +140,7 @@ impl SourceListing {
             controls,
             controls_error,
             streams: adapter.streams(),
+            sensor: adapter.sensor(),
         }
     }
 }
@@ -170,11 +179,15 @@ pub fn station_adapters(
 /// interface. Device calls can block, so they run off the async threads.
 pub async fn list(
     State(state): State<AppState>,
+    role: Option<axum::Extension<crate::access::Role>>,
 ) -> Result<Json<Vec<SourceListing>>, (StatusCode, String)> {
     let camera = Arc::clone(&state.camera_settings);
     let audio = Arc::clone(&state.audio);
+    let role = role.map(|axum::Extension(role)| role);
     tokio::task::spawn_blocking(move || {
-        station_adapters(&camera, &audio)
+        let mut adapters = station_adapters(&camera, &audio);
+        adapters.extend(crate::sensors::sources(&state.sensors, role));
+        adapters
             .iter()
             .map(|adapter| SourceListing::of(adapter.as_ref()))
             .collect()

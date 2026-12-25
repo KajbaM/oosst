@@ -635,6 +635,7 @@ async fn hub_of(
         source: Source::Manual,
     }));
     let state = AppState {
+        sensors: Arc::default(),
         mode: crate::hub_mode::StationMode::Hub,
         stations: Some(Arc::clone(&discovery)),
         network: Arc::new(crate::network_api::NetworkState::new(
