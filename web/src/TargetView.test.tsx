@@ -8,9 +8,15 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { initSync } from '../pkg/oosst_wasm';
 import TargetView from './TargetView';
 import { TraceSegments } from './traceSegments';
-import type { Target, TraceRender, TraceState } from './types';
+import { drawShots } from './targetRenderer';
+import type { Shot, Target, TraceRender, TraceState } from './types';
 
 /** The replay and the view of the target (change `effect-rule-on`). */
+
+vi.mock('./targetRenderer', async (original) => {
+  const actual = await original<typeof import('./targetRenderer')>();
+  return { ...actual, drawShots: vi.fn(actual.drawShots) };
+});
 
 declare global {
   // React's act() environment flag for non-RTL tests.
@@ -213,5 +219,49 @@ describe('FR-PAR-003 the view of the target', () => {
     show({ trace: { ...trace }, renderStyled: () => drawing(trace, 60) });
     expect(Number(canvas().dataset.zoom)).toBeLessThan(near / 2);
     expect(pictures[0].zoom).toBe(canvas().dataset.zoom);
+  });
+});
+
+describe('NFR-PERF-015 the shot markers in a replay', () => {
+  it('nfr_perf_015_the_markers_draw_again_only_when_the_replay_passes_a_shot', () => {
+    // A context that accepts each drawing command.
+    const context = new Proxy({}, { get: () => () => ({ width: 0 }), set: () => true });
+    vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue(context as never);
+    const shots = [500_000, 1_500_000].map(
+      (t_us, index) =>
+        ({
+          number: index + 1,
+          t_us,
+          x_mm: 0,
+          y_mm: 0,
+          score_tenths: 100,
+          score_int: 10,
+          inner_ten: false,
+          series_index: 1,
+          kind: 'match',
+        }) as unknown as Shot,
+    );
+    show({ trace: episode(0), shots, recorded: true });
+    // The markers of all shots, whatever the shown group is.
+    const scope = container.querySelector<HTMLSelectElement>('[data-setting-key="display.show_shots"]')!;
+    act(() => {
+      scope.value = 'session';
+      scope.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    click('Replay trace');
+    const drawn = vi.mocked(drawShots);
+    const counts = () => drawn.mock.calls.map((call) => call[3].length);
+    drawn.mockClear();
+    for (let index = 0; index < 5; index += 1) frame(20);
+    const start = counts();
+    for (let index = 0; index < 15; index += 1) frame(20);
+    expect(counts()).toEqual(start);
+    // Past the first shot, then past the second shot.
+    frame(100);
+    frame(100);
+    frame(900);
+    frame(100);
+    frame(20);
+    expect(counts()).toEqual([...start, 1, 2]);
   });
 });

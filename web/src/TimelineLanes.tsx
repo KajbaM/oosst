@@ -6,6 +6,7 @@ import { ArrowLeft, ArrowRight, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react'
 import { t } from './i18n';
 import { fullRange, panRange, zoomRange, type Lane, type Range } from './laneData';
 import { canvasColor, chartColors, useTheme } from './theme';
+import type { Playhead } from './playhead';
 import { useLatest } from './useLatest';
 import { useStateOf } from './useStateOf';
 
@@ -22,20 +23,15 @@ interface Callbacks {
   onSeek: (x: number) => void;
 }
 
-interface Overlay {
-  playhead: number | null;
-  brush: Range | null;
-}
-
-function drawOverlay(plot: uPlot, lane: Lane, overlay: Overlay) {
+function drawOverlay(plot: uPlot, lane: Lane, brush: Range | null) {
   const context = plot.ctx;
   const { left, top, width, height } = plot.bbox;
   const ratio = devicePixelRatio || 1;
   context.save();
   context.font = `${11 * ratio}px sans-serif`;
-  if (overlay.brush) {
-    const from = plot.valToPos(overlay.brush[0], 'x', true);
-    const to = plot.valToPos(overlay.brush[1], 'x', true);
+  if (brush) {
+    const from = plot.valToPos(brush[0], 'x', true);
+    const to = plot.valToPos(brush[1], 'x', true);
     context.fillStyle = canvasColor('var(--chart-band)');
     context.fillRect(Math.max(left, from), top, Math.min(left + width, to) - Math.max(left, from), height);
   }
@@ -60,18 +56,6 @@ function drawOverlay(plot: uPlot, lane: Lane, overlay: Overlay) {
     context.stroke();
     context.fillText(marker.label, x + 3 * ratio, top + 12 * ratio);
   }
-  if (overlay.playhead !== null) {
-    const x = plot.valToPos(overlay.playhead, 'x', true);
-    if (x >= left && x <= left + width) {
-      context.setLineDash([]);
-      context.strokeStyle = canvasColor('var(--chart-playhead)');
-      context.lineWidth = 1.5 * ratio;
-      context.beginPath();
-      context.moveTo(x, top);
-      context.lineTo(x, top + height);
-      context.stroke();
-    }
-  }
   context.restore();
 }
 
@@ -79,17 +63,22 @@ function drawOverlay(plot: uPlot, lane: Lane, overlay: Overlay) {
 function LanePlot({
   lane,
   range,
-  overlay,
+  playhead,
+  shotUs,
+  brush,
   callbacks,
 }: {
   lane: Lane;
   range: Range;
-  overlay: Overlay;
+  playhead: Playhead;
+  shotUs: number;
+  brush: Range | null;
   callbacks: Callbacks;
 }) {
+  const section = useRef<HTMLElement>(null);
   const host = useRef<HTMLDivElement>(null);
   const plotRef = useRef<uPlot | null>(null);
-  const live = useLatest({ overlay, callbacks, range });
+  const live = useLatest({ brush, callbacks, range });
   const points = lane.series[0]?.x.length ?? 0;
 
   const [theme] = useTheme();
@@ -98,6 +87,16 @@ function LanePlot({
     if (!host.current || !points) return;
     const data: uPlot.AlignedData = [lane.series[0].x, ...lane.series.map((series) => series.y)];
     let dragStart: number | null = null;
+    // The playhead is an element above the chart. A replay moves it in each
+    // frame, and the chart does not draw again (NFR-PERF-015).
+    const line = document.createElement('div');
+    line.className = 'lane-playhead';
+    const movePlayhead = (plot: uPlot) => {
+      const at = playhead.get();
+      const x = at === null ? null : plot.valToPos((at - shotUs) / 1_000_000, 'x');
+      line.hidden = x === null || x < 0 || x > plot.over.clientWidth;
+      if (x !== null) line.style.transform = `translateX(${x}px)`;
+    };
     const plot = new uPlot(
       {
         width: Math.max(240, host.current.clientWidth),
@@ -129,7 +128,8 @@ function LanePlot({
           })),
         ],
         hooks: {
-          draw: [(plot) => drawOverlay(plot, lane, live.current.overlay)],
+          // Also after a zoom, a pan and a change of the size.
+          draw: [(plot) => drawOverlay(plot, lane, live.current.brush), movePlayhead],
           setSelect: [
             (plot) => {
               const { left, width } = plot.select;
@@ -145,6 +145,8 @@ function LanePlot({
     );
     plotRef.current = plot;
     const over = plot.over;
+    over.append(line);
+    const unsubscribe = playhead.subscribe(() => movePlayhead(plot));
     const down = (event: MouseEvent) => {
       dragStart = event.offsetX;
     };
@@ -167,6 +169,7 @@ function LanePlot({
     });
     observer.observe(host.current);
     return () => {
+      unsubscribe();
       observer.disconnect();
       over.removeEventListener('mousedown', down);
       over.removeEventListener('mouseup', up);
@@ -174,24 +177,34 @@ function LanePlot({
       plotRef.current = null;
       plot.destroy();
     };
-  }, [lane, points, theme, revision, live]);
+  }, [lane, points, theme, revision, live, playhead, shotUs]);
 
   useEffect(() => {
     plotRef.current?.setScale('x', { min: range[0], max: range[1] });
   }, [range]);
   useEffect(() => {
     plotRef.current?.redraw(false);
-  }, [overlay.playhead, overlay.brush]);
+  }, [brush]);
+  // The time of the playhead as an attribute, for the tests.
+  useEffect(() => {
+    const show = () => {
+      const at = playhead.get();
+      if (section.current)
+        section.current.dataset.playhead = at === null ? '' : ((at - shotUs) / 1_000_000).toFixed(3);
+    };
+    show();
+    return playhead.subscribe(show);
+  }, [playhead, shotUs]);
 
   return (
     <section
+      ref={section}
       className="analysis-graph timeline-lane"
       aria-label={t('lanes.lane', { label: lane.label })}
       data-lane-id={lane.id}
       data-graph-points={points}
       data-range-min={range[0].toFixed(3)}
       data-range-max={range[1].toFixed(3)}
-      data-playhead={overlay.playhead === null ? '' : overlay.playhead.toFixed(3)}
     >
       <header>
         <h3>{lane.label}</h3>
@@ -218,13 +231,15 @@ function LanePlot({
 export default function TimelineLanes({
   lanes,
   playhead,
+  shotUs,
   brush,
   onBrush,
   onSeek,
 }: {
   lanes: Lane[];
-  /** Seconds relative to the shot, or `null`. */
-  playhead: number | null;
+  playhead: Playhead;
+  /** The time of the shot (absolute µs): zero of the time axis. */
+  shotUs: number;
   brush: Range | null;
   onBrush: (window: Range | null) => void;
   onSeek: (x: number) => void;
@@ -237,7 +252,6 @@ export default function TimelineLanes({
     onSeek,
   };
   const middle = (range[0] + range[1]) / 2;
-  const overlay = useMemo(() => ({ playhead, brush }), [playhead, brush]);
   return (
     <div className="timeline-lanes" role="group" aria-label={t('lanes.group')}>
       <div className="timeline-lanes-toolbar">
@@ -284,7 +298,15 @@ export default function TimelineLanes({
         <span className="timeline-lanes-help">{t('lanes.help')}</span>
       </div>
       {lanes.map((lane) => (
-        <LanePlot key={lane.id} lane={lane} range={range} overlay={overlay} callbacks={callbacks} />
+        <LanePlot
+          key={lane.id}
+          lane={lane}
+          range={range}
+          playhead={playhead}
+          shotUs={shotUs}
+          brush={brush}
+          callbacks={callbacks}
+        />
       ))}
     </div>
   );

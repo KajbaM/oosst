@@ -154,6 +154,8 @@
 }
 .stats-table-scroll {
   overflow-x: auto;
+  /* As `.table-scroll` (NFR-PERF-015). */
+  isolation: isolate;
   min-width: 0;
 }
 .stats-table th,

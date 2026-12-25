@@ -1076,6 +1076,19 @@ body {
 .timeline-lane {
   padding: 8px 0;
 }
+/* The replay moves it with a transform, so the chart does not draw again. */
+.lane-playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -0.75px;
+  width: 1.5px;
+  background: var(--chart-playhead);
+  pointer-events: none;
+}
+.lane-playhead[hidden] {
+  display: none;
+}
 .brush-metrics {
   border-bottom: 1px solid var(--line);
   padding: 12px 0;
@@ -1349,8 +1362,11 @@ body {
   color: var(--lime);
   font-size: 11px;
 }
+/* `isolation`: the browser keeps the picture of a long table while another part
+   of the page moves, for example the target in a replay (NFR-PERF-015). */
 .table-scroll {
   overflow: auto;
+  isolation: isolate;
 }
 .table-scroll th {
   position: sticky;

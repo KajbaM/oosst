@@ -10,6 +10,7 @@ import { t } from './i18n';
 import TimelineLanes from './TimelineLanes';
 import { historyLanes, type Lane, type Range, type ShotAudio } from './laneData';
 import { canvasColor, chartColors, useTheme } from './theme';
+import type { Playhead } from './playhead';
 import { useLatest } from './useLatest';
 
 interface PlotData {
@@ -164,8 +165,8 @@ export interface LaneOptions {
   sensors: Lane[];
   target: object | null;
   projectileMm: number;
-  /** Absolute playhead time (µs) or `null`. */
-  playheadUs: number | null;
+  /** The replay playhead: absolute time (µs) or `null`. */
+  playhead: Playhead;
   /** Absolute brush window (µs) or `null`. */
   brush: { from_us: number; to_us: number } | null;
   onBrush: (brush: { from_us: number; to_us: number } | null) => void;
@@ -304,7 +305,8 @@ export default function AnalysisGraphs({
       {laneData && lanes && (
         <TimelineLanes
           lanes={laneData}
-          playhead={lanes.playheadUs === null ? null : toRelative(lanes.playheadUs)}
+          playhead={lanes.playhead}
+          shotUs={shotUs}
           brush={laneBrush}
           onBrush={(window) =>
             lanes.onBrush(window ? { from_us: toAbsolute(window[0]), to_us: toAbsolute(window[1]) } : null)
