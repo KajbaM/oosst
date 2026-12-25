@@ -5,6 +5,7 @@ use super::preview::PreviewLimits;
 use super::{CameraSettingsStore, FrameSource, RawFrame, SourceFormat};
 use crate::device_link::LinkStatus;
 use serde_json::Value;
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 const ID: &str = "synthetic-audio-camera";
@@ -324,4 +325,29 @@ fn fr_cap_008_the_link_shows_the_camera_that_is_selected_now() {
     assert_eq!(link(&settings), of(LinkStatus::Connected, ID));
     thread.join().expect("capture");
     assert_eq!(link(&settings), of(LinkStatus::Lost, ID));
+}
+
+/// FR-CAP-002, NFR-PERF-011: a preview client that comes while a mode change
+/// stops the capture of a session does not start the capture. Its thread has
+/// no raised priority, so it waits for the thread of the session.
+#[test]
+fn fr_cap_002_a_new_preview_waits_for_the_session_after_a_mode_change() {
+    let settings = CameraSettingsStore::with_test_frames(&[]);
+    let counters = std::sync::Arc::clone(&settings.performance.read().expect("performance")[ID]);
+    counters.session_capture.store(true, Ordering::Release);
+    counters.reopen.store(true, Ordering::Release);
+    settings.finish_test_capture(ID);
+    let pause = Duration::from_millis(5);
+    settings.set_test_source(Scripted::new(32, 32, (0..1_000).collect(), pause));
+    let (frames, reader) = tokio::sync::mpsc::channel(2);
+    std::thread::scope(|scope| {
+        let client =
+            scope.spawn(|| stream_preview(ID, &settings, frames, PreviewLimits::default()));
+        std::thread::sleep(Duration::from_millis(300));
+        let doc = settings.performance_for(ID).expect("performance");
+        // The client leaves.
+        drop(reader);
+        assert_eq!(client.join().expect("client"), Ok(()));
+        assert_eq!(doc["running"], false, "{doc}");
+    });
 }
