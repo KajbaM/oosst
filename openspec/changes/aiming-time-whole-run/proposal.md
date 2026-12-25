@@ -20,5 +20,5 @@ None.
 ## Impact
 
 - `oosst-station`: `session_actor/shots.rs`. The core, the scoring and the data formats do not change.
-- Sessions recorded before this change keep the small value in their stored metrics until the user recomputes the session. The raw samples are complete (A9).
+- Sessions recorded before this change keep the small value in their stored metrics until a recompute. The station recomputes each ended session that another core version derived, when it starts and no session is active (docs/16 §6). So the correction needs a release with a new version. The raw samples are complete (A9).
 - `docs/design/11` §2.1.

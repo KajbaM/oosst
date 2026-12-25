@@ -117,7 +117,7 @@ The ring width is the distance between two ring lines. On the decimal scale, the
 
 ## Settings for the metrics
 
-The settings are in Settings → **Scoring and display** → **Metrics**. They show only in the advanced mode. See [Simple and advanced mode](settings.md#simple-and-advanced-mode). A change applies to the next session. It also applies to a saved session when you calculate it again in History.
+The settings are in Settings → **Scoring and display** → **Metrics**. They show only in the advanced mode. See [Simple and advanced mode](settings.md#simple-and-advanced-mode). A change applies to the next session. A saved session keeps the settings that it had at its start. To see a saved session with a different control time, use **Control window** in History.
 
 | Setting | Default | Range | What it changes |
 |---|---|---|---|
