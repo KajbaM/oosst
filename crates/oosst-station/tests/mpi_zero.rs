@@ -143,7 +143,12 @@ async fn fr_coach_008_mpi_zero_command_stores_an_mpi_version() {
     // AT-CAL-06: the shots at (1,1), (3,1) and (2,4) mm give ΔZ = (−2, −2) mm.
     assert!(
         (dx + 2.0).abs() < 0.1 && (dy + 2.0).abs() < 0.1,
-        "{correction}"
+        // Another value means that the station missed one of the shots 1 to 3.
+        "{correction}: shots {}, sound events {}, rejections {}, episodes {}",
+        session["shots"],
+        session["sound_events"],
+        session["rejections"],
+        session["episodes"]
     );
 
     // The current version has the reason `mpi` and the new zero.

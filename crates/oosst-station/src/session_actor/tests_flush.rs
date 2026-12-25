@@ -299,7 +299,8 @@ async fn fr_data_002_recovered_session_after_a_quiet_period() {
             .expect("periodic write");
     }
     // The process stops without a last write.
-    drop((writer, store, actor));
+    writer.close().await.expect("closed");
+    drop((store, actor));
     let (store, writer) = history::HistoryStore::open(path.clone()).expect("reopen");
     let connection = Connection::open(&path).expect("reader");
     let (status, shots): (String, i64) = connection

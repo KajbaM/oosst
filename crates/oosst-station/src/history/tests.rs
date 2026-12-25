@@ -201,8 +201,8 @@ fn nfr_inst_008_newer_database_is_refused_with_both_schema_versions() {
 /// NFR-DATA-001, FR-DATA-001: the version-1 fixture of the first release
 /// migrates to version 2 without data loss, and reads return what the
 /// version-1 code returned.
-#[test]
-fn nfr_data_001_nfr_inst_003_nfr_inst_004_v1_fixture_migrates_to_v2_without_data_loss() {
+#[tokio::test]
+async fn nfr_data_001_nfr_inst_003_nfr_inst_004_v1_fixture_migrates_to_v2_without_data_loss() {
     let path = temp_path("migrate");
     std::fs::write(&path, V1_FIXTURE).expect("fixture");
     // The fixture was written by core 0.1.0. The writer recomputes sessions
@@ -370,9 +370,9 @@ fn nfr_data_001_nfr_inst_003_nfr_inst_004_v1_fixture_migrates_to_v2_without_data
     );
     assert!(expected > 0);
     // A second open is a no-op.
-    drop(writer);
     drop(store);
     drop(c);
+    writer.close().await.expect("closed");
     let (again, writer) = HistoryStore::open(path.clone()).expect("reopen");
     assert_eq!(
         again
@@ -537,7 +537,7 @@ async fn fr_data_001_history_survives_reopen_with_shots_traces_and_analysis() {
     // Samples are f32 in storage (A8).
     assert!((x(99) - 0.99).abs() < 1e-6 && (y(99) + 0.99).abs() < 1e-6);
     assert!((x(100) - 3.0).abs() < 1e-6 && (y(100) + 2.0).abs() < 1e-6);
-    drop(writer);
+    writer.close().await.expect("closed");
     drop(store);
     let (reopened, writer) = HistoryStore::open(path.clone()).expect("reopen");
     let detail = reopened
@@ -2321,7 +2321,7 @@ async fn fr_net_010_stored_snapshot_keeps_the_shot_revision() {
     );
     running.shots_revision = 7;
     writer.save(running, Vec::new()).await.expect("committed");
-    drop(writer);
+    writer.close().await.expect("closed");
     drop(store);
     let (reopened, writer) = HistoryStore::open(path.clone()).expect("reopen");
     let detail = reopened
