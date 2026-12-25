@@ -216,3 +216,73 @@ async fn fr_ses_005_exclusion_does_not_add_metrics() {
     assert!(metrics(&store).iter().all(Value::is_null));
     cleanup(&path);
 }
+
+/// The number of calibration versions of the library and the number of
+/// version events of the session.
+fn versions_and_events(path: &Path) -> (i64, i64) {
+    Connection::open(path)
+        .expect("reader")
+        .query_row(
+            "SELECT (SELECT count(*) FROM calibration_version),
+                (SELECT count(*) FROM calibration_event)",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .expect("counts")
+}
+
+/// FR-CAL-011: a correction copies only the version in force at each time.
+/// Before, it also copied the versions that an earlier correction replaced,
+/// so each correction doubled their number.
+#[tokio::test]
+async fn fr_cal_011_each_correction_of_a_session_adds_one_version() {
+    let (path, store, writer) = ended("derive-repeat", [1.0, 2.0, 3.0], None).await;
+    for count in 1..=8_i64 {
+        let correction = ShotCorrection {
+            shot_number: 3,
+            x_mm: count as f64,
+            y_mm: 0.0,
+            scope: CorrectionScope::Session,
+        };
+        let answer = writer
+            .correct_shot(SESSION.into(), correction)
+            .await
+            .expect("corrected");
+        let versions = answer["versions"].as_array().expect("versions");
+        assert_eq!(versions.len(), 1, "correction {count}");
+        // The first correction moves shot 3 from 3 mm to 1 mm.
+        assert_eq!(
+            versions[0]["params"]["zero_mm"],
+            json!([count as f64 - 3.0, 0.0])
+        );
+        assert_eq!(versions_and_events(&path), (1 + count, 1 + count));
+        assert_eq!(stored_shots(&store)[2]["x_mm"], count as f64);
+    }
+    drop((store, writer));
+    cleanup(&path);
+}
+
+/// FR-CAL-011: the corrections of a running session follow the same rule.
+#[tokio::test]
+async fn fr_cal_011_each_live_correction_adds_one_version() {
+    let (path, store, writer) = ended("derive-live", [1.0, 2.0, 3.0], None).await;
+    let detail = store.session(SESSION).expect("read").expect("session");
+    let mut snapshot: Snapshot =
+        serde_json::from_value(detail["snapshot"].clone()).expect("snapshot");
+    snapshot.status = "running".into();
+    for count in 1..=8_i64 {
+        let request = SaveRequest {
+            shifts: vec![SampleShift {
+                from_us: None,
+                dx_mm: 1.0,
+                dy_mm: 0.0,
+                applied_us: Some(10_000_000 + count),
+            }],
+            ..SaveRequest::new(snapshot.clone())
+        };
+        writer.commit(request).await.expect("saved");
+        assert_eq!(versions_and_events(&path), (1 + count, 1 + count));
+    }
+    drop((store, writer));
+    cleanup(&path);
+}

@@ -185,11 +185,34 @@ pub(super) fn derive_version(
         .ok_or_else(|| "The derived calibration version was not stored".to_owned())
 }
 
-/// Adds a copy of each version in force at or after the cut `from_us`
-/// (all when `None`), with the parameters `change` gives. Only events
-/// before `before_us` are copied. Each copy gets an event at the time of
-/// the copied event, or at the cut when that is later (docs/16 §4.7a).
-/// Then resolves the session again. Returns the new version rows.
+/// The events of the versions in force at or after the cut `from_us` (all
+/// when `None`) and before `before_us`, each with its time in the scope: the
+/// time of the event, or the cut when that is later. Of the events at one
+/// time, only the last one is in force. Each correction adds an event at the
+/// time of an earlier one, so a copy of all events would double their number
+/// with each correction.
+pub(super) fn in_scope(
+    events: Vec<StoredEvent>,
+    from_us: Option<i64>,
+    before_us: Option<i64>,
+) -> Vec<StoredEvent> {
+    let mut scope: Vec<StoredEvent> = Vec::new();
+    for mut event in events {
+        if before_us.is_some_and(|before| event.t_us >= before) {
+            break;
+        }
+        event.t_us = event.t_us.max(from_us.unwrap_or(event.t_us));
+        if scope.last().is_some_and(|last| last.t_us == event.t_us) {
+            scope.pop();
+        }
+        scope.push(event);
+    }
+    scope
+}
+
+/// Adds a copy of each version in force in the scope (see [`in_scope`]),
+/// with the parameters `change` gives, and an event for it (docs/16
+/// §4.7a). Then resolves the session again. Returns the new version rows.
 pub(super) fn derive_in_scope(
     transaction: &Transaction<'_>,
     session_id: &str,
@@ -199,26 +222,19 @@ pub(super) fn derive_in_scope(
     change: impl Fn(&CalibrationParams) -> CalibrationParams,
 ) -> Result<Vec<Value>, String> {
     let events = session_events(transaction, session_id)?;
-    let events: Vec<_> = events
-        .iter()
-        .filter(|event| before_us.is_none_or(|before| event.t_us < before))
-        .collect();
-    let cut = from_us.unwrap_or(i64::MIN);
-    let first = events
-        .iter()
-        .rposition(|event| event.t_us <= cut)
-        .unwrap_or(0);
-    let mut versions = Vec::new();
-    for event in events.get(first..).unwrap_or_default() {
-        versions.push(derive_version(
-            transaction,
-            session_id,
-            event.t_us.max(from_us.unwrap_or(event.t_us)),
-            &event.version_id,
-            reason,
-            &change(&event.params),
-        )?);
-    }
+    let versions = in_scope(events, from_us, before_us)
+        .into_iter()
+        .map(|event| {
+            derive_version(
+                transaction,
+                session_id,
+                event.t_us,
+                &event.version_id,
+                reason,
+                &change(&event.params),
+            )
+        })
+        .collect::<Result<Vec<_>, _>>()?;
     if !versions.is_empty() {
         resolve_all(transaction, session_id)?;
     }
