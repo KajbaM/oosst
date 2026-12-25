@@ -244,17 +244,29 @@ jobs:
   changelog:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - run: git diff --name-only "origin/${{ github.base_ref }}...HEAD" > "$RUNNER_TEMP/files"
+      # The labels of now, not the labels of the event: a run that failed
+      # because a label was missing passes when it runs again with the label.
+      - id: labels
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LABELS: repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/labels
+        run: |
+          names=$(gh api "$LABELS" --jq 'map(.name) | join(",")')
+          echo "names=,$names," >> "$GITHUB_OUTPUT"
       # A pull request that changes code also has a changelog fragment
       # `changelog.d/<change>.md` (NFR-MAIN-011) or changes CHANGELOG.md
       # (NFR-MAIN-009); the label `no-changelog` skips the check.
-      - if: "!contains(github.event.pull_request.labels.*.name, 'no-changelog')"
+      - if: "!contains(steps.labels.outputs.names, ',no-changelog,')"
         run: tools/ci/check-pr-files.sh changelog < "$RUNNER_TEMP/files"
       # A pull request that changes product code also changes the spec
       # (NFR-MAIN-005); the label `no-spec` skips the check.
-      - if: "!contains(github.event.pull_request.labels.*.name, 'no-spec')"
+      - if: "!contains(steps.labels.outputs.names, ',no-spec,')"
         run: tools/ci/check-pr-files.sh spec < "$RUNNER_TEMP/files"
