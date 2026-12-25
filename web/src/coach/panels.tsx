@@ -3,6 +3,7 @@ import { Plus } from 'lucide-react';
 import CompositeView from '../CompositeView';
 import { t } from '../i18n';
 import { shotsOnFace } from '../sessionFace';
+import SensorValues from '../sensors/SensorValues';
 import SessionStats from '../SessionStats';
 import ShotTable from '../ShotTable';
 import LiveTargetView, { type LiveTargetProps } from '../LiveTargetView';
@@ -150,4 +151,5 @@ export const PANEL_VIEWS: Record<PanelId, (props: CoachPanelProps) => ReactNode>
   sound: SoundLogPanel,
   whatif: WhatIfPanel,
   calibration: CalibrationPanel,
+  sensors: () => <SensorValues />,
 };

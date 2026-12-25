@@ -1,3 +1,23 @@
+/* The newest values of the sensors (FR-SEN-009), with the tiles of the Live panel. */
+.sensor-values {
+  padding: 0 12px 8px;
+}
+.coach-panel .sensor-values {
+  padding: 0;
+}
+.sensor-values .live-tile.wide {
+  grid-column: span 2;
+}
+.sensor-values .live-tile[data-no-data='true'] dd {
+  color: var(--muted);
+}
 .sensor-select {
   margin-top: 8px;
+}
+.sensor-switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: max(32px, var(--hit-min));
+  font-size: 12px;
 }

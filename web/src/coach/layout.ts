@@ -28,6 +28,7 @@ export const COACH_PANELS = [
   { id: 'sound', title: 'coach.panel.sound', minSpan: 1 },
   { id: 'whatif', title: 'coach.panel.whatif', minSpan: 1 },
   { id: 'calibration', title: 'coach.panel.calibration', minSpan: 1 },
+  { id: 'sensors', title: 'coach.panel.sensors', minSpan: 1 },
 ] as const satisfies readonly { id: string; title: MessageKey; minSpan: number }[];
 
 export type PanelId = (typeof COACH_PANELS)[number]['id'];
@@ -75,6 +76,8 @@ export const COACH_PRESETS: Record<PresetId, Preset> = {
       { id: 'whatif', visible: false, span: 2 },
       // The calibration panel changes the zero: hidden until the user shows it (FR-COACH-008).
       { id: 'calibration', visible: false, span: 2 },
+      // The sensor values: hidden until the user shows them (FR-SEN-009).
+      { id: 'sensors', visible: false, span: 2 },
     ],
   },
   wide: {
@@ -92,6 +95,8 @@ export const COACH_PRESETS: Record<PresetId, Preset> = {
       { id: 'whatif', visible: false, span: 3 },
       // Shown, the calibration panel comes in a full row above the target (FR-COACH-008).
       { id: 'calibration', visible: false, span: 3 },
+      // Shown, the sensor values come in a full row above the target (FR-SEN-009).
+      { id: 'sensors', visible: false, span: 3 },
       { id: 'target', visible: true, span: 1 },
       { id: 'composite', visible: true, span: 1 },
       { id: 'stats', visible: true, span: 1 },

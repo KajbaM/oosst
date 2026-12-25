@@ -46,7 +46,7 @@ Each numbered group is one pull request of 800 changed lines or less. In each gr
 
 - [x] 8.1 Unit tests, then code: sensor cards with clock quality, select and forget a device (FR-SEN-006)
 - [x] 8.2a Unit tests, then code: History lanes from the channel names (FR-SEN-010)
-- [ ] 8.2b Unit tests, then code: live value widget (FR-SEN-009)
+- [x] 8.2b Unit tests, then code: live value widget (FR-SEN-009)
 - [ ] 8.3 Playwright: `sensors_ap10.json` shows each lane and value; a disconnect shows a warning
 - [ ] 8.4 User documentation: Settings → Devices → Sensors
 
