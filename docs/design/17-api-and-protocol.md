@@ -275,7 +275,7 @@ S→C {"type":"ack","id":"r-18","data":{"ok":false,"error":{"code":"not_allowed"
 | `audio.set` | partial audio settings | owner, coach |
 | `annotation.add` / `.edit` / `.delete` | shot_id?, t_us?, text (add); id, text (edit); id (delete) | owner, coach |
 | `timer.skip` | — (skips the remaining non-shooting wait: preparation, between-series pause, target swap) | owner, coach |
-| `timer.extend` | seconds (adds time to the current phase; marks the session not ISSF-conform) | owner, coach |
+| `timer.extend` | seconds (adds time to the current phase; at most 86400 s together for one phase; marks the session not ISSF-conform) | owner, coach |
 | `target.confirm` | — (confirms the target swap and starts the next phase) | owner, coach |
 | `sim.*` | Simulator controls (`19-testing-and-quality.md` §4) | owner (dev mode) |
 
