@@ -1592,17 +1592,24 @@ impl CameraSettingsStore {
     }
 
     /// Changes the settings and saves them. Nothing changes when the save
-    /// fails.
+    /// fails. Equal settings are not written again.
     fn update(&self, update: impl FnOnce(&mut CameraSettings)) -> Result<(), String> {
         let _writer = self
             .save
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let mut settings = self.snapshot();
+        let former = self.snapshot();
+        let mut settings = former.clone();
         update(&mut settings);
         if self.persist {
-            let serialized =
-                serde_json::to_vec_pretty(&settings).map_err(|error| error.to_string())?;
+            let serialize = |settings: &CameraSettings| {
+                serde_json::to_vec_pretty(settings).map_err(|error| error.to_string())
+            };
+            let serialized = serialize(&settings)?;
+            let equal = serialized == serialize(&former)?;
+            if equal && self.path.exists() && !self.damaged.is_marked() {
+                return Ok(());
+            }
             self.damaged
                 .set_aside(&self.path)
                 .and_then(|()| {

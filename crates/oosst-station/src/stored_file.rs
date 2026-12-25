@@ -88,6 +88,11 @@ impl Damaged {
         self.0.store(true, Ordering::Release);
     }
 
+    /// True until the damaged file is moved.
+    pub fn is_marked(&self) -> bool {
+        self.0.load(Ordering::Acquire)
+    }
+
     /// Moves a damaged file to [`damaged_path`]. Call it before
     /// [`replace`], with the lock of the writer.
     pub fn set_aside(&self, path: &Path) -> std::io::Result<()> {
