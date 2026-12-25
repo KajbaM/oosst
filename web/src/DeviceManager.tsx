@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
 import { Cpu, RefreshCw } from 'lucide-react';
-import { errorMessage, requestJson } from './api';
 import { t } from './i18n';
 import { transportLabel } from './platform';
+import { useLoad } from './useLoad';
 
 /** One source of `GET /api/v1/devices/sources` (docs/18 §2, FR-EXT-002). */
 export interface SourceListing {
@@ -29,23 +28,11 @@ const kindLabel = (kind: string) =>
  * adapter reports.
  */
 export default function DeviceManager() {
-  const [sources, setSources] = useState<SourceListing[] | null>(null);
-  const [error, setError] = useState('');
-
-  const load = useCallback(async () => {
-    try {
-      setSources(await requestJson<SourceListing[]>('/api/v1/devices/sources'));
-      setError('');
-    } catch (reason) {
-      setError(t('devices.loadError', { message: errorMessage(reason) }));
-    }
-  }, []);
-
-  useEffect(() => {
-    void load();
-    const timer = window.setInterval(() => void load(), REFRESH_MS);
-    return () => window.clearInterval(timer);
-  }, [load]);
+  const {
+    data: sources,
+    error,
+    reload,
+  } = useLoad<SourceListing[]>('/api/v1/devices/sources', { pollMs: REFRESH_MS });
 
   return (
     <section className="settings-band" aria-labelledby="devices-title">
@@ -56,13 +43,13 @@ export default function DeviceManager() {
         <div>
           <h2 id="devices-title">{t('devices.title')}</h2>
         </div>
-        <button type="button" className="button button-secondary" onClick={() => void load()}>
+        <button type="button" className="button button-secondary" onClick={() => void reload()}>
           <RefreshCw size={15} /> {t('devices.refresh')}
         </button>
       </div>
       {error && (
         <div className="settings-warning" role="alert">
-          {error}
+          {t('devices.loadError', { message: error })}
         </div>
       )}
       <div className="device-cards">

@@ -1,10 +1,8 @@
-import { useEffect, useState } from 'react';
 import { Server } from 'lucide-react';
-import { requestJson } from './api';
 import { t } from './i18n';
-import { type Choice } from './SettingsField';
 import SettingsForm from './SettingsForm';
 import type { PresetSummary } from './types';
+import { useLoad } from './useLoad';
 
 /**
  * Settings → Station (FR-SET-001, docs/13 §7.4): the session defaults, the
@@ -12,18 +10,9 @@ import type { PresetSummary } from './types';
  * generic settings form.
  */
 export default function StationSettings() {
-  const [presets, setPresets] = useState<Choice[] | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    void requestJson<PresetSummary[]>('/api/v1/presets')
-      .then((list) => active && setPresets(list.map((preset) => ({ value: preset.id, label: preset.name }))))
-      // Without the list, the preset field is a text input.
-      .catch(() => active && setPresets([]));
-    return () => {
-      active = false;
-    };
-  }, []);
+  // Without the list, the preset field is a text input.
+  const { data } = useLoad<PresetSummary[]>('/api/v1/presets');
+  const presets = (data ?? []).map((preset) => ({ value: preset.id, label: preset.name }));
 
   return (
     <section className="settings-band" aria-labelledby="station-settings-title">
@@ -37,7 +26,7 @@ export default function StationSettings() {
       </div>
       <SettingsForm
         group="sessions"
-        choices={presets && presets.length > 0 ? { 'session.default_preset': presets } : {}}
+        choices={presets.length > 0 ? { 'session.default_preset': presets } : {}}
       />
       <SettingsForm group="station" />
       <SettingsForm group="storage" />

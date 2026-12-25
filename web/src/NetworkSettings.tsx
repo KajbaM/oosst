@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Network, Plus, X } from 'lucide-react';
 import { changeSettings, errorMessage, requestJson } from './api';
 import HelpLink from './HelpLink';
@@ -7,6 +7,7 @@ import { t } from './i18n';
 import { onPairingEvent, type PairedRole } from './pairing';
 import './NetworkSettings.css';
 import { useHiddenSettings } from './uiMode';
+import { useLoad } from './useLoad';
 
 /** `GET /api/v1/network` (docs/17 §4.8). */
 interface NetworkInfo {
@@ -81,49 +82,56 @@ export function clientLatency(doc: StationDiagnostics | null, clientId: string):
   });
 }
 
+interface StoredNetwork {
+  lan_enabled: boolean;
+  mdns: boolean;
+}
+
+interface NetworkState {
+  info: NetworkInfo;
+  stored: StoredNetwork;
+}
+
+interface ClientState {
+  clients: PairedClient[];
+  diagnostics: StationDiagnostics | null;
+}
+
+async function readNetwork(path: string, signal: AbortSignal): Promise<NetworkState> {
+  const [info, app] = await Promise.all([
+    requestJson<NetworkInfo>(path, { signal }),
+    requestJson<{ settings: { network: StoredNetwork } }>('/api/v1/settings/app', { signal }),
+  ]);
+  return { info, stored: app.settings.network };
+}
+
+async function readClients(path: string, signal: AbortSignal): Promise<ClientState> {
+  const [list, diagnostics] = await Promise.all([
+    requestJson<{ clients: PairedClient[] }>(path, { signal }),
+    requestJson<StationDiagnostics>('/api/v1/diagnostics', { signal }).catch(() => null),
+  ]);
+  return { clients: list.clients, diagnostics };
+}
+
 /**
  * Settings → Network (FR-SET-008, FR-NET-001, FR-NET-003, FR-NET-004,
  * FR-NET-006, docs/13 §7.4). Only the owner sees this section. It has no
  * HTTPS control, because the station has no HTTPS yet (FR-NET-007, A11).
  */
 export default function NetworkSettings() {
-  const [info, setInfo] = useState<NetworkInfo | null>(null);
-  const [stored, setStored] = useState<{ lan_enabled: boolean; mdns: boolean } | null>(null);
-  const [clients, setClients] = useState<PairedClient[]>([]);
-  const [diagnostics, setDiagnostics] = useState<StationDiagnostics | null>(null);
+  const network = useLoad<NetworkState>('/api/v1/network', { read: readNetwork });
+  const paired = useLoad<ClientState>('/api/v1/pairing/clients', { read: readClients, pollMs: POLL_MS });
+  const { info = null, stored = null } = network.data ?? {};
+  const { clients = [], diagnostics = null } = paired.data ?? {};
+  const loadClients = paired.reload;
   const [role, setRole] = useState<PairedRole>('viewer');
   const [pairing, setPairing] = useState<OpenPairing | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
-  const fail = useCallback(
-    (reason: unknown) => setError(t('network.error', { message: errorMessage(reason) })),
-    [],
-  );
-  const loadClients = useCallback(async () => {
-    const [list, doc] = await Promise.all([
-      requestJson<{ clients: PairedClient[] }>('/api/v1/pairing/clients'),
-      requestJson<StationDiagnostics>('/api/v1/diagnostics').catch(() => null),
-    ]);
-    setClients(list.clients);
-    setDiagnostics(doc);
-  }, []);
-  const loadNetwork = useCallback(async () => {
-    const [network, app] = await Promise.all([
-      requestJson<NetworkInfo>('/api/v1/network'),
-      requestJson<{ settings: { network: { lan_enabled: boolean; mdns: boolean } } }>('/api/v1/settings/app'),
-    ]);
-    setInfo(network);
-    setStored(app.settings.network);
-  }, []);
-
-  useEffect(() => {
-    void loadNetwork().catch(fail);
-    void loadClients().catch(fail);
-    const timer = window.setInterval(() => void loadClients().catch(fail), POLL_MS);
-    return () => window.clearInterval(timer);
-  }, [loadNetwork, loadClients, fail]);
+  const loadError = network.error ?? paired.error;
+  const fail = (reason: unknown) => setError(t('network.error', { message: errorMessage(reason) }));
 
   // A paired client closes the pairing panel (FR-UI-004 events, owner only).
   useEffect(
@@ -135,9 +143,9 @@ export default function NetworkSettings() {
             t('network.paired', { name: String(event.data.client_name), role: String(event.data.role) }),
           );
         }
-        void loadClients().catch(fail);
+        void loadClients();
       }),
-    [loadClients, fail],
+    [loadClients],
   );
 
   // The countdown of the open pairing; the panel closes at the end.
@@ -154,36 +162,29 @@ export default function NetworkSettings() {
     return () => window.clearInterval(timer);
   }, [pairing]);
 
-  async function toggle(key: 'lan_enabled' | 'mdns', value: boolean) {
+  /** Shows the new value at once; the reload gives the stored value. */
+  async function change(patch: Partial<StoredNetwork & { qr_host: string | null }>, shown: NetworkState) {
     setError('');
-    // Show the new value at once; the reload gives the stored value.
-    setStored((current) => current && { ...current, [key]: value });
+    network.replace(shown);
     try {
       await changeSettings('/api/v1/settings/app', {
         method: 'PATCH',
-        body: JSON.stringify({ network: { [key]: value } }),
+        body: JSON.stringify({ network: patch }),
       });
-      await loadNetwork();
     } catch (reason) {
       fail(reason);
-      await loadNetwork().catch(fail);
     }
+    await network.reload();
   }
 
-  async function selectQrHost(host: string) {
-    setError('');
-    // Show the new value at once; the reload gives the stored value.
-    setInfo((current) => current && { ...current, qr_host: host || null });
-    try {
-      await changeSettings('/api/v1/settings/app', {
-        method: 'PATCH',
-        body: JSON.stringify({ network: { qr_host: host || null } }),
-      });
-      await loadNetwork();
-    } catch (reason) {
-      fail(reason);
-      await loadNetwork().catch(fail);
-    }
+  function toggle(key: keyof StoredNetwork, value: boolean) {
+    if (network.data)
+      void change({ [key]: value }, { ...network.data, stored: { ...network.data.stored, [key]: value } });
+  }
+
+  function selectQrHost(host: string) {
+    const qr_host = host || null;
+    if (network.data) void change({ qr_host }, { ...network.data, info: { ...network.data.info, qr_host } });
   }
 
   async function addDevice() {
@@ -238,7 +239,7 @@ export default function NetworkSettings() {
               data-setting-key="network.lan_enabled"
               aria-label={t('network.lan')}
               checked={stored.lan_enabled}
-              onChange={(event) => void toggle('lan_enabled', event.target.checked)}
+              onChange={(event) => toggle('lan_enabled', event.target.checked)}
             />
             {t('network.lan')}
             <small>{t('network.lanHelp')}</small>
@@ -249,7 +250,7 @@ export default function NetworkSettings() {
               data-setting-key="network.mdns"
               aria-label={t('network.mdns')}
               checked={stored.mdns}
-              onChange={(event) => void toggle('mdns', event.target.checked)}
+              onChange={(event) => toggle('mdns', event.target.checked)}
             />
             {t('network.mdns')}
             <small>{t('network.mdnsHelp')}</small>
@@ -301,7 +302,7 @@ export default function NetworkSettings() {
             data-setting-key="network.qr_host"
             aria-label={t('network.qrHost')}
             value={qrHost}
-            onChange={(event) => void selectQrHost(event.target.value)}
+            onChange={(event) => selectQrHost(event.target.value)}
           >
             <option value="">{t('network.qrHostAuto', { url: info.urls[0] ?? '' })}</option>
             {addresses.map((address) => (
@@ -402,9 +403,9 @@ export default function NetworkSettings() {
           </tbody>
         </table>
       )}
-      {error && (
+      {(error || loadError) && (
         <div className="settings-warning" role="alert">
-          {error}
+          {error || t('network.error', { message: loadError ?? '' })}
         </div>
       )}
     </section>

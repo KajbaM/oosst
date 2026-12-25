@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Check, Pencil, Plus, Save, Trash2, Wrench } from 'lucide-react';
 import { errorMessage, requestDelete, requestJson } from './api';
 import DeleteConfirm from './DeleteConfirm';
@@ -11,6 +11,7 @@ import {
 } from './equipment';
 import { t } from './i18n';
 import SettingsForm from './SettingsForm';
+import { useLoad } from './useLoad';
 import { live_fire_mode } from '../pkg/oosst_wasm';
 import type { EquipmentProfile, GunType } from './types';
 import './ShooterProfiles.css';
@@ -48,32 +49,28 @@ export function EquipmentNote() {
   return <span className="equipment-note">{t('equipment.savedTo', { name: current.name })}</span>;
 }
 
+interface EquipmentList {
+  equipment: EquipmentProfile[];
+  current_id: string | null;
+}
+
+/** Reads the profiles and tells the other sections the current one. */
+async function readEquipment(path: string, signal: AbortSignal): Promise<EquipmentList> {
+  const list = await requestJson<EquipmentList>(path, { signal });
+  const current = list.equipment.find((profile) => profile.id === list.current_id);
+  setCurrentEquipment(current ? { id: current.id, name: current.name } : null);
+  return list;
+}
+
 /** Settings → Profiles → Equipment (docs/13 §7.4; FR-PRO-002). */
 export default function EquipmentProfiles() {
-  const [profiles, setProfiles] = useState<EquipmentProfile[] | null>(null);
-  const [currentId, setCurrentId] = useState<string | null>(null);
+  const list = useLoad<EquipmentList>('/api/v1/equipment', { read: readEquipment });
+  const profiles = list.data?.equipment ?? null;
+  const currentId = list.data?.current_id ?? null;
   const [form, setForm] = useState<EquipmentForm | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-
-  const load = useCallback(async () => {
-    try {
-      const body = await requestJson<{ equipment: EquipmentProfile[]; current_id: string | null }>(
-        '/api/v1/equipment',
-      );
-      setProfiles(body.equipment);
-      setCurrentId(body.current_id);
-      const current = body.equipment.find((profile) => profile.id === body.current_id);
-      setCurrentEquipment(current ? { id: current.id, name: current.name } : null);
-    } catch (reason) {
-      setError(t('equipment.loadError', { message: errorMessage(reason) }));
-    }
-  }, []);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
@@ -98,7 +95,7 @@ export default function EquipmentProfiles() {
         body: JSON.stringify(body),
       });
       setForm(null);
-      await load();
+      await list.reload();
     } catch (reason) {
       setError(t('equipment.saveError', { message: errorMessage(reason) }));
     } finally {
@@ -115,7 +112,7 @@ export default function EquipmentProfiles() {
         body: JSON.stringify({ id: profile.id }),
       });
       setCurrentEquipment({ id: profile.id, name: profile.name }, true);
-      await load();
+      await list.reload();
     } catch (reason) {
       setError(t('equipment.selectError', { message: errorMessage(reason) }));
     } finally {
@@ -129,7 +126,7 @@ export default function EquipmentProfiles() {
     setError('');
     try {
       await requestDelete(`/api/v1/equipment/${encodeURIComponent(profile.id)}`);
-      await load();
+      await list.reload();
     } catch (reason) {
       setError(t('equipment.deleteError', { message: errorMessage(reason) }));
     } finally {
@@ -242,7 +239,7 @@ export default function EquipmentProfiles() {
       )}
 
       {profiles === null ? (
-        !error && <div className="settings-empty">{t('equipment.loading')}</div>
+        list.loading && <div className="settings-empty">{t('equipment.loading')}</div>
       ) : profiles.length === 0 ? (
         <div className="settings-empty">{t('equipment.empty')}</div>
       ) : (
@@ -312,9 +309,9 @@ export default function EquipmentProfiles() {
 
       {/* The lens of the current profile: start values of the lens calculator (FR-TOOL-004). */}
       <SettingsForm group="lens" />
-      {error && (
+      {(error || list.error) && (
         <div className="settings-warning" role="alert">
-          {error}
+          {error || t('equipment.loadError', { message: list.error ?? '' })}
         </div>
       )}
     </section>
