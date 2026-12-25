@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { randomUUID } from 'node:crypto';
 import { copyFileSync, existsSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { availableParallelism, homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { defineConfig, devices, type PlaywrightTestProject } from '@playwright/test';
 import { advancedModeState } from './e2e/uiModeState';
@@ -11,7 +11,15 @@ import { advancedModeState } from './e2e/uiModeState';
 process.env.OOSST_NO_TRAY = '1';
 const fixtureId = randomUUID();
 // OOSST_E2E_PORT lets several checkouts run the suite at the same time.
-const port = process.env.OOSST_E2E_PORT ?? '18080';
+const firstPort = Number(process.env.OOSST_E2E_PORT ?? '18080');
+// Each Playwright worker has its own station: the session, the settings and
+// the equipment of a test then do not change a test that runs at the same
+// time. Half of the processors, as the default of Playwright, but at most 6.
+const workers = Math.min(6, Math.max(1, Math.floor(availableParallelism() / 2)));
+const stationPorts = Array.from({ length: workers }, (_, index) => firstPort + index);
+// Playwright reads this file again in each worker, with the number of the
+// worker in TEST_PARALLEL_INDEX. More workers (`--workers`) share stations.
+const port = stationPorts[Number(process.env.TEST_PARALLEL_INDEX ?? 0) % workers];
 // OOSST_E2E_CHANNEL selects an installed browser, for example `msedge`
 // (NFR-PORT-002; the Windows CI job). Without it, the tests use the
 // Chromium of Playwright.
@@ -47,7 +55,7 @@ const viewingProjects =
         dependencies: index > 0 ? [`${viewingBrowsers[index - 1]}-viewing`] : [],
         use: { ...viewingDevices[name], channel: undefined },
       }));
-// All tests share one station. The equipment test changes the current
+// The tests of one worker share its station. The equipment test changes the current
 // equipment profile, which holds equipment-scoped settings that other
 // tests read. It runs only after all other tests are complete.
 // The presets test opens the New session dialog. A session of a parallel
@@ -127,11 +135,30 @@ const partProjects = {
   })),
 };
 
-const fixtureSettings = join(tmpdir(), `oosst-e2e-${fixtureId}.json`);
 const userSettings =
   process.env.OOSST_SETTINGS_PATH ??
   join(process.env.XDG_CONFIG_HOME ?? join(homedir(), '.config'), 'oosst', 'station-settings.v1.json');
-if (existsSync(userSettings)) copyFileSync(userSettings, fixtureSettings);
+
+/** The station of one worker, with its own settings and its own library. */
+function stationServer(port: number) {
+  const files = `oosst-e2e-${fixtureId}-${port}`;
+  const settings = join(tmpdir(), `${files}.json`);
+  if (existsSync(userSettings)) copyFileSync(userSettings, settings);
+  return {
+    command: `${station} --no-open`,
+    url: `http://127.0.0.1:${port}/api/v1/info`,
+    env: {
+      OOSST_PORT: String(port),
+      OOSST_NO_TRAY: '1',
+      OOSST_SETTINGS_PATH: settings,
+      // A folder of its own: backups go to `backups/` next to the library (FR-SET-009).
+      OOSST_HISTORY_PATH: join(tmpdir(), files, 'oosst.db'),
+      OOSST_APP_SETTINGS_PATH: join(tmpdir(), `${files}-app.json`),
+    },
+    reuseExistingServer: false,
+    timeout: 120_000,
+  };
+}
 
 export default defineConfig({
   testDir: './e2e',
@@ -144,20 +171,9 @@ export default defineConfig({
   reporter: process.env.CI ? [['list'], ['github']] : 'list',
   // Each browser starts in the advanced mode of FR-UI-008, so each test
   // finds the advanced settings. `uiMode.spec.ts` tests the default.
-  use: { ...devices['Desktop Chrome'], channel, baseURL, storageState: advancedModeState(Number(port)) },
+  use: { ...devices['Desktop Chrome'], channel, baseURL, storageState: advancedModeState(port, firstPort) },
   projects: viewingProjects ?? (part ? partProjects[part] : chromiumProjects),
-  webServer: {
-    command: `${station} --no-open`,
-    url: `http://127.0.0.1:${port}/api/v1/info`,
-    env: {
-      OOSST_PORT: port,
-      OOSST_NO_TRAY: '1',
-      OOSST_SETTINGS_PATH: fixtureSettings,
-      // A folder of its own: backups go to `backups/` next to the library (FR-SET-009).
-      OOSST_HISTORY_PATH: join(tmpdir(), `oosst-e2e-${fixtureId}`, 'oosst.db'),
-      OOSST_APP_SETTINGS_PATH: join(tmpdir(), `oosst-e2e-${fixtureId}-app.json`),
-    },
-    reuseExistingServer: false,
-    timeout: 120_000,
-  },
+  workers,
+  // Only the main process starts the stations.
+  webServer: process.env.TEST_PARALLEL_INDEX === undefined ? stationPorts.map(stationServer) : undefined,
 });

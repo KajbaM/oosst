@@ -9,6 +9,10 @@ import { expect, test } from '@playwright/test';
 import { decodeAimFrame, jsonFrame } from './aimFrames';
 import { openAdvanced, openSettings, selectSettingsGroup } from './settingsNav';
 
+// The tests of this file do not need each other. Two workers, each with its
+// own station, run them at the same time.
+test.describe.configure({ mode: 'parallel' });
+
 // A failed test can leave its session running. The next test of this file
 // then cannot start a session, so one failure would fail the tests after it.
 test.afterEach(async ({ request }, testInfo) => {
@@ -802,6 +806,12 @@ test('FR-CAP-003 FR-PAR-011 keeps one decoded preview image until stopped and sh
   await expect.poll(() => previewRequests).toBe(2);
   await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBe(640);
   await page.getByRole('button', { name: 'Stop preview' }).click();
+  // The other tests of this worker use the same station. The FR-UI-008 test
+  // counts its changed settings.
+  const reset = await page.request.patch('/api/v1/settings/app', {
+    data: { d1: { threshold_mode: null, threshold: null } },
+  });
+  expect(reset.ok()).toBe(true);
 });
 
 test('FR-SHOT-001 configures native threshold capture and keeps it active across views', async ({ page }) => {

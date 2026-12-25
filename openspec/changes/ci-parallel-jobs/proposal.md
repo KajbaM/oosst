@@ -12,6 +12,7 @@ A pull request waits 43 to 75 minutes for its checks (13 runs of 2026-12-24, med
 - The required checks `test (ubuntu-22.04)` and `test (windows-latest)` keep their names. Each one fails when a gate fails, is cancelled or does not run on one of the systems.
 - `cargo xtask ci checks` and `cargo xtask ci tests` run the two parts of `cargo xtask ci`. The command without a part does not change.
 - `OOSST_E2E_PART=shared|alone` runs one of the two parts of the Playwright suite. `OOSST_E2E_STATION` gives the path of a built station.
+- Each Playwright worker has its own station. Before, a session or a setting of one test changed a test that ran at the same time. For example, the end summary of a session covered the page of `modelCompare.spec.ts` (run 51657328124).
 - Only `main` saves build caches.
 - The replay and recording tests run at the same time and share one recording.
 

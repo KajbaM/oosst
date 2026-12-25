@@ -70,6 +70,8 @@ cd web && OOSST_E2E_BROWSERS=firefox,webkit npx playwright test
 
 *(2026-12-25, `ci-parallel-jobs`)* `OOSST_E2E_PART` runs one part of the Chromium suite: `shared` is the project `shared-station`, and `alone` is each other project. CI runs the two parts at the same time, each with its own station. `OOSST_E2E_STATION` is the path of a built station; without it, Playwright starts the station with `cargo run`.
 
+*(2026-12-25, `ci-parallel-jobs`)* Each Playwright worker has its own station on the ports from `OOSST_E2E_PORT`, with its own settings and library. The tests of one worker run one after the other and share its station. The number of workers is half of the processors, but at most 6. With a larger `--workers`, workers share stations.
+
 Playwright WebKit is the WebKit engine, not Safari on iPadOS. So the release checklist (§8) has a manual check on an iPad.
 
 The end-to-end tests must cover:

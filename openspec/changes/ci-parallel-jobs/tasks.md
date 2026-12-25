@@ -8,6 +8,11 @@
 
 - [x] 2.1 Run the replay and recording tests at the same time, with one shared recording
 
-## 3. Result in CI
+## 3. Tests that run at the same time
 
-- [ ] 3.1 Compare the step times of the first runs after the merge with the estimate in the proposal
+- [x] 3.1 Start one station for each Playwright worker
+- [x] 3.2 `FR-SET-013` (phone): scroll and measure in one step, because late camera values move the control
+
+## 4. Result in CI
+
+- [ ] 4.1 Compare the step times of the first runs after the merge with the estimate in the proposal
