@@ -1385,6 +1385,9 @@ impl HistoryStore {
             std::fs::create_dir_all(parent).map_err(error)?;
         }
         backups::make_room_at_start(&path);
+        if let Some(reason) = repair::lost_content(&path) {
+            return Err(reason.to_owned());
+        }
         let mut connection = Connection::open(&path).map_err(error)?;
         connection
             .busy_timeout(Duration::from_secs(5))
@@ -1833,7 +1836,7 @@ fn session_settings_json(settings: &Settings) -> Result<String, String> {
 /// The SQL of the `lane` object of a session (FR-PAR-019): name and
 /// number from `settings_json`, or null when the session has no
 /// settings snapshot.
-const LANE_SQL: &str = "CASE WHEN settings_json IS NULL THEN NULL ELSE json_object(
+const LANE_SQL: &str = "CASE WHEN json_valid(settings_json) THEN json_object(
     'name',json_extract(settings_json,'$.station.lane_name'),
     'number',json_extract(settings_json,'$.station.lane_number')) END";
 
@@ -1841,6 +1844,21 @@ const LANE_SQL: &str = "CASE WHEN settings_json IS NULL THEN NULL ELSE json_obje
 fn lane_value(text: Option<String>) -> Value {
     text.and_then(|text| serde_json::from_str(&text).ok())
         .unwrap_or(Value::Null)
+}
+
+/// The snapshot text of a row of [`listed_sessions`]. A row with another
+/// column that a list cannot read is an unreadable session too.
+fn readable_text<'row>(row: &'row rusqlite::Row<'_>) -> Result<&'row str, String> {
+    for column in ["started_utc", "updated_utc"] {
+        row.get_ref(column)
+            .map_err(error)?
+            .as_str()
+            .map_err(|problem| format!("{column}: {problem}"))?;
+    }
+    row.get_ref("snapshot_json")
+        .map_err(error)?
+        .as_str()
+        .map_err(error)
 }
 
 /// Gives each session that is not deleted to `entry`, the newest first: its
@@ -1859,11 +1877,17 @@ fn listed_sessions(
         .map_err(error)?;
     let mut rows = statement.query([]).map_err(error)?;
     while let Some(row) = rows.next().map_err(error)? {
-        let id: String = row.get(0).map_err(error)?;
-        let text = row.get_ref(1).map_err(error)?.as_str().map_err(error)?;
-        let snapshot = stored::parse_for_list(connection, &id, text).map(|mut snapshot| {
+        let id: String = match row.get(0) {
+            Ok(id) => id,
+            Err(problem) => {
+                tracing::warn!(%problem, "a session without a readable id is not in the list");
+                continue;
+            }
+        };
+        let snapshot = readable_text(row).and_then(|text| {
+            let mut snapshot = stored::parse_for_list(connection, &id, text)?;
             snapshot.label_older_shots();
-            snapshot
+            Ok(snapshot)
         });
         entry(&id, row, snapshot)?;
     }
@@ -2022,37 +2046,46 @@ fn settle(connection: &mut Connection) -> Result<(), String> {
 
 /// Interrupted sessions become `recovered` (docs/12 §2, NFR-REL-001). A
 /// session whose data cannot be read keeps its data: it must not stop the
-/// start of the station.
+/// start of the station. Such data can have a wrong type, or be a text
+/// that is not UTF-8.
 fn recover_interrupted(connection: &Connection) -> Result<(), String> {
-    let interrupted: Vec<(String, String)> = connection
+    type Text = rusqlite::Result<String>;
+    let interrupted: Vec<(i64, Text, Text)> = connection
         .prepare(
-            "SELECT id,snapshot_json FROM session WHERE status IN ('created','running','paused')",
+            "SELECT rowid,id,snapshot_json FROM session
+            WHERE status IN ('created','running','paused')",
         )
         .map_err(error)?
-        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        .query_map([], |row| Ok((row.get(0)?, row.get(1), row.get(2))))
         .map_err(error)?
         .collect::<Result<_, _>>()
         .map_err(error)?;
-    for (id, text) in interrupted {
-        let text = match stored::parse(connection, &id, &text) {
-            Ok(mut snapshot) => {
+    for (row, id, text) in interrupted {
+        let session = id.map_err(error).and_then(|id| {
+            let text = text.map_err(|problem| format!("session {id}: {problem}"))?;
+            stored::parse(connection, &id, &text).map(|snapshot| (id, snapshot))
+        });
+        // `None` keeps the stored data.
+        let text = match session {
+            Ok((id, mut snapshot)) => {
                 snapshot.status = "recovered".to_owned();
                 end_open_intervals(connection, &id, snapshot.now_us)?;
-                stored::text(&snapshot)?
+                Some(stored::text(&snapshot)?)
             }
             Err(problem) => {
                 tracing::warn!(%problem, "interrupted session not recovered");
-                text
+                None
             }
         };
         connection
             .execute(
                 &format!(
-                    "UPDATE session SET status='recovered',snapshot_json=?1,
-                    ended_utc=coalesce(ended_utc,updated_utc,{}) WHERE id=?2",
+                    "UPDATE session SET status='recovered',
+                    snapshot_json=coalesce(?1,snapshot_json),
+                    ended_utc=coalesce(ended_utc,updated_utc,{}) WHERE rowid=?2",
                     schema::NOW_UTC
                 ),
-                params![text, id],
+                params![text, row],
             )
             .map_err(error)?;
     }

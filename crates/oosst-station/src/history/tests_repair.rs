@@ -90,6 +90,61 @@ async fn nfr_rel_010_an_unreadable_library_gets_the_newest_good_backup() {
     remove(&path);
 }
 
+/// A power cut can leave a library file without content. SQLite takes it as
+/// a new database, so the station must not start with it.
+#[tokio::test]
+async fn nfr_rel_010_an_empty_library_file_with_a_backup_is_damaged() {
+    let (path, backup) = closed_library("repair-empty").await;
+    for content in [&b""[..], &[0; 100]] {
+        std::fs::write(&path, content).expect("library");
+        let reason = HistoryStore::open(path.clone()).err().expect("damaged");
+        let message = start_error(&path, &reason);
+        assert!(
+            message.contains("is damaged: the file is empty"),
+            "{message}"
+        );
+        assert!(message.contains("restore-library"), "{message}");
+        assert_eq!(std::fs::read(&path).expect("library"), content);
+    }
+    let restored = restore_damaged(&path).expect("restored");
+    assert_eq!(restored.backup, backup);
+    assert_eq!(content(&path).await.0, ["before"]);
+
+    // Without a backup, an empty file without a WAL file is a new library.
+    // SQLite deletes the WAL file of an empty file, so the station does not
+    // open an empty file with a WAL file.
+    let wal = |path: &Path| PathBuf::from(format!("{}-wal", path.display()));
+    let backups = path.with_file_name("backups");
+    let away = path.with_file_name("away");
+    std::fs::write(&path, b"").expect("library");
+    std::fs::write(wal(&path), b"the newest sessions").expect("WAL");
+    std::fs::rename(&backups, &away).expect("no backup");
+    let reason = HistoryStore::open(path.clone()).err().expect("damaged");
+    let message = start_error(&path, &reason);
+    assert!(message.contains("its WAL file has content"), "{message}");
+    assert!(message.contains("There is no good backup"), "{message}");
+    restore_damaged(&path).expect_err("no backup");
+    std::fs::rename(&away, &backups).expect("backup");
+    let reason = HistoryStore::open(path.clone()).err().expect("damaged");
+    assert!(start_error(&path, &reason).contains("restore-library"));
+    assert_eq!(
+        std::fs::read(wal(&path)).expect("WAL"),
+        b"the newest sessions"
+    );
+    let restored = restore_damaged(&path).expect("restored");
+    assert!(!restored.paired);
+    assert_eq!(
+        std::fs::read(wal(&restored.kept)).expect("WAL"),
+        b"the newest sessions"
+    );
+    assert_eq!(content(&path).await.0, ["before"]);
+
+    std::fs::remove_dir_all(&backups).expect("backups");
+    std::fs::write(&path, b"").expect("library");
+    assert!(content(&path).await.0.is_empty());
+    remove(&path);
+}
+
 #[tokio::test]
 async fn nfr_rel_010_fr_net_006_a_damaged_page_keeps_the_paired_devices() {
     let (path, _) = closed_library("repair-page").await;

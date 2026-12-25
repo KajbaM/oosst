@@ -25,10 +25,37 @@ pub struct Restored {
     pub paired: bool,
 }
 
+/// Why the library file lost its content, or `None`. A power cut can leave
+/// such a file. SQLite takes a file without content as a new database, so
+/// the station would start with an empty library and no message.
+///
+/// SQLite deletes the WAL file of a file with 0 bytes when it opens it. The
+/// WAL file can hold the only copy of the newest sessions, so do not open
+/// such a library. A shorter file than one page with a WAL file is not a
+/// loss: SQLite reads the content from the WAL file.
+pub(super) fn lost_content(library: &Path) -> Option<&'static str> {
+    let [file, wal, _] = files(library);
+    let size = |path: &Path| std::fs::metadata(path).map(|data| data.len());
+    let content = size(&file).ok()?;
+    match size(&wal).unwrap_or(0) {
+        0 if content < SMALLEST_PAGE && newest_good(library).is_some() => {
+            Some("the file is empty, but there is a backup")
+        }
+        1.. if content == 0 => Some("the file is empty, but its WAL file has content"),
+        _ => None,
+    }
+}
+
+/// The smallest page of a SQLite file, bytes.
+const SMALLEST_PAGE: u64 = 512;
+
 /// Why the library is damaged, or `None` for a good library. An error
 /// means that the check itself was not possible. The library does not
 /// change.
 fn damage(library: &Path) -> Result<Option<String>, String> {
+    if let Some(reason) = lost_content(library) {
+        return Ok(Some(reason.to_owned()));
+    }
     let connection = open_unchanged(library)?;
     let answer: rusqlite::Result<String> =
         connection.query_row("PRAGMA quick_check(1)", [], |row| row.get(0));
@@ -111,7 +138,8 @@ pub fn start_error(library: &Path, reason: &str) -> String {
              `oosst-station restore-library`. It keeps the damaged library as a copy."
         ),
         None => "There is no good backup. To start with an empty library, \
-                 rename the library file."
+                 move the library file and the files with `-wal` and `-shm` after \
+                 its name to another folder."
             .to_owned(),
     };
     format!("The library {path} is damaged: {reason}. OOSST did not change it. {advice}")
@@ -128,7 +156,10 @@ pub fn restore_damaged(library: &Path) -> Result<Restored, String> {
     if !library.is_file() {
         return Err(format!("There is no library at {path}"));
     }
-    if in_use(library)? {
+    // A program cannot use an empty library, and the check would delete the
+    // WAL file.
+    let empty = lost_content(library).is_some();
+    if !empty && in_use(library)? {
         return Err(format!(
             "Another program uses the library {path}. Stop OOSST first"
         ));
@@ -141,8 +172,9 @@ pub fn restore_damaged(library: &Path) -> Result<Restored, String> {
     }
     let (backup, utc) = newest_good(library)
         .ok_or_else(|| format!("There is no good backup of {path}. No changes made"))?;
+    let backup_file = backups::folder(library).join(&backup);
     let staged = library.with_extension("db.restore");
-    let prepared = prepare(library, &backup, &staged);
+    let prepared = prepare((!empty).then_some(library), &backup_file, &staged);
     let paired = match prepared {
         Ok(paired) => paired,
         Err(problem) => {
@@ -168,22 +200,24 @@ pub fn restore_damaged(library: &Path) -> Result<Restored, String> {
     })
 }
 
-/// Makes `staged` from the backup: the latest schema, and the paired
-/// devices and the station id of the damaged library. True when the paired
-/// devices were readable.
-fn prepare(library: &Path, backup: &str, staged: &Path) -> Result<bool, String> {
+/// Makes `staged` from the file `backup`: the latest schema, and the paired
+/// devices and the station id of the damaged library (`None` for a library
+/// without content). True when the paired devices were readable.
+fn prepare(damaged: Option<&Path>, backup: &Path, staged: &Path) -> Result<bool, String> {
     remove_library(staged);
-    std::fs::copy(backups::folder(library).join(backup), staged).map_err(super::error)?;
+    std::fs::copy(backup, staged).map_err(super::error)?;
     let mut copy = Connection::open(staged).map_err(super::error)?;
     copy.execute_batch("PRAGMA foreign_keys=ON;")
         .map_err(super::error)?;
     let version = schema::check(&copy)?;
     schema::migrate_copy(&mut copy, version)?;
     super::settle(&mut copy)?;
-    let damaged = open_unchanged(library)?;
-    let clients = paired::all(&damaged);
+    let damaged = damaged.map(open_unchanged).transpose()?;
+    let clients = damaged
+        .as_ref()
+        .and_then(|damaged| paired::all(damaged).ok());
     paired::replace_all(&mut copy, clients.as_deref().unwrap_or(&[]))?;
-    if let Err(problem) = station::copy(&damaged, &copy) {
+    if let Some(Err(problem)) = damaged.map(|damaged| station::copy(&damaged, &copy)) {
         tracing::warn!(%problem, "the station id comes from the backup");
     }
     copy.close().map_err(|(_, problem)| problem.to_string())?;
@@ -192,7 +226,7 @@ fn prepare(library: &Path, backup: &str, staged: &Path) -> Result<bool, String> 
         .open(staged)
         .and_then(|file| file.sync_all())
         .map_err(super::error)?;
-    Ok(clients.is_ok())
+    Ok(clients.is_some())
 }
 
 /// The files of a library: the file itself, the WAL file and its index.

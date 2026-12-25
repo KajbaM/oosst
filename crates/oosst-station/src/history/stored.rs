@@ -7,7 +7,7 @@
 //! rows (`shot.snapshot_json`, by time and then by number). A session row with a shot list
 //! (schema 12 and older) keeps it (design D2 and D6).
 
-use super::{error, partial, rows, ShotView, Snapshot};
+use super::{error, partial, query, rows, ShotView, Snapshot};
 use rusqlite::{Connection, OptionalExtension, Transaction};
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -71,25 +71,26 @@ const UNREADABLE: &str = "unreadable";
 /// from the columns of its row (FR-HIST-001, A10). One such session does
 /// not hide the others.
 pub(super) fn unreadable_entry(connection: &Connection, id: &str) -> Result<Value, String> {
-    connection
+    let row = connection
         .query_row(
             "SELECT title,target_id,input_mode,duration_us,started_utc,updated_utc
             FROM session WHERE id=?1",
             [id],
-            |row| {
-                Ok(json!({
-                    "id": id, "status": UNREADABLE,
-                    "title": row.get::<_, String>(0)?,
-                    "target_id": row.get::<_, String>(1)?,
-                    "input_mode": row.get::<_, String>(2)?,
-                    "elapsed_us": row.get::<_, i64>(3)?,
-                    "started_utc": row.get::<_, String>(4)?,
-                    "updated_utc": row.get::<_, String>(5)?,
-                    "analysis": oosst_core::analysis::group_analysis(&[]),
-                }))
-            },
+            query::object,
         )
-        .map_err(error)
+        .map_err(error)?;
+    // A column can be the damaged part.
+    let text = |name: &str| row[name].as_str().unwrap_or_default();
+    Ok(json!({
+        "id": id, "status": UNREADABLE,
+        "title": text("title"),
+        "target_id": text("target_id"),
+        "input_mode": text("input_mode"),
+        "elapsed_us": row["duration_us"].as_i64().unwrap_or(0),
+        "started_utc": text("started_utc"),
+        "updated_utc": text("updated_utc"),
+        "analysis": oosst_core::analysis::group_analysis(&[]),
+    }))
 }
 
 /// The shots of the shot rows of session `id`, by time and then by number
