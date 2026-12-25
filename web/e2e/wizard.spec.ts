@@ -388,6 +388,11 @@ test('FR-UI-010 the start guide opens a demo with one click, and the next step o
     await expect(guide).toBeHidden();
     await expect(notice).toBeInViewport({ ratio: 1 });
     await expect(page.locator('.live-grid canvas.target-canvas')).toBeInViewport({ ratio: 1 });
+    // On a laptop, the shot table that the notice names stays on the screen.
+    await page.setViewportSize({ width: 1366, height: 768 });
+    const firstShot = page.locator('.live-side .shots-section tbody tr').first();
+    await expect(firstShot).toBeInViewport({ ratio: 1, timeout: 30_000 });
+    await expect(notice).toBeInViewport({ ratio: 1 });
     await page.setViewportSize(laptop);
     const session = async () =>
       (await (await request.get(`${station.base}/api/v1/session`)).json()) as {

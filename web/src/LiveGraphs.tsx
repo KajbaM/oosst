@@ -14,7 +14,11 @@ interface Props {
   references?: RingReference[];
 }
 
-const HEIGHT = 112;
+/** The size of a graph is the size of its host: `.live-plot` in `styles.css` sets the height. */
+const plotSize = (host: HTMLElement) => ({
+  width: Math.max(200, host.clientWidth),
+  height: Math.max(80, host.clientHeight),
+});
 
 interface Overlay {
   atShot: boolean;
@@ -70,8 +74,7 @@ function makePlot(
     : { x: { time: false } };
   return new uPlot(
     {
-      width: Math.max(200, host.clientWidth),
-      height: HEIGHT,
+      ...plotSize(host),
       scales,
       legend: { show: false },
       cursor: { sync: { key: 'oosst-live-graphs' }, drag: { x: false, y: false } },
@@ -191,9 +194,7 @@ export default function LiveGraphs({ controlMs, references = [] }: Props) {
     ];
     const hosts = [distanceHost.current, speedHost.current];
     const observer = new ResizeObserver(() => {
-      plots.current.forEach((plot, index) =>
-        plot.setSize({ width: Math.max(200, hosts[index].clientWidth), height: HEIGHT }),
-      );
+      plots.current.forEach((plot, index) => plot.setSize(plotSize(hosts[index])));
     });
     hosts.forEach((host) => observer.observe(host));
     return () => {

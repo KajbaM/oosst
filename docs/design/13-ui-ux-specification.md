@@ -160,7 +160,7 @@ The guide shows only to a client that can create a session and run the calibrati
 
 During the demo, a notice in the same place tells what the trace, the shots and the replay show. Its button "End the demo and set up my camera" ends the session and opens Settings → Camera.
 
-*Refined 2026-12-25 (change `phone-target-first`):* at 760 px width and less, the start of the demo moves the page to the notice, so that the notice and the target show together.
+*Refined 2026-12-25 (change `phone-target-first`):* at 760 px width and less, the start of the demo moves the page to the notice, so that the notice and the target show together. On each screen, the demo notice is above the target only (`live-demo-fits`). The shot table that it names then stays beside the target at 1366×768.
 
 ## 4. New session dialog
 
@@ -703,7 +703,7 @@ These are the defaults; all thresholds are configurable in the **Display options
 - The metric tiles of the Live view have five columns, or fewer when a tile is less than 82 px wide. Below 1280 px width, the tile values have a text size of 15 px, and the series strip is below the last shot. At 760 px width and less, the loop panel starts at the left side of the replay controls (`live-layout-details`).
 - The Coach target panel has the viewport height less 70 px, at most 760 px. The canvas uses the space that the target tools leave.
 - Below 1100 px width, the shot drawer is a sheet at the bottom of the screen, at most 60 % of the viewport height. Space below the grid lets the user scroll each panel above the sheet.
-- On a laptop screen of 768 px height, the shot log of the Live view has a minimum height of 160 px. Then the target, the control metrics, the graphs, the shot log and the session controls fit the viewport.
+- On a laptop screen of 768 px height, the shot log of the Live view has a minimum height of 160 px, and each Live graph is 94 px high and not 112 px (`live-demo-fits`). Then the target, the control metrics, the graphs, the shot log and the session controls fit the viewport.
 - The phone layout of the Live view is one column: the target, the last shot, the control metrics, the graphs and the shot table. The display controls of the target (trace colours, shots, display options) are below the target (`phone-target-first`).
 - An error of one view, of the target, of the Live graphs or of the side panel stops only this part (NFR-REL-007, `web/src/ViewBoundary.tsx`). The part shows the error text and "Try again". A new part of the page that can fail alone gets its own `ViewBoundary`.
 - The Playwright tests in `web/e2e/responsive.spec.ts` use 1366×768, 1024×768, 1180×820 in both orientations, and 390×844. The touch tests use a context with touch on.

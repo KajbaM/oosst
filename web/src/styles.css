@@ -2590,6 +2590,7 @@ td {
 }
 .live-plot {
   min-width: 0;
+  height: 112px;
 }
 .gradient-legend {
   display: flex;
@@ -3053,6 +3054,10 @@ td {
 @media (min-width: 1000px) and (max-height: 820px) {
   .shots-section {
     min-height: 160px;
+  }
+  /* The buttons of a running session need two rows. Lower graphs keep the first shot row in view. */
+  .live-plot {
+    height: 94px;
   }
   /* The 11 px text floor made the tiles taller and the shot table wider; less padding keeps the shot log and its first row in view. */
   .live-tile {

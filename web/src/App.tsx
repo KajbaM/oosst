@@ -1376,13 +1376,13 @@ export default function App() {
               onOpenSettings={openSettings}
             />
           )}
-          <DemoNotice
-            sessionId={snapshot.session_id}
-            running={!noSession}
-            onSetup={controlAccess.calibrationWizard ? setUpCamera : undefined}
-          />
           <section className="live-grid">
             <div className="target-panel">
+              <DemoNotice
+                sessionId={snapshot.session_id}
+                running={!noSession}
+                onSetup={controlAccess.calibrationWizard ? setUpCamera : undefined}
+              />
               {nudgeOpen && nudgeAvailable && (
                 <NudgePad
                   snapshot={snapshot}
