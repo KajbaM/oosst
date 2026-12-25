@@ -106,7 +106,9 @@ export default function PreviewPage() {
               targetId={query.get('target') ?? 'issf_10m_air_pistol'}
               alt={t('camera.liveFrameSelectedCamera')}
               frameSize={source.frameSize}
-              onError={() => setError(t('preview.failed'))}
+              onError={(error) =>
+                setError(error ? t('readiness.camera.error', { error }) : t('preview.failed'))
+              }
             />
             <div className="preview-page-bar">
               <FocusMeter key={run} quality={performance?.image_quality} />

@@ -5,7 +5,8 @@
 
 mod common;
 
-use common::start;
+use common::{http, json_request, start};
+use serde_json::json;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -138,4 +139,29 @@ async fn fr_set_001_shared_preview_continues_after_the_first_client_leaves() {
     );
     drop(station);
     let _ = std::fs::remove_dir_all(&folder);
+}
+
+/// NFR-USA-005 "The reason of a preview without a picture": the answer has
+/// the reason of the station, for example that the camera is in use or that
+/// the user has no access rights.
+#[tokio::test]
+async fn nfr_usa_005_a_preview_without_a_picture_gives_the_reason() {
+    let folder = std::env::temp_dir().join(format!("oosst-preview-reason-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).expect("temporary folder");
+    let station = start(&folder, &["--simulate", SCENARIO]).await;
+    let port = station.port;
+    let (status, body) = json_request(
+        port,
+        "POST",
+        "/api/v1/simulator/events",
+        Some(json!({"type": "camera_disconnect", "t_s": 0.0, "duration_s": 20.0})),
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+    let path = format!("/api/v1/devices/cameras/{CAMERA}/preview");
+    let (status, body) = http(port, "GET", &path, None).await.expect("answer");
+    let reason = String::from_utf8_lossy(&body);
+    assert_eq!(status, 503, "{reason}");
+    assert!(reason.contains("disconnected"), "{reason}");
 }
