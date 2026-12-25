@@ -99,7 +99,7 @@ pub fn zero_after_change(
 
 /// `zero` when it is finite and in the range of `calibration.zero_mm`. Each
 /// new zero has this test, so a stored zero is always a valid setting.
-fn valid_zero(zero: AimPosition) -> Result<AimPosition, CorrectionError> {
+pub fn valid_zero(zero: AimPosition) -> Result<AimPosition, CorrectionError> {
     let value = serde_json::json!([zero.x_mm, zero.y_mm]);
     let valid = zero.x_mm.is_finite()
         && zero.y_mm.is_finite()

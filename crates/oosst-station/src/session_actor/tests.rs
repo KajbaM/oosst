@@ -662,7 +662,7 @@ fn fr_cal_011_fr_sco_009_correction_moves_shots_in_scope_rescores_and_shifts_fut
         .new_session(spec("correction", &default_target(), "simulator"))
         .expect("session");
     assert!(actor
-        .correct_last_shot(0.0, 0.0, CorrectionScope::FromShot)
+        .correct_last_shot(None, 0.0, 0.0, CorrectionScope::FromShot)
         .is_err());
     actor.snapshot.shots = (1..=3)
         .map(|number| Arc::new(shot_view(number, 3.0, -1.0)))
@@ -686,7 +686,7 @@ fn fr_cal_011_fr_sco_009_correction_moves_shots_in_scope_rescores_and_shifts_fut
     actor.trace_gate.push(3.0, -1.0, 24_000_000, 1);
     // AT-CAL-05 geometry: last shot (3, −1) → (0, 0), Δ = (−3, +1).
     let plan = actor
-        .correct_last_shot(0.0, 0.0, CorrectionScope::FromShot)
+        .correct_last_shot(None, 0.0, 0.0, CorrectionScope::FromShot)
         .expect("corrected");
     assert_eq!((plan.dx_mm, plan.dy_mm), (-3.0, 1.0));
     let shots = &actor.snapshot.shots;
@@ -717,7 +717,7 @@ fn fr_cal_011_fr_sco_009_correction_moves_shots_in_scope_rescores_and_shifts_fut
     assert!(kinds.contains(&"correction"));
     // Whole session: every shot moves by the new Δ.
     let plan = actor
-        .correct_last_shot(1.0, 0.0, CorrectionScope::Session)
+        .correct_last_shot(None, 1.0, 0.0, CorrectionScope::Session)
         .expect("session correction");
     assert_eq!(plan.from_us, None);
     let xs: Vec<_> = actor.snapshot.shots.iter().map(|shot| shot.x_mm).collect();
@@ -725,7 +725,7 @@ fn fr_cal_011_fr_sco_009_correction_moves_shots_in_scope_rescores_and_shifts_fut
     assert_eq!(actor.snapshot.zero_x_mm, -2.0);
     assert_eq!(actor.snapshot.corrections.len(), 2);
     assert!(actor
-        .correct_last_shot(f64::NAN, 0.0, CorrectionScope::Session)
+        .correct_last_shot(None, f64::NAN, 0.0, CorrectionScope::Session)
         .is_err());
 }
 
@@ -778,7 +778,7 @@ fn fr_cal_014_live_series_scope_follows_the_series_after_a_delete() {
         })
         .collect();
     let plan = actor
-        .correct_last_shot(0.0, 0.0, CorrectionScope::Series)
+        .correct_last_shot(None, 0.0, 0.0, CorrectionScope::Series)
         .expect("corrected");
     assert_eq!(plan.first_shot, 12);
     assert_eq!(plan.from_us, Some(110_000_000));

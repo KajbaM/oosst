@@ -44,18 +44,18 @@ fn default_scope(state: &AppState) -> CorrectionScope {
 
 /// The session, the selected camera of a camera session, and Z before a
 /// zero change.
-struct ZeroBase {
+pub(crate) struct ZeroBase {
     session_id: String,
     target_id: String,
     /// The selected camera of a camera session. Z is in its calibration.
     camera: Option<String>,
-    zero_old: AimPosition,
+    pub(crate) zero_old: AimPosition,
 }
 
 /// Reads Z before a zero change. Camera sessions start from Z of the
 /// current calibration version, else of the camera calibration.
 /// Simulator sessions start from the session zero.
-async fn zero_base(state: &AppState) -> Result<ZeroBase, ApiError> {
+pub(crate) async fn zero_base(state: &AppState) -> Result<ZeroBase, ApiError> {
     let current = snapshot(state).await?;
     let Some(session_id) = current.session_id.clone() else {
         return Err((StatusCode::CONFLICT, "No session is active".to_owned()));
@@ -104,7 +104,7 @@ async fn zero_base(state: &AppState) -> Result<ZeroBase, ApiError> {
 /// Stores the new zero of a camera session in the camera calibration and
 /// as a calibration version with `reason` (docs/10 §8). Returns the
 /// camera zero, or null for a simulator session.
-async fn store_zero(
+pub(crate) async fn store_zero(
     state: &AppState,
     base: &ZeroBase,
     plan: &CorrectionPlan,

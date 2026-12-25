@@ -34,8 +34,8 @@ pub(super) fn parse(connection: &Connection, id: &str, text: &str) -> Result<Sna
 
 /// The snapshot of session `id` as [`parse`] gives it, but without the
 /// parts that the session list and the progress view do not use. These
-/// parts are most of the text (NFR-PERF-013). Damaged text in them is an
-/// error, as for [`parse`].
+/// parts are most of the text (NFR-PERF-013). A text in them that is
+/// not JSON is an error, as for [`parse`]; their types get no check.
 pub(super) fn parse_for_list(
     connection: &Connection,
     id: &str,

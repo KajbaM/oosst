@@ -279,8 +279,10 @@ pub enum Command {
     },
     /// Move the last shot to (x, y) and apply the zero change to `scope`
     /// (FR-CAL-011, FR-CAL-014). `shot_number` is the shot that the client
-    /// shows as the last one.
+    /// shows as the last one. `zero_old` is Z of the camera calibration in
+    /// a camera session.
     CorrectShot {
+        zero_old: Option<oosst_core::AimPosition>,
         shot_number: Option<usize>,
         x_mm: f64,
         y_mm: f64,
@@ -1274,6 +1276,7 @@ async fn run_command(
             }
         }
         Command::CorrectShot {
+            zero_old,
             shot_number,
             x_mm,
             y_mm,
@@ -1282,7 +1285,7 @@ async fn run_command(
         } => {
             let result = actor
                 .expect_last_shot(shot_number)
-                .and_then(|()| actor.correct_last_shot(x_mm, y_mm, scope));
+                .and_then(|()| actor.correct_last_shot(zero_old, x_mm, y_mm, scope));
             answer_after_commit(outbox, reply, result);
         }
         Command::ChangeZero {

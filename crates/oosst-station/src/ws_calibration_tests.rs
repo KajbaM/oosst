@@ -1202,6 +1202,20 @@ async fn fr_cal_012_nudge_creates_a_version() {
         .expect("correction");
     let (last_shot, reason, zero_mm) = current();
     assert_eq!((reason, zero_mm), (json!("last_shot"), [-1.0, -0.5]));
+
+    // FR-CAL-011 "Zero outside the range of the settings": the check uses Z
+    // of the camera calibration. This shift alone is in the range.
+    let before = crate::session_api::snapshot(&state).await.expect("session");
+    let x_mm = before.shots.last().expect("shot").x_mm - 499.5;
+    let body = serde_json::from_value(json!({"x_mm": x_mm, "y_mm": 0.0})).expect("request");
+    let refused = crate::session_api::correct_shot(State(state.clone()), Json(body)).await;
+    assert_eq!(refused.expect_err("out of range").0, 409);
+    let after = crate::session_api::snapshot(&state).await.expect("session");
+    assert_eq!(
+        (after.shots.last().map(|shot| shot.x_mm), current().2),
+        (before.shots.last().map(|shot| shot.x_mm), [-1.0, -0.5]),
+        "nothing moved"
+    );
     feed(
         &camera,
         &commands,
