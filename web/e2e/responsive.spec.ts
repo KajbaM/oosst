@@ -508,6 +508,10 @@ test('FR-UI-007 phone viewer layout', async ({ browser }, testInfo) => {
       expect(box.y).toBeGreaterThanOrEqual(bottom - 1);
       bottom = box.y + box.height;
     }
+    // The display controls of the target do not push the target down.
+    const tools = (await page.locator('.live-grid .target-tools-top').boundingBox())!;
+    const targetBox = (await parts[0].boundingBox())!;
+    expect(tools.y).toBeGreaterThanOrEqual(targetBox.y + targetBox.height - 1);
     // The target uses the width of the phone, and the full target is on the screen.
     const stage = (await parts[0].boundingBox())!;
     const canvas = (await page.locator('.live-grid canvas.target-canvas').boundingBox())!;

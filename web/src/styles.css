@@ -593,6 +593,8 @@ body {
   font-size: 11px;
 }
 .display-options summary {
+  display: flex;
+  align-items: center;
   padding: 5px 9px;
   border: 1px solid var(--n-30);
   border-radius: 3px;
@@ -2275,6 +2277,12 @@ td {
   }
   .target-canvas {
     width: min(100%, 450px);
+  }
+  /* The target comes first; its display controls are the last part of the panel (FR-UI-007). */
+  .live-grid .target-tools-top {
+    order: 1;
+    border-top: 1px solid var(--n-22-2);
+    border-bottom: 0;
   }
   .live-side {
     overflow: visible;
