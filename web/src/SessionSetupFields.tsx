@@ -58,7 +58,16 @@ export default function SessionSetupFields({ value, setValue, onTarget, onError 
       if (active) onError(t('session.setupLoadError', { message: errorMessage(reason) }));
     };
     requestJson<{ shooters: Shooter[] }>('/api/v1/shooters')
-      .then((body) => active && setShooters(body.shooters))
+      .then((body) => {
+        if (!active) return;
+        setShooters(body.shooters);
+        // Another client can archive the shooter of the last dialog.
+        setValue((setup) =>
+          body.shooters.some((shooter) => shooter.id === setup.shooterId)
+            ? setup
+            : { ...setup, shooterId: '' },
+        );
+      })
       .catch(fail);
     requestJson<{ disciplines: Discipline[] }>('/api/v1/disciplines')
       .then((body) => active && setDisciplines(body.disciplines))

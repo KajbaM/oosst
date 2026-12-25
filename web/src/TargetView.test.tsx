@@ -222,6 +222,47 @@ describe('FR-PAR-003 the view of the target', () => {
   });
 });
 
+describe('FR-LIVE-001 the selected series and shot', () => {
+  it('fr_live_001_an_undo_of_the_selected_series_or_shot_shows_the_newest', () => {
+    const shots = [1, 1, 2].map(
+      (series_index, index) =>
+        ({
+          number: index + 1,
+          t_us: (index + 1) * 1_000_000,
+          x_mm: 0,
+          y_mm: 0,
+          score_tenths: 100,
+          score_int: 10,
+          inner_ten: false,
+          series_index,
+          kind: 'match',
+        }) as unknown as Shot,
+    );
+    const select = (name: string) =>
+      container.querySelector<HTMLSelectElement>(`select[aria-label="${name}"]`)!;
+    const choose = (name: string, value: string) =>
+      act(() => {
+        select(name).value = value;
+        select(name).dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    const drawn = () => container.querySelector<HTMLElement>('[data-shot-numbers]')!.dataset.shotNumbers;
+    show({ trace: episode(0), shots, recorded: true });
+    choose('Show shots', 'series');
+    choose('Series', '2');
+    expect(drawn()).toBe('3');
+    show({ trace: episode(0), shots: shots.slice(0, 2), recorded: true });
+    expect(select('Series').value).toBe('0');
+    expect(drawn()).toBe('1,2');
+    show({ trace: episode(0), shots, recorded: true });
+    choose('Show shots', 'selected');
+    choose('Selected shot', '3');
+    expect(drawn()).toBe('3');
+    show({ trace: episode(0), shots: shots.slice(0, 2), recorded: true });
+    expect(select('Selected shot').value).toBe('2');
+    expect(drawn()).toBe('2');
+  });
+});
+
 describe('NFR-PERF-015 the shot markers in a replay', () => {
   it('nfr_perf_015_the_markers_draw_again_only_when_the_replay_passes_a_shot', () => {
     // A context that accepts each drawing command.
