@@ -5,7 +5,7 @@ The **Export** menu in the header of a History session saves the session in thes
 | Entry | File | Use |
 |---|---|---|
 | **Shots (CSV)** | One row per shot with the score, position and metrics | Spreadsheets |
-| **Trace (CSV)** | The trace samples of the selected shot, or of all shots | Your own analysis |
+| **Trace (CSV)** | The trace samples of the selected shot, or of all shots, with the number and the kind of each shot | Your own analysis |
 | **Summary (JSON)** | Session, series, shots and metrics | Other programs |
 | **Target (PNG)** | The target picture as you see it | Sharing |
 | **Target (SVG)** | The target and the shots in true size | Printing, sharing |

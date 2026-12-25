@@ -108,6 +108,7 @@ fn fr_data_004_trace_csv_marks_the_first_sample_after_a_gap() {
     };
     let traces = vec![ExportTrace {
         shot: 7,
+        kind: Some("sighter".into()),
         t_us: 10_000_000,
         points: vec![
             point(9_000_000, true),
@@ -118,10 +119,10 @@ fn fr_data_004_trace_csv_marks_the_first_sample_after_a_gap() {
     let csv = trace_csv(&traces);
     assert_eq!(
         csv,
-        "shot,t_s,rel_s,x_mm,y_mm,flags\r\n\
-         7,9.000000,-1.000000,1.000,2.000,\r\n\
-         7,9.010000,-0.990000,1.000,2.000,\r\n\
-         7,9.500000,-0.500000,1.000,2.000,break\r\n"
+        "shot,t_s,rel_s,x_mm,y_mm,flags,kind\r\n\
+         7,9.000000,-1.000000,1.000,2.000,,sighter\r\n\
+         7,9.010000,-0.990000,1.000,2.000,,sighter\r\n\
+         7,9.500000,-0.500000,1.000,2.000,break,sighter\r\n"
     );
 }
 
@@ -174,4 +175,21 @@ fn fr_data_004_summary_series_use_the_counted_values() {
     data.shots.push(excluded);
     assert_eq!(series(&data)["shots"], 2);
     assert_eq!(series(&data)["total_tenths"], 106);
+}
+
+/// FR-CAL-010: calibration shots are in the shot list, not in a series.
+#[test]
+fn fr_cal_010_summary_has_no_series_of_calibration_shots() {
+    let mut calibration = shot(1, 106);
+    calibration.kind = Some("calibration".into());
+    let value = summary(&ShotsExport {
+        session: ExportSession::default(),
+        shots: vec![calibration, shot(2, 100)],
+    });
+    assert_eq!(value["shots"].as_array().unwrap().len(), 2);
+    assert_eq!(value["shots"][0]["kind"], "calibration");
+    assert_eq!(
+        value["series"],
+        json!([{ "phase": 1, "kind": "match", "series": 1, "shots": 1, "total_tenths": 100 }])
+    );
 }
