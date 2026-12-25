@@ -48,7 +48,7 @@ The keys have a namespace (`docs/design/18` §5): `hr.bpm_at_shot` (mean over 5 
 
 ### 6. Privacy
 - The shooter turns the recording on. The setting belongs to the shooter, not to the station, because several shooters can use one station.
-- By default only the role `owner` receives `hr.*`, `ecg.*` and `resp.*` data: the live channel, the stored streams and the metrics. The hub already has a message `withheld` for other roles (`docs/design/17` §3.9).
+- By default only the role `owner` receives `hr.*`, `ecg.*` and `resp.*` data: the live channel, the stored streams and the metrics. Another role gets no message at all, also no `withheld` (FR-SEN-040): the station sends one message for each beat, so the times of the messages are the heart rate.
 - A hub that collects `.oosst` files gets no physiological data, because the export leaves it out by default.
 - The metrics `hr.*` and `resp.*` are in `shot_metric` rows. Today the export removes only the streams (NFR-SEC-006). This change also removes these rows, the CSV columns, the JSON values and the PDF fields.
 
