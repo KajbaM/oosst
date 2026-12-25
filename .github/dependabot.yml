@@ -5,11 +5,23 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    # One pull request for all minor and patch updates: each pull request
+    # starts the complete CI, and the lock files give conflicts between them.
+    # A major update has its own pull request.
+    groups:
+      cargo:
+        update-types: ["minor", "patch"]
   - package-ecosystem: npm
     directory: /web
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    # One pull request for all minor and patch updates: each pull request
+    # starts the complete CI, and the lock files give conflicts between them.
+    # A major update has its own pull request.
+    groups:
+      web:
+        update-types: ["minor", "patch"]
     ignore:
       # The types follow the Node major version of CI and the release (22).
       - dependency-name: "@types/node"
@@ -23,3 +35,6 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    groups:
+      actions:
+        update-types: ["minor", "patch"]
