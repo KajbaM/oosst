@@ -8,3 +8,4 @@
 - [ ] 1.3 Run the 30 min soaks at 60 and 100 fps on the Raspberry Pi 4 again. Verify: the results are in `raspberry-pi-station` task 1.1 and in `openspec/GAPS.md`.
   - Progress (2026-12-20): MJPEG 60 fps, YUYV 100 fps and a part of MJPEG 100 fps are done; the results are in `openspec/GAPS.md` (Soak). The open item is the decision of the owner about the aim count check at 60 fps.
   - Progress (2026-12-24): both runs again, with 0 drops and 0 late camera frames. YUYV 100 fps passes all checks. MJPEG 60 fps fails only the aim count check.
+  - Progress (2026-12-25): the same result, with all simulated sensors and with a fixed clock of the processor (docs/19 §2.7). Only the decision about the aim count check at 60 fps is open.
