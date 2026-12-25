@@ -608,7 +608,8 @@ async fn fr_data_003_samples_are_stored_as_aim_v1_chunks() {
         episode_start_us: 0,
         ..legacy_shot(1, 1_500_000, 0.5, 100)
     };
-    let points = super::read_points(&c, "chunks", &shot).expect("points");
+    let samples = super::aim::SampleReader::new(&c, "chunks").expect("reader");
+    let points = super::read_points(&samples, &shot).expect("points");
     // Episode 0 through the follow-through (t ≤ 3.0 s) includes episode 2.
     assert_eq!(points.len(), 300);
     assert!(points[0].break_before && points[120].break_before && points[200].break_before);
@@ -623,14 +624,12 @@ async fn fr_data_003_samples_are_stored_as_aim_v1_chunks() {
         ..legacy_shot(2, t_us, 0.5, 100)
     };
     let late = promoted(trace_ends_us + 1_000_001);
-    assert!(super::read_points(&c, "chunks", &late)
+    assert!(super::read_points(&samples, &late)
         .expect("points")
         .is_empty());
     let near = promoted(trace_ends_us + 1_000_000);
     assert_eq!(
-        super::read_points(&c, "chunks", &near)
-            .expect("points")
-            .len(),
+        super::read_points(&samples, &near).expect("points").len(),
         300
     );
     // REST chunks are uncompressed and length-prefixed.

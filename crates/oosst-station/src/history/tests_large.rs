@@ -7,6 +7,10 @@
 //! ```
 //!
 //! `OOSST_LARGE_SESSIONS` and `OOSST_LARGE_SHOTS` change the size.
+//!
+//! `nfr_perf_017` reads one long session (NFR-PERF-017): 250, 500 and 1000
+//! shots with 100 Hz samples from the start to the end. With
+//! `OOSST_TEST_HISTORY_SYNCHRONOUS=NORMAL` the saves do not wait for the disk.
 
 use super::tests::{cleanup, legacy_shot, point, snapshot, temp_path};
 use super::*;
@@ -16,6 +20,30 @@ use std::path::Path;
 
 const EPISODE_US: i64 = 30_000_000;
 
+/// The size of the session that [`first_session`] makes.
+struct Plan {
+    shots: usize,
+    /// The time from a shot to the next one. An episode starts with it.
+    pitch_us: i64,
+    /// The samples of each episode, at 100 Hz.
+    samples: i64,
+    /// The time of the shot after the start of its episode.
+    shot_us: i64,
+    /// Each n-th episode has no shot.
+    no_shot: Option<usize>,
+}
+
+/// One training session: 15 s of samples in each 30 s.
+fn training(shots: usize) -> Plan {
+    Plan {
+        shots,
+        pitch_us: EPISODE_US,
+        samples: 1_500,
+        shot_us: 12_000_000,
+        no_shot: None,
+    }
+}
+
 fn size(name: &str, default: usize) -> usize {
     std::env::var(name)
         .ok()
@@ -23,24 +51,25 @@ fn size(name: &str, default: usize) -> usize {
         .unwrap_or(default)
 }
 
-/// One training session: `shots` shots with 15 s of 100 Hz samples each, a
-/// sound event with a snippet for each shot, and a rejected sound for each
-/// second shot.
-async fn first_session(writer: &HistoryWriter, shots: usize) {
+/// One session `first`: 100 Hz samples for each shot of `plan`, a sound
+/// event with a snippet for each shot, and a rejected sound for each second
+/// shot.
+async fn first_session(writer: &HistoryWriter, plan: &Plan) {
     let features = json!({"peak": 0.5123, "rms": 0.1234, "crest": 4.153, "decay_ms": 12.34,
         "bands": (0..24).map(|band| f64::from(band) * 0.0123 + 0.001).collect::<Vec<_>>()});
     let mut running = snapshot("first", "running", Vec::new());
     let mut list = Vec::new();
-    for index in 0..shots {
-        let start = index as i64 * EPISODE_US;
-        let points: Vec<_> = (0..1_500_i64)
+    for index in 0..plan.shots {
+        let start = index as i64 * plan.pitch_us;
+        let points: Vec<_> = (0..plan.samples)
             .map(|i| {
                 let t_us = start + i * 10_000;
                 let x_mm = libm::sin(t_us as f64 / 700_000.0) * 3.0 + (i % 7) as f64 * 0.013;
-                point(t_us, x_mm, index as u64 * 1_500 + i as u64, start, i == 0)
+                let seq = (index as i64 * plan.samples + i) as u64;
+                point(t_us, x_mm, seq, start, i == 0)
             })
             .collect();
-        let t_shot = start + 12_000_000;
+        let t_shot = start + plan.shot_us;
         let tenths = 85 + (index % 24) as u16;
         list.push(ShotView {
             episode_start_us: start,
@@ -48,10 +77,13 @@ async fn first_session(writer: &HistoryWriter, shots: usize) {
             ..legacy_shot(index + 1, t_shot, 3.0 - (index % 24) as f64 * 0.1, tenths)
         });
         running.shots = list.iter().cloned().map(Arc::new).collect();
-        running.elapsed_us = start + EPISODE_US;
+        running.elapsed_us = start + plan.pitch_us;
+        let no_shot = plan.no_shot.is_some_and(|n| index % n == 0);
+        let shot_ids: Vec<usize> = (!no_shot).then_some(index).into_iter().collect();
         let episode: EpisodeView = serde_json::from_value(json!({
-            "id": index, "t_start_us": start, "t_end_us": start + 15_000_000, "kind": "shot",
-            "shot_ids": [index], "valid_samples": 1500, "end_reason": "target_lost",
+            "id": index, "t_start_us": start, "t_end_us": start + plan.samples * 10_000,
+            "kind": if no_shot { "non_shot" } else { "shot" },
+            "shot_ids": shot_ids, "valid_samples": plan.samples, "end_reason": "target_lost",
             "preview": false}))
         .expect("episode");
         running.episodes.push(episode);
@@ -143,7 +175,7 @@ async fn nfr_perf_013_history_reads_in_a_large_library() {
     let shots = size("OOSST_LARGE_SHOTS", 60);
     let path = temp_path("large");
     let (store, writer) = HistoryStore::open(path.clone()).expect("database");
-    first_session(&writer, shots).await;
+    first_session(&writer, &training(shots)).await;
     let started = Instant::now();
     fill(&path, &writer, sessions).await;
     eprintln!(
@@ -249,5 +281,56 @@ async fn nfr_perf_013_history_reads_in_a_large_library() {
         cleanup(&path);
     } else {
         eprintln!("{}", path.display());
+    }
+}
+
+/// NFR-PERF-017: the reads of one long session at 250, 500 and 1000 shots
+/// (30 minutes, 1 hour and 2 hours). The aim is recorded without a pause,
+/// and each tenth episode has no shot.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "long sessions; it takes about 2 minutes"]
+async fn nfr_perf_017_reads_of_a_long_session() {
+    for shots in [250, 500, 1000] {
+        let path = temp_path("long");
+        let (store, writer) = HistoryStore::open(path.clone()).expect("database");
+        let plan = Plan {
+            shots,
+            pitch_us: 7_200_000,
+            samples: 720,
+            shot_us: 5_000_000,
+            no_shot: Some(10),
+        };
+        first_session(&writer, &plan).await;
+        let minutes = plan.pitch_us * shots as i64 / 60_000_000;
+        eprintln!("| {shots} shots, {minutes} min | Median, ms | Largest, ms |\n|---|---|---|");
+        measure("metrics of all shots", || {
+            store.session_metrics("first", 1000).expect("metrics")
+        });
+        for number in [1, shots / 2, shots] {
+            measure(&format!("shot {number}"), || {
+                store
+                    .shot_with_control("first", number, 1000)
+                    .expect("shot")
+            });
+        }
+        let last: Vec<usize> = (shots - 199..=shots).collect();
+        measure("traces of the last 200 shots", || {
+            store.traces("first", &last, 1000, 500).expect("traces")
+        });
+        measure("episodes", || {
+            store
+                .session_rows("first", query::Rows::Episodes)
+                .expect("episodes")
+        });
+        let started = Instant::now();
+        writer
+            .recompute("first".into(), 1000)
+            .await
+            .expect("recompute");
+        let ms = started.elapsed().as_secs_f64() * 1000.0;
+        eprintln!("| recompute | {ms:.1} | |");
+        writer.close().await.expect("closed");
+        drop((store, writer));
+        cleanup(&path);
     }
 }

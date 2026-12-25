@@ -5,7 +5,7 @@
 //! rescores the shots and derives the totals and metrics again, with the
 //! audit entries.
 
-use super::{correction, error, exclusion, read_points, recompute};
+use super::{aim, correction, error, exclusion, read_points, recompute};
 use crate::session_actor::view::ShotDelays;
 use oosst_core::audio::FireKind;
 use rusqlite::Connection;
@@ -55,6 +55,7 @@ pub(super) fn run(
     let transaction = connection.transaction().map_err(error)?;
     let (mut snapshot, _) = correction::ended_session(&transaction, id)?;
     let stored = stored_delays(&transaction, id, &snapshot);
+    let samples = aim::SampleReader::new(&transaction, id)?;
     let (mut moved, mut skipped) = (Vec::new(), Vec::new());
     for index in 0..snapshot.shots.len() {
         let view = snapshot.shots[index].clone();
@@ -78,7 +79,7 @@ pub(super) fn run(
         if t_us == view.t_us {
             continue;
         }
-        let points = read_points(&transaction, id, &view)?;
+        let points = read_points(&samples, &view)?;
         match oosst_core::live::position_at(&points, t_us) {
             Some((x_mm, y_mm)) => {
                 let shot = Arc::make_mut(&mut snapshot.shots[index]);
