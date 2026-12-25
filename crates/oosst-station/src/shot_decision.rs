@@ -108,6 +108,9 @@ type ShotAnswer = Result<(), String>;
 pub struct ShotDecider {
     pending: Vec<Pending>,
     history: AcceptedHistory,
+    /// The input of the sounds in `history`. Its levels are not comparable
+    /// with the levels of another microphone (G5, FR-SHOT-004).
+    input_id: Option<String>,
     session_id: Option<String>,
     trigger_seq: u64,
     synced: Option<Arc<Settings>>,
@@ -345,6 +348,11 @@ impl ShotDecider {
     ) -> bool {
         let settings = state.audio.settings();
         let sound = &pending.sound;
+        let input_id = sound.input_id();
+        if input_id != self.input_id {
+            self.history.forget_levels();
+            self.input_id = input_id;
+        }
         let params = GateParams::from_settings(&settings, pending.fire_mode);
         let t_shot_at = state.audio.instant_at(pending.t_shot_us);
         // G1 from the session engine state in the snapshot (docs/09 §5.3).
@@ -1096,6 +1104,62 @@ mod tests {
         h.state.audio.inject_candidate(-10.0, at);
         h.poll(&mut decider).await;
         assert!(h.events().is_empty());
+    }
+
+    /// FR-SHOT-004 "Another microphone in a session": the levels of the
+    /// former microphone do not reject the shots of a quieter one. After a
+    /// reconnect of the same microphone, G5 compares as before.
+    #[tokio::test]
+    async fn fr_shot_004_another_microphone_starts_the_relative_level_again() {
+        let at = Instant::now();
+        let h = harness(store(at, -500, 4_300, steady), json!({}));
+        let mut decider = ShotDecider::default();
+        h.state.audio.change_test_input("mic:First");
+        for ms in [0, 600, 1_200] {
+            h.state
+                .audio
+                .inject_candidate(-3.0, at + Duration::from_millis(ms));
+        }
+        h.poll(&mut decider).await;
+        h.state.audio.change_test_input("mic:First");
+        h.state
+            .audio
+            .inject_candidate(-16.0, at + Duration::from_millis(1_800));
+        h.poll(&mut decider).await;
+        h.state.audio.change_test_input("mic:Second");
+        for (peak_db, ms) in [
+            // 100 ms after the last accepted shot.
+            (-16.0, 1_300),
+            (-16.0, 2_400),
+            (-17.0, 3_000),
+            (-15.0, 3_600),
+            (-29.0, 4_200),
+        ] {
+            h.state
+                .audio
+                .inject_candidate(peak_db, at + Duration::from_millis(ms));
+        }
+        h.poll(&mut decider).await;
+        let reasons: Vec<_> = h
+            .events()
+            .iter()
+            .map(|event| event["reason_code"].clone())
+            .collect();
+        assert_eq!(
+            json!(reasons),
+            json!([
+                null,
+                null,
+                null,
+                "relative_level",
+                "refractory",
+                null,
+                null,
+                null,
+                "relative_level"
+            ])
+        );
+        assert_eq!(h.events()[5]["gates"]["G5"], "skipped");
     }
 
     /// FR-SHOT-007: the shot sent to the actor is at onset + A/V offset +

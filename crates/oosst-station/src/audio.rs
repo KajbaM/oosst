@@ -130,6 +130,17 @@ impl SoundCandidate {
     pub fn is_active(&self) -> bool {
         self.run.running.load(Ordering::Acquire)
     }
+
+    /// The id of the input that gave this sound. After a reconnect, the
+    /// same microphone has the same id (FR-CAP-009).
+    pub fn input_id(&self) -> Option<String> {
+        let input = self
+            .run
+            .input
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        input.as_ref()?["id"].as_str().map(str::to_owned)
+    }
 }
 
 struct AudioSample {
@@ -864,6 +875,19 @@ impl AudioService {
             self.epoch,
             Arc::clone(&self.settings),
         )));
+    }
+
+    /// Replaces the running capture with a capture of the input `id`,
+    /// without a device (tests).
+    #[cfg(test)]
+    pub fn change_test_input(&self, id: &str) {
+        let run = AudioRun::new(
+            AudioConfig::default(),
+            self.epoch,
+            Arc::clone(&self.settings),
+        );
+        *run.input.write().expect("input") = Some(json!({"id": id}));
+        *self.current.write().expect("audio") = Some(Arc::new(run));
     }
 
     /// Queues a synthetic candidate with the given onset (tests).
