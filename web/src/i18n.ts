@@ -2823,7 +2823,6 @@ const en = {
   'detection.resetToDefault': 'Reset to {default}',
   'detection.resetThresholdDefault': 'Reset threshold to default',
   'diagnostics.sectionLabel': '{title} diagnostics',
-  'diagnostics.stationDiagnosticsUnavailable': 'Station diagnostics are unavailable.',
   'diagnostics.title': 'Diagnostics',
   'diagnostics.liveCountersStationRefreshed':
     'Live counters from the station, refreshed every second. Drops and errors are never hidden.',

@@ -10,10 +10,14 @@ import CalibrationWizard from './CalibrationWizard';
 import CameraSettings from './CameraSettings';
 import DetectionSettings from './DetectionSettings';
 import DeviceManager from './DeviceManager';
+import HubView from './hub/HubView';
 import NetworkSettings from './NetworkSettings';
 import TargetSwapDialog from './TargetSwapDialog';
+import ToolsView from './tools/ToolsView';
 import type { Snapshot } from './types';
 
+// The hub imports the History, and uPlot needs `matchMedia`.
+vi.mock('uplot', () => ({ default: class {} }));
 // jsdom has no IntersectionObserver. The detection panel has its own tests.
 vi.mock('./EnvelopePlot', () => ({ default: () => null }));
 vi.mock('./AudioDetectionPanel', () => ({ default: () => null }));
@@ -273,5 +277,52 @@ describe('NFR-USA-009 the loads of the calibration and of the sound', () => {
     works = true;
     await wait(300);
     expect(alerts()).not.toContain('refused');
+  });
+});
+
+describe('NFR-USA-009 the loads of the Tools and of the hub', () => {
+  it('fr_tool_002_a_failed_read_of_the_disciplines_starts_again', async () => {
+    let works = false;
+    await show(<ToolsView />, (url) => {
+      if (url.endsWith('/disciplines')) return works ? { disciplines: [] } : undefined;
+      return { settings: {} };
+    });
+    expect(alerts()).toEqual(['Could not load the disciplines or the target: refused']);
+    works = true;
+    await wait(5000);
+    expect(alerts()).toEqual([]);
+    await wait(20_000);
+    expect(count('/api/v1/disciplines')).toBe(2);
+  });
+
+  it('fr_tool_002_a_typed_value_stays_when_the_equipment_arrives_later', async () => {
+    window.history.replaceState(null, '', '/#tools/lens');
+    let end: (value: unknown) => void = () => undefined;
+    await show(<ToolsView />, (url) => {
+      if (url.endsWith('/disciplines')) return { disciplines: [] };
+      return new Promise((done) => (end = done));
+    });
+    const width = () => container.querySelector<HTMLInputElement>('#tool-width-px')!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(width(), '1000');
+      width().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    end({ settings: { camera: { width: 1920, height: 1080 } } });
+    await wait();
+    window.history.replaceState(null, '', '/');
+    expect(width().value).toBe('1000');
+    expect(container.querySelector<HTMLInputElement>('#tool-height-px')?.value).toBe('1080');
+  });
+
+  it('nfr_usa_009_a_failed_station_list_is_not_an_empty_list', async () => {
+    await show(<HubView />, () => undefined);
+    expect(alerts()).toContain('Could not read the station list: refused');
+    expect(container.querySelector('.hub-empty')).toBeNull();
+  });
+
+  it('nfr_usa_009_a_slow_hub_gets_one_read_of_the_list_at_a_time', async () => {
+    await show(<HubView />, () => new Promise(() => undefined));
+    await wait(10_000);
+    expect(count('/api/v1/hub/stations')).toBe(1);
   });
 });

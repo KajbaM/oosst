@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { t } from '../i18n';
 import { boundsAt, defaultAt, enumAt } from '../settingsSchema';
 import { useHiddenField } from '../uiMode';
@@ -51,30 +51,22 @@ export interface ToolNumber {
  */
 export function useToolNumber(key: ToolNumberKey, start: number | null = null): ToolNumber {
   const subKey = key.slice(`${VIEW}.`.length);
-  const rangeError = (value: number) =>
-    fieldError(key, value) ? t('tools.outOfRange', boundsAt(key)) : null;
   const [stored, store] = useViewSetting(VIEW, subKey, anyNumber, defaultAt<number>(key));
-  const [text, setTextState] = useState(() => String(stored));
-  const [error, setError] = useState<string | null>(() => rangeError(stored));
-  useEffect(() => {
-    if (start === null || readRaw(VIEW, subKey) !== null) return;
-    setTextState(String(start));
-    setError(rangeError(start));
-    // `rangeError` depends on `key` only.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, subKey, start]);
+  const [typed, setTyped] = useState<string | null>(null);
+  const first = start !== null && readRaw(VIEW, subKey) === null ? start : stored;
+  const text = typed ?? String(first);
+  const valueOf = (shown: string) => (shown.trim() === '' ? Number.NaN : Number(shown));
+  const rangeError = (shown: string) =>
+    fieldError(key, valueOf(shown)) ? t('tools.outOfRange', boundsAt(key)) : null;
+  const error = rangeError(text);
   const setText = (next: string) => {
-    setTextState(next);
-    const value = next.trim() === '' ? Number.NaN : Number(next);
-    const problem = rangeError(value);
-    setError(problem);
-    if (!problem) store(value);
+    setTyped(next);
+    if (!rangeError(next)) store(valueOf(next));
   };
-  const parsed = Number(text);
   return {
     key,
     text,
-    value: error || text.trim() === '' || !Number.isFinite(parsed) ? null : parsed,
+    value: error || !Number.isFinite(valueOf(text)) ? null : valueOf(text),
     saved: stored,
     error,
     setText,
