@@ -1,3 +1,4 @@
+import { useCanvasRevision } from './canvasRestore';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Plus, Save, Trash2, X } from 'lucide-react';
 import { validate_target_json } from '../pkg/oosst_wasm';
@@ -33,6 +34,7 @@ function verdict(document: TargetDocument): string {
 
 function Preview({ target }: { target: TargetDocument }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const revision = useCanvasRevision();
   useEffect(() => {
     const element = canvas.current;
     if (!element) return;
@@ -47,7 +49,7 @@ function Preview({ target }: { target: TargetDocument }) {
       { centerX: center, centerY: center, scale: (LOGICAL_SIZE - 60) / card },
       { paper: '#edece5', showRings: true, showInnerTen: true, showNumbers: true },
     );
-  }, [target]);
+  }, [target, revision]);
   return (
     <canvas
       ref={canvas}

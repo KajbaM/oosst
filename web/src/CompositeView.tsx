@@ -1,3 +1,4 @@
+import { useCanvasRevision } from './canvasRestore';
 import { useDisplayPreferences } from './displayPreferences';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { group_summary_json } from '../pkg/oosst_wasm';
@@ -100,6 +101,7 @@ export default function CompositeView({ shots, target }: Props) {
   );
   const [display] = useDisplayPreferences();
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const revision = useCanvasRevision();
   const overlaySet = useMemo(() => new Set(overlays), [overlays]);
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -118,7 +120,7 @@ export default function CompositeView({ shots, target }: Props) {
     drawGroupOverlay(context, view, shownGroup, shown, overlaySet);
     drawShots(context, view, target, shown, { highlight: null });
     drawCentre(context, view);
-  }, [target, shown, shownGroup, overlaySet, display]);
+  }, [target, shown, shownGroup, overlaySet, display, revision]);
   return (
     <section className="composite-view" aria-label={t('composite.composite')}>
       <div className="composite-controls">

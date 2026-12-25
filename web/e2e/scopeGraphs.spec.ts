@@ -169,3 +169,56 @@ test('FR-PAR-005 scope graphs show scope-averaged curves', async ({ page }) => {
   await expect(graphs.locator('.analysis-charts-caption')).toContainText('Expected total');
   await expect.poll(async () => Number(await graphs.getAttribute('data-points'))).toBeGreaterThan(0);
 });
+
+test('NFR-REL-018 the History pictures come back after a loss of the canvas', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.addInitScript(() => localStorage.setItem('oosst.v1.view.live.auto_replay', 'false'));
+  await mockHistory(page, []);
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'History' }).click();
+  await page.getByRole('button', { name: new RegExp(TITLE) }).click();
+  await expect(page.getByRole('region', { name: 'Scope graphs' })).toHaveAttribute('data-points', '251');
+  const pictures = () =>
+    page
+      .locator('canvas')
+      .evaluateAll((all) => all.map((canvas) => (canvas as HTMLCanvasElement).toDataURL()));
+  // The pictures do not change by themselves.
+  let before = await pictures();
+  await expect
+    .poll(async () => {
+      const last = before;
+      before = await pictures();
+      return JSON.stringify(last) === JSON.stringify(before);
+    })
+    .toBe(true);
+  expect(before.length).toBeGreaterThan(3);
+  // A browser gives each canvas back empty and sends the event.
+  await page.locator('canvas').evaluateAll((all) => {
+    for (const canvas of all as HTMLCanvasElement[]) canvas.width = Number(canvas.width);
+    all[0].dispatchEvent(new Event('contextrestored'));
+  });
+  await expect
+    .poll(async () => (await pictures()).filter((picture, index) => picture !== before[index]).length)
+    .toBe(0);
+});
+
+test('FR-UI-006 the trend chart changes its colours with the theme', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await mockHistory(page, []);
+  await page.goto('/');
+  const open = async () => {
+    await page.getByRole('tab', { name: 'History' }).click();
+    await page.getByRole('button', { name: new RegExp(TITLE) }).click();
+  };
+  await open();
+  const chart = page.getByRole('region', { name: 'Session statistics dashboard' }).locator('canvas').first();
+  const picture = () => chart.evaluate((canvas) => (canvas as HTMLCanvasElement).toDataURL());
+  await page.getByLabel('Theme').selectOption('light');
+  await page.getByRole('tab', { name: 'Live' }).click();
+  await open();
+  const light = await picture();
+  await page.getByLabel('Theme').selectOption('dark');
+  await expect.poll(picture).not.toBe(light);
+  await page.getByLabel('Theme').selectOption('light');
+  await expect.poll(picture).toBe(light);
+});

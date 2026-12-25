@@ -1,3 +1,4 @@
+import { useCanvasRevision } from './canvasRestore';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import uPlot from 'uplot';
 import 'uplot/dist/uPlot.min.css';
@@ -91,6 +92,7 @@ function LanePlot({
   const points = lane.series[0]?.x.length ?? 0;
 
   const [theme] = useTheme();
+  const revision = useCanvasRevision();
   useEffect(() => {
     if (!host.current || !points) return;
     const data: uPlot.AlignedData = [lane.series[0].x, ...lane.series.map((series) => series.y)];
@@ -171,7 +173,7 @@ function LanePlot({
       plotRef.current = null;
       plot.destroy();
     };
-  }, [lane, points, theme, live]);
+  }, [lane, points, theme, revision, live]);
 
   useEffect(() => {
     plotRef.current?.setScale('x', { min: range[0], max: range[1] });

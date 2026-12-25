@@ -1,3 +1,4 @@
+import { layerCanvas, useCanvasRevision } from './canvasRestore';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { OverlayTrace } from './traceOverlay';
 import DraftNumber from './DraftNumber';
@@ -286,6 +287,7 @@ function TargetViewContent({
   const [series, setSeries] = useState(0);
   const [pickedShot, setPickedShot] = useState(0);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const revision = useCanvasRevision();
   // Cached layers (docs/13 §10.1): static target face and the trace.
   // The definition, not only the id: an edited custom target keeps its id.
   const faceDefinition = useMemo(() => JSON.stringify(target), [target]);
@@ -701,12 +703,12 @@ function TargetViewContent({
     const scale = (halfWidth > 0 ? 400 / halfWidth : 520 / outerDiameter) * shown.zoom;
     const view: ViewGeometry = { centerX, centerY, scale };
     geometry.current = view;
-    const geometryKey = `${pixels}|${centerX}|${centerY}|${scale}`;
+    const geometryKey = `${revision}|${pixels}|${centerX}|${centerY}|${scale}`;
 
     // Static layer: redrawn only when the view or the target changes.
     const faceKey = `${geometryKey}|${faceDefinition}|${display.paper_color}|${display.show_rings}|${display.show_inner_ten}|${display.show_ring_numbers}`;
     if (!faceLayer.current || faceLayer.current.key !== faceKey) {
-      const layer = faceLayer.current?.canvas ?? document.createElement('canvas');
+      const layer = faceLayer.current?.canvas ?? layerCanvas();
       const context = prepareCanvas(layer, pixels);
       if (context)
         drawTargetFace(context, target, view, {
@@ -730,7 +732,7 @@ function TargetViewContent({
     const start = layer && layer.key === traceKey ? appendStart(layer.drawn, segments) : -1;
     const incremental = start >= 0 && layer !== null;
     if (!incremental || !layer) {
-      const canvasLayer = layer?.canvas ?? document.createElement('canvas');
+      const canvasLayer = layer?.canvas ?? layerCanvas();
       const context = prepareCanvas(canvasLayer, pixels);
       if (context) {
         if (ghost.length) {
@@ -911,6 +913,7 @@ function TargetViewContent({
     interpolated,
     brushed,
     traceOverlays,
+    revision,
   ]);
 
   /** Pointer position in nominal target millimetres. */

@@ -1,3 +1,4 @@
+import { useCanvasRevision } from './canvasRestore';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import uPlot from 'uplot';
 import 'uplot/dist/uPlot.min.css';
@@ -38,6 +39,7 @@ export function Plot({
 }) {
   const host = useRef<HTMLDivElement>(null);
   const [theme] = useTheme();
+  const revision = useCanvasRevision();
   useEffect(() => {
     const element = host.current;
     if (!element || x.length === 0) return;
@@ -73,7 +75,7 @@ export function Plot({
       observer.disconnect();
       plot.destroy();
     };
-  }, [x, series, bars, theme]);
+  }, [x, series, bars, theme, revision]);
   return x.length ? (
     <div ref={host} className="plot-host" role="img" aria-label={t('analysis.plottedData', { label })} />
   ) : (
@@ -123,6 +125,7 @@ export function DatePlot({
 }) {
   const host = useRef<HTMLDivElement>(null);
   const [theme] = useTheme();
+  const revision = useCanvasRevision();
   const [hover, setHover] = useState<number | null>(null);
   // The chart is drawn again only when the points change, not on each
   // render of the view (a new chart would lose the pointer).
@@ -175,7 +178,7 @@ export function DatePlot({
       observer.disconnect();
       plot.destroy();
     };
-  }, [data, valueLabel, locale, theme]);
+  }, [data, valueLabel, locale, theme, revision]);
   if (times.length === 0) return <p className="history-empty">{t('charts.noValues')}</p>;
   const index = hover !== null && hover >= 0 && hover < times.length ? hover : times.length - 1;
   const date = new Intl.DateTimeFormat(locale, {
