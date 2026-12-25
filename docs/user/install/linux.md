@@ -39,6 +39,19 @@ Settings → **Station** → **Data** shows the location of the library and its 
 
 To keep only the library in another folder, set **Library folder (after a restart, empty for the system folder)** in Settings → **Station** → **Data storage**. Turn on **Advanced mode** first. See [Simple and advanced mode](../use/settings.md#simple-and-advanced-mode). Then start OOSST again.
 
+## Update
+
+Your sessions and settings stay. At the first start, a new version can change the library. OOSST then makes a copy of the library first. The older version cannot open the changed library.
+
+1. End the session. Then stop OOSST: right-click its icon and select **Quit**.
+2. Make sure that the disk has free space for one more copy of the library.
+3. Install the new version:
+   - AppImage: download the new file, make it executable and start it. If you use a USB drive, put the file in the same folder as before. Then delete the old file.
+   - Package: `sudo apt install ./oosst_<version>_amd64.deb`. Then start **OOSST** from the application menu.
+4. Wait until the browser shows OOSST. With a large library, the first start takes longer.
+
+Settings → **Station** → **Data** shows this copy with the kind **BEFORE UPDATE**. The version is in Diagnostics → **About**.
+
 ## Uninstall
 
 1. Delete the AppImage file, or remove the package: `sudo apt remove oosst`.
