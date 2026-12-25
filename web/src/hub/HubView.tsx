@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { errorMessage, requestJson } from '../api';
+import { useCanvasRevision } from '../canvasRestore';
 import { hasMessage, t, type MessageKey } from '../i18n';
 import { formatScore } from '../score';
 import { defaultAt } from '../settingsSchema';
@@ -204,6 +205,7 @@ function LaneTile({
   onLane: (stationId: string, lane: BoardLane) => void;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const revision = useCanvasRevision();
   const live = useRef<LaneState>(emptyLane());
   const dirty = useRef(false);
   const [lane, setLane] = useState<LaneState>(emptyLane);
@@ -262,7 +264,7 @@ function LaneTile({
 
   useEffect(() => {
     if (canvas.current) drawLane(canvas.current, target, lane);
-  }, [target, lane]);
+  }, [target, lane, revision]);
 
   const state: TileState = tileState(station, status?.state ?? null);
   // The board needs the connection too: an old total must not look current.

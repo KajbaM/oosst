@@ -1,3 +1,4 @@
+import { useCanvasRevision } from './canvasRestore';
 import { useEffect, useMemo, useRef } from 'react';
 import uPlot from 'uplot';
 import 'uplot/dist/uPlot.min.css';
@@ -38,6 +39,7 @@ function Chart({
   const instance = useRef<uPlot | null>(null);
   const callbacks = useLatest({ onSeek, onShot });
   const [theme] = useTheme();
+  const revision = useCanvasRevision();
   useEffect(() => {
     if (!host.current || !data.x.length) return;
     const arrays: uPlot.AlignedData = [data.x, ...data.series.map((series) => series.values)];
@@ -122,7 +124,7 @@ function Chart({
       instance.current = null;
       plot.destroy();
     };
-  }, [data, label, xLabel, yLabel, scoreAxis, theme, callbacks]);
+  }, [data, label, xLabel, yLabel, scoreAxis, theme, revision, callbacks]);
   return (
     <section
       className="analysis-graph"

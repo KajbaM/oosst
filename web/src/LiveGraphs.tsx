@@ -1,3 +1,4 @@
+import { useCanvasRevision } from './canvasRestore';
 import { useEffect, useRef } from 'react';
 import uPlot from 'uplot';
 import 'uplot/dist/uPlot.min.css';
@@ -179,6 +180,7 @@ export default function LiveGraphs({ controlMs, references = [] }: Props) {
   const referenceKey = JSON.stringify(references);
 
   const [theme] = useTheme();
+  const revision = useCanvasRevision();
   useEffect(() => {
     if (!distanceHost.current || !speedHost.current) return;
     const lines = JSON.parse(referenceKey) as RingReference[];
@@ -199,7 +201,7 @@ export default function LiveGraphs({ controlMs, references = [] }: Props) {
       plots.current.forEach((plot) => plot.destroy());
       plots.current = [];
     };
-  }, [referenceKey, theme, latest, overlay]);
+  }, [referenceKey, theme, revision, latest, overlay]);
 
   useEffect(() => {
     const data = graphSeries(points);

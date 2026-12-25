@@ -1,3 +1,4 @@
+import { useCanvasRevision } from './canvasRestore';
 import { useEffect, useRef, useState } from 'react';
 import { requestJson } from './api';
 import { t } from './i18n';
@@ -13,6 +14,7 @@ const PLOT_HEIGHT = 90;
 export default function RadiusPlot({ deviceId }: { deviceId: string }) {
   const host = useRef<HTMLElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const revision = useCanvasRevision();
   const [visible, setVisible] = useState(false);
   const [history, setHistory] = useState<RadiusHistory | null>(null);
 
@@ -68,7 +70,7 @@ export default function RadiusPlot({ deviceId }: { deviceId: string }) {
       band: token('--radius-band'),
     };
     drawRadius(context, history, { width, height: PLOT_HEIGHT }, colors);
-  }, [history]);
+  }, [history, revision]);
 
   const median = history?.median_px ?? null;
   const spread = history?.spread ?? null;

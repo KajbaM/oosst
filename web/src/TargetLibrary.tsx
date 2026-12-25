@@ -1,3 +1,4 @@
+import { useCanvasRevision } from './canvasRestore';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Copy, Download, Pencil, Target as TargetIcon, Trash2, Upload } from 'lucide-react';
 import { errorProblems, RequestError, requestJson, stationFetch } from './api';
@@ -14,6 +15,7 @@ const PREVIEW_PX = 96;
 /** A rendered target face from the target definition only (docs/07). */
 function TargetPreview({ target, name }: { target: Target; name: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const revision = useCanvasRevision();
   useEffect(() => {
     const element = canvas.current;
     if (!element) return;
@@ -28,7 +30,7 @@ function TargetPreview({ target, name }: { target: Target; name: string }) {
       { centerX: center, centerY: center, scale: (LOGICAL_SIZE - 100) / card },
       { paper: '#edece5', showRings: true, showInnerTen: true, showNumbers: true },
     );
-  }, [target]);
+  }, [target, revision]);
   return (
     <canvas
       ref={canvas}
