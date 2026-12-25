@@ -417,3 +417,191 @@ fn fr_det_002_inlier_tolerance_scales_with_frame_width() {
     assert!((default.inlier_tol(1280, 100.0) - (1.024 + 5.0)).abs() < 1e-12);
     assert!((default.inlier_tol(640, 100.0) - (0.512 + 5.0)).abs() < 1e-12);
 }
+
+/// A15: the derivative for all samples together gives the same bits as the
+/// sum over the taps for each sample.
+#[test]
+fn fr_det_002_derivative_equals_the_sum_for_each_sample() {
+    let mut value = 7u64;
+    let profile: Vec<f64> = (0..60)
+        .map(|_| {
+            value = value
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1);
+            (value >> 20) as f64 / 7.0e10
+        })
+        .collect();
+    for taps in 1..9 {
+        let kernel: Vec<f64> = (1..=taps).map(|j| 0.3 / f64::from(j) + 0.01).collect();
+        let half = kernel.len();
+        let mut out = vec![f64::NAN; profile.len() - 2 * half];
+        outward_derivative(&profile, &kernel, half, &mut out);
+        for (k, sum) in (half..).zip(&out) {
+            let expected = (1..=half).fold(0.0, |acc, j| {
+                acc + kernel[j - 1] * (profile[k + j] - profile[k - j])
+            });
+            assert_eq!(sum.to_bits(), expected.to_bits(), "{taps} taps, sample {k}");
+        }
+    }
+}
+
+/// A value of a small generator for the exact-equality tests.
+fn next(state: &mut u64) -> f64 {
+    *state = state
+        .wrapping_mul(6_364_136_223_846_793_005)
+        .wrapping_add(1);
+    (*state >> 40) as f64 / f64::from(1 << 24)
+}
+
+/// A15: a block of samples gives the same bits as one sample at a time, also
+/// at the border of the area, and no block when one sample is outside.
+#[test]
+fn fr_det_002_a_block_of_samples_equals_the_single_samples() {
+    let mut state = 11;
+    let (w, h) = (40_u32, 30_u32);
+    let data: Vec<u8> = (0..w * h)
+        .map(|_| (next(&mut state) * 256.0) as u8)
+        .collect();
+    let frame = LumaFrame::packed(w, h, &data).expect("frame");
+    let roi = Roi {
+        x0: 3,
+        y0: 2,
+        x1: 38,
+        y1: h,
+    };
+    let bounds = Bounds::new(&frame, &roi).expect("bounds");
+    let mut inside = 0;
+    for trial in 0..4_000 {
+        let at: [(f64, f64); SAMPLE_BLOCK] = core::array::from_fn(|_| {
+            let (x, y) = (next(&mut state) * 38.0 + 1.0, next(&mut state) * 30.0 + 0.5);
+            match trial % 4 {
+                0 => (libm::round(x), libm::round(y)),
+                1 => (37.0, 29.0),
+                _ => (x.clamp(3.0, 37.0), y),
+            }
+        });
+        let single = at.map(|(x, y)| bounds.sample(&frame, x, y).map(f64::to_bits));
+        let block = bounds.sample_block(&frame, &at);
+        inside += usize::from(block.is_some());
+        match block {
+            Some(levels) => assert_eq!(levels.map(|level| Some(level.to_bits())), single),
+            None => assert!(single.contains(&None), "{at:?}"),
+        }
+    }
+    assert!((1_000..4_000).contains(&inside), "{inside}");
+}
+
+/// A15: the early end of the score selects the same circle as the complete
+/// score of each circle.
+#[test]
+fn fr_det_002_the_early_end_of_the_score_keeps_the_best_circle() {
+    let mut state = 5;
+    for _ in 0..300 {
+        let points: Vec<(f64, f64)> = (0..30)
+            .map(|i| {
+                let angle = f64::from(i) * 0.21;
+                let r = 20.0 + libm::round(next(&mut state) * 4.0) * 0.5;
+                (r * libm::cos(angle), r * libm::sin(angle))
+            })
+            .collect();
+        let (mut best, mut complete) = (None, None::<(usize, f64)>);
+        for _ in 0..20 {
+            let circle = Circle {
+                u: libm::round(next(&mut state) * 2.0),
+                v: 0.0,
+                r: 20.0 + libm::round(next(&mut state) * 4.0) * 0.5,
+            };
+            let (count, sum) = score(&points, &circle, 0.6, None).expect("no limit");
+            let better = complete.is_none_or(|(c, s)| count > c || (count == c && sum < s));
+            let early = score(&points, &circle, 0.6, best);
+            assert_eq!(early.is_some(), better);
+            if better {
+                complete = Some((count, sum));
+                best = early;
+            }
+            assert_eq!(
+                best.map(|b| (b.0, b.1.to_bits())),
+                complete.map(|b| (b.0, b.1.to_bits()))
+            );
+        }
+    }
+}
+
+/// NFR-PERF-016 "Straight edge in the search area" (A4): points on a line fit
+/// a circle with a radius of millions of pixels. D2 does not cast rays of
+/// this length, so the vision thread does not stop.
+#[test]
+fn nfr_perf_016_a_straight_edge_does_not_stop_the_detection() {
+    let (w, h) = (320_u32, 240_u32);
+    // A light surface with a soft shadow ends at x = 255.5.
+    let data: Vec<u8> = (0..w * h).map(|i| (i % w) as u8).collect();
+    let frame = LumaFrame::packed(w, h, &data).expect("frame");
+    let hints = Hints {
+        predicted: Some((287.5, 119.5)),
+        r_expected: Some(69.923_099_557_893_07),
+        ..Hints::default()
+    };
+    let started = std::time::Instant::now();
+    let fit = D2::new(D2Settings::default()).refine(&frame, &frame.full_roi(), &hints);
+    assert!(started.elapsed() < std::time::Duration::from_secs(1));
+    let fit = fit.expect("the points of the line");
+    assert!(!fit.valid && fit.candidate.r > 1e6, "{:?}", fit.candidate);
+}
+
+/// NFR-PERF-016 "Expected radius that does not fit the area" (A4): a wrong
+/// scale can give an expected radius of any size, and D2 has no result at once.
+#[test]
+fn nfr_perf_016_a_very_large_expected_radius_does_not_stop_the_detection() {
+    let image = Image::render(&base(0));
+    let frame = image.frame();
+    let started = std::time::Instant::now();
+    for r in [1e4, 1e8, 1e19, 1e300] {
+        for radius_locked in [false, true] {
+            let hints = Hints {
+                predicted: Some((80.0, 80.0)),
+                r_expected: Some(r),
+                radius_locked,
+                ..Hints::default()
+            };
+            assert_eq!(d2().refine(&frame, &frame.full_roi(), &hints), None);
+        }
+    }
+    assert!(started.elapsed() < std::time::Duration::from_secs(1));
+}
+
+/// A15, NFR-PERF-016: D2 leaves out only rays that have no sample in the area.
+#[test]
+fn fr_det_002_rays_that_are_left_out_have_no_sample_in_the_area() {
+    let mut state = 3;
+    let data = vec![200_u8; 64 * 48];
+    let frame = LumaFrame::packed(64, 48, &data).expect("frame");
+    let roi = Roi {
+        x0: 5,
+        y0: 4,
+        x1: 60,
+        y1: 40,
+    };
+    let bounds = Bounds::new(&frame, &roi).expect("bounds");
+    let mut left_out = 0;
+    for _ in 0..4_000 {
+        let c0 = (next(&mut state) * 80.0 - 8.0, next(&mut state) * 60.0 - 6.0);
+        let (r0, band) = (1.5 + next(&mut state) * 200.0, 0.1 + next(&mut state) * 0.5);
+        if RayGeometry::new(r0, band, bounds.farthest(c0)).is_some() {
+            continue;
+        }
+        left_out += 1;
+        let geometry = RayGeometry::new(r0, band, f64::INFINITY).expect("no limit");
+        for dir in &d2().directions {
+            for i in 0..geometry.samples {
+                let s = geometry.s(i);
+                let at = (c0.0 + s * dir.0, c0.1 + s * dir.1);
+                assert_eq!(
+                    bounds.sample(&frame, at.0, at.1),
+                    None,
+                    "{c0:?} {r0} {band}"
+                );
+            }
+        }
+    }
+    assert!((500..3_500).contains(&left_out), "{left_out}");
+}

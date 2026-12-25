@@ -150,20 +150,24 @@ fn for_each_in_annulus(
             (x1, x1)
         };
         let row = y as usize * frame.stride as usize;
-        let mut test = |x: u32| {
-            let dx = f64::from(x) - cx;
-            let d2 = dx * dx + dy * dy;
-            if d2 >= in2 && d2 <= out2 {
-                visit(dx, dy, frame.data[row + x as usize]);
-            }
-        };
-        if skip1 > skip0 {
-            (x0..skip0).step_by(step).for_each(&mut test);
+        let chords = if skip1 > skip0 {
             // Keep the right chord on the same lattice as the left one.
             let first = skip1 + (step as u32 - (skip1 - x0) % step as u32) % step as u32;
-            (first..x1).step_by(step).for_each(&mut test);
+            [(x0, skip0), (first, x1)]
         } else {
-            (x0..x1).step_by(step).for_each(&mut test);
+            [(x0, x1), (x1, x1)]
+        };
+        // One loop for both chords, so the compiler keeps the sums of
+        // `visit` in registers.
+        for (mut x, end) in chords {
+            while x < end {
+                let dx = f64::from(x) - cx;
+                let d2 = dx * dx + dy * dy;
+                if d2 >= in2 && d2 <= out2 {
+                    visit(dx, dy, frame.data[row + x as usize]);
+                }
+                x += step as u32;
+            }
         }
     }
 }

@@ -19,6 +19,12 @@ use crate::settings::{D2Settings, FixedRadius, Settings};
 use rand_chacha::ChaCha8Rng;
 use rand_core::{Rng, SeedableRng};
 
+/// Samples of a ray that one step interpolates together.
+const SAMPLE_BLOCK: usize = 4;
+
+/// Samples of a profile that one step differentiates together.
+const DERIVATIVE_BLOCK: usize = 8;
+
 /// Profile sampling step along each ray (docs/08 §4.2 step 2).
 const STEP_PX: f64 = 0.5;
 /// Two peaks within this magnitude ratio … (docs/08 §4.2 step 3)
@@ -193,6 +199,13 @@ impl D2 {
         if shift > RECAST_SHIFT_MIN_PX.max(RECAST_SHIFT_FRAC * r0) {
             let c1 = (fit.candidate.u, fit.candidate.v);
             let r1 = fixed.unwrap_or(fit.candidate.r);
+            // Points on a straight edge fit a circle of any size, and the time
+            // of a pass grows with the radius. So much of a circle that is
+            // larger than the area is outside that no pass on it is valid
+            // (NFR-PERF-016, A4).
+            if fixed.is_none() && r1 > bounds.half_perimeter() {
+                return Some(fit);
+            }
             if let Some(second) = self.pass(frame, &bounds, c1, r1, fixed) {
                 fit = second;
             }
@@ -224,7 +237,8 @@ impl D2 {
         r0: f64,
         fixed: Option<f64>,
     ) -> Option<D2Fit> {
-        let (points, edges, steps, rays) = self.cast_rays(frame, bounds, c0, r0);
+        let geometry = RayGeometry::new(r0, self.settings.search_band, bounds.farthest(c0))?;
+        let (points, edges, steps, rays) = self.cast_rays(frame, bounds, c0, &geometry);
         let min_points = if fixed.is_some() { 2 } else { 3 };
         if points.len() < min_points {
             return None;
@@ -306,10 +320,8 @@ impl D2 {
         frame: &LumaFrame<'_>,
         bounds: &Bounds,
         c0: (f64, f64),
-        r0: f64,
+        geometry: &RayGeometry,
     ) -> (Vec<(f64, f64)>, Vec<EdgePoint>, Vec<f64>, RayStats) {
-        let band = self.settings.search_band;
-        let geometry = RayGeometry::new(r0, band);
         let n_rays = self.settings.rays.max(1);
         let mut stats = RayStats {
             cast: n_rays,
@@ -324,9 +336,24 @@ impl D2 {
         for &dir in &self.directions {
             profile.clear();
             let mut first = None;
-            for i in 0..geometry.samples {
+            let at = |i: usize| {
                 let s = geometry.s(i);
-                let value = bounds.sample(frame, c0.0 + s * dir.0, c0.1 + s * dir.1);
+                (c0.0 + s * dir.0, c0.1 + s * dir.1)
+            };
+            let mut i = 0;
+            while i < geometry.samples {
+                // Most samples are inside: take a block of them together.
+                if i + SAMPLE_BLOCK <= geometry.samples {
+                    let block = core::array::from_fn(|k| at(i + k));
+                    if let Some(levels) = bounds.sample_block(frame, &block) {
+                        first.get_or_insert(i);
+                        profile.extend_from_slice(&levels);
+                        i += SAMPLE_BLOCK;
+                        continue;
+                    }
+                }
+                let (x, y) = at(i);
+                let value = bounds.sample(frame, x, y);
                 match (value, first) {
                     (Some(level), _) => {
                         first.get_or_insert(i);
@@ -335,9 +362,10 @@ impl D2 {
                     (None, None) => profile.push(f64::NAN),
                     (None, Some(_)) => break,
                 }
+                i += 1;
             }
             let start = first.unwrap_or(profile.len());
-            match self.edge_on_ray(&profile, start, &geometry, &mut derivative, &mut scratch) {
+            match self.edge_on_ray(&profile, start, geometry, &mut derivative, &mut scratch) {
                 RayOutcome::Edge { s, gradient, step } => {
                     let p = (c0.0 + s * dir.0, c0.1 + s * dir.1);
                     points.push(p);
@@ -392,17 +420,12 @@ impl D2 {
         }
         derivative.clear();
         derivative.resize(n, f64::NAN);
-        // Antisymmetric taps: D[k] = Σ_j w_j (P[k+j] − P[k−j]).
-        for (k, slot) in derivative.iter_mut().enumerate().take(hi + 2).skip(lo - 1) {
-            let right = &profile[k + 1..=k + m];
-            let left = &profile[k - m..k];
-            *slot = geometry
-                .kernel
-                .iter()
-                .zip(right)
-                .zip(left.iter().rev())
-                .fold(0.0, |acc, ((w, r), l)| acc + w * (r - l));
-        }
+        outward_derivative(
+            profile,
+            &geometry.kernel,
+            lo - 1,
+            &mut derivative[lo - 1..hi + 2],
+        );
         let derivative: &[f64] = derivative;
         let min_gradient = self.settings.min_gradient;
         // Local maxima of the outward derivative inside the band.
@@ -502,18 +525,6 @@ impl D2 {
         let (r_lo, r_hi) = (r0 * (1.0 - band), r0 * (1.0 + band));
         let n = points.len();
         let mut rng = ChaCha8Rng::seed_from_u64(RANSAC_SEED);
-        let score = |c: &Circle| {
-            let mut count = 0usize;
-            let mut sum = 0.0;
-            for p in points {
-                let e = c.residual(*p).abs();
-                if e <= tol {
-                    count += 1;
-                    sum += e;
-                }
-            }
-            (count, sum)
-        };
         let mut best: Option<(Circle, usize, f64)> = None;
         for _ in 0..self.settings.ransac_iters {
             let [a, b, c] = distinct3(&mut rng, n);
@@ -523,11 +534,8 @@ impl D2 {
                     .filter(|h| h.r >= r_lo && h.r <= r_hi),
             };
             let Some(h) = hypothesis else { continue };
-            let (count, sum) = score(&h);
-            let better = best
-                .as_ref()
-                .is_none_or(|(_, bc, bs)| count > *bc || (count == *bc && sum < *bs));
-            if better {
+            let former = best.as_ref().map(|&(_, count, sum)| (count, sum));
+            if let Some((count, sum)) = score(points, &h, tol, former) {
                 best = Some((h, count, sum));
             }
         }
@@ -563,6 +571,59 @@ impl D2 {
             };
         }
         (current.u.is_finite() && current.v.is_finite() && current.r > 0.0).then_some(current)
+    }
+}
+
+/// The number of inliers of a circle and the sum of their residuals. `None`
+/// when `best` has more inliers, or as many with a sum that is not larger.
+/// The function stops as soon as this is sure: the sum only grows.
+fn score(
+    points: &[(f64, f64)],
+    circle: &Circle,
+    tol: f64,
+    best: Option<(usize, f64)>,
+) -> Option<(usize, f64)> {
+    let mut count = 0;
+    let mut sum = 0.0;
+    for (rest, p) in (0..points.len()).rev().zip(points) {
+        let e = circle.residual(*p).abs();
+        if e <= tol {
+            count += 1;
+            sum += e;
+        }
+        if best.is_some_and(|(most, least)| {
+            count + rest < most || (count + rest == most && sum >= least)
+        }) {
+            return None;
+        }
+    }
+    Some((count, sum))
+}
+
+/// The derivative D[k] = Σ_j w_j (P[k+j] − P[k−j]) of a profile for the
+/// samples `first`, `first + 1`, … It takes a block of samples together, so
+/// the compiler makes vector code; the sum of each k has the order of j.
+fn outward_derivative(profile: &[f64], kernel: &[f64], first: usize, out: &mut [f64]) {
+    fn sums<const N: usize>(profile: &[f64], kernel: &[f64], k: usize) -> [f64; N] {
+        let mut sums = [0.0; N];
+        for (j, w) in (1..).zip(kernel) {
+            let right = &profile[k + j..][..N];
+            let left = &profile[k - j..][..N];
+            for i in 0..N {
+                sums[i] += w * (right[i] - left[i]);
+            }
+        }
+        sums
+    }
+    let mut k = first;
+    let (blocks, rest) = out.as_chunks_mut::<DERIVATIVE_BLOCK>();
+    for block in blocks {
+        *block = sums(profile, kernel, k);
+        k += DERIVATIVE_BLOCK;
+    }
+    for slot in rest {
+        [*slot] = sums::<1>(profile, kernel, k);
+        k += 1;
     }
 }
 
@@ -643,7 +704,10 @@ struct RayGeometry {
 }
 
 impl RayGeometry {
-    fn new(r0: f64, band: f64) -> Self {
+    /// `None` when each sample is more than `reach` from the ray origin. Such
+    /// rays give no edge point, but their time grows with the radius
+    /// (NFR-PERF-016, A4).
+    fn new(r0: f64, band: f64, reach: f64) -> Option<Self> {
         let to_samples = |px: f64| libm::ceil(px / STEP_PX) as usize;
         let guard = to_samples(EDGE_GUARD_PX);
         let inner = to_samples(INNER_WINDOW_MIN_PX.max(INNER_WINDOW_FRAC * r0));
@@ -651,8 +715,13 @@ impl RayGeometry {
         let band_lo_px = r0 * (1.0 - band);
         let band_hi_px = r0 * (1.0 + band);
         let kernel_half = to_samples(DERIVATIVE_HALF_WIDTH_SIGMAS * DERIVATIVE_SIGMA_PX);
-        let lead = ((guard + inner).max(kernel_half) + 1) as f64 * STEP_PX;
-        let s0 = (band_lo_px - lead).max(0.0);
+        let lead = guard.saturating_add(inner).max(kernel_half);
+        let s0 = (band_lo_px - lead.saturating_add(1) as f64 * STEP_PX).max(0.0);
+        // One pixel more than the reach: the positions of the samples are
+        // rounded.
+        if s0 > reach + 1.0 {
+            return None;
+        }
         let index = |s: f64| libm::round((s - s0) / STEP_PX).max(0.0) as usize;
         let band_hi = index(band_hi_px);
         let mut kernel: Vec<f64> = (1..=kernel_half)
@@ -668,7 +737,7 @@ impl RayGeometry {
             .map(|(i, w)| w * 2.0 * (i + 1) as f64 * STEP_PX)
             .sum();
         kernel.iter_mut().for_each(|w| *w /= gain);
-        Self {
+        Some(Self {
             s0,
             // The light-side window may be clipped by the end of the band (only
             // peaks near the band end are affected); the kernel never is.
@@ -683,7 +752,7 @@ impl RayGeometry {
             ambiguous_px: AMBIGUOUS_SPACING * r0,
             kernel,
             kernel_half,
-        }
+        })
     }
 
     #[inline]
@@ -727,6 +796,20 @@ impl Bounds {
         })
     }
 
+    /// Width plus height: more than the distance of any two samples.
+    fn half_perimeter(&self) -> f64 {
+        f64::from(self.x1 - self.x0) + f64::from(self.y1 - self.y0)
+    }
+
+    /// The distance from `c` to the farthest position of the area.
+    fn farthest(&self, c: (f64, f64)) -> f64 {
+        let along = |c: f64, from: u32, to: f64| (c - f64::from(from)).abs().max((c - to).abs());
+        libm::hypot(
+            along(c.0, self.x0, self.fx_max),
+            along(c.1, self.y0, self.fy_max),
+        )
+    }
+
     /// Bilinear sample at continuous (x, y); `None` outside the bounds.
     #[inline]
     fn sample(&self, frame: &LumaFrame<'_>, x: f64, y: f64) -> Option<f64> {
@@ -753,6 +836,46 @@ impl Bounds {
         let top = a + (b - a) * tx;
         let bottom = c + (e - c) * tx;
         Some(top + (bottom - top) * ty)
+    }
+
+    /// The samples at the positions of a block, equal to [`Self::sample`] of
+    /// each position; `None` when a position is outside the bounds.
+    #[inline]
+    fn sample_block(
+        &self,
+        frame: &LumaFrame<'_>,
+        at: &[(f64, f64); SAMPLE_BLOCK],
+    ) -> Option<[f64; SAMPLE_BLOCK]> {
+        let (x_min, y_min) = (f64::from(self.x0), f64::from(self.y0));
+        let inside = at.iter().fold(true, |all, &(x, y)| {
+            all & (x >= x_min) & (y >= y_min) & (x <= self.fx_max) & (y <= self.fy_max)
+        });
+        if !inside {
+            return None;
+        }
+        let (ix_max, iy_max) = (self.x1 - 2, self.y1 - 2);
+        let stride = frame.stride as usize;
+        // The four pixels around each position, then the interpolation of all
+        // positions as vector code.
+        let mut pixels = [[0.0; SAMPLE_BLOCK]; 4];
+        let mut fractions = [[0.0; SAMPLE_BLOCK]; 2];
+        for (k, &(x, y)) in at.iter().enumerate() {
+            let (ix, iy) = ((x as u32).min(ix_max), (y as u32).min(iy_max));
+            fractions[0][k] = x - f64::from(ix);
+            fractions[1][k] = y - f64::from(iy);
+            let i = iy as usize * stride + ix as usize;
+            let d = &frame.data[i..i + stride + 2];
+            pixels[0][k] = f64::from(d[0]);
+            pixels[1][k] = f64::from(d[1]);
+            pixels[2][k] = f64::from(d[stride]);
+            pixels[3][k] = f64::from(d[stride + 1]);
+        }
+        let ([a, b, c, e], [tx, ty]) = (&pixels, &fractions);
+        Some(core::array::from_fn(|k| {
+            let top = a[k] + (b[k] - a[k]) * tx[k];
+            let bottom = c[k] + (e[k] - c[k]) * tx[k];
+            top + (bottom - top) * ty[k]
+        }))
     }
 
     /// True if the circle extends beyond the sampling area.
