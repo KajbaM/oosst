@@ -76,7 +76,7 @@ Thread names (NFR-PERF-009). Each thread that the station starts has a name of a
 |---|---|
 | `oosst-station` | Main thread; runs the station in `block_on` |
 | `oosst-rt` | Runtime worker threads (4) and the blocking pool |
-| `cam-capture` | Camera capture (T1) of a session. The capture of a preview without a session runs on a blocking pool thread (`oosst-rt`) |
+| `cam-capture` | Camera capture (T1) of a session or of a preview. The blocking pool thread (`oosst-rt`) of the preview client only waits for it |
 | `cam-vision` | Vision (T2) |
 | `cam-preview` | Preview and debug output (T7) |
 | `camera-exposure` | V4L2 exposure control |
@@ -96,7 +96,7 @@ Rules:
 - The SessionInbox is bounded. If it fills (pathological), AimSamples are dropped and counted. **SoundCandidates and Commands are never dropped.** They use a separate reserved capacity.
 - Thread priorities:
   - Windows: `SetThreadPriority` (TIME_CRITICAL for T1 and T4, HIGHEST for T2; T3 is managed by WASAPI/MMCSS).
-  - Linux: `SCHED_FIFO` if permitted, otherwise nice −10. Failure to raise the priority is a warning, not an error. The capture of a preview without a session keeps the priority of its pool thread. `performance.vision_priority_raised` shows the result (NFR-PERF-011, `thread-priority`).
+  - Linux: `SCHED_FIFO` if permitted, otherwise nice −10. Failure to raise the priority is a warning, not an error. The capture of a preview without a session has the raised priority too, because a session can join it at any time (`preview-capture-thread`, 2026-12-25). The pool thread of the client keeps its priority. `performance.vision_priority_raised` shows the result (NFR-PERF-011, `thread-priority`).
   - *2026-12-22 (`thread-start-priority`):* on Windows the thread that starts a real-time thread raises its priority through the thread handle at once. Reason: a new thread starts at the normal priority, and under full CPU load it waits about 100 ms for its first time slice on the Windows Server runner.
   - Also at the raised priority, a new thread can start up to 100 ms late under full CPU load. So the capture loop reads its first frame only when the vision thread runs (at most 1 s wait), and the simulated camera starts its frame clock at this first read (`thread-start-priority` D4, D5).
 - Allocation in steady state is avoided on T1–T4. Buffers are pooled.

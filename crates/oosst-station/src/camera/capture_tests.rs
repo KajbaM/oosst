@@ -25,6 +25,8 @@ struct Scripted {
     panics: bool,
     /// The bytes of each frame.
     image: Vec<u8>,
+    /// The name of the thread that read the last frame.
+    reader: std::sync::Arc<std::sync::Mutex<String>>,
 }
 
 impl Scripted {
@@ -43,6 +45,7 @@ impl Scripted {
             fault: None,
             panics: false,
             image: vec![128; (width * height) as usize],
+            reader: std::sync::Arc::default(),
         })
     }
 }
@@ -54,6 +57,8 @@ impl FrameSource for Scripted {
 
     fn next_frame(&mut self) -> Result<RawFrame, String> {
         std::thread::sleep(self.pause);
+        let thread = std::thread::current();
+        *self.reader.lock().expect("reader") = thread.name().unwrap_or("").to_owned();
         let sequence = self.sequences.next();
         assert!(sequence.is_some() || !self.panics, "a fault of the source");
         let sequence = sequence.ok_or("end of the script")?;
@@ -233,6 +238,18 @@ fn fr_det_009_the_last_frame_of_a_capture_is_classified() {
     assert_eq!(last.sample.seq, 11);
     assert!(last.sample.is_valid());
     assert!(performance[ID].held.load_full().is_none());
+}
+
+/// NFR-PERF-011 "A session joins a preview": the capture of a preview client
+/// runs on a `cam-capture` thread, which has the raised priority, and not on
+/// the thread of the client. So the priority is right when a session joins.
+#[test]
+fn nfr_perf_011_the_capture_of_a_preview_has_its_own_thread() {
+    let source = Scripted::new(32, 32, vec![1, 2, 3], Duration::ZERO);
+    let reader = std::sync::Arc::clone(&source.reader);
+    let doc = run(source);
+    assert_eq!(count(&doc, "captured"), 3);
+    assert_eq!(*reader.lock().expect("reader"), "cam-capture");
 }
 
 /// FR-CAP-008 "Two cameras", A4: a camera with a slow open does not hold

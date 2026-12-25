@@ -125,9 +125,8 @@ async fn fr_cap_002_a_mode_change_applies_during_a_session() {
     assert_eq!(doc["error"], Value::Null, "{doc}");
 }
 
-/// NFR-PERF-011: only the capture thread of a session has the raised
-/// priority. So the thread of a preview client must not start the capture
-/// again when a session uses the camera.
+/// NFR-PERF-011: each capture runs on a `cam-capture` thread, which has the
+/// raised priority, also after a mode change with a preview client.
 #[cfg(target_os = "linux")]
 #[tokio::test]
 async fn fr_cap_002_the_session_thread_opens_the_camera_again() {
