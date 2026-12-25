@@ -117,4 +117,17 @@ describe('FR-NET-003 pairing page form', () => {
     );
     expect(storedClientToken()).toBeNull();
   });
+
+  it('fr_net_012_pair_page_keeps_the_owner', async () => {
+    localStorage.setItem(CLIENT_TOKEN_KEY, 'owner-token');
+    fetchMock.mockImplementationOnce(() =>
+      json({ error: { code: 'is_owner', message: 'this device is the owner' } }, 409),
+    );
+    await render('/pair#t=one-time-abc');
+    await submit();
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe(
+      'This device is the owner of the station. Pair another device.',
+    );
+    expect(storedClientToken()).toBe('owner-token');
+  });
 });

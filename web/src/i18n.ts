@@ -649,6 +649,7 @@ const en = {
   'pair.error.ended': 'Wrong PIN. The pairing has ended. Ask the owner for a new PIN.',
   'pair.error.rateLimited': 'Too many attempts. Wait 1 second and try again.',
   'pair.error.notOpen': 'No pairing is open. Ask the owner to press Add device.',
+  'pair.error.isOwner': 'This device is the owner of the station. Pair another device.',
   'pair.error.unavailable': 'The station has no library. Pairing is not available.',
   'pair.error.other': 'The station refused the pairing (HTTP {status}).',
   'claim.title': 'Set up this station',

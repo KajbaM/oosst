@@ -106,6 +106,13 @@ impl PairedClients {
         self.known().iter().any(|client| client.role == Role::Owner)
     }
 
+    /// True when `client_id` is a client with the role `owner`.
+    pub fn is_owner(&self, client_id: &str) -> bool {
+        self.known()
+            .iter()
+            .any(|client| client.role == Role::Owner && client.client_id == client_id)
+    }
+
     fn role(&self, name: &str) -> Option<Role> {
         match name {
             "coach" => Some(Role::Coach),
