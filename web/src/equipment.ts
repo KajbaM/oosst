@@ -38,8 +38,8 @@ export interface CurrentEquipment {
 
 /**
  * State of the current equipment profile. `generation` increases when the
- * user selects a different profile, so the settings sections read their
- * values again.
+ * user selects a different profile or imports a settings file, so the
+ * settings sections read their values again.
  */
 export interface EquipmentState {
   current: CurrentEquipment | null;
@@ -54,6 +54,12 @@ export function setCurrentEquipment(current: CurrentEquipment | null, selected =
   const same = current?.id === state.current?.id && current?.name === state.current?.name;
   if (same && !selected) return;
   state = { current, generation: state.generation + (selected ? 1 : 0) };
+  listeners.forEach((listener) => listener());
+}
+
+/** An import replaced the settings: the settings sections read them again (FR-SET-011). */
+export function settingsReplaced(): void {
+  state = { ...state, generation: state.generation + 1 };
   listeners.forEach((listener) => listener());
 }
 
