@@ -69,6 +69,39 @@ fn modes_of(report: &Value) -> Vec<Mode> {
     out
 }
 
+/// Joins the equal sizes of each format, and leaves out the equal frame
+/// rates of a size. Many UVC cameras list their default size two times
+/// (FR-CAP-002). The order does not change.
+pub(super) fn without_repeats(mut report: Value) -> Value {
+    for format in report["formats"].as_array_mut().into_iter().flatten() {
+        let Some(sizes) = format.get_mut("sizes").and_then(Value::as_array_mut) else {
+            continue;
+        };
+        let mut kept: Vec<Value> = Vec::new();
+        for mut size in std::mem::take(sizes) {
+            let rates = size["frame_rates"].take();
+            let same = |other: &Value| {
+                other["width"] == size["width"] && other["height"] == size["height"]
+            };
+            let index = kept.iter().position(same).unwrap_or_else(|| {
+                size["frame_rates"] = Value::Array(Vec::new());
+                kept.push(size);
+                kept.len() - 1
+            });
+            let Some(known) = kept[index]["frame_rates"].as_array_mut() else {
+                continue;
+            };
+            for rate in rates.as_array().into_iter().flatten() {
+                if !known.contains(rate) {
+                    known.push(rate.clone());
+                }
+            }
+        }
+        *sizes = kept;
+    }
+    report
+}
+
 fn format_rank(fourcc: &str) -> usize {
     FORMAT_ORDER
         .iter()
@@ -174,6 +207,26 @@ mod tests {
                 {"width": 320, "height": 240, "frame_rates": rates(&[100])}
             ]}
         ]})
+    }
+
+    /// FR-CAP-002 "Sizes that the driver lists two times".
+    #[test]
+    fn fr_cap_002_repeated_sizes_and_rates_are_listed_once() {
+        let report = json!({"id": "a", "formats": [{"fourcc": "MJPG", "sizes": [
+            {"width": 640, "height": 480, "frame_rates": rates(&[100, 100])},
+            {"width": 320, "height": 240, "frame_rates": rates(&[100])},
+            {"width": 640, "height": 480, "frame_rates": rates(&[100, 50])},
+            {"width": 160, "height": 120, "frame_rates": []}
+        ]}, {"fourcc": "GREY"}]});
+        assert_eq!(
+            without_repeats(report),
+            json!({"id": "a", "formats": [{"fourcc": "MJPG", "sizes": [
+                {"width": 640, "height": 480, "frame_rates": rates(&[100, 50])},
+                {"width": 320, "height": 240, "frame_rates": rates(&[100])},
+                {"width": 160, "height": 120, "frame_rates": []}
+            ]}, {"fourcc": "GREY"}]})
+        );
+        assert_eq!(without_repeats(vga_100()), vga_100());
     }
 
     #[test]

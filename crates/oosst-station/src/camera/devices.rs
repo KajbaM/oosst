@@ -41,7 +41,7 @@ pub fn modes(id: &str, settings: &CameraSettingsStore) -> Result<Value, String> 
             simulator.wait_for_answer();
             Ok(simulator.modes_json())
         }
-        None => platform::modes(id, settings),
+        None => platform::modes(id, settings).map(super::mode_choice::without_repeats),
     }
 }
 
