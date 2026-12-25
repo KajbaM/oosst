@@ -6,6 +6,8 @@ import DetectionSettings from './DetectionSettings';
 import { FrameWidthContext } from './frameWidth';
 import { useFullscreen } from './fullscreen';
 import { useLatest } from './useLatest';
+import { useLoad } from './useLoad';
+import { useStateOf } from './useStateOf';
 import { PreviewWindowLink } from './PreviewPage';
 import ThresholdEditor from './ThresholdEditor';
 import TraceSettings from './TraceSettings';
@@ -29,7 +31,8 @@ import SettingsNav, { useSettingsGroup } from './SettingsNav';
 import { settingsOfHiddenGroups } from './settingsGroups';
 import { type PreviewOrientation } from './previewOrientation';
 import { useEquipment } from './equipment';
-import { changeSettings, requestJson } from './api';
+import { changeSettings, errorMessage, requestJson } from './api';
+import { performancePath } from './cameraPerformance';
 import type {
   CameraCalibration,
   CameraDevice,
@@ -51,7 +54,7 @@ import {
   useShowsAny,
   useUiMode,
 } from './uiMode';
-import { cameraBackendLabel, noCamerasText, parsePlatform, type StationPlatform } from './platform';
+import { cameraBackendLabel, noCamerasText, parsePlatform } from './platform';
 
 /** Enter applies a zero field, as the loss of the focus does. */
 function blurOnEnter(event: KeyboardEvent<HTMLInputElement>) {
@@ -89,6 +92,39 @@ function preferredMode(modes: CameraModes): CameraModeSetting | null {
 }
 
 type ThresholdMode = 'otsu' | 'adaptive' | 'fixed';
+interface D1Settings {
+  threshold: number;
+  threshold_mode: ThresholdMode;
+}
+
+const NO_DEVICES: CameraDevice[] = [];
+
+/** A performance document and the rates since the document before it. */
+interface PerformanceRead {
+  last: CameraPerformance;
+  shown: CameraPerformance;
+}
+
+async function readPerformance(
+  path: string,
+  signal: AbortSignal,
+  before: PerformanceRead | null,
+): Promise<PerformanceRead | null> {
+  const last = await requestJson<CameraPerformance | null>(path, { signal });
+  if (!last?.running) return null;
+  const interval = before ? last.elapsed_s - before.last.elapsed_s : 0;
+  if (!before || interval <= 0) return { last, shown: last };
+  const rate = (key: 'captured' | 'processed' | 'preview_sent') => (last[key] - before.last[key]) / interval;
+  return {
+    last,
+    shown: {
+      ...last,
+      capture_fps: rate('captured'),
+      processing_fps: rate('processed'),
+      preview_fps: rate('preview_sent'),
+    },
+  };
+}
 
 /** USB id, serial, port and link speed of a camera (FR-CAP-001). */
 function identityText(device: CameraDevice): string[] {
@@ -175,59 +211,118 @@ export default function CameraSettings({
   sections = { cameraDevice: true, network: true, wizard: true, teach: true },
   onLive,
 }: Props) {
-  const [devices, setDevices] = useState<CameraDevice[]>([]);
-  // The camera back end names the adapter: V4L2, Media Foundation or the simulator (NFR-PORT-001).
-  const [platform, setPlatform] = useState<StationPlatform | null>(null);
-  const [targets, setTargets] = useState<{ id: string; name: string }[]>([]);
-  const [deviceId, setDeviceId] = useState('');
-  // A camera can answer after seconds. The answer of a camera that is not
-  // selected any more does not change the page.
-  const shownDevice = useLatest(deviceId);
+  // A different current equipment profile holds other equip settings
+  // (FR-PRO-002): the sections read them again when `generation` changes.
+  const { generation } = useEquipment();
+  // FR-SET-013: the view shows one group at a time.
+  const [group, selectGroup] = useSettingsGroup();
+  // FR-UI-008: the simple mode hides the threshold and the debug view. The
+  // caller puts the view in a `HiddenSettingsGroup`, which counts the
+  // hidden settings of the selected group that are not the default.
+  const [uiMode] = useUiMode();
+  const [error, setError] = useState('');
+  // Each rescan reads the cameras, their modes and the stored values again.
+  const [scans, setScans] = useState(0);
+  const revision = `${generation}:${scans}`;
+  // The targets and the stored values show at once. The cameras can need
+  // some seconds.
+  const cameras = useLoad<CameraDevice[]>('/api/v1/devices/cameras', { revision });
+  const devices = cameras.data ?? NO_DEVICES;
+  const loading = cameras.pending;
+  const targetList = useLoad<{ id: string; name: string }[]>('/api/v1/targets', { revision });
+  const targets = targetList.data ?? [];
+  // The camera that the user selected on this page.
+  const [chosenId, setChosenId] = useStateOf(revision, '');
+  const stored = useLoad<CameraSettingsSnapshot>('/api/v1/settings', { revision: `${revision}:${chosenId}` });
+  const savedSettings = stored.data;
+  // The saved camera stays selected while it is not connected. Without a
+  // saved camera, the page selects the first camera that is ready.
+  const savedId = chosenId || savedSettings?.selected_device_id;
+  const firstReady = devices.find((device) => device.available)?.id;
+  const deviceId = savedId || (savedSettings && (firstReady ?? devices[0]?.id)) || '';
+  const newDefault = savedSettings && !savedId && firstReady;
+  useEffect(() => {
+    if (!newDefault) return;
+    requestJson<CameraSettingsSnapshot>('/api/v1/settings/camera', {
+      method: 'PUT',
+      body: JSON.stringify({ device_id: newDefault }),
+    }).then(
+      () => setChosenId(newDefault),
+      (reason: unknown) => setError(errorMessage(reason)),
+    );
+  }, [newDefault, setChosenId]);
+  // The camera back end names the adapter: V4L2, Media Foundation or the
+  // simulator (NFR-PORT-001). An older station has no platform; the section
+  // then names no back end.
+  const info = useLoad<unknown>('/api/v1/info');
+  const platform = info.data ? parsePlatform(info.data) : null;
   const [targetId, setTargetId] = useState('issf_10m_air_pistol');
-  const [savedSettings, setSavedSettings] = useState<CameraSettingsSnapshot | null>(null);
-  const [modes, setModes] = useState<CameraModes | null>(null);
-  const [modesFailed, setModesFailed] = useState(false);
-  const [modeChoice, setModeChoice] = useState<CameraModeSetting | null>(null);
   const nextMode = useRef<ModeChange | null>(null);
   const changingMode = useRef(false);
-  const [activeMode, setActiveMode] = useState<CameraModeSetting | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [previewing, setPreviewing] = useState(false);
+  const [previewing, setPreviewing] = useStateOf(deviceId, false);
   const previewBand = useRef<HTMLElement>(null);
   const fullscreen = useFullscreen(previewBand);
   const [debugView, setDebugView] = useState<DebugView>('raw');
-  const [pipelinePerformance, setPipelinePerformance] = useState<CameraPerformance | null>(null);
-  // D1 threshold settings live in the station settings document (A3).
-  const [threshold, setThreshold] = useState<number | null>(null);
-  const [thresholdMode, setThresholdMode] = useState<ThresholdMode | null>(null);
+  // D1 threshold settings live in the station settings document (A3). A
+  // group without a tab in this mode still counts its changed settings (A10).
+  const app = useLoad<{ settings: { d1: D1Settings } }>('/api/v1/settings/app', {
+    revision: `${generation}:${group}:${uiMode}`,
+  });
+  const [d1Edit, setD1Edit] = useStateOf<Partial<D1Settings>>(generation, {});
+  const d1 = app.data && { ...app.data.settings.d1, ...d1Edit };
   const thresholdTimer = useRef<number | undefined>(undefined);
-  const [detection, setDetection] = useState<CameraDetection | null>(null);
+  const [detection, setDetection] = useStateOf<CameraDetection | null>(`${revision}:${deviceId}`, null);
   const [detecting, setDetecting] = useState(false);
-  const [calibration, setCalibration] = useState<CameraCalibration | null>(null);
-  const [zeroX, setZeroX] = useState('0');
-  const [zeroY, setZeroY] = useState('0');
   // The orientation that Settings → Calibration loaded, with its target. For
   // another target, or before the Calibration group opens, the preview reads
   // the current calibration itself.
   const [orientation, setOrientation] = useState<{ targetId: string; value: PreviewOrientation } | null>(
     null,
   );
-  const [error, setError] = useState('');
-  // A different current equipment profile holds other equip settings
-  // (FR-PRO-002): the sections read them again when `generation` changes.
-  const { generation } = useEquipment();
-  // FR-SET-013: the view shows one group at a time.
-  const [group, selectGroup] = useSettingsGroup();
   // The versions that the calibration wizard stored while this page is open.
   const [wizardVersions, setWizardVersions] = useState(0);
   const [wizardRuns, setWizardRuns] = useState(false);
-  // FR-UI-008: the simple mode hides the threshold and the debug view. The
-  // caller puts the view in a `HiddenSettingsGroup`, which counts the
-  // hidden settings of the selected group that are not the default.
-  const [uiMode] = useUiMode();
   const selectedDevice = devices.find((device) => device.id === deviceId) ?? null;
   /** The saved camera is not in the list of the connected cameras. */
   const disconnected = deviceId !== '' && !loading && !selectedDevice;
+  // The modes of another camera never show.
+  const modeList = useLoad<CameraModes>(
+    selectedDevice?.available
+      ? `/api/v1/devices/cameras/${encodeURIComponent(selectedDevice.id)}/modes`
+      : null,
+    { revision },
+  );
+  const modes = modeList.data;
+  const activeMode = (modes?.fallback_mode ?? savedSettings?.modes[deviceId]) || null;
+  // The mode of a change that the station did not answer yet.
+  const [nextChoice, setNextChoice] = useStateOf<CameraModeSetting | null>(deviceId, null);
+  // A camera can answer after seconds, when the page shows another one.
+  const page = useLatest({ deviceId, setNextChoice, changeModes: modeList.replace });
+  const modeChoice = nextChoice ?? activeMode ?? (modes && preferredMode(modes));
+  // A saved camera that is not connected keeps its scale lock.
+  const calibration = savedSettings?.calibrations[`${deviceId}|${targetId}`] ?? null;
+  const zeros = [calibration?.zero_x_mm ?? 0, calibration?.zero_y_mm ?? 0].map(String);
+  const zeroKey = [deviceId, targetId, ...zeros].join('|');
+  const [zeroX, setZeroX] = useStateOf(zeroKey, zeros[0]);
+  const [zeroY, setZeroY] = useStateOf(zeroKey, zeros[1]);
+  const performance = useLoad<PerformanceRead | null>(
+    previewing && deviceId ? performancePath(deviceId) : null,
+    { read: readPerformance, pollMs: 1000 },
+  );
+  const pipelinePerformance = performance.data?.shown ?? null;
+  const unavailable =
+    selectedDevice && !selectedDevice.available
+      ? (selectedDevice.diagnostic ?? t('camera.cameraUnavailable'))
+      : null;
+  const shownError =
+    error ||
+    (unavailable ??
+      cameras.error ??
+      stored.error ??
+      targetList.error ??
+      app.error ??
+      modeList.error ??
+      performance.error);
   const selectedFormat = modes?.formats.find((format) => format.fourcc === modeChoice?.fourcc) ?? null;
   const selectedSize =
     selectedFormat?.sizes.find(
@@ -240,63 +335,17 @@ export default function CameraSettings({
         rate.interval_denominator === modeChoice?.interval_denominator,
     ) ?? null;
 
-  async function loadDevices() {
-    setLoading(true);
+  function rescan() {
     setError('');
-    try {
-      // The targets and the stored values show at once. The cameras can need
-      // some seconds.
-      const [availableDevices, savedSettings] = await Promise.all([
-        requestJson<CameraDevice[]>('/api/v1/devices/cameras'),
-        requestJson<CameraSettingsSnapshot>('/api/v1/settings').then((stored) => {
-          setSavedSettings(stored);
-          if (stored.selected_device_id) setDeviceId(stored.selected_device_id);
-          return stored;
-        }),
-        requestJson<{ id: string; name: string }[]>('/api/v1/targets').then(setTargets),
-      ]);
-      setDevices(availableDevices);
-      // The saved camera stays selected while it is not connected. Without a
-      // saved camera, the page selects the first camera that is ready.
-      const preferredId = savedSettings.selected_device_id;
-      const firstReady = availableDevices.find((device) => device.available)?.id;
-      setDeviceId(preferredId ?? firstReady ?? availableDevices[0]?.id ?? '');
-      if (!preferredId && firstReady) {
-        await requestJson<CameraSettingsSnapshot>('/api/v1/settings/camera', {
-          method: 'PUT',
-          body: JSON.stringify({ device_id: firstReady }),
-        });
-      }
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : t('camera.couldNotEnumerateCameras'));
-    } finally {
-      setLoading(false);
-    }
+    setScans((count) => count + 1);
   }
 
-  useEffect(() => {
-    void requestJson<{ settings: { d1: { threshold: number; threshold_mode: ThresholdMode } } }>(
-      '/api/v1/settings/app',
-    )
-      .then(({ settings }) => {
-        setThreshold(settings.d1.threshold);
-        setThresholdMode(settings.d1.threshold_mode);
-      })
-      .catch((reason: unknown) =>
-        setError(reason instanceof Error ? reason.message : t('camera.detectionSettingsUnavailable')),
-      );
-  }, [generation]);
-
-  /** Reads the calibrations again after the Calibration section stored a version. */
-  function reloadCalibration() {
-    void requestJson<CameraSettingsSnapshot>('/api/v1/settings')
-      .then(setSavedSettings)
-      .catch((reason: unknown) =>
-        setError(reason instanceof Error ? reason.message : t('camera.couldNotReadCamera')),
-      );
+  /** Shows a calibration that the station stored for a camera and a target. */
+  function showCalibration(key: string, value: CameraCalibration) {
+    stored.replace((shown) => ({ ...shown, calibrations: { ...shown.calibrations, [key]: value } }));
   }
 
-  function saveD1(patch: { threshold?: number; threshold_mode?: ThresholdMode }) {
+  function saveD1(patch: Partial<D1Settings>) {
     void changeSettings('/api/v1/settings/app', {
       method: 'PATCH',
       body: JSON.stringify({ d1: patch }),
@@ -304,113 +353,6 @@ export default function CameraSettings({
       setError(reason instanceof Error ? reason.message : t('camera.detectionSettingsCouldNot')),
     );
   }
-
-  useEffect(() => {
-    void loadDevices();
-  }, [generation]);
-
-  useEffect(() => {
-    // An older station has no platform; the section then names no back end.
-    void requestJson<unknown>('/api/v1/info')
-      .then((info) => setPlatform(parsePlatform(info)))
-      .catch(() => setPlatform(null));
-  }, []);
-
-  useEffect(() => {
-    if (!selectedDevice) {
-      setModes(null);
-      return;
-    }
-    if (!selectedDevice.available) {
-      setModes(null);
-      setError(selectedDevice.diagnostic ?? t('camera.cameraUnavailable'));
-      return;
-    }
-    let active = true;
-    setError('');
-    // The modes and the check result of another camera go at once.
-    setModes(null);
-    setModesFailed(false);
-    setModeChoice(null);
-    setActiveMode(null);
-    setDetection(null);
-    const encodedId = encodeURIComponent(selectedDevice.id);
-    void Promise.all([
-      requestJson<CameraModes>(`/api/v1/devices/cameras/${encodedId}/modes`),
-      // The page shows the stored values now, not after the modes: a scale
-      // lock during a slow read of the modes would go from the page.
-      requestJson<CameraSettingsSnapshot>('/api/v1/settings').then((stored) => {
-        if (active) setSavedSettings(stored);
-        return stored;
-      }),
-    ])
-      .then(([cameraModes, savedSettings]) => {
-        if (!active) return;
-        setModes(cameraModes);
-        const usedMode = cameraModes.fallback_mode ?? savedSettings.modes[selectedDevice.id] ?? null;
-        setModeChoice(usedMode ?? preferredMode(cameraModes));
-        setActiveMode(usedMode);
-      })
-      .catch((reason: unknown) => {
-        if (!active) return;
-        setModesFailed(true);
-        setError(reason instanceof Error ? reason.message : t('camera.couldNotReadCamera'));
-      });
-    return () => {
-      active = false;
-    };
-  }, [selectedDevice]);
-
-  useEffect(() => {
-    // A saved camera that is not connected keeps its scale lock.
-    const selectedCalibration = savedSettings?.calibrations[`${deviceId}|${targetId}`] ?? null;
-    setCalibration(selectedCalibration);
-    setZeroX(String(selectedCalibration?.zero_x_mm ?? 0));
-    setZeroY(String(selectedCalibration?.zero_y_mm ?? 0));
-  }, [savedSettings, deviceId, targetId]);
-
-  useEffect(() => {
-    setPipelinePerformance(null);
-    if (!previewing || !deviceId) return;
-    let active = true;
-    let timer: number | undefined;
-    let previous: CameraPerformance | null = null;
-    async function poll() {
-      try {
-        const current = await requestJson<CameraPerformance | null>(
-          `/api/v1/devices/cameras/${encodeURIComponent(deviceId)}/performance`,
-        );
-        if (!active) return;
-        if (current?.running) {
-          const interval = previous ? current.elapsed_s - previous.elapsed_s : 0;
-          setPipelinePerformance(
-            previous && interval > 0
-              ? {
-                  ...current,
-                  capture_fps: (current.captured - previous.captured) / interval,
-                  processing_fps: (current.processed - previous.processed) / interval,
-                  preview_fps: (current.preview_sent - previous.preview_sent) / interval,
-                }
-              : current,
-          );
-          previous = current;
-        } else {
-          setPipelinePerformance(null);
-          previous = null;
-        }
-      } catch (reason) {
-        if (active)
-          setError(reason instanceof Error ? reason.message : t('camera.cameraPerformanceUnavailable'));
-      } finally {
-        if (active) timer = window.setTimeout(() => void poll(), 1000);
-      }
-    }
-    void poll();
-    return () => {
-      active = false;
-      window.clearTimeout(timer);
-    };
-  }, [previewing, deviceId]);
 
   /** Selects a camera. The page keeps the former one when the station refuses the choice. */
   async function selectDevice(nextDeviceId: string) {
@@ -421,7 +363,7 @@ export default function CameraSettings({
         method: 'PUT',
         body: JSON.stringify({ device_id: nextDeviceId }),
       });
-      setDeviceId(nextDeviceId);
+      setChosenId(nextDeviceId);
       setError('');
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : t('camera.couldNotSaveSelected'));
@@ -435,8 +377,8 @@ export default function CameraSettings({
    * in the mode that the page shows.
    */
   async function applyMode(mode: CameraModeSetting) {
-    setModeChoice(mode);
     if (!selectedDevice) return;
+    setNextChoice(mode);
     nextMode.current = { deviceId: selectedDevice.id, mode };
     if (changingMode.current) return;
     changingMode.current = true;
@@ -449,21 +391,22 @@ export default function CameraSettings({
   }
 
   async function sendMode(deviceId: string, mode: CameraModeSetting) {
-    const shown = () => shownDevice.current === deviceId;
     try {
       const actual = await requestJson<CameraModeSetting>(
         `/api/v1/devices/cameras/${encodeURIComponent(deviceId)}/mode`,
         { method: 'PUT', body: JSON.stringify(mode) },
       );
-      if (!shown()) return;
-      if (!nextMode.current) setModeChoice(actual);
-      setActiveMode(actual);
-      setError('');
+      stored.replace((shown) => ({ ...shown, modes: { ...shown.modes, [deviceId]: actual } }));
+      if (page.current.deviceId === deviceId) {
+        page.current.changeModes((shown) => ({ ...shown, fallback_mode: null }));
+        setError('');
+      }
       // A running preview continues: the station keeps its stream.
     } catch (reason) {
-      if (shown() && !nextMode.current) setModeChoice(activeMode ?? (modes ? preferredMode(modes) : null));
       setError(reason instanceof Error ? reason.message : t('camera.cameraModeCouldNot'));
     }
+    // Without a newer selection, the page shows the mode of the camera again.
+    if (page.current.deviceId === deviceId && !nextMode.current) page.current.setNextChoice(null);
   }
 
   async function checkTarget() {
@@ -474,7 +417,6 @@ export default function CameraSettings({
       const result = await requestJson<CameraDetection>(
         `/api/v1/devices/cameras/${encodeURIComponent(selectedDevice.id)}/detection`,
       );
-      if (shownDevice.current !== selectedDevice.id) return;
       setDetection(result);
       setPreviewing(true);
     } catch (reason) {
@@ -494,15 +436,8 @@ export default function CameraSettings({
         { method: 'POST', body: JSON.stringify({ target_id: targetId }) },
       );
       // The page shows the calibration of its camera and target from here.
-      setSavedSettings((current) =>
-        current
-          ? {
-              ...current,
-              calibrations: { ...current.calibrations, [`${selectedDevice.id}|${targetId}`]: result },
-            }
-          : current,
-      );
-      if (shownDevice.current === selectedDevice.id) setPreviewing(true);
+      showCalibration(`${selectedDevice.id}|${targetId}`, result);
+      setPreviewing(true);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : t('camera.scaleLockFailed'));
     } finally {
@@ -533,14 +468,7 @@ export default function CameraSettings({
           body: JSON.stringify({ target_id: targetId, zero_x_mm: zeroXmm, zero_y_mm: zeroYmm }),
         },
       );
-      setSavedSettings((current) =>
-        current
-          ? {
-              ...current,
-              calibrations: { ...current.calibrations, [`${selectedDevice.id}|${targetId}`]: updated },
-            }
-          : current,
-      );
+      showCalibration(`${selectedDevice.id}|${targetId}`, updated);
       setError('');
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : t('camera.couldNotSaveZero'));
@@ -606,23 +534,12 @@ export default function CameraSettings({
   const toolsShown = !noTargetTools || limitsShown || pipelinePerformance !== null;
   useHiddenSettings(
     ['d1.threshold_mode', 'd1.threshold'],
-    vision && !noTargetTools && thresholdMode !== null
-      ? { d1: { threshold_mode: thresholdMode, ...(threshold === null ? {} : { threshold }) } }
+    vision && !noTargetTools && d1
+      ? { d1: { threshold_mode: d1.threshold_mode, threshold: d1.threshold } }
       : null,
   );
 
-  // A group without a tab in this mode still counts its changed settings (A10).
-  const [appSettings, setAppSettings] = useState<unknown>(null);
-  useEffect(() => {
-    let active = true;
-    void requestJson<{ settings: unknown }>('/api/v1/settings/app')
-      .then((app) => active && setAppSettings(app.settings))
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, [group, uiMode, generation]);
-  useHiddenSettings(settingsOfHiddenGroups(uiMode), appSettings);
+  useHiddenSettings(settingsOfHiddenGroups(uiMode), app.data?.settings ?? null);
 
   return (
     <main className={`settings-page settings-layout ${vision ? 'settings-layout-wide' : ''}`}>
@@ -641,11 +558,7 @@ export default function CameraSettings({
           </div>
           <div className="settings-page-actions">
             {group === 'camera' && (
-              <button
-                className="button button-secondary"
-                onClick={() => void loadDevices()}
-                disabled={loading}
-              >
+              <button className="button button-secondary" onClick={rescan} disabled={loading}>
                 <RefreshCw size={15} className={loading ? 'spinning' : ''} /> {t('camera.rescanDevices')}
               </button>
             )}
@@ -788,7 +701,7 @@ export default function CameraSettings({
                 deviceId={selectedDevice?.available ? selectedDevice.id : ''}
                 onVersion={() => {
                   setWizardVersions((count) => count + 1);
-                  reloadCalibration();
+                  void stored.reload();
                 }}
                 onActive={setWizardRuns}
                 onLive={onLive}
@@ -802,11 +715,11 @@ export default function CameraSettings({
                     className="settings-control"
                     data-setting-key="d1.threshold_mode"
                     aria-label={t('camera.thresholdMode')}
-                    value={thresholdMode ?? ''}
-                    disabled={thresholdMode === null}
+                    value={d1?.threshold_mode ?? ''}
+                    disabled={!d1}
                     onChange={(event) => {
                       const mode = event.target.value as ThresholdMode;
-                      setThresholdMode(mode);
+                      setD1Edit((edit) => ({ ...edit, threshold_mode: mode }));
                       saveD1({ threshold_mode: mode });
                     }}
                   >
@@ -814,11 +727,11 @@ export default function CameraSettings({
                     <option value="adaptive">{t('camera.adaptiveUnevenLight')}</option>
                     <option value="fixed">{t('camera.fixed')}</option>
                   </select>
-                  {thresholdMode === 'fixed' && threshold !== null ? (
+                  {d1?.threshold_mode === 'fixed' ? (
                     <ThresholdEditor
-                      value={threshold}
+                      value={d1.threshold}
                       onChange={(value) => {
-                        setThreshold(value);
+                        setD1Edit((edit) => ({ ...edit, threshold: value }));
                         window.clearTimeout(thresholdTimer.current);
                         thresholdTimer.current = window.setTimeout(() => saveD1({ threshold: value }), 250);
                       }}
@@ -962,14 +875,14 @@ export default function CameraSettings({
                 targetId={targetId}
                 revision={wizardVersions}
                 onOrientation={(value) => setOrientation({ targetId, value })}
-                onStored={reloadCalibration}
+                onStored={() => void stored.reload()}
               />
             )}
 
-            {vision && error && (
+            {vision && shownError && (
               <div className="settings-warning" role="alert">
                 <AlertTriangle size={17} />
-                <span>{error}</span>
+                <span>{shownError}</span>
               </div>
             )}
             {group === 'camera' && !loading && devices.length === 0 && (
@@ -996,7 +909,7 @@ export default function CameraSettings({
                     </div>
                     {!modes || !modeChoice ? (
                       <div className="settings-empty">
-                        {t(modesFailed ? 'camera.couldNotReadModes' : 'camera.loadingCameraModes')}
+                        {t(modeList.error ? 'camera.couldNotReadModes' : 'camera.loadingCameraModes')}
                       </div>
                     ) : (
                       <div className="mode-picker-grid">

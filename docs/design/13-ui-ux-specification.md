@@ -65,7 +65,7 @@ A view reads its data with one hook, `web/src/useLoad.ts` (NFR-USA-009).
 - The data belongs to its path, or to the `subject` of the view, for example the session id. The data of another subject never shows. A new path of the same subject keeps the shown data until its answer.
 - A failed read keeps the shown data and gives the error. The next good answer removes the error.
 - A poll starts the next read after the answer, not on a fixed timer.
-- `replace` shows the answer of a command. An older read that still runs does not count.
+- `replace` shows the answer of a command. An older read that still runs does not count. A function changes one part of the shown data, and a running read starts again.
 
 A state of the view that belongs to one session, shot or camera uses `web/src/useStateOf.ts`: another subject starts with the initial value in the same render.
 

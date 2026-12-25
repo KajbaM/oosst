@@ -1,6 +1,7 @@
 import { act, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import CameraSettings from './CameraSettings';
 import DeviceManager from './DeviceManager';
 import NetworkSettings from './NetworkSettings';
 
@@ -77,5 +78,52 @@ describe('NFR-USA-009 the loads of the Settings view', () => {
     end([]);
     await wait(5000);
     expect(count('/api/v1/devices/sources')).toBe(2);
+  });
+});
+
+describe('NFR-USA-009 the loads of the Camera page', () => {
+  const mode = { fourcc: 'MJPG', width: 640, height: 480, interval_numerator: 1, interval_denominator: 60 };
+  const rate = { interval_numerator: 1, interval_denominator: 60, fps: 60, range: null, bandwidth: null };
+  const stored = { selected_device_id: 'a', modes: { a: mode }, calibrations: {} };
+  const camera: Station = (url) => {
+    if (url.endsWith('/devices/cameras')) return [{ id: 'a', name: 'Camera a', available: true }];
+    if (url.endsWith('/a/modes'))
+      return {
+        formats: [
+          { fourcc: 'MJPG', description: 'MJPG', sizes: [{ width: 640, height: 480, frame_rates: [rate] }] },
+        ],
+      };
+    if (url.endsWith('/settings') || url.endsWith('/settings/camera')) return stored;
+    if (url.endsWith('/settings/app')) return { settings: { d1: { threshold: 90, threshold_mode: 'otsu' } } };
+    if (/controls|targets|sources$/.test(url)) return [];
+    return {};
+  };
+  const click = (text: string) => {
+    const button = [...container.querySelectorAll('button')].find((item) => item.textContent?.includes(text));
+    if (!button) throw new Error(`no button ${text}`);
+    act(() => button.click());
+  };
+
+  it('nfr_usa_009_the_page_reads_the_stored_values_one_time', async () => {
+    await show(<CameraSettings />, camera);
+    await wait(50);
+    expect(container.querySelector('.modes-band')?.textContent).toContain('Active: MJPG 640');
+    expect(count('/api/v1/settings')).toBe(1);
+    expect(count('/api/v1/settings/app')).toBe(1);
+    expect(count('/api/v1/devices/cameras/a/modes')).toBe(1);
+  });
+
+  it('nfr_usa_009_the_error_of_the_frame_rates_ends_with_the_next_good_answer', async () => {
+    let works = false;
+    await show(<CameraSettings />, (url, method) => {
+      if (url.endsWith('/performance')) return works ? null : undefined;
+      return camera(url, method);
+    });
+    click('Start preview');
+    await wait(50);
+    expect(alerts()).toContain('refused');
+    works = true;
+    await wait(1100);
+    expect(alerts()).toEqual([]);
   });
 });
