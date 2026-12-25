@@ -60,31 +60,11 @@ A new trait `SensorAdapter: SourceAdapter` has these three calls. The camera pip
 - Rejected: all 1000 Hz samples to each client. A display cannot show them, and a tablet on Wi-Fi would pay for them.
 
 ### 6. Wire protocol `oosst.sensor.v1`
-The hardware of the trigger sensor is not decided (Q-SEN-5). The protocol does not depend on the transport or on the microcontroller. All numbers are little-endian.
+The hardware of the trigger sensor is not decided (Q-SEN-5). The protocol does not depend on the transport or on the microcontroller.
 
-**Frame**
+*Implemented 2026-12-25 (group 2).* The reference for firmware authors is `docs/design/17` §7, and the code is `oosst_core::sensor::wire`. The first transport is a USB serial port with COBS frames; BLE is a later option. The service and characteristic UUIDs for BLE are random 128-bit values that the BLE task generates and records in `docs/design/17`.
 
-| Off | Type | Field |
-|---|---|---|
-| 0 | u8 | type: 1 `hello`, 2 `data`, 3 `sync_request`, 4 `sync_answer`, 5 `status`, 6 `config`, 7 `config_answer` |
-| 1 | u8 | protocol version = 1 |
-| 2 | u8 | stream index in `hello`; 0 for the other types |
-| 3 | u8 | flags of the data frame: bit 0 saturated, bit 1 samples lost before this frame |
-| 4 | u32 | frame sequence number of the device; it wraps |
-| 8 | u64 | device time in µs from the start of the device; for `data`, the time of the first sample |
-| 16 | u16 | payload length in bytes, 1024 or less |
-| 18 | … | payload |
-| 18 + n | u32 | CRC-32 (IEEE) of all bytes before it |
-
-- **USB serial (first transport).** The device is a USB CDC ACM port. Each frame is COBS-encoded and ends with one zero byte. So the receiver finds the next frame after a lost byte.
-- **BLE (optional, later).** One notification has one frame without COBS. The device limits the payload to the negotiated MTU. The service and characteristic UUIDs are random 128-bit values that the BLE task generates and records in `docs/design/17`.
-- **`hello`** is JSON (UTF-8): `{"proto":"oosst.sensor.v1","device_id":"…","name":"…","firmware":"…","streams":[{"kind":"imu.v1","rate_hz":1000,"range":{…},"scale":{…}}]}`. The device sends it once a second until it receives `config` with `start`. A kind that the registry does not have gives an error in the device status.
-- **`data`** has whole records of the kind in the layout of `docs/design/16` §5.3. An ADC of a load cell sends `i32` counts with `"raw":"i32"` in `hello`; the station converts them (`trigger-pressure`).
-- **`sync_request`** has a `u32` id. The device answers with the id, its receive time and its send time. The station sends one request each second.
-- **`status`** has the battery in % (255 = none), the temperature in 0.1 °C (`i16`, −32768 = none) and the lost samples since the start (`u32`).
-- **`config`** has a JSON object: `start`, `stop`, or a rate of the list in `hello`. No message makes the device move or switch a part of the gun.
-
-The parser is in the core. It refuses a wrong CRC, a wrong length and an unknown type, and counts each refusal.
+The parser is in the core. It refuses a wrong CRC, a wrong length, another version and an unknown type, and counts each refusal. Its buffer has the size of one frame (1051 bytes).
 
 ### 7. Device selection
 - `sensors.enabled` is false by default. With false, the station opens no port, starts no radio and lists no sensor.

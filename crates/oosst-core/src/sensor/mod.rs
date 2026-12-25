@@ -2,3 +2,4 @@
 //! each sensor source of the station uses.
 
 pub mod clock;
+pub mod wire;

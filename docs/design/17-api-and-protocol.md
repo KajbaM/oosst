@@ -891,3 +891,69 @@ Planned routes. The station does not have the routes of this list yet. Each othe
 - Aim samples must be handed to client sockets within **≤ 10 ms p95 after frame arrival** at the host, and **≤ 25 ms p95 after mid-exposure capture time** at 100 fps (NFR-LAT-001, `openspec/specs/nfr-latency/`).
 - Per-client send queues are bounded at 4 MB. Past that limit, the server removes the oldest queued messages of that client. It removes `preview` frames first. For each channel that lost messages, the client gets one `gap` (`reason: "slow_client"`) before the next message of that channel. The client then recovers over REST or accepts the gap. *Refined 2026-11-05:* the first version stopped `aim` for that client. Drop-oldest keeps the live view current, and the gap stays explicit. Other clients and the session actor do not wait (A4).
 - Serialising one aim batch must take ≤ 50 µs. Batching is time-driven (≤ 16 ms) so the client draws smooth 60 Hz updates.
+
+## 7. Wire protocol for microcontroller sensors (`oosst.sensor.v1`)
+
+This section is the reference for firmware authors (FR-SEN-007, `sensor-streams`). The core has the parser and the encoder: `oosst_core::sensor::wire`. *State 2026-12-25:* the station has no serial adapter yet. It needs the acceptance of ADR-026 (`21` Q-SEN-3). The protocol does not depend on the microcontroller or on the transport. All numbers are little-endian.
+
+### 7.1 Frame
+
+| Off | Type | Field |
+|---|---|---|
+| 0 | u8 | Type: 1 `hello`, 2 `data`, 3 `sync_request`, 4 `sync_answer`, 5 `status`, 6 `config`, 7 `config_answer` |
+| 1 | u8 | Protocol version = 1 |
+| 2 | u8 | Index of the stream in `hello` for `data`; 0 for the other types |
+| 3 | u8 | Flags of a `data` frame: bit 0 = a sample is at the end of the range, bit 1 = the device lost samples before this frame. 0 for the other types |
+| 4 | u32 | Frame number. Each side counts its own frames of all types. The number wraps |
+| 8 | u64 | Device time in µs from the start of the device. For `data`, the time of the first sample. The station sends 0 |
+| 16 | u16 | Length of the payload in bytes, 1024 or less |
+| 18 | … | Payload |
+| 18 + n | u32 | CRC-32 (IEEE 802.3, as in ZIP) of all bytes before it. The check value of the text `123456789` is `0xCBF43926` |
+
+- The station refuses a frame with a wrong length, a wrong CRC, another version or an unknown type. It counts each refused frame (A10).
+- A step of more than 1 in the frame numbers is a gap, and the station counts the lost frames. A number that goes back is a new start of the device.
+- Use a 64-bit time. A 32-bit timer in µs wraps after 71.6 min. The clock model of the station accepts this wrap, but do not depend on it.
+
+Example: a `data` frame of stream 1 with the flags 2, the number 7, the time 1 000 000 µs and the two `trigger.force.v1` samples 2.0 N and 2.5 N:
+
+```
+Frame:  020101020700000040420f0000000000080000000040000020403b722603
+Serial: 06020101020701010440420f0101010102080101010240010720403b72260300
+```
+
+### 7.2 Transport
+- **USB serial (first transport).** The device is a USB CDC ACM port. Each frame has the [COBS](https://en.wikipedia.org/wiki/Consistent_Overhead_Byte_Stuffing) encoding and one zero byte at the end. After a lost byte, the receiver finds the next frame at the next zero byte. Zero bytes without a frame between them are permitted. An encoded frame has 1051 bytes or less without the zero byte.
+- **BLE (possible later).** One notification has one frame without COBS. The device limits the payload to the MTU of the connection.
+
+### 7.3 `hello`
+The device sends `hello` once a second until it receives `config` with `start`. The payload is JSON (UTF-8):
+
+```json
+{"proto": "oosst.sensor.v1", "device_id": "a1b2c3", "name": "Gun sensor", "firmware": "1.0",
+ "streams": [
+   {"kind": "imu.v1", "rate_hz": 1000, "rates_hz": [500, 1000], "range": {"acc_g": 16, "gyro_dps": 2000},
+    "scale": {"acc_lsb_per_g": 2048, "gyro_lsb_per_dps": 16.4}},
+   {"kind": "trigger.force.v1", "rate_hz": 1000, "raw": "i32"}]}
+```
+
+- `device_id` has 1 to 64 printable characters and never changes. `name` and `firmware` are optional, with 64 characters or less.
+- There are 1 to 8 streams, and each kind only once. `kind` is a sensor kind of `16` §5.3.
+- `rate_hz` is necessary for a uniform kind (up to 4000) and not permitted for an irregular kind. `rates_hz` is the list of the rates that `config` can select.
+- `scale` must have the keys that the kind needs (`acc_lsb_per_g` and `gyro_lsb_per_dps` for `imu.v1`). `range` is information for the user.
+- `raw: "i32"` is only for `trigger.force.v1`: the samples are the counts of the ADC, and the station converts them (change `trigger-pressure`).
+- An error in one stream stops only this stream, and the device card shows it, for example `unknown stream kind "gps.v1"`. Unknown keys have no effect.
+
+### 7.4 `data`
+- The payload has one or more whole records of the kind, in the layout of `16` §5.2 and §5.3. A record of an irregular kind starts with `dt_us` (u32) from the device time of the frame. With `raw`, each sample is an `i32`.
+- Send the frame directly after its last sample. The station takes the arrival as the upper limit of the time of this sample. Send a frame at least each 20 ms for a stream of 100 Hz or more.
+- Set the flag bit 1 when the device lost samples before this frame.
+
+### 7.5 `sync_request`, `sync_answer` and `status`
+- `sync_request` has the payload `u32 id`. The station sends one request each second, and some requests before `start`.
+- The device answers at once with `u32 id, u64 received_us, u64 sent_us` (20 bytes): the id of the request, the device time when the request came, and the device time when the answer goes out. Read the first time in the receive interrupt if possible. The clock model of `18` §3 uses them.
+- `status` has 7 bytes: `u8` battery in % (255 = no battery), `i16` temperature in 0.1 °C (−32768 = none), `u32` lost samples since the start. Send it at the start and then each 10 s.
+
+### 7.6 `config` and `config_answer`
+- `config` has one JSON object: `{"start": true}`, `{"stop": true}`, or `{"stream": 0, "rate_hz": 500}` with a rate of `rates_hz`.
+- The device answers with `{"ok": true}` or `{"ok": false, "error": "…"}`.
+- The station sends only `sync_request` and `config`. No message moves or switches a part of a gun.
