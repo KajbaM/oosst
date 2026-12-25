@@ -148,6 +148,9 @@ describe('FR-MOD-005 preset editor form model', () => {
     expect(fieldValue(openS, '4-8', 10)).toEqual({ random: [4, 8] });
     expect(fieldText(openS, { random: [4, 8] })).toBe('4-8');
     expect(fieldValue(openS, '0.5', 10)).toBe(0.5);
+    // The decimal keypad of a phone has only the separator of its region.
+    expect(fieldValue(openS, '0,5', 10)).toBe(0.5);
+    expect(fieldValue(openS, '4,5-8', 10)).toEqual({ random: [4.5, 8] });
     // A text that is not a number goes to the core as it is: the core parser reports it.
     expect(fieldValue(openS, 'ten', 10)).toBe('ten');
     expect(fieldValue(openS, '', 10)).toBeUndefined();

@@ -55,8 +55,17 @@ describe('FR-SCO-008 number fields of the target editor', () => {
 
   it('fr_sco_008_keeps_a_text_that_is_not_a_number_for_the_core_to_refuse', () => {
     const input = container.querySelector('input')!;
-    typeText(input, '1,5');
-    expect(input.value).toBe('1,5');
-    expect(diameter()).toBe('1,5');
+    typeText(input, '1.5.2');
+    expect(input.value).toBe('1.5.2');
+    expect(diameter()).toBe('1.5.2');
+  });
+
+  it('fr_sco_008_keeps_a_typed_decimal_comma_and_gives_the_number', () => {
+    const input = container.querySelector('input')!;
+    typeText(input, '11,');
+    expect(input.value).toBe('11,');
+    typeText(input, '11,5');
+    expect(input.value).toBe('11,5');
+    expect(diameter()).toBe(11.5);
   });
 });

@@ -5,6 +5,7 @@
  * saved JSON (A11). This module only converts the control text. The core
  * validates the document and calculates the timeline through WASM (A2).
  */
+import { decimalValue } from './decimalText';
 import { hasMessage, type MessageKey, t } from './i18n';
 
 export type Json = null | boolean | number | string | Json[] | JsonObject;
@@ -345,12 +346,11 @@ export function fieldText(field: Field, value: Json | undefined): string {
   return field.kind === 'duration' || typeof value !== 'string' ? String(value) : value;
 }
 
-const NUMBER = String.raw`\d+(?:\.\d*)?|\.\d+`;
+const NUMBER = String.raw`\d+(?:[.,]\d*)?|[.,]\d+`;
 const RANGE = new RegExp(String.raw`^(${NUMBER})\s*(?:-|–|\.\.)\s*(${NUMBER})$`);
 
 function numberOr(text: string): Json {
-  const value = Number(text);
-  return text !== '' && Number.isFinite(value) ? value : text;
+  return decimalValue(text) ?? text;
 }
 
 /**
@@ -371,7 +371,7 @@ export function fieldValue(field: Field, text: string, previous: Json | undefine
       return numberOr(trimmed);
     case 'duration': {
       const range = RANGE.exec(trimmed);
-      return range ? { random: [Number(range[1]), Number(range[2])] } : numberOr(trimmed);
+      return range ? { random: [numberOr(range[1]), numberOr(range[2])] } : numberOr(trimmed);
     }
     case 'integers': {
       const items = trimmed

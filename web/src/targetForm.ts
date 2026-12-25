@@ -5,6 +5,8 @@
  * (`validate_target_json`).
  */
 
+import { decimalValue } from './decimalText';
+
 export type TargetDocument = Record<string, unknown>;
 
 export interface TargetFormFields {
@@ -43,8 +45,17 @@ export function formFields(document: TargetDocument): TargetFormFields {
 
 /** A number of a field; a text that is not a number stays as text, so the core refuses it. */
 export function fieldNumber(field: string): number | string {
-  const number = Number(field.trim());
-  return field.trim() !== '' && Number.isFinite(number) ? number : field;
+  return decimalValue(field) ?? field;
+}
+
+/** The inner ten with the form field applied. A `decimal_threshold` inner ten has no diameter. */
+function innerTen(document: TargetDocument, field: string): Record<string, unknown> {
+  const inner = object(document.inner_ten);
+  if (inner.rule === 'decimal_threshold' && field.trim() === '') {
+    const { reference_diameter_mm: _, ...rest } = inner;
+    return rest;
+  }
+  return { ...inner, reference_diameter_mm: fieldNumber(field) };
 }
 
 /**
@@ -63,7 +74,7 @@ export function applyForm(document: TargetDocument, fields: TargetFormFields): T
       height_mm: fieldNumber(fields.card_height_mm),
     },
     black: { ...object(document.black), diameter_mm: black },
-    inner_ten: { ...object(document.inner_ten), reference_diameter_mm: fieldNumber(fields.inner_ten_mm) },
+    inner_ten: innerTen(document, fields.inner_ten_mm),
     default_projectile_diameter_mm: fieldNumber(fields.projectile_mm),
     gauging: fields.gauging,
     rings: fields.rings.map((ring) => ({
