@@ -93,8 +93,9 @@ impl Actor {
         let target_id = engine.current_target_id.clone();
         let target = load_target(&target_id)?;
         let plan_targets = plan_targets(&engine)?;
-        // A pending discard commits now: its session is being replaced.
-        if self.snapshot.status == "discarded" {
+        // The new session replaces this one. A pending discard commits now,
+        // and a session that never started is cancelled (docs/12 §2).
+        if matches!(self.snapshot.status.as_str(), "discarded" | "created") {
             if let Some(id) = self.snapshot.session_id.take() {
                 self.pending_deletes.push(id);
             }
@@ -774,10 +775,6 @@ impl Actor {
         self.snapshot.preview = engine.preview;
         self.snapshot.sighter = engine.sighter;
         self.snapshot.discard_at_us = engine.discard_at_us;
-        for (reason, count) in &summary.rejected {
-            let key = json!(reason).as_str().unwrap_or_default().to_owned();
-            self.snapshot.rejections.insert(key, *count);
-        }
         self.snapshot.summary = Some(summary);
         self.snapshot.elimination_points = session::elimination_points(engine);
         self.snapshot.actions = available_actions(engine);

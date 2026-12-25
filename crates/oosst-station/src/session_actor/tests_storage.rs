@@ -78,6 +78,24 @@ fn fr_shot_009_a_snippet_without_a_decision_is_counted_and_published() {
     assert!(actor.publish_pending);
 }
 
+/// A10, docs/12 §8: the station gates and the engine refuse shots with the
+/// same reason. Each decision counts.
+#[test]
+fn fr_shot_009_gate_and_engine_rejections_count_together() {
+    let mut actor = camera_actor();
+    actor
+        .action("session.preview", &json!({"on": true}))
+        .expect("preview");
+    for id in 0..5 {
+        let (at, text) = (Instant::now(), "Preview mode");
+        actor.record_audio_rejection(at, meta(id), "preview".into(), text.into());
+    }
+    actor.record_camera_shot(1.0, 0.0).expect_err("preview");
+    actor.sync_snapshot();
+    assert_eq!(actor.snapshot.rejections["preview"], 6);
+    assert_eq!(actor.snapshot.sound_events.len(), 6);
+}
+
 #[test]
 fn fr_shot_009_audio_rejections_need_a_camera_session() {
     let (events, _) = broadcast::channel(64);

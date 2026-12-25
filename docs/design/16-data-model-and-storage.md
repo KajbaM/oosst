@@ -169,7 +169,7 @@ A session keeps its own copy in `session.mode_preset_json`. A change or a delete
 
 **phase**: id, session_id, kind (exactly the `12` §3.1 enum: `free`, `calibration`, `preparation`, `sighting`, `preparation_sighting`, `match`, `timed_series`, `duel`, `final_stage`, `break`; plus `target_swap` for automatic target-change breaks), index, target_id, t_start_us, t_end_us, params_json.
 
-**pause_interval**: id, session_id, t_start_us, t_end_us (NULL while paused). Pauses are intervals, not phases.
+**pause_interval**: id, session_id, t_start_us, t_end_us (NULL while paused; a recovered session gets its last stored time, *2026-12-25*). Pauses are intervals, not phases.
 
 **series**: id, session_id, phase_id, index, kind (`match`, `sighter`, `practice`, `calibration`, the same enum as shot kinds), window_index (INT?; for windowed phases the series equals the window, `12` §4), t_start_us, t_end_us, summary_json. Series rows are derived by the session actor.
 

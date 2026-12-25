@@ -64,6 +64,19 @@ fn fr_ses_001_default_preset_is_free_training_and_starts_on_creation() {
         .is_err());
 }
 
+/// docs/12 §2: a session that never started does not stay in the library
+/// when a new session replaces it.
+#[test]
+fn fr_ses_002_a_new_session_cancels_the_session_that_waits_for_start() {
+    let (mut actor, _rx) = manual_actor("issf_10m_ap_qualification", "simulator");
+    let id = actor.snapshot.session_id.clone().expect("id");
+    actor
+        .new_session(spec("next", &default_target(), "simulator"))
+        .expect("session");
+    assert_ne!(actor.snapshot.session_id.as_deref(), Some(id.as_str()));
+    assert_eq!(actor.pending_deletes, vec![id]);
+}
+
 #[test]
 fn fr_ses_002_cancel_from_created_deletes_the_session() {
     let (mut actor, _rx) = manual_actor("issf_10m_ap_qualification", "simulator");

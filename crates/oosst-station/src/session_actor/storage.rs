@@ -214,7 +214,6 @@ impl Actor {
             message,
             None,
             aim.as_ref(),
-            true,
         );
         self.pending_audio = None;
     }
