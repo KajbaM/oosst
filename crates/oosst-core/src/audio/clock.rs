@@ -66,7 +66,17 @@ pub struct AudioClock {
     min_span: f64,
     resync_span: f64,
     pairs: VecDeque<(u64, i64)>,
-    scratch: Vec<f64>,
+    /// The number of pairs that left the window (wrapping). The pair at
+    /// position `p` of `pairs` has the id `removed + p`.
+    removed: u32,
+    /// The pair ids in the order of their intercepts at the last fit. The
+    /// order changes little from one period to the next, so the sort of the
+    /// next fit is one pass.
+    order: Vec<u32>,
+    /// The intercepts in the sequence of `order`.
+    intercepts: Vec<f64>,
+    /// The pairs relative to the first pair, as the fit uses them.
+    points: Vec<(f64, f64)>,
     fit: Option<ClockFit>,
     stats: ClockStats,
     consecutive_outliers: usize,
@@ -82,7 +92,10 @@ impl AudioClock {
             min_span: MIN_SLOPE_SPAN_S * f64::from(sample_rate),
             resync_span: RESYNC_SPAN_S * f64::from(sample_rate),
             pairs: VecDeque::with_capacity(MAX_PAIRS),
-            scratch: Vec::with_capacity(MAX_PAIRS),
+            removed: 0,
+            order: Vec::with_capacity(MAX_PAIRS),
+            intercepts: Vec::with_capacity(MAX_PAIRS),
+            points: Vec::with_capacity(MAX_PAIRS),
             fit: None,
             stats: ClockStats::default(),
             consecutive_outliers: 0,
@@ -116,24 +129,23 @@ impl AudioClock {
             if self.consecutive_outliers >= RESYNC_OUTLIERS && span >= self.resync_span {
                 // The host clock jumped: keep only the recent run of
                 // outliers.
-                while self.pairs.len() > keep {
-                    self.pairs.pop_front();
-                }
+                self.remove_oldest(self.pairs.len().saturating_sub(keep));
                 self.consecutive_outliers = 0;
                 self.stats.resyncs += 1;
             }
         }
         if self.pairs.len() == MAX_PAIRS {
-            self.pairs.pop_front();
+            self.remove_oldest(1);
         }
+        self.order
+            .push(self.removed.wrapping_add(self.pairs.len() as u32));
         self.pairs.push_back((first_index, host_us));
-        while self
+        let expired = self
             .pairs
-            .front()
-            .is_some_and(|&(_, t)| host_us - t > CLOCK_WINDOW_US)
-        {
-            self.pairs.pop_front();
-        }
+            .iter()
+            .take_while(|&&(_, t)| host_us - t > CLOCK_WINDOW_US)
+            .count();
+        self.remove_oldest(expired);
         self.refit();
     }
 
@@ -151,8 +163,20 @@ impl AudioClock {
         self.stats
     }
 
+    /// Removes the `count` oldest pairs from the window.
+    fn remove_oldest(&mut self, count: usize) {
+        if count == 0 {
+            return;
+        }
+        self.pairs.drain(..count);
+        self.removed = self.removed.wrapping_add(count as u32);
+        let (removed, len) = (self.removed, self.pairs.len() as u32);
+        self.order.retain(|id| id.wrapping_sub(removed) < len);
+    }
+
     pub fn reset(&mut self) {
         self.pairs.clear();
+        self.order.clear();
         self.fit = None;
         self.stats = ClockStats {
             resyncs: self.stats.resyncs,
@@ -171,23 +195,22 @@ impl AudioClock {
             self.fit = None;
             return;
         };
-        let point =
-            |&(index, t): &(u64, i64)| (signed_delta(index, origin_index), (t - origin_us) as f64);
+        self.points.clear();
+        self.points.extend(
+            self.pairs
+                .iter()
+                .map(|&(index, t)| (signed_delta(index, origin_index), (t - origin_us) as f64)),
+        );
         // Robust start: the nominal slope with the intercept of the earliest
         // large group of stamps, so late periods cannot drag the first line.
-        self.scratch.clear();
-        self.scratch.extend(self.pairs.iter().map(|pair| {
-            let (x, y) = point(pair);
-            y - self.nominal_slope_us * x
-        }));
-        let mut offset = early_group_median(&mut self.scratch);
+        self.sort_intercepts();
+        let mut offset = early_group_median(&self.intercepts);
         let mut slope = self.nominal_slope_us;
         let mut slope_fitted = false;
         for _ in 0..3 {
             let (mut n, mut sx, mut sy) = (0.0, 0.0, 0.0);
             let (mut min_x, mut max_x) = (f64::INFINITY, f64::NEG_INFINITY);
-            for pair in &self.pairs {
-                let (x, y) = point(pair);
+            for &(x, y) in &self.points {
                 if (y - (offset + slope * x)).abs() <= CLOCK_OUTLIER_US {
                     n += 1.0;
                     sx += x;
@@ -203,8 +226,7 @@ impl AudioClock {
             slope_fitted = max_x - min_x >= self.min_span;
             let (new_offset, new_slope) = if slope_fitted {
                 let (mut sxx, mut sxy) = (0.0, 0.0);
-                for pair in &self.pairs {
-                    let (x, y) = point(pair);
+                for &(x, y) in &self.points {
                     if (y - (offset + slope * x)).abs() <= CLOCK_OUTLIER_US {
                         sxx += (x - mx) * (x - mx);
                         sxy += (x - mx) * (y - my);
@@ -227,8 +249,7 @@ impl AudioClock {
             }
         }
         let (mut inliers, mut sum_sq) = (0_u32, 0.0);
-        for pair in &self.pairs {
-            let (x, y) = point(pair);
+        for &(x, y) in &self.points {
             let residual = y - (offset + slope * x);
             if residual.abs() <= CLOCK_OUTLIER_US {
                 inliers += 1;
@@ -251,6 +272,29 @@ impl AudioClock {
             resyncs: self.stats.resyncs,
         };
     }
+
+    /// Fills `intercepts` with `y − nominal slope · x` of all points, sorted.
+    /// It starts from the order of the last fit and moves each value that is
+    /// not in its place (insertion sort), usually only the newest one.
+    fn sort_intercepts(&mut self) {
+        self.intercepts.clear();
+        for k in 0..self.order.len() {
+            let id = self.order[k];
+            let (x, y) = self.points[id.wrapping_sub(self.removed) as usize];
+            let value = y - self.nominal_slope_us * x;
+            let place = match self.intercepts.last() {
+                Some(last) if last.total_cmp(&value).is_gt() => self
+                    .intercepts
+                    .partition_point(|other| other.total_cmp(&value).is_le()),
+                _ => k,
+            };
+            self.intercepts.insert(place, value);
+            if place < k {
+                self.order.copy_within(place..k, place + 1);
+                self.order[place] = id;
+            }
+        }
+    }
 }
 
 fn signed_delta(index: u64, origin: u64) -> f64 {
@@ -261,17 +305,20 @@ fn signed_delta(index: u64, origin: u64) -> f64 {
     }
 }
 
-/// Median of the earliest group of `values` (sorted in place). A group is
-/// all values in a range of 2 × [`CLOCK_OUTLIER_US`]. The groups with fewer
-/// than [`EARLY_GROUP`] of the values of the largest group do not count.
+/// Median of the earliest group of the sorted `values`. A group is all
+/// values in a range of 2 × [`CLOCK_OUTLIER_US`]. The groups with fewer than
+/// [`EARLY_GROUP`] of the values of the largest group do not count.
 /// `values` must not be empty.
-fn early_group_median(values: &mut [f64]) -> f64 {
-    values.sort_unstable_by(f64::total_cmp);
+fn early_group_median(values: &[f64]) -> f64 {
     let mut largest = 0;
     let mut end = 0;
     for first in 0..values.len() {
         end = group_end(values, first, end);
         largest = largest.max(end - first);
+        // Each later group ends at the same value, so it is smaller.
+        if end == values.len() {
+            break;
+        }
     }
     let mut first = 0;
     end = group_end(values, 0, 0);
@@ -279,7 +326,7 @@ fn early_group_median(values: &mut [f64]) -> f64 {
         first += 1;
         end = group_end(values, first, end);
     }
-    median(&mut values[first..end])
+    median(&values[first..end])
 }
 
 /// The end of the group that starts at `first`, from a known index `end`
@@ -291,10 +338,9 @@ fn group_end(values: &[f64], first: usize, mut end: usize) -> usize {
     end
 }
 
-/// Median of `values` (sorted in place); the mean of the middle pair for an
-/// even count. `values` must not be empty.
-fn median(values: &mut [f64]) -> f64 {
-    values.sort_unstable_by(f64::total_cmp);
+/// Median of the sorted `values`; the mean of the middle pair for an even
+/// count. `values` must not be empty.
+fn median(values: &[f64]) -> f64 {
     let mid = values.len() / 2;
     if values.len() % 2 == 1 {
         values[mid]
@@ -468,5 +514,61 @@ mod tests {
         clock.reset();
         assert_eq!(clock.t_us(n), None);
         assert_eq!(clock.stats().resyncs, 1);
+    }
+
+    /// The intercepts of the fit after a full sort of the window: the
+    /// reference for the order that the clock keeps from fit to fit.
+    fn sorted_from_scratch(clock: &AudioClock) -> Vec<f64> {
+        let &(origin_index, origin_us) = clock.pairs.front().expect("pairs");
+        let mut values: Vec<f64> = clock
+            .pairs
+            .iter()
+            .map(|&(index, t)| {
+                (t - origin_us) as f64 - clock.nominal_slope_us * signed_delta(index, origin_index)
+            })
+            .collect();
+        values.sort_unstable_by(f64::total_cmp);
+        values
+    }
+
+    /// NFR-PERF-003: the kept order gives the same bits as a full sort of
+    /// the window, also with late periods, equal stamps, periods in one wake,
+    /// a full window, clock jumps and a reset.
+    #[test]
+    fn nfr_perf_003_kept_order_equals_a_full_sort_of_the_window() {
+        for (rate, period) in [(44_100_u32, 256_u64), (48_000, 240), (48_000, 48)] {
+            let mut clock = AudioClock::new(rate).expect("clock");
+            let mut rng = ChaCha8Rng::seed_from_u64(u64::from(rate) + period);
+            let mut jump_us = 0.0;
+            for k in 0..14_000_u64 {
+                let n = k * period;
+                if k == 9_000 {
+                    jump_us += 3e6;
+                }
+                if k == 12_000 {
+                    clock.reset();
+                }
+                let mut host = n as f64 * 1e6 / f64::from(rate) * (1.0 + 60e-6) + jump_us;
+                host += match k % 97 {
+                    0..=3 => 5_000.0 * (4 - k % 97) as f64,
+                    4..=30 => 0.0,
+                    _ => jitter(&mut rng, 900.0),
+                };
+                clock.observe(n, libm::round(host) as i64);
+                if k % 7 == 0 || k > 8_990 && k < 9_100 {
+                    let expected = sorted_from_scratch(&clock);
+                    assert_eq!(clock.intercepts.len(), expected.len(), "period {k}");
+                    assert!(
+                        clock
+                            .intercepts
+                            .iter()
+                            .zip(&expected)
+                            .all(|(kept, full)| kept.to_bits() == full.to_bits()),
+                        "period {k}"
+                    );
+                }
+            }
+            assert!(clock.stats().resyncs >= 1);
+        }
     }
 }
