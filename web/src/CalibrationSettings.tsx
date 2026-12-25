@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { RotateCw } from 'lucide-react';
 import { errorMessage, requestJson } from './api';
 import CalibrationProfiles from './CalibrationProfiles';
 import { calibrationVersionText } from './calibrationVersionText';
 import { t } from './i18n';
 import {
-  DEFAULT_ORIENTATION as DEFAULT,
+  currentCalibrationPath,
   fetchCurrentCalibration,
   orientationOf,
   type CalibrationVersion,
@@ -17,6 +17,9 @@ import HelpLink from './HelpLink';
 import SettingsField from './SettingsField';
 import SettingsForm from './SettingsForm';
 import { settingField } from './settingFields';
+import { useLatest } from './useLatest';
+import { useLoad } from './useLoad';
+import { useStateOf } from './useStateOf';
 
 const ROLL = boundsAt('calibration.roll_deg');
 const ROLL_FIELD = settingField('calibration.roll_deg');
@@ -27,6 +30,22 @@ const ROTATION_CHOICES = enumAt<number>('orientation.rotate').map((degrees) => (
 }));
 const MIRROR_H = settingField('orientation.mirror_h');
 const MIRROR_V = settingField('orientation.mirror_v');
+
+/** The current calibration of a target, and its versions with the newest first. */
+interface Calibration {
+  current: CurrentCalibration | null;
+  versions: CalibrationVersion[];
+}
+
+async function readCalibration(targetId: string, signal: AbortSignal): Promise<Calibration> {
+  const current = await fetchCurrentCalibration(targetId, signal);
+  if (!current) return { current, versions: [] };
+  const { versions } = await requestJson<{ versions: CalibrationVersion[] }>(
+    `/api/v1/calibration-profiles/${encodeURIComponent(current.profile.id)}/versions`,
+    { signal },
+  );
+  return { current, versions: versions.reverse() };
+}
 
 /**
  * Settings → Calibration (docs/13 §7.4): manual orientation and roll of the
@@ -47,51 +66,30 @@ export default function CalibrationSettings({
   /** Called after a restored version changed the calibration. */
   onStored: () => void;
 }) {
-  const [draft, setDraft] = useState<PreviewOrientation>(DEFAULT);
+  const calibration = useLoad<Calibration>(currentCalibrationPath(targetId), {
+    read: (_, signal) => readCalibration(targetId, signal),
+    revision,
+  });
+  const { data } = calibration;
   // The orientation of the current version; an unchanged value is not sent again.
-  const [stored, setStored] = useState<PreviewOrientation>(DEFAULT);
-  const [roll, setRoll] = useState(String(DEFAULT.roll_deg));
-  const [versions, setVersions] = useState<CalibrationVersion[]>([]);
+  const version = data?.current?.version ?? null;
+  const stored = orientationOf(version);
+  // A new version or another target replaces the values of the fields.
+  const subject = `${targetId} ${version?.id}`;
+  const [draft, setDraft] = useStateOf<PreviewOrientation>(subject, stored);
+  const [roll, setRoll] = useStateOf(subject, String(stored.roll_deg));
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  // A restored version loads the versions again.
-  const [generation, setGeneration] = useState(0);
-  // The profile of the current equipment and target, and a counter of the
-  // loads, so the profile list reads a new version (FR-SET-005).
-  const [profileId, setProfileId] = useState<string | null>(null);
-  const [loads, setLoads] = useState(0);
+  const [saveError, setSaveError] = useStateOf(targetId, '');
+  // The profile list keeps its values while the calibration of another target loads.
+  const [known, setKnown] = useState<Calibration | null>(null);
+  if (data && data !== known) setKnown(data);
+  const error =
+    saveError || (calibration.error && t('calibration.loadError', { message: calibration.error }));
 
-  // The target of the last request: an answer for a former target is late.
-  const wantedTarget = useRef(targetId);
-
-  async function load(current: CurrentCalibration | null) {
-    if (wantedTarget.current !== targetId) return;
-    const orientation = orientationOf(current?.version ?? null);
-    setDraft(orientation);
-    setStored(orientation);
-    setRoll(String(orientation.roll_deg));
-    onOrientation(orientation);
-    setProfileId(current?.profile.id ?? null);
-    setLoads((value) => value + 1);
-    if (!current) return setVersions([]);
-    const listed = await requestJson<{ versions: CalibrationVersion[] }>(
-      `/api/v1/calibration-profiles/${encodeURIComponent(current.profile.id)}/versions`,
-    );
-    if (wantedTarget.current === targetId) setVersions([...listed.versions].reverse());
-  }
-
+  const show = useLatest(onOrientation);
   useEffect(() => {
-    wantedTarget.current = targetId;
-    setError('');
-    void fetchCurrentCalibration(targetId)
-      .then(load)
-      .catch((reason: unknown) => {
-        if (wantedTarget.current === targetId)
-          setError(t('calibration.loadError', { message: errorMessage(reason) }));
-      });
-    // `load` changes on each render; the target is the only input.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [targetId, generation, revision]);
+    if (data) show.current(orientationOf(data.current?.version ?? null));
+  }, [data, show]);
 
   const rollValue = Number(roll);
   const rollValid = roll.trim() !== '' && rollValue >= ROLL.min && rollValue <= ROLL.max;
@@ -112,9 +110,9 @@ export default function CalibrationSettings({
     )
       return;
     setBusy(true);
-    setError('');
+    setSaveError('');
     try {
-      const current = await requestJson<CurrentCalibration>('/api/v1/calibration-profiles/current', {
+      await requestJson<CurrentCalibration>('/api/v1/calibration-profiles/current', {
         method: 'PATCH',
         body: JSON.stringify({
           target_id: targetId,
@@ -122,9 +120,9 @@ export default function CalibrationSettings({
           roll_deg,
         }),
       });
-      await load(current);
+      await calibration.reload();
     } catch (reason) {
-      setError(t('calibration.saveError', { message: errorMessage(reason) }));
+      setSaveError(t('calibration.saveError', { message: errorMessage(reason) }));
     } finally {
       setBusy(false);
     }
@@ -132,7 +130,7 @@ export default function CalibrationSettings({
 
   /** An earlier version is current again. */
   function versionStored() {
-    setGeneration((value) => value + 1);
+    void calibration.reload();
     onStored();
   }
 
@@ -153,7 +151,7 @@ export default function CalibrationSettings({
           text={String(draft.rotate)}
           label={t('calibration.rotate')}
           choices={ROTATION_CHOICES}
-          disabled={busy}
+          disabled={busy || !data}
           onChange={(value) => setDraft((previous) => ({ ...previous, rotate: Number(value) }))}
           onCommit={(value) => void apply({ ...draft, rotate: Number(value) }, roll)}
         />
@@ -161,7 +159,7 @@ export default function CalibrationSettings({
           field={MIRROR_H}
           text={String(draft.mirror_h)}
           label={t('calibration.mirrorH')}
-          disabled={busy}
+          disabled={busy || !data}
           onChange={(value) => setDraft((previous) => ({ ...previous, mirror_h: value === 'true' }))}
           onCommit={(value) => void apply({ ...draft, mirror_h: value === 'true' }, roll)}
         />
@@ -169,7 +167,7 @@ export default function CalibrationSettings({
           field={MIRROR_V}
           text={String(draft.mirror_v)}
           label={t('calibration.mirrorV')}
-          disabled={busy}
+          disabled={busy || !data}
           onChange={(value) => setDraft((previous) => ({ ...previous, mirror_v: value === 'true' }))}
           onCommit={(value) => void apply({ ...draft, mirror_v: value === 'true' }, roll)}
         />
@@ -178,20 +176,27 @@ export default function CalibrationSettings({
           text={roll}
           label={t('calibration.roll')}
           step={0.1}
+          disabled={!data}
           errors={rollValid ? [] : [t('calibration.rollInvalid', { min: ROLL.min, max: ROLL.max })]}
           onChange={setRoll}
           onCommit={(value) => void apply(draft, value)}
         />
       </form>
       <ol className="calibration-versions" aria-label={t('calibration.versions')}>
-        {versions.length === 0 && (
+        {data?.versions.length === 0 && (
           <li className="calibration-versions-empty">{t('calibration.noVersions')}</li>
         )}
-        {versions.map((version) => (
+        {data?.versions.map((version) => (
           <li key={version.id}>{calibrationVersionText(version)}</li>
         ))}
       </ol>
-      <CalibrationProfiles selectedId={profileId} generation={loads} onRestored={versionStored} />
+      {(known || calibration.error) && (
+        <CalibrationProfiles
+          selectedId={known?.current?.profile.id ?? null}
+          generation={known?.current?.version?.id ?? ''}
+          onRestored={versionStored}
+        />
+      )}
       <SettingsForm group="holes" />
       {error && (
         <div className="settings-warning" role="alert">

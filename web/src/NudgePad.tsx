@@ -1,11 +1,13 @@
-import { type JSX, useEffect, useState } from 'react';
+import { type JSX, useState } from 'react';
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, X } from 'lucide-react';
 import { requestJson } from './api';
 import { useNotify } from './Notifications';
-import { fetchCurrentCalibration } from './previewOrientation';
+import { currentCalibrationPath, fetchCurrentCalibration } from './previewOrientation';
 import { defaultAt, enumAt, settingAt } from './settingsSchema';
 import { useShortcutAction } from './shortcuts';
 import type { CameraSettingsSnapshot, Snapshot } from './types';
+import { useLoad } from './useLoad';
+import { useStateOf } from './useStateOf';
 import { numberCodec, useViewSetting } from './viewSettings';
 import './NudgePad.css';
 import { t } from './i18n';
@@ -37,6 +39,27 @@ interface Props {
   scope?: ZeroScope;
 }
 
+interface Zero {
+  x: number;
+  y: number;
+}
+
+/**
+ * The zero of the current calibration version (docs/10 §8), else the zero of
+ * the camera calibration.
+ */
+async function readCameraZero(targetId: string, signal: AbortSignal): Promise<Zero | null> {
+  const current = await fetchCurrentCalibration(targetId, signal);
+  if (current?.version) {
+    const [x, y] = current.version.params.zero_mm;
+    return { x, y };
+  }
+  const settings = await requestJson<CameraSettingsSnapshot>('/api/v1/settings', { signal });
+  const id = settings.selected_device_id;
+  const calibration = id ? settings.calibrations[`${id}|${targetId}`] : undefined;
+  return calibration ? { x: calibration.zero_x_mm, y: calibration.zero_y_mm } : null;
+}
+
 /**
  * Calibration nudge pad (FR-LIVE-007, FR-CAL-012, docs/10 §6.6): arrows move
  * the zero by `calibration.nudge_step_mm`, and Zx/Zy take numeric entry.
@@ -53,41 +76,20 @@ export default function NudgePad({ snapshot, onClose, onApplied, scope: parentSc
   );
   const [ownScope, setScope] = useState<Scope>(defaultAt<Scope>('calibration.default_scope'));
   const scope = parentScope ?? ownScope;
-  const [zero, setZero] = useState<{ x: number; y: number } | null>(null);
-  const [entry, setEntry] = useState({ x: '', y: '' });
   const [busy, setBusy] = useState(false);
   const camera = snapshot.input_mode === 'camera';
-
-  // Current zero: the current calibration version (docs/10 §8), else the
-  // camera calibration, or the session zero.
-  useEffect(() => {
-    let active = true;
-    if (!camera) {
-      setZero({ x: snapshot.zero_x_mm ?? 0, y: snapshot.zero_y_mm ?? 0 });
-      return;
-    }
-    void (async () => {
-      const current = await fetchCurrentCalibration(snapshot.target_id);
-      if (current?.version) {
-        const [x, y] = current.version.params.zero_mm;
-        if (active) setZero({ x, y });
-        return;
-      }
-      const settings = await requestJson<CameraSettingsSnapshot>('/api/v1/settings');
-      const id = settings.selected_device_id;
-      const calibration = id ? settings.calibrations[`${id}|${snapshot.target_id}`] : undefined;
-      if (active) setZero(calibration ? { x: calibration.zero_x_mm, y: calibration.zero_y_mm } : null);
-    })().catch(() => {
-      // Without the current zero, the pad shows none and does not nudge.
-      if (active) setZero(null);
-    });
-    return () => {
-      active = false;
-    };
-  }, [camera, snapshot.zero_x_mm, snapshot.zero_y_mm, snapshot.target_id, snapshot.corrections?.length]);
-  useEffect(() => {
-    if (zero) setEntry({ x: zero.x.toFixed(2), y: zero.y.toFixed(2) });
-  }, [zero]);
+  // A correction or another session zero reads the zero of the camera again.
+  const stored = useLoad<Zero | null>(camera ? currentCalibrationPath(snapshot.target_id) : null, {
+    read: (_, signal) => readCameraZero(snapshot.target_id, signal),
+    revision: `${snapshot.zero_x_mm} ${snapshot.zero_y_mm} ${snapshot.corrections?.length}`,
+  });
+  // Without the current zero, the pad shows none and does not nudge.
+  const cameraZero = stored.error === null ? stored.data : null;
+  const zero = camera ? cameraZero : { x: snapshot.zero_x_mm ?? 0, y: snapshot.zero_y_mm ?? 0 };
+  const [entry, setEntry] = useStateOf(zero && `${zero.x} ${zero.y}`, {
+    x: zero?.x.toFixed(2) ?? '',
+    y: zero?.y.toFixed(2) ?? '',
+  });
 
   async function apply(change: object) {
     setBusy(true);
@@ -97,7 +99,7 @@ export default function NudgePad({ snapshot, onClose, onApplied, scope: parentSc
         body: JSON.stringify({ change, scope }),
       });
       const { correction } = result;
-      setZero({ x: correction.zero_x_mm, y: correction.zero_y_mm });
+      stored.replace({ x: correction.zero_x_mm, y: correction.zero_y_mm });
       onApplied(result.session);
       notify({
         tone: correction.large ? 'warn' : 'success',

@@ -2650,8 +2650,6 @@ const en = {
   'audio.automaticCameraMicrophone': 'automatic: the camera microphone',
   'audio.automaticNoCameraMicrophone': 'automatic: no camera microphone found, system default',
   'audio.systemDefault': 'system default',
-  'audio.couldNotEnumerateStation': 'Could not enumerate station microphones.',
-  'audio.stationAudioUnavailable': 'Station audio is unavailable.',
   'audio.stationMicrophoneCaptureFailed': 'Station microphone capture failed.',
   'audio.couldNotStoreSetting': 'The station did not store the change.',
   'audio.couldNotResetPeak': 'Could not reset the peak meter.',

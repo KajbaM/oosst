@@ -51,14 +51,19 @@ export function orientationOf(version: CalibrationVersion | null): PreviewOrient
   return version ? { ...version.params.orientation, roll_deg: version.params.roll_deg } : DEFAULT_ORIENTATION;
 }
 
+/** The route of the current calibration of `targetId`. */
+export const currentCalibrationPath = (targetId: string) =>
+  `/api/v1/calibration-profiles/current?target_id=${encodeURIComponent(targetId)}`;
+
 /**
  * The current calibration profile and version of the current equipment
  * profile and `targetId`. `null` when the station has no profile (404).
  */
-export async function fetchCurrentCalibration(targetId: string): Promise<CurrentCalibration | null> {
-  const response = await stationFetch(
-    `/api/v1/calibration-profiles/current?target_id=${encodeURIComponent(targetId)}`,
-  );
+export async function fetchCurrentCalibration(
+  targetId: string,
+  signal?: AbortSignal,
+): Promise<CurrentCalibration | null> {
+  const response = await stationFetch(currentCalibrationPath(targetId), { signal });
   if (response.status === 404) return null;
   if (!response.ok) throw new RequestError(await response.text());
   return (await response.json()) as CurrentCalibration;

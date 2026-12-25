@@ -1,9 +1,22 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { act, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { initSync } from '../pkg/oosst_wasm';
+import AudioSettings from './AudioSettings';
+import CalibrationSettings from './CalibrationSettings';
+import CalibrationWizard from './CalibrationWizard';
 import CameraSettings from './CameraSettings';
+import DetectionSettings from './DetectionSettings';
 import DeviceManager from './DeviceManager';
 import NetworkSettings from './NetworkSettings';
+import TargetSwapDialog from './TargetSwapDialog';
+import type { Snapshot } from './types';
+
+// jsdom has no IntersectionObserver. The detection panel has its own tests.
+vi.mock('./EnvelopePlot', () => ({ default: () => null }));
+vi.mock('./AudioDetectionPanel', () => ({ default: () => null }));
 
 /** The loads of the views (NFR-USA-009): errors that end, and one read at a time. */
 
@@ -23,6 +36,12 @@ const wait = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms));
 const alerts = () => [...container.querySelectorAll('[role="alert"]')].map((item) => item.textContent);
 const count = (path: string) => requests.filter((url) => url === path).length;
 
+const click = (text: string) => {
+  const button = [...container.querySelectorAll('button')].find((item) => item.textContent?.includes(text));
+  if (!button) throw new Error(`no button ${text}`);
+  act(() => button.click());
+};
+
 async function show(element: ReactElement, station?: Station) {
   if (station)
     vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
@@ -35,6 +54,10 @@ async function show(element: ReactElement, station?: Station) {
   act(() => root.render(element));
   await wait();
 }
+
+beforeAll(() => {
+  initSync({ module: readFileSync(resolve(import.meta.dirname, '../pkg/oosst_wasm_bg.wasm')) });
+});
 
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -98,12 +121,6 @@ describe('NFR-USA-009 the loads of the Camera page', () => {
     if (/controls|targets|sources$/.test(url)) return [];
     return {};
   };
-  const click = (text: string) => {
-    const button = [...container.querySelectorAll('button')].find((item) => item.textContent?.includes(text));
-    if (!button) throw new Error(`no button ${text}`);
-    act(() => button.click());
-  };
-
   it('nfr_usa_009_the_page_reads_the_stored_values_one_time', async () => {
     await show(<CameraSettings />, camera);
     await wait(50);
@@ -125,5 +142,136 @@ describe('NFR-USA-009 the loads of the Camera page', () => {
     works = true;
     await wait(1100);
     expect(alerts()).toEqual([]);
+  });
+});
+
+describe('NFR-USA-009 the loads of the calibration and of the sound', () => {
+  const version = {
+    id: 'v1',
+    created_utc: '2026-12-24T10:00:00Z',
+    reason: 'manual',
+    parent_id: null,
+    params: { orientation: { rotate: 180, mirror_h: true, mirror_v: false }, roll_deg: 2, zero_mm: [0, 0] },
+  };
+  const profile = { id: 'p', equipment_id: 'e', target_id: 't', current_version_id: 'v1', created_utc: '' };
+  const calibration = (
+    <CalibrationSettings
+      targetId="t"
+      revision={0}
+      onOrientation={() => undefined}
+      onStored={() => undefined}
+    />
+  );
+  const station: Station = (url) => {
+    if (url.includes('/current?')) return { profile, version };
+    if (url.endsWith('/versions')) return { versions: [version] };
+    if (url.endsWith('/calibration-profiles')) return { profiles: [profile] };
+    if (url.endsWith('/equipment')) return { equipment: [] };
+    return { settings: {} };
+  };
+  const field = (name: string) => {
+    const label = [...container.querySelectorAll('label')].find((item) => item.textContent?.includes(name));
+    const control = label && document.getElementById(label.htmlFor);
+    if (!control) throw new Error(`no field ${name}`);
+    return control as HTMLInputElement;
+  };
+
+  it('nfr_usa_009_a_field_without_its_stored_value_takes_no_input', async () => {
+    // A change sends all values of the form, so a default value would replace a stored one.
+    let end: (value: unknown) => void = () => undefined;
+    await show(calibration, (url, method) =>
+      url.includes('/current?') ? new Promise((done) => (end = done)) : station(url, method),
+    );
+    expect(field('Rotat').disabled).toBe(true);
+    end({ profile, version });
+    await wait();
+    expect(field('Rotat').disabled).toBe(false);
+    expect(field('Rotat').value).toBe('180');
+  });
+
+  it('nfr_usa_009_the_calibration_page_reads_each_list_one_time', async () => {
+    await show(calibration, station);
+    await wait(50);
+    expect(count('/api/v1/calibration-profiles')).toBe(1);
+    expect(count('/api/v1/equipment')).toBe(1);
+  });
+
+  it('nfr_usa_009_a_late_poll_does_not_replace_the_answer_of_a_command', async () => {
+    const wizard = { finished: false, current: null, steps: [], base: null, params: null };
+    const state = { active: true, target_id: 't', wizard, storage: null };
+    const polls: ((value: unknown) => void)[] = [];
+    await show(<CalibrationWizard targetId="t" deviceId="" onVersion={() => undefined} />, (_, method) => {
+      if (method !== 'GET') return { ...state, active: false };
+      return polls.length === 0 && polls.push(() => undefined)
+        ? state
+        : new Promise((done) => polls.push(done));
+    });
+    await wait(1000);
+    expect(polls.length).toBeGreaterThan(1);
+    click('Stop wizard');
+    await wait();
+    expect(container.textContent).toContain('Start wizard');
+    for (const answer of polls) answer(state);
+    await wait();
+    expect(container.textContent).toContain('Start wizard');
+  });
+
+  it('nfr_usa_009_the_error_of_a_poll_stays_until_the_next_good_answer', async () => {
+    let answers: unknown = { active: true, target_id: 'b', wizard: {}, storage: null };
+    const dialog = (
+      <TargetSwapDialog
+        swap={{ from: 'a', to: 'b', scale: null } as never}
+        snapshot={{ input_mode: 'camera', actions: {} } as unknown as Snapshot}
+        targetName="B"
+        canRelock
+      />
+    );
+    await show(dialog, () => answers);
+    answers = undefined;
+    await wait(450);
+    const shown = alerts().filter((text) => text?.includes('refused'));
+    expect(shown).toHaveLength(1);
+    // The next poll does not end, so the error still applies.
+    answers = new Promise(() => undefined);
+    await wait(450);
+    expect(alerts().filter((text) => text?.includes('refused'))).toEqual(shown);
+  });
+
+  it('nfr_usa_009_the_counters_of_two_cameras_do_not_mix', async () => {
+    const method = { available: true, runs: 1, found: 1, used: 1, mean_us: 1, unavailable: 0 };
+    const detection = {
+      detector: { fusion: 'single', primary: 'D1', consensus_set: ['D1'] },
+      calls: 1,
+      fused: 1,
+      mean_us: 1,
+      methods: { D1: method, D2: method, D3: method },
+    };
+    const camera = (id: string) => (
+      <DetectionSettings deviceId={id} debugView="raw" onDebugViewChange={() => undefined} previewing />
+    );
+    const answer: Station = (url) => {
+      const counts = { rej_faint: 0, rej_no_candidate: 0 };
+      if (url.includes('/a/'))
+        return { running: true, detection, tracker: { ...counts, processed: 100, rej_confidence: 0 } };
+      if (url.includes('/b/'))
+        return { running: true, detection, tracker: { ...counts, processed: 1000, rej_confidence: 800 } };
+      return undefined;
+    };
+    await show(camera('a'), answer);
+    await show(camera('b'));
+    expect(container.querySelector('[aria-label="Detection confidence warning"]')).toBeNull();
+  });
+
+  it('nfr_usa_009_the_error_of_the_level_poll_ends_with_the_next_good_answer', async () => {
+    let works = false;
+    const config = { device_id: 'auto', threshold_dbfs: -20, refractory_ms: 200, av_offset_ms: 0 };
+    await show(<AudioSettings />, (url) => {
+      if (url.endsWith('/api/v1/audio')) return works ? { running: false, config } : undefined;
+      return url.endsWith('/audio') ? [] : { settings: {} };
+    });
+    expect(alerts()).toContain('refused');
+    works = true;
+    await wait(300);
+    expect(alerts()).not.toContain('refused');
   });
 });

@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { errorMessage, requestJson } from './api';
 import CalibrationDiffTable from './CalibrationDiffTable';
 import { t } from './i18n';
 import type { EquipmentProfile } from './types';
+import { useLoad } from './useLoad';
+import { useStateOf } from './useStateOf';
 
 interface Profile {
   id: string;
@@ -40,63 +42,33 @@ export default function CalibrationProfiles({
   /** The profile of the current equipment and target, selected first. */
   selectedId: string | null;
   /** Changes when a new version is stored, so the lists load again. */
-  generation: number;
+  generation: string | number;
   /** Called after an earlier version was made current again. */
   onRestored: () => void;
 }) {
-  const [profiles, setProfiles] = useState<Profile[]>([]);
-  const [names, setNames] = useState<Record<string, string>>({});
   const [chosen, setChosen] = useState<string | null>(null);
-  const [loaded, setLoaded] = useState<{ profileId: string; versions: Version[] } | null>(null);
-  const [open, setOpen] = useState<string | null>(null);
-  const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    let active = true;
-    void Promise.all([
-      requestJson<{ profiles: Profile[] }>('/api/v1/calibration-profiles'),
-      requestJson<{ equipment: EquipmentProfile[] }>('/api/v1/equipment').catch(() => ({ equipment: [] })),
-    ])
-      .then(([listed, equipment]) => {
-        if (!active) return;
-        setProfiles(listed.profiles);
-        setNames(Object.fromEntries(equipment.equipment.map((item) => [item.id, item.name])));
-        setError('');
-      })
-      .catch(
-        (reason: unknown) =>
-          active && setError(t('calibration.profilesError', { message: errorMessage(reason) })),
-      );
-    return () => {
-      active = false;
-    };
-  }, [generation]);
-
+  const list = useLoad<{ profiles: Profile[] }>('/api/v1/calibration-profiles', { revision: generation });
+  // Without the names, the list shows the ids of the equipment.
+  const equipmentList = useLoad<{ equipment: EquipmentProfile[] }>('/api/v1/equipment');
+  const names = Object.fromEntries(equipmentList.data?.equipment.map((item) => [item.id, item.name]) ?? []);
+  const profiles = list.data?.profiles ?? [];
   const profileId = chosen ?? selectedId ?? profiles[0]?.id ?? null;
+  const profile = profiles.find((item) => item.id === profileId);
+  const [open, setOpen] = useStateOf<string | null>(profileId, null);
+  const [restoreError, setRestoreError] = useStateOf(profileId, '');
 
   // The versions of another profile never show under this one: "Restore"
   // sends the version with the shown profile.
-  const listed = loaded?.profileId === profileId ? loaded.versions : null;
-  const versions = listed ?? [];
+  const listed = useLoad<{ versions: Version[] }>(
+    profile ? `/api/v1/calibration-profiles/${encodeURIComponent(profile.id)}/versions` : null,
+    { revision: profile?.current_version_id ?? undefined },
+  );
+  const versions = [...(listed.data?.versions ?? [])].reverse();
+  const loadError = list.error ?? listed.error;
+  const error = restoreError || (loadError && t('calibration.profilesError', { message: loadError }));
 
-  useEffect(() => {
-    if (!profileId) return;
-    let active = true;
-    void requestJson<{ versions: Version[] }>(
-      `/api/v1/calibration-profiles/${encodeURIComponent(profileId)}/versions`,
-    )
-      .then((answer) => active && setLoaded({ profileId, versions: [...answer.versions].reverse() }))
-      .catch(
-        (reason: unknown) =>
-          active && setError(t('calibration.profilesError', { message: errorMessage(reason) })),
-      );
-    return () => {
-      active = false;
-    };
-  }, [profileId, generation]);
-
-  const profile = profiles.find((item) => item.id === profileId);
   // The station restores versions only for the current equipment.
   const equipment = profiles.find((item) => item.id === selectedId)?.equipment_id;
   const restorable = profile !== undefined && profile.equipment_id === equipment;
@@ -105,7 +77,7 @@ export default function CalibrationProfiles({
   async function restore(version: Version) {
     if (!profile) return;
     setBusy(true);
-    setError('');
+    setRestoreError('');
     try {
       await requestJson(`/api/v1/calibration-profiles/${encodeURIComponent(profile.id)}`, {
         method: 'PATCH',
@@ -114,7 +86,7 @@ export default function CalibrationProfiles({
       setOpen(null);
       onRestored();
     } catch (reason) {
-      setError(t('calibration.restoreError', { message: errorMessage(reason) }));
+      setRestoreError(t('calibration.restoreError', { message: errorMessage(reason) }));
     } finally {
       setBusy(false);
     }
@@ -136,10 +108,7 @@ export default function CalibrationProfiles({
           aria-label={t('calibration.profile')}
           value={profileId ?? ''}
           disabled={profiles.length === 0}
-          onChange={(event) => {
-            setChosen(event.target.value);
-            setOpen(null);
-          }}
+          onChange={(event) => setChosen(event.target.value)}
         >
           {profiles.length === 0 && <option value="">{t('calibration.noProfiles')}</option>}
           {profiles.map((item) => (
@@ -187,7 +156,7 @@ export default function CalibrationProfiles({
           </div>
         </dl>
       ) : (
-        listed && profile && <p>{t('calibration.noVersions')}</p>
+        listed.data && <p>{t('calibration.noVersions')}</p>
       )}
       <ol className="calibration-history" aria-label={t('calibration.history')}>
         {versions.map((version, index) => {

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Cpu, RotateCcw } from 'lucide-react';
 import { changeSettings, requestJson } from './api';
+import { performancePath } from './cameraPerformance';
 import { enumValues, groupKeys, settingSchema } from './settingsSchema';
 import './detectionSettings.css';
 import { EquipmentNote } from './EquipmentProfiles';
@@ -10,6 +11,7 @@ import SettingsForm from './SettingsForm';
 import { DEBUG_VIEWS, type DebugView } from './PreviewDebugOverlay';
 import { t } from './i18n';
 import { useHiddenSettings, useUiMode } from './uiMode';
+import { useLoad } from './useLoad';
 
 /** `detector.*` settings (docs/08 §5, appendix A). */
 type Fusion = 'single' | 'cascade' | 'consensus';
@@ -51,6 +53,43 @@ interface DetectionWork {
   fused: number;
   mean_us: number;
   methods: Record<DetectorId, MethodWork>;
+}
+
+/** The answer of the performance route; the station sends no document before the first capture. */
+type DetectionReport = {
+  running?: boolean;
+  detection?: DetectionWork | null;
+  tracker?: TrackerWork | null;
+} | null;
+
+interface Counters {
+  work: DetectionWork | null;
+  tracker: TrackerWork | null;
+  /** Share of the frames of the last poll interval that fail the confidence gate. */
+  confidenceRejects: number | null;
+  /** Share of the frames of the last poll interval without a target. */
+  noTarget: number;
+}
+const NO_COUNTERS: Counters = { work: null, tracker: null, confidenceRejects: null, noTarget: 0 };
+
+/**
+ * The shares over the last poll interval. The counters are cumulative, so
+ * the function compares `report` with the poll before it. A faint disc is
+ * noise of an image without a target: it has its own note.
+ */
+function count(report: DetectionReport, shown: Counters | null): Counters {
+  const { tracker: previous, confidenceRejects, noTarget } = shown ?? NO_COUNTERS;
+  const work = (report?.running && report.detection) || null;
+  const tracker = (report?.running && report.tracker) || null;
+  const processed = tracker && previous ? tracker.processed - previous.processed : 0;
+  if (!tracker || !previous || processed < 10) return { work, tracker, confidenceRejects, noTarget };
+  const faint = tracker.rej_faint - previous.rej_faint;
+  return {
+    work,
+    tracker,
+    confidenceRejects: (tracker.rej_confidence - previous.rej_confidence - faint) / processed,
+    noTarget: (tracker.rej_no_candidate - previous.rej_no_candidate + faint) / processed,
+  };
 }
 
 const FUSIONS = enumValues('detector', 'fusion') as Fusion[];
@@ -151,13 +190,6 @@ export default function DetectionSettings({
   previewing: boolean;
 }) {
   const [settings, setSettings] = useState<DetectorSettings | null>(null);
-  const [work, setWork] = useState<DetectionWork | null>(null);
-  // Share of frames failing the tracker's confidence gate over the last
-  // poll interval (counters are cumulative, so successive polls are diffed).
-  // A faint disc is noise of an image without a target: it has its own note.
-  const [confidenceRejects, setConfidenceRejects] = useState<number | null>(null);
-  const [noTarget, setNoTarget] = useState(0);
-  const previousTracker = useRef<TrackerWork | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const latestRequest = useRef(0);
@@ -184,37 +216,12 @@ export default function DetectionSettings({
     };
   }, []);
 
-  useEffect(() => {
-    setWork(null);
-    if (!deviceId) return;
-    let active = true;
-    const poll = () =>
-      void requestJson<{
-        running?: boolean;
-        detection?: DetectionWork | null;
-        tracker?: TrackerWork | null;
-      } | null>(`/api/v1/devices/cameras/${encodeURIComponent(deviceId)}/performance`)
-        .then((value) => {
-          if (!active) return;
-          setWork(value?.running ? (value.detection ?? null) : null);
-          const tracker = value?.running ? value.tracker : null;
-          const previous = previousTracker.current;
-          previousTracker.current = tracker ?? null;
-          if (!tracker || !previous || tracker.processed < previous.processed) return;
-          const processed = tracker.processed - previous.processed;
-          if (processed < 10) return;
-          const faint = tracker.rej_faint - previous.rej_faint;
-          setConfidenceRejects((tracker.rej_confidence - previous.rej_confidence - faint) / processed);
-          setNoTarget((tracker.rej_no_candidate - previous.rej_no_candidate + faint) / processed);
-        })
-        .catch(() => active && setWork(null));
-    poll();
-    const timer = window.setInterval(poll, 1000);
-    return () => {
-      active = false;
-      window.clearInterval(timer);
-    };
-  }, [deviceId]);
+  const poll = useLoad<Counters>(deviceId ? performancePath(deviceId) : null, {
+    read: async (path, signal, shown) => count(await requestJson<DetectionReport>(path, { signal }), shown),
+    pollMs: 1000,
+  });
+  const work = poll.error === null ? (poll.data?.work ?? null) : null;
+  const { confidenceRejects, noTarget } = poll.data ?? NO_COUNTERS;
 
   /**
    * Saves a `detector.*` merge patch. Choices show at once; the station's

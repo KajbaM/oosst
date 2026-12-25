@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { errorMessage, requestJson } from './api';
 import type { WizardState } from './CalibrationWizard';
 import { showInView } from './showInView';
 import { t } from './i18n';
 import { useDialogFocus } from './keyboard';
 import type { Snapshot, TargetSwapView } from './types';
+import { useLoad } from './useLoad';
 
 const WIZARD = '/api/v1/calibration/wizard';
 /** Poll period of the wizard state while the scale re-lock runs. */
@@ -36,39 +37,34 @@ export default function TargetSwapDialog({
   onSkip,
 }: Props) {
   const camera = snapshot.input_mode === 'camera';
-  const [wizard, setWizard] = useState<WizardState | null>(null);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
-  const [pollError, setPollError] = useState('');
+  // A re-lock can run already, for example after a reload.
+  const relockAllowed = camera && canRelock;
+  const relocks = (state: WizardState | null) => Boolean(state?.active && state.target_id === swap.to);
+  const {
+    data: wizard,
+    error: pollError,
+    replace,
+  } = useLoad<WizardState>(relockAllowed ? WIZARD : null, {
+    pollMs: (state) => (relocks(state) ? POLL_MS : null),
+  });
+  const running = relocks(wizard);
 
-  // The poll has its own error, so it does not remove the error of a command.
-  const send = useCallback(async (path: string, method = 'GET', body?: object) => {
-    const report = method === 'GET' ? setPollError : setError;
-    report('');
+  async function send(path: string, method: string, body?: object) {
+    setError('');
     try {
       const next = await requestJson<WizardState>(path, {
         method,
         body: body ? JSON.stringify(body) : undefined,
       });
-      setWizard(next);
+      replace(next);
       return next;
     } catch (reason) {
-      report(t('swap.error', { message: errorMessage(reason) }));
+      setError(t('swap.error', { message: errorMessage(reason) }));
       return null;
     }
-  }, []);
-
-  // A re-lock can run already, for example after a reload.
-  const relockAllowed = camera && canRelock;
-  useEffect(() => {
-    if (relockAllowed) void send(WIZARD);
-  }, [relockAllowed, send]);
-  const running = Boolean(wizard?.active && wizard.target_id === swap.to);
-  useEffect(() => {
-    if (!running) return;
-    const timer = window.setInterval(() => void send(WIZARD), POLL_MS);
-    return () => window.clearInterval(timer);
-  }, [running, send]);
+  }
 
   async function accept() {
     const accepted = await send(`${WIZARD}/accept`, 'POST');
@@ -144,7 +140,7 @@ export default function TargetSwapDialog({
         )}
         {(error || pollError) && (
           <p className="dialog-error" role="alert" ref={error ? showInView : undefined}>
-            {error || pollError}
+            {error || t('swap.error', { message: pollError ?? '' })}
           </p>
         )}
         <div className="dialog-actions">
