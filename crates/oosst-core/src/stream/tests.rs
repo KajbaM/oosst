@@ -180,7 +180,7 @@ fn fr_data_003_sys_perf_reader_accepts_other_encoders() {
 }
 
 #[test]
-fn fr_ext_001_reserved_kinds_golden_bytes() {
+fn fr_ext_001_sensor_kinds_golden_bytes() {
     let header = |size: &str, t0: &str| {
         format!("4F534331 0100 {size} 01000000 00000000 {t0} 0000000000000000")
     };
@@ -197,6 +197,31 @@ fn fr_ext_001_reserved_kinds_golden_bytes() {
     let rr_records = [at(0, HrRrRecord { rr_ms: 812.5 })];
     assert_eq!(HrRrRecord::encode_chunk(0, &rr_records).unwrap(), rr);
     assert_eq!(HrRrRecord::decode_chunk(&rr).unwrap(), rr_records);
+
+    // 250 000 µs after the chunk start, 14.5 breaths/min, flags 1, zero.
+    let resp_rate = hex(&(header("0C00", zero) + "90D00300 00006841 0100 0000"));
+    let rate_records = [at(
+        250_000,
+        RespRateRecord {
+            per_min: 14.5,
+            flags: 1,
+        },
+    )];
+    assert_eq!(
+        RespRateRecord::encode_chunk(0, &rate_records).unwrap(),
+        resp_rate
+    );
+    assert_eq!(
+        RespRateRecord::decode_chunk(&resp_rate).unwrap(),
+        rate_records
+    );
+    // The last two bytes have no meaning in this version (A12).
+    let mut newer = resp_rate;
+    newer[43] = 1;
+    assert_eq!(
+        RespRateRecord::decode_chunk(&newer),
+        Err(StreamError::ReservedNotZero)
+    );
 
     fn uniform<R: UniformRecord + PartialEq + std::fmt::Debug + Copy>(value: R, golden: &[u8]) {
         assert_eq!(
@@ -244,7 +269,8 @@ fn fr_ext_001_registry_lists_every_v1_kind() {
             "imu.v1",
             "resp.v1",
             "trigger.force.v1",
-            "ecg.v1"
+            "ecg.v1",
+            "resp.rate.v1"
         ]
     );
     for kind in StreamKind::ALL {
@@ -252,7 +278,6 @@ fn fr_ext_001_registry_lists_every_v1_kind() {
         assert_eq!(kind.record_size() == 0, kind.layout() == Layout::Cbor);
     }
     assert_eq!(StreamKind::Aim.layout().as_str(), "irregular");
-    assert!(StreamKind::HrRr.is_reserved() && !StreamKind::SysPerf.is_reserved());
     let unknown = StreamKind::from_id("gps.v1").unwrap_err();
     assert_eq!(unknown.to_string(), "unknown stream kind \"gps.v1\"");
 }
@@ -506,7 +531,7 @@ proptest! {
     }
 
     #[test]
-    fn fr_ext_001_reserved_irregular_kinds_round_trip(
+    fn fr_ext_001_irregular_sensor_kinds_round_trip(
         items in timeline((any::<u16>(), any::<u16>(), arb_f32()), 4_000_000), target_ms in 100u32..=10_000,
     ) {
         let bpm: Vec<_> = items.iter().map(|(t, f)| (at(t.t_us, HrBpmRecord { bpm: t.record.0, flags: t.record.1 }), *f)).collect();
@@ -518,6 +543,11 @@ proptest! {
         let decoded = decode_chunks::<HrRrRecord>(chunks.iter().map(|c| c.data.as_slice())).unwrap();
         let bits = |v: &[Timed<HrRrRecord>]| v.iter().map(|t| (t.t_us, t.record.rr_ms.to_bits())).collect::<Vec<_>>();
         prop_assert_eq!(bits(&decoded), bits(&rr.iter().map(|(t, _)| *t).collect::<Vec<_>>()));
+        let rate: Vec<_> = items.iter().map(|(t, f)| (at(t.t_us, RespRateRecord { per_min: t.record.2, flags: t.record.1 }), *f)).collect();
+        let chunks = write_all(&rate, target_ms);
+        let decoded = decode_chunks::<RespRateRecord>(chunks.iter().map(|c| c.data.as_slice())).unwrap();
+        let bits = |v: &[Timed<RespRateRecord>]| v.iter().map(|t| (t.t_us, t.record.per_min.to_bits(), t.record.flags)).collect::<Vec<_>>();
+        prop_assert_eq!(bits(&decoded), bits(&rate.iter().map(|(t, _)| *t).collect::<Vec<_>>()));
     }
 
     #[test]
@@ -567,6 +597,7 @@ proptest! {
             let _ = AimRecord::decode_chunk(&chunk);
             let _ = HrBpmRecord::decode_chunk(&chunk);
             let _ = HrRrRecord::decode_chunk(&chunk);
+            let _ = RespRateRecord::decode_chunk(&chunk);
             let _ = SysPerfRecord::decode_chunk(&chunk);
             let _ = decode_uniform_chunk::<AudioEnvRecord>(&chunk, rate);
             let _ = decode_uniform_chunk::<ImuRecord>(&chunk, rate);
@@ -595,7 +626,8 @@ fn nfr_sec_006_physiology_kinds_are_marked() {
         .filter(|kind| kind.is_physiology())
         .map(StreamKind::id)
         .collect();
-    assert!(marked.contains(&"hr.bpm.v1"), "{marked:?}");
-    assert!(marked.contains(&"resp.v1"), "{marked:?}");
-    assert!(!marked.contains(&"aim.v1"), "{marked:?}");
+    assert_eq!(
+        marked,
+        ["hr.bpm.v1", "hr.rr.v1", "resp.v1", "ecg.v1", "resp.rate.v1"]
+    );
 }

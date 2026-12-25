@@ -31,8 +31,8 @@ pub use channels::{
 pub use container::{ChunkHeader, CONTAINER_VERSION, FLAG_PAYLOAD_ZSTD, HEADER_SIZE, MAGIC};
 pub use records::{
     decode_uniform_chunk, encode_uniform_chunk, AimRecord, AudioEnvRecord, EcgRecord, FixedRecord,
-    HrBpmRecord, HrRrRecord, ImuRecord, IrregularRecord, RespRecord, TriggerForceRecord,
-    UniformRecord,
+    HrBpmRecord, HrRrRecord, ImuRecord, IrregularRecord, RespRateRecord, RespRecord,
+    TriggerForceRecord, UniformRecord,
 };
 pub use writer::{
     decode_chunks, decode_uniform_chunks, ChunkWriter, EncodedChunk, UniformChunkWriter,
@@ -64,8 +64,7 @@ impl Layout {
     }
 }
 
-/// Registered stream kinds v1, including the reserved future-sensor kinds
-/// (docs/16 §5.3, docs/18 §1 X1; FR-EXT-001).
+/// Registered stream kinds v1 (docs/16 §5.3, docs/18 §1 X1; FR-EXT-001).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum StreamKind {
     /// `aim.v1`: one record per processed camera frame.
@@ -74,23 +73,25 @@ pub enum StreamKind {
     AudioEnv,
     /// `sys.perf.v1`: diagnostics.
     SysPerf,
-    /// `hr.bpm.v1` (reserved).
+    /// `hr.bpm.v1`: heart rate of a sensor.
     HrBpm,
-    /// `hr.rr.v1` (reserved).
+    /// `hr.rr.v1`: one record per heartbeat.
     HrRr,
-    /// `imu.v1` (reserved).
+    /// `imu.v1`: acceleration and angular rate.
     Imu,
-    /// `resp.v1` (reserved).
+    /// `resp.v1`: respiration waveform.
     Resp,
-    /// `trigger.force.v1` (reserved).
+    /// `trigger.force.v1`: force on the trigger.
     TriggerForce,
-    /// `ecg.v1` (reserved).
+    /// `ecg.v1`: electrocardiogram.
     Ecg,
+    /// `resp.rate.v1`: respiration rate with its source and quality.
+    RespRate,
 }
 
 impl StreamKind {
     /// Every registered kind, in registry order.
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Aim,
         Self::AudioEnv,
         Self::SysPerf,
@@ -100,6 +101,7 @@ impl StreamKind {
         Self::Resp,
         Self::TriggerForce,
         Self::Ecg,
+        Self::RespRate,
     ];
 
     /// The `stream.kind` column value, for example `aim.v1`.
@@ -115,14 +117,10 @@ impl StreamKind {
             Self::Resp => "resp.v1",
             Self::TriggerForce => "trigger.force.v1",
             Self::Ecg => "ecg.v1",
+            Self::RespRate => "resp.rate.v1",
         }
     }
 
-    /// Looks up a kind id. Unknown kinds are an error the caller can skip
-    /// gracefully (docs/16 §5.3: readers must ignore unknown kinds).
-    ///
-    /// # Errors
-    /// [`StreamError::UnknownKind`] if `id` is not registered.
     /// True for a kind with the `physiology` tag (heart, respiration):
     /// physiological data stays local unless the user opts in (NFR-SEC-006,
     /// docs/18 §7).
@@ -130,6 +128,11 @@ impl StreamKind {
         self.tags().contains(&"physiology")
     }
 
+    /// Looks up a kind id. Unknown kinds are an error the caller can skip
+    /// gracefully (docs/16 §5.3: readers must ignore unknown kinds).
+    ///
+    /// # Errors
+    /// [`StreamError::UnknownKind`] if `id` is not registered.
     pub fn from_id(id: &str) -> Result<Self, StreamError> {
         Self::ALL
             .into_iter()
@@ -141,7 +144,7 @@ impl StreamKind {
     #[must_use]
     pub fn layout(self) -> Layout {
         match self {
-            Self::Aim | Self::HrBpm | Self::HrRr => Layout::Irregular,
+            Self::Aim | Self::HrBpm | Self::HrRr | Self::RespRate => Layout::Irregular,
             Self::SysPerf => Layout::Cbor,
             Self::AudioEnv | Self::Imu | Self::Resp | Self::TriggerForce | Self::Ecg => {
                 Layout::Uniform
@@ -156,7 +159,7 @@ impl StreamKind {
         match self {
             Self::Aim => 28,
             Self::HrBpm | Self::HrRr => 8,
-            Self::Imu => 12,
+            Self::Imu | Self::RespRate => 12,
             Self::Resp | Self::TriggerForce => 4,
             Self::AudioEnv | Self::Ecg => 2,
             Self::SysPerf => 0,
@@ -172,12 +175,6 @@ impl StreamKind {
             Self::SysPerf => Some(1.0),
             _ => None,
         }
-    }
-
-    /// Whether the kind is reserved for future sensors (docs/18).
-    #[must_use]
-    pub fn is_reserved(self) -> bool {
-        !matches!(self, Self::Aim | Self::AudioEnv | Self::SysPerf)
     }
 }
 
@@ -226,7 +223,7 @@ pub enum StreamError {
     UnsupportedVersion(u16),
     /// Flag bits this version does not define are set.
     UnknownFlags(u32),
-    /// The reserved header field is not zero.
+    /// A reserved field of the header or of a record is not zero.
     ReservedNotZero,
     /// The payload is compressed; the station adapter must decompress it.
     CompressedPayload,
@@ -291,7 +288,7 @@ impl fmt::Display for StreamError {
                 "stream chunk version {v} is not supported (this build reads version {CONTAINER_VERSION}); update OOSST"
             ),
             Self::UnknownFlags(flags) => write!(f, "stream chunk has unknown flag bits {flags:#010x}"),
-            Self::ReservedNotZero => write!(f, "stream chunk reserved header field is not zero"),
+            Self::ReservedNotZero => write!(f, "stream chunk has a reserved field that is not zero"),
             Self::CompressedPayload => write!(
                 f,
                 "stream chunk payload is zstd-compressed; the storage adapter must decompress it first"

@@ -10,7 +10,7 @@
 
 The user's first candidate device is a **Garmin Venu 4** smartwatch.
 
-*Planned 2026-12-24.* The project owner asked for the sensors. Six OpenSpec changes describe the work, in this order: `sensor-streams` (common base), `ble-heart-rate`, `respiration`, `gun-imu`, `trigger-pressure`, `garmin-watch-app`. No sensor code exists yet. ADR-026 (proposed) has the choice of the libraries, and `21` Q-SEN-1 to Q-SEN-12 have the questions for the owner. *2026-12-25:* prototypes outside the repository checked the BLE link (ADR-026, §9), and §10 has the test of the watch.
+*Planned 2026-12-24.* The project owner asked for the sensors. Six OpenSpec changes describe the work, in this order: `sensor-streams` (common base), `ble-heart-rate`, `respiration`, `gun-imu`, `trigger-pressure`, `garmin-watch-app`. *Started 2026-12-25:* the owner gave the order for the common base with simulated sensors (`21` Q-SEN-2). ADR-026 (proposed) has the choice of the libraries, and `21` Q-SEN-1 to Q-SEN-12 have the questions for the owner. Prototypes outside the repository checked the BLE link (ADR-026, §9), and §10 has the test of the watch.
 
 ---
 
@@ -18,7 +18,7 @@ The user's first candidate device is a **Garmin Venu 4** smartwatch.
 
 | # | Extension point | Where | v1 deliverable |
 |---|---|---|---|
-| X1 | **Stream registry**: stream kinds with layout, channels, units, scales, nominal rate and semantic tags | `oosst-core::stream` | Registry with `aim.v1`, `audio.env.v1` and `sys.perf.v1`, **plus** the reserved kinds `hr.bpm.v1`, `hr.rr.v1`, `ecg.v1`, `imu.v1`, `resp.v1` and `trigger.force.v1`, with encode/decode tests |
+| X1 | **Stream registry**: stream kinds with layout, channels, units, scales, nominal rate and semantic tags | `oosst-core::stream` | Registry with `aim.v1`, `audio.env.v1` and `sys.perf.v1`, **plus** the sensor kinds `hr.bpm.v1`, `hr.rr.v1`, `ecg.v1`, `imu.v1`, `resp.v1`, `trigger.force.v1` and `resp.rate.v1`, with encode/decode tests |
 | X2 | **Generic storage of any stream** | `16-data-model-and-storage.md` §4.4, §5 | `stream` / `stream_chunk` tables used by v1 data. Unknown kinds round-trip through export/import. |
 | X3 | **Source adapter interface** | `oosst-station::sources` | The camera, audio and simulator adapters implement it, which proves the interface |
 | X4 | **Per-stream clock model** | `oosst-core::sync` | Used by audio in v1. Generic for other sources. |

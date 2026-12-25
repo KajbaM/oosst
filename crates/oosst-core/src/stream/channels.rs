@@ -4,8 +4,8 @@
 //! Each registered kind lists its channels in record order. A channel has
 //! a name, a storage type, a unit, a scale from the stored value to the
 //! unit, and semantic tags. A generic reader (timeline lane, export, a
-//! future sensor view) can plot or convert any channel from this data
-//! alone. It does not need code for the kind.
+//! sensor view) can plot or convert any channel from this data alone. It
+//! does not need code for the kind.
 
 use super::{Layout, StreamKind};
 use serde::Serialize;
@@ -87,7 +87,6 @@ pub struct KindDescriptor {
     /// Bytes per record including `dt_us`; 0 for CBOR.
     pub record_size: u16,
     pub nominal_rate_hz: Option<f64>,
-    pub reserved: bool,
     /// Semantic tags of the kind (for example `aim`, `physiology`).
     pub tags: &'static [&'static str],
     pub channels: &'static [Channel],
@@ -244,6 +243,18 @@ const TRIGGER_FORCE: &[Channel] = &[ch("force", F32, "N", Identity, &["trigger.f
 
 const ECG: &[Channel] = &[ch("ecg", I16, "µV", Identity, &["heart.ecg", "plot"])];
 
+const RESP_RATE: &[Channel] = &[
+    ch(
+        "rate",
+        F32,
+        "1/min",
+        Identity,
+        &["respiration.rate", "plot"],
+    ),
+    ch("flags", U16, "", Identity, &["bitfield"]),
+    ch("zero", U16, "", Identity, &["padding"]),
+];
+
 impl StreamKind {
     /// Channels in record order (docs/18 §1 X1). Irregular kinds also store
     /// `dt_us` first; it is not listed. Implements FR-EXT-001.
@@ -259,6 +270,7 @@ impl StreamKind {
             Self::Resp => RESP,
             Self::TriggerForce => TRIGGER_FORCE,
             Self::Ecg => ECG,
+            Self::RespRate => RESP_RATE,
         }
     }
 
@@ -270,7 +282,7 @@ impl StreamKind {
             Self::AudioEnv => &["audio", "lane"],
             Self::SysPerf => &["diagnostics"],
             Self::HrBpm | Self::HrRr | Self::Ecg => &["physiology", "heart", "sensor"],
-            Self::Resp => &["physiology", "respiration", "sensor"],
+            Self::Resp | Self::RespRate => &["physiology", "respiration", "sensor"],
             Self::Imu => &["motion", "sensor"],
             Self::TriggerForce => &["trigger", "sensor"],
         }
@@ -290,7 +302,6 @@ impl StreamKind {
             layout: self.layout().as_str(),
             record_size: self.record_size(),
             nominal_rate_hz: self.nominal_rate_hz(),
-            reserved: self.is_reserved(),
             tags: self.tags(),
             channels: self.channels(),
         }
@@ -365,7 +376,6 @@ mod tests {
         assert_eq!(aim["id"], "aim.v1");
         assert_eq!(aim["layout"], "irregular");
         assert_eq!(aim["record_size"], 28);
-        assert_eq!(aim["reserved"], false);
         assert_eq!(aim["channels"][0]["name"], "x_mm");
         assert_eq!(aim["channels"][0]["unit"], "mm");
         assert_eq!(aim["channels"][0]["type"], "f32");
@@ -375,5 +385,16 @@ mod tests {
         assert_eq!(imu["channels"][0]["scale"]["type"], "per_meta_lsb");
         assert_eq!(imu["channels"][0]["scale"]["key"], "acc_lsb_per_g");
         assert_eq!(json[1]["nominal_rate_hz"], 500.0);
+        let resp_rate = &json[9];
+        assert_eq!(resp_rate["id"], "resp.rate.v1");
+        assert_eq!(resp_rate["layout"], "irregular");
+        assert_eq!(resp_rate["channels"][0]["unit"], "1/min");
+        // A station records each kind of the registry: no kind has a mark
+        // that keeps it for later.
+        assert!(json
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|kind| kind.get("reserved").is_none()));
     }
 }
