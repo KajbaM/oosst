@@ -181,6 +181,10 @@ export function createSignalOutput(
     clockChanged(): void {
       scheduler.clockChanged();
     },
+    /** Another session: its cues have another session clock. */
+    sessionChanged(): void {
+      scheduler.stop();
+    },
     /** The signal choice of this client. It applies to each cue that is not due yet. */
     setChoice(next: SignalChoice): void {
       if (next === choice) return;

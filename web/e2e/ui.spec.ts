@@ -294,6 +294,14 @@ test('FR-UI-004 NFR-REL-011 banners and toasts for version, storage and rejected
   await expect(page.getByText('CREATED', { exact: true })).toBeVisible();
   mock.send({ ...rejected('no_session', 'No running session'), seq: 5 });
   await expect(toast).toContainText('No running session');
+  // Two errors with the same text are two events: each one gives a toast.
+  const failed = page.getByRole('alert', { name: 'Station message' });
+  for (const seq of [6, 7]) {
+    mock.send({ type: 'error', seq, data: { message: 'disk full again' } });
+    await expect(failed).toContainText('disk full again');
+    await failed.getByRole('button', { name: 'Dismiss message' }).click();
+    await expect(failed).toHaveCount(0);
+  }
 });
 
 test('FR-UI-002 view settings are per client under oosst.v1.view.*', async ({ page }) => {

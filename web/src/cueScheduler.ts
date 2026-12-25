@@ -187,11 +187,16 @@ export class CueScheduler {
     return this.count;
   }
 
-  /** Cancels each cue that did not start yet. */
+  /**
+   * Cancels each cue that is not due yet and forgets all cues. The next
+   * session can have a cue with the same session time, type and value.
+   */
   stop(): void {
-    for (const entry of this.pending.values()) entry.handle?.cancel();
+    const now = this.now();
+    for (const entry of this.pending.values()) if (now < entry.atMs) entry.handle?.cancel();
     this.pending.clear();
     this.waiting.clear();
+    this.seen.clear();
   }
 
   private schedule(key: string, cue: SignalCue, atMs: number, now: number): void {
