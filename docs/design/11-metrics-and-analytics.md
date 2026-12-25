@@ -210,6 +210,8 @@ The core computes all of these in one call (`session_stats::session_statistics`,
 
 ## 5. Analyses and graphs
 
+*(2026-12-25, `history-refresh`)* Each graph of this section uses one target. In a session with a target swap, the graphs use the shots of the scope on the target of the selected shot. A model session gives the shots on its first target.
+
 | Graph | Content | classic equivalent |
 |---|---|---|
 | **Trace** | Target with the coloured trace (`13` §10.2), single shot or **all traces** of a scope overlaid | Trace (F5), All traces |

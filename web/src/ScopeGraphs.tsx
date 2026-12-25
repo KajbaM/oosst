@@ -5,12 +5,13 @@ import { Plot } from './AnalysisCharts';
 import type { MetricRows } from './chartData';
 import { statisticsShotsJson } from './GroupStatistics';
 import { statisticsShots } from './shotNumbers';
+import { shotsOnFace } from './sessionFace';
 import { t } from './i18n';
 import { tabListKeyDown } from './keyboard';
 import { coordinationRange, intervalBars, scopeTraceInput } from './scopeGraphData';
 import { useAppSetting } from './appSettings';
 import type { TraceAnswer } from './traceOverlay';
-import type { Shot, Target } from './types';
+import type { Shot, Snapshot, Target } from './types';
 import { useLoad } from './useLoad';
 
 type Tab = 'distance' | 'coordination' | 'shift' | 'speed' | 'intervals' | 'probability';
@@ -50,10 +51,13 @@ interface Model {
 
 /** The scope curves of another saved session; `null` for a session without result shots. */
 async function readModel(path: string, signal: AbortSignal): Promise<Model | null> {
-  const detail = await requestJson<{ snapshot: { title: string; shots: Shot[] }; target: Target }>(path, {
-    signal,
-  });
-  const valid = statisticsShots(detail.snapshot.shots).slice(0, MAX_SHOTS);
+  const detail = await requestJson<{
+    snapshot: { title: string; shots: Shot[]; faces?: Snapshot['faces'] };
+    target: Target;
+  }>(path, { signal });
+  const { shots, faces } = detail.snapshot;
+  // The curves have one target, so a session with a target swap gives its first face.
+  const valid = shotsOnFace(statisticsShots(shots), faces, detail.target.id).slice(0, MAX_SHOTS);
   if (!valid.length) return null;
   const numbers = valid.map((shot) => shot.number);
   const { traces } = await requestJson<{ traces: TraceAnswer[] }>(tracesPath(path, numbers), { signal });
@@ -76,15 +80,22 @@ export default function ScopeGraphs({
   shots,
   rows,
   target,
+  oneFace,
+  revision,
   modelId,
   onModelId,
 }: {
   sessionId: string;
   /** The other saved sessions: each one can be the model. */
   sessions: { id: string; title: string }[];
+  /** The shots of the statistics scope on the face `target`. */
   shots: Shot[];
   rows: MetricRows;
   target: Target;
+  /** The session has a target swap: the graphs name their face. */
+  oneFace: boolean;
+  /** A new value reads the traces again. */
+  revision: number;
   /** The model session (FR-PAR-006); History holds it for the compare panel. */
   modelId: string;
   onModelId: (id: string) => void;
@@ -93,12 +104,12 @@ export default function ScopeGraphs({
   // Compare with model (FR-PAR-006): another saved session.
   const { data: model, error: modelError } = useLoad<Model | null>(
     modelId ? `/api/v1/history/sessions/${encodeURIComponent(modelId)}` : null,
-    { read: readModel },
+    { read: readModel, revision },
   );
   const numbers = shots.slice(0, MAX_SHOTS).map((shot) => shot.number);
   const { data: scopeTraces, error: tracesError } = useLoad<{ traces: TraceAnswer[] }>(
     numbers.length ? tracesPath(`/api/v1/history/sessions/${encodeURIComponent(sessionId)}`, numbers) : null,
-    { subject: sessionId },
+    { subject: sessionId, revision },
   );
   const answers = scopeTraces?.traces;
   const targetJson = JSON.stringify(target);
@@ -286,6 +297,9 @@ export default function ScopeGraphs({
         <p className="form-error" role="alert">
           {t('compare.failed', { message: tracesError ?? modelError ?? '' })}
         </p>
+      )}
+      {oneFace && (
+        <p className="analysis-charts-caption">{t('scopeGraphs.oneFace', { target: target.name })}</p>
       )}
       {caption && <p className="analysis-charts-caption">{caption}</p>}
       <Plot label={t(`scopeGraphs.tab.${tab}`)} x={plot.x} series={plot.series} bars={plot.bars} />

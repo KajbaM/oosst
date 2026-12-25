@@ -33,6 +33,7 @@ export function useRecordedEpisode({
   number,
   target,
   faces,
+  revision,
 }: {
   sessionId: string | null;
   number: number | null;
@@ -40,12 +41,14 @@ export function useRecordedEpisode({
   target: Target | null;
   /** The faces of a session with a target swap. */
   faces: Snapshot['faces'];
+  /** A new value reads the episode again. */
+  revision: number;
 }) {
   const [answer, setAnswer] = useState<EpisodeAnswer | null>(null);
   const model = useRef<LiveTrace | null>(null);
   const facesJson = target ? JSON.stringify([target, faces ?? null]) : null;
   // The answer of another request never shows (NFR-USA-009).
-  const request = JSON.stringify([sessionId, number, facesJson]);
+  const request = JSON.stringify([sessionId, number, facesJson, revision]);
   useEffect(() => {
     if (!sessionId || number === null || !facesJson) return;
     const [first, later] = JSON.parse(facesJson) as [Target, Snapshot['faces'] | null];
