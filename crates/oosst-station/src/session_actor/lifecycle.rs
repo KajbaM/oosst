@@ -336,12 +336,14 @@ impl Actor {
         self.take_sensors();
         let t_us = self.clock_us;
         // A shot edit that changes which shots count changes `interval_s`
-        // of the next shot (Q-MET-5, `live-metrics-consistency`).
+        // of the next shot (Q-MET-5, `live-metrics-consistency`). A shot of
+        // the kind `calibration` does not count.
         let edited = match &command {
             EngineCommand::Delete { shot_id }
             | EngineCommand::Restore { shot_id }
             | EngineCommand::Exclude { shot_id }
-            | EngineCommand::Include { shot_id } => Some(shot_id.0),
+            | EngineCommand::Include { shot_id }
+            | EngineCommand::ChangeKind { shot_id, .. } => Some(shot_id.0),
             _ => None,
         };
         let engine = self
@@ -362,14 +364,15 @@ impl Actor {
             })?;
         self.apply_effects(effects);
         self.mark_changed();
-        if let Some(shot_t_us) = edited.and_then(|id| {
-            self.snapshot
-                .shots
-                .iter()
-                .find(|shot| shot.id == id)
-                .map(|shot| shot.t_us)
-        }) {
+        let edited = edited.and_then(|id| self.snapshot.shots.iter().find(|shot| shot.id == id));
+        if let Some((id, shot_t_us, counts)) =
+            edited.map(|shot| (shot.id, shot.t_us, shot.counts_in_results()))
+        {
             self.mark_next_shot_stale(shot_t_us);
+            // The shot before a restored shot can be another one now.
+            if counts {
+                self.mark_metrics_stale(id);
+            }
         }
         Ok(())
     }
