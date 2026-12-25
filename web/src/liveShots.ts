@@ -87,7 +87,7 @@ export class LiveShots {
         this.requestLoad();
         return this.list;
       }
-      this.list = [...this.list.slice(0, offset), ...next.shots];
+      this.list = keepEqual(this.list, [...this.list.slice(0, offset), ...next.shots]);
     } else if (revision > this.revisionValue) {
       this.requestLoad();
     }
@@ -140,7 +140,7 @@ export class LiveShots {
   }
 
   private replace(shots: Shot[], revision: number): Shot[] {
-    this.list = [...shots];
+    this.list = keepEqual(this.list, [...shots]);
     this.revisionValue = revision;
     this.stale = false;
     // A `shot.*` message newer than this list came during the load.
@@ -210,6 +210,21 @@ export class LiveShots {
         }
       });
   }
+}
+
+/**
+ * The list `next`, with the objects of `current` for the equal shots, or
+ * `current` when all shots are equal. Each `state` message has the last
+ * shots again. The same objects tell the views that nothing changed, so
+ * they do not calculate the statistics again (NFR-PERF-015).
+ */
+function keepEqual(current: Shot[], next: Shot[]): Shot[] {
+  const list = next.map((shot, index) => {
+    const old = current[index];
+    return old === shot || (old && JSON.stringify(old) === JSON.stringify(shot)) ? old : shot;
+  });
+  const same = list.length === current.length && list.every((shot, index) => shot === current[index]);
+  return same ? current : list;
 }
 
 /** The shot record of a message without the message fields. */

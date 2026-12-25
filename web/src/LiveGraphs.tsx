@@ -3,14 +3,11 @@ import uPlot from 'uplot';
 import 'uplot/dist/uPlot.min.css';
 import type { RingReference } from './coach/ringReference';
 import { t } from './i18n';
-import type { LiveGraphPoint } from './types';
+import { GRAPH_STRIDE, graphSeries, useLiveView } from './liveView';
 import { canvasColor, chartColors, useTheme } from './theme';
 import { useLatest } from './useLatest';
 
 interface Props {
-  points: LiveGraphPoint[];
-  /** The series is relative to a shot (0 = shot) rather than to now. */
-  atShot: boolean;
   controlMs: number;
   /** Ring reference lines of the distance graph (FR-COACH-004). */
   references?: RingReference[];
@@ -23,22 +20,7 @@ interface Overlay {
   controlMs: number;
 }
 
-function series(points: LiveGraphPoint[]): uPlot.AlignedData {
-  const x: number[] = [];
-  const distance: (number | null)[] = [];
-  const speed: (number | null)[] = [];
-  for (const [index, point] of points.entries()) {
-    if (index > 0 && point.break_before) {
-      x.push(point.relative_s);
-      distance.push(null);
-      speed.push(null);
-    }
-    x.push(point.relative_s);
-    distance.push(point.distance_mm);
-    speed.push(point.speed_mm_s);
-  }
-  return [x, distance, speed];
-}
+const NO_SAMPLES = new Float64Array(0);
 
 /** Draws each reference distance as a dashed horizontal line. */
 function drawReferences(plot: uPlot, references: RingReference[]) {
@@ -183,7 +165,11 @@ function makePlot(
  * The plots are created once and fed with `setData`, so they can follow the
  * live trace every frame.
  */
-export default function LiveGraphs({ points, atShot, controlMs, references = [] }: Props) {
+export default function LiveGraphs({ controlMs, references = [] }: Props) {
+  const view = useLiveView();
+  const points = view?.graph ?? NO_SAMPLES;
+  // The series is relative to a shot (0 = shot) rather than to now.
+  const atShot = Boolean(view?.live?.at_shot);
   const distanceHost = useRef<HTMLDivElement>(null);
   const speedHost = useRef<HTMLDivElement>(null);
   const plots = useRef<uPlot[]>([]);
@@ -196,7 +182,7 @@ export default function LiveGraphs({ points, atShot, controlMs, references = [] 
   useEffect(() => {
     if (!distanceHost.current || !speedHost.current) return;
     const lines = JSON.parse(referenceKey) as RingReference[];
-    const data = series(latest.current);
+    const data = graphSeries(latest.current);
     plots.current = [
       makePlot(distanceHost.current, t('live.distance'), 'mm', 'var(--series-teal)', 1, overlay, data, lines),
       makePlot(speedHost.current, t('live.speed'), 'mm/s', 'var(--series-blue)', 2, overlay, data),
@@ -216,7 +202,7 @@ export default function LiveGraphs({ points, atShot, controlMs, references = [] 
   }, [referenceKey, theme, latest, overlay]);
 
   useEffect(() => {
-    const data = series(points);
+    const data = graphSeries(points);
     for (const plot of plots.current) plot.setData(data);
   }, [points, atShot, controlMs]);
 
@@ -224,7 +210,7 @@ export default function LiveGraphs({ points, atShot, controlMs, references = [] 
     <section
       className="live-graphs"
       aria-label={t('live.liveDistanceSpeedGraphs')}
-      data-graph-points={points.length}
+      data-graph-points={points.length / GRAPH_STRIDE}
     >
       <header>
         <span className="eyebrow">{atShot ? t('live.lastShot0Shot') : t('live.currentTrace0Now')}</span>

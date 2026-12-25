@@ -4,7 +4,9 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import apTarget from '../../data/targets/issf_10m_air_pistol.json';
 import fixture from '../../testdata/display/trace_smoothing.json';
 import { LiveTrace, display_settings_json, initSync } from '../pkg/oosst_wasm';
-import type { TraceRender } from './types';
+import type { DisplayPreferences } from './displayPreferences';
+import { SEGMENT_STRIDE, styledTrace, unpackTrace, type TraceSegments } from './traceSegments';
+import type { Target } from './types';
 
 // The web draws the trace through the core in WASM (A2). The fixture holds
 // the native core output (`oosst-core` smoothing.rs, FR-DET-011).
@@ -21,22 +23,21 @@ function trace(): LiveTrace {
 }
 
 /** The polyline vertices of the rendered segments, with a new run at each break. */
-function vertices(render: TraceRender): Row[] {
+function vertices(segments: TraceSegments): Row[] {
   const rows: Row[] = [];
-  for (const segment of render.segments) {
-    const from: Row = [segment.from.x_mm, segment.from.y_mm, segment.from.t_us];
+  for (let at = 0; at < segments.numbers.length; at += SEGMENT_STRIDE) {
+    const [fromX, fromY, fromUs, toX, toY, toUs] = segments.numbers.subarray(at, at + 6);
+    const from: Row = [fromX, fromY, fromUs];
     const last = rows.at(-1);
     if (!last || last.some((value, index) => value !== from[index])) rows.push(from);
-    rows.push([segment.to.x_mm, segment.to.y_mm, segment.to.t_us]);
+    rows.push([toX, toY, toUs]);
   }
   return rows;
 }
 
-function styled(model: LiveTrace, smoothing: 'off' | 'one_euro'): TraceRender {
-  const settings = JSON.parse(display_settings_json('')) as Record<string, unknown>;
-  return JSON.parse(
-    model.render_styled_json(JSON.stringify(apTarget), JSON.stringify({ ...settings, smoothing }), 0, 0, -1),
-  ) as TraceRender;
+function styled(model: LiveTrace, smoothing: 'off' | 'one_euro'): TraceSegments {
+  const settings = JSON.parse(display_settings_json('')) as DisplayPreferences;
+  return styledTrace(model, apTarget as Target, { ...settings, smoothing }, null, 0, 0).segments;
 }
 
 describe('FR-LIVE-002 FR-DET-011 trace smoothing', () => {
@@ -52,7 +53,7 @@ describe('FR-LIVE-002 FR-DET-011 trace smoothing', () => {
     const raw = vertices(styled(model, 'off'));
     expect(raw).toEqual(fixture.samples);
     expect(raw).not.toEqual(fixture.smoothed);
-    expect(vertices(JSON.parse(model.render_json()) as TraceRender)).toEqual(fixture.samples);
+    expect(vertices(unpackTrace(model.render_packed()).segments)).toEqual(fixture.samples);
     model.free();
   });
 });

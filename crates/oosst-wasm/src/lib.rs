@@ -3,6 +3,8 @@ use wasm_bindgen::prelude::*;
 
 #[cfg(feature = "crosscheck")]
 pub mod crosscheck;
+pub mod packed;
+use packed::PackedTrace;
 
 /// The cross-check digests that the build script computed natively from
 /// `src/crosscheck.rs` (docs/20 M2, NFR-MAIN-006).
@@ -33,6 +35,8 @@ pub struct LiveTrace {
     /// Metric settings of the station (`set_metric_settings_json`); the
     /// control time comes from `set_control_ms`.
     metric_params: oosst_core::metrics::MetricParams,
+    /// Target and display settings of `render_styled` (`set_style_json`).
+    style: Option<(Target, oosst_core::display::DisplaySettings)>,
 }
 
 impl Default for LiveTrace {
@@ -49,6 +53,7 @@ impl LiveTrace {
             inner: oosst_core::trace::LiveTrace::default(),
             target: None,
             metric_params: oosst_core::metrics::MetricParams::default(),
+            style: None,
         }
     }
 
@@ -132,13 +137,21 @@ impl LiveTrace {
         serde_json::to_string(&metrics).map_err(|error| JsValue::from_str(&error.to_string()))
     }
     /// Distance and smoothed speed series of the current trace relative to
-    /// its shot (or newest sample).
-    pub fn live_graph_json(&self) -> Result<String, JsValue> {
-        serde_json::to_string(&oosst_core::live::live_graph(
-            &self.inner.points(),
-            self.inner.shot_t_us(),
-        ))
-        .map_err(|error| JsValue::from_str(&error.to_string()))
+    /// its shot (or newest sample): for each sample the time (s), the
+    /// distance (mm), the speed (mm/s, NaN without a speed) and 1 for a path
+    /// break before the sample.
+    pub fn live_graph(&self) -> Vec<f64> {
+        oosst_core::live::live_graph(&self.inner.points(), self.inner.shot_t_us())
+            .into_iter()
+            .flat_map(|point| {
+                [
+                    point.relative_s,
+                    point.distance_mm,
+                    point.speed_mm_s.unwrap_or(f64::NAN),
+                    f64::from(u8::from(point.break_before)),
+                ]
+            })
+            .collect()
     }
     /// Tracking quality over the newest `window_ms` of the live trace
     /// (FR-TRK-005; simulator and other traces without tracker counters),
@@ -172,10 +185,6 @@ impl LiveTrace {
         if t_us.is_finite() {
             self.inner.observe_absence(t_us as i64);
         }
-    }
-    pub fn replay_json(&self, playhead_us: f64) -> Result<String, JsValue> {
-        serde_json::to_string(&self.inner.render_at(playhead_us as i64))
-            .map_err(|error| JsValue::from_str(&error.to_string()))
     }
     /// Applies a broadcast shot correction: samples at or after `from_us`
     /// (all when `from_us` is not finite) move by (dx, dy) (FR-CAL-014).
@@ -228,42 +237,57 @@ impl LiveTrace {
             .map_err(|error| JsValue::from_str(&error.to_string()))
     }
 
-    pub fn render_styled_json(
-        &self,
+    /// The state of the trace without its segments: the phase, the times and
+    /// the counts. The views read it for each frame (NFR-PERF-015).
+    pub fn state_json(&self) -> Result<String, JsValue> {
+        serde_json::to_string(&self.inner.render_state())
+            .map_err(|error| JsValue::from_str(&error.to_string()))
+    }
+
+    /// The complete trace with the time colours of the preset.
+    pub fn render_packed(&self) -> Result<PackedTrace, JsValue> {
+        PackedTrace::new(self.inner.render()).map_err(|error| JsValue::from_str(&error))
+    }
+
+    /// Sets the target and the display settings of `render_styled`. A view
+    /// calls it when one of them changes, not for each frame.
+    pub fn set_style_json(
+        &mut self,
         target_json: &str,
         settings_json: &str,
-        center_x: f64,
-        center_y: f64,
-        playhead_us: f64,
-    ) -> Result<String, JsValue> {
+    ) -> Result<(), JsValue> {
         let target: Target = serde_json::from_str(target_json)
             .map_err(|error| JsValue::from_str(&error.to_string()))?;
         let settings: oosst_core::display::DisplaySettings = serde_json::from_str(settings_json)
             .map_err(|error| JsValue::from_str(&error.to_string()))?;
         settings.validate().map_err(JsValue::from_str)?;
-        // The custom colours, the palette and the smoothing come from the
-        // settings (FR-PAR-002, FR-DET-011); the core draws the segments.
-        let colors = settings.time_colors(self.inner.control_us());
-        let full = self.inner.render_with(&colors, settings.smoothing);
-        let (render, speed_max) = if playhead_us.is_finite() && playhead_us >= 0.0 {
-            // Replay keeps the complete trace's speed scale.
-            (
-                self.inner
-                    .render_at_with(&colors, settings.smoothing, playhead_us as i64),
-                Some(oosst_core::display::trace_speed_max(&full)),
-            )
-        } else {
-            (full, None)
-        };
-        serde_json::to_string(&oosst_core::display::style_trace_with(
-            render,
-            &settings,
-            &target,
-            &colors,
+        self.style = Some((target, settings));
+        Ok(())
+    }
+
+    /// The trace with the display settings of `set_style_json`, up to
+    /// `playhead_us` (a negative number: the complete trace). The centre is
+    /// the group centre of the group colours.
+    pub fn render_styled(
+        &self,
+        center_x: f64,
+        center_y: f64,
+        playhead_us: f64,
+    ) -> Result<PackedTrace, JsValue> {
+        let (target, settings) = self
+            .style
+            .as_ref()
+            .ok_or_else(|| JsValue::from_str("The trace has no display settings"))?;
+        let playhead =
+            (playhead_us.is_finite() && playhead_us >= 0.0).then_some(playhead_us as i64);
+        let render = oosst_core::display::styled_trace(
+            &self.inner,
+            settings,
+            target,
             (center_x, center_y),
-            speed_max,
-        ))
-        .map_err(|error| JsValue::from_str(&error.to_string()))
+            playhead,
+        );
+        PackedTrace::new(render).map_err(|error| JsValue::from_str(&error))
     }
 }
 
@@ -1232,8 +1256,14 @@ mod tests {
             serde_json::from_str(&trace.render_json().expect("render")).expect("JSON");
         assert_eq!(render["points"], 2);
         assert_eq!(render["finished"], true);
-        let replay: serde_json::Value =
-            serde_json::from_str(&trace.replay_json(50_000.0).expect("replay")).expect("JSON");
+        trace
+            .set_style_json(
+                include_str!("../../../data/targets/issf_10m_air_pistol.json"),
+                &super::display_settings_json("").expect("settings"),
+            )
+            .expect("style");
+        let replay = trace.render_styled(0.0, 0.0, 50_000.0).expect("replay");
+        let replay: serde_json::Value = serde_json::from_str(&replay.state_json()).expect("JSON");
         assert_eq!(replay["head"]["x_mm"], 5.0);
     }
     #[test]
@@ -1288,10 +1318,10 @@ mod tests {
                 .expect("JSON");
         assert_eq!(live["at_shot"], true);
         assert_eq!(live["aap_dev_mm"], 5.0);
-        let graph: serde_json::Value =
-            serde_json::from_str(&trace.live_graph_json().expect("graph")).expect("JSON");
-        assert_eq!(graph.as_array().expect("array").len(), 101);
-        assert_eq!(graph[100]["relative_s"], 0.0);
+        let graph = trace.live_graph();
+        assert_eq!(graph.len(), 101 * 4);
+        assert_eq!(graph[..4], [-1.0, 2.0, 0.0, 1.0]);
+        assert_eq!(graph[400..], [0.0, 2.0, 0.0, 0.0]);
     }
 
     #[test]

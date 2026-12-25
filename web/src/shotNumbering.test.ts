@@ -6,9 +6,10 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { initSync } from '../pkg/oosst_wasm';
 import CompositeView from './CompositeView';
 import LivePanel from './LivePanel';
+import { liveView } from './liveView';
 import { recordLabel, shotName, statisticsShots } from './shotNumbers';
 import ShotSummary from './ShotSummary';
-import type { LiveMetrics, Shot } from './types';
+import type { LiveMetrics, Shot, TraceState } from './types';
 
 // The views call the shared core through WASM (A2), as in the browser.
 beforeAll(() => {
@@ -59,6 +60,7 @@ describe('FR-SES-006 FR-LIVE-003 display numbers in the live views', () => {
 
   afterEach(() => {
     act(() => root.unmount());
+    liveView.set(null);
     host.remove();
   });
 
@@ -66,12 +68,12 @@ describe('FR-SES-006 FR-LIVE-003 display numbers in the live views', () => {
     const active = session().filter((shot) => shot.status !== 'deleted');
     const last = active.at(-1);
     act(() => {
+      liveView.set({ trace: { points: 0 } as TraceState, live, graph: new Float64Array(0) });
       root.render(
         createElement('div', null, [
           createElement(ShotSummary, { key: 'summary', shots: active, metrics: null, mode: 'decimal' }),
           createElement(LivePanel, {
             key: 'live',
-            live,
             controlMs: 1000,
             onControlMs: () => {},
             lastShot: last,

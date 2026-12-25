@@ -69,6 +69,19 @@ describe('FR-NET-010 live shot list', () => {
     expect(loads()).toBe(0);
   });
 
+  it('nfr_perf_015_a_state_with_equal_shots_keeps_the_same_list', () => {
+    const { live } = rig(() => snapshot(shots(4), 1));
+    const first = live.accept(snapshot(shots(4), 1));
+    expect(live.accept(snapshot(shots(4), 1, 2))).toBe(first);
+    expect(live.accept(snapshot(shots(4), 1))).toBe(first);
+    const changed = shots(4);
+    changed[3] = shot(3, { score_tenths: 95 });
+    const next = live.accept(snapshot(changed, 2));
+    expect(next).not.toBe(first);
+    expect(next[2]).toBe(first[2]);
+    expect(next[3].score_tenths).toBe(95);
+  });
+
   it('fr_net_010_state_with_a_higher_revision_loads_the_list', async () => {
     const { live, finish, loads } = rig(() => snapshot(shots(26), 32));
     live.accept(snapshot(shots(25), 30));

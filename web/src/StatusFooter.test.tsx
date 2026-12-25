@@ -30,7 +30,6 @@ describe('FR-UI-001 input text of the footer', () => {
           snapshot={snapshot}
           status={status}
           traceTrackingPct={null}
-          tracePoints={0}
         />,
       ),
     );

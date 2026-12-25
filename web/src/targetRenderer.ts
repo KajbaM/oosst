@@ -1,6 +1,7 @@
 import { innerTenRadius, ringNumbers } from './ringNumbers';
 import { shotLabel } from './shotNumbers';
-import type { AimPoint, Shot, Target, TraceSegment } from './types';
+import { SEGMENT_STRIDE, type TraceSegments } from './traceSegments';
+import type { AimPoint, Shot, Target } from './types';
 
 /**
  * Framework-agnostic target canvas drawing (docs/13 §10.1, AGENTS.md §5):
@@ -126,26 +127,41 @@ export function drawTargetFace(
 export function drawSegments(
   context: CanvasRenderingContext2D,
   geometry: ViewGeometry,
-  segments: TraceSegment[],
+  segments: TraceSegments,
   options: { lineWidth: number; fade: boolean; interpolated: InterpolatedStyle },
 ) {
+  const { centerX, centerY, scale } = geometry;
+  const { numbers, length } = segments;
   context.lineWidth = options.lineWidth;
   context.lineCap = 'round';
   context.lineJoin = 'round';
-  for (const segment of segments) {
-    if (segment.interpolated && options.interpolated === 'hidden') continue;
-    const from = toCanvas(geometry, segment.from);
-    const to = toCanvas(geometry, segment.to);
+  // The canvas reads the text of a colour at each change, so a colour that
+  // stays the same is set once.
+  let stroke = '';
+  for (let index = 0; index < length; index += 1) {
+    const interpolated = segments.interpolated(index);
+    if (interpolated && options.interpolated === 'hidden') continue;
+    const at = index * SEGMENT_STRIDE;
+    const fromX = centerX + numbers[at] * scale;
+    const fromY = centerY - numbers[at + 1] * scale;
+    const toX = centerX + numbers[at + 3] * scale;
+    const toY = centerY - numbers[at + 4] * scale;
     context.beginPath();
-    context.moveTo(from.x, from.y);
-    context.lineTo(to.x, to.y);
-    if (options.fade && segment.end_color && segment.color !== segment.end_color) {
-      const gradient = context.createLinearGradient(from.x, from.y, to.x, to.y);
-      gradient.addColorStop(0, segment.color);
-      gradient.addColorStop(1, segment.end_color);
+    context.moveTo(fromX, fromY);
+    context.lineTo(toX, toY);
+    const color = segments.color(index);
+    const endColor = segments.endColor(index);
+    if (options.fade && color !== endColor) {
+      const gradient = context.createLinearGradient(fromX, fromY, toX, toY);
+      gradient.addColorStop(0, color);
+      gradient.addColorStop(1, endColor);
       context.strokeStyle = gradient;
-    } else context.strokeStyle = segment.color;
-    const dashed = segment.interpolated && options.interpolated === 'dashed';
+      stroke = '';
+    } else if (color !== stroke) {
+      context.strokeStyle = color;
+      stroke = color;
+    }
+    const dashed = interpolated && options.interpolated === 'dashed';
     if (dashed) {
       context.setLineDash([options.lineWidth * 1.6, options.lineWidth * 2.2]);
       context.lineCap = 'butt';
@@ -349,37 +365,17 @@ export function drawCentre(context: CanvasRenderingContext2D, geometry: ViewGeom
   context.stroke();
 }
 
-/** Same segment (for detecting appended traces). */
-export function sameSegment(a: TraceSegment | undefined, b: TraceSegment | undefined): boolean {
-  return Boolean(
-    a &&
-    b &&
-    a.from.t_us === b.from.t_us &&
-    a.to.t_us === b.to.t_us &&
-    a.from.x_mm === b.from.x_mm &&
-    a.to.x_mm === b.to.x_mm &&
-    a.from.y_mm === b.from.y_mm &&
-    a.to.y_mm === b.to.y_mm &&
-    a.color === b.color &&
-    a.end_color === b.end_color &&
-    a.interpolated === b.interpolated,
-  );
-}
-
 /**
  * Number of leading segments of `next` already drawn from `drawn`: the
  * trace layer appends only the rest (docs/13 §10.1). Returns -1 when the
  * drawn trace is not a prefix (recolouring, clipping, a new episode).
  */
-export function appendStart(drawn: TraceSegment[], next: TraceSegment[]): number {
+export function appendStart(drawn: TraceSegments, next: TraceSegments): number {
   if (!drawn.length) return 0;
   if (next.length < drawn.length) return -1;
   // The newest drawn segment may have been extended (replay head); compare
   // the first and the second-newest-but-complete segments.
-  if (!sameSegment(drawn[0], next[0])) return -1;
-  const last = drawn.length - 1;
-  if (!sameSegment(drawn[last], next[last])) return -1;
-  return drawn.length;
+  return drawn.same(0, next) && drawn.same(drawn.length - 1, next) ? drawn.length : -1;
 }
 
 /** Per-frame rendering cost (NFR-PERF-005), exposed for the performance test. */

@@ -36,7 +36,8 @@ import {
   type InterpolatedStyle,
   type ViewGeometry,
 } from './targetRenderer';
-import type { AimPoint, GradientLegend, LiveMetrics, Shot, Target, TraceRender, TraceSegment } from './types';
+import { SEGMENT_STRIDE, TraceSegments } from './traceSegments';
+import type { AimPoint, GradientLegend, LiveMetrics, Shot, Target, TraceRender, TraceState } from './types';
 import { boolCodec, enumCodec, jsonCodec, numberCodec, useViewSetting } from './viewSettings';
 import { TARGET_VIEW_SETTING_KEYS, targetViewSettings } from './targetViewSettings';
 import { AdvancedChangedNotice, HiddenSettingsGroup, UiModeSwitch, useHiddenSettings } from './uiMode';
@@ -73,12 +74,16 @@ export interface Seek {
 
 interface Props {
   target: Target | null;
-  trace: TraceRender | null;
+  /**
+   * The state of the trace. A new object tells that the trace changed. A
+   * recorded trace has its segments too, for the ghost and the brush.
+   */
+  trace: (TraceState & Partial<Pick<TraceRender, 'segments'>>) | null;
   shots: Shot[];
-  renderReplay: (at: number) => TraceRender | null;
   recorded?: boolean;
   selectedShotNumber?: number | null;
-  renderStyled?: (
+  /** Draws the trace with the display settings. Keep the function while the target stays. */
+  renderStyled: (
     settings: DisplayPreferences,
     at: number | null,
     centerX: number,
@@ -230,14 +235,14 @@ function useSmoothView(wanted: ZoomView, animate: boolean): ZoomView {
 }
 
 /** Largest distance from the centre of the newest trace part (auto zoom). */
-function traceRadius(segments: TraceSegment[]): number | null {
-  const newest = segments.at(-1)?.to.t_us;
-  if (newest === undefined) return null;
+function traceRadius(segments: TraceSegments): number | null {
+  const { endUs, numbers } = segments;
+  if (endUs === null) return null;
   let radius = 0;
   for (let index = segments.length - 1; index >= 0; index--) {
-    const segment = segments[index];
-    if (segment.to.t_us < newest - AUTO_WINDOW_US) break;
-    radius = Math.max(radius, Math.hypot(segment.to.x_mm, segment.to.y_mm));
+    if (segments.toUs(index) < endUs - AUTO_WINDOW_US) break;
+    const at = index * SEGMENT_STRIDE;
+    radius = Math.max(radius, Math.hypot(numbers[at + 3], numbers[at + 4]));
   }
   return radius;
 }
@@ -258,7 +263,6 @@ function TargetViewContent({
   target,
   trace,
   shots,
-  renderReplay,
   recorded = false,
   selectedShotNumber,
   renderStyled,
@@ -286,7 +290,7 @@ function TargetViewContent({
   // The definition, not only the id: an edited custom target keeps its id.
   const faceDefinition = useMemo(() => JSON.stringify(target), [target]);
   const faceLayer = useRef<{ canvas: HTMLCanvasElement; key: string } | null>(null);
-  const traceLayer = useRef<{ canvas: HTMLCanvasElement; key: string; drawn: TraceSegment[] } | null>(null);
+  const traceLayer = useRef<{ canvas: HTMLCanvasElement; key: string; drawn: TraceSegments } | null>(null);
   const [showGhost, setShowGhost] = useViewSetting(
     'live',
     'ghost',
@@ -410,9 +414,18 @@ function TargetViewContent({
     () => ({ ...display, trace_colors: palette === 'custom' ? display.trace_colors : null }),
     [display, palette],
   );
-  const displayTrace =
-    renderStyled?.(styleSettings, playhead, group.mpi_x_mm ?? 0, group.mpi_y_mm ?? 0) ??
-    (playhead === null ? trace : (renderReplay(playhead) ?? trace));
+  const groupX = group.mpi_x_mm ?? 0;
+  const groupY = group.mpi_y_mm ?? 0;
+  const displayTrace = useMemo(
+    () => (trace ? renderStyled(styleSettings, playhead, groupX, groupY) : null),
+    [trace, renderStyled, styleSettings, playhead, groupX, groupY],
+  );
+  const legendTrace = displayTrace ?? trace;
+  // The brushed window of a recorded trace (FR-MET-010).
+  const brushed = useMemo(
+    () => (brush && trace?.segments?.startingIn(brush.from_us, brush.to_us)) || null,
+    [brush, trace],
+  );
   const colorChoice: ColorChoice = display.color_mode === 'time' ? palette : display.color_mode;
   const overlaySet = useMemo(() => new Set(overlays), [overlays]);
   // FR-UI-008: the simple mode shows the basic settings only. A hidden
@@ -434,7 +447,7 @@ function TargetViewContent({
 
   // Zoom: a fit mode (or auto) unless the user zoomed by hand.
   const autoActive = !manual && fitMode === 'auto';
-  const autoRadius = autoActive ? traceRadius(displayTrace?.segments ?? []) : null;
+  const autoRadius = autoActive ? traceRadius(displayTrace?.segments ?? TraceSegments.EMPTY) : null;
   useEffect(() => {
     if (!autoActive || !target) return;
     setAutoZoomValue((current) => autoZoom(target, current ?? fitZoom(target, 'auto'), autoRadius));
@@ -708,9 +721,10 @@ function TargetViewContent({
     // Trace layer: appends new segments; redraws only when the drawn trace
     // is not a prefix of the new one (recolouring at the shot, clipping).
     const ghostSegments = recorded && playhead !== null ? trace?.segments : displayTrace?.ghost_segments;
-    const segments = displayTrace?.segments ?? [];
-    const ghost = showGhost ? (ghostSegments ?? []) : [];
-    const traceKey = `${geometryKey}|${display.line_width}|${display.fade_colors}|${interpolated}|${ghost.length}|${ghost[0]?.from.t_us ?? ''}|${ghost.at(-1)?.color ?? ''}`;
+    const segments = displayTrace?.segments ?? TraceSegments.EMPTY;
+    const ghost = (showGhost && ghostSegments) || TraceSegments.EMPTY;
+    const ghostKey = ghost.length ? `${ghost.fromUs(0)}|${ghost.color(ghost.length - 1)}` : '';
+    const traceKey = `${geometryKey}|${display.line_width}|${display.fade_colors}|${interpolated}|${ghost.length}|${ghostKey}`;
     const options = { lineWidth: display.line_width, fade: display.fade_colors, interpolated };
     let layer = traceLayer.current;
     const start = layer && layer.key === traceKey ? appendStart(layer.drawn, segments) : -1;
@@ -750,16 +764,16 @@ function TargetViewContent({
     if (!traceOverlays) context.drawImage(layer.canvas, 0, 0);
     context.setTransform(pixels / LOGICAL_SIZE, 0, 0, pixels / LOGICAL_SIZE, 0, 0);
     // Trace heading (FR-SET-006): the newest part of the live trace at double width.
-    const latestUs = segments.at(-1)?.to.t_us;
+    const latestUs = segments.endUs;
     if (
       display.trace_heading_ms > 0 &&
       !recorded &&
       playhead === null &&
       !traceOverlays &&
-      latestUs !== undefined
+      latestUs !== null
     ) {
       const fromUs = latestUs - display.trace_heading_ms * 1000;
-      const heading = segments.filter((segment) => segment.to.t_us > fromUs);
+      const heading = segments.endingAfter(fromUs);
       if (heading.length)
         drawSegments(context, view, heading, { ...options, lineWidth: display.line_width * 2 });
     }
@@ -784,21 +798,13 @@ function TargetViewContent({
       context.restore();
     }
     // The brushed window: a wide white stroke under the trace colours.
-    const brushed =
-      brush && !traceOverlays
-        ? (trace?.segments ?? []).filter(
-            (segment) => segment.from.t_us >= brush.from_us && segment.from.t_us <= brush.to_us,
-          )
-        : [];
-    if (brushed.length) {
+    if (brushed?.length && !traceOverlays) {
       context.save();
       context.globalAlpha = 0.55;
-      drawSegments(
-        context,
-        view,
-        brushed.map((segment) => ({ ...segment, color: '#ffffff', end_color: '#ffffff' })),
-        { ...options, lineWidth: display.line_width + 3 },
-      );
+      drawSegments(context, view, brushed.inColor('#ffffff'), {
+        ...options,
+        lineWidth: display.line_width + 3,
+      });
       context.restore();
       drawSegments(context, view, brushed, options);
     }
@@ -903,7 +909,7 @@ function TargetViewContent({
     trace,
     display,
     interpolated,
-    brush,
+    brushed,
     traceOverlays,
   ]);
 
@@ -917,7 +923,7 @@ function TargetViewContent({
     const y = ((event.clientY - bounds.top) * LOGICAL_SIZE) / bounds.height;
     return { x_mm: (x - centerX) / scale, y_mm: -(y - centerY) / scale };
   }
-  const interpolatedCount = displayTrace?.segments.filter((segment) => segment.interpolated).length ?? 0;
+  const interpolatedCount = displayTrace?.segments.interpolatedCount ?? 0;
   return (
     <div className="target-view">
       <div className="target-tools target-tools-top" aria-label={t('target.targetViewControls')}>
@@ -1384,10 +1390,10 @@ function TargetViewContent({
         </details>
       </div>
       <div className="legend trace-legend" aria-label={t('target.traceColorLegend')}>
-        {displayTrace?.gradient ? (
-          <GradientBar gradient={displayTrace.gradient} />
+        {legendTrace?.gradient ? (
+          <GradientBar gradient={legendTrace.gradient} />
         ) : (
-          displayTrace?.legend.map((entry) => (
+          legendTrace?.legend.map((entry) => (
             <span key={entry.label}>
               <i style={{ backgroundColor: entry.color }} />
               {entry.label}
@@ -1546,13 +1552,7 @@ function TargetViewContent({
           data-target-id={target?.id ?? ''}
           data-trace-points={trace?.points ?? 0}
           data-overlay-traces={traceOverlays?.length ?? 0}
-          data-brush-segments={
-            brush
-              ? (trace?.segments ?? []).filter(
-                  (segment) => segment.from.t_us >= brush.from_us && segment.from.t_us <= brush.to_us,
-                ).length
-              : 0
-          }
+          data-brush-segments={brushed?.length ?? 0}
           data-trace-first-us={trace?.first_t_us ?? ''}
           data-trace-last-us={trace?.last_t_us ?? ''}
           data-trace-shot-us={trace?.shot_t_us ?? ''}
@@ -1605,9 +1605,7 @@ function TargetViewContent({
           data-group-overlay={groupOn ? [...overlays].sort().join(',') : ''}
           data-interpolated-segments={interpolatedCount}
           data-interpolated-style={interpolated}
-          data-trace-colors={[...new Set(displayTrace?.segments.map((segment) => segment.color) ?? [])].join(
-            ',',
-          )}
+          data-trace-colors={displayTrace?.segments.usedColors.join(',') ?? ''}
         />
         {band && (
           <div

@@ -5,7 +5,7 @@ import NudgePad, { type ZeroScope } from '../NudgePad';
 import ShotCorrection, { type CorrectionScope } from '../ShotCorrection';
 import { defaultAt, settingAt } from '../settingsSchema';
 import { shotsOnFace } from '../sessionFace';
-import TargetView from '../TargetView';
+import LiveTargetView from '../LiveTargetView';
 import type { AimPoint } from '../types';
 import type { CoachPanelProps } from './panels';
 
@@ -173,7 +173,7 @@ export default function CalibrationPanel({ context }: CoachPanelProps) {
           </button>
         ))}
       <div className="coach-calibration-target">
-        <TargetView
+        <LiveTargetView
           key={context.snapshot.session_id ?? ''}
           {...context.targetView}
           correction={point && lastShot ? { shotNumber: lastShot.number, point, onPoint: setPoint } : null}

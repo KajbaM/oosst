@@ -55,7 +55,7 @@ import { formatMetric, metricDefinitions, useAnalysisPreferences } from './analy
 import type { MetricCollection } from './analysisPreferences';
 import type { AimPoint, Shot, ShotKind, Snapshot, Target } from './types';
 import { shotFace, shotsOnFace } from './sessionFace';
-import { recordedRenderers, useRecordedShot } from './recordedShot';
+import { useRecordedRenderers, useRecordedShot } from './recordedShot';
 import ShotKindSelect from './ShotKindSelect';
 import { scrollRowIntoArea } from './scrollRow';
 import { enumCodec, useViewSetting } from './viewSettings';
@@ -451,6 +451,10 @@ export default function HistoryView({
     target: detail?.target ?? null,
     faces: detail?.snapshot.faces,
   });
+  // The trace that the target view shows: the episode, else the shot.
+  const replayFace =
+    (episodeNumber === null ? shownTarget : recordedEpisode.face) || (detail?.target ?? null);
+  const renderers = useRecordedRenderers(episodeNumber === null ? model : recordedEpisode.model, replayFace);
   useEffect(() => {
     setEpisodeNumber(null);
   }, [sessionId]);
@@ -1113,7 +1117,7 @@ export default function HistoryView({
                             }
                           : null
                       }
-                      target={(episodeNumber === null ? shownTarget : recordedEpisode.face) || detail.target}
+                      target={replayFace}
                       trace={episodeNumber === null ? trace : recordedEpisode.trace}
                       recorded
                       live={episodeNumber === null && shot ? recordedLive : null}
@@ -1123,10 +1127,7 @@ export default function HistoryView({
                       onPlayheadChange={setPlayheadUs}
                       brush={brush}
                       traceOverlays={overlays}
-                      {...recordedRenderers(
-                        episodeNumber === null ? model : recordedEpisode.model,
-                        (episodeNumber === null ? shownTarget : recordedEpisode.face) || detail.target,
-                      )}
+                      {...renderers}
                       autoPlay={resumeReplay}
                       onPlayingChange={(playing) => {
                         replaying.current = playing;

@@ -1,3 +1,5 @@
+import type { TraceSegments } from './traceSegments';
+
 export interface Target {
   id: string;
   name: string;
@@ -328,16 +330,15 @@ export interface TraceSegment {
   interpolated?: boolean;
 }
 
-export interface TraceRender {
+/** The state of a trace without its segments (`LiveTrace.state_json`). */
+export interface TraceState {
   outside_elapsed_us: number;
   outside_required_us: number;
   canvas_half_width_mm: number;
   canvas_half_height_mm: number;
   finished: boolean;
   phase: 'idle' | 'tracking' | 'held' | 'waiting_for_exit' | 'outside_dwell' | 'waiting_for_return';
-  ghost_segments: TraceSegment[];
   ghost_points: number;
-  segments: TraceSegment[];
   points: number;
   first_t_us: number | null;
   last_t_us: number | null;
@@ -349,6 +350,13 @@ export interface TraceRender {
   control_us: number;
   /** The drawn aim point is in the 10.0 zone and `display.on_target_glow` is on (FR-LIVE-002). */
   on_target: boolean;
+}
+
+/** A trace with its segments, for a drawing. */
+export interface TraceRender extends TraceState {
+  segments: TraceSegments;
+  /** The segments of the previous trace. */
+  ghost_segments: TraceSegments;
 }
 
 export interface GradientLegend {
@@ -382,14 +390,6 @@ export interface LiveMetrics {
   shot_y_mm: number | null;
   aiming_time_s: number | null;
   coverage_pct: number;
-}
-
-export interface LiveGraphPoint {
-  relative_s: number;
-  t_us: number;
-  distance_mm: number;
-  speed_mm_s: number | null;
-  break_before: boolean;
 }
 
 export interface WireEvent {

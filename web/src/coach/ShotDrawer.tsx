@@ -4,7 +4,7 @@ import AnalysisGraphs from '../AnalysisGraphs';
 import { formatMetric, metricDefinitions, useAnalysisPreferences } from '../analysisPreferences';
 import { t } from '../i18n';
 import { notesByShot } from '../notes';
-import { recordedRenderers, useRecordedShot } from '../recordedShot';
+import { useRecordedRenderers, useRecordedShot } from '../recordedShot';
 import { formatShotScore, useScoreMode } from '../scoreMode';
 import { shotFace } from '../sessionFace';
 import ShotKindSelect, { kindName } from '../ShotKindSelect';
@@ -54,6 +54,8 @@ export default function ShotDrawer({ context, selection }: CoachPanelProps) {
     controlMs: preferences.control_ms,
     revision,
   });
+  const renderers = useRecordedRenderers(recorded.model, target);
+  const shownShots = useMemo(() => (shot && shot.status !== 'deleted' ? [shot] : []), [shot]);
   const notes = useMemo(
     () => (shot ? (notesByShot(context.notes).get(shot.number) ?? []) : []),
     [context.notes, shot],
@@ -163,9 +165,9 @@ export default function ShotDrawer({ context, selection }: CoachPanelProps) {
           recorded
           live={recorded.shot ? recorded.live : null}
           selectedShotNumber={shot.number}
-          shots={deleted ? [] : [shot]}
+          shots={shownShots}
           externalPlayhead={seekAt}
-          {...recordedRenderers(recorded.model, target)}
+          {...renderers}
         />
       </div>
       <AnalysisGraphs
