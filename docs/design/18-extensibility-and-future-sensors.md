@@ -157,9 +157,9 @@ Constraints:
 - **Privacy:** physiological data is local only. Exports offer "exclude physiological streams".
   *Planned (NFR-SEC-007, `ble-heart-rate`):* the shooter gives consent before the first recording. Only the role `owner` receives the data by default. The exports also leave out the metrics with the namespace `hr` or `resp`.
 
-## 8. Wire protocol for microcontroller sensors (planned)
+## 8. Wire protocol for microcontroller sensors
 
-The IMU and the trigger force sensor use one protocol, `oosst.sensor.v1`, so the choice of the microcontroller stays open. The definition is in `openspec/changes/sensor-streams/design.md`, decision 6. The implementation moves it to `17`. Summary:
+The IMU and the trigger force sensor use one protocol, `oosst.sensor.v1`, so the choice of the microcontroller stays open. The reference is `17` §7 (FR-SEN-007). Summary:
 - The first transport is a USB serial port (CDC ACM) with COBS frames. A BLE service is a later option.
 - Each frame has a type, a sequence number, the device time in µs, a length and a CRC-32.
 - The device describes its streams in a `hello` message with the kind ids of §1 X1.

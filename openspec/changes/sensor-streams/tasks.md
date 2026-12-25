@@ -9,9 +9,9 @@ Each numbered group is one pull request of 800 changed lines or less. In each gr
 
 ## 2. Core: wire protocol
 
-- [ ] 2.1 Tests: frame vectors, property test of COBS and CRC, a random byte stream never panics (FR-SEN-007)
-- [ ] 2.2 `oosst_core::sensor::wire`: frame parser, encoder and `hello` validation
-- [ ] 2.3 Move the protocol text of the design to `docs/design/17` as the reference for firmware authors
+- [x] 2.1 Tests: frame vectors, property test of COBS and CRC, a random byte stream never panics (FR-SEN-007)
+- [x] 2.2 `oosst_core::sensor::wire`: frame parser, encoder and `hello` validation
+- [x] 2.3 Move the protocol text of the design to `docs/design/17` as the reference for firmware authors
 
 ## 3. Station: adapter and queue
 
