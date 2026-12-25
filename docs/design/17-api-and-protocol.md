@@ -110,6 +110,7 @@ Client token check (station, 2026-11-15, FR-NET-003, FR-NET-006):
 { "type": "string", "id": "optional request id", "ch": "channel", "seq": 123, "t_us": 456789, "data": { } }
 ```
 - `seq` is a **per-channel**, monotonically increasing u64 counter, assigned by the server. Clients detect gaps by seeing a jump in `seq`.
+- A message of a client has at most 256 KiB. The station closes the connection of a longer message (*2026-12-25*, NFR-REL-016).
 
 ### 3.2 Handshake
 ```
@@ -209,7 +210,7 @@ The client configures the preview with `{"type":"preview.config","data":{"max_fp
 #### 3.5.3 `preview.debug` (FR-DET-012)
 *Refined 2026-11-10:* the station sends the preview image as the HTTP MJPEG stream `GET /api/v1/devices/cameras/{id}/preview`. The binary `preview` frame of §3.5.2 is not produced yet. The debug overlay goes as JSON on the `preview` channel:
 
-- `preview.config` `debug` accepts `raw` (or `none`), `roi`, `edges` (or `edges+fit`), `mask` and `all`. The ack gives the applied mode. `preview.config` does not apply `max_fps` and `max_width`: the client sends them as query parameters of the MJPEG stream, `GET /api/v1/devices/cameras/{id}/preview?max_fps=10&max_width=320` (*2026-11-27*, FR-SET-001). A missing value takes the schema default; a value outside the schema range gives 400 with the validator error. Unsubscribing from `preview` or closing the connection sets the client mode to `raw`. The stream answers with its first frame. A camera that gives no frame gives 503 with the reason as text (*2026-12-25*, NFR-USA-005).
+- `preview.config` `debug` accepts `raw` (or `none`), `roi`, `edges` (or `edges+fit`), `mask` and `all`. The ack gives the applied mode. `preview.config` does not apply `max_fps` and `max_width`: the client sends them as query parameters of the MJPEG stream, `GET /api/v1/devices/cameras/{id}/preview?max_fps=10&max_width=320` (*2026-11-27*, FR-SET-001). A missing value takes the schema default; a value outside the schema range gives 400 with the validator error. At most 32 previews run at the same time; one more gets 503 `unavailable` (*2026-12-25*, NFR-REL-016). Unsubscribing from `preview` or closing the connection sets the client mode to `raw`. The stream answers with its first frame. A camera that gives no frame gives 503 with the reason as text (*2026-12-25*, NFR-USA-005).
 - The station collects debug data only while at least one client has a mode other than `raw`. The union of the client modes selects what it collects.
 - Message: `{"type":"preview.debug","ch":"preview","seq":…,"t_us":<frame time>,"data":{"frame_seq","w","h","request":{"edges","mask","mask_max_side"},"calls":[…],"centres":[…]}}`. The station sends the newest frame at the preview cadence (≤ 25 fps). Older frames are counted, not sent.
 - Each entry of `calls` is one detector call (`08` §8.2): `roi {x0,y0,x1,y1}` (half-open, frame pixels), `predicted [u,v]|null`, `fused {u,v,r,confidence,method,quality}|null`, `methods` (bitmask) and `per_method [{method, candidates[], edges[{u,v,gradient,inlier}]}]`.
@@ -454,6 +455,8 @@ A JSON request body must match the type of its route. An unknown field, a missin
 *Added 2026-12-22 (NFR-SEC-003, `api-input-validation`).* A request body must be a JSON object. The station refuses an array, a number, `null` and text that is not JSON with 400 `invalid_args`. A wrong value in the path or in the query gets the same answer. Only `POST /api/v1/history/import` takes a file.
 
 *Added 2026-12-25 (NFR-REL-015, `finish-changes`).* A request that changes something (each method except `GET` and `HEAD`) runs to its end after the station has read the body, also when the client closes the connection before the answer. A client that got no answer reads the state again before it repeats a change.
+
+*Added 2026-12-25 (NFR-REL-016, `connection-limits`).* One LAN address can have 64 open connections, and all LAN addresses together 512. The station closes a connection above a limit without an answer (`14` §9). `GET /api/v1/diagnostics` counts these connections in `security.refused_connections`.
 
 ### 4.1 System and devices
 - `GET /api/v1/info`: `name`, `version`, `simulator`, `devices` (`native` or `simulated`), `scenario`, `platform`, `mode` (`station` or `hub`), `station_id`, `station_name`, `lane_number`, `epoch` and `time_unix_ms`. `epoch` is another value for each run of the station (*2026-12-23*). `time_unix_ms` is the clock of the station (*2026-12-24*).

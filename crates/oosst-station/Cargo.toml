@@ -57,6 +57,9 @@ rusqlite = { version = "0.43", features = ["bundled", "backup", "hooks", "serial
 uuid = { version = "1", features = ["v7"] }
 serde = { workspace = true, features = ["rc"] }
 serde_json.workspace = true
+# Keepalive and user timeout of the accepted connections (NFR-REL-016).
+# The crate is already in the tree through `tokio`.
+socket2 = { version = "0.6", features = ["all"] }
 # SHA-256 of the client tokens (FR-NET-003, ADR-012, ADR-013).
 sha2 = "0.11"
 # The first-start file of the Raspberry Pi image (NFR-INST-010).

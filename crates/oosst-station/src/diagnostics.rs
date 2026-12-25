@@ -42,6 +42,8 @@ pub struct StationStats {
     owner_claims: AtomicU64,
     owner_claims_refused: AtomicU64,
     rejected_hub_address: AtomicU64,
+    /// Connections above a limit (NFR-REL-016).
+    refused_connections: AtomicU64,
     /// The first-start file of a `--headless` station (NFR-INST-010).
     first_boot: Option<crate::headless::FirstBoot>,
 }
@@ -63,6 +65,7 @@ impl StationStats {
             owner_claims: AtomicU64::new(0),
             owner_claims_refused: AtomicU64::new(0),
             rejected_hub_address: AtomicU64::new(0),
+            refused_connections: AtomicU64::new(0),
             first_boot: None,
         }
     }
@@ -139,6 +142,11 @@ impl StationStats {
     /// or link-local (FR-HUB-002, ADR-023, A10).
     pub fn hub_address_refused(&self) {
         self.rejected_hub_address.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// The station closed a connection above a limit (NFR-REL-016, A10).
+    pub fn connection_refused(&self) {
+        self.refused_connections.fetch_add(1, Ordering::Relaxed);
     }
 }
 
@@ -302,6 +310,7 @@ pub fn build_security(stats: &StationStats) -> Value {
         "owner_claims": stats.owner_claims.load(Ordering::Relaxed),
         "owner_claims_refused": stats.owner_claims_refused.load(Ordering::Relaxed),
         "rejected_hub_address": stats.rejected_hub_address.load(Ordering::Relaxed),
+        "refused_connections": stats.refused_connections.load(Ordering::Relaxed),
     })
 }
 

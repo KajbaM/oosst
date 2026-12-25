@@ -623,6 +623,9 @@ mod hub_stations;
 #[path = "ws_notes_tests.rs"]
 mod notes;
 
+#[path = "connection_limit_tests.rs"]
+mod connection_limits;
+
 #[path = "ws_lan_tests.rs"]
 mod lan;
 
