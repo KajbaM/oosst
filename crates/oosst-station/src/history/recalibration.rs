@@ -21,6 +21,7 @@ use oosst_core::{
 use rusqlite::{params, Connection, Transaction};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use std::collections::BTreeSet;
 
 /// The message for a session without raw detections (docs/16 §4.7a).
 pub const NO_RAW: &str =
@@ -90,6 +91,8 @@ pub struct Recalibration {
 }
 
 /// Records version `version_id` at the time of each event in the scope.
+/// An event of another calibration profile stays: after a target swap, the
+/// second face has its own profile (FR-MOD-008).
 fn restore_in_scope(
     transaction: &Transaction<'_>,
     id: &str,
@@ -109,14 +112,30 @@ fn restore_in_scope(
             "Invalid version: {version_id} is not a version of the calibration profile of the session"
         ));
     }
+    let profile: BTreeSet<String> = transaction
+        .prepare(
+            "SELECT id FROM calibration_version WHERE profile_id=
+            (SELECT profile_id FROM calibration_version WHERE id=?1)",
+        )
+        .map_err(error)?
+        .query_map([version_id], |row| row.get(0))
+        .map_err(error)?
+        .collect::<Result<_, _>>()
+        .map_err(error)?;
     let events = calibration::session_events(transaction, id)?;
     let restored: Vec<_> = calibration::in_scope(events, from_us, None)
         .into_iter()
+        .filter(|event| profile.contains(&event.version_id))
         .map(|event| calibration::CalibrationEvent {
             t_us: event.t_us,
             version_id: version_id.to_owned(),
         })
         .collect();
+    if restored.is_empty() {
+        return Err(format!(
+            "Invalid scope: the scope has no sample of the target of version {version_id}"
+        ));
+    }
     calibration::insert_events(transaction, id, &restored)?;
     calibration::resolve_all(transaction, id)
 }
@@ -611,6 +630,59 @@ mod tests {
                 .expect("count");
             assert_eq!(events, 2 + 2 * count);
         }
+        fixture.cleanup();
+    }
+
+    /// FR-CAL-014, FR-MOD-008: after a target swap, the second face has the
+    /// versions of its own profile. A restore of a version of the first face
+    /// does not change the samples of the second face.
+    #[tokio::test]
+    async fn fr_cal_014_a_restore_does_not_change_the_other_face() {
+        let fixture = session("restore-swap", &[], "ended").await;
+        let equipment = fixture.store.default_equipment_id().expect("read");
+        let second = fixture
+            .writer
+            .calibration_version_create(NewVersion {
+                equipment_id: equipment.expect("default"),
+                target_id: "issf_25m_precision_pistol".to_owned(),
+                reason: VersionReason::Wizard,
+                params: locked(4.0),
+            })
+            .await
+            .expect("version");
+        let second = second["id"].as_str().expect("id").to_owned();
+        Connection::open(&fixture.path)
+            .expect("writer")
+            .execute(
+                "INSERT INTO calibration_event(id,session_id,t_us,version_id) VALUES('swap',?1,6000000,?2)",
+                [SESSION, &second],
+            )
+            .expect("event of the second face");
+        let version = &fixture.version["id"];
+        fixture
+            .recalibrate(
+                json!({"scope": "session", "change": {"roll_deg": 10.0}, "shot_number": 1}),
+            )
+            .await
+            .expect("changed");
+        let turned = fixture.shots();
+        assert_ne!(turned[4].3, turned[5].3, "one version for each face");
+        fixture
+            .recalibrate(json!({"scope": "session", "version_id": version}))
+            .await
+            .expect("restored");
+        let after = fixture.shots();
+        for (k, shot) in (1..).zip(&after[..5]) {
+            assert!(close((shot.0, shot.1), aim(&locked(2.0), raw(k, 5))));
+            assert_eq!(json!(shot.3), *version, "first face");
+        }
+        assert_eq!(after[5..], turned[5..], "second face");
+        let refused = fixture
+            .recalibrate(json!({"scope": "from_shot", "shot_number": 8, "version_id": version}))
+            .await
+            .expect_err("only the second face");
+        assert!(refused.starts_with("Invalid scope"), "{refused}");
+        assert_eq!(fixture.shots(), after);
         fixture.cleanup();
     }
 
