@@ -35,6 +35,9 @@ const DEFAULTS = Object.fromEntries(
 
 let patches: Patch[] = [];
 let refuse = false;
+let running = false;
+/** The commands to a running capture, in their order. */
+let commands: string[] = [];
 /** Holds the next answer to `GET /api/v1/audio` until the test calls it. */
 let hold: { release?: () => void } | null = null;
 let config = { device_id: 'mic-a', threshold_dbfs: -30, refractory_ms: 500, av_offset_ms: 0 };
@@ -46,7 +49,15 @@ function answer(url: string, init?: RequestInit): Response {
       { id: 'mic-b', name: 'Microphone B' },
       { id: 'oosst-sim-microphone', name: 'Simulated microphone' },
     ]);
-  if (url === '/api/v1/audio') return Response.json({ running: false, config });
+  if (url === '/api/v1/audio/threshold') {
+    commands.push(`threshold ${String(init?.body)}`);
+    config = { ...config, ...(JSON.parse(String(init?.body)) as { threshold_dbfs: number }) };
+  }
+  if (url === '/api/v1/audio/stop') {
+    commands.push('stop');
+    running = false;
+  }
+  if (url.startsWith('/api/v1/audio')) return Response.json({ running, config });
   if (url === '/api/v1/settings/app' && init?.method === 'PATCH') {
     const patch = JSON.parse(String(init.body)) as Patch;
     patches.push(patch);
@@ -73,6 +84,8 @@ describe('FR-SHOT-013 sound settings without a running capture', () => {
     globalThis.IS_REACT_ACT_ENVIRONMENT = true;
     patches = [];
     refuse = false;
+    running = false;
+    commands = [];
     hold = null;
     // The simple mode hides the A/V offset (FR-UI-008).
     localStorage.setItem('oosst.v1.view.ui_mode', 'advanced');
@@ -163,6 +176,27 @@ describe('FR-SHOT-013 sound settings without a running capture', () => {
       late.release?.();
       await pause(0);
     });
+    expect(field<HTMLInputElement>('audio.abs_threshold_db').value).toBe('-25');
+  });
+
+  it('fr_shot_013_a_stop_directly_after_a_threshold_edit_keeps_the_edit', async () => {
+    running = true;
+    const stopButton = () => container.querySelector<HTMLButtonElement>('.button-danger');
+    for (let wait = 0; wait < 30 && !stopButton(); wait += 1) await act(() => pause(100));
+    const control = field<HTMLInputElement>('audio.abs_threshold_db');
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+    await act(async () => {
+      setter?.call(control, '-25');
+      control.dispatchEvent(new Event('input', { bubbles: true }));
+      await pause(0);
+      control.blur();
+    });
+    // The stop comes before the delay of the threshold ends.
+    await act(async () => {
+      stopButton()?.click();
+      await pause(300);
+    });
+    expect(commands).toEqual(['threshold {"threshold_dbfs":-25}', 'stop']);
     expect(field<HTMLInputElement>('audio.abs_threshold_db').value).toBe('-25');
   });
 
