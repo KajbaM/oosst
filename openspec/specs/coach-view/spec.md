@@ -60,6 +60,16 @@ Priority: M (Must) · Milestone: M7 · Ref: 13 §5.2 · Origin: `docs/archive/04
 - **WHEN** a preview client that shares the capture of a session does not read its frames
 - **THEN** `camera.performance.preview_skipped` of `GET /api/v1/diagnostics` counts each frame that the client does not get, and the counts of lost camera frames do not change
 
+#### Scenario: Closed preview in each browser
+- **WHEN** the user opens and closes the preview seven times in Chromium, Firefox or WebKit (`web/e2e/cameraPreview.spec.ts`)
+- **THEN** each preview shows a picture, and the browser still has a connection for the next request
+
+#### Scenario: Preview stream that breaks
+- **WHEN** the preview stream ends after a picture, for example because the camera or the network is away for a short time (`web/src/previewStream.test.ts`)
+- **THEN** the preview opens the stream again and continues
+- **AND WHEN** the station refuses the new stream for 5 s, because the camera does not return
+- **THEN** the preview shows the reason of the station
+
 ### Requirement: FR-COACH-004 Live distance and speed graphs for the current episode
 The Coach view SHALL have a live graphs panel that shows the distance from the centre and the speed of the current aiming episode against time. The graphs SHALL show the 10-ring and 9-ring distances as reference lines, and SHALL mark each shot and its control window.
 

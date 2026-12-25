@@ -167,6 +167,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 19 §3 · Origin: `docs/archive/04-f
 - **WHEN** `cargo xtask golden` replays `synthetic_ap10_edge` (partial target, spikes, lost frames) and `synthetic_ap10_neighbour` (neighbour shots, handling noise)
 - **THEN** the replay gives the 4 and 5 shots of the scenario ground truth within the docs/19 §3.3 tolerances, no spike moves a shot, and each other sound is rejected with its reason
 
+#### Scenario: Replay that is late at its start
+- **WHEN** a session of a replay reads its first samples, and the replay is 5 s behind the clock of the computer (`crates/oosst-station/src/camera/platform.rs`)
+- **THEN** the session gets each sample from the first one; with a live source, it gets only the samples of the last `trace.gap_break_ms`
+
 ### Requirement: FR-DATA-005 Import .oosst with conflict handling (transactional)
 The station SHALL import a `.oosst` session file in one transaction: a new session is added with its missing dependencies, an identical session changes nothing, and for a different session with the same id the user selects Replace, Copy or Cancel (`21` Q-DATA-12).
 
