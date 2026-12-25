@@ -52,6 +52,7 @@ pub mod repair;
 mod room;
 mod rows;
 mod schema;
+mod sensor_streams;
 mod sensors;
 pub mod shooters;
 mod station;
@@ -77,6 +78,8 @@ mod tests_reads;
 mod tests_repair;
 #[cfg(test)]
 mod tests_samples;
+#[cfg(test)]
+pub(crate) mod tests_sensors;
 #[cfg(test)]
 mod tests_v13;
 #[cfg(test)]
@@ -184,12 +187,24 @@ pub struct SnippetAttachment {
     pub pcm: Vec<i16>,
 }
 
-/// `audio.env.v1` and `sys.perf.v1` records of a commit, on the session
-/// clock (FR-DATA-003, docs/16 §5.3).
-#[derive(Clone, Debug, Default)]
+/// One batch of a sensor stream of a commit (FR-SEN-004).
+#[derive(Clone)]
+pub struct SensorRecords {
+    pub stream: Arc<crate::sensors::SensorStream>,
+    pub batch: crate::sensors::SensorBatch,
+    /// Subtract it from a time of the batch to get session time.
+    pub offset_us: i64,
+    /// Samples that are lost between the batch before and this one.
+    pub lost_before: u64,
+}
+
+/// `audio.env.v1`, `sys.perf.v1` and sensor records of a commit
+/// (FR-DATA-003, docs/16 §5.3).
+#[derive(Clone, Default)]
 pub struct StreamRecords {
     pub audio_env: Vec<Timed<AudioEnvRecord>>,
     pub perf: Vec<Timed<SysPerfRecord>>,
+    pub sensors: Vec<SensorRecords>,
 }
 
 /// One commit of the session actor (NFR-REL-001).

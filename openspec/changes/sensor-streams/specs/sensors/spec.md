@@ -47,6 +47,10 @@ Priority: M (Must) · Milestone: M11 · Ref: 18 §7, 17 §3.5 · Origin: `sensor
 - **WHEN** a client reads the diagnostics or the owner exports the bundle
 - **THEN** the stream `hr.rr.v1` has its kind and no received counter
 
+#### Scenario: Stored streams and session file
+- **WHEN** a stored session has one stream of each sensor kind, and a coach and the owner read `GET /api/v1/sessions/{id}/streams` and the export with `include_physiology=true`
+- **THEN** the owner gets 7 streams and the file, and the coach gets only `imu.v1` and `trigger.force.v1` and the answer 403 `not_allowed` for the file
+
 ### Requirement: FR-SEN-003 Clock model for each sensor stream
 The core SHALL map the device time of each sensor stream to the session clock in `i64` µs with an offset, a drift and a residual over a window of 60 s. It SHALL give each stream the quality class `fine`, `medium` or `coarse`. The times of a stream SHALL never go back, and a new fit SHALL NOT change a stored time.
 

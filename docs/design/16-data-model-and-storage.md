@@ -236,10 +236,18 @@ A session keeps its own copy in `session.mode_preset_json`. A change or a delete
 | layout | TEXT | `irregular`\|`uniform`\|`cbor` |
 | rate_hz | REAL? | Required for `uniform` |
 | meta_json | TEXT | Units, scale factors, channel names |
-| clock_json | TEXT | `{offset_us, drift_ppm, method, residual_us}`. Maps the source clock to the session clock. |
+| clock_json | TEXT | `{offset_us, drift_ppm, method, residual_us}`. Maps the source clock to the session clock. A sensor stream has more keys (see below). |
 | created_utc | TEXT | |
 
 **stream_chunk**: stream_id, chunk_index INT, t0_us INT, t1_us INT, n INT, codec (`raw`\|`zstd`), calib_version_id TEXT? (set for `aim.*` streams; a chunk never spans a calibration-version change), data BLOB. The primary key is (stream_id, chunk_index), with an index on (stream_id, t0_us).
+
+*Sensor streams (2026-12-25, `sensor-streams`, FR-SEN-004):*
+- Each device and kind has one stream row. `source_json` is `{adapter, device_id, name, firmware}`; `adapter` is the transport, for example `simulator`. `rate_hz` is the rate that the device declares.
+- `meta_json` has the values that the device declares (for example `acc_lsb_per_g` and `gyro_lsb_per_dps`) and `lost_samples`: the samples that the device, the link, the time check or the full queue lost in this session.
+- `clock_json` is `{method, offset_us, drift_ppm, residual_us, offset_known, offset_error_us, quality, restarts, segments, segments_joined}` (`18` §3). A segment is `{t_dev_us, t_us, drift_ppm, quality}` and starts at the device time `t_dev_us` and the session time `t_us`. It gives the device time of each sample again (A9).
+- The open chunk goes into the library with each commit, as for `aim.v1`, so a crash loses no more sensor data than aim data. A loss, a pause and a time that is more than half a period from the uniform time start a new chunk.
+- While the History writer cannot write, up to 240 000 sensor samples wait in the session actor. After that, the queues of the streams drop their oldest batches and count them.
+- Only the role `owner` gets the stored streams with the tag `physiology`, also in a session file (FR-SEN-040).
 
 **attachment**: id, session_id, kind (the station writes only `audio_snippet`), t_us?, mime, meta_json, data BLOB.
 

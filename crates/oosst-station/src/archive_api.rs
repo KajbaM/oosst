@@ -10,6 +10,7 @@
 //!   runs in Live. The session actor runs the import when it holds the
 //!   session, and reloads it after the import (A5).
 
+use crate::access::Role;
 use crate::history::archive;
 use crate::shooters_api::{blocking, store, ApiError};
 use crate::AppState;
@@ -18,7 +19,7 @@ use axum::{
     extract::{Path, Query, State},
     http::{header, StatusCode},
     response::{IntoResponse, Response},
-    Json,
+    Extension, Json,
 };
 use serde::Deserialize;
 use serde_json::Value;
@@ -66,7 +67,17 @@ pub async fn export(
     State(state): State<AppState>,
     Path(id): Path<String>,
     Query(query): Query<ExportQuery>,
+    role: Option<Extension<Role>>,
 ) -> Result<Response, ApiError> {
+    let owner = role.is_some_and(|Extension(role)| role == Role::Owner);
+    if query.include_physiology && !owner {
+        // FR-SEN-040, until the consent rules of NFR-SEC-007 exist.
+        return Err(ApiError::new(
+            StatusCode::FORBIDDEN,
+            "not_allowed",
+            "Only the owner can export physiological data",
+        ));
+    }
     let history = store(&state)?;
     let job = move || -> Result<(Vec<u8>, String), String> {
         let title = history

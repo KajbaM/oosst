@@ -21,7 +21,7 @@ pub(crate) mod tests;
 
 pub use listing::{diagnostics, forget, readiness, select, sources};
 pub use manager::{Selection, Sensors};
-pub use queue::{Samples, SensorStream};
+pub use queue::{BatchClock, Samples, SensorBatch, SensorStream};
 
 use crate::sources::DeviceInfo;
 use oosst_core::{

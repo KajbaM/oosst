@@ -51,15 +51,17 @@ impl PerfDrops {
 }
 
 impl Actor {
+    /// True while the session stores stream records.
+    pub(super) fn stores_streams(&self) -> bool {
+        let open = matches!(self.snapshot.status.as_str(), "created" | "running");
+        self.recording && self.engine.is_some() && open
+    }
+
     /// The session time of a stream record at `at`, while the session
     /// records (status `created` or `running`).
     fn stream_time(&self, at: Instant) -> Option<i64> {
-        let open = matches!(self.snapshot.status.as_str(), "created" | "running");
-        if !self.recording || self.engine.is_none() || !open {
-            return None;
-        }
         self.clock_origin
-            .filter(|origin| at >= *origin)
+            .filter(|origin| at >= *origin && self.stores_streams())
             .and_then(|_| self.session_time(at))
     }
 

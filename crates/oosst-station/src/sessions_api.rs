@@ -19,6 +19,7 @@
 //! The session actor runs the jobs on the ended session that it holds and
 //! reloads it (A5). The history writer runs the jobs on other sessions.
 
+use crate::access::Role;
 use crate::history::{
     correction::ShotCorrection, exclusion::ShotExclusion, kind::ShotKindChange, query::Rows,
     query::SessionFilter, recalibration::Recalibration, HistoryStore,
@@ -30,8 +31,9 @@ use axum::{
     extract::{Path, Query, State},
     http::{header, StatusCode},
     response::{IntoResponse, Response},
-    Json,
+    Extension, Json,
 };
+use oosst_core::stream::StreamKind;
 use serde::Deserialize;
 use serde_json::Value;
 use std::{sync::Arc, time::Duration};
@@ -137,11 +139,25 @@ pub async fn audit(
     rows(&state, id, Rows::Audit).await
 }
 
+/// True for the role `owner`. Each other role gets no physiological stream
+/// (FR-SEN-040).
+fn is_owner(role: Option<Extension<Role>>) -> bool {
+    role.is_some_and(|Extension(role)| role == Role::Owner)
+}
+
 pub async fn streams(
     State(state): State<AppState>,
     Path(id): Path<String>,
+    role: Option<Extension<Role>>,
 ) -> Result<Json<Value>, ApiError> {
-    rows(&state, id, Rows::Streams).await
+    let Json(mut list) = rows(&state, id, Rows::Streams).await?;
+    if let Some(list) = list.as_array_mut().filter(|_| !is_owner(role)) {
+        list.retain(|stream| {
+            let kind = stream["kind"].as_str().map(StreamKind::from_id);
+            !matches!(kind, Some(Ok(kind)) if kind.is_physiology())
+        });
+    }
+    Ok(Json(list))
 }
 
 #[derive(Default, Deserialize)]
@@ -155,12 +171,14 @@ pub async fn chunks(
     State(state): State<AppState>,
     Path((id, stream_id)): Path<(String, String)>,
     Query(query): Query<ChunkQuery>,
+    role: Option<Extension<Role>>,
 ) -> Result<Response, ApiError> {
     let store = store(&state)?;
-    let body =
-        blocking(move || store.stream_chunks(&id, &stream_id, query.t_from_us, query.t_to_us))
-            .await?
-            .ok_or((StatusCode::NOT_FOUND, "Stream not found".to_owned()))?;
+    let physiology = is_owner(role);
+    let range = (query.t_from_us, query.t_to_us);
+    let body = blocking(move || store.stream_chunks(&id, &stream_id, range, physiology))
+        .await?
+        .ok_or((StatusCode::NOT_FOUND, "Stream not found".to_owned()))?;
     Ok((
         [(header::CONTENT_TYPE, "application/vnd.oosst.chunks")],
         body,

@@ -332,6 +332,8 @@ impl Actor {
     /// error (docs/17 §3.7).
     fn try_command(&mut self, command: EngineCommand) -> Result<(), CommandError> {
         use oosst_core::session::SessionError;
+        // The samples from before a pause or the end belong to the session.
+        self.take_sensors();
         let t_us = self.clock_us;
         // A shot edit that changes which shots count changes `interval_s`
         // of the next shot (Q-MET-5, `live-metrics-consistency`).

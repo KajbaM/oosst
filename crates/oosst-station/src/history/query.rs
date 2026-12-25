@@ -2,6 +2,7 @@
 //! uses its own read-only connection and never changes stored data.
 
 use super::{aim, error, HistoryStore};
+use oosst_core::stream::StreamKind;
 use rusqlite::{params, types::Value as SqlValue, Connection, OptionalExtension, Row};
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
@@ -330,24 +331,28 @@ impl HistoryStore {
     /// `application/vnd.oosst.chunks`: stored chunks that overlap
     /// [t_from_us, t_to_us], each prefixed by its byte length (u32 LE). The
     /// payloads are uncompressed (flag bit 0 cleared) for clients without
-    /// zstd.
+    /// zstd. Without `physiology`, a physiological stream does not exist
+    /// (FR-SEN-040).
     pub fn stream_chunks(
         &self,
         id: &str,
         stream_id: &str,
-        t_from_us: Option<i64>,
-        t_to_us: Option<i64>,
+        (t_from_us, t_to_us): (Option<i64>, Option<i64>),
+        physiology: bool,
     ) -> Result<Option<Vec<u8>>, String> {
         let connection = self.reader()?;
-        let known = connection
+        let kind: Option<String> = connection
             .query_row(
-                "SELECT 1 FROM stream WHERE id=?1 AND session_id=?2",
+                "SELECT kind FROM stream WHERE id=?1 AND session_id=?2",
                 params![stream_id, id],
-                |_| Ok(()),
+                |row| row.get(0),
             )
             .optional()
             .map_err(error)?;
-        if known.is_none() {
+        let Some(kind) = kind else {
+            return Ok(None);
+        };
+        if !physiology && StreamKind::from_id(&kind).is_ok_and(StreamKind::is_physiology) {
             return Ok(None);
         }
         let mut statement = connection

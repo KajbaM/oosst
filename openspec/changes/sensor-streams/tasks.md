@@ -27,9 +27,9 @@ Each numbered group is one pull request of 800 changed lines or less. In each gr
 
 ## 5. Storage
 
-- [ ] 5.1 Tests: a stored stream reads back equal; a crash loses 1 s or less; a session delete removes the rows (FR-SEN-004)
-- [ ] 5.2 Generic stream writer in `history/streams.rs`, `clock_json` with segments, `meta_json`
-- [ ] 5.3 Test and code: export and import of each kind
+- [x] 5.1 Tests: a stored stream reads back equal; a crash loses 1 s or less; a session delete removes the rows (FR-SEN-004)
+- [x] 5.2 Generic stream writer in `history/sensor_streams.rs`, `clock_json` with segments, `meta_json`
+- [x] 5.3 Test and code: export and import of each kind
 
 ## 6. Live channels
 
