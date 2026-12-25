@@ -2,7 +2,7 @@ Each numbered group is one pull request of 800 changed lines or less. The change
 
 ## 1. Privacy before data
 
-- [ ] 1.1 Tests: a coach client gets `withheld`; the exports have no `hr.*` metric without the opt-in; "Delete physiological data" keeps the shots (NFR-SEC-006, NFR-SEC-007)
+- [ ] 1.1 Tests: a coach client gets no message, also no `withheld`, for the physiological channels (FR-SEN-040); the exports have no `hr.*` metric without the opt-in; "Delete physiological data" keeps the shots (NFR-SEC-006, NFR-SEC-007)
 - [ ] 1.2 Consent for each shooter, role filter for channels, streams and metrics, delete command
 - [ ] 1.3 Filter of the `.oosst`, CSV, JSON and PDF exports; update `docs/design/16` §7 and §8
 

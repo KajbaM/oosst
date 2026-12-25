@@ -30,7 +30,7 @@ Priority: M (Must) · Milestone: M11 · Ref: 16 §8, 17 §2 · Origin: project o
 
 #### Scenario: Coach client
 - **WHEN** a client with the role `coach` subscribes to `sensor.hr.bpm.v1` and the owner did not allow it
-- **THEN** the client gets `withheld` messages, and `GET /api/v1/sessions/{id}/streams` does not list the stream for this client
+- **THEN** the client gets no message, no `withheld`, no `gap` and no channel table entry for the stream (FR-SEN-040), and `GET /api/v1/sessions/{id}/streams` does not list the stream for this client
 
 #### Scenario: Delete the physiological data
 - **WHEN** the owner deletes the physiological data of a session with 60 shots and an `hr.bpm.v1` stream
