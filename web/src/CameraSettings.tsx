@@ -766,7 +766,11 @@ export default function CameraSettings({
                   width: activeMode?.width ?? calibration?.image_width ?? 4,
                   height: activeMode?.height ?? calibration?.image_height ?? 3,
                 }}
-                onError={() => setError(t('camera.cameraPreviewFailedCheck'))}
+                onError={(error) =>
+                  setError(
+                    error ? t('readiness.camera.error', { error }) : t('camera.cameraPreviewFailedCheck'),
+                  )
+                }
               />
             ) : (
               <div className="camera-preview-empty">{t('camera.previewOffStartingBriefly')}</div>

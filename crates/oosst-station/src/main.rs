@@ -1858,12 +1858,24 @@ async fn camera_preview(
             let _ = frames.try_send(Err(error));
         }
     });
+    // The answer starts with the first frame. A camera that gives none gives
+    // an error with the reason, so the client can show it (NFR-USA-005).
+    let mut first = tokio::select! {
+        frame = receiver.recv() => frame,
+        () = state.pairing.clients().revoked(paired.as_deref()) => None,
+    };
+    if let Some(Err(error)) = first {
+        return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
+    }
     let stream = async_stream::stream! {
         loop {
-            let frame = tokio::select! {
-                frame = receiver.recv() => frame,
-                // The preview of a revoked client ends (FR-NET-006).
-                () = state.pairing.clients().revoked(paired.as_deref()) => break,
+            let frame = match first.take() {
+                Some(frame) => Some(frame),
+                None => tokio::select! {
+                    frame = receiver.recv() => frame,
+                    // The preview of a revoked client ends (FR-NET-006).
+                    () = state.pairing.clients().revoked(paired.as_deref()) => break,
+                },
             };
             let Some(frame) = frame else { break };
             match frame {

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { stationFetch } from './api';
 import PreviewDebugOverlay, { type DebugView } from './PreviewDebugOverlay';
 import { previewQuery, usePreviewLimits } from './previewLimits';
 import {
@@ -25,9 +26,28 @@ interface Props {
   frameSize?: { width: number; height: number } | null;
   /** The preview fills the screen or a window (FR-SET-013). */
   large?: boolean;
-  onError?: () => void;
+  /** The preview stopped. `reason` is the reason of the station, or empty when it gave none. */
+  onError?: (reason: string) => void;
   /** The confidence of the newest fused circle, while the overlay runs. */
   onConfidence?: (confidence: number | null) => void;
+}
+
+/** The longest wait for the reason of a preview without a picture. */
+const REASON_TIMEOUT_MS = 5000;
+
+/**
+ * Why the station gives no picture (NFR-USA-005). An image element does not
+ * tell the text of an error answer, so this asks the station again.
+ */
+async function previewReason(source: string): Promise<string> {
+  try {
+    const response = await stationFetch(source, { signal: AbortSignal.timeout(REASON_TIMEOUT_MS) });
+    if (response.status === 503) return await response.text();
+    await response.body?.cancel();
+  } catch {
+    // The station does not answer: there is no reason to show.
+  }
+  return '';
 }
 
 /** The orientation of the current calibration version, when `enabled`. */
@@ -83,6 +103,12 @@ export default function CameraPreview({
     // source stops the request.
     return () => element?.removeAttribute('src');
   }, []);
+  const source = `/api/v1/devices/cameras/${encodeURIComponent(deviceId)}/preview${previewQuery(limits)}`;
+  const failed = async () => {
+    const reason = await previewReason(source);
+    // Another camera or a closed preview does not get this reason.
+    if (image.current?.getAttribute('src') === source) onError?.(reason);
+  };
   return (
     <div
       className="camera-preview-frame"
@@ -98,9 +124,9 @@ export default function CameraPreview({
         <img
           ref={image}
           className="camera-preview-image"
-          src={`/api/v1/devices/cameras/${encodeURIComponent(deviceId)}/preview${previewQuery(limits)}`}
+          src={source}
           alt={alt}
-          onError={onError}
+          onError={onError && (() => void failed())}
         />
         {debugView !== 'raw' && (
           <PreviewDebugOverlay view={debugView} targetId={targetId} onConfidence={onConfidence} />

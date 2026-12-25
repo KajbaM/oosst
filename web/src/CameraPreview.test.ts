@@ -75,6 +75,36 @@ describe('FR-COACH-002 camera preview orientation (docs/10 §3)', () => {
     expect(oriented()).toBe(serialized('rotate(180deg) scale(1, 1)'));
   });
 
+  it('nfr_usa_005_a_preview_without_a_picture_gives_the_reason_of_the_station', async () => {
+    const denied = 'Cannot open /dev/video0: permission denied.';
+    const answers = [new Response(denied, { status: 503 }), new Response('frame', { status: 200 })];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => answers.shift()),
+    );
+    const reasons: string[] = [];
+    act(() =>
+      root.render(
+        createElement(CameraPreview, {
+          deviceId: 'cam',
+          debugView: 'raw' as const,
+          targetId: 'issf_10m_air_pistol',
+          alt: 'frame',
+          orientation: null,
+          onError: (reason: string) => reasons.push(reason),
+        }),
+      ),
+    );
+    const image = host.querySelector('img');
+    for (let count = 0; count < 2; count += 1)
+      await act(async () => {
+        image?.dispatchEvent(new Event('error'));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+    // The second answer has a picture again, so there is no reason.
+    expect(reasons).toEqual([denied, '']);
+  });
+
   it('fr_coach_002_frame_size_comes_from_the_mode_or_the_calibration', () => {
     const settings = {
       modes: {
