@@ -73,8 +73,8 @@ const viewingProjects =
 // their session, so they run alone, after the session metadata test.
 // E2E-11 starts its own station with LAN access on. It runs after the
 // wizard tests, so its station does not take CPU time from them.
-// E2E-14, the sound event log test and the calibration panel test start
-// their own simulator station with a camera session. Its shots pass the
+// E2E-14, the sound event log test, the calibration panel test and the
+// sensor test start their own simulator station with a camera session. Its shots pass the
 // aiming gate only with enough CPU time, so they run last, one file at a
 // time, when no other test runs.
 // The FR-UI-008 mode test changes `kf.q` of the shared station and resets
@@ -92,7 +92,7 @@ const chromiumProjects: PlaywrightTestProject[] = [
     name: 'shared-station',
     grepInvert: /@alone/,
     testIgnore:
-      /(settingsEffect|previewLimits|lensProfile|equipment|presets|sessionMeta|modes|wizard|lanPairing|soundLog|calibrationPanel|uiMode)\.spec\.ts/,
+      /(settingsEffect|previewLimits|lensProfile|equipment|presets|sessionMeta|modes|wizard|lanPairing|soundLog|calibrationPanel|sensors|uiMode)\.spec\.ts/,
   },
   {
     name: 'settings-effect',
@@ -116,7 +116,8 @@ const chromiumProjects: PlaywrightTestProject[] = [
   { name: 'lan-pairing', testMatch: /lanPairing\.spec\.ts/, dependencies: ['calibration-wizard'] },
   { name: 'sound-log', testMatch: /soundLog\.spec\.ts/, dependencies: ['lan-pairing'] },
   { name: 'calibration-panel', testMatch: /calibrationPanel\.spec\.ts/, dependencies: ['sound-log'] },
-  { name: 'ui-mode', testMatch: /uiMode\.spec\.ts/, dependencies: ['calibration-panel'] },
+  { name: 'sensors', testMatch: /sensors\.spec\.ts/, dependencies: ['calibration-panel'] },
+  { name: 'ui-mode', testMatch: /uiMode\.spec\.ts/, dependencies: ['sensors'] },
   { name: 'rate-alone', testMatch: /audio\.spec\.ts/, grep: /@alone/, dependencies: ['ui-mode'] },
 ];
 // OOSST_E2E_PART runs one part of the suite, so that CI can run the parts
