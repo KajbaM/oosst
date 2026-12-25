@@ -21,7 +21,9 @@ pub(super) fn library(name: &str) -> PathBuf {
 }
 
 /// A recording camera session and its clock origin. The tests set the
-/// session clock themselves (`feed`), so the samples have exact times.
+/// session clock themselves (`feed`), so the samples have exact times. The
+/// origin is in the future: the real clock then never passes the samples,
+/// also when a loaded computer runs the test slower than real time.
 pub(super) fn camera_actor() -> (Actor, Instant) {
     let (events, _) = broadcast::channel(1 << 16);
     let mut actor = Actor::new(events);
@@ -29,7 +31,8 @@ pub(super) fn camera_actor() -> (Actor, Instant) {
     actor
         .new_session(spec("flush", &default_target(), "camera"))
         .expect("session");
-    let origin = actor.clock_origin.expect("session clock");
+    let origin = actor.clock_origin.expect("session clock") + Duration::from_secs(24 * 3600);
+    actor.clock_origin = Some(origin);
     (actor, origin)
 }
 
