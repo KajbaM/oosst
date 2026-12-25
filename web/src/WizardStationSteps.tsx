@@ -1,9 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
-import { requestJson } from './api';
 import { useCameraPerformance } from './cameraPerformance';
 import type { FireKind, TaughtFingerprint, TeachRun } from './audioDetection';
 import { t } from './i18n';
 import ShotTeaching from './ShotTeaching';
+import { useLoad } from './useLoad';
 import WizardCheck from './WizardCheck';
 import { lowRateAdvice } from './usbLimit';
 
@@ -89,19 +88,8 @@ const POLL_MS = 500;
 
 /** The optional last step: teach the live and the dry shot (FR-SHOT-005, docs/13 §7.5 step 8). */
 export function TeachShotsPanel() {
-  const [status, setStatus] = useState<AudioTeachStatus | null>(null);
-  const load = useCallback(
-    () =>
-      requestJson<AudioTeachStatus>('/api/v1/audio')
-        .then(setStatus)
-        .catch(() => setStatus(null)),
-    [],
-  );
-  useEffect(() => {
-    void load();
-    const timer = window.setInterval(() => void load(), POLL_MS);
-    return () => window.clearInterval(timer);
-  }, [load]);
+  const audio = useLoad<AudioTeachStatus>('/api/v1/audio', { pollMs: POLL_MS });
+  const status = audio.error === null ? audio.data : null;
   return (
     <>
       <p className="wizard-instruction">{t('wizard.teach.instruction')}</p>
@@ -109,7 +97,7 @@ export function TeachShotsPanel() {
         running={Boolean(status?.running)}
         fingerprints={status?.fingerprints ?? {}}
         teach={status?.teach ?? null}
-        onChanged={() => void load()}
+        onChanged={() => void audio.reload()}
       />
     </>
   );

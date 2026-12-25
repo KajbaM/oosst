@@ -56,7 +56,7 @@ describe('FR-COACH-002 camera preview orientation (docs/10 §3)', () => {
     });
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/v1/calibration-profiles/current?target_id=issf_10m_air_pistol',
-      { headers: {} },
+      { headers: {}, signal: expect.any(AbortSignal) },
     );
     // Mirror first, then the quarter turn and the roll; the quarter turn fits 120 / 160.
     expect(oriented()).toBe(serialized('rotate(91.5deg) scale(-0.75, 0.75)'));

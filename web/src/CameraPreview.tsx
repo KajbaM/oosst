@@ -1,13 +1,15 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, type CSSProperties } from 'react';
 import { stationFetch } from './api';
 import PreviewDebugOverlay, { type DebugView } from './PreviewDebugOverlay';
 import { previewQuery, usePreviewLimits } from './previewLimits';
 import {
+  currentCalibrationPath,
   fetchCurrentCalibration,
   orientationOf,
   previewTransform,
   type PreviewOrientation,
 } from './previewOrientation';
+import { useLoad } from './useLoad';
 
 interface Props {
   deviceId: string;
@@ -52,21 +54,11 @@ async function previewReason(source: string): Promise<string> {
 
 /** The orientation of the current calibration version, when `enabled`. */
 function useCurrentOrientation(targetId: string, enabled: boolean): PreviewOrientation | null {
-  const [orientation, setOrientation] = useState<PreviewOrientation | null>(null);
-  useEffect(() => {
-    if (!enabled) return;
-    let active = true;
-    fetchCurrentCalibration(targetId)
-      .then((current) => {
-        if (active) setOrientation(orientationOf(current?.version ?? null));
-      })
-      // Without the calibration, the preview shows the raw frame.
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, [targetId, enabled]);
-  return orientation;
+  const { data, loading, error } = useLoad(enabled ? currentCalibrationPath(targetId) : null, {
+    read: (_, signal) => fetchCurrentCalibration(targetId, signal),
+  });
+  // Without the calibration, the preview shows the raw frame.
+  return enabled && !loading && error === null ? orientationOf(data?.version ?? null) : null;
 }
 
 /**

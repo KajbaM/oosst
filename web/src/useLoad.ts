@@ -19,9 +19,10 @@ interface Options<T> {
   revision?: string | number;
   /**
    * The time from an answer to the next read, also after a failed read. A
-   * function gets the shown data; `null` stops the reads.
+   * function gets the shown data and the error of the last read; `null`
+   * stops the reads.
    */
-  pollMs?: number | ((data: T | null) => number | null);
+  pollMs?: number | ((data: T | null, error: string | null) => number | null);
 }
 
 export interface Loaded<T> {
@@ -87,7 +88,7 @@ export function useLoad<T>(path: string | null, options: Options<T> = {}): Loade
       last.current = { subject, request, data, error };
       setAnswer(last.current);
       const { pollMs } = latest.current;
-      const delay = typeof pollMs === 'function' ? pollMs(data) : pollMs;
+      const delay = typeof pollMs === 'function' ? pollMs(data, error) : pollMs;
       if (delay != null) timer = window.setTimeout(() => void read(), delay);
     };
     const read = () => {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Wand2 } from 'lucide-react';
 import { errorMessage, requestJson } from './api';
 import CalibrationDiffTable from './CalibrationDiffTable';
@@ -6,6 +6,7 @@ import { useCameraPerformance } from './cameraPerformance';
 import { FOCUS_POLL_MS, FocusMeter } from './FocusMeter';
 import { t, type MessageKey } from './i18n';
 import { canAccept, canSkip } from './wizardAccept';
+import { useLoad } from './useLoad';
 import WizardCheck from './WizardCheck';
 import { lowRateAdvice } from './usbLimit';
 import { DeviceCheckPanel, TeachShotsPanel, type DeviceCheck } from './WizardStationSteps';
@@ -402,33 +403,16 @@ export default function CalibrationWizard({
   /** Opens the Live view, the next step after the last wizard step. */
   onLive?: () => void;
 }) {
-  const [state, setState] = useState<WizardState | null>(null);
+  // The error of the state poll ends with the next correct answer.
+  const {
+    data: state,
+    error: pollError,
+    replace,
+  } = useLoad<WizardState>(PATH, { pollMs: (shown) => (shown?.active ? POLL_MS : null) });
   const [choice, setChoice] = useState<'chain' | Step>('chain');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
-  // The error of the state poll ends with the next correct answer.
-  const [pollError, setPollError] = useState('');
-
-  const refresh = useCallback(async () => {
-    try {
-      setState(await requestJson<WizardState>(PATH));
-      setPollError('');
-    } catch (reason) {
-      setPollError(t('wizard.error', { message: errorMessage(reason) }));
-    }
-  }, []);
-
-  useEffect(() => {
-    void refresh();
-  }, [refresh]);
-  const active = state?.active ?? false;
-  useEffect(() => {
-    if (!active) return;
-    const timer = window.setInterval(() => void refresh(), POLL_MS);
-    return () => window.clearInterval(timer);
-  }, [active, refresh]);
-
   async function send(path: string, method: string, body?: object) {
     setBusy(true);
     setError('');
@@ -437,7 +421,7 @@ export default function CalibrationWizard({
         method,
         body: body ? JSON.stringify(body) : undefined,
       });
-      setState(next);
+      replace(next);
       if (next.version) {
         setNotice(t('wizard.stored', { reason: next.version.reason }));
         onVersion();
@@ -623,7 +607,7 @@ export default function CalibrationWizard({
           {notice}
         </p>
       )}
-      {(error || pollError) && <Advice text={error || pollError} />}
+      {(error || pollError) && <Advice text={error || t('wizard.error', { message: pollError ?? '' })} />}
     </section>
   );
 }

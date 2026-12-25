@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Mic, MicOff, RefreshCw, RotateCcw, Volume2 } from 'lucide-react';
 import { changeSettings, requestJson } from './api';
 import { publishAppSettings } from './appSettings';
@@ -27,6 +27,7 @@ import { t } from './i18n';
 import SettingsForm from './SettingsForm';
 import { boundsAt } from './settingsSchema';
 import { useHiddenSettings } from './uiMode';
+import { useLoad } from './useLoad';
 
 interface AudioInput {
   id: string;
@@ -116,18 +117,25 @@ const AV_OFFSET_MS_BOUNDS = (({ min, max }) => ({ min: min / 1000, max: max / 10
 /** `canTeach`: the role can teach a shot (an `owner` route, FR-NET-003). */
 export default function AudioSettings({ canTeach = true }: { canTeach?: boolean }) {
   const bounds = useMemo(() => thresholdBounds(), []);
-  const [devices, setDevices] = useState<AudioInput[]>([]);
-  const [config, setConfig] = useState<AudioConfig | null>(null);
-  const [status, setStatus] = useState<AudioStatus | null>(null);
+  const inputs = useLoad<AudioInput[]>('/api/v1/devices/audio');
+  const devices = inputs.data ?? [];
+  const readStarted = useRef(0);
+  const audio = useLoad<AudioStatus>('/api/v1/audio', {
+    read: (path, signal) => {
+      readStarted.current = performance.now();
+      return requestJson<AudioStatus>(path, { signal });
+    },
+    pollMs: (shown, failed) =>
+      nextReadDelay(readStarted.current, performance.now(), failed === null && Boolean(shown?.running)),
+  });
+  const status = audio.data;
   const [thresholdText, setThresholdText] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   // The edits that the station has not confirmed yet. Each poll takes the
   // values of the station and keeps these, so a poll does not undo an edit.
-  const edits = useRef<Partial<AudioConfig>>({});
-  // Counts the changes that the station answered. A poll that started before
-  // such an answer can hold the old values, so the page does not use it.
-  const answers = useRef(0);
+  const [edits, setEdits] = useState<Partial<AudioConfig>>({});
+  const config: AudioConfig | null = status && { ...status.config, ...edits };
   const thresholdTimer = useRef<number | undefined>(undefined);
   // FR-UI-008: the simple mode hides the A/V offset. The refractory time
   // is basic (FR-SET-003).
@@ -138,46 +146,6 @@ export default function AudioSettings({ canTeach = true }: { canTeach?: boolean 
       av_offset_us: Math.round(config.av_offset_ms * 1000),
     },
   );
-
-  async function refreshInputs() {
-    try {
-      setDevices(await requestJson<AudioInput[]>('/api/v1/devices/audio'));
-      setError('');
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : t('audio.couldNotEnumerateStation'));
-    }
-  }
-
-  useEffect(() => {
-    void refreshInputs();
-    let active = true;
-    let timer: number | undefined;
-    async function poll() {
-      const started = performance.now();
-      const before = answers.current;
-      let capturing = false;
-      try {
-        const current = await requestJson<AudioStatus>('/api/v1/audio');
-        if (!active) return;
-        capturing = current.running;
-        if (before !== answers.current) return;
-        setStatus(current);
-        setConfig({ ...current.config, ...edits.current });
-      } catch (reason) {
-        if (active) setError(reason instanceof Error ? reason.message : t('audio.stationAudioUnavailable'));
-      } finally {
-        if (active) {
-          timer = window.setTimeout(() => void poll(), nextReadDelay(started, performance.now(), capturing));
-        }
-      }
-    }
-    void poll();
-    return () => {
-      active = false;
-      // A threshold edit that waits is still sent.
-      window.clearTimeout(timer);
-    };
-  }, []);
 
   async function toggleCapture() {
     if (!config) return;
@@ -192,10 +160,8 @@ export default function AudioSettings({ canTeach = true }: { canTeach?: boolean 
         ...(capturing ? {} : { body: JSON.stringify(config) }),
       });
       // The start stored all values of the page.
-      edits.current = {};
-      answers.current += 1;
-      setStatus(next);
-      setConfig(next.config);
+      setEdits({});
+      audio.replace(next);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : t('audio.stationMicrophoneCaptureFailed'));
     } finally {
@@ -205,12 +171,13 @@ export default function AudioSettings({ canTeach = true }: { canTeach?: boolean 
 
   /** Removes the confirmed or refused edits. A newer edit of a value stays. */
   function settle(edit: Partial<AudioConfig>) {
-    const open = { ...edits.current };
-    for (const key of Object.keys(edit) as (keyof AudioConfig)[]) {
-      if (open[key] === edit[key]) delete open[key];
-    }
-    edits.current = open;
-    answers.current += 1;
+    setEdits((edits) => {
+      const open = { ...edits };
+      for (const key of Object.keys(edit) as (keyof AudioConfig)[]) {
+        if (open[key] === edit[key]) delete open[key];
+      }
+      return open;
+    });
   }
 
   /**
@@ -221,7 +188,7 @@ export default function AudioSettings({ canTeach = true }: { canTeach?: boolean 
   async function send(edit: Partial<AudioConfig>) {
     try {
       if (status?.running && edit.threshold_dbfs !== undefined) {
-        setStatus(
+        audio.replace(
           await changeSettings<AudioStatus>('/api/v1/audio/threshold', {
             method: 'PUT',
             body: JSON.stringify({ threshold_dbfs: edit.threshold_dbfs }),
@@ -233,6 +200,7 @@ export default function AudioSettings({ canTeach = true }: { canTeach?: boolean 
           body: JSON.stringify(settingsPatch(edit)),
         });
         publishAppSettings(answer.settings);
+        audio.replace((shown) => ({ ...shown, config: { ...shown.config, ...edit } }));
       }
       setError('');
     } catch (reason) {
@@ -243,8 +211,7 @@ export default function AudioSettings({ canTeach = true }: { canTeach?: boolean 
   }
 
   function change(edit: Partial<AudioConfig>) {
-    edits.current = { ...edits.current, ...edit };
-    setConfig((config) => (config ? { ...config, ...edit } : null));
+    setEdits((edits) => ({ ...edits, ...edit }));
     if (edit.device_id === SIMULATED_MICROPHONE) return;
     if (edit.threshold_dbfs === undefined) {
       void send(edit);
@@ -260,13 +227,14 @@ export default function AudioSettings({ canTeach = true }: { canTeach?: boolean 
 
   async function resetPeak() {
     try {
-      setStatus(await requestJson<AudioStatus>('/api/v1/audio/peak/reset', { method: 'POST' }));
+      audio.replace(await requestJson<AudioStatus>('/api/v1/audio/peak/reset', { method: 'POST' }));
       setError('');
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : t('audio.couldNotResetPeak'));
     }
   }
 
+  const shownError = error || inputs.error || audio.error || status?.error;
   const reconnecting = status?.link?.status === 'lost';
   const running = Boolean(status?.running || reconnecting);
   const threshold = config?.threshold_dbfs ?? bounds.defaultValue;
@@ -297,7 +265,7 @@ export default function AudioSettings({ canTeach = true }: { canTeach?: boolean 
           <h2>{t('audio.microphoneLevel')}</h2>
           <EquipmentNote />
         </div>
-        <button className="button button-secondary" onClick={() => void refreshInputs()} disabled={busy}>
+        <button className="button button-secondary" onClick={() => void inputs.reload()} disabled={busy}>
           <RefreshCw size={14} /> {t('audio.refresh')}
         </button>
       </div>
@@ -571,9 +539,9 @@ export default function AudioSettings({ canTeach = true }: { canTeach?: boolean 
         canTeach={canTeach}
       />
       <SettingsForm group="audioInput" />
-      {(error || status?.error) && (
+      {shownError && (
         <div className="settings-warning" role="alert">
-          {error || status?.error}
+          {shownError}
         </div>
       )}
     </section>

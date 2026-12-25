@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Crosshair, RotateCcw } from 'lucide-react';
 import { changeSettings, requestJson } from './api';
 import { EquipmentNote } from './EquipmentProfiles';
+import { performancePath } from './cameraPerformance';
 import { useEquipment } from './equipment';
 import { t } from './i18n';
 import { PendingEdits } from './pendingEdits';
@@ -15,6 +16,7 @@ import {
   type SettingField,
 } from './settingFields';
 import { useHiddenSettings } from './uiMode';
+import { useLoad } from './useLoad';
 interface TrackerCounters {
   processed: number;
   valid: number;
@@ -130,7 +132,8 @@ export default function TrackingSettings() {
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [pending] = useState(() => new PendingEdits());
   const [deviceId, setDeviceId] = useState<string | null>(null);
-  const [performance, setPerformance] = useState<Performance | null>(null);
+  const poll = useLoad<Performance | null>(deviceId ? performancePath(deviceId) : null, { pollMs: 1000 });
+  const performance = poll.error === null ? poll.data : null;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const { current } = useEquipment();
@@ -163,21 +166,6 @@ export default function TrackingSettings() {
       active = false;
     };
   }, []);
-
-  useEffect(() => {
-    if (!deviceId) return;
-    let active = true;
-    const poll = () =>
-      void requestJson<Performance>(`/api/v1/devices/cameras/${encodeURIComponent(deviceId)}/performance`)
-        .then((value) => active && setPerformance(value))
-        .catch(() => active && setPerformance(null));
-    poll();
-    const timer = window.setInterval(poll, 1000);
-    return () => {
-      active = false;
-      window.clearInterval(timer);
-    };
-  }, [deviceId]);
 
   /**
    * Sends a patch of the fields in `texts`. The answer replaces the inputs
