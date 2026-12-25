@@ -262,6 +262,16 @@ impl AcceptedHistory {
             .or_else(|| if taught { None } else { self.all.median() })
     }
 
+    /// Forgets the levels of the accepted shots, because another microphone
+    /// gives other levels. G5 is `skipped` until 3 new shots are accepted.
+    /// The onset of the last shot stays for G3.
+    pub fn forget_levels(&mut self) {
+        *self = Self {
+            last_onset_us: self.last_onset_us,
+            ..Self::default()
+        };
+    }
+
     pub fn reset(&mut self) {
         *self = Self::default();
     }
@@ -719,6 +729,11 @@ mod tests {
             &inputs(&quiet, &history),
         );
         assert!(decision.accepted());
+        // Another microphone: no reference level, but G3 still applies.
+        history.forget_levels();
+        let decision = evaluate(&params(FireMode::Dry), &inputs(&quiet, &history));
+        assert_eq!(decision.statuses[4], GateStatus::Skipped);
+        assert!(history.last_onset_us().is_some());
         history.reset();
         assert_eq!(history.last_onset_us(), None);
     }
