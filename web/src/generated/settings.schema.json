@@ -1658,6 +1658,38 @@
       ],
       "type": "string"
     },
+    "SensorSettings": {
+      "additionalProperties": false,
+      "properties": {
+        "arrival_latency_ms": {
+          "default": 30,
+          "description": "The assumed delay of a sensor that sends no time of its own, in ms\n(docs/18 §3).",
+          "format": "uint32",
+          "maximum": 500,
+          "minimum": 0,
+          "type": "integer",
+          "x-oosst-level": "advanced"
+        },
+        "enabled": {
+          "default": false,
+          "description": "Use external sensors. While this is false, the station opens no\nsensor port, starts no radio and lists no sensor (FR-SEN-002).",
+          "type": "boolean",
+          "x-oosst-level": "advanced"
+        },
+        "live_max_hz": {
+          "default": 100,
+          "description": "A live channel of a faster sensor sends the smallest and the largest\nvalue of each interval of `1 / live_max_hz` (FR-SEN-005).",
+          "format": "uint32",
+          "maximum": 200,
+          "minimum": 10,
+          "type": "integer",
+          "x-oosst-level": "advanced"
+        }
+      },
+      "type": "object",
+      "x-apply": "live",
+      "x-scope": "app"
+    },
     "SessionSettings": {
       "additionalProperties": false,
       "properties": {
@@ -2588,6 +2620,14 @@
         "jpeg_quality": 70,
         "max_fps": 25,
         "max_width": 640
+      }
+    },
+    "sensors": {
+      "$ref": "#/$defs/SensorSettings",
+      "default": {
+        "arrival_latency_ms": 30,
+        "enabled": false,
+        "live_max_hz": 100
       }
     },
     "session": {

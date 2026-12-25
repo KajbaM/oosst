@@ -31,6 +31,7 @@ mod detection;
 mod devices;
 mod migrate;
 mod migrate_units;
+mod sensors;
 mod shot;
 mod sources;
 mod tools;
@@ -44,6 +45,7 @@ pub use migrate::{
     migrate_fingerprints, migrate_shot, FingerprintKeyChange, MigrateContext, ShotKeyChange,
 };
 pub use migrate_units::{migrate_units, UnitContext, UnitKeyChange, REFERENCE_WIDTH_PX};
+pub use sensors::*;
 pub use shot::*;
 pub use tools::*;
 use validate::validate_node;
@@ -88,6 +90,7 @@ pub struct Settings {
     pub preview: PreviewSettings,
     pub ui: UiSettings,
     pub storage: StorageSettings,
+    pub sensors: SensorSettings,
     pub coach: CoachSettings,
     pub tools: ToolsSettings,
 }
