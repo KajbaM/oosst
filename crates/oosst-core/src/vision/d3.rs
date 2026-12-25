@@ -14,7 +14,7 @@
 //! pixels x0 + i·f … x0 + i·f + f − 1, so its centre maps to
 //! x0 + i·f + (f − 1)/2.
 
-use super::circle::{self, Circle};
+use super::circle::{self, compare_distance, Circle};
 use super::types::{Candidate, Detector, Hints, LumaFrame, Method, Quality, Roi};
 use crate::settings::{pct_of_width, D3Settings, Settings};
 
@@ -185,6 +185,9 @@ impl D3 {
         let mut mass = vec![0.0f64; bins];
         for e in edges {
             let (dx, dy) = (e.x - centre.0, e.y - centre.1);
+            if faces_inward(e, dx, dy) || compare_distance(dx, dy, r_hi + 1.5).is_gt() {
+                continue;
+            }
             let d = libm::hypot(dx, dy);
             if d < r_lo - 1.5 || d > r_hi + 1.5 || d <= 0.0 {
                 continue;
@@ -270,6 +273,14 @@ impl D3 {
     }
 }
 
+/// True when the gradient of the edge pixel at (dx, dy) from a centre points
+/// towards the centre. Such a pixel is not an outer edge ([`RADIAL_COS`]).
+/// This test is much faster than the distance.
+#[inline]
+fn faces_inward(e: &Edge, dx: f64, dy: f64) -> bool {
+    dx * e.ux + dy * e.uy < 0.0
+}
+
 /// Magnitude-weighted circle fit of the edge pixels near `rough` that face
 /// away from its centre.
 fn refine(edges: &[Edge], rough: Circle) -> Option<Circle> {
@@ -277,6 +288,10 @@ fn refine(edges: &[Edge], rough: Circle) -> Option<Circle> {
     let mut weights = Vec::new();
     for e in edges {
         let (dx, dy) = (e.x - rough.u, e.y - rough.v);
+        if faces_inward(e, dx, dy) || compare_distance(dx, dy, rough.r + 2.0 * REFINE_BAND).is_gt()
+        {
+            continue;
+        }
         let d = libm::hypot(dx, dy);
         if d > 0.0
             && (d - rough.r).abs() <= REFINE_BAND
@@ -298,6 +313,16 @@ struct Edge {
     ux: f64,
     uy: f64,
     magnitude: f64,
+}
+
+/// Cells of a row that a scan skips together when all are below the limit.
+const BLOCK: usize = 16;
+
+/// Adds one frame row to a row of block sums, `F` pixels for each block.
+fn add_row<const F: usize>(line: &[u8], out: &mut [u16]) {
+    for (slot, block) in out.iter_mut().zip(line.as_chunks::<F>().0) {
+        *slot += block.iter().map(|&p| u16::from(p)).sum::<u16>();
+    }
 }
 
 /// The ROI box-downscaled by `f`, as block sums.
@@ -322,13 +347,17 @@ impl Image {
         let mut sums = vec![0u16; w * h];
         let stride = frame.stride as usize;
         let fu = f as usize;
+        // A fixed block width, so the compiler makes vector code.
+        let add_row = match f {
+            1 => add_row::<1>,
+            2 => add_row::<2>,
+            3 => add_row::<3>,
+            _ => add_row::<4>,
+        };
         for y in 0..h * fu {
             let row = (y0 as usize + y) * stride + x0 as usize;
             let line = &frame.data[row..row + w * fu];
-            let out = &mut sums[(y / fu) * w..(y / fu + 1) * w];
-            for (slot, block) in out.iter_mut().zip(line.chunks_exact(fu)) {
-                *slot += block.iter().map(|&p| u16::from(p)).sum::<u16>();
-            }
+            add_row(line, &mut sums[(y / fu) * w..(y / fu + 1) * w]);
         }
         Some(Self { w, h, f, sums })
     }
@@ -343,30 +372,53 @@ impl Image {
     /// Edge pixels with normalised Sobel magnitude ≥ `min_gradient`.
     fn edges(&self, min_gradient: f64) -> Vec<Edge> {
         let (w, h) = (self.w, self.h);
-        let s = |x: usize, y: usize| i64::from(self.sums[y * w + x]);
         // Sobel on block sums: divide by 8 (kernel) and f² (sum → mean).
         let norm = 8.0 * f64::from(self.f * self.f);
         let threshold = min_gradient * norm;
-        let threshold_sq = (threshold * threshold) as i64;
+        // A block sum is at most 16 · 255, so |g| ≤ 16 320 and g² + g² fits
+        // an `i32`. No pixel reaches a limit above `i32::MAX`.
+        let limit = ((threshold * threshold) as i64).clamp(1, i64::from(i32::MAX)) as i32;
+        let n = w - 2;
+        let mut squared = vec![0i32; n];
         let mut edges = Vec::new();
         for y in 1..h - 1 {
-            for x in 1..w - 1 {
-                let gx = (s(x + 1, y - 1) + 2 * s(x + 1, y) + s(x + 1, y + 1))
-                    - (s(x - 1, y - 1) + 2 * s(x - 1, y) + s(x - 1, y + 1));
-                let gy = (s(x - 1, y + 1) + 2 * s(x, y + 1) + s(x + 1, y + 1))
-                    - (s(x - 1, y - 1) + 2 * s(x, y - 1) + s(x + 1, y - 1));
-                let m2 = gx * gx + gy * gy;
-                if m2 < threshold_sq || m2 == 0 {
+            let row = |y: usize| {
+                let row = &self.sums[y * w..(y + 1) * w];
+                (&row[..n], &row[1..=n], &row[2..n + 2])
+            };
+            let (above, here, below) = (row(y - 1), row(y), row(y + 1));
+            let gradient = |i: usize| {
+                let at = |row: &[u16]| i32::from(row[i]);
+                let gx = (at(above.2) + 2 * at(here.2) + at(below.2))
+                    - (at(above.0) + 2 * at(here.0) + at(below.0));
+                let gy = (at(below.0) + 2 * at(below.1) + at(below.2))
+                    - (at(above.0) + 2 * at(above.1) + at(above.2));
+                (gx, gy)
+            };
+            // First the squared magnitudes of the row as vector code, then
+            // the few edge pixels.
+            for (i, slot) in squared.iter_mut().enumerate() {
+                let (gx, gy) = gradient(i);
+                *slot = gx * gx + gy * gy;
+            }
+            for (block, values) in squared.chunks(BLOCK).enumerate() {
+                if values.iter().fold(0, |max, &v| max.max(v)) < limit {
                     continue;
                 }
-                let m = libm::sqrt(m2 as f64);
-                edges.push(Edge {
-                    x: x as f64,
-                    y: y as f64,
-                    ux: gx as f64 / m,
-                    uy: gy as f64 / m,
-                    magnitude: m / norm,
-                });
+                for (i, &m2) in (block * BLOCK..).zip(values) {
+                    if m2 < limit {
+                        continue;
+                    }
+                    let (gx, gy) = gradient(i);
+                    let m = libm::sqrt(f64::from(m2));
+                    edges.push(Edge {
+                        x: (i + 1) as f64,
+                        y: y as f64,
+                        ux: f64::from(gx) / m,
+                        uy: f64::from(gy) / m,
+                        magnitude: m / norm,
+                    });
+                }
             }
         }
         edges
@@ -390,12 +442,13 @@ impl Image {
         );
         for y in (y_lo..y_hi).step_by(step) {
             for x in (x_lo..x_hi).step_by(step) {
-                let d = libm::hypot(x as f64 - c.u, y as f64 - c.v);
-                let level = usize::from(self.level(x, y));
-                if d <= r_in {
-                    inner[level] += 1;
-                } else if d >= a_lo && d <= a_hi {
-                    outer[level] += 1;
+                let (dx, dy) = (x as f64 - c.u, y as f64 - c.v);
+                if compare_distance(dx, dy, r_in).is_le() {
+                    inner[usize::from(self.level(x, y))] += 1;
+                } else if compare_distance(dx, dy, a_hi).is_le()
+                    && compare_distance(dx, dy, a_lo).is_ge()
+                {
+                    outer[usize::from(self.level(x, y))] += 1;
                 }
             }
         }
@@ -438,13 +491,17 @@ fn vote(image: &Image, edges: &[Edge], r_lo: f64, r_hi: f64) -> Vec<u32> {
         }
     }
     let mut smooth = vec![0u32; w * h];
+    let mut columns = vec![0u32; w];
     for y in 1..h - 1 {
-        for x in 1..w - 1 {
-            let mut sum = 0;
-            for row in acc[(y - 1) * w + x - 1..].chunks(w).take(3) {
-                sum += row[0] + row[1] + row[2];
-            }
-            smooth[y * w + x] = sum;
+        let rows = &acc[(y - 1) * w..(y + 2) * w];
+        let (above, rest) = rows.split_at(w);
+        let (here, below) = rest.split_at(w);
+        for (((sum, a), b), c) in columns.iter_mut().zip(above).zip(here).zip(below) {
+            *sum = a + b + c;
+        }
+        let out = &mut smooth[y * w + 1..(y + 1) * w - 1];
+        for (slot, triple) in out.iter_mut().zip(columns.windows(3)) {
+            *slot = triple[0] + triple[1] + triple[2];
         }
     }
     smooth
@@ -456,21 +513,26 @@ fn peaks(acc: &[u32], image: &Image, max_peaks: usize, separation: f64) -> Vec<(
     let (w, h) = (image.w, image.h);
     let mut maxima: Vec<(u32, usize)> = Vec::new();
     for y in 1..h - 1 {
-        for x in 1..w - 1 {
-            let i = y * w + x;
-            let value = acc[i];
-            if value == 0 {
+        let start = y * w + 1;
+        for (block, values) in acc[start..start + w - 2].chunks(BLOCK).enumerate() {
+            // Most cells have no vote.
+            if values.iter().fold(0, |all, &v| all | v) == 0 {
                 continue;
             }
-            // Ties go to the first pixel in raster order.
-            let is_max = [i - w - 1, i - w, i - w + 1, i - 1]
-                .iter()
-                .all(|&j| acc[j] < value)
-                && [i + 1, i + w - 1, i + w, i + w + 1]
+            for (i, &value) in (start + block * BLOCK..).zip(values) {
+                if value == 0 {
+                    continue;
+                }
+                // Ties go to the first pixel in raster order.
+                let is_max = [i - w - 1, i - w, i - w + 1, i - 1]
                     .iter()
-                    .all(|&j| acc[j] <= value);
-            if is_max {
-                maxima.push((value, i));
+                    .all(|&j| acc[j] < value)
+                    && [i + 1, i + w - 1, i + w, i + w + 1]
+                        .iter()
+                        .all(|&j| acc[j] <= value);
+                if is_max {
+                    maxima.push((value, i));
+                }
             }
         }
     }

@@ -3,6 +3,8 @@
 //! Taubin fit and Gauss–Newton geometric least squares. Pure, deterministic
 //! arithmetic only (A15).
 
+use core::cmp::Ordering;
+
 /// A circle in pixel coordinates.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Circle {
@@ -16,6 +18,22 @@ impl Circle {
     #[inline]
     pub fn residual(&self, p: (f64, f64)) -> f64 {
         libm::hypot(p.0 - self.u, p.1 - self.v) - self.r
+    }
+}
+
+/// How the distance `libm::hypot(dx, dy)` compares with a `limit` ≥ 0. The
+/// square decides almost always; only a distance within 1 part in 10⁹ of
+/// the limit needs the exact and slower `hypot`.
+#[inline]
+pub(crate) fn compare_distance(dx: f64, dy: f64, limit: f64) -> Ordering {
+    const MARGIN: f64 = 1e-9;
+    let (d2, limit2) = (dx * dx + dy * dy, limit * limit);
+    if d2 < limit2 * (1.0 - MARGIN) {
+        Ordering::Less
+    } else if d2 > limit2 * (1.0 + MARGIN) {
+        Ordering::Greater
+    } else {
+        libm::hypot(dx, dy).total_cmp(&limit)
     }
 }
 

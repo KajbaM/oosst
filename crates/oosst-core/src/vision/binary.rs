@@ -123,63 +123,88 @@ pub struct MorphScratch {
     /// Horizontally dilated rows, one plane per half width.
     levels: Vec<u64>,
     tmp: BitMask,
-    inverted: BitMask,
 }
 
 /// Binary dilation of `src` into `dst` with a disk of diameter `k`;
 /// pixels outside the plane are unset.
 pub fn dilate(src: &BitMask, dst: &mut BitMask, k: u32, scratch: &mut MorphScratch) {
-    let (w, h, words) = (src.width, src.height, src.words);
-    dst.reset(w, h);
-    if words == 0 || h == 0 {
+    dst.reset(src.width, src.height);
+    scratch.levels.clear();
+    scratch.levels.extend_from_slice(&src.bits);
+    scratch.spread(dst, k);
+}
+
+/// Binary erosion with a disk of diameter `k`. Pixels outside the plane
+/// count as set, so blobs touching the border are not eroded from it. It is
+/// the complement of the dilated complement.
+pub fn erode(src: &BitMask, dst: &mut BitMask, k: u32, scratch: &mut MorphScratch) {
+    dst.reset(src.width, src.height);
+    if src.bits.is_empty() {
         return;
     }
-    disk_half_widths(k, &mut scratch.half);
-    let radius = scratch.half.len() / 2;
-    let max_hw = scratch.half.iter().copied().max().unwrap_or(0);
-    let plane = h * words;
+    scratch.levels.clear();
+    scratch.levels.extend(src.bits.iter().map(|word| !word));
     let tail = src.tail_mask();
-    let levels = &mut scratch.levels;
-    levels.clear();
-    levels.resize(plane * (max_hw + 1), 0);
-    levels[..plane].copy_from_slice(&src.bits);
-    // Level s = level s−1 dilated by one pixel horizontally.
-    for s in 1..=max_hw {
-        let (done, rest) = levels.split_at_mut(s * plane);
-        let (prev, next) = (&done[(s - 1) * plane..], &mut rest[..plane]);
-        for (row, out) in prev.chunks_exact(words).zip(next.chunks_exact_mut(words)) {
-            for j in 0..words {
-                let cur = row[j];
-                let lower = if j > 0 { row[j - 1] >> 63 } else { 0 };
-                let upper = if j + 1 < words { row[j + 1] << 63 } else { 0 };
-                out[j] = cur | (cur << 1) | lower | (cur >> 1) | upper;
-            }
-            out[words - 1] &= tail;
-        }
+    for row in scratch.levels.chunks_exact_mut(src.words) {
+        row[src.words - 1] &= tail;
     }
-    for (y, out) in dst.bits.chunks_exact_mut(words).enumerate() {
-        for (i, &hw) in scratch.half.iter().enumerate() {
-            let yy = y as isize + i as isize - radius as isize;
-            if yy < 0 || yy >= h as isize {
-                continue;
+    scratch.spread(dst, k);
+    dst.invert();
+}
+
+impl MorphScratch {
+    /// Dilates the plane in `levels` with a disk of diameter `k` into the
+    /// empty mask `dst` of the same size.
+    fn spread(&mut self, dst: &mut BitMask, k: u32) {
+        let (words, plane, tail) = (dst.words, dst.bits.len(), dst.tail_mask());
+        if plane == 0 {
+            return;
+        }
+        let levels = &mut self.levels;
+        disk_half_widths(k, &mut self.half);
+        let radius = self.half.len() / 2;
+        let max_hw = self.half.iter().copied().max().unwrap_or(0);
+        levels.resize(plane * (max_hw + 1), 0);
+        // Level s = level s−1 dilated by one pixel horizontally.
+        for s in 1..=max_hw {
+            let (done, rest) = levels.split_at_mut(s * plane);
+            let (prev, next) = (&done[(s - 1) * plane..], &mut rest[..plane]);
+            for (row, out) in prev.chunks_exact(words).zip(next.chunks_exact_mut(words)) {
+                grow_row(row, out);
+                out[words - 1] &= tail;
             }
-            let start = hw * plane + yy as usize * words;
-            for (o, &v) in out.iter_mut().zip(&levels[start..start + words]) {
+        }
+        // One row of the disk after the other for the whole plane: a long
+        // loop is much faster than many short ones. The output row y gets
+        // the source row y + i − radius.
+        for (i, &hw) in self.half.iter().enumerate() {
+            let level = &levels[hw * plane..(hw + 1) * plane];
+            let from = (i.saturating_sub(radius) * words).min(plane);
+            let to = (radius.saturating_sub(i) * words).min(plane);
+            for (o, &v) in dst.bits[to..].iter_mut().zip(&level[from..]) {
                 *o |= v;
             }
         }
     }
 }
 
-/// Binary erosion with a disk of diameter `k`. Pixels outside the plane
-/// count as set, so blobs touching the border are not eroded from it.
-pub fn erode(src: &BitMask, dst: &mut BitMask, k: u32, scratch: &mut MorphScratch) {
-    let mut inverted = core::mem::take(&mut scratch.inverted);
-    inverted.clone_from(src);
-    inverted.invert();
-    dilate(&inverted, dst, k, scratch);
-    dst.invert();
-    scratch.inverted = inverted;
+/// A packed row dilated by one pixel to each side. `row` and `out` have the
+/// same length ≥ 1; bits beyond the width can be set in the last word.
+#[inline]
+fn grow_row(row: &[u64], out: &mut [u64]) {
+    let n = row.len();
+    let grown = |before: u64, word: u64, after: u64| {
+        word | (word << 1) | (word >> 1) | (before >> 63) | (after << 63)
+    };
+    if n == 1 {
+        out[0] = grown(0, row[0], 0);
+        return;
+    }
+    out[0] = grown(0, row[0], row[1]);
+    for (o, near) in out[1..n - 1].iter_mut().zip(row.windows(3)) {
+        *o = grown(near[0], near[1], near[2]);
+    }
+    out[n - 1] = grown(row[n - 2], row[n - 1], 0);
 }
 
 /// Morphological closing (dilate, then erode) in place (docs/08 §4.1
@@ -613,6 +638,63 @@ mod tests {
         assert_eq!(out.count_ones(), 15 + 9);
         out.invert();
         assert_eq!(out.count_ones(), 390 - 24);
+    }
+
+    /// The definition of the dilation and the erosion, one pixel at a time.
+    #[test]
+    fn fr_det_001_morphology_equals_the_definition_per_pixel() {
+        let mut value = 3u64;
+        let mut scratch = MorphScratch::default();
+        for (width, height) in [(1, 1), (40, 9), (64, 12), (65, 7), (200, 30)] {
+            for (k, one_in) in [(1, 9), (3, 40), (4, 5), (5, 60), (7, 90), (9, 30)] {
+                let mut mask = BitMask::default();
+                mask.reset(width, height);
+                for y in 0..height {
+                    for x in 0..width {
+                        value = value
+                            .wrapping_mul(6_364_136_223_846_793_005)
+                            .wrapping_add(1);
+                        if (value >> 40).is_multiple_of(one_in) {
+                            mask.set(x, y);
+                        }
+                    }
+                }
+                let mut half = Vec::new();
+                disk_half_widths(k, &mut half);
+                let radius = half.len() / 2;
+                let mut expected = BitMask::default();
+                expected.reset(width, height);
+                for y in 0..height {
+                    for x in 0..width {
+                        let near = half.iter().enumerate().any(|(i, &hw)| {
+                            (y + i).checked_sub(radius).is_some_and(|yy| {
+                                yy < height
+                                    && (x.saturating_sub(hw)..=(x + hw).min(width - 1))
+                                        .any(|xx| mask.get(xx, yy))
+                            })
+                        });
+                        if near {
+                            expected.set(x, y);
+                        }
+                    }
+                }
+                let mut out = BitMask::default();
+                dilate(&mask, &mut out, k, &mut scratch);
+                assert_eq!(out, expected, "{width}×{height}, k = {k}");
+                // The erosion is the complement of the dilated complement.
+                let mut inverse = mask.clone();
+                inverse.invert();
+                let mut eroded = BitMask::default();
+                erode(&inverse, &mut eroded, k, &mut scratch);
+                eroded.invert();
+                assert_eq!(eroded, expected, "{width}×{height}, k = {k}");
+                // The same for a mask with many empty rows.
+                dilate(&inverse, &mut out, k, &mut scratch);
+                out.invert();
+                erode(&mask, &mut eroded, k, &mut scratch);
+                assert_eq!(eroded, out, "{width}×{height}, k = {k}");
+            }
+        }
     }
 
     #[test]

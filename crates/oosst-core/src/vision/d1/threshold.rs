@@ -11,11 +11,26 @@ const OTSU_EMA_ALPHA: f64 = 0.2;
 
 /// Grey-level histogram of the ROI pixels.
 pub fn roi_histogram(frame: &LumaFrame<'_>, roi: &Roi) -> [u32; 256] {
-    let mut hist = [0u32; 256];
+    // Four part histograms: neighbour pixels often have the same level, and
+    // an increment that waits for the last one of the same counter is slow.
+    let mut parts = [[0u32; 256]; 4];
     for y in roi.y0..roi.y1 {
         let start = y as usize * frame.stride as usize;
-        for &p in &frame.data[start + roi.x0 as usize..start + roi.x1 as usize] {
-            hist[p as usize] += 1;
+        let row = &frame.data[start + roi.x0 as usize..start + roi.x1 as usize];
+        let (groups, rest) = row.as_chunks::<4>();
+        for group in groups {
+            for (part, &p) in parts.iter_mut().zip(group) {
+                part[p as usize] += 1;
+            }
+        }
+        for &p in rest {
+            parts[0][p as usize] += 1;
+        }
+    }
+    let [mut hist, others @ ..] = parts;
+    for part in &others {
+        for (total, count) in hist.iter_mut().zip(part) {
+            *total += count;
         }
     }
     hist
@@ -83,12 +98,26 @@ pub fn global_mask(frame: &LumaFrame<'_>, roi: &Roi, level: u8, mask: &mut BitMa
         let start = (roi.y0 as usize + y) * frame.stride as usize + roi.x0 as usize;
         let pixels = &frame.data[start..start + w];
         for (word, chunk) in mask.row_mut(y).iter_mut().zip(pixels.chunks(64)) {
-            *word = chunk
-                .iter()
-                .enumerate()
-                .fold(0u64, |acc, (i, &p)| acc | (u64::from(p < level) << i));
+            // One byte for each pixel first: the compiler makes vector code
+            // for this loop. A short last chunk leaves zeros.
+            let mut dark = [0u8; 64];
+            for (dark, &p) in dark.iter_mut().zip(chunk) {
+                *dark = u8::from(p < level);
+            }
+            *word = pack_bits(&dark);
         }
     }
+}
+
+/// Packs 64 bytes of value 0 or 1 into the bits of a word, byte 0 to bit 0.
+fn pack_bits(bytes: &[u8; 64]) -> u64 {
+    /// Moves the lowest bit of byte `i` to bit `56 + i`.
+    const GATHER: u64 = 0x0102_0408_1020_4080;
+    let mut word = 0;
+    for (k, eight) in bytes.as_chunks::<8>().0.iter().enumerate() {
+        word |= (u64::from_le_bytes(*eight).wrapping_mul(GATHER) >> 56) << (8 * k);
+    }
+    word
 }
 
 /// Adaptive mask (docs/08 §4.1): pixel p is dark when
@@ -159,6 +188,60 @@ mod tests {
         let mut flat = [0u32; 256];
         flat[77] = 10;
         assert_eq!(otsu_threshold(&flat), None);
+    }
+
+    /// The histogram and the mask agree with the definition for each pixel,
+    /// for ROI widths around the group sizes 4, 8 and 64.
+    #[test]
+    fn fr_det_001_histogram_and_mask_equal_the_definition_per_pixel() {
+        let (w, h, stride) = (200u32, 5u32, 211u32);
+        let data: Vec<u8> = (0..stride * h)
+            .map(|i| (i.wrapping_mul(2_654_435_761) >> 24) as u8)
+            .collect();
+        let frame = LumaFrame {
+            width: w,
+            height: h,
+            stride,
+            data: &data,
+        };
+        let mut mask = BitMask::default();
+        for (x0, x1) in [
+            (0, 200),
+            (3, 4),
+            (7, 71),
+            (1, 66),
+            (5, 132),
+            (9, 140),
+            (190, 200),
+        ] {
+            let roi = Roi {
+                x0,
+                y0: 1,
+                x1,
+                y1: 5,
+            };
+            let mut hist = [0u32; 256];
+            for y in roi.y0..roi.y1 {
+                for x in x0..x1 {
+                    hist[frame.at(x, y) as usize] += 1;
+                }
+            }
+            assert_eq!(roi_histogram(&frame, &roi), hist, "{x0}..{x1}");
+            for level in [0, 1, 128, 255] {
+                global_mask(&frame, &roi, level, &mut mask);
+                let mut dark = 0;
+                for y in roi.y0..roi.y1 {
+                    for x in x0..x1 {
+                        let expected = frame.at(x, y) < level;
+                        dark += u64::from(expected);
+                        let got = mask.get((x - x0) as usize, (y - roi.y0) as usize);
+                        assert_eq!(got, expected, "level {level}, pixel {x}, {y}");
+                    }
+                }
+                // No bit is set beyond the ROI width.
+                assert_eq!(mask.count_ones(), dark, "{x0}..{x1}, level {level}");
+            }
+        }
     }
 
     #[test]
