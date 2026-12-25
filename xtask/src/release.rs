@@ -399,22 +399,81 @@ pub fn release_check(root: &Path, tag: &str) -> Result<(), String> {
 mod tests {
     use super::*;
 
+    /// The text of a job of `ci.yml`: the lines up to the next job.
+    fn ci_job<'a>(ci: &'a str, name: &str) -> &'a str {
+        let start = ci
+            .find(&format!("\n  {name}:\n"))
+            .unwrap_or_else(|| panic!("no job {name}"))
+            + 1;
+        let mut end = start;
+        for line in ci[start..].split_inclusive('\n') {
+            let next_job = line.starts_with("  ") && !line[2..].starts_with([' ', '#']);
+            if end > start && next_job {
+                break;
+            }
+            end += line.len();
+        }
+        &ci[start..end]
+    }
+
+    /// Only `main` saves the Rust build caches. The caches of pull requests
+    /// pushed the caches of `main` out of the 10 GB of the repository.
+    #[test]
+    fn nfr_main_004_only_main_saves_the_build_caches() {
+        let setup = std::fs::read_to_string(
+            crate::workspace_root().join(".github/actions/setup/action.yml"),
+        )
+        .expect("action.yml");
+        assert!(setup.contains(
+            "save-if: ${{ github.ref == 'refs/heads/main' && inputs.save-cache == 'true' }}"
+        ));
+    }
+
     #[test]
     fn nfr_main_004_ci_runs_every_gate_on_windows_and_linux_for_pull_requests() {
         let ci = std::fs::read_to_string(crate::workspace_root().join(".github/workflows/ci.yml"))
-            .expect("ci.yml");
+            .expect("ci.yml")
+            .replace("\r\n", "\n");
         assert!(ci.contains("\n  pull_request:"), "no pull_request trigger");
-        assert!(
-            ci.contains("os: [ubuntu-22.04, windows-latest]"),
-            "no OS matrix"
-        );
-        for gate in [
-            "run: cargo xtask ci",
-            "run: cargo xtask web",
-            "run: npm --prefix web run e2e",
+        // The two parts of `cargo xtask ci` are all Rust gates (`main.rs`),
+        // and the two parts of the e2e suite are the full suite.
+        let matrix = "os: [ubuntu-22.04, windows-latest]\n";
+        for (name, gates) in [
+            (
+                "checks",
+                &["run: cargo xtask ci checks\n", "run: cargo xtask web\n"][..],
+            ),
+            ("rust-tests", &["run: cargo xtask ci tests\n"]),
+            ("build", &["run: cargo build -p oosst-station\n"]),
+            (
+                "e2e",
+                &[
+                    "part: [shared, alone]\n",
+                    "run: npx playwright test\n",
+                    "OOSST_E2E_PART: ${{ matrix.part != 'viewing' && matrix.part || '' }}\n",
+                ],
+            ),
         ] {
-            assert!(ci.contains(gate), "the test job does not {gate}");
+            let job = ci_job(&ci, name);
+            assert!(job.contains(matrix), "{name} does not run on both systems");
+            for gate in gates {
+                assert!(job.contains(gate), "the job {name} does not have {gate}");
+            }
         }
+        // The required checks of `main` are the job `test`. It fails when a
+        // gate fails, and also when a gate did not run: GitHub counts a
+        // skipped required check as passed.
+        let test = ci_job(&ci, "test");
+        for line in [
+            matrix,
+            "    if: always()\n",
+            "    needs: [checks, rust-tests, build, e2e]\n",
+            r#"test "$(jq -r '[.[].result] | unique | join(" ")' <<< "$GATES")" = success"#,
+            "GATES: ${{ toJSON(needs) }}\n",
+        ] {
+            assert!(test.contains(line), "the job test does not have {line}");
+        }
+        assert!(!test.contains("name:"), "a required check has another name");
         // A Windows failure blocks the merge (ci-release-process 4.1): no
         // job continues on an error.
         assert!(!ci.contains("continue-on-error"), "a CI job does not block");

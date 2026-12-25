@@ -18,28 +18,34 @@ concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# Line tables are sufficient for a backtrace. Full debug information makes
+# the build, the link step and the build cache larger.
+env:
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+
+# The gates run in jobs at the same time, and the job `test` collects their
+# results (`ci-parallel-jobs`). Before 2026-12-25 one job for each system ran
+# all gates one after the other, in 43 to 75 minutes.
 jobs:
-  test:
+  # docs/19 §1: each gate except the workspace tests and the e2e suite.
+  checks:
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-22.04, windows-latest]
     runs-on: ${{ matrix.os }}
-    # A failure on Windows blocks the merge, as on Linux (NFR-MAIN-004,
-    # ci-release-process task 4.1).
-    # A job takes 35 to 55 minutes. A test hung on 2026-12-03 (run
-    # 47220062929) and the job ran until it was cancelled after 55 minutes;
-    # without a limit it runs 6 hours.
-    timeout-minutes: 120
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
+        with:
+          cache: checks
       # Builds the WASM package the UI imports, then the UI the station embeds.
       - run: npm --prefix web run build
-      # docs/19 §1 Rust gates: fmt, clippy (native + wasm32 core), tests,
-      # schema sync, commercial names, documentation links, placeholder
-      # ratchet, cargo-deny.
-      - run: cargo xtask ci
+      # docs/19 §1 Rust gates without the tests: fmt, clippy (native + wasm32
+      # core), schema sync, commercial names, documentation links,
+      # placeholder ratchet, golden replay, cargo-deny, cross-check.
+      - run: cargo xtask ci checks
       # docs/19 §1 web gates: prettier, eslint, typecheck, vitest, web licences.
       - run: cargo xtask web
       # NFR-SEC-005: known vulnerabilities of the shipped web packages.
@@ -48,64 +54,145 @@ jobs:
       # docs/20 M1: oosst-core line coverage >= 85 %.
       - if: runner.os == 'Linux'
         run: cargo xtask coverage
-      # The apt mirror stalled once for 34 minutes in this step (2026-12-04,
-      # run 47230157630). On Linux each try stops after 8 minutes, and the
-      # step tries 3 times. Firefox and WebKit are for the viewing tests
-      # (NFR-PORT-002). The browsers are not cached: their system packages
-      # must be installed in each run.
-      - if: runner.os == 'Linux'
-        timeout-minutes: 30
-        run: |
-          for try in 1 2 3; do
-            timeout 480 npx --prefix web playwright install --with-deps chromium firefox webkit && exit 0
-            echo "Browser install try $try failed or stopped after 8 minutes"
-            # `timeout` cannot stop the `apt-get` that sudo started. It would
-            # keep the dpkg lock, and each next try would fail at once
-            # (2026-12-22, run 51141488940).
-            sudo pkill -x apt-get || true
-            timeout 60 bash -c 'while pgrep -x apt-get; do sleep 1; done' || true
-            sudo dpkg --configure -a || true
-          done
-          exit 1
-      # Build the station first. The Playwright web server starts it with
-      # `cargo run` and waits 120 s only, which a cold build exceeds.
-      - run: cargo build -p oosst-station
-      # NFR-PORT-002: on Windows the suite runs on the installed Edge, so
-      # CI tests Chrome (Linux) and Edge (Windows).
-      - run: npm --prefix web run e2e
-        env:
-          OOSST_E2E_CHANNEL: ${{ runner.os == 'Windows' && 'msedge' || '' }}
-      # NFR-PORT-002: the live and replay viewing tests (tag `@viewing`) on
-      # Firefox and WebKit, one engine after the other. The step uses the UI
-      # and the station of the steps above, so it does not build again. It
-      # takes about 6 minutes.
-      - if: runner.os == 'Linux'
-        working-directory: web
-        run: npx playwright test
-        env:
-          OOSST_E2E_BROWSERS: firefox,webkit
-      - if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: playwright-report-${{ matrix.os }}
-          path: web/test-results
-          retention-days: 7
 
-  # NFR-PORT-006 (raspberry-pi-station task 2.2): the Rust gates on Linux
-  # arm64, the target of the Raspberry Pi station. `cargo xtask ci` runs the
-  # golden replay, so the job fails when an arm64 golden result differs from
-  # `expected.json`. GitHub hosts this runner for public repositories at no
-  # cost. The job does not run the e2e suite: the station code is the same
-  # on both architectures.
-  rust-arm64:
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 90
+  # The workspace tests, with one retry of a failed test (docs/19 §2.6).
+  rust-tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    # A test hung on 2026-12-03 (run 47220062929) and the job ran until it
+    # was cancelled after 55 minutes; without a limit it runs 6 hours.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
+        with:
+          cache: debug
+      - run: npm --prefix web run build
+      - run: cargo xtask ci tests
+
+  # Builds the UI and the station one time for the e2e jobs of the system.
+  # A debug station reads the UI from `web/dist` when it runs, so the
+  # artifact has both.
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      # The job `rust-tests` saves this cache: it builds more packages.
+      - uses: ./.github/actions/setup
+        with:
+          cache: debug
+          save-cache: 'false'
+      - run: npm --prefix web run build
+      - run: cargo build -p oosst-station
+      - uses: actions/upload-artifact@v7
+        with:
+          name: e2e-build-${{ matrix.os }}
+          path: |
+            web/dist
+            target/debug/oosst-station
+            target/debug/oosst-station.exe
+          if-no-files-found: error
+          retention-days: 1
+
+  # The Playwright suite (docs/19 §2.6). `part` is a part of
+  # `web/playwright.config.ts`; `shared` and `alone` together are the full
+  # suite. `viewing` is NFR-PORT-002: the live and replay viewing tests (tag
+  # `@viewing`) on Firefox and WebKit, one engine after the other.
+  e2e:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-latest]
+        part: [shared, alone]
+        include:
+          - os: ubuntu-22.04
+            part: viewing
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --prefix web
+      - uses: actions/download-artifact@v8
+        with:
+          name: e2e-build-${{ matrix.os }}
+      # An artifact does not keep the permission to run a file.
+      - if: runner.os == 'Linux'
+        run: chmod +x target/debug/oosst-station
+      - if: runner.os == 'Linux'
+        timeout-minutes: 30
+        run: tools/ci/install-browsers.sh ${{ matrix.part == 'viewing' && 'firefox webkit' || 'chromium' }}
+      # NFR-PORT-002: on Windows the suite runs on the installed Edge, so
+      # CI tests Chrome (Linux) and Edge (Windows).
+      - working-directory: web
+        run: npx playwright test
+        env:
+          OOSST_E2E_STATION: ${{ github.workspace }}/target/debug/oosst-station${{ runner.os == 'Windows' && '.exe' || '' }}
+          OOSST_E2E_CHANNEL: ${{ runner.os == 'Windows' && 'msedge' || '' }}
+          OOSST_E2E_PART: ${{ matrix.part != 'viewing' && matrix.part || '' }}
+          OOSST_E2E_BROWSERS: ${{ matrix.part == 'viewing' && 'firefox,webkit' || '' }}
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report-${{ matrix.os }}-${{ matrix.part }}
+          path: web/test-results
+          retention-days: 7
+
+  # `test (ubuntu-22.04)` and `test (windows-latest)` are required checks of
+  # `main`, so these names stay. Both fail when a gate fails on one of the
+  # systems: a failure on Windows blocks the merge, as on Linux
+  # (NFR-MAIN-004). `always()` is necessary: GitHub counts a skipped required
+  # check as passed, and without `always()` a failed gate skips this job.
+  test:
+    if: always()
+    needs: [checks, rust-tests, build, e2e]
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-latest]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "$GATES"
+          test "$(jq -r '[.[].result] | unique | join(" ")' <<< "$GATES")" = success
+        env:
+          GATES: ${{ toJSON(needs) }}
+
+  # NFR-PORT-006 (raspberry-pi-station task 2.2): the Rust gates on Linux
+  # arm64, the target of the Raspberry Pi station. `cargo xtask ci checks`
+  # runs the golden replay, so the job fails when an arm64 golden result
+  # differs from `expected.json`. GitHub hosts this runner for public
+  # repositories at no cost. The job does not run the e2e suite: the station
+  # code is the same on both architectures.
+  rust-arm64:
+    strategy:
+      fail-fast: false
+      matrix:
+        gates: [checks, tests]
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        with:
+          cache: arm64-${{ matrix.gates }}
       # The station embeds the UI, so the gates need `web/dist`.
       - run: npm --prefix web run build
-      - run: cargo xtask ci
+      - run: cargo xtask ci ${{ matrix.gates }}
 
   openspec:
     runs-on: ubuntu-22.04

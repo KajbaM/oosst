@@ -6,6 +6,13 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 
+# `tests/replay.rs` includes `tests/record_raw.rs`, so `cargo test` runs the
+# recording tests there, at the same time as the replay tests. Most of their
+# time is a wait for the data. `cargo test --test record_raw` runs them alone.
+[[test]]
+name = "record_raw"
+test = false
+
 [dependencies]
 anyhow = "1"
 arc-swap = "1"
