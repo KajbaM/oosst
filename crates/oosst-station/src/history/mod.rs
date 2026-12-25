@@ -75,6 +75,8 @@ mod tests_reads;
 #[cfg(test)]
 mod tests_repair;
 #[cfg(test)]
+mod tests_samples;
+#[cfg(test)]
 mod tests_v13;
 #[cfg(test)]
 mod tests_writer;
@@ -1700,7 +1702,7 @@ impl HistoryStore {
         let Some(shot) = snapshot.shots.iter().find(|shot| shot.number == number) else {
             return Ok(None);
         };
-        let points = read_points(&connection, id, shot)?;
+        let points = read_points(&aim::SampleReader::new(&connection, id)?, shot)?;
         let analysis = shot_trace_analysis(&points, &analysis_shot(shot), shot.t_us);
         let target = faces.of(shot).ok_or_else(|| unknown_face(shot))?;
         let params = stored_metric_params(&connection, id, control_ms)?;
@@ -1851,6 +1853,7 @@ fn metrics_rows(
     };
     let params = stored_metric_params(connection, id, control_ms)?;
     let centers = snapshot_centers(&snapshot, &params);
+    let samples = aim::SampleReader::new(connection, id)?;
     let mut rows = Vec::new();
     for (index, shot) in snapshot.shots.iter().enumerate() {
         if numbers.is_some_and(|numbers| !numbers.contains(&shot.number)) {
@@ -1860,7 +1863,7 @@ fn metrics_rows(
             rows.push(json!({"number":shot.number,"metrics":shot.metrics}));
             continue;
         };
-        let points = read_points(connection, id, shot)?;
+        let points = read_points(&samples, shot)?;
         let metrics = oosst_core::metrics::shot_metrics(
             &points,
             target,
@@ -2035,11 +2038,10 @@ const TRACE_END_BEFORE_SHOT_US: i64 = 1_000_000;
 /// episode of the previous shot. The samples of the shot do not exist, so
 /// the result is empty and not the trace of another shot (FR-REP-002).
 fn read_points(
-    connection: &Connection,
-    id: &str,
+    samples: &aim::SampleReader<'_>,
     shot: &ShotView,
 ) -> Result<Vec<TracePoint>, String> {
-    let points = read_episode_points(connection, id, shot)?;
+    let points = read_episode_points(samples, shot)?;
     let ends_before_the_shot = points
         .last()
         .is_some_and(|point| point.t_us < shot.t_us.saturating_sub(TRACE_END_BEFORE_SHOT_US));
@@ -2053,36 +2055,39 @@ fn read_points(
 /// The recorded samples from the start of the shot's episode through the
 /// follow-through of the shot.
 fn read_episode_points(
-    connection: &Connection,
-    id: &str,
+    samples: &aim::SampleReader<'_>,
     shot: &ShotView,
 ) -> Result<Vec<TracePoint>, String> {
     let end_us = shot.t_us.saturating_add(oosst_core::trace::post_shot_us());
-    if let Some(points) = aim::read_points(connection, id, shot.episode_start_us, end_us)? {
+    if let Some(points) = samples.points(shot.episode_start_us, end_us)? {
         return Ok(points);
     }
     // Version-1 sessions keep their samples in `aim_sample`.
-    let mut statement = connection
+    let mut statement = samples
+        .connection
         .prepare_cached(
             "SELECT x_mm,y_mm,t_us,seq,break_before FROM aim_sample
         WHERE session_id=?1 AND episode_start_us=?2 AND t_us<=?3 ORDER BY t_us,seq",
         )
         .map_err(error)?;
     let points = statement
-        .query_map(params![id, shot.episode_start_us, end_us], |row| {
-            Ok(TracePoint {
-                x_mm: row.get(0)?,
-                y_mm: row.get(1)?,
-                t_us: row.get(2)?,
-                seq: {
-                    let seq: i64 = row.get(3)?;
-                    u64::try_from(seq)
-                        .map_err(|_| rusqlite::Error::IntegralValueOutOfRange(3, seq))?
-                },
-                break_before: row.get(4)?,
-                interpolated_join: false,
-            })
-        })
+        .query_map(
+            params![samples.session_id, shot.episode_start_us, end_us],
+            |row| {
+                Ok(TracePoint {
+                    x_mm: row.get(0)?,
+                    y_mm: row.get(1)?,
+                    t_us: row.get(2)?,
+                    seq: {
+                        let seq: i64 = row.get(3)?;
+                        u64::try_from(seq)
+                            .map_err(|_| rusqlite::Error::IntegralValueOutOfRange(3, seq))?
+                    },
+                    break_before: row.get(4)?,
+                    interpolated_join: false,
+                })
+            },
+        )
         .map_err(error)?
         .collect::<Result<Vec<_>, _>>()
         .map_err(error)?;
@@ -2531,6 +2536,7 @@ impl HistoryStore {
         let Some(snapshot) = stored::read(&connection, id)? else {
             return Ok(None);
         };
+        let samples = aim::SampleReader::new(&connection, id)?;
         let mut traces = Vec::new();
         for number in numbers {
             let shot = snapshot
@@ -2539,7 +2545,7 @@ impl HistoryStore {
                 .find(|shot| shot.number == *number)
                 .ok_or_else(|| format!("Shot {number} not found"))?;
             let (from, to) = (shot.t_us - before_ms * 1000, shot.t_us + after_ms * 1000);
-            let points: Vec<_> = read_points(&connection, id, shot)?
+            let points: Vec<_> = read_points(&samples, shot)?
                 .into_iter()
                 .filter(|point| point.t_us >= from && point.t_us <= to)
                 .collect();

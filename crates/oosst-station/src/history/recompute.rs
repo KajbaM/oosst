@@ -220,13 +220,14 @@ fn derive_metrics(
     params: &MetricParams,
 ) -> Result<(), String> {
     let centers = super::snapshot_centers(snapshot, params);
+    let samples = aim::SampleReader::new(transaction, id)?;
     let mut metrics = Vec::new();
     for (index, view) in snapshot.shots.iter().enumerate() {
         let Some(target) = faces.of(view) else {
             metrics.push(view.metrics.clone());
             continue;
         };
-        let points = read_points(transaction, id, view)?;
+        let points = read_points(&samples, view)?;
         let previous = crate::session_actor::view::previous_shot_us(&snapshot.shots, view.t_us);
         let values = shot_metrics(
             &points,

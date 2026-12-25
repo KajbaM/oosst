@@ -102,13 +102,14 @@ fn episode_metrics(connection: &Connection, id: &str, rows: &mut [Value]) -> Res
         id,
         super::correction::stored_control_ms(&snapshot),
     )?;
+    let samples = aim::SampleReader::new(connection, id)?;
     for row in rows.iter_mut() {
         let stored = row["stored"].as_i64() == Some(1) || row["stored"] == json!(true);
         let span = row["t_start_us"].as_i64().zip(row["t_end_us"].as_i64());
         let target = faces.at(connection, id, row["t_start_us"].as_i64().unwrap_or(0))?;
         let metrics = match span {
             Some((start, end)) if stored && row["kind"] == "non_shot" => {
-                aim::read_points(connection, id, start, end)?.map(|points| {
+                samples.points(start, end)?.map(|points| {
                     json!(oosst_core::metrics::episode_metrics(
                         &points, target, start, end, &params
                     ))
