@@ -392,8 +392,8 @@ pub enum StoredJob {
     /// actor runs it on each session that it holds, also an active one.
     Meta(oosst_core::session::SessionMetaPatch),
     /// Import a `.oosst` file of this session (FR-DATA-005). When the actor
-    /// holds the ended session, it reloads the stored session after the
-    /// import, so its next save cannot write the old content again (A5).
+    /// holds the ended session, it closes it after a replace, so its next
+    /// save cannot write the old content again (A5).
     /// The actor refuses to replace the session that it runs.
     Import {
         path: std::path::PathBuf,
@@ -937,9 +937,10 @@ pub async fn run_actor(commands: mpsc::Receiver<Command>, events: broadcast::Sen
 }
 
 /// Runs a History job on the ended session that the actor holds, then
-/// reloads the stored session (A5, docs/16 §4.7a). After a delete the actor
-/// closes the session, so its next save cannot write the session again
-/// (FR-REP-008).
+/// reloads the stored session (A5, docs/16 §4.7a). After a delete, or an
+/// import that replaced the session, the actor closes the session, so its
+/// next save cannot write the former session again (FR-REP-008,
+/// FR-DATA-005).
 async fn run_stored_job(
     actor: &mut Actor,
     writer: &history::HistoryWriter,
@@ -1003,7 +1004,11 @@ async fn run_stored_job(
     }
     let delete = matches!(job, StoredJob::Delete { .. });
     let result = job.run(writer, id.clone()).await?;
-    if delete {
+    // The engine, the episodes and the metadata here are those of the former
+    // session. An edit would write them over the session of the file
+    // (FR-DATA-005, `held-session-reload`).
+    let replaced = result["status"] == "replaced";
+    if delete || replaced {
         actor.close_session();
         actor.publish_pending = true;
         outbox.saved.snapshot = Arc::new(actor.snapshot.clone());

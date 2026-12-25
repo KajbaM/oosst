@@ -254,6 +254,67 @@ async fn fr_met_002_live_metrics_of_a_promoted_shot() {
     session.cleanup();
 }
 
+/// FR-CAL-014, FR-PAR-014 "Edit after a History job": the actor holds an
+/// ended session. A History correction moves its rejected sound, and a shot
+/// delay changes. A later promotion uses the moved aim, and the delay stays.
+#[tokio::test]
+async fn fr_cal_014_fr_par_014_an_edit_after_a_history_job_uses_its_values() {
+    let mut session = Session::new("held-session", 3).await;
+    let late_us = session.t_us - 2_000_000;
+    let aim = super::tests::camera_aim(1.0, 1.0);
+    session
+        .actor
+        .decide_shot(late_us, view::SoundSource::Camera, aim, false)
+        .expect_err("a late decision");
+    session.settle().await;
+    session
+        .actor
+        .action("session.end", &json!({}))
+        .expect("end");
+    let events = session.actor.events.clone();
+    let writer = session.writer.clone();
+    let mut outbox = Outbox::new(
+        &session.actor,
+        Some(writer.clone()),
+        events.subscribe(),
+        broadcast::channel(4096).0,
+    );
+    let id = session.actor.snapshot.session_id.clone().expect("id");
+    let last = session.actor.snapshot.shots.last().expect("shot").clone();
+    let correction = history::correction::ShotCorrection {
+        shot_number: last.number,
+        x_mm: last.x_mm + 0.5,
+        y_mm: last.y_mm - 0.25,
+        scope: CorrectionScope::Session,
+    };
+    for job in [
+        StoredJob::Correct(correction),
+        StoredJob::ShotDelay {
+            delay_us: 4_000,
+            fire_kind: None,
+        },
+    ] {
+        run_stored_job(&mut session.actor, &writer, &mut outbox, id.clone(), job)
+            .await
+            .expect("job");
+    }
+    let mut sound = session.actor.snapshot.sound_events.iter();
+    let rejected = sound.rfind(|event| !event.accepted);
+    let rejected = rejected.expect("rejected sound").id;
+    session
+        .actor
+        .action("shot.promote", &json!({"sound_event_id": rejected}))
+        .expect("promote");
+    outbox.commit(&mut session.actor).await.expect("commit");
+    let stored = writer.stored_snapshot(id).await.expect("read").expect("id");
+    let shot = stored.shots.iter().find(|shot| shot.t_us == late_us);
+    let shot = shot.expect("promoted shot");
+    assert!((shot.x_mm - 1.5).abs() < 1e-9 && (shot.y_mm - 0.75).abs() < 1e-9);
+    assert_eq!(stored.shot_delays_us.expect("delays").live, 4_000);
+    drop(outbox);
+    session.cleanup();
+}
+
 #[tokio::test]
 async fn fr_met_002_live_interval_after_a_shot_edit() {
     let mut session = Session::new("live-edit", 6).await;

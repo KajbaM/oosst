@@ -230,6 +230,28 @@ async fn fr_data_005_nfr_port_005_export_import_identical_conflict_and_replace()
     .await;
     assert_eq!(detail["snapshot"]["title"], "Archive");
     assert_eq!(shot_count(port_a, &id).await, shots);
+    // The station closed the replaced session in Live. An edit in History
+    // changes the session of the file, and not the former one
+    // (`held-session-reload`).
+    let (_, live) = json_request(port_a, "GET", "/api/v1/session", None).await;
+    assert_eq!(live["session_id"], Value::Null);
+    let (status, row) = json_request(
+        port_a,
+        "PATCH",
+        &format!("/api/v1/sessions/{id}"),
+        Some(json!({"notes": "After the import"})),
+    )
+    .await;
+    assert_eq!(status, 200, "{row}");
+    let (_, detail) = json_request(
+        port_a,
+        "GET",
+        &format!("/api/v1/history/sessions/{id}"),
+        None,
+    )
+    .await;
+    assert_eq!(detail["snapshot"]["title"], "Archive");
+    assert_eq!(detail["snapshot"]["notes"], "After the import");
 }
 
 #[tokio::test]
