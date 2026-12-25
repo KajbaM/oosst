@@ -122,6 +122,8 @@ test('FR-COACH-001 coach layout presets and per-client layout', async ({ page, b
   // Hide, show and move panels.
   await page.getByText('Edit layout').click();
   const editor = page.getByRole('group', { name: 'Panels' });
+  // This station cannot connect a sensor, so the editor does not offer the panel (FR-SEN-009).
+  await expect(editor.getByLabel('Show Sensors')).toHaveCount(0);
   await editor.getByLabel('Show Statistics').uncheck();
   expect(await panelOrder(page)).toEqual(['session', 'target', 'composite', 'shots']);
   await editor.getByRole('button', { name: 'Move Shot table up' }).click();

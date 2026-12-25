@@ -150,6 +150,20 @@ test('FR-REP-006 FR-MET-006 History charts: correlation, histogram, score by aim
   const charts = page.getByRole('region', { name: 'Charts' });
   // The first scope is the result: the match shots without the sighters.
   await expect(charts).toHaveAttribute('data-points', '5');
+  // Each label has the font of the controls and a space before its select (FR-UI-009).
+  for (const name of ['Charts', 'Scope graphs', 'Compare sessions']) {
+    const label = page.getByRole('region', { name }).locator('header label').first();
+    const look = await label.evaluate((element) => {
+      const style = getComputedStyle(element);
+      const text = document.createRange();
+      text.selectNode(element.firstChild!);
+      const select = element.querySelector('select')!;
+      const gap = select.getBoundingClientRect().left - text.getBoundingClientRect().right;
+      return { sameFont: style.fontSize === getComputedStyle(select).fontSize, gap };
+    });
+    expect(look.sameFont, name).toBe(true);
+    expect(look.gap, name).toBeGreaterThanOrEqual(6);
+  }
   await page
     .getByRole('region', { name: 'Session statistics dashboard' })
     .getByLabel('Scope')

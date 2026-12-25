@@ -1,15 +1,9 @@
 import SettingsForm from '../SettingsForm';
 import { t } from '../i18n';
-import { useLoad } from '../useLoad';
 import { useViewSetting } from '../viewSettings';
+import { useCanConnectSensors } from './sensorTransports';
 import { SENSOR_VALUES_VIEW } from './sensorView';
 import './sensors.css';
-
-/** `GET /api/v1/devices/sensors` (docs/17 §4.1). */
-interface SensorTransports {
-  enabled: boolean;
-  transports: string[];
-}
 
 /**
  * The settings of the external sensors below the device cards (FR-SEN-002,
@@ -17,9 +11,9 @@ interface SensorTransports {
  * them, because they would have no function (A11).
  */
 export default function SensorSettings() {
-  const { data } = useLoad<SensorTransports>('/api/v1/devices/sensors');
+  const connects = useCanConnectSensors();
   const [shown, setShown] = useViewSetting(...SENSOR_VALUES_VIEW);
-  if (!data?.transports.length) return null;
+  if (!connects) return null;
   return (
     <>
       <SettingsForm group="sensors" />
