@@ -196,6 +196,7 @@ Finals exist in ISSF only for 10 m AR/AP, 50 m 3P, 25 m RFP and 25 m Pistol (wom
 
 ## 6. Custom presets and drills
 - The **preset editor** (Settings → Library → Presets) edits every field of §3: phases, windows and signals.
+  - *Refined 2026-12-25 (FR-MOD-005).* A number field accepts a decimal point or a decimal comma. The fields for a random time (`min-max`) and for a list open the full keyboard of a phone, because a decimal keypad has no "-" and no list separator.
 - A timeline preview shows the total duration and the signal times.
   - *Refined 2026-11-17 (FR-MOD-005).* The core calculates the preview with `oosst_core::session::preset_timeline`. It uses the run plan and the schedule builder of the engine, so the preview and the engine agree. The function is pure (A1).
   - `oosst-wasm` exports it as `preset_timeline_json(preset_json, session_target_id)`. The output is `{ok, problems, timeline}`. `timeline` is null when the preset is not valid.

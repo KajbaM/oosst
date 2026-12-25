@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addRing, applyForm, formFields } from './targetForm';
+import { addRing, applyForm, fieldNumber, formFields } from './targetForm';
 
 const document = {
   schema: 'oosst.target.v1',
@@ -47,6 +47,22 @@ describe('FR-SCO-008 target editor form', () => {
     expect(applyForm(document, { ...fields, projectile_mm: 'abc' }).default_projectile_diameter_mm).toBe(
       'abc',
     );
+  });
+
+  it('fr_sco_008_a_decimal_comma_is_a_number', () => {
+    expect(fieldNumber('11,5')).toBe(11.5);
+    expect(fieldNumber(' 11. ')).toBe(11);
+    // Two separators are not a number, so the core refuses the text.
+    expect(fieldNumber('1.000,5')).toBe('1.000,5');
+    expect(fieldNumber('1,2,3')).toBe('1,2,3');
+    expect(fieldNumber('')).toBe('');
+  });
+
+  it('fr_sco_008_an_inner_ten_from_the_decimal_score_keeps_no_diameter', () => {
+    const inner_ten = { rule: 'decimal_threshold', threshold_tenths: 104 };
+    const fields = formFields({ ...document, inner_ten });
+    expect(fields.inner_ten_mm).toBe('');
+    expect(applyForm({ ...document, inner_ten }, { ...fields, name: 'Club 2' }).inner_ten).toEqual(inner_ten);
   });
 
   it('fr_sco_008_ring_add_and_remove', () => {

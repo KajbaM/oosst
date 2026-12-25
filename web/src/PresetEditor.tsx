@@ -65,7 +65,8 @@ function TextControl({
     if (JSON.stringify(fieldValue(field, draft, value)) !== JSON.stringify(value))
       setDraft(fieldText(field, value));
   }
-  const kind = field.kind === 'text' || field.kind === 'texts' ? 'text' : 'decimal';
+  // A decimal keypad has no "-" for a random time and no separator for a list.
+  const kind = field.kind === 'number' || field.kind === 'integer' ? 'decimal' : 'text';
   return (
     <input
       value={draft}
