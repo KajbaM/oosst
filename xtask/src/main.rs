@@ -18,6 +18,7 @@
 //!   NFR-MAIN-002). `ci` fails when the uncovered Must ids grow.
 
 mod bench;
+mod browser_install;
 mod core_purity;
 mod crosscheck;
 #[cfg(test)]
