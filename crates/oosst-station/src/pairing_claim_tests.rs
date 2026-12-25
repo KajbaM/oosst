@@ -160,3 +160,30 @@ async fn fr_net_003_revoke_and_reset_owner_reopen_the_claim() {
         Ok(0)
     );
 }
+
+/// FR-NET-012: a viewer can read the client ids in the diagnostics. A
+/// pairing with the id of the owner must not take the role `owner` away:
+/// then anyone could claim the station in the claim window.
+#[tokio::test]
+async fn fr_net_012_a_pairing_does_not_replace_the_owner() {
+    let rig = rig().await;
+    rig.pairing.open_claim(WINDOW);
+    let (status, claimed, _) = post(rig.remote, CLAIM, &claimer("phone-1")).await;
+    assert_eq!(status, 201, "{claimed}");
+    let token = claimed["client_token"].as_str().expect("token").to_owned();
+    let (status, started, _) = post(rig.owner, START, &json!({"role": "viewer"})).await;
+    assert_eq!(status, 200, "{started}");
+    let pair = |id: &str| json!({"pin": started["pin"], "client_id": id, "client_name": "Tablet"});
+
+    let (status, body, _) = post(rig.neighbour, COMPLETE, &pair("phone-1")).await;
+    assert_eq!((status, error_code(&body)), (409, "is_owner"), "{body}");
+    assert_eq!(rig.pairing.claim_open(), None, "the claim is open again");
+    let (status, list) = call(rig.remote, "GET", CLIENTS, &bearer(&token), "").await;
+    assert_eq!(status, 200, "{list}");
+
+    // The refused attempt does not end the pairing.
+    rig.clock.advance(Duration::from_secs(1));
+    let (status, body, _) = post(rig.neighbour, COMPLETE, &pair("tablet-1")).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["role"], "viewer");
+}

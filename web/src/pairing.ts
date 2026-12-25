@@ -114,6 +114,7 @@ export function pairingError(status: number, body: unknown): string {
   if (status === 401 && typeof remaining === 'number')
     return remaining > 0 ? t('pair.error.wrong', { remaining }) : t('pair.error.ended');
   if (status === 404) return t('pair.error.notOpen');
+  if (status === 409) return t('pair.error.isOwner');
   if (status === 503) return t('pair.error.unavailable');
   return t('pair.error.other', { status });
 }

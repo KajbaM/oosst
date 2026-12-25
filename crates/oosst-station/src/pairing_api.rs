@@ -241,6 +241,17 @@ async fn complete_inner(state: AppState, request: Request) -> Result<Response, A
         .map_err(|_| invalid("body", "body too large"))?;
     let (request, credential) = parse_complete(&body)?;
     let store = crate::shooters_api::store(&state)?;
+    // A pairing replaces the client of the same `client_id`. For the owner
+    // of a headless station, it would leave the station without an owner
+    // (FR-NET-012). The check comes first, so the pairing stays open.
+    if state.pairing.clients().is_owner(&request.client_id) {
+        tracing::info!(%ip, "pairing attempt refused: the device is the owner");
+        return Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "is_owner",
+            "this device is the owner of the station; pair another device",
+        ));
+    }
     let granted = state
         .pairing
         .redeem(&credential)
