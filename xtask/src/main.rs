@@ -1,6 +1,8 @@
 //! Developer task runner (AGENTS.md §7): `cargo xtask <task>`.
 //!
-//! - `ci`   Rust quality gates of docs/19 §1 (fmt, clippy, tests, deny, schema).
+//! - `ci [checks|tests]` Rust quality gates of docs/19 §1 (fmt, clippy, tests,
+//!   deny, schema). `tests` runs only the workspace tests, and `checks` runs
+//!   all other gates, so that CI can run the two parts at the same time.
 //! - `web`  Web gates (prettier, eslint, typecheck, vitest).
 //! - `all`  Both.
 //! - `schema` Regenerate `web/src/generated/settings.schema.json`.
@@ -40,7 +42,12 @@ fn main() -> ExitCode {
     let task = std::env::args().nth(1).unwrap_or_default();
     let root = workspace_root();
     let result = match task.as_str() {
-        "ci" => rust_gates(&root),
+        "ci" => match std::env::args().nth(2).as_deref() {
+            None => rust_gates(&root),
+            Some("checks") => rust_checks(&root),
+            Some("tests") => test_retry::run(&root),
+            Some(_) => Err("usage: cargo xtask ci [checks|tests]".to_owned()),
+        },
         "web" => web_gates(&root),
         "all" => rust_gates(&root).and_then(|()| web_gates(&root)),
         "schema" => settings_check::write_schema(&root),
@@ -101,6 +108,21 @@ fn workspace_root() -> PathBuf {
 }
 
 fn rust_gates(root: &Path) -> Result<(), String> {
+    source_checks(root)?;
+    // Run every test binary, so one CI run reports all failures. In CI a
+    // failed test runs once more (docs/19 §2.6).
+    test_retry::run(root)?;
+    build_checks(root)
+}
+
+/// Each Rust gate except the workspace tests.
+fn rust_checks(root: &Path) -> Result<(), String> {
+    source_checks(root)?;
+    build_checks(root)
+}
+
+/// The gates that come before the tests, because they find a fault sooner.
+fn source_checks(root: &Path) -> Result<(), String> {
     run(root, "cargo", &["fmt", "--all", "--", "--check"])?;
     run(
         root,
@@ -128,9 +150,6 @@ fn rust_gates(root: &Path) -> Result<(), String> {
             "warnings",
         ],
     )?;
-    // Run every test binary, so one CI run reports all failures. In CI a
-    // failed test runs once more (docs/19 §2.6).
-    test_retry::run(root)?;
     eprintln!("xtask: no commercial product names (NFR-MAIN-007)");
     names_check::run(root)?;
     eprintln!("xtask: documentation links (NFR-USA-007)");
@@ -141,10 +160,14 @@ fn rust_gates(root: &Path) -> Result<(), String> {
     placeholders::ratchet(root)?;
     traceability::ratchet(root)?;
     core_purity::check(root)?;
-    golden::run(root)?;
     eprintln!("xtask: settings schema file and appendix A sync");
     settings_check::check_schema(root)?;
-    settings_check::check_appendix(root)?;
+    settings_check::check_appendix(root)
+}
+
+/// The gates that need a release build or an installed tool.
+fn build_checks(root: &Path) -> Result<(), String> {
+    golden::run(root)?;
     if tool_available("cargo", &["deny", "--version"]) {
         run(root, "cargo", &["deny", "check"])?;
     } else {

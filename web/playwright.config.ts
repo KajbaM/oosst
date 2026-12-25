@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { copyFileSync, existsSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { defineConfig, devices } from '@playwright/test';
+import { defineConfig, devices, type PlaywrightTestProject } from '@playwright/test';
 import { advancedModeState } from './e2e/uiModeState';
 
 // No test station shows a status tray icon (NFR-INST-002). The stations
@@ -16,6 +16,11 @@ const port = process.env.OOSST_E2E_PORT ?? '18080';
 // (NFR-PORT-002; the Windows CI job). Without it, the tests use the
 // Chromium of Playwright.
 const channel = process.env.OOSST_E2E_CHANNEL || undefined;
+// OOSST_E2E_STATION is the path of a built station. CI builds the station
+// one time and gives it to each e2e job. Without it, cargo builds it here.
+const station = process.env.OOSST_E2E_STATION
+  ? `"${process.env.OOSST_E2E_STATION}"`
+  : 'cargo run --manifest-path ../Cargo.toml -p oosst-station --';
 const baseURL = `http://127.0.0.1:${port}`;
 // OOSST_E2E_BROWSERS selects other browser engines, for example
 // `firefox,webkit` (NFR-PORT-002). With it, the run has one project per
@@ -42,6 +47,86 @@ const viewingProjects =
         dependencies: index > 0 ? [`${viewingBrowsers[index - 1]}-viewing`] : [],
         use: { ...viewingDevices[name], channel: undefined },
       }));
+// All tests share one station. The equipment test changes the current
+// equipment profile, which holds equipment-scoped settings that other
+// tests read. It runs only after all other tests are complete.
+// The presets test opens the New session dialog. A session of a parallel
+// test can hide the New session button or open the end summary, so it
+// runs with the equipment test, after the shared-station tests. The
+// session metadata test creates and ends sessions. When it ran in
+// parallel with the presets test, the end summary of its session covered
+// the New session button of the presets test (CI, 2026-12-03). So it runs
+// alone, after the equipment-switch tests.
+// The wizard tests start their own simulator stations. Their shots pass
+// the aiming gate only when the simulated camera gets enough CPU time, so
+// they run last, one test at a time, when no other test runs.
+// The mode tests (timer bar, elimination markers, conformity) run timed
+// sessions and read the live view. A session of a parallel test replaces
+// their session, so they run alone, after the session metadata test.
+// E2E-11 starts its own station with LAN access on. It runs after the
+// wizard tests, so its station does not take CPU time from them.
+// E2E-14, the sound event log test and the calibration panel test start
+// their own simulator station with a camera session. Its shots pass the
+// aiming gate only with enough CPU time, so they run last, one file at a
+// time, when no other test runs.
+// The FR-UI-008 mode test changes `kf.q` of the shared station and resets
+// it, so it runs last, when no other test runs.
+// E2E-07 changes and resets every generic setting of the shared station.
+// A parallel test that reads or writes the settings would see its values,
+// so it runs alone, after the shared-station tests. The preview limit test
+// starts its own station with a 640 × 480 simulated camera. Its CPU load
+// can make the smooth zoom of a parallel test skip its steps, so it runs
+// in that project too.
+// A test with the tag `@alone` measures a rate in the page. Parallel tests
+// take CPU time from the page and make the rate too low, so it runs alone.
+const chromiumProjects: PlaywrightTestProject[] = [
+  {
+    name: 'shared-station',
+    grepInvert: /@alone/,
+    testIgnore:
+      /(settingsEffect|previewLimits|lensProfile|equipment|presets|sessionMeta|modes|wizard|lanPairing|soundLog|calibrationPanel|uiMode)\.spec\.ts/,
+  },
+  {
+    name: 'settings-effect',
+    testMatch: /(settingsEffect|previewLimits|lensProfile)\.spec\.ts/,
+    dependencies: ['shared-station'],
+  },
+  {
+    name: 'equipment-switch',
+    testMatch: /(equipment|presets)\.spec\.ts/,
+    dependencies: ['settings-effect'],
+  },
+  { name: 'session-meta', testMatch: /sessionMeta\.spec\.ts/, dependencies: ['equipment-switch'] },
+  // The signal test needs Web Audio without a user gesture (ADR-015).
+  {
+    name: 'session-modes',
+    testMatch: /modes\.spec\.ts/,
+    dependencies: ['session-meta'],
+    use: { launchOptions: { args: ['--autoplay-policy=no-user-gesture-required'] } },
+  },
+  { name: 'calibration-wizard', testMatch: /wizard\.spec\.ts/, dependencies: ['session-modes'] },
+  { name: 'lan-pairing', testMatch: /lanPairing\.spec\.ts/, dependencies: ['calibration-wizard'] },
+  { name: 'sound-log', testMatch: /soundLog\.spec\.ts/, dependencies: ['lan-pairing'] },
+  { name: 'calibration-panel', testMatch: /calibrationPanel\.spec\.ts/, dependencies: ['sound-log'] },
+  { name: 'ui-mode', testMatch: /uiMode\.spec\.ts/, dependencies: ['calibration-panel'] },
+  { name: 'rate-alone', testMatch: /audio\.spec\.ts/, grep: /@alone/, dependencies: ['ui-mode'] },
+];
+// OOSST_E2E_PART runs one part of the suite, so that CI can run the parts
+// at the same time, each with its own station: `shared` is the first
+// project, whose tests run in parallel workers, and `alone` is each other
+// project. The two parts together are always the full suite.
+const [sharedProject, ...aloneProjects] = chromiumProjects;
+const part = process.env.OOSST_E2E_PART || undefined;
+if (part !== undefined && part !== 'shared' && part !== 'alone')
+  throw new Error(`OOSST_E2E_PART: unknown part "${part}"`);
+const partProjects = {
+  shared: [sharedProject],
+  alone: aloneProjects.map((project) => ({
+    ...project,
+    dependencies: project.dependencies?.filter((name) => name !== sharedProject.name),
+  })),
+};
+
 const fixtureSettings = join(tmpdir(), `oosst-e2e-${fixtureId}.json`);
 const userSettings =
   process.env.OOSST_SETTINGS_PATH ??
@@ -60,72 +145,9 @@ export default defineConfig({
   // Each browser starts in the advanced mode of FR-UI-008, so each test
   // finds the advanced settings. `uiMode.spec.ts` tests the default.
   use: { ...devices['Desktop Chrome'], channel, baseURL, storageState: advancedModeState(Number(port)) },
-  // All tests share one station. The equipment test changes the current
-  // equipment profile, which holds equipment-scoped settings that other
-  // tests read. It runs only after all other tests are complete.
-  // The presets test opens the New session dialog. A session of a parallel
-  // test can hide the New session button or open the end summary, so it
-  // runs with the equipment test, after the shared-station tests. The
-  // session metadata test creates and ends sessions. When it ran in
-  // parallel with the presets test, the end summary of its session covered
-  // the New session button of the presets test (CI, 2026-12-03). So it runs
-  // alone, after the equipment-switch tests.
-  // The wizard tests start their own simulator stations. Their shots pass
-  // the aiming gate only when the simulated camera gets enough CPU time, so
-  // they run last, one test at a time, when no other test runs.
-  // The mode tests (timer bar, elimination markers, conformity) run timed
-  // sessions and read the live view. A session of a parallel test replaces
-  // their session, so they run alone, after the session metadata test.
-  // E2E-11 starts its own station with LAN access on. It runs after the
-  // wizard tests, so its station does not take CPU time from them.
-  // E2E-14, the sound event log test and the calibration panel test start
-  // their own simulator station with a camera session. Its shots pass the
-  // aiming gate only with enough CPU time, so they run last, one file at a
-  // time, when no other test runs.
-  // The FR-UI-008 mode test changes `kf.q` of the shared station and resets
-  // it, so it runs last, when no other test runs.
-  // E2E-07 changes and resets every generic setting of the shared station.
-  // A parallel test that reads or writes the settings would see its values,
-  // so it runs alone, after the shared-station tests. The preview limit test
-  // starts its own station with a 640 × 480 simulated camera. Its CPU load
-  // can make the smooth zoom of a parallel test skip its steps, so it runs
-  // in that project too.
-  // A test with the tag `@alone` measures a rate in the page. Parallel tests
-  // take CPU time from the page and make the rate too low, so it runs alone.
-  projects: viewingProjects ?? [
-    {
-      name: 'shared-station',
-      grepInvert: /@alone/,
-      testIgnore:
-        /(settingsEffect|previewLimits|lensProfile|equipment|presets|sessionMeta|modes|wizard|lanPairing|soundLog|calibrationPanel|uiMode)\.spec\.ts/,
-    },
-    {
-      name: 'settings-effect',
-      testMatch: /(settingsEffect|previewLimits|lensProfile)\.spec\.ts/,
-      dependencies: ['shared-station'],
-    },
-    {
-      name: 'equipment-switch',
-      testMatch: /(equipment|presets)\.spec\.ts/,
-      dependencies: ['settings-effect'],
-    },
-    { name: 'session-meta', testMatch: /sessionMeta\.spec\.ts/, dependencies: ['equipment-switch'] },
-    // The signal test needs Web Audio without a user gesture (ADR-015).
-    {
-      name: 'session-modes',
-      testMatch: /modes\.spec\.ts/,
-      dependencies: ['session-meta'],
-      use: { launchOptions: { args: ['--autoplay-policy=no-user-gesture-required'] } },
-    },
-    { name: 'calibration-wizard', testMatch: /wizard\.spec\.ts/, dependencies: ['session-modes'] },
-    { name: 'lan-pairing', testMatch: /lanPairing\.spec\.ts/, dependencies: ['calibration-wizard'] },
-    { name: 'sound-log', testMatch: /soundLog\.spec\.ts/, dependencies: ['lan-pairing'] },
-    { name: 'calibration-panel', testMatch: /calibrationPanel\.spec\.ts/, dependencies: ['sound-log'] },
-    { name: 'ui-mode', testMatch: /uiMode\.spec\.ts/, dependencies: ['calibration-panel'] },
-    { name: 'rate-alone', testMatch: /audio\.spec\.ts/, grep: /@alone/, dependencies: ['ui-mode'] },
-  ],
+  projects: viewingProjects ?? (part ? partProjects[part] : chromiumProjects),
   webServer: {
-    command: 'cargo run --manifest-path ../Cargo.toml -p oosst-station -- --no-open',
+    command: `${station} --no-open`,
     url: `http://127.0.0.1:${port}/api/v1/info`,
     env: {
       OOSST_PORT: port,

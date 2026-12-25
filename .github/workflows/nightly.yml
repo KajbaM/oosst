@@ -10,6 +10,9 @@ on:
 permissions:
   contents: read
 
+# The jobs save no Rust build cache (`save-cache`): the caches of `main` that
+# the pull requests read need the space (`ci-parallel-jobs`).
+
 # Only one Nightly run at a time. A manual run during the scheduled run
 # waits for it, and the two runs do not share the runners and the caches
 # (ci-release-process 2.5). A push to a branch cancels the manual runs of
@@ -25,6 +28,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
+        with:
+          save-cache: 'false'
       - run: npm --prefix web run build
       # The checks below are independent. Each one runs also when an
       # earlier one fails, so that one failure does not hide the others
@@ -75,6 +80,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
+        with:
+          save-cache: 'false'
       # The station embeds the UI at compile time.
       - run: npm --prefix web run build
       # The actor load test before the soak: the write phases and the WAL
@@ -114,6 +121,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
+        with:
+          save-cache: 'false'
       - run: npm --prefix web run build
       - run: cargo xtask licenses
       - run: cargo xtask package linux

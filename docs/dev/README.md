@@ -45,6 +45,7 @@ npm --prefix web run dev
 
 ```sh
 cargo xtask ci            # fmt, clippy (native and wasm32 core), tests, schema sync, names, placeholders, traceability, cargo-deny
+cargo xtask ci tests      # only the tests; `cargo xtask ci checks` runs all other gates
 cargo xtask web           # prettier, eslint, typecheck, vitest, web licences
 cargo xtask schema        # regenerate web/src/generated/settings.schema.json after a settings change
 cargo xtask placeholders  # requirements that still need concrete scenarios

@@ -53,7 +53,7 @@ Do the hardware checklist of [docs/19 §8](docs/design/19-testing-and-quality.md
 
 ## Repository settings (the owner applies them in GitHub)
 
-- Branch protection on `main`: pull requests only, the CI job `test (ubuntu-22.04)` and the jobs `openspec` and `changelog` required, linear history, no force push.
+- Branch protection on `main`: pull requests only, the CI jobs `test (ubuntu-22.04)` and `test (windows-latest)` and the jobs `openspec` and `changelog` required, linear history, no force push.
 - The labels `no-changelog` and `no-spec`: they skip the two checks of the job `changelog`.
 - Private vulnerability reporting on (see `SECURITY.md`).
 - Reported content on, for all users (Settings → Moderation options → Reported content), so that conduct reports reach the maintainers (see `CODE_OF_CONDUCT.md`).

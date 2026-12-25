@@ -1,5 +1,15 @@
 name: Set up the OOSST toolchain
 description: Node 22, Rust stable with the wasm32 target, caches, wasm-pack and cargo-deny.
+inputs:
+  cache:
+    description: >-
+      Name of the Rust build cache. Jobs with the same name on the same
+      system share one cache. Without a name, each job has its own cache.
+    default: ''
+  save-cache:
+    description: >-
+      `false` when the job only reads the Rust build cache.
+    default: 'true'
 runs:
   using: composite
   steps:
@@ -12,7 +22,15 @@ runs:
       with:
         components: clippy, rustfmt, llvm-tools-preview
         targets: wasm32-unknown-unknown
+    # GitHub keeps 10 GB of caches and then deletes the oldest ones. A cache
+    # of a pull request is about 1 GB, and only that pull request can read
+    # it. These caches pushed out the caches of `main`, which each pull
+    # request can read: 28 of 54 jobs found no cache on 2026-12-24. So only
+    # `main` saves a cache (`ci-parallel-jobs`).
     - uses: Swatinem/rust-cache@v2
+      with:
+        shared-key: ${{ inputs.cache }}
+        save-if: ${{ github.ref == 'refs/heads/main' && inputs.save-cache == 'true' }}
     - uses: taiki-e/install-action@v2
       with:
         tool: wasm-pack,cargo-deny,cargo-llvm-cov

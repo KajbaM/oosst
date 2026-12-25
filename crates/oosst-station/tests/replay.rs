@@ -2,18 +2,52 @@
 //! the station pipeline and emits its shots and sound decisions. Two
 //! replays of one dataset agree within the docs/19 §3.3 tolerances.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::{Arc, Mutex, PoisonError, Weak};
+
+// The recording tests run in this test binary, at the same time as the
+// replay tests: both follow the data and not the clock, so their results do
+// not depend on the CPU load (`Cargo.toml`, `[[test]] name = "record_raw"`).
+mod record_raw;
 
 const SCENARIO: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../testdata/scenarios/accuracy_ap10.json"
 );
 
-/// The tests of this file run one at a time. Each records with the
-/// simulated devices in real time, and two recordings at the same time
-/// load the CPU and can drop frames in the recording.
-static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+/// A 15 s recording of the accuracy scenario. The tests only read it, so
+/// they share one. The last test that uses it removes its folder.
+struct Recording {
+    folder: PathBuf,
+}
+
+impl Recording {
+    fn shared() -> Arc<Self> {
+        static SHARED: Mutex<Weak<Recording>> = Mutex::new(Weak::new());
+        // A test that waits here waits for the recording of the other test.
+        let mut shared = SHARED.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(recording) = shared.upgrade() {
+            return recording;
+        }
+        let folder =
+            std::env::temp_dir().join(format!("oosst-replay-recording-{}", std::process::id()));
+        let recording = Arc::new(Self { folder });
+        record(&recording.folder);
+        *shared = Arc::downgrade(&recording);
+        recording
+    }
+
+    fn dataset(&self) -> PathBuf {
+        self.folder.join("dataset")
+    }
+}
+
+impl Drop for Recording {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.folder);
+    }
+}
 
 /// Runs the station and returns its console output.
 fn station_with(folder: &Path, args: &[&std::ffi::OsStr], env: &[(&str, &str)]) -> String {
@@ -42,7 +76,7 @@ fn station(folder: &Path, args: &[&std::ffi::OsStr]) -> String {
 }
 
 /// Records a 15 s dataset of the accuracy scenario into `folder/dataset`.
-fn record(folder: &Path) -> std::path::PathBuf {
+fn record(folder: &Path) {
     let _ = std::fs::remove_dir_all(folder);
     std::fs::create_dir_all(folder).expect("temporary folder");
     let dataset = folder.join("dataset");
@@ -58,7 +92,6 @@ fn record(folder: &Path) -> std::path::PathBuf {
             SCENARIO.as_ref(),
         ],
     );
-    dataset
 }
 
 /// Replays `dataset` and returns its result and console output.
@@ -84,6 +117,18 @@ fn replay(
     (expected(&emit), stdout)
 }
 
+/// Runs two replays at the same time. Each has its own station process.
+fn both<T: Send>(a: impl FnOnce() -> T, b: impl FnOnce() -> T + Send) -> (T, T) {
+    std::thread::scope(|scope| {
+        let b = scope.spawn(b);
+        let a = a();
+        let b = b
+            .join()
+            .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
+        (a, b)
+    })
+}
+
 /// The value of `name` in the counts line of a replay.
 fn count(stdout: &str, name: &str) -> u64 {
     let line = stdout
@@ -102,15 +147,14 @@ fn expected(path: &Path) -> oosst_core::dataset::Expected {
 
 #[test]
 fn fr_data_009_replay_emits_the_shots_and_repeats_within_tolerance() {
-    let _serial = SERIAL
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let folder = std::env::temp_dir().join(format!("oosst-replay-{}", std::process::id()));
-    let dataset = record(&folder);
-    let runs: Vec<oosst_core::dataset::Expected> = (0..2)
-        .map(|run| replay(&folder, &dataset, &run.to_string(), &[]).0)
-        .collect();
-    let (first, second) = (&runs[0], &runs[1]);
+    let _ = std::fs::remove_dir_all(&folder);
+    let recording = Recording::shared();
+    let dataset = recording.dataset();
+    let ((first, _), (second, _)) = both(
+        || replay(&folder, &dataset, "0", &[]),
+        || replay(&folder, &dataset, "1", &[]),
+    );
     assert_eq!(first.schema, "oosst.expected.v1");
     assert!(!first.shots.is_empty(), "no shot in 15 s: {first:?}");
     assert!(first.sound_events.len() >= first.shots.len(), "{first:?}");
@@ -137,7 +181,7 @@ fn fr_data_009_replay_emits_the_shots_and_repeats_within_tolerance() {
         "../../../data/targets/issf_10m_air_pistol.json"
     ))
     .expect("target");
-    let differences = oosst_core::dataset::compare(&truth, first, Some(&target));
+    let differences = oosst_core::dataset::compare(&truth, &first, Some(&target));
     // A recording that lost frames gives other positions than the ground
     // truth: the simulated camera of `record-raw` runs in real time
     // (openspec/GAPS.md, `fr_cap_011`). The message names the frame count.
@@ -160,17 +204,14 @@ fn fr_data_009_replay_emits_the_shots_and_repeats_within_tolerance() {
 /// sample, and gives the same shots and sound decisions as a fast replay.
 #[test]
 fn fr_data_009_replay_with_a_slow_pipeline_gives_the_same_decisions() {
-    let _serial = SERIAL
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let folder = std::env::temp_dir().join(format!("oosst-replay-slow-{}", std::process::id()));
-    let dataset = record(&folder);
-    let (fast, fast_out) = replay(&folder, &dataset, "fast", &[]);
-    let (slow, slow_out) = replay(
-        &folder,
-        &dataset,
-        "slow",
-        &[("OOSST_REPLAY_VISION_DELAY_US", "30000")],
+    let _ = std::fs::remove_dir_all(&folder);
+    let recording = Recording::shared();
+    let dataset = recording.dataset();
+    let slow_env = [("OOSST_REPLAY_VISION_DELAY_US", "30000")];
+    let ((fast, fast_out), (slow, slow_out)) = both(
+        || replay(&folder, &dataset, "fast", &[]),
+        || replay(&folder, &dataset, "slow", &slow_env),
     );
     for stdout in [&fast_out, &slow_out] {
         assert_eq!(count(stdout, "dropped frames"), 0, "{stdout}");
@@ -196,9 +237,6 @@ fn fr_data_009_replay_with_a_slow_pipeline_gives_the_same_decisions() {
 /// camera waits for the audio, so the first shot still finds its frames.
 #[test]
 fn fr_data_009_replay_with_late_audio_gives_the_same_decisions() {
-    let _serial = SERIAL
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let folder = std::env::temp_dir().join(format!("oosst-replay-late-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).expect("temporary folder");

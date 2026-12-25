@@ -18,7 +18,10 @@ Earlier prototypes regressed between versions because tests were missing or not 
 | Docs | Spec updated when behaviour changes | Reviewer check |
 
 Other rules:
-- The CI job `rust-arm64` runs `cargo xtask ci` on a Linux arm64 runner (`ubuntu-24.04-arm`), with the golden replay (NFR-PORT-006, change `raspberry-pi-station`). It does not run the e2e suite.
+- The CI workflow runs the gates in jobs at the same time (NFR-MAIN-004, change `ci-parallel-jobs`): `checks` (each Rust gate except the tests, the web gates, the audit and the coverage), `rust-tests`, and `e2e` with the station of the job `build`. The required checks `test (ubuntu-22.04)` and `test (windows-latest)` collect the results. They fail when a gate fails or does not run.
+- `cargo xtask ci checks` and `cargo xtask ci tests` are the two parts of `cargo xtask ci`.
+- Only `main` saves build caches. GitHub keeps 10 GB of caches for the repository, and a pull request can read only its own caches and the caches of its base branch and of `main`.
+- The CI job `rust-arm64` runs the two parts of `cargo xtask ci` on a Linux arm64 runner (`ubuntu-24.04-arm`), with the golden replay (NFR-PORT-006, change `raspberry-pi-station`). It does not run the e2e suite.
 - `oosst-core` must contain `#![forbid(unsafe_code)]`.
 - `unsafe` in adapters is allowed only in small modules that document their invariants.
 
@@ -58,12 +61,14 @@ These run Playwright against `oosst-station --simulate <scenario>` with a tempor
 
 *(2026-12-07, project owner)* The same rule applies to the Rust tests of `cargo xtask ci`: in CI (`CI` set), the failed tests run one more time, by exact name (`xtask/src/test_retry.rs`). `OOSST_TEST_RETRIES` sets another count; local runs do not retry. A test that passes only on the retry is "flaky": the run prints a warning, a GitHub annotation and a line in the job summary, and the test gets an entry in `openspec/GAPS.md`, "Flaky tests". There is no retry when more than 5 tests fail, when a doc test fails, or when the build fails. GitHub runners are slow and shared, so a test with real-time timing can miss its limit once. A retry never changes a limit of a test.
 
-*(2026-12-11, `e2e-firefox-webkit`)* Browsers (NFR-PORT-002): the full suite runs on Chromium with the `Desktop Chrome` device (Ubuntu CI job) and on the installed Edge (`OOSST_E2E_CHANNEL=msedge`, Windows CI job). The viewing tests have the tag `@viewing` in their title: the Live view with a simulator session, the trace lifecycle, E2E-01, E2E-02, E2E-03, E2E-12, the Replay view, and the History shot navigation, overlays and trend chart. `OOSST_E2E_BROWSERS=firefox,webkit` replaces the Chromium projects with the projects `firefox-viewing` and `webkit-viewing`. They run only the `@viewing` tests, with the `Desktop Firefox` and `Desktop Safari` devices, one engine after the other. The Ubuntu CI job runs them after the Chromium suite. Run them locally:
+*(2026-12-11, `e2e-firefox-webkit`)* Browsers (NFR-PORT-002): the full suite runs on Chromium with the `Desktop Chrome` device (Ubuntu CI job) and on the installed Edge (`OOSST_E2E_CHANNEL=msedge`, Windows CI job). The viewing tests have the tag `@viewing` in their title: the Live view with a simulator session, the trace lifecycle, E2E-01, E2E-02, E2E-03, E2E-12, the Replay view, and the History shot navigation, overlays and trend chart. `OOSST_E2E_BROWSERS=firefox,webkit` replaces the Chromium projects with the projects `firefox-viewing` and `webkit-viewing`. They run only the `@viewing` tests, with the `Desktop Firefox` and `Desktop Safari` devices, one engine after the other. A CI job on Ubuntu runs them. Run them locally:
 
 ```
 npx --prefix web playwright install firefox webkit
 cd web && OOSST_E2E_BROWSERS=firefox,webkit npx playwright test
 ```
+
+*(2026-12-25, `ci-parallel-jobs`)* `OOSST_E2E_PART` runs one part of the Chromium suite: `shared` is the project `shared-station`, and `alone` is each other project. CI runs the two parts at the same time, each with its own station. `OOSST_E2E_STATION` is the path of a built station; without it, Playwright starts the station with `cargo run`.
 
 Playwright WebKit is the WebKit engine, not Safari on iPadOS. So the release checklist (§8) has a manual check on an iPad.
 
