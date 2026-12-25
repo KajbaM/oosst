@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Camera, Check, Circle, Play, X } from 'lucide-react';
 import { errorMessage, requestJson } from './api';
 import { formatBytes } from './diagnostics';
@@ -49,6 +49,7 @@ export default function StartGuide({
         }),
       });
       setDemo(session.session_id ?? '');
+      startedDemo = session.session_id;
       onSnapshot(session);
     } catch (reason) {
       setError(errorMessage(reason));
@@ -124,6 +125,12 @@ export const useGuideHidden = () => useViewSetting('live', 'start_guide_hidden',
 /** The id of the last demo session of this browser, or an empty text. */
 const useDemoSession = () => useViewSetting('live', 'demo_session', textCodec, '');
 
+/** The demo that the user started a moment ago, until its notice is on the page. */
+let startedDemo: string | null = null;
+
+/** The phone layout of the Live view, as in `styles.css`. */
+const PHONE = '(max-width: 760px)';
+
 /** What the user sees in the demo session, and the way to the own camera (FR-UI-010). */
 export function DemoNotice({
   sessionId,
@@ -136,9 +143,18 @@ export function DemoNotice({
   onSetup?: () => void;
 }) {
   const [demo, setDemo] = useDemoSession();
-  if (!sessionId || demo !== sessionId) return null;
+  const notice = useRef<HTMLElement>(null);
+  const shown = Boolean(sessionId) && demo === sessionId;
+  // On a phone, the top bar and the session bar fill the screen. A new demo
+  // moves the page, so that the notice and the target show (FR-UI-010).
+  useEffect(() => {
+    if (!shown || startedDemo !== sessionId) return;
+    startedDemo = null;
+    if (window.matchMedia(PHONE).matches) notice.current?.scrollIntoView({ block: 'start' });
+  }, [shown, sessionId]);
+  if (!shown) return null;
   return (
-    <section className="start-guide" aria-label={t('guide.demoNotice')}>
+    <section ref={notice} className="start-guide" aria-label={t('guide.demoNotice')}>
       <div className="start-guide-choice">
         <h2>{t('guide.demoHeading')}</h2>
         <ul>

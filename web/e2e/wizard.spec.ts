@@ -366,10 +366,16 @@ test('FR-UI-010 the start guide opens a demo with one click, and the next step o
     await page.getByRole('tab', { name: 'Live', exact: true }).click();
 
     // The demo runs at once, without the New session dialog.
+    // On a phone, the page moves so that the notice and the full target show.
+    const laptop = page.viewportSize()!;
+    await page.setViewportSize({ width: 390, height: 844 });
     await guide.getByRole('button', { name: 'Try a demo' }).click();
     const notice = page.getByRole('region', { name: 'About the demo' });
     await expect(notice).toContainText('This is a demo with a simulated shooter');
     await expect(guide).toBeHidden();
+    await expect(notice).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('.live-grid canvas.target-canvas')).toBeInViewport({ ratio: 1 });
+    await page.setViewportSize(laptop);
     const session = async () =>
       (await (await request.get(`${station.base}/api/v1/session`)).json()) as {
         status: string;
