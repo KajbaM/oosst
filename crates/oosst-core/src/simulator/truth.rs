@@ -5,6 +5,7 @@
 //! and faults, and the true aim path sampled at a fixed step.
 
 use super::scenario::{Event, Orientation, Scenario, TRUTH_SCHEMA};
+use super::sensor_model::{Breath, SensorModel};
 use super::sound::SoundEvent;
 use super::trajectory::{Phase, Trajectory};
 use crate::{score_shot, Target};
@@ -36,6 +37,26 @@ pub struct TruthPath {
     pub phase: Vec<Phase>,
 }
 
+/// The truth of the simulated sensors (FR-SEN-008). The times are µs of
+/// scenario time.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct TruthSensors {
+    /// Time of each heart beat of the scenario.
+    pub beats_us: Vec<i64>,
+    /// Breath and trigger force at the samples of `path`.
+    pub path: Option<TruthSensorPath>,
+}
+
+/// The breath and the force curve at the samples of [`TruthPath`].
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct TruthSensorPath {
+    /// Part of the breath in [0, 1); 0: the chest moves out.
+    pub breath_phase: Vec<f64>,
+    /// 1: full breath, near 0: held breath.
+    pub breath_depth: Vec<f64>,
+    pub force_n: Vec<f64>,
+}
+
 /// The ground-truth document (`oosst.sim.truth.v1`).
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct GroundTruth {
@@ -53,6 +74,9 @@ pub struct GroundTruth {
     pub sounds: Vec<SoundEvent>,
     pub events: Vec<Event>,
     pub path: Option<TruthPath>,
+    /// Only for a scenario with the object `sensors`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sensors: Option<TruthSensors>,
 }
 
 /// Most samples in one path export.
@@ -111,6 +135,22 @@ pub fn ground_truth(
         }
         out
     });
+    let sensors = SensorModel::new(scenario, trajectory).map(|model| TruthSensors {
+        beats_us: model
+            .beats(0, scenario.duration_us())
+            .iter()
+            .map(|beat| beat.t_us)
+            .collect(),
+        path: path.as_ref().map(|path| {
+            let times = || (0..path.x_mm.len() as i64).map(|k| path.from_us + k * path.step_us);
+            let breaths: Vec<Breath> = times().map(|t_us| model.breath(t_us)).collect();
+            TruthSensorPath {
+                breath_phase: breaths.iter().map(|breath| breath.phase).collect(),
+                breath_depth: breaths.iter().map(|breath| breath.depth).collect(),
+                force_n: times().map(|t_us| model.force_n(t_us)).collect(),
+            }
+        }),
+    });
     GroundTruth {
         schema: TRUTH_SCHEMA,
         name: scenario.name.clone(),
@@ -124,5 +164,6 @@ pub fn ground_truth(
         sounds: sounds.to_vec(),
         events: events.to_vec(),
         path,
+        sensors,
     }
 }

@@ -289,7 +289,10 @@ impl SimDevices {
             | Event::CameraDisconnect { t_s, .. }
             | Event::AudioDropout { t_s, .. }
             | Event::MicrophoneDisconnect { t_s, .. }
-            | Event::ClockJump { t_s, .. } => t_s,
+            | Event::ClockJump { t_s, .. }
+            | Event::SensorDisconnect { t_s, .. }
+            | Event::SensorDrop { t_s, .. }
+            | Event::SensorClockJump { t_s, .. } => t_s,
         };
         if !start.is_finite() || *start < 0.0 || *start > 3600.0 {
             return Err("The event delay t_s must be in [0, 3600] s".to_owned());

@@ -285,6 +285,7 @@ Event types (`t_s` and the listed fields):
 - `audio_dropout` (`duration_s`): the microphone samples are lost. A dropout longer than the microphone watchdog is a microphone loss (docs/21 Q-CAP-4).
 - `microphone_disconnect` (`duration_s`): the open microphone input stops with an error, and the input cannot be opened until the window ends.
 - `clock_jump` (`jump_ms`): the host timestamps of the audio periods jump.
+- `sensor_disconnect` (`duration_s`, `sensor`), `sensor_drop` (`duration_s`, `sensor`) and `sensor_clock_jump` (`jump_ms`, `sensor`): the faults of the simulated sensors (§4.6). Without `sensor`, the fault acts on all sensors.
 
 The bundled scenarios are in `testdata/scenarios/`: `basic_ap10.json` (§4.1 example), `accuracy_ap10.json` (ground-truth accuracy test), `e2e_disconnect.json` (E2E-13) and `e2e_devices.json` (E2E-08 and the device tests: 100 fps GREY 160×120 on a simulated USB 1.1 link). The calibration scenarios use a `script`: `cal_right_up.json` (orientation step: right, then up), `cal_scale_lock.json` (scale-lock step: steady aim at 2.0 px/mm), `cal_sweep_horizontal.json` and `cal_sweep_vertical.json` (roll step, 7° camera roll), `cal_taps.json` (tap test: 6 taps, sound 12 ms before the video) and `cal_shots.json` (MPI zero, AT-CAL-06 shots).
 
@@ -302,6 +303,33 @@ The bundled scenarios are in `testdata/scenarios/`: `basic_ap10.json` (§4.1 exa
   - Controls, one of every V4L2 type: `Brightness` (int), `Power Line Frequency` (menu), `Auto Exposure` (menu: Manual Mode, Aperture Priority Mode), `Exposure Time, Absolute` (int, inactive while Auto Exposure is not Manual Mode), `Exposure, Dynamic Framerate` (bool), `Link Frequency` (int menu), `Pixel Rate` (64-bit int, read-only), `Restore Defaults` (button), `Test Pattern Flags` (bitmask) and `Sensor Temperature` (int, read-only).
   - `Exposure, Dynamic Framerate` together with Aperture Priority Mode halves the delivered rate (auto-exposure priority, FR-CAP-012).
   - A `camera_disconnect` sets every control to its default (the device lost power). The station re-applies the stored values when it opens the camera again (FR-CAP-007).
+
+### 4.6 Simulated sensors (FR-SEN-008)
+*State 2026-12-25 (`sensor-streams`):* the core has the model (`oosst_core::simulator::sensor_model`), the faults and the ground truth. The simulated devices of the station follow.
+
+The optional object `sensors` of a scenario has one key for each sensor: `hr`, `resp`, `imu` and `trigger_force`. A sensor without its key does not exist. `{}` as the value selects the defaults. A scenario without `sensors` has the same ground truth as before.
+
+| Field of `sensors` | Default | Meaning |
+|---|---|---|
+| `hr.rr` | `true` | The sensor sends the beat intervals (`hr.rr.v1`) in addition to `hr.bpm.v1` |
+| `resp.rate_hz`, `resp.amplitude`, `resp.noise` | `25`, `1`, `0.01` | `resp.v1`: rate, signal at the top of a full breath, σ of the noise |
+| `imu.rate_hz`, `imu.acc_g`, `imu.gyro_dps` | `1000`, `4`, `250` | `imu.v1`: rate and ranges. A value outside the range is the end of the range |
+| `imu.acc_noise_g`, `imu.gyro_noise_dps` | `0.002`, `0.05` | σ of the noise of one sample |
+| `imu.distance_m` | `10` | Distance to the target: it changes mm of aim into an angle |
+| `imu.cant_deg`, `imu.shock_g` | `0`, `0.5` | Roll of the gun (clockwise positive), and amplitude of the shock of the release |
+| `trigger_force.rate_hz` | `1000` | Rate of `trigger.force.v1` |
+| `trigger_force.first_stage_n`, `trigger_force.break_n`, `trigger_force.noise_n` | `3.5`, `5`, `0.02` | Force at the end of the first stage, force at the shot, σ of the noise |
+| `latency_ms`, `latency_jitter_ms` | `2`, `8` | Shortest delay of a message, and largest additional delay |
+| `drift_ppm` | `20` | Error of the device clocks against the host clock |
+
+The sensors use the shooter model of §4.2. All values are pure functions of the seed and the scenario time:
+- **Beats:** a beat is the moment when the pulse moves the aim from its centre. The heart rate value is the mean of the last 8 intervals. Between two shots the aim is off the target and the shooter model has no pulse. There the rate changes, so that a whole number of beats connects both shots.
+- **Breath:** the chest signal has the phase and the depth of the breathing drift of the aim. The depth decreases in the hold and comes back in 2 s after the follow-through and the lift.
+- **IMU:** the angular rate is the aim velocity divided by the distance, and gravity gives the acceleration. The axes are x to the target, y to the left and z up. The release adds a shock of 200 Hz with τ = 4 ms.
+- **Trigger force:** a pull of 0.8 to 2 s has a first stage and then increases to `break_n` at the shot time. Then the force falls by 30 % in 5 ms, comes to the trigger stop, and goes to 0.
+- **Script:** a scripted scenario has 72 beats/min, 15 breaths/min without a breath hold, and one pull for each shot.
+
+The ground truth has the object `sensors` only for such a scenario: `beats_us`, and for the samples of `path` the arrays `breath_phase`, `breath_depth` and `force_n`. The scenario `testdata/scenarios/sensors_ap10.json` has all four sensors and the seed 42.
 
 ## 5. Requirement traceability
 - Every requirement in `openspec/specs/` must be covered by at least one automated test, or by a manual test in the release checklist (§8). A test names the requirement id that it covers (AGENTS.md, workflow rule 3). The frozen mapping of 2026-11-09 is in git history (`git show a411423:docs/archive/traceability.md`).

@@ -1,0 +1,17 @@
+{
+  "name": "10 m air pistol with all simulated sensors",
+  "seed": 42,
+  "duration_s": 120,
+  "fps": 100,
+  "format": "GREY",
+  "resolution": [640, 480],
+  "target_id": "issf_10m_air_pistol",
+  "px_per_mm": 2.0,
+  "shots": {"count": 6, "fire_mode": "air"},
+  "sensors": {
+    "hr": {},
+    "resp": {},
+    "imu": {},
+    "trigger_force": {}
+  }
+}
