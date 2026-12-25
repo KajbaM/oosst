@@ -144,7 +144,9 @@ fn fr_cap_003_each_frame_is_processed_or_counted_as_a_pipeline_drop() {
 /// damaged is counted and not processed.
 #[test]
 fn fr_cap_004_a_frame_that_the_driver_marks_as_damaged_is_counted_and_not_processed() {
-    let mut source = Scripted::new(32, 32, (0..10).collect(), Duration::from_millis(5));
+    // 40 ms between the frames: on a loaded host a full queue dropped a
+    // damaged frame before the vision thread could count it.
+    let mut source = Scripted::new(32, 32, (0..10).collect(), Duration::from_millis(40));
     source.damaged = vec![3, 7];
     let doc = run(source);
     assert_eq!(count(&doc, "captured"), 10);

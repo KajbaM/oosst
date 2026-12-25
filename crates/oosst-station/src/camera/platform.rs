@@ -2030,7 +2030,6 @@ mod tests {
         assert!((12..=24).contains(&few), "{few} edge points");
 
         // D3: the dark-interior contrast check follows `d3.min_contrast`.
-        let settings = settings_with_frame(std::time::Instant::now());
         let d3_only = |patch: serde_json::Value| {
             let mut doc = serde_json::json!({"detector": {"fusion": "single", "primary": "D3"}});
             doc.as_object_mut()
@@ -2042,12 +2041,16 @@ mod tests {
                     .expect("valid settings"),
             )
         };
+        // Each probe gets a new frame: on a loaded host the first probe can
+        // take so long that its frame is too old for the second one.
+        let settings = settings_with_frame(std::time::Instant::now());
         settings.tracking.app.store(d3_only(serde_json::json!({})));
         assert!(super::detect_target("not-a-connected-camera", &settings)
             .expect("probe")
             .is_some());
         // The disk is 196 levels darker than its surround: a minimum
         // contrast of 255 rejects it.
+        let settings = settings_with_frame(std::time::Instant::now());
         settings
             .tracking
             .app
