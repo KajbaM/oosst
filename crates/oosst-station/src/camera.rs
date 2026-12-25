@@ -460,6 +460,19 @@ impl PipelineCounters {
         }
     }
 
+    /// The largest age of the newest frame while the station keeps up with
+    /// the camera: 100 ms, and at least two periods of the delivered rate.
+    /// In weak light, automatic exposure can lower the rate to 5 fps. The
+    /// limit is at most 1 s: an older frame can show a former aim.
+    fn fresh_limit(&self) -> std::time::Duration {
+        let delivered = f64::from_bits(self.delivered_fps_bits.load(Ordering::Relaxed));
+        let two_periods = std::time::Duration::try_from_secs_f64(2.0 / delivered);
+        two_periods.unwrap_or_default().clamp(
+            std::time::Duration::from_millis(100),
+            std::time::Duration::from_secs(1),
+        )
+    }
+
     /// The decision about the delivered rate (FR-CAP-012); `None` before
     /// the measurement.
     fn rate_check(&self, warn_pct: f64) -> Option<oosst_core::devices::rate::RateCheck> {
@@ -1059,12 +1072,14 @@ impl CameraSettingsStore {
     /// of the calibration wizard (FR-CAL-007). The controls are not read.
     pub fn device_input(&self, device_id: &str) -> oosst_core::wizard::DeviceInput {
         let warn_pct = f64::from(self.tracking.app.load().ui.footer.fps_warn_pct);
+        let format = self.mode_for(device_id).map(|mode| mode.fourcc);
         let performance = self
             .performance
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let counters = performance.get(device_id);
         oosst_core::wizard::DeviceInput {
+            format,
             rate: counters.and_then(|counters| counters.rate_check(warn_pct)),
             flicker: counters
                 .and_then(|counters| counters.flicker.load_full())
@@ -1503,7 +1518,7 @@ impl CameraSettingsStore {
             );
         };
         let age = frame.arrived_at.elapsed();
-        if age > std::time::Duration::from_millis(100) {
+        if age > counters.fresh_limit() {
             return Err(format!(
                 "Camera processing is falling behind (newest processed frame is {} ms old); \
                  lower the frame rate or resolution, or run a release build",
@@ -1636,7 +1651,38 @@ impl CameraSettingsStore {
             if let Some(identity) = identity {
                 settings.identities.insert(device_id.to_owned(), identity);
             }
-        })
+        })?;
+        // The link belongs to the selected camera (FR-CAP-008). A preview
+        // of this camera can run already.
+        if known.selected_device_id.as_deref() != Some(device_id) {
+            self.link.idle();
+            if self.capture_delivers(device_id) {
+                self.link.connected(device_id);
+            }
+        }
+        Ok(())
+    }
+
+    /// True when the capture of the camera runs and gave a frame.
+    fn capture_delivers(&self, device_id: &str) -> bool {
+        self.performance
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(device_id)
+            .is_some_and(|counters| {
+                counters.elapsed_us.load(Ordering::Acquire) == 0
+                    && counters.first_frame_us.load(Ordering::Relaxed) != 0
+            })
+    }
+
+    /// True for the camera that is selected now.
+    fn is_selected(&self, device_id: &str) -> bool {
+        self.settings
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .selected_device_id
+            .as_deref()
+            == Some(device_id)
     }
 
     /// Stores the identity of an opened camera when it changed (for example
@@ -1847,7 +1893,7 @@ impl CameraSettingsStore {
 
     /// The mode that the camera uses: the fallback mode, else the saved
     /// mode.
-    fn mode_for(&self, device_id: &str) -> Option<CameraModeSetting> {
+    pub(crate) fn mode_for(&self, device_id: &str) -> Option<CameraModeSetting> {
         self.fallback_mode(device_id)
             .or_else(|| self.saved_mode(device_id))
     }
@@ -2087,7 +2133,7 @@ pub fn presence(
 /// Selects the camera and stores its identity (FR-CAP-001), so the
 /// station finds it again after a restart or a renumbering.
 pub fn select_device(settings: &CameraSettingsStore, device_id: &str) -> Result<(), String> {
-    let device = enumerate(settings)
+    let device = enumerate(settings)?
         .into_iter()
         .find(|device| device.id == device_id && device.available)
         .ok_or_else(|| format!("Camera {device_id} is not connected"))?;

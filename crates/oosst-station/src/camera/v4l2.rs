@@ -54,7 +54,7 @@ fn find_node(id: &str, settings: &CameraSettingsStore) -> Result<super::nodes::N
     super::nodes::list(&settings.identities())
         .into_iter()
         .find(|node| node.id == id)
-        .ok_or_else(|| format!("Camera {id} is no longer connected"))
+        .ok_or_else(|| format!("Camera {id} is not connected"))
 }
 
 /// The system makes the node of a new camera first and sets its access
@@ -94,8 +94,8 @@ fn gives_pictures(capabilities: v4l::capability::Flags) -> bool {
     capabilities.intersects(Flags::VIDEO_CAPTURE | Flags::VIDEO_CAPTURE_MPLANE)
 }
 
-pub fn enumerate(settings: &CameraSettingsStore) -> Vec<CameraDevice> {
-    super::nodes::list(&settings.identities())
+pub fn enumerate(settings: &CameraSettingsStore) -> Result<Vec<CameraDevice>, String> {
+    Ok(super::nodes::list(&settings.identities())
         .into_iter()
         .filter_map(|node| {
             let path = node.path;
@@ -158,7 +158,7 @@ pub fn enumerate(settings: &CameraSettingsStore) -> Vec<CameraDevice> {
                 },
             })
         })
-        .collect()
+        .collect())
 }
 
 pub fn modes(id: &str, settings: &CameraSettingsStore) -> Result<Value, String> {
@@ -308,7 +308,18 @@ fn check_mode(
         return Err("Frame rate is not supported for this pixel format and resolution".to_owned());
     }
 
-    let _ = controls(id, settings)?;
+    // A camera with a control that it cannot read still gives pictures: the
+    // failure goes to the log, and the control list shows it (FR-CAP-007).
+    match reapply(&device, id, settings) {
+        Ok(errors) => {
+            for (control, error) in errors {
+                tracing::warn!(camera = id, control, %error, "Could not re-apply a camera control");
+            }
+        }
+        Err(error) => {
+            tracing::warn!(camera = id, %error, "Could not read the camera controls");
+        }
+    }
     let applied = apply_mode(
         &device,
         requested.width,
@@ -667,32 +678,44 @@ pub(super) fn open_source(
     }))
 }
 
-pub fn controls(id: &str, settings: &CameraSettingsStore) -> Result<Vec<CameraControl>, String> {
-    let path = node_path(id, settings)?;
-    let device = Device::with_path(&path).map_err(|error| open_error(&path, error))?;
-    let saved_controls = settings.saved_controls(id);
-    let specs = raw_controls(&device)?;
+/// Writes the stored control values in the defined order when
+/// `camera.reapply_on_open` is true (FR-CAP-007). Gives the errors by
+/// control id.
+fn reapply(
+    device: &Device,
+    id: &str,
+    settings: &CameraSettingsStore,
+) -> Result<BTreeMap<String, String>, String> {
     let mut reapply_errors = BTreeMap::new();
-    let order = if reapply_on_open(settings) {
-        super::controls::reapply_order(&specs, &saved_controls)
-    } else {
-        Vec::new()
-    };
+    let saved_controls = settings.saved_controls(id);
+    if saved_controls.is_empty() || !reapply_on_open(settings) {
+        return Ok(reapply_errors);
+    }
+    let specs = raw_controls(device)?;
+    let order = super::controls::reapply_order(&specs, &saved_controls);
     for (control_id, saved_value) in order {
         // Each write can change the flags of other controls (an auto mode
         // makes its manual value active), so read the descriptions again.
-        let result = raw_controls(&device)
+        let result = raw_controls(device)
             .and_then(|controls| {
                 controls
                     .into_iter()
                     .find(|control| control.id.to_string() == *control_id)
                     .ok_or_else(|| "Saved camera control no longer exists".to_owned())
             })
-            .and_then(|control| apply_control(&device, &control, saved_value));
+            .and_then(|control| apply_control(device, &control, saved_value));
         if let Some(error) = super::controls::reapply_error(saved_value, result) {
             reapply_errors.insert(control_id.clone(), error);
         }
     }
+    Ok(reapply_errors)
+}
+
+pub fn controls(id: &str, settings: &CameraSettingsStore) -> Result<Vec<CameraControl>, String> {
+    let path = node_path(id, settings)?;
+    let device = Device::with_path(&path).map_err(|error| open_error(&path, error))?;
+    let saved_controls = settings.saved_controls(id);
+    let mut reapply_errors = reapply(&device, id, settings)?;
     let specs = raw_controls(&device)?;
     Ok(specs
         .iter()

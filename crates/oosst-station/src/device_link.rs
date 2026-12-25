@@ -170,13 +170,13 @@ mod tests {
         link.connected("cam");
         let last_frame = Instant::now();
         link.lost("cam", "Camera lost: no frame for 800 ms", Some(last_frame));
-        link.lost("cam", "Camera cam is no longer connected", None);
+        link.lost("cam", "Camera cam is not connected", None);
         let state = link.snapshot();
         assert_eq!(state.status, LinkStatus::Lost);
         assert_eq!((state.losses, state.retries), (1, 1));
         assert_eq!(
             state.last_error.as_deref(),
-            Some("Camera cam is no longer connected")
+            Some("Camera cam is not connected")
         );
         assert!(state.last_detection_ms.is_some_and(|ms| ms < 1000));
         link.connected("cam");

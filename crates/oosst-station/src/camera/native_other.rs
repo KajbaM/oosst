@@ -5,8 +5,8 @@
 use super::{CameraControl, CameraDevice, CameraModeSetting, CameraSettingsStore, FrameSource};
 use serde_json::Value;
 
-pub fn enumerate(_settings: &CameraSettingsStore) -> Vec<CameraDevice> {
-    Vec::new()
+pub fn enumerate(_settings: &CameraSettingsStore) -> Result<Vec<CameraDevice>, String> {
+    Err("Camera enumeration is not implemented for this platform yet".to_owned())
 }
 
 pub fn presence(

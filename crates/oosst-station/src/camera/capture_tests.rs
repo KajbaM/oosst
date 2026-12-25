@@ -254,3 +254,74 @@ fn fr_cap_008_a_slow_open_does_not_hold_another_camera() {
     let doc = settings.performance_for(ID).expect("performance");
     assert_eq!(count(&doc, "captured"), 3);
 }
+
+/// Runs a capture of the test camera in its own thread. The drop of the
+/// receiver ends it, as a preview client that leaves.
+fn capture(
+    settings: &std::sync::Arc<CameraSettingsStore>,
+    source: Box<Scripted>,
+) -> (
+    tokio::sync::mpsc::Receiver<Result<Vec<u8>, String>>,
+    std::thread::JoinHandle<()>,
+) {
+    settings.set_test_source(source);
+    let (frames, reader) = tokio::sync::mpsc::channel(2);
+    let store = std::sync::Arc::clone(settings);
+    let thread = std::thread::Builder::new()
+        .name("test-capture".to_owned())
+        .spawn(move || {
+            let _ = stream_preview(ID, &store, frames, PreviewLimits::default());
+        })
+        .expect("thread");
+    let started = Instant::now();
+    while settings
+        .performance_for(ID)
+        .is_none_or(|doc| doc["running"] == false || doc["captured"].as_u64() < Some(2))
+    {
+        assert!(started.elapsed() < Duration::from_secs(10), "no frame");
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    (reader, thread)
+}
+
+/// FR-CAP-008 "Change of the selected camera": the camera link shows the
+/// camera that is selected now, not the camera that was selected when its
+/// capture started.
+#[test]
+fn fr_cap_008_the_link_shows_the_camera_that_is_selected_now() {
+    let store = || {
+        let settings = CameraSettingsStore::with_test_frames(&[]);
+        settings.finish_test_capture(ID);
+        std::sync::Arc::new(settings)
+    };
+    let endless = || Scripted::new(32, 32, (0..100_000).collect(), Duration::from_millis(5));
+    let link = |settings: &CameraSettingsStore| {
+        let link = settings.link.snapshot();
+        (link.status, link.device_id)
+    };
+    let of = |status, id: &str| (status, Some(id.to_owned()));
+
+    // Another camera becomes the selected one while the first one runs. The
+    // end of the first capture does not change the link of the new camera.
+    let settings = store();
+    let (reader, thread) = capture(&settings, endless());
+    assert_eq!(link(&settings), of(LinkStatus::Connected, ID));
+    settings.save_device("other", None).expect("selection");
+    assert_eq!(settings.link.status(), LinkStatus::Idle);
+    settings.link.connected("other");
+    drop(reader);
+    thread.join().expect("capture");
+    assert_eq!(link(&settings), of(LinkStatus::Connected, "other"));
+
+    // A running preview of another camera: the selection of this camera
+    // shows it, and its loss shows too.
+    let settings = store();
+    settings.save_device("other", None).expect("selection");
+    let short = Scripted::new(32, 32, (0..40).collect(), Duration::from_millis(10));
+    let (_reader, thread) = capture(&settings, short);
+    assert_eq!(settings.link.status(), LinkStatus::Idle);
+    settings.save_device(ID, None).expect("selection");
+    assert_eq!(link(&settings), of(LinkStatus::Connected, ID));
+    thread.join().expect("capture");
+    assert_eq!(link(&settings), of(LinkStatus::Lost, ID));
+}
