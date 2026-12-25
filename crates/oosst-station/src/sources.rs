@@ -282,13 +282,13 @@ impl SourceAdapter for CameraSource {
         link_status(&self.settings.link.snapshot(), "Camera")
     }
 
-    /// The controls of the selected camera. Reading them re-applies the
-    /// stored values first, as `GET …/controls` does (docs/21 Q-CAP-6).
+    /// The controls of the selected camera. The clients poll this list, so
+    /// the read does not change the camera (FR-CAP-007).
     fn controls(&self) -> Result<Vec<ControlDescriptor>, String> {
         let Some(id) = self.settings.snapshot().selected_device_id else {
             return Ok(Vec::new());
         };
-        Ok(camera::controls(&id, &self.settings)?
+        Ok(camera::read_controls(&id, &self.settings)?
             .into_iter()
             .map(|control| camera_control(&id, control))
             .collect())
@@ -444,7 +444,7 @@ impl SourceAdapter for SimulatorSource {
 
     fn controls(&self) -> Result<Vec<ControlDescriptor>, String> {
         let id = crate::sim::CAMERA_ID;
-        let mut controls: Vec<ControlDescriptor> = camera::controls(id, &self.camera)?
+        let mut controls: Vec<ControlDescriptor> = camera::read_controls(id, &self.camera)?
             .into_iter()
             .map(|control| camera_control(id, control))
             .collect();

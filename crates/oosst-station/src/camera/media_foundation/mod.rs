@@ -130,9 +130,11 @@ fn open(id: &str, settings: &CameraSettingsStore) -> Result<capture::MfSource, S
         (device, ks)
     };
     if reapply_on_open(settings) {
-        for (control, error) in ks::reapply(&ks, &settings.saved_controls(id)) {
+        let errors = ks::reapply(&ks, &settings.saved_controls(id));
+        for (control, error) in &errors {
             tracing::warn!(camera = id, control, %error, "Could not re-apply a camera control");
         }
+        settings.set_reapply_errors(id, errors);
     }
     // `session` moves into the source last, so each COM object of this
     // function is released before COM stops.
@@ -182,20 +184,28 @@ pub(super) fn open_source(
 }
 
 /// The KS controls of the camera (FR-CAP-005). Like the V4L2 adapter, it
-/// re-applies the stored values first when `camera.reapply_on_open` is
-/// true, because the device can lose them (FR-CAP-007).
-pub fn controls(id: &str, settings: &CameraSettingsStore) -> Result<Vec<CameraControl>, String> {
+/// re-applies the stored values first with `write` when
+/// `camera.reapply_on_open` is true, because the device can lose them
+/// (FR-CAP-007). Without `write`, the read does not change the camera.
+pub fn controls(
+    id: &str,
+    settings: &CameraSettingsStore,
+    write: bool,
+) -> Result<Vec<CameraControl>, String> {
     let _session = Session::start()?;
     let camera = devices::find(id, settings)?;
     let device = camera.open()?;
     let ks = KsDevice::of(&device.source);
     let saved = settings.saved_controls(id);
-    let errors = if reapply_on_open(settings) {
-        ks::reapply(&ks, &saved)
-    } else {
-        BTreeMap::new()
-    };
-    Ok(ks::describe_all(&ks, &saved, errors))
+    if write {
+        let errors = if reapply_on_open(settings) {
+            ks::reapply(&ks, &saved)
+        } else {
+            BTreeMap::new()
+        };
+        settings.set_reapply_errors(id, errors);
+    }
+    Ok(ks::describe_all(&ks, &saved, settings.reapply_errors(id)))
 }
 
 /// Writes one control, reads it back and stores the read-back value

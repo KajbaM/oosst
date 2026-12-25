@@ -47,7 +47,7 @@ fn fr_cap_001_enumerate_and_presence_work_without_a_camera() {
         modes(missing, &settings).err().as_deref(),
         Some("Camera usb-ffff_ffff-none-index0 is not connected")
     );
-    assert!(controls(missing, &settings).is_err());
+    assert!(controls(missing, &settings, true).is_err());
     assert!(open_source(missing, &settings).is_err());
 }
 
@@ -128,7 +128,7 @@ fn fr_cap_003_fr_cap_004_camera_frames_have_rising_times_and_the_mode_format() {
 fn fr_cap_005_fr_cap_006_controls_are_listed_written_and_read_back() {
     let settings = store();
     let camera = first_camera(&settings);
-    let list = controls(&camera.id, &settings).expect("controls");
+    let list = controls(&camera.id, &settings, true).expect("controls");
     assert!(!list.is_empty());
     for control in &list {
         eprintln!(
@@ -172,7 +172,7 @@ fn fr_cap_005_fr_cap_006_controls_are_listed_written_and_read_back() {
     )
     .expect("write");
     assert_eq!(read_back, serde_json::json!(wanted), "{}", control.name);
-    let again = controls(&camera.id, &settings).expect("controls");
+    let again = controls(&camera.id, &settings, true).expect("controls");
     let stored = again
         .iter()
         .find(|item| item.id == control.id)
