@@ -198,33 +198,20 @@ pub fn score_shot(
 
     let distance_um = (libm::sqrt(x_mm * x_mm + y_mm * y_mm) * 1000.0).round() as u64;
     let projectile_radius_um = (projectile_diameter_mm * 500.0).round() as i64;
-    let radii_um: Vec<i64> = target
-        .rings
-        .iter()
-        .map(|ring| (ring.diameter_mm * 500.0).round() as i64)
-        .collect();
-    let thresholds_um: Vec<i64> = radii_um
-        .iter()
-        .map(|radius| ring_threshold_um(target, *radius, projectile_radius_um))
-        .collect();
-
-    let integer_score = target
-        .rings
-        .iter()
-        .zip(&thresholds_um)
-        .find(|(_, threshold)| u64::try_from(**threshold).is_ok_and(|limit| distance_um <= limit))
-        .map_or(0, |(ring, _)| ring.score);
-    let score_tenths = if integer_score == 0 {
-        0
-    } else {
-        decimal_score(
-            target,
-            integer_score,
-            distance_um as i64,
-            &radii_um,
-            &thresholds_um,
-        )
+    // The radius and the threshold of ring `index`. The Live view scores
+    // each sample of a trace, so a score uses no memory (NFR-PERF-014).
+    let ring_um = |index: usize| {
+        let radius_um = (target.rings[index].diameter_mm * 500.0).round() as i64;
+        let threshold_um = ring_threshold_um(target, radius_um, projectile_radius_um);
+        (radius_um, threshold_um)
     };
+
+    let hit = (0..target.rings.len())
+        .find(|&index| u64::try_from(ring_um(index).1).is_ok_and(|limit| distance_um <= limit));
+    let integer_score = hit.map_or(0, |index| target.rings[index].score);
+    let score_tenths = hit.filter(|_| integer_score > 0).map_or(0, |index| {
+        decimal_score(target, index, distance_um as i64, ring_um)
+    });
     let inner_ten = integer_score == 10
         && match target.inner_ten.rule.as_str() {
             "touch" => {
@@ -252,52 +239,44 @@ pub fn score_shot(
     })
 }
 
-/// Decimal score in integer tenths (docs/07 §4.2–§4.3), using integer
-/// micrometre arithmetic throughout. Rings are ordered innermost first, so
-/// ring `i`'s zone is (S_(i−1), S_i] and the top ring's zone is [0, S_0].
+/// Decimal score in integer tenths (docs/07 §4.2–§4.3) of a shot in the
+/// zone of ring `index`, using integer micrometre arithmetic throughout.
+/// Rings are ordered innermost first, so ring `i`'s zone is (S_(i−1), S_i]
+/// and the top ring's zone is [0, S_0]. `ring_um` gives the radius and the
+/// threshold S of a ring. A target has at least two rings.
 fn decimal_score(
     target: &Target,
-    integer_score: u8,
+    index: usize,
     distance_um: i64,
-    radii_um: &[i64],
-    thresholds_um: &[i64],
+    ring_um: impl Fn(usize) -> (i64, i64),
 ) -> u16 {
-    let integer_tenths = u16::from(integer_score) * 10;
-    // Validated targets with a decimal model have at least two rings.
-    if radii_um.len() < 2 {
-        return integer_tenths;
-    }
-    let n_top = i64::from(target.rings[0].score);
+    let integer_tenths = i64::from(target.rings[index].score) * 10;
+    let top_tenths = i64::from(target.rings[0].score) * 10;
+    let (top_radius_um, s_top) = ring_um(0);
     // Uniform ring radius step w (linear) and the borrowed top-band width
     // b_top = S_1 − S_0 (per_band); equal for both gauging directions.
-    let step_um = radii_um[1] - radii_um[0];
+    let step_um = ring_um(1).0 - top_radius_um;
     if step_um <= 0 {
-        return integer_tenths;
+        return integer_tenths as u16;
     }
-    let s_top = thresholds_um[0];
-    let linear = || (10 * n_top * step_um + 10 * (s_top - distance_um)).div_euclid(step_um);
+    let linear = || (top_tenths * step_um + 10 * (s_top - distance_um)).div_euclid(step_um);
     let tenths = match target.decimal.model.as_str() {
         // Q-SCO-1: the top zone [0, S_top] is split into ten equal parts.
-        "equal_tenths_of_10band" if i64::from(integer_score) == n_top => {
-            10 * n_top + (10 * (s_top - distance_um)).div_euclid(s_top.max(1)).min(9)
+        "equal_tenths_of_10band" if index == 0 => {
+            top_tenths + (10 * (s_top - distance_um)).div_euclid(s_top.max(1)).min(9)
         }
         "equal_tenths_of_10band" => linear(),
         "per_band" => {
-            let index = target
-                .rings
-                .iter()
-                .position(|ring| ring.score == integer_score)
-                .unwrap_or(0);
-            let outer = thresholds_um[index];
+            let outer = ring_um(index).1;
             let width = if index == 0 {
                 step_um
             } else {
-                outer - thresholds_um[index - 1]
+                outer - ring_um(index - 1).1
             };
             if width <= 0 {
-                return integer_tenths;
+                return integer_tenths as u16;
             }
-            i64::from(integer_score) * 10 + (10 * (outer - distance_um)).div_euclid(width)
+            integer_tenths + (10 * (outer - distance_um)).div_euclid(width)
         }
         _ => linear(),
     };
