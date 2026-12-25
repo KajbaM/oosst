@@ -620,9 +620,9 @@ impl Actor {
         self.faces.get(&shot.target_id).or(self.target.as_ref())
     }
 
-    /// Takes the shot positions, scores, metrics, corrections and zero of
-    /// the stored session after a History job changed it (FR-CAL-011,
-    /// FR-CAL-014). The engine gets the stored scores, so the totals match.
+    /// Takes the shot positions, scores, metrics, sound events, shot delays,
+    /// corrections and zero of the stored session after a History job
+    /// changed it (FR-CAL-011, FR-CAL-014, FR-PAR-014). The engine gets the stored scores, so the totals match.
     pub(crate) fn reload_stored(&mut self, stored: Snapshot) {
         if let Some(engine) = self.engine.as_mut() {
             for view in &stored.shots {
@@ -667,6 +667,10 @@ impl Actor {
         self.snapshot.corrections = stored.corrections;
         self.snapshot.zero_x_mm = stored.zero_x_mm;
         self.snapshot.zero_y_mm = stored.zero_y_mm;
+        // A correction moves the aims of the sounds: a promoted sound becomes
+        // a shot at its aim. A shot delay is a value of the session.
+        self.snapshot.sound_events = stored.sound_events;
+        self.snapshot.shot_delays_us = stored.shot_delays_us;
         // The in-memory samples are the old ones.
         self.shot_points.clear();
         self.patch_keys.clear();
