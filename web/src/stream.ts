@@ -9,9 +9,11 @@ import {
   storedClientName,
   storedClientToken,
 } from './pairing';
+import { ClockSamples, type ClockSample } from './clockSamples';
 import { defaultAt } from './settingsSchema';
 import type { WireEvent } from './types';
 import { t } from './i18n';
+import { watchWake } from './wake';
 
 /**
  * WebSocket client of the station protocol `oosst.v1` (docs/17 §3).
@@ -35,7 +37,6 @@ export const RECONNECT_BACKOFF_MS = [250, 500, 1000, 2000, 4000, 5000];
 const PING_BURST = 4;
 const PING_BURST_SPACING_MS = 250;
 const PING_INTERVAL_MS = 5000;
-const CLOCK_SAMPLES = 8;
 const PERF_INTERVAL_MS = 1000;
 /**
  * A connection without a message for this time is dead: the station sends
@@ -44,6 +45,11 @@ const PERF_INTERVAL_MS = 1000;
  * minutes. A socket that does not open in this time is dead too.
  */
 const SILENCE_LIMIT_MS = 12_000;
+/**
+ * The same limit after the page is visible again (FR-NET-013). The client
+ * sends a ping at the wake, so a live connection answers much earlier.
+ */
+const WAKE_LIMIT_MS = 3000;
 /** Snapshot requests are at least this far apart. */
 const SNAPSHOT_SPACING_MS = 500;
 /** Samples older than this on arrival are replays, not live latency. */
@@ -140,7 +146,7 @@ export function decodeAimBatch(buffer: ArrayBuffer): AimBatch | null {
 }
 
 /** NTP-style offset and round trip (µs) from one ping/pong (docs/17 §3.8). */
-export function clockSample(t0: number, t1: number, t2: number, t3: number): { offset: number; rtt: number } {
+export function clockSample(t0: number, t1: number, t2: number, t3: number): ClockSample {
   return { offset: (t1 - t0 + (t2 - t3)) / 2, rtt: t3 - t0 - (t2 - t1) };
 }
 
@@ -215,9 +221,12 @@ export class StationStream {
   private epoch: string | null = null;
   private readonly lastSeq = new Map<string, number>();
   private readonly timers = new Set<number>();
+  /** The planned next attempt to connect. */
+  private reconnect: number | undefined;
+  private unwatch: (() => void) | null = null;
   private perfInterval: number | undefined;
   private pingInterval: number | undefined;
-  private clock: { offset: number; rtt: number }[] = [];
+  private readonly clock = new ClockSamples();
   private sessionOffsetUs: number | null = null;
   /** `session_id` of the last `state` message; undefined before the first one. */
   private sessionId: string | null | undefined = undefined;
@@ -273,10 +282,17 @@ export class StationStream {
     this.connect();
     this.perfInterval = window.setInterval(() => this.reportPerf(), PERF_INTERVAL_MS);
     this.measureFrames();
+    this.unwatch = watchWake(
+      () => this.wake(),
+      // The browser draws no frames of a hidden page: they are not lost frames.
+      () => (this.lastFrame = null),
+    );
   }
 
   stop(): void {
     this.stopped = true;
+    this.unwatch?.();
+    this.unwatch = null;
     for (const timer of this.timers) window.clearTimeout(timer);
     window.clearInterval(this.perfInterval);
     window.clearInterval(this.pingInterval);
@@ -348,12 +364,13 @@ export class StationStream {
     this.send({ type: 'snapshot.get' });
   }
 
-  private after(ms: number, run: () => void): void {
+  private after(ms: number, run: () => void): number {
     const timer = window.setTimeout(() => {
       this.timers.delete(timer);
       run();
     }, ms);
     this.timers.add(timer);
+    return timer;
   }
 
   /** Changes the status; `notify` false defers the UI update to the 1 Hz tick. */
@@ -410,7 +427,7 @@ export class StationStream {
       const delay = RECONNECT_BACKOFF_MS[Math.min(this.attempt, RECONNECT_BACKOFF_MS.length - 1)];
       this.attempt += 1;
       this.update({ state: 'reconnecting', reconnects: this.status.reconnects + 1 });
-      this.after(delay, () => this.connect());
+      this.reconnect = this.after(delay, () => this.connect());
     };
     socket.onerror = () => socket.close();
     socket.onmessage = (message: MessageEvent) => {
@@ -422,14 +439,36 @@ export class StationStream {
   }
 
   /**
+   * The page is visible again or the network came back (FR-NET-013). A
+   * client that waits for its next attempt connects at once. An open socket
+   * must give a message soon, or it is dead.
+   */
+  private wake(): void {
+    if (this.stopped) return;
+    if (!this.socket) {
+      window.clearTimeout(this.reconnect);
+      if (this.reconnect !== undefined) this.timers.delete(this.reconnect);
+      this.attempt = 0;
+      this.connect();
+      return;
+    }
+    const socket = this.socket;
+    const since = this.now();
+    this.ping();
+    this.after(WAKE_LIMIT_MS, () => {
+      if (this.socket === socket && this.lastMessageMs < since) this.checkSilence(0);
+    });
+  }
+
+  /**
    * Ends a dead connection and connects again (FR-NET-002). The close event
    * of a dead socket can take a minute, so the client does not wait for it.
    * An open socket without a `welcome` (legacy mode) has no such check.
    */
-  private checkSilence(): void {
+  private checkSilence(limitMs = SILENCE_LIMIT_MS): void {
     const socket = this.socket;
     if (!socket || (socket.readyState === 1 && !this.greeted)) return;
-    if (this.now() - this.lastMessageMs <= SILENCE_LIMIT_MS) return;
+    if (this.now() - this.lastMessageMs <= limitMs) return;
     const closed = socket.onclose;
     socket.onopen = socket.onclose = socket.onerror = socket.onmessage = null;
     closed?.call(socket as WebSocket, new CloseEvent('close'));
@@ -539,7 +578,7 @@ export class StationStream {
     }
     this.epoch = epoch;
     this.update({ protocol: PROTOCOL, epoch, station: parseStation(data.station), ...parseAccess(data) });
-    this.clock = [];
+    this.clock.clear();
     this.pingBurst();
     window.clearInterval(this.pingInterval);
     this.pingInterval = window.setInterval(() => this.ping(), PING_INTERVAL_MS);
@@ -606,26 +645,19 @@ export class StationStream {
 
   /** Client time (ms) of session time `tUs`; null before the first clock sample (FR-MOD-004). */
   toClientMs(tUs: number): number | null {
-    const best = this.bestClock();
+    const best = this.clock.best();
     if (!best || this.sessionOffsetUs === null) return null;
     return sessionToClientMs(tUs, this.sessionOffsetUs, best.offset);
   }
 
   /** Station clock (µs) of client time `clientMs`; null before the first clock sample. */
   toStationUs(clientMs: number): number | null {
-    const best = this.bestClock();
+    const best = this.clock.best();
     return best ? clientMs * 1000 + best.offset : null;
   }
 
-  private bestClock(): { offset: number; rtt: number } | null {
-    return this.clock.reduce<{ offset: number; rtt: number } | null>(
-      (best, sample) => (best === null || sample.rtt < best.rtt ? sample : best),
-      null,
-    );
-  }
-
   private observeLatency(tUs: number, nowMs: number): void {
-    const best = this.bestClock();
+    const best = this.clock.best();
     if (!best || this.sessionOffsetUs === null) return;
     const latencyMs = nowMs - sessionToClientMs(tUs, this.sessionOffsetUs, best.offset);
     if (latencyMs >= 0 && latencyMs <= LIVE_LATENCY_LIMIT_MS) this.latencies.push(latencyMs);
@@ -639,9 +671,9 @@ export class StationStream {
     if (!isObject(data)) return;
     const { t0, t1, t2, session_offset_us: sessionOffset } = data;
     if (typeof t0 !== 'number' || typeof t1 !== 'number' || typeof t2 !== 'number') return;
-    this.clock = [...this.clock, clockSample(t0, t1, t2, this.now() * 1000)].slice(-CLOCK_SAMPLES);
+    this.clock.add(clockSample(t0, t1, t2, this.now() * 1000));
     if (typeof sessionOffset === 'number') this.sessionOffsetUs = sessionOffset;
-    const best = this.bestClock();
+    const best = this.clock.best();
     if (best) this.update({ rttMs: best.rtt / 1000, offsetMs: best.offset / 1000 });
     this.options.onClock?.();
   }
