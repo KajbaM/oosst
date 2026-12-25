@@ -57,6 +57,16 @@ The stream client id (`oosst.v1.client_id`, docs/17), the client token (`oosst.v
 - Mute gives no output. The client does not count a cue that its choice does not play.
 - A change of the choice applies to each cue that is not due yet.
 
+### 1.2 Reads over REST (implementation)
+
+A view reads its data with one hook, `web/src/useLoad.ts` (NFR-USA-009).
+
+- One read runs at a time. A new path, a reload and the end of the view abort the read before it.
+- The data belongs to its path, or to the `subject` of the view, for example the session id. The data of another subject never shows. A new path of the same subject keeps the shown data until its answer.
+- A failed read keeps the shown data and gives the error. The next good answer removes the error.
+- A poll starts the next read after the answer, not on a fixed timer.
+- `replace` shows the answer of a command. An older read that still runs does not count.
+
 ## 2. Global layout
 
 ```

@@ -1,6 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { personal_bests_json, progress_json, training_volume_json } from '../pkg/oosst_wasm';
-import { requestJson } from './api';
 import { DatePlot, dateLabels } from './AnalysisCharts';
 import { metricDefinitions } from './analysisPreferences';
 import { localDay } from './historyScope';
@@ -13,6 +12,7 @@ import {
   type ProgressGroup,
 } from './progressData';
 import { formatScore } from './score';
+import { useLoad } from './useLoad';
 
 /** The training calendar covers this many weeks (FR-HIST-004). */
 const WEEKS = 26;
@@ -76,26 +76,11 @@ export default function ProgressPanel({
   allowed: ReadonlySet<string>;
   disciplineNames: ReadonlyMap<string, string>;
 }) {
-  const [entries, setEntries] = useState<ProgressEntry[]>([]);
-  const [error, setError] = useState<string | null>(null);
+  // An empty view looks like a library without sessions, so an error shows (A10).
+  const { data, error } = useLoad<ProgressEntry[]>('/api/v1/history/progress');
+  const entries = useMemo(() => (Array.isArray(data) ? localEntries(data) : []), [data]);
   const [value, setValue] = useState('average');
   const [grouping, setGrouping] = useState<'session' | 'week' | 'month'>('session');
-  useEffect(() => {
-    let active = true;
-    void requestJson<ProgressEntry[]>('/api/v1/history/progress')
-      .then((answer) => {
-        if (!active) return;
-        setEntries(Array.isArray(answer) ? localEntries(answer) : []);
-        setError(null);
-      })
-      .catch((reason: unknown) => {
-        // An empty view looks like a library without sessions (A10).
-        if (active) setError(reason instanceof Error ? reason.message : String(reason));
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
   // The view gives a new set on each render; the groups change only with its ids.
   const allowedKey = [...allowed].sort().join('\n');
   const ids = useMemo(() => new Set(allowedKey.split('\n')), [allowedKey]);

@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Archive, ArchiveRestore, Pencil, Plus, Save, Trash2, Users } from 'lucide-react';
 import { errorMessage, requestDelete, requestJson } from './api';
 import DeleteConfirm from './DeleteConfirm';
 import { t } from './i18n';
 import type { Shooter, ShooterSide } from './types';
+import { useLoad } from './useLoad';
 import './ShooterProfiles.css';
 
 /** Form values of a new or edited shooter. */
@@ -33,32 +34,20 @@ function sideLabel(side: ShooterSide): string {
 
 /** Settings → Profiles → Shooters (docs/13 §7.4; FR-PRO-001). */
 export default function ShooterProfiles() {
-  const [shooters, setShooters] = useState<Shooter[] | null>(null);
+  const list = useLoad<{ shooters: Shooter[] }>('/api/v1/shooters?include_archived=true');
+  const shooters = list.data?.shooters ?? null;
   const [showArchived, setShowArchived] = useState(false);
   const [form, setForm] = useState<ShooterForm | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  const load = useCallback(async () => {
-    try {
-      const body = await requestJson<{ shooters: Shooter[] }>('/api/v1/shooters?include_archived=true');
-      setShooters(body.shooters);
-    } catch (reason) {
-      setError(t('shooters.loadError', { message: errorMessage(reason) }));
-    }
-  }, []);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
   async function send(path: string, method: 'POST' | 'PATCH', body: object): Promise<boolean> {
     setBusy(true);
     setError('');
     try {
       await requestJson<Shooter>(path, { method, body: JSON.stringify(body) });
-      await load();
+      await list.reload();
       return true;
     } catch (reason) {
       setError(t('shooters.saveError', { message: errorMessage(reason) }));
@@ -74,7 +63,7 @@ export default function ShooterProfiles() {
     setError('');
     try {
       await requestDelete(`/api/v1/shooters/${encodeURIComponent(shooter.id)}`);
-      await load();
+      await list.reload();
     } catch (reason) {
       setError(t('shooters.deleteError', { message: errorMessage(reason) }));
     } finally {
@@ -217,7 +206,7 @@ export default function ShooterProfiles() {
       )}
 
       {shooters === null ? (
-        !error && <div className="settings-empty">{t('shooters.loading')}</div>
+        list.loading && <div className="settings-empty">{t('shooters.loading')}</div>
       ) : visible.length === 0 ? (
         <div className="settings-empty">{t('shooters.empty')}</div>
       ) : (
@@ -298,9 +287,9 @@ export default function ShooterProfiles() {
         </ul>
       )}
 
-      {error && (
+      {(error || list.error) && (
         <div className="settings-warning" role="alert">
-          {error}
+          {error || t('shooters.loadError', { message: list.error ?? '' })}
         </div>
       )}
     </section>

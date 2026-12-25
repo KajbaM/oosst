@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Copy, Download, ListChecks, Pencil, Save, Trash2, Upload } from 'lucide-react';
 import { errorProblems, RequestError, requestJson, stationFetch } from './api';
 import { t, type MessageKey } from './i18n';
 import PresetEditor from './PresetEditor';
 import { mergePatch, type JsonObject } from './presetForm';
 import type { PresetSummary } from './types';
+import { useLoad } from './useLoad';
 import './Library.css';
 
 const sourceTag: Record<PresetSummary['source'], MessageKey> = {
@@ -26,24 +27,13 @@ function fileName(disposition: string | null, fallback: string): string {
  * refuses a bad preset.
  */
 export default function PresetLibrary() {
-  const [presets, setPresets] = useState<PresetSummary[] | null>(null);
+  const list = useLoad<PresetSummary[]>('/api/v1/presets');
+  const presets = list.data;
   const [copying, setCopying] = useState<{ id: string; name: string } | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ id: string; preset: JsonObject } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-
-  const load = useCallback(async () => {
-    try {
-      setPresets(await requestJson<PresetSummary[]>('/api/v1/presets'));
-    } catch (reason) {
-      setError(t('presets.loadError', { message: errorProblems(reason) }));
-    }
-  }, []);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
 
   /** Runs `action`, shows a station refusal with `errorKey`, then reads the list again. */
   async function run(errorKey: MessageKey, action: () => Promise<void>): Promise<boolean> {
@@ -51,7 +41,7 @@ export default function PresetLibrary() {
     setError('');
     try {
       await action();
-      await load();
+      await list.reload();
       return true;
     } catch (reason) {
       setError(t(errorKey, { message: errorProblems(reason) }));
@@ -89,7 +79,7 @@ export default function PresetLibrary() {
       body: JSON.stringify(mergePatch(editing.preset, doc)),
     });
     setEditing(null);
-    await load();
+    await list.reload();
   }
 
   async function remove(id: string) {
@@ -186,7 +176,7 @@ export default function PresetLibrary() {
       )}
 
       {presets === null ? (
-        !error && <div className="settings-empty">{t('presets.loading')}</div>
+        list.loading && <div className="settings-empty">{t('presets.loading')}</div>
       ) : (
         <ul className="library-list" aria-label={t('presets.listLabel')}>
           {presets.map((preset) => (
@@ -266,9 +256,9 @@ export default function PresetLibrary() {
         </ul>
       )}
 
-      {error && (
+      {(error || list.error) && (
         <div className="settings-warning" role="alert">
-          {error}
+          {error || t('presets.loadError', { message: list.error ?? '' })}
         </div>
       )}
     </section>

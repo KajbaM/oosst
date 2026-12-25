@@ -1,6 +1,5 @@
-import { useEffect, useState } from 'react';
-import { requestJson } from './api';
 import { t } from './i18n';
+import { useLoad } from './useLoad';
 
 interface About {
   version: string;
@@ -17,13 +16,7 @@ interface About {
  * (AGPL-3.0-or-later §13).
  */
 export default function AboutSection() {
-  const [about, setAbout] = useState<About | null>(null);
-  const [error, setError] = useState('');
-  useEffect(() => {
-    requestJson<About>('/api/v1/about')
-      .then(setAbout)
-      .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : String(reason)));
-  }, []);
+  const { data: about, error } = useLoad<About>('/api/v1/about');
   return (
     <section className="diag-section" aria-label={t('about.title')}>
       <header>

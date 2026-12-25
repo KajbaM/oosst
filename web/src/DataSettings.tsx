@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Archive, DatabaseBackup, RotateCcw, Trash2 } from 'lucide-react';
 import { errorProblems, requestJson } from './api';
 import { formatBytes } from './diagnostics';
 import { t } from './i18n';
 import { DialogFocus } from './keyboard';
+import { useLoad } from './useLoad';
 import './Library.css';
 
 interface Backup {
@@ -32,7 +33,7 @@ const megabytes = (bytes: number) => (bytes / 1_048_576).toFixed(1);
  * delete and refuses both while a session is open.
  */
 export default function DataSettings() {
-  const [state, setState] = useState<DataState | null>(null);
+  const { data: state, error: loadError, reload: load } = useLoad<DataState>('/api/v1/data');
   const [restoring, setRestoring] = useState<Backup | null>(null);
   const [removing, setRemoving] = useState<Backup | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -45,17 +46,6 @@ export default function DataSettings() {
   const removeRef = useRef<HTMLDivElement | null>(null);
   const deleteRef = useRef<HTMLDivElement | null>(null);
   const deleteButton = useRef<HTMLButtonElement | null>(null);
-
-  const load = useCallback(async () => {
-    try {
-      setState(await requestJson<DataState>('/api/v1/data'));
-    } catch (reason) {
-      setError(t('data.loadError', { message: errorProblems(reason) }));
-    }
-  }, []);
-  useEffect(() => {
-    void load();
-  }, [load]);
 
   async function run(action: () => Promise<string>) {
     setBusy(true);
@@ -274,9 +264,9 @@ export default function DataSettings() {
         <p className="library-meta">{t('data.transfers')}</p>
       </div>
       {status && <p role="status">{status}</p>}
-      {error && (
+      {(error || loadError) && (
         <div className="settings-warning" role="alert">
-          {error}
+          {error || t('data.loadError', { message: loadError ?? '' })}
         </div>
       )}
     </section>

@@ -1,0 +1,128 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { errorProblems, requestJson } from './api';
+import { useLatest } from './useLatest';
+
+interface Options<T> {
+  /**
+   * Reads the data of `path`. The default is one `GET` of `path`. A read of
+   * several routes gives `signal` to each request.
+   */
+  read?: (path: string, signal: AbortSignal) => Promise<T>;
+  /**
+   * What the data belongs to, for example the session id. The default is
+   * `path`. The data of another subject goes at once. A new path of the same
+   * subject keeps the shown data until its answer.
+   */
+  subject?: string;
+  /** A new value reads the path again. The shown data stays until the answer. */
+  revision?: string | number;
+  /**
+   * The time from an answer to the next read, also after a failed read. A
+   * function gets the shown data; `null` stops the reads.
+   */
+  pollMs?: number | ((data: T | null) => number | null);
+}
+
+export interface Loaded<T> {
+  /** The last good answer for the subject; `null` before it. */
+  data: T | null;
+  /** The message of the last read when it failed; a good answer removes it. */
+  error: string | null;
+  /** No read of this subject ended yet. */
+  loading: boolean;
+  /** Reads the path again. The promise ends with the answer, also a failed one. */
+  reload: () => Promise<void>;
+  /**
+   * Shows newer data, for example the answer of a command. A running read
+   * is older, so its answer does not count. Data of a former subject does
+   * not count either.
+   */
+  replace: (data: T) => void;
+}
+
+interface Answer<T> {
+  subject: string;
+  data: T | null;
+  error: string | null;
+}
+
+interface Reader<T> {
+  subject: string;
+  read: () => Promise<void>;
+  replace: (data: T) => void;
+}
+
+/**
+ * Loads the data of a view over REST (NFR-USA-009). One read runs at a time:
+ * a new path, a reload and the end of the view abort the read before it, so
+ * a late answer never shows. A `null` path reads nothing and gives no data.
+ */
+export function useLoad<T>(path: string | null, options: Options<T> = {}): Loaded<T> {
+  const { subject = path, revision } = options;
+  const [answer, setAnswer] = useState<Answer<T> | null>(null);
+  const latest = useLatest(options);
+  const reader = useRef<Reader<T> | null>(null);
+  const last = useRef<Answer<T> | null>(null);
+
+  useEffect(() => {
+    if (path === null || subject === null) return;
+    let running = new AbortController();
+    let timer: number | undefined;
+    const stop = () => {
+      window.clearTimeout(timer);
+      running.abort();
+    };
+    const show = (next: Omit<Answer<T>, 'subject'>) => {
+      last.current = { subject, ...next };
+      setAnswer(last.current);
+      const { pollMs } = latest.current;
+      const delay = typeof pollMs === 'function' ? pollMs(next.data) : pollMs;
+      if (delay != null) timer = window.setTimeout(() => void read(), delay);
+    };
+    const read = () => {
+      stop();
+      const { signal } = (running = new AbortController());
+      const answered = (latest.current.read ?? readJson<T>)(path, signal);
+      return answered.then(
+        (data) => {
+          if (!signal.aborted) show({ data, error: null });
+        },
+        (reason: unknown) => {
+          const kept = last.current?.subject === subject ? last.current.data : null;
+          if (!signal.aborted) show({ data: kept, error: errorProblems(reason) });
+        },
+      );
+    };
+    reader.current = {
+      subject,
+      read,
+      replace: (data) => {
+        stop();
+        show({ data, error: null });
+      },
+    };
+    void read();
+    return () => {
+      stop();
+      reader.current = null;
+    };
+  }, [path, subject, revision, latest]);
+
+  const reload = useCallback(() => reader.current?.read() ?? Promise.resolve(), []);
+  const replace = useCallback(
+    (data: T) => {
+      if (reader.current?.subject === subject) reader.current.replace(data);
+    },
+    [subject],
+  );
+  const shown = path !== null && answer?.subject === subject ? answer : null;
+  return {
+    data: shown?.data ?? null,
+    error: shown?.error ?? null,
+    loading: path !== null && shown === null,
+    reload,
+    replace,
+  };
+}
+
+const readJson = <T>(path: string, signal: AbortSignal) => requestJson<T>(path, { signal });

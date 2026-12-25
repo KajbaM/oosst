@@ -1,5 +1,5 @@
 import { useCanvasRevision } from './canvasRestore';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Copy, Download, Pencil, Target as TargetIcon, Trash2, Upload } from 'lucide-react';
 import { errorProblems, RequestError, requestJson, stationFetch } from './api';
 import { t } from './i18n';
@@ -8,6 +8,7 @@ import TargetEditor from './TargetEditor';
 import type { TargetDocument } from './targetForm';
 import { LOGICAL_SIZE, drawTargetFace, prepareCanvas } from './targetRenderer';
 import type { Target } from './types';
+import { useLoad } from './useLoad';
 import './Library.css';
 
 const PREVIEW_PX = 96;
@@ -55,6 +56,17 @@ interface TargetRow {
   target: Target;
 }
 
+/** Reads the list and the definition of each target. */
+async function readTargets(path: string, signal: AbortSignal): Promise<TargetRow[]> {
+  const items = await requestJson<Omit<TargetRow, 'target'>[]>(path, { signal });
+  return Promise.all(
+    items.map(async (item) => ({
+      ...item,
+      target: await requestJson<Target>(`${path}/${encodeURIComponent(item.id)}`, { signal }),
+    })),
+  );
+}
+
 type Editing = { mode: 'copy' | 'edit'; id: string; document: TargetDocument };
 
 /**
@@ -66,31 +78,12 @@ type Editing = { mode: 'copy' | 'edit'; id: string; document: TargetDocument };
  */
 export default function TargetLibrary() {
   // The list name of `/api/v1/targets` is the name in the New session dialog.
-  const [targets, setTargets] = useState<TargetRow[] | null>(null);
+  const list = useLoad<TargetRow[]>('/api/v1/targets', { read: readTargets });
+  const targets = list.data;
   const [editing, setEditing] = useState<Editing | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-
-  const load = useCallback(async () => {
-    try {
-      const items = await requestJson<Omit<TargetRow, 'target'>[]>('/api/v1/targets');
-      setTargets(
-        await Promise.all(
-          items.map(async (item) => ({
-            ...item,
-            target: await requestJson<Target>(`/api/v1/targets/${encodeURIComponent(item.id)}`),
-          })),
-        ),
-      );
-    } catch (reason) {
-      setError(t('targets.loadError', { message: errorProblems(reason) }));
-    }
-  }, []);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
 
   async function save(document: TargetDocument) {
     if (!editing) return;
@@ -103,7 +96,7 @@ export default function TargetLibrary() {
       });
     }
     setEditing(null);
-    await load();
+    await list.reload();
   }
 
   async function run(action: () => Promise<void>, errorKey: 'targets.deleteError' | 'targets.importError') {
@@ -111,7 +104,7 @@ export default function TargetLibrary() {
     setError('');
     try {
       await action();
-      await load();
+      await list.reload();
     } catch (reason) {
       setError(t(errorKey, { message: errorProblems(reason) }));
     } finally {
@@ -188,7 +181,7 @@ export default function TargetLibrary() {
         />
       )}
       {targets === null ? (
-        !error && <div className="settings-empty">{t('targets.loading')}</div>
+        list.loading && <div className="settings-empty">{t('targets.loading')}</div>
       ) : (
         <ul className="library-list" aria-label={t('targets.listLabel')}>
           {targets.map((row) => (
@@ -280,9 +273,9 @@ export default function TargetLibrary() {
           ))}
         </ul>
       )}
-      {error && (
+      {(error || list.error) && (
         <div className="settings-warning" role="alert">
-          {error}
+          {error || t('targets.loadError', { message: list.error ?? '' })}
         </div>
       )}
     </section>
