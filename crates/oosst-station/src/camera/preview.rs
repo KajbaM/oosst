@@ -4,18 +4,60 @@
 //! station sends at most `max_fps` frames per second and reduces a wider
 //! frame with an integer box filter to at most `max_width` pixels.
 
+use crate::connections::{Open, Slot};
 use oosst_core::settings::{PreviewSettings, Settings};
 use serde_json::json;
-use std::{sync::Arc, time::Duration};
-use tokio::sync::Semaphore;
+use std::{
+    net::{IpAddr, Ipv4Addr},
+    sync::Arc,
+    time::Duration,
+};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 /// The camera previews that can run at the same time (NFR-REL-016). Each
 /// one holds a thread of the blocking pool, which has 512 threads.
 const MAX_PREVIEWS: usize = 32;
 
+/// The previews of all LAN addresses together. The rest stays free for the
+/// browser at the station.
+const LAN_PREVIEWS: usize = 24;
+/// The previews of one LAN address.
+const ADDRESS_PREVIEWS: usize = 8;
+/// The longest wait for the first frame. A camera can need some seconds to
+/// open. A camera whose frames are all damaged never gives one.
+pub const FIRST_FRAME: Duration = Duration::from_secs(30);
+
 /// The places of the previews of a station.
-pub fn slots() -> Arc<Semaphore> {
-    Arc::new(Semaphore::new(MAX_PREVIEWS))
+#[derive(Clone)]
+pub struct Slots {
+    all: Arc<Semaphore>,
+    lan: Open,
+}
+
+impl Default for Slots {
+    fn default() -> Self {
+        Self {
+            all: Arc::new(Semaphore::new(MAX_PREVIEWS)),
+            lan: Open::default(),
+        }
+    }
+}
+
+impl Slots {
+    /// The place of a new preview for the client at `peer` (`None`: no
+    /// network peer). `None` when a limit is reached.
+    pub fn take(&self, peer: Option<IpAddr>) -> Option<(Slot, OwnedSemaphorePermit)> {
+        let peer = peer.unwrap_or(IpAddr::V4(Ipv4Addr::LOCALHOST));
+        let lan = Slot::take(&self.lan, peer, ADDRESS_PREVIEWS, LAN_PREVIEWS)?;
+        let all = Arc::clone(&self.all).try_acquire_owned().ok()?;
+        Some((lan, all))
+    }
+
+    /// The number of free places.
+    #[cfg(test)]
+    pub fn free(&self) -> usize {
+        self.all.available_permits()
+    }
 }
 
 /// The preview limits of one client.

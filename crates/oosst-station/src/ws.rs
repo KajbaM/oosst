@@ -45,7 +45,7 @@ const PERF_FIELDS: [&str; 9] = [
 
 /// The longest message of a client (NFR-REL-016). A command has some
 /// kilobytes; larger documents go through the REST API.
-const MAX_MESSAGE: usize = 256 * 1024;
+pub(crate) const MAX_MESSAGE: usize = 256 * 1024;
 
 /// The route layer (`access::check`) puts the role of the peer in the
 /// request, and the paired client of a token (FR-NET-003).
@@ -58,6 +58,7 @@ pub async fn handler(
     let paired = paired.map(|Extension(paired)| paired);
     upgrade
         .max_message_size(MAX_MESSAGE)
+        .max_frame_size(MAX_MESSAGE)
         .on_upgrade(move |socket| serve(socket, state, role, paired))
 }
 

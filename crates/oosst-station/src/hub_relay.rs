@@ -111,6 +111,9 @@ pub async fn handler(
     // The station connection opens before the upgrade. A browser socket
     // that is open thus means a connected lane, also when the computer of
     // the station is off and the connect runs into its time-out.
+    let upgrade = upgrade
+        .max_message_size(crate::ws::MAX_MESSAGE)
+        .max_frame_size(crate::ws::MAX_MESSAGE);
     match connect(address, &token, &discovery).await {
         Ok(station) => upgrade.on_upgrade(move |mut socket| async move {
             let paired = paired.map(|client| client.0);

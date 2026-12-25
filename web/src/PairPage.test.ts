@@ -126,7 +126,7 @@ describe('FR-NET-003 pairing page form', () => {
     await render('/pair#t=one-time-abc');
     await submit();
     expect(container.querySelector('[role="alert"]')?.textContent).toBe(
-      'This device is the owner of the station. Pair another device.',
+      'This device is the owner of the station. Pair another device. If this device lost its access, run oosst-station reset-owner on the station.',
     );
     expect(storedClientToken()).toBe('owner-token');
   });

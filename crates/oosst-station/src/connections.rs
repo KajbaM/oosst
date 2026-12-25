@@ -5,7 +5,8 @@
 //! limit here, one device in the network can take them all, also without a
 //! client token: then the owner cannot connect and History cannot open.
 //!
-//! - One LAN address has at most [`PER_ADDRESS`] open connections, and all
+//! - One LAN address has at most [`PER_ADDRESS`] open connections
+//!   ([`HUB_PER_ADDRESS`] on a hub), and all
 //!   LAN addresses together have at most [`LAN_TOTAL`]. The station closes
 //!   a connection above a limit at once and counts it (A10). A loopback
 //!   peer has no limit.
@@ -34,26 +35,31 @@ use tokio::{
 /// requests and one WebSocket for each tab; a hub uses some for each of
 /// its clients.
 pub const PER_ADDRESS: usize = 64;
+/// The same limit on a range hub. The hub page opens one WebSocket for each
+/// lane, so two pages with all lanes and their requests must have room.
+pub const HUB_PER_ADDRESS: usize = 2 * crate::hub_range::MAX_LANES + 32;
 /// The open connections of all LAN addresses together.
 pub const LAN_TOTAL: usize = 512;
 /// The time without an answer of the peer after which a connection ends.
 pub const GONE_AFTER: Duration = Duration::from_secs(60);
 
 /// The number of open connections of each LAN address.
-type Open = Arc<Mutex<BTreeMap<IpAddr, usize>>>;
+pub type Open = Arc<Mutex<BTreeMap<IpAddr, usize>>>;
 
 /// The listener of the station with the connection limits.
 pub struct Connections {
     listener: TcpListener,
     open: Open,
+    per_address: usize,
     stats: Arc<StationStats>,
 }
 
 impl Connections {
-    pub fn new(listener: TcpListener, stats: Arc<StationStats>) -> Self {
+    pub fn new(listener: TcpListener, per_address: usize, stats: Arc<StationStats>) -> Self {
         Self {
             listener,
             open: Open::default(),
+            per_address,
             stats,
         }
     }
@@ -66,7 +72,8 @@ impl Listener for Connections {
     async fn accept(&mut self) -> (Connection, SocketAddr) {
         loop {
             let (stream, peer) = Listener::accept(&mut self.listener).await;
-            let Some(slot) = Slot::take(&self.open, peer.ip()) else {
+            let slot = Slot::take(&self.open, peer.ip(), self.per_address, LAN_TOTAL);
+            let Some(slot) = slot else {
                 self.stats.connection_refused();
                 // One line for each refusal could fill the log file.
                 tracing::debug!(%peer, "connection above the limit closed");
@@ -107,21 +114,21 @@ fn end_when_gone(stream: &TcpStream) {
     }
 }
 
-/// The place of one open connection in the limits. A loopback peer has
-/// none.
-struct Slot(Option<(Open, IpAddr)>);
+/// The place of one open connection (or preview) in the limits. A loopback
+/// peer has none.
+pub struct Slot(Option<(Open, IpAddr)>);
 
 impl Slot {
-    /// `None` when a limit is reached.
-    fn take(open: &Open, peer: IpAddr) -> Option<Self> {
+    /// `None` when the limit of one address or of all addresses is reached.
+    pub fn take(open: &Open, peer: IpAddr, per_address: usize, total: usize) -> Option<Self> {
         let peer = peer.to_canonical();
         if peer.is_loopback() {
             return Some(Self(None));
         }
         let mut counts = open.lock().unwrap_or_else(PoisonError::into_inner);
-        let total: usize = counts.values().sum();
+        let all: usize = counts.values().sum();
         let own = counts.get(&peer).copied().unwrap_or(0);
-        if own >= PER_ADDRESS || total >= LAN_TOTAL {
+        if own >= per_address || all >= total {
             return None;
         }
         counts.insert(peer, own + 1);
@@ -193,6 +200,10 @@ impl AsyncWrite for Connection {
 mod tests {
     use super::*;
 
+    fn take(open: &Open, peer: IpAddr) -> Option<Slot> {
+        Slot::take(open, peer, PER_ADDRESS, LAN_TOTAL)
+    }
+
     fn ip(text: &str) -> IpAddr {
         text.parse().expect("ip")
     }
@@ -203,14 +214,14 @@ mod tests {
     fn nfr_rel_016_one_address_has_a_limit() {
         let open = Open::default();
         let mut slots: Vec<Slot> = (0..PER_ADDRESS)
-            .map(|_| Slot::take(&open, ip("192.168.1.20")).expect("below the limit"))
+            .map(|_| take(&open, ip("192.168.1.20")).expect("below the limit"))
             .collect();
-        assert!(Slot::take(&open, ip("192.168.1.20")).is_none());
+        assert!(take(&open, ip("192.168.1.20")).is_none());
         // The same device through an IPv6 socket.
-        assert!(Slot::take(&open, ip("::ffff:192.168.1.20")).is_none());
-        assert!(Slot::take(&open, ip("192.168.1.21")).is_some());
+        assert!(take(&open, ip("::ffff:192.168.1.20")).is_none());
+        assert!(take(&open, ip("192.168.1.21")).is_some());
         slots.pop();
-        assert!(Slot::take(&open, ip("192.168.1.20")).is_some());
+        assert!(take(&open, ip("192.168.1.20")).is_some());
         slots.clear();
         assert!(open.lock().expect("counts").is_empty(), "no old address");
     }
@@ -228,18 +239,18 @@ mod tests {
                 u8::try_from(host / 200).expect("u8"),
                 u8::try_from(host % 200).expect("u8"),
             ]);
-            slots.push(Slot::take(&open, peer).expect("below the limit"));
+            slots.push(take(&open, peer).expect("below the limit"));
         }
-        assert!(Slot::take(&open, ip("192.168.1.20")).is_none());
+        assert!(take(&open, ip("192.168.1.20")).is_none());
         for _ in 0..LAN_TOTAL {
-            slots.push(Slot::take(&open, ip("127.0.0.1")).expect("no limit"));
+            slots.push(take(&open, ip("127.0.0.1")).expect("no limit"));
         }
     }
 
     async fn accepted() -> (Connection, TcpStream) {
         let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
         let address = listener.local_addr().expect("address");
-        let mut listener = Connections::new(listener, Arc::new(StationStats::new()));
+        let mut listener = Connections::new(listener, PER_ADDRESS, Arc::new(StationStats::new()));
         let client = TcpStream::connect(address).await.expect("connect");
         (Listener::accept(&mut listener).await.0, client)
     }

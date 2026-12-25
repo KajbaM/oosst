@@ -649,7 +649,8 @@ const en = {
   'pair.error.ended': 'Wrong PIN. The pairing has ended. Ask the owner for a new PIN.',
   'pair.error.rateLimited': 'Too many attempts. Wait 1 second and try again.',
   'pair.error.notOpen': 'No pairing is open. Ask the owner to press Add device.',
-  'pair.error.isOwner': 'This device is the owner of the station. Pair another device.',
+  'pair.error.isOwner':
+    'This device is the owner of the station. Pair another device. If this device lost its access, run oosst-station reset-owner on the station.',
   'pair.error.unavailable': 'The station has no library. Pairing is not available.',
   'pair.error.other': 'The station refused the pairing (HTTP {status}).',
   'claim.title': 'Set up this station',
@@ -1389,6 +1390,7 @@ const en = {
   'summary.groups.r50': 'R50 mm',
   'summary.groups.sd': 'SD X/Y mm',
   'summary.groups.session': 'Session',
+  'station.noAnswer': 'The station does not answer. Check its power and the network.',
   'station.requestFailed': 'Request failed ({status})',
   'audioDetection.highPass': 'High-pass',
   'audioDetection.accepted': 'ACCEPTED',
