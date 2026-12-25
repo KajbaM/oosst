@@ -15,6 +15,7 @@ use std::{
     sync::atomic::{AtomicBool, Ordering},
     time::Duration,
 };
+use tokio::sync::mpsc::error::TrySendError;
 
 pub use super::native::{controls, enumerate, modes, presence, set_control, set_mode};
 
@@ -42,6 +43,10 @@ fn advance_preview_deadline(
         next
     }
 }
+
+/// The longest wait of the vision thread for a frame. A frame and the end of
+/// the capture wake the thread at once.
+const VISION_PARK: Duration = Duration::from_millis(20);
 
 fn push_latest<T>(queue: &crossbeam_queue::ArrayQueue<T>, item: T) -> bool {
     queue.force_push(item).is_some()
@@ -191,11 +196,6 @@ fn open_source(id: &str, settings: &CameraSettingsStore) -> Result<Box<dyn Frame
         return Ok(source);
     }
     super::native::open_source(id, settings)
-}
-
-enum PreviewFrame {
-    Jpeg(Vec<u8>),
-    Luma(std::sync::Arc<LatestLumaFrame>),
 }
 
 pub fn stream_preview(
@@ -421,21 +421,27 @@ fn run_pipeline(
             return Ok(Next::End);
         }
         drop(starting);
+        let mut sent = None;
         while !frames.is_closed() && counters.elapsed_us.load(Ordering::Acquire) == 0 {
             if let Some(frame) = counters.latest_frame.load_full() {
-                if frame.arrived_at.elapsed() <= Duration::from_millis(100) {
-                    let jpeg = encode_limited_jpeg(
-                        &frame.luma,
-                        frame.width,
-                        frame.height,
-                        preview_quality(settings),
-                        limits,
-                    )?;
-                    // A client that shares the running capture counts in
-                    // `preview_sent` too, so diagnostics show each preview
-                    // frame (FR-COACH-002).
-                    if frames.try_send(Ok(jpeg)).is_ok() {
-                        counters.preview_sent.fetch_add(1, Ordering::Relaxed);
+                // A camera that is slower than the preview: each frame once.
+                if frame.arrived_at.elapsed() <= counters.fresh_limit() && sent != Some(frame.at) {
+                    sent = Some(frame.at);
+                    match frames.try_reserve() {
+                        Ok(place) => {
+                            let quality = preview_quality(settings);
+                            place.send(Ok(preview_jpeg(&frame, quality, limits)?));
+                            // A client that shares the running capture counts in
+                            // `preview_sent` too, so diagnostics show each preview
+                            // frame (FR-COACH-002).
+                            counters.preview_sent.fetch_add(1, Ordering::Relaxed);
+                        }
+                        // The client did not read the frames before (A10).
+                        Err(TrySendError::Full(())) => {
+                            counters.preview_skipped.fetch_add(1, Ordering::Relaxed);
+                        }
+                        // The client left.
+                        Err(TrySendError::Closed(())) => {}
                     }
                 }
             }
@@ -474,7 +480,7 @@ fn run_pipeline(
     let captured = crossbeam_queue::ArrayQueue::<(std::time::Instant, u64, RawFrame)>::new(
         frame_queue_len(buffer_count(settings)),
     );
-    let preview = crossbeam_queue::ArrayQueue::<PreviewFrame>::new(1);
+    let preview = crossbeam_queue::ArrayQueue::<std::sync::Arc<LatestLumaFrame>>::new(1);
     let debug = crossbeam_queue::ArrayQueue::<DebugItem>::new(super::debug::QUEUE_FRAMES);
     let demand = &settings.tracking.debug;
     // The scope of `crossbeam_utils`: its thread handle gives the Windows
@@ -536,8 +542,9 @@ fn run_pipeline(
                 let mut quality_meter = QualityMeter::default();
                 vision_ready.store(true, Ordering::Release);
                 while running.load(Ordering::Acquire) || !captured.is_empty() {
+                    // The capture thread wakes this thread with each frame.
                     let Some((read_at, sequence, frame)) = captured.pop() else {
-                        std::thread::park_timeout(Duration::from_millis(1));
+                        std::thread::park_timeout(VISION_PARK);
                         continue;
                     };
                     // How long the frame waited for this thread (A10): it
@@ -731,20 +738,14 @@ fn run_pipeline(
                         .store(frame.stamp.map_or(0, |stamp| stamp.t_us), Ordering::Relaxed);
                     let latest = std::sync::Arc::new(LatestLumaFrame {
                         luma,
+                        mjpeg: (fourcc == "MJPG").then_some(frame.bytes),
                         width: format.width,
                         height: format.height,
                         arrived_at: frame.arrived_at,
                         at: session_instant(started_at, time.t_us),
                         disc: disc_of(&released, sequence),
                     });
-                    // An MJPEG frame goes to the preview as the camera sent it
-                    // when it is not wider than the client limit.
-                    let preview_frame = if fourcc == "MJPG" && format.width <= limits.max_width {
-                        PreviewFrame::Jpeg(frame.bytes)
-                    } else {
-                        PreviewFrame::Luma(std::sync::Arc::clone(&latest))
-                    };
-                    if push_latest(preview, preview_frame) {
+                    if push_latest(preview, std::sync::Arc::clone(&latest)) {
                         counters.preview_superseded.fetch_add(1, Ordering::Relaxed);
                     }
                     // Push the preview first: it releases the preview's
@@ -788,7 +789,12 @@ fn run_pipeline(
                     let now = started_at.elapsed();
                     let ready = (open && !preview.is_empty()) || debug_output.has_pending();
                     if now < next_preview_at || !ready {
-                        std::thread::park_timeout(Duration::from_millis(1));
+                        // Fewer polls before the next preview time. At 250 fps,
+                        // the debug queue holds 16 ms: 5 ms cannot fill it.
+                        let wait = next_preview_at.saturating_sub(now);
+                        std::thread::park_timeout(
+                            wait.clamp(Duration::from_millis(1), Duration::from_millis(5)),
+                        );
                         continue;
                     }
                     debug_output.publish(now, demand, &counters.debug, |item| {
@@ -799,17 +805,7 @@ fn run_pipeline(
                     let Some(frame) = preview.pop().filter(|_| open) else {
                         continue;
                     };
-                    let jpeg = match frame {
-                        PreviewFrame::Jpeg(bytes) => Ok(bytes),
-                        PreviewFrame::Luma(frame) => encode_limited_jpeg(
-                            &frame.luma,
-                            frame.width,
-                            frame.height,
-                            preview_quality(settings),
-                            limits,
-                        ),
-                    };
-                    match jpeg {
+                    match preview_jpeg(&frame, preview_quality(settings), limits) {
                         Ok(jpeg) => {
                             if preview_sender.try_send(Ok(jpeg)).is_ok() {
                                 counters.preview_sent.fetch_add(1, Ordering::Relaxed);
@@ -906,9 +902,16 @@ fn run_pipeline(
                 if hand_over(captured, (read_done, number, frame), lossless, stop) {
                     counters.pipeline_drops.fetch_add(1, Ordering::Relaxed);
                 }
+                if let Ok(vision) = &vision {
+                    vision.thread().unpark();
+                }
             }
         };
         running.store(false, Ordering::Release);
+        // The threads end at once and not after their wait.
+        for thread in [&vision, &preview_thread].into_iter().flatten() {
+            thread.thread().unpark();
+        }
         match &capture_result {
             Err(error) => {
                 counters
@@ -966,6 +969,7 @@ fn run_pipeline(
         decode_errors = counters.decode_errors.load(Ordering::Relaxed),
         preview_superseded = counters.preview_superseded.load(Ordering::Relaxed),
         backpressure_drops = counters.backpressure_drops.load(Ordering::Relaxed),
+        preview_skipped = counters.preview_skipped.load(Ordering::Relaxed),
         "Camera pipeline stopped"
     );
     // The preview client of this capture keeps its stream over a mode
@@ -1022,6 +1026,7 @@ pub fn detect_target(
                 width: luma.width(),
                 height: luma.height(),
                 luma: luma.into_raw(),
+                mjpeg: None,
                 arrived_at: std::time::Instant::now(),
                 at: std::time::Instant::now(),
                 disc: None,
@@ -1191,6 +1196,19 @@ pub(super) fn reapply_on_open(settings: &CameraSettingsStore) -> bool {
 /// The JPEG quality of the preview (`preview.jpeg_quality`, apply `live`).
 pub(super) fn preview_quality(settings: &CameraSettingsStore) -> u8 {
     u8::try_from(settings.tracking.app.load().preview.jpeg_quality).unwrap_or(70)
+}
+
+/// The preview JPEG of a frame of the pipeline. An MJPEG frame goes to the
+/// client as the camera sent it when it is not wider than the client limit.
+fn preview_jpeg(
+    frame: &LatestLumaFrame,
+    quality: u8,
+    limits: PreviewLimits,
+) -> Result<Vec<u8>, String> {
+    match &frame.mjpeg {
+        Some(mjpeg) if frame.width <= limits.max_width => Ok(mjpeg.clone()),
+        _ => encode_limited_jpeg(&frame.luma, frame.width, frame.height, quality, limits),
+    }
 }
 
 /// A preview JPEG of a luma frame, reduced to the client width limit
@@ -1843,6 +1861,7 @@ mod tests {
             .latest_frame
             .store(Some(std::sync::Arc::new(super::LatestLumaFrame {
                 luma,
+                mjpeg: None,
                 width: 96,
                 height: 96,
                 arrived_at,
