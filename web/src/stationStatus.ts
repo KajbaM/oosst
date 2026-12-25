@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { core_version, tracking_quality_json } from '../pkg/oosst_wasm';
 import { requestJson } from './api';
+import { pollAppSettings } from './appSettings';
 import { deviceBanners } from './deviceBanners';
 import { cameraDrops, type StationDiagnostics } from './diagnostics';
 import type { Banner } from './Notifications';
@@ -541,15 +542,13 @@ export function useStationStatus(): StationStatus {
         try {
           const [settings, app] = await Promise.all([
             requestJson<CameraSettingsSnapshot>('/api/v1/settings'),
-            requestJson<{ settings: { ui?: { footer?: Partial<FooterThresholds> } } }>(
-              '/api/v1/settings/app',
-            ),
+            pollAppSettings<{ ui?: { footer?: Partial<FooterThresholds> } }>(),
           ]);
           if (active)
             setState((current) => ({
               ...current,
               settings,
-              thresholds: { ...current.thresholds, ...(app.settings.ui?.footer ?? {}) },
+              thresholds: { ...current.thresholds, ...(app.ui?.footer ?? {}) },
             }));
         } catch {
           // Keep the previous settings; the diagnostics poll reports outages.
