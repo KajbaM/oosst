@@ -40,7 +40,7 @@ impl TraceSettings {
     }
 }
 
-#[derive(Clone, Copy, Deserialize, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
 pub struct TracePoint {
     pub x_mm: f64,
     pub y_mm: f64,
