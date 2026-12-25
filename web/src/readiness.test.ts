@@ -270,6 +270,11 @@ describe('FR-PRO-003 readiness banner line', () => {
     expect(readinessLines(readiness({ camera: { ...camera, error: null } }), bytes).camera).toBe(
       'The camera is lost. Connect it again.',
     );
+    // NFR-USA-005: no capture ran, so only the presence tells that the camera is away.
+    const away = { ...camera, link: 'idle', error: null, present: false };
+    expect(readinessLines(readiness({ camera: away }), bytes).camera).toBe(
+      'The camera is lost. Connect it again.',
+    );
   });
 
   it('fr_pro_003 fr_cap_009 an idle microphone is ready, a stopped or missing one is not', () => {

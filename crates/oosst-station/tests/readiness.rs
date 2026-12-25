@@ -131,3 +131,37 @@ async fn fr_pro_003_simulated_devices_are_ready_and_a_new_library_has_no_calibra
         json!([{"kind": "missing"}])
     );
 }
+
+/// NFR-USA-005 "A camera that is not connected": no session runs, so no
+/// capture finds the loss. The checklist must not say that the camera is
+/// ready.
+#[tokio::test]
+async fn nfr_usa_005_an_unplugged_camera_is_not_ready_before_a_session() {
+    let folder = folder("unplugged");
+    let station = start(&folder, &["--simulate", SCENARIO]).await;
+    let port = station.port;
+    let camera_status = async |wanted: &str| {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        loop {
+            let camera = readiness(port, TARGET).await["camera"].clone();
+            if camera["status"] == wanted || std::time::Instant::now() > deadline {
+                break camera;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+    };
+    let ready = camera_status("ok").await;
+    assert_eq!(ready["status"], "ok", "{ready}");
+    let (status, body) = json_request(
+        port,
+        "POST",
+        "/api/v1/simulator/events",
+        Some(json!({"type": "camera_disconnect", "t_s": 0.0, "duration_s": 8.0})),
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+    let unplugged = camera_status("fail").await;
+    assert_eq!(unplugged["status"], "fail", "{unplugged}");
+    assert_eq!(unplugged["present"], false, "{unplugged}");
+    assert_eq!(unplugged["link"], "idle", "no capture ran: {unplugged}");
+}
