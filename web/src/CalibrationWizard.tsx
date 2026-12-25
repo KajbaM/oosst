@@ -8,6 +8,7 @@ import { t, type MessageKey } from './i18n';
 import { canAccept, canSkip } from './wizardAccept';
 import { useLoad } from './useLoad';
 import WizardCheck from './WizardCheck';
+import WizardPreview from './WizardPreview';
 import { lowRateAdvice } from './usbLimit';
 import { DeviceCheckPanel, TeachShotsPanel, type DeviceCheck } from './WizardStationSteps';
 import './CalibrationWizard.css';
@@ -503,11 +504,7 @@ export default function CalibrationWizard({
         <div className="wizard-layout">
           <figure className="wizard-preview" aria-label={t('wizard.preview')}>
             {deviceId ? (
-              <img
-                className="camera-preview-image"
-                src={`/api/v1/devices/cameras/${encodeURIComponent(deviceId)}/preview`}
-                alt={t('wizard.previewAlt')}
-              />
+              <WizardPreview key={deviceId} deviceId={deviceId} targetId={targetId} />
             ) : (
               <figcaption>{t('wizard.noCamera')}</figcaption>
             )}
