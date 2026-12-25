@@ -6,20 +6,17 @@ import { useCallback, useState, type Dispatch, type SetStateAction } from 'react
  * so the state of the former subject never shows. A late change of the
  * former subject does not count.
  */
-export function useStateOf<T>(
-  subject: string | number | null | undefined,
-  initial: T,
-): [T, Dispatch<SetStateAction<T>>] {
+export function useStateOf<T>(subject: unknown, initial: T): [T, Dispatch<SetStateAction<T>>] {
   const [held, setHeld] = useState({ subject, value: initial });
-  if (held.subject !== subject) setHeld({ subject, value: initial });
+  if (!Object.is(held.subject, subject)) setHeld({ subject, value: initial });
   const set = useCallback(
     (next: SetStateAction<T>) =>
       setHeld((current) => {
-        if (current.subject !== subject) return current;
+        if (!Object.is(current.subject, subject)) return current;
         const value = next instanceof Function ? next(current.value) : next;
         return Object.is(value, current.value) ? current : { subject, value };
       }),
     [subject],
   );
-  return [held.subject === subject ? held.value : initial, set];
+  return [Object.is(held.subject, subject) ? held.value : initial, set];
 }

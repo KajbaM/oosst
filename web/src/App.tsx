@@ -118,6 +118,8 @@ import type {
 import { withProjectile } from './targetFace';
 import { useLatest } from './useLatest';
 import { useNow } from './useNow';
+import { useLoad } from './useLoad';
+import { useStateOf } from './useStateOf';
 
 // The refresh interval of the live trace in a view that does not show it
 // (only the status footer reads it there, NFR-PERF-005).
@@ -190,8 +192,6 @@ export default function App() {
   const [capturingKey, setCapturingKey] = useState(false);
   const [nudgeOpen, setNudgeOpen] = useState(false);
   const [traceTrackingPct, setTraceTrackingPct] = useState<number | null>(null);
-  const [liveMetrics, setLiveMetrics] = useState<MetricCollection | null>(null);
-  const [liveMetricsError, setLiveMetricsError] = useState('');
   // The count of the `shot.metrics_patch` messages: an exclusion, a deletion
   // or a kind change gives other shots new values (FR-SES-005).
   const [metricPatches, setMetricPatches] = useState(0);
@@ -204,8 +204,6 @@ export default function App() {
   // effective projectile of the session.
   const target = useMemo(() => withProjectile(face, snapshot.projectile_mm), [face, snapshot.projectile_mm]);
   const [sideTab, setSideTab] = useState<'shots' | 'stats' | 'graphs'>('shots');
-  // Shot placement correction: the corrected position of the last shot.
-  const [correctionPoint, setCorrectionPoint] = useState<AimPoint | null>(null);
   const traceRef = useRef<LiveTrace | null>(null);
   const refreshRef = useRef<() => void>(() => {});
   const shotsRef = useRef<Shot[]>([]);
@@ -241,7 +239,9 @@ export default function App() {
     [sections, controlAccess.calibrationWizard, controlAccess.teachShots],
   );
   // docs/17 §1: the deep link `/coach` opens the Coach view (FR-COACH-001).
-  const [view, setView] = useState<'live' | 'coach' | 'settings' | 'history' | 'tools' | 'diagnostics'>(() =>
+  const [selectedView, setView] = useState<
+    'live' | 'coach' | 'settings' | 'history' | 'tools' | 'diagnostics'
+  >(() =>
     toolFromHash(window.location.hash)
       ? 'tools'
       : isSettingsHash(window.location.hash)
@@ -250,6 +250,8 @@ export default function App() {
           ? 'coach'
           : 'live',
   );
+  // A role without a settings page sees the Live view (FR-NET-003).
+  const view = selectedView === 'settings' && !sections.tab ? 'live' : selectedView;
   // docs/13 §9: a `#tools/<id>` link (for example from the calibration
   // wizard) opens the Tools view. A `#settings/<group>` link opens the
   // Settings view at that group (FR-SET-013). Leaving the view removes the hash.
@@ -281,9 +283,6 @@ export default function App() {
         view === 'tools' || view === 'settings' ? `${path}${window.location.hash}` : path,
       );
   }, [view]);
-  useEffect(() => {
-    if (view === 'settings' && !sections.tab) setView('live');
-  }, [view, sections.tab]);
   // "Open settings" of a readiness item or a banner opens the group that
   // fixes it (FR-SET-013). The hash change also selects the group when the
   // Settings view shows already.
@@ -749,48 +748,35 @@ export default function App() {
     }, 1000);
     return () => window.clearInterval(timer);
   }, []);
+  // Shot placement correction: the corrected position of the last shot.
   // Another last shot (or session): leave the correction.
-  useEffect(() => setCorrectionPoint(null), [correctedShot?.number, snapshot.session_id]);
+  const [correctionPoint, setCorrectionPoint] = useStateOf<AimPoint | null>(
+    `${snapshot.session_id} ${correctedShot?.number}`,
+    null,
+  );
   // The station stores the change of a patch first. Patches that follow each
   // other give one read.
   useEffect(() => {
     const timer = window.setTimeout(() => setReadPatches(metricPatches), METRIC_PATCH_DELAY_MS);
     return () => window.clearTimeout(timer);
   }, [metricPatches]);
-  useEffect(() => {
-    if (!snapshot.session_id || !liveShotCount) {
-      setLiveMetrics(null);
-      setLiveMetricsError('');
-      return;
-    }
-    let active = true;
-    void requestJson<MetricCollection>(
-      `/api/v1/history/sessions/${encodeURIComponent(snapshot.session_id)}/metrics?control_ms=${analysisPreferences.control_ms}`,
-    )
-      .then((metrics) => {
-        if (active) {
-          setLiveMetrics(metrics);
-          setLiveMetricsError('');
-        }
-      })
-      .catch((reason: unknown) => {
-        if (active) {
-          setLiveMetrics(null);
-          setLiveMetricsError(reason instanceof Error ? reason.message : t('app.recordedMetricsUnavailable'));
-        }
-      });
-    return () => {
-      active = false;
-    };
-  }, [
-    snapshot.session_id,
-    snapshot.status,
-    liveShotCount,
-    metricRevision,
-    readPatches,
-    analysisPreferences.control_ms,
-    snapshot.corrections?.length,
-  ]);
+  const recordedMetrics = useLoad<MetricCollection>(
+    snapshot.session_id && liveShotCount
+      ? `/api/v1/history/sessions/${encodeURIComponent(snapshot.session_id)}/metrics?control_ms=${analysisPreferences.control_ms}`
+      : null,
+    {
+      subject: snapshot.session_id ?? undefined,
+      revision: [
+        snapshot.status,
+        liveShotCount,
+        metricRevision,
+        readPatches,
+        snapshot.corrections?.length,
+      ].join(),
+    },
+  );
+  const liveMetricsError = recordedMetrics.error;
+  const liveMetrics = liveMetricsError === null ? recordedMetrics.data : null;
   // Totals come from the core (FR-SCO-005); the UI only formats them.
   const totals = headlineTotals(snapshot.summary);
   const totalTenths = totals?.total_tenths ?? 0;

@@ -1576,7 +1576,6 @@ const en = {
   'app.shotTriggerRejected': 'Shot trigger rejected: {reason}',
   'app.shotTriggerRejectedLevel': 'Shot trigger rejected ({level} dBFS): {reason}',
   'app.stationMessage': 'Station message',
-  'app.recordedMetricsUnavailable': 'Recorded metrics unavailable',
   'app.defaultTargetName': '10 m Air Pistol',
   'app.openSettings': 'Open settings',
   'app.deleteSessionPermanentlyYou': 'Delete this session? You can undo the delete for a short time.',

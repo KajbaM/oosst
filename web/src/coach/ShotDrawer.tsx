@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { RotateCcw, Trash2, X } from 'lucide-react';
 import AnalysisGraphs from '../AnalysisGraphs';
 import { formatMetric, metricDefinitions, useAnalysisPreferences } from '../analysisPreferences';
@@ -12,6 +12,7 @@ import { shotLabel, shotTime } from '../shotNumbers';
 import TargetView, { type Seek } from '../TargetView';
 import type { Shot } from '../types';
 import type { CoachPanelProps, ShotCommand } from './panels';
+import { useStateOf } from '../useStateOf';
 
 /** The name of the shot in the drawer: the display label, or the record number while deleted. */
 const drawerLabel = (shot: Shot) =>
@@ -37,12 +38,9 @@ export default function ShotDrawer({ context, selection }: CoachPanelProps) {
   );
   const [preferences] = useAnalysisPreferences();
   const [scoreMode] = useScoreMode();
-  const [seekAt, setSeekAt] = useState<Seek | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    setSeekAt(null);
-    setError(null);
-  }, [selection.shot, snapshot.session_id]);
+  const subject = `${snapshot.session_id} ${selection.shot}`;
+  const [seekAt, setSeekAt] = useStateOf<Seek | null>(subject, null);
+  const [error, setError] = useStateOf<string | null>(subject, null);
   // A rescore, a delete, a restore or a kind change reads the shot again.
   const revision = shot
     ? [shot.status, shot.kind, shot.x_mm, shot.y_mm, shot.score_tenths, shot.followthrough_complete].join('|')

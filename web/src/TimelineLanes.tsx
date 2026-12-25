@@ -1,5 +1,5 @@
 import { useCanvasRevision } from './canvasRestore';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import uPlot from 'uplot';
 import 'uplot/dist/uPlot.min.css';
 import { ArrowLeft, ArrowRight, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react';
@@ -7,6 +7,7 @@ import { t } from './i18n';
 import { fullRange, panRange, zoomRange, type Lane, type Range } from './laneData';
 import { canvasColor, chartColors, useTheme } from './theme';
 import { useLatest } from './useLatest';
+import { useStateOf } from './useStateOf';
 
 /** One zoom step of the buttons and the wheel. */
 const ZOOM_STEP = 0.8;
@@ -229,8 +230,7 @@ export default function TimelineLanes({
   onSeek: (x: number) => void;
 }) {
   const full = useMemo(() => fullRange(lanes), [lanes]);
-  const [range, setRange] = useState<Range>(full);
-  useEffect(() => setRange(full), [full]);
+  const [range, setRange] = useStateOf<Range>(full, full);
   const callbacks: Callbacks = {
     onZoom: (factor, center) => setRange((current) => zoomRange(current, factor, center, full)),
     onBrush,
