@@ -6,6 +6,7 @@
 ## 2. Session statistics
 
 - [x] 2.1 Make the table of the metric rows one time
+- [x] 2.2 Compare only the shots that can be an end of the extreme spread, with a property test against all pairs
 
 ## 3. Measurement
 

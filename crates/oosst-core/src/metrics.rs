@@ -35,7 +35,8 @@ use crate::{
     analysis::AnalysisShot, interpolate_aim, score_shot, trace::TracePoint, AimPosition, Target,
 };
 use serde::{Deserialize, Serialize};
-use window::{max_gap, Samples};
+pub(crate) use window::max_gap;
+use window::Samples;
 
 /// Metric window parameters, derived from the settings schema so no window
 /// length is restated here (A3). Implements FR-MET-002 (docs/11 §2).

@@ -1,4 +1,5 @@
-use crate::group::{elliptical_factor, min_enclosing_circle, Circle};
+use crate::group::{elliptical_factor, min_enclosing_circle, spread_ends, Circle};
+use crate::metrics::max_gap;
 use crate::{interpolate_aim, trace::TracePoint, AimPosition};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -101,10 +102,14 @@ pub fn group_analysis(shots: &[AnalysisShot]) -> GroupAnalysis {
             shots.iter().map(|shot| shot.y_mm).sum::<f64>() / count as f64,
         ))
     };
+    let centres: Vec<(f64, f64)> = shots.iter().map(|shot| (shot.x_mm, shot.y_mm)).collect();
     let mut spread_squared = 0.0_f64;
     let mut spread_pair = None;
-    for (index, shot) in shots.iter().enumerate() {
-        for (other_index, other) in shots[..index].iter().enumerate() {
+    let ends = spread_ends(&centres);
+    for (n, &index) in ends.iter().enumerate() {
+        let shot = &shots[index];
+        for &other_index in &ends[..n] {
+            let other = &shots[other_index];
             let dx = shot.x_mm - other.x_mm;
             let dy = shot.y_mm - other.y_mm;
             if dx * dx + dy * dy > spread_squared {
@@ -143,7 +148,6 @@ pub fn group_analysis(shots: &[AnalysisShot]) -> GroupAnalysis {
             radii[count / 2]
         }
     });
-    let centres: Vec<(f64, f64)> = shots.iter().map(|shot| (shot.x_mm, shot.y_mm)).collect();
     let series_tenths: Vec<u64> = shots
         .chunks(10)
         .map(|series| series.iter().map(AnalysisShot::total_tenths).sum())
@@ -261,8 +265,10 @@ pub fn trace_group_analysis(holds: &[ShotHold]) -> TraceGroupAnalysis {
         })
         .flatten();
     let mut spread = 0.0_f64;
-    for (index, a) in holds.iter().enumerate() {
-        for b in &holds[index + 1..] {
+    let aaps: Vec<(f64, f64)> = holds.iter().map(|h| (h.aap_x_mm, h.aap_y_mm)).collect();
+    let ends = spread_ends(&aaps);
+    for (n, a) in ends.iter().map(|&index| &holds[index]).enumerate() {
+        for b in ends[n + 1..].iter().map(|&index| &holds[index]) {
             spread = spread.max(libm::hypot(
                 a.aap_x_mm - b.aap_x_mm,
                 a.aap_y_mm - b.aap_y_mm,
@@ -296,18 +302,7 @@ pub fn shot_trace_analysis(
     shot: &AnalysisShot,
     shot_us: i64,
 ) -> ShotTraceAnalysis {
-    let mut periods: Vec<_> = points
-        .windows(2)
-        .filter(|pair| !pair[1].break_before && pair[1].t_us > pair[0].t_us)
-        .map(|pair| pair[1].t_us - pair[0].t_us)
-        .collect();
-    periods.sort_unstable();
-    let max_gap = periods
-        .get(periods.len() / 2)
-        .copied()
-        .unwrap_or(10_000)
-        .saturating_mul(5)
-        / 2;
+    let max_gap = max_gap(points);
     let mut covered_us = 0_i64;
     let mut path = 0.0;
     let mut weighted_x = 0.0;

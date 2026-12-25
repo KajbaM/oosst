@@ -117,6 +117,49 @@ pub fn elliptical_factor(points: &[(f64, f64)]) -> Option<f64> {
     (height > 0.0).then_some(width / height)
 }
 
+/// The indices of the points that can be an end of the longest distance
+/// between two points, in the order of the list (NFR-PERF-014).
+///
+/// The distance B between two selected far points is a lower limit of the
+/// longest distance. A point whose distance from the centre, plus the
+/// largest distance from the centre, is less than B is not an end of it.
+/// The test of all pairs grows with the square of the number of points. In
+/// a group of 1000 shots, only a few shots stay for it.
+pub(crate) fn spread_ends(points: &[(f64, f64)]) -> Vec<usize> {
+    let count = points.len() as f64;
+    let center = (
+        points.iter().map(|p| p.0).sum::<f64>() / count,
+        points.iter().map(|p| p.1).sum::<f64>() / count,
+    );
+    let distance = |a: (f64, f64), b: (f64, f64)| {
+        let (dx, dy) = (a.0 - b.0, a.1 - b.1);
+        libm::sqrt(dx * dx + dy * dy)
+    };
+    let farthest = |from: (f64, f64)| {
+        points.iter().fold((from, 0.0_f64), |far, &point| {
+            let d = distance(from, point);
+            if d > far.1 {
+                (point, d)
+            } else {
+                far
+            }
+        })
+    };
+    let (first, radius) = farthest(center);
+    let (_, limit) = farthest(first);
+    // The margin is much larger than the rounding of the distances.
+    let limit = limit * (1.0 - 1e-9);
+    points
+        .iter()
+        .enumerate()
+        .filter(|(_, &point)| {
+            let inside = distance(center, point) + radius < limit;
+            !inside
+        })
+        .map(|(index, _)| index)
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -169,5 +212,55 @@ mod tests {
             prop_assert!(mec.r_mm + 1e-9 >= es / 2.0);
             prop_assert!(mec.r_mm <= es / libm::sqrt(3.0) + 1e-6);
         }
+    }
+
+    /// The longest distance over all pairs, and the first pair that has it.
+    fn longest(points: &[(f64, f64)], ends: &[usize]) -> (u64, Option<(usize, usize)>) {
+        let mut best = (0.0_f64, None);
+        for (n, &i) in ends.iter().enumerate() {
+            for &j in &ends[..n] {
+                let (dx, dy) = (points[i].0 - points[j].0, points[i].1 - points[j].1);
+                let d = dx * dx + dy * dy;
+                if d > best.0 {
+                    best = (d, Some((j, i)));
+                }
+            }
+        }
+        (best.0.to_bits(), best.1)
+    }
+
+    proptest! {
+        /// The selection gives the same distance, bit for bit, and the same
+        /// pair as a test of all pairs. The grid gives many equal distances.
+        #[test]
+        fn nfr_perf_014_the_spread_ends_keep_the_longest_distance(
+            points in prop::collection::vec((-100.0..100.0f64, -100.0..100.0f64), 0..60),
+            grid in prop::collection::vec((-4..5_i8, -4..5_i8), 0..60),
+        ) {
+            let grid: Vec<_> = grid.iter().map(|&(x, y)| (f64::from(x) * 0.1, f64::from(y) * 0.1)).collect();
+            for points in [points, grid] {
+                let all: Vec<usize> = (0..points.len()).collect();
+                prop_assert_eq!(longest(&points, &spread_ends(&points)), longest(&points, &all));
+            }
+        }
+    }
+
+    #[test]
+    fn nfr_perf_014_few_shots_of_a_large_group_are_spread_ends() {
+        // A sunflower pattern: 1000 shots that become less dense outwards.
+        let points: Vec<(f64, f64)> = (0..1000)
+            .map(|i| {
+                let i = f64::from(i);
+                let r = 0.02 * i * libm::sqrt(i) / 30.0;
+                (r * libm::cos(2.4 * i), r * libm::sin(2.4 * i))
+            })
+            .collect();
+        assert!(spread_ends(&points).len() < 100);
+        // Without a finite centre, no point is left out.
+        assert_eq!(
+            spread_ends(&[(f64::NAN, 0.0), (1.0, 0.0), (2.0, 0.0)]).len(),
+            3
+        );
+        assert_eq!(spread_ends(&[]), Vec::<usize>::new());
     }
 }

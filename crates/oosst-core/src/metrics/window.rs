@@ -103,7 +103,9 @@ pub(super) fn weighted_spread(
     })
 }
 
-pub(super) fn max_gap(points: &[TracePoint]) -> i64 {
+/// The longest time that a sample counts (docs/11 §1): 2.5 × the median
+/// period of the connected samples.
+pub(crate) fn max_gap(points: &[TracePoint]) -> i64 {
     let mut periods: Vec<_> = points
         .windows(2)
         .filter(|pair| !pair[1].break_before && pair[1].t_us > pair[0].t_us)
