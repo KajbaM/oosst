@@ -2,7 +2,7 @@ Each numbered group is one pull request of 800 changed lines or less. Group 1 ca
 
 ## 1. Test on the watch (needs the Garmin Venu 4 of the owner; no product code)
 
-- [ ] 1.1 Do task 7.1 of `ble-heart-rate`: is bit 4 of the flags byte (RR) set in the broadcast?
+- [ ] 1.1 Do task 7.1 of `ble-heart-rate` (steps and table in `docs/design/18` §10, about 10 min): is bit 4 of the flags byte (RR) set in the broadcast?
 - [ ] 1.2 A test app shows on the watch: the largest rates of `getMaxSampleRateForSensorType`, the beat intervals and `respirationRate` with the time of each change
 - [ ] 1.3 Count the breaths for 5 min at 6, 12 and 18 breaths/min; compare with `respirationRate`
 - [ ] 1.4 The test app writes one packet each second to a BLE peripheral test tool on a PC for 30 min: lost packets, reconnect, battery use, state of the phone connection and of the broadcast
@@ -13,7 +13,7 @@ Each numbered group is one pull request of 800 changed lines or less. Group 1 ca
 
 - [ ] 2.1 Tests: packet vectors, wrong version, wrong token, sequence gap (FR-SEN-029, FR-SEN-030)
 - [ ] 2.2 Core parser; UUIDs and packet format in `docs/design/17`
-- [ ] 2.3 Tests with a fake transport, then the `bluer` GATT server on Linux, after the owner accepts ADR-026
+- [ ] 2.3 Tests with a fake transport, then the GATT server on Linux, after the owner accepts the library for the peripheral role
 - [ ] 2.4 Windows GATT server with a check of the peripheral role
 
 ## 3. Simulator

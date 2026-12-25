@@ -8,7 +8,7 @@ A respiration **rate** and a respiration **waveform** answer different questions
 | Source | Gives | Use around the shot | State |
 |---|---|---|---|
 | Chest belt with a stretch or force sensor on a microcontroller (`oosst.sensor.v1`) | Waveform, 25 Hz or more | Yes | Hardware not decided |
-| Accelerometer of a chest strap | Waveform with body movement in it | Possible, not verified for a standing shooter | Later: it needs a vendor service |
+| Accelerometer of a chest strap, for example the Polar H10 (25 to 200 Hz) | Waveform with body movement in it | Possible, not verified for a standing shooter | Later: it needs a vendor service. It is the cheapest waveform without new hardware for a user of this strap |
 | RR intervals of a chest sensor (heart rate rises when we inhale) | Rate over 60 s | No | This change |
 | Garmin Venu 4 | Rate only, a slow value | No | Not over Bluetooth out of the box. `garmin-watch-app` |
 

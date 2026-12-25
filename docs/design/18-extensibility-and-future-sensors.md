@@ -10,7 +10,7 @@
 
 The user's first candidate device is a **Garmin Venu 4** smartwatch.
 
-*Planned 2026-12-24.* The project owner asked for the sensors. Six OpenSpec changes describe the work, in this order: `sensor-streams` (common base), `ble-heart-rate`, `respiration`, `gun-imu`, `trigger-pressure`, `garmin-watch-app`. No sensor code exists yet. ADR-026 (proposed) has the choice of the libraries, and `21` Q-SEN-1 to Q-SEN-11 have the questions for the owner.
+*Planned 2026-12-24.* The project owner asked for the sensors. Six OpenSpec changes describe the work, in this order: `sensor-streams` (common base), `ble-heart-rate`, `respiration`, `gun-imu`, `trigger-pressure`, `garmin-watch-app`. No sensor code exists yet. ADR-026 (proposed) has the choice of the libraries, and `21` Q-SEN-1 to Q-SEN-12 have the questions for the owner. *2026-12-25:* prototypes outside the repository checked the BLE link (ADR-026, §9), and §10 has the test of the watch.
 
 ---
 
@@ -47,7 +47,7 @@ struct StreamSample { stream: StreamHandle, t_src: Option<i64 /*device time, ns*
 
 - All sources, including camera and audio, give their devices, status, controls and streams through this interface. Each sensor adapter also delivers its data through it (`open`, `start`, `stop`). Routing: camera frames go to the vision worker, audio to the DSP thread, low-rate sensor samples directly to the session actor (`14` §3). Derived samples and events always end up in the session actor.
 - **Transports to support in later milestones:**
-  - Bluetooth LE GATT, through a cross-platform BLE central library, for example `btleplug`.
+  - Bluetooth LE GATT, through a cross-platform BLE central library (`btleplug`, ADR-026).
   - USB serial (`serialport`), for DIY microcontroller sensors.
   - ANT+ through a USB ANT stick (native only, optional).
   - File import (FIT, CSV).
@@ -76,8 +76,9 @@ Every sensor stream is mapped to the session clock by a **per-stream clock model
 | **Garmin Venu 4** (also Venu 3) | Heart rate in **BPM**, over standard BLE (Heart Rate Service 0x180D), also during an activity | "Broadcast Heart Rate" on the watch. Each BLE central can read it. | The [manual](https://www8.garmin.com/manuals/webhelp/GUID-2CF5620C-E585-4E0A-9CC3-9565533EEE4D/EN-US/Venu_4_OM_EN-US.pdf) shows a Bluetooth and an ANT+ symbol for the broadcast. **RR intervals over BLE: probably not, not verified for the Venu 4.** The reports are from [another watch](https://forums.garmin.com/sports-fitness/running-multisport/f/forerunner-745/243411/broadcast-heart-rate-r-r-intervals) and from a [wrist band](https://wearablesignal.com/garmin-cirqa-hrv-tracking/); the band sends RR over ANT+. The service has no field for respiration. Update rate and pairing need: not verified. |
 | Garmin Venu 4 + Connect IQ app (API level 6.0) | Beat intervals in ms, respiration rate as a number, accelerometer and gyroscope in blocks of 1 to 4 s | **Watch app writes to a GATT server on the station.** *(Corrected 2026-12-24: a phone relay is not necessary.)* The app has the [BLE central role only](https://developer.garmin.com/connect-iq/api-docs/Toybox/BluetoothLowEnergy.html) and writes 20 bytes at most. So the station is the peripheral. | A web request through the phone needs HTTPS, so a LAN station is not reachable. The respiration rate is slow, and its accuracy for a standing shooter is not verified. Change `garmin-watch-app`. **Lowest priority**, after a test on the watch. |
 | Garmin FIT files | Beat intervals (`hrv`), HR, respiration rate (`enhanced_respiration_rate`), … (post-hoc) | Import the activity FIT file. The watch needs "Log HRV". The content for a Venu 4 is not verified. | The [licence of the FIT SDK](https://github.com/garmin/fit-python-sdk/blob/main/LICENSE.txt) (section 2 d) does not agree with the AGPL, so the station needs another parser (Q-SEN-10). Alignment per §3. |
-| **Polar H10** chest strap | HR + **RR** (1 Hz, standard HRS); **ECG 130 Hz**; accelerometer 25–200 Hz (±2–8 g) | HRS through any BLE central. ECG and accelerometer through Polar's PMD service, which has a published protocol specification. | **Recommended first sensor for cardiac-phase analysis.** The accelerometer also gives chest movement, from which breathing can be derived. |
-| Polar Verity Sense, Movesense | HR, PPG/ECG, IMU | BLE (standard HRS + vendor services) | Alternatives |
+| **Polar H10** chest strap | HR + **RR** (1 Hz, standard HRS); **ECG 130 Hz**; accelerometer 25, 50, 100 or 200 Hz (±2, ±4 or ±8 g) ([vendor document](https://github.com/polarofficial/polar-ble-sdk/blob/master/documentation/products/PolarH10.md), read 2026-12-25) | HRS through any BLE central. ECG and accelerometer through Polar's PMD service, which has a published protocol specification. | **Recommended first sensor for cardiac-phase analysis.** It can serve [two Bluetooth receivers at one time](https://support.polar.com/e_manuals/h10-heart-rate-sensor/polar-h10-user-manual-english/sensor-settings.htm), so a phone can stay connected. The accelerometer also gives chest movement, from which breathing can be derived; this is not verified for a standing shooter. |
+| Polar Verity Sense, Movesense | HR, PPG/ECG, IMU | BLE (standard HRS + vendor services) | Alternatives. The [Movesense HR2](https://www.movesense.com/specifications/) (9.4 g) has the standard heart rate service, RR intervals, an ECG and an IMU (read 2026-12-25). |
+| Other chest straps with Bluetooth, for example Coospo H6 or H808S and Magene H64 | HR + RR | Standard HRS | About 20 to 30 USD. The RR intervals come from [comparisons](https://knowledgelib.io/fitness/wearables/heart-rate-monitor-chest-straps/2026) and shop pages, not from a data sheet: **not verified**. The device card shows if a strap sends RR intervals (FR-SEN-011). |
 | **DIY gun IMU** (ESP32/nRF52 + IMU such as BMI270, ICM-42688-P or LSM6DSV16X) | Accelerometer and gyroscope at 200–1000 Hz | USB serial first (1000 Hz), BLE GATT later (400 Hz) | Tremor, vibration, cant, movement at the release. The recoil goes above ±16 g (not measured). Candidates with links: change `gun-imu`. |
 | **DIY trigger force** (load cell + ADC ≥ 500 SPS, for example ADS1220 with up to 2000 SPS) | Force in N, 500–2000 Hz | USB serial first, BLE later | An HX711 (≤ 80 SPS) and a NAU7802 (≤ 320 SPS) are too slow for detailed pull profiles. The range must be 20 N or more. Hardware not decided (Q-SEN-5). A **trigger contact switch** could become an additional, exact shot-trigger source. Safety rules and candidates: change `trigger-pressure`. |
 | Respiration belt (for example a strain or inductive belt) | Breathing waveform 10–50 Hz | BLE or USB (vendor-specific) | Or derive breathing from the H10 accelerometer or from ECG (EDR) |
@@ -162,3 +163,53 @@ The IMU and the trigger force sensor use one protocol, `oosst.sensor.v1`, so the
 - Each frame has a type, a sequence number, the device time in µs, a length and a CRC-32.
 - The device describes its streams in a `hello` message with the kind ids of §1 X1.
 - The station sends only time requests and stream settings. No message moves a part of a gun.
+
+## 9. Tests of the BLE link without a radio (checked 2026-12-25)
+
+| Level | Method | Runs where | What it proves |
+|---|---|---|---|
+| 1 | A fake transport behind the trait of the adapter | Each system, normal `cargo test` | The logic: scan filter, reconnect, states, queue |
+| 2 | A simulated service `org.bluez` on a private D-Bus. `DBUS_SYSTEM_BUS_ADDRESS` selects this bus | Linux without root and without a kernel module | The real adapter code with `btleplug` and `libdbus` |
+| 3 | BlueZ with emulated controllers (`hci_vhci` and `btvirt`) | A Linux VM with root | The complete way with the real Bluetooth service, two roles, pairing |
+
+- **Level 2.** `python-dbusmock` has a BlueZ template, but the [template](https://github.com/martinpitt/python-dbusmock/blob/main/dbusmock/templates/bluez5.py) has no GATT service and no characteristic (read 2026-12-25). So the project needs its own simulated service. A prototype in Rust with `zbus`, which is already in the workspace, has about 150 lines. It also ran on Ubuntu 22.04 with `dbus` 1.12.20, without root. It gave the central one adapter and one heart rate strap. The central found it, connected, read 0x2A38, got notifications of 0x2A37, saw the loss and connected again. The prototype also separated the states "no bus", "no Bluetooth service", "no permission", "no adapter" and "adapter off".
+- A test must set `DBUS_SYSTEM_BUS_ADDRESS` to a private bus before it starts the adapter. Without it, the test uses the real radio of the computer.
+- **CI.** The [package list](https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2204-Readme.md) of the GitHub runner `ubuntu-22.04` (image 20261213.390.1) has `dbus` 1.12.20, so level 2 needs no installation. It has no `bluez` and no `libdbus-1-dev`; the static build does not need them.
+- **Level 3.** Ubuntu 22.04 has `btvirt` in the package `bluez-tests`. The kernel of the runner (6.8.0-1077-azure) has the modules `bluetooth` and `hci_vhci` only in the package `linux-modules-extra-6.8.0-1077-azure` (71 MB). A prototype ran in an Ubuntu 22.04 VM with this kernel and BlueZ 5.64: a simulated strap on one controller, and the central on the other. We did not try it on a real runner, and a runner with a newer kernel needs the package of that kernel.
+  - Use `btvirt -L -l2` (Low Energy only). With dual-mode controllers, BlueZ did not find the services of the strap.
+  - Set `Channels = 1` in the group `[GATT]` of `/etc/bluetooth/main.conf`. Without it, a read got no answer.
+  - Start the scan before the strap. `btvirt` sends an advertisement only once, when a scan or an advertisement starts.
+  - Delete `/var/lib/bluetooth/*` in the VM between the tests, because BlueZ keeps the services of the earlier strap.
+- **Recommendation:** levels 1 and 2 in the CI, level 3 in the Ubuntu VM before a release.
+
+## 10. Ten-minute test of the Garmin watch (no code)
+
+The test answers the open points of the Garmin Venu 4 (§4). It needs the watch and a phone with a generic BLE tool, for example nRF Connect. Do not record the names or addresses of other devices.
+
+1. Put on the watch. Leave its normal connection to the phone on.
+2. On the watch, open Settings > Health & Wellness > Wrist Heart Rate > Broadcast Heart Rate and start the broadcast ([manual](https://www8.garmin.com/manuals/webhelp/GUID-2CF5620C-E585-4E0A-9CC3-9565533EEE4D/EN-US/Venu_4_OM_EN-US.pdf), page 85).
+3. In the BLE tool, start a scan with the filter "Heart Rate" (0x180D). Write down if the watch is in the list.
+4. If it is not in the list, open Activities > Running > Virtual Run on the watch. Do not start the timer. Scan again.
+5. Connect. Write down if the watch or the phone asks for a pairing.
+6. Read "Body Sensor Location" (0x2A38).
+7. Turn on the notifications of "Heart Rate Measurement" (0x2A37). Count the notifications in 30 s.
+8. Look at the raw value. The first byte is the flags byte. RR intervals are present when the second hexadecimal digit from the right is odd, for example `10` or `16`. Watch it for 1 min while you sit still.
+9. Connect a second phone or a tablet in the same way. Write down if both get notifications.
+10. Start an activity with the setting "Broadcast Heart Rate" on. Write down if the notifications continue.
+11. Go away until the connection stops, then come back. Write down if the watch is in the scan list again without a new start of the broadcast.
+12. Stop the broadcast. If you started an activity, discard it.
+
+| Point | Result | Meaning for the project |
+|---|---|---|
+| Found with the plain broadcast (step 3) | | The user documentation gets the shorter way |
+| Found only with an activity (step 4) | | The user documentation names the activity |
+| Pairing asked (step 5) | | The station needs a pairing function (`ble-heart-rate` design decision 8) |
+| Sensor location (step 6); 2 = wrist | | The station selects "wrist" without a question |
+| Notifications in 30 s (step 7) | | The limits of the live value and of `hr.delta_10s` |
+| Flags byte, RR present (step 8) | | With RR, the watch app is not necessary for beat intervals |
+| Two receivers at one time (step 9) | | The phone can stay connected during a session |
+| Broadcast continues in an activity (step 10) | | The user can record an activity and shoot |
+| Found again after the loss (step 11) | | The automatic reconnect works |
+| Phone connection of the watch stays on | | Only information for the user |
+
+**Without a phone tool.** The same steps work on the Raspberry Pi with `bluetoothctl`. Remove the block first with `echo 0 | sudo tee /sys/class/rfkill/rfkill0/soft`, and write `1` at the end. The commands are: `bluetoothctl`, `menu scan`, `uuids 0x180d`, `back`, `scan le`, `connect <address>`, `menu gatt`, `select-attribute 00002a37-0000-1000-8000-00805f9b34fb`, `notify on`.

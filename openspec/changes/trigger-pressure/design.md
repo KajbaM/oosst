@@ -38,6 +38,15 @@ The data is from the linked documents. We did not test a part.
 | [ADS1220](https://www.ti.com/lit/gpn/ads1220) | up to 2000 samples/s (turbo mode) | Suitable |
 | [ADS131M02](https://www.ti.com/product/ADS131M02) | up to 64 000 samples/s, two channels | Suitable, with an average in the firmware |
 
+**Ready USB interfaces for a load cell** (no own circuit; read 2026-12-25)
+
+| Example | Data | Result |
+|---|---|---|
+| [Interface DIG-USB-F](https://www.interfaceforce.com/products/quickship/dig-usb-f-fast-usb-output-module/) | Up to 4800 samples/s, 13 bits without noise, virtual serial port, 51 × 55 × 20 mm | Suitable for the bench test 6.2. The rate for the 13 bits and the price are not in the page |
+| [Mantracourt DSCUSB](https://www.scribd.com/document/731898135/dscusb-standard-manual) | Up to 200 samples/s (search result) | Too slow |
+
+Such an interface does not send `oosst.sensor.v1`, and it is too large for the gun. Use it only to record a file on the bench, before we make a circuit. The product gets no adapter for it.
+
 **Recommendation:** a small load button of about 22 N in a removable shoe with an ADS1220, on the same USB board as the IMU. The thin film is the second choice when the shoe is too thick. The owner decides (Q-SEN-5).
 
 ## Decisions

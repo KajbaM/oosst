@@ -24,9 +24,10 @@ The data is from the linked documents. We did not test a part.
 | Microcontroller board and IMU breakout | [ICM-42688-P](https://invensense.tdk.com/products/icm-42688-p/) | ±16 g, ±2000 °/s, up to 32 kHz, 2.8 mdps/√Hz | Low noise, clock input | Two boards and wires on the gun |
 | Same | [BMI270](https://www.bosch-sensortec.com/products/motion-sensors/imus/bmi270/) | Accelerometer to 1600 Hz, gyroscope to 6400 Hz | Common, low power | Needs a configuration file at the start |
 | Same | [LSM6DSV16X](https://www.st.com/en/mems-and-sensors/lsm6dsv16x.html) | ±16 g, ±4000 °/s, up to 7.68 kHz, 2.8 mdps/√Hz | Largest rate range | Same as above |
-| Finished BLE module | [Movesense](https://www.movesense.com/) and others | Rates and protocol of the vendor | Small, with a battery | One adapter for each vendor; a rate of 1000 Hz is not verified |
+| Finished BLE module | [Movesense HR2](https://www.movesense.com/specifications/) | 9.4 g, IMU with 9 axes, protocol of the vendor (read 2026-12-25) | Small, with a battery, no firmware work | One adapter for each vendor; the rate over BLE is not in the page |
+| Finished module, USB or BLE | [WitMotion WT901BLECL](https://cdn.robotshop.com/rbm/f83835f4-5e29-4ee0-9cc2-e49300031503/b/bf5c1f59-3b36-40a4-a5f0-e5a0eea52565/a8cd29da_wt901blecl-datasheet.pdf) | 200 Hz at most (data sheet, through a search result, 2026-12-25) | No own hardware and no firmware | 200 Hz is the lower limit of FR-SEN-020: sufficient for sway and tremor, not for the click; protocol of the vendor |
 
-**Recommendation:** start with the small USB board class for the tests. The camera cable is already on the gun, and USB gives the best clock. BLE with a battery is a second step.
+**Recommendation:** start with the small USB board class for the tests. The camera cable is already on the gun, and USB gives the best clock. BLE with a battery is a second step. No finished module that we found (2026-12-25) has a documented rate of 1000 Hz. So the small USB board needs our firmware, but no own circuit board.
 
 ## Decisions
 
