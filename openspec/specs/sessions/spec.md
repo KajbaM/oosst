@@ -6,7 +6,7 @@ The session lifecycle: create, start, pause, end, discard and recovery, shot kin
 ## Requirements
 
 ### Requirement: FR-SES-001 Sessions never start automatically
-The station SHALL create a session only when a client confirms the New session dialog (`POST /api/v1/session`) with a preset and overrides. A preset with `start: auto` SHALL start the session at that creation; any other preset SHALL wait in CREATED for Start.
+The station SHALL create a session only when a client confirms the New session dialog (`POST /api/v1/session`) with a preset and overrides, or selects "Try a demo" (FR-UI-010). A preset with `start: auto` SHALL start the session at that creation; any other preset SHALL wait in CREATED for Start.
 
 Priority: M (Must) · Milestone: M5 · Ref: 12 §1, 13 §4 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -20,7 +20,7 @@ Priority: M (Must) · Milestone: M5 · Ref: 12 §1, 13 §4 · Origin: `docs/arch
 
 #### Scenario: Session never starts automatically
 - **WHEN** the station starts or a device reconnects
-- **THEN** no session is created until the user confirms the New session dialog
+- **THEN** no session is created until the user confirms the New session dialog or selects "Try a demo"
 
 #### Scenario: Refused setup creates no session
 - **WHEN** a client sends `POST /api/v1/session` with an unknown shooter, an archived shooter, an unknown equipment id, an unknown discipline id or the removed field `fire_mode`

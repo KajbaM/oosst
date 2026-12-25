@@ -70,6 +70,10 @@ Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-re
 - **WHEN** the browser test streams 4 s of 100 Hz aim samples in real time to the live view (`web/e2e/ui.spec.ts`)
 - **THEN** the canvas has 400 trace points, more than 50 frames are drawn, the p95 draw time is at most 4 ms, and more frames are incremental than full
 
+#### Scenario: Check of the display settings for each frame
+- **WHEN** the core checks the display settings 2000 times (`crates/oosst-core/src/display.rs`)
+- **THEN** all checks together take less than 2 s in a debug build, because they use one settings schema
+
 ### Requirement: NFR-PERF-006 Station start time
 The station SHALL be ready within 5 s of its start, excluding slow camera firmware initialisation. Ready means that the UI answers, and that the camera and the microphone of a camera session started at once are connected.
 
@@ -142,3 +146,20 @@ Priority: M (Must) · Milestone: M9 · Ref: 14 §3 · Origin: OpenSpec change th
 #### Scenario: A new thread does not get the raised priority
 - **WHEN** a raised thread starts another thread on Linux
 - **THEN** the new thread has the normal priority
+
+### Requirement: NFR-PERF-012 Size of a UI load
+The station SHALL send the scripts, the styles and the WASM core with gzip to a client that reads gzip. The first load of the UI SHALL move at most 1.2 MB, and a reload at most 100 kB. After an update of the station, the next load SHALL show the new UI.
+
+Priority: S (Should) · Milestone: M9 · Ref: 14 §13, 17 §1
+
+#### Scenario: First load and reload
+- **WHEN** a browser with an empty cache opens `/`, and then loads the page again (`web/e2e/performance.spec.ts`)
+- **THEN** the UI files of the first load are at most 1 200 000 bytes on the network, and the UI files of the reload are at most 100 000 bytes
+
+#### Scenario: Client without gzip
+- **WHEN** a client sends `Accept-Encoding: gzip;q=0` or no such header (`crates/oosst-station/src/web_assets.rs`)
+- **THEN** it gets the file without compression
+
+#### Scenario: New version of the station
+- **WHEN** the browser has the `index.html` of an older station in its cache (`crates/oosst-station/src/web_assets.rs`)
+- **THEN** the browser asks the station with the old tag, and the station sends the new `index.html` with the status 200
