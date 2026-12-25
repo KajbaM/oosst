@@ -157,7 +157,7 @@ pub struct StatsQuery {
     scope: String,
     #[serde(default)]
     kinds: Option<String>,
-    #[serde(default = "crate::default_control_ms")]
+    #[serde(default = "crate::history_api::default_control_ms")]
     control_ms: u32,
 }
 
@@ -214,7 +214,8 @@ pub async fn session_stats(
     let scope = parse_scope(&request.scope)?;
     let kinds = parse_kinds(request.kinds.as_deref())?;
     let control_ms = request.control_ms;
-    crate::check_control_ms(control_ms).map_err(|(_, message)| invalid("control_ms", message))?;
+    crate::history_api::check_control_ms(control_ms)
+        .map_err(|(_, message)| invalid("control_ms", message))?;
     let (session, wanted) = (id.clone(), kinds.clone());
     let answer = read(&state, move |store| {
         store.part_statistics(&session, &scope, &wanted, control_ms)

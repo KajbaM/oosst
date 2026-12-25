@@ -575,7 +575,7 @@ pub async fn camera_shot(State(state): State<AppState>) -> Result<Json<Snapshot>
                 "Select a camera in Settings first".to_owned(),
             )
         })?;
-    let aim = crate::camera_call(&state, move |settings| {
+    let aim = crate::camera_api::camera_call(&state, move |settings| {
         camera::capture_aim(&camera_id, &current.target_id, settings)
     })
     .await?

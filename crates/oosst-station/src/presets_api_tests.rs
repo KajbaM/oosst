@@ -447,7 +447,7 @@ async fn nfr_sec_003_a_body_above_the_limit_is_refused_without_a_change() {
     let rig = rig().await;
     let before = list(&rig).await;
     let too_large = (413, "too_large".to_owned());
-    let size = crate::API_BODY_LIMIT + 1;
+    let size = crate::router::API_BODY_LIMIT + 1;
     assert_eq!(post_size(&rig, PRESETS, size).await, too_large);
     assert_eq!(
         post_size(&rig, "/api/v1/presets/import", size).await,

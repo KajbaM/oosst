@@ -72,14 +72,20 @@ async fn fr_det_009_camera_spike_reaches_both_spike_delay_modes() {
     let blank = vec![200; 96 * 96];
     let frame = LumaFrame::packed(96, 96, &blank).expect("frame");
     let started = Instant::now();
-    let mut cursor = crate::CameraCursor::default();
+    let mut cursor = crate::inputs::CameraCursor::default();
     for k in 0..FRAMES {
         let spike = if k == SPIKE_FRAME { 5.0 } else { 0.0 };
         detector.0.set(40.0 + 0.5 * k as f64 + spike);
         let released = tracker.process(&frame, k as i64 * 10_000, k, &detector, None);
         camera.record_test_output(CAMERA, &released, started, (96, 96));
-        crate::forward_camera_samples(&camera, &station.commands, CAMERA, TARGET, &mut cursor)
-            .await;
+        crate::inputs::forward_camera_samples(
+            &camera,
+            &station.commands,
+            CAMERA,
+            TARGET,
+            &mut cursor,
+        )
+        .await;
     }
     // The hub sends the last held sample after the 100 ms hold.
     tokio::join!(

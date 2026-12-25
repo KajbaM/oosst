@@ -47,7 +47,7 @@ const STORED: &[&str] = &[
 
 /// Each route of the router, as (method, path).
 fn router_routes() -> Vec<(&'static str, String)> {
-    let source = include_str!("main.rs");
+    let source = include_str!("router.rs");
     let table = source
         .split_once("fn router(state: AppState")
         .and_then(|(_, rest)| rest.split_once(".route_layer("))
@@ -231,7 +231,7 @@ async fn nfr_sec_003_each_write_route_refuses_an_invalid_body() {
     let mut problems = Vec::new();
     for (method, pattern) in routes {
         let name = format!("{method} {pattern}");
-        if pattern == crate::FILE_ROUTE {
+        if pattern == crate::router::FILE_ROUTE {
             continue;
         }
         let path = pattern.replace(['{', '}'], "");

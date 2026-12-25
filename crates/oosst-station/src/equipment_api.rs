@@ -254,7 +254,9 @@ async fn publish(state: &AppState, settings: Arc<Settings>) {
     }
     let _ = state
         .commands
-        .send(Command::GapBreak(crate::gap_break_override(&settings)))
+        .send(Command::GapBreak(crate::settings_api::gap_break_override(
+            &settings,
+        )))
         .await;
     if state.network.set_lane(&settings.station) {
         send_lane(state, &settings);
