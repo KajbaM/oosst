@@ -22,7 +22,7 @@ Each numbered group is one pull request of 800 changed lines or less. In each gr
 ## 4. Simulated sensors
 
 - [x] 4.1 Tests: the same seed gives the same samples; the ground truth has the beats, the breath phase and the force curve (FR-SEN-008)
-- [ ] 4.2 Scenario object `sensors`, the simulated adapter and the three faults; update `docs/design/19` §4. Done in the core: the object, the model, the faults and the ground truth. Open: the simulated adapter of the station
+- [x] 4.2 Scenario object `sensors`, the simulated adapter and the three faults; update `docs/design/19` §4
 - [x] 4.3 Scenario `testdata/scenarios/sensors_ap10.json` with all kinds
 
 ## 5. Storage

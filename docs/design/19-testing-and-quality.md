@@ -305,7 +305,7 @@ The bundled scenarios are in `testdata/scenarios/`: `basic_ap10.json` (§4.1 exa
   - A `camera_disconnect` sets every control to its default (the device lost power). The station re-applies the stored values when it opens the camera again (FR-CAP-007).
 
 ### 4.6 Simulated sensors (FR-SEN-008)
-*State 2026-12-25 (`sensor-streams`):* the core has the model (`oosst_core::simulator::sensor_model`), the faults and the ground truth. The simulated devices of the station follow.
+*State 2026-12-25 (`sensor-streams`):* the core has the model (`oosst_core::simulator::sensor_model`), the faults and the ground truth. The station has one device for each sensor (`oosst_station::sim::sensors`).
 
 The optional object `sensors` of a scenario has one key for each sensor: `hr`, `resp`, `imu` and `trigger_force`. A sensor without its key does not exist. `{}` as the value selects the defaults. A scenario without `sensors` has the same ground truth as before.
 
@@ -328,6 +328,21 @@ The sensors use the shooter model of §4.2. All values are pure functions of the
 - **IMU:** the angular rate is the aim velocity divided by the distance, and gravity gives the acceleration. The axes are x to the target, y to the left and z up. The release adds a shock of 200 Hz with τ = 4 ms.
 - **Trigger force:** a pull of 0.8 to 2 s has a first stage and then increases to `break_n` at the shot time. Then the force falls by 30 % in 5 ms, comes to the trigger stop, and goes to 0.
 - **Script:** a scripted scenario has 72 beats/min, 15 breaths/min without a breath hold, and one pull for each shot.
+
+**Devices of the station.** Each sensor is a device of the transport `simulator`. The user selects it as each other sensor (FR-SEN-002). It has a thread, a device clock with `drift_ppm`, and messages that arrive with the latency of the scenario.
+
+| Id | Streams | Message | Clock |
+|---|---|---|---|
+| `oosst-sim-hr` | `hr.bpm.v1`, `hr.rr.v1` | each 1 s | arrival times (`coarse`) |
+| `oosst-sim-resp` | `resp.v1`, `resp.rate.v1` | each 200 ms, the rate each 1 s | arrival times (`coarse`) |
+| `oosst-sim-imu` | `imu.v1` | each 10 ms | one time request each second |
+| `oosst-sim-trigger-force` | `trigger.force.v1` | each 10 ms | one time request each second |
+
+- The content of a message is a function of the scenario and the number of the message. Its number comes from the scenario time, so the station gets the samples from the moment when it opens the device.
+- The first two devices take the place of radio sensors: they give 80 % battery and 70 % signal, and they do not answer time requests.
+- `sensor_disconnect` closes the device within 50 ms. The device cannot be opened until the window ends. `sensor_drop` loses complete messages, and the device tells the number of lost samples. `sensor_clock_jump` changes the device time from the next message on.
+- `POST /api/v1/simulator/events` injects the same faults while the station runs (FR-SIM-003).
+- Tests: `crates/oosst-station/tests/sensors.rs` and the unit tests of `sim::sensors`.
 
 The ground truth has the object `sensors` only for such a scenario: `beats_us`, and for the samples of `path` the arrays `breath_phase`, `breath_depth` and `force_n`. The scenario `testdata/scenarios/sensors_ap10.json` has all four sensors and the seed 42.
 

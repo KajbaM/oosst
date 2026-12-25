@@ -60,7 +60,8 @@ macro_rules! samples {
                 }
             }
 
-            fn map_times(&mut self, map: impl Fn(i64) -> i64) {
+            /// Changes the time of each sample.
+            pub fn map_times(&mut self, map: impl Fn(i64) -> i64) {
                 match self {
                     $(Self::$kind(rows) => rows.iter_mut().for_each(|row| row.t_us = map(row.t_us))),*
                 }

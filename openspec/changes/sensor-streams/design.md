@@ -85,6 +85,8 @@ The consent rules come with `ble-heart-rate`. Until then, only the role `owner` 
 ### 8. Simulated sensors
 The scenario file gets an optional object `sensors`. Each value is a deterministic function of the seed and the scenario time (A15). The model uses the same shooter as the camera: the pulse, the breath and the shot times are equal in the aim trace and in the sensors. Thus a test can compare a metric with the ground truth. The faults are `sensor_disconnect`, `sensor_drop` and `sensor_clock_jump`.
 
+*Implemented 2026-12-25 (group 4).* The devices go through the manager, the clock model, the queue and the selection, so a test with them covers the way of a real sensor. The heart rate and the respiration device have no answer to a time request (as a radio sensor), and the IMU and the trigger device answer once a second (as a serial device).
+
 ## Risks
 - **Two USB devices on the gun.** The camera and the microphone already use the cable. A USB hub on the gun adds mass, and the camera bandwidth stays in one controller. The hardware tasks measure it.
 - **USB permissions on Linux.** A serial port needs the group `dialout` on Debian. The `.deb` adds the service user to this group. For a desktop user, the UI shows the command, as for the camera.

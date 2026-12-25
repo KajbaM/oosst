@@ -69,8 +69,6 @@ mod ranges_api;
 mod readiness_api;
 mod recording;
 mod security;
-// The first transport and the stored streams use the rest.
-#[allow(dead_code)]
 mod sensors;
 mod session_actor;
 mod session_api;
@@ -541,7 +539,9 @@ async fn station_main(scratch: Option<&locations::Scratch>) -> anyhow::Result<()
         hub_identity::watch(Arc::clone(discovery));
     }
     let state = AppState {
-        sensors: Arc::default(),
+        sensors: Arc::new(sensors::Sensors::new(sim::sensors::adapters(
+            simulator.as_ref(),
+        ))),
         history: Some(history_store),
         commands,
         events,
