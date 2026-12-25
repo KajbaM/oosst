@@ -135,6 +135,23 @@ describe('FR-SHOT-013 sound settings without a running capture', () => {
     });
   }
 
+  it('fr_cap_009_a_stored_microphone_that_is_not_connected_stays_selected', async () => {
+    const select = field<HTMLSelectElement>('audio.device_id');
+    expect(select.options).toHaveLength(3);
+    config = { ...config, device_id: 'mic:Gone' };
+    for (let wait = 0; wait < 30 && select.value !== 'mic:Gone'; wait += 1) await act(() => pause(100));
+    expect(select.value).toBe('mic:Gone');
+    expect(select.selectedOptions[0].text).toBe('Gone · not connected');
+    await set(select, 'mic-b');
+    expect(patches).toEqual([{ audio: { device_id: 'mic-b' } }]);
+    expect(select.value).toBe('mic-b');
+    expect(select.options).toHaveLength(3);
+    // "auto" is a rule: a station without this entry (the simulator) shows no lost microphone.
+    config = { ...config, device_id: 'auto' };
+    await act(() => pause(700));
+    expect(select.options).toHaveLength(3);
+  });
+
   it('fr_shot_013_an_old_answer_does_not_undo_a_stored_change', async () => {
     // A poll reads the old threshold, and its answer comes after the answer
     // to the change.

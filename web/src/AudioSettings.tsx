@@ -88,6 +88,9 @@ const THRESHOLD_DEBOUNCE_MS = 120;
 /** The simulated microphone is a choice of one start; the station never stores it. */
 const SIMULATED_MICROPHONE = 'oosst-sim-microphone';
 
+/** The id of a real input is this prefix and its name (docs/09 §2). */
+const MICROPHONE_PREFIX = 'mic:';
+
 /** The settings patch of one edit of the page. */
 function settingsPatch(edit: Partial<AudioConfig>): Record<string, unknown> {
   const {
@@ -234,6 +237,15 @@ export default function AudioSettings({ canTeach = true }: { canTeach?: boolean 
     }
   }
 
+  // The stored microphone stays selected while it is not connected (docs/21
+  // Q-AUD-1). `auto` and `default` are rules, not microphones.
+  const selectedId = config?.device_id;
+  const awayId =
+    inputs.data !== null &&
+    selectedId?.startsWith(MICROPHONE_PREFIX) &&
+    !devices.some((device) => device.id === selectedId)
+      ? selectedId
+      : null;
   const shownError = error || inputs.error || audio.error || status?.error;
   const reconnecting = status?.link?.status === 'lost';
   const running = Boolean(status?.running || reconnecting);
@@ -279,7 +291,14 @@ export default function AudioSettings({ canTeach = true }: { canTeach?: boolean 
           onChange={(event) => change({ device_id: event.target.value })}
           disabled={disabled}
         >
-          {devices.length === 0 && <option value="">{t('audio.noStationAudioInputs')}</option>}
+          {devices.length === 0 && awayId === null && (
+            <option value="">{t('audio.noStationAudioInputs')}</option>
+          )}
+          {awayId !== null && (
+            <option value={awayId}>
+              {t('audio.notConnectedOption', { name: awayId.slice(MICROPHONE_PREFIX.length) })}
+            </option>
+          )}
           {devices.map((device) => (
             <option key={device.id} value={device.id}>
               {device.name}
