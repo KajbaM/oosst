@@ -4,6 +4,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 
 // The recording tests run in this test binary, at the same time as the
@@ -30,8 +31,11 @@ impl Recording {
         if let Some(recording) = shared.upgrade() {
             return recording;
         }
-        let folder =
-            std::env::temp_dir().join(format!("oosst-replay-recording-{}", std::process::id()));
+        // The former recording can still remove its folder now.
+        static COUNT: AtomicU32 = AtomicU32::new(0);
+        let count = COUNT.fetch_add(1, Ordering::Relaxed);
+        let name = format!("oosst-replay-recording-{}-{count}", std::process::id());
+        let folder = std::env::temp_dir().join(name);
         let recording = Arc::new(Self { folder });
         record(&recording.folder);
         *shared = Arc::downgrade(&recording);

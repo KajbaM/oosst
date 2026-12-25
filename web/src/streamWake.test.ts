@@ -124,6 +124,22 @@ describe('FR-NET-013 wake of the client device', () => {
     stream.stop();
   });
 
+  it('fr_net_013_a_wake_does_not_end_a_connection_that_starts', () => {
+    const { stream, sockets, pass } = setup();
+    sockets[0].close();
+    visibility('visible');
+    expect(sockets).toHaveLength(2);
+    pass(10);
+    // The network comes back some time after the page.
+    window.dispatchEvent(new Event('online'));
+    pass(4000);
+    sockets[1].open();
+    sockets[1].receive(welcome);
+    expect(sockets).toHaveLength(2);
+    expect(sockets[1].readyState).toBe(1);
+    stream.stop();
+  });
+
   it('fr_net_013_a_live_socket_stays_after_the_wake', () => {
     const { stream, sockets, pass } = setup();
     sockets[0].open();

@@ -37,6 +37,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 14 §8 · Origin: `docs/archive/04-f
 - **WHEN** the UVC driver makes the node `video1` for the metadata beside the camera node `video0` (`crates/oosst-station/src/camera/v4l2.rs`)
 - **THEN** the camera list has `video0` only, and a node with multi-planar capture stays in the list with the reason why the station cannot use it
 
+#### Scenario: Camera list that the system does not give
+- **WHEN** the system gives an error for the camera list
+- **THEN** `GET /api/v1/devices/cameras` gives 503 with the reason, and the Camera page shows the reason, not an empty list
+
 #### Scenario: Reads of the Camera page
 - **WHEN** the user opens the Camera page with a saved camera (`web/src/viewLoads.test.tsx`)
 - **THEN** the browser reads the stored camera values, the app settings and the modes one time each

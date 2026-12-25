@@ -84,6 +84,8 @@ export default function CalibrationProfiles({
         body: JSON.stringify({ restore_version_id: version.id }),
       });
       setOpen(null);
+      // `generation` does not change for a profile of another target.
+      await list.reload();
       onRestored();
     } catch (reason) {
       setRestoreError(t('calibration.restoreError', { message: errorMessage(reason) }));
