@@ -22,11 +22,6 @@ export default tseslint.config(
     },
   },
   {
-    // The target canvas still resets five states in effects (openspec/GAPS.md).
-    files: ['src/TargetView.tsx'],
-    rules: { 'react-hooks/set-state-in-effect': 'off' },
-  },
-  {
     // Each station request sends the client token (FR-NET-003). The pairing
     // routes and `GET /api/v1/info` need none.
     files: ['src/**/*.{ts,tsx}'],

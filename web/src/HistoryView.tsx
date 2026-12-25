@@ -20,7 +20,7 @@ import { sessionFireKinds, storedShotDelay } from './shotDelays';
 import ShotTable from './ShotTable';
 import { useScoreMode } from './scoreMode';
 import { useShortcutAction } from './shortcuts';
-import TargetView, { type Seek } from './TargetView';
+import TargetView, { type SeekRef } from './TargetView';
 import ShotCorrection from './ShotCorrection';
 import type { CorrectionScope } from './ShotCorrection';
 import Recalibrate from './Recalibrate';
@@ -247,7 +247,7 @@ export default function HistoryView({
   const [shotNumber, setShotNumber] = useState<number | null>(initialShotNumber);
   // These states belong to the open session or to its selected shot.
   const shotKey = `${sessionId}:${shotNumber}`;
-  const [seekAt, setSeekAt] = useStateOf<Seek | null>(shotKey, null);
+  const seekRef: SeekRef = useRef(null);
   const [brush, setBrush] = useStateOf<BrushWindow | null>(shotKey, null);
   const [ticked, setTicked] = useStateOf<number[]>(sessionId, []);
   const [modelId, setModelId] = useStateOf(sessionId, '');
@@ -468,7 +468,6 @@ export default function HistoryView({
     setResumeReplay(false);
     setEpisodeNumber(null);
     setShotNumber(number);
-    setSeekAt(null);
     setSelection((count) => count + 1);
   }
   function replayEpisode(number: number) {
@@ -1054,7 +1053,7 @@ export default function HistoryView({
                       live={episodeNumber === null && shot ? recordedLive : null}
                       selectedShotNumber={shotNumber}
                       shots={episodeNumber === null ? shownShots : []}
-                      externalPlayhead={seekAt}
+                      seekRef={seekRef}
                       onPlayheadChange={setPlayheadUs}
                       brush={brush}
                       traceOverlays={overlays}
@@ -1116,7 +1115,7 @@ export default function HistoryView({
                     shots={statsShots}
                     timeline={shot?.timeline}
                     shift={shot?.shift}
-                    onSeek={(at_us) => setSeekAt({ at_us })}
+                    onSeek={(at_us) => seekRef.current?.(at_us)}
                     onShot={selectShot}
                     lanes={
                       shot && detail
