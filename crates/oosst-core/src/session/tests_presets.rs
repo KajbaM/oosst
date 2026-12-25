@@ -741,6 +741,50 @@ fn fr_mod_009_series_window_emits_the_implicit_cues() {
     );
 }
 
+/// The air pistol match with 60 shots, of which shot 59 was deleted before
+/// the last two shots. Gives the id of the deleted shot.
+fn match_with_a_deleted_shot(settings: &SessionSettings) -> (Sim, ShotId) {
+    let mut sim = Sim::with_settings("issf_10m_ap_qualification", settings, "ap");
+    sim.cmd(0, Command::Start);
+    sim.tick(900 * S);
+    for i in 1..=59 {
+        sim.shot((900 + i) * S, score(9, 90));
+    }
+    let deleted = sim.state.shots.last().expect("shot 59").id;
+    sim.cmd(960 * S, Command::Delete { shot_id: deleted });
+    for i in 1..=2 {
+        sim.shot((960 + i) * S, score(9, 90));
+    }
+    assert_eq!(sim.state.status, SessionStatus::Ended, "60 shots");
+    (sim, deleted)
+}
+
+/// Q-MOD-4: a restore into a full phase without windows gives an extra
+/// shot, as a late shot does.
+#[test]
+fn fr_mod_009_restore_into_a_full_match_gives_an_extra_shot() {
+    let (mut sim, deleted) = match_with_a_deleted_shot(&SessionSettings::default());
+    let extra = |sim: &Sim| -> Vec<Option<u32>> {
+        let extra = sim.state.shots.iter().filter(|s| s.out_of_window);
+        extra.map(|s| s.number).collect()
+    };
+    assert_eq!(extra(&sim), []);
+    sim.cmd(970 * S, Command::Restore { shot_id: deleted });
+    assert_eq!(extra(&sim), [Some(61)], "the last shot in time order");
+    sim.cmd(971 * S, Command::Delete { shot_id: deleted });
+    assert_eq!(extra(&sim), []);
+
+    let settings = SessionSettings {
+        out_of_window_policy: Some(OutOfWindowPolicy::Reject),
+        ..SessionSettings::default()
+    };
+    let (mut sim, deleted) = match_with_a_deleted_shot(&settings);
+    assert_eq!(
+        sim.try_cmd(970 * S, Command::Restore { shot_id: deleted }),
+        Err(SessionError::WindowFull(deleted))
+    );
+}
+
 #[test]
 fn fr_mod_009_extra_shot_does_not_fill_the_phase_quota() {
     let mut sim = precision_stage(&SessionSettings::default());

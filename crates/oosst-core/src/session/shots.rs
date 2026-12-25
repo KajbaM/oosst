@@ -216,7 +216,10 @@ impl SessionState {
                 let last = self
                     .shots
                     .iter()
-                    .filter(|s| s.status != ShotStatus::Deleted)
+                    .filter(|s| {
+                        // An excluded shot is not a valid shot (docs/12 §4).
+                        !matches!(s.status, ShotStatus::Deleted | ShotStatus::Excluded)
+                    })
                     .max_by_key(|s| (s.t_us, s.id))
                     .ok_or(SessionError::NothingToUndo)?;
                 (last.id, AuditAction::Undo)
@@ -265,7 +268,7 @@ impl SessionState {
         let mut changed = self.renumber();
         let extra_under_reject = self.shots.iter().any(|s| {
             s.status != ShotStatus::Deleted
-                && s.slot.is_some()
+                && (s.slot.is_some() || s.window_index.is_none())
                 && s.out_of_window
                 && self.policy_for(s.phase_index) == OutOfWindowPolicy::Reject
         });
@@ -332,6 +335,7 @@ impl SessionState {
                     let schedule = self.runs[shot.run].schedule.as_ref()?;
                     schedule.slots.get(k).map(|slot| slot.capacity)
                 }),
+                quota: self.preset.phases[shot.phase_index].quota(),
                 series_size: self.preset.phases[shot.phase_index]
                     .series_size
                     .unwrap_or(0),
@@ -348,6 +352,10 @@ pub struct NumberingRule {
     /// The shot count of the window slot of the shot; `None` outside a
     /// window slot. The shot keeps its `out_of_window` flag without it.
     pub capacity: Option<u32>,
+    /// The shot quota of a phase without windows. The shots above it are
+    /// extra shots. `None` for a phase without a quota, and for a stored
+    /// session: its shots keep the `out_of_window` flag.
+    pub quota: Option<u32>,
     /// The series size of the phase of the shot; 0 gives one series.
     pub series_size: u32,
     /// The out-of-window policy of the phase of the shot.
@@ -369,10 +377,12 @@ pub fn renumber_shots(shots: &mut [Shot], rules: &[NumberingRule]) -> Vec<ShotId
     let mut per_run_kind: BTreeMap<(usize, ShotKind), u32> = BTreeMap::new();
     let mut per_series: BTreeMap<(usize, ShotKind, u32), u32> = BTreeMap::new();
     let mut per_slot: BTreeMap<(usize, usize), u32> = BTreeMap::new();
+    let mut per_run: BTreeMap<usize, u32> = BTreeMap::new();
     let mut changed = Vec::new();
     for i in order {
         let NumberingRule {
             capacity,
+            quota,
             series_size,
             policy,
         } = rules[i];
@@ -407,6 +417,13 @@ pub fn renumber_shots(shots: &mut [Shot], rules: &[NumberingRule]) -> Vec<ShotId
             if let (Some(slot), Some(capacity)) = (shot.slot, capacity) {
                 let rank = per_slot.entry((shot.run, slot)).or_insert(0);
                 shot.out_of_window = *rank >= capacity;
+                *rank += 1;
+            }
+            // The same rule for the quota of a phase without windows: a
+            // restore can bring back a shot of a full phase (Q-MOD-4).
+            if let (None, Some(quota)) = (shot.window_index, quota) {
+                let rank = per_run.entry(shot.run).or_insert(0);
+                shot.out_of_window = *rank >= quota;
                 *rank += 1;
             }
         }
