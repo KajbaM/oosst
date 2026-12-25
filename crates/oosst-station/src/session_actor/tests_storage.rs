@@ -63,6 +63,21 @@ fn fr_shot_009_rejected_decisions_are_logged_and_snippets_are_capped_at_300() {
     assert_eq!(actor.pending_snippets.len(), 300);
 }
 
+/// FR-SHOT-009 "Snippets that are not stored", A10: a snippet without a
+/// decision in time is counted, and the clients get the new count.
+#[test]
+fn fr_shot_009_a_snippet_without_a_decision_is_counted_and_published() {
+    let mut actor = camera_actor();
+    for id in 0..16 {
+        actor.audio_snippet(id, 48_000, Arc::new(vec![0; 8]));
+    }
+    assert_eq!(actor.snapshot.snippets_dropped, 0);
+    actor.publish_pending = false;
+    actor.audio_snippet(16, 48_000, Arc::new(vec![0; 8]));
+    assert_eq!(actor.snapshot.snippets_dropped, 1);
+    assert!(actor.publish_pending);
+}
+
 #[test]
 fn fr_shot_009_audio_rejections_need_a_camera_session() {
     let (events, _) = broadcast::channel(64);

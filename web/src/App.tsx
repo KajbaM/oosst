@@ -1212,6 +1212,10 @@ export default function App() {
                   ? streamRef.current.command(name, args)
                   : Promise.reject(new Error(t('app.stationNotConnected'))),
               soundEvents: soundLog.log.events,
+              soundSnippets: {
+                capped: snapshot.snippets_capped ?? 0,
+                dropped: snapshot.snippets_dropped ?? 0,
+              },
               soundAccess: {
                 promote: can('shot.promote'),
                 reject: can('shot.delete'),
