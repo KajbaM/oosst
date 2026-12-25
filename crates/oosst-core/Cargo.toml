@@ -40,3 +40,7 @@ harness = false
 [[bench]]
 name = "metrics"
 harness = false
+
+[[bench]]
+name = "sensor"
+harness = false

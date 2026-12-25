@@ -19,6 +19,7 @@ pub mod live;
 pub mod metrics;
 pub mod progress;
 pub mod readiness;
+pub mod sensor;
 pub mod session;
 pub mod session_stats;
 pub mod settings;
