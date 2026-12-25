@@ -67,6 +67,11 @@ const LIST_TIME: Duration = Duration::from_secs(30);
 /// The longest time between two tries of a session that fails.
 const MAX_WAIT: Duration = Duration::from_secs(600);
 
+/// A failed session that the station lists no more, for example after a
+/// delete on the station, leaves the failures after this time. The hub
+/// reads each page of the list of a long history in this time.
+const GONE: Duration = Duration::from_secs(3600);
+
 /// The session states that are finished.
 const FINISHED: [&str; 2] = ["ended", "recovered"];
 
@@ -94,6 +99,11 @@ struct Lane {
 impl Lane {
     fn due(&self, id: &str, now: Instant) -> bool {
         self.failed.get(id).is_none_or(|retry| retry.next <= now)
+    }
+
+    /// Forgets the failures that no pass tried again for [`GONE`].
+    fn forget_gone(&mut self, now: Instant) {
+        self.failed.retain(|_, retry| now < retry.next + GONE);
     }
 
     fn fail(&mut self, id: &str, error: String, now: Instant) {
@@ -389,7 +399,9 @@ async fn collect_station(state: &AppState, discovery: &Discovery, station_id: &s
         }
         let listed = (id.as_str(), updated.as_str());
         match collect(state, stats, &history, station, listed, journal.get(&id)).await {
-            Ok(None) => {}
+            Ok(None) => {
+                stats.lane(station_id, |lane| lane.failed.remove(&id));
+            }
             Ok(Some((entry, status))) => {
                 tried += usize::from(status != "adopted");
                 if status == "conflict" {
@@ -424,7 +436,10 @@ async fn collect_station(state: &AppState, discovery: &Discovery, station_id: &s
         .values()
         .filter(|entry| entry.hub_utc.is_none())
         .count();
-    stats.lane(station_id, |lane| lane.conflicts = conflicts);
+    stats.lane(station_id, |lane| {
+        lane.conflicts = conflicts;
+        lane.forget_gone(Instant::now());
+    });
     imported
 }
 
@@ -636,6 +651,9 @@ mod tests {
                 lane.fail("a", "no file".to_owned(), start);
             }
             assert!(lane.due("a", after(600)));
+            // The station lists the session: the hub tries it again.
+            lane.forget_gone(after(600 + 3_599));
+            assert_eq!(lane.failed.len(), 1);
         });
         assert_eq!(
             stats.lane_json("s"),
@@ -645,5 +663,14 @@ mod tests {
         assert_eq!(stats.lane_json("s")["error"], "no list");
         assert_eq!(stats.json()["failed"], 1);
         assert_eq!(stats.lane_json("other")["failed"], 0);
+        // The user deleted the session on the station.
+        stats.lane("s", |lane| {
+            lane.list_error = None;
+            lane.forget_gone(after(600 + 3_600));
+        });
+        assert_eq!(
+            stats.lane_json("s"),
+            json!({"failed": 0, "conflicts": 0, "error": null})
+        );
     }
 }
