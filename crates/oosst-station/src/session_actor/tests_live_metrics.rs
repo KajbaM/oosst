@@ -335,6 +335,36 @@ async fn fr_met_002_live_interval_after_a_shot_edit() {
     session.cleanup();
 }
 
+/// FR-MET-002 "Live metrics after a shot edit": the interval of a restored
+/// shot starts at the shot that counts before it now, and a shot that
+/// becomes a calibration shot does not count any more (Q-MET-5).
+#[tokio::test]
+async fn fr_met_002_live_interval_after_a_restore_and_a_new_kind() {
+    let mut session = Session::new("live-restore", 6).await;
+    let ids: Vec<u32> = session.actor.snapshot.shots.iter().map(|s| s.id).collect();
+    for (action, index) in [
+        ("shot.delete", 4),
+        ("shot.delete", 3),
+        ("shot.restore", 4),
+        ("shot.set_kind", 1),
+    ] {
+        let args = json!({"shot_id": ids[index], "kind": "calibration"});
+        session.actor.action(action, &args).expect(action);
+        session.settle().await;
+    }
+    let shots = &session.actor.snapshot.shots;
+    for (shot, previous) in [(4, 2), (2, 0)] {
+        let expected = (shots[shot].t_us - shots[previous].t_us) as f64 / 1_000_000.0;
+        assert_eq!(
+            shots[shot].metrics.as_ref().expect("metrics")["interval_s"],
+            json!(expected),
+            "shot {}",
+            shot + 1
+        );
+    }
+    session.cleanup();
+}
+
 #[tokio::test]
 async fn fr_met_002_metrics_result_of_an_old_revision_is_not_applied() {
     let mut session = Session::new("live-revision", 4).await;
