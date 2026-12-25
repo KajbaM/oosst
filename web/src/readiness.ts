@@ -18,6 +18,8 @@ export interface Readiness {
   camera: ReadinessItem & {
     device_id: string | null;
     link: string | null;
+    /** `false` when the camera is not connected, also when no capture runs. */
+    present?: boolean | null;
     /** Why a connected device gives no data, for example a privacy setting. */
     error?: string | null;
     requested_fps: number | null;
@@ -58,7 +60,7 @@ export function readinessLines(
   const cameraLine =
     camera.device_id == null
       ? t('readiness.camera.none')
-      : camera.link === 'lost'
+      : camera.link === 'lost' || camera.present === false
         ? camera.error
           ? t('readiness.camera.error', { error: camera.error })
           : t('readiness.camera.lost')

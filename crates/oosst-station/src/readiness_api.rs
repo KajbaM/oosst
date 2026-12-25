@@ -114,7 +114,10 @@ fn camera_item(state: &AppState) -> Value {
     let mode_fallback = selected
         .as_deref()
         .and_then(|id| state.camera_settings.mode_fallback(id));
-    let status = if selected.is_none() || link["status"] == "lost" {
+    // Without a session no capture runs, so only the device watcher knows
+    // that the camera is not connected (NFR-USA-005).
+    let away = link["present"] == false;
+    let status = if selected.is_none() || link["status"] == "lost" || away {
         "fail"
     } else if mode_fallback.is_some() || rate["low"] == true || rate_high || flicker["warn"] == true
     {
@@ -126,6 +129,7 @@ fn camera_item(state: &AppState) -> Value {
         "status": status,
         "device_id": selected,
         "link": link["status"],
+        "present": link["present"],
         "error": device_error(&link, &Value::Null),
         "requested_fps": rate["requested_fps"],
         "delivered_fps": rate["delivered_fps"],
