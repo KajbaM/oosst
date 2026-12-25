@@ -40,6 +40,12 @@ pub fn correlation(xs: &[Option<f64>], ys: &[Option<f64>], min_n: u32) -> Correl
     if n < (min_n as usize).max(3) {
         return empty;
     }
+    // The rounding error of the mean gives a small sum of squares also for
+    // equal values, so the test for a variance compares the values.
+    let (x0, y0) = pairs[0];
+    if pairs.iter().all(|p| p.0 == x0) || pairs.iter().all(|p| p.1 == y0) {
+        return empty;
+    }
     let nf = n as f64;
     let mean_x = pairs.iter().map(|p| p.0).sum::<f64>() / nf;
     let mean_y = pairs.iter().map(|p| p.1).sum::<f64>() / nf;
@@ -276,6 +282,21 @@ mod tests {
             (c.r, c.slope, c.intercept, c.p_value),
             (None, None, None, None)
         );
+    }
+
+    /// The mean of six times 0.1 is not exactly 0.1. The rounding error is
+    /// not a variance.
+    #[test]
+    fn fr_met_006_equal_values_have_no_variance_with_a_rounded_mean() {
+        let rising = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0];
+        for (xs, ys) in [([0.1; 6], rising), (rising, [0.1; 6]), ([0.1; 6], [0.3; 6])] {
+            let c = correlation(&some(&xs), &some(&ys), 5);
+            assert_eq!(c.n, 6);
+            assert_eq!(
+                (c.r, c.slope, c.intercept, c.p_value),
+                (None, None, None, None)
+            );
+        }
     }
 
     #[test]

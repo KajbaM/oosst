@@ -1,7 +1,7 @@
 //! Inputs (events), outputs (effects), statuses and errors of the session
 //! engine (docs/12 §2–§4, docs/16 §4.3, docs/17 §3.5 command names).
 
-use super::preset::{PhaseKind, ShotKind, SignalType};
+use super::preset::{PhaseKind, ShotKind, SignalType, MAX_DURATION_S};
 use super::schedule::Schedule;
 use super::validate::PresetError;
 use serde::{Deserialize, Serialize};
@@ -502,7 +502,10 @@ impl fmt::Display for SessionError {
             Self::NotATargetSwap => f.write_str("no target swap is waiting for confirmation"),
             Self::NothingToSkip => f.write_str("there is no non-shooting wait to skip"),
             Self::NotExtendable => f.write_str("only phases with duration_s can be extended"),
-            Self::InvalidExtension => f.write_str("an extension must be positive"),
+            Self::InvalidExtension => write!(
+                f,
+                "an extension must be positive, and at most {MAX_DURATION_S} s together for one phase"
+            ),
             Self::SighterToggleOutsideFree => {
                 f.write_str("the sighter toggle is only available in free phases")
             }

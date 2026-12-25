@@ -7,7 +7,7 @@
 
 use super::engine::{PlanStep, SessionState};
 use super::events::{Command, SessionError, SessionEvent, SessionStatus, ShotStatus};
-use super::preset::{EndCondition, PhaseKind};
+use super::preset::{secs_to_us, EndCondition, PhaseKind, MAX_DURATION_S};
 
 impl SessionState {
     fn require(&self, ok: &[SessionStatus], command: &'static str) -> Result<(), SessionError> {
@@ -77,7 +77,11 @@ impl SessionState {
             }
             Command::Extend { added_us } => {
                 self.require(&[Running, Paused], "timer.extend")?;
-                if *added_us <= 0 {
+                // The end time of the phase must not overflow, so all
+                // extensions of a phase together have a limit.
+                let used_us = self.runs.last().map_or(0, |run| run.extended_us);
+                let free_us = secs_to_us(MAX_DURATION_S).saturating_sub(used_us);
+                if !(1..=free_us).contains(added_us) {
                     return Err(SessionError::InvalidExtension);
                 }
                 let step = self.current_step.ok_or(SessionError::NoActivePhase)?;

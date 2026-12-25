@@ -573,6 +573,23 @@ fn fr_mod_004_upcoming_cues_and_skip_and_extend() {
     );
 }
 
+/// All extensions of one phase together are at most the longest duration
+/// of a phase. A larger value would overflow the end time of the phase.
+#[test]
+fn fr_mod_007_the_extensions_of_a_phase_have_a_limit() {
+    let mut ap = Sim::new("issf_10m_ap_qualification");
+    ap.cmd(0, Command::Start);
+    let refused = Err(SessionError::InvalidExtension);
+    let extend = |added_us| Command::Extend { added_us };
+    assert_eq!(ap.try_cmd(S, extend(i64::MAX)), refused);
+    assert_eq!(ap.try_cmd(S, extend(86_400 * S + 1)), refused);
+    ap.cmd(S, extend(86_000 * S));
+    assert_eq!(ap.try_cmd(S, extend(401 * S)), refused);
+    ap.cmd(S, extend(400 * S));
+    ap.tick(900 * S);
+    assert!(phase_ends(&ap.log).is_empty(), "extended past 900 s");
+}
+
 fn invalid(json: &str) -> Vec<String> {
     match Preset::from_json(json) {
         Err(PresetError::Invalid(problems)) => problems.iter().map(|p| p.to_string()).collect(),
