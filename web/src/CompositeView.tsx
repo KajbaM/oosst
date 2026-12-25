@@ -63,9 +63,10 @@ export default function CompositeView({ shots, target }: Props) {
   // Series come from the core (session actor `series_index`, FR-SES-007).
   const statistics = useMemo(() => sessionStatistics(shots), [shots]);
   const groups = useMemo(() => seriesShots(shots, statistics), [shots, statistics]);
-  const [series, setSeries] = useState(0);
+  const [pickedSeries, setSeries] = useState(0);
   const [picked, setPicked] = useState<number[]>([]);
-  // 0 selects the series of the newest shot.
+  // 0 selects the series of the newest shot. An undo can remove the selected series.
+  const series = statistics.series.some((item) => item.number === pickedSeries) ? pickedSeries : 0;
   const currentSeries = series || statistics.trend.points.at(-1)?.series || 1;
   const scoped = useMemo(
     () =>
