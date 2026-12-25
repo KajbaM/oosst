@@ -16,9 +16,12 @@
 //!   (FR-DATA-009, docs/19 §3). `ci` runs it.
 //! - `traceability [--list]` Requirement ids without a test (docs/19 §5,
 //!   NFR-MAIN-002). `ci` fails when the uncovered Must ids grow.
+//! - `clean-temp` Deletes the entries of old test runs in the temporary
+//!   directory. `ci` runs it before the tests.
 
 mod bench;
 mod browser_install;
+mod clean_temp;
 mod core_purity;
 mod crosscheck;
 #[cfg(test)]
@@ -46,7 +49,7 @@ fn main() -> ExitCode {
         "ci" => match std::env::args().nth(2).as_deref() {
             None => rust_gates(&root),
             Some("checks") => rust_checks(&root),
-            Some("tests") => test_retry::run(&root),
+            Some("tests") => clean_temp::run().and_then(|()| test_retry::run(&root)),
             Some(_) => Err("usage: cargo xtask ci [checks|tests]".to_owned()),
         },
         "web" => web_gates(&root),
@@ -55,6 +58,7 @@ fn main() -> ExitCode {
         "coverage" => core_coverage(&root),
         "bench" => bench::run(&root),
         "crosscheck" => crosscheck::run(&root),
+        "clean-temp" => clean_temp::run(),
         "names" => names_check::run(&root),
         "links" => links_check::run(&root),
         "docs" => docs_html::run(&root),
@@ -85,7 +89,7 @@ fn main() -> ExitCode {
             return placeholders::run(&root, &std::env::args().skip(2).collect::<Vec<_>>())
         }
         _ => {
-            eprintln!("usage: cargo xtask <ci|web|all|schema|coverage|bench|crosscheck|names|links|changelog|placeholders|traceability|golden|version|release-check|package|licenses|sbom|docs>");
+            eprintln!("usage: cargo xtask <ci|web|all|schema|coverage|bench|crosscheck|clean-temp|names|links|changelog|placeholders|traceability|golden|version|release-check|package|licenses|sbom|docs>");
             return ExitCode::from(2);
         }
     };
@@ -110,6 +114,7 @@ fn workspace_root() -> PathBuf {
 
 fn rust_gates(root: &Path) -> Result<(), String> {
     source_checks(root)?;
+    clean_temp::run()?;
     // Run every test binary, so one CI run reports all failures. In CI a
     // failed test runs once more (docs/19 §2.6).
     test_retry::run(root)?;

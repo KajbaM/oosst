@@ -20,6 +20,7 @@ Earlier prototypes regressed between versions because tests were missing or not 
 Other rules:
 - The CI workflow runs the gates in jobs at the same time (NFR-MAIN-004, change `ci-parallel-jobs`): `checks` (each Rust gate except the tests, the web gates, the audit and the coverage), `rust-tests`, and `e2e` with the station of the job `build`. The required checks `test (ubuntu-22.04)` and `test (windows-latest)` collect the results. They fail when a gate fails or does not run.
 - `cargo xtask ci checks` and `cargo xtask ci tests` are the two parts of `cargo xtask ci`.
+- The station tests and the browser tests write to `<temp>/oosst-<test>-<id>`. A test keeps its folder, so that the data of a failed test stays. `cargo xtask clean-temp` deletes the entries that did not change for 24 h, and `cargo xtask ci` runs it before the tests.
 - Only `main` saves build caches. GitHub keeps 10 GB of caches for the repository, and a pull request can read only its own caches and the caches of its base branch and of `main`.
 - The CI job `rust-arm64` runs the two parts of `cargo xtask ci` on a Linux arm64 runner (`ubuntu-24.04-arm`), with the golden replay (NFR-PORT-006, change `raspberry-pi-station`). It does not run the e2e suite.
 - `oosst-core` must contain `#![forbid(unsafe_code)]`.
