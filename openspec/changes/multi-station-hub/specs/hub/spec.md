@@ -179,6 +179,10 @@ Priority: C (Could) · Milestone: - · Ref: 16 §7 · Origin: project owner requ
 - **WHEN** a lane answers the export of one session with the file of another session (`crates/oosst-station/src/history/archive_tests.rs`)
 - **THEN** the hub refuses the file, no session of the hub changes, and the tile of the lane shows the error
 
+#### Scenario: Failed session deleted on the station
+- **WHEN** the hub cannot copy a session, and the user then deletes this session on the station (`crates/oosst-station/src/hub_collect.rs`)
+- **THEN** the session leaves the number of failed sessions of the lane after 1 hour without a new try
+
 #### Scenario: Lane that answers slowly
 - **WHEN** one lane needs a long time for its answer (`crates/oosst-station/src/hub_collect.rs`)
 - **THEN** the hub collects the sessions of the other lanes in the same time, and it holds at most 2 session files in memory
