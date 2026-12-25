@@ -475,6 +475,26 @@ export interface StationStatus {
   wasmCoreVersion: string;
 }
 
+/**
+ * The camera gives no new frame in the last 3 answers of a running session.
+ * The answers from before the session and from a pause do not count: no
+ * session capture runs there (FR-CAP-008).
+ */
+export function cameraStalled(samples: readonly PollSample[]): boolean {
+  const recent = samples.slice(-3).map(({ doc }) => ({
+    running: doc.session.available && doc.session.status === 'running',
+    session: doc.session.available ? doc.session.session_id : null,
+    processed: doc.camera.performance?.processed,
+  }));
+  return (
+    recent.length === 3 &&
+    recent.every(
+      ({ running, session, processed }) =>
+        running && session === recent[0].session && processed === recent[0].processed,
+    )
+  );
+}
+
 /** Polls diagnostics every 2 s (and the camera settings every 10 s). */
 export function useStationStatus(): StationStatus {
   const [state, setState] = useState<StationStatus>(() => ({
@@ -501,13 +521,7 @@ export function useStationStatus(): StationStatus {
         samples.current = [...samples.current, { at_ms: at, doc }].filter(
           (sample) => at - sample.at_ms <= DROP_WINDOW_MS + POLL_MS,
         );
-        const recent = samples.current.slice(-3);
-        const stalled =
-          recent.length === 3 &&
-          recent.every(
-            (sample) =>
-              sample.doc.camera.performance?.processed === recent[0].doc.camera.performance?.processed,
-          );
+        const stalled = cameraStalled(samples.current);
         setState((current) => ({
           ...current,
           samples: samples.current,

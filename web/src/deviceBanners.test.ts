@@ -102,6 +102,17 @@ describe('FR-CAP-008 device loss banners', () => {
     expect(deviceBanners(value, true, true).map((banner) => banner.id)).toEqual(['camera', 'microphone']);
   });
 
+  it('fr_cap_008 a session that opens its camera shows no loss', () => {
+    const value = doc();
+    value.camera.performance = null;
+    value.camera.link = link('idle');
+    expect(deviceBanners(value, false, false)).toEqual([]);
+    // No frame for three answers, and a failed open.
+    expect(deviceBanners(value, true, false).map((banner) => banner.id)).toEqual(['camera']);
+    value.camera.link = link('lost', 'The camera is busy.');
+    expect(deviceBanners(value, false, false)[0]?.text).toMatch(/^Camera lost: The camera is busy\. /);
+  });
+
   it('fr_cap_008 a reason that is a sentence gives one period', () => {
     const value = doc();
     value.camera.performance = { ...performance, running: true };
