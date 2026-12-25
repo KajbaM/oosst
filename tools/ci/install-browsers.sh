@@ -52,13 +52,15 @@ install_webkit_packages() {
   if [ -n "$cache" ]; then
     mkdir -p "$cache"
     echo "Packages in the cache: $(find "$cache" -name '*.deb' | wc -l)"
+    # apt downloads a package that its mirror has in the same version, also
+    # when the command names the local file (84 MB of 159 MB on 2026-12-25,
+    # job 160199496358). It takes a file from its own archive folder. So put
+    # the packages there first.
+    find "$cache" -name '*.deb' -exec sudo cp -t "$archives" {} +
     if [ "${OOSST_APT_CACHE_HIT:-}" = true ] &&
       sudo apt-get install -y --no-install-recommends "$cache"/*.deb; then
       return 0
     fi
-    # apt downloads only the packages that it does not find here in the
-    # correct version.
-    find "$cache" -name '*.deb' -exec sudo cp -t "$archives" {} +
   fi
   try_3_times npx playwright install-deps webkit || return 1
   if [ -n "$cache" ]; then

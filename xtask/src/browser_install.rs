@@ -129,6 +129,11 @@ fn nfr_main_012_an_equal_runner_image_downloads_no_package() {
             "npx playwright install firefox webkit".to_owned(),
         ]
     );
+    assert_eq!(
+        packages(&run.file("archives")),
+        ["libwoff1_2.0.deb"],
+        "apt downloads the package again"
+    );
 
     // The packages do not agree with the image: Playwright installs them.
     std::fs::write(run.file("no-apt"), "").expect("file");
