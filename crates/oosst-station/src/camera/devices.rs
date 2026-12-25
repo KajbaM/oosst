@@ -313,6 +313,46 @@ mod tests {
         assert_eq!(profile().controls["gain"], json!(5));
     }
 
+    /// FR-CAP-007 "A save that fails": the profile in memory keeps its camera,
+    /// mode and control values, so the next open of the camera does not use a
+    /// value that the station refused.
+    #[test]
+    fn fr_cap_007_a_failed_save_does_not_change_the_profile() {
+        let folder =
+            std::env::temp_dir().join(format!("oosst-camera-refused-{}", uuid::Uuid::now_v7()));
+        let settings = folder.join("settings");
+        std::fs::create_dir_all(&settings).expect("folder");
+        let store = CameraSettingsStore::load_from(settings.join("station-settings.v1.json"));
+        let mode = |interval_denominator: u32| CameraModeSetting {
+            fourcc: "MJPG".to_owned(),
+            width: 640,
+            height: 480,
+            interval_numerator: 1,
+            interval_denominator,
+        };
+        store
+            .set_equipment("p", crate::camera::EquipmentCamera::default())
+            .expect("profile");
+        store.save_device("a", None).expect("select a");
+        store.save_mode("a", mode(60)).expect("mode");
+        store.save_control("a", "gain", json!(5)).expect("gain");
+        store.set_fallback_mode("a", Some(mode(30)));
+        // A file in the place of the folder: no save can work.
+        std::fs::remove_dir_all(&settings).expect("remove");
+        std::fs::write(&settings, b"").expect("file");
+        store.save_mode("a", mode(120)).expect_err("mode");
+        store
+            .save_control("a", "gain", json!(9))
+            .expect_err("control");
+        store.save_device("b", None).expect_err("select b");
+        let profile = store.equipment().expect("profile").1;
+        assert_eq!(profile.device_id.as_deref(), Some("a"));
+        assert_eq!(profile.mode, Some(mode(60)));
+        assert_eq!(profile.controls["gain"], json!(5));
+        assert_eq!(store.fallback_mode("a"), Some(mode(30)));
+        std::fs::remove_dir_all(folder).expect("cleanup");
+    }
+
     /// FR-CAP-002, FR-EXT-002: at a port without the saved mode, the camera
     /// runs a fallback mode. The stream list and the checks of the wizard
     /// describe the mode that runs.

@@ -1668,6 +1668,16 @@ impl CameraSettingsStore {
     /// Changes the settings and saves them. Nothing changes when the save
     /// fails. Equal settings are not written again.
     fn update(&self, update: impl FnOnce(&mut CameraSettings)) -> Result<(), String> {
+        self.update_then(update, || ())
+    }
+
+    /// As [`Self::update`], then calls `saved` before another change of the
+    /// settings can start. A failed save does not call it.
+    fn update_then(
+        &self,
+        update: impl FnOnce(&mut CameraSettings),
+        saved: impl FnOnce(),
+    ) -> Result<(), String> {
         let _writer = self
             .save
             .lock()
@@ -1682,6 +1692,7 @@ impl CameraSettingsStore {
             let serialized = serialize(&settings)?;
             let equal = serialized == serialize(&former)?;
             if equal && self.path.exists() && !self.damaged.is_marked() {
+                saved();
                 return Ok(());
             }
             self.damaged
@@ -1696,6 +1707,7 @@ impl CameraSettingsStore {
             .settings
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = settings;
+        saved();
         Ok(())
     }
 
@@ -1712,26 +1724,29 @@ impl CameraSettingsStore {
         let known = self.snapshot();
         let mode = known.modes.get(device_id).cloned();
         let controls = known.controls.get(device_id).cloned();
-        self.update_equipment(|camera| {
-            let other_camera = camera
-                .device_id
-                .as_deref()
-                .is_some_and(|id| id != device_id);
-            let no_camera = camera.device_id.is_none();
-            if other_camera || (no_camera && mode.is_some()) {
-                camera.mode = mode;
-            }
-            if other_camera || (no_camera && controls.is_some()) {
-                camera.controls = controls.unwrap_or_default();
-            }
-            camera.device_id = Some(device_id.to_owned());
-            camera.identity.clone_from(&identity);
-        });
-        self.update(|settings| {
+        let stored = identity.clone();
+        let select = |settings: &mut CameraSettings| {
             settings.selected_device_id = Some(device_id.to_owned());
-            if let Some(identity) = identity {
+            if let Some(identity) = stored {
                 settings.identities.insert(device_id.to_owned(), identity);
             }
+        };
+        self.update_then(select, || {
+            self.update_equipment(|camera| {
+                let other_camera = camera
+                    .device_id
+                    .as_deref()
+                    .is_some_and(|id| id != device_id);
+                let no_camera = camera.device_id.is_none();
+                if other_camera || (no_camera && mode.is_some()) {
+                    camera.mode = mode;
+                }
+                if other_camera || (no_camera && controls.is_some()) {
+                    camera.controls = controls.unwrap_or_default();
+                }
+                camera.device_id = Some(device_id.to_owned());
+                camera.identity = identity;
+            });
         })?;
         // The link belongs to the selected camera (FR-CAP-008). A preview
         // of this camera can run already.
@@ -1933,24 +1948,27 @@ impl CameraSettingsStore {
     /// (FR-CAP-007). The settings file keeps the last value per camera,
     /// which applies when no profile is current.
     fn save_control(&self, device_id: &str, control_id: &str, value: Value) -> Result<(), String> {
-        self.update_equipment_for(device_id, |camera| {
-            camera.controls.insert(control_id.to_owned(), value.clone());
-        });
-        self.update(|settings| {
-            settings
-                .controls
-                .entry(device_id.to_owned())
-                .or_default()
-                .insert(control_id.to_owned(), value);
+        let last = value.clone();
+        let store = |settings: &mut CameraSettings| {
+            let controls = settings.controls.entry(device_id.to_owned()).or_default();
+            controls.insert(control_id.to_owned(), last);
+        };
+        self.update_then(store, || {
+            self.update_equipment_for(device_id, |camera| {
+                camera.controls.insert(control_id.to_owned(), value);
+            });
         })
     }
 
     /// Saves the mode that the user selected. It replaces a fallback mode.
     fn save_mode(&self, device_id: &str, mode: CameraModeSetting) -> Result<(), String> {
-        self.set_fallback_mode(device_id, None);
-        self.update_equipment_for(device_id, |camera| camera.mode = Some(mode.clone()));
-        self.update(|settings| {
-            settings.modes.insert(device_id.to_owned(), mode);
+        let last = mode.clone();
+        let store = |settings: &mut CameraSettings| {
+            settings.modes.insert(device_id.to_owned(), last);
+        };
+        self.update_then(store, || {
+            self.set_fallback_mode(device_id, None);
+            self.update_equipment_for(device_id, |camera| camera.mode = Some(mode));
         })
     }
 
