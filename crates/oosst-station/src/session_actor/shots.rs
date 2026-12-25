@@ -28,10 +28,6 @@ use serde_json::{json, Value};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-/// Samples kept per shot for metric recomputation: the longest control
-/// window (5 s, `metrics.control_time_ms`) plus margin.
-const METRIC_HISTORY_US: i64 = 5_500_000;
-
 /// The samples before the control window C that the actor keeps for each
 /// shot (`shot_points`). The patch reads W[-C, 0] only, so 0.5 s more is
 /// enough, and a long session stays small (NFR-REL-002).
@@ -367,8 +363,8 @@ impl Actor {
         let mut changes = Vec::new();
         let (episode_start_us, episode_id, metrics) = if let Some(run) = run {
             let end_us = run.last_us.min(t_us + post_shot_us());
-            let valid = self.run_samples(run.start_us, run.start_us, end_us).len() as u64;
-            let points = self.run_samples(run.start_us, t_us - METRIC_HISTORY_US, end_us);
+            let points = self.run_samples(run.start_us, end_us);
+            let valid = points.len() as u64;
             let attached = self.episodes.as_mut().map(|tracker| {
                 tracker.attach_promoted(
                     id,
@@ -452,11 +448,12 @@ impl Actor {
         Ok(id)
     }
 
-    /// The recorded samples of the run that starts at `start_us`, in
-    /// [from_us, to_us]: from the live trace when it is that run, else from
-    /// the point ring (FR-TRK-002).
-    fn run_samples(&self, start_us: i64, from_us: i64, to_us: i64) -> Vec<TracePoint> {
-        let in_range = |p: &TracePoint| p.t_us >= from_us && p.t_us <= to_us;
+    /// The recorded samples of the run that starts at `start_us`, up to
+    /// `to_us`: from the live trace when it is that run, else from the point
+    /// ring (FR-TRK-002). The aiming time reads the whole run, not only the
+    /// control time (FR-MET-001, docs/11 §2.1).
+    fn run_samples(&self, start_us: i64, to_us: i64) -> Vec<TracePoint> {
+        let in_range = |p: &TracePoint| p.t_us >= start_us && p.t_us <= to_us;
         if self.trace_gate.episode_start_us() == Some(start_us) {
             return self
                 .trace_gate
@@ -583,7 +580,7 @@ impl Actor {
         self.settings = Arc::new(settings);
     }
 
-    /// Core shot metrics from the live trace's samples around `t_us`.
+    /// Core shot metrics from all samples of the live trace.
     fn compute_metrics(
         &self,
         id: u32,
@@ -593,12 +590,7 @@ impl Actor {
         previous_us: Option<i64>,
         fire_mode: Option<FireMode>,
     ) -> Option<Value> {
-        let points: Vec<TracePoint> = self
-            .trace_gate
-            .points()
-            .into_iter()
-            .filter(|p| p.t_us >= t_us - METRIC_HISTORY_US)
-            .collect();
+        let points = self.trace_gate.points();
         self.metrics_for(
             id,
             &points,
@@ -698,11 +690,7 @@ impl Actor {
             .collect();
         for index in due {
             let shot = self.snapshot.shots[index].clone();
-            let points = self.run_samples(
-                shot.episode_start_us,
-                shot.t_us - METRIC_HISTORY_US,
-                shot.t_us + window,
-            );
+            let points = self.run_samples(shot.episode_start_us, shot.t_us + window);
             self.observe_drift(&shot, &points);
             let previous_us = self.previous_shot_us(shot.t_us);
             let metrics = if points.iter().any(|p| p.t_us <= shot.t_us) {

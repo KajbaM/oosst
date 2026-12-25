@@ -182,6 +182,38 @@ async fn fr_met_002_a_settings_change_applies_to_the_next_session() {
     session.cleanup();
 }
 
+/// FR-MET-001 "Long aiming time": the aim stays on the target for 12 s
+/// before the shot. The live aiming time counts the whole stay, at the
+/// decision and after the follow-through, as a read of the stored session.
+#[tokio::test]
+async fn fr_met_001_the_live_aiming_time_counts_the_whole_stay() {
+    let mut session = Session::new("live-long-aim", 0).await;
+    let shot_us = 12_000_000;
+    super::tests_flush::feed(&mut session.actor, session.origin, 0, shot_us);
+    session
+        .actor
+        .decide_shot(
+            shot_us,
+            view::SoundSource::Camera,
+            super::tests::camera_aim(0.0, 0.0),
+            true,
+        )
+        .expect("shot");
+    let aiming_time = |actor: &Actor| {
+        actor.snapshot.shots[0].metrics.as_ref().expect("metrics")["aiming_time_s"]
+            .as_f64()
+            .expect("aiming time")
+    };
+    let created = aiming_time(&session.actor);
+    session.t_us = shot_us;
+    session.settle().await;
+    let completed = aiming_time(&session.actor);
+    assert!((created - 12.0).abs() < 0.1, "at the decision: {created} s");
+    assert!((completed - 12.0).abs() < 0.1, "complete: {completed} s");
+    assert!(session.assert_live_equals_stored() > 5);
+    session.cleanup();
+}
+
 #[tokio::test]
 async fn fr_met_002_live_metrics_of_a_promoted_shot() {
     let mut session = Session::new("live-promotion", 6).await;
