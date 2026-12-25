@@ -972,6 +972,57 @@ impl Actor {
         Ok(plan)
     }
 
+    /// Moves the samples in memory from `from_us` (all when `None`) by Δ.
+    fn move_samples(&mut self, dx_mm: f64, dy_mm: f64, from_us: Option<i64>) {
+        let moves = |t_us: i64| from_us.is_none_or(|from| t_us >= from);
+        self.trace_gate.translate_from(dx_mm, dy_mm, from_us);
+        for recorded in self.recorded_points.iter_mut().chain(&mut self.run_points) {
+            if moves(recorded.point.t_us) {
+                recorded.point.x_mm += dx_mm;
+                recorded.point.y_mm += dy_mm;
+            }
+        }
+        for frame in &mut self.recorded_frames {
+            if moves(frame.t_us) {
+                if let Some((x, y)) = &mut frame.aim_mm {
+                    *x += dx_mm;
+                    *y += dy_mm;
+                }
+            }
+        }
+        // The moved samples change the patch inputs of all shots.
+        self.patch_keys.clear();
+        for kept in self.shot_points.values_mut() {
+            let kept = Arc::make_mut(kept);
+            let shot_us = kept.shot_us;
+            for point in kept
+                .points
+                .iter_mut()
+                .filter(|p| moves(shot_us + i64::from(p.dt_us)))
+            {
+                point.x_mm += dx_mm;
+                point.y_mm += dy_mm;
+            }
+        }
+    }
+
+    /// Takes back the corrections that a failed write did not store: the
+    /// samples in memory move back, and no later write moves the stored
+    /// samples (NFR-REL-001, FR-CAL-014). The rollback of the snapshot
+    /// takes back the shots, the scores and the zero.
+    pub(super) fn take_back_shifts(&mut self) {
+        for shift in std::mem::take(&mut self.pending_shifts).into_iter().rev() {
+            self.move_samples(-shift.dx_mm, -shift.dy_mm, shift.from_us);
+            // A camera sample after the correction still has the old zero:
+            // the station stores the new zero after the commit.
+            if let Some(applied_us) = shift.applied_us {
+                if self.snapshot.input_mode == "camera" {
+                    self.move_samples(shift.dx_mm, shift.dy_mm, Some(applied_us + 1));
+                }
+            }
+        }
+    }
+
     /// The one application path of a planned zero change (last-shot
     /// correction or manual zero change): shots in scope move by Δ and are
     /// re-scored, samples in scope move, the zero and the audit entry are
@@ -1042,37 +1093,8 @@ impl Actor {
                 self.emit_shot_record("shot.updated", t_us, index);
             }
         }
-        self.trace_gate
-            .translate_from(plan.dx_mm, plan.dy_mm, plan.from_us);
+        self.move_samples(plan.dx_mm, plan.dy_mm, plan.from_us);
         self.snapshot.move_sound_events(plan);
-        for recorded in self.recorded_points.iter_mut().chain(&mut self.run_points) {
-            if plan.moves_sample(recorded.point.t_us) {
-                recorded.point.x_mm += plan.dx_mm;
-                recorded.point.y_mm += plan.dy_mm;
-            }
-        }
-        for frame in &mut self.recorded_frames {
-            if plan.moves_sample(frame.t_us) {
-                if let Some((x_mm, y_mm)) = &mut frame.aim_mm {
-                    *x_mm += plan.dx_mm;
-                    *y_mm += plan.dy_mm;
-                }
-            }
-        }
-        // The moved samples change the patch inputs of all shots.
-        self.patch_keys.clear();
-        for kept in self.shot_points.values_mut() {
-            let kept = Arc::make_mut(kept);
-            let shot_us = kept.shot_us;
-            for point in kept
-                .points
-                .iter_mut()
-                .filter(|p| plan.moves_sample(shot_us + i64::from(p.dt_us)))
-            {
-                point.x_mm += plan.dx_mm;
-                point.y_mm += plan.dy_mm;
-            }
-        }
         self.pending_shifts.push(history::SampleShift {
             from_us: plan.from_us,
             dx_mm: plan.dx_mm,

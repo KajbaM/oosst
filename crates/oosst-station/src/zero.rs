@@ -42,9 +42,16 @@ fn default_scope(state: &AppState) -> CorrectionScope {
     }
 }
 
+/// One zero change at a time. A change reads Z, moves the shots and then
+/// stores the new Z. Two changes that read the same Z would move the shots
+/// two times and store Z one time (FR-CAL-014).
+static CHANGE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 /// The session, the selected camera of a camera session, and Z before a
-/// zero change.
+/// zero change. The next zero change waits until this value is dropped, so
+/// keep it until the new Z is stored.
 pub(crate) struct ZeroBase {
+    _turn: tokio::sync::MutexGuard<'static, ()>,
     session_id: String,
     target_id: String,
     /// The selected camera of a camera session. Z is in its calibration.
@@ -56,6 +63,7 @@ pub(crate) struct ZeroBase {
 /// current calibration version, else of the camera calibration.
 /// Simulator sessions start from the session zero.
 pub(crate) async fn zero_base(state: &AppState) -> Result<ZeroBase, ApiError> {
+    let turn = CHANGE.lock().await;
     let current = snapshot(state).await?;
     let Some(session_id) = current.session_id.clone() else {
         return Err((StatusCode::CONFLICT, "No session is active".to_owned()));
@@ -94,6 +102,7 @@ pub(crate) async fn zero_base(state: &AppState) -> Result<ZeroBase, ApiError> {
         },
     };
     Ok(ZeroBase {
+        _turn: turn,
         session_id,
         target_id: current.target_id,
         camera: camera.map(|(device, _, _)| device),

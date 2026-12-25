@@ -1058,6 +1058,57 @@ async fn feed(
     }
 }
 
+/// FR-CAL-014 "Zero changes at the same time": four devices nudge the zero
+/// of a camera session at the same time. The stored zero moves four steps,
+/// as the shots of the session do.
+#[tokio::test]
+async fn fr_cal_014_zero_changes_at_the_same_time_all_count() {
+    use crate::zero::{change_zero, ZeroRequest};
+    use axum::{extract::State, Json};
+    use oosst_core::correction::{CorrectionScope, NudgeArrow, ZeroChange};
+    let ManualRig {
+        folder,
+        store,
+        writer,
+        camera,
+        commands,
+        state,
+    } = manual_rig();
+    crate::calibration_sync::import(&state)
+        .await
+        .expect("import");
+    ask(&commands, |reply| Command::NewSession {
+        spec: NewSessionSpec {
+            title: "Zero changes".into(),
+            target_id: TARGET.into(),
+            input_mode: "camera".into(),
+            ..NewSessionSpec::default()
+        },
+        reply,
+    })
+    .await;
+    let nudge = || {
+        let request = ZeroRequest {
+            change: ZeroChange::Nudge {
+                direction: NudgeArrow::Right,
+                step_mm: 0.5,
+            },
+            scope: Some(CorrectionScope::Session),
+        };
+        change_zero(State(state.clone()), Json(request))
+    };
+    let answers = tokio::join!(nudge(), nudge(), nudge(), nudge());
+    for answer in [answers.0, answers.1, answers.2, answers.3] {
+        let _ = answer.expect("nudge");
+    }
+    let session = crate::session_api::snapshot(&state).await.expect("session");
+    let moved: f64 = session.corrections.iter().map(|c| c.dx_mm).sum();
+    let version = camera.calibration_version(TARGET).expect("version");
+    assert_eq!((moved, version.params.zero_mm), (2.0, [2.0, 0.0]));
+    drop((state, store, writer));
+    let _ = std::fs::remove_dir_all(folder);
+}
+
 /// FR-CAL-012, FR-CAL-011, FR-CAL-015: in a camera session, a nudge one
 /// step right (`POST /api/v1/session/zero`) adds `calibration.nudge_step_mm`
 /// to zero x and stores a `nudge` version. A numeric zero entry stores a
