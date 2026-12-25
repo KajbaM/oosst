@@ -37,6 +37,7 @@ pub mod delay;
 pub mod equipment;
 pub mod exclusion;
 mod faces;
+mod file_values;
 pub mod kind;
 mod metadata;
 pub mod mode_presets;

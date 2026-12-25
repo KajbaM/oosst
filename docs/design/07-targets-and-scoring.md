@@ -105,6 +105,7 @@ Diameters are in mm. "Black" is the black aiming area, which is the **detection 
 
 Validation rules, enforced by the core and the custom-target editor:
 - Ring scores are strictly decreasing integers and diameters strictly increasing.
+- Each size is more than 0 mm and 10 000 mm or less (*2026-12-25*, `session-file-values`): the scoring calculates with integer micrometres (§4), and this limit keeps each product in the range of an `i64`.
 - `detection_reference.diameter_mm` > 0. `inner_ten.rule` ∈ {`none`, `touch`, `shot_out`, `decimal_threshold`}.
 - `gauging` ∈ {`outward`, `inward`}. Inward gauging is used by some non-ISSF national targets.
 - For `decimal.model = linear`, the ring radius step must be uniform within ±0.05 mm. Otherwise the model must be `per_band`.

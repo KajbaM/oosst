@@ -37,15 +37,18 @@
       "properties": {
         "width_mm": {
           "type": "number",
-          "exclusiveMinimum": 0
+          "exclusiveMinimum": 0,
+          "maximum": 10000
         },
         "height_mm": {
           "type": "number",
-          "exclusiveMinimum": 0
+          "exclusiveMinimum": 0,
+          "maximum": 10000
         },
         "min_visible_mm": {
           "type": "number",
-          "exclusiveMinimum": 0
+          "exclusiveMinimum": 0,
+          "maximum": 10000
         }
       }
     },
@@ -67,7 +70,8 @@
           },
           "diameter_mm": {
             "type": "number",
-            "exclusiveMinimum": 0
+            "exclusiveMinimum": 0,
+            "maximum": 10000
           }
         },
         "additionalProperties": false
@@ -81,7 +85,8 @@
     },
     "ring_line_width_mm": {
       "type": "number",
-      "exclusiveMinimum": 0
+      "exclusiveMinimum": 0,
+      "maximum": 10000
     },
     "black": {
       "type": "object",
@@ -91,7 +96,8 @@
       "properties": {
         "diameter_mm": {
           "type": "number",
-          "exclusiveMinimum": 0
+          "exclusiveMinimum": 0,
+          "maximum": 10000
         },
         "covers": {
           "type": "string"
@@ -132,7 +138,8 @@
         },
         "reference_diameter_mm": {
           "type": "number",
-          "exclusiveMinimum": 0
+          "exclusiveMinimum": 0,
+          "maximum": 10000
         },
         "threshold_tenths": {
           "type": "integer",
@@ -182,7 +189,8 @@
     },
     "default_projectile_diameter_mm": {
       "type": "number",
-      "exclusiveMinimum": 0
+      "exclusiveMinimum": 0,
+      "maximum": 10000
     },
     "gauging": {
       "enum": [
@@ -231,7 +239,8 @@
         },
         "diameter_mm": {
           "type": "number",
-          "exclusiveMinimum": 0
+          "exclusiveMinimum": 0,
+          "maximum": 10000
         }
       }
     },
