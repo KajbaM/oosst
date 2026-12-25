@@ -453,6 +453,8 @@ A JSON request body must match the type of its route. An unknown field, a missin
 
 *Added 2026-12-22 (NFR-SEC-003, `api-input-validation`).* A request body must be a JSON object. The station refuses an array, a number, `null` and text that is not JSON with 400 `invalid_args`. A wrong value in the path or in the query gets the same answer. Only `POST /api/v1/history/import` takes a file.
 
+*Added 2026-12-25 (NFR-REL-015, `finish-changes`).* A request that changes something (each method except `GET` and `HEAD`) runs to its end after the station has read the body, also when the client closes the connection before the answer. A client that got no answer reads the state again before it repeats a change.
+
 ### 4.1 System and devices
 - `GET /api/v1/info`: `name`, `version`, `simulator`, `devices` (`native` or `simulated`), `scenario`, `platform`, `mode` (`station` or `hub`), `station_id`, `station_name`, `lane_number`, `epoch` and `time_unix_ms`. `epoch` is another value for each run of the station (*2026-12-23*). `time_unix_ms` is the clock of the station (*2026-12-24*).
   - *Added 2026-12-20 (FR-HUB-001, `multi-station-hub`).* `mode` is `station`, or `hub` when the station runs with `--hub`.

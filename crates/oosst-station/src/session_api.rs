@@ -524,13 +524,6 @@ pub async fn correct_shot(
     State(state): State<AppState>,
     Json(request): Json<CorrectShotRequest>,
 ) -> Result<Json<Value>, ApiError> {
-    crate::camera_change(apply_shot_correction(state, request)).await
-}
-
-async fn apply_shot_correction(
-    state: AppState,
-    request: CorrectShotRequest,
-) -> Result<Json<Value>, ApiError> {
     let plan = ask(&state, |reply| Command::CorrectShot {
         shot_number: request.shot_number,
         x_mm: request.x_mm,
