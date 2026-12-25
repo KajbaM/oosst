@@ -39,7 +39,7 @@ Each numbered group is one pull request of 800 changed lines or less. In each gr
 ## 7. Serial adapter
 
 - [ ] 7.1 Tests with a pseudo terminal (Linux) and an in-memory port (Windows): hello, data, unplug, reconnect (FR-SEN-007)
-- [ ] 7.2 `serialport` adapter, after the owner accepts ADR-026; licence exception for `MPL-2.0` in `deny.toml`
+- [ ] 7.2 `serialport` adapter (`default-features = false`, so that the `.deb` needs only `libc6`), after the owner accepts ADR-026; licence exception for `MPL-2.0` in `deny.toml`
 - [ ] 7.3 Group `dialout` for the service user in the `.deb`; permission text in the UI
 
 ## 8. UI
@@ -51,7 +51,7 @@ Each numbered group is one pull request of 800 changed lines or less. In each gr
 
 ## 9. Load
 
-- [ ] 9.1 Soak variant with all simulated sensors; compare the aim latency p95 and the drops with the soak without sensors
+- [x] 9.1 Soak variant with all simulated sensors (`OOSST_SOAK_SENSORS=1`); compare the aim latency p95 and the drops with the soak without sensors
 - [ ] 9.2 The same run on the Raspberry Pi 4 test device
 
 ## 10. Hardware tests (need a board; not a condition for groups 1 to 8)
