@@ -1,6 +1,7 @@
 import { AlertTriangle, Download } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { core_version } from '../../../pkg/oosst_wasm';
+import { download } from '../../download';
 import { localDay } from '../../historyScope';
 import { t } from '../../i18n';
 import type { ToolSetup } from '../SetupFields';
@@ -20,15 +21,6 @@ import { svgDocument } from './svgWriter';
 
 type Paper = 'a4' | 'a3' | 'letter' | 'custom';
 type Source = 'distance' | 'manual';
-
-function download(name: string, blob: Blob) {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = name;
-  link.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
 
 /**
  * The Target print tool (FR-TOOL-001, FR-PAR-010, docs/13 §9). The scale

@@ -186,14 +186,3 @@ export function targetSvg(target: Target, shots: Shot[], faces?: Snapshot['faces
   }
   return svgDocument({ width_mm: left, height_mm: height, primitives });
 }
-
-/** Starts the download of a file. */
-export function download(name: string, content: Blob | string, type: string) {
-  const blob = typeof content === 'string' ? new Blob([content], { type }) : content;
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = name;
-  link.click();
-  URL.revokeObjectURL(url);
-}

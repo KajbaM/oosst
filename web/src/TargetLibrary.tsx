@@ -2,6 +2,7 @@ import { useCanvasRevision } from './canvasRestore';
 import { useEffect, useRef, useState } from 'react';
 import { Copy, Download, Pencil, Target as TargetIcon, Trash2, Upload } from 'lucide-react';
 import { errorProblems, RequestError, requestJson, stationFetch } from './api';
+import { downloadFromStation } from './download';
 import { t } from './i18n';
 import { mergePatch, type JsonObject } from './presetForm';
 import TargetEditor from './TargetEditor';
@@ -41,11 +42,6 @@ function TargetPreview({ target, name }: { target: Target; name: string }) {
       style={{ width: PREVIEW_PX, height: PREVIEW_PX }}
     />
   );
-}
-
-/** The file name of a `Content-Disposition` header, else `fallback`. */
-function fileName(disposition: string | null, fallback: string): string {
-  return /filename="([^"]+)"/.exec(disposition ?? '')?.[1] ?? fallback;
 }
 
 interface TargetRow {
@@ -115,15 +111,9 @@ export default function TargetLibrary() {
   async function exportTarget(id: string) {
     setError('');
     try {
-      // fetch sends the client token of a paired client; a plain link does not.
-      const response = await stationFetch(`/api/v1/targets/${encodeURIComponent(id)}/export`);
-      if (!response.ok) throw new RequestError(await response.text());
-      const url = URL.createObjectURL(await response.blob());
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = fileName(response.headers.get('content-disposition'), `${id}.json`);
-      link.click();
-      URL.revokeObjectURL(url);
+      await downloadFromStation(`/api/v1/targets/${encodeURIComponent(id)}/export`, {
+        fallback: `${id}.json`,
+      });
     } catch (reason) {
       setError(t('targets.exportError', { message: errorProblems(reason) }));
     }

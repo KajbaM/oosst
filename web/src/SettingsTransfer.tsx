@@ -1,7 +1,8 @@
 import { Download, FileJson, Upload } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { errorMessage, RequestError, requestJson, stationFetch } from './api';
+import { errorMessage, requestJson } from './api';
 import './Library.css';
+import { downloadFromStation } from './download';
 import { t } from './i18n';
 import { DialogFocus } from './keyboard';
 import { importProblems, isImportPlan, planLines, type ImportPlan } from './importPlan';
@@ -22,14 +23,9 @@ export default function SettingsTransfer() {
     setProblems([]);
     setStatus('');
     try {
-      const response = await stationFetch(`/api/v1/settings/export${equipment ? '?equipment=true' : ''}`);
-      if (!response.ok) throw new RequestError(await response.text());
-      const url = URL.createObjectURL(await response.blob());
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = 'oosst-settings.json';
-      link.click();
-      URL.revokeObjectURL(url);
+      await downloadFromStation(`/api/v1/settings/export${equipment ? '?equipment=true' : ''}`, {
+        name: 'oosst-settings.json',
+      });
     } catch (reason) {
       setProblems([errorMessage(reason)]);
     }

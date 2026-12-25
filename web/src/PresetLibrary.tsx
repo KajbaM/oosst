@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Copy, Download, ListChecks, Pencil, Save, Trash2, Upload } from 'lucide-react';
 import { errorProblems, RequestError, requestJson, stationFetch } from './api';
+import { downloadFromStation } from './download';
 import { t, type MessageKey } from './i18n';
 import PresetEditor from './PresetEditor';
 import { mergePatch, type JsonObject } from './presetForm';
@@ -13,11 +14,6 @@ const sourceTag: Record<PresetSummary['source'], MessageKey> = {
   custom: 'presets.source.custom',
   imported: 'presets.source.imported',
 };
-
-/** The file name of a `Content-Disposition` header, else `fallback`. */
-function fileName(disposition: string | null, fallback: string): string {
-  return /filename="([^"]+)"/.exec(disposition ?? '')?.[1] ?? fallback;
-}
 
 /**
  * Settings → Presets (docs/13 §7.4; FR-SET-007, FR-MOD-005). The page lists
@@ -95,15 +91,9 @@ export default function PresetLibrary() {
   async function exportPreset(id: string) {
     setError('');
     try {
-      // fetch sends the client token of a paired client; a plain link does not.
-      const response = await stationFetch(`/api/v1/presets/${encodeURIComponent(id)}/export`);
-      if (!response.ok) throw new RequestError(await response.text());
-      const url = URL.createObjectURL(await response.blob());
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = fileName(response.headers.get('content-disposition'), `${id}.json`);
-      link.click();
-      URL.revokeObjectURL(url);
+      await downloadFromStation(`/api/v1/presets/${encodeURIComponent(id)}/export`, {
+        fallback: `${id}.json`,
+      });
     } catch (reason) {
       setError(t('presets.exportError', { message: errorProblems(reason) }));
     }
