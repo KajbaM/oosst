@@ -181,3 +181,42 @@ async fn fr_set_011_dry_run_reports_and_import_applies_without_duplicates() {
     assert_eq!(again["changed_keys"], json!([]));
     assert_eq!(custom_count(port).await, 1);
 }
+
+/// FR-SET-001: an export of 0.8.6 has each value, also the former
+/// detection defaults. An import takes the new defaults, and it keeps the
+/// values that the user selected. The export of this version has only the
+/// changed values.
+#[tokio::test]
+async fn fr_set_011_export_of_an_older_version_gets_the_new_defaults() {
+    let folder = folder("settings-old-export");
+    let station = start(&folder, &[]).await;
+    let port = station.port;
+    let (_, before) = call(port, "GET", "/api/v1/settings/app", None).await;
+    let settings = json!({
+        "d1": {"r_max_pct": 25.0},
+        "gate": {"radius_pct": 8.0, "jump_pct": 0.9},
+    });
+    let old = json!({"schema": "oosst.settings_export.v1", "settings": settings, "presets": []});
+    let (status, plan) = call(port, "POST", "/api/v1/settings/import", Some(old)).await;
+    assert_eq!(status, 200, "{plan}");
+    assert_eq!(plan["changed_keys"], json!(["gate.jump_pct"]));
+    let (_, after) = call(port, "GET", "/api/v1/settings/app", None).await;
+    assert_eq!(after["settings"]["gate"]["jump_pct"], 0.9);
+    for (group, key) in [("d1", "r_max_pct"), ("gate", "radius_pct")] {
+        let (new, default) = (
+            &after["settings"][group][key],
+            &before["settings"][group][key],
+        );
+        assert_eq!(new, default, "{group}.{key}");
+    }
+    let (_, file) = call(port, "GET", "/api/v1/settings/export", None).await;
+    assert_eq!(file["changes_only"], true);
+    assert_eq!(file["settings"], json!({"gate": {"jump_pct": 0.9}}));
+    // The same values in a file of this version are the choice of the user.
+    let new = json!({"schema": "oosst.settings_export.v1", "changes_only": true,
+        "settings": settings, "presets": []});
+    let (status, done) = call(port, "POST", "/api/v1/settings/import", Some(new)).await;
+    assert_eq!(status, 200, "{done}");
+    let (_, chosen) = call(port, "GET", "/api/v1/settings/app", None).await;
+    assert_eq!(chosen["settings"]["d1"]["r_max_pct"], 25.0);
+}

@@ -245,7 +245,11 @@ pub async fn export(
         "schema": EXPORT_SCHEMA,
         "core_version": oosst_core::VERSION,
         "exported_utc": now_utc(),
-        "settings": portable(serde_json::to_value(&*state.app_settings.base()).unwrap_or(Value::Null)),
+        // Only the changed values: an import into a later version takes its defaults.
+        "changes_only": true,
+        "settings": portable(
+            crate::app_settings::changed_values(&state.app_settings.base()).unwrap_or(Value::Null),
+        ),
         "presets": presets,
     });
     if query.equipment {
@@ -306,6 +310,10 @@ fn plan(
         Some(settings @ Value::Object(_)) => {
             // The file is a full layer over the defaults (forward compatible).
             let mut settings = settings.clone();
+            // A file of 0.8.6 or older has each value, also the former defaults.
+            if file["changes_only"].as_bool() != Some(true) {
+                crate::app_settings::drop_former_defaults_logged("settings import", &mut settings);
+            }
             // Design decision 6: an imported file takes the `dry` gate set
             // and the live delay of the current equipment profile.
             crate::app_settings::migrate_shot_logged(

@@ -44,6 +44,10 @@ pub(crate) const PROVISIONAL: MigrateContext = MigrateContext {
 #[derive(Serialize, Deserialize)]
 struct SettingsFile {
     schema: String,
+    /// True when `settings` has only the values that differ from the
+    /// defaults. A file of 0.8.6 or older has no mark and has each value.
+    #[serde(default)]
+    changes_only: bool,
     settings: Value,
 }
 
@@ -362,6 +366,31 @@ pub(crate) fn migrate_units_logged(source: &str, document: &mut Value, context: 
     }
 }
 
+/// Removes the former defaults of a complete settings document of 0.8.6
+/// or older, so that the new defaults apply (core `drop_former_defaults`),
+/// and logs each removed key (A10).
+pub(crate) fn drop_former_defaults_logged(source: &str, document: &mut Value) {
+    for dropped in oosst_core::settings::drop_former_defaults(document) {
+        tracing::info!(
+            source,
+            key = %dropped.key,
+            old = %dropped.old,
+            new = %dropped.new,
+            "a former default changed to the new default"
+        );
+    }
+}
+
+/// The merge patch from the defaults to `settings`. Only these values are
+/// stored, so that a new default of a later version applies to each
+/// setting that the user did not change.
+pub(crate) fn changed_values(settings: &Settings) -> serde_json::Result<Value> {
+    Ok(crate::settings_transfer::merge_diff(
+        &serde_json::to_value(Settings::default())?,
+        &serde_json::to_value(settings)?,
+    ))
+}
+
 fn log_shot_changes(source: &str, changes: &[ShotKeyChange]) {
     for change in changes {
         let new_key = change.new_key.as_deref().unwrap_or("none");
@@ -408,7 +437,7 @@ pub(crate) fn stored_settings(
 
 /// Logs a stored value of the removed `classic` trace colour preset. The
 /// core is pure and reads the value as `oosst_default` without a log
-/// (FR-PAR-002, docs/21 Q-UX-2, A10). The next save writes `oosst_default`.
+/// (FR-PAR-002, docs/21 Q-UX-2, A10). The next save writes no `classic`.
 fn log_migrated_values(source: &str, document: &Value) {
     let key = "display.trace_color_preset";
     if let Some(old) = document
@@ -429,6 +458,9 @@ fn log_migrated_values(source: &str, document: &Value) {
 fn parse(text: &str, image_width: Option<u32>) -> Result<Parsed, String> {
     let mut file: SettingsFile = serde_json::from_str(text).map_err(|e| e.to_string())?;
     log_retired("settings file", &mut file.settings);
+    if !file.changes_only {
+        drop_former_defaults_logged("settings file", &mut file.settings);
+    }
     migrate_units_logged(
         "settings file",
         &mut file.settings,
@@ -455,7 +487,8 @@ fn parse(text: &str, image_width: Option<u32>) -> Result<Parsed, String> {
 fn write_atomically(path: &Path, settings: &Settings) -> Result<(), String> {
     let file = SettingsFile {
         schema: FILE_SCHEMA.to_owned(),
-        settings: serde_json::to_value(settings).map_err(|e| e.to_string())?,
+        changes_only: true,
+        settings: changed_values(settings).map_err(|e| e.to_string())?,
     };
     let text = serde_json::to_string_pretty(&file).map_err(|e| e.to_string())?;
     crate::stored_file::replace(path, text.as_bytes(), crate::stored_file::Access::Default)
@@ -494,6 +527,67 @@ mod tests {
         assert_eq!(*reopened.current(), *updated);
         let saved: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(saved["schema"], FILE_SCHEMA);
+    }
+
+    /// A3: the file has only the changed values, so a new default of a
+    /// later version applies to the other settings.
+    #[test]
+    fn fr_set_001_the_file_has_only_the_changed_values() {
+        let path = temp_path("settings.v2.json");
+        let store = AppSettingsStore::load_from(path.clone());
+        let saved = |path: &Path| -> Value {
+            serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+        };
+        store
+            .patch(&json!({"d1": {"r_max_pct": 25.0}, "gate": {"min_confidence": 0.7}}))
+            .unwrap();
+        assert_eq!(
+            saved(&path),
+            json!({"schema": FILE_SCHEMA, "changes_only": true, "settings":
+                {"d1": {"r_max_pct": 25.0}, "gate": {"min_confidence": 0.7}}})
+        );
+        // The user selected a value that was the default before: it stays.
+        let reopened = AppSettingsStore::load_from(path.clone());
+        assert_eq!(reopened.current().d1.r_max_pct, 25.0);
+        // A reset to the default removes the value from the file.
+        reopened
+            .patch(&json!({"d1": {"r_max_pct": null}, "gate": {"min_confidence": null}}))
+            .unwrap();
+        assert_eq!(*reopened.current(), Settings::default());
+        assert_eq!(saved(&path)["settings"], json!({}));
+    }
+
+    /// A file of 0.8.6 has each value. Its former detection defaults go,
+    /// and a value that the user selected stays.
+    #[test]
+    fn fr_set_001_a_file_of_an_older_version_gets_the_new_defaults() {
+        let path = temp_path("settings.v2.json");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let mut old = serde_json::to_value(Settings::default()).unwrap();
+        old["d1"]["r_max_pct"] = json!(25.0);
+        old["d2"]["min_gradient"] = json!(8.0);
+        old["gate"]["jump_pct"] = json!(0.9);
+        old["gate"]["radius_pct"] = json!(8.0);
+        old["station"]["lane_number"] = json!(3);
+        let text = json!({"schema": FILE_SCHEMA, "settings": old}).to_string();
+        std::fs::write(&path, text).unwrap();
+        let store = AppSettingsStore::load_from(path.clone());
+        assert!(store.load_error().is_none(), "{:?}", store.load_error());
+        let defaults = Settings::default();
+        let current = store.current();
+        assert_eq!(current.d1.r_max_pct, defaults.d1.r_max_pct);
+        assert_eq!(current.d2.min_gradient, defaults.d2.min_gradient);
+        assert_eq!(current.gate.radius_pct, defaults.gate.radius_pct);
+        assert_eq!(current.gate.jump_pct, 0.9);
+        assert_eq!(current.station.lane_number, 3);
+        store
+            .patch(&json!({"station": {"lane_number": 4}}))
+            .unwrap();
+        let saved: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(
+            saved["settings"],
+            json!({"gate": {"jump_pct": 0.9}, "station": {"lane_number": 4}})
+        );
     }
 
     /// Q-PAR-1: a stored file and an equipment layer with the retired
@@ -564,7 +658,8 @@ mod tests {
 
     /// Q-UX-2 (FR-PAR-002, A10): a stored `classic` trace colour preset
     /// loads as `oosst_default`, the station logs the migration once, and
-    /// the next save writes `oosst_default`.
+    /// the next save writes the file without `classic`: `oosst_default` is
+    /// the default, and the file has only the changed values.
     #[test]
     fn fr_par_002_classic_preset_loads_as_default_and_logs_the_migration() {
         let path = temp_path("settings.v1.json");
@@ -603,9 +698,13 @@ mod tests {
         assert!(entries[0].contains("oosst_default"), "{log}");
         store.patch(&json!({"kf": {"q": 40.0}})).unwrap();
         let saved: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(saved["settings"], json!({"kf": {"q": 40.0}}));
         assert_eq!(
-            saved["settings"]["display"]["trace_color_preset"],
-            "oosst_default"
+            AppSettingsStore::load_from(path)
+                .current()
+                .display
+                .trace_color_preset,
+            oosst_core::settings::TraceColorPreset::OosstDefault
         );
     }
 

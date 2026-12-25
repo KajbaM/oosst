@@ -30,6 +30,7 @@ mod analysis;
 mod detection;
 mod devices;
 mod migrate;
+mod migrate_defaults;
 mod migrate_units;
 mod sensors;
 mod shot;
@@ -44,6 +45,7 @@ pub use devices::*;
 pub use migrate::{
     migrate_fingerprints, migrate_shot, FingerprintKeyChange, MigrateContext, ShotKeyChange,
 };
+pub use migrate_defaults::{drop_former_defaults, DroppedDefault};
 pub use migrate_units::{migrate_units, UnitContext, UnitKeyChange, REFERENCE_WIDTH_PX};
 pub use sensors::*;
 pub use shot::*;
