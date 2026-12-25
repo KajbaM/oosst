@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { RequestError, requestJson, stationFetch } from './api';
+import { requestJson } from './api';
 import type { MetricValues } from './analysisPreferences';
+import { download, downloadFromStation } from './download';
 import {
   EXPORT_FORMATS,
-  download,
   exportFileName,
   shotsCsv,
   shotsExportInput,
@@ -82,30 +82,39 @@ export default function SessionExport({
     const metricRows = rows ?? [];
     switch (format) {
       case 'shots_csv':
-        return download(name, shotsCsv(shotsExportInput(session, metricRows)), 'text/csv');
+        return download(
+          name,
+          new Blob([shotsCsv(shotsExportInput(session, metricRows))], { type: 'text/csv' }),
+        );
       case 'summary_json':
-        return download(name, summaryJson(shotsExportInput(session, metricRows)), 'application/json');
+        return download(
+          name,
+          new Blob([summaryJson(shotsExportInput(session, metricRows))], { type: 'application/json' }),
+        );
       case 'trace_csv':
-        return download(name, traceCsv(traceExportInput(await traces(), snapshot.shots)), 'text/csv');
+        return download(
+          name,
+          new Blob([traceCsv(traceExportInput(await traces(), snapshot.shots))], { type: 'text/csv' }),
+        );
       case 'target_svg':
-        return download(name, targetSvg(target, snapshot.shots, snapshot.faces), 'image/svg+xml');
+        return download(
+          name,
+          new Blob([targetSvg(target, snapshot.shots, snapshot.faces)], { type: 'image/svg+xml' }),
+        );
       case 'report_pdf':
         setReporting(true);
         return;
-      case 'session_oosst': {
-        // fetch sends the client token of a paired client (FR-DATA-004).
-        const response = await stationFetch(
+      case 'session_oosst':
+        return downloadFromStation(
           `/api/v1/history/sessions/${encodeURIComponent(snapshot.session_id ?? '')}/export.oosst`,
+          { name },
         );
-        if (!response.ok) throw new RequestError(await response.text());
-        return download(name, await response.blob(), 'application/vnd.sqlite3');
-      }
       case 'target_png': {
         const element = canvas();
         if (!element) throw new Error(t('export.noTarget'));
         const blob = await new Promise<Blob | null>((resolve) => element.toBlob(resolve, 'image/png'));
         if (!blob) throw new Error(t('export.noTarget'));
-        return download(name, blob, 'image/png');
+        return download(name, blob);
       }
     }
   }

@@ -3,7 +3,8 @@ import { Download, X } from 'lucide-react';
 import { core_version } from '../../pkg/oosst_wasm';
 import type { MetricValues } from '../analysisPreferences';
 import { appSetting } from '../appSettings';
-import { download, exportFileName, type ExportSessionInput } from '../exports';
+import { download } from '../download';
+import { exportFileName, type ExportSessionInput } from '../exports';
 import { t } from '../i18n';
 import { useDialogFocus } from '../keyboard';
 import { pdfDocument } from '../tools/print/pdfWriter';
@@ -61,7 +62,6 @@ export default function ReportDialog({
       download(
         exportFileName(session.snapshot.title, 'report_pdf'),
         new Blob([bytes], { type: 'application/pdf' }),
-        'application/pdf',
       );
       onClose();
     } catch (reason) {
