@@ -43,6 +43,8 @@
 //!   (ADR-024, `session-shots-from-rows`). `session.snapshot_json` has an
 //!   empty shot list. A session with a shot that has no shot row keeps its
 //!   shot list, and the read accepts both forms.
+//! - Version 14: indexes on `attachment.session_id` and `stream.session_id`
+//!   (`history-large-library`, NFR-PERF-013). No data changes.
 
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde_json::{Map, Value};
@@ -51,7 +53,7 @@ use std::path::Path;
 /// `PRAGMA application_id` = "OOST" (docs/16 §1.6).
 pub const APPLICATION_ID: u32 = 0x4F4F_5354;
 /// Schema version written by this build.
-pub const LATEST_VERSION: u32 = 13;
+pub const LATEST_VERSION: u32 = 14;
 
 /// Version 1, as the first station release created it. Never change it:
 /// fixture databases of that release depend on it (NFR-DATA-001).
@@ -289,6 +291,9 @@ fn steps(connection: &mut Connection, from: u32, to: u32) -> Result<(), String> 
             11 => to_v11(&transaction)?,
             12 => transaction.execute_batch(V12_PAIRED_OWNER).map_err(error)?,
             13 => to_v13(&transaction)?,
+            14 => transaction
+                .execute_batch(V14_SESSION_INDEXES)
+                .map_err(error)?,
             _ => return Err(format!("No migration to schema version {version}")),
         }
         transaction
@@ -506,6 +511,14 @@ const V10_TARGET_DEFINITION: &str = "
         id TEXT PRIMARY KEY, name TEXT NOT NULL, json TEXT NOT NULL,
         version INTEGER NOT NULL CHECK(version >= 1),
         created_utc TEXT NOT NULL, updated_utc TEXT NOT NULL);";
+
+/// Version 14 (`history-large-library`, NFR-PERF-013): the attachments and
+/// the streams of a session. Without an index, a count of them and each
+/// delete of a session read all rows of the library, also the pages of the
+/// audio snippets.
+const V14_SESSION_INDEXES: &str = "
+    CREATE INDEX attachment_session ON attachment(session_id);
+    CREATE INDEX stream_session ON stream(session_id);";
 
 fn to_v2(transaction: &Transaction<'_>) -> Result<(), String> {
     transaction.execute_batch(V2_TABLES).map_err(error)?;

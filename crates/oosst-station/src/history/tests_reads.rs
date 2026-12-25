@@ -1,0 +1,107 @@
+//! The reads of the History library (NFR-PERF-013, FR-NET-008).
+
+use super::{
+    query::SessionFilter,
+    tests::{legacy_shot, snapshot},
+    tests_backup::library,
+};
+use rusqlite::Connection;
+use serde_json::json;
+
+/// NFR-PERF-013 "No read of all rows": a delete of a session or a shot
+/// finds the rows of each other table that go away with it by an index.
+/// The library of an earlier version has the same indexes after its update.
+#[tokio::test]
+async fn nfr_perf_013_each_cascade_has_an_index() {
+    let (path, store, writer) = library("cascade-index");
+    let c = Connection::open(&path).expect("library");
+    let names = |sql: &str| -> Vec<String> {
+        c.prepare(sql)
+            .expect("query")
+            .query_map([], |row| row.get(0))
+            .expect("rows")
+            .collect::<Result<_, _>>()
+            .expect("names")
+    };
+    let mut checked = 0;
+    for table in names("SELECT name FROM sqlite_master WHERE type='table'") {
+        let keys = names(&format!(
+            "SELECT \"from\" FROM pragma_foreign_key_list('{table}') WHERE on_delete='CASCADE'"
+        ));
+        let indexed = names(&format!(
+            "SELECT c.name FROM pragma_index_list('{table}') i, pragma_index_info(i.name) c
+            WHERE c.seqno=0"
+        ));
+        for key in keys {
+            assert!(indexed.contains(&key), "{table}.{key} has no index");
+            checked += 1;
+        }
+    }
+    assert!(checked >= 10, "{checked} foreign keys");
+    writer.close().await.expect("closed");
+    drop((store, writer, c));
+    let _ = std::fs::remove_dir_all(path.parent().expect("folder"));
+}
+
+/// NFR-PERF-013 "Same values": the session list reads only a part of the
+/// stored texts, and its totals are the ones of the session.
+#[tokio::test]
+async fn nfr_perf_013_the_list_has_the_values_of_the_session() {
+    let (path, store, writer) = library("list-values");
+    let mut shots = vec![
+        legacy_shot(1, 1_000_000, 1.0, 95),
+        legacy_shot(2, 2_000_000, 0.0, 109),
+    ];
+    shots[0].metrics = Some(json!({"control_ms": 1000, "hold_mm": 3.5}));
+    let mut session = snapshot("one", "ended", shots);
+    session.preset_name = Some("Match 60".into());
+    session.notes = "Wind".into();
+    writer.save(session, Vec::new()).await.expect("saved");
+    let detail = store.session("one").expect("read").expect("session");
+    let list = store.sessions().expect("list");
+    assert_eq!(list[0]["analysis"], detail["analysis"]);
+    assert_eq!(list[0]["analysis"]["total_tenths"], 204);
+    assert_eq!(list[0]["preset_name"], "Match 60");
+    assert_eq!(list[0]["notes"], "Wind");
+    let progress = store.progress().expect("progress");
+    assert_eq!(progress[0]["shots"], 2);
+    assert_eq!(progress[0]["metrics"]["hold_mm"], 3.5);
+    writer.close().await.expect("closed");
+    drop((store, writer));
+    let _ = std::fs::remove_dir_all(path.parent().expect("folder"));
+}
+
+/// FR-NET-008 "Text filter": `%`, `_` and `\` in the filter `q` stand for
+/// themselves.
+#[tokio::test]
+async fn fr_net_008_the_text_filter_finds_the_exact_text() {
+    let (path, store, writer) = library("text-filter");
+    for (id, title) in [("a", "100% dry"), ("b", "100 dry"), ("c", r"x_y\z")] {
+        let mut session = snapshot(id, "ended", Vec::new());
+        session.title = title.into();
+        writer.save(session, Vec::new()).await.expect("saved");
+    }
+    let found = |text: &str| -> Vec<String> {
+        let filter = SessionFilter {
+            q: Some(text.into()),
+            ..SessionFilter::default()
+        };
+        let page = store.list_sessions(&filter).expect("page");
+        let mut ids: Vec<String> = page["sessions"]
+            .as_array()
+            .expect("sessions")
+            .iter()
+            .map(|session| session["id"].as_str().expect("id").to_owned())
+            .collect();
+        ids.sort();
+        ids
+    };
+    assert_eq!(found("100"), ["a", "b"]);
+    assert_eq!(found("0%"), ["a"]);
+    assert_eq!(found("_"), ["c"]);
+    assert_eq!(found(r"Y\Z"), ["c"]);
+    assert_eq!(found("%"), ["a"]);
+    writer.close().await.expect("closed");
+    drop((store, writer));
+    let _ = std::fs::remove_dir_all(path.parent().expect("folder"));
+}

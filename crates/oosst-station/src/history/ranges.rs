@@ -1,9 +1,8 @@
 //! Reads of a part of a stored session: the aim samples of a time range and
 //! the statistics of a series or a phase (docs/17 §4.5, §4.6; FR-NET-008).
 
-use super::{aim, error, metrics_rows, session_detail, HistoryStore};
+use super::{aim, error, metrics_rows, stored, HistoryStore};
 use crate::protocol::AimRecord;
-use crate::session_actor::view::Snapshot;
 use oosst_core::{
     session::ShotKind,
     session_stats::{
@@ -69,11 +68,10 @@ impl HistoryStore {
         control_ms: u32,
     ) -> Result<PartStatistics, String> {
         let connection = self.reader()?;
-        let Some(detail) = session_detail(&connection, id)? else {
+        let Some(mut snapshot) = stored::read(&connection, id)? else {
             return Ok(PartStatistics::NoSession);
         };
-        let snapshot: Snapshot =
-            serde_json::from_value(detail["snapshot"].clone()).map_err(error)?;
+        snapshot.label_older_shots();
         let mut shots = snapshot
             .shots
             .iter()

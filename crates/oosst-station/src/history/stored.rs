@@ -7,7 +7,7 @@
 //! rows (`shot.snapshot_json`, by time and then by number). A session row with a shot list
 //! (schema 12 and older) keeps it (design D2 and D6).
 
-use super::{error, rows, ShotView, Snapshot};
+use super::{error, partial, rows, ShotView, Snapshot};
 use rusqlite::{Connection, OptionalExtension, Transaction};
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -29,12 +29,37 @@ pub(super) fn read(connection: &Connection, id: &str) -> Result<Option<Snapshot>
 /// The snapshot of session `id` from its `session.snapshot_json` text
 /// `text`, with the shots of its shot rows when the text has no shots.
 pub(super) fn parse(connection: &Connection, id: &str, text: &str) -> Result<Snapshot, String> {
+    parse_without(connection, id, text, &[], &[])
+}
+
+/// The snapshot of session `id` as [`parse`] gives it, but without the
+/// parts that the session list and the progress view do not use. These
+/// parts are most of the text (NFR-PERF-013). Damaged text in them is an
+/// error, as for [`parse`].
+pub(super) fn parse_for_list(
+    connection: &Connection,
+    id: &str,
+    text: &str,
+) -> Result<Snapshot, String> {
+    const SESSION: &[&str] = &["sound_events", "episodes", "audit", "phases", "corrections"];
+    parse_without(connection, id, text, SESSION, &["metrics"])
+}
+
+/// [`parse`] without the fields `session` of the snapshot and the fields
+/// `shot` of each shot row.
+fn parse_without(
+    connection: &Connection,
+    id: &str,
+    text: &str,
+    session: &'static [&'static str],
+    shot: &'static [&'static str],
+) -> Result<Snapshot, String> {
     let unreadable = |problem| format!("The data of session {id} cannot be read: {problem}");
-    let mut snapshot: Snapshot = serde_json::from_str(text)
+    let mut snapshot: Snapshot = partial::from_str_without(text, session)
         .map_err(error)
         .map_err(unreadable)?;
     if snapshot.shots.is_empty() {
-        snapshot.shots = shots(connection, id).map_err(unreadable)?;
+        snapshot.shots = shots(connection, id, shot).map_err(unreadable)?;
     }
     Ok(snapshot)
 }
@@ -68,22 +93,22 @@ pub(super) fn unreadable_entry(connection: &Connection, id: &str) -> Result<Valu
 }
 
 /// The shots of the shot rows of session `id`, by time and then by number
-/// (`rows::shots_in_read_order`).
-fn shots(connection: &Connection, id: &str) -> Result<Vec<Arc<ShotView>>, String> {
+/// (`rows::shots_in_read_order`), without the fields `skipped`.
+fn shots(
+    connection: &Connection,
+    id: &str,
+    skipped: &'static [&'static str],
+) -> Result<Vec<Arc<ShotView>>, String> {
     let mut statement = connection
         .prepare_cached("SELECT snapshot_json FROM shot WHERE session_id=?1 ORDER BY number")
         .map_err(error)?;
-    let texts = statement
-        .query_map([id], |row| row.get::<_, String>(0))
-        .map_err(error)?;
-    let mut shots = texts
-        .map(|text| {
-            let text = text.map_err(error)?;
-            serde_json::from_str::<ShotView>(&text)
-                .map(Arc::new)
-                .map_err(error)
-        })
-        .collect::<Result<Vec<_>, String>>()?;
+    let mut rows = statement.query([id]).map_err(error)?;
+    let mut shots = Vec::new();
+    while let Some(row) = rows.next().map_err(error)? {
+        let text = row.get_ref(0).map_err(error)?.as_str().map_err(error)?;
+        let shot: ShotView = partial::from_str_without(text, skipped).map_err(error)?;
+        shots.push(Arc::new(shot));
+    }
     shots.sort_by_key(|shot| (shot.t_us, shot.number));
     Ok(shots)
 }
