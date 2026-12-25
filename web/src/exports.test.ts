@@ -91,7 +91,7 @@ describe('FR-DATA-004 FR-REP-007 History exports', () => {
         [{ ...shot(3), display_number: 2 }],
       ),
     );
-    expect(csv).toBe('shot,t_s,rel_s,x_mm,y_mm,flags\r\n2,14.000000,-1.000000,1.000,2.000,\r\n');
+    expect(csv).toBe('shot,t_s,rel_s,x_mm,y_mm,flags,kind\r\n2,14.000000,-1.000000,1.000,2.000,,match\r\n');
   });
 
   it('fr_ses_005_svg_and_summary_leave_out_excluded_shots', () => {

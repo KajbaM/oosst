@@ -97,11 +97,15 @@ export interface TraceAnswer {
   points: { t_us: number; x_mm: number; y_mm: number; break_before?: boolean }[];
 }
 
-/** The trace input of the core; `shot` is the number that the user sees. */
+/**
+ * The trace input of the core; `shot` is the number that the user sees.
+ * Sighters and match shots both start at 1, so the kind is necessary.
+ */
 export function traceExportInput(traces: TraceAnswer[], shots: Shot[]) {
-  const shown = new Map(shots.map((shot) => [shot.number, shot.display_number ?? shot.number]));
+  const byRecord = new Map(shots.map((shot) => [shot.number, shot]));
   return traces.map((trace) => ({
-    shot: shown.get(trace.number) ?? trace.number,
+    shot: byRecord.get(trace.number)?.display_number ?? trace.number,
+    kind: byRecord.get(trace.number)?.kind ?? null,
     t_us: trace.t_us,
     points: trace.points.map((point) => ({
       t_us: point.t_us,

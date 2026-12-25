@@ -42,7 +42,7 @@ pub const SHOT_COLUMNS: [&str; 18] = [
 ];
 
 /// Columns of the trace CSV.
-pub const TRACE_COLUMNS: [&str; 6] = ["shot", "t_s", "rel_s", "x_mm", "y_mm", "flags"];
+pub const TRACE_COLUMNS: [&str; 7] = ["shot", "t_s", "rel_s", "x_mm", "y_mm", "flags", "kind"];
 
 /// Session metadata of an export.
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -122,8 +122,10 @@ pub struct ExportTracePoint {
 /// The trace of one shot.
 #[derive(Debug, Clone, Deserialize)]
 pub struct ExportTrace {
-    /// The shot number that the user sees.
+    /// The shot number that the user sees. Each kind starts at 1.
     pub shot: u32,
+    #[serde(default)]
+    pub kind: Option<String>,
     /// Shot time on the session clock (A7).
     pub t_us: i64,
     #[serde(default)]
@@ -276,6 +278,7 @@ pub fn trace_csv(traces: &[ExportTrace]) -> String {
                 fixed(point.x_mm, 3),
                 fixed(point.y_mm, 3),
                 flag.to_owned(),
+                trace.kind.clone().unwrap_or_default(),
             ]));
         }
     }
@@ -304,7 +307,9 @@ pub fn summary(input: &ShotsExport) -> Value {
         .iter()
         .map(|shot| {
             let extra = derived(shot);
-            if is_valid(shot) {
+            // Calibration shots are in no series (FR-CAL-010).
+            let calibration = shot.kind.as_deref() == Some("calibration");
+            if is_valid(shot) && !calibration {
                 let entry = series
                     .entry((
                         extra.phase,
