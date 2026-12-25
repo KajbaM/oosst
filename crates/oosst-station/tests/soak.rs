@@ -23,6 +23,11 @@
 //! priority for the soak. It takes the place of other programs of the
 //! computer (NFR-PERF-011), for example a virus scan.
 //!
+//! `OOSST_SOAK_SENSORS=1` runs the soak with all simulated sensors
+//! (FR-SEN-001, `sensor-streams`): the same limits apply, no sensor queue
+//! drops a batch, and the first client also reads the sensor channels.
+//! Compare its aim latency and drops with a soak without sensors.
+//!
 //! The test is ignored in the normal run. The duration is
 //! `OOSST_SOAK_SECONDS` (default 1800 s, the docs/20 M4 soak that runs by
 //! hand; the nightly run sets 7200 s). Run it in release mode:
@@ -51,6 +56,18 @@ const BASE: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../testdata/scenarios/basic_ap10.json"
 );
+/// The scenario with all simulated sensors (docs/19 §4.6).
+const SENSORS: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../testdata/scenarios/sensors_ap10.json"
+);
+/// The ids of the simulated sensors.
+const SENSOR_IDS: [&str; 4] = [
+    "oosst-sim-hr",
+    "oosst-sim-resp",
+    "oosst-sim-imu",
+    "oosst-sim-trigger-force",
+];
 /// Growth limit of the resident memory (docs/19 §2.7).
 const RSS_GROWTH_LIMIT_KB: u64 = 50 * 1024;
 /// Resident memory limit in steady state (NFR-PERF-004).
@@ -216,6 +233,39 @@ fn nfr_rel_002_drift_limit_has_a_floor_of_1_ms() {
     assert!(7.12 > drift_limit_ms(2.68));
 }
 
+/// True for the soak with all simulated sensors (`OOSST_SOAK_SENSORS=1`).
+fn soak_sensors() -> bool {
+    std::env::var("OOSST_SOAK_SENSORS").is_ok_and(|value| value == "1")
+}
+
+/// Turns the simulated sensors on and selects each one (FR-SEN-002).
+async fn select_sensors(port: u16) {
+    let on = json!({"sensors": {"enabled": true}});
+    let (status, body) = json_request(port, "PATCH", "/api/v1/settings/app", Some(on)).await;
+    assert_eq!(status, 200, "{body}");
+    for id in SENSOR_IDS {
+        let path = format!("/api/v1/devices/sensors/{id}");
+        let (status, body) = json_request(port, "PUT", &path, None).await;
+        assert_eq!(status, 204, "{id}: {body}");
+    }
+    eprintln!("soak: with all simulated sensors");
+}
+
+/// The sensors at the end of a soak (FR-SEN-001): each one is connected,
+/// and the queues dropped no batch. Prints the counters.
+fn check_sensors(doc: &Value) {
+    let devices = doc["sensors"]["devices"].as_array().expect("sensors");
+    eprintln!("soak sensors: {}", doc["sensors"]);
+    assert_eq!(devices.len(), SENSOR_IDS.len(), "{}", doc["sensors"]);
+    for device in devices {
+        assert_eq!(device["connected"], true, "{device}");
+        assert_eq!(device["losses"], 0, "{device}");
+        for stream in device["streams"].as_array().expect("streams") {
+            assert_eq!(stream["dropped_batches"], 0, "{device}");
+        }
+    }
+}
+
 /// The base scenario at `fps`, long enough for the soak.
 fn scenario(folder: &std::path::Path, seconds: u64, fps: u32, frame_loop: u32) -> String {
     let mut value: Value =
@@ -227,6 +277,11 @@ fn scenario(folder: &std::path::Path, seconds: u64, fps: u32, frame_loop: u32) -
     value["duration_s"] = json!(seconds + 180);
     value["shots"]["count"] = json!(seconds / 8 + 20);
     value["camera"]["frame_loop"] = json!(frame_loop);
+    if soak_sensors() {
+        let text = std::fs::read_to_string(SENSORS).expect("sensor scenario");
+        let sensors: Value = serde_json::from_str(&text).expect("json");
+        value["sensors"] = sensors["sensors"].clone();
+    }
     let path = folder.join("soak.json");
     std::fs::write(&path, value.to_string()).expect("write scenario");
     path.to_string_lossy().into_owned()
@@ -291,13 +346,13 @@ async fn diagnostics(port: u16) -> Value {
 }
 
 /// A client that reads every message and counts the aim samples and gaps.
-async fn client(port: u16, name: &str, aims: Arc<AtomicU64>, gaps: Arc<AtomicU64>) {
+async fn client(port: u16, name: &str, want: &[&str], aims: Arc<AtomicU64>, gaps: Arc<AtomicU64>) {
     let url = format!("ws://127.0.0.1:{port}/api/v1/ws");
     let (mut socket, _) = tokio_tungstenite::connect_async(url)
         .await
         .expect("websocket");
     let hello = json!({"type": "hello", "data": {"protocol": "oosst.v1", "client_id": name,
-        "client_name": name, "want": ["aim", "shot"], "aim_encoding": "json", "spike_delay": false}});
+        "client_name": name, "want": want, "aim_encoding": "json", "spike_delay": false}});
     socket
         .send(Message::text(hello.to_string()))
         .await
@@ -456,15 +511,28 @@ async fn soak(seconds: u64, fps: u32, source: Source) {
     let simulated = matches!(source, Source::Simulated { .. });
     let port = station.port;
     let pid = station.child.id();
+    let sensors = simulated && soak_sensors();
+    if sensors {
+        select_sensors(port).await;
+    }
     let body = json!({"title": "Soak", "target_id": TARGET, "input_mode": "camera"});
     let (status, session) = json_request(port, "POST", "/api/v1/session", Some(body)).await;
     assert_eq!(status, 200, "{session}");
     let counters: Vec<(Arc<AtomicU64>, Arc<AtomicU64>)> =
         (0..2).map(|_| (Arc::default(), Arc::default())).collect();
     for (index, (aims, gaps)) in counters.iter().enumerate() {
+        let mut want = vec!["aim", "shot"];
+        if sensors && index == 0 {
+            want.extend([
+                "sensor.imu.v1",
+                "sensor.trigger.force.v1",
+                "sensor.hr.bpm.v1",
+            ]);
+        }
         client(
             port,
             &format!("soak-{index}"),
+            &want,
             Arc::clone(aims),
             Arc::clone(gaps),
         )
@@ -599,6 +667,9 @@ async fn soak(seconds: u64, fps: u32, source: Source) {
         rss_early.max(rss_start).max(rss_end)
     );
     assert_eq!(drops, 0, "pipeline drops in track mode");
+    if sensors {
+        check_sensors(&end_doc);
+    }
     // NFR-PERF-010: a real camera keeps the rate of its mode (FR-CAP-012).
     if !simulated {
         let rate = &end_doc["camera"]["performance"]["rate"];
