@@ -6,7 +6,7 @@ The **Settings** view has the settings of the station. The settings are in seven
 
 | Group | Settings |
 |---|---|
-| **Camera** | The camera, its mode and its controls, the camera preview, and the **Devices** cards |
+| **Camera** | The camera, its mode and its controls, the camera preview, the **Devices** cards, and the [sensors](sensors.md) |
 | **Detection** | How OOSST finds the target in the camera image and how it follows the aim, **Find target**, **Lock scale** and the zero. **Advanced parameters** is closed until you open it. |
 | **Calibration** | The calibration wizard, **Find target**, **Lock scale** and the zero, the orientation, the calibration profiles and versions |
 | **Sound** | The microphone, the level meter, the threshold, the refractory time and **Teach your shots** |

@@ -20,8 +20,9 @@ You can try OOSST without a camera. The station has a simulator that shoots for 
 4. [Calibrate](setup/calibration.md) the camera to the target. The [A/V tap test](setup/av-tap-test.md) is one step of the calibration.
 5. Train: [a session](use/sessions.md), [modes and presets](use/modes-and-presets.md), the [Live view](use/live-view.md), the [coach view on a tablet](use/coach-view.md), and [a range with the hub](use/range-hub.md).
 6. Read your results: [History and replay](use/history-and-replay.md), [Statistics and charts](use/statistics-and-charts.md) and the [metrics reference](use/metrics-reference.md).
-7. Save and share your sessions: [Exports](use/exports.md).
-8. Use the [Tools](use/tools.md): reduced distance, target print, lens calculator and the latency test.
+7. Add [sensors](use/sensors.md): heart rate, breath, movement and trigger force. This version has simulated sensors only.
+8. Save and share your sessions: [Exports](use/exports.md).
+9. Use the [Tools](use/tools.md): reduced distance, target print, lens calculator and the latency test.
 
 ## Help
 

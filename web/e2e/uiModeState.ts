@@ -13,7 +13,7 @@ import type { Page } from '@playwright/test';
 export const UI_MODE_KEY = 'oosst.v1.view.ui_mode';
 
 /** The offsets of the fixed station ports of the specs, from `OOSST_E2E_PORT`. */
-const PORT_OFFSETS = [100, 200, 210, 300, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200];
+const PORT_OFFSETS = [100, 200, 210, 300, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200, 1300];
 
 /** `port`: the station of the worker. `firstPort`: `OOSST_E2E_PORT`. */
 export function advancedModeState(port: number, firstPort: number) {
