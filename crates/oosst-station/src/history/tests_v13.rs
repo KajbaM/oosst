@@ -54,6 +54,10 @@ async fn reads(path: &std::path::Path) -> Value {
             .expect("stored");
         snapshots.insert(id, serde_json::to_value(&snapshot).expect("json"));
     }
+    // Wait for the close. A drop alone lets the writer close the library
+    // while the caller reads the file, and on a slow disk the lock of the
+    // close is longer than the wait of SQLite.
+    writer.close().await.expect("close");
     drop((store, writer));
     json!({"sessions": sessions, "details": details, "snapshots": snapshots})
 }
