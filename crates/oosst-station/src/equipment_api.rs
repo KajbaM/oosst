@@ -281,6 +281,7 @@ fn send_lane(state: &AppState, settings: &Settings) {
             "lane_number": lane.number}),
         audience: crate::access::Class::Read,
         text: None,
+        frame: None,
         session_id: None,
     });
 }

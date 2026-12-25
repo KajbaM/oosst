@@ -276,7 +276,7 @@ async fn serve(mut socket: WebSocket, state: AppState, role: Role, paired: Optio
                 "channels": channels,
                 "want": want,
                 "spike_delay": spike_delay,
-                "binary_codes": protocol::binary_codes(),
+                "binary_codes": protocol::binary_codes(role),
                 "aim_encoding": if aim_json { "json" } else { "binary" },
                 "limits": {"aim_buffer_s": config.aim_retention.as_secs(),
                     "buffer_messages": config.other_max_entries,
@@ -355,6 +355,11 @@ async fn flush(
         match &entry.body {
             Body::Json(text) => {
                 socket.send(Message::Text(text.clone())).await?;
+                state.stats.event_sent();
+                index += 1;
+            }
+            Body::Frame(bytes) => {
+                socket.send(Message::Binary(bytes.clone())).await?;
                 state.stats.event_sent();
                 index += 1;
             }
@@ -471,8 +476,15 @@ async fn handle_text(
         }
         "subscribe" => {
             let result = subscription(&data)
-                .map(|sub| hub.subscribe(client, &sub))
-                .map_err(|message| ("invalid_args", message));
+                .map_err(|message| ("invalid_args", message))
+                .and_then(|sub| {
+                    if protocol::channel_exists_for(&sub.ch, role) {
+                        Ok(hub.subscribe(client, &sub))
+                    } else {
+                        let message = "only the owner can subscribe to this channel";
+                        Err(("not_allowed", message.to_owned()))
+                    }
+                });
             hub.push_control(client, ack(id, result));
         }
         "unsubscribe" => {

@@ -33,8 +33,8 @@ Each numbered group is one pull request of 800 changed lines or less. In each gr
 
 ## 6. Live channels
 
-- [ ] 6.1 Tests: two clients get equal frames; a gap is explicit; the reduced view has the smallest and largest value (FR-SEN-005)
-- [ ] 6.2 Channels `sensor.<kind>` in the stream hub; update `docs/design/17` §3.5
+- [x] 6.1 Tests: two clients get equal frames; a gap is explicit; the reduced view has the smallest and largest value (FR-SEN-005)
+- [x] 6.2 Channels `sensor.<kind>` in the stream hub; update `docs/design/17` §3.5
 
 ## 7. Serial adapter
 

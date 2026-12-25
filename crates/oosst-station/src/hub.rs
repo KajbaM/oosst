@@ -17,13 +17,15 @@
 //! A message has an audience: the roles that receive it (FR-NET-003). A
 //! client of another role gets a `withheld` message with the same `ch`,
 //! `seq` and `t_us` and an empty `data`. Thus each client sees the same
-//! sequence numbers, and a jump in `seq` is always a real gap.
+//! sequence numbers, and a jump in `seq` is always a real gap. The
+//! physiological sensor channels do not exist for a role other than `owner`
+//! (FR-SEN-040): such a client gets no message in their place.
 
 use crate::access::{Class, Role};
 use crate::diagnostics::StationStats;
-use crate::protocol::AimRecord;
+use crate::protocol::{channel_exists_for, AimRecord};
 use crate::ServerEvent;
-use axum::extract::ws::Utf8Bytes;
+use axum::{body::Bytes, extract::ws::Utf8Bytes};
 use oosst_core::vision::flags;
 use serde_json::{json, Value};
 use std::{
@@ -111,6 +113,8 @@ pub enum Body {
     },
     /// Any other message, serialised once as the full JSON text frame.
     Json(Utf8Bytes),
+    /// A binary frame of a sensor channel (docs/17 §3.5.4).
+    Frame(Bytes),
 }
 
 /// One sequenced message, shared by the ring and every client queue.
@@ -141,6 +145,7 @@ impl Entry {
         match &self.body {
             Body::Aim { .. } => crate::protocol::AIM_RECORD_BYTES,
             Body::Json(text) => text.len(),
+            Body::Frame(bytes) => bytes.len(),
         }
     }
 
@@ -148,6 +153,7 @@ impl Entry {
     pub fn to_json(&self, spike_delay: bool) -> Value {
         match &self.body {
             Body::Json(text) => serde_json::from_str(text.as_str()).unwrap_or(Value::Null),
+            Body::Frame(_) => Value::Null,
             Body::Aim { record, .. } => {
                 let record = self.effective(*record, spike_delay);
                 let coordinate = |v: f32| {
@@ -279,6 +285,9 @@ struct Slot {
 
 impl Slot {
     fn subscribed(&self, ch: &str) -> bool {
+        if !channel_exists_for(ch, self.role) {
+            return false;
+        }
         if ch == AIM_RETRACT {
             return self.subs.contains(ch) || (!self.spike_delay && self.subscribed(AIM));
         }
@@ -495,7 +504,8 @@ impl Hub {
             None => event.data.to_string().into(),
         };
         let mut inner = self.lock();
-        inner.counters.ingested += 1;
+        // The diagnostics show this counter to each role (FR-SEN-040).
+        inner.counters.ingested += u64::from(channel_exists_for(event.ch, Role::Viewer));
         // Only events stamped with the current session time estimate the
         // clock: `signal.cue` is sent ahead of its `t_us`, and shot,
         // episode and timer events can carry an earlier time.
@@ -540,6 +550,11 @@ impl Hub {
         let seq = ring.last_seq;
         let provisional = event.data.get("provisional").and_then(Value::as_bool) == Some(true);
         let body = match record {
+            _ if event.frame.is_some() => {
+                let mut bytes = event.frame.as_deref().unwrap_or_default().to_vec();
+                crate::protocol::set_sensor_seq(&mut bytes, seq);
+                Body::Frame(bytes.into())
+            }
             Some(record) => Body::Aim {
                 record,
                 episode: crate::protocol::episode_bytes(&event.data),
@@ -641,7 +656,7 @@ impl Hub {
                     Body::Aim {
                         producer_seq: p, ..
                     } => producer_seq.map_or(entry.t_us == t_us, |wanted| *p == wanted),
-                    Body::Json(_) => false,
+                    Body::Json(_) | Body::Frame(_) => false,
                 })
                 .cloned()
         });
@@ -825,10 +840,12 @@ impl Hub {
         json!({"session": session, "messages": messages})
     }
 
-    fn channels_locked(inner: &Inner) -> Value {
+    /// The channel table for `role`.
+    fn channels_locked(inner: &Inner, role: Role) -> Value {
         let channels: serde_json::Map<String, Value> = inner
             .rings
             .iter()
+            .filter(|(ch, _)| channel_exists_for(ch, role))
             .map(|(ch, ring)| {
                 (
                     (*ch).to_owned(),
@@ -846,6 +863,9 @@ pub use aim_range::AimRangeGone;
 #[path = "hub_clients.rs"]
 mod clients;
 
+#[cfg(test)]
+#[path = "hub_sensor_tests.rs"]
+mod sensor_tests;
 #[cfg(test)]
 #[path = "hub_tests.rs"]
 mod tests;

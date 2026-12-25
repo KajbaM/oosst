@@ -5,7 +5,8 @@
 //! of FR-EXT-005 (docs/17 §3.5, docs/18). Pure functions only; the stream
 //! hub (`crate::hub`) and the socket handler (`crate::ws`) use them.
 
-use oosst_core::vision::flags;
+use crate::access::Role;
+use oosst_core::{stream::StreamKind, vision::flags};
 use serde_json::Value;
 
 /// Protocol name sent in `hello` and `welcome` (docs/17 §3.2).
@@ -21,10 +22,50 @@ pub const CODE_PREVIEW: u8 = 0x03;
 /// Codes `0x04..=0x0F` are reserved for future station channels.
 pub const CODE_SENSOR_FIRST: u8 = 0x10;
 
+/// The sensor channels with their codes (docs/17 §3.5.4, FR-SEN-005).
+pub const SENSOR_CHANNELS: [(StreamKind, &str, u8); 7] = [
+    (StreamKind::HrBpm, "sensor.hr.bpm.v1", 0x10),
+    (StreamKind::HrRr, "sensor.hr.rr.v1", 0x11),
+    (StreamKind::Imu, "sensor.imu.v1", 0x12),
+    (StreamKind::Resp, "sensor.resp.v1", 0x13),
+    (StreamKind::RespRate, "sensor.resp.rate.v1", 0x14),
+    (StreamKind::TriggerForce, "sensor.trigger.force.v1", 0x15),
+    (StreamKind::Ecg, "sensor.ecg.v1", 0x16),
+];
+
+/// False for a physiological channel and a role other than `owner`. Such a
+/// client gets no message, also no `withheld` or `gap`: the number of the
+/// RR messages is the heart rate (FR-SEN-040).
+pub fn channel_exists_for(ch: &str, role: Role) -> bool {
+    role == Role::Owner
+        || !ch.starts_with("sensor.")
+        || !SENSOR_CHANNELS
+            .iter()
+            .any(|(kind, name, _)| *name == ch && kind.is_physiology())
+}
+
 /// The binary channel table announced in `welcome` (docs/17 §3.5).
-pub fn binary_codes() -> serde_json::Value {
-    serde_json::json!({"aim": CODE_AIM, "audio.level": CODE_AUDIO_LEVEL, "preview": CODE_PREVIEW,
-        "sensor_first": CODE_SENSOR_FIRST})
+pub fn binary_codes(role: Role) -> serde_json::Value {
+    let mut codes = serde_json::json!({"aim": CODE_AIM, "audio.level": CODE_AUDIO_LEVEL,
+        "preview": CODE_PREVIEW, "sensor_first": CODE_SENSOR_FIRST});
+    for (_, name, code) in SENSOR_CHANNELS {
+        if channel_exists_for(name, role) {
+            codes[name] = code.into();
+        }
+    }
+    codes
+}
+
+/// Version byte of a sensor frame (docs/17 §3.5.4).
+pub const SENSOR_VERSION: u8 = 1;
+/// Frame header: code, version, count, seq, mode, source, reserved, lost.
+pub const SENSOR_HEADER_BYTES: usize = 20;
+
+/// Writes the hub sequence number into a sensor frame.
+pub fn set_sensor_seq(frame: &mut [u8], seq: u64) {
+    if let Some(field) = frame.get_mut(4..12) {
+        field.copy_from_slice(&seq.to_le_bytes());
+    }
 }
 
 /// Version byte of the `aim` batch (docs/17 §3.5.1).

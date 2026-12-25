@@ -153,6 +153,7 @@ impl SourceAdapter for SensorSource {
             .collect();
         Some(json!({
             "selected": link.is_some(),
+            "number": self.selected.as_ref().map(|(state, _)| state.number),
             "firmware": link.and_then(|link| link.firmware.clone()),
             "losses": link.map_or(0, |link| link.losses),
             "clock": link.and_then(|link| link.clock.as_ref()).map(clock_json),

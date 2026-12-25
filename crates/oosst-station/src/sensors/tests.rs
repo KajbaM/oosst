@@ -40,7 +40,10 @@ fn spec(kind: StreamKind) -> StreamSpec {
     StreamSpec {
         kind,
         rate_hz: uniform.then_some(1_000.0),
-        meta: Default::default(),
+        meta: match json!({"acc_lsb_per_g": 2048.0, "gyro_lsb_per_dps": 16.0}) {
+            Value::Object(meta) if kind == StreamKind::Imu => meta,
+            _ => Default::default(),
+        },
     }
 }
 
@@ -153,7 +156,13 @@ pub(crate) fn force(times: impl IntoIterator<Item = i64>, force_n: f32) -> Sampl
 
 pub(crate) fn stream(kind: StreamKind) -> Arc<SensorStream> {
     let info = SensorInfo::default();
-    Arc::new(SensorStream::new(Arc::from("a"), "fake", &info, spec(kind)))
+    Arc::new(SensorStream::new(
+        Arc::from("a"),
+        1,
+        "fake",
+        &info,
+        spec(kind),
+    ))
 }
 
 fn batches(stream: &SensorStream) -> Vec<SensorBatch> {
@@ -440,14 +449,18 @@ fn fr_sen_006_readiness_warns_and_diagnostics_are_anonymous() {
 #[test]
 fn fr_sen_001_a_wrong_stream_declaration_is_refused() {
     let check = |kind, rate_hz| {
-        let meta = Default::default();
         StreamSpec {
-            kind,
             rate_hz,
-            meta,
+            ..spec(kind)
         }
         .check()
     };
+    let no_scale = StreamSpec {
+        meta: Default::default(),
+        ..spec(StreamKind::Imu)
+    };
+    let error = no_scale.check().expect_err("no scale");
+    assert_eq!(error, "imu.v1 has no scale `acc_lsb_per_g`");
     assert!(check(StreamKind::Imu, Some(1_000.0)).is_ok());
     assert!(check(StreamKind::HrBpm, None).is_ok());
     for (kind, rate) in [

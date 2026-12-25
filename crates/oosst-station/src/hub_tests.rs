@@ -18,6 +18,7 @@ fn event(kind: &'static str, ch: &'static str, t_us: i64, data: Value) -> Server
         data,
         audience: crate::access::Class::Public,
         text: None,
+        frame: None,
         session_id: None,
     }
 }
@@ -409,6 +410,7 @@ fn fr_net_011_welcome_and_snapshot_reply_are_bounded() {
     hub.ingest(
         ServerEvent {
             text: Some(text),
+            frame: None,
             session_id: Some(json!("s1")),
             ..event("state", "state", 5, Value::Null)
         },

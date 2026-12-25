@@ -424,6 +424,7 @@ pub async fn run(state: AppState, period: Duration) {
             data,
             audience: crate::access::Class::Public,
             text: None,
+            frame: None,
             session_id: None,
         });
     }

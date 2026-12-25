@@ -51,6 +51,10 @@ Priority: M (Must) · Milestone: M11 · Ref: 18 §7, 17 §3.5 · Origin: `sensor
 - **WHEN** a stored session has one stream of each sensor kind, and a coach and the owner read `GET /api/v1/sessions/{id}/streams` and the export with `include_physiology=true`
 - **THEN** the owner gets 7 streams and the file, and the coach gets only `imu.v1` and `trigger.force.v1` and the answer 403 `not_allowed` for the file
 
+#### Scenario: Live channels
+- **WHEN** an owner and a coach subscribe to all channels, and a sensor sends `hr.rr.v1` records and `trigger.force.v1` records
+- **THEN** the owner gets both, and the coach gets only `sensor.trigger.force.v1` and no message, `withheld`, `gap` or channel table entry for `sensor.hr.rr.v1`
+
 ### Requirement: FR-SEN-003 Clock model for each sensor stream
 The core SHALL map the device time of each sensor stream to the session clock in `i64` µs with an offset, a drift and a residual over a window of 60 s. It SHALL give each stream the quality class `fine`, `medium` or `coarse`. The times of a stream SHALL never go back, and a new fit SHALL NOT change a stored time.
 
