@@ -1,9 +1,10 @@
 //! Backup and restore of the library (FR-DATA-006, FR-SET-009,
 //! NFR-REL-006).
 
-use super::{backups, paired, HistoryStore, HistoryWriter, SaveRequest};
+use super::{backups, paired, query, HistoryStore, HistoryWriter, SaveRequest};
 use crate::Snapshot;
-use rusqlite::Connection;
+use rusqlite::{params, Connection};
+use serde_json::json;
 use std::{
     path::{Path, PathBuf},
     sync::Arc,
@@ -149,6 +150,58 @@ async fn fr_data_006_fr_net_006_a_restore_keeps_the_paired_clients_of_now() {
     cleanup(&path, store, writer).await;
 }
 
+/// FR-HIST-001 "Damaged column": a wrong value in a column of one session
+/// does not hide the other sessions.
+#[tokio::test]
+async fn fr_hist_001_a_damaged_column_does_not_hide_the_others() {
+    let (path, store, writer) = library("damaged-column");
+    for id in ["good", "bad"] {
+        save(&writer, id, "ended").await;
+    }
+    for (damage, status) in [
+        ("started_utc=x'FF'", "unreadable"),
+        ("snapshot_json=x'00'", "unreadable"),
+        ("snapshot_json=CAST(x'7BFF7D' AS TEXT)", "unreadable"),
+        ("settings_json='{'", "ended"),
+        ("title=CAST(x'41FF' AS TEXT)", "ended"),
+    ] {
+        let connection = Connection::open(&path).expect("connection");
+        let before: (String, String, Option<String>, String) = connection
+            .query_row(
+                "SELECT started_utc,snapshot_json,settings_json,title FROM session WHERE id='bad'",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            )
+            .expect("row");
+        connection
+            .execute(&format!("UPDATE session SET {damage} WHERE id='bad'"), [])
+            .expect("damage");
+        let sessions = store.sessions().expect(damage);
+        let status_of = |id: &str| {
+            let list = sessions.as_array().expect("list");
+            list.iter()
+                .find(|session| session["id"] == id)
+                .map(|session| session["status"].clone())
+        };
+        assert_eq!(status_of("good"), Some(json!("ended")), "{damage}");
+        assert_eq!(status_of("bad"), Some(json!(status)), "{damage}");
+        assert!(store.progress().is_ok(), "{damage}");
+        let rows = store.list_sessions(&query::SessionFilter::default());
+        let rows = rows.expect(damage);
+        assert_eq!(rows["sessions"].as_array().map(Vec::len), Some(2));
+        connection
+            .execute(
+                "UPDATE session SET started_utc=?1,snapshot_json=?2,settings_json=?3,title=?4
+                WHERE id='bad'",
+                params![before.0, before.1, before.2, before.3],
+            )
+            .expect("repair");
+    }
+    writer.close().await.expect("close");
+    drop(store);
+    std::fs::remove_dir_all(path.parent().expect("folder")).expect("cleanup");
+}
+
 /// FR-HIST-001 "Unreadable session", FR-DATA-005: one damaged session does
 /// not hide the others and does not stop the start of the station, and an
 /// import refuses its file.
@@ -156,13 +209,20 @@ async fn fr_data_006_fr_net_006_a_restore_keeps_the_paired_clients_of_now() {
 async fn fr_hist_001_fr_data_005_an_unreadable_session_does_not_hide_the_others() {
     let (path, store, writer) = library("unreadable");
     save(&writer, "good", "ended").await;
-    for (id, status) in [("bad", "ended"), ("bad-open", "running")] {
+    for (id, status) in [
+        ("bad", "ended"),
+        ("bad-open", "running"),
+        ("bad-text", "running"),
+        ("bad-type", "paused"),
+    ] {
         save(&writer, id, status).await;
     }
     Connection::open(&path)
         .expect("connection")
         .execute(
-            "UPDATE session SET snapshot_json=CASE id WHEN 'bad' THEN '{\"status\":5}' ELSE '{' END
+            "UPDATE session SET snapshot_json=CASE id WHEN 'bad' THEN '{\"status\":5}'
+                WHEN 'bad-text' THEN CAST(x'41FF' AS TEXT) WHEN 'bad-type' THEN x'41FF'
+                ELSE '{' END
             WHERE id LIKE 'bad%'",
             [],
         )
@@ -184,6 +244,8 @@ async fn fr_hist_001_fr_data_005_an_unreadable_session_does_not_hide_the_others(
         [
             (Some("bad"), Some("unreadable")),
             (Some("bad-open"), Some("unreadable")),
+            (Some("bad-text"), Some("unreadable")),
+            (Some("bad-type"), Some("unreadable")),
             (Some("good"), Some("ended")),
         ]
     );
@@ -209,7 +271,17 @@ async fn fr_hist_001_fr_data_005_an_unreadable_session_does_not_hide_the_others(
     let refused = super::archive::check_file(&file).expect_err("refused");
     assert!(refused.starts_with(super::archive::REFUSED), "{refused}");
     writer.delete("bad".into()).await.expect("delete");
-    assert_eq!(store.session_count(), Ok(2));
+    assert_eq!(store.session_count(), Ok(4));
+    let kept: Vec<u8> = Connection::open(&path)
+        .expect("connection")
+        .query_row(
+            "SELECT CAST(snapshot_json AS BLOB) FROM session
+            WHERE id='bad-type' AND status='recovered'",
+            [],
+            |row| row.get(0),
+        )
+        .expect("recovered");
+    assert_eq!(kept, [0x41, 0xFF], "the data stays as it is");
     // A delete from History without readable data ends at the next start.
     let connection = Connection::open(&path).expect("connection");
     super::removal::mark_deleted(&connection, "bad-open", std::time::Duration::ZERO)

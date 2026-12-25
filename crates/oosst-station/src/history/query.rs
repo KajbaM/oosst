@@ -3,7 +3,7 @@
 
 use super::{aim, error, HistoryStore};
 use oosst_core::stream::StreamKind;
-use rusqlite::{params, types::Value as SqlValue, Connection, OptionalExtension, Row};
+use rusqlite::{params, types::ValueRef, Connection, OptionalExtension, Row};
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 
@@ -55,21 +55,26 @@ const SESSION_COLUMNS: &str = "id,title,status,target_id,input_mode,shooter_id,e
     updated_utc,ended_utc,duration_us,preview,discard_after_utc,notes,tags_json,conditions_json,
     summary_json,computed_with,core_version";
 
-/// One row as a JSON object. Columns named `*_json` are parsed.
+/// One row as a JSON object. Columns named `*_json` are parsed. A damaged
+/// text does not stop the read: each wrong byte becomes `U+FFFD` (A10).
 pub(super) fn object(row: &Row<'_>) -> rusqlite::Result<Value> {
     let statement = row.as_ref();
     let mut map = Map::new();
     for index in 0..statement.column_count() {
         let name = statement.column_name(index)?.to_owned();
-        let value = match row.get::<_, SqlValue>(index)? {
-            SqlValue::Null => Value::Null,
-            SqlValue::Integer(v) => json!(v),
-            SqlValue::Real(v) => json!(v),
-            SqlValue::Text(text) if name.ends_with("_json") => {
-                serde_json::from_str(&text).unwrap_or(Value::String(text))
+        let value = match row.get_ref(index)? {
+            ValueRef::Null => Value::Null,
+            ValueRef::Integer(v) => json!(v),
+            ValueRef::Real(v) => json!(v),
+            ValueRef::Text(bytes) => {
+                let text = String::from_utf8_lossy(bytes);
+                if name.ends_with("_json") {
+                    serde_json::from_str(&text).unwrap_or(Value::String(text.into_owned()))
+                } else {
+                    Value::String(text.into_owned())
+                }
             }
-            SqlValue::Text(text) => Value::String(text),
-            SqlValue::Blob(bytes) => json!(bytes.len()),
+            ValueRef::Blob(bytes) => json!(bytes.len()),
         };
         let name = name
             .strip_suffix("_json")
