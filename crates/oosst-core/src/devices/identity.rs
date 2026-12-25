@@ -175,6 +175,17 @@ fn camera_product_name(camera: &DeviceIdentity) -> String {
     words(name.split(':').next().unwrap_or(name))
 }
 
+/// The name of a camera for the user. The UVC driver of Linux makes the card
+/// name from the product and the function (`WN Camera: WN Camera`) and cuts
+/// it after 31 characters, so the second part is often only a repetition
+/// (FR-CAP-001).
+pub fn camera_display_name(name: &str) -> &str {
+    match name.split_once(": ") {
+        Some((product, function)) if product.starts_with(function.trim()) => product,
+        _ => name,
+    }
+}
+
 /// A PulseAudio or PipeWire monitor source records an output, not a
 /// microphone.
 fn is_monitor(name: &str) -> bool {
@@ -340,6 +351,20 @@ mod tests {
             product: Some("WN Camera".to_owned()),
             usb_port: Some(port.to_owned()),
             interface: Some(0),
+        }
+    }
+
+    /// FR-CAP-001 "Name that the driver repeats".
+    #[test]
+    fn fr_cap_001_the_camera_list_shows_a_repeated_name_once() {
+        for (name, shown) in [
+            ("WN Camera: WN Camera", "WN Camera"),
+            ("Integrated Camera: Integrated C", "Integrated Camera"),
+            ("Camera A: Front", "Camera A: Front"),
+            ("WN Camera", "WN Camera"),
+            ("", ""),
+        ] {
+            assert_eq!(camera_display_name(name), shown);
         }
     }
 

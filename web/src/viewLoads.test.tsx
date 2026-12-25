@@ -138,6 +138,20 @@ describe('NFR-USA-009 the loads of the Camera page', () => {
     expect(count('/api/v1/devices/cameras/a/modes')).toBe(1);
   });
 
+  it('fr_cap_001_the_list_shows_the_id_only_for_two_equal_names', async () => {
+    const list = ['a', 'b', 'c'].map((id) => ({
+      id,
+      name: id === 'c' ? 'Camera c' : 'Camera',
+      available: true,
+    }));
+    await show(<CameraSettings />, (url, method) =>
+      url.endsWith('/devices/cameras') ? list : camera(url, method),
+    );
+    await wait(50);
+    const options = [...container.querySelectorAll('option')].map((option) => option.textContent);
+    expect(options.slice(0, 3)).toEqual(['Camera · a', 'Camera · b', 'Camera c']);
+  });
+
   it('nfr_usa_009_the_error_of_the_frame_rates_ends_with_the_next_good_answer', async () => {
     let works = false;
     await show(<CameraSettings />, (url, method) => {

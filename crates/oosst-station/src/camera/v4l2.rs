@@ -103,7 +103,7 @@ pub fn enumerate(settings: &CameraSettingsStore) -> Result<Vec<CameraDevice>, St
             let name = if node.identity.name.is_empty() {
                 id.clone()
             } else {
-                node.identity.name.clone()
+                oosst_core::devices::identity::camera_display_name(&node.identity.name).to_owned()
             };
             let identity = Some(node.identity);
             let usb_speed_mbps = node.speed_mbps;

@@ -602,7 +602,9 @@ export default function CameraSettings({
                   )}
                   {devices.map((device) => (
                     <option key={device.id} value={device.id} disabled={!device.available}>
-                      {device.name} · {device.id}
+                      {device.name}
+                      {devices.some((other) => other !== device && other.name === device.name) &&
+                        ` · ${device.id}`}
                       {device.available ? '' : t('camera.unavailable')}
                     </option>
                   ))}
