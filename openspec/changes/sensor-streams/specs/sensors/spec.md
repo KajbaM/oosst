@@ -51,6 +51,14 @@ Priority: S (Should) · Milestone: M11 · Ref: 18 §3 · Origin: project owner r
 - **WHEN** the device time goes from 90 000 000 µs back to 0
 - **THEN** the model starts a new segment, the counter of clock restarts is 1, and no sample has a time before the sample that came before it
 
+#### Scenario: Late frames are not a clock jump
+- **WHEN** the frames of 3 s arrive together, then the link is 2 s behind and catches up in 4 s, then no frame comes for 5 min
+- **THEN** the counter of clock restarts stays 0, and each mapped time is 0 to 2.5 ms after the true time for a link delay of 1 to 3 ms
+
+#### Scenario: 32-bit device timer
+- **WHEN** the device time falls from 4 294 967 295 µs to 0 while the frames continue
+- **THEN** the mapped times continue without a step, and the counter of clock restarts stays 0
+
 ### Requirement: FR-SEN-004 Raw sensor samples in the session
 While a session is `created` or `running`, the station SHALL store each received sensor sample as a stream of its kind with the device, the scales and the clock segments. A crash SHALL lose no more sensor data than aim data. A delete of the session SHALL delete its sensor rows. The change SHALL need no new table.
 

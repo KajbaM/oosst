@@ -4,8 +4,8 @@ Each numbered group is one pull request of 800 changed lines or less. In each gr
 
 - [x] 1.1 Tests: the ten kinds, golden bytes of `resp.rate.v1`, no reserved kind (FR-EXT-001)
 - [x] 1.2 Add `resp.rate.v1` and remove the reserved mark; update `docs/design/16` §5.3
-- [ ] 1.3 Tests: clock model with a drift of +80 ppm, a random latency, a jump and a device restart (FR-SEN-003)
-- [ ] 1.4 `oosst_core::sensor::clock` with the methods `round_trip`, `arrival_envelope` and `arrival`
+- [x] 1.3 Tests: clock model with a drift of +80 ppm, a random latency, a jump and a device restart (FR-SEN-003)
+- [x] 1.4 `oosst_core::sensor::clock` with the methods `round_trip`, `arrival_envelope` and `arrival`
 
 ## 2. Core: wire protocol
 

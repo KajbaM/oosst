@@ -31,16 +31,20 @@ A new trait `SensorAdapter: SourceAdapter` has these three calls. The camera pip
 
 | Method | Input | Expected error (synthetic test, not a measured value) |
 |---|---|---|
-| `round_trip` | Time request and answer of the wire protocol; the pair with the smallest round trip in the window | 1.5 ms or less over USB serial |
-| `arrival_envelope` | Device time and arrival time; a line through the lower envelope of (arrival − device) | The smallest latency of the link stays as an unknown constant |
+| `round_trip` | Time request and answer of the wire protocol; the line between the requests (lower limits of the offset) and the answers (upper limits) | 1.5 ms or less over USB serial |
+| `arrival_envelope` | Device time of the last sample and arrival time of each frame; a line below (arrival − device) | The smallest latency of the link stays as an unknown constant |
 | `arrival` | Arrival time only, minus `sensors.arrival_latency_ms` (default 30) | ±50 ms |
 | `event` | A constant from taps that the audio and the sensor both see (`gun-imu`) | 2 ms or less |
 
-- The window is 60 s. The model gives the offset, the drift in ppm and the residual (median absolute deviation).
-- A drift outside ±500 ppm, a device time that goes back, or a jump of more than 50 ms starts a new segment. The station counts it.
-- A new fit applies to the next samples only. A stored sample keeps its time, and the times of one stream never go back.
-- Quality class: `fine` when the residual is 2 ms or less and the constant offset is known; `medium` when both are 10 ms or less; else `coarse`. An analyzer declares the class that it needs.
-- `stream.clock_json` keeps all segments: `{method, offset_us, drift_ppm, residual_us, offset_known, quality, segments: [{t_dev_us, t_us, drift_ppm}]}`. Thus the device time of each sample can be calculated again (A9).
+*Refined 2026-12-25 (implementation of group 1):*
+- The method follows from the data. A clock that gets answers uses `round_trip`, else `arrival_envelope`. After 60 s of frames without an answer it uses the arrivals again.
+- Each pair gives a limit of the offset, because no message arrives before it goes out. The result is the mean of all lines with a drift of ±500 ppm that keep the limits. A late message does not change it. In a simulation it was better than the pair with the smallest round trip and than a regression.
+- The window is 60 s, or the newest 10 pairs after a pause. The model gives the offset, the drift in ppm (positive = fast device clock) and the residual (median absolute deviation).
+- A device time that goes back by more than 2 s, a frame that is more than 50 ms early, frames that are more than 50 ms late for 1 s with a constant delay, or answers that no line with ±500 ppm explains start the model again. The station counts it (`restarts`). A late burst is not a jump. A 32-bit timer that wraps at 2^32 µs is not a restart.
+- One device has one `SensorClock`. Each stream has one `StreamClock`, which gives one line (segment) for each frame. A new fit applies to the next frames only, and only when it changes a time by more than 0.2 ms. When a correction goes back, the stream runs at 90 % until it is on the new line, so its times never go back.
+- Quality class: `fine` when the residual and the largest error of the constant offset (half of the smallest round trip) are 2 ms or less; `medium` when both are 10 ms or less; else `coarse`. An analyzer declares the class that it needs.
+- `stream.clock_json` is `{method, offset_us, drift_ppm, residual_us, offset_known, offset_error_us, quality, restarts, segments: [{t_dev_us, t_us, drift_ppm, quality}], segments_joined}`. Thus the device time of each sample can be calculated again (A9). The top `quality` is the lowest class of the segments, so an analyzer can look at the segment of its shot. `ClockLog` keeps 1024 segments; then it joins the parts with the smallest step and counts them.
+- A batch carries the segment of its samples, so a dropped batch does not lose a segment of another batch. The adapter gives all arrivals of one read to the clock before it maps the first frame.
 
 ### 4. Storage uses the existing tables
 - The history writer gets one generic writer for each open sensor stream. `audio.env.v1` and `sys.perf.v1` already use this pattern (`history/streams.rs`).
