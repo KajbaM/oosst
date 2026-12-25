@@ -423,7 +423,7 @@ Implementation notes (FR-REP-009):
 - X(t) and Y(t).
 - Speed.
 - Audio envelope (with onset and decision markers).
-- Future sensor lanes (`18-extensibility-and-future-sensors.md` X6).
+- Sensor lanes (*added 2026-12-25*, FR-SEN-010, `18-extensibility-and-future-sensors.md` X6): one lane for each stored sensor stream and unit, below the audio lane. They have the time range of the aim lanes, and the time 0 is the shot. The core reads the chunks and applies the scale (`oosst_core::stream::series`). A range with more than 4000 samples shows the smallest and the largest value of each interval, so a short peak stays visible. A lane of a stream with the clock quality `coarse` has the text "time not exact". A session without a sensor has no sensor lane.
 
 Interactions:
 - Zoom and pan on the time axis.

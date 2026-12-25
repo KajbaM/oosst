@@ -175,7 +175,7 @@ Priority: S (Should) · Milestone: M11 · Ref: 18 §7 · Origin: project owner r
 - **THEN** no sensor value shows until the user turns it on
 
 ### Requirement: FR-SEN-010 Sensor lanes in History
-History SHALL show one timeline lane for each stored sensor stream of the session with the lane component of FR-EXT-004. The time axis SHALL be the axis of the aim lanes. The lane of a stream with the clock quality `coarse` SHALL show this quality.
+History SHALL show one timeline lane for each stored sensor stream of the session with the lane component of FR-EXT-004. A stream with two units SHALL have one lane for each unit. The time axis SHALL be the axis of the aim lanes. The lane of a stream with the clock quality `coarse` SHALL show this quality.
 
 Priority: S (Should) · Milestone: M11 · Ref: 18 §7, 13 §6 · Origin: project owner request, 2026-12-24
 

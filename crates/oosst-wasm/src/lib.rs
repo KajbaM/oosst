@@ -677,6 +677,36 @@ pub fn stream_kinds_json() -> Result<String, JsValue> {
         .map_err(|error| JsValue::from_str(&error.to_string()))
 }
 
+/// The values of a stored stream for a timeline lane (FR-SEN-010).
+/// `chunks` is the answer of `GET /api/v1/sessions/{id}/streams/{sid}/chunks`
+/// (docs/17 §4.6), `rate_hz` the rate of a uniform stream, and `meta_json`
+/// the metadata of the stream. Gives `{"ok":true,"result":Series}` or
+/// `{"ok":false,"message"}`.
+#[wasm_bindgen]
+pub fn stream_series_json(
+    kind: &str,
+    rate_hz: Option<f64>,
+    meta_json: &str,
+    chunks: &[u8],
+    from_us: f64,
+    to_us: f64,
+    max_points: u32,
+) -> String {
+    use oosst_core::stream::{series, split_chunks, StreamKind};
+    let read = || {
+        let kind = StreamKind::from_id(kind).map_err(|error| error.to_string())?;
+        let meta = serde_json::from_str(meta_json).map_err(|error| error.to_string())?;
+        let chunks = split_chunks(chunks).map_err(|error| error.to_string())?;
+        let range = (from_us as i64, to_us as i64);
+        series(kind, rate_hz, &meta, chunks, range, max_points as usize)
+            .map_err(|error| error.to_string())
+    };
+    match read() {
+        Ok(result) => serde_json::json!({"ok": true, "result": result}).to_string(),
+        Err(message) => serde_json::json!({"ok": false, "message": message}).to_string(),
+    }
+}
+
 /// Preview of a last-shot correction (FR-CAL-011/014) for `shots_json`
 /// (station shots without deleted shots, number order, with `run`, `kind`
 /// and `series_index` for the series scope): Δ, first repositioned shot, the

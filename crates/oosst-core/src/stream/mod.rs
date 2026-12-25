@@ -19,8 +19,11 @@ mod cbor;
 mod channels;
 mod container;
 mod records;
+mod series;
 mod writer;
 
+#[cfg(test)]
+mod series_tests;
 #[cfg(test)]
 mod tests;
 
@@ -34,6 +37,7 @@ pub use records::{
     HrBpmRecord, HrRrRecord, ImuRecord, IrregularRecord, RespRateRecord, RespRecord,
     TriggerForceRecord, UniformRecord,
 };
+pub use series::{series, split_chunks, Series, SeriesChannel};
 pub use writer::{
     decode_chunks, decode_uniform_chunks, ChunkWriter, EncodedChunk, UniformChunkWriter,
     MAX_IRREGULAR_RECORDS,
@@ -274,6 +278,10 @@ pub enum StreamError {
     },
     /// A required CBOR field is missing.
     MissingField(&'static str),
+    /// The `meta_json` of the stream has no scale with this key.
+    MissingScale(&'static str),
+    /// The kind has no channel of a fixed size that a lane can plot.
+    NoSeries(&'static str),
 }
 
 impl fmt::Display for StreamError {
@@ -315,6 +323,8 @@ impl fmt::Display for StreamError {
             Self::InvalidRate => write!(f, "uniform stream rate must be finite and positive"),
             Self::Cbor { offset, reason } => write!(f, "malformed CBOR payload at offset {offset}: {reason}"),
             Self::MissingField(name) => write!(f, "CBOR record is missing required field {name:?}"),
+            Self::MissingScale(key) => write!(f, "stream metadata has no scale {key:?}"),
+            Self::NoSeries(kind) => write!(f, "{kind} has no channel for a timeline lane"),
         }
     }
 }

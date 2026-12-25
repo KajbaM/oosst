@@ -29,6 +29,7 @@ import { t } from './i18n';
 import { conditionLines } from './sessionMeta';
 import AnalysisOptions from './AnalysisOptions';
 import AnalysisGraphs from './AnalysisGraphs';
+import { useSensorLanes } from './sensors/sensorLanes';
 import { brushMetrics, type BrushWindow } from './laneData';
 import EpisodeList from './EpisodeList';
 import { useRecordedEpisode } from './recordedEpisode';
@@ -384,6 +385,14 @@ export default function HistoryView({
     revision: `${recordingRevision}:${reload}`,
   });
   const { shot, trace, live: recordedLive, model } = recorded;
+  // The lanes of the sensors have the time range of the aim lanes (FR-SEN-010).
+  const samples = shot?.timeline ?? [];
+  const sensors = useSensorLanes(
+    sessionId,
+    shot && samples.length > 0
+      ? { shotUs: shot.shot.t_us, fromUs: samples[0].t_us, toUs: samples[samples.length - 1].t_us }
+      : null,
+  );
   const recordedEpisode = useRecordedEpisode({
     sessionId,
     number: episodeNumber,
@@ -1111,6 +1120,11 @@ export default function HistoryView({
                     columns.some((metric) => metric.analyzer === 'core.follow_through') && (
                       <p className="detection-note">{t('history.recoilShot')}</p>
                     )}
+                  {sensors.error && (
+                    <div className="calibration-warning" role="status">
+                      {t('sensor.lanesError', { message: sensors.error })}
+                    </div>
+                  )}
                   <AnalysisGraphs
                     shots={statsShots}
                     timeline={shot?.timeline}
@@ -1122,6 +1136,7 @@ export default function HistoryView({
                         ? {
                             shotUs: shot.shot.t_us,
                             audio: shot.audio ?? null,
+                            sensors: sensors.lanes,
                             target: shownTarget ?? detail.target,
                             projectileMm: (shownTarget ?? detail.target).default_projectile_diameter_mm,
                             playheadUs,
