@@ -790,6 +790,7 @@ Presets, implementation status (FR-MOD-002, FR-MOD-005; added 2026-11-17):
 - Collection of the finished sessions (FR-HUB-007). *Added 2026-12-20.* The hub has no route for it; a task of the hub runs every 10 s.
   - For each paired station, the hub reads `GET /api/v1/sessions?limit=100` (§4.5) with its station token (total time-out 30 s, body limit 16 MiB). This list does not read the content of the sessions. Each pass reads the newest page and one older page in turn, so the hub also finds a correction of an old session. *Changed 2026-12-23.*
   - For each `ended` or `recovered` session that the hub must collect, it downloads `GET /api/v1/history/sessions/{id}/export.oosst` (connect time-out 3 s, total time-out 300 s, at most 1 GiB) and imports the file as `POST /api/v1/history/import` does (§4.7). It takes at most 4 sessions of one station in one pass. The station keeps its own copy.
+  - *Added 2026-12-25.* The hub asks up to 8 stations at the same time, so a station that answers slowly does not hold the others. It downloads and imports at most 2 files at the same time, because each file is in memory until the import ends.
   - *Added 2026-12-23.* The library of the hub has a journal (`16` §4.5) with the `updated_utc` of the station session and of the hub copy for each collected session. The hub decides with it:
     - A session that the hub does not know: collect it.
     - `updated_utc` on the station changed, for example after a correction, and the hub copy did not change: collect it again and replace the copy.

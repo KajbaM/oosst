@@ -19,26 +19,37 @@
 //! - A copy that the user deleted on the hub: do not collect it again.
 //!
 //! The hub collects at most [`PER_PASS`] sessions of one station in one
-//! pass, so a station with a long history does not hold the others. After a
-//! failure, a session waits longer before each next try, so it does not
-//! hold the other sessions.
+//! pass, so a station with a long history does not hold the others. It asks
+//! up to [`LANES`] stations at the same time, so a station that answers
+//! slowly does not hold the others. After a failure, a session waits longer
+//! before each next try, so it does not hold the other sessions.
 
 use crate::history::{archive::OnConflict, collected::Entry, HistoryStore};
 use crate::hub_client::{self, Call, Failure, Limits};
 use crate::hub_discovery::{self, Discovery};
 use crate::AppState;
+use futures_util::stream::{self, StreamExt as _};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
+use std::future::Future;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use tokio::sync::Semaphore;
 
 /// The time between two collection passes.
 pub const INTERVAL: Duration = Duration::from_secs(10);
 
 /// The most sessions of one station in one pass.
 pub const PER_PASS: usize = 4;
+
+/// The most stations that the hub collects from at the same time.
+const LANES: usize = 8;
+
+/// The most session files that the hub holds in its memory at the same
+/// time. A hub can be a small computer.
+const FILES: usize = 2;
 
 /// The most bytes of a session file. The import route has the same limit.
 pub const MAX_FILE_BYTES: usize = 1024 * 1024 * 1024;
@@ -95,8 +106,10 @@ impl Lane {
 }
 
 /// The collection counters of `GET /api/v1/hub/stations` (A10).
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct CollectStats {
+    /// A permit for each session file in memory ([`FILES`]).
+    files: Semaphore,
     /// Sessions that the hub imported or replaced.
     imported: AtomicU64,
     /// Sessions that the user changed on the hub and that changed on the
@@ -105,6 +118,18 @@ pub struct CollectStats {
     /// Lists, downloads or imports that failed.
     failed: AtomicU64,
     lanes: Mutex<BTreeMap<String, Lane>>,
+}
+
+impl Default for CollectStats {
+    fn default() -> Self {
+        Self {
+            files: Semaphore::new(FILES),
+            imported: AtomicU64::default(),
+            conflicts: AtomicU64::default(),
+            failed: AtomicU64::default(),
+            lanes: Mutex::default(),
+        }
+    }
 }
 
 impl CollectStats {
@@ -261,11 +286,24 @@ async fn copy_of(history: &Arc<HistoryStore>, id: &str) -> Result<Copy, String> 
 /// One collection pass over the paired stations. Returns the number of
 /// imported sessions.
 pub async fn collect_once(state: &AppState, discovery: &Discovery) -> usize {
-    let mut imported = 0;
-    for station_id in discovery.tokens.paired_ids() {
-        imported += collect_station(state, discovery, &station_id).await;
-    }
-    imported
+    let stations = discovery.tokens.paired_ids();
+    each_lane(stations, |station_id| async move {
+        collect_station(state, discovery, &station_id).await
+    })
+    .await
+}
+
+/// Runs `work` for each station, for up to [`LANES`] stations at the same
+/// time. Returns the sum of the results.
+async fn each_lane<F: Future<Output = usize>>(
+    stations: Vec<String>,
+    work: impl Fn(String) -> F,
+) -> usize {
+    stream::iter(stations)
+        .map(work)
+        .buffer_unordered(LANES)
+        .fold(0, |sum, imported| async move { sum + imported })
+        .await
 }
 
 /// The newest page of the session list and one older page. The pages take
@@ -349,7 +387,8 @@ async fn collect_station(state: &AppState, discovery: &Discovery, station_id: &s
         if !stats.lane(station_id, |lane| lane.due(&id, Instant::now())) {
             continue;
         }
-        match collect(state, &history, station, (&id, &updated), journal.get(&id)).await {
+        let listed = (id.as_str(), updated.as_str());
+        match collect(state, stats, &history, station, listed, journal.get(&id)).await {
             Ok(None) => {}
             Ok(Some((entry, status))) => {
                 tried += usize::from(status != "adopted");
@@ -393,6 +432,7 @@ async fn collect_station(state: &AppState, discovery: &Discovery, station_id: &s
 /// the import status, or `None` when nothing changed.
 async fn collect(
     state: &AppState,
+    stats: &CollectStats,
     history: &Arc<HistoryStore>,
     station: (SocketAddr, &str, &str),
     (id, updated): (&str, &str),
@@ -416,7 +456,10 @@ async fn collect(
         }
         Step::Import(on_conflict) => on_conflict,
     };
-    let status = collect_session(state, station, id, on_conflict).await?;
+    let status = {
+        let _file = stats.files.acquire().await.map_err(|e| e.to_string())?;
+        collect_session(state, station, id, on_conflict).await?
+    };
     let copy = match copy_of(history, id).await? {
         Copy::Stored(copy) if status != "conflict" => Some(copy),
         _ => None,
@@ -473,6 +516,27 @@ pub fn watch(state: AppState, discovery: Arc<Discovery>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The first station answers only after the second one. One after the
+    /// other, the pass does not end.
+    #[tokio::test]
+    async fn fr_hub_007_a_slow_station_does_not_hold_the_others() {
+        let second = tokio::sync::Notify::new();
+        let pass = each_lane(vec!["slow".to_owned(), "fast".to_owned()], |id| {
+            let second = &second;
+            async move {
+                if id == "slow" {
+                    second.notified().await;
+                    1
+                } else {
+                    second.notify_one();
+                    2
+                }
+            }
+        });
+        let imported = tokio::time::timeout(Duration::from_secs(20), pass).await;
+        assert_eq!(imported, Ok(3));
+    }
 
     #[test]
     fn fr_hub_007_collects_only_finished_sessions() {
