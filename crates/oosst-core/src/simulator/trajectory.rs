@@ -37,30 +37,30 @@ const FLINCH_HALF_US: i64 = 30_000;
 const CORRECTION_US: i64 = 200_000;
 /// No correction starts in the last 300 ms before the shot.
 const CORRECTION_QUIET_US: i64 = 300_000;
-const BREATH_HZ: f64 = 0.25;
+pub(super) const BREATH_HZ: f64 = 0.25;
 /// Decay time of the breathing amplitude during the breath hold, s.
-const BREATH_HOLD_TAU_S: f64 = 1.0;
+pub(super) const BREATH_HOLD_TAU_S: f64 = 1.0;
 /// Park point margin outside the frame, mm.
 const PARK_MARGIN_MM: f64 = 20.0;
 /// ChaCha8 stream of the scenario-wide draws; cycle `k` uses `CYCLE_STREAM + k`.
 const GLOBAL_STREAM: u64 = 1;
 const CYCLE_STREAM: u64 = 1 << 32;
 
-fn uniform(rng: &mut ChaCha8Rng) -> f64 {
+pub(super) fn uniform(rng: &mut ChaCha8Rng) -> f64 {
     (rng.next_u64() >> 11) as f64 * (1.0 / (1u64 << 53) as f64)
 }
 
-fn between(rng: &mut ChaCha8Rng, span: [f64; 2]) -> f64 {
+pub(super) fn between(rng: &mut ChaCha8Rng, span: [f64; 2]) -> f64 {
     span[0] + (span[1] - span[0]) * uniform(rng)
 }
 
-fn normal(rng: &mut ChaCha8Rng) -> f64 {
+pub(super) fn normal(rng: &mut ChaCha8Rng) -> f64 {
     let radius = libm::sqrt(-2.0 * libm::log(1.0 - uniform(rng)));
     radius * libm::cos(TAU * uniform(rng))
 }
 
 /// Raised-cosine step 0→1 over u ∈ [0, 1].
-fn smooth_step(u: f64) -> f64 {
+pub(super) fn smooth_step(u: f64) -> f64 {
     let u = u.clamp(0.0, 1.0);
     0.5 - 0.5 * libm::cos(PI * u)
 }
@@ -99,9 +99,9 @@ pub struct Cycle {
     ou: Vec<(f64, f64)>,
     tremor_hz: (f64, f64),
     tremor_phase: (f64, f64),
-    pulse_hz: f64,
-    pulse_phase: f64,
-    breath_phase: f64,
+    pub(super) pulse_hz: f64,
+    pub(super) pulse_phase: f64,
+    pub(super) breath_phase: f64,
     corrections: Vec<(i64, f64, f64)>,
     flinch: (f64, f64),
     recoil: Option<Recoil>,

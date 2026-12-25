@@ -574,3 +574,30 @@ fn fr_sim_001_frame_loop_sources_hold_each_loop_frame() {
     }
     assert!(trajectory.loop_frame_sources(fps, 0).is_empty());
 }
+
+/// Check values of the ground truth from before the simulated sensors.
+#[test]
+fn fr_sen_008_a_scenario_without_sensors_keeps_its_ground_truth() {
+    for (json, expected) in [
+        (BASIC, 0xbf4e_1807),
+        (ACCURACY, 0xed90_15f9),
+        (E2E, 0x6af9_a479),
+        (DEVICES, 0x1e38_a3a7),
+    ] {
+        let scenario = scenario(json);
+        let trajectory = trajectory(&scenario);
+        let sounds = scheduled_sounds(&scenario, &trajectory);
+        let truth = ground_truth(
+            &scenario,
+            &trajectory,
+            &target(),
+            &sounds,
+            &scenario.events,
+            Some((0, scenario.duration_us(), 20_000)),
+        );
+        let text = serde_json::to_string(&truth).expect("json");
+        assert!(!text.contains("sensors"));
+        let crc = crate::sensor::wire::crc32(text.as_bytes());
+        assert_eq!(crc, expected, "{}", scenario.name);
+    }
+}

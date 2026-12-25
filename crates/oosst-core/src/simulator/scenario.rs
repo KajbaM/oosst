@@ -9,6 +9,7 @@
 //! Fields that docs/19 §4.1 does not show have defaults (docs/21 Q-SIM-1).
 
 use super::script::Script;
+use super::sensors::{Sensors, SimSensor};
 use serde::{Deserialize, Serialize};
 
 /// Schema id of the ground-truth export (A12).
@@ -340,6 +341,28 @@ pub enum Event {
     MicrophoneDisconnect { t_s: f64, duration_s: f64 },
     /// The host timestamps of the audio periods jump by `jump_ms`.
     ClockJump { t_s: f64, jump_ms: f64 },
+    /// The connection to a simulated sensor is lost until the window ends.
+    /// Without `sensor`, all sensors (FR-SEN-008).
+    SensorDisconnect {
+        t_s: f64,
+        duration_s: f64,
+        #[serde(default)]
+        sensor: Option<SimSensor>,
+    },
+    /// The samples of a simulated sensor are lost and the connection stays.
+    SensorDrop {
+        t_s: f64,
+        duration_s: f64,
+        #[serde(default)]
+        sensor: Option<SimSensor>,
+    },
+    /// The device clock of a simulated sensor jumps by `jump_ms`.
+    SensorClockJump {
+        t_s: f64,
+        jump_ms: f64,
+        #[serde(default)]
+        sensor: Option<SimSensor>,
+    },
 }
 
 fn default_handling_db() -> f64 {
@@ -354,7 +377,10 @@ impl Event {
             | Event::CameraDisconnect { t_s, .. }
             | Event::AudioDropout { t_s, .. }
             | Event::MicrophoneDisconnect { t_s, .. }
-            | Event::ClockJump { t_s, .. } => *t_s,
+            | Event::ClockJump { t_s, .. }
+            | Event::SensorDisconnect { t_s, .. }
+            | Event::SensorDrop { t_s, .. }
+            | Event::SensorClockJump { t_s, .. } => *t_s,
         }
     }
 
@@ -368,9 +394,13 @@ impl Event {
         match self {
             Event::CameraDisconnect { t_s, duration_s }
             | Event::AudioDropout { t_s, duration_s }
-            | Event::MicrophoneDisconnect { t_s, duration_s } => {
-                Some((seconds_to_us(*t_s), seconds_to_us(*t_s + *duration_s)))
+            | Event::MicrophoneDisconnect { t_s, duration_s }
+            | Event::SensorDisconnect {
+                t_s, duration_s, ..
             }
+            | Event::SensorDrop {
+                t_s, duration_s, ..
+            } => Some((seconds_to_us(*t_s), seconds_to_us(*t_s + *duration_s))),
             _ => None,
         }
     }
@@ -388,10 +418,12 @@ impl Event {
             }
             Event::CameraDisconnect { duration_s, .. }
             | Event::AudioDropout { duration_s, .. }
-            | Event::MicrophoneDisconnect { duration_s, .. } => {
+            | Event::MicrophoneDisconnect { duration_s, .. }
+            | Event::SensorDisconnect { duration_s, .. }
+            | Event::SensorDrop { duration_s, .. } => {
                 check_range("event duration_s", *duration_s, 0.001, 3600.0)
             }
-            Event::ClockJump { jump_ms, .. } => {
+            Event::ClockJump { jump_ms, .. } | Event::SensorClockJump { jump_ms, .. } => {
                 check_range("event jump_ms", *jump_ms, -10_000.0, 10_000.0)
             }
         }
@@ -438,6 +470,9 @@ pub struct Scenario {
     /// Scripted aim path and shots in place of the shooter model.
     #[serde(default)]
     pub script: Option<Script>,
+    /// Simulated sensors (FR-SEN-008). Default: no sensor.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sensors: Option<Sensors>,
 }
 
 fn default_exposure_us() -> u32 {
@@ -448,7 +483,7 @@ fn default_mjpeg_quality() -> u8 {
     80
 }
 
-fn check_range(name: &str, value: f64, min: f64, max: f64) -> Result<(), String> {
+pub(super) fn check_range(name: &str, value: f64, min: f64, max: f64) -> Result<(), String> {
     if value.is_finite() && value >= min && value <= max {
         Ok(())
     } else {
@@ -583,6 +618,9 @@ impl Scenario {
                 ));
             }
         }
+        if let Some(sensors) = &self.sensors {
+            sensors.validate()?;
+        }
         self.events.iter().try_for_each(Event::validate)
     }
 
@@ -617,6 +655,10 @@ pub enum FaultDevice {
     Microphone,
     /// `microphone_disconnect`: the input is lost.
     MicrophoneLink,
+    /// `sensor_disconnect`: the connection to this sensor is lost.
+    SensorLink(SimSensor),
+    /// `sensor_drop`: the samples of this sensor are lost.
+    SensorSamples(SimSensor),
 }
 
 /// True when scenario time `t_us` is inside a fault window of `device`.
@@ -626,6 +668,12 @@ pub fn in_fault(events: &[Event], t_us: i64, device: FaultDevice) -> bool {
             Event::CameraDisconnect { .. } => device == FaultDevice::Camera,
             Event::AudioDropout { .. } => device == FaultDevice::Microphone,
             Event::MicrophoneDisconnect { .. } => device == FaultDevice::MicrophoneLink,
+            Event::SensorDisconnect { sensor, .. } => {
+                matches!(device, FaultDevice::SensorLink(one) if sensor.is_none_or(|s| s == one))
+            }
+            Event::SensorDrop { sensor, .. } => {
+                matches!(device, FaultDevice::SensorSamples(one) if sensor.is_none_or(|s| s == one))
+            }
             _ => false,
         };
         matches

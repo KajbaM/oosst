@@ -4,6 +4,9 @@
 
 use criterion::{criterion_group, criterion_main, Criterion};
 use oosst_core::sensor::clock::{RoundTrip, SensorClock, StreamClock};
+use oosst_core::simulator::scenario::Scenario;
+use oosst_core::simulator::sensor_model::SensorModel;
+use oosst_core::simulator::trajectory::Trajectory;
 use std::hint::black_box;
 
 /// Device time of a clock that is 80 ppm fast.
@@ -58,5 +61,21 @@ fn clock(c: &mut Criterion) {
     }
 }
 
-criterion_group!(benches, clock);
+/// One second of the simulated IMU (FR-SEN-008).
+fn simulated_imu(c: &mut Criterion) {
+    let json = include_str!("../../../testdata/scenarios/sensors_ap10.json");
+    let scenario = Scenario::from_json(json).expect("scenario");
+    let trajectory = Trajectory::new(&scenario, 59.5);
+    let model = SensorModel::new(&scenario, &trajectory).expect("sensors");
+    let first = trajectory.cycles()[0].hold_start_us as u64 / 1000;
+    c.bench_function("simulated_imu_1000_samples", |b| {
+        b.iter(|| {
+            for index in first..first + 1000 {
+                black_box(model.imu_sample(index));
+            }
+        })
+    });
+}
+
+criterion_group!(benches, clock, simulated_imu);
 criterion_main!(benches);
