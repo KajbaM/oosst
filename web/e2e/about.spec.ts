@@ -1,5 +1,11 @@
 import { expect, test } from '@playwright/test';
 
+// A test can end while a route handler still waits for `route.fetch()`.
+// Playwright reports that as an error outside of the tests.
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
 /**
  * FR-SET-010, FR-DATA-008: the Diagnostics view shows the About data with
  * the licence and the source (AGPL-3.0-or-later §13), and the owner

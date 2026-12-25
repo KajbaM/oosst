@@ -1,6 +1,12 @@
 import { expect, test } from '@playwright/test';
 import { openSettings } from './settingsNav';
 
+// A test can end while a route handler still waits for `route.fetch()`.
+// Playwright reports that as an error outside of the tests.
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
 /**
  * Source layer of each setting (FR-SET-012). The settings answers are the
  * real ones with mocked `sources`, so the test never changes the settings

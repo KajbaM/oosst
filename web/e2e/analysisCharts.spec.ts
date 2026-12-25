@@ -138,6 +138,12 @@ async function mockHistory(page: Page, requested: string[]) {
   });
 }
 
+// A test can end while a route handler still waits for `route.fetch()`.
+// Playwright reports that as an error outside of the tests.
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
 test('FR-REP-006 FR-MET-006 History charts: correlation, histogram, score by aiming time and intervals', async ({
   page,
 }) => {

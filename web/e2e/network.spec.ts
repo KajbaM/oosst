@@ -52,6 +52,12 @@ async function openNetwork(page: Page) {
   return section;
 }
 
+// A test can end while a route handler still waits for `route.fetch()`.
+// Playwright reports that as an error outside of the tests.
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
 test('FR-SET-008 network page shows LAN, URLs, QR and clients', async ({ page, request }) => {
   const name = `E2E tablet ${randomUUID().slice(0, 6)}`;
   const clientId = await pair(request, 'coach', name);
