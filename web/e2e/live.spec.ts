@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
 import { decodeAimFrame, jsonFrame } from './aimFrames';
+import { PreviewStream } from './previewStream';
 import { openAdvanced, openSettings, selectSettingsGroup } from './settingsNav';
 
 // The tests of this file do not need each other. Two workers, each with its
@@ -573,20 +574,8 @@ test('FR-CAP-003 FR-PAR-011 keeps one decoded preview image until stopped and sh
 }) => {
   const deviceId = 'preview-fixture';
   const mode = { fourcc: 'MJPG', width: 640, height: 480, interval_numerator: 1, interval_denominator: 25 };
-  const jpeg = await page.evaluate(() => {
-    const canvas = document.createElement('canvas');
-    canvas.width = 640;
-    canvas.height = 480;
-    const context = canvas.getContext('2d');
-    if (!context) throw new Error('Canvas context unavailable');
-    context.fillStyle = '#eeeeee';
-    context.fillRect(0, 0, canvas.width, canvas.height);
-    context.fillStyle = '#111111';
-    context.beginPath();
-    context.arc(320, 240, 80, 0, Math.PI * 2);
-    context.fill();
-    return canvas.toDataURL('image/jpeg').split(',')[1];
-  });
+  const stream = await PreviewStream.start();
+  await stream.draw(page);
   await page.route('**/api/v1/settings', (route) =>
     route.fulfill({
       json: {
@@ -677,16 +666,9 @@ test('FR-CAP-003 FR-PAR-011 keeps one decoded preview image until stopped and sh
       },
     }),
   );
-  // The station sends the preview with `Cache-Control: no-store`. Without
-  // it, Chromium 159 takes the restarted preview from its image cache and
-  // sends no new request.
   await page.route(`**/api/v1/devices/cameras/${deviceId}/preview*`, (route) => {
     previewRequests += 1;
-    return route.fulfill({
-      contentType: 'image/jpeg',
-      headers: { 'Cache-Control': 'no-store' },
-      body: Buffer.from(jpeg, 'base64'),
-    });
+    return route.continue({ url: stream.url });
   });
 
   await page.goto('/');
@@ -758,6 +740,7 @@ test('FR-CAP-003 FR-PAR-011 keeps one decoded preview image until stopped and sh
     data: { d1: { threshold_mode: null, threshold: null } },
   });
   expect(reset.ok()).toBe(true);
+  stream.close();
 });
 
 test('FR-SHOT-001 configures native threshold capture and keeps it active across views', async ({ page }) => {

@@ -152,6 +152,29 @@ test('FR-CAP-002 the camera ends in the mode that the user selected last', async
   await expect(rate.locator('option:checked')).toHaveText('100 fps');
 });
 
+test('FR-COACH-002 NFR-PORT-002 a closed preview ends its stream in each browser @viewing', async ({
+  page,
+}) => {
+  await page.goto(`${base}/`);
+  await openSettings(page, 'Camera');
+  const image = page.getByRole('img', { name: 'Live frame from the selected camera' });
+  // A browser has 6 connections to a station. One more preview than that: a
+  // stream that stays open blocks each request that comes after it.
+  for (let count = 0; count < 7; count += 1) {
+    await page.getByRole('button', { name: 'Start preview' }).click();
+    await expect
+      .poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth), { timeout: 10_000 })
+      .toBe(640);
+    await page.getByRole('button', { name: 'Stop preview' }).click();
+    await expect(image).toHaveCount(0);
+  }
+  const status = await page.evaluate(async () => {
+    const answer = await fetch('/api/v1/info', { signal: AbortSignal.timeout(5000) });
+    return answer.status;
+  });
+  expect(status).toBe(200);
+});
+
 test('FR-SET-013 the preview fills the screen and its own window', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.goto(`${base}/`);
@@ -164,12 +187,12 @@ test('FR-SET-013 the preview fills the screen and its own window', async ({ page
   // Full screen: a larger image with the focus bar, in the camera width.
   await page.getByRole('button', { name: 'Full screen' }).click();
   await expect(page.getByRole('button', { name: 'Exit full screen' })).toBeVisible();
-  await expect(image).toHaveAttribute('src', /max_width=1920$/);
+  await expect(image).toHaveAttribute('data-source', /max_width=1920&/);
   await expect.poll(async () => (await image.boundingBox())!.height).toBeGreaterThan(1.4 * small.height);
   await expect(page.getByRole('meter', { name: 'Focus' })).toBeInViewport({ ratio: 1 });
   await expect(image).toBeInViewport({ ratio: 1 });
   await page.getByRole('button', { name: 'Exit full screen' }).click();
-  await expect(image).toHaveAttribute('src', /max_width=640$/);
+  await expect(image).toHaveAttribute('data-source', /max_width=640&/);
   await expect(page.getByRole('heading', { name: 'Camera controls' })).toBeVisible();
 
   // Its own window: the settings stay open in the first window.

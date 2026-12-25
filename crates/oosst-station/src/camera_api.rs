@@ -177,6 +177,51 @@ pub(crate) async fn camera_radius(
 pub(crate) struct PreviewQuery {
     max_fps: Option<u32>,
     max_width: Option<u32>,
+    #[serde(default)]
+    framing: PreviewFraming,
+}
+
+/// How the preview stream separates its pictures (docs/17 §3.5.3).
+#[derive(Clone, Copy, Default, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum PreviewFraming {
+    /// `multipart/x-mixed-replace`, for an image element or another program.
+    #[default]
+    Multipart,
+    /// The length of each picture (`u32`, little endian), then the picture.
+    /// The UI reads this stream with `fetch`: WebKit does not close the
+    /// connection of a multipart image that the page removes, and an image
+    /// element does not report a stream that breaks (NFR-PORT-002).
+    Length,
+}
+
+impl PreviewFraming {
+    fn content_type(self) -> HeaderValue {
+        HeaderValue::from_static(match self {
+            Self::Multipart => "multipart/x-mixed-replace; boundary=oosst-frame",
+            Self::Length => "application/octet-stream",
+        })
+    }
+
+    /// The bytes before and after a picture of `length` bytes.
+    fn around(self, length: usize) -> (bytes::Bytes, &'static [u8]) {
+        match self {
+            Self::Multipart => (
+                format!(
+                    "--oosst-frame\r\nContent-Type: image/jpeg\r\nContent-Length: {length}\r\n\r\n"
+                )
+                .into(),
+                b"\r\n",
+            ),
+            // A JPEG of the camera has much less than 4 GB.
+            Self::Length => (
+                bytes::Bytes::copy_from_slice(
+                    &u32::try_from(length).unwrap_or(u32::MAX).to_le_bytes(),
+                ),
+                b"",
+            ),
+        }
+    }
 }
 
 pub(crate) async fn camera_preview(
@@ -221,6 +266,7 @@ pub(crate) async fn camera_preview(
     if let Some(Err(error)) = first {
         return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
     }
+    let framing = query.framing;
     let stream = async_stream::stream! {
         loop {
             let frame = match first.take() {
@@ -234,10 +280,12 @@ pub(crate) async fn camera_preview(
             let Some(frame) = frame else { break };
             match frame {
                 Ok(frame) => {
-                    let header = format!("--oosst-frame\r\nContent-Type: image/jpeg\r\nContent-Length: {}\r\n\r\n", frame.len());
-                    yield Ok::<bytes::Bytes, std::io::Error>(bytes::Bytes::from(header));
+                    let (before, after) = framing.around(frame.len());
+                    yield Ok::<bytes::Bytes, std::io::Error>(before);
                     yield Ok(bytes::Bytes::from(frame));
-                    yield Ok(bytes::Bytes::from_static(b"\r\n"));
+                    if !after.is_empty() {
+                        yield Ok(bytes::Bytes::from_static(after));
+                    }
                 }
                 Err(error) => {
                     yield Err(std::io::Error::other(error));
@@ -247,10 +295,9 @@ pub(crate) async fn camera_preview(
         }
     };
     let mut response = Response::new(Body::from_stream(stream));
-    response.headers_mut().insert(
-        header::CONTENT_TYPE,
-        HeaderValue::from_static("multipart/x-mixed-replace; boundary=oosst-frame"),
-    );
+    response
+        .headers_mut()
+        .insert(header::CONTENT_TYPE, framing.content_type());
     response
         .headers_mut()
         .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));

@@ -55,7 +55,7 @@ test('FR-SET-001 preview width limit of this browser reduces the preview frame',
   const image = page.getByRole('img', { name: 'Live frame from the selected camera' });
   await expect(image).toBeVisible();
   await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBe(640);
-  await expect(image).toHaveAttribute('src', /max_fps=25&max_width=640$/);
+  await expect(image).toHaveAttribute('data-source', /max_fps=25&max_width=640&/);
 
   const width = page.getByLabel('Maximum preview width in px (this browser)');
   await width.fill('100');
@@ -66,7 +66,7 @@ test('FR-SET-001 preview width limit of this browser reduces the preview frame',
   await fps.fill('10');
   // FR-SET-001: a valid value applies when its field loses the focus.
   await fps.blur();
-  await expect(image).toHaveAttribute('src', /max_fps=10&max_width=320$/);
+  await expect(image).toHaveAttribute('data-source', /max_fps=10&max_width=320&/);
   await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBe(320);
 
   // The limits stay for this browser after a reload.
