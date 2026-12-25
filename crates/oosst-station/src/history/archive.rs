@@ -452,11 +452,55 @@ pub fn import(
     Ok(value)
 }
 
+/// Gives a calibration profile of the file the id of the library profile
+/// with the same key (equipment, target, distance and print scale). The key
+/// is unique in a library, so the library cannot also take the profile of
+/// the file. Without this step, the import loses the calibration versions
+/// and events of that target. The current version of the library profile
+/// stays. The file is a temporary copy.
+fn adopt_profiles(connection: &mut Connection) -> Result<(), String> {
+    let pairs: Vec<(String, String)> = connection
+        .prepare(
+            "SELECT f.id,m.id FROM src.calibration_profile f JOIN main.calibration_profile m
+            ON m.equipment_id=f.equipment_id AND m.target_id=f.target_id
+            AND m.distance_m IS f.distance_m AND m.print_scale IS f.print_scale
+            WHERE m.id<>f.id AND f.id NOT IN (SELECT id FROM main.calibration_profile)",
+        )
+        .map_err(error)?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        .map_err(error)?
+        .collect::<Result<_, _>>()
+        .map_err(error)?;
+    if pairs.is_empty() {
+        return Ok(());
+    }
+    let transaction = connection.transaction().map_err(error)?;
+    transaction
+        .execute_batch(
+            "PRAGMA defer_foreign_keys=ON;
+            DROP TRIGGER IF EXISTS src.calibration_version_no_update;",
+        )
+        .map_err(error)?;
+    for (old, new) in &pairs {
+        for change in [
+            "UPDATE src.calibration_profile SET id=?2 WHERE id=?1",
+            "UPDATE src.calibration_version SET profile_id=?2 WHERE profile_id=?1",
+            "UPDATE src.session SET calibration_profile_id=?2 WHERE calibration_profile_id=?1",
+        ] {
+            transaction
+                .execute(change, params![old, new])
+                .map_err(error)?;
+        }
+    }
+    transaction.commit().map_err(error)
+}
+
 fn import_attached(
     connection: &mut Connection,
     id: &str,
     on_conflict: OnConflict,
 ) -> Result<Value, String> {
+    adopt_profiles(connection)?;
     let exists = connection
         .query_row("SELECT 1 FROM main.session WHERE id=?1", [id], |_| Ok(()))
         .optional()
@@ -491,13 +535,7 @@ fn import_attached(
             .map_err(error)?;
     }
     for (table, filter) in DEPENDENCIES {
-        // A version joins only a profile that the library has with its id.
-        let filter = if table == "calibration_version" {
-            format!("{filter} AND profile_id IN (SELECT id FROM main.calibration_profile)")
-        } else {
-            filter.to_owned()
-        };
-        copy(&transaction, "src", "main", table, &filter, id)?;
+        copy(&transaction, "src", "main", table, filter, id)?;
     }
     let new_id = if as_copy {
         let new_id = fill_id_map(&transaction, id)?;
