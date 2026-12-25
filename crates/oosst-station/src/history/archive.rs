@@ -7,7 +7,7 @@
 //! transaction on the writer connection. An import as a copy gives the
 //! session and each of its rows a new id (`21` Q-DATA-12).
 
-use super::{error, schema};
+use super::{error, file_values, schema};
 use rusqlite::types::ValueRef;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Value};
@@ -144,7 +144,7 @@ fn columns(connection: &Connection, schema_name: &str, table: &str) -> Result<Ve
 }
 
 /// A column list with each name in double quotes (`index` is a keyword).
-fn quoted(names: &[String]) -> String {
+pub(super) fn quoted(names: &[String]) -> String {
     names
         .iter()
         .map(|name| format!("\"{}\"", name.replace('"', "\"\"")))
@@ -286,7 +286,9 @@ pub fn check_file(path: &Path) -> Result<String, String> {
             "not an OOSST session file. Select a .oosst file that the History Export menu made",
         ));
     }
+    file_values::check_values(&connection)?;
     schema::migrate_copy(&mut connection, version)?;
+    file_values::check_chunks(&connection)?;
     // The file can come from a running session. In this library nobody
     // records it, so it is a recovered session (NFR-REL-017).
     super::recover_interrupted(&connection)?;
@@ -299,7 +301,8 @@ pub fn check_file(path: &Path) -> Result<String, String> {
         .map_err(error)?;
     match ids.as_slice() {
         [id] => match super::stored::read(&connection, id) {
-            Ok(_) => Ok(id.clone()),
+            Ok(Some(snapshot)) => file_values::check_faces(&snapshot).map(|()| id.clone()),
+            Ok(None) => Err(refused("the file has no session")),
             Err(problem) => Err(refused(&problem)),
         },
         _ => Err(refused(&format!(
@@ -356,7 +359,7 @@ fn check_objects(connection: &Connection) -> Result<(), String> {
 /// The prefix of a refused file; the handler answers 400.
 pub const REFUSED: &str = "Refused session file: ";
 
-fn refused(reason: &str) -> String {
+pub(super) fn refused(reason: &str) -> String {
     format!("{REFUSED}{reason}")
 }
 

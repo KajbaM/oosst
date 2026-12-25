@@ -64,6 +64,12 @@ pub async fn list(
     State(state): State<AppState>,
     Query(filter): Query<SessionFilter>,
 ) -> Result<Json<Value>, ApiError> {
+    if !filter.has_valid_cursor() {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            "cursor must be the next_cursor of an earlier answer".to_owned(),
+        ));
+    }
     let store = store(&state)?;
     blocking(move || store.list_sessions(&filter))
         .await

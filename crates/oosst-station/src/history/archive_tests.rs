@@ -226,3 +226,86 @@ fn fr_hub_007_a_file_of_another_session_is_refused() {
     let refused = expect_session(id(), Some("b")).expect_err("other");
     assert!(refused.starts_with(REFUSED), "{refused}");
 }
+
+/// FR-DATA-005 "File with a wrong value": one session with such a
+/// value stopped the complete session list, so the import refuses the file.
+#[test]
+fn fr_data_005_a_file_with_a_wrong_value_is_refused() {
+    let path = temp_path("archive-types");
+    std::fs::write(&path, V1_FIXTURE).expect("fixture");
+    let mut connection = Connection::open(&path).expect("library");
+    let version = schema::check(&connection).expect("check");
+    schema::migrate(&mut connection, &path, version).expect("migrate");
+    let id = "01a1b256-0762-7213-94cc-9b31fb14ea9c";
+    let good = export(&path, id, false).expect("export");
+    let file = path.with_file_name("session.oosst");
+    let stream =
+        "INSERT INTO stream(id,session_id,kind,source_json,layout,meta_json,clock_json,created_utc)
+        VALUES('s','{id}','{kind}','{}','irregular','{}','{}','2026-12-25T00:00:00Z');
+        INSERT INTO stream_chunk(stream_id,chunk_index,t0_us,t1_us,n,codec,data)
+        VALUES('s',0,0,1,1,'raw',x'4F534331');";
+    for (damage, problem) in [
+        (
+            "UPDATE session SET summary_json='{'".to_owned(),
+            "session.summary_json",
+        ),
+        (
+            "UPDATE session SET target_json='7'".to_owned(),
+            "session.target_json",
+        ),
+        (
+            "UPDATE session SET target_json=json_set(target_json,'$.rings[0].diameter_mm',1e300)"
+                .to_owned(),
+            "session.target_json",
+        ),
+        (
+            "UPDATE session SET snapshot_json=json_set(snapshot_json,'$.faces',json_array(
+                json_object('target_id','second','projectile_mm',4.5,
+                'target',json_set(target_json,'$.rings[0].diameter_mm',1e300))))"
+                .to_owned(),
+            "the target second",
+        ),
+        (
+            "UPDATE session SET started_utc=x'FFFF'".to_owned(),
+            "session.started_utc",
+        ),
+        (
+            "UPDATE session SET title=CAST(x'41FF' AS TEXT)".to_owned(),
+            "session.title",
+        ),
+        (
+            "UPDATE shot SET t_shot_us='late' WHERE rowid=(SELECT min(rowid) FROM shot)".to_owned(),
+            "shot.t_shot_us",
+        ),
+        (
+            "UPDATE shot SET id=NULL WHERE rowid=(SELECT max(rowid) FROM shot)".to_owned(),
+            "shot.id",
+        ),
+        (
+            stream.replace("{id}", id).replace("{kind}", "aim.v1"),
+            "aim.v1",
+        ),
+        (
+            stream.replace("{id}", id).replace("{kind}", "imu.v1"),
+            "imu.v1",
+        ),
+        (
+            stream.replace("{id}", id).replace("{kind}", "audio.env.v1"),
+            "audio.env.v1",
+        ),
+    ] {
+        std::fs::write(&file, &good).expect("file");
+        Connection::open(&file)
+            .expect("file")
+            .execute_batch(&format!("PRAGMA foreign_keys=OFF; {damage}"))
+            .unwrap_or_else(|error| panic!("{damage}: {error}"));
+        let answer = check_file(&file).expect_err(&damage);
+        assert!(answer.starts_with(REFUSED), "{answer}");
+        assert!(answer.contains(problem), "{damage}: {answer}");
+    }
+    // The same file without damage passes.
+    std::fs::write(&file, &good).expect("file");
+    assert_eq!(check_file(&file).as_deref(), Ok(id));
+    drop(connection);
+    let _ = std::fs::remove_dir_all(path.parent().expect("folder"));
+}

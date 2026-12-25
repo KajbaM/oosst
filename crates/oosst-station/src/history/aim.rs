@@ -22,7 +22,8 @@ use oosst_core::{
     geometry::{AimPosition, TimedSample},
     settings::{Compression, StorageSettings},
     stream::{
-        AimRecord, ChunkHeader, ChunkWriter, EncodedChunk, Timed, TimedCodec, FLAG_PAYLOAD_ZSTD,
+        decode_uniform_chunk, AimRecord, AudioEnvRecord, ChunkHeader, ChunkWriter, EncodedChunk,
+        StreamKind, Timed, TimedCodec, FLAG_PAYLOAD_ZSTD,
     },
     trace::TracePoint,
     vision::flags,
@@ -187,6 +188,22 @@ pub fn unpack(data: &[u8]) -> Result<Vec<u8>, String> {
 
 fn decode(data: &[u8]) -> Result<Vec<Timed<AimRecord>>, String> {
     AimRecord::decode_chunk(&unpack(data)?).map_err(|e| format!("Corrupt aim.v1 chunk: {e:?}"))
+}
+
+/// Checks that a stored chunk of the stream `kind` decodes (FR-DATA-005).
+/// The views read the records of `aim.v1` and `audio.env.v1`. For the other
+/// kinds, a check of the header and the compression is sufficient.
+pub(super) fn check_chunk(kind: &str, rate_hz: Option<f64>, data: &[u8]) -> Result<(), String> {
+    if kind == StreamKind::Aim.id() {
+        decode(data).map(|_| ())
+    } else if kind == StreamKind::AudioEnv.id() {
+        let rate_hz = rate_hz.ok_or("no rate")?;
+        decode_uniform_chunk::<AudioEnvRecord>(&unpack(data)?, rate_hz)
+            .map(|_| ())
+            .map_err(|problem| problem.to_string())
+    } else {
+        unpack(data).map(|_| ())
+    }
 }
 
 pub(super) fn write_chunk(

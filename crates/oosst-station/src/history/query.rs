@@ -25,6 +25,15 @@ pub struct SessionFilter {
     pub cursor: Option<String>,
 }
 
+impl SessionFilter {
+    /// False for a cursor that no answer gave: the route answers 400.
+    pub fn has_valid_cursor(&self) -> bool {
+        self.cursor
+            .as_deref()
+            .is_none_or(|cursor| cursor.contains('|'))
+    }
+}
+
 /// Row sets of `GET /api/v1/sessions/{id}/<rows>`.
 #[derive(Clone, Copy, Debug)]
 pub enum Rows {

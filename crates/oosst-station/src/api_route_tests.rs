@@ -280,6 +280,7 @@ async fn nfr_sec_003_wrong_path_and_query_values_get_invalid_args() {
         "/api/v1/history/sessions/s1/metrics?control_ms=x",
         "/api/v1/history/sessions/s1/traces?shots=x",
         "/api/v1/sessions?limit=x",
+        "/api/v1/sessions?cursor=x",
         "/api/v1/audio/envelope?since_us=x",
         "/api/v1/live/aim",
         "/api/v1/live/aim?epoch=e&from_seq=x&to_seq=1",

@@ -33,25 +33,33 @@ impl fmt::Display for TargetError {
             Self::Id(id) => write!(f, "id `{id}` must match ^[a-z0-9_]+$"),
             Self::Name => f.write_str("name must not be empty"),
             Self::Rings(why) => write!(f, "rings: {why}"),
-            Self::Black => f.write_str("black.diameter_mm must be a positive number"),
-            Self::DetectionReference => {
-                f.write_str("detection_reference must be a black_disk with a positive diameter_mm")
-            }
+            Self::Black => write!(f, "black.diameter_mm must be {SIZE}"),
+            Self::DetectionReference => write!(
+                f,
+                "detection_reference must be a black_disk, and its diameter_mm must be {SIZE}"
+            ),
             Self::InnerTen(why) => write!(f, "inner_ten: {why}"),
-            Self::Projectile => {
-                f.write_str("default_projectile_diameter_mm must be a positive number")
-            }
+            Self::Projectile => write!(f, "default_projectile_diameter_mm must be {SIZE}"),
             Self::Gauging(g) => write!(f, "gauging must be `outward` or `inward`, got `{g}`"),
             Self::Decimal(why) => write!(f, "decimal: {why}"),
-            Self::Card => f.write_str("card dimensions must be positive numbers"),
+            Self::Card => write!(f, "each card dimension must be {SIZE}"),
         }
     }
 }
 
 impl std::error::Error for TargetError {}
 
-fn positive(value: f64) -> bool {
-    value.is_finite() && value > 0.0
+/// The largest size in a target definition, mm (docs/07 §3). The scoring
+/// calculates with integer micrometres (docs/07 §4). This limit keeps each
+/// product in the range of an `i64`.
+pub const MAX_SIZE_MM: f64 = 10_000.0;
+
+/// The rule of a size in the error texts.
+const SIZE: &str = "more than 0 mm and 10000 mm or less";
+
+/// True for a size that a target definition can have, mm.
+fn is_size(value: f64) -> bool {
+    value > 0.0 && value <= MAX_SIZE_MM
 }
 
 fn radius_um(diameter_mm: f64) -> i64 {
@@ -71,10 +79,10 @@ impl Target {
     /// The target with the effective projectile diameter of a session
     /// (FR-SCO-006). Scores, corrections, metrics and drawings read
     /// `default_projectile_diameter_mm`, so all of them use this diameter.
-    /// `None` and a value that is not a positive number keep the default.
+    /// `None` and a value that is not a size (`MAX_SIZE_MM`) keep the default.
     #[must_use]
     pub fn with_projectile(mut self, projectile_mm: Option<f64>) -> Target {
-        if let Some(mm) = projectile_mm.filter(|mm| positive(*mm)) {
+        if let Some(mm) = projectile_mm.filter(|mm| is_size(*mm)) {
             self.default_projectile_diameter_mm = mm;
         }
         self
@@ -98,15 +106,15 @@ impl Target {
             return Err(TargetError::Name);
         }
         self.validate_rings()?;
-        if !positive(self.black.diameter_mm) {
+        if !is_size(self.black.diameter_mm) {
             return Err(TargetError::Black);
         }
         match &self.detection_reference {
-            Some(r) if r.feature == "black_disk" && positive(r.diameter_mm) => {}
+            Some(r) if r.feature == "black_disk" && is_size(r.diameter_mm) => {}
             _ => return Err(TargetError::DetectionReference),
         }
         self.validate_inner_ten()?;
-        if !positive(self.default_projectile_diameter_mm) {
+        if !is_size(self.default_projectile_diameter_mm) {
             return Err(TargetError::Projectile);
         }
         if !["outward", "inward"].contains(&self.gauging.as_str()) {
@@ -116,7 +124,7 @@ impl Target {
         let card = &self.card;
         // An absent card deserializes as 0×0; a present one must be positive.
         let absent = card.width_mm == 0.0 && card.height_mm == 0.0;
-        if !absent && !(positive(card.width_mm) && positive(card.height_mm)) {
+        if !absent && !(is_size(card.width_mm) && is_size(card.height_mm)) {
             return Err(TargetError::Card);
         }
         Ok(())
@@ -134,9 +142,9 @@ impl Target {
                     ring.score
                 )));
             }
-            if !positive(ring.diameter_mm) {
+            if !is_size(ring.diameter_mm) {
                 return Err(TargetError::Rings(format!(
-                    "ring {} needs a positive diameter",
+                    "the diameter of ring {} must be {SIZE}",
                     ring.score
                 )));
             }
@@ -160,10 +168,10 @@ impl Target {
         let inner = &self.inner_ten;
         match inner.rule.as_str() {
             "none" => Ok(()),
-            "touch" | "shot_out" if positive(inner.reference_diameter_mm) => Ok(()),
-            "touch" | "shot_out" => Err(TargetError::InnerTen(
-                "touch and shot_out need a positive reference_diameter_mm".into(),
-            )),
+            "touch" | "shot_out" if is_size(inner.reference_diameter_mm) => Ok(()),
+            "touch" | "shot_out" => Err(TargetError::InnerTen(format!(
+                "for touch and shot_out, reference_diameter_mm must be {SIZE}"
+            ))),
             "decimal_threshold" => match inner.threshold_tenths {
                 Some(t) if (10..=109).contains(&t) => Ok(()),
                 _ => Err(TargetError::InnerTen(
@@ -236,7 +244,7 @@ pub fn effective_projectile_mm(target: &Target, sources: ProjectileSources) -> f
     ]
     .into_iter()
     .flatten()
-    .find(|value| positive(*value))
+    .find(|value| is_size(*value))
     .unwrap_or(target.default_projectile_diameter_mm)
 }
 
@@ -334,6 +342,18 @@ mod tests {
             rejects(|v| v["default_projectile_diameter_mm"] = json!(0.0)),
             TargetError::Projectile
         );
+        // A larger size would leave the range of the integer calculation.
+        assert_eq!(
+            rejects(|v| v["black"]["diameter_mm"] = json!(MAX_SIZE_MM + 1.0)),
+            TargetError::Black
+        );
+        assert_eq!(
+            rejects(|v| v["default_projectile_diameter_mm"] = json!(1e300)),
+            TargetError::Projectile
+        );
+        assert!(TargetError::Black
+            .to_string()
+            .contains(&format!("{MAX_SIZE_MM} mm")));
         assert!(matches!(
             rejects(|v| v["decimal"]["max_tenths"] = json!(110)),
             TargetError::Decimal(_)
@@ -508,7 +528,7 @@ mod tests {
         let wide = target().with_projectile(Some(5.6));
         assert_eq!(wide.default_projectile_diameter_mm, 5.6);
         assert_eq!(score(&wide).score_int, 10);
-        for invalid in [None, Some(0.0), Some(-1.0), Some(f64::NAN)] {
+        for invalid in [None, Some(0.0), Some(-1.0), Some(f64::NAN), Some(1e300)] {
             let kept = target().with_projectile(invalid);
             assert_eq!(kept.default_projectile_diameter_mm, 4.5);
         }
