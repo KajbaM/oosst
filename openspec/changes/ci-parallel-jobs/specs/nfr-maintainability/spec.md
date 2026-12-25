@@ -17,6 +17,10 @@ Priority: M (Must) · Milestone: - · Ref: 19 §1 · Origin: `docs/archive/05-no
 - **WHEN** the job `build` fails, so the jobs `e2e` do not run
 - **THEN** the required checks `test (ubuntu-22.04)` and `test (windows-latest)` run and fail
 
+#### Scenario: Tests of two workers
+- **WHEN** two Playwright workers run tests at the same time (`web/playwright.config.ts`)
+- **THEN** each worker has its own station with its own settings and library, so a session of one test does not change the other test
+
 #### Scenario: Caches of pull requests
 - **WHEN** a job of a pull request ends
 - **THEN** it saves no Rust build cache, so the caches of `main` stay in the repository (`nfr_main_004_only_main_saves_the_build_caches`)

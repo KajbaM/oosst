@@ -88,9 +88,19 @@ for (const { name, width, height } of [
       page.getByLabel('Frame rate'),
     ]) {
       await control.focus();
-      await control.evaluate((element) => element.scrollIntoView({ block: 'nearest' }));
-      const frame = (await image.boundingBox())!;
-      const box = (await control.boundingBox())!;
+      // One step in the page scrolls and measures. The values of the camera
+      // appear below the preview some time after the first frame, and between
+      // two steps they can move the control (CI, 2026-12-24).
+      const [frame, box] = await control.evaluate(
+        (element, preview) => {
+          element.scrollIntoView({ block: 'nearest' });
+          return [preview!, element].map((part) => {
+            const { x, y, width, height } = part.getBoundingClientRect();
+            return { x, y, width, height };
+          });
+        },
+        await image.elementHandle(),
+      );
       expect(frame.y).toBeGreaterThanOrEqual(0);
       expect(frame.y + frame.height).toBeLessThanOrEqual(height);
       expect(box.y).toBeGreaterThanOrEqual(0);

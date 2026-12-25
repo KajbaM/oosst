@@ -20,6 +20,12 @@ async function openSettings(page: Page) {
   await openSettingsGroup(page, 'Library');
 }
 
+// An open session of a former test of this station hides the New session
+// button.
+test.beforeAll(async ({ request }) => {
+  await request.post('/api/v1/session/action', { data: { name: 'session.end' } });
+});
+
 // FR-SET-007 against the simulator station: Settings → Presets lists the
 // built-in presets as read-only and the custom presets with Delete.
 test('FR-SET-007 presets page lists built-in and custom presets', async ({ page, request }) => {
