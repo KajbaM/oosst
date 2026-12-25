@@ -114,9 +114,7 @@ export default function TargetEditor({
   const [busy, setBusy] = useState(false);
   const problem = useMemo(() => verdict(document), [document]);
   const [valid, setValid] = useState<TargetDocument>(initial);
-  useEffect(() => {
-    if (!problem) setValid(document);
-  }, [problem, document]);
+  if (!problem && valid !== document) setValid(document);
   const fields = formFields(document);
 
   function change(next: TargetDocument) {

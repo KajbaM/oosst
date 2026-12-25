@@ -11,6 +11,7 @@ import {
   drawEnvelope,
 } from './envelopeRenderer';
 import { t } from './i18n';
+import { useStateOf } from './useStateOf';
 
 /** `GET /api/v1/audio/envelope` (docs/17 §4). */
 interface EnvelopeResponse {
@@ -58,7 +59,7 @@ export default function EnvelopePlot({ running, levels, events, min, max }: Prop
   const canvas = useRef<HTMLCanvasElement>(null);
   const ring = useRef(new EnvelopeRing());
   const [visible, setVisible] = useState(false);
-  const [endUs, setEndUs] = useState<number | null>(null);
+  const [endUs, setEndUs] = useStateOf<number | null>(running, null);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -79,9 +80,7 @@ export default function EnvelopePlot({ running, levels, events, min, max }: Prop
   }, []);
 
   useEffect(() => {
-    if (running) return;
-    ring.current.clear();
-    setEndUs(null);
+    if (!running) ring.current.clear();
   }, [running]);
 
   useEffect(() => {
@@ -108,7 +107,7 @@ export default function EnvelopePlot({ running, levels, events, min, max }: Prop
       active = false;
       window.clearTimeout(timer);
     };
-  }, [running, visible]);
+  }, [running, visible, setEndUs]);
 
   const markers = candidateMarkers(events, endUs, ENVELOPE_WINDOW_US);
   const { noiseFloor, threshold, trigger, peakHold } = levels;

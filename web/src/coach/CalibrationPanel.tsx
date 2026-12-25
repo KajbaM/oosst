@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { MousePointerClick } from 'lucide-react';
 import { t, type MessageKey } from '../i18n';
 import NudgePad, { type ZeroScope } from '../NudgePad';
@@ -8,6 +8,7 @@ import { shotsOnFace } from '../sessionFace';
 import LiveTargetView from '../LiveTargetView';
 import type { AimPoint } from '../types';
 import type { CoachPanelProps } from './panels';
+import { useStateOf } from '../useStateOf';
 
 const SCOPES: { value: ZeroScope; label: MessageKey }[] = [
   { value: 'from_now', label: 'coach.calibration.scope.fromNow' },
@@ -50,7 +51,6 @@ function message(reason: unknown): string {
 export default function CalibrationPanel({ context }: CoachPanelProps) {
   const { snapshot, target, calibrationAccess: access } = context;
   const [scope, setScope] = useState<ZeroScope>(defaultAt<ZeroScope>('calibration.default_scope'));
-  const [point, setPoint] = useState<AimPoint | null>(null);
   const [count, setCount] = useState(String(defaultAt<number>('calibration.mpi_shots')));
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ text: string; large: boolean } | null>(null);
@@ -59,7 +59,7 @@ export default function CalibrationPanel({ context }: CoachPanelProps) {
   const shots = context.countedShots;
   const lastShot = shotsOnFace(shots.slice(-1), snapshot.faces, snapshot.target_id).at(0);
   // Another last shot (or session): the point was for the former shot.
-  useEffect(() => setPoint(null), [lastShot?.number, snapshot.session_id]);
+  const [point, setPoint] = useStateOf<AimPoint | null>(`${snapshot.session_id} ${lastShot?.number}`, null);
   const live = Boolean(snapshot.session_id) && snapshot.status !== 'ended' && snapshot.status !== 'recovered';
   const nudge = access.nudge && live;
   const mpiZero = access.mpiZero && live;

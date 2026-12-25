@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react';
 import { t } from './i18n';
 import SettingsField from './SettingsField';
 import { useShowsAny } from './uiMode';
 import { settingField } from './settingFields';
 import { boundsAt, defaultAt } from './settingsSchema';
 import { numberCodec, useViewSetting } from './viewSettings';
+import { useStateOf } from './useStateOf';
 
 /**
  * The preview limits of this browser (`preview.max_fps`, `preview.max_width`,
@@ -52,8 +52,7 @@ function LimitField({ settingKey, label }: { settingKey: LimitKey; label: string
   const field = settingField(path);
   const { min, max } = boundsAt(path);
   const [stored, store] = useLimit(settingKey);
-  const [text, setText] = useState(String(stored));
-  useEffect(() => setText(String(stored)), [stored]);
+  const [text, setText] = useStateOf(stored, String(stored));
   const valid = (value: string) => {
     const next = Number(value);
     return value.trim() !== '' && Number.isInteger(next) && next >= min && next <= max;

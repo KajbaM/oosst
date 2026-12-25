@@ -1,8 +1,9 @@
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useId, useMemo } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { cvd_palette_json } from '../pkg/oosst_wasm';
 import type { TraceColors } from './displayPreferences';
 import { t } from './i18n';
+import { useStateOf } from './useStateOf';
 
 interface Props {
   /** The saved custom colours (`display.trace_colors`). */
@@ -59,14 +60,10 @@ function toColors(draft: Draft): TraceColors {
  */
 export default function TraceColorEditor({ value, cvd, onChange }: Props) {
   const saved = JSON.stringify(value);
-  const [draft, setDraft] = useState(() => toDraft(value));
-  const [error, setError] = useState('');
+  const [draft, setDraft] = useStateOf(saved, toDraft(value));
+  const [error, setError] = useStateOf(saved, '');
   const paletteId = useId();
   const palette = useMemo(() => JSON.parse(cvd_palette_json()) as string[], []);
-  useEffect(() => {
-    setDraft(toDraft(JSON.parse(saved) as TraceColors));
-    setError('');
-  }, [saved]);
 
   function change(next: Draft) {
     setDraft(next);

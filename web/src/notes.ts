@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect } from 'react';
 import { errorMessage, requestJson } from './api';
 import { hasMessage, t } from './i18n';
 import type { WireEvent } from './types';
 import { useLatest } from './useLatest';
+import { useStateOf } from './useStateOf';
 
 /**
  * Annotations: notes and quick tags on a shot or at a session time
@@ -93,14 +94,12 @@ export function noteTime(tUs: number): string {
  * (`connection` changes). `receive` applies each `notes` message.
  */
 export function useSessionNotes(sessionId: string | null, connection: number) {
-  const [notes, setNotes] = useState<Annotation[]>([]);
-  const [error, setError] = useState<string | null>(null);
-  const sessionRef = useLatest(sessionId);
+  // The notes of another session go at once. A reconnection keeps the
+  // notes until the stored rows replace them.
+  const [notes, setNotes] = useStateOf<Annotation[]>(sessionId, []);
+  const [error, setError] = useStateOf<string | null>(`${sessionId} ${connection}`, null);
+  const latest = useLatest({ sessionId, setNotes });
   useEffect(() => {
-    // The notes of another session go at once. A reconnection keeps the
-    // notes until the stored rows replace them.
-    setNotes((current) => current.filter((note) => note.session_id === sessionId));
-    setError(null);
     if (!sessionId || connection < 0) return;
     let active = true;
     requestJson<unknown>(`/api/v1/sessions/${encodeURIComponent(sessionId)}/annotations`)
@@ -113,10 +112,13 @@ export function useSessionNotes(sessionId: string | null, connection: number) {
     return () => {
       active = false;
     };
-  }, [sessionId, connection]);
+  }, [sessionId, connection, setNotes, setError]);
   const receive = useCallback(
-    (event: WireEvent) => setNotes((current) => applyNoteEvent(current, event, sessionRef.current)),
-    [sessionRef],
+    (event: WireEvent) => {
+      const { sessionId, setNotes } = latest.current;
+      setNotes((current) => applyNoteEvent(current, event, sessionId));
+    },
+    [latest],
   );
   return { notes, error, receive };
 }

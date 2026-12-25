@@ -12,15 +12,19 @@ export default tseslint.config(
     languageOptions: { ecmaVersion: 2022, globals: { ...globals.browser, ...globals.node } },
     plugins: { 'react-hooks': reactHooks },
     rules: {
-      // The React Compiler rules of the plugin 7 recommended set, except
-      // `set-state-in-effect`: 56 loads at the start of a view set a state
-      // (openspec/GAPS.md).
+      // The React Compiler rules of the plugin 7 recommended set. A view
+      // reads its data with `useLoad` and resets a state with `useStateOf`,
+      // so `set-state-in-effect` has no exception for a new view (NFR-USA-009).
       ...reactHooks.configs.flat.recommended.rules,
-      'react-hooks/set-state-in-effect': 'off',
       'react-hooks/exhaustive-deps': 'warn',
       '@typescript-eslint/no-explicit-any': 'error',
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
     },
+  },
+  {
+    // The target canvas still resets five states in effects (openspec/GAPS.md).
+    files: ['src/TargetView.tsx'],
+    rules: { 'react-hooks/set-state-in-effect': 'off' },
   },
   {
     // Each station request sends the client token (FR-NET-003). The pairing

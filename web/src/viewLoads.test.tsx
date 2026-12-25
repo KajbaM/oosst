@@ -12,6 +12,7 @@ import DetectionSettings from './DetectionSettings';
 import DeviceManager from './DeviceManager';
 import HubView from './hub/HubView';
 import NetworkSettings from './NetworkSettings';
+import { useSessionNotes } from './notes';
 import TargetSwapDialog from './TargetSwapDialog';
 import ToolsView from './tools/ToolsView';
 import type { Snapshot } from './types';
@@ -324,5 +325,23 @@ describe('NFR-USA-009 the loads of the Tools and of the hub', () => {
     await show(<HubView />, () => new Promise(() => undefined));
     await wait(10_000);
     expect(count('/api/v1/hub/stations')).toBe(1);
+  });
+});
+
+describe('FR-COACH-005 the notes of a session', () => {
+  it('fr_coach_005_no_render_shows_the_notes_of_the_former_session', async () => {
+    const renders: string[] = [];
+    function Probe({ session }: { session: string }) {
+      const { notes } = useSessionNotes(session, 0);
+      renders.push(`${session}: ${notes.map((note) => note.text).join()}`);
+      return null;
+    }
+    const note = { id: 'n', session_id: 'a', shot_id: null, shot_number: null, t_us: 1 };
+    const stored = { ...note, text: 'flinch', author_role: 'coach', client_name: 'tablet', created_utc: '' };
+    await show(<Probe session="a" />, (url) => (url.includes('/a/') ? [stored] : []));
+    expect(renders.at(-1)).toBe('a: flinch');
+    await show(<Probe session="b" />);
+    expect(renders).not.toContain('b: flinch');
+    expect(renders.at(-1)).toBe('b: ');
   });
 });
