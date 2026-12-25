@@ -506,6 +506,7 @@ fn run_capture(
     counters
         .session_capture
         .store(session_capture, Ordering::Release);
+    counters.lossless.store(lossless, Ordering::Release);
     counters
         .period_us
         .store(format.period_us, Ordering::Relaxed);
@@ -1675,6 +1676,34 @@ mod tests {
         let aims = store.live_aims_since(id, target, last, None);
         assert_eq!(aims.samples.len(), 512);
         assert_eq!(counters.forward_overruns.load(Ordering::Relaxed), 600 - 512);
+    }
+
+    /// FR-DATA-009 "Replay on a loaded computer", A15: the first poll of a
+    /// session uses each sample of a replay, also when the replay is late.
+    /// With a live source, it uses only the samples of the last gap-break
+    /// interval.
+    #[test]
+    fn fr_data_009_a_late_replay_keeps_its_first_samples() {
+        let (id, target) = ("synthetic-audio-camera", "issf_10m_air_pistol");
+        let first_poll = |lossless: bool| {
+            let store = super::super::CameraSettingsStore::with_test_frames(&[]);
+            let counters = store.start_performance(id);
+            counters.lossless.store(lossless, Ordering::Release);
+            let late = std::time::Instant::now() - std::time::Duration::from_secs(5);
+            for seq in 0..10 {
+                counters.keep_released(super::super::TimedDetection {
+                    at: late,
+                    vision_end: late,
+                    sample: super::super::valid_test_sample(seq, 48.0, 48.0, 20.0),
+                    interpolated_join: false,
+                    width: 96,
+                    height: 96,
+                });
+            }
+            store.live_aims_since(id, target, None, None).samples.len()
+        };
+        assert_eq!(first_poll(true), 10);
+        assert_eq!(first_poll(false), 0);
     }
 
     /// FR-CAP-003 "Frame numbers of the station": a repeated driver number,

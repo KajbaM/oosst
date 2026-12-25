@@ -120,6 +120,9 @@ impl ArrivalHistogram {
 
 struct PipelineCounters {
     session_capture: AtomicBool,
+    /// The source gives each frame without a drop: a replay or `record-raw`
+    /// (FR-DATA-009). Its frames can be late on a loaded computer.
+    lossless: AtomicBool,
     /// The capture stops and starts again, for a new mode (FR-CAP-002).
     reopen: AtomicBool,
     /// The format of the open camera.
@@ -282,6 +285,7 @@ impl Default for PipelineCounters {
     fn default() -> Self {
         Self {
             session_capture: AtomicBool::new(false),
+            lossless: AtomicBool::new(false),
             reopen: AtomicBool::new(false),
             format: std::sync::OnceLock::new(),
             history: (0..512).map(|_| arc_swap::ArcSwapOption::empty()).collect(),
@@ -1235,10 +1239,13 @@ impl CameraSettingsStore {
                 seq,
             })
             .or(after);
+        let lossless = counters.lossless.load(Ordering::Acquire);
         let fresh = |sample: &TimedDetection| match after_seq {
             Some(after) => sample.sample.seq > after,
-            // First poll: only samples from the last gap-break interval.
-            None => sample.at.elapsed() <= result.gap_break,
+            // First poll: only samples from the last gap-break interval. A
+            // replay on a loaded computer runs late, and its result must not
+            // depend on the clock (A15), so it uses each sample.
+            None => lossless || sample.at.elapsed() <= result.gap_break,
         };
         let held = held.filter(|held| {
             same_run.is_none_or(|_| forwarded_held != Some(held.sample.seq))
