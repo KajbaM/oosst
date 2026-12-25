@@ -451,7 +451,7 @@ async fn collect_session(
         return Err(format!("the station answered {status} to the export"));
     }
     let body = body.ok_or("the session file is larger than 1 GiB")?;
-    match crate::archive_api::import_bytes(state, body, on_conflict).await {
+    match crate::archive_api::import_bytes(state, body, Some(id), on_conflict).await {
         Ok(answer) => Ok(answer["status"].as_str().unwrap_or("imported").to_owned()),
         Err(error) if error.code() == "conflict" => Ok("conflict".to_owned()),
         Err(error) => Err(error.message().to_owned()),

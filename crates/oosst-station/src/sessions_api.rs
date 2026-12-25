@@ -29,7 +29,7 @@ use crate::AppState;
 use axum::{
     body::Bytes,
     extract::{Path, Query, State},
-    http::{header, StatusCode},
+    http::{header, HeaderValue, StatusCode},
     response::{IntoResponse, Response},
     Extension, Json,
 };
@@ -186,6 +186,12 @@ pub async fn chunks(
         .into_response())
 }
 
+/// The attachment types that the station writes. A session file of another
+/// person can have each type and each content, for example a page with a
+/// script. The browser gets such an attachment only as a download, so it
+/// does not run as a page of the station (NFR-SEC-003).
+const ATTACHMENT_TYPES: [&str; 1] = ["audio/wav"];
+
 pub async fn attachment(
     State(state): State<AppState>,
     Path((id, attachment)): Path<(String, String)>,
@@ -194,7 +200,20 @@ pub async fn attachment(
     let (mime, data) = blocking(move || store.attachment(&id, &attachment))
         .await?
         .ok_or((StatusCode::NOT_FOUND, "Attachment not found".to_owned()))?;
-    Ok(([(header::CONTENT_TYPE, mime)], data).into_response())
+    Ok(attachment_response(&mime, data))
+}
+
+fn attachment_response(mime: &str, data: Vec<u8>) -> Response {
+    let mut response = data.into_response();
+    let headers = response.headers_mut();
+    let known = ATTACHMENT_TYPES.into_iter().find(|known| *known == mime);
+    let value = HeaderValue::from_static(known.unwrap_or("application/octet-stream"));
+    headers.insert(header::CONTENT_TYPE, value);
+    if known.is_none() {
+        let value = HeaderValue::from_static("attachment");
+        headers.insert(header::CONTENT_DISPOSITION, value);
+    }
+    response
 }
 
 #[derive(Default, Deserialize)]
@@ -449,7 +468,8 @@ pub async fn restore(
 
 #[cfg(test)]
 mod tests {
-    use super::RecomputeRequest;
+    use super::{attachment_response, RecomputeRequest};
+    use axum::http::header;
 
     fn parse(body: &str) -> Result<RecomputeRequest, serde_json::Error> {
         serde_json::from_str(body)
@@ -465,5 +485,28 @@ mod tests {
         assert!(parse(r#"{"params":{}}"#).is_ok());
         assert!(parse(r#"{"param":{"control_time_ms":1000}}"#).is_err());
         assert!(parse(r#"{"params":{"control_ms":1000}}"#).is_err());
+    }
+
+    /// NFR-SEC-003 "Attachment of an imported session": an attachment with
+    /// a type that the station does not write is only a download.
+    #[test]
+    fn nfr_sec_003_an_attachment_never_runs_as_a_page() {
+        let head = |mime: &str| {
+            let response = attachment_response(mime, vec![1]);
+            let get = |name| {
+                let value = response.headers().get(name)?;
+                Some(value.to_str().expect("text").to_owned())
+            };
+            (
+                get(header::CONTENT_TYPE).expect("type"),
+                get(header::CONTENT_DISPOSITION),
+            )
+        };
+        assert_eq!(head("audio/wav"), ("audio/wav".to_owned(), None));
+        for mime in ["text/html", "text/javascript", "image/svg+xml", "a\r\nb: c"] {
+            let download = Some("attachment".to_owned());
+            let expected = ("application/octet-stream".to_owned(), download);
+            assert_eq!(head(mime), expected, "{mime}");
+        }
     }
 }

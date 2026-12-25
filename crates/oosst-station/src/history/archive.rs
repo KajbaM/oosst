@@ -152,13 +152,16 @@ fn quoted(names: &[String]) -> String {
         .join(",")
 }
 
-/// The tables of `schema_name` with a `session_id` column, except `session`.
-fn session_tables(connection: &Connection, schema_name: &str) -> Result<Vec<String>, String> {
+/// The tables of the library `main` with a `session_id` column, except
+/// `session`. The list never comes from a session file: a file could name
+/// each table of the library, for example `paired_client`, and add a client
+/// (FR-DATA-005, `session-file-limits`).
+fn session_tables(connection: &Connection) -> Result<Vec<String>, String> {
     let tables: Vec<String> = connection
-        .prepare(&format!(
-            "SELECT name FROM {schema_name}.sqlite_master WHERE type='table'
-             AND name NOT LIKE 'sqlite_%' AND name!='session' ORDER BY name"
-        ))
+        .prepare(
+            "SELECT name FROM main.sqlite_master WHERE type='table'
+             AND name NOT LIKE 'sqlite_%' AND name!='session' ORDER BY name",
+        )
         .map_err(error)?
         .query_map([], |row| row.get(0))
         .map_err(error)?
@@ -166,7 +169,7 @@ fn session_tables(connection: &Connection, schema_name: &str) -> Result<Vec<Stri
         .map_err(error)?;
     let mut out = Vec::new();
     for table in tables {
-        if columns(connection, schema_name, &table)?
+        if columns(connection, "main", &table)?
             .iter()
             .any(|name| name == "session_id")
         {
@@ -233,7 +236,7 @@ pub fn export(library: &Path, id: &str, include_physiology: bool) -> Result<Vec<
         copy(&transaction, "src", "main", table, filter, id)?;
     }
     copy(&transaction, "src", "main", "session", "id=?1", id)?;
-    for table in session_tables(&transaction, "src")? {
+    for table in session_tables(&transaction)? {
         copy(&transaction, "src", "main", &table, "session_id=?1", id)?;
     }
     for (table, filter) in GRANDCHILDREN {
@@ -272,6 +275,7 @@ pub fn export(library: &Path, id: &str, include_physiology: bool) -> Result<Vec<
 /// Returns the session id.
 pub fn check_file(path: &Path) -> Result<String, String> {
     let mut connection = Connection::open(path).map_err(error)?;
+    check_objects(&connection)?;
     // A newer schema gives the "install a newer station" text (NFR-DATA-002).
     let version = schema::check(&connection).map_err(|error| refused(&error))?;
     let application: u32 = connection
@@ -302,6 +306,50 @@ pub fn check_file(path: &Path) -> Result<String, String> {
             "the file has {} sessions, not 1. Export the session again from History",
             ids.len()
         ))),
+    }
+}
+
+/// Refuses the checked file of the session `id` when the caller asked for
+/// the session `expected`.
+pub fn expect_session(id: String, expected: Option<&str>) -> Result<String, String> {
+    match expected {
+        Some(expected) if expected != id => Err(refused(&format!(
+            "the file has the session {id}, not {expected}"
+        ))),
+        _ => Ok(id),
+    }
+}
+
+/// Refuses a file with a view, a trigger or a virtual table that a library
+/// does not have. A view can have the name of a table and run a query
+/// without an end, and a trigger runs at a write of the migration.
+fn check_objects(connection: &Connection) -> Result<(), String> {
+    type Object = (String, String, String);
+    let objects = |connection: &Connection| -> Result<Vec<Object>, String> {
+        connection
+            .prepare(
+                "SELECT type,name,COALESCE(sql,'') FROM sqlite_master
+                WHERE type IN ('view','trigger')
+                OR (type='table' AND upper(ltrim(sql)) NOT LIKE 'CREATE TABLE%')",
+            )
+            .map_err(|problem| refused(&error(problem)))?
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+            .map_err(|problem| refused(&error(problem)))?
+            .collect::<Result<_, _>>()
+            .map_err(|problem| refused(&error(problem)))
+    };
+    let found = objects(connection)?;
+    if found.is_empty() {
+        return Ok(());
+    }
+    let mut library = Connection::open_in_memory().map_err(error)?;
+    schema::migrate_copy(&mut library, 0)?;
+    let known = objects(&library)?;
+    match found.iter().find(|object| !known.contains(object)) {
+        Some((kind, name, _)) => Err(refused(&format!(
+            "the file has the {kind} {name:?}, which no OOSST session file has"
+        ))),
+        None => Ok(()),
     }
 }
 
@@ -346,7 +394,7 @@ fn digest(connection: &Connection, schema_name: &str, id: &str) -> Result<[u8; 3
             .filter(|name| !LIBRARY_ONLY.contains(&name.as_str()))
             .collect(),
     )];
-    for table in session_tables(connection, schema_name)? {
+    for table in session_tables(connection)? {
         let list = columns(connection, schema_name, &table)?;
         parts.push((table, "session_id=?1".to_owned(), list));
     }
@@ -482,7 +530,7 @@ fn insert_session_rows(
     insert: impl Fn(&Connection, &str, &str, &str) -> Result<usize, String>,
 ) -> Result<(), String> {
     insert(connection, "session", "id=?1", id)?;
-    for table in session_tables(connection, "src")? {
+    for table in session_tables(connection)? {
         let filter = if table == "calibration_event" {
             "session_id=?1 AND version_id IN (SELECT id FROM main.calibration_version)"
         } else {
@@ -504,7 +552,7 @@ fn fill_id_map(connection: &Connection, id: &str) -> Result<String, String> {
         .execute_batch("CREATE TEMP TABLE id_map(old TEXT PRIMARY KEY, new TEXT NOT NULL UNIQUE);")
         .map_err(error)?;
     let mut old = vec![id.to_owned()];
-    for table in session_tables(connection, "src")? {
+    for table in session_tables(connection)? {
         if !columns(connection, "src", &table)?
             .iter()
             .any(|name| name == "id")

@@ -341,6 +341,9 @@ The install pages of the user guide have the steps of an update for each system.
 
 ### Security
 
+- **Session files:** a prepared `.oosst` file can no longer add a paired device to your station when you import it. In all earlier versions this was possible. After the update, look at **Paired devices** in Settings → **Station** → **Network**, and revoke each device that you do not know (FR-DATA-005, `session-file-limits`).
+- An attachment of an imported session can no longer run as a page of the station (NFR-SEC-003, `session-file-limits`).
+- The hub refuses a session file that has another session than the hub asked for (FR-HUB-007, `session-file-limits`).
 - Input checks of the API (NFR-SEC-003, `api-input-validation`): the station refuses each request body that is not a JSON object. Before, `POST /api/v1/session` with the body `[]` created a session, and `POST /api/v1/audio/start` with an unknown field started the microphone. A test checks each write route.
 - One device in the network can no longer use up all connections of the station. Before, 1024 open connections locked out also the browser of the owner. The station now accepts at most 64 connections from one device, and 512 from the network (NFR-REL-016, `connection-limits`).
 - A pairing can no longer take the owner role from the owner device of a headless station. Before, another device could then become the owner in the first 30 minutes after the start (FR-NET-012, `keep-owner`).

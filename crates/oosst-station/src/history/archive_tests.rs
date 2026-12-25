@@ -25,7 +25,7 @@ fn fr_data_005_every_id_column_is_mapped_or_a_library_reference() {
     let mut connection = Connection::open_in_memory().expect("memory");
     schema::migrate(&mut connection, Path::new(":memory:"), 0).expect("schema");
     let mut tables = vec!["session".to_owned()];
-    tables.extend(session_tables(&connection, "main").expect("tables"));
+    tables.extend(session_tables(&connection).expect("tables"));
     tables.extend(GRANDCHILDREN.iter().map(|(table, _)| (*table).to_owned()));
     let mut checked = 0;
     for table in &tables {
@@ -137,4 +137,92 @@ fn fr_data_005_copy_of_a_version_1_session_keeps_its_aim_samples() {
     if let Some(folder) = path.parent() {
         let _ = std::fs::remove_dir_all(folder);
     }
+}
+
+/// A library with the version-1 session, and the session file of it after
+/// `change`.
+fn changed_file(name: &str, change: &str) -> (std::path::PathBuf, Connection, std::path::PathBuf) {
+    let path = temp_path(name);
+    std::fs::write(&path, V1_FIXTURE).expect("fixture");
+    let mut connection = Connection::open(&path).expect("library");
+    let version = schema::check(&connection).expect("check");
+    schema::migrate(&mut connection, &path, version).expect("migrate");
+    let out = path.with_file_name("session.oosst");
+    std::fs::write(&out, export(&path, V1_SESSION, false).expect("export")).expect("file");
+    Connection::open(&out)
+        .and_then(|file| file.execute_batch(change))
+        .expect("change the file");
+    (path, connection, out)
+}
+
+const V1_SESSION: &str = "01a1b256-0762-7213-94cc-9b31fb14ea9c";
+
+/// FR-DATA-005 "Rows of other tables": a prepared file has a
+/// `paired_client` row and an `app_setting` row with a `session_id` column.
+/// The import adds the session, and no client and no setting.
+#[test]
+fn fr_data_005_fr_net_003_a_file_adds_no_paired_client() {
+    let change = format!(
+        "DROP TABLE paired_client;
+        CREATE TABLE paired_client(client_id TEXT, client_name TEXT, role TEXT,
+            token_hash BLOB, created_utc TEXT, last_seen_utc TEXT, session_id TEXT);
+        INSERT INTO paired_client VALUES('x','x','owner',zeroblob(32),'t','t','{V1_SESSION}');
+        ALTER TABLE app_setting ADD COLUMN session_id TEXT;
+        INSERT INTO app_setting VALUES('x','1','t','{V1_SESSION}');"
+    );
+    for choice in [OnConflict::Ask, OnConflict::Replace, OnConflict::Copy] {
+        let (path, mut connection, out) = changed_file("archive-client", &change);
+        let sql = if choice == OnConflict::Ask {
+            "PRAGMA foreign_keys=ON; DELETE FROM aim_sample; DELETE FROM session;"
+        } else {
+            "UPDATE session SET title='Changed';"
+        };
+        connection.execute_batch(sql).expect("library");
+        assert_eq!(check_file(&out).expect("file"), V1_SESSION);
+        let answer = import(&mut connection, &out, V1_SESSION, choice).expect("import");
+        assert_ne!(answer["status"], "identical", "{choice:?}");
+        assert!(count(&connection, "SELECT count(*) FROM shot WHERE ?1!=''", "x") > 0);
+        for (table, key) in [("paired_client", "client_id"), ("app_setting", "key")] {
+            let sql = format!("SELECT count(*) FROM {table} WHERE {key}=?1");
+            assert_eq!(count(&connection, &sql, "x"), 0, "{table} {choice:?}");
+        }
+        drop(connection);
+        let _ = std::fs::remove_dir_all(path.parent().expect("folder"));
+    }
+}
+
+/// FR-DATA-005 "Refused file": a view can run a query without an end, and
+/// a trigger runs at a write of the migration.
+#[test]
+fn fr_data_005_a_file_with_a_view_or_a_trigger_is_refused() {
+    for (kind, change) in [
+        (
+            "view",
+            "ALTER TABLE session RENAME TO other;
+            CREATE VIEW session AS WITH RECURSIVE n(id) AS (SELECT 1 UNION ALL SELECT 1 FROM n)
+                SELECT id FROM n;",
+        ),
+        (
+            "trigger",
+            "CREATE TRIGGER t AFTER UPDATE ON session BEGIN DELETE FROM shot; END;",
+        ),
+    ] {
+        let (path, connection, out) = changed_file("archive-objects", change);
+        let refused = check_file(&out).expect_err(kind);
+        assert!(refused.starts_with(REFUSED), "{refused}");
+        assert!(refused.contains(kind), "{refused}");
+        drop(connection);
+        let _ = std::fs::remove_dir_all(path.parent().expect("folder"));
+    }
+}
+
+/// FR-HUB-007 "Other session in the file": a lane that sends the file of
+/// another session cannot replace that session on the hub.
+#[test]
+fn fr_hub_007_a_file_of_another_session_is_refused() {
+    let id = || "a".to_owned();
+    assert_eq!(expect_session(id(), None).expect("any"), "a");
+    assert_eq!(expect_session(id(), Some("a")).expect("same"), "a");
+    let refused = expect_session(id(), Some("b")).expect_err("other");
+    assert!(refused.starts_with(REFUSED), "{refused}");
 }
