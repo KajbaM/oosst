@@ -210,6 +210,10 @@ export interface Snapshot {
   /** The number of earlier sound events that a `state` message leaves out (FR-NET-011). */
   sound_events_offset?: number;
   rejections?: Record<string, number>;
+  /** Audio snippets over the limit of the session (FR-SHOT-009). */
+  snippets_capped?: number;
+  /** Audio snippets without a decision in time (FR-SHOT-009). */
+  snippets_dropped?: number;
   /** The number of earlier episodes that a `state` message leaves out (FR-NET-011). */
   episodes_offset?: number;
   episodes_discarded?: number;

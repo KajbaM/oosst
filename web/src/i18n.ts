@@ -1203,6 +1203,9 @@ const en = {
   'coach.sound.levelValue': '{level} dBFS',
   'coach.sound.none': '--',
   'coach.sound.empty': 'This session has no sound events.',
+  'coach.sound.snippetsCapped':
+    'Audio snippets not stored because the session has the largest number of snippets: {count}',
+  'coach.sound.snippetsDropped': 'Audio snippets not stored because the decision came too late: {count}',
   'coach.sound.noWaveform': 'No waveform',
   'coach.sound.waveformOf': 'Waveform of sound event {id}',
   'coach.sound.offScreen': 'The waveforms stop while the panel is not on the screen.',

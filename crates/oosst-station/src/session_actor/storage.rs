@@ -229,9 +229,16 @@ impl Actor {
             .push_back((candidate_id, rate, pcm, Instant::now()));
         while self.unmatched_snippets.len() > UNMATCHED_SNIPPETS {
             self.unmatched_snippets.pop_front();
-            self.snapshot.snippets_dropped += 1;
+            self.count_dropped_snippet();
         }
         self.match_snippets();
+    }
+
+    /// Counts a snippet that found no decision in time, visible to each
+    /// client (A10).
+    fn count_dropped_snippet(&mut self) {
+        self.snapshot.snippets_dropped += 1;
+        self.mark_changed();
     }
 
     /// Attaches waiting snippets to their logged sound events.
@@ -250,7 +257,7 @@ impl Actor {
                     self.unmatched_snippets
                         .push_back((candidate_id, rate, pcm, received));
                 } else {
-                    self.snapshot.snippets_dropped += 1;
+                    self.count_dropped_snippet();
                 }
                 continue;
             };

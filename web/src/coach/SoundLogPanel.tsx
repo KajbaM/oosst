@@ -61,7 +61,7 @@ export default function SoundLogPanel({ context }: CoachPanelProps) {
   const onScreen = useOnScreen(host);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<number | null>(null);
-  const { soundEvents: events, soundAccess: access } = context;
+  const { soundEvents: events, soundAccess: access, soundSnippets: snippets } = context;
 
   const run = (action: SoundEventAction, event: SoundLogEvent) => {
     const { name, args } = soundEventCommand(action, event);
@@ -148,6 +148,12 @@ export default function SoundLogPanel({ context }: CoachPanelProps) {
             </tbody>
           </table>
         </div>
+      )}
+      {snippets.capped > 0 && (
+        <p className="coach-empty">{t('coach.sound.snippetsCapped', { count: snippets.capped })}</p>
+      )}
+      {snippets.dropped > 0 && (
+        <p className="coach-empty">{t('coach.sound.snippetsDropped', { count: snippets.dropped })}</p>
       )}
     </div>
   );

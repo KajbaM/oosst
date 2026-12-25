@@ -62,6 +62,8 @@ export interface CoachPanelContext {
   onNoteCommand: (name: NoteCommand, args: Record<string, unknown>) => Promise<unknown>;
   /** The sound events of the session, newest first (FR-COACH-006). */
   soundEvents: SoundLogEvent[];
+  /** Audio snippets of the session that the station did not store (A10). */
+  soundSnippets: { capped: number; dropped: number };
   /** The sound event actions that the role of this client can run. */
   soundAccess: { promote: boolean; reject: boolean; restore: boolean };
   /** Sends a shot command to the session actor. Gives the ack result. */
