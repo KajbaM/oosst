@@ -13,6 +13,7 @@ import {
   setPanelVisible,
   type PresetId,
 } from './layout';
+import { useCanConnectSensors } from '../sensors/sensorTransports';
 import { PANEL_VIEWS, type CoachPanelContext } from './panels';
 import ShotDrawer from './ShotDrawer';
 import './CoachView.css';
@@ -37,7 +38,10 @@ export default function CoachView({ context }: { context: CoachPanelContext }) {
   const sessionId = context.snapshot.session_id;
   useEffect(() => setSelectedShot(null), [sessionId]);
   const selection = { shot: selectedShot, onSelect: setSelectedShot };
-  const last = layout.panels.length - 1;
+  // The sensor panel shows only on a station that can connect a sensor (A11).
+  const connects = useCanConnectSensors();
+  const panels = layout.panels.filter((panel) => panel.id !== 'sensors' || connects);
+  const last = panels.length - 1;
   return (
     <section className="coach-view" aria-label={t('coach.title')}>
       <div className="coach-toolbar">
@@ -58,7 +62,7 @@ export default function CoachView({ context }: { context: CoachPanelContext }) {
         <details className="coach-layout-editor">
           <summary>{t('coach.editLayout')}</summary>
           <ol role="group" aria-label={t('coach.panels')}>
-            {layout.panels.map((panel, index) => {
+            {panels.map((panel, index) => {
               const name = panelTitle(panel.id);
               return (
                 <li key={panel.id}>
@@ -99,7 +103,7 @@ export default function CoachView({ context }: { context: CoachPanelContext }) {
       </div>
       <div className="coach-body">
         <div className={`coach-grid preset-${layout.preset}`}>
-          {layout.panels
+          {panels
             .filter((panel) => panel.visible)
             .map((panel) => {
               const Panel = PANEL_VIEWS[panel.id];

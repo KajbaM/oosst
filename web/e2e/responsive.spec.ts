@@ -218,6 +218,11 @@ test('FR-UI-007 NFR-USA-006 tablet coach layout without horizontal scroll and wi
     const { context, page } = await touchPage(browser, viewport);
     try {
       await mockStation(page, 'owner', OWNER);
+      // The Coach view offers its sensor panel only on a station that can
+      // connect a sensor (FR-SEN-009).
+      await page.route('**/api/v1/devices/sensors', (route) =>
+        route.fulfill({ json: { enabled: true, transports: ['simulator'] } }),
+      );
       await openCoach(page);
       expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
       // Show each panel of the layout.

@@ -141,6 +141,13 @@ test('FR-SEN-002 FR-SEN-006 FR-SEN-009 FR-SEN-010 sensors from the settings to H
     timeout: 30_000,
   });
 
+  // A station that can connect a sensor has the panel in the Coach view.
+  await page.getByRole('tab', { name: 'Coach', exact: true }).click();
+  await page.getByText('Edit layout').click();
+  const panels = page.getByRole('group', { name: 'Panels' });
+  await panels.getByLabel('Show Sensors').check();
+  await expect(page.locator('[data-panel="sensors"]')).toContainText('Heart rate');
+
   // The live values of a session. An old value is no value.
   await page.getByRole('tab', { name: 'Live', exact: true }).click();
   await expect(tile(page, 'Heart rate')).toHaveText('no data');

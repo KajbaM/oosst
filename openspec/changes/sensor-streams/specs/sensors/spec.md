@@ -174,6 +174,10 @@ Priority: S (Should) · Milestone: M11 · Ref: 18 §7 · Origin: project owner r
 - **WHEN** a new client opens the Live view
 - **THEN** no sensor value shows until the user turns it on
 
+#### Scenario: Station that cannot connect a sensor
+- **WHEN** the station has no way to connect a sensor, and the user edits the layout of the Coach view (`web/e2e/coach.spec.ts`, `web/e2e/sensors.spec.ts`)
+- **THEN** the editor does not offer the panel "Sensors", and a station that can connect a sensor offers it
+
 ### Requirement: FR-SEN-010 Sensor lanes in History
 History SHALL show one timeline lane for each stored sensor stream of the session with the lane component of FR-EXT-004. A stream with two units SHALL have one lane for each unit. The time axis SHALL be the axis of the aim lanes. The lane of a stream with the clock quality `coarse` SHALL show this quality.
 
