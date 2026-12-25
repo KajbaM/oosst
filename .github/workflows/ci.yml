@@ -71,6 +71,12 @@ jobs:
         with:
           cache: debug
       - run: npm --prefix web run build
+      # The tests write many small libraries. On a Windows runner the default
+      # folder for temporary files is on the slow system disk `C:`.
+      - if: runner.os == 'Windows'
+        run: |
+          "TEMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
+          "TMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
       - run: cargo xtask ci tests
 
   # Builds the UI and the station one time for the e2e jobs of the system.
@@ -135,6 +141,11 @@ jobs:
       - if: runner.os == 'Linux'
         timeout-minutes: 30
         run: tools/ci/install-browsers.sh ${{ matrix.part == 'viewing' && 'firefox webkit' || 'chromium' }}
+      # As in the job `rust-tests`: the test stations write to the fast disk.
+      - if: runner.os == 'Windows'
+        run: |
+          "TEMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
+          "TMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
       # NFR-PORT-002: on Windows the suite runs on the installed Edge, so
       # CI tests Chrome (Linux) and Edge (Windows).
       - working-directory: web
