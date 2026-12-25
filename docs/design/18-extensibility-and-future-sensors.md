@@ -45,14 +45,17 @@ struct StreamDescriptor { kind: StreamKindId, channels: Vec<Channel>, rate_hz: O
 struct StreamSample { stream: StreamHandle, t_src: Option<i64 /*device time, ns*/>, t_host_us: i64 /*arrival*/, values: SampleValues }
 ```
 
-- All adapters, including camera and audio, deliver data through this interface. It is the only way data enters the system. Routing: camera frames go to the vision worker, audio to the DSP thread, low-rate sensor samples directly to the session actor (`14` §3). Derived samples and events always end up in the session actor.
+- All sources, including camera and audio, give their devices, status, controls and streams through this interface. Each sensor adapter also delivers its data through it (`open`, `start`, `stop`). Routing: camera frames go to the vision worker, audio to the DSP thread, low-rate sensor samples directly to the session actor (`14` §3). Derived samples and events always end up in the session actor.
 - **Transports to support in later milestones:**
   - Bluetooth LE GATT, through a cross-platform BLE central library, for example `btleplug`.
   - USB serial (`serialport`), for DIY microcontroller sensors.
   - ANT+ through a USB ANT stick (native only, optional).
   - File import (FIT, CSV).
   - A **browser bridge** (§6).
-- Implementation (v1): `oosst_station::sources::SourceAdapter` has `kind`, `discover`, `status`, `controls` and `streams` (the stream descriptors). `discover` and `controls` return an error instead of an empty list, so a failure is visible (A10). `CameraSource`, `AudioSource` and `SimulatorSource` implement it. They call the same device functions as the device endpoints. `GET /api/v1/devices/sources` (`17` §4.1) lists the inputs through the interface. `open`, `start` and `stop` are not in the trait yet: the camera pipeline and the audio service still start and stop the capture, so the real-time threads do not change.
+- Implementation (v1): `oosst_station::sources::SourceAdapter` has `kind`, `discover`, `status`, `controls` and `streams` (the stream descriptors). `discover` and `controls` return an error instead of an empty list, so a failure is visible (A10). `CameraSource`, `AudioSource` and `SimulatorSource` implement it. They call the same device functions as the device endpoints. `GET /api/v1/devices/sources` (`17` §4.1) lists the inputs through the interface. `open`, `start` and `stop` are not in this trait. *Refined 2026-12-25 (decision 1 of the change `sensor-streams`):* they come with the trait `SensorAdapter: SourceAdapter` of the first external sensor, and the camera and the microphone do not get them. Reasons:
+  - The camera has this boundary already: `open_source` opens a camera as a `FrameSource`, `next_frame` gives each frame, and a drop closes the camera. V4L2, Media Foundation and the simulator (also for a replay) implement it. The microphone has it in `AudioService` with one period sink for the native, the ALSA and the simulated input.
+  - A frame of some MB, a sample at 48 kHz and a sensor record of some bytes need different queues and threads (`14` §3). One stream sink for all three adds work to the real-time threads and gives the user nothing.
+  - The supervisors of the camera and the microphone (retry each second, watchdog, FR-CAP-008) use the state of their own pipeline.
 
 ## 3. Clock synchronisation for sensors
 
