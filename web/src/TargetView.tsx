@@ -1,5 +1,13 @@
 import { layerCanvas, useCanvasRevision } from './canvasRestore';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import type { OverlayTrace } from './traceOverlay';
 import DraftNumber from './DraftNumber';
 import { Maximize, ZoomIn, ZoomOut } from 'lucide-react';
@@ -42,6 +50,8 @@ import type { AimPoint, GradientLegend, LiveMetrics, Shot, Target, TraceRender, 
 import { boolCodec, enumCodec, jsonCodec, numberCodec, useViewSetting } from './viewSettings';
 import { TARGET_VIEW_SETTING_KEYS, targetViewSettings } from './targetViewSettings';
 import { AdvancedChangedNotice, HiddenSettingsGroup, UiModeSwitch, useHiddenSettings } from './uiMode';
+import { useLatest } from './useLatest';
+import { useStateOf } from './useStateOf';
 import {
   FIT_MODES,
   ZOOM_MAX,
@@ -68,10 +78,8 @@ import {
   type ZoomView,
 } from './zoom';
 
-/** A jump to a time from another view. Each object is one jump, also to the same time. */
-export interface Seek {
-  at_us: number;
-}
+/** Stops the replay at a time (µs), for a click in another view. */
+export type SeekRef = RefObject<((at_us: number) => void) | null>;
 
 interface Props {
   target: Target | null;
@@ -90,7 +98,7 @@ interface Props {
     centerX: number,
     centerY: number,
   ) => TraceRender | null;
-  externalPlayhead?: Seek | null;
+  seekRef?: SeekRef;
   /** Called with the replay playhead time (µs) or `null` (FR-REP-003). */
   onPlayheadChange?: (t_us: number | null) => void;
   /** Overlay traces in place of the single trace (FR-REP-004, FR-PAR-004). */
@@ -267,7 +275,7 @@ function TargetViewContent({
   recorded = false,
   selectedShotNumber,
   renderStyled,
-  externalPlayhead,
+  seekRef,
   onPlayheadChange,
   brush = null,
   traceOverlays = null,
@@ -351,7 +359,7 @@ function TargetViewContent({
     after_ms: defaultAt<number>('live.replay_loop.after_ms'),
   });
   const [autoZoomValue, setAutoZoomValue] = useState<number | null>(null);
-  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [pan, setPan] = useStateOf(target?.id, { x: 0, y: 0 });
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   // Rubber-band zoom (FR-PAR-003): the start of a Shift + drag (CSS px from the
   // canvas corner) and the rectangle to show (CSS px in the target stage).
@@ -363,26 +371,28 @@ function TargetViewContent({
   const tapStart = useRef<(Tap & { id: number }) | null>(null);
   const lastTap = useRef<Tap | null>(null);
   const lastPointerType = useRef('mouse');
-  const [playhead, setPlayhead] = useState<number | null>(null);
-  const playheadListener = useRef(onPlayheadChange);
-  playheadListener.current = onPlayheadChange;
-  useEffect(() => {
-    playheadListener.current?.(playhead);
-  }, [playhead]);
-  const [playing, setPlaying] = useState(false);
-  // Auto-replay plays at `live.auto_replay.speed_pct`; manual replay at `speed`.
-  const [autoPlaying, setAutoPlaying] = useState(false);
-  const autoReplayTimer = useRef<number | undefined>(undefined);
-  // A new episode or a stop invalidates animation frames that are already queued.
-  const playId = useRef(0);
-  // True from a new episode until the next start of a replay. The play loop
-  // can run once more in the commit of the new episode, while `playing` is
-  // still true; it must not move the playhead then (E2E-16).
-  const interrupted = useRef(false);
   const first = trace?.first_t_us ?? 0;
   const last = trace?.last_t_us ?? first;
   const shotUs = trace?.shot_t_us ?? null;
   const canReplay = Boolean(trace?.finished && trace.points > 1 && last > first);
+  const bounded = (at: number) => Math.max(first, Math.min(last, at));
+  const loopActive = loop && shotUs !== null;
+  const loopStart = loopActive ? bounded(shotUs - loopWindow.before_ms * 1000) : first;
+  const loopEnd = loopActive ? bounded(shotUs + loopWindow.after_ms * 1000) : last;
+  // A replay belongs to one episode, so a new episode ends it at once
+  // (E2E-16). History keeps a playing replay on the previous or next shot:
+  // it starts with the trace of that shot (FR-REP-002).
+  const episode = `${trace?.first_t_us} ${target?.id}`;
+  const resumes = autoPlay && canReplay;
+  const [playhead, setPlayhead] = useStateOf<number | null>(episode, resumes ? loopStart : null);
+  const [playing, setPlaying] = useStateOf(episode, resumes);
+  // Auto-replay plays at `live.auto_replay.speed_pct`; manual replay at `speed`.
+  const [autoPlaying, setAutoPlaying] = useStateOf(episode, false);
+  const autoReplayTimer = useRef<number | undefined>(undefined);
+  const playheadListener = useLatest(onPlayheadChange);
+  useEffect(() => {
+    playheadListener.current?.(playhead);
+  }, [playhead, playheadListener]);
   const selectedNumber = pickedShot || selectedShotNumber || shots.at(-1)?.number || 1;
   // Series come from the core (session actor `series_index`, FR-SES-007).
   const statistics = useMemo(() => sessionStatistics(shots), [shots]);
@@ -450,21 +460,15 @@ function TargetViewContent({
   // Zoom: a fit mode (or auto) unless the user zoomed by hand.
   const autoActive = !manual && fitMode === 'auto';
   const autoRadius = autoActive ? traceRadius(displayTrace?.segments ?? TraceSegments.EMPTY) : null;
-  useEffect(() => {
-    if (!autoActive || !target) return;
-    setAutoZoomValue((current) => autoZoom(target, current ?? fitZoom(target, 'auto'), autoRadius));
-  }, [autoActive, autoRadius, target]);
-  const zoom = manual
-    ? storedZoom
-    : target
-      ? fitMode === 'auto'
-        ? (autoZoomValue ?? fitZoom(target, 'auto'))
-        : fitZoom(target, fitMode)
-      : 1;
-  const zoomRef = useRef(zoom);
-  zoomRef.current = zoom;
+  let zoom = manual ? storedZoom : target ? fitZoom(target, fitMode) : 1;
+  if (autoActive && target) {
+    zoom = autoZoom(target, autoZoomValue ?? zoom, autoRadius);
+    if (zoom !== autoZoomValue) setAutoZoomValue(zoom);
+  }
+  const zoomRef = useLatest(zoom);
+  // The flag applies to the render of the change only, so it is not a state.
+  // eslint-disable-next-line react-hooks/refs
   const shown = useSmoothView({ zoom, pan }, smoothZoom && !jump.current && !prefersReducedMotion());
-  // The flag applies to the render of the change only.
   useEffect(() => {
     jump.current = false;
   });
@@ -523,12 +527,14 @@ function TargetViewContent({
     window.clearTimeout(autoReplayTimer.current);
     autoReplayTimer.current = undefined;
   }
-  const bounded = (at: number) => Math.max(first, Math.min(last, at));
-  function seek(at: number) {
+  /** Stops the replay at a time, or with the complete trace (`null`). */
+  function stopAt(at: number | null) {
     cancelAutoReplay();
     setPlaying(false);
-    setPlayhead(bounded(at));
+    setPlayhead(at);
   }
+  useImperativeHandle(seekRef, () => stopAt);
+  const seek = (at: number) => stopAt(bounded(at));
   function stepSample(direction: -1 | 1) {
     const times = sampleTimes?.() ?? [];
     const now = playhead ?? last;
@@ -541,22 +547,9 @@ function TargetViewContent({
     setAutoPlaying(false);
     if (playing) setPlaying(false);
     else if (canReplay) {
-      if (playhead === null || playhead >= loopEnd()) setPlayhead(loopStart());
-      interrupted.current = false;
+      if (playhead === null || playhead >= loopEnd) setPlayhead(loopStart);
       setPlaying(true);
     }
-  }
-  function showComplete() {
-    cancelAutoReplay();
-    setPlaying(false);
-    setPlayhead(null);
-  }
-  const loopActive = loop && shotUs !== null;
-  function loopStart() {
-    return loopActive && shotUs !== null ? bounded(shotUs - loopWindow.before_ms * 1000) : first;
-  }
-  function loopEnd() {
-    return loopActive && shotUs !== null ? bounded(shotUs + loopWindow.after_ms * 1000) : last;
   }
 
   useShortcutAction((action: ShortcutAction) => {
@@ -582,27 +575,18 @@ function TargetViewContent({
     }
   });
 
-  useEffect(() => {
-    if (externalPlayhead) {
-      cancelAutoReplay();
-      setPlaying(false);
-      setPlayhead(externalPlayhead.at_us);
-    }
-  }, [externalPlayhead]);
-
+  const latestZoom = useLatest(changeZoom);
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const wheel = (event: WheelEvent) => {
       event.preventDefault();
       const anchor = toLogical(canvas.getBoundingClientRect(), event.clientX, event.clientY);
-      changeZoom(zoomRef.current * Math.exp(-event.deltaY * 0.001), anchor, anchor, true);
+      latestZoom.current(zoomRef.current * Math.exp(-event.deltaY * 0.001), anchor, anchor, true);
     };
     canvas.addEventListener('wheel', wheel, { passive: false });
     return () => canvas.removeEventListener('wheel', wheel);
-    // `changeZoom` reads refs only.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [latestZoom, zoomRef]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -615,57 +599,33 @@ function TargetViewContent({
     return () => observer.disconnect();
   }, []);
 
-  useEffect(() => {
-    setPan({ x: 0, y: 0 });
-  }, [target?.id]);
-
-  // A new episode interrupts any replay at once (E2E-16).
-  useEffect(() => {
-    playId.current += 1;
-    interrupted.current = true;
-    setPlayhead(null);
-    setPlaying(false);
-    setAutoPlaying(false);
-  }, [trace?.first_t_us, target?.id]);
-
   // Auto-replay (FR-PAR-001): after the post-shot window and the pause.
-  useEffect(() => {
-    if (!autoReplay || !canReplay || shotUs == null) return;
-    autoReplayTimer.current = window.setTimeout(() => {
-      interrupted.current = false;
-      setPlayhead(first);
-      setAutoPlaying(true);
-      setPlaying(true);
-    }, autoPauseMs);
-    return cancelAutoReplay;
-  }, [autoReplay, canReplay, first, shotUs, autoPauseMs]);
-
-  // History keeps a playing replay on the previous or next shot (FR-REP-002).
-  useEffect(() => {
-    if (!autoPlay || !canReplay) return;
-    cancelAutoReplay();
-    setAutoPlaying(false);
-    interrupted.current = false;
-    setPlayhead(loopStart());
+  const startAutoReplay = useLatest(() => {
+    setPlayhead(first);
+    setAutoPlaying(true);
     setPlaying(true);
-    // Start once for each loaded trace: the loop window is read at that time.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoPlay, canReplay, first]);
-  useEffect(() => onPlayingChange?.(playing), [playing, onPlayingChange]);
+  });
+  useEffect(() => {
+    if (!autoReplay || !canReplay || shotUs == null || autoPlay) return;
+    autoReplayTimer.current = window.setTimeout(() => startAutoReplay.current(), autoPauseMs);
+    return cancelAutoReplay;
+  }, [autoReplay, canReplay, first, shotUs, autoPauseMs, autoPlay, startAutoReplay]);
+
+  // The replay mode stays while the next shot loads.
+  const replays = playing || (autoPlay && !canReplay);
+  useEffect(() => onPlayingChange?.(replays), [replays, onPlayingChange]);
 
   const playSpeed = autoPlaying ? autoSpeedPct / 100 : speed;
   useEffect(() => {
     if (!playing) return;
-    const id = ++playId.current;
-    const start = loopActive && !autoPlaying ? loopStart() : first;
-    const end = loopActive && !autoPlaying ? loopEnd() : last;
+    const start = autoPlaying ? first : loopStart;
+    const end = autoPlaying ? last : loopEnd;
     let origin = Math.max(start, Math.min(end, playhead ?? start));
     // The replay reads performance.now() in each frame. It does not use the
     // time stamp of the animation frame (see replayClock.ts).
     let started = performance.now();
     let frame = 0;
     const step = () => {
-      if (id !== playId.current || interrupted.current) return;
       const now = performance.now();
       let at = playheadAt(origin, started, now, playSpeed);
       if (at >= end) {
@@ -688,7 +648,7 @@ function TargetViewContent({
     // Playback starts from the playhead at the moment Play is pressed; the
     // animation itself advances the playhead, so it must not restart the loop.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playing, first, last, playSpeed, loopActive, loopWindow.before_ms, loopWindow.after_ms, shotUs]);
+  }, [playing, episode, last, playSpeed, loopActive, loopStart, loopEnd]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -1633,7 +1593,7 @@ function TargetViewContent({
           loopWindow={loopWindow}
           loopWindowShown={shows('live.replay_loop.before_ms') || shows('live.replay_loop.after_ms')}
           onPlayPause={togglePlay}
-          onShowComplete={showComplete}
+          onShowComplete={() => stopAt(null)}
           onSeek={seek}
           onStepSample={stepSample}
           onStepTime={(delta) => seek((playhead ?? last) + delta)}

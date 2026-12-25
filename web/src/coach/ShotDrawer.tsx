@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import { RotateCcw, Trash2, X } from 'lucide-react';
 import AnalysisGraphs from '../AnalysisGraphs';
 import { formatMetric, metricDefinitions, useAnalysisPreferences } from '../analysisPreferences';
@@ -9,7 +9,7 @@ import { formatShotScore, useScoreMode } from '../scoreMode';
 import { shotFace } from '../sessionFace';
 import ShotKindSelect, { kindName } from '../ShotKindSelect';
 import { shotLabel, shotTime } from '../shotNumbers';
-import TargetView, { type Seek } from '../TargetView';
+import TargetView, { type SeekRef } from '../TargetView';
 import type { Shot } from '../types';
 import type { CoachPanelProps, ShotCommand } from './panels';
 import { useStateOf } from '../useStateOf';
@@ -39,7 +39,7 @@ export default function ShotDrawer({ context, selection }: CoachPanelProps) {
   const [preferences] = useAnalysisPreferences();
   const [scoreMode] = useScoreMode();
   const subject = `${snapshot.session_id} ${selection.shot}`;
-  const [seekAt, setSeekAt] = useStateOf<Seek | null>(subject, null);
+  const seekRef: SeekRef = useRef(null);
   const [error, setError] = useStateOf<string | null>(subject, null);
   // A rescore, a delete, a restore or a kind change reads the shot again.
   const revision = shot
@@ -164,7 +164,7 @@ export default function ShotDrawer({ context, selection }: CoachPanelProps) {
           live={recorded.shot ? recorded.live : null}
           selectedShotNumber={shot.number}
           shots={shownShots}
-          externalPlayhead={seekAt}
+          seekRef={seekRef}
           {...renderers}
         />
       </div>
@@ -172,7 +172,7 @@ export default function ShotDrawer({ context, selection }: CoachPanelProps) {
         shots={context.countedShots}
         timeline={recorded.shot?.timeline}
         shift={recorded.shot?.shift}
-        onSeek={(at_us) => setSeekAt({ at_us })}
+        onSeek={(at_us) => seekRef.current?.(at_us)}
         onShot={selection.onSelect}
       />
       {metrics && (

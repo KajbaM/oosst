@@ -31,7 +31,6 @@ These items have no change yet.
 - FR-EXT-002, docs/18 §2: no adapter for an external sensor exists yet. The first one (`sensor-streams`, task 3.2) brings `open`, `start` and `stop` with the trait `SensorAdapter`. The camera and the microphone keep their own start and stop; docs/18 §2 gives the reason.
 - FR-SET-001, A10: the settings coverage test (`web/src/settingsCoverage.test.ts`) exempts these keys with the kind `gap`, because no part of the product uses a changed value yet: `calibration.reference_px` and `calibration.scale_ema_alpha`. Each one waits for an owner decision or a later feature (checked 2026-12-10).
 - A3: the Camera page keeps the device, the mode and the driver controls in the camera store of the equipment profile, not in the `camera.*` schema keys. The coverage test exempts these keys with the kind `flow`.
-- Tooling: the React Compiler rule `set-state-in-effect` of `eslint-plugin-react-hooks` 7 is on since 2026-12-25, except for `web/src/TargetView.tsx`. That file still resets five states in effects. Move them to `web/src/useStateOf.ts` and remove the exception in `web/eslint.config.js`.
 - FR-DATA-004: the CSV export does not change a text that starts with `=`, `+`, `-` or `@`, so a spreadsheet can read such a shooter name as a formula. A change of the text would not follow RFC 4180. The project owner decides.
 
 ## Requirements that the build does not meet or test yet
