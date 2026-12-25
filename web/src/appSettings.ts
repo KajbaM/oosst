@@ -5,11 +5,14 @@ import { defaultAt } from './settingsSchema';
 /**
  * The effective station settings for the views (FR-SET-006, docs/14 §6).
  * One read of `GET /api/v1/settings/app`; the settings forms publish the
- * answer of each apply. Before the read, a key has its schema default (A3).
+ * answer of each apply, and the status poll brings a change of another
+ * browser. Before the read, a key has its schema default (A3).
  */
 
 let settings: unknown = null;
 let loading: Promise<void> | null = null;
+/** Counts the published settings, so that a slow read does not replace a newer answer. */
+let published = 0;
 const listeners = new Set<() => void>();
 
 function subscribe(listener: () => void): () => void {
@@ -20,6 +23,7 @@ function subscribe(listener: () => void): () => void {
 /** Stores new effective settings and tells each view. */
 export function publishAppSettings(value: unknown): void {
   settings = value;
+  published += 1;
   for (const listener of listeners) listener();
 }
 
@@ -37,6 +41,19 @@ export function loadAppSettings(): Promise<void> {
 export function reloadAppSettings(): Promise<void> {
   loading = null;
   return loadAppSettings();
+}
+
+/**
+ * Reads the settings for the status poll. The views get the answer only when
+ * it is different, and only when no apply gave newer settings after the start
+ * of this read.
+ */
+export async function pollAppSettings<T>(): Promise<T> {
+  const before = published;
+  const answer = await requestJson<{ settings: T }>('/api/v1/settings/app');
+  if (published === before && JSON.stringify(answer.settings) !== JSON.stringify(settings))
+    publishAppSettings(answer.settings);
+  return answer.settings;
 }
 
 /** The value at a dotted key of the settings, or `undefined`. */
