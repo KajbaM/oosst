@@ -60,7 +60,8 @@ A new trait `SensorAdapter` has `discover` and `open`. An open device has `run`,
 
 ### 5. Live channels show a reduced view, storage has all samples
 - Codes: `0x10` `hr.bpm.v1`, `0x11` `hr.rr.v1`, `0x12` `imu.v1`, `0x13` `resp.v1`, `0x14` `resp.rate.v1`, `0x15` `trigger.force.v1`, `0x16` `ecg.v1`.
-- Frame: `u8 code, u8 version, u16 count, u64 seq, u8 mode, 7 bytes reserved`, then records of `i64 t_us` and the values.
+- Frame: `u8 code, u8 version, u16 count, u64 seq, u8 mode, u8 source, u16 reserved, u32 lost`, then records of `i64 t_us` and the values (`docs/design/17` §3.5.4).
+- *Refined 2026-12-25 (group 6).* `source` is the number of the device, because two devices can give the same kind. `lost` makes a loss before the session visible in the live view too (A10). The values are `f32` in the unit of the channel, so the client needs no scale factor (A2). One frame has one sequence number.
 - A stream with a rate above `sensors.live_max_hz` (default 100) sends the smallest and the largest value of each interval (mode 1). The mode is in the frame, so the client knows that it does not have all samples (A10). History reads the stored samples.
 - Rejected: all 1000 Hz samples to each client. A display cannot show them, and a tablet on Wi-Fi would pay for them.
 

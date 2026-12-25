@@ -13,6 +13,7 @@ struct Bench {
     actor: Actor,
     rig: Rig,
     ask: std::sync::mpsc::Sender<bool>,
+    events: broadcast::Receiver<ServerEvent>,
 }
 
 fn bench() -> Bench {
@@ -34,11 +35,16 @@ fn bench() -> Bench {
     rig.sensors.select("a", selection("a"));
     rig.sensors.enable(true);
     wait_until("the open", || !rig.sensors.streams().is_empty());
-    let (events, _) = broadcast::channel(4096);
-    let mut actor = Actor::new(events);
+    let (sender, events) = broadcast::channel(4096);
+    let mut actor = Actor::new(sender);
     actor.recording = true;
     actor.sensors = Some(Arc::clone(&rig.sensors));
-    Bench { actor, rig, ask }
+    Bench {
+        actor,
+        rig,
+        ask,
+        events,
+    }
 }
 
 impl Bench {
@@ -100,7 +106,7 @@ fn fr_sen_004_a_session_takes_each_batch_and_its_loss() {
 /// FR-SEN-001, FR-SEN-002: without a sensor, the tick adds nothing.
 #[test]
 fn fr_sen_002_a_session_without_a_sensor_has_no_new_work() {
-    let (events, _) = broadcast::channel(64);
+    let (events, mut receiver) = broadcast::channel(4096);
     let mut actor = Actor::new(events);
     actor.recording = true;
     actor.sensors = Some(Arc::default());
@@ -109,5 +115,50 @@ fn fr_sen_002_a_session_without_a_sensor_has_no_new_work() {
         .expect("session");
     actor.tick();
     assert!(actor.pending_streams.sensors.is_empty());
-    assert!(actor.sensor_next.is_empty());
+    while let Ok(event) = receiver.try_recv() {
+        assert!(event.frame.is_none(), "{}", event.ch);
+    }
+}
+
+/// FR-SEN-005: the clients see a sensor from the start of the session clock
+/// on, also in a pause. A frame has the loss before it.
+#[test]
+fn fr_sen_005_the_actor_sends_the_live_frames() {
+    let mut bench = bench();
+    bench.frame(false);
+    bench.actor.tick();
+    let frames = |bench: &mut Bench| -> Vec<ServerEvent> {
+        std::iter::from_fn(|| bench.events.try_recv().ok())
+            .filter(|event| event.frame.is_some())
+            .collect()
+    };
+    // Without a session there is no time for a frame.
+    assert!(frames(&mut bench).is_empty());
+    bench
+        .actor
+        .new_session(spec("live", &default_target(), "camera"))
+        .expect("session");
+    Arc::make_mut(&mut bench.actor.settings).sensors.live_max_hz = 200;
+    for lose in [false, true] {
+        // The stream has 1000 Hz: an interval of 5 ms ends with a later one.
+        std::thread::sleep(Duration::from_millis(6));
+        bench.frame(lose);
+        bench.actor.tick();
+    }
+    bench
+        .actor
+        .action("session.pause", &Value::Null)
+        .expect("paused");
+    std::thread::sleep(Duration::from_millis(6));
+    bench.frame(false);
+    bench.actor.tick();
+    let frames = frames(&mut bench);
+    assert_eq!(frames.len(), 2);
+    let bytes = frames[0].frame.as_deref().expect("frame");
+    assert_eq!((frames[0].ch, bytes[0]), ("sensor.trigger.force.v1", 0x15));
+    let lost: Vec<u8> = frames
+        .iter()
+        .map(|event| event.frame.as_deref().expect("frame")[16])
+        .collect();
+    assert_eq!(lost, [7, 0]);
 }

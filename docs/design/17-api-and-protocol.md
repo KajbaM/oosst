@@ -177,7 +177,7 @@ Sent on `welcome` and on `{"type":"snapshot.get"}`:
 | `notes` | — | JSON | Event | Annotation created, edited or deleted |
 | `calibration` | — | JSON | Event | New calibration version, wizard progress |
 | `log` | — | JSON | Event | User-visible warnings and errors (toasts) |
-| `sensor.<kind>` | 0x10+ | binary | Varies | Reserved for future sensor streams (`18-extensibility-and-future-sensors.md`). Client-sourced sensors first send `{"type":"sensor.announce","data":{"stream_kind":"hr.bpm.v1","device":{…},"channel_code":16}}`, then binary frames `u8 code, u8 version, u16 count, then records of {i64 t_client_us, payload}`. Reserved in v1, not implemented. |
+| `sensor.<kind>` | 0x10+ | binary | ≤ 30 Hz | Samples of an external sensor (§3.5.4, FR-SEN-005). The channels of physiological kinds exist only for the role `owner` (FR-SEN-040). |
 
 #### 3.5.1 `aim` binary batch
 Little-endian.
@@ -217,6 +217,43 @@ The client configures the preview with `{"type":"preview.config","data":{"max_fp
 - A D1 entry has `mask {roi, scale, width, height, png}` at most every 200 ms (≤ 5 fps). `png` is a base64 8-bit greyscale PNG. Thumbnail pixel (x, y) covers the frame pixels from `(roi.x0 + x·scale, roi.y0 + y·scale)`, `scale` pixels on each side.
 - `centres` has one entry `{target_id, u, v}` for each target with a camera calibration of the camera and the frame size. (u, v) is the calibrated centre crosshair in raw frame pixels: the raw pixel that gives the aim point (0, 0), that is p0 adjusted for Z (`08` §8.2). The current calibration version of the target applies. The preview thread computes it.
 - The performance endpoint reports `debug {frames, dropped, superseded, sent, masks}`. `frames` stays 0 while no client asks for debug data.
+
+#### 3.5.4 `sensor.<kind>` binary frame (FR-SEN-005)
+*Added 2026-12-25 (`sensor-streams`).* Each stream kind of an external sensor (`18` §1 X1) has one channel. `<kind>` is the kind with its version, for example `sensor.imu.v1`. `welcome.data.binary_codes` has the code of each channel.
+
+| Code | Kind | Values N, in this order |
+|---|---|---|
+| 0x10 | `hr.bpm.v1` | `bpm` (1/min), `flags` |
+| 0x11 | `hr.rr.v1` | `rr_ms` (ms) |
+| 0x12 | `imu.v1` | `ax`, `ay`, `az` (g), `gx`, `gy`, `gz` (°/s) |
+| 0x13 | `resp.v1` | `signal` |
+| 0x14 | `resp.rate.v1` | `rate` (1/min), `flags` |
+| 0x15 | `trigger.force.v1` | `force` (N) |
+| 0x16 | `ecg.v1` | `ecg` (µV) |
+
+Little-endian:
+
+| Off | Type | Field |
+|---|---|---|
+| 0 | u8 | code of the channel |
+| 1 | u8 | version = 1 |
+| 2 | u16 | count of records, 1 to 512 |
+| 4 | u64 | seq of the frame |
+| 12 | u8 | mode: 0 = all samples, 1 = reduced view |
+| 13 | u8 | source: `sensor.number` of the device in `GET /api/v1/devices/sources` (§4.1); 255 for each larger number |
+| 14 | u16 | reserved = 0 |
+| 16 | u32 | samples of this device and kind that are lost since its previous frame |
+| 20 | … | records |
+
+- A record of mode 0 is `t_us i64` and N × `f32`.
+- A record of mode 1 is `t_us i64` (the start of the interval), N × `f32` smallest values and N × `f32` largest values. A stream has mode 1 while its nominal rate is above `sensors.live_max_hz`. The interval is 1 s / `sensors.live_max_hz`. An interval goes out when the first sample of a later interval arrives.
+- The values are in the units of the kind, with the scale applied. The stored stream has the raw values and all samples (`16` §4.4).
+- `t_us` is session time. The station sends the frames each 33 ms while a session clock exists, also in a pause. Without a session, it sends none.
+- One frame has one sequence number, also with many records. A client that is too slow gets a `gap` message for the frames that it did not get. A gap in the sequence and the field `lost` are different losses: `lost` counts samples that did not reach the session.
+- Two devices can give the same kind. Their frames share the channel, and `source` separates them.
+- A role that is not `owner` does not have the channels of the kinds with the tag `physiology` (codes 0x10, 0x11, 0x13, 0x14 and 0x16). These channels are not in the channel table or in `binary_codes`, and the client gets no `withheld` or `gap` message for them. A subscription to one of them gets `error` `not_allowed`.
+
+A sensor of a client (`sensor.announce`) is a different way in. It stays reserved and not implemented (§3.9).
 
 ### 3.6 Shot messages
 `shot.created` is sent right after the shot decision. It contains every value that can be computed at shot time:
@@ -337,7 +374,7 @@ S→C {"type":"ack","id":"r-18","data":{"ok":false,"error":{"code":"not_allowed"
 - *Added 2026-11-09 (FR-DET-010).* Camera samples carry the tracker flags, confidence and methods. Flag bit 12 `INTERP_JOIN` (`08` §8.1) marks a valid sample that the tracker joined to the previous valid sample across a short gap. The client draws that join dashed (`display.show_interpolated`). The bit was reserved before, so older clients ignore it. The record size and the batch version do not change.
 - Rejected camera samples go to the session actor only (FR-TRK-001). They are not sent on `aim`. `tracking_lost` on `aim` reports the end of TRACKING.
 
-**Channel codes (FR-EXT-005).** `0x01` aim, `0x02` audio.level, `0x03` preview. `0x04`–`0x0F` are reserved for station channels. `0x10`–`0xFF` are reserved for sensor streams. The station validates `sensor.announce`:
+**Channel codes (FR-EXT-005).** `0x01` aim, `0x02` audio.level, `0x03` preview. `0x04`–`0x0F` are reserved for station channels. `0x10`–`0x16` are the sensor channels (§3.5.4), and `0x17`–`0xFF` are reserved for sensor streams. The station validates `sensor.announce`:
 - `stream_kind` is lower-case dotted names that end with a version, for example `hr.bpm.v1`.
 - `device` is an object.
 - `channel_code` is in `0x10..=0xFF`.
@@ -490,7 +527,7 @@ A JSON request body must match the type of its route. An unknown field, a missin
   - `status`: `connected`, `battery_pct`, `signal_pct` (null for a wired device) and `errors`. `connected` is true when data arrives, or when the device watcher finds the selected device.
   - `controls`: the controls of the selected devices, with the model of the camera controls: `device_id`, `key`, `name`, `kind` (the camera types and `float`), `unit`, `minimum`, `maximum`, `step`, `default`, `current`, `read_only`, `disabled_reason` and `menu`. The audio controls are `audio.abs_threshold_db` and `audio.refractory_ms`, with the ranges of the settings schema. The camera controls come from `GET …/controls`, so a read re-applies the stored values first. `controls_error` tells why the station could not read them, else null.
   - `streams`: `device_id`, `kind` (the stream registry entry, `18` §1 X1) and `rate_hz` (the frame rate of the camera mode, or the nominal rate of the kind).
-  - `sensor` (*added 2026-12-25, FR-SEN-002, FR-SEN-006*): only in an entry of the kind `sensor`. It has `selected`, `firmware`, `losses` (how often the station lost the device), `clock` and `streams`. `clock` is null before the first samples. It has `method`, `quality`, `offset_known`, `residual_us` (null before 3 pairs), `drift_ppm` and `restarts` (docs/18 §3, FR-SEN-003). Each stream has `kind`, `received`, `lost` (the device or the link lost them), `refused` (wrong time, wrong value or a rate above 1.25 times the declared rate), `dropped_batches` and `dropped_samples` (the queue to the session actor was full) and `measured_rate_hz` (null before 2 s of data). The counts of a physiological kind are null for a client without the role `owner`, except `dropped_batches`: the count of RR intervals is a heart rate (FR-SEN-040).
+  - `sensor` (*added 2026-12-25, FR-SEN-002, FR-SEN-006*): only in an entry of the kind `sensor`. It has `selected`, `number` (the `source` of the live frames, §3.5.4; null for a sensor that is not selected), `firmware`, `losses` (how often the station lost the device), `clock` and `streams`. `clock` is null before the first samples. It has `method`, `quality`, `offset_known`, `residual_us` (null before 3 pairs), `drift_ppm` and `restarts` (docs/18 §3, FR-SEN-003). Each stream has `kind`, `received`, `lost` (the device or the link lost them), `refused` (wrong time, wrong value or a rate above 1.25 times the declared rate), `dropped_batches` and `dropped_samples` (the queue to the session actor was full) and `measured_rate_hz` (null before 2 s of data). The counts of a physiological kind are null for a client without the role `owner`, except `dropped_batches`: the count of RR intervals is a heart rate (FR-SEN-040).
   - A selected sensor that no transport finds stays in the list with `available: false`. When the search of a transport fails, one entry has no device and has `devices_error`.
 - `PUT /api/v1/devices/sensors/{id}` (owner, no body) selects a sensor of the list. The station opens it, and opens it again after a loss and after a restart (FR-SEN-002). The answer is 204. Errors: 404 `not_found`; 409 `conflict` while `sensors.enabled` is false, or with 16 selected sensors.
 - `DELETE /api/v1/devices/sensors/{id}` (owner) closes a selected sensor within 1 s and forgets it. The answer is 204, or 404 `not_found`.

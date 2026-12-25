@@ -177,6 +177,7 @@ impl Actor {
             data,
             audience: crate::access::Class::Public,
             text: None,
+            frame: None,
             session_id: None,
         });
     }
@@ -242,6 +243,7 @@ impl Actor {
                     data: json!({"seq": sample.seq, "t_us": t_us}),
                     audience: crate::access::Class::Public,
                     text: None,
+                    frame: None,
                     session_id: None,
                 });
             }
@@ -285,6 +287,7 @@ impl Actor {
             data: json!({"seq": seq}),
             audience: crate::access::Class::Public,
             text: None,
+            frame: None,
             session_id: None,
         });
     }
@@ -342,6 +345,7 @@ impl Actor {
             data: json!({}),
             audience: crate::access::Class::Public,
             text: None,
+            frame: None,
             session_id: None,
         });
     }

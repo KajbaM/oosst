@@ -46,7 +46,7 @@ impl Hub {
             }
         }
         let text = welcome(
-            Self::channels_locked(&inner),
+            Self::channels_locked(&inner, request.role),
             Self::snapshot_locked(&inner, request.fallback_session),
         );
         let Inner { counters, .. } = &mut *inner;
@@ -212,7 +212,8 @@ impl Hub {
     pub fn push_snapshot(&self, client: &ClientHandle, id: Option<Value>) {
         let mut inner = self.lock();
         let snapshot = Self::snapshot_locked(&inner, None);
-        let channels = Self::channels_locked(&inner);
+        let role = inner.clients.get(&client.id).map(|slot| slot.role);
+        let channels = Self::channels_locked(&inner, role.unwrap_or(Role::Viewer));
         let text = json_text(&json!({"type": "snapshot", "id": id, "data": {
             "epoch": self.0.epoch, "channels": channels, "snapshot": snapshot}}));
         let Inner {
@@ -342,12 +343,14 @@ impl Hub {
     }
 
     /// Hub counters, rings and per-client state for `/api/v1/diagnostics`.
+    /// A physiological channel is not in it (FR-SEN-040).
     pub fn diagnostics(&self) -> Value {
         let inner = self.lock();
         let now = Instant::now();
         let channels: serde_json::Map<String, Value> = inner
             .rings
             .iter()
+            .filter(|(ch, _)| channel_exists_for(ch, Role::Viewer))
             .map(|(ch, ring)| {
                 (
                     (*ch).to_owned(),

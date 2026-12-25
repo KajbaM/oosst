@@ -140,6 +140,10 @@ struct ServerEvent {
     /// `data` is then `Null`, and a clone of the event clones a pointer.
     #[serde(skip_serializing)]
     text: Option<Arc<str>>,
+    /// A binary frame of a sensor channel (docs/17 §3.5.4). The hub writes
+    /// its sequence number into it. `data` is then `Null`.
+    #[serde(skip_serializing)]
+    frame: Option<Arc<[u8]>>,
     /// The `session_id` of the data of a `state` text, for the clock reset
     /// of the hub (FR-MOD-004). `None` for an event with `data`.
     #[serde(skip_serializing)]
@@ -588,6 +592,7 @@ async fn station_main(scratch: Option<&locations::Scratch>) -> anyhow::Result<()
                 data,
                 audience: crate::access::Class::Public,
                 text: None,
+                frame: None,
                 session_id: None,
             });
         }));

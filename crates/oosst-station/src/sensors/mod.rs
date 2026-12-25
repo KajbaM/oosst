@@ -14,12 +14,16 @@
 //! hardware address (FR-SEN-006).
 
 mod listing;
+mod live;
 mod manager;
 mod queue;
 #[cfg(test)]
 pub(crate) mod tests;
+#[cfg(test)]
+mod tests_live;
 
 pub use listing::{diagnostics, forget, readiness, select, sources};
+pub use live::{LiveFrame, LiveStream};
 pub use manager::{Selection, Sensors};
 pub use queue::{BatchClock, Samples, SensorBatch, SensorStream};
 
@@ -63,7 +67,9 @@ impl StreamSpec {
             (_, Some(rate)) if !(rate > 0.0 && rate <= MAX_RATE_HZ) => Err(format!(
                 "{id} has the rate {rate} Hz; the station takes up to {MAX_RATE_HZ} Hz"
             )),
-            _ => Ok(()),
+            _ => live::factors(self)
+                .map(|_| ())
+                .map_err(|key| format!("{id} has no scale `{key}`")),
         }
     }
 }

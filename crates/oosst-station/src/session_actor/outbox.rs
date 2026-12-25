@@ -524,12 +524,15 @@ impl Outbox {
         self.in_flight = Some((write, batch));
     }
 
-    /// Takes the messages of the staging queue: the aim messages go to the
-    /// clients at once, all others into the staged batch (design D2).
+    /// Takes the messages of the staging queue: the aim messages and the
+    /// sensor frames go to the clients at once, all others into the staged batch (design D2).
     fn stage(&mut self) {
         loop {
             match self.pending.try_recv() {
-                Ok(event) if matches!(event.ch, "aim" | crate::hub::AIM_RETRACT) => {
+                Ok(event)
+                    if matches!(event.ch, "aim" | crate::hub::AIM_RETRACT)
+                        || event.frame.is_some() =>
+                {
                     self.send(event);
                 }
                 Ok(event) => self.staged.events.push(event),
@@ -584,6 +587,7 @@ impl Outbox {
             data: json!({ "message": error }),
             audience: crate::access::Class::Public,
             text: None,
+            frame: None,
             session_id: None,
         });
         actor.publish_state();

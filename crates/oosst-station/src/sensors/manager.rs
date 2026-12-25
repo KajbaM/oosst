@@ -408,7 +408,13 @@ fn streams_of(
             same.map_or_else(
                 || {
                     let device = Arc::from(state.id.as_str());
-                    Arc::new(SensorStream::new(device, transport, info, spec.clone()))
+                    Arc::new(SensorStream::new(
+                        device,
+                        state.number,
+                        transport,
+                        info,
+                        spec.clone(),
+                    ))
                 },
                 Arc::clone,
             )

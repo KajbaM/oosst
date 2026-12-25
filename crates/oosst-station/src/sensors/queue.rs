@@ -150,6 +150,10 @@ pub struct SensorStream {
     /// The device id, for the stored stream. It goes in no log line.
     pub device: Arc<str>,
     pub device_name: String,
+    /// The number of the device in the live frames.
+    pub number: u64,
+    /// The factor of each value to the unit of its channel.
+    pub factors: Vec<f64>,
     pub firmware: Option<String>,
     pub transport: &'static str,
     pub spec: StreamSpec,
@@ -170,6 +174,7 @@ pub struct SensorStream {
 impl SensorStream {
     pub(super) fn new(
         device: Arc<str>,
+        number: u64,
         transport: &'static str,
         info: &super::SensorInfo,
         spec: StreamSpec,
@@ -177,6 +182,9 @@ impl SensorStream {
         Self {
             device,
             device_name: info.name.clone(),
+            number,
+            // `StreamSpec::check` refused a stream without its scales.
+            factors: super::live::factors(&spec).unwrap_or_default(),
             firmware: info.firmware.clone(),
             transport,
             spec,

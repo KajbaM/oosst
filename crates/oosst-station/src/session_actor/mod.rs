@@ -592,7 +592,7 @@ pub struct Actor {
     simulator: Option<Arc<crate::sim::SimDevices>>,
     /// The external sensors (FR-SEN-001); `None` in unit tests.
     sensors: Option<Arc<crate::sensors::Sensors>>,
-    sensor_next: sensors::NextSamples,
+    sensor_state: sensors::SensorState,
     /// The newest camera frame time that reached the actor. In a replay,
     /// the session clock follows it (FR-DATA-009).
     newest_camera_at: Option<Instant>,
@@ -684,7 +684,7 @@ impl Actor {
             wizard: None,
             simulator: None,
             sensors: None,
-            sensor_next: sensors::NextSamples::new(),
+            sensor_state: sensors::SensorState::default(),
             newest_camera_at: None,
             measure_radius: None,
             hole_shots: None,
@@ -812,6 +812,7 @@ impl Actor {
             data,
             audience: crate::access::Class::Public,
             text,
+            frame: None,
             session_id,
         });
     }
