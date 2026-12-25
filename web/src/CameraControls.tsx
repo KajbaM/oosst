@@ -67,30 +67,35 @@ function ControlsPanel({ deviceId, onError }: Props) {
   const reads = useRef(0);
   const encodedId = encodeURIComponent(deviceId);
 
-  const reload = useCallback(async () => {
+  const load = useCallback(() => {
     const number = ++reads.current;
     const wanted = () => open.current && number === reads.current;
-    setLoading(true);
-    try {
-      const answer = await requestJson<CameraControl[]>(`/api/v1/devices/cameras/${encodedId}/controls`);
-      if (!wanted()) return;
-      // A change that is not sent yet is newer than the answer.
-      setControls((current) =>
-        answer.map((item) => {
-          const newer = waiting.current.has(item.id) && current?.find((shown) => shown.id === item.id);
-          return newer ? { ...item, current: newer.current } : item;
-        }),
-      );
-    } catch (reason) {
-      if (wanted()) onError(reason instanceof Error ? reason.message : t('camera.couldNotReadControls'));
-    } finally {
-      if (wanted()) setLoading(false);
-    }
+    return requestJson<CameraControl[]>(`/api/v1/devices/cameras/${encodedId}/controls`)
+      .then((answer) => {
+        if (!wanted()) return;
+        // A change that is not sent yet is newer than the answer.
+        setControls((current) =>
+          answer.map((item) => {
+            const newer = waiting.current.has(item.id) && current?.find((shown) => shown.id === item.id);
+            return newer ? { ...item, current: newer.current } : item;
+          }),
+        );
+      })
+      .catch((reason: unknown) => {
+        if (wanted()) onError(reason instanceof Error ? reason.message : t('camera.couldNotReadControls'));
+      })
+      .finally(() => {
+        if (wanted()) setLoading(false);
+      });
   }, [encodedId, onError]);
+  const reload = () => {
+    setLoading(true);
+    return load();
+  };
 
   useEffect(() => {
     open.current = true;
-    void reload();
+    void load();
     const pending = waiting.current;
     return () => {
       open.current = false;
@@ -101,7 +106,7 @@ function ControlsPanel({ deviceId, onError }: Props) {
       }
       pending.clear();
     };
-  }, [reload]);
+  }, [load]);
 
   async function apply(control: CameraControl, value: ControlValue) {
     const number = changes.current.get(control.id);

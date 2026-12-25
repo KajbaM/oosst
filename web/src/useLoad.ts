@@ -5,9 +5,10 @@ import { useLatest } from './useLatest';
 interface Options<T> {
   /**
    * Reads the data of `path`. The default is one `GET` of `path`. A read of
-   * several routes gives `signal` to each request.
+   * several routes gives `signal` to each request. `shown` is the data at the
+   * start of the read, for a value that needs the read before it.
    */
-  read?: (path: string, signal: AbortSignal) => Promise<T>;
+  read?: (path: string, signal: AbortSignal, shown: T | null) => Promise<T>;
   /**
    * What the data belongs to, for example the session id. The default is
    * `path`. The data of another subject goes at once. A new path of the same
@@ -30,18 +31,25 @@ export interface Loaded<T> {
   error: string | null;
   /** No read of this subject ended yet. */
   loading: boolean;
+  /** The first read of this path and revision still runs. */
+  pending: boolean;
   /** Reads the path again. The promise ends with the answer, also a failed one. */
   reload: () => Promise<void>;
   /**
    * Shows newer data, for example the answer of a command. A running read
    * is older, so its answer does not count. Data of a former subject does
-   * not count either.
+   * not count either. A function changes a part of the shown data; a running
+   * read then starts again, because the other parts can be new.
    */
-  replace: (data: T) => void;
+  replace: (data: Change<T>) => void;
 }
+
+type Change<T> = T | ((shown: T) => T);
 
 interface Answer<T> {
   subject: string;
+  /** The path and the revision of the read. */
+  request: string;
   data: T | null;
   error: string | null;
 }
@@ -49,7 +57,7 @@ interface Answer<T> {
 interface Reader<T> {
   subject: string;
   read: () => Promise<void>;
-  replace: (data: T) => void;
+  replace: (data: Change<T>) => void;
 }
 
 /**
@@ -59,6 +67,7 @@ interface Reader<T> {
  */
 export function useLoad<T>(path: string | null, options: Options<T> = {}): Loaded<T> {
   const { subject = path, revision } = options;
+  const request = `${path} ${revision}`;
   const [answer, setAnswer] = useState<Answer<T> | null>(null);
   const latest = useLatest(options);
   const reader = useRef<Reader<T> | null>(null);
@@ -66,39 +75,48 @@ export function useLoad<T>(path: string | null, options: Options<T> = {}): Loade
 
   useEffect(() => {
     if (path === null || subject === null) return;
-    let running = new AbortController();
+    let running: AbortController | null = null;
     let timer: number | undefined;
     const stop = () => {
       window.clearTimeout(timer);
-      running.abort();
+      running?.abort();
     };
-    const show = (next: Omit<Answer<T>, 'subject'>) => {
-      last.current = { subject, ...next };
+    const shown = () => (last.current?.subject === subject ? last.current.data : null);
+    const show = (data: T | null, error: string | null) => {
+      running = null;
+      last.current = { subject, request, data, error };
       setAnswer(last.current);
       const { pollMs } = latest.current;
-      const delay = typeof pollMs === 'function' ? pollMs(next.data) : pollMs;
+      const delay = typeof pollMs === 'function' ? pollMs(data) : pollMs;
       if (delay != null) timer = window.setTimeout(() => void read(), delay);
     };
     const read = () => {
       stop();
       const { signal } = (running = new AbortController());
-      const answered = (latest.current.read ?? readJson<T>)(path, signal);
+      const answered = (latest.current.read ?? readJson<T>)(path, signal, shown());
       return answered.then(
         (data) => {
-          if (!signal.aborted) show({ data, error: null });
+          if (!signal.aborted) show(data, null);
         },
         (reason: unknown) => {
-          const kept = last.current?.subject === subject ? last.current.data : null;
-          if (!signal.aborted) show({ data: kept, error: errorProblems(reason) });
+          if (!signal.aborted) show(shown(), errorProblems(reason));
         },
       );
     };
     reader.current = {
       subject,
       read,
-      replace: (data) => {
-        stop();
-        show({ data, error: null });
+      replace: (next) => {
+        const again = next instanceof Function && running !== null;
+        const old = shown();
+        if (!(next instanceof Function)) {
+          stop();
+          show(next, null);
+        } else if (old !== null) {
+          stop();
+          show(next(old), null);
+        }
+        if (again) void read();
       },
     };
     void read();
@@ -106,11 +124,11 @@ export function useLoad<T>(path: string | null, options: Options<T> = {}): Loade
       stop();
       reader.current = null;
     };
-  }, [path, subject, revision, latest]);
+  }, [path, subject, request, latest]);
 
   const reload = useCallback(() => reader.current?.read() ?? Promise.resolve(), []);
   const replace = useCallback(
-    (data: T) => {
+    (data: Change<T>) => {
       if (reader.current?.subject === subject) reader.current.replace(data);
     },
     [subject],
@@ -120,6 +138,7 @@ export function useLoad<T>(path: string | null, options: Options<T> = {}): Loade
     data: shown?.data ?? null,
     error: shown?.error ?? null,
     loading: path !== null && shown === null,
+    pending: path !== null && answer?.request !== request,
     reload,
     replace,
   };

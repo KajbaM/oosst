@@ -180,6 +180,39 @@ describe('NFR-USA-009 useLoad', () => {
     expect(vi.getTimerCount()).toBe(1);
   });
 
+  it('nfr_usa_009_a_change_of_a_part_starts_a_running_read_again', async () => {
+    const view = mount();
+    const read = (path: string, signal: AbortSignal, shown: string | null) =>
+      fetch(path, { signal }).then(async (answer) => `${shown ?? ''}${(await answer.json()) as string}`);
+    view.show('/a', { read });
+    // Without data there is no part to change, but the running read can be older than the command.
+    const first = last();
+    act(() => view.now().replace((shown) => `${shown}!`));
+    expect(first.aborted()).toBe(true);
+    await last().answer('A');
+    act(() => view.now().replace((shown) => `${shown}!`));
+    expect(view.now().data).toBe('A!');
+    expect(open()).toHaveLength(1);
+    act(() => void view.now().reload());
+    const second = last();
+    act(() => view.now().replace((shown) => `${shown}?`));
+    expect(second.aborted()).toBe(true);
+    await last().answer('B');
+    expect(view.now().data).toBe('A!?B');
+  });
+
+  it('nfr_usa_009_pending_ends_with_the_answer_for_the_new_revision', async () => {
+    const view = mount();
+    view.show('/a', { revision: 0 });
+    expect(view.now().pending).toBe(true);
+    await last().answer('A');
+    expect(view.now().pending).toBe(false);
+    view.show('/a', { revision: 1 });
+    expect(view.now()).toMatchObject({ data: 'A', loading: false, pending: true });
+    await last().refuse('busy');
+    expect(view.now()).toMatchObject({ data: 'A', error: 'busy', pending: false });
+  });
+
   it('nfr_usa_009_a_late_command_of_the_former_subject_does_not_count', async () => {
     const view = mount();
     view.show('/a');
