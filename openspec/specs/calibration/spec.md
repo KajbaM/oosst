@@ -276,6 +276,14 @@ Priority: M (Must) · Milestone: M6 · Ref: 13 §7.5 · Origin: `docs/archive/04
 - **WHEN** the user stops the wizard and the camera still has no scale for the target (`crates/oosst-station/tests/calibration_wizard.rs`)
 - **THEN** the station ends and discards the session of the wizard, because it would have no aim points
 
+#### Scenario: The wizard comes first on the page
+- **WHEN** the owner opens Settings → Calibration on a station without a scale and starts the wizard (`web/e2e/wizard.spec.ts`)
+- **THEN** the wizard is above the manual values with the target that it calibrates, the running wizard shows the only camera preview of the page, and the manual scale lock is hidden until the wizard ends
+
+#### Scenario: From the wizard to the Live view
+- **WHEN** the wizard ends and the user selects "Open the Live view" (`web/e2e/wizard.spec.ts`)
+- **THEN** the wizard closes and the Live view shows
+
 ### Requirement: FR-CAL-010 MPI zeroing with N calibration shots (excluded from results)
 The MPI zero step SHALL collect `calibration.mpi_shots` calibration shots (default 5, range 3 to 20) and SHALL set Z_new = Z_old + (P_aim − MPI). Accept SHALL store a version with reason `mpi`. A zero change above the ring-8 radius SHALL give a warning. Calibration shots SHALL have kind `calibration` and SHALL not count in totals, series, statistics or metrics.
 
