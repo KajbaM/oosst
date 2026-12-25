@@ -69,6 +69,9 @@ mod ranges_api;
 mod readiness_api;
 mod recording;
 mod security;
+// The first transport and the stored streams use the rest.
+#[allow(dead_code)]
+mod sensors;
 mod session_actor;
 mod session_api;
 mod sessions_api;
@@ -103,6 +106,8 @@ struct AppState {
     camera_settings: Arc<camera::CameraSettingsStore>,
     app_settings: Arc<app_settings::AppSettingsStore>,
     audio: Arc<audio::AudioService>,
+    /// The external sensors (FR-SEN-001).
+    sensors: Arc<sensors::Sensors>,
     stats: Arc<diagnostics::StationStats>,
     /// Live stream hub fed by `events` (FR-NET-002, `ws`).
     hub: hub::Hub,
@@ -532,6 +537,7 @@ async fn station_main(scratch: Option<&locations::Scratch>) -> anyhow::Result<()
         hub_identity::watch(Arc::clone(discovery));
     }
     let state = AppState {
+        sensors: Arc::default(),
         history: Some(history_store),
         commands,
         events,
@@ -629,6 +635,7 @@ async fn station_main(scratch: Option<&locations::Scratch>) -> anyhow::Result<()
         return Ok(());
     }
 
+    start_sensors(&state, &start_settings.sensors).await?;
     let lan_enabled = start_settings.network.lan_enabled;
     let listener = network::bind(
         lan_enabled,
@@ -709,6 +716,31 @@ async fn station_main(scratch: Option<&locations::Scratch>) -> anyhow::Result<()
     shut_down(&commands).await;
     // The next station can open the library now.
     drop(library_lock);
+    Ok(())
+}
+
+/// Gives the sensors to the session actor and opens the selected ones when
+/// `sensors.enabled` is true (FR-SEN-002). The offline commands and the hub
+/// use no sensor.
+async fn start_sensors(
+    state: &AppState,
+    settings: &oosst_core::settings::SensorSettings,
+) -> anyhow::Result<()> {
+    if !state.mode.has_devices() {
+        return Ok(());
+    }
+    state
+        .commands
+        .send(Command::Sensors(Arc::clone(&state.sensors)))
+        .await
+        .map_err(|_| anyhow::anyhow!("The session actor stopped"))?;
+    let selected = state.history.as_ref().map(|store| store.selected_sensors());
+    let selected = selected.unwrap_or_else(|| Ok(Default::default()));
+    let selected = selected.unwrap_or_else(|error| {
+        tracing::warn!(%error, "selected sensors not loaded");
+        Default::default()
+    });
+    state.sensors.restore(selected, settings);
     Ok(())
 }
 
@@ -1053,6 +1085,10 @@ fn router(state: AppState, policy: security::SharedPolicy) -> Router {
             get(trace_settings).put(update_trace_settings),
         )
         .route("/api/v1/devices/sources", get(sources::list))
+        .route(
+            "/api/v1/devices/sensors/{id}",
+            put(sensors::select).delete(sensors::forget),
+        )
         .route("/api/v1/devices/cameras", get(cameras))
         .route("/api/v1/devices/cameras/{id}/modes", get(camera_modes))
         .route("/api/v1/devices/cameras/{id}/mode", put(camera_set_mode))
@@ -2594,6 +2630,7 @@ mod tests {
         let audio = Arc::new(audio::AudioService::new());
         audio.inject_candidate(-14.0, at);
         let state = AppState {
+            sensors: Arc::default(),
             history: None,
             commands: commands.clone(),
             events,

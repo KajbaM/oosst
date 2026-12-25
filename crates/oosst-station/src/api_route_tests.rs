@@ -22,6 +22,7 @@ const NO_BODY: &[&str] = &[
     "POST /api/v1/calibration/wizard/skip",
     "POST /api/v1/session/camera-shot",
     "POST /api/v1/pairing/start",
+    "PUT /api/v1/devices/sensors/{id}",
 ];
 
 /// The write routes that look for the stored item before they read the

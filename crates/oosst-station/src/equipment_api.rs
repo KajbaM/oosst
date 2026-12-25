@@ -249,6 +249,9 @@ async fn publish(state: &AppState, settings: Arc<Settings>) {
         .app
         .store(Arc::clone(&settings));
     state.audio.apply_settings(Arc::clone(&settings));
+    if state.mode.has_devices() {
+        state.sensors.apply(&settings.sensors);
+    }
     let _ = state
         .commands
         .send(Command::GapBreak(crate::gap_break_override(&settings)))

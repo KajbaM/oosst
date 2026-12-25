@@ -15,9 +15,9 @@ Each numbered group is one pull request of 800 changed lines or less. In each gr
 
 ## 3. Station: adapter and queue
 
-- [ ] 3.1 Tests: a full queue drops the oldest batch and counts it; a panic of a sensor thread does not stop the session (FR-SEN-001)
-- [ ] 3.2 Trait `SensorAdapter`, sensor manager, bounded queue to the session actor; extend `GET /api/v1/devices/sources` (FR-EXT-002)
-- [ ] 3.3 Tests, then code: settings `sensors.*`, off by default, device selection (FR-SEN-002)
+- [x] 3.1 Tests: a full queue drops the oldest batch and counts it; a panic of a sensor thread does not stop the session (FR-SEN-001)
+- [x] 3.2 Trait `SensorAdapter`, sensor manager, one bounded queue for each stream to the session actor; extend `GET /api/v1/devices/sources` (FR-EXT-002)
+- [x] 3.3 Tests, then code: settings `sensors.*`, off by default, device selection (FR-SEN-002)
 
 ## 4. Simulated sensors
 

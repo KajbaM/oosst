@@ -19,11 +19,14 @@ The sizes are before compression.
 ## Decisions
 
 ### 1. The adapter gets `open`, `start` and `stop` only for sensors
-A new trait `SensorAdapter: SourceAdapter` has these three calls. The camera pipeline and the audio service keep their own start and stop, because their real-time threads work. Rejected: one trait for all inputs. It changes the capture code without a benefit.
+A new trait `SensorAdapter` has `discover` and `open`. An open device has `run`, which reads the device until the stop request of the station. A drop closes the device. So each transport has the same start, stop, new try and panic protection from the sensor manager. The source list has one `SourceAdapter` entry for each sensor, because each sensor has its own status. The camera pipeline and the audio service keep their own start and stop, because their real-time threads work. Rejected: one trait for all inputs. It changes the capture code without a benefit.
 
-### 2. One thread or task for each transport, then one bounded queue
-- A serial adapter has a thread with a name (`sensor-serial`). A BLE adapter uses the runtime.
-- The adapter decodes frames, applies the clock model and sends batches of at most 20 ms to the session actor through a bounded queue of 256 batches.
+### 2. One thread for each selected device, then one bounded queue for each stream
+- The sensor manager runs each selected device on a thread `sensor-N`. A driver that hangs or panics stops only its own device. A BLE adapter can wait for the runtime on this thread.
+- The adapter decodes frames, applies the clock model and sends batches of at most 20 ms to the session actor. Each stream has a bounded queue of 256 batches, so a flood of one stream does not drop the batches of another one.
+- The session actor empties the queues on its 33 ms tick. No sensor message goes through the command inbox.
+- Each sample has a number in its stream. Lost, refused and dropped samples have numbers too, so a jump of the number shows a loss to the storage.
+- The station refuses and counts a sample whose time goes back or is more than 1 s in the future, a value that is not a number, and a rate above 1.25 times the declared rate (with a burst of 5 s).
 - A full queue drops the oldest batch and counts it for each stream. The aim samples, the shots and the commands have their own capacity, so a sensor cannot use it.
 
 ### 3. Clock model in the core
@@ -71,7 +74,11 @@ The parser is in the core. It refuses a wrong CRC, a wrong length, another versi
 - `sensors.enabled` is false by default. With false, the station opens no port, starts no radio and lists no sensor.
 - The user selects a device in Settings → Devices. The station opens only this device again after a restart or a reconnect.
 - The station sends nothing to a serial port that the user did not select. The list shows the USB vendor, product and serial number, which the station reads without an open. A blind open can reset or disturb other equipment.
-- Sensors of the gun belong to the equipment profile. Sensors of the body belong to the shooter. Both references are `app_setting` rows.
+- One `app_setting` row for each selected device keeps the selection. A simulated sensor needs a selection as each other sensor.
+- No link of a sensor to an equipment profile or to a shooter in this change. `trigger-pressure` uses one sensor with more than one profile, and `ble-heart-rate` brings the consent of the shooter. Each one adds the link that it needs.
+
+### 7a. Physiological kinds only for the owner
+The consent rules come with `ble-heart-rate`. Until then, only the role `owner` gets the kinds with the tag `physiology` (FR-SEN-040). A `withheld` message is not enough: `hr.rr.v1` sends one message for each beat, so the time and the number of the messages are the heart rate. Thus the other roles get no message and no channel table entry, and their record counters are null. The diagnostics have no record count of these kinds, because a support bundle goes to other persons.
 
 ### 8. Simulated sensors
 The scenario file gets an optional object `sensors`. Each value is a deterministic function of the seed and the scenario time (A15). The model uses the same shooter as the camera: the pulse, the breath and the shot times are equal in the aim trace and in the sensors. Thus a test can compare a metric with the ground truth. The faults are `sensor_disconnect`, `sensor_drop` and `sensor_clock_jump`.

@@ -341,6 +341,7 @@ fn manual_rig() -> ManualRig {
     tokio::spawn(crate::session_actor::run_actor(receiver, events.clone()));
     let stats = Arc::new(StationStats::new());
     let state = AppState {
+        sensors: Arc::default(),
         history: Some(Arc::clone(&store)),
         commands: commands.clone(),
         events,
@@ -1078,6 +1079,7 @@ async fn fr_cal_012_nudge_creates_a_version() {
     ));
     let stats = Arc::new(StationStats::new());
     let state = AppState {
+        sensors: Arc::default(),
         history: Some(Arc::clone(&store)),
         commands: commands.clone(),
         events,
@@ -1325,6 +1327,7 @@ async fn fr_cal_015_changes_after_the_wizard_keep_its_zero_and_scale() {
     ));
     let stats = Arc::new(StationStats::new());
     let state = AppState {
+        sensors: Arc::default(),
         history: Some(Arc::clone(&store)),
         commands: commands.clone(),
         events,

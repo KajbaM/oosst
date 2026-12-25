@@ -34,6 +34,19 @@ Priority: S (Should) · Milestone: M11 · Ref: 18 §7 · Origin: project owner r
 - **WHEN** the owner selects "Forget" for a connected sensor
 - **THEN** the station closes it within 1 s, and does not open it after a restart
 
+### Requirement: FR-SEN-040 Physiological sensor data only for the owner
+Until the consent rules of NFR-SEC-007 exist, the station SHALL give data of the kinds with the tag `physiology` only to the role `owner`. Each other role, which includes a hub, SHALL get no message, no channel table entry, no stored stream, no record count and no export with this data. The diagnostics SHALL have no record count of these kinds.
+
+Priority: M (Must) · Milestone: M11 · Ref: 18 §7, 17 §3.5 · Origin: `sensor-streams`
+
+#### Scenario: Counters of a heart rate sensor
+- **WHEN** a sensor sent one `hr.rr.v1` record, and the owner and a coach read `GET /api/v1/devices/sources`
+- **THEN** the owner gets the received counter 1, and the coach gets the counter `null`
+
+#### Scenario: Diagnostics
+- **WHEN** a client reads the diagnostics or the owner exports the bundle
+- **THEN** the stream `hr.rr.v1` has its kind and no received counter
+
 ### Requirement: FR-SEN-003 Clock model for each sensor stream
 The core SHALL map the device time of each sensor stream to the session clock in `i64` µs with an offset, a drift and a residual over a window of 60 s. It SHALL give each stream the quality class `fine`, `medium` or `coarse`. The times of a stream SHALL never go back, and a new fit SHALL NOT change a stored time.
 
