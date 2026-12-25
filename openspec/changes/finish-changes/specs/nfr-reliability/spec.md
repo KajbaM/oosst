@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: NFR-REL-015 A change finishes when the client leaves
-The station SHALL finish each accepted request that changes data, settings or devices, also when the client closes the connection before the answer. A stored value and the value in use SHALL agree after such a request. A defect in one request SHALL give 500 `internal` and SHALL NOT stop the station.
+The station SHALL finish each accepted request that changes data, settings or devices, also when the client closes the connection before the answer. A stored value and the value in use SHALL agree after such a request. A defect in one change request SHALL give 500 `internal` and SHALL NOT stop the station.
 
 Priority: M (Must) · Milestone: - · Ref: 17 §4
 

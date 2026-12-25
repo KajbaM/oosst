@@ -799,7 +799,7 @@ pub struct CameraSettingsStore {
     /// Only a lossless source reads it.
     replay_vision_delay_us: AtomicU64,
     /// The previews that can still start (NFR-REL-016).
-    pub preview_slots: Arc<tokio::sync::Semaphore>,
+    pub preview_slots: preview::Slots,
     /// The source that the next capture of a unit test opens.
     #[cfg(test)]
     test_source: Mutex<Option<Box<dyn FrameSource>>>,
@@ -882,7 +882,7 @@ impl CameraSettingsStore {
             link: crate::device_link::DeviceLink::default(),
             tracking: TrackingInputs::default(),
             capture_starts: Mutex::default(),
-            preview_slots: preview::slots(),
+            preview_slots: preview::Slots::default(),
             path: PathBuf::new(),
             persist: false,
             simulator: None,
@@ -961,7 +961,7 @@ impl CameraSettingsStore {
             tracking: TrackingInputs::default(),
             link: crate::device_link::DeviceLink::default(),
             capture_starts: Mutex::default(),
-            preview_slots: preview::slots(),
+            preview_slots: preview::Slots::default(),
             path,
             persist: true,
             simulator: None,
@@ -1001,7 +1001,7 @@ impl CameraSettingsStore {
             tracking: TrackingInputs::default(),
             link: crate::device_link::DeviceLink::default(),
             capture_starts: Mutex::default(),
-            preview_slots: preview::slots(),
+            preview_slots: preview::Slots::default(),
             path: PathBuf::new(),
             persist: false,
             simulator: Some(simulator),
@@ -1668,6 +1668,9 @@ impl CameraSettingsStore {
         // of this camera can run already.
         if known.selected_device_id.as_deref() != Some(device_id) {
             self.link.idle();
+            // The selection needs a connected camera. Without this, the
+            // absence of the former camera stays until the next check.
+            self.link.set_present(Some(device_id), true);
             if self.capture_delivers(device_id) {
                 self.link.connected(device_id);
             }

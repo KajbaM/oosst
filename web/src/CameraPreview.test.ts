@@ -77,7 +77,8 @@ describe('FR-COACH-002 camera preview orientation (docs/10 §3)', () => {
 
   it('nfr_usa_005_a_preview_without_a_picture_gives_the_reason_of_the_station', async () => {
     const denied = 'Cannot open /dev/video0: permission denied.';
-    const answers = [new Response(denied, { status: 503 }), new Response('frame', { status: 200 })];
+    const body = JSON.stringify({ error: { code: 'unavailable', message: denied } });
+    const answers = [new Response(body, { status: 503 }), new Response('frame', { status: 200 })];
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => answers.shift()),

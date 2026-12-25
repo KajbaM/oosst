@@ -397,6 +397,10 @@ fn run_pipeline(
     let starting = start
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
+    // A client that left during the wait for the lock needs no camera.
+    if !session_capture && frames.is_closed() {
+        return Ok(Next::End);
+    }
     let existing = settings
         .performance
         .read()
@@ -1814,7 +1818,7 @@ mod tests {
     }
     fn settings_with_frame(arrived_at: std::time::Instant) -> super::CameraSettingsStore {
         let settings = super::CameraSettingsStore {
-            preview_slots: crate::camera::preview::slots(),
+            preview_slots: crate::camera::preview::Slots::default(),
             tracking: super::super::TrackingInputs::default(),
             link: crate::device_link::DeviceLink::default(),
             capture_starts: std::sync::Mutex::default(),

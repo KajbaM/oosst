@@ -1,5 +1,5 @@
 import { useEffect, useRef, type CSSProperties } from 'react';
-import { stationFetch } from './api';
+import { errorMessage, stationFetch } from './api';
 import PreviewDebugOverlay, { type DebugView } from './PreviewDebugOverlay';
 import { previewQuery, usePreviewLimits } from './previewLimits';
 import {
@@ -44,7 +44,7 @@ const REASON_TIMEOUT_MS = 5000;
 async function previewReason(source: string): Promise<string> {
   try {
     const response = await stationFetch(source, { signal: AbortSignal.timeout(REASON_TIMEOUT_MS) });
-    if (response.status === 503) return await response.text();
+    if (response.status === 503) return errorMessage(await response.text());
     await response.body?.cancel();
   } catch {
     // The station does not answer: there is no reason to show.

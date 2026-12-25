@@ -24,10 +24,16 @@ async fn preview(station: &Station) -> (u16, axum::body::Body) {
 #[tokio::test]
 async fn nfr_rel_016_a_preview_above_the_limit_is_refused() {
     let station = station(HubConfig::default(), false).await;
-    let slots = Arc::clone(&station.state.camera_settings.preview_slots);
-    let limit = slots.available_permits();
+    let slots = station.state.camera_settings.preview_slots.clone();
+    let limit = slots.free();
     assert_eq!(limit, 32);
-    let others = slots.acquire_many(32).await.expect("slots");
+    // One tablet gets 8 previews, and all tablets together get 24.
+    let lan = |host: u8| slots.take(Some(std::net::IpAddr::from([192, 168, 1, host])));
+    let mut others: Vec<_> = (0..8).map(|_| lan(20).expect("a place")).collect();
+    assert!(lan(20).is_none(), "the limit of one address");
+    others.extend((0..16).map(|n| lan(21 + n / 8).expect("a place")));
+    assert!(lan(30).is_none(), "the limit of the LAN");
+    others.extend((0..8).map(|_| slots.take(None).expect("a place at the station")));
     let (status, body) = preview(&station).await;
     let bytes = axum::body::to_bytes(body, 4096).await.expect("body");
     let body: Value = serde_json::from_slice(&bytes).expect("JSON");
@@ -45,12 +51,12 @@ async fn nfr_rel_016_a_preview_above_the_limit_is_refused() {
     assert!(!message.contains("close a preview"), "{message}");
     // The end of a preview gives its place back.
     for _ in 0..500 {
-        if slots.available_permits() == limit {
+        if slots.free() == limit {
             return;
         }
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
-    panic!("{} of {limit} places are free", slots.available_permits());
+    panic!("{} of {limit} places are free", slots.free());
 }
 
 /// NFR-REL-016: a message above the limit ends only its own connection.

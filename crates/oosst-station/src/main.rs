@@ -1,7 +1,7 @@
 use anyhow::Context;
 use axum::{
     body::Body,
-    extract::{Path, Query, State},
+    extract::{ConnectInfo, Path, Query, State},
     http::{header, HeaderValue, StatusCode},
     response::{IntoResponse, Response},
     routing::{get, post, put},
@@ -680,7 +680,11 @@ async fn station_main(scratch: Option<&locations::Scratch>) -> anyhow::Result<()
         url: url.clone(),
         quit: Arc::clone(&quit),
     };
-    let listener = connections::Connections::new(listener, Arc::clone(&state.stats));
+    let per_address = match state.mode {
+        hub_mode::StationMode::Station => connections::PER_ADDRESS,
+        hub_mode::StationMode::Hub => connections::HUB_PER_ADDRESS,
+    };
+    let listener = connections::Connections::new(listener, per_address, Arc::clone(&state.stats));
     let app = router(state, policy);
     if options.open_browser {
         if let Err(error) = cli::open_browser(&url) {
@@ -1843,6 +1847,7 @@ async fn camera_preview(
     State(state): State<AppState>,
     Path(id): Path<String>,
     Query(query): Query<PreviewQuery>,
+    peer: Option<Extension<ConnectInfo<std::net::SocketAddr>>>,
     paired: Option<Extension<access::Paired>>,
 ) -> Response {
     let limits = match camera::preview::PreviewLimits::from_query(query.max_fps, query.max_width) {
@@ -1851,7 +1856,8 @@ async fn camera_preview(
     };
     // Each preview holds a thread, and the library reads need threads of
     // the same pool (NFR-REL-016).
-    let Ok(slot) = Arc::clone(&state.camera_settings.preview_slots).try_acquire_owned() else {
+    let peer = peer.map(|Extension(ConnectInfo(peer))| peer.ip());
+    let Some(slot) = state.camera_settings.preview_slots.take(peer) else {
         return (
             StatusCode::SERVICE_UNAVAILABLE,
             "too many camera previews are open; close a preview and try again",
@@ -1872,6 +1878,9 @@ async fn camera_preview(
     let mut first = tokio::select! {
         frame = receiver.recv() => frame,
         () = state.pairing.clients().revoked(paired.as_deref()) => None,
+        () = time::sleep(camera::preview::FIRST_FRAME) => Some(Err(
+            "The camera gives no usable picture. Check the USB cable and the camera mode.".to_owned(),
+        )),
     };
     if let Some(Err(error)) = first {
         return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
