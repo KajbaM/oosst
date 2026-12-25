@@ -287,7 +287,7 @@ pub(super) fn rederive(
     }
     let mut snapshot = super::stored::parse(transaction, id, &text)?;
     let faces = Faces::load(&target_json, &snapshot)?;
-    let preset = super::exclusion::StoredPreset::read(transaction, id);
+    let preset = super::exclusion::StoredPreset::read(transaction, id)?;
     let mut changed = Vec::new();
     let mut core_shots = Vec::new();
     let runs: Vec<usize> = snapshot
