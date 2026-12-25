@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { EMPTY_SCOPE, isHistoryScope, localDay, matchesScope, scopeOptions } from './historyScope';
+import {
+  EMPTY_SCOPE,
+  isHistoryScope,
+  localDay,
+  matchesScope,
+  matchesSearch,
+  scopeOptions,
+} from './historyScope';
 
 const session = (discipline: string | null, preset: string | null, started: string, name?: string) => ({
   discipline_id: discipline,
@@ -29,6 +36,15 @@ describe('FR-REP-001 History scope filters', () => {
     expect(matchesScope(pistol, { ...EMPTY_SCOPE, from: day, to: day })).toBe(true);
     expect(matchesScope(pistol, { ...EMPTY_SCOPE, from: localDay('2026-11-02T12:00:00Z') })).toBe(false);
     expect(matchesScope(rifle, { ...EMPTY_SCOPE, to: localDay('2026-11-09T12:00:00Z') })).toBe(false);
+  });
+
+  it('fr_rep_001_the_search_finds_the_shown_text', () => {
+    const texts = ['Morning', 'issf_10m_air_pistol', 'camera', undefined, null, 'Lane 3', 'Žiga'];
+    // The list shows the target id with spaces.
+    for (const search of ['', ' ', 'issf 10m air pistol', 'issf_10m', 'PISTOL morning', 'lane 3', 'žiga'])
+      expect(matchesSearch(search, texts), search).toBe(true);
+    for (const search of ['rifle', 'morning rifle', 'undefined', 'null'])
+      expect(matchesSearch(search, texts), search).toBe(false);
   });
 
   it('fr_rep_001_options_come_from_the_sessions', () => {

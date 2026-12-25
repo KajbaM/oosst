@@ -65,6 +65,23 @@ export function matchesScope(session: ScopedSession, scope: HistoryScope): boole
   return true;
 }
 
+/**
+ * True when each word of `search` is in one of the `texts` of a session,
+ * in capital or small letters. An id also matches with spaces in place of
+ * `_`, as the list shows it.
+ */
+export function matchesSearch(search: string, texts: readonly (string | null | undefined)[]): boolean {
+  const all = texts
+    .filter((text) => text)
+    .join(' ')
+    .toLowerCase();
+  const text = `${all} ${all.replace(/_/g, ' ')}`;
+  return search
+    .toLowerCase()
+    .split(/\s+/)
+    .every((word) => text.includes(word));
+}
+
 export interface ScopeOption {
   id: string;
   label: string;

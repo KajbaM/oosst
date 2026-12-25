@@ -7,7 +7,7 @@ History has two tabs above the session: **Sessions** shows one session. **Progre
 ## Find a session
 
 - The **Scope** filters limit the list by shooter, discipline, mode and date.
-- Type in **Filter sessions** to search by name.
+- Type in **Filter sessions** to search. Each word must be in the name, the notes, the tags, the target, the shooter, the discipline, the mode or the lane of the session.
 - While a session runs, History shows it. Turn on **Browse other sessions** to open another session.
 
 ## The session page
