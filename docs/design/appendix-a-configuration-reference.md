@@ -258,6 +258,14 @@ This appendix lists **every setting**, with its type, default, range, scope and 
 | `tools.print.scale_source` | enum | `distance` | distance (the Reduced distance tool), manual | Client | L |
 | `tools.print.manual_k` | number | 0.5 | 0.02–1.0 | Client | L |
 
+## Sensors (`18-extensibility-and-future-sensors.md`)
+
+| Key | Type | Default | Range / values | Scope | Apply |
+|---|---|---|---|---|---|
+| `sensors.enabled` | bool | false | False: no port, no radio, no sensor in the list (FR-SEN-002) | App | L |
+| `sensors.live_max_hz` | int | 100 | 10–200 (a faster stream sends the smallest and largest value of each interval, FR-SEN-005) | App | L |
+| `sensors.arrival_latency_ms` | int | 30 | 0–500 (for a sensor that sends no time of its own, `18` §3) | App | L |
+
 ## Coach
 
 | Key | Type | Default | Range / values | Scope | Apply |

@@ -283,6 +283,37 @@ fn fr_pro_002_patch_splits_by_scope() {
     assert_eq!(layer, json!({"gate": {}, "kf": {}}));
 }
 
+/// FR-SEN-002, FR-SEN-005: the sensors are off by default.
+#[test]
+fn fr_sen_002_sensors_are_off_by_default() {
+    let defaults = Settings::default().sensors;
+    assert!(!defaults.enabled);
+    assert_eq!(
+        (defaults.live_max_hz, defaults.arrival_latency_ms),
+        (100, 30)
+    );
+    for key in [
+        "sensors.enabled",
+        "sensors.live_max_hz",
+        "sensors.arrival_latency_ms",
+    ] {
+        let leaf = leaf(key);
+        assert_eq!(
+            (leaf.scope.as_str(), leaf.apply.as_str()),
+            ("app", "live"),
+            "{key}"
+        );
+    }
+    for (key, value) in [
+        ("live_max_hz", 9),
+        ("live_max_hz", 201),
+        ("arrival_latency_ms", 501),
+    ] {
+        let error = patch_err(json!({"sensors": {key: value}}));
+        assert!(error.contains(key), "{error}");
+    }
+}
+
 #[test]
 fn fr_set_008_qr_host_defaults_to_null() {
     assert_eq!(Settings::default().network.qr_host, None);
