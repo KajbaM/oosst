@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { errorMessage, requestJson } from '../api';
 import { t, type MessageKey } from '../i18n';
 import type { PresetSummary } from '../types';
+import { useLoad } from '../useLoad';
 import {
   parseRangeAnswer,
   RANGE_COMMANDS,
@@ -9,6 +10,9 @@ import {
   type RangeCommandName,
   type RangeResult,
 } from './rangeModel';
+
+/** The time before the next read of the presets after a failed read. */
+const PRESETS_RETRY_MS = 5_000;
 
 /**
  * The range bar of the hub view (FR-HUB-005, docs/13 §5.4): the lane
@@ -29,32 +33,19 @@ export default function RangeBar({
   onClear: () => void;
   onResult: (result: RangeResult) => void;
 }) {
-  const [presets, setPresets] = useState<PresetSummary[]>([]);
-  const [presetId, setPresetId] = useState('');
+  const list = useLoad<PresetSummary[]>('/api/v1/presets', {
+    pollMs: (_, error) => (error === null ? null : PRESETS_RETRY_MS),
+  });
+  // Only the built-in presets are on each station.
+  const presets = useMemo(
+    () => (list.data ?? []).filter((preset) => preset.source === 'builtin'),
+    [list.data],
+  );
+  const [chosen, setChosen] = useState('');
+  const presetId = chosen || (presets.find((preset) => preset.start === 'manual') ?? presets[0])?.id || '';
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<RangeResult | null>(null);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    requestJson<PresetSummary[]>('/api/v1/presets')
-      .then((list) => {
-        if (!active) return;
-        // Only the built-in presets are on each station.
-        const builtIn = list.filter((preset) => preset.source === 'builtin');
-        setPresets(builtIn);
-        setPresetId(
-          (current) =>
-            current || (builtIn.find((preset) => preset.start === 'manual') ?? builtIn[0])?.id || '',
-        );
-      })
-      .catch((reason: unknown) => {
-        if (active) setError(errorMessage(reason));
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
 
   const send = (name: RangeCommandName) => {
     const preset = presets.find((item) => item.id === presetId) ?? null;
@@ -87,7 +78,7 @@ export default function RangeBar({
         </button>
         <label className="hub-range-preset">
           {t('hub.range.preset')}
-          <select value={presetId} onChange={(event) => setPresetId(event.target.value)}>
+          <select value={presetId} onChange={(event) => setChosen(event.target.value)}>
             {presets.map((preset) => (
               <option key={preset.id} value={preset.id}>
                 {preset.name}
@@ -124,9 +115,9 @@ export default function RangeBar({
               })}
         </p>
       )}
-      {error && (
+      {(error ?? list.error) && (
         <p className="hub-error" role="alert">
-          {error}
+          {error ?? list.error}
         </p>
       )}
     </section>

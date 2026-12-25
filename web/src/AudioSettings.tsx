@@ -140,6 +140,8 @@ export default function AudioSettings({ canTeach = true }: { canTeach?: boolean 
   const [edits, setEdits] = useState<Partial<AudioConfig>>({});
   const config: AudioConfig | null = status && { ...status.config, ...edits };
   const thresholdTimer = useRef<number | undefined>(undefined);
+  /** The threshold edit that waits for its delay. */
+  const waitingEdit = useRef<Partial<AudioConfig> | null>(null);
   // FR-UI-008: the simple mode hides the A/V offset. The refractory time
   // is basic (FR-SET-003).
   const shows = useHiddenSettings(
@@ -157,6 +159,10 @@ export default function AudioSettings({ canTeach = true }: { canTeach?: boolean 
     setBusy(true);
     setError('');
     window.clearTimeout(thresholdTimer.current);
+    // A start stores all values of the page, a stop stores none.
+    const waiting = waitingEdit.current;
+    waitingEdit.current = null;
+    if (capturing && waiting) await send(waiting);
     try {
       const next = await requestJson<AudioStatus>(capturing ? '/api/v1/audio/stop' : '/api/v1/audio/start', {
         method: 'POST',
@@ -221,7 +227,11 @@ export default function AudioSettings({ canTeach = true }: { canTeach?: boolean 
       return;
     }
     window.clearTimeout(thresholdTimer.current);
-    thresholdTimer.current = window.setTimeout(() => void send(edit), THRESHOLD_DEBOUNCE_MS);
+    waitingEdit.current = edit;
+    thresholdTimer.current = window.setTimeout(() => {
+      waitingEdit.current = null;
+      void send(edit);
+    }, THRESHOLD_DEBOUNCE_MS);
   }
 
   function changeThreshold(value: number) {
