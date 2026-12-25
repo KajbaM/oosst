@@ -244,7 +244,10 @@ export class StationStream {
   private droppedFrames = 0;
   private lastFrame: number | null = null;
   private renderFps = 0;
+  /** The callback that waits for the next frame; 0 while no aim sample arrives. */
   private animation = 0;
+  /** An aim sample arrived since the last `client.perf`. */
+  private aimArrived = false;
   /** The commands that wait for their `ack` (docs/17 §3.7), by command id. */
   private readonly pending = new Map<string, Pending>();
   private commandCount = 0;
@@ -287,7 +290,6 @@ export class StationStream {
     if (this.options.sensors) this.options.sensors.onWanted = () => this.subscribeSensors();
     this.connect();
     this.perfInterval = window.setInterval(() => this.reportPerf(), PERF_INTERVAL_MS);
-    this.measureFrames();
     this.unwatch = watchWake(
       () => this.wake(),
       // The browser draws no frames of a hidden page: they are not lost frames.
@@ -305,8 +307,7 @@ export class StationStream {
     window.clearInterval(this.pingInterval);
     this.timers.clear();
     this.snapshotPlanned = false;
-    if (this.animation && typeof window.cancelAnimationFrame === 'function')
-      window.cancelAnimationFrame(this.animation);
+    this.stopFrames();
     this.socket?.close();
     this.socket = null;
     this.failPending();
@@ -651,6 +652,8 @@ export class StationStream {
     const batch = decodeAimBatch(buffer);
     if (!batch) return;
     const now = this.now();
+    this.aimArrived = true;
+    this.measureFrames();
     batch.records.forEach((record, index) => {
       const seq = batch.firstSeq + index;
       if (!this.accept('aim', seq)) return;
@@ -710,8 +713,13 @@ export class StationStream {
     this.options.onClock?.();
   }
 
+  /**
+   * Counts the frames of the browser while aim samples arrive. A callback in
+   * each frame keeps the browser awake, so a page without a live trace has
+   * no such callback (NFR-PERF-005).
+   */
   private measureFrames(): void {
-    if (typeof window.requestAnimationFrame !== 'function') return;
+    if (this.animation || typeof window.requestAnimationFrame !== 'function') return;
     const frame = (time: number) => {
       if (this.stopped) return;
       if (this.lastFrame !== null) {
@@ -725,9 +733,19 @@ export class StationStream {
     this.animation = window.requestAnimationFrame(frame);
   }
 
+  private stopFrames(): void {
+    if (this.animation && typeof window.cancelAnimationFrame === 'function')
+      window.cancelAnimationFrame(this.animation);
+    this.animation = 0;
+    this.lastFrame = null;
+  }
+
   /** 1 Hz `client.perf` (docs/17 §3.8) and the status for the UI. */
   private reportPerf(): void {
     this.checkSilence();
+    const measured = this.animation !== 0;
+    if (!this.aimArrived) this.stopFrames();
+    this.aimArrived = false;
     this.renderFps = this.frames * (1000 / PERF_INTERVAL_MS);
     this.frames = 0;
     const p50 = percentile(this.latencies, 50);
@@ -736,7 +754,8 @@ export class StationStream {
     this.update({ e2eP50Ms: p50, e2eP95Ms: p95 });
     if (!this.greeted) return;
     const perf: Record<string, number> = {
-      render_fps: this.renderFps,
+      // Without a live trace, the client does not count frames.
+      ...(measured ? { render_fps: this.renderFps } : {}),
       dropped_render_frames: this.droppedFrames,
       gaps: this.status.gaps,
       aim_received: this.status.aimReceived,
