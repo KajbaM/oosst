@@ -2415,6 +2415,7 @@ const en = {
   'scopeGraphs.expectedTotal': 'Expected total {total}',
   'scopeGraphs.oneFace':
     'Only the shots on {target}. Select a shot on another target to see the graphs of that target.',
+  'scopeGraphs.limited': 'The curves use the first {max} of {total} shots.',
   'charts.chart': 'Chart',
   'charts.kind.correlation': 'Correlation',
   'charts.kind.histogram': 'Histogram',
@@ -2707,6 +2708,7 @@ const en = {
   'audio.microphoneLevel': 'Microphone level',
   'audio.refresh': 'Refresh',
   'audio.inputDevice': 'Input device',
+  'audio.notConnectedOption': '{name} · not connected',
   'audio.noStationAudioInputs': 'No station audio inputs found',
   'audio.cameraMicrophone': ' · camera microphone',
   'audio.stopCapture': 'Stop capture',

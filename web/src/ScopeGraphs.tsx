@@ -301,6 +301,11 @@ export default function ScopeGraphs({
       {oneFace && (
         <p className="analysis-charts-caption">{t('scopeGraphs.oneFace', { target: target.name })}</p>
       )}
+      {shots.length > MAX_SHOTS && tab !== 'intervals' && tab !== 'probability' && (
+        <p className="analysis-charts-caption">
+          {t('scopeGraphs.limited', { max: MAX_SHOTS, total: shots.length })}
+        </p>
+      )}
       {caption && <p className="analysis-charts-caption">{caption}</p>}
       <Plot label={t(`scopeGraphs.tab.${tab}`)} x={plot.x} series={plot.series} bars={plot.bars} />
     </section>
