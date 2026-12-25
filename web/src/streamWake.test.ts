@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { StationStream } from './stream';
+import { AIM_HEADER_BYTES, AIM_RECORD_BYTES, StationStream } from './stream';
 import type { StreamStatus } from './stream';
 
 class FakeSocket {
@@ -22,7 +22,7 @@ class FakeSocket {
     this.onopen?.({} as Event);
   }
   receive(data: unknown) {
-    this.onmessage?.({ data: JSON.stringify(data) } as MessageEvent);
+    this.onmessage?.({ data: data instanceof ArrayBuffer ? data : JSON.stringify(data) } as MessageEvent);
   }
   count(type: string) {
     return this.sent.filter((message) => message.type === type).length;
@@ -58,6 +58,16 @@ const welcome = {
   data: { protocol: 'oosst.v1', epoch: 'e1', channels: { aim: { last_seq: 4 } }, snapshot: { messages: [] } },
 };
 const perf = { type: 'perf', ch: 'perf', data: {} };
+
+/** A binary batch with one aim sample (docs/17 §3.5.1). */
+function aimBatch(seq: number): ArrayBuffer {
+  const view = new DataView(new ArrayBuffer(AIM_HEADER_BYTES + AIM_RECORD_BYTES));
+  view.setUint8(0, 1);
+  view.setUint8(1, 1);
+  view.setUint16(2, 1, true);
+  view.setBigUint64(4, BigInt(seq), true);
+  return view.buffer as ArrayBuffer;
+}
 
 function visibility(state: DocumentVisibilityState) {
   Object.defineProperty(document, 'visibilityState', { value: state, configurable: true });
@@ -183,6 +193,7 @@ describe('FR-NET-013 wake of the client device', () => {
     const { stream, sockets, pass } = setup();
     sockets[0].open();
     sockets[0].receive(welcome);
+    sockets[0].receive(aimBatch(5));
     frame(1000);
     frame(1000 + 1000 / 60);
     visibility('hidden');
@@ -194,6 +205,50 @@ describe('FR-NET-013 wake of the client device', () => {
     // Only the 50 ms step has lost frames.
     expect(report?.data.dropped_render_frames).toBe(2);
     stream.stop();
+    vi.unstubAllGlobals();
+  });
+
+  it('nfr_perf_005_a_page_without_a_live_trace_waits_for_no_frame', () => {
+    const waiting = new Map<number, FrameRequestCallback>();
+    let id = 0;
+    vi.stubGlobal('requestAnimationFrame', (run: FrameRequestCallback) => {
+      id += 1;
+      waiting.set(id, run);
+      return id;
+    });
+    vi.stubGlobal('cancelAnimationFrame', (at: number) => waiting.delete(at));
+    const draw = (time: number) => {
+      const callbacks = [...waiting.values()];
+      waiting.clear();
+      callbacks.forEach((run) => run(time));
+    };
+    const { stream, sockets, pass } = setup();
+    const reports = () => sockets[0].sent.filter((message) => message.type === 'client.perf');
+    sockets[0].open();
+    sockets[0].receive(welcome);
+    expect(waiting.size).toBe(0);
+    pass(1000);
+    expect(reports().at(-1)?.data).not.toHaveProperty('render_fps');
+
+    // Two batches start one frame count, not two.
+    sockets[0].receive(aimBatch(5));
+    sockets[0].receive(aimBatch(6));
+    expect(waiting.size).toBe(1);
+    draw(3000);
+    draw(3000 + 1000 / 60);
+    pass(1000);
+    expect(reports().at(-1)?.data).toMatchObject({ render_fps: 2, dropped_render_frames: 0 });
+    expect(waiting.size).toBe(1);
+
+    // No sample for one second: the count stops. The time without a count has no lost frames.
+    pass(1000);
+    expect(waiting.size).toBe(0);
+    sockets[0].receive(aimBatch(7));
+    draw(9000);
+    pass(1000);
+    expect(reports().at(-1)?.data).toMatchObject({ dropped_render_frames: 0 });
+    stream.stop();
+    expect(waiting.size).toBe(0);
     vi.unstubAllGlobals();
   });
 });
