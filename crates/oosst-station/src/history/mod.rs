@@ -41,6 +41,7 @@ pub mod kind;
 mod metadata;
 pub mod mode_presets;
 pub mod paired;
+mod partial;
 pub mod profile_delete;
 pub mod query;
 pub mod ranges;
@@ -66,7 +67,11 @@ mod tests_faces;
 #[cfg(test)]
 mod tests_import;
 #[cfg(test)]
+mod tests_large;
+#[cfg(test)]
 mod tests_ranges;
+#[cfg(test)]
+mod tests_reads;
 #[cfg(test)]
 mod tests_repair;
 #[cfg(test)]
@@ -1578,31 +1583,19 @@ impl HistoryStore {
 
     pub fn sessions(&self) -> Result<Value, String> {
         let connection = self.reader()?;
-        let mut statement = connection.prepare(&format!("SELECT id,snapshot_json,started_utc,updated_utc,{LANE_SQL} FROM session WHERE status!='discarded' ORDER BY started_utc DESC,id DESC")).map_err(error)?;
-        let rows = statement
-            .query_map([], |row| {
-                Ok((
-                    row.get::<_, String>(0)?,
-                    row.get::<_, String>(1)?,
-                    row.get::<_, String>(2)?,
-                    row.get::<_, String>(3)?,
-                    row.get::<_, Option<String>>(4)?,
-                ))
-            })
-            .map_err(error)?
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(error)?;
         let mut sessions = Vec::new();
-        for (id, text, started, updated, lane) in rows {
-            let mut snapshot = match stored::parse(&connection, &id, &text) {
+        listed_sessions(&connection, |id, row, snapshot| {
+            let snapshot = match snapshot {
                 Ok(snapshot) => snapshot,
                 Err(problem) => {
                     tracing::warn!(%problem, "unreadable session in the list");
-                    sessions.push(stored::unreadable_entry(&connection, &id)?);
-                    continue;
+                    sessions.push(stored::unreadable_entry(&connection, id)?);
+                    return Ok(());
                 }
             };
-            snapshot.label_older_shots();
+            let started: String = row.get("started_utc").map_err(error)?;
+            let updated: String = row.get("updated_utc").map_err(error)?;
+            let lane: Option<String> = row.get("lane").map_err(error)?;
             let analysis = result_analysis(&snapshot, true);
             sessions.push(json!({"id":snapshot.session_id,"title":snapshot.title,"target_id":snapshot.target_id,
                 "input_mode":snapshot.input_mode,"status":snapshot.status,"elapsed_us":snapshot.elapsed_us,
@@ -1611,7 +1604,8 @@ impl HistoryStore {
                 "discipline_id":snapshot.discipline_id,"preset_id":snapshot.preset_id,
                 "preset_name":snapshot.preset_name,"shooter_id":snapshot.shooter_id,
                 "fire_mode":snapshot.fire_mode.map(oosst_core::audio::SessionFireMode::as_str)}));
-        }
+            Ok(())
+        })?;
         Ok(json!(sessions))
     }
 
@@ -1620,23 +1614,6 @@ impl HistoryStore {
     /// shot metric of the valid shots.
     pub fn progress(&self) -> Result<Value, String> {
         let connection = self.reader()?;
-        let mut statement = connection
-            .prepare(
-                "SELECT id,snapshot_json,started_utc FROM session WHERE status!='discarded'
-                ORDER BY started_utc DESC,id DESC",
-            )
-            .map_err(error)?;
-        let rows = statement
-            .query_map([], |row| {
-                Ok((
-                    row.get::<_, String>(0)?,
-                    row.get::<_, String>(1)?,
-                    row.get::<_, String>(2)?,
-                ))
-            })
-            .map_err(error)?
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(error)?;
         let mut means = connection
             .prepare(
                 "SELECT m.key,avg(m.value) FROM shot_metric m JOIN shot s ON s.id=m.shot_id
@@ -1645,16 +1622,16 @@ impl HistoryStore {
             )
             .map_err(error)?;
         let mut entries = Vec::new();
-        for (id, text, started) in rows {
+        listed_sessions(&connection, |id, row, snapshot| {
             // The session list shows a session that cannot be read (A10).
-            let mut snapshot = match stored::parse(&connection, &id, &text) {
+            let snapshot = match snapshot {
                 Ok(snapshot) => snapshot,
                 Err(problem) => {
                     tracing::warn!(%problem, "unreadable session not in the progress view");
-                    continue;
+                    return Ok(());
                 }
             };
-            snapshot.label_older_shots();
+            let started: String = row.get("started_utc").map_err(error)?;
             let analysis = result_analysis(&snapshot, false);
             let kind = result_kind(&snapshot)
                 .and_then(|kind| serde_json::to_value(kind).ok()?.as_str().map(str::to_owned));
@@ -1691,7 +1668,8 @@ impl HistoryStore {
                 "mean_radius_mm": analysis.mean_radius_mm, "complete": snapshot.status == "ended",
                 "metrics": metrics,
             }));
-        }
+            Ok(())
+        })?;
         Ok(json!(entries))
     }
 
@@ -1716,17 +1694,14 @@ impl HistoryStore {
         control_ms: u32,
     ) -> Result<Option<Value>, String> {
         let connection = self.reader()?;
-        let Some(detail) = session_detail(&connection, id)? else {
+        let Some((snapshot, faces)) = session_with_faces(&connection, id)? else {
             return Ok(None);
         };
-        let snapshot: Snapshot =
-            serde_json::from_value(detail["snapshot"].clone()).map_err(error)?;
         let Some(shot) = snapshot.shots.iter().find(|shot| shot.number == number) else {
             return Ok(None);
         };
         let points = read_points(&connection, id, shot)?;
         let analysis = shot_trace_analysis(&points, &analysis_shot(shot), shot.t_us);
-        let faces = faces::Faces::load(&detail["target"].to_string(), &snapshot)?;
         let target = faces.of(shot).ok_or_else(|| unknown_face(shot))?;
         let params = stored_metric_params(&connection, id, control_ms)?;
         let index = snapshot
@@ -1834,6 +1809,33 @@ fn lane_value(text: Option<String>) -> Value {
         .unwrap_or(Value::Null)
 }
 
+/// Gives each session that is not deleted to `entry`, the newest first: its
+/// id, its row and its snapshot without the parts that a list does not use
+/// (`stored::parse_for_list`). It holds one session at a time in the memory
+/// (NFR-PERF-013).
+fn listed_sessions(
+    connection: &Connection,
+    mut entry: impl FnMut(&str, &rusqlite::Row<'_>, Result<Snapshot, String>) -> Result<(), String>,
+) -> Result<(), String> {
+    let mut statement = connection
+        .prepare(&format!(
+            "SELECT id,snapshot_json,started_utc,updated_utc,{LANE_SQL} AS lane FROM session
+            WHERE status!='discarded' ORDER BY started_utc DESC,id DESC"
+        ))
+        .map_err(error)?;
+    let mut rows = statement.query([]).map_err(error)?;
+    while let Some(row) = rows.next().map_err(error)? {
+        let id: String = row.get(0).map_err(error)?;
+        let text = row.get_ref(1).map_err(error)?.as_str().map_err(error)?;
+        let snapshot = stored::parse_for_list(connection, &id, text).map(|mut snapshot| {
+            snapshot.label_older_shots();
+            snapshot
+        });
+        entry(&id, row, snapshot)?;
+    }
+    Ok(())
+}
+
 /// The metrics of the shots of a stored session, from its stored samples
 /// (FR-MET-002, FR-DATA-007): all shots, or only the shots `numbers`. The
 /// History metrics read and the live session (`HistoryWriter::shot_metrics`)
@@ -1844,13 +1846,11 @@ fn metrics_rows(
     control_ms: u32,
     numbers: Option<&[usize]>,
 ) -> Result<Option<Value>, String> {
-    let Some(detail) = session_detail(connection, id)? else {
+    let Some((snapshot, faces)) = session_with_faces(connection, id)? else {
         return Ok(None);
     };
-    let snapshot: Snapshot = serde_json::from_value(detail["snapshot"].clone()).map_err(error)?;
     let params = stored_metric_params(connection, id, control_ms)?;
     let centers = snapshot_centers(&snapshot, &params);
-    let faces = faces::Faces::load(&detail["target"].to_string(), &snapshot)?;
     let mut rows = Vec::new();
     for (index, shot) in snapshot.shots.iter().enumerate() {
         if numbers.is_some_and(|numbers| !numbers.contains(&shot.number)) {
@@ -1880,6 +1880,25 @@ fn metrics_rows(
 /// The answer for a shot on a custom target that the library does not have.
 fn unknown_face(shot: &crate::session_actor::ShotView) -> String {
     format!("Target {} is not in the library", shot.target_id)
+}
+
+/// The snapshot of the stored session `id` with the values that a reader
+/// needs for an older session, and its faces. `None` for an unknown session.
+fn session_with_faces(
+    connection: &Connection,
+    id: &str,
+) -> Result<Option<(Snapshot, faces::Faces)>, String> {
+    let Some(mut snapshot) = stored::read(connection, id)? else {
+        return Ok(None);
+    };
+    snapshot.label_older_shots();
+    let target: String = connection
+        .query_row("SELECT target_json FROM session WHERE id=?1", [id], |row| {
+            row.get(0)
+        })
+        .map_err(error)?;
+    let faces = faces::Faces::load(&target, &snapshot)?;
+    Ok(Some((snapshot, faces)))
 }
 
 fn session_detail(connection: &Connection, id: &str) -> Result<Option<Value>, String> {
@@ -2509,11 +2528,9 @@ impl HistoryStore {
         after_ms: i64,
     ) -> Result<Option<Value>, String> {
         let connection = self.reader()?;
-        let Some(detail) = session_detail(&connection, id)? else {
+        let Some(snapshot) = stored::read(&connection, id)? else {
             return Ok(None);
         };
-        let snapshot: Snapshot =
-            serde_json::from_value(detail["snapshot"].clone()).map_err(error)?;
         let mut traces = Vec::new();
         for number in numbers {
             let shot = snapshot

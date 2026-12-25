@@ -122,6 +122,20 @@ fn episode_metrics(connection: &Connection, id: &str, rows: &mut [Value]) -> Res
     Ok(())
 }
 
+/// The `LIKE` pattern (`ESCAPE '\'`) for a text that contains `text`. The
+/// characters `%` and `_` of `text` stand for themselves.
+fn contains_pattern(text: &str) -> String {
+    let mut pattern = String::from("%");
+    for character in text.chars() {
+        if matches!(character, '%' | '_' | '\\') {
+            pattern.push('\\');
+        }
+        pattern.push(character);
+    }
+    pattern.push('%');
+    pattern
+}
+
 fn exists(connection: &Connection, id: &str) -> Result<bool, String> {
     connection
         .query_row("SELECT 1 FROM session WHERE id=?1", [id], |_| Ok(()))
@@ -142,13 +156,14 @@ impl HistoryStore {
             }
             None => (None, None),
         };
-        let like = filter.q.as_ref().map(|q| format!("%{q}%"));
+        let like = filter.q.as_deref().map(contains_pattern);
         let sql = format!(
             "SELECT {SESSION_COLUMNS} FROM session WHERE status!='discarded'
             AND (?1 IS NULL OR shooter_id=?1) AND (?2 IS NULL OR discipline_id=?2)
             AND (?3 IS NULL OR target_id=?3) AND (?4 IS NULL OR started_utc>=?4)
             AND (?5 IS NULL OR started_utc<?5)
-            AND (?6 IS NULL OR title LIKE ?6 OR notes LIKE ?6 OR tags_json LIKE ?6)
+            AND (?6 IS NULL OR title LIKE ?6 ESCAPE '\\' OR notes LIKE ?6 ESCAPE '\\'
+                OR tags_json LIKE ?6 ESCAPE '\\')
             AND (?7 IS NULL OR started_utc<?7 OR (started_utc=?7 AND id<?8))
             ORDER BY started_utc DESC,id DESC LIMIT ?9"
         );
