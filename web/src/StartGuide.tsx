@@ -154,19 +154,19 @@ export function DemoNotice({
   }, [shown, sessionId]);
   if (!shown) return null;
   return (
-    <section ref={notice} className="start-guide" aria-label={t('guide.demoNotice')}>
+    <section ref={notice} className="start-guide demo-notice" aria-label={t('guide.demoNotice')}>
       <div className="start-guide-choice">
         <h2>{t('guide.demoHeading')}</h2>
-        <ul>
-          <li>{t('guide.demoTrace')}</li>
-          <li>{t('guide.demoShots')}</li>
-          <li>{t('guide.demoReplay')}</li>
-        </ul>
         {onSetup && (
           <button type="button" className="button button-secondary" onClick={onSetup}>
             <Camera size={15} aria-hidden="true" /> {t(running ? 'guide.endDemo' : 'guide.setupHeading')}
           </button>
         )}
+        <ul>
+          <li>{t('guide.demoTrace')}</li>
+          <li>{t('guide.demoShots')}</li>
+          <li>{t('guide.demoReplay')}</li>
+        </ul>
       </div>
       <button
         type="button"

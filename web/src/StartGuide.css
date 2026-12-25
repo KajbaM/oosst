@@ -23,6 +23,15 @@
   margin: 0;
   font-size: 13px;
 }
+/* The demo notice is above the target only, so that the shot table beside it
+   keeps its place. Its heading and its button share one row. */
+.demo-notice h2 {
+  flex: 1 1 auto;
+}
+.demo-notice ul {
+  flex-basis: 100%;
+  gap: 0 14px;
+}
 .start-guide p {
   margin: 0;
   color: var(--soft);
