@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import { footerItems, PERF_STALE_MS, type FooterThresholds, type StationPerf } from './stationStatus';
+import {
+  cameraStalled,
+  footerItems,
+  PERF_STALE_MS,
+  type FooterThresholds,
+  type PollSample,
+  type StationPerf,
+} from './stationStatus';
 import type { CameraSettingsSnapshot, Snapshot } from './types';
 
 vi.mock('../pkg/oosst_wasm', () => ({
@@ -99,5 +106,29 @@ describe('FR-NET-005 FR-UI-001 footer reads the station perf channel', () => {
   it('shows no CPU item when the station does not measure the CPU', () => {
     expect(items({ ...perf, cpu_pct: null }).cpu).toBeUndefined();
     expect(items({ ...perf, cpu_pct: 12 }).cpu.level).toBe('ok');
+  });
+});
+
+describe('FR-CAP-008 a camera without new frames', () => {
+  const answer = (status: string, processed: number | null, session_id = 'a'): PollSample =>
+    ({
+      at_ms: 0,
+      doc: {
+        session: { available: true, session_id, status },
+        camera: { performance: processed === null ? null : { processed } },
+      },
+    }) as PollSample;
+
+  it('fr_cap_008_only_answers_of_the_running_session_count', () => {
+    const running = answer('running', 0);
+    expect(cameraStalled([running, running])).toBe(false);
+    expect(cameraStalled([running, running, running])).toBe(true);
+    expect(cameraStalled([running, running, answer('running', 1)])).toBe(false);
+    // Before the session, and in a pause, no capture runs.
+    expect(cameraStalled([answer('created', null), answer('created', null), answer('running', null)])).toBe(
+      false,
+    );
+    expect(cameraStalled([answer('paused', 7), answer('running', 7), answer('running', 7)])).toBe(false);
+    expect(cameraStalled([answer('running', 0, 'b'), running, running])).toBe(false);
   });
 });

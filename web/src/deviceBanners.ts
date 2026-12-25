@@ -9,6 +9,7 @@ import { usbLimitAdvice } from './usbLimit';
  * it again by itself; the banner shows the reason and that it reconnects.
  * The station stops the session capture while the session is paused, so a
  * paused session gets no "no frames" banner and no frame rate warning.
+ * A session that starts or continues opens the camera first: that is no loss.
  */
 export type DeviceBanner = Omit<Banner, 'action'>;
 
@@ -44,6 +45,8 @@ export function deviceBanners(
     });
   } else if (paused) {
     // No capture runs during a pause (FR-CAP-008); the camera is not lost.
+  } else if (cameraLink?.status === 'idle' && !cameraStalled) {
+    // The station opens the camera. A failed open gives the link status `lost`.
   } else if (!performance?.running || cameraStalled) {
     banners.push({
       id: 'camera',
