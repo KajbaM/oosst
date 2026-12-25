@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Check, X } from 'lucide-react';
 import { errorMessage, requestJson } from './api';
 import { calibrationVersionText } from './calibrationVersionText';
 import { t } from './i18n';
+import { useLoad } from './useLoad';
+import { useStateOf } from './useStateOf';
 import type { MessageKey } from './i18n';
 import type { CorrectionScope } from './ShotCorrection';
 import type { PreviewOrientation } from './previewOrientation';
@@ -64,35 +66,17 @@ export default function Recalibrate({
 }) {
   const [scope, setScope] = useState<CorrectionScope>('session');
   const [mode, setMode] = useState<'restore' | 'change'>('restore');
-  const [versions, setVersions] = useState<CalibrationVersion[]>([]);
-  const [versionId, setVersionId] = useState('');
+  const listed = useLoad<{ versions: CalibrationVersion[] }>(
+    profileId && `/api/v1/calibration-profiles/${encodeURIComponent(profileId)}/versions`,
+  );
+  const versions = [...(listed.data?.versions ?? [])].reverse();
+  const [chosenId, setVersionId] = useStateOf(profileId, '');
+  const versionId = chosenId || (versions[0]?.id ?? '');
   const [orientation, setOrientation] = useState<typeof DEFAULT_ORIENTATION | null>(null);
   const [roll, setRoll] = useState('');
   const [scale, setScale] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-
-  useEffect(() => {
-    setVersions([]);
-    setVersionId('');
-    if (!profileId) return;
-    let active = true;
-    void requestJson<{ versions: CalibrationVersion[] }>(
-      `/api/v1/calibration-profiles/${encodeURIComponent(profileId)}/versions`,
-    )
-      .then((listed) => {
-        if (!active) return;
-        const newest = [...listed.versions].reverse();
-        setVersions(newest);
-        setVersionId(newest[0]?.id ?? '');
-      })
-      .catch((reason: unknown) => {
-        if (active) setError(t('recalibrate.error', { message: errorMessage(reason) }));
-      });
-    return () => {
-      active = false;
-    };
-  }, [profileId]);
 
   const rollValue = Number(roll);
   const rollValid = roll.trim() === '' || (rollValue >= ROLL.min && rollValue <= ROLL.max);
@@ -189,7 +173,7 @@ export default function Recalibrate({
               ))}
             </select>
           ) : (
-            <span>{t('recalibrate.noVersions')}</span>
+            !listed.loading && !listed.error && <span>{t('recalibrate.noVersions')}</span>
           ))}
         <label>
           <input
@@ -287,9 +271,9 @@ export default function Recalibrate({
           {t('recalibrate.scaleInvalid', { min: SCALE_ABOVE })}
         </div>
       )}
-      {error && (
+      {(error || listed.error) && (
         <div className="dialog-error" role="alert">
-          {error}
+          {error || t('recalibrate.error', { message: listed.error ?? '' })}
         </div>
       )}
       <div className="correction-actions">

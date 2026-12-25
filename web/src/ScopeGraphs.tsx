@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { probability_json, scope_curves_json, session_statistics_json } from '../pkg/oosst_wasm';
 import { requestJson } from './api';
 import { Plot } from './AnalysisCharts';
@@ -11,6 +11,7 @@ import { coordinationRange, intervalBars, scopeTraceInput } from './scopeGraphDa
 import { useAppSetting } from './appSettings';
 import type { TraceAnswer } from './traceOverlay';
 import type { Shot, Target } from './types';
+import { useLoad } from './useLoad';
 
 type Tab = 'distance' | 'coordination' | 'shift' | 'speed' | 'intervals' | 'probability';
 const TABS: Tab[] = ['distance', 'coordination', 'shift', 'speed', 'intervals', 'probability'];
@@ -38,12 +39,40 @@ function parse<T>(text: string): T | null {
   return answer.ok ? answer.result : null;
 }
 
+const tracesPath = (session: string, shots: readonly number[]) =>
+  `${session}/traces?shots=${shots.join(',')}&before_ms=${BEFORE_MS}&after_ms=${AFTER_MS}`;
+
+interface Model {
+  title: string;
+  curves: Curves;
+  shift: Shift;
+}
+
+/** The scope curves of another saved session; `null` for a session without result shots. */
+async function readModel(path: string, signal: AbortSignal): Promise<Model | null> {
+  const detail = await requestJson<{ snapshot: { title: string; shots: Shot[] }; target: Target }>(path, {
+    signal,
+  });
+  const valid = statisticsShots(detail.snapshot.shots).slice(0, MAX_SHOTS);
+  if (!valid.length) return null;
+  const numbers = valid.map((shot) => shot.number);
+  const { traces } = await requestJson<{ traces: TraceAnswer[] }>(tracesPath(path, numbers), { signal });
+  const result = parse<{ curves: Curves; shift: Shift }>(
+    scope_curves_json(
+      JSON.stringify(scopeTraceInput(Array.isArray(traces) ? traces : [])),
+      JSON.stringify(detail.target),
+    ),
+  );
+  return result && { title: detail.snapshot.title, ...result };
+}
+
 /**
  * scope graphs for the shots of the statistics scope (FR-PAR-005,
  * docs/11 §5): scope-mean curves, intervals and probability from the core.
  */
 export default function ScopeGraphs({
   sessionId,
+  sessions,
   shots,
   rows,
   target,
@@ -51,6 +80,8 @@ export default function ScopeGraphs({
   onModelId,
 }: {
   sessionId: string;
+  /** The other saved sessions: each one can be the model. */
+  sessions: { id: string; title: string }[];
   shots: Shot[];
   rows: MetricRows;
   target: Target;
@@ -59,77 +90,21 @@ export default function ScopeGraphs({
   onModelId: (id: string) => void;
 }) {
   const [tab, setTab] = useState<Tab>('distance');
-  const [answers, setAnswers] = useState<TraceAnswer[]>([]);
   // Compare with model (FR-PAR-006): another saved session.
-  const [sessions, setSessions] = useState<{ id: string; title: string }[]>([]);
-  const [model, setModel] = useState<{ title: string; curves: Curves; shift: Shift } | null>(null);
-  useEffect(() => {
-    let active = true;
-    void requestJson<{ id: string; title: string }[]>('/api/v1/history/sessions')
-      .then((list) => {
-        if (active) setSessions(Array.isArray(list) ? list.filter((item) => item.id !== sessionId) : []);
-      })
-      .catch(() => {
-        if (active) setSessions([]);
-      });
-    return () => {
-      active = false;
-    };
-  }, [sessionId]);
-  useEffect(() => {
-    setModel(null);
-    if (!modelId) return;
-    let active = true;
-    void (async () => {
-      const detail = await requestJson<{ snapshot: { title: string; shots: Shot[] }; target: Target }>(
-        `/api/v1/history/sessions/${encodeURIComponent(modelId)}`,
-      );
-      const valid = statisticsShots(detail.snapshot.shots).slice(0, MAX_SHOTS);
-      if (!valid.length) return;
-      const traces = await requestJson<{ traces: TraceAnswer[] }>(
-        `/api/v1/history/sessions/${encodeURIComponent(modelId)}/traces?shots=${valid.map((shot) => shot.number).join(',')}&before_ms=${BEFORE_MS}&after_ms=${AFTER_MS}`,
-      );
-      const result = parse<{ curves: Curves; shift: Shift }>(
-        scope_curves_json(
-          JSON.stringify(scopeTraceInput(Array.isArray(traces.traces) ? traces.traces : [])),
-          JSON.stringify(detail.target),
-        ),
-      );
-      if (active && result) setModel({ title: detail.snapshot.title, ...result });
-    })().catch(() => {
-      if (active) setModel(null);
-    });
-    return () => {
-      active = false;
-    };
-  }, [modelId]);
-  const numbers = shots
-    .slice(0, MAX_SHOTS)
-    .map((shot) => shot.number)
-    .join(',');
-  useEffect(() => {
-    if (!numbers) {
-      setAnswers([]);
-      return;
-    }
-    let active = true;
-    void requestJson<{ traces: TraceAnswer[] }>(
-      `/api/v1/history/sessions/${encodeURIComponent(sessionId)}/traces?shots=${numbers}&before_ms=${BEFORE_MS}&after_ms=${AFTER_MS}`,
-    )
-      .then((answer) => {
-        if (active) setAnswers(Array.isArray(answer.traces) ? answer.traces : []);
-      })
-      .catch(() => {
-        if (active) setAnswers([]);
-      });
-    return () => {
-      active = false;
-    };
-  }, [sessionId, numbers]);
+  const { data: model, error: modelError } = useLoad<Model | null>(
+    modelId ? `/api/v1/history/sessions/${encodeURIComponent(modelId)}` : null,
+    { read: readModel },
+  );
+  const numbers = shots.slice(0, MAX_SHOTS).map((shot) => shot.number);
+  const { data: scopeTraces, error: tracesError } = useLoad<{ traces: TraceAnswer[] }>(
+    numbers.length ? tracesPath(`/api/v1/history/sessions/${encodeURIComponent(sessionId)}`, numbers) : null,
+    { subject: sessionId },
+  );
+  const answers = scopeTraces?.traces;
   const targetJson = JSON.stringify(target);
   const scope = useMemo(
     () =>
-      answers.length
+      Array.isArray(answers) && answers.length
         ? parse<{ curves: Curves; shift: Shift }>(
             scope_curves_json(JSON.stringify(scopeTraceInput(answers)), targetJson),
           )
@@ -307,6 +282,11 @@ export default function ScopeGraphs({
           ))}
         </div>
       </header>
+      {(tracesError ?? modelError) && (
+        <p className="form-error" role="alert">
+          {t('compare.failed', { message: tracesError ?? modelError ?? '' })}
+        </p>
+      )}
       {caption && <p className="analysis-charts-caption">{caption}</p>}
       <Plot label={t(`scopeGraphs.tab.${tab}`)} x={plot.x} series={plot.series} bars={plot.bars} />
     </section>

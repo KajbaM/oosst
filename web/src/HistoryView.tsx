@@ -61,6 +61,8 @@ import { scrollRowIntoArea } from './scrollRow';
 import { enumCodec, useViewSetting } from './viewSettings';
 import { tabListKeyDown } from './keyboard';
 import { EMPTY_SCOPE, matchesScope, scopeCodec, scopeOptions } from './historyScope';
+import { useLoad } from './useLoad';
+import { useStateOf } from './useStateOf';
 
 interface GroupAnalysis {
   r50_mm: number | null;
@@ -124,6 +126,17 @@ interface SessionDetail {
     intervals_s: number[];
   };
 }
+const NO_SESSIONS: SessionSummary[] = [];
+const NO_TRACES: TraceAnswer[] = [];
+
+/** One item of a list with ids and names, for example a shooter. */
+interface Named {
+  id: string;
+  name: string;
+}
+const nameMap = (items: Named[] = []): ReadonlyMap<string, string> =>
+  new Map(items.map((item) => [item.id, item.name]));
+
 const metric = (value: number | null | undefined, unit = ' mm') =>
   value == null ? '--' : `${value.toFixed(2)}${unit}`;
 
@@ -205,13 +218,10 @@ export default function HistoryView({
   runningSessionId?: string | null;
 }) {
   const [preferences] = useAnalysisPreferences();
-  const [metricRows, setMetricRows] = useState<MetricCollection | null>(null);
-  const [seekAt, setSeekAt] = useState<Seek | null>(null);
   // Each selection of a shot shows its complete trace again, also when the
   // shot is already selected and its replay stands before the shot (FR-REP-002).
   const [selection, setSelection] = useState(0);
   const [playheadUs, setPlayheadUs] = useState<number | null>(null);
-  const [brush, setBrush] = useState<BrushWindow | null>(null);
   // Trace overlays (FR-REP-004, FR-PAR-004).
   const [overlayMode, setOverlayMode] = useViewSetting<OverlayMode>(
     'history',
@@ -231,164 +241,107 @@ export default function HistoryView({
     OVERLAY_SCOPES,
     'session',
   );
-  const [ticked, setTicked] = useState<number[]>([]);
   const [chartShots, setChartShots] = useState<Shot[]>([]);
-  const [modelId, setModelId] = useState('');
-  const [overlayAnswers, setOverlayAnswers] = useState<TraceAnswer[]>([]);
   const overlayPalette = useMemo(() => JSON.parse(cvd_palette_json()) as string[], []);
-  const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [sessionId, setSessionId] = useState<string | null>(initialSessionId);
-  useEffect(() => setModelId(''), [sessionId]);
   const [shotNumber, setShotNumber] = useState<number | null>(initialShotNumber);
+  // These states belong to the open session or to its selected shot.
+  const shotKey = `${sessionId}:${shotNumber}`;
+  const [seekAt, setSeekAt] = useStateOf<Seek | null>(shotKey, null);
+  const [brush, setBrush] = useStateOf<BrushWindow | null>(shotKey, null);
+  const [ticked, setTicked] = useStateOf<number[]>(sessionId, []);
+  const [modelId, setModelId] = useStateOf(sessionId, '');
   // A replayed non-shot episode (FR-REP-005); it clears the shot.
-  const [episodeNumber, setEpisodeNumber] = useState<number | null>(null);
-  const [detail, setDetail] = useState<SessionDetail | null>(null);
+  const [episodeNumber, setEpisodeNumber] = useStateOf<number | null>(sessionId, null);
   const [filter, setFilter] = useState('');
   const [reload, setReload] = useState(0);
+  // The error of an action. Each read has its own error.
   const [error, setError] = useState('');
-  const autoSelect = useRef(true);
+  // The next detail of the session selects a shot: the one of the link, else the last one.
+  const [autoSelect, setAutoSelect] = useState(true);
   // Session selection (FR-REP-001): the view locks to the running session
   // until the user turns Browse on. The scope filters are a view setting.
-  const [browse, setBrowse] = useState(false);
   // The user opened another session than the running one: a new running
   // session then keeps Browse on, so the view does not move.
-  const picked = useRef(false);
+  const [picked, setPicked] = useState(false);
+  const [browse, setBrowse] = useStateOf(runningSessionId, picked);
   const analysisRef = useRef<HTMLElement>(null);
   const [scope, setScope] = useViewSetting('history', 'scope', scopeCodec, EMPTY_SCOPE);
   const [tab, setTab] = useViewSetting<HistoryTab>('history', 'tab', HISTORY_TABS, 'sessions');
-  const [disciplineNames, setDisciplineNames] = useState<ReadonlyMap<string, string>>(new Map());
-  const [shooterNames, setShooterNames] = useState<ReadonlyMap<string, string>>(new Map());
+  // Without the names, the filters show the ids.
+  const shooters = useLoad<{ shooters: Named[] }>('/api/v1/shooters?include_archived=true').data?.shooters;
+  const disciplines = useLoad<{ disciplines: Named[] }>('/api/v1/disciplines').data?.disciplines;
+  const shooterNames = useMemo(() => nameMap(shooters), [shooters]);
+  const disciplineNames = useMemo(() => nameMap(disciplines), [disciplines]);
   const [scoreMode] = useScoreMode();
   // Shot navigation (FR-REP-002): the replay state of the current shot, the
   // replay mode for the next shot, and the row to scroll into view.
   const replaying = useRef(false);
-  const [resumeReplay, setResumeReplay] = useState(false);
+  const [resumeReplay, setResumeReplay] = useStateOf(sessionId, false);
   const [scrollTarget, setScrollTarget] = useState<{ number: number } | null>(null);
   const shotList = useRef<HTMLDivElement>(null);
   // Shot correction of an ended session (FR-CAL-011): the true position.
-  const [correctionPoint, setCorrectionPoint] = useState<AimPoint | null>(null);
-  useEffect(() => setCorrectionPoint(null), [sessionId, shotNumber]);
+  const [correctionPoint, setCorrectionPoint] = useStateOf<AimPoint | null>(shotKey, null);
   // Recalibration of an ended session (FR-CAL-014): the open panel and the
   // number of shots that the last recalibration moved.
-  const [recalibrating, setRecalibrating] = useState(false);
-  const [recalibrated, setRecalibrated] = useState<number | null>(null);
+  const [recalibrating, setRecalibrating] = useStateOf(sessionId, false);
+  const [recalibrated, setRecalibrated] = useStateOf<number | null>(sessionId, null);
   /** The shots of the last delay change (FR-PAR-014, A10). */
-  const [delayed, setDelayed] = useState<{ moved: number; skipped: number } | null>(null);
+  const [delayed, setDelayed] = useStateOf<{ moved: number; skipped: number } | null>(sessionId, null);
   // Delete of a saved session (FR-REP-008): the open confirmation and the
   // deleted session while its undo window is open.
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleted, setDeleted] = useState<DeletedSession | null>(null);
   const clearDeleted = useCallback(() => setDeleted(null), []);
-  useEffect(() => {
-    setRecalibrating(false);
-    setRecalibrated(null);
-    setDelayed(null);
-    setResumeReplay(false);
-  }, [sessionId]);
 
-  useEffect(() => {
-    let active = true;
-    void requestJson<SessionSummary[]>('/api/v1/history/sessions')
-      .then((sessions) => {
-        if (!active) return;
-        setSessions(sessions);
-        setSessionId((id) => id ?? sessions[0]?.id ?? null);
-      })
-      .catch((reason: unknown) => {
-        if (active) setError(reason instanceof Error ? reason.message : t('history.couldNotLoadHistory'));
-      });
-    return () => {
-      active = false;
-    };
-    // A new running session must be in the list, so the view can lock to it.
-  }, [reload, runningSessionId]);
+  // A new running session must be in the list, so the view can lock to it.
+  const list = useLoad<SessionSummary[]>('/api/v1/history/sessions', {
+    revision: `${reload}:${runningSessionId}`,
+    read: async (path, signal) => {
+      const answer = await requestJson<SessionSummary[]>(path, { signal });
+      setSessionId((id) => id ?? answer[0]?.id ?? null);
+      return answer;
+    },
+  });
+  const sessions = list.data ?? NO_SESSIONS;
+  const otherSessions = useMemo(
+    () => sessions.filter((item) => item.id !== sessionId),
+    [sessions, sessionId],
+  );
 
-  useEffect(() => {
-    let active = true;
-    void requestJson<{ shooters: { id: string; name: string }[] }>('/api/v1/shooters?include_archived=true')
-      .then((body) => {
-        if (active) setShooterNames(new Map(body.shooters.map((item) => [item.id, item.name])));
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, []);
-  useEffect(() => {
-    let active = true;
-    void requestJson<{ disciplines: { id: string; name: string }[] }>('/api/v1/disciplines')
-      .then((body) => {
-        if (active) setDisciplineNames(new Map(body.disciplines.map((item) => [item.id, item.name])));
-      })
-      .catch(() => {
-        // Without names, the discipline choices show the ids.
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  // A new running session locks the view, unless the user picked a session.
-  useEffect(() => setBrowse(picked.current), [runningSessionId]);
   function changeBrowse(on: boolean) {
-    picked.current = on;
+    setPicked(on);
     setBrowse(on);
   }
   const lockable = runningSessionId !== null && sessions.some((session) => session.id === runningSessionId);
   const locked = lockable && !browse;
-  useEffect(() => {
-    if (!locked || !runningSessionId || sessionId === runningSessionId) return;
-    autoSelect.current = true;
+  if (locked && sessionId !== runningSessionId) {
+    setError('');
+    setAutoSelect(true);
     setSessionId(runningSessionId);
     setShotNumber(null);
-  }, [locked, runningSessionId, sessionId]);
+  }
 
-  useEffect(() => {
-    if (!sessionId) return;
-    let active = true;
-    let timer: number | undefined;
-    // The session was open at the last read, so the next read follows also
-    // after a failed one.
-    let open = false;
-    let failed = false;
-    setError('');
-    setDetail(null);
-    async function poll() {
-      try {
-        const detail = await requestJson<SessionDetail>(
-          `/api/v1/history/sessions/${encodeURIComponent(sessionId!)}`,
+  const sessionPath = sessionId && `/api/v1/history/sessions/${encodeURIComponent(sessionId)}`;
+  const opened = useLoad<SessionDetail>(sessionPath, {
+    revision: reload,
+    read: async (path, signal) => {
+      const answer = await requestJson<SessionDetail>(path, { signal });
+      if (autoSelect) {
+        // The shot of the link belongs to the session of the link only.
+        const linked = sessionId === initialSessionId ? initialShotNumber : null;
+        const { shots } = answer.snapshot;
+        setShotNumber(
+          linked && shots.some((shot) => shot.number === linked) ? linked : (shots.at(-1)?.number ?? null),
         );
-        if (!active) return;
-        if (failed) setError('');
-        failed = false;
-        setDetail(detail);
-        if (autoSelect.current) {
-          // The shot of the link belongs to the session of the link only.
-          const linked = sessionId === initialSessionId ? initialShotNumber : null;
-          setShotNumber(
-            linked && detail.snapshot.shots.some((shot) => shot.number === linked)
-              ? linked
-              : (detail.snapshot.shots.at(-1)?.number ?? null),
-          );
-          autoSelect.current = false;
-        }
-        open = detail.snapshot.status === 'running' || detail.snapshot.status === 'paused';
-      } catch (reason) {
-        if (!active) return;
-        failed = true;
-        setError(reason instanceof Error ? reason.message : t('history.couldNotLoadSession'));
+        setAutoSelect(false);
       }
-      if (open) timer = window.setTimeout(() => void poll(), 1000);
-    }
-    void poll();
-    return () => {
-      active = false;
-      window.clearTimeout(timer);
-    };
-    // `initialShotNumber` only seeds the first automatic selection of a newly
-    // opened session; changing it must not restart polling.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessionId, reload]);
+      return answer;
+    },
+    // An open session changes, also when one read failed.
+    pollMs: (data) => (data && ['running', 'paused'].includes(data.snapshot.status) ? 1000 : null),
+  });
+  const detail = opened.data;
 
   const selectedShotTime = detail?.snapshot.shots.find((shot) => shot.number === shotNumber)?.t_us;
   const recordingRevision =
@@ -399,31 +352,17 @@ export default function HistoryView({
   const sessionStatus = detail?.snapshot.status;
   // Another client can edit the running session: these changes give new metrics.
   const editKey = `${detail?.snapshot.corrections?.length ?? 0}:${detail?.snapshot.shots.map((shot) => `${shot.status}/${shot.kind}`).join() ?? ''}`;
-  useEffect(() => {
-    setSeekAt(null);
-    setBrush(null);
-  }, [sessionId, shotNumber]);
-  useEffect(() => {
-    // Metric rows are matched by shot number; never mix two sessions.
-    setMetricRows(null);
-  }, [sessionId]);
-  useEffect(() => {
-    if (!sessionId) return;
-    let active = true;
-    void requestJson<MetricCollection>(
-      `/api/v1/history/sessions/${encodeURIComponent(sessionId)}/metrics?control_ms=${preferences.control_ms}`,
-    )
-      .then((metrics) => {
-        if (active) setMetricRows(metrics);
-      })
-      .catch((reason: unknown) => {
-        if (active)
-          setError(reason instanceof Error ? reason.message : t('history.recordedMetricsUnavailable'));
-      });
-    return () => {
-      active = false;
-    };
-  }, [sessionId, preferences.control_ms, shotCount, editKey, sessionStatus, recordingRevision, reload]);
+  // The shots and the changes of the session select the revision of the
+  // metrics, so the read starts after the detail. The old rows stay until
+  // the answer.
+  const metrics = useLoad<MetricCollection>(
+    detail && `${sessionPath}/metrics?control_ms=${preferences.control_ms}`,
+    {
+      subject: sessionId ?? '',
+      revision: [shotCount, editKey, sessionStatus, recordingRevision, reload].join(':'),
+    },
+  );
+  const metricRows = metrics.data;
   // After a target swap, a shot keeps the face that it was shot on.
   const shownTarget = useMemo(
     () =>
@@ -455,9 +394,6 @@ export default function HistoryView({
   const replayFace =
     (episodeNumber === null ? shownTarget : recordedEpisode.face) || (detail?.target ?? null);
   const renderers = useRecordedRenderers(episodeNumber === null ? model : recordedEpisode.model, replayFace);
-  useEffect(() => {
-    setEpisodeNumber(null);
-  }, [sessionId]);
   const overlayNumbers = useMemo(() => {
     if (!detail || overlayMode === 'single') return [];
     const { shots, faces } = detail.snapshot;
@@ -466,29 +402,13 @@ export default function HistoryView({
     return numbers.filter((number) => onFace.includes(number));
   }, [detail, faceId, overlayMode, overlayScope, ticked, shotNumber]);
   const overlayKey = overlayNumbers.join(',');
-  useEffect(() => {
-    setTicked([]);
-  }, [sessionId]);
-  useEffect(() => {
-    if (!sessionId || !overlayKey) {
-      setOverlayAnswers([]);
-      return;
-    }
-    let cancelled = false;
-    const after = defaultAt<number>('metrics.followthrough_ms');
-    void requestJson<{ traces: TraceAnswer[] }>(
-      `/api/v1/history/sessions/${encodeURIComponent(sessionId)}/traces?shots=${overlayKey}&before_ms=${preferences.control_ms}&after_ms=${after}`,
-    )
-      .then((answer) => {
-        if (!cancelled) setOverlayAnswers(Array.isArray(answer.traces) ? answer.traces : []);
-      })
-      .catch(() => {
-        if (!cancelled) setOverlayAnswers([]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [sessionId, overlayKey, preferences.control_ms]);
+  const overlayRead = useLoad<{ traces: TraceAnswer[] }>(
+    sessionPath && overlayKey
+      ? `${sessionPath}/traces?shots=${overlayKey}&before_ms=${preferences.control_ms}&after_ms=${defaultAt<number>('metrics.followthrough_ms')}`
+      : null,
+    { subject: sessionId ?? '' },
+  );
+  const overlayAnswers = Array.isArray(overlayRead.data?.traces) ? overlayRead.data.traces : NO_TRACES;
   const overlays = useMemo(
     () => (overlayMode === 'single' ? null : overlayTraces(overlayAnswers, overlayPosition, overlayPalette)),
     [overlayMode, overlayAnswers, overlayPosition, overlayPalette],
@@ -499,9 +419,19 @@ export default function HistoryView({
       brush && shot && shownTarget ? brushMetrics(shot.points, shownTarget, brush, metricSettings) : null,
     [brush, shot, shownTarget, metricSettings],
   );
-  useEffect(() => {
-    if (recorded.error) setError(recorded.error);
-  }, [recorded.error]);
+  const shownError =
+    error ||
+    (list.error ??
+      opened.error ??
+      metrics.error ??
+      recorded.error ??
+      recordedEpisode.error ??
+      overlayRead.error);
+  /** Reads the list and the open session again. */
+  function readAgain() {
+    setError('');
+    setReload((value) => value + 1);
+  }
 
   const shown = sessions.filter(
     (session) =>
@@ -568,18 +498,20 @@ export default function HistoryView({
   }, [scrollTarget]);
   /** Opens a session with its last shot. Another session unlocks the view (FR-REP-001). */
   function openSession(id: string) {
-    if (id !== runningSessionId) picked.current = true;
+    if (id !== runningSessionId) setPicked(true);
     if (locked && id !== runningSessionId) setBrowse(true);
-    autoSelect.current = true;
+    setError('');
+    setAutoSelect(true);
     setSessionId(id);
     setShotNumber(null);
+    // The same session has no new read, so this one selects its last shot.
+    if (id === sessionId) readAgain();
   }
   /** The session leaves the list at once and its detail closes. */
   function sessionDeleted(session: DeletedSession) {
     setConfirmDelete(false);
-    setSessions((current) => current.filter((item) => item.id !== session.id));
+    list.replace(sessions.filter((item) => item.id !== session.id));
     setSessionId(null);
-    setDetail(null);
     setShotNumber(null);
     setDeleted(session);
   }
@@ -589,9 +521,9 @@ export default function HistoryView({
       await requestJson(`/api/v1/history/sessions/${encodeURIComponent(session.id)}/restore`, {
         method: 'POST',
       });
-      autoSelect.current = true;
+      setAutoSelect(true);
       setSessionId(session.id);
-      setReload((value) => value + 1);
+      readAgain();
     } catch (reason) {
       setError(errorMessage(reason));
     }
@@ -602,7 +534,7 @@ export default function HistoryView({
       body: JSON.stringify({ shot_number: shotNumber, x_mm: point.x_mm, y_mm: point.y_mm, scope }),
     });
     setCorrectionPoint(null);
-    setReload((value) => value + 1);
+    readAgain();
   }
   /** Excludes a stored shot from statistics or includes it again (FR-SES-005). */
   async function excludeShot(target: Shot, excluded: boolean) {
@@ -612,7 +544,7 @@ export default function HistoryView({
         method: 'POST',
         body: JSON.stringify({ shot_number: target.number, excluded }),
       });
-      setReload((value) => value + 1);
+      readAgain();
     } catch (reason) {
       setError(errorMessage(reason));
     }
@@ -626,7 +558,7 @@ export default function HistoryView({
         { method: 'POST', body: JSON.stringify({ delay_us: delayUs, fire_kind: kind }) },
       );
       setDelayed({ moved: result.moved.length, skipped: result.skipped.length });
-      setReload((value) => value + 1);
+      readAgain();
     } catch (reason) {
       setError(errorMessage(reason));
     }
@@ -639,7 +571,7 @@ export default function HistoryView({
         method: 'POST',
         body: JSON.stringify({ shot_number: target.number, kind }),
       });
-      setReload((value) => value + 1);
+      readAgain();
     } catch (reason) {
       setError(errorMessage(reason));
     }
@@ -655,18 +587,18 @@ export default function HistoryView({
             <SessionImport
               onImported={(id) => {
                 openSession(id);
-                setReload((value) => value + 1);
+                readAgain();
               }}
             />
           )}
-          <button className="button button-secondary" onClick={() => setReload((value) => value + 1)}>
+          <button className="button button-secondary" onClick={readAgain}>
             <RefreshCw size={15} /> {t('history.refreshHistory')}
           </button>
         </div>
       </header>
-      {error && (
+      {shownError && (
         <div className="settings-warning" role="alert">
-          {error}
+          {shownError}
         </div>
       )}
       {deleted && (
@@ -940,6 +872,7 @@ export default function HistoryView({
                     {sessionId && (
                       <ScopeGraphs
                         sessionId={sessionId}
+                        sessions={otherSessions}
                         shots={chartShots}
                         rows={metricRows?.rows ?? []}
                         target={detail.target}
@@ -947,14 +880,12 @@ export default function HistoryView({
                         onModelId={setModelId}
                       />
                     )}
-                    {sessionId && (
-                      <SessionCompare
-                        sessionId={sessionId}
-                        shots={detail.snapshot.shots}
-                        rows={metricRows?.rows ?? []}
-                        onUseAsModel={setModelId}
-                      />
-                    )}
+                    <SessionCompare
+                      sessions={otherSessions}
+                      shots={detail.snapshot.shots}
+                      rows={metricRows?.rows ?? []}
+                      onUseAsModel={setModelId}
+                    />
                   </details>
                   <div className="history-target-band">
                     <div className="history-replay-heading">
@@ -1026,7 +957,7 @@ export default function HistoryView({
                         onApplied={(result) => {
                           setRecalibrating(false);
                           setRecalibrated(result.moved_shots.length);
-                          setReload((value) => value + 1);
+                          readAgain();
                         }}
                       />
                     )}
@@ -1318,7 +1249,7 @@ export default function HistoryView({
                 <p className="history-empty">
                   {!sessionId
                     ? t('history.selectSavedSession')
-                    : error
+                    : opened.error
                       ? t('history.couldNotLoadSession')
                       : t('history.loadingSavedSession')}
                 </p>

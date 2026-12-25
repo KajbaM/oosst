@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { session_statistics_json } from '../pkg/oosst_wasm';
 import { requestJson } from './api';
 import { useAnalysisPreferences, type MetricCollection } from './analysisPreferences';
@@ -8,6 +8,7 @@ import { t } from './i18n';
 import type { SessionStatistics } from './SessionStats';
 import { resultShots } from './shotNumbers';
 import type { Shot } from './types';
+import { useLoad } from './useLoad';
 
 /** The statistics of the result shots, as the session info shows them (FR-SCO-005). */
 function statistics(shots: Shot[], rows: MetricCollection['rows']): SessionStatistics | null {
@@ -20,6 +21,19 @@ function statistics(shots: Shot[], rows: MetricCollection['rows']): SessionStati
   }
 }
 
+interface Side {
+  shots: Shot[];
+  rows: MetricCollection['rows'];
+}
+
+async function readSide(path: string, controlMs: number, signal: AbortSignal): Promise<Side> {
+  const [detail, metrics] = await Promise.all([
+    requestJson<{ snapshot: { shots: Shot[] } }>(path, { signal }),
+    requestJson<MetricCollection>(`${path}/metrics?control_ms=${controlMs}`, { signal }),
+  ]);
+  return { shots: detail.snapshot.shots, rows: Array.isArray(metrics.rows) ? metrics.rows : [] };
+}
+
 const show = (value: number | null) => (value === null ? '--' : value.toFixed(2));
 const signed = (value: number | null) =>
   value === null ? '--' : `${value > 0 ? '+' : ''}${value.toFixed(2)}`;
@@ -29,57 +43,26 @@ const signed = (value: number | null) =>
  * (FR-HIST-005, docs/11 §6). The core computes both sides.
  */
 export default function SessionCompare({
-  sessionId,
+  sessions,
   shots,
   rows,
   onUseAsModel,
 }: {
-  sessionId: string;
+  /** The other saved sessions. */
+  sessions: { id: string; title: string }[];
   shots: Shot[];
   rows: MetricCollection['rows'];
   onUseAsModel: (id: string) => void;
 }) {
   const [preferences] = useAnalysisPreferences();
-  const [sessions, setSessions] = useState<{ id: string; title: string }[]>([]);
   const [otherId, setOtherId] = useState('');
-  const [error, setError] = useState('');
-  const [other, setOther] = useState<{ shots: Shot[]; rows: MetricCollection['rows'] } | null>(null);
-  useEffect(() => {
-    let active = true;
-    void requestJson<{ id: string; title: string }[]>('/api/v1/history/sessions')
-      .then((list) => {
-        if (active) setSessions(Array.isArray(list) ? list.filter((item) => item.id !== sessionId) : []);
-      })
-      .catch((reason: unknown) => {
-        if (active) setError(reason instanceof Error ? reason.message : t('compare.failed'));
-      });
-    return () => {
-      active = false;
-    };
-  }, [sessionId]);
-  useEffect(() => {
-    setOther(null);
-    setError('');
-    if (!otherId) return;
-    let active = true;
-    const id = encodeURIComponent(otherId);
-    void Promise.all([
-      requestJson<{ snapshot: { shots: Shot[] } }>(`/api/v1/history/sessions/${id}`),
-      requestJson<MetricCollection>(
-        `/api/v1/history/sessions/${id}/metrics?control_ms=${preferences.control_ms}`,
-      ),
-    ])
-      .then(([detail, metrics]) => {
-        if (active)
-          setOther({ shots: detail.snapshot.shots, rows: Array.isArray(metrics.rows) ? metrics.rows : [] });
-      })
-      .catch((reason: unknown) => {
-        if (active) setError(reason instanceof Error ? reason.message : t('compare.failed'));
-      });
-    return () => {
-      active = false;
-    };
-  }, [otherId, preferences.control_ms]);
+  const { data: other, error } = useLoad<Side>(
+    otherId ? `/api/v1/history/sessions/${encodeURIComponent(otherId)}` : null,
+    {
+      read: (path, signal) => readSide(path, preferences.control_ms, signal),
+      revision: preferences.control_ms,
+    },
+  );
   const table = useMemo(() => {
     if (!other) return null;
     const a = statistics(shots, rows);
@@ -109,7 +92,7 @@ export default function SessionCompare({
       </header>
       {error && (
         <p className="form-error" role="alert">
-          {error}
+          {t('compare.failed', { message: error })}
         </p>
       )}
       {table && (

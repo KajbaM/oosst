@@ -67,6 +67,8 @@ A view reads its data with one hook, `web/src/useLoad.ts` (NFR-USA-009).
 - A poll starts the next read after the answer, not on a fixed timer.
 - `replace` shows the answer of a command. An older read that still runs does not count.
 
+A state of the view that belongs to one session, shot or camera uses `web/src/useStateOf.ts`: another subject starts with the initial value in the same render.
+
 ## 2. Global layout
 
 ```
