@@ -60,8 +60,10 @@ fn json_of(body: &str) -> Value {
     serde_json::from_str(body).expect("json")
 }
 
+/// Adds the station at `url`. The hub writes its list to the disk before it
+/// answers, so a slow disk needs a long wait. No test measures this time.
 async fn add(hub: &Station, url: &str) -> (u16, Value) {
-    add_wait(hub, url, Duration::from_secs(2)).await
+    add_wait(hub, url, Duration::from_secs(20)).await
 }
 
 /// [`add`] that waits up to `wait` for the answer of the hub.
