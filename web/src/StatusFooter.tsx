@@ -1,4 +1,5 @@
 import { footerItems, type StationPerf, type StationStatus } from './stationStatus';
+import { useTracePoints } from './liveView';
 import type { StreamStatus } from './stream';
 import type { Snapshot } from './types';
 import './StatusFooter.css';
@@ -12,9 +13,13 @@ interface Props {
   status: StationStatus;
   /** Tracking quality of the live trace (simulator sessions), percent. */
   traceTrackingPct: number | null;
-  tracePoints: number;
   /** The newest station `perf` message (FR-NET-005). */
   perf?: StationPerf | null;
+}
+
+/** The sample count of the live trace. It changes with each frame. */
+function TracePoints() {
+  return <strong>{useTracePoints()}</strong>;
 }
 
 /**
@@ -30,7 +35,6 @@ export default function StatusFooter({
   snapshot,
   status,
   traceTrackingPct,
-  tracePoints,
   perf = null,
 }: Props) {
   const now = useNow();
@@ -77,7 +81,7 @@ export default function StatusFooter({
         </span>
       )}
       <span>
-        {t('status.traceSamples')} <strong>{tracePoints}</strong>
+        {t('status.traceSamples')} <TracePoints />
       </span>
       {items.map((item) => (
         <span

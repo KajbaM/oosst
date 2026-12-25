@@ -1,10 +1,10 @@
-import type { LiveMetrics, Shot } from './types';
+import { useLiveView } from './liveView';
+import type { Shot } from './types';
 import { formatScore } from './score';
 import { shotLabel } from './shotNumbers';
 import { t } from './i18n';
 
 interface Props {
-  live: LiveMetrics | null;
   controlMs: number;
   onControlMs: (value: number) => void;
   lastShot?: Shot;
@@ -34,7 +34,8 @@ interface Tile {
  * Classic control-window metrics of the live trace, evaluated as if the shot
  * were released now and frozen at the shot (values from `oosst_core::live`).
  */
-export default function LivePanel({ live, controlMs, onControlMs, lastShot }: Props) {
+export default function LivePanel({ controlMs, onControlMs, lastShot }: Props) {
+  const live = useLiveView()?.live ?? null;
   const tiles: Tile[] = [
     {
       key: 'p10_0',

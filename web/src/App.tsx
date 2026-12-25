@@ -92,7 +92,9 @@ import type { CoachPanelContext } from './coach/panels';
 import { useSoundLog } from './soundLog';
 import ShotCorrection from './ShotCorrection';
 import { DiscardToast, RejectedShots, SessionSummaryDialog, headlineTotals } from './SessionRuntime';
-import TargetView from './TargetView';
+import LiveTargetView, { type LiveTargetProps } from './LiveTargetView';
+import { liveView } from './liveView';
+import { styledTrace } from './traceSegments';
 import { emptyMetaText, metaRequest, type SessionMetaText } from './sessionMeta';
 import TimerBar from './TimerBar';
 import TargetSwapDialog from './TargetSwapDialog';
@@ -103,14 +105,13 @@ import { createTraceRefresh, type TraceRefresh } from './traceRefresh';
 import type {
   AimPoint,
   CameraSettingsSnapshot,
-  LiveGraphPoint,
   LiveMetrics,
   PresetSummary,
   Snapshot,
   Shot,
   Target,
   TimerView,
-  TraceRender,
+  TraceState,
   TraceSettingsConfig,
   WireEvent,
 } from './types';
@@ -163,12 +164,6 @@ function clock(elapsedUs: number): string {
   return `${String(Math.floor(totalSeconds / 60)).padStart(2, '0')}:${String(totalSeconds % 60).padStart(2, '0')}`;
 }
 
-interface LiveView {
-  trace: TraceRender;
-  live: LiveMetrics | null;
-  graph: LiveGraphPoint[];
-}
-
 export default function App() {
   const [analysisPreferences, setAnalysisPreferences] = useAnalysisPreferences();
   const notify = useNotify();
@@ -208,8 +203,6 @@ export default function App() {
   // FR-SCO-006: the shots, the correction and the trace colours use the
   // effective projectile of the session.
   const target = useMemo(() => withProjectile(face, snapshot.projectile_mm), [face, snapshot.projectile_mm]);
-  const [liveView, setLiveView] = useState<LiveView | null>(null);
-  const trace = liveView?.trace ?? null;
   const [sideTab, setSideTab] = useState<'shots' | 'stats' | 'graphs'>('shots');
   // Shot placement correction: the corrected position of the last shot.
   const [correctionPoint, setCorrectionPoint] = useState<AimPoint | null>(null);
@@ -374,7 +367,7 @@ export default function App() {
     traceRef.current = liveTrace;
     const computeView = () => {
       if (!active) return;
-      const render = JSON.parse(liveTrace.render_json()) as TraceRender;
+      const render = JSON.parse(liveTrace.state_json()) as TraceState;
       const shot =
         render.shot_t_us === null
           ? undefined
@@ -387,8 +380,7 @@ export default function App() {
           shot?.y_mm ?? Number.NaN,
         ),
       ) as LiveMetrics | null;
-      const graph = JSON.parse(liveTrace.live_graph_json()) as LiveGraphPoint[];
-      setLiveView({ trace: render, live, graph });
+      liveView.set({ trace: render, live, graph: liveTrace.live_graph() });
     };
     // Coalesce refreshes to one per animation frame (aim events can arrive
     // faster than the display refresh), or to one per second in a view
@@ -568,6 +560,7 @@ export default function App() {
       stream.stop();
       traceRef.current = null;
       snapshotHandler.current = null;
+      liveView.set(null);
       liveTrace.free();
     };
   }, [notifyRef, receiveNote, receiveSound, sessionStatusRef, spikeDelayRef]);
@@ -805,6 +798,16 @@ export default function App() {
   const actions = snapshot.actions;
   const targetName =
     targets.find((item) => item.id === snapshot.target_id)?.name ?? t('app.defaultTargetName');
+  // After a target swap, the target shows only the shots on this face.
+  const faceShots = useMemo(
+    () => shotsOnFace(activeShots, snapshot.faces, snapshot.target_id),
+    [activeShots, snapshot.faces, snapshot.target_id],
+  );
+  const renderStyled = useCallback<LiveTargetProps['renderStyled']>(
+    (settings, at, x, y) =>
+      traceRef.current && target ? styledTrace(traceRef.current, target, settings, at, x, y) : null,
+    [target],
+  );
   const sampleTimes = useCallback(
     () => (traceRef.current ? (JSON.parse(traceRef.current.sample_times_json()) as number[]) : []),
     [],
@@ -930,24 +933,8 @@ export default function App() {
   // The Live view and the Coach view use the same props (FR-COACH-001, A2).
   const targetProps: CoachPanelContext['targetView'] = {
     target,
-    trace,
-    // After a target swap, the target shows only the shots on this face.
-    shots: shotsOnFace(activeShots, snapshot.faces, snapshot.target_id),
-    live: liveView?.live ?? null,
-    renderStyled: (settings, at, x, y) =>
-      traceRef.current && target
-        ? (JSON.parse(
-            traceRef.current.render_styled_json(
-              JSON.stringify(target),
-              JSON.stringify(settings),
-              x,
-              y,
-              at ?? -1,
-            ),
-          ) as TraceRender)
-        : null,
-    renderReplay: (at) =>
-      traceRef.current ? (JSON.parse(traceRef.current.replay_json(at)) as TraceRender) : null,
+    shots: faceShots,
+    renderStyled,
     sampleTimes,
   };
   const shotTableProps: CoachPanelContext['shotTable'] = {
@@ -970,11 +957,7 @@ export default function App() {
     },
   };
   const cameraId = status.doc?.camera.selected_device_id ?? null;
-  const liveGraphsProps: CoachPanelContext['liveGraphs'] = {
-    points: liveView?.graph ?? [],
-    atShot: Boolean(liveView?.live?.at_shot),
-    controlMs: analysisPreferences.control_ms,
-  };
+  const liveGraphsProps: CoachPanelContext['liveGraphs'] = { controlMs: analysisPreferences.control_ms };
   const sessionControls = (
     <SessionControls
       snapshot={snapshot}
@@ -1428,7 +1411,7 @@ export default function App() {
               {/* An error here keeps the session controls (NFR-REL-007). The series and shot
                   choices belong to one session, so the key is the session. */}
               <ViewBoundary key={snapshot.session_id ?? ''}>
-                <TargetView
+                <LiveTargetView
                   correction={
                     correctionPoint && correctedShot
                       ? {
@@ -1455,7 +1438,6 @@ export default function App() {
                     eliminationPoints={snapshot.elimination_points}
                   />
                   <LivePanel
-                    live={liveView?.live ?? null}
                     controlMs={analysisPreferences.control_ms}
                     onControlMs={(control_ms) => setAnalysisPreferences({ control_ms })}
                     lastShot={lastShot}
@@ -1655,7 +1637,6 @@ export default function App() {
         status={status}
         traceTrackingPct={traceTrackingPct}
         perf={stationPerf}
-        tracePoints={trace?.points ?? 0}
       />
       {helpOpen && (
         <ShortcutHelp

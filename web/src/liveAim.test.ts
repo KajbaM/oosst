@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { pushAim, retractAim, type AimSink, type RetractSink } from './liveAim';
 import { drawSegments } from './targetRenderer';
+import { TraceSegments } from './traceSegments';
 import type { TraceSegment } from './types';
 
 /** `INTERP_JOIN` (bit 12) plus `VALID` (bit 0), docs/08 §8.1. */
@@ -42,7 +43,7 @@ describe('FR-DET-010 interpolated joins', () => {
       { from: point(0, 0), to: point(30_000, 1), color: '#29a34a', interpolated: true },
       { from: point(30_000, 1), to: point(40_000, 2), color: '#29a34a' },
     ];
-    drawSegments(context, { centerX: 0, centerY: 0, scale: 1 }, segments, {
+    drawSegments(context, { centerX: 0, centerY: 0, scale: 1 }, TraceSegments.of(segments), {
       lineWidth: 2,
       fade: false,
       interpolated: 'dashed',

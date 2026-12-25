@@ -4,6 +4,7 @@ import { errorMessage, requestJson } from './api';
 import type { EpisodeRow } from './episodeRows';
 import { t } from './i18n';
 import { shotFace } from './sessionFace';
+import { unpackTrace } from './traceSegments';
 import type { Snapshot, Target, TracePoint, TraceRender } from './types';
 
 /** `GET /api/v1/history/sessions/{id}/episodes/{number}` (FR-REP-005). */
@@ -57,7 +58,7 @@ export function useRecordedEpisode({
         loaded.configure_target_json(JSON.stringify(shown));
         loaded.load_episode_json(JSON.stringify(detail.points));
         model.current = loaded;
-        setTrace(JSON.parse(loaded.render_json()) as TraceRender);
+        setTrace(unpackTrace(loaded.render_packed()));
         setFace(shown);
         setEpisode(detail);
       })

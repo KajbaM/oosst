@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, type ComponentProps } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { LiveTrace } from '../pkg/oosst_wasm';
 import { errorMessage, requestJson } from './api';
 import type { MetricValues, ShiftPoint, TimelinePoint } from './analysisPreferences';
 import type { ShotAudio } from './laneData';
 import type TargetView from './TargetView';
+import { styledTrace, unpackTrace } from './traceSegments';
 import type { LiveMetrics, Shot, Target, TracePoint, TraceRender } from './types';
 import { t } from './i18n';
 
@@ -77,7 +78,7 @@ export function useRecordedShot({ sessionId, shotNumber, target, controlMs, revi
         setLive(
           JSON.parse(loaded.live_metrics_json(0, 0, shot.shot.x_mm, shot.shot.y_mm)) as LiveMetrics | null,
         );
-        const render = JSON.parse(loaded.render_json()) as TraceRender;
+        const render = unpackTrace(loaded.render_packed());
         if (!shot.complete) {
           render.finished = false;
           render.phase = 'tracking';
@@ -97,25 +98,20 @@ export function useRecordedShot({ sessionId, shotNumber, target, controlMs, revi
   return { shot, trace, live, model, error };
 }
 
-/** The `TargetView` callbacks that draw the trace of a recorded shot model. */
-export function recordedRenderers(
+/**
+ * The `TargetView` callbacks that draw the trace of a recorded model. The
+ * functions stay the same while the target stays (NFR-PERF-015).
+ */
+export function useRecordedRenderers(
   model: { current: LiveTrace | null },
-  target: Target,
-): Pick<ComponentProps<typeof TargetView>, 'renderStyled' | 'renderReplay' | 'sampleTimes'> {
-  return {
-    renderStyled: (settings, at, x, y) =>
-      model.current
-        ? (JSON.parse(
-            model.current.render_styled_json(
-              JSON.stringify(target),
-              JSON.stringify(settings),
-              x,
-              y,
-              at ?? -1,
-            ),
-          ) as TraceRender)
-        : null,
-    renderReplay: (at) => (model.current ? (JSON.parse(model.current.replay_json(at)) as TraceRender) : null),
-    sampleTimes: () => (model.current ? (JSON.parse(model.current.sample_times_json()) as number[]) : []),
-  };
+  target: Target | null,
+): Pick<ComponentProps<typeof TargetView>, 'renderStyled' | 'sampleTimes'> {
+  return useMemo(
+    () => ({
+      renderStyled: (settings, at, x, y) =>
+        model.current && target ? styledTrace(model.current, target, settings, at, x, y) : null,
+      sampleTimes: () => (model.current ? (JSON.parse(model.current.sample_times_json()) as number[]) : []),
+    }),
+    [model, target],
+  );
 }

@@ -8,6 +8,10 @@ pub fn post_shot_us() -> i64 {
     i64::from(crate::settings::TraceSettings::default().post_shot_ms) * 1000
 }
 const MAX_POINTS: usize = 20_000;
+/// A full trace drops this many of its oldest samples at once. The view
+/// draws the complete trace again after each drop, so a drop for each new
+/// sample would make it draw 20 000 segments in each frame (NFR-PERF-015).
+const DROP_POINTS: usize = 1_000;
 /// The shortest loss that ends a trace without a shot. The decision of a
 /// shot comes 60 to 110 ms after the shot (docs/09 §5). A loss that starts
 /// right after the shot must not end the trace before this decision, also
@@ -649,7 +653,7 @@ impl LiveTrace {
             interpolated_join: !break_before && flags & crate::vision::flags::INTERP_JOIN != 0,
         });
         if self.points.len() > MAX_POINTS {
-            self.points.pop_front();
+            self.points.drain(..DROP_POINTS);
         }
     }
 
@@ -719,7 +723,6 @@ impl LiveTrace {
     /// display smoothing (FR-DET-011). Smoothing changes only the drawn
     /// points; the stored samples stay raw.
     pub fn render_with(&self, colors: &TimeColorModel, smoothing: Smoothing) -> TraceRender {
-        let control_us = self.control_us();
         let color_at = |t_us: i64| colors.color_at(t_us, self.shot_t_us).to_owned();
         let raw: Vec<TracePoint> = self.points.iter().copied().collect();
         let points = match smoothing {
@@ -769,7 +772,23 @@ impl LiveTrace {
             }
             previous = Some(point);
         }
-        let legend = colors.legend();
+        TraceRender {
+            ghost_segments: self.ghost.as_ref().map_or_else(Vec::new, |ghost| {
+                ghost.render_with(colors, smoothing).segments
+            }),
+            segments,
+            head: points.last().copied(),
+            ..self.state_with(colors)
+        }
+    }
+
+    /// The render without its segments: the phase, the times and the counts
+    /// of the trace (NFR-PERF-015). The head is the raw newest sample.
+    pub fn render_state(&self) -> TraceRender {
+        self.state_with(&TimeColorModel::preset(self.control_us()))
+    }
+
+    fn state_with(&self, colors: &TimeColorModel) -> TraceRender {
         TraceRender {
             ghost_shot_t_us: self.ghost.as_ref().and_then(|ghost| ghost.shot_t_us),
             outside_elapsed_us: self
@@ -796,20 +815,23 @@ impl LiveTrace {
             } else {
                 "tracking"
             },
-            ghost_segments: self.ghost.as_ref().map_or_else(Vec::new, |ghost| {
-                ghost.render_with(colors, smoothing).segments
-            }),
+            ghost_segments: Vec::new(),
             ghost_points: self.ghost.as_ref().map_or(0, |ghost| ghost.points.len()),
-            segments,
+            segments: Vec::new(),
             points: self.points.len(),
             first_t_us: self.points.front().map(|point| point.t_us),
             last_t_us: self.points.back().map(|point| point.t_us),
             shot_t_us: self.shot_t_us,
-            head: points.last().copied(),
-            head_color: color_at(points.last().map_or(0, |point| point.t_us)),
-            legend,
+            head: self.points.back().copied(),
+            head_color: colors
+                .color_at(
+                    self.points.back().map_or(0, |point| point.t_us),
+                    self.shot_t_us,
+                )
+                .to_owned(),
+            legend: colors.legend(),
             gradient: None,
-            control_us,
+            control_us: self.control_us(),
             on_target: false,
         }
     }
@@ -889,6 +911,39 @@ mod tests {
         let mut bad = points;
         bad[3].t_us = 0;
         assert!(trace.load_recorded_episode(bad).is_err());
+    }
+
+    #[test]
+    fn nfr_perf_015_a_full_trace_drops_its_oldest_samples_in_one_step() {
+        let mut trace = LiveTrace::default();
+        let mut push = |count: usize| {
+            for _ in 0..count {
+                let next = trace.latest_point().map_or(0, |point| point.seq) + 1;
+                trace.push(0.0, 0.0, next as i64 * 10_000, next);
+            }
+            let state = trace.render_state();
+            (state.points, state.first_t_us)
+        };
+        assert_eq!(push(MAX_POINTS), (MAX_POINTS, Some(10_000)));
+        let kept = MAX_POINTS + 1 - DROP_POINTS;
+        let first = Some((DROP_POINTS as i64 + 1) * 10_000);
+        assert_eq!(push(1), (kept, first));
+        // The next samples only extend the trace, so the view appends them.
+        assert_eq!(push(DROP_POINTS - 1), (MAX_POINTS, first));
+    }
+
+    #[test]
+    fn nfr_perf_015_the_state_is_the_render_without_segments() {
+        let mut trace = LiveTrace::default();
+        for index in 0..5_i64 {
+            trace.push(index as f64, 0.0, index * 10_000, index as u64 + 1);
+        }
+        trace.shot(20_000);
+        let mut render = trace.render();
+        assert_eq!(render.segments.len(), 4);
+        render.segments.clear();
+        let json = |render: &TraceRender| serde_json::to_string(render).expect("JSON");
+        assert_eq!(json(&trace.render_state()), json(&render));
     }
 
     #[test]

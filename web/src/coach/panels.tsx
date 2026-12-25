@@ -2,11 +2,10 @@ import type { ComponentProps, ReactNode } from 'react';
 import { Plus } from 'lucide-react';
 import CompositeView from '../CompositeView';
 import { t } from '../i18n';
-import type LiveGraphs from '../LiveGraphs';
 import { shotsOnFace } from '../sessionFace';
 import SessionStats from '../SessionStats';
 import ShotTable from '../ShotTable';
-import TargetView from '../TargetView';
+import LiveTargetView, { type LiveTargetProps } from '../LiveTargetView';
 import type { Annotation } from '../notes';
 import type { SoundLogEvent } from '../soundLog';
 import type { Shot, Snapshot, Target } from '../types';
@@ -34,11 +33,11 @@ export interface CoachPanelContext {
   target: Target | null;
   /** The shots of the statistics (no deleted or excluded shots). */
   countedShots: Shot[];
-  targetView: ComponentProps<typeof TargetView>;
+  targetView: LiveTargetProps;
   shotTable: ComponentProps<typeof ShotTable>;
   stats: ComponentProps<typeof SessionStats>;
   /** The live graphs of the Live view, without the reference lines. */
-  liveGraphs: ComponentProps<typeof LiveGraphs>;
+  liveGraphs: { controlMs: number };
   /** The selected camera and its capture rate (station `perf` channel). */
   camera: {
     deviceId: string | null;
@@ -135,7 +134,7 @@ function ShotsPanel({ context, selection }: CoachPanelProps) {
 /** The component of each registry panel (`layout.ts`). */
 export const PANEL_VIEWS: Record<PanelId, (props: CoachPanelProps) => ReactNode> = {
   session: SessionPanel,
-  target: ({ context }) => <TargetView key={context.snapshot.session_id ?? ''} {...context.targetView} />,
+  target: ({ context }) => <LiveTargetView key={context.snapshot.session_id ?? ''} {...context.targetView} />,
   composite: ({ context }) => (
     <CompositeView
       key={context.snapshot.session_id ?? ''}

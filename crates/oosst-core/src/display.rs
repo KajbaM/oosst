@@ -4,8 +4,8 @@ use crate::{
     score_shot,
     time_colors::{validate_trace_colors, TimeColorModel},
     trace::{
-        GradientLegend, GradientStop, GradientTick, LegendEntry, TracePoint, TraceRender,
-        TraceSegment,
+        GradientLegend, GradientStop, GradientTick, LegendEntry, LiveTrace, TracePoint,
+        TraceRender, TraceSegment,
     },
     Target,
 };
@@ -64,7 +64,7 @@ pub fn color_mode_name(mode: crate::settings::ColorMode) -> &'static str {
     use crate::settings::ColorMode;
     match mode {
         ColorMode::Time => "time",
-        ColorMode::Speed => "speed",
+        ColorMode::Speed => SPEED_MODE,
         ColorMode::ScoreZone => "score",
         ColorMode::GroupDistance => "group",
     }
@@ -378,6 +378,9 @@ pub(crate) fn ring_width(target: &Target) -> f64 {
     ((nine - ten) * 0.5).max(0.1)
 }
 
+/// The name of the colour mode that shows the speed.
+const SPEED_MODE: &str = "speed";
+
 struct ColorContext<'a> {
     shot: Option<i64>,
     // Only the test helper `color` reads the control time.
@@ -404,7 +407,7 @@ fn color_with(
 ) -> String {
     let settings = context.settings;
     match settings.color_mode.as_str() {
-        "speed" => speed_color_in(settings.palette, speed / context.speed_max),
+        SPEED_MODE => speed_color_in(settings.palette, speed / context.speed_max),
         "score" => zone(context.target, point, (0.0, 0.0), settings.palette),
         "group" => zone(context.target, point, context.center, settings.palette),
         _ => {
@@ -503,6 +506,29 @@ fn clip_history(segments: &mut Vec<TraceSegment>, end_us: i64, window_us: i64) {
     });
 }
 
+/// The trace with the display settings for one drawn frame, up to
+/// `playhead_us` for a replay. The custom colours, the palette and the
+/// smoothing come from the settings (FR-PAR-002, FR-DET-011). A replay
+/// keeps the speed scale of the complete trace.
+pub fn styled_trace(
+    trace: &LiveTrace,
+    settings: &DisplaySettings,
+    target: &Target,
+    center: (f64, f64),
+    playhead_us: Option<i64>,
+) -> TraceRender {
+    let colors = settings.time_colors(trace.control_us());
+    let (render, speed_max) = match playhead_us {
+        Some(at) => (
+            trace.render_at_with(&colors, settings.smoothing, at),
+            (settings.color_mode == SPEED_MODE)
+                .then(|| trace_speed_max(&trace.render_with(&colors, settings.smoothing))),
+        ),
+        None => (trace.render_with(&colors, settings.smoothing), None),
+    };
+    style_trace_with(render, settings, target, &colors, center, speed_max)
+}
+
 /// Applies the display colour mode and history limit to a rendered trace
 /// (FR-LIVE-002). `speed_max` overrides the automatic speed scale (replay
 /// passes the complete trace's maximum).
@@ -529,7 +555,18 @@ pub fn style_trace_with(
     center: (f64, f64),
     speed_max: Option<f64>,
 ) -> TraceRender {
-    let speed_max = if settings.speed_scale == crate::settings::SpeedScale::Fixed {
+    // Only the speed colours need the speeds (NFR-PERF-015).
+    let by_speed = settings.color_mode == SPEED_MODE;
+    let speeds_of = |segments: &[TraceSegment]| {
+        if by_speed {
+            segment_speeds(segments)
+        } else {
+            vec![(0.0, 0.0); segments.len()]
+        }
+    };
+    let speed_max = if !by_speed {
+        1.0
+    } else if settings.speed_scale == crate::settings::SpeedScale::Fixed {
         ring_width(target) * settings.speed_max_rings_s
     } else {
         speed_max.unwrap_or_else(|| trace_speed_max(&render))
@@ -548,7 +585,7 @@ pub fn style_trace_with(
         speed_max,
     };
     let style_segments = |segments: &mut [TraceSegment], context: &ColorContext<'_>| {
-        let speeds = segment_speeds(segments);
+        let speeds = speeds_of(segments);
         for (segment, (start, end)) in segments.iter_mut().zip(speeds) {
             segment.color = color_with(segment.from, start, context, colors);
             segment.end_color = if settings.fade_colors {
@@ -567,9 +604,13 @@ pub fn style_trace_with(
         },
     );
     if let Some(head) = render.head {
-        let speed = segment_speeds(&render.segments)
-            .last()
-            .map_or(0.0, |speeds| speeds.1);
+        let speed = if by_speed {
+            segment_speeds(&render.segments)
+                .last()
+                .map_or(0.0, |speeds| speeds.1)
+        } else {
+            0.0
+        };
         render.head_color = color_with(head, speed, &context, colors);
     }
     render.on_target = settings.on_target_glow
@@ -584,7 +625,7 @@ pub fn style_trace_with(
             clip_history(&mut render.ghost_segments, end, window_us);
         }
     }
-    if settings.color_mode == "speed" {
+    if by_speed {
         render.legend = Vec::new();
         render.gradient = Some(speed_legend_in(settings.palette, speed_max));
     } else if settings.color_mode == "time" {

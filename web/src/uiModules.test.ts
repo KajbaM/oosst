@@ -3,6 +3,7 @@ import apTarget from '../../data/targets/issf_10m_air_pistol.json';
 import { defaultAt, enumAt, settingAt } from './settingsSchema';
 import { actionFor, comboFromEvent, defaultBindings, resolveBindings } from './shortcuts';
 import { appendStart } from './targetRenderer';
+import { TraceSegments } from './traceSegments';
 import type { Target, TraceSegment } from './types';
 import { boolCodec, enumCodec, numberCodec, viewKey } from './viewSettings';
 import { autoZoom, fitZoom, nextFitMode, ringAt, ringZoom } from './zoom';
@@ -83,10 +84,11 @@ describe('FR-LIVE-002 trace layer append', () => {
     color,
   });
   it('appends only when the drawn trace is a prefix', () => {
-    const drawn = [segment(0), segment(1)];
-    expect(appendStart([], drawn)).toBe(0);
-    expect(appendStart(drawn, [...drawn, segment(2)])).toBe(2);
-    expect(appendStart(drawn, [segment(0), segment(1, '#f2c230'), segment(2)])).toBe(-1);
-    expect(appendStart(drawn, [segment(1), segment(2)])).toBe(-1);
+    const drawn = TraceSegments.of([segment(0), segment(1)]);
+    const next = (...segments: TraceSegment[]) => TraceSegments.of(segments);
+    expect(appendStart(TraceSegments.EMPTY, drawn)).toBe(0);
+    expect(appendStart(drawn, next(segment(0), segment(1), segment(2)))).toBe(2);
+    expect(appendStart(drawn, next(segment(0), segment(1, '#f2c230'), segment(2)))).toBe(-1);
+    expect(appendStart(drawn, next(segment(1), segment(2)))).toBe(-1);
   });
 });
