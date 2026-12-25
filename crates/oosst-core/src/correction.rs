@@ -94,15 +94,19 @@ pub fn zero_after_change(
         }
         ZeroChange::Set { x_mm, y_mm } => AimPosition { x_mm, y_mm },
     };
-    if !zero.x_mm.is_finite() || !zero.y_mm.is_finite() {
-        return Err(CorrectionError::InvalidCoordinate);
-    }
-    crate::settings::Settings::validate_leaf(
-        "calibration.zero_mm",
-        &serde_json::json!([zero.x_mm, zero.y_mm]),
-    )
-    .map_err(|_| CorrectionError::InvalidCoordinate)?;
-    Ok(zero)
+    valid_zero(zero)
+}
+
+/// `zero` when it is finite and in the range of `calibration.zero_mm`. Each
+/// new zero has this test, so a stored zero is always a valid setting.
+fn valid_zero(zero: AimPosition) -> Result<AimPosition, CorrectionError> {
+    let value = serde_json::json!([zero.x_mm, zero.y_mm]);
+    let valid = zero.x_mm.is_finite()
+        && zero.y_mm.is_finite()
+        && crate::settings::Settings::validate_leaf("calibration.zero_mm", &value).is_ok();
+    valid
+        .then_some(zero)
+        .ok_or(CorrectionError::InvalidCoordinate)
 }
 
 /// Plans a manual zero change from `zero_old` to `zero_new` (FR-CAL-012)
@@ -120,10 +124,10 @@ pub fn plan_zero_change(
     next_series: Option<SeriesKey>,
     now_us: i64,
 ) -> Result<CorrectionPlan, CorrectionError> {
-    let finite = |p: AimPosition| p.x_mm.is_finite() && p.y_mm.is_finite();
-    if !finite(zero_old) || !finite(zero_new) {
+    if !zero_old.x_mm.is_finite() || !zero_old.y_mm.is_finite() {
         return Err(CorrectionError::InvalidCoordinate);
     }
+    let zero_new = valid_zero(zero_new)?;
     let (dx, dy) = (zero_new.x_mm - zero_old.x_mm, zero_new.y_mm - zero_old.y_mm);
     let last = shots.last().map_or(0, |shot| shot.number);
     let next_number = shots.iter().map(|shot| shot.number).max().unwrap_or(0) + 1;
@@ -296,7 +300,8 @@ pub fn plan_last_shot_correction(
         return Err(CorrectionError::InvalidCoordinate);
     }
     let zero = last_shot_correction(zero_old, last_position, click)
-        .map_err(|_| CorrectionError::InvalidCoordinate)?;
+        .map_err(|_| CorrectionError::InvalidCoordinate)
+        .and_then(valid_zero)?;
     let (dx, dy) = (click.x_mm - last.x_mm, click.y_mm - last.y_mm);
     let first = match scope {
         CorrectionScope::Series => {
@@ -363,6 +368,23 @@ mod tests {
                 series_index: Some((number as u32 - 1) / 10 + 1),
             })
             .collect()
+    }
+
+    /// A zero outside `calibration.zero_mm` could be stored, and then each
+    /// manual change of the zero was refused.
+    #[test]
+    fn fr_cal_011_a_zero_outside_the_settings_range_is_refused() {
+        let at = |x_mm| AimPosition { x_mm, y_mm: 0.0 };
+        let mut shots = shots(1);
+        shots[0].x_mm = -400.0;
+        let plan = |zero, click| {
+            let scope = CorrectionScope::FromShot;
+            plan_last_shot_correction(&target(), at(zero), &shots, at(click), scope)
+                .map(|plan| plan.zero_x_mm)
+        };
+        assert_eq!(plan(0.0, 400.0), Err(CorrectionError::InvalidCoordinate));
+        assert_eq!(plan(0.0, 100.0), Ok(500.0));
+        assert_eq!(plan(1.0, 100.0), Err(CorrectionError::InvalidCoordinate));
     }
 
     #[test]
