@@ -112,6 +112,13 @@ async fn fr_data_001_migration_to_version_13_keeps_the_shots() {
     let path = temp_path("v13-migration");
     std::fs::write(&path, V12_FIXTURE).expect("fixture");
     assert_eq!(user_version(&path), 12);
+    // This test reads the result of the migration only. Without this line,
+    // the writer recomputes the sessions of the earlier core version at the
+    // same time (`fr_data_007_recompute_keeps_a_shot_without_a_row`).
+    Connection::open(&path)
+        .expect("library")
+        .execute("UPDATE session SET computed_with=?1", [oosst_core::VERSION])
+        .expect("version");
     let read = reads(&path).await;
     assert_eq!(user_version(&path), LATEST_VERSION);
     let backup = path.with_file_name("backups").join("pre-migration-v12.db");
@@ -126,6 +133,53 @@ async fn fr_data_001_migration_to_version_13_keeps_the_shots() {
         None,
         "reads after the migration"
     );
+    cleanup(&path);
+}
+
+/// FR-DATA-007: after an update, the recompute also reads the session that
+/// kept its shot list because a shot row is missing. It writes the missing
+/// row, so the empty shot list loses no shot.
+#[tokio::test]
+async fn fr_data_007_recompute_keeps_a_shot_without_a_row() {
+    let path = temp_path("v12-recompute");
+    std::fs::write(&path, V12_FIXTURE).expect("fixture");
+    let shot_rows = || -> i64 {
+        Connection::open(&path)
+            .expect("library")
+            .query_row(
+                "SELECT count(*) FROM shot WHERE session_id=?1",
+                [MISSING_ROW],
+                |row| row.get(0),
+            )
+            .expect("shot rows")
+    };
+    assert_eq!(shot_rows(), 7);
+    let (store, writer) = HistoryStore::open(path.clone()).expect("library");
+    writer
+        .recompute(
+            MISSING_ROW.to_owned(),
+            oosst_core::metrics::default_control_ms(),
+        )
+        .await
+        .expect("recomputed");
+    let read = writer.stored_snapshot(MISSING_ROW.to_owned()).await;
+    writer.close().await.expect("close");
+    drop((store, writer));
+    let lists = shot_lists(&path);
+    assert!(lists.contains(&(MISSING_ROW.to_owned(), 0)), "{lists:?}");
+    assert_eq!(shot_rows(), 8);
+    let read = serde_json::to_value(read.expect("read").expect("stored")).expect("json");
+    let expected: Value = serde_json::from_str(V12_EXPECTED).expect("expected reads");
+    // The place, the time and the score of each shot are the same.
+    let shots = |snapshot: &Value| -> Vec<Vec<Value>> {
+        let keys = ["number", "t_us", "x_mm", "y_mm", "score_tenths"];
+        let shots = snapshot["shots"].as_array().expect("shots");
+        shots
+            .iter()
+            .map(|shot| keys.iter().map(|key| shot[key].clone()).collect())
+            .collect()
+    };
+    assert_eq!(shots(&read), shots(&expected["snapshots"][MISSING_ROW]));
     cleanup(&path);
 }
 
