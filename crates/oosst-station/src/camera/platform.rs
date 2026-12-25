@@ -362,7 +362,7 @@ fn stream_pipeline(
             // The thread of the session has the raised priority, and the
             // thread of this client has not (docs/14 §3).
             let deadline = std::time::Instant::now() + SESSION_REOPEN;
-            while !capture_runs(id, settings)
+            while !settings.is_capturing(id)
                 && !frames.is_closed()
                 && std::time::Instant::now() < deadline
             {
@@ -373,15 +373,6 @@ fn stream_pipeline(
         next = run_pipeline(id, settings, &frames, false, None, limits, !waits)?;
     }
     Ok(())
-}
-
-fn capture_runs(id: &str, settings: &CameraSettingsStore) -> bool {
-    settings
-        .performance
-        .read()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .get(id)
-        .is_some_and(|counters| counters.elapsed_us.load(Ordering::Acquire) == 0)
 }
 
 fn run_pipeline(
@@ -1591,22 +1582,20 @@ mod tests {
             if seq % 5 == 4 {
                 sample.flags = flags::REJECTED | flags::REJ_JUMP;
             }
-            counters.history[seq as usize % counters.history.len()].store(Some(
-                std::sync::Arc::new(super::super::TimedDetection {
-                    at: start + std::time::Duration::from_micros(seq * 4_000),
-                    vision_end: start + std::time::Duration::from_micros(seq * 4_000),
-                    sample,
-                    interpolated_join: seq.is_multiple_of(5) && seq > 0,
-                    width: 96,
-                    height: 96,
-                }),
-            ));
+            counters.keep_released(super::super::TimedDetection {
+                at: start + std::time::Duration::from_micros(seq * 4_000),
+                vision_end: start + std::time::Duration::from_micros(seq * 4_000),
+                sample,
+                interpolated_join: seq.is_multiple_of(5) && seq > 0,
+                width: 96,
+                height: 96,
+            });
         };
         let (mut last, mut forwarded) = (None, Vec::new());
         for seq in 0..250 {
             write(seq);
             if seq % 5 == 4 {
-                let aims = store.live_aims_since(id, target, last);
+                let aims = store.live_aims_since(id, target, last, None);
                 last = aims.latest;
                 forwarded.extend(aims.samples);
             }
@@ -1626,7 +1615,7 @@ mod tests {
         for seq in 250..850 {
             write(seq);
         }
-        let aims = store.live_aims_since(id, target, last);
+        let aims = store.live_aims_since(id, target, last, None);
         assert_eq!(aims.samples.len(), 512);
         assert_eq!(counters.forward_overruns.load(Ordering::Relaxed), 600 - 512);
     }
@@ -1674,22 +1663,23 @@ mod tests {
             let counters = store.start_performance(id);
             for seq in seqs.clone() {
                 let at = std::time::Instant::now();
-                counters.history[seq as usize % counters.history.len()].store(Some(
-                    std::sync::Arc::new(super::super::TimedDetection {
-                        at,
-                        vision_end: at,
-                        sample: super::super::valid_test_sample(seq, 48.0, 48.0, 20.0),
-                        interpolated_join: false,
-                        width: 96,
-                        height: 96,
-                    }),
-                ));
+                counters.keep_released(super::super::TimedDetection {
+                    at,
+                    vision_end: at,
+                    sample: super::super::valid_test_sample(seq, 48.0, 48.0, 20.0),
+                    interpolated_join: false,
+                    width: 96,
+                    height: 96,
+                });
             }
-            let aims = store.live_aims_since(id, target, last);
+            let aims = store.live_aims_since(id, target, last, None);
             last = aims.latest;
             let got: Vec<u64> = aims.samples.iter().map(|s| s.sample.seq).collect();
             assert_eq!(got, seqs.collect::<Vec<_>>());
-            assert!(store.live_aims_since(id, target, last).samples.is_empty());
+            assert!(store
+                .live_aims_since(id, target, last, None)
+                .samples
+                .is_empty());
         }
     }
 
@@ -1723,8 +1713,8 @@ mod tests {
             .get("not-a-connected-camera")
             .expect("pipeline")
             .clone();
-        for (index, slot) in counters.history.iter().enumerate().take(41) {
-            slot.store(Some(std::sync::Arc::new(super::super::TimedDetection {
+        for index in 0..41 {
+            counters.keep_released(super::super::TimedDetection {
                 at: started + std::time::Duration::from_millis(index as u64 * 10),
                 vision_end: started + std::time::Duration::from_millis(index as u64 * 10),
                 sample: super::super::valid_test_sample(
@@ -1736,7 +1726,7 @@ mod tests {
                 interpolated_join: false,
                 width: 96,
                 height: 96,
-            })));
+            });
         }
         let at = |ms: u64| started + std::time::Duration::from_millis(ms);
         let trigger = |ms: u64| settings.aim_at("not-a-connected-camera", "test", at(ms));
@@ -1762,16 +1752,16 @@ mod tests {
         let rejected = |index: usize| {
             let mut sample = super::super::valid_test_sample(index as u64, 0.0, 0.0, 20.0);
             sample.flags = 0;
-            counters.history[index].store(Some(std::sync::Arc::new(
-                super::super::TimedDetection {
-                    at: at(index as u64 * 10),
-                    vision_end: at(index as u64 * 10),
-                    sample,
-                    interpolated_join: false,
-                    width: 96,
-                    height: 96,
-                },
-            )));
+            let detection = super::super::TimedDetection {
+                at: at(index as u64 * 10),
+                vision_end: at(index as u64 * 10),
+                sample,
+                interpolated_join: false,
+                width: 96,
+                height: 96,
+            };
+            let slot = counters.slot(index as u64);
+            slot.store(Some(std::sync::Arc::new(detection)));
         };
         // Isolated rejected frames are gaps within `gap_break` (docs/09
         // §7), not failures: the shot still interpolates.
@@ -1860,6 +1850,54 @@ mod tests {
                 disc: None,
             })));
         settings
+    }
+
+    /// A6, A10: a reader gets each sample after its position once, in
+    /// sequence order. A frame without a sample is no loss. A sample that
+    /// the vision thread overwrote before the read is counted.
+    #[test]
+    fn fr_trk_001_released_samples_are_read_from_the_position_of_the_reader() {
+        let counters = super::super::PipelineCounters::default();
+        let keep = |seq: u64| {
+            let at = std::time::Instant::now();
+            counters.keep_released(super::super::TimedDetection {
+                at,
+                vision_end: at,
+                sample: super::super::valid_test_sample(seq, 48.0, 48.0, 20.0),
+                interpolated_join: false,
+                width: 96,
+                height: 96,
+            });
+        };
+        let read = |after: Option<u64>| {
+            let released = counters.released_since(after);
+            let seqs: Vec<u64> = released.samples.iter().map(|s| s.sample.seq).collect();
+            (seqs, released.newest, released.overwritten)
+        };
+        assert_eq!(read(None), (vec![], None, 0));
+        [0, 1, 4, 5].into_iter().for_each(keep);
+        assert_eq!(read(None), (vec![0, 1, 4, 5], Some(5), 0));
+        assert_eq!(read(Some(0)), (vec![1, 4, 5], Some(5), 0));
+        assert_eq!(read(Some(5)), (vec![], Some(5), 0));
+        // The ring holds 512 samples: 6 to 87 are gone, and the slots of the
+        // frames 2 and 3 do not count as a loss.
+        (6..600).for_each(keep);
+        let (seqs, newest, overwritten) = read(Some(5));
+        assert_eq!((seqs.len(), seqs[0], newest), (512, 88, Some(599)));
+        assert_eq!(overwritten, 82);
+        // The vision thread writes the sample 598 + 512 during the read.
+        let at = std::time::Instant::now();
+        let newer = super::super::TimedDetection {
+            at,
+            vision_end: at,
+            sample: super::super::valid_test_sample(598 + 512, 48.0, 48.0, 20.0),
+            interpolated_join: false,
+            width: 96,
+            height: 96,
+        };
+        let slot = counters.slot(598);
+        slot.store(Some(std::sync::Arc::new(newer)));
+        assert_eq!(read(Some(597)), (vec![599], Some(599), 1));
     }
 
     /// A10 (`drop-count-restart`): a new start of the pipeline sets

@@ -121,7 +121,12 @@ struct PipelineCounters {
     reopen: AtomicBool,
     /// The format of the open camera.
     format: std::sync::OnceLock<SourceFormat>,
+    /// The last released samples; the sample `seq` is in the slot
+    /// `seq % len`.
     history: Vec<arc_swap::ArcSwapOption<TimedDetection>>,
+    /// The number of the newest released sample + 1; 0 before the first
+    /// one. The vision thread writes it after the slot of the sample.
+    released_end: AtomicU64,
     /// The valid sample that the tracker holds for look-ahead after the
     /// newest frame (FR-DET-009, docs/08 §6.2), if any.
     held: arc_swap::ArcSwapOption<TimedDetection>,
@@ -273,6 +278,7 @@ impl Default for PipelineCounters {
             reopen: AtomicBool::new(false),
             format: std::sync::OnceLock::new(),
             history: (0..512).map(|_| arc_swap::ArcSwapOption::empty()).collect(),
+            released_end: AtomicU64::new(0),
             held: arc_swap::ArcSwapOption::empty(),
             tracker_scale: arc_swap::ArcSwapOption::empty(),
             latest_frame: arc_swap::ArcSwapOption::empty(),
@@ -356,18 +362,14 @@ impl PipelineCounters {
                 self.radius
                     .push(self.start_ms(at(sample.t_us)), sample.r_px);
             }
-            self.history[sample.seq as usize % self.history.len()].store(Some(Arc::new(
-                TimedDetection {
-                    at: at(sample.t_us),
-                    vision_end,
-                    sample,
-                    interpolated_join: item.interpolated_join,
-                    width,
-                    height,
-                },
-            )));
-            self.last_processed_sequence
-                .store(sample.seq, Ordering::Relaxed);
+            self.keep_released(TimedDetection {
+                at: at(sample.t_us),
+                vision_end,
+                sample,
+                interpolated_join: item.interpolated_join,
+                width,
+                height,
+            });
         }
         self.held.store(released.held.map(|sample| {
             Arc::new(TimedDetection {
@@ -380,6 +382,57 @@ impl PipelineCounters {
             })
         }));
     }
+
+    /// Puts a released sample in the history ring.
+    fn keep_released(&self, detection: TimedDetection) {
+        let seq = detection.sample.seq;
+        self.slot(seq).store(Some(Arc::new(detection)));
+        self.last_processed_sequence.store(seq, Ordering::Relaxed);
+        self.released_end.store(seq + 1, Ordering::Release);
+    }
+
+    fn slot(&self, seq: u64) -> &arc_swap::ArcSwapOption<TimedDetection> {
+        &self.history[seq as usize % self.history.len()]
+    }
+
+    /// The newest released sample.
+    fn newest_released(&self) -> Option<Arc<TimedDetection>> {
+        let newest = self.released_end.load(Ordering::Acquire).checked_sub(1)?;
+        self.slot(newest).load_full()
+    }
+
+    /// The released samples after the number `after`, or all samples in the
+    /// ring, in sequence order. It reads only the slots of these samples:
+    /// the input loop calls it some hundred times each second.
+    fn released_since(&self, after: Option<u64>) -> Released {
+        let end = self.released_end.load(Ordering::Acquire);
+        let oldest = end.saturating_sub(self.history.len() as u64);
+        let first = after.map_or(0, |after| after + 1);
+        let mut overwritten = after.map_or(0, |_| oldest.saturating_sub(first));
+        let samples = (first.max(oldest)..end)
+            .filter_map(|seq| {
+                let sample = self.slot(seq).load_full()?;
+                // A lower number: the frame `seq` gave no sample. A higher
+                // number: the vision thread was faster than this loop.
+                overwritten += u64::from(after.is_some() && sample.sample.seq > seq);
+                (sample.sample.seq == seq).then_some(sample)
+            })
+            .collect();
+        Released {
+            samples,
+            newest: end.checked_sub(1),
+            overwritten,
+        }
+    }
+}
+
+/// The answer of [`PipelineCounters::released_since`].
+struct Released {
+    samples: Vec<Arc<TimedDetection>>,
+    /// The number of the newest released sample of the capture run.
+    newest: Option<u64>,
+    /// Samples that the vision thread overwrote before the read (A10).
+    overwritten: u64,
 }
 
 impl TimedDetection {
@@ -906,20 +959,15 @@ impl CameraSettingsStore {
             if !valid {
                 sample.flags = oosst_core::vision::flags::REJECTED;
             }
-            counters.history[index % counters.history.len()].store(Some(Arc::new(
-                TimedDetection {
-                    at,
-                    vision_end: at,
-                    interpolated_join: false,
-                    width: 96,
-                    height: 96,
-                    sample,
-                },
-            )));
+            counters.keep_released(TimedDetection {
+                at,
+                vision_end: at,
+                interpolated_join: false,
+                width: 96,
+                height: 96,
+                sample,
+            });
         }
-        counters
-            .last_processed_sequence
-            .store(frames.len().saturating_sub(1) as u64, Ordering::Relaxed);
         store
     }
 
@@ -1132,23 +1180,19 @@ impl CameraSettingsStore {
     /// queue between the vision thread and the input loop: the vision
     /// thread overwrites the oldest entry and never waits (A4). Samples
     /// overwritten before this call are counted in `forward_overruns`
-    /// (A10).
+    /// (A10). `forwarded_held` is the held sample that the caller already
+    /// has: the call does not return it again.
     pub fn live_aims_since(
         &self,
         id: &str,
         target_id: &str,
         after: Option<LivePosition>,
+        forwarded_held: Option<u64>,
     ) -> LiveAims {
         let mut result = LiveAims {
             gap_break: self.gap_break(id),
             ..LiveAims::default()
         };
-        // Without a calibration, the samples have no aim point. The
-        // calibration wizard measures the scale from them (FR-CAL-007).
-        let calibration = self.aim_calibration(id, target_id).ok();
-        result.calib_version_id = calibration
-            .as_ref()
-            .and_then(|calibration| calibration.version_id.clone());
         let Some(counters) = self
             .performance
             .read()
@@ -1158,37 +1202,47 @@ impl CameraSettingsStore {
         else {
             return result;
         };
+        // A new capture run has its own frame numbers; start over then.
+        let same_run = after.filter(|after| after.run == counters.run);
+        let after_seq = same_run.map(|after| after.seq);
         // Load the held sample before the history: the vision thread
         // stores it after the samples released with it.
         let held = counters.held.load_full();
-        let mut history: Vec<_> = counters
-            .history
-            .iter()
-            .filter_map(|slot| slot.load_full())
-            .collect();
-        history.sort_by_key(|sample| sample.sample.seq);
-        let newest = history.last().map(|sample| sample.sample.seq);
-        // A new capture run has its own frame numbers; start over then.
-        let after_seq = after
-            .filter(|after| after.run == counters.run)
-            .map(|after| after.seq);
-        result.latest = newest
+        let released = counters.released_since(after_seq);
+        counters
+            .forward_overruns
+            .fetch_add(released.overwritten, Ordering::Relaxed);
+        result.last_sample_at = counters.newest_released().map(|sample| sample.at);
+        result.latest = released
+            .newest
             .map(|seq| LivePosition {
                 run: counters.run,
                 seq,
             })
             .or(after);
-        result.last_sample_at = history.iter().map(|sample| sample.at).max();
-        if let (Some(after), Some(newest)) = (after_seq, newest) {
-            let capacity = counters.history.len() as u64;
-            let lost = newest.saturating_sub(after).saturating_sub(capacity);
-            counters.forward_overruns.fetch_add(lost, Ordering::Relaxed);
-        }
         let fresh = |sample: &TimedDetection| match after_seq {
             Some(after) => sample.sample.seq > after,
             // First poll: only samples from the last gap-break interval.
             None => sample.at.elapsed() <= result.gap_break,
         };
+        let held = held.filter(|held| {
+            same_run.is_none_or(|_| forwarded_held != Some(held.sample.seq))
+                && released
+                    .newest
+                    .is_none_or(|newest| held.sample.seq > newest)
+                && fresh(held)
+        });
+        // Most calls find nothing new, and the transform costs more than
+        // the rest of the call.
+        if released.samples.is_empty() && held.is_none() {
+            return result;
+        }
+        // Without a calibration, the samples have no aim point. The
+        // calibration wizard measures the scale from them (FR-CAL-007).
+        let calibration = self.aim_calibration(id, target_id).ok();
+        result.calib_version_id = calibration
+            .as_ref()
+            .and_then(|calibration| calibration.version_id.clone());
         let forward = |sample: &TimedDetection, provisional: bool| {
             let calibration = calibration.as_ref();
             let camera = calibration
@@ -1219,12 +1273,13 @@ impl CameraSettingsStore {
                 provisional,
             }
         };
-        for sample in history.iter().filter(|sample| fresh(sample)) {
-            result.samples.push(forward(sample, false));
-        }
-        result.provisional = held
-            .filter(|held| newest.is_none_or(|newest| held.sample.seq > newest) && fresh(held))
-            .map(|held| forward(&held, true));
+        result.samples = released
+            .samples
+            .iter()
+            .filter(|sample| fresh(sample))
+            .map(|sample| forward(sample, false))
+            .collect();
+        result.provisional = held.map(|held| forward(&held, true));
         result
     }
 
@@ -1236,12 +1291,9 @@ impl CameraSettingsStore {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .get(id)
             .cloned()?;
-        let newest = counters
-            .history
-            .iter()
-            .filter_map(|slot| slot.load_full())
-            .max_by_key(|sample| sample.at);
-        newest.map(|sample| (sample.width, sample.height))
+        counters
+            .newest_released()
+            .map(|sample| (sample.width, sample.height))
     }
 
     /// `trace.gap_break_ms` resolved for the device's camera mode.
@@ -1293,12 +1345,7 @@ impl CameraSettingsStore {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .get(id)
             .cloned()?;
-        counters
-            .history
-            .iter()
-            .filter_map(|slot| slot.load_full())
-            .map(|sample| sample.at)
-            .max()
+        counters.newest_released().map(|sample| sample.at)
     }
 
     /// The newest frame time of the device: the newest released sample or
@@ -1311,13 +1358,7 @@ impl CameraSettingsStore {
             .get(id)
             .cloned()?;
         let held = counters.held.load_full().map(|sample| sample.at);
-        counters
-            .history
-            .iter()
-            .filter_map(|slot| slot.load_full())
-            .map(|sample| sample.at)
-            .max()
-            .max(held)
+        counters.newest_released().map(|sample| sample.at).max(held)
     }
 
     /// The clock of the shot decision timeouts and of the stall check: in a
@@ -1571,6 +1612,25 @@ impl CameraSettingsStore {
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone()
+    }
+
+    /// The selected camera, without a copy of the other settings.
+    pub fn selected_camera(&self) -> Option<String> {
+        self.settings
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .selected_device_id
+            .clone()
+    }
+
+    /// True while the capture of the camera runs. [`Self::performance_for`]
+    /// makes the complete diagnostics document.
+    pub fn is_capturing(&self, device_id: &str) -> bool {
+        self.performance
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(device_id)
+            .is_some_and(|counters| counters.elapsed_us.load(Ordering::Acquire) == 0)
     }
 
     /// True when the selected camera has a calibration, that is a scale,

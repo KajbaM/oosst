@@ -2220,7 +2220,7 @@ pub(crate) async fn forward_camera_samples(
     target_id: &str,
     cursor: &mut CameraCursor,
 ) -> camera::LiveAims {
-    let aims = store.live_aims_since(id, target_id, cursor.classified);
+    let aims = store.live_aims_since(id, target_id, cursor.classified, cursor.provisional);
     let run = |position: Option<camera::LivePosition>| position.map(|position| position.run);
     if run(aims.latest) != run(cursor.classified) {
         // The frame numbers of the former capture run do not apply.
@@ -2382,7 +2382,7 @@ async fn run_inputs(state: AppState) {
             break;
         }
         let Ok(snapshot) = result.await else { break };
-        let selected = state.camera_settings.snapshot().selected_device_id;
+        let selected = state.camera_settings.selected_camera();
         let active = snapshot.needs_devices(decider.is_open(), Instant::now());
         forwarding = None;
         if camera_session != snapshot.session_id {
@@ -2403,10 +2403,7 @@ async fn run_inputs(state: AppState) {
             state.audio.want_for_session();
             if let Some(id) = selected.as_ref() {
                 state.camera_settings.stop_other_session_captures(id);
-                let running = state
-                    .camera_settings
-                    .performance_for(id)
-                    .is_some_and(|stats| stats["running"] == true);
+                let running = state.camera_settings.is_capturing(id);
                 let settings = Arc::clone(&state.camera_settings);
                 let camera_id = id.clone();
                 let open = move || camera::ensure_session_capture(camera_id, settings);

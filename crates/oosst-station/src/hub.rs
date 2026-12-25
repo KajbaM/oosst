@@ -483,8 +483,14 @@ impl Hub {
     /// Sequences one producer event and fans it out.
     pub fn ingest(&self, event: ServerEvent, now: Instant) {
         let station_us = self.station_us(now);
-        // A `state` message comes as text (FR-NET-011, design D2): keep it.
+        let record = (event.kind == "aim" && event.ch == AIM)
+            .then(|| AimRecord::from_event(event.t_us, &event.data))
+            .flatten();
+        // The text of a JSON message, made before the lock. A `state` message
+        // comes as text (FR-NET-011, design D2): keep it. An aim sample needs
+        // no text: clients get it as a binary record.
         let data_text: std::borrow::Cow<'_, str> = match event.text.as_deref() {
+            _ if record.is_some() => "".into(),
             Some(text) => text.into(),
             None => event.data.to_string().into(),
         };
@@ -532,9 +538,6 @@ impl Hub {
         let ring = inner.rings.entry(ch).or_insert_with(Ring::new);
         ring.last_seq += 1;
         let seq = ring.last_seq;
-        let record = (event.kind == "aim" && ch == AIM)
-            .then(|| AimRecord::from_event(event.t_us, &event.data))
-            .flatten();
         let provisional = event.data.get("provisional").and_then(Value::as_bool) == Some(true);
         let body = match record {
             Some(record) => Body::Aim {
