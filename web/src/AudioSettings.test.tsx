@@ -35,6 +35,8 @@ const DEFAULTS = Object.fromEntries(
 
 let patches: Patch[] = [];
 let refuse = false;
+/** Holds the next answer to `GET /api/v1/audio` until the test calls it. */
+let hold: { release?: () => void } | null = null;
 let config = { device_id: 'mic-a', threshold_dbfs: -30, refractory_ms: 500, av_offset_ms: 0 };
 
 function answer(url: string, init?: RequestInit): Response {
@@ -71,12 +73,19 @@ describe('FR-SHOT-013 sound settings without a running capture', () => {
     globalThis.IS_REACT_ACT_ENVIRONMENT = true;
     patches = [];
     refuse = false;
+    hold = null;
     // The simple mode hides the A/V offset (FR-UI-008).
     localStorage.setItem('oosst.v1.view.ui_mode', 'advanced');
     config = { device_id: 'mic-a', threshold_dbfs: -30, refractory_ms: 500, av_offset_ms: 0 };
     vi.stubGlobal(
       'fetch',
-      vi.fn((input: string, init?: RequestInit) => Promise.resolve(answer(input, init))),
+      vi.fn((input: string, init?: RequestInit) => {
+        const response = answer(input, init);
+        const held = hold;
+        if (input !== '/api/v1/audio' || !held) return Promise.resolve(response);
+        hold = null;
+        return new Promise<Response>((done) => (held.release = () => done(response)));
+      }),
     );
     vi.stubGlobal(
       'IntersectionObserver',
@@ -125,6 +134,20 @@ describe('FR-SHOT-013 sound settings without a running capture', () => {
       await pause(450);
     });
   }
+
+  it('fr_shot_013_an_old_answer_does_not_undo_a_stored_change', async () => {
+    // A poll reads the old threshold, and its answer comes after the answer
+    // to the change.
+    const late = (hold = {} as { release?: () => void });
+    await act(() => vi.waitFor(() => expect(late.release).toBeDefined(), { timeout: 3_000 }));
+    await set(field<HTMLInputElement>('audio.abs_threshold_db'), '-25');
+    expect(patches).toEqual([{ audio: { abs_threshold_db: -25 } }]);
+    await act(async () => {
+      late.release?.();
+      await pause(0);
+    });
+    expect(field<HTMLInputElement>('audio.abs_threshold_db').value).toBe('-25');
+  });
 
   it('fr_shot_013_each_change_is_stored_at_once', async () => {
     await set(field<HTMLSelectElement>('audio.device_id'), 'mic-b');

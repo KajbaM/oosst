@@ -1,0 +1,26 @@
+## MODIFIED Requirements
+
+### Requirement: NFR-PERF-011 Priority of the real-time threads
+The camera capture thread of a session, the vision thread and the audio DSP thread SHALL run at a raised thread priority, so that other programs at the normal priority do not delay them. When the operating system refuses the priority, the station SHALL log a warning, SHALL continue at the normal priority, and SHALL show the refusal of the vision thread in the diagnostics.
+
+Priority: M (Must) · Milestone: M9 · Ref: 14 §3 · Origin: OpenSpec change thread-priority
+
+#### Scenario: CPU load of other programs on Windows
+- **WHEN** a simulated camera session runs at 100 fps for 120 s on Windows, and two busy threads for each logical processor run at the normal priority in the test process (`crates/oosst-station/tests/soak.rs`, `OOSST_SOAK_CPU_LOAD`, release build)
+- **THEN** `pipeline_drops` is 0 and `vision_priority_raised` is true
+
+#### Scenario: The priority is active on Windows
+- **WHEN** a station thread raises its priority on Windows (`crates/oosst-station/src/thread_priority.rs`)
+- **THEN** the thread priority is 15 (time critical) for the class of the camera and audio threads, and 2 (highest) for the class of the vision thread
+
+#### Scenario: Linux refuses the priority
+- **WHEN** a station thread raises its priority on Linux without the right for `SCHED_FIFO` and for a negative nice value (`crates/oosst-station/src/thread_priority.rs`)
+- **THEN** the thread continues at the normal priority, the station logs "Could not raise the thread priority", and the answer is false
+
+#### Scenario: A new thread does not get the raised priority
+- **WHEN** a raised thread starts another thread on Linux
+- **THEN** the new thread has the normal priority
+
+#### Scenario: New preview client during a mode change
+- **WHEN** a preview client comes while a mode change stops the capture of a session (`crates/oosst-station/src/camera/capture_tests.rs`)
+- **THEN** the client does not open the camera; it waits at most 3 s for the capture thread of the session, which has the raised priority

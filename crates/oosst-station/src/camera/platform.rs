@@ -355,9 +355,10 @@ fn stream_pipeline(
     ready: Option<&std::sync::mpsc::SyncSender<Result<(), String>>>,
     limits: PreviewLimits,
 ) -> Result<(), String> {
-    let mut next = run_pipeline(id, settings, &frames, session_capture, ready, limits)?;
+    let mut next = run_pipeline(id, settings, &frames, session_capture, ready, limits, true)?;
     while next != Next::End {
-        if next == Next::ReopenAfterSession {
+        let waits = next == Next::ReopenAfterSession;
+        if waits {
             // The thread of the session has the raised priority, and the
             // thread of this client has not (docs/14 §3).
             let deadline = std::time::Instant::now() + SESSION_REOPEN;
@@ -368,7 +369,8 @@ fn stream_pipeline(
                 std::thread::sleep(Duration::from_millis(10));
             }
         }
-        next = run_pipeline(id, settings, &frames, false, None, limits)?;
+        // A client that waited opens the camera, also without the session.
+        next = run_pipeline(id, settings, &frames, false, None, limits, !waits)?;
     }
     Ok(())
 }
@@ -389,6 +391,7 @@ fn run_pipeline(
     session_capture: bool,
     ready: Option<&std::sync::mpsc::SyncSender<Result<(), String>>>,
     limits: PreviewLimits,
+    waits_for_session: bool,
 ) -> Result<Next, String> {
     let start = settings.capture_start(id);
     let starting = start
@@ -400,6 +403,18 @@ fn run_pipeline(
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .get(id)
         .cloned();
+    // A client that comes during a mode change waited for the lock above.
+    // The thread of the session opens the camera again, as for the clients
+    // of the capture that stopped.
+    if waits_for_session
+        && !session_capture
+        && existing.as_ref().is_some_and(|counters| {
+            counters.elapsed_us.load(Ordering::Acquire) != 0
+                && next_capture(counters, frames) == Next::ReopenAfterSession
+        })
+    {
+        return Ok(Next::ReopenAfterSession);
+    }
     if let Some(counters) =
         existing.filter(|counters| counters.elapsed_us.load(Ordering::Acquire) == 0)
     {

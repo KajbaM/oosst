@@ -125,6 +125,9 @@ export default function AudioSettings({ canTeach = true }: { canTeach?: boolean 
   // The edits that the station has not confirmed yet. Each poll takes the
   // values of the station and keeps these, so a poll does not undo an edit.
   const edits = useRef<Partial<AudioConfig>>({});
+  // Counts the changes that the station answered. A poll that started before
+  // such an answer can hold the old values, so the page does not use it.
+  const answers = useRef(0);
   const thresholdTimer = useRef<number | undefined>(undefined);
   // FR-UI-008: the simple mode hides the A/V offset. The refractory time
   // is basic (FR-SET-003).
@@ -151,11 +154,13 @@ export default function AudioSettings({ canTeach = true }: { canTeach?: boolean 
     let timer: number | undefined;
     async function poll() {
       const started = performance.now();
+      const before = answers.current;
       let capturing = false;
       try {
         const current = await requestJson<AudioStatus>('/api/v1/audio');
         if (!active) return;
         capturing = current.running;
+        if (before !== answers.current) return;
         setStatus(current);
         setConfig({ ...current.config, ...edits.current });
       } catch (reason) {
@@ -188,6 +193,7 @@ export default function AudioSettings({ canTeach = true }: { canTeach?: boolean 
       });
       // The start stored all values of the page.
       edits.current = {};
+      answers.current += 1;
       setStatus(next);
       setConfig(next.config);
     } catch (reason) {
@@ -204,6 +210,7 @@ export default function AudioSettings({ canTeach = true }: { canTeach?: boolean 
       if (open[key] === edit[key]) delete open[key];
     }
     edits.current = open;
+    answers.current += 1;
   }
 
   /**
