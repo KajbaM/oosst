@@ -73,12 +73,18 @@ async fn station_aims(params: CalibrationParams, u: f64, v: f64) -> Vec<(f64, f6
     let blank = vec![200; 96 * 96];
     let frame = LumaFrame::packed(96, 96, &blank).expect("frame");
     let started = Instant::now();
-    let mut cursor = crate::CameraCursor::default();
+    let mut cursor = crate::inputs::CameraCursor::default();
     for k in 0..8_u64 {
         let released = tracker.process(&frame, k as i64 * 10_000, k, &detector, None);
         camera.record_test_output(CAMERA, &released, started, (96, 96));
-        crate::forward_camera_samples(&camera, &station.commands, CAMERA, TARGET, &mut cursor)
-            .await;
+        crate::inputs::forward_camera_samples(
+            &camera,
+            &station.commands,
+            CAMERA,
+            TARGET,
+            &mut cursor,
+        )
+        .await;
     }
     client.collect(Duration::from_millis(400)).await;
     let aims: Vec<(f64, f64)> = client
@@ -218,7 +224,7 @@ async fn fr_cal_015_aim_samples_resolve_to_one_version() {
     let blank = vec![200; 96 * 96];
     let frame = LumaFrame::packed(96, 96, &blank).expect("frame");
     let started = Instant::now();
-    let mut cursor = crate::CameraCursor::default();
+    let mut cursor = crate::inputs::CameraCursor::default();
     let mut second = None;
     for k in 0..60_u64 {
         if k == 30 {
@@ -233,7 +239,8 @@ async fn fr_cal_015_aim_samples_resolve_to_one_version() {
         let detector = Fixed(CENTRE + 0.1 * (k % 5) as f64, CENTRE);
         let released = tracker.process(&frame, k as i64 * 10_000, k, &detector, None);
         camera.record_test_output(CAMERA, &released, started, (96, 96));
-        crate::forward_camera_samples(&camera, &commands, CAMERA, TARGET, &mut cursor).await;
+        crate::inputs::forward_camera_samples(&camera, &commands, CAMERA, TARGET, &mut cursor)
+            .await;
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
     let second = second.expect("second version");
@@ -660,7 +667,7 @@ async fn fr_cal_015_the_selection_of_another_camera_uses_the_values_of_that_came
     };
     let select = async |id: &str| {
         camera.select_test_camera(id, TARGET, 4.0);
-        crate::apply_selected_camera(&state)
+        crate::camera_api::apply_selected_camera(&state)
             .await
             .expect("selection");
     };
@@ -687,7 +694,7 @@ async fn fr_cal_015_the_selection_of_another_camera_uses_the_values_of_that_came
 
     // A camera without a calibration of the target has no version.
     camera.select_test_camera("third-camera", "another_target", 4.0);
-    crate::apply_selected_camera(&state)
+    crate::camera_api::apply_selected_camera(&state)
         .await
         .expect("selection");
     assert!(camera.calibration_version(TARGET).is_none());
@@ -834,7 +841,7 @@ async fn fr_cal_015_an_equipment_change_keeps_the_values_of_each_profile_and_cam
     };
     let select_camera = async |id: &str| {
         camera.select_test_camera(id, TARGET, 4.0);
-        crate::apply_selected_camera(&state)
+        crate::camera_api::apply_selected_camera(&state)
             .await
             .expect("selection");
     };
@@ -929,7 +936,7 @@ async fn fr_cal_015_a_version_without_a_camera_gets_the_selected_camera_at_the_s
     let id = import().await;
     assert_eq!(import().await, id, "one new version only");
     camera.select_test_camera("second-camera", TARGET, 4.0);
-    crate::apply_selected_camera(&state)
+    crate::camera_api::apply_selected_camera(&state)
         .await
         .expect("selection");
     let version = camera.calibration_version(TARGET).expect("version");
@@ -1036,7 +1043,7 @@ async fn feed(
     camera: &camera::CameraSettingsStore,
     commands: &mpsc::Sender<Command>,
     tracker: &mut Tracker,
-    cursor: &mut crate::CameraCursor,
+    cursor: &mut crate::inputs::CameraCursor,
     started: Instant,
     ks: std::ops::Range<u64>,
 ) {
@@ -1046,7 +1053,7 @@ async fn feed(
         let detector = Fixed(CENTRE + 0.1 * (k % 5) as f64, CENTRE);
         let released = tracker.process(&frame, k as i64 * 10_000, k, &detector, None);
         camera.record_test_output(CAMERA, &released, started, (96, 96));
-        crate::forward_camera_samples(camera, commands, CAMERA, TARGET, cursor).await;
+        crate::inputs::forward_camera_samples(camera, commands, CAMERA, TARGET, cursor).await;
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
 }
@@ -1128,7 +1135,7 @@ async fn fr_cal_012_nudge_creates_a_version() {
         TrackerConfig::from_settings(&former_jump_settings(), 10_000, ScaleHints::default())
             .expect("tracker configuration");
     let mut tracker = Tracker::new(config);
-    let mut cursor = crate::CameraCursor::default();
+    let mut cursor = crate::inputs::CameraCursor::default();
     let started = Instant::now();
     feed(
         &camera,
@@ -1232,7 +1239,7 @@ async fn fr_cal_012_nudge_creates_a_version() {
     // session also goes to the camera.
     let app = axum::Router::new()
         .route("/zero", axum::routing::post(change_zero))
-        .route_layer(axum::middleware::from_fn(crate::change_task))
+        .route_layer(axum::middleware::from_fn(crate::router::change_task))
         .with_state(state.clone());
     let body = json!({"change": {"kind": "set", "x_mm": 3.0, "y_mm": 4.0}, "scope": "from_now"});
     let request = axum::http::Request::post("/zero")
@@ -1382,7 +1389,7 @@ async fn fr_cal_015_changes_after_the_wizard_keep_its_zero_and_scale() {
         TrackerConfig::from_settings(&former_jump_settings(), 10_000, ScaleHints::default())
             .expect("tracker configuration");
     let mut tracker = Tracker::new(config);
-    let mut cursor = crate::CameraCursor::default();
+    let mut cursor = crate::inputs::CameraCursor::default();
     let started = Instant::now();
     feed(
         &camera,

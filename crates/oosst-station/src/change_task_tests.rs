@@ -111,7 +111,7 @@ async fn nfr_rel_015_a_panic_of_a_change_gives_an_error_answer() {
                 assert!(std::env::args().count() == 0, "a defect of the handler");
             }),
         )
-        .route_layer(axum::middleware::from_fn(crate::change_task));
+        .route_layer(axum::middleware::from_fn(crate::router::change_task));
     let answer = app
         .oneshot(change(80, "POST", "/x", &json!({})))
         .await
