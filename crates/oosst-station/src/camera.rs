@@ -16,6 +16,7 @@ pub(crate) mod controls;
 pub(crate) mod debug;
 mod devices;
 pub(crate) mod frame_time;
+mod jpeg_scan;
 mod live_mode;
 mod luma;
 // Only the V4L2 and the Media Foundation adapters open a camera without a
