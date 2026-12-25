@@ -45,6 +45,10 @@ Priority: M (Must) · Milestone: M7 · Ref: 17 §2 · Origin: `docs/archive/04-f
 - **WHEN** a `coach` client sends `session.discard` or changes a Network or Data setting
 - **THEN** the station refuses it with `not_allowed`, and the coach can still run session control, nudges, notes and undo
 
+#### Scenario: Settings of a coach
+- **WHEN** a `coach` client changes `storage.backups_keep`, or opens Settings → **Station** (`crates/oosst-station/src/access.rs`, `web/e2e/lanPairing.spec.ts`)
+- **THEN** the station answers 403 `not_allowed` for each change of the groups `network`, `station` and `storage`, and the page does not show the fields of these groups
+
 #### Scenario: Owner is never granted remotely
 - **WHEN** a station runs without `--headless`, and a client from a non-loopback address connects, with or without a token
 - **THEN** the station never gives it the role `owner`, and a stored owner token gives no role

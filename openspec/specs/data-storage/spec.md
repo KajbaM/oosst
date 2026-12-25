@@ -189,7 +189,7 @@ Priority: M (Must) · Milestone: M8 · Ref: 16 §7 · Origin: `docs/archive/04-f
 - **THEN** the station answers 409 `conflict` with both titles and start times, and the History view asks "Replace", "Copy" or "Cancel"; Replace imports again with `on_conflict=replace` and the stored session is replaced; Cancel changes nothing
 
 #### Scenario: Refused file
-- **WHEN** the file is not an OOSST library, has a newer schema version, or does not hold exactly one session
+- **WHEN** the file is not an OOSST library, has a newer schema version, has a view or a trigger that no OOSST library has, or does not hold exactly one session (`crates/oosst-station/src/history/archive_tests.rs`)
 - **THEN** the station answers 400 and the library does not change
 
 #### Scenario: Transaction
@@ -206,7 +206,7 @@ Priority: M (Must) · Milestone: M8 · Ref: 16 §7 · Origin: `docs/archive/04-f
 
 #### Scenario: Replace of the held ended session stays
 - **WHEN** the user ends a session in Live, and then imports a file of the same session with other content with `on_conflict=replace`
-- **THEN** the answer has `"status": "replaced"`, and 2 s later the stored session still has the content of the file
+- **THEN** the answer has `"status": "replaced"`, Live has no session, 2 s later the stored session still has the content of the file, and a later change of the notes keeps the title of the file (`crates/oosst-station/tests/session_archive.rs`)
 
 #### Scenario: Replace of the active session is refused
 - **WHEN** a client imports a file with `on_conflict=replace` for the created, running or paused session
@@ -223,6 +223,14 @@ Priority: M (Must) · Milestone: M8 · Ref: 16 §7 · Origin: `docs/archive/04-f
 #### Scenario: The page after an import
 - **WHEN** History shows shot 4 of a session and the user imports a session with two shots (`web/e2e/episodeReplay.spec.ts`)
 - **THEN** History opens the imported session with its shot 2
+
+#### Scenario: Rows of other tables
+- **WHEN** a prepared file has a `paired_client` row and an `app_setting` row, each with a `session_id` column (`crates/oosst-station/src/history/archive_tests.rs`)
+- **THEN** the import adds the session, and the library has no new paired client and no new setting
+
+#### Scenario: Library with its own calibration of a target
+- **WHEN** the library has a calibration profile for the equipment and the second target of a session file, with another id than in the file (`crates/oosst-station/src/history/tests_faces.rs`)
+- **THEN** the import adds the calibration versions of the file to the profile of the library and keeps the calibration events of both faces, the current version of that profile does not change, and a second import of the file is `identical`
 
 ### Requirement: FR-DATA-004 Session export formats
 The system SHALL export a session as a `.oosst` session file, CSV of the shots and of the trace, a JSON summary, a PDF report and PNG or SVG images of the target. An export SHALL need no free space on the disk of the station.
@@ -243,7 +251,7 @@ Priority: M (Must) · Milestone: M8 · Ref: 16 §7 · Origin: `docs/archive/04-f
 
 #### Scenario: Trace CSV marks the gaps
 - **WHEN** the user exports the trace CSV of a shot whose trace has a gap
-- **THEN** each sample is one row with `shot, t_s, rel_s, x_mm, y_mm, flags`, and the first sample after the gap has the flag `break`
+- **THEN** each sample is one row with `shot, t_s, rel_s, x_mm, y_mm, flags, kind`, the first sample after the gap has the flag `break`, and `kind` separates sighter 1 from match shot 1
 
 #### Scenario: JSON summary is versioned and has no raw streams
 - **WHEN** the user exports the JSON summary
@@ -272,6 +280,10 @@ Priority: M (Must) · Milestone: M8 · Ref: 16 §7 · Origin: `docs/archive/04-f
 #### Scenario: Export on a full disk
 - **WHEN** the disk of the station is full, or its temporary folder is not usable, and the user exports the `.oosst` session file (`crates/oosst-station/tests/session_archive.rs`)
 - **THEN** the browser downloads the complete session file
+
+#### Scenario: Calibration shots in the JSON summary
+- **WHEN** the user exports the JSON summary of a session with one calibration shot and one match shot
+- **THEN** the shot list has both shots, and `series` has only the series of the match shot
 
 ### Requirement: FR-DATA-006 Automatic daily backups with a keep count
 The station SHALL write an automatic backup of the library at the start and then once per day, SHALL keep the newest `storage.backups_keep` automatic backups (default 7, 0: none) and every manual backup, and SHALL restore a backup on request. Both SHALL run only without an open session. It SHALL list only complete backups and refuse a damaged one. A restore SHALL keep the paired clients.

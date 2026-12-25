@@ -60,6 +60,10 @@ Priority: S (Should) · Milestone: M8 · Ref: 11 §6 · Origin: `docs/archive/04
 - **WHEN** the station answers the progress request with an error
 - **THEN** the Progress sub-tab shows the error and not an empty chart
 
+#### Scenario: Refresh of the progress
+- **WHEN** the user refreshes History on the Progress tab (`web/src/historyLoads.test.tsx`)
+- **THEN** the browser reads the progress data again
+
 ### Requirement: FR-HIST-003 Personal bests per discipline and preset
 History SHALL show, for each discipline and preset, the best total of a complete session, the best series and the best average per 10 shots, with the date and the session, in a table of the Progress sub-tab that clips no text.
 

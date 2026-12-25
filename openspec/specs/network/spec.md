@@ -92,6 +92,10 @@ Priority: M (Must) · Milestone: M5 · Ref: 17 §3.8 · Origin: `docs/archive/04
 - **WHEN** a client subscribes to perf
 - **THEN** the station sends one message per second with cap_fps, proc_fps, drops, latency p50 and p95, CPU and tracking quality
 
+#### Scenario: Page without a live trace
+- **WHEN** no aim sample arrives for one second (`web/src/streamWake.test.ts`)
+- **THEN** the client asks the browser for no frame callback, and `client.perf` has no `render_fps` until the next aim sample
+
 ### Requirement: FR-NET-008 REST API per 17 §4
 The station SHALL serve the REST API of `17` §4 under `/api/v1`. A client that is not on the loopback address SHALL need a client token, except for the public routes (UI files, `GET /api/v1/info`, pairing). Each error SHALL use the matching HTTP status and the body `{"error":{"code","message","details"}}`.
 
@@ -210,6 +214,10 @@ Priority: M (Must) · Milestone: M7 · Ref: 17 §2 · Origin: `docs/archive/04-f
 #### Scenario: Paired client receives cues
 - **WHEN** a paired `viewer` client is connected during a timed phase
 - **THEN** it receives `signal.cue` on the `timer` channel, and its default signal choice is `visual`
+
+#### Scenario: Settings of a coach
+- **WHEN** a `coach` client changes `storage.backups_keep`, or opens Settings → **Station** (`crates/oosst-station/src/access.rs`, `web/e2e/lanPairing.spec.ts`)
+- **THEN** the station answers 403 `not_allowed` for each change of the groups `network`, `station` and `storage`, and the page does not show the fields of these groups
 
 ### Requirement: FR-NET-004 mDNS advertisement
 With LAN access and `network.mdns` on, the station SHALL advertise `_oosst._tcp` with mDNS and a persistent station id. The Network page SHALL show the LAN URLs, the mDNS URL and a QR code. An mDNS failure SHALL NOT stop the station.

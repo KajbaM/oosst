@@ -175,6 +175,10 @@ Priority: M (Must) · Milestone: M8 · Ref: 11 §2 · Origin: `docs/archive/04-f
 - **WHEN** `metrics.control_time_ms`, `metrics.s2_window_ms`, `metrics.da_mode` and `trace.trace_gap_ms` change after shot 3 of a session, and three more shots follow
 - **THEN** all six shots use the values of the session creation, live and in a History read, and the next session uses the new values
 
+#### Scenario: Interval after a restore and after a new kind
+- **WHEN** a session has 6 shots, the user deletes the shots 5 and 4, restores shot 5 and sets the kind of shot 2 to `calibration` (`crates/oosst-station/src/session_actor/tests_live_metrics.rs`)
+- **THEN** within 2 s the live `interval_s` of shot 5 is the time from shot 3, and the one of shot 3 is the time from shot 1
+
 ### Requirement: FR-MET-006 Correlation analysis between any two metrics
 The system SHALL compute, for two lists of paired values, n, the Pearson correlation r, the least-squares slope and intercept, and the two-sided p-value of r (t-test with df = n − 2). The values other than n SHALL be `null` when n is below the minimum n (`analysis.min_n_correlation`, default 5) or when a list has no variance. The UI SHALL read these values from the core through WASM.
 

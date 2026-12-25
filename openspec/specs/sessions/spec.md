@@ -67,6 +67,14 @@ Priority: M (Must) · Milestone: M4 · Ref: 12 §2 · Origin: `docs/archive/04-f
 - **WHEN** a paused session is marked recovered after a crash
 - **THEN** the status is RECOVERED, and the open pause ends at the time of the mark
 
+#### Scenario: Stop of the station during a pause
+- **WHEN** the station stops while a session is paused, and then starts again
+- **THEN** the stored session is `recovered`, and its stored pause and phase end at the last stored time of the session
+
+#### Scenario: New session while a session waits for Start
+- **WHEN** a match waits for Start, and a client makes a new session
+- **THEN** the station deletes the session that did not start, and the new session is the current one
+
 ### Requirement: FR-SES-003 Pause with shot rejection and a timer stop
 While a session is paused, the engine SHALL reject each shot with the reason `paused` and SHALL stop the session active time and the phase timer. The setting `session.pause_stops_timer` false, or the preset, SHALL keep the phase timer running.
 
@@ -96,6 +104,10 @@ Priority: M (Must) · Milestone: M5 · Ref: 12 §7 · Origin: `docs/archive/04-f
 #### Scenario: Summary shows metrics and group statistics
 - **WHEN** the user ends a session
 - **THEN** the summary shows metric averages and group statistics per series and for the session
+
+#### Scenario: Countdown of the discard
+- **WHEN** the user discards a session and the station sends no state message for 4 s (`web/src/Notifications.test.tsx`)
+- **THEN** the toast counts from 10 s to 6 s, and the next state message sets the time of the station
 
 ### Requirement: FR-SES-005 Shot kinds, statuses and the out-of-window flag
 The engine SHALL give each shot a kind (match, sighter, practice, calibration) and a status (valid, deleted, excluded, unscored). A shot outside a series window SHALL get the `out_of_window` flag and the policy of its phase (`flag`, `zero` or `reject`). In free training the sighter toggle SHALL mark the next shots as sighters.
@@ -134,6 +146,10 @@ Priority: M (Must) · Milestone: M4 · Ref: 12 §1, §3.1, §4 · Origin: `docs/
 - **WHEN** the user selects shot 1 on the target and a new session starts (`web/e2e/live.spec.ts`)
 - **THEN** the target shows the last shot of the new session
 
+#### Scenario: Sighter switch at the shot time
+- **WHEN** the user switches sighters on at 2 s and off at 4 s in free training, and then the decisions of shots at 1 s, 3 s and 5 s come
+- **THEN** the shots are practice, sighter and practice
+
 ### Requirement: FR-SES-006 Undo, restore and delete with audit
 The engine SHALL soft-delete the last valid shot on Undo, delete any shot on Delete and give a deleted shot back on Restore, with an audit entry for each change. Deleted shots SHALL have no display number, and the later shots SHALL be renumbered.
 
@@ -158,6 +174,10 @@ Priority: M (Must) · Milestone: M4 · Ref: 12 §4 · Origin: `docs/archive/04-f
 #### Scenario: Button names use the shown number
 - **WHEN** a screen reader reads the Replay, Delete or Restore button of a shot row
 - **THEN** the button name contains the number that the row shows, and the button name of a deleted row identifies the shot without a display number
+
+#### Scenario: Undo after an exclusion
+- **WHEN** a session has shots 1 and 2, the user excludes shot 2 and presses Undo
+- **THEN** shot 1 is deleted, shot 2 is still excluded, and a second Undo is refused
 
 ### Requirement: FR-SES-007 Series assignment and series totals
 The engine SHALL give each shot a `series_index`: one series per window in windowed phases, else `floor((n−1)/series_size) + 1` over the valid shots of the phase. The engine SHALL make one series row with the totals for each series.

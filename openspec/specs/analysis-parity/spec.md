@@ -81,6 +81,10 @@ Priority: M (Must) · Milestone: M5 · Ref: 12 §2 · Origin: `docs/design/03-an
 - **WHEN** a 10 m air pistol qualification starts with preview on and a shot arrives at 10 s
 - **THEN** the shot is rejected with `preview`, the first phase still ends by time at 900 s, a shot after preview is switched off is created, and preview cannot be switched on while the session is paused
 
+#### Scenario: Preview at the shot time
+- **WHEN** the preview is on from 2 s to 6 s, and the decisions of a shot at 1 s and of a shot at 4 s come after these changes, or the user promotes the sound of 4 s after 6 s
+- **THEN** the shot at 1 s counts, and the engine refuses the shot at 4 s with `preview`
+
 ### Requirement: FR-PAR-011 Expose the camera's power-line-frequency control
 The camera settings SHALL expose the power-line-frequency control of the camera. The station SHALL detect a brightness modulation of the frame means at 100 Hz or 120 Hz and SHALL warn when its amplitude is at least `ui.footer.flicker_warn_pct` (default 2 %) of the mean brightness.
 
@@ -251,6 +255,10 @@ Priority: M (Must) · Milestone: M8 · Ref: 11 §5 · Origin: `docs/design/03-an
 - **WHEN** the user opens the scope graphs panel and selects each tab
 - **THEN** the panel shows the Distance, Coordination, Shift, Speed, Intervals and Probability graph for the statistics scope
 
+#### Scenario: Session with a target swap
+- **WHEN** a session has shot 1 on the precision target and shots 2 and 3 on the rapid fire target, the user opens the Probability graph, and then selects shot 1 (`web/src/historyLoads.test.tsx`)
+- **THEN** the graphs first use shots 2 and 3 with the rapid fire target, then shot 1 with the precision target, and name the target
+
 ### Requirement: FR-PAR-006 Compare with model
 History SHALL let the user select another saved session as a model, and SHALL show the model's scope curves (all its valid shots) as a second series on the Distance, Coordination, Shift and Speed graphs.
 
@@ -304,6 +312,10 @@ Priority: S (Should) · Milestone: M8 · Ref: 09 §6.1 · Origin: `docs/design/0
 #### Scenario: Skipped shot and the next change
 - **WHEN** a change to 15 000 µs skips a shot, because it has no stored sample at the new time, and the owner then sets 0 µs
 - **THEN** the other shots move back and the skipped shot keeps its time, and History shows the number of moved and skipped shots
+
+#### Scenario: Edit after a delay change
+- **WHEN** the user ends a session, sets the shot delay to 4000 µs in History and then edits the session (`crates/oosst-station/src/session_actor/tests_live_metrics.rs`)
+- **THEN** the stored session still has `shot_delays_us` 4000
 
 ### Requirement: FR-PAR-015 PDF report with selectable sections
 History SHALL make a PDF session report with selectable sections: general information, all shots on one target, series with shot details, the graphs and the coach notes.

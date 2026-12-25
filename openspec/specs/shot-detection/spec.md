@@ -121,6 +121,10 @@ Priority: M (Must) · Milestone: M3/M4 · Ref: 09 §5 · Origin: `docs/archive/0
 - **WHEN** 5 live shots at −2 dBFS are accepted, and then a dry click at −16 dBFS comes with a similarity of 0.9 to the taught dry shot, and then the same sound with a similarity of 0.2
 - **THEN** the click is accepted with the status `skipped` for G5, and the other sound is rejected with `relative_level`; after 3 accepted dry clicks, a dry click at −29 dBFS is rejected with `relative_level`
 
+#### Scenario: Another microphone in a session
+- **WHEN** a session has 3 accepted shots at −3 dBFS from one microphone, the same microphone reconnects and gives a sound at −16 dBFS, and then another microphone gives a sound 100 ms after the last accepted shot, three shots near −16 dBFS and a sound at −29 dBFS (`crates/oosst-station/src/shot_decision.rs`)
+- **THEN** the first sound is rejected with `relative_level`, the second with `refractory`, the three shots are accepted (G5 `skipped` for the first), and the last sound is rejected with `relative_level`
+
 ### Requirement: FR-SHOT-006 Decision timing within NFR-LAT-004
 The station SHALL decide a candidate when an aim sample with `t ≥ t_shot` arrives (with G7 on: `t ≥ t_shot + shot.confirm_window_ms`), or at the timeout `t_shot + max(interp_max, confirm_window if G7) + 50 ms`. It SHALL send `shot.created` at the decision and `shot.updated` after the post-shot window.
 
@@ -232,6 +236,10 @@ Priority: S (Should) · Milestone: M4 · Ref: 09 §8 · Origin: `docs/archive/04
 #### Scenario: Snippets that are not stored
 - **WHEN** 17 snippets wait for a decision that does not come, or the session has more rejected snippets than the limit (`crates/oosst-station/src/session_actor/tests_storage.rs`, `web/src/coach/SoundLogPanel.test.tsx`)
 - **THEN** `snippets_dropped` or `snippets_capped` counts each lost snippet, each client gets the new count, and the sound event log panel shows each count that is not 0
+
+#### Scenario: Rejection counts of gates and engine
+- **WHEN** the sound gates refuse 5 sounds with `preview` and the engine then refuses a manual camera shot with `preview`
+- **THEN** the session has 6 sound events and the count 6 for `preview`
 
 ### Requirement: FR-SHOT-013 Live audio meter
 The Settings view SHALL show a live audio meter with the level, the noise floor, the effective trigger level, a peak hold of 1.5 s with a reset button, and a dot for each recent decision coloured by decision with the reason in the tooltip. Under the meter it SHALL show a 5 s scrolling envelope plot.
