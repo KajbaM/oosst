@@ -13,6 +13,7 @@ The standard Bluetooth Heart Rate Service covers the watch and most chest straps
 | Broadcast during an activity | Yes, with the activity setting "Broadcast Heart Rate" | Same manual, page 31 |
 | RR intervals over Bluetooth | Probably not. **Not verified for the Venu 4** | Users report none on [another Garmin watch](https://forums.garmin.com/sports-fitness/running-multisport/f/forerunner-745/243411/broadcast-heart-rate-r-r-intervals) and on a [Garmin wrist band](https://wearablesignal.com/garmin-cirqa-hrv-tracking/) |
 | Respiration rate over Bluetooth | No | The Heart Rate Service has no field for it. The manual shows respiration only on the watch |
+| Broadcast without the activity timer | Not verified. Another Garmin watch sent its heart rate only after the user opened the activity "Virtual Run", without a start of the timer | [Test of a Forerunner 245](https://github.com/laris-co/pulse-heartrate-ble-issue273) (2026). The Venu 4 also has this activity (manual, page 16) |
 | Update rate, pairing need, connections at one time | Not verified | Test task 7.1 |
 
 ## What Changes

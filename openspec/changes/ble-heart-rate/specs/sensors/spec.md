@@ -25,6 +25,14 @@ Priority: S (Should) · Milestone: M11 · Ref: 18 §4 · Origin: project owner r
 - **WHEN** a sensor sends 60 notifications without RR intervals
 - **THEN** the device card shows "Heart rate only, no beat times"
 
+#### Scenario: Device without the service in the scan
+- **WHEN** another program widens the scan, and Bluetooth reports one device with 0x180D and one device without it
+- **THEN** the list has only the device with 0x180D
+
+#### Scenario: Bluetooth is blocked
+- **WHEN** the system blocks the Bluetooth adapter and the user starts "Find sensors"
+- **THEN** no scan starts, and the UI shows "Bluetooth is blocked" and not "no sensor found"
+
 ### Requirement: FR-SEN-012 Beat times from RR intervals
 The core SHALL calculate the time of each beat from the sum of the RR intervals and the arrival times of the notifications. It SHALL give the residual and SHALL mark the constant offset as not known. A lost notification SHALL start a new chain. The stored RR records SHALL NOT change.
 

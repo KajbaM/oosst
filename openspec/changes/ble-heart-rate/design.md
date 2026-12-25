@@ -14,14 +14,17 @@ The table compares the options. The versions and licences are from crates.io on 
 | SimpleBLE binding | Linux, Windows | Not an OSI licence | Rejected |
 | Own code on `zbus` and `windows` | Both | — | Rejected for now: more code to maintain. It has no C library |
 
-- `btleplug` and `bluer` use the C library `libdbus` on Linux. The release `.deb` depends only on `libc6`, and a test checks this. The feature `vendored` of the crate `dbus` links the library statically, so a system without it can start the station. ADR-026 has this condition.
-- BlueZ 5.72 on Ubuntu 24.04 allows a D-Bus call to `org.bluez` for each user (policy file `bluetooth.conf`). The service user `oosst` thus needs no extra group there. Raspberry Pi OS is not verified (task 7.4).
+- `btleplug` uses the C library `libdbus` on Linux. The feature `vendored` of the crate `dbus` links it statically, so a system without it can start the station. ADR-026 has the measurements and the licence. *Corrected 2026-12-25:* the existing test of the `.deb` reads only the text `Depends: libc6`. It does not see a new dynamic library, so task 4.2 adds a test of the binary.
+- The service user `oosst` needs no extra group. *Verified 2026-12-25* on a Raspberry Pi 4 with BlueZ 5.82 (Raspberry Pi OS, Debian 13): as this user, a program can list the devices, turn the adapter on, scan and advertise. The policy file `bluetooth.conf` allows it for each user, as on Ubuntu 24.04 with BlueZ 5.72.
+- **Bluetooth can be blocked (rfkill).** The adapter of the test Raspberry Pi was soft-blocked, and the state came back after a restart. The cause is not known. BlueZ then answers only "Failed", and `/dev/rfkill` belongs to `root`, so the station cannot remove the block. The station must read `PowerState` (`off-blocked`) or `/sys/class/rfkill` and show the command for the owner. After the block was removed, BlueZ turned the adapter on without a command.
 
 ### 2. BLE is a local device link, not a network connection
 A14 and NFR-SEC-002 forbid outbound network connections. A BLE link to a selected sensor has no IP address and no route to the internet, as the USB camera. ADR-026 records this reading. The station connects only to the device that the user selected (FR-SEN-002). The owner must accept it (Q-SEN-3).
 
 ### 3. The scan runs only on request
-A scan of 15 s starts with "Find sensors" and lists only devices that advertise 0x180D. The list does not go to the log or to the disk, because the names of other people's devices are private.
+A scan of 15 s starts with "Find sensors" and lists only devices that advertise 0x180D. The station does not write the list to the log or to the disk, because the names of other people's devices are private.
+- The station checks the service of each device again. BlueZ joins the filters of all programs on the computer, so a scan of another program can add other devices ([`btleplug` README](https://github.com/deviceplug/btleplug), read 2026-12-25).
+- *Corrected 2026-12-25:* BlueZ itself writes the names that it finds to `/var/lib/bluetooth/<adapter>/cache/`. A scan of 15 s without a filter on the test Raspberry Pi made one such file. Only `root` can read or delete it. The station cannot prevent this. The privacy page of the user documentation tells it.
 
 ### 4. Beat times come from the RR chain
 A notification arrives up to one second after its last beat. So an arrival time minus a constant is not a beat time. The sum of the RR intervals gives the distance between the beats with a step of 1/1024 s. The core puts a line through the lower envelope of (arrival − chain time).
@@ -51,6 +54,36 @@ The keys have a namespace (`docs/design/18` §5): `hr.bpm_at_shot` (mean over 5 
 
 - "Delete physiological data" cannot change the backups. The dialog tells this and links to the list of backups.
 
+### 7. States of the Bluetooth link
+Each state has its own text for the user. The prototype separated the first five on Linux with a simulated BlueZ service.
+
+| State | Evidence on Linux | Text for the user |
+|---|---|---|
+| No D-Bus system bus | The connection to the bus fails | Bluetooth is not available on this computer |
+| No Bluetooth service | `ServiceUnknown` | Install or start `bluez` |
+| No permission | `AccessDenied` | The station has no right to use Bluetooth |
+| No adapter | Empty list of adapters | No Bluetooth adapter |
+| Adapter off | `Powered` is false | Turn on Bluetooth |
+| Adapter blocked | `PowerState` is `off-blocked`, or `/sys/class/rfkill` | Bluetooth is blocked, with the command |
+
+- The D-Bus text of `AccessDenied` contains the command line and the user id. It goes to the log only, not to the UI.
+- The `.deb` does not name `bluez` today. It gets `Recommends: bluez`. If the Raspberry Pi image contains `bluez` is not verified.
+
+### 8. Pairing
+The Heart Rate Service does not need a pairing for most sensors, and `btleplug` has no function for it. With emulated controllers and BlueZ 5.64, a simulated sensor that asks for encryption did not pair and gave no data, because no program answered the pairing request on either side. The station does not support such a sensor in the first version, and the device card tells it. If test 7.1 shows that the Venu 4 needs a pairing, the user pairs it one time with the Bluetooth settings of the system, or the station gets a pairing agent. This is then a decision for the owner.
+
+### 9. Tests without a radio
+`docs/design/18` §9 has the three levels: a fake transport on each system, a simulated BlueZ service on a private D-Bus, and emulated controllers. The CI uses the first two.
+
 ## Risks
 - The Venu 4 can need a pairing or can allow one connection only. Test 7.1 answers this before the UI text is final.
-- Bluetooth and Wi-Fi share one antenna on a Raspberry Pi 4. The effect on the live view is not verified (task 7.4).
+- Bluetooth and Wi-Fi use one radio chip on a Raspberry Pi 4. Measured on 2026-12-25 with Wi-Fi on 5540 MHz and about 7 pings a second, in two runs with alternating phases of 30 to 40 s. The host was loaded, so single long delays have other causes also.
+
+| Run | Phase | Pings | Lost | p50 | p95 | p99 |
+|---|---|---|---|---|---|---|
+| 1 | idle | 748 | 0 | 7.3 ms | 10.6 ms | 15.4 ms |
+| 1 | scan | 899 | 1 | 7.4 ms | 13.6 ms | 81.9 ms |
+| 2 | idle | 1012 | 0 | 6.8 ms | 11.3 ms | 18.8 ms |
+| 2 | scan | 915 | 0 | 7.1 ms | 11.2 ms | 18.4 ms |
+
+One of four scan phases in run 1 had delays of about 80 to 100 ms. Run 2 with five scan phases did not repeat this. Wi-Fi on 2.4 GHz and a permanent connection are **not verified** (task 7.4). There the two radios use the same band, so a larger effect is possible. The user documentation recommends 5 GHz.

@@ -28,6 +28,6 @@ Each numbered group is one pull request of 800 changed lines or less. The change
 ## 6. Hardware tests (need parts and an unloaded gun)
 
 - [ ] 6.1 Select the parts with the owner (Q-SEN-5)
-- [ ] 6.2 Bench test without a gun: noise, linearity with five masses, drift in 60 min, force at five places of the shoe
+- [ ] 6.2 Bench test without a gun, with a ready USB interface for the load cell if the owner wants no own circuit yet: noise, linearity with five masses, drift in 60 min, force at five places of the shoe
 - [ ] 6.3 Dry fire: 60 shots, position of the cable, feeling of the trigger, time of the force drop against the sound
 - [ ] 6.4 Live fire: only when the owner accepts it after 6.3

@@ -610,15 +610,17 @@ Shared-core group analysis and explicitly raw/time-weighted per-shot measurement
 
 ## ADR-026 - Sensor links: Bluetooth Low Energy and USB serial libraries
 
-**Status:** Proposed (2026-12-24, OpenSpec changes `sensor-streams`, `ble-heart-rate` and `garmin-watch-app`; `21` Q-SEN-3). No code uses it before the project owner accepts it.
+**Status:** Proposed (2026-12-24, corrected with measurements on 2026-12-25; OpenSpec changes `sensor-streams`, `ble-heart-rate` and `garmin-watch-app`; `21` Q-SEN-3). No product code uses it before the project owner accepts it.
 
 **Context:** The project owner asked for sensors on the gun and on the body (`18`). A heart rate sensor uses Bluetooth Low Energy (BLE). A microcontroller sensor uses USB serial. A Garmin watch app can only be a BLE central, so the station must also be a BLE peripheral for it. The workspace has no BLE and no serial library. A14 permits no outbound network call.
 
 **Decision (proposed):**
 - BLE central role: `btleplug` on Linux (BlueZ) and Windows.
-- BLE peripheral role, only for the watch app: `bluer` on Linux and `GattServiceProvider` of the `windows` crate on Windows.
-- USB serial: `serialport`. Its licence MPL-2.0 needs an exception in `deny.toml`. MPL-2.0 permits the combination with the AGPL.
-- `btleplug` and `bluer` use the C library `libdbus`. The build links it statically (feature `vendored` of the crate `dbus`), so the `.deb` depends only on `libc6`, as now.
+- USB serial: `serialport` **without its default features**. The default feature `libudev` links `libudev.so.1`, and then the `.deb` needs more than `libc6`. Without the feature, the crate reads the USB vendor id, product id and serial number from `/sys/class/tty`. The licence MPL-2.0 needs an exception in `deny.toml`. MPL-2.0 permits the combination with the AGPL.
+- BLE peripheral role: **not a part of this decision.** Only the watch app needs it. The choice between `bluer` and own code on `zbus` waits for the test on the watch (`garmin-watch-app` group 1). On Windows, `GattServiceProvider` of the `windows` crate is the candidate.
+- The build links the C library `libdbus` statically (feature `vendored` of the crate `dbus`), so the `.deb` depends only on `libc6`, as now. A new test must read the list of dynamic libraries of the release binary. The existing test (`xtask/src/package.rs`) reads only the text of the control file.
+- The station uses `libdbus` under the GPL-2.0-or-later option of its licence. The third-party notices name it by hand, because `cargo deny` and `cargo xtask licenses` see only the licence of the crate.
+- The adapter runs behind an own trait. Thus the library can change without a change of the core, the storage or the UI.
 - A BLE link to a sensor that the user selected is a local device link, as a USB cable. It has no IP address, so A14 and NFR-SEC-002 do not forbid it. The radio stays off until the user turns the sensors on.
 
 **Options that we examined** (crates.io, 2026-12-24):
@@ -626,16 +628,40 @@ Shared-core group analysis and explicitly raw/time-weighted per-shot measurement
 | Option | Result |
 |---|---|
 | `btleplug` 0.13.7 (MIT, Apache-2.0, BSD-3-Clause; 2026-12-20) | Selected for the central role: Linux and Windows, active, many users. It has no peripheral role. |
-| `bluer` 0.17.4 (BSD-2-Clause; 2025-06-06) for both roles | Linux only. Selected for the peripheral role only. |
+| `bluer` 0.17.4 (BSD-2-Clause; 2025-06-06) for both roles | Linux only. A candidate for the peripheral role only. |
 | `bluest` 0.7.0 (BSD-2-Clause or Apache-2.0; 2026-12-01) | Second choice. It uses `bluer` on Linux, so one library is sufficient there. It has fewer users. |
 | `ble-peripheral-rust` 0.2.0 (MIT; 2024-12-28) | Not selected: no release for two years. |
 | SimpleBLE binding | Rejected: the licence is not an OSI licence. |
-| Own code on `zbus` and `windows` | Not selected now. It has no C library, but we must maintain the BlueZ and Windows code. |
+| Own code on `zbus` and `windows` | Not selected now, but it is the fallback. On Linux, `zbus` 5 is already in the station (`ksni`, ADR-011), so this option adds no C library and no second D-Bus library. We must maintain the BlueZ and Windows code. |
 | Web Bluetooth and Web Serial in the browser | Rejected as the primary path: a secure context is necessary, Firefox and Safari do not have it, and a second clock comes between the sensor and the station (`18` §6). |
 | ANT+ | Rejected: it needs a USB stick, and the certification program ended on 2025-06-30. |
 
+**Measured on 2026-12-25** (prototypes outside the repository):
+
+| Question | Result |
+|---|---|
+| Crates that `btleplug` with the static `libdbus` adds to the station | Linux (x86-64 and arm64): 17 (236 to 253). Windows: 23 (209 to 232) |
+| Size of the release binary on Linux x86-64 with the scan, connect and reconnect code | 32.0 MB to 35.0 MB (+2.9 MB). Without symbols: 24.0 MB to 25.9 MB (+1.9 MB) |
+| Dynamic libraries of that binary | No change: `libc`, `libm`, `libgcc_s` and the loader. No `libdbus-1.so` |
+| `cargo deny check` with `deny.toml` | Passes without a change (`btleplug` only; `serialport` needs its exception) |
+| Build | The prototype with all its crates needs 52 s (debug, loaded computer). A C compiler is sufficient; `libdbus-1-dev` is not necessary |
+| Ubuntu 22.04 | The prototype builds and runs |
+| arm64 | A cross build works. The prototype started as the user `oosst` on the Raspberry Pi 4 and read the adapter state from BlueZ 5.82 |
+| Windows | `cargo check` for `x86_64-pc-windows-gnu` passes. A run on Windows is **not verified** |
+| Function on Linux | Scan, connect, notifications, loss, reconnect and "adapter off" work with emulated controllers (`18` §9). A real sensor is **not verified** |
+
+**Limits of `btleplug` that the adapter must handle** (source code of 0.13.7 and `bluez-async` 0.9.1):
+- BlueZ joins the scan filters of all programs. The adapter must check the service 0x180D again for each device.
+- A notification has no time stamp. The adapter takes the time when it receives the notification, in its own thread.
+- The queue between the D-Bus connection and the adapter has no limit. The adapter must always read it and must put the data into the bounded queue of FR-SEN-001.
+- The library does not report the loss of the D-Bus connection as an event. After an error, the adapter makes a new `Manager`.
+- It has no function for a pairing.
+- One connection attempt can take 30 s before it fails, for example when the sensor disappears during the attempt. The adapter must set its own shorter limit (proposal: 10 s) and try again.
+- It shows only "on" or "off" for the adapter. The property `PowerState` of BlueZ (`off-blocked`) or `/sys/class/rfkill` shows that Bluetooth is blocked.
+- An error name alone is not sufficient for the message to the user. `org.freedesktop.DBus.Error.Failed` comes from a missing bus and also from a failed connection.
+
 **Consequences:**
-- The tree gets a second version of the `windows` crate (0.62 from `btleplug`), which makes the Windows build slower. `deny.toml` permits more than one version.
-- The binary on Linux contains `libdbus`. The third-party notices must name it. The licence of the static library must be checked before the acceptance (not verified).
+- The Windows tree gets a second version of the `windows` crate (0.62 from `btleplug`), which makes the Windows build slower. `deny.toml` permits more than one version.
+- The binary on Linux contains `libdbus` 1.14.4 (2022-10-05). The file `NEWS` of dbus (from the Ubuntu 24.04 package) up to 1.14.10 (2023-09-01) has two denial-of-service corrections after it. They are in the server part, which the station does not use. It also has a correction of a data race in the library (1.14.6). We did not examine later versions. A security update of the system does not update this copy, so each release must check it.
+- The files that the build compiles (47 files) have the licence "Academic Free License 2.1 or GNU GPL version 2 or later". One of them (`dbus-hash.c`) has an extra permissive notice, which the third-party notices must keep. The GPL version 3 permits the combination with the AGPL version 3 (section 13). This text is not legal advice.
 - The peripheral role depends on the Bluetooth adapter. The UI must show when an adapter does not have it.
-- The rights of the service user for BlueZ on Raspberry Pi OS are not verified.

@@ -32,4 +32,4 @@ Then only the FIT import (group 6) stays, if the owner wants it.
 - Other watch models.
 
 ## Impact
-Depends on `sensor-streams`, `ble-heart-rate` (privacy rules, metrics) and `respiration` (flags of the rate). Capability: `sensors`. Code: a new folder for the watch app, `oosst-station` (GATT server). Dependency: `bluer` on Linux (ADR-026, proposed). Milestone: M13.
+Depends on `sensor-streams`, `ble-heart-rate` (privacy rules, metrics) and `respiration` (flags of the rate). Capability: `sensors`. Code: a new folder for the watch app, `oosst-station` (GATT server). Dependency: `bluer` or own code on `zbus` on Linux (not a part of ADR-026; the choice comes after group 1). Milestone: M13.

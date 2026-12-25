@@ -6,6 +6,7 @@
 - The RR method cannot find a breath rate above half of the heart rate. The [2024 guideline for heart rate studies](https://onlinelibrary.wiley.com/doi/10.1111/psyp.14604) calls this cardiac aliasing.
 - During a breath hold there is no breathing frequency. A method that always gives a number then gives a wrong number. This is our conclusion, not a result of a study.
 - A shooter holds the breath for some seconds in each minute. So a 60 s window always has holds in it. The rate describes the time between the shots, not the shot.
+- The RR intervals of a Polar H10 were compared with gas exchange for 21 persons on a bicycle: r = 0.85, standard error 4.2 breaths/min ([Sensors 2022, 22, 7156](https://www.mdpi.com/1424-8220/22/19/7156); abstract read through a search result, 2026-12-25). An error of this size hides most differences between the shots of a calm shooter.
 - We found no validation study of the RR method or of a watch rate for standing shooters with a raised arm. The accuracy is **not verified** for our use.
 - Users of other Garmin watches report a rate that does not follow the real breath ([forum](https://forums.garmin.com/outdoor-recreation/outdoor-recreation/f/epix-2/311594/is-respiration-rate-not-working)). An [independent comparison](http://www.muscleoxygentraining.com/2022/09/respiratory-rate-metrics-ecg-vs-hrv.html) also found problems.
 
@@ -30,7 +31,15 @@ Waveform, then RR intervals, then the device value. The station stores all of th
 - `resp.rate_before_shot`: the rate at the last value before the shot.
 - A belt has a delay below 100 ms on a serial link. The metrics need the clock quality `medium` or better.
 
-### 5. No advice
+### 5. Way for the data of the Garmin watch *(added 2026-12-25)*
+The Heart Rate Service has no field for respiration, so the watch needs another way. The order is:
+1. RR intervals of a chest strap. No watch app is necessary.
+2. The watch app that writes to the station (`garmin-watch-app`, path A), only if test 1.3 there shows that the rate follows a counted breath.
+3. FIT import after the session, as a fallback.
+
+A phone as a bridge is rejected (`garmin-watch-app`, paths D and E). None of these ways gives a waveform, so none of them can show a breath hold. For the hold, test the accelerometer of a chest strap before a belt.
+
+### 6. No advice
 The product shows the hold time and its relation to the score with the existing correlation view (FR-MET-006). It does not tell a "correct" hold time.
 
 ## Risks

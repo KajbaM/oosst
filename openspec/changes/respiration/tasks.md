@@ -25,6 +25,7 @@ Each numbered group is one pull request of 800 changed lines or less. The change
 ## 5. Hardware tests (need a device)
 
 - [ ] 5.1 Chest strap with RR intervals: count the breaths by hand for 10 min standing without a gun and 10 min with shots; compare with the rate
-- [ ] 5.2 Select a belt sensor with the owner (Q-SEN-7); record the waveform in a 60-shot session
-- [ ] 5.3 Compare the hold time with a video of the chest for 20 shots
-- [ ] 5.4 Set the default limits of design decisions 3 and 4 from this data, with a spec change if a scenario changes
+- [ ] 5.2 Record the accelerometer of a chest strap with the app of a third party, standing and with shots, and look for the breath and the hold in the curve
+- [ ] 5.3 If 5.2 does not show the hold, select a belt sensor with the owner (Q-SEN-7); record the waveform in a 60-shot session
+- [ ] 5.4 Compare the hold time with a video of the chest for 20 shots
+- [ ] 5.5 Set the default limits of design decisions 3 and 4 from this data, with a spec change if a scenario changes
