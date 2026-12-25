@@ -88,6 +88,12 @@ describe('FR-HIST-001 shooter filter', () => {
       { id: 'ana', label: 'Ana' },
       { id: 'bor', label: 'bor' },
     ]);
+    // A selected value without a session stays a choice, so the list never shows "All" with a filter.
+    const scope = { ...EMPTY_SCOPE, shooter: 'cid', discipline: 'ar50', mode: 'drill' };
+    const kept = scopeOptions(sessions, new Map([['ar50', '50 m Rifle']]), new Map([['cid', 'Cid']]), scope);
+    expect(kept.shooters).toContainEqual({ id: 'cid', label: 'Cid' });
+    expect(kept.disciplines).toContainEqual({ id: 'ar50', label: '50 m Rifle' });
+    expect(kept.modes).toEqual([{ id: 'drill', label: 'drill' }]);
     // A value stored before the shooter filter existed still decodes.
     expect(isHistoryScope({ discipline: '', mode: '', from: '', to: '' })).toBe(true);
     expect(isHistoryScope({ discipline: '', mode: '', from: '', to: '', shooter: 7 })).toBe(false);

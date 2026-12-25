@@ -90,12 +90,15 @@ export interface ScopeOption {
 /**
  * The discipline and mode choices: the values of the listed sessions,
  * sorted by label. A discipline label comes from `names`, a mode label
- * from the stored preset name; else the label is the id.
+ * from the stored preset name; else the label is the id. A selected value
+ * that no session has any more, for example after a delete, stays a choice:
+ * the filter still applies, so the list must show it.
  */
 export function scopeOptions(
   sessions: readonly ScopedSession[],
   names: ReadonlyMap<string, string>,
   shooterNames: ReadonlyMap<string, string> = new Map(),
+  selected: HistoryScope = EMPTY_SCOPE,
 ): { disciplines: ScopeOption[]; modes: ScopeOption[]; shooters: ScopeOption[] } {
   const disciplines = new Map<string, string>();
   const modes = new Map<string, string>();
@@ -108,6 +111,11 @@ export function scopeOptions(
     if (session.preset_id && !modes.has(session.preset_id))
       modes.set(session.preset_id, session.preset_name || session.preset_id);
   }
+  if (selected.shooter && !shooters.has(selected.shooter))
+    shooters.set(selected.shooter, shooterNames.get(selected.shooter) ?? selected.shooter);
+  if (selected.discipline && !disciplines.has(selected.discipline))
+    disciplines.set(selected.discipline, names.get(selected.discipline) ?? selected.discipline);
+  if (selected.mode && !modes.has(selected.mode)) modes.set(selected.mode, selected.mode);
   const sorted = (values: Map<string, string>) =>
     [...values].map(([id, label]) => ({ id, label })).sort((a, b) => a.label.localeCompare(b.label));
   return { disciplines: sorted(disciplines), modes: sorted(modes), shooters: sorted(shooters) };

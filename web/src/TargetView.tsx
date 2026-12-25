@@ -292,8 +292,8 @@ function TargetViewContent({
   const [display, setDisplay] = useDisplayPreferences();
   const [palette, setPalette] = useTracePalette();
   const [canvasSize, setCanvasSize] = useState(520);
-  const [series, setSeries] = useState(0);
-  const [pickedShot, setPickedShot] = useState(0);
+  const [pickedSeries, setSeries] = useState(0);
+  const [chosenShot, setPickedShot] = useState(0);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const revision = useCanvasRevision();
   // Cached layers (docs/13 §10.1): static target face and the trace.
@@ -396,10 +396,13 @@ function TargetViewContent({
   useEffect(() => {
     playheadListener.current?.(playhead);
   }, [playhead, playheadListener]);
+  // An undo can remove the selected shot or series: then the newest one shows again.
+  const pickedShot = shots.some((shot) => shot.number === chosenShot) ? chosenShot : 0;
   const selectedNumber = pickedShot || selectedShotNumber || shots.at(-1)?.number || 1;
   // Series come from the core (session actor `series_index`, FR-SES-007).
   const statistics = useMemo(() => sessionStatistics(shots), [shots]);
   const groups = useMemo(() => seriesShots(shots, statistics), [shots, statistics]);
+  const series = statistics.series.some((item) => item.number === pickedSeries) ? pickedSeries : 0;
   const selectedIndex = shots.findIndex((shot) => shot.number === selectedNumber);
   const currentSeries =
     series ||

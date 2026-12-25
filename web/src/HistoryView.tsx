@@ -474,8 +474,8 @@ export default function HistoryView({
   );
   const shownIds = useMemo(() => new Set(shown.map((session) => session.id)), [shown]);
   const options = useMemo(
-    () => scopeOptions(sessions, disciplineNames, shooterNames),
-    [sessions, disciplineNames, shooterNames],
+    () => scopeOptions(sessions, disciplineNames, shooterNames, scope),
+    [sessions, disciplineNames, shooterNames, scope],
   );
   const analysis = detail?.analysis;
   const columns = metricDefinitions().filter((metric) => preferences.visible_metrics.includes(metric.key));
