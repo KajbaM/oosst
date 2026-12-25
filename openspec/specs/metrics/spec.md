@@ -26,6 +26,10 @@ Priority: M (Must) · Milestone: M1/M8 · Ref: 11 §2 · Origin: `docs/archive/0
 - **WHEN** a shot has no samples in the metric window (`fr_met_001_a_window_without_samples_gives_no_value`)
 - **THEN** the time shares, the speeds and the trace lengths have no value, `coverage_pct` is 0, and `da_mm` has its value from the shot position
 
+#### Scenario: Long aiming time
+- **WHEN** in a live session the aim stays in the aiming zone for 12 s before a shot
+- **THEN** `aiming_time_s` of the shot is 12.0 ± 0.1 at the decision and after the follow-through, and equals the value of a read of the stored session
+
 ### Requirement: FR-MET-004 Group statistics for any scope
 The core SHALL compute the group statistics (MPI, extreme spread, mean radius, R50, SD x and y, minimum enclosing circle) for any scope of valid shots.
 
@@ -186,6 +190,10 @@ Priority: M (Must) · Milestone: M8 · Ref: 11 §5 · Origin: `docs/archive/04-f
 
 #### Scenario: No variance
 - **WHEN** every x value is the same
+- **THEN** r, slope, intercept and p are `null`
+
+#### Scenario: Equal values with a rounded mean
+- **WHEN** every x value or every y value is 0.1 and there are 6 pairs, so the calculated mean is not exactly 0.1
 - **THEN** r, slope, intercept and p are `null`
 
 #### Scenario: Pairs with a missing value

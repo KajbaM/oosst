@@ -59,6 +59,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 10 §3 · Origin: `docs/archive/04-f
 - **WHEN** the preview of a 640×480 frame has rotate 90 and roll 5° (`web/src/previewOrientation.test.ts`)
 - **THEN** the CSS transform is `rotate(95deg) scale(0.75, 0.75)`, and mirror_h with rotate 180 gives `rotate(180deg) scale(-1, 1)`
 
+#### Scenario: Field without its stored value
+- **WHEN** Settings → Calibration opens, and the stored orientation (rotate 180, mirror_h) did not arrive yet (`web/src/viewLoads.test.tsx`)
+- **THEN** the orientation and roll fields take no input, and they show rotate 180 and take input after the answer
+
 ### Requirement: FR-CAL-003 Image-quality assistant
 The station SHALL measure the tracked circle: the 10–90 % edge width (target < 2 px), the contrast (median background − median black) / 255 (target above 0.35) and the blur at 50 mm/s for the exposure (target ≤ 0.1 mm). The wizard image-quality step SHALL show these checks and the frame rate check, with advice. That step and the camera preview SHALL show a focus bar with the best value.
 
@@ -136,6 +140,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 10 §4.2, §6.3 · Origin: `docs/arc
 #### Scenario: Scale lock while the camera reads its modes
 - **WHEN** the user locks the scale before the camera gives its modes (`web/src/lateAnswers.test.tsx`)
 - **THEN** the page keeps the new scale after the modes arrive
+
+#### Scenario: Target check with a slow camera
+- **WHEN** automatic exposure lowers the camera to 5 fps, and the user finds the target or locks the scale 220 ms after the newest frame (`crates/oosst-station/src/camera/platform.rs`)
+- **THEN** the station uses the newest frame, and it says "Camera processing is falling behind" only when this frame is older than 100 ms and older than two periods of the delivered rate, or older than 1 s
 
 ### Requirement: FR-CAL-005 Roll wizard (PCA of a horizontal sweep, vertical verification)
 The roll step SHALL set φ = atan2(e_y, e_x) of the major eigenvector of the a_cam samples of a horizontal sweep, folded into (−45°, 45°]. It SHALL then check that the principal axis of a vertical sweep after the roll correction is within 90° ± 5°, and SHALL refuse accept when the check fails.
@@ -284,6 +292,14 @@ Priority: M (Must) · Milestone: M6 · Ref: 13 §7.5 · Origin: `docs/archive/04
 - **WHEN** the wizard ends and the user selects "Open the Live view" (`web/e2e/wizard.spec.ts`)
 - **THEN** the wizard closes and the Live view shows
 
+#### Scenario: Preview next to the steps
+- **WHEN** the wizard ends or the user goes to another page (`web/src/WizardPreview.test.tsx`)
+- **THEN** the page closes the preview stream, and the next requests of the page do not wait for it
+
+#### Scenario: Preview without a picture
+- **WHEN** the station refuses the preview while the wizard runs (`web/src/WizardPreview.test.tsx`)
+- **THEN** the wizard shows the reason of the station and "Try again", which opens the preview again
+
 ### Requirement: FR-CAL-010 MPI zeroing with N calibration shots (excluded from results)
 The MPI zero step SHALL collect `calibration.mpi_shots` calibration shots (default 5, range 3 to 20) and SHALL set Z_new = Z_old + (P_aim − MPI). Accept SHALL store a version with reason `mpi`. A zero change above the ring-8 radius SHALL give a warning. Calibration shots SHALL have kind `calibration` and SHALL not count in totals, series, statistics or metrics.
 
@@ -348,6 +364,14 @@ Priority: M (Must) · Milestone: M5 · Ref: 10 §6.6 · Origin: `docs/archive/04
 - **AND WHEN** another shot is the last one when the station gets the request
 - **THEN** the station refuses the request, and no shot and no zero changes
 
+#### Scenario: Zero outside the range of the settings
+- **WHEN** a last-shot correction or a manual change gives a zero outside the range of `calibration.zero_mm` (±500 mm)
+- **THEN** the station refuses the correction, and no shot and no zero changes
+
+#### Scenario: Many corrections of one session
+- **WHEN** the user corrects a stored session eight times with the scope `session`, or a running session gets eight retroactive corrections (`crates/oosst-station/src/history/tests_derive.rs`)
+- **THEN** each correction adds one calibration version and one version event, because it copies only the version in force at each time
+
 ### Requirement: FR-CAL-012 Manual nudge (configurable step) and numeric zero entry
 A nudge SHALL add step·dir to Z, with Up = (0, +step) and Right = (+step, 0), and a step from `calibration.nudge_step_mm` (0.1, 0.25, 0.5, 1 or 2; default 0.5). A numeric entry SHALL set Z within ±500 mm. Each change SHALL use the correction path with a scope, and in a camera session SHALL store a `nudge` or `manual` version.
 
@@ -409,6 +433,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 10 §6.7 · Origin: `docs/archive/04
 #### Scenario: Scope with a promoted shot
 - **WHEN** a session has a promoted shot between the shots 4 and 5, and the user corrects the last shot with the scope `from_shot`
 - **THEN** only the last shot moves, and a correction of the promoted shot moves the promoted shot and each shot after it in time
+
+#### Scenario: Many restores of one session
+- **WHEN** the user restores an earlier version four times for a session with version events at two times (`crates/oosst-station/src/history/recalibration.rs`)
+- **THEN** each restore adds two version events, one for each time
 
 ### Requirement: FR-CAL-015 Versioned calibration profiles per equipment and target
 A calibration profile SHALL exist for each equipment profile and target. Every change SHALL append an immutable version with a reason and its parent, and SHALL make it the current version. A version SHALL name its camera and apply to that camera only. The database SHALL refuse to change or delete a version. Each aim sample and shot SHALL resolve to one version through version-change events.

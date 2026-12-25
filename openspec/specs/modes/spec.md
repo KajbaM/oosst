@@ -136,6 +136,10 @@ Priority: S (Should) · Milestone: M7 · Ref: 12 §7 · Origin: `docs/archive/04
 - **WHEN** the user runs `timer.extend` in a match phase
 - **THEN** the summaries show "not ISSF-conform" with the reason for the modified timing
 
+#### Scenario: Extensions have a limit
+- **WHEN** the user runs `timer.extend` with a time that makes all extensions of the phase longer than 86400 s
+- **THEN** the station refuses the command with `invalid_args`, and the end time of the phase stays the same
+
 ### Requirement: FR-MOD-008 Per-phase targets with a target-swap break
 A preset SHALL set the target face per phase. At a change of the target face, the station SHALL start a target-swap break, load the calibration profile of the new target, and ask for a scale re-lock. Each shot SHALL store its `target_id`.
 

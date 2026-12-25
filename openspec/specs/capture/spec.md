@@ -42,6 +42,18 @@ Priority: M (Must) · Milestone: M6 · Ref: 14 §8 · Origin: `docs/archive/04-f
 - **WHEN** the UVC driver makes the node `video1` for the metadata beside the camera node `video0` (`crates/oosst-station/src/camera/v4l2.rs`)
 - **THEN** the camera list has `video0` only, and a node with multi-planar capture stays in the list with the reason why the station cannot use it
 
+#### Scenario: Camera list that the system does not give
+- **WHEN** the system gives an error for the camera list
+- **THEN** `GET /api/v1/devices/cameras` gives 503 with the reason, and the Camera page shows the reason, not an empty list
+
+#### Scenario: Reads of the Camera page
+- **WHEN** the user opens the Camera page with a saved camera (`web/src/viewLoads.test.tsx`)
+- **THEN** the browser reads the stored camera values, the app settings and the modes one time each
+
+#### Scenario: One read of the frame rates fails
+- **WHEN** the preview runs, one read of the frame rates fails and the next one works (`web/src/viewLoads.test.tsx`)
+- **THEN** the page shows the error after the first read and no error after the second read
+
 ### Requirement: FR-CAP-002 Enumerate formats, resolutions and frame rates
 The station SHALL list the camera formats, resolutions and frame rates, and SHALL apply the selected mode, also to a running camera. Each mode SHALL show its bandwidth estimate (MJPEG at 0.5 byte per pixel) against the budget of the USB link, with the level `ok`, `tight`, `insufficient` or `unknown`. A mode that does not fit or a stream refused for bandwidth SHALL name a lower mode.
 
@@ -98,6 +110,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 13 §7.1 · Origin: `docs/archive/04
 #### Scenario: Another camera while the first one answers
 - **WHEN** the user selects camera B while camera A reads its modes, changes its mode or checks the target (`web/src/lateAnswers.test.tsx`)
 - **THEN** the modes and the check result of camera A go at once, the page shows "Loading camera modes..." until camera B answers, and the late answer of camera A does not change the page
+
+#### Scenario: Stream list and wizard with a fallback mode
+- **WHEN** the camera has the saved mode MJPG at 60 fps and runs in the fallback mode YUYV at 10 fps (`crates/oosst-station/src/camera/devices.rs`)
+- **THEN** the stream list of the camera source shows 10 Hz, and the device check of the wizard uses the format YUYV
 
 ### Requirement: FR-CAP-003 Mid-exposure frame timestamps and drop detection
 The station SHALL time each frame at mid-exposure on the session clock from the driver timestamp and the exposure time. It SHALL use the arrival time without a usable driver timestamp, and the uncorrected driver time without the exposure time, and SHALL flag and count both. It SHALL count sequence gaps as drops, repair non-monotonic times, and never block the driver queue.
@@ -256,6 +272,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 16 §4.7 · Origin: `docs/archive/04
 - **WHEN** the station applies the stored value 200 again and the camera reads back 192 (`crates/oosst-station/src/camera/controls.rs`)
 - **THEN** the control has the re-apply error "The camera reads back 192 instead of 200" on each platform, and an equal value or `true` for a stored 1 gives no error
 
+#### Scenario: Controls that the station cannot read at the open
+- **WHEN** the camera opens and the station cannot read its controls, or cannot apply a stored value again
+- **THEN** the camera opens and gives pictures, and the station log has a warning with the camera, the control and the reason
+
 ### Requirement: FR-CAP-008 Detect camera and microphone disconnects within 1 s
 The station SHALL detect the loss of the camera or the microphone within 1 s of the last data, also when the microphone stops without an error (500 ms watchdog). It SHALL show the loss with its reason in the diagnostics and in a banner, open the device again by itself, apply the stored camera controls again and keep the session running. A renumbered camera node SHALL keep its stored id.
 
@@ -308,6 +328,18 @@ Priority: M (Must) · Milestone: M6 · Ref: 14 §10 · Origin: `docs/archive/04-
 #### Scenario: New camera node without access rights
 - **WHEN** the open of a camera node that is less than 5 s old gives "permission denied" (`crates/oosst-station/src/camera/v4l2.rs`)
 - **THEN** the reason says that the system sets the access rights, and an older node gives the advice to add the user to the group `video`
+
+#### Scenario: Fault of the audio worker
+- **WHEN** the worker of the microphone stops with a panic during a session (`crates/oosst-station/src/audio_tests.rs`)
+- **THEN** the microphone is `lost` with "Microphone lost: the audio worker stopped after an internal error", and the station opens it again
+
+#### Scenario: Change of the selected camera
+- **WHEN** the selected camera is connected and the user selects another camera, also while a preview of the other camera runs (`crates/oosst-station/src/camera/capture_tests.rs`)
+- **THEN** the camera link shows the camera that is selected now, and the end of the capture of the former camera shows no loss
+
+#### Scenario: Start of a camera session
+- **WHEN** a camera session starts or continues after a pause, and the station still opens the camera (link `idle`, `running: false`) (`web/src/deviceBanners.test.ts`, `web/src/stationStatus.test.ts`)
+- **THEN** the Live page shows no camera banner, and it shows "Camera lost: no frames" when three answers of the diagnostics in this session, 2 s apart, have no new frame
 
 ### Requirement: FR-CAP-009 Enumerate and select audio inputs
 The station SHALL list the audio inputs with stable ids and SHALL open the selected input. With `auto` (the default) it SHALL use the microphone of the selected camera, also when it appears later, else the system default. A running capture SHALL follow a new selection. A camera session SHALL open the input, unless the user stopped it. Another input SHALL never replace a lost selected input.

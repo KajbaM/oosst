@@ -258,6 +258,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 09 §9 · Origin: `docs/archive/04-f
 - **WHEN** the capture is stopped and the user changes the microphone, the threshold, the refractory time and the A/V offset to −12.5 ms (`web/src/AudioSettings.test.tsx`)
 - **THEN** the station stores each value at once, the next camera session opens the microphone with these values, and a refused value shows the value of the station again
 
+#### Scenario: Late answer with old values
+- **WHEN** the page reads the audio status, the user changes the threshold to −25 dBFS, and the answer with the old threshold −30 dBFS comes after the station stored the change (`web/src/AudioSettings.test.tsx`)
+- **THEN** the page keeps −25 dBFS
+
 ### Requirement: FR-SHOT-005 Teach a live shot and a dry shot (fingerprints)
 The user SHALL teach a live shot and a dry shot. A teach run SHALL keep the candidates that pass G2 and G3, also outside a session, and SHALL train the fingerprint of that fire kind in the current equipment profile from the last 5 to 10. When a fingerprint exists, each sound event SHALL get a similarity in (0, 1] to each taught fire kind.
 
