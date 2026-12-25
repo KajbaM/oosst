@@ -446,6 +446,23 @@ Priority: M (Must) · Milestone: M6 · Ref: 10 §6.7 · Origin: `docs/archive/04
 - **WHEN** the user restores an earlier version four times for a session with version events at two times (`crates/oosst-station/src/history/recalibration.rs`)
 - **THEN** each restore adds two version events, one for each time
 
+#### Scenario: Zero change that is not stored
+- **WHEN** the library refuses the write of a zero change with the scope `session` (`crates/oosst-station/src/session_actor/tests_outbox.rs`)
+- **THEN** the client gets the error, the shots, the zero and the samples have their former values, and the next write stores the samples at their former place
+
+#### Scenario: Zero changes at the same time
+- **WHEN** four devices nudge the zero of a camera session by 0.5 mm to the right at the same time (`crates/oosst-station/src/ws_calibration_tests.rs`)
+- **THEN** the session has four corrections of 0.5 mm, and the stored zero is 2 mm further to the right
+
+#### Scenario: Promotion after a correction in History
+- **WHEN** the user ends a session with a rejected sound at (1, 1) mm, corrects the session in History by (0.5, −0.25) mm with the scope `session`, and promotes the sound (`crates/oosst-station/src/session_actor/tests_live_metrics.rs`)
+- **THEN** the new shot is at (1.5, 0.75) mm
+
+#### Scenario: Restore in a session with a target swap
+- **WHEN** a session has shots 1 to 5 on one target face and shots 6 to 12 on a second face, and the user restores a version of the first face with the scope `session` (`crates/oosst-station/src/history/recalibration.rs`)
+- **THEN** the shots 1 to 5 use the restored version, and the shots 6 to 12 and their samples do not change
+- **AND** a restore of that version from shot 8 is refused, because the scope has no sample of the first face
+
 ### Requirement: FR-CAL-015 Versioned calibration profiles per equipment and target
 A calibration profile SHALL exist for each equipment profile and target. Every change SHALL append an immutable version with a reason and its parent, and SHALL make it the current version. A version SHALL name its camera and apply to that camera only. The database SHALL refuse to change or delete a version. Each aim sample and shot SHALL resolve to one version through version-change events.
 

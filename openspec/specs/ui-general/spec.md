@@ -101,6 +101,14 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §2 · Origin: `docs/archive/04-f
 - **WHEN** a camera session without a scale runs and the user opens Settings (`web/e2e/wizard.spec.ts`)
 - **THEN** the Settings view shows no calibration banner, because it has the wizard and the state of the scale, and the Live view shows the banner
 
+#### Scenario: Hidden banner of a condition that comes again
+- **WHEN** the user hides a banner, its condition ends and comes back after 9 s, and later ends again and comes back after 10 s (`web/src/Notifications.test.tsx`)
+- **THEN** the banner stays hidden the first time and shows the second time; a view that does not show the banner does not count as the end of its condition
+
+#### Scenario: Two errors with the same text
+- **WHEN** the station sends an error, the user dismisses the toast, and the station sends an error with the same text (`web/e2e/ui.spec.ts`)
+- **THEN** the UI shows a toast again
+
 ### Requirement: FR-UI-005 Complete i18n catalogue for English
 The UI SHALL take each user-visible string from the `en` catalogue in `web/src/i18n.ts`, with no hard-coded string in the components. NFR-I18N-001 gives the full catalogue rules.
 

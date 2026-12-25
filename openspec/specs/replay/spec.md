@@ -42,6 +42,18 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §6 · Origin: `docs/archive/04-f
 - **WHEN** the read of one shot or of the episode list fails (`web/src/historyLoads.test.tsx`)
 - **THEN** History shows the error, does not say that the session has no episodes, and removes the error of the shot after another shot loads
 
+#### Scenario: Start of a session that waits
+- **WHEN** History shows a session with the state "created", the session starts on another device, and the library has the start 1 s later (`web/src/historyLoads.test.tsx`)
+- **THEN** History shows the running session with its shots
+
+#### Scenario: Refresh of all parts
+- **WHEN** the user refreshes History with all traces shown (`web/src/historyLoads.test.tsx`)
+- **THEN** the browser reads the session, the metrics, the selected shot, the traces and the episodes again; a recalibration and a new shot delay do the same
+
+#### Scenario: Import from the Progress tab
+- **WHEN** the user imports a session file while the Progress tab is open (`web/src/historyLoads.test.tsx`)
+- **THEN** History opens the Sessions tab with the imported session
+
 ### Requirement: FR-REP-002 Shot replay
 The shot replay SHALL show the ghost trace and the progressive trace up to the playhead, in the colour modes of the trace. Its transport SHALL step ±1 sample and ±100 ms, jump to the shot, play at 0.1× to 4×, and loop a window around the shot.
 

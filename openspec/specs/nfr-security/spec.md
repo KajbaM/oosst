@@ -72,6 +72,18 @@ Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-re
 - **WHEN** a client sends the text `x` for a number in the path or in the query (`crates/oosst-station/src/api_route_tests.rs`)
 - **THEN** the station answers 400 with the JSON error body of docs/17 and the code `invalid_args`
 
+#### Scenario: Attachment of an imported session
+- **WHEN** a client reads an attachment with a type that the station does not write, for example `text/html` (`crates/oosst-station/src/sessions_api.rs`)
+- **THEN** the answer has the type `application/octet-stream` and `Content-Disposition: attachment`, so the browser does not run it as a page of the station
+
+#### Scenario: Large body of a pairing request
+- **WHEN** a client without a token sends a body above 4 KB to `POST /api/v1/pairing/complete` or `/claim` (`crates/oosst-station/src/presets_api_tests.rs`)
+- **THEN** the station answers 413 `too_large` and does not hold the body in memory
+
+#### Scenario: Too many channels
+- **WHEN** a client names 65 channels in `want` or `resume`, or subscribes to a new channel when it has 64 (`crates/oosst-station/src/ws_tests.rs`)
+- **THEN** the station answers `invalid_args`
+
 ### Requirement: NFR-SEC-004 Client tokens are stored hashed and can be revoked
 The station SHALL store only the SHA-256 hash of each client token, and SHALL refuse a token at once after the owner revokes the client.
 

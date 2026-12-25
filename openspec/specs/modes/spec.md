@@ -85,6 +85,10 @@ Priority: M (Must) · Milestone: M7 · Ref: 12 §3.3 · Origin: `docs/archive/04
 - **WHEN** a client with the stored choice "mute" opens at `/coach` and a session plays its cues (`web/e2e/modes.spec.ts`)
 - **THEN** the client speaks no voice cue
 
+#### Scenario: Cues of a former session
+- **WHEN** a client has a cue that is not due yet, another session starts, and the new session has a cue with the session time, type and value of an earlier cue (`web/src/cueScheduler.test.ts`)
+- **THEN** the client cancels the cue of the former session and plays the cue of the new session
+
 ### Requirement: FR-MOD-005 Preset editor with validation, timeline preview and JSON import/export
 The Presets page SHALL let the user copy a preset, and edit, import and export custom presets as JSON. The station SHALL validate each preset with the core before it stores it, and SHALL keep the built-in presets read-only. The editor SHALL show a timeline preview with the durations and signal times that the core calculates.
 
@@ -178,7 +182,7 @@ Priority: M (Must) · Milestone: M7 · Ref: 12 §3.4 · Origin: `docs/archive/04
 - **THEN** the station stores the scale of the black disc of the new target, Confirm becomes available, and the session counts no skip without a scale
 
 ### Requirement: FR-MOD-009 Implicit window cues, quotas and extra-shot handling for windowed phases
-In a windowed phase, the engine SHALL emit the implicit window cues of docs/12 §3.2 without entries in `signals`. A shot beyond the shot count of its window SHALL be out of window and SHALL NOT count toward the phase quota.
+In a windowed phase, the engine SHALL emit the implicit window cues of docs/12 §3.2 without entries in `signals`. A shot beyond the shot count of its window SHALL be out of window and SHALL NOT count toward the phase quota. In a phase without windows, each shot above the phase quota SHALL be out of window.
 
 Priority: M (Must) · Milestone: M7 · Ref: 12 §3.2 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -189,3 +193,7 @@ Priority: M (Must) · Milestone: M7 · Ref: 12 §3.2 · Origin: `docs/archive/04
 #### Scenario: Extra shots do not fill the quota
 - **WHEN** a shot exceeds the shot count of its window in a windowed phase
 - **THEN** the shot is out of window, and it does not count toward the phase quota
+
+#### Scenario: Restore into a full match
+- **WHEN** a 10 m air pistol match is complete with 60 shots, and the user restores a match shot that was deleted before
+- **THEN** the last of the 61 shots in time order is out of window, a new delete takes the flag away, and with the policy `reject` the engine refuses the restore
