@@ -1157,7 +1157,6 @@ const en = {
   'coach.camera.needsSession': 'The camera preview shows during a camera session.',
   'coach.camera.noCamera': 'No camera is selected. Select a camera in Settings.',
   'coach.camera.alt': 'Live frame from the session camera',
-  'coach.camera.error': 'The camera preview stopped. Hide the panel and show it again to try again.',
   'coach.camera.debugView': 'Debug view',
   'coach.camera.status': 'Camera preview status',
   'coach.camera.fps': 'Camera {fps} fps',
