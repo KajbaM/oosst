@@ -153,6 +153,14 @@ impl Hub {
         replayed
     }
 
+    /// The number of channels of the client without `ch`.
+    pub fn other_subscriptions(&self, client: &ClientHandle, ch: &str) -> usize {
+        let inner = self.lock();
+        inner.clients.get(&client.id).map_or(0, |slot| {
+            slot.subs.len() - usize::from(slot.subs.contains(ch))
+        })
+    }
+
     /// `subscribe` (docs/17 §3.3). With `from_seq`, queued messages of the
     /// channel are discarded and the channel is replayed from there.
     pub fn subscribe(&self, client: &ClientHandle, sub: &Subscribe) -> Value {

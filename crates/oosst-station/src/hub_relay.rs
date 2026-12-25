@@ -236,8 +236,9 @@ async fn relay(
 /// station token of the hub. The browser would read it as a revoke of its
 /// own hub token and leave the hub.
 fn refuses_token(text: &str) -> bool {
-    // Most messages are not an `error`: do not parse them.
-    if !text.contains("\"revoked\"") && !text.contains("\"unauthorized\"") {
+    // Most messages are not an `error`: do not parse them. A backslash can
+    // hide the code, for example `"\u0072evoked"`.
+    if !text.contains("\"revoked\"") && !text.contains("\"unauthorized\"") && !text.contains('\\') {
         return false;
     }
     serde_json::from_str::<Value>(text).is_ok_and(|message| {
@@ -364,5 +365,22 @@ mod tests {
         assert_eq!(ack["data"]["error"]["code"], "not_allowed");
         assert_eq!(from_browser("not json", "t"), Err(None));
         assert_eq!(from_browser(r#"{"type":"hello"}"#, "t"), Err(None));
+    }
+
+    #[test]
+    fn fr_hub_004_a_hidden_refusal_code_does_not_reach_the_browser() {
+        for text in [
+            r#"{"type":"error","data":{"code":"revoked"}}"#,
+            r#"{"type":"error","data":{"code":"\u0072evoked"}}"#,
+            r#"{"type":"error","data":{"code":"unauthori\u007aed"}}"#,
+        ] {
+            assert!(refuses_token(text), "{text}");
+        }
+        for text in [
+            r#"{"type":"error","data":{"code":"invalid_args","message":"a \"b\""}}"#,
+            r#"{"type":"state","data":{"title":"\"revoked\""}}"#,
+        ] {
+            assert!(!refuses_token(text), "{text}");
+        }
     }
 }

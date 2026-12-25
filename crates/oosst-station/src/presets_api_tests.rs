@@ -453,6 +453,12 @@ async fn nfr_sec_003_a_body_above_the_limit_is_refused_without_a_change() {
         post_size(&rig, "/api/v1/presets/import", size).await,
         too_large
     );
+    // A client without a token can send a pairing request.
+    for path in ["complete", "claim"] {
+        let path = format!("/api/v1/pairing/{path}");
+        let size = crate::pairing_api::MAX_BODY + 1;
+        assert_eq!(post_size(&rig, &path, size).await, too_large, "{path}");
+    }
     assert_eq!(list(&rig).await, before);
     // Below the limit the handler reads the body and refuses the document.
     assert_eq!(post_size(&rig, PRESETS, 1024).await.0, 400);

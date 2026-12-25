@@ -29,6 +29,9 @@ use std::{collections::BTreeMap, time::Duration, time::Instant};
 /// A client must greet within this time (docs/17 §3.2).
 const HELLO_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_NAME_CHARS: usize = 64;
+/// The most channels that one client can name (NFR-SEC-003). The station
+/// has fewer channels.
+const MAX_CHANNELS: usize = 64;
 /// `client.perf` fields kept for diagnostics (docs/17 §3.8 plus additive
 /// `rtt_ms`, `offset_ms`, `gaps`, `aim_received`, `reconnects`).
 const PERF_FIELDS: [&str; 9] = [
@@ -102,6 +105,15 @@ fn parse_hello(message: &Value) -> Result<Hello, Refusal> {
             format!("station speaks {PROTOCOL}, client asked for `{protocol}`"),
         ));
     }
+    let named = |list: Option<&Value>| match list {
+        Some(Value::Array(items)) => items.len(),
+        Some(Value::Object(items)) => items.len(),
+        _ => 0,
+    };
+    let resumed = data.get("resume").and_then(|resume| resume.get("from_seq"));
+    if named(data.get("want")).max(named(resumed)) > MAX_CHANNELS {
+        return Err(("invalid_args", too_many_channels()));
+    }
     let want = match data.get("want") {
         None | Some(Value::Null) => vec![ALL.to_owned()],
         Some(Value::Array(items)) => items
@@ -163,6 +175,10 @@ fn parse_hello(message: &Value) -> Result<Hello, Refusal> {
         resume,
         token: short_string(data.get("token"), "token")?,
     })
+}
+
+fn too_many_channels() -> String {
+    format!("a client can have at most {MAX_CHANNELS} channels")
 }
 
 fn error_message(id: Option<&Value>, code: &str, message: &str) -> Utf8Bytes {
@@ -478,11 +494,13 @@ async fn handle_text(
             let result = subscription(&data)
                 .map_err(|message| ("invalid_args", message))
                 .and_then(|sub| {
-                    if protocol::channel_exists_for(&sub.ch, role) {
-                        Ok(hub.subscribe(client, &sub))
-                    } else {
+                    if !protocol::channel_exists_for(&sub.ch, role) {
                         let message = "only the owner can subscribe to this channel";
                         Err(("not_allowed", message.to_owned()))
+                    } else if hub.other_subscriptions(client, &sub.ch) >= MAX_CHANNELS {
+                        Err(("invalid_args", too_many_channels()))
+                    } else {
+                        Ok(hub.subscribe(client, &sub))
                     }
                 });
             hub.push_control(client, ack(id, result));

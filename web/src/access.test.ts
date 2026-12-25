@@ -1,5 +1,15 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { CONTROL_COMMANDS, accessOf, allows, controls, settingsSections } from './access';
+import {
+  CONTROL_COMMANDS,
+  OWNER_SETTINGS,
+  accessOf,
+  allows,
+  coachSetting,
+  controls,
+  settingsSections,
+} from './access';
 import { CLIENT_TOKEN_KEY, storedClientToken } from './pairing';
 import { defaultAt, enumAt } from './settingsSchema';
 import { defaultSignalChoice, signalChoice } from './signalChoice';
@@ -94,6 +104,14 @@ describe('FR-NET-003 role in the UI', () => {
   afterEach(() => {
     stop?.();
     stop = null;
+  });
+
+  it('fr_net_003_owner_settings_are_the_groups_of_the_station', () => {
+    const access = readFileSync(resolve(__dirname, '../../crates/oosst-station/src/access.rs'), 'utf8');
+    const groups = /const OWNER_SETTINGS: \[&str; \d+\] = \[(.*)\];/.exec(access)?.[1];
+    expect(groups).toBe(OWNER_SETTINGS.map((group) => `"${group}"`).join(', '));
+    expect(coachSetting('storage.backups_keep')).toBe(false);
+    expect(coachSetting('coach.quick_tags')).toBe(true);
   });
 
   it('fr_net_003_controls_follow_welcome_permissions', () => {

@@ -94,7 +94,7 @@ OOSST keeps a shooter or an equipment profile that is in use, and shows the reas
 - This browser remembers the last group. The next time you open Settings, it shows that group.
 - The address of the page shows the group, for example `#settings/sound`. Open such an address to go to that group.
 - **Open settings** in the readiness list of the top bar, or in the red line of the Live view, goes to the group that fixes the item. For example, a calibration item opens **Calibration**.
-- A coach does not see the camera selection, the calibration wizard, the network or the data. A coach also cannot teach shots. Only the owner of the station can do this.
+- A coach does not see the camera selection, the calibration wizard, the settings of the network and the station, or the data. A coach also cannot teach shots. Only the owner of the station can do this.
 
 ## Related pages
 

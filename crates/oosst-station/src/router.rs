@@ -100,6 +100,9 @@ pub(crate) fn error_code(status: StatusCode) -> &'static str {
 /// The only route whose body is not a JSON document: a session file.
 pub(crate) const FILE_ROUTE: &str = "/api/v1/history/import";
 
+/// The pairing routes (docs/17 §4.8).
+const PAIRING_ROUTES: &str = "/api/v1/pairing/";
+
 /// Refuses an API body that is not a JSON object with 400 `invalid_args`
 /// (NFR-SEC-003). serde also reads a struct from a JSON array, so without
 /// this check the body `[]` is a request with only default values. An
@@ -111,8 +114,15 @@ pub(crate) async fn json_object_body(
     if request.uri().path() == FILE_ROUTE {
         return next.run(request).await;
     }
+    // A client without a token can call the pairing routes, so the station
+    // holds only a small body for them (NFR-SEC-003).
+    let limit = if request.uri().path().starts_with(PAIRING_ROUTES) {
+        crate::pairing_api::MAX_BODY
+    } else {
+        API_BODY_LIMIT
+    };
     let (parts, body) = request.into_parts();
-    let Ok(bytes) = axum::body::to_bytes(body, API_BODY_LIMIT).await else {
+    let Ok(bytes) = axum::body::to_bytes(body, limit).await else {
         return StatusCode::PAYLOAD_TOO_LARGE.into_response();
     };
     let first = bytes.iter().find(|byte| !byte.is_ascii_whitespace());

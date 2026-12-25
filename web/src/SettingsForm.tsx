@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { changeSettings, requestJson } from './api';
+import { coachSetting } from './access';
 import { publishAppSettings } from './appSettings';
 import { t } from './i18n';
 import SettingsField, { type Choice } from './SettingsField';
@@ -33,6 +34,8 @@ interface Props {
   group: SettingsFormGroup['id'];
   /** Choices for a text field, for example the preset ids. */
   choices?: Readonly<Record<string, readonly Choice[]>>;
+  /** False for a coach: the form then has no field that only the owner can change (FR-NET-003). */
+  owner?: boolean;
 }
 
 /**
@@ -44,11 +47,13 @@ interface Props {
  * The inputs then show the values that the station holds. In the simple
  * mode, a form without a basic setting does not show (FR-UI-008).
  */
-export default function SettingsForm({ group, choices = {} }: Props) {
+export default function SettingsForm({ group, choices = {}, owner = true }: Props) {
   const fields = useMemo(
     () =>
-      (SETTINGS_FORM_GROUPS.find((item) => item.id === group)?.paths ?? []).map((path) => settingField(path)),
-    [group],
+      (SETTINGS_FORM_GROUPS.find((item) => item.id === group)?.paths ?? [])
+        .filter((path) => owner || coachSetting(path))
+        .map((path) => settingField(path)),
+    [group, owner],
   );
   const [saved, setSaved] = useState<unknown>(null);
   // Source layer of each key without its default (FR-SET-012).
