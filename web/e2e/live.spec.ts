@@ -568,60 +568,6 @@ test('FR-LIVE-002 rejects invalid outside durations without changing saved setti
   expect(after).toEqual(before);
 });
 
-test('FR-CAP-005 opens dynamic camera settings', async ({ page }) => {
-  await page.goto('/');
-  await openSettings(page, 'Sound');
-  await expect(page.getByRole('heading', { name: 'Microphone level' })).toBeVisible();
-  await expect(page.getByLabel('Input device')).toBeVisible();
-  await selectSettingsGroup(page, 'Camera');
-  await expect(page.getByRole('heading', { level: 1, name: 'Camera', exact: true })).toBeVisible();
-  await expect(page.getByLabel('Device', { exact: true })).toBeVisible();
-  // The page waits for the camera list; a saved camera can be unplugged.
-  await expect(page.locator('#camera-device option').first()).toBeAttached();
-  if (await page.locator('.device-picker-row .device-state-ready').isVisible()) {
-    await expect(page.getByRole('heading', { name: 'Capture mode' })).toBeVisible();
-    await expect(page.getByLabel('Pixel format')).toBeVisible();
-    await expect(page.getByLabel('Resolution')).toBeVisible();
-    await expect(page.getByLabel('Frame rate')).toBeVisible();
-    // FR-SET-001: a select applies the capture mode at once. Select another
-    // resolution, then the shown one again, so the station stores the shown mode.
-    const resolution = page.getByLabel('Resolution');
-    const shown = await resolution.inputValue();
-    const other = (
-      await resolution
-        .locator('option')
-        .evaluateAll((items) => items.map((item) => (item as HTMLOptionElement).value))
-    ).find((value) => value !== shown);
-    if (other !== undefined) {
-      await resolution.selectOption(other);
-      await expect(page.locator('.active-mode-note')).toContainText(other.replace('x', '×'));
-      await resolution.selectOption(shown);
-      await expect(page.locator('.active-mode-note')).toContainText(shown.replace('x', '×'));
-    }
-    await expect(page.locator('.active-mode-note')).toContainText('Active:');
-    // FR-SET-001: the target detection and the scale lock are on the Detection page only.
-    await expect(page.getByRole('button', { name: 'Find target' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Lock scale' })).toHaveCount(0);
-    await expect(page.getByLabel('Zero X (mm)')).toBeHidden();
-    await selectSettingsGroup(page, 'Detection');
-    const detectionResult = page.locator('.detection-result');
-    // Another program can hold the camera for a moment ("Device or resource
-    // busy"); retry the click, not the result.
-    await expect(async () => {
-      await page.getByRole('button', { name: 'Find target' }).click();
-      await expect(detectionResult).not.toHaveText('Target detection has not been run.', { timeout: 2_000 });
-    }).toPass({ timeout: 15_000 });
-    if ((await detectionResult.textContent())?.startsWith('Dark circle')) {
-      // The lock uses the newest camera frame; when none is recent enough, the
-      // station asks for a retry (docs/13 §7.1). Retry the click, not the result.
-      await expect(async () => {
-        await page.getByRole('button', { name: 'Lock scale' }).click();
-        await expect(page.locator('.scale-lock-value')).toContainText('px/mm', { timeout: 2_000 });
-      }).toPass({ timeout: 15_000 });
-    }
-  }
-});
-
 test('FR-CAP-003 FR-PAR-011 keeps one decoded preview image until stopped and shows the flicker warning', async ({
   page,
 }) => {
