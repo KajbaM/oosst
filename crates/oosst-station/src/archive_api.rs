@@ -132,14 +132,19 @@ pub async fn import(
             ))
         }
     };
-    import_bytes(&state, body, on_conflict).await.map(Json)
+    import_bytes(&state, body, None, on_conflict)
+        .await
+        .map(Json)
 }
 
 /// Imports the `.oosst` file `body` into the library (FR-DATA-005). The
 /// hub collects the finished sessions of its stations with it (FR-HUB-007).
+/// With `expected`, a file of another session is refused: it could replace a
+/// session that the caller did not ask for.
 pub(crate) async fn import_bytes(
     state: &AppState,
     body: Bytes,
+    expected: Option<&str>,
     on_conflict: archive::OnConflict,
 ) -> Result<Value, ApiError> {
     let history = store(state)?;
@@ -154,6 +159,7 @@ pub(crate) async fn import_bytes(
         .await
         .map_err(|error| ApiError::internal(error.to_string()))?
     };
+    let checked = checked.and_then(|id| archive::expect_session(id, expected));
     let result = match checked {
         // Through the session actor: it may hold this session (A5).
         Ok(id) => {

@@ -698,7 +698,7 @@ Presets, implementation status (FR-MOD-002, FR-MOD-005; added 2026-11-17):
   - Another epoch, or a `from_seq` before the buffer, gets 410 `gone` with `details.reason` `epoch` or `expired`. The client then reads the time range from storage.
 
 ### 4.7 Attachments, export and import
-- `GET /api/v1/sessions/{id}/attachments/{aid}` (for example audio snippet WAV).
+- `GET /api/v1/sessions/{id}/attachments/{aid}` (for example audio snippet WAV). An attachment with a type other than `audio/wav` is a download (`application/octet-stream`, `Content-Disposition: attachment`), because an imported session can have each content (NFR-SEC-003).
 - `GET /api/v1/history/sessions/{id}/export.oosst` gives the session file (§4.4). The UI makes the other export formats in the browser (`13-ui-ux-specification.md` §8).
 - `POST /api/v1/history/import` takes a session file (§4.4). `POST /api/v1/settings/import` takes a settings file (§4.3).
 
