@@ -59,7 +59,15 @@ fn entry(path: &Path) -> Option<Value> {
     }
     let rest = name.strip_prefix(PREFIX)?.strip_suffix(".db")?;
     let (stamp, kind) = rest.rsplit_once('-')?;
-    if !KINDS.contains(&kind) || stamp.len() != 16 {
+    // `YYYYMMDDTHHMMSSZ`, or a digit in place of `Z` for a later backup of
+    // the same second. Another program can write any name in the folder.
+    let is_stamp = stamp.len() == 16
+        && stamp.bytes().enumerate().all(|(index, byte)| match index {
+            8 => byte == b'T',
+            15 => byte == b'Z' || byte.is_ascii_digit(),
+            _ => byte.is_ascii_digit(),
+        });
+    if !KINDS.contains(&kind) || !is_stamp {
         return None;
     }
     let utc = format!(
@@ -487,6 +495,14 @@ mod tests {
         let file = dir.join("backups").join("oosst-20261121T101500Z-auto.db");
         std::fs::write(&file, b"x").expect("file");
         std::fs::write(dir.join("backups").join("pre-migration-v3.db"), b"x").expect("other");
+        // A file of another program with a similar name is not a backup.
+        // The first name has a character of 2 bytes in the year.
+        for other in [
+            "oosst-202é1121T10150Z-auto.db",
+            "oosst-my-library-copy1-auto.db",
+        ] {
+            std::fs::write(dir.join("backups").join(other), b"x").expect("other");
+        }
         let mut items = list(&dir.join("oosst.db"));
         assert_eq!(items.len(), 2);
         // The copy of an update has the time of its file.

@@ -71,6 +71,8 @@ mod tests_ranges;
 mod tests_repair;
 #[cfg(test)]
 mod tests_v13;
+#[cfg(test)]
+mod tests_writer;
 mod write_cost;
 
 use crate::{ShotView, Snapshot};
@@ -354,6 +356,9 @@ enum Op {
     /// Store a row of the collection journal: station id, session id,
     /// entry (FR-HUB-007).
     Collected(String, String, collected::Entry),
+    /// Panics in the writer thread (NFR-REL-017).
+    #[cfg(test)]
+    Panic,
 }
 
 struct WriteRequest {
@@ -722,8 +727,6 @@ impl HistoryWriter {
         self.send(Op::CorrectShot { id, correction }).await
     }
 
-    /// Excludes a shot of an ended or recovered session from statistics,
-    /// or includes it again (FR-SES-005).
     /// Changes the shot delay of an ended or recovered session (FR-PAR-014).
     pub async fn shot_delay(
         &self,
@@ -739,6 +742,8 @@ impl HistoryWriter {
         .await
     }
 
+    /// Excludes a shot of an ended or recovered session from statistics,
+    /// or includes it again (FR-SES-005).
     pub async fn exclude_shot(
         &self,
         id: String,
@@ -1079,8 +1084,39 @@ impl Writer {
             .map_err(|(_, failure)| error(failure))
     }
 
+    /// Runs `op`. A panic in an operation is an error of this operation
+    /// only (NFR-REL-017): the unwind rolls the transaction back, and the
+    /// writer thread continues, so the station can save the next shot.
+    fn run(&mut self, op: &Op) -> Result<Value, String> {
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.handle(op)));
+        result.unwrap_or_else(|_| {
+            // The operation can have stopped between two changes of them.
+            self.forget_all();
+            tracing::error!(
+                kind = OP_KINDS[usize::from(op.kind())],
+                "History operation panicked"
+            );
+            Err("Internal error in the History writer. Read the station log".to_owned())
+        })
+    }
+
+    /// True while the session actor saves a session (NFR-REL-017). At the
+    /// start of the station, `settle` closed each interrupted session.
+    fn records(&self) -> bool {
+        let open = self
+            .connection
+            .prepare_cached(
+                "SELECT 1 FROM session WHERE status IN ('created','running','paused') LIMIT 1",
+            )
+            .and_then(|mut statement| statement.exists([]));
+        // A database error: do not start more work.
+        open.unwrap_or(true)
+    }
+
     fn handle(&mut self, op: &Op) -> Result<Value, String> {
         match op {
+            #[cfg(test)]
+            Op::Panic => panic!("test panic in the History writer"),
             // The writer thread closes the connection itself.
             Op::Close => Err("history writer closed".to_owned()),
             Op::Save(request) => {
@@ -1349,14 +1385,22 @@ impl HistoryStore {
                 let request = match receiver.try_recv() {
                     Ok(request) => request,
                     Err(mpsc::error::TryRecvError::Empty) => {
-                        if let Some(id) = stale.pop() {
+                        // A recompute takes much longer than a save. While
+                        // a session records, its shots do not wait for one
+                        // (NFR-REL-017).
+                        let next = if stale.is_empty() || writer.records() {
+                            None
+                        } else {
+                            stale.pop()
+                        };
+                        if let Some(id) = next {
                             let control_ms = oosst_core::metrics::default_control_ms();
                             let op = Op::Recompute {
                                 id: id.clone(),
                                 control_ms,
                             };
                             let started = Instant::now();
-                            let result = writer.handle(&op);
+                            let result = writer.run(&op);
                             thread_stats.timed(op.kind(), started);
                             if let Err(message) = result {
                                 tracing::warn!(%id, %message, "recompute in the background failed");
@@ -1383,7 +1427,7 @@ impl HistoryStore {
                 let result = match thread_stats.room.problem() {
                     // An import can be large (NFR-REL-014).
                     Some(problem) if matches!(request.op, Op::Import(..)) => Err(problem),
-                    _ => writer.handle(&request.op),
+                    _ => writer.run(&request.op),
                 };
                 // The phases first, so that no phase ends after the op.
                 thread_stats.cost.record(
@@ -1721,10 +1765,6 @@ impl HistoryStore {
     }
 }
 
-/// The settings snapshot of a new session (docs/16 §4.3). The lane name
-/// is the resolved lane name of the session start (FR-PAR-019): a null
-/// `station.lane_name` becomes the host name. The snapshot stays a valid
-/// settings document.
 /// The settings of the stored session `id`, with the former shot keys
 /// converted (A12, design decision 6): the source gate set is the session
 /// fire mode; the live delay is the one of the gun type of the session
@@ -1771,6 +1811,10 @@ pub(crate) fn stored_session_settings(
     ))
 }
 
+/// The settings snapshot of a new session (docs/16 §4.3). The lane name
+/// is the resolved lane name of the session start (FR-PAR-019): a null
+/// `station.lane_name` becomes the host name. The snapshot stays a valid
+/// settings document.
 fn session_settings_json(settings: &Settings) -> Result<String, String> {
     let mut snapshot = settings.clone();
     snapshot.station.lane_name = Some(crate::network::lane(&settings.station).name);

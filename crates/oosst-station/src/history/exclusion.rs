@@ -9,7 +9,7 @@
 use super::{correction, error, recompute, rows, schema::NOW_UTC};
 use crate::session_actor::view::{unix_ms, AuditRecord};
 use oosst_core::{session::resummarize, settings::OutOfWindowPolicy};
-use rusqlite::{params, Connection, Transaction};
+use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -31,20 +31,23 @@ pub(super) struct StoredPreset {
 }
 
 impl StoredPreset {
-    pub(super) fn read(transaction: &Transaction<'_>, id: &str) -> Self {
+    /// A database error is an error: with the default policy, a rescore
+    /// would count shots in a different way without a message.
+    pub(super) fn read(transaction: &Transaction<'_>, id: &str) -> Result<Self, String> {
         let stored: Option<(Option<String>, Option<String>)> = transaction
             .query_row(
                 "SELECT settings_json,mode_preset_json FROM session WHERE id=?1",
                 [id],
                 |row| Ok((row.get(0)?, row.get(1)?)),
             )
-            .ok();
+            .optional()
+            .map_err(error)?;
         let (settings, preset) = stored.unwrap_or_default();
         let parse = |text: Option<String>| serde_json::from_str(text.as_deref()?).ok();
-        Self {
+        Ok(Self {
             settings: parse(settings),
             preset: parse(preset),
-        }
+        })
     }
 
     /// The out-of-window policy of the phase `phase_index`: the session
@@ -98,7 +101,7 @@ pub(super) fn run(
         .iter()
         .position(|shot| shot.number == request.shot_number)
         .ok_or_else(|| format!("Shot {} not found", request.shot_number))?;
-    let policy = StoredPreset::read(&transaction, id).policy(snapshot.shots[index].phase_index);
+    let policy = StoredPreset::read(&transaction, id)?.policy(snapshot.shots[index].phase_index);
     let run = rows::shot_run(&snapshot, &snapshot.shots[index]);
     let mut shot = recompute::core_shot(&snapshot.shots[index], run);
     let action = shot

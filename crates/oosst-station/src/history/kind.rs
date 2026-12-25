@@ -45,7 +45,7 @@ pub(super) fn run(
         .iter()
         .position(|shot| shot.number == request.shot_number)
         .ok_or_else(|| format!("Shot {} not found", request.shot_number))?;
-    let preset = exclusion::StoredPreset::read(&transaction, id);
+    let preset = exclusion::StoredPreset::read(&transaction, id)?;
     if preset.preset.is_none() {
         // Without the series sizes, a new numbering can change the series.
         return Err("Session has no stored preset: the kind cannot change".to_owned());
