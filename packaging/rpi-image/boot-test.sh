@@ -84,7 +84,8 @@ start() {
     done
     fail "the station does not answer within 5 min"
 }
-stop() {
+# Presses the power button of the virtual machine.
+press_power() {
     python3 - "$work/monitor" <<'PY'
 import socket, sys
 monitor = socket.socket(socket.AF_UNIX)
@@ -93,8 +94,15 @@ monitor.recv(4096)
 monitor.sendall(b"system_powerdown\n")
 monitor.recv(4096)
 PY
-    for _ in $(seq 60); do
+}
+# The station answers before the start of the system is complete. Until then,
+# no program reads the power button and a press has no effect. So the test
+# presses the button again each 10 s. The limit is 2 min.
+stop() {
+    for second in $(seq 0 2 118); do
         kill -0 "$qemu" 2>/dev/null || break
+        # QEMU can stop between the two commands.
+        if [ $((second % 10)) = 0 ]; then press_power 2>/dev/null || true; fi
         sleep 2
     done
     if kill -0 "$qemu" 2>/dev/null; then fail "the system does not stop"; fi
