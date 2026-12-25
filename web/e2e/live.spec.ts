@@ -14,11 +14,9 @@ import { openAdvanced, openSettings, selectSettingsGroup } from './settingsNav';
 // own station, run them at the same time.
 test.describe.configure({ mode: 'parallel' });
 
-// A failed test can leave its session running. The next test of this file
-// then cannot start a session, so one failure would fail the tests after it.
-test.afterEach(async ({ request }, testInfo) => {
-  if (testInfo.status !== testInfo.expectedStatus) await endRunningSession(request);
-});
+// A failed test, also one of another file, can leave its session active. The
+// station then refuses a new session, so one failure would fail later tests.
+test.beforeEach(({ request }) => endRunningSession(request));
 
 test('FR-LIVE-001 FR-LIVE-006 creates a session and receives a scored simulated shot @viewing', async ({
   page,
