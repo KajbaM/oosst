@@ -260,6 +260,10 @@ export const SETTINGS_FORM_GROUPS = [
     paths: ['audio.channel_mode'],
   },
   {
+    id: 'sensors',
+    paths: ['sensors.enabled', 'sensors.live_max_hz', 'sensors.arrival_latency_ms'],
+  },
+  {
     id: 'recording',
     paths: ['trace.post_shot_ms', 'trace.trace_gap_ms', 'trace.trace_min_duration_ms', 'trace.store_nonshot'],
   },

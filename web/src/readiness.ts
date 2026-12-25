@@ -47,16 +47,18 @@ export interface Readiness {
     max_age_days: number;
   };
   disk: ReadinessItem & { free_bytes: number | null; min_free_bytes: number };
+  /** The selected sensors (FR-SEN-006); missing without a selected sensor. */
+  sensors?: ReadinessItem & { devices: { name: string; connected: boolean; error: string | null }[] };
 }
 
 const fps = (value: number | null) => (value == null ? '--' : String(Math.round(value)));
 
-/** One line of text per item. */
+/** One line of text per item; `sensors` only with a selected sensor. */
 export function readinessLines(
   readiness: Readiness,
   bytes: (value: number) => string,
-): Record<'camera' | 'microphone' | 'calibration' | 'disk', string> {
-  const { camera, microphone, calibration, disk } = readiness;
+): Record<Exclude<ReadinessKey, 'sensors'>, string> & { sensors?: string } {
+  const { camera, microphone, calibration, disk, sensors } = readiness;
   const cameraLine =
     camera.device_id == null
       ? t('readiness.camera.none')
@@ -120,20 +122,40 @@ export function readinessLines(
       : disk.status === 'fail'
         ? t('readiness.disk.low', { free: bytes(disk.free_bytes), min: bytes(disk.min_free_bytes) })
         : t('readiness.disk.free', { free: bytes(disk.free_bytes) });
-  return { camera: cameraLine, microphone: microphoneLine, calibration: calibrationLine, disk: diskLine };
+  const away = (sensors?.devices ?? []).filter((device) => !device.connected);
+  const sensorLine = away.length
+    ? away
+        .map(({ name, error }) => [t('readiness.sensors.away', { name }), error].filter(Boolean).join(' '))
+        .join(' ')
+    : sensors && t('readiness.sensors.ready', { count: sensors.devices.length });
+  return {
+    camera: cameraLine,
+    microphone: microphoneLine,
+    calibration: calibrationLine,
+    disk: diskLine,
+    sensors: sensorLine,
+  };
 }
 
-/** The four items, in the order of the checklist and of the banner line. */
-export const READINESS_ITEMS = ['camera', 'microphone', 'calibration', 'disk'] as const;
+/** The items, in the order of the checklist and of the banner line. */
+const READINESS_ITEMS = ['camera', 'microphone', 'calibration', 'disk', 'sensors'] as const;
 
 export type ReadinessKey = (typeof READINESS_ITEMS)[number];
 
+/** The items of this answer: a station without a selected sensor has no `sensors`. */
+export function readinessItems(readiness: Readiness): { key: ReadinessKey; status: ReadinessStatus }[] {
+  return READINESS_ITEMS.flatMap((key) => {
+    const item = readiness[key];
+    return item ? [{ key, status: item.status }] : [];
+  });
+}
+
 const RANK: Record<ReadinessStatus, number> = { ok: 0, warn: 1, fail: 2 };
 
-/** The worst status of the four items (FR-PRO-003). */
+/** The worst status of the items (FR-PRO-003). */
 export function worstStatus(readiness: Readiness): ReadinessStatus {
-  return READINESS_ITEMS.map((key) => readiness[key].status).reduce<ReadinessStatus>(
-    (worst, status) => (RANK[status] > RANK[worst] ? status : worst),
+  return readinessItems(readiness).reduce<ReadinessStatus>(
+    (worst, { status }) => (RANK[status] > RANK[worst] ? status : worst),
     'ok',
   );
 }
@@ -195,10 +217,10 @@ export interface ReadinessLine {
  * other failed items. A `warn` item gives no line.
  */
 export function readinessLine(readiness: Readiness, bytes: (value: number) => string): ReadinessLine | null {
-  const failed = READINESS_ITEMS.filter((key) => readiness[key].status === 'fail');
-  const item = failed.at(0);
+  const failed = readinessItems(readiness).filter(({ status }) => status === 'fail');
+  const item = failed.at(0)?.key;
   if (item === undefined) return null;
-  const step = readinessLines(readiness, bytes)[item];
+  const step = readinessLines(readiness, bytes)[item] ?? '';
   const more = failed.length - 1;
   return {
     item,

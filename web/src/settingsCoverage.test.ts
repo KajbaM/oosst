@@ -118,9 +118,6 @@ const NOT_READ = 'No part of the station or the UI reads this key yet.';
 const CAMERA_STORE =
   'The Camera page sets the device, the mode and the driver controls in the camera store of the ' +
   'equipment profile (docs/13 §7.1). The station does not read this schema key yet.';
-const SENSORS =
-  'The sensor cards of Settings → Devices set this value (task 8.1 of the OpenSpec change ' +
-  '`sensor-streams`). They are not in the UI yet.';
 const SCALE =
   'The scale lock sets this value: Lock scale in Settings → Detection, or step 4 of the ' +
   'calibration wizard (docs/10 §4.2).';
@@ -146,9 +143,6 @@ const SETTING_EXEMPTIONS: Readonly<Record<string, Exemption>> = {
     kind: 'fixed',
     reason: 'The only permitted value is `en`. A choice with one value is a placeholder (A11).',
   },
-  'sensors.arrival_latency_ms': gap(SENSORS),
-  'sensors.enabled': gap(SENSORS),
-  'sensors.live_max_hz': gap(SENSORS),
 };
 
 /** The keys of the controls that a field list makes, by module. */

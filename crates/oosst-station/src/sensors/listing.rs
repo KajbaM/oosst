@@ -16,6 +16,7 @@ use crate::{
 use axum::{
     extract::{Path, State},
     http::StatusCode,
+    Json,
 };
 use oosst_core::{sensor::clock::ClockStats, settings::SensorSettings};
 use serde_json::{json, Value};
@@ -224,6 +225,13 @@ pub fn diagnostics(sensors: &Sensors) -> Value {
         })
         .collect();
     json!({"devices": devices})
+}
+
+/// `GET /api/v1/devices/sensors`: the ways to connect a sensor that this
+/// station has. The UI has no sensor control when the list is empty (A11).
+pub async fn transports(State(state): State<AppState>) -> Json<Value> {
+    let transports: Vec<&str> = state.sensors.adapters().map(|a| a.transport()).collect();
+    Json(json!({"enabled": state.sensors.enabled(), "transports": transports}))
 }
 
 /// `PUT /api/v1/devices/sensors/{id}`: selects the sensor and opens it

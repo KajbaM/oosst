@@ -1090,6 +1090,7 @@ fn router(state: AppState, policy: security::SharedPolicy) -> Router {
             get(trace_settings).put(update_trace_settings),
         )
         .route("/api/v1/devices/sources", get(sources::list))
+        .route("/api/v1/devices/sensors", get(sensors::transports))
         .route(
             "/api/v1/devices/sensors/{id}",
             put(sensors::select).delete(sensors::forget),

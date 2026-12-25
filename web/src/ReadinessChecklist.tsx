@@ -1,14 +1,15 @@
 import { AlertTriangle, CheckCircle2, Settings, XCircle } from 'lucide-react';
 import { formatBytes } from './diagnostics';
 import { t } from './i18n';
-import { READINESS_ITEMS, readinessLines, type Readiness, type ReadinessItem } from './readiness';
+import { readinessItems, readinessLines, type Readiness } from './readiness';
 import { readinessGroup, type SettingsGroup } from './settingsGroups';
 
 export const READINESS_ICONS = { ok: CheckCircle2, warn: AlertTriangle, fail: XCircle } as const;
 
 /**
  * The readiness checklist (FR-PRO-003, FR-CAL-016, docs/13 §3): camera,
- * microphone, calibration of the target and disk space. The station
+ * microphone, calibration of the target, disk space and the selected
+ * sensors (FR-SEN-006). The station
  * decides each item (`GET /api/v1/readiness`); this component only shows
  * it, with a link to the settings for an item that is not ready. The
  * readiness popover of the top bar shows it.
@@ -35,18 +36,17 @@ export default function ReadinessChecklist({
   const lines = readinessLines(readiness, formatBytes);
   return (
     <ul className="readiness-checklist">
-      {READINESS_ITEMS.map((key) => {
-        const item: ReadinessItem = readiness[key];
-        const Icon = READINESS_ICONS[item.status];
+      {readinessItems(readiness).map(({ key, status }) => {
+        const Icon = READINESS_ICONS[status];
         return (
-          <li key={key} data-readiness-item={key} data-status={item.status}>
-            <span className="readiness-icon" data-status={item.status}>
+          <li key={key} data-readiness-item={key} data-status={status}>
+            <span className="readiness-icon" data-status={status}>
               <Icon size={16} aria-hidden="true" />
             </span>
             <span className="readiness-name">{t(`readiness.${key}`)}</span>
-            <span className="readiness-state">{t(`readiness.status.${item.status}`)}</span>
+            <span className="readiness-state">{t(`readiness.status.${status}`)}</span>
             <span className="readiness-detail">{lines[key]}</span>
-            {item.status !== 'ok' && onOpenSettings && (
+            {status !== 'ok' && onOpenSettings && (
               <button
                 type="button"
                 className="button button-secondary"

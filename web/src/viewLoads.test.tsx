@@ -124,6 +124,7 @@ describe('NFR-USA-009 the loads of the Camera page', () => {
     if (url.endsWith('/settings') || url.endsWith('/settings/camera')) return stored;
     if (url.endsWith('/settings/app')) return { settings: { d1: { threshold: 90, threshold_mode: 'otsu' } } };
     if (/controls|targets|sources$/.test(url)) return [];
+    if (url.endsWith('/devices/sensors')) return { enabled: false, transports: [] };
     return {};
   };
   it('nfr_usa_009_the_page_reads_the_stored_values_one_time', async () => {

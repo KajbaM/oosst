@@ -22,7 +22,7 @@ pub(crate) mod tests;
 #[cfg(test)]
 mod tests_live;
 
-pub use listing::{diagnostics, forget, readiness, select, sources};
+pub use listing::{diagnostics, forget, readiness, select, sources, transports};
 pub use live::{LiveFrame, LiveStream};
 #[cfg(test)]
 pub use manager::Link;
