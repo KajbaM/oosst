@@ -28,6 +28,7 @@ mod calibration_sync;
 mod camera;
 mod camera_opener;
 mod cli;
+mod connections;
 mod data_api;
 mod dataset_io;
 mod device_link;
@@ -679,6 +680,7 @@ async fn station_main(scratch: Option<&locations::Scratch>) -> anyhow::Result<()
         url: url.clone(),
         quit: Arc::clone(&quit),
     };
+    let listener = connections::Connections::new(listener, Arc::clone(&state.stats));
     let app = router(state, policy);
     if options.open_browser {
         if let Err(error) = cli::open_browser(&url) {
@@ -689,7 +691,8 @@ async fn station_main(scratch: Option<&locations::Scratch>) -> anyhow::Result<()
     let reason = tokio::select! {
         // The peer address decides the role (FR-NET-003, docs/17 §2).
         result = std::future::IntoFuture::into_future(axum::serve(
-            network::send_at_once(listener),
+            // `tap_io` gives the peer address to the handlers.
+            axum::serve::ListenerExt::tap_io(listener, |_| ()),
             app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
         )) => {
             stop_advertisement(&advertisement).await;
@@ -1846,9 +1849,19 @@ async fn camera_preview(
         Ok(limits) => limits,
         Err(error) => return (StatusCode::BAD_REQUEST, error).into_response(),
     };
+    // Each preview holds a thread, and the library reads need threads of
+    // the same pool (NFR-REL-016).
+    let Ok(slot) = Arc::clone(&state.camera_settings.preview_slots).try_acquire_owned() else {
+        return (
+            StatusCode::SERVICE_UNAVAILABLE,
+            "too many camera previews are open; close a preview and try again",
+        )
+            .into_response();
+    };
     let (frames, mut receiver) = mpsc::channel::<Result<Vec<u8>, String>>(2);
     let settings = Arc::clone(&state.camera_settings);
     tokio::task::spawn_blocking(move || {
+        let _slot = slot;
         if let Err(error) = camera::stream_preview(&id, &settings, frames.clone(), limits) {
             tracing::warn!(camera = id, %error, "Camera pipeline failed");
             let _ = frames.try_send(Err(error));
@@ -2136,11 +2149,13 @@ async fn history_metrics(
 /// before any `state` message was published (docs/17 §3.4). Bounded wait.
 async fn session_snapshot_value(state: &AppState) -> Option<Value> {
     let (reply, result) = oneshot::channel();
-    state.commands.send(Command::Snapshot(reply)).await.ok()?;
-    let mut snapshot = time::timeout(Duration::from_millis(250), result)
+    let answer = async {
+        state.commands.send(Command::Snapshot(reply)).await.ok()?;
+        result.await.ok()
+    };
+    let mut snapshot = time::timeout(Duration::from_millis(250), answer)
         .await
-        .ok()?
-        .ok()?;
+        .ok()??;
     // The same bounded form as a `state` message (FR-NET-010).
     Some(snapshot.wire_value())
 }

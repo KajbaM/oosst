@@ -6,7 +6,17 @@
 
 use oosst_core::settings::{PreviewSettings, Settings};
 use serde_json::json;
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
+use tokio::sync::Semaphore;
+
+/// The camera previews that can run at the same time (NFR-REL-016). Each
+/// one holds a thread of the blocking pool, which has 512 threads.
+const MAX_PREVIEWS: usize = 32;
+
+/// The places of the previews of a station.
+pub fn slots() -> Arc<Semaphore> {
+    Arc::new(Semaphore::new(MAX_PREVIEWS))
+}
 
 /// The preview limits of one client.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

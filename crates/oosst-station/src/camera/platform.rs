@@ -1799,6 +1799,7 @@ mod tests {
     }
     fn settings_with_frame(arrived_at: std::time::Instant) -> super::CameraSettingsStore {
         let settings = super::CameraSettingsStore {
+            preview_slots: crate::camera::preview::slots(),
             tracking: super::super::TrackingInputs::default(),
             link: crate::device_link::DeviceLink::default(),
             capture_starts: std::sync::Mutex::default(),

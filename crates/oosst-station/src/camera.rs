@@ -798,6 +798,8 @@ pub struct CameraSettingsStore {
     /// `record-raw --simulate`, µs; 0 is off (FR-DATA-009, docs/19 §3.2).
     /// Only a lossless source reads it.
     replay_vision_delay_us: AtomicU64,
+    /// The previews that can still start (NFR-REL-016).
+    pub preview_slots: Arc<tokio::sync::Semaphore>,
     /// The source that the next capture of a unit test opens.
     #[cfg(test)]
     test_source: Mutex<Option<Box<dyn FrameSource>>>,
@@ -880,6 +882,7 @@ impl CameraSettingsStore {
             link: crate::device_link::DeviceLink::default(),
             tracking: TrackingInputs::default(),
             capture_starts: Mutex::default(),
+            preview_slots: preview::slots(),
             path: PathBuf::new(),
             persist: false,
             simulator: None,
@@ -958,6 +961,7 @@ impl CameraSettingsStore {
             tracking: TrackingInputs::default(),
             link: crate::device_link::DeviceLink::default(),
             capture_starts: Mutex::default(),
+            preview_slots: preview::slots(),
             path,
             persist: true,
             simulator: None,
@@ -997,6 +1001,7 @@ impl CameraSettingsStore {
             tracking: TrackingInputs::default(),
             link: crate::device_link::DeviceLink::default(),
             capture_starts: Mutex::default(),
+            preview_slots: preview::slots(),
             path: PathBuf::new(),
             persist: false,
             simulator: Some(simulator),
