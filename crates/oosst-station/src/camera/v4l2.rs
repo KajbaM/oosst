@@ -312,9 +312,10 @@ fn check_mode(
     // failure goes to the log, and the control list shows it (FR-CAP-007).
     match reapply(&device, id, settings) {
         Ok(errors) => {
-            for (control, error) in errors {
+            for (control, error) in &errors {
                 tracing::warn!(camera = id, control, %error, "Could not re-apply a camera control");
             }
+            settings.set_reapply_errors(id, errors);
         }
         Err(error) => {
             tracing::warn!(camera = id, %error, "Could not read the camera controls");
@@ -711,11 +712,20 @@ fn reapply(
     Ok(reapply_errors)
 }
 
-pub fn controls(id: &str, settings: &CameraSettingsStore) -> Result<Vec<CameraControl>, String> {
+/// The controls of the camera (FR-CAP-005). With `write`, the stored values
+/// are applied again first; without it, the read does not change the camera.
+pub fn controls(
+    id: &str,
+    settings: &CameraSettingsStore,
+    write: bool,
+) -> Result<Vec<CameraControl>, String> {
     let path = node_path(id, settings)?;
     let device = Device::with_path(&path).map_err(|error| open_error(&path, error))?;
     let saved_controls = settings.saved_controls(id);
-    let mut reapply_errors = reapply(&device, id, settings)?;
+    if write {
+        settings.set_reapply_errors(id, reapply(&device, id, settings)?);
+    }
+    let mut reapply_errors = settings.reapply_errors(id);
     let specs = raw_controls(&device)?;
     Ok(specs
         .iter()

@@ -43,7 +43,7 @@ pub use aim::{with_camera, CalibrationVersion, CalibrationVersions};
 #[cfg(test)]
 pub use devices::set_mode;
 use devices::simulator_for;
-pub use devices::{controls, enumerate, modes, reapply, set_control};
+pub use devices::{controls, enumerate, modes, read_controls, reapply, set_control};
 pub use live_mode::change_mode;
 pub use source::{FrameSource, RawFrame, SourceFormat};
 
@@ -843,6 +843,9 @@ pub struct CameraSettingsStore {
     /// The modes that opened in place of a saved mode, by camera id
     /// (FR-CAP-002). They are not saved.
     fallback_modes: RwLock<BTreeMap<String, CameraModeSetting>>,
+    /// The errors of the last re-apply of the stored control values, by
+    /// camera id and control id (FR-CAP-007). They are not saved.
+    reapply_errors: RwLock<BTreeMap<String, BTreeMap<String, String>>>,
     /// The open modes that need more than the USB link gives, by camera id
     /// (FR-CAP-012). They are not saved.
     usb_limits: RwLock<BTreeMap<String, bandwidth::UsbLimit>>,
@@ -950,6 +953,7 @@ impl CameraSettingsStore {
             simulator: None,
             settings: RwLock::new(settings),
             fallback_modes: RwLock::default(),
+            reapply_errors: RwLock::default(),
             usb_limits: RwLock::default(),
             equipment: RwLock::new(None),
             versions: arc_swap::ArcSwap::default(),
@@ -1024,6 +1028,7 @@ impl CameraSettingsStore {
             simulator: None,
             settings: RwLock::new(settings),
             fallback_modes: RwLock::default(),
+            reapply_errors: RwLock::default(),
             usb_limits: RwLock::default(),
             equipment: RwLock::new(None),
             versions: arc_swap::ArcSwap::default(),
@@ -1064,6 +1069,7 @@ impl CameraSettingsStore {
             simulator: Some(simulator),
             settings: RwLock::new(settings),
             fallback_modes: RwLock::default(),
+            reapply_errors: RwLock::default(),
             usb_limits: RwLock::default(),
             equipment: RwLock::new(None),
             versions: arc_swap::ArcSwap::default(),
@@ -1957,6 +1963,15 @@ impl CameraSettingsStore {
             self.update_equipment_for(device_id, |camera| {
                 camera.controls.insert(control_id.to_owned(), value);
             });
+            // The camera has the new value, so the former error is old.
+            if let Some(errors) = self
+                .reapply_errors
+                .write()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .get_mut(device_id)
+            {
+                errors.remove(control_id);
+            }
         })
     }
 
@@ -2021,6 +2036,25 @@ impl CameraSettingsStore {
     /// The camera is not connected. The next open finds its modes again.
     pub fn forget_fallback_mode(&self, device_id: &str) {
         self.set_fallback_mode(device_id, None);
+    }
+
+    /// The errors of the last re-apply of the stored values of a camera.
+    fn reapply_errors(&self, device_id: &str) -> BTreeMap<String, String> {
+        self.reapply_errors
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(device_id)
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    /// Keeps the errors of a re-apply, for the reads of the control list
+    /// that do not write to the camera.
+    fn set_reapply_errors(&self, device_id: &str, errors: BTreeMap<String, String>) {
+        self.reapply_errors
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(device_id.to_owned(), errors);
     }
 
     fn set_fallback_mode(&self, device_id: &str, mode: Option<CameraModeSetting>) {

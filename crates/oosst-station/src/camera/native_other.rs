@@ -39,7 +39,11 @@ pub(super) fn open_source(
     Err("Native camera capture is not implemented for this platform".to_owned())
 }
 
-pub fn controls(_id: &str, _settings: &CameraSettingsStore) -> Result<Vec<CameraControl>, String> {
+pub fn controls(
+    _id: &str,
+    _settings: &CameraSettingsStore,
+    _write: bool,
+) -> Result<Vec<CameraControl>, String> {
     Err("Camera controls are not implemented for this platform yet".to_owned())
 }
 

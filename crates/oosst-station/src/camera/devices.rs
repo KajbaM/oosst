@@ -102,13 +102,34 @@ pub fn reapply(id: &str, settings: &CameraSettingsStore) -> Result<(), String> {
             simulator.set_reapply_errors(reapply_simulated(simulator, settings));
             Ok(())
         }
-        None => platform::controls(id, settings).map(|_| ()),
+        None => platform::controls(id, settings, true).map(|_| ()),
     }
 }
 
-/// Camera controls (FR-CAP-005). The simulated camera has one control of
-/// every type (E2E-08).
+/// Camera controls (FR-CAP-005). While no capture of the camera runs, the
+/// stored values are applied again first, because the device can lose them.
+/// A running capture applied them at its open, and a write can disturb its
+/// pictures, so the read then changes nothing (FR-CAP-007).
 pub fn controls(id: &str, settings: &CameraSettingsStore) -> Result<Vec<CameraControl>, String> {
+    list_controls(id, settings, !settings.is_capturing(id))
+}
+
+/// Camera controls without a change of the camera, for the device list that
+/// each client reads again and again.
+pub fn read_controls(
+    id: &str,
+    settings: &CameraSettingsStore,
+) -> Result<Vec<CameraControl>, String> {
+    list_controls(id, settings, false)
+}
+
+/// The controls of a real camera, or of the simulated camera, which has one
+/// control of every type (E2E-08) and gets the stored values at its open.
+fn list_controls(
+    id: &str,
+    settings: &CameraSettingsStore,
+    write: bool,
+) -> Result<Vec<CameraControl>, String> {
     match simulator_for(settings, id)? {
         Some(simulator) => {
             simulator.wait_for_answer();
@@ -129,7 +150,7 @@ pub fn controls(id: &str, settings: &CameraSettingsStore) -> Result<Vec<CameraCo
                 })
                 .collect())
         }
-        None => platform::controls(id, settings),
+        None => platform::controls(id, settings, write),
     }
 }
 
@@ -311,6 +332,23 @@ mod tests {
         store.save_device("a", None).expect("select a again");
         assert_eq!(profile().mode, Some(mode("MJPG")));
         assert_eq!(profile().controls["gain"], json!(5));
+    }
+
+    /// FR-CAP-007 "Read of the controls during a capture": such a read does
+    /// not apply the stored values, so it shows the errors of the last
+    /// re-apply. A new value of a control removes its error.
+    #[test]
+    fn fr_cap_007_the_errors_of_the_last_reapply_stay_until_a_new_value() {
+        let store = CameraSettingsStore::with_audio_test_history(std::time::Instant::now());
+        assert!(store.reapply_errors("a").is_empty());
+        let error = |id: &str| (id.to_owned(), "The camera reads back 192".to_owned());
+        store.set_reapply_errors("a", [error("1"), error("2")].into());
+        store.set_reapply_errors("b", [error("1")].into());
+        store.save_control("a", "1", json!(5)).expect("control");
+        assert_eq!(store.reapply_errors("a"), [error("2")].into());
+        assert_eq!(store.reapply_errors("b"), [error("1")].into());
+        store.set_reapply_errors("a", BTreeMap::new());
+        assert!(store.reapply_errors("a").is_empty());
     }
 
     /// FR-CAP-007 "A save that fails": the profile in memory keeps its camera,
