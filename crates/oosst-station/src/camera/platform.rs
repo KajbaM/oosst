@@ -235,8 +235,6 @@ pub fn ensure_session_capture(
     let capture = std::thread::Builder::new()
         .name("cam-capture".to_owned())
         .spawn(move || {
-            // The capture of a preview runs on a pool thread, which keeps its
-            // priority (docs/14 §3).
             crate::thread_priority::raise(crate::thread_priority::Class::Critical);
             let (sender, receiver) = tokio::sync::mpsc::channel(2);
             drop(receiver);
@@ -359,8 +357,8 @@ fn stream_pipeline(
     while next != Next::End {
         let waits = next == Next::ReopenAfterSession;
         if waits {
-            // The thread of the session has the raised priority, and the
-            // thread of this client has not (docs/14 §3).
+            // The session opens its capture again (FR-CAP-002). A second
+            // open of this client would only delay it.
             let deadline = std::time::Instant::now() + SESSION_REOPEN;
             while !settings.is_capturing(id)
                 && !frames.is_closed()
@@ -451,6 +449,50 @@ fn run_pipeline(
         // while this client still reads: this client starts the capture.
         return Ok(next_capture(&counters, frames));
     }
+    if session_capture {
+        return run_capture(id, settings, frames, true, limits, || {
+            drop(starting);
+            if let Some(ready) = ready {
+                let _ = ready.send(Ok(()));
+            }
+        });
+    }
+    // The pool thread of a preview client keeps its priority. A session can
+    // join this capture at any time (NFR-PERF-011), so the capture has its
+    // own thread from the start.
+    let (signal, opened) = std::sync::mpsc::channel::<()>();
+    caught_scope(|scope| {
+        let capture = scope
+            .builder()
+            .name("cam-capture".to_owned())
+            .spawn(move |_| {
+                crate::thread_priority::raise(crate::thread_priority::Class::Critical);
+                run_capture(id, settings, frames, false, limits, || drop(signal))
+            })
+            .map_err(|error| format!("Could not start the camera pipeline: {error}"))?;
+        crate::thread_priority::raise_started(&capture, crate::thread_priority::Class::Critical);
+        // The signal ends when the capture has its counters, and also when
+        // the open failed.
+        let _ = opened.recv();
+        drop(starting);
+        capture
+            .join()
+            .unwrap_or_else(|_| Err(PIPELINE_FAULT.to_owned()))
+    })
+    .unwrap_or_else(|_| Err(PIPELINE_FAULT.to_owned()))
+}
+
+/// Opens the camera and runs its capture on this thread until the client
+/// leaves and no session uses it. It calls `opened` when other clients can
+/// share the capture.
+fn run_capture(
+    id: &str,
+    settings: &CameraSettingsStore,
+    frames: &tokio::sync::mpsc::Sender<Result<Vec<u8>, String>>,
+    session_capture: bool,
+    limits: PreviewLimits,
+    opened: impl FnOnce(),
+) -> Result<Next, String> {
     let mut source = open_source(id, settings)?;
     let format = source.format().clone();
     let started_at = std::time::Instant::now();
@@ -472,10 +514,7 @@ fn run_pipeline(
     // The link state follows the camera that is selected at the time of the
     // report (FR-CAP-008): a client can select another one during a capture.
     let selected = || settings.is_selected(id);
-    drop(starting);
-    if let Some(ready) = ready {
-        let _ = ready.send(Ok(()));
-    }
+    opened();
     // Each frame with the instant when this thread read it and its number.
     let captured = crossbeam_queue::ArrayQueue::<(std::time::Instant, u64, RawFrame)>::new(
         frame_queue_len(buffer_count(settings)),
