@@ -29,7 +29,7 @@ getrandom = "0.4"
 http-body-util = "0.1"
 hyper = { version = "1", default-features = false, features = ["client", "http1"] }
 tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
-futures-util = { version = "0.3", default-features = false, features = ["sink"] }
+futures-util = { version = "0.3", default-features = false, features = ["alloc", "sink"] }
 hyper-util = { version = "0.1", default-features = false, features = ["tokio"] }
 # Network interface list for LAN access (FR-NET-001, ADR-013).
 if-addrs = "0.16"
