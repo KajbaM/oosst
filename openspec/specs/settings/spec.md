@@ -66,6 +66,14 @@ Priority: M (Must) · Milestone: M5–M9 · Ref: 14 §6, 19 §6 · Origin: `docs
 - **WHEN** the user sets the minimum radius of the disc from 0.8 % to 0.1 % and at once the maximum to 0.5 %, and the station answers the first change late (`web/src/pendingEdits.test.tsx`)
 - **THEN** the browser sends the second change after the answer to the first one, the station accepts both, and a refused change does not stop the change after it
 
+#### Scenario: New default after an update
+- **WHEN** the station loads a settings file of 0.8.6 with each value, where `gate.radius_pct` is the former default 8 and `gate.jump_pct` is 0.9 (`crates/oosst-station/src/app_settings.rs`)
+- **THEN** `gate.radius_pct` has the new default, `gate.jump_pct` stays 0.9, and the log names each key that changed
+
+#### Scenario: Only the changed values are stored
+- **WHEN** the user sets `d1.r_max_pct` to 25 in this version, and later resets it to the default (`crates/oosst-station/src/app_settings.rs`)
+- **THEN** the settings file has the mark `changes_only` and only the values that differ from the defaults, the value 25 stays after a restart, and the reset removes it from the file
+
 ### Requirement: FR-SET-002 Camera page with dynamic controls
 The camera settings SHALL show a control panel made from the control list of the selected camera: an integer control has a slider, a number input, the minimum, maximum, default and current values and a reset to the default. Each change SHALL be written to the device and read back.
 
@@ -219,7 +227,7 @@ Priority: M (Must) · Milestone: M8 · Ref: 16 §7 · Origin: `docs/archive/04-f
 
 #### Scenario: Export gives a versioned settings file
 - **WHEN** a user exports the settings
-- **THEN** the file has `schema` `oosst.settings_export.v1`, the core version, the app settings layer and the custom and imported presets, and it has the equipment profiles only when the user asked for them
+- **THEN** the file has `schema` `oosst.settings_export.v1`, the core version, the values of the app settings layer that differ from the defaults, and the custom and imported presets, and it has the equipment profiles only when the user asked for them
 
 #### Scenario: Export does not contain the computer-specific data
 - **WHEN** a user exports the settings
@@ -252,6 +260,10 @@ Priority: M (Must) · Milestone: M8 · Ref: 16 §7 · Origin: `docs/archive/04-f
 #### Scenario: Second import of the same file
 - **WHEN** the first import stored a profile with the name `X (imported)`, and the user imports the same file again
 - **THEN** the station adds no profile
+
+#### Scenario: Export of an older version
+- **WHEN** the user imports an export of 0.8.6, which has each value and no mark `changes_only` (`crates/oosst-station/tests/settings_transfer.rs`)
+- **THEN** a value that is equal to a former default takes the new default, and the other values of the file apply
 
 ### Requirement: FR-SET-012 Show each setting's effective value and source layer
 The system SHALL show for each setting its effective value and the layer that gives the value: the built-in default, the app settings or the current equipment profile.

@@ -80,6 +80,10 @@ Priority: S (Should) · Milestone: M6 · Ref: 10 §6.2 · Origin: `docs/archive/
 - **WHEN** the chained wizard reaches the image-quality step with the simulated camera (`web/e2e/wizard.spec.ts`)
 - **THEN** the step lists the sharpness, contrast, motion blur and frame rate checks, and Accept passes the step without a parameter change (`crates/oosst-core/src/wizard/tests.rs`)
 
+#### Scenario: Unknown exposure time
+- **WHEN** the camera does not report its exposure time, as the simulated camera (`web/e2e/wizard.spec.ts`)
+- **THEN** the motion blur check of the wizard shows "No value" and not "Fail", and the advice says that the camera does not report its exposure time
+
 #### Scenario: Focus value far out of focus
 - **WHEN** the core measures synthetic frames with a blur σ from 12 px to 0.3 px (`crates/oosst-core/src/vision/quality.rs`), and the simulated camera has a blur σ of 5 px with `gate.spike_filter` off (`crates/oosst-station/tests/image_quality.rs`)
 - **THEN** each edge width is within 20 % of √((2.563 σ)² + 1.28²), the focus value rises with each step to the focus, and the camera reports a focus value of 7 % to 14 %
@@ -275,6 +279,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 13 §7.5 · Origin: `docs/archive/04
 #### Scenario: New station
 - **WHEN** the camera has no scale for the target, and the user starts the wizard with all steps (`crates/oosst-station/tests/calibration_wizard.rs`, `web/e2e/wizard.spec.ts`)
 - **THEN** the wizard starts a camera session, the steps up to the scale lock measure from the raw pixels, "Skip step" is not active at the scale lock, and after its accept the camera has a calibration and the session has aim points
+
+#### Scenario: Ready after the scale lock
+- **WHEN** the user of a new station accepts the scale lock in the wizard with all steps (`web/e2e/wizard.spec.ts`, `web/src/wizardAccept.test.ts`)
+- **THEN** the wizard says that the station is ready to measure shots and that the next steps are optional, "Stop wizard" becomes "Close wizard", and "Open the Live view" closes the wizard and shows the Live view
 
 #### Scenario: New station and one step alone
 - **WHEN** the camera has no scale for the target, and a client starts one of the steps roll, tap test, zeroing or teach shots alone (`crates/oosst-station/tests/calibration_wizard.rs`)

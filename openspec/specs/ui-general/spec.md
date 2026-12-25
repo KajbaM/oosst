@@ -133,7 +133,7 @@ Priority: M (Must) · Milestone: M7 · Ref: 13 §11 · Origin: `docs/archive/04-
 
 #### Scenario: Phone viewer
 - **WHEN** the UI opens at a phone width of 390 px
-- **THEN** it shows the live target, the last shot and the shot table in one column
+- **THEN** it shows the live target, the last shot and the shot table in one column, and the display controls of the target are below the target
 
 #### Scenario: Laptop
 - **WHEN** the Live view opens at 1366×768
@@ -221,6 +221,10 @@ Priority: S (Should) · Milestone: M9 · Ref: 13 §12
 - **WHEN** the control test opens Live, Coach, each Settings page, History and Tools (`web/e2e/controlStyle.spec.ts`)
 - **THEN** each check box and each radio button has the accent colour of the theme
 
+#### Scenario: Controls of the History charts
+- **WHEN** the user opens a session in History (`web/e2e/analysisCharts.spec.ts`)
+- **THEN** each label in Charts, Scope graphs and Compare sessions has the font size of its select box and a space of 6 px or more before it
+
 ### Requirement: FR-UI-008 Simple and advanced mode
 The UI SHALL have a simple and an advanced mode, chosen per browser (`oosst.v1.view.ui_mode`, default `simple`). The simple mode SHALL hide the settings that the schema marks `advanced`, on every page, and the technical views. A hidden setting SHALL still apply, and its group SHALL show how many hidden settings are not the default.
 
@@ -262,6 +266,14 @@ Priority: S (Should) · Milestone: M9 · Ref: 13 §3.1
 #### Scenario: Demo with one click
 - **WHEN** the user of a station without a calibration selects "Try a demo" (`web/e2e/wizard.spec.ts`)
 - **THEN** a session with the simulator and the preset `free_training` runs at once, the guide closes, and a notice tells what the trace, the shots and the replay show
+
+#### Scenario: Demo on a phone
+- **WHEN** the user selects "Try a demo" in a window of 390×844 px (`web/e2e/wizard.spec.ts`)
+- **THEN** the page moves so that the demo notice and the full target are on the screen
+
+#### Scenario: Demo on a laptop
+- **WHEN** the demo runs in a window of 1366×768 px and has a shot (`web/e2e/wizard.spec.ts`)
+- **THEN** the demo notice and the first row of the shot table are fully on the screen
 
 #### Scenario: From the demo to the camera
 - **WHEN** the user selects "End the demo and set up my camera"

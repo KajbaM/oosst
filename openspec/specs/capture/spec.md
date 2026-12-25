@@ -54,6 +54,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 14 §8 · Origin: `docs/archive/04-f
 - **WHEN** the preview runs, one read of the frame rates fails and the next one works (`web/src/viewLoads.test.tsx`)
 - **THEN** the page shows the error after the first read and no error after the second read
 
+#### Scenario: Name that the driver repeats
+- **WHEN** the driver gives a camera the name "WN Camera: WN Camera", or a cut repetition as in "Integrated Camera: Integrated C" (`crates/oosst-core/src/devices/identity.rs`, `web/src/viewLoads.test.tsx`)
+- **THEN** the camera list shows "WN Camera" and "Integrated Camera", the name "Camera A: Front" stays, and the list shows the id beside the name only when two cameras have the same name
+
 ### Requirement: FR-CAP-002 Enumerate formats, resolutions and frame rates
 The station SHALL list the camera formats, resolutions and frame rates, and SHALL apply the selected mode, also to a running camera. Each mode SHALL show its bandwidth estimate (MJPEG at 0.5 byte per pixel) against the budget of the USB link, with the level `ok`, `tight`, `insufficient` or `unknown`. A mode that does not fit or a stream refused for bandwidth SHALL name a lower mode.
 
@@ -114,6 +118,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 13 §7.1 · Origin: `docs/archive/04
 #### Scenario: Stream list and wizard with a fallback mode
 - **WHEN** the camera has the saved mode MJPG at 60 fps and runs in the fallback mode YUYV at 10 fps (`crates/oosst-station/src/camera/devices.rs`)
 - **THEN** the stream list of the camera source shows 10 Hz, and the device check of the wizard uses the format YUYV
+
+#### Scenario: Sizes that the driver lists two times
+- **WHEN** a camera lists 640×480 two times, each with 100 fps two times, as many UVC cameras do with their default size (`crates/oosst-station/src/camera/mode_choice.rs`)
+- **THEN** the mode list has 640×480 one time, with 100 fps one time, and the order of the sizes does not change
 
 ### Requirement: FR-CAP-003 Mid-exposure frame timestamps and drop detection
 The station SHALL time each frame at mid-exposure on the session clock from the driver timestamp and the exposure time. It SHALL use the arrival time without a usable driver timestamp, and the uncorrected driver time without the exposure time, and SHALL flag and count both. It SHALL count sequence gaps as drops, repair non-monotonic times, and never block the driver queue.
