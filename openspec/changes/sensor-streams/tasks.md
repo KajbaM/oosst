@@ -53,7 +53,8 @@ Each numbered group is one pull request of 800 changed lines or less. In each gr
 ## 9. Load
 
 - [x] 9.1 Soak variant with all simulated sensors (`OOSST_SOAK_SENSORS=1`); compare the aim latency p95 and the drops with the soak without sensors
-- [ ] 9.2 The same run on the Raspberry Pi 4 test device
+- [x] 9.2 The same run on the Raspberry Pi 4 test device
+  - Result (2026-12-25, 1800 s, YUYV 100 fps with a frame loop of 100 frames): with all simulated sensors 0 drops, 0 late camera frames of 185641, aim latency p95 4.11 → 2.85 ms (largest 4.63), RSS 132624 → 143708 kB. Without sensors: 0 drops, 0 late of 185639, p95 3.91 → 4.09 ms (largest 4.55), RSS 128756 → 142656 kB. The sensors changed neither the drops nor the latency.
 
 ## 10. Hardware tests (need a board; not a condition for groups 1 to 8)
 

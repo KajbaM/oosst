@@ -75,6 +75,8 @@ The soak test (`crates/oosst-station/tests/soak.rs`, ignored) runs the docs/19 �
 
 Status on 2026-12-11 (after the merge of `shot-work-flat` 3.x): the Nightly soak at 100 fps passed all checks for the first time (run 48775195190: 34.5 MiB growth, p95 4.21 → 4.23 ms, 0 drops). On the development host at 250 fps, a 2 h soak passed the memory check (41.6 MiB) and the drift check, but had 33 pipeline drops in one period with a host stall (`shot-work-flat` task 4.2). The release reference needs a 2 h run at 250 fps on an idle host. On 2026-12-19 this run passed all checks (`shot-work-flat` task 4.2): 40.2 MiB growth, p95 6.67 → 6.61 ms, largest p95 7.01 ms, 0 drops, 0 late camera frames of 1814473.
 
+Status on 2026-12-25: the scheduled Nightly of `main` (run 51757906424) passed the 2 h soaks with 0 drops. Linux: 0 late of 725731 frames, p95 2.19 → 2.19 ms (largest 2.27), RSS 78604 → 112696 kB. Windows: 0 late of 725793 frames, p95 3.36 → 3.03 ms (largest 3.77), RSS 47708 → 73768 kB. Only the job `rpi-image` failed, because of its stop test (see Flaky tests).
+
 Status on 2026-12-24: the scheduled Nightly runs of `main` on 2026-12-23 (51287841165) and 2026-12-24 (51546569282) pass all jobs on Linux and Windows. The entries below are the history of the investigation.
 
 Actor load test (`shot-work-flat` task 4.1, 2026-12-19, release, idle development host, two runs): p50 at 100 → 900 shots: shot 0.24 → 0.55 ms, write after a change 1.46–1.56 → 5.31–5.95 ms, periodic write 0.66–0.69 → 0.90–0.97 ms, `publish_state` 0.04 → 0.08 ms, camera sample 0.0006 → 0.0004 ms. Before the fixes (2026-12-10): shot 28.74 ms and write after a change 13.45 ms at 900 shots. The project owner replaced the 2 × rule for the shot and the write after a change with absolute limits (2 ms and 15 ms) on 2026-12-19. All steps pass.
@@ -309,6 +311,17 @@ Windows (`windows-soak`, 2026-12-11): `nightly.yml` runs the same 2 h soak at 10
     - The YUYV run had 32 drops on 2026-12-20 and has none now. The changes `thread-priority` and `history-write-outbox` came between the two runs. The p95 is about half of the value of 2026-12-20.
     - The highest temperature was about 63 °C, and the Raspberry Pi did not throttle. `cam-vision` used 0.45 core at 60 fps.
     - The aim count check at 60 fps still waits for the decision of the owner (see above).
+  - Simulated soak, third run (2026-12-25, stack #459 to #479, 1800 s for each run, the station service stopped, 0 drops in each run):
+
+    | Source | Sensors | Late camera frames | p95 start → end (largest) | RSS start → end | Result |
+    |---|---|---|---|---|---|
+    | YUYV 100 fps | all simulated | 0 of 185641 | 4.11 → 2.85 ms (4.63) | 132624 → 143708 kB | passes all checks |
+    | YUYV 100 fps | none | 0 of 185639 | 3.91 → 4.09 ms (4.55) | 128756 → 142656 kB | passes all checks |
+    | MJPEG 60 fps | all simulated | 0 of 111396 | 6.47 → 7.70 ms (7.77) | 68964 → 80856 kB | fails the drift check (limit 7.47 ms) |
+    | MJPEG 60 fps, fixed clock | all simulated | 0 of 111391 | 4.42 → 4.49 ms (5.66) | 69972 → 80848 kB | passes the drift check; fails only the aim count: 57431 aim samples, the check needs more than 90000 |
+
+    - The failed drift check is not a growing latency. The p95 in the run was 6.47, 6.92, 4.70, 7.10 and 7.70 ms. The governor `ondemand` changes the clock at this low load. Four runs of 90 s at MJPEG 60 fps, in turn: p95 7.13 and 8.64 ms with `ondemand` (700 to 1500 MHz), and 4.50 and 4.50 ms with `performance` (always 1500 MHz). So a soak on a Raspberry Pi needs the governor `performance` (docs/19 §2.7).
+
   - Real-camera soak (2026-12-20): the first run stopped at the start, because a camera session needs a scale lock (409 "Lock the camera scale for this target in Settings first"). The soak now writes a scale lock into its own settings file. The camera of the Raspberry Pi sees no target now (`detection` `found: false`), and the soak needs the target card in view for the aim latency. The runs at MJPEG 60 fps and YUYV 120 fps are open.
 
 - Windows 11 VM soak (`windows-soak` task 2.1, 2026-12-11, release build, 8 vCPU and 8 GB, system allocator, the code of `f444e84`, `OOSST_SOAK_SECONDS=2400`, `OOSST_SOAK_WARMUP_SECONDS=600`, `OOSST_SOAK_FPS=100`, 122 shots). The host was not idle (load average up to 16 from other work), so only the memory values are valid:
