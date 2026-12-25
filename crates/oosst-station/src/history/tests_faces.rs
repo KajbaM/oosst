@@ -250,3 +250,62 @@ async fn fr_data_005_a_session_with_a_target_swap_exports_and_imports() {
     cleanup(&other);
     cleanup(&path);
 }
+
+/// FR-DATA-005: the library has its own calibration profile for the second
+/// target of the file, with the same equipment and another id. The import
+/// keeps the versions and the events of both faces.
+#[tokio::test]
+async fn fr_data_005_an_import_joins_the_calibration_profile_of_the_library() {
+    let (path, _store, _writer) = swapped("faces-join", true).await;
+    let file = path.with_file_name("swapped.oosst");
+    let bytes = archive::export(&path, SESSION, false).expect("export");
+    std::fs::write(&file, bytes).expect("file");
+    let folder = std::env::temp_dir().join(format!("oosst-join-in-{}", uuid::Uuid::now_v7()));
+    let other = folder.join("oosst.db");
+    let (_other_store, other_writer) = HistoryStore::open(other.clone()).expect("library");
+    let library = Connection::open(&other).expect("library");
+    library
+        .execute("ATTACH DATABASE ?1 AS f", [file.to_string_lossy()])
+        .expect("attach");
+    library
+        .execute_batch(&format!(
+            "INSERT INTO equipment_profile SELECT * FROM f.equipment_profile;
+            INSERT INTO calibration_profile(id,equipment_id,target_id,distance_m,print_scale,created_utc)
+            SELECT 'local',equipment_id,target_id,distance_m,print_scale,created_utc
+            FROM f.calibration_profile WHERE target_id='{RAPID}';
+            DETACH DATABASE f;"
+        ))
+        .expect("profile of the library");
+    for (choice, status) in [
+        (archive::OnConflict::Ask, "imported"),
+        (archive::OnConflict::Ask, "identical"),
+        (archive::OnConflict::Copy, "identical"),
+    ] {
+        // The import changes the file, and each request has its own file.
+        let request = file.with_file_name("request.oosst");
+        std::fs::copy(&file, &request).expect("copy");
+        assert_eq!(archive::check_file(&request).expect("checked"), SESSION);
+        let answer = other_writer
+            .import_session(request, SESSION.into(), choice)
+            .await
+            .expect("import");
+        assert_eq!(answer["status"], status);
+    }
+    let text = |sql: &str| -> String {
+        library
+            .query_row(sql, [], |row| row.get(0))
+            .expect("one value")
+    };
+    assert_eq!(text("SELECT count(*)||'' FROM calibration_event"), "2");
+    assert_eq!(text("SELECT count(*)||'' FROM calibration_profile"), "2");
+    let second = "SELECT v.profile_id FROM calibration_event e
+        JOIN calibration_version v ON v.id=e.version_id ORDER BY e.t_us DESC LIMIT 1";
+    assert_eq!(text(second), "local");
+    let current =
+        "SELECT coalesce(current_version_id,'none') FROM calibration_profile WHERE id='local'";
+    assert_eq!(text(current), "none", "the live calibration stays");
+    assert_eq!(scores(&other), [(9, 9), (10, 10)]);
+    drop(library);
+    cleanup(&other);
+    cleanup(&path);
+}
