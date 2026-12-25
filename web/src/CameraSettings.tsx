@@ -994,7 +994,7 @@ export default function CameraSettings({
             {group === 'library' && <EquipmentProfiles />}
             {group === 'library' && <TargetLibrary />}
             {group === 'library' && <PresetLibrary />}
-            {group === 'station' && <StationSettings />}
+            {group === 'station' && <StationSettings owner={sections.network} />}
             {group === 'station' && sections.network && <NetworkSettings />}
             {group === 'station' && sections.network && <DataSettings />}
             {group === 'station' && <SettingsTransfer />}

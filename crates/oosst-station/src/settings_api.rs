@@ -55,7 +55,7 @@ pub(crate) async fn app_settings_patch(
     // A coach cannot change `network.*` and `station.*` (FR-NET-003).
     if !access::settings_patch_allowed(role, &patch) {
         state.stats.role_refused();
-        return access::not_allowed(role, "the network and station settings");
+        return access::not_allowed(role, "the network, station and storage settings");
     }
     // Live settings reach the vision worker on its next frame.
     match equipment_api::patch_settings(&state, patch).await {

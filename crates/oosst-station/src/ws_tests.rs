@@ -578,6 +578,39 @@ async fn fr_net_002_subscribe_unsubscribe_and_unknown_messages() {
 }
 
 #[tokio::test]
+async fn nfr_sec_003_a_client_has_at_most_64_channels() {
+    let station = station(HubConfig::default(), true).await;
+    let names = |count: usize| -> Vec<String> { (0..count).map(|i| format!("ch{i}")).collect() };
+    let hello = |want: Vec<String>, from_seq: Value| {
+        json!({"type": "hello", "data": {"protocol": PROTOCOL, "want": want,
+            "resume": {"epoch": "e", "from_seq": from_seq}}})
+    };
+    let many: serde_json::Map<String, Value> =
+        names(65).into_iter().map(|ch| (ch, json!(1))).collect();
+    for refused in [
+        hello(names(65), json!({})),
+        hello(names(1), Value::Object(many)),
+    ] {
+        let origin = format!("http://127.0.0.1:{}", station.addr.port());
+        let mut socket = open(station.addr, Some(&origin)).await.expect("connect");
+        socket
+            .send(Message::text(refused.to_string()))
+            .await
+            .expect("hello");
+        let answer = socket.next().await.expect("answer").expect("message");
+        let answer: Value = serde_json::from_str(answer.to_text().expect("text")).expect("json");
+        assert_eq!(answer["data"]["code"], "invalid_args", "{answer}");
+    }
+    let mut client = Client::connect_hello(&station, hello(names(64), json!({}))).await;
+    // A channel that the client has is no new channel.
+    for (ch, ok) in [("aim", false), ("ch63", true)] {
+        let request = json!({"type": "subscribe", "id": ch, "data": {"ch": ch}});
+        let ack = client.request(request).await;
+        assert_eq!(ack["data"]["ok"], ok, "{ack}");
+    }
+}
+
+#[tokio::test]
 async fn fr_ext_005_sensor_announce_and_frames_are_validated_not_streamed() {
     let station = station(HubConfig::default(), false).await;
     let mut client = Client::connect(&station, None).await;

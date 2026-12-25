@@ -40,6 +40,14 @@ export function allows(access: Access, name: string): boolean {
   );
 }
 
+/** The settings groups that only the owner can change (docs/17 §2, `access.rs`). */
+export const OWNER_SETTINGS = ['network', 'station', 'storage'] as const;
+
+/** True when a connection that is not the owner can change the setting `path`. */
+export function coachSetting(path: string): boolean {
+  return !OWNER_SETTINGS.some((group) => path.startsWith(`${group}.`));
+}
+
 /**
  * The Settings parts that the connection can use. A coach changes the
  * settings (`detector.set` has the same role class as the settings

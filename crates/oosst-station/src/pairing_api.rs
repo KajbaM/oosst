@@ -47,7 +47,7 @@ use std::{
 };
 
 /// The largest `complete` body. The route is public.
-const MAX_BODY: usize = 4096;
+pub(crate) const MAX_BODY: usize = 4096;
 /// The longest `client_id` and `client_name`, in characters.
 const MAX_NAME: usize = 64;
 /// The life of the cookie `oosst_token`: 1 year. The browser keeps the
