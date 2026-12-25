@@ -262,7 +262,7 @@ async fn nfr_perf_013_history_reads_in_a_large_library() {
         "| delete of one session | {:.1} | |",
         started.elapsed().as_secs_f64() * 1000.0
     );
-    drop(writer);
+    writer.close().await.expect("closed");
     drop(store);
     let mut opened = Vec::new();
     for _ in 0..3 {

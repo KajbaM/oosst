@@ -318,7 +318,7 @@ mod tests {
                 .delete_from_history("crash".into(), Duration::from_secs(60))
                 .await
                 .expect("deleted");
-            drop(writer);
+            writer.close().await.expect("closed");
             drop(store);
         }
         let (store, writer) = HistoryStore::open(path.clone()).expect("reopened");
