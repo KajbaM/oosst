@@ -810,14 +810,16 @@ mod tests {
     async fn fr_shot_006_decision_waits_for_the_frame_after_t_shot_or_times_out() {
         // Frames stop 10 ms before the shot: the decision waits, then times
         // out at t_shot + interp_max (83 ms at 30 fps) + 50 ms and uses
-        // the nearest sample (`pos_approx`).
-        let at = Instant::now();
+        // the nearest sample (`pos_approx`). The sound is 2 s ahead of the
+        // wall clock, so a slow computer cannot reach the timeout before
+        // the first poll.
+        let at = Instant::now() + Duration::from_secs(2);
         let h = harness(store(at, -500, -10, steady), json!({}));
         let mut decider = ShotDecider::default();
         h.state.audio.inject_candidate(-10.0, at);
         h.poll(&mut decider).await;
         assert!(h.events().is_empty(), "decided too early");
-        tokio::time::sleep(Duration::from_millis(150)).await;
+        tokio::time::sleep_until((at + Duration::from_millis(150)).into()).await;
         h.poll(&mut decider).await;
         let events = h.events();
         assert_eq!(events.len(), 1);
@@ -1083,7 +1085,9 @@ mod tests {
     /// G7 waits for the confirmation window before deciding.
     #[tokio::test]
     async fn fr_shot_006_g7_waits_for_the_confirmation_window() {
-        let at = Instant::now();
+        // The sound is 2 s ahead of the wall clock, so a slow computer
+        // cannot reach the decision timeout.
+        let at = Instant::now() + Duration::from_secs(2);
         let h = harness(store(at, -500, 30, steady), json!({}));
         let mut decider = ShotDecider::default();
         h.state.audio.set_live_fire_mode(FireMode::Cartridge);
