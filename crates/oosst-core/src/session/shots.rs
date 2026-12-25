@@ -85,7 +85,7 @@ impl SessionState {
         if in_pause {
             return self.reject(t, RejectReason::Paused, fx);
         }
-        if self.preview {
+        if self.preview_changes.at(self.preview, t) {
             return self.reject(t, RejectReason::Preview, fx);
         }
         let Some(run_index) = self.run_at(t) else {
@@ -112,7 +112,7 @@ impl SessionState {
         let Some(phase_kind) = phase.shot_kind.filter(|_| phase.accept_shots) else {
             return self.reject(t, RejectReason::PhaseClosed, fx);
         };
-        let kind = if phase.kind == PhaseKind::Free && self.sighter {
+        let kind = if phase.kind == PhaseKind::Free && self.sighter_changes.at(self.sighter, t) {
             ShotKind::Sighter
         } else {
             phase_kind

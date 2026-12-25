@@ -502,6 +502,9 @@ pub struct InputView {
     pub input_mode: String,
     pub target_id: String,
     pub preview: bool,
+    /// The start of the current preview. `None`: the preview is off, or it
+    /// is on since the creation of the session.
+    pub preview_from: Option<Instant>,
     pub phase_accepts_shots: Option<bool>,
     pub now_us: i64,
 }
@@ -515,6 +518,7 @@ impl From<&Snapshot> for InputView {
             input_mode: snapshot.input_mode.clone(),
             target_id: snapshot.target_id.clone(),
             preview: snapshot.preview,
+            preview_from: None,
             phase_accepts_shots: snapshot.phase_accepts_shots,
             now_us: snapshot.now_us,
         }
@@ -540,6 +544,12 @@ impl InputView {
                 }),
                 _ => false,
             }
+    }
+
+    /// True when a shot at `at` was in the current preview. A shot before
+    /// the preview is a shot, also when its decision comes later (Q-SES-3).
+    pub fn preview_at(&self, at: Instant) -> bool {
+        self.preview && self.preview_from.is_none_or(|from| at >= from)
     }
 
     /// The closed phase of a shot at `at`, when that phase accepted shots.

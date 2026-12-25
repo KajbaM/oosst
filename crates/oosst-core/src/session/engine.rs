@@ -66,6 +66,34 @@ pub struct TimeSkip {
     pub amount_us: i64,
 }
 
+/// The times when a switch of the session (preview, sighter) changed. A
+/// shot decision can come after the change, and the value at the shot time
+/// counts (docs/12 §4, Q-SES-3).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct SwitchChanges(Vec<i64>);
+
+impl SwitchChanges {
+    /// Sets `value` to `on` at `t_us`. An equal value is no change.
+    pub(crate) fn set(&mut self, value: &mut bool, on: bool, t_us: i64) {
+        if *value != on {
+            *value = on;
+            self.0.push(t_us);
+        }
+    }
+
+    /// The value at `t_us`, when the value is `now` at present: each later
+    /// change inverted it.
+    pub(crate) fn at(&self, now: bool, t_us: i64) -> bool {
+        let later = self.0.iter().rev().take_while(|at| **at > t_us).count();
+        now ^ (later % 2 == 1)
+    }
+
+    /// The time of the last change.
+    pub(crate) fn last(&self) -> Option<i64> {
+        self.0.last().copied()
+    }
+}
+
 /// One executed plan step (docs/16 §4.3 `phase` row).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PhaseRun {
@@ -90,6 +118,8 @@ pub struct SessionState {
     pub now_us: i64,
     pub preview: bool,
     pub sighter: bool,
+    pub(crate) preview_changes: SwitchChanges,
+    pub(crate) sighter_changes: SwitchChanges,
     pub current_target_id: String,
     pub plan: Vec<PlanStep>,
     /// Index into `plan` of the active step.
@@ -190,6 +220,8 @@ impl SessionState {
             now_us: config.created_us,
             preview: settings.preview_mode,
             sighter: false,
+            preview_changes: SwitchChanges::default(),
+            sighter_changes: SwitchChanges::default(),
             current_target_id: initial_target,
             plan,
             current_step: None,
@@ -233,6 +265,12 @@ impl SessionState {
         let mut fx = Vec::new();
         self.advance(now_us, &mut fx);
         Ok(fx)
+    }
+
+    /// The start of the current preview, µs. `None` when preview is off or
+    /// on since the creation of the session (FR-PAR-008).
+    pub fn preview_since(&self) -> Option<i64> {
+        self.preview_changes.last().filter(|_| self.preview)
     }
 
     /// The preset phase of plan step `step`, if it is not a target swap.

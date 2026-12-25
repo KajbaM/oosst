@@ -155,6 +155,37 @@ fn fr_par_008_preview_rejects_shots_but_timers_run() {
     assert!(sim.state.preview, "session.preview_mode seeds the toggle");
 }
 
+/// Q-SES-3: the preview at the shot time counts, not the preview at the
+/// decision or at the promote.
+#[test]
+fn fr_par_008_the_preview_at_the_shot_time_counts() {
+    let mut sim = Sim::new("free_training");
+    sim.cmd(2 * S, Command::SetPreview { on: true });
+    // A repeated command is no change.
+    sim.cmd(3 * S, Command::SetPreview { on: true });
+    let before = sim.shot(S, score(9, 90));
+    assert!(created(&before).is_some(), "fired before the preview");
+    sim.cmd(6 * S, Command::SetPreview { on: false });
+    for t in [2 * S, 4 * S, 6 * S - 1] {
+        let fx = sim.shot(t, score(9, 90));
+        assert_eq!(rejected(&fx), Some(RejectReason::Preview), "{t}");
+    }
+    assert!(created(&sim.shot(6 * S, score(9, 90))).is_some());
+
+    // Preview from the creation of the session.
+    let settings = SessionSettings {
+        preview_mode: true,
+        ..SessionSettings::default()
+    };
+    let mut sim = Sim::with_settings("free_training", &settings, "t");
+    assert_eq!(sim.state.preview_since(), None);
+    sim.cmd(5 * S, Command::SetPreview { on: false });
+    let late = sim.shot(4 * S, score(9, 90));
+    assert_eq!(rejected(&late), Some(RejectReason::Preview));
+    sim.cmd(7 * S, Command::SetPreview { on: true });
+    assert_eq!(sim.state.preview_since(), Some(7 * S));
+}
+
 #[test]
 fn fr_ses_006_undo_restore_delete_renumber_and_audit() {
     let mut sim = Sim::new("free_training");
@@ -307,6 +338,19 @@ fn fr_cal_011_rescore_updates_counted_values_with_an_audit_entry() {
     );
     assert_eq!(sim.state.shots[1].status, ShotStatus::Deleted);
     assert_eq!(sim.state.shots[1].counted_tenths, 0);
+}
+
+/// Q-SES-3: the sighter switch marks the shots that are fired after it.
+#[test]
+fn fr_ses_005_the_sighter_switch_at_the_shot_time_counts() {
+    let mut sim = Sim::new("free_training");
+    sim.cmd(2 * S, Command::SetSighter { on: true });
+    let kind = |sim: &mut Sim, t| created(&sim.shot(t, score(9, 90))).expect("shot").kind;
+    assert_eq!(kind(&mut sim, S), ShotKind::Practice);
+    sim.cmd(4 * S, Command::SetSighter { on: false });
+    assert_eq!(kind(&mut sim, 3 * S), ShotKind::Sighter);
+    assert_eq!(kind(&mut sim, S + 1), ShotKind::Practice);
+    assert_eq!(kind(&mut sim, 5 * S), ShotKind::Practice);
 }
 
 #[test]
