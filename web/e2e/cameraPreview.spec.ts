@@ -47,6 +47,12 @@ test.afterAll(() => {
   station = null;
 });
 
+// A test can end while a route handler still waits for `route.fetch()`.
+// Playwright reports that as an error outside of the tests.
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
 test('FR-CAL-003 the focus bar follows the simulated camera and keeps the best value', async ({ page }) => {
   await page.goto(`${base}/`);
   await openSettings(page, 'Camera');
