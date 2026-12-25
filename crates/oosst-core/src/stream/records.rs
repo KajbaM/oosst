@@ -114,7 +114,7 @@ impl FixedRecord for AimRecord {
 }
 impl IrregularRecord for AimRecord {}
 
-/// `hr.bpm.v1` record, 8 bytes with `dt_us` (reserved; docs/16 §5.3).
+/// `hr.bpm.v1` record, 8 bytes with `dt_us` (docs/16 §5.3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HrBpmRecord {
     /// Heart rate in beats per minute.
@@ -139,7 +139,7 @@ impl FixedRecord for HrBpmRecord {
 }
 impl IrregularRecord for HrBpmRecord {}
 
-/// `hr.rr.v1` record, 8 bytes with `dt_us` (time of the beat; reserved).
+/// `hr.rr.v1` record, 8 bytes with `dt_us` (time of the beat).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct HrRrRecord {
     /// RR interval in ms.
@@ -158,6 +158,37 @@ impl FixedRecord for HrRrRecord {
     }
 }
 impl IrregularRecord for HrRrRecord {}
+
+/// `resp.rate.v1` record, 12 bytes with `dt_us` (docs/16 §5.3). The last
+/// two bytes are zero.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RespRateRecord {
+    /// Respiration rate in breaths per minute.
+    pub per_min: f32,
+    /// Source and quality of the rate.
+    pub flags: u16,
+}
+
+impl FixedRecord for RespRateRecord {
+    const KIND: StreamKind = StreamKind::RespRate;
+    fn write_fields(&self, out: &mut Vec<u8>) {
+        out.extend_from_slice(&self.per_min.to_le_bytes());
+        out.extend_from_slice(&self.flags.to_le_bytes());
+        out.extend_from_slice(&[0; 2]);
+    }
+    fn read_fields(fields: &[u8]) -> Result<Self, StreamError> {
+        let mut r = Reader::new(fields);
+        let record = Self {
+            per_min: r.f32()?,
+            flags: r.u16()?,
+        };
+        if r.u16()? != 0 {
+            return Err(StreamError::ReservedNotZero);
+        }
+        Ok(record)
+    }
+}
+impl IrregularRecord for RespRateRecord {}
 
 /// `audio.env.v1` sample, 2 bytes, uniform 500 Hz (docs/16 §5.3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -179,8 +210,8 @@ impl FixedRecord for AudioEnvRecord {
 }
 impl UniformRecord for AudioEnvRecord {}
 
-/// `imu.v1` sample, 12 bytes, uniform (reserved). Raw LSB counts; scales
-/// are in `stream.meta_json` (`acc_lsb_per_g`, `gyro_lsb_per_dps`).
+/// `imu.v1` sample, 12 bytes, uniform. Raw LSB counts; scales are in
+/// `stream.meta_json` (`acc_lsb_per_g`, `gyro_lsb_per_dps`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ImuRecord {
     /// Acceleration x, y, z.
@@ -229,15 +260,15 @@ macro_rules! scalar_uniform {
 
 scalar_uniform!(
     /// `resp.v1` sample, f32 respiration signal (arbitrary units or chest
-    /// expansion in mm; reserved).
+    /// expansion in mm).
     RespRecord, value: f32, f32, StreamKind::Resp
 );
 scalar_uniform!(
-    /// `trigger.force.v1` sample, f32 force in newtons (reserved).
+    /// `trigger.force.v1` sample, f32 force in newtons.
     TriggerForceRecord, force_n: f32, f32, StreamKind::TriggerForce
 );
 scalar_uniform!(
-    /// `ecg.v1` sample, i16 µV (reserved).
+    /// `ecg.v1` sample, i16 µV.
     EcgRecord, microvolts: i16, i16, StreamKind::Ecg
 );
 
@@ -305,7 +336,7 @@ macro_rules! irregular_codec {
         }
     )*};
 }
-irregular_codec!(AimRecord, HrBpmRecord, HrRrRecord);
+irregular_codec!(AimRecord, HrBpmRecord, HrRrRecord, RespRateRecord);
 
 /// Encodes one uniform chunk (docs/16 §5.2): records hold only their fields;
 /// record `i` is at `t0_us + round(i·1e6/rate_hz)`.

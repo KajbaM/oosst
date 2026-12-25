@@ -378,13 +378,14 @@ At 100 fps this is 2.8 kB/s, about 10 MB per hour before compression. zstd typic
 
 **`sys.perf.v1`** (cbor, 1 Hz): `{t, cap_fps, proc_fps, drop, cpu, lat_ms_p50, lat_ms_p95, temp?}`. Diagnostics. Text keys; the writer emits them in this order. `t` and `drop` (dropped frames since session start, cumulative) are unsigned integers in shortest form. The other fields are float32: `cap_fps` and `proc_fps` in frames/s, `cpu` in percent of one core, latencies in ms, `temp` in °C (omitted or `null` when unknown). Readers accept any key order and float16/32/64 or integer numbers, and skip unknown keys. Indefinite lengths and duplicate keys are rejected. (Q-DATA-2) The station writes one record for each `perf` message (`17` §3.9) while the session is `created` or `running`. `cap_fps`, `proc_fps` and `cpu` come from `cap_fps`, `proc_fps` and `cpu_pct`. `lat_ms_p50` and `lat_ms_p95` come from `lat_capture_ms.p50` and `lat_capture_ms.p95`. An unknown value is NaN. `drop` adds the increments of the cumulative camera drop counter (`drops_total`) after the first record of the session. A counter that goes down (a restarted pipeline) adds its new value.
 
-**Reserved for future sensors** (`18-extensibility-and-future-sensors.md`). Defined now so the schema is proven:
+**Sensor kinds** (`18-extensibility-and-future-sensors.md`, FR-EXT-001):
 - `hr.bpm.v1` (irregular, 8 bytes): dt_us u32, bpm u16, flags u16 (contact, energy, etc.).
 - `hr.rr.v1` (irregular, 8 bytes): dt_us u32 (time of the beat), rr_ms f32.
 - `imu.v1` (uniform): ax, ay, az, gx, gy, gz as i16, with scales in meta_json (`acc_lsb_per_g`, `gyro_lsb_per_dps`).
 - `resp.v1` (uniform): f32 respiration signal (arbitrary units, or chest expansion in mm).
 - `trigger.force.v1` (uniform): f32 force in newtons.
 - `ecg.v1` (uniform): i16 µV.
+- `resp.rate.v1` (irregular, 12 bytes): dt_us u32, rate f32 in breaths/min, flags u16, u16 zero. A reader refuses a record whose last two bytes are not zero. *(Added 2026-12-25, `sensor-streams`.)*
 
 The core registry (`oosst_core::stream::descriptors()`, WASM `stream_kinds_json`) also lists each kind's channels in record order. Each channel has a name, a storage type, a unit, a scale (a fixed factor, or `1 / meta_json[key]` for LSB keys) and semantic tags (`18` §1 X1). The channel sizes add up to the fixed record size.
 

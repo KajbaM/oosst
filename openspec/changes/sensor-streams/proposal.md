@@ -31,7 +31,7 @@ The project owner asked on 2026-12-24 for sensor inputs: an IMU on the gun, a tr
 - Firmware for a specific board. This change has only the protocol and a reference encoder in the tests.
 
 ## Impact
-Capabilities: new `sensors`; modified `extensibility`. Code: `oosst-core` (`stream`, new `sensor` module), `oosst-station` (`sources`, history writer, hub channels, diagnostics, simulator), `web/` (devices, lanes, live value). Dependency: `serialport` (ADR-026, proposed). Storage: no new table and no migration. Milestone: M11 (base) and M13. AGENTS.md §2 rule 1 applies: the owner decides if this work starts before the acceptance of M9.
+Capabilities: new `sensors`; modified `extensibility`. Code: `oosst-core` (`stream`, new `sensor` module), `oosst-station` (`sources`, history writer, hub channels, diagnostics, simulator), `web/` (devices, lanes, live value). Dependency: `serialport` (ADR-026, proposed). Storage: no new table and no migration. Milestone: M11 (base) and M13. The owner decided on 2026-12-25 that this work starts before the acceptance of M9 (Q-SEN-2).
 
 ## Order of the sensor changes
 1. `sensor-streams` (this change)
