@@ -451,7 +451,7 @@ Shared-core group analysis and explicitly raw/time-weighted per-shot measurement
 
 **Status:** Accepted (2026-12-08, project owner, with 4 workers; proposed 2026-12-08, `runtime-threads`, NFR-PERF-009).
 
-**Context:** `#[tokio::main]` starts one runtime worker thread for each processor core. On a 22-core development host, the station had 37 threads; 14 runtime workers had no CPU time after 36 minutes, and the runtime work was about 0.14 of one core (`openspec/GAPS.md`, "Soak", 2026-12-08). Each thread that allocates gets its own glibc arena, so more threads keep more free memory. The structure of the station also changed with the host.
+**Context:** `#[tokio::main]` starts one runtime worker thread for each processor core. On a 22-core development host, the station had 37 threads; 14 runtime workers had no CPU time after 36 minutes, and the runtime work was about 0.14 of one core (`git show c1978cbe:openspec/GAPS.md`, "Soak", 2026-12-08). Each thread that allocates gets its own glibc arena, so more threads keep more free memory. The structure of the station also changed with the host.
 
 **Decision:** `main` builds a multi-thread runtime with 4 worker threads (`RUNTIME_WORKERS`) and the thread name `oosst-rt`. The value is a constant, not a setting. The diagnostics show the value that the runtime uses (`station.runtime_workers`).
 
@@ -582,7 +582,7 @@ Shared-core group analysis and explicitly raw/time-weighted per-shot measurement
 
 **Status:** Accepted (2026-12-21, project owner: "yes, approve the weaker trace-loss limit, apply it"; OpenSpec change `history-write-outbox`, NFR-LAT-001, NFR-REL-001, FR-DATA-002).
 
-**Context:** The session actor waited for each History commit. During the wait it took no camera sample. On Windows, the sync of one commit can take more than 2 s (`openspec/GAPS.md`, "Soak"). The Windows Nightly run 50762056922 had an aim latency p95 of 309 ms (limit 35 ms) from commit waits up to 715 ms. A commit of 3 s at 250 fps also lost 220 camera samples, because the ring between the vision thread and the input loop holds 512 samples. ADR-024 makes the writes smaller, but it cannot make a slow sync of the disk fast.
+**Context:** The session actor waited for each History commit. During the wait it took no camera sample. On Windows, the sync of one commit can take more than 2 s (`git show c1978cbe:openspec/GAPS.md`, "Soak"). The Windows Nightly run 50762056922 had an aim latency p95 of 309 ms (limit 35 ms) from commit waits up to 715 ms. A commit of 3 s at 250 fps also lost 220 camera samples, because the ring between the vision thread and the input loop holds 512 samples. ADR-024 makes the writes smaller, but it cannot make a slow sync of the disk fast.
 
 **Decision:**
 - The actor starts a write and continues. At most one write is in progress. All later changes go into one next write.
