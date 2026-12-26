@@ -13,7 +13,7 @@ import { recordLabel } from './shotNumbers';
 import type { Shot, ShotKind } from './types';
 import { t } from './i18n';
 import { useCanvasRevision } from './canvasRestore';
-import { useTheme } from './theme';
+import { useShownTheme } from './theme';
 import { useLatest } from './useLatest';
 
 /** JSON shape of `oosst_core::analysis::TraceGroupAnalysis` (FR-MET-004). */
@@ -217,7 +217,7 @@ function TrendChart({
   const show = (value: number | null) => (value == null ? '--' : score ? average(value) : value.toFixed(2));
   const labelsKey = labels.join(',');
   // The chart reads the tokens of the theme when it starts.
-  const [theme] = useTheme();
+  const theme = useShownTheme();
   const revision = useCanvasRevision();
   useEffect(() => {
     const element = host.current;

@@ -11,6 +11,7 @@ import { stationMode } from './hub/stationMode';
 import './theme.css';
 import './controls.css';
 import './styles.css';
+import './forcedColors.css';
 import { t } from './i18n';
 import ViewBoundary from './ViewBoundary';
 

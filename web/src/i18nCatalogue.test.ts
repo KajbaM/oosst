@@ -73,7 +73,8 @@ const ALLOWED: Allowed[] = [
   { file: '*', match: /^(GET|POST|PUT|PATCH|DELETE)$/, reason: 'HTTP method names, not UI text.' },
   {
     file: '*',
-    match: /^(linear-gradient\(|rotate\(|\(prefers-reduced-motion|button, summary, input$)/,
+    match:
+      /^(linear-gradient\(|rotate\(|\((prefers-reduced-motion|prefers-color-scheme|forced-colors): |button, summary, input$)/,
     reason: 'CSS values, media queries and selectors, not UI text.',
   },
   {

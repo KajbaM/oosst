@@ -1,0 +1,69 @@
+/* High-contrast mode of the operating system (`forced-colors: active`,
+   FR-UI-012, docs/13 §12). The browser replaces the colours of the page with
+   the palette of the user and removes each background colour. The palette has
+   no rule for a state or a value that only a background shows, so this file
+   gives these back:
+   - the selected item gets the selection colours of the palette;
+   - a bar, a mark and a legend swatch keep their own colour, because the
+     colour or the length is the information. */
+@media (forced-colors: active) {
+  :is(
+    [aria-selected='true']:not(tr),
+    [aria-pressed='true']:not(.paper-swatches button),
+    [aria-current='page'],
+    [aria-current='step'],
+    .transport-loop > summary.active,
+    .correction-bar label.selected
+  ) {
+    forced-color-adjust: none;
+    /* A component rule can be more specific, but it knows no palette. */
+    border-color: SelectedItem !important;
+    background: SelectedItem !important;
+    color: SelectedItemText !important;
+  }
+  :is(
+      [aria-selected='true']:not(tr),
+      [aria-pressed='true']:not(.paper-swatches button),
+      [aria-current='page'],
+      [aria-current='step'],
+      .transport-loop > summary.active,
+      .correction-bar label.selected
+    )
+    :is(span, strong, b, small, svg, time) {
+    color: inherit !important;
+  }
+  /* The cells of a row have their own colours, so a row gets a frame. */
+  tr:is([aria-selected='true'], .selected) {
+    outline: 2px solid SelectedItem;
+    outline-offset: -2px;
+  }
+
+  .legend i,
+  .gradient-bar,
+  .overlay-swatch,
+  .composite-toggle i,
+  .plot-legend-swatch,
+  .live-graphs-key i,
+  .u-legend .u-marker,
+  .elimination-marker,
+  .paper-swatches button,
+  .series-dot,
+  .status-dot::before,
+  .footer-indicator,
+  .footer-meter b,
+  .stats-bar-fill,
+  .focus-meter-value,
+  .focus-meter-target,
+  .focus-meter-best,
+  .audio-meter-track > *,
+  .audio-candidate,
+  .audio-envelope-legend i,
+  .lane-playhead,
+  .score-progression button span {
+    forced-color-adjust: none;
+  }
+
+  .audio-envelope-legend i {
+    color: CanvasText;
+  }
+}

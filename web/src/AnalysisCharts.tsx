@@ -8,7 +8,7 @@ import { chartPairs, chartValues, type MetricRows } from './chartData';
 import { t } from './i18n';
 import { useAppSetting } from './appSettings';
 import type { Shot } from './types';
-import { canvasColor, chartColors, useTheme } from './theme';
+import { canvasColor, chartColors, useShownTheme } from './theme';
 
 type ChartKind = 'correlation' | 'histogram' | 'buckets' | 'intervals';
 
@@ -38,7 +38,7 @@ export function Plot({
   bars: boolean;
 }) {
   const host = useRef<HTMLDivElement>(null);
-  const [theme] = useTheme();
+  const theme = useShownTheme();
   const revision = useCanvasRevision();
   useEffect(() => {
     const element = host.current;
@@ -124,7 +124,7 @@ export function DatePlot({
   locale?: string;
 }) {
   const host = useRef<HTMLDivElement>(null);
-  const [theme] = useTheme();
+  const theme = useShownTheme();
   const revision = useCanvasRevision();
   const [hover, setHover] = useState<number | null>(null);
   // The chart is drawn again only when the points change, not on each

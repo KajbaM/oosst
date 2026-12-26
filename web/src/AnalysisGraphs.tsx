@@ -9,7 +9,7 @@ import { useAnalysisPreferences } from './analysisPreferences';
 import { t } from './i18n';
 import TimelineLanes from './TimelineLanes';
 import { historyLanes, type Lane, type Range, type ShotAudio } from './laneData';
-import { canvasColor, chartColors, useTheme } from './theme';
+import { canvasColor, chartColors, useShownTheme } from './theme';
 import type { Playhead } from './playhead';
 import { useLatest } from './useLatest';
 
@@ -39,7 +39,7 @@ function Chart({
   const host = useRef<HTMLDivElement>(null);
   const instance = useRef<uPlot | null>(null);
   const callbacks = useLatest({ onSeek, onShot });
-  const [theme] = useTheme();
+  const theme = useShownTheme();
   const revision = useCanvasRevision();
   useEffect(() => {
     if (!host.current || !data.x.length) return;

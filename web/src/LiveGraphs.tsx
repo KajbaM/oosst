@@ -5,7 +5,7 @@ import 'uplot/dist/uPlot.min.css';
 import type { RingReference } from './coach/ringReference';
 import { t } from './i18n';
 import { GRAPH_STRIDE, graphSeries, useLiveView } from './liveView';
-import { canvasColor, chartColors, useTheme } from './theme';
+import { canvasColor, chartColors, useShownTheme } from './theme';
 import { useLatest } from './useLatest';
 
 interface Props {
@@ -182,7 +182,7 @@ export default function LiveGraphs({ controlMs, references = [] }: Props) {
   // A change of the reference lines makes the plots again.
   const referenceKey = JSON.stringify(references);
 
-  const [theme] = useTheme();
+  const theme = useShownTheme();
   const revision = useCanvasRevision();
   useEffect(() => {
     if (!distanceHost.current || !speedHost.current) return;

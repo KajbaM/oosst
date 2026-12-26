@@ -1299,6 +1299,7 @@ const en = {
   'help.calibration': 'Help: calibration',
   'theme.label': 'Theme',
   'theme.title': 'Colour theme of this browser',
+  'theme.forced': 'The high-contrast mode of the operating system sets the colours',
   'theme.dark': 'Dark',
   'theme.light': 'Light',
   'target.shotMarker': 'Shot marker',

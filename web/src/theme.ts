@@ -1,4 +1,4 @@
-import { useLayoutEffect } from 'react';
+import { useLayoutEffect, useSyncExternalStore } from 'react';
 import { settingField } from './settingFields';
 import { defaultAt } from './settingsSchema';
 import { enumCodec, useViewSetting } from './viewSettings';
@@ -18,9 +18,39 @@ export function useTheme(): [Theme, (theme: Theme) => void] {
   return useViewSetting<Theme>('ui', 'theme', codec, defaultAt<Theme>('display.theme'));
 }
 
+const FORCED = '(forced-colors: active)';
+const LIGHT = '(prefers-color-scheme: light)';
+
+function watchPalette(changed: () => void): () => void {
+  const queries = [FORCED, LIGHT].map((query) => window.matchMedia?.(query));
+  queries.forEach((query) => query?.addEventListener('change', changed));
+  return () => queries.forEach((query) => query?.removeEventListener('change', changed));
+}
+
+/**
+ * The theme that the palette of the operating system needs in the
+ * high-contrast mode (FR-UI-012), or `null` without that mode. The browser
+ * tells through `prefers-color-scheme` if the palette is light or dark.
+ */
+function forcedTheme(): Theme | null {
+  if (!window.matchMedia?.(FORCED).matches) return null;
+  return window.matchMedia(LIGHT).matches ? 'light' : 'dark';
+}
+
+/** The theme that the high-contrast mode sets, or `null`. */
+export function useForcedTheme(): Theme | null {
+  return useSyncExternalStore(watchPalette, forcedTheme);
+}
+
+/** The theme that the page shows. The charts read their tokens again when it changes. */
+export function useShownTheme(): Theme {
+  const [theme] = useTheme();
+  return useForcedTheme() ?? theme;
+}
+
 /** Sets `data-theme` on the root element, so the tokens of the theme apply. */
 export function useThemeRoot(): Theme {
-  const [theme] = useTheme();
+  const theme = useShownTheme();
   // Before the effects of the charts, which read the tokens.
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = theme;
