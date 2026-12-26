@@ -63,6 +63,8 @@ mod presets_api;
 mod protocol;
 mod ranges_api;
 mod readiness_api;
+#[cfg(target_os = "linux")]
+mod realtime_kit;
 mod recording;
 mod router;
 mod security;
@@ -576,7 +578,15 @@ async fn station_main(scratch: Option<&locations::Scratch>) -> anyhow::Result<()
     // The hub starts no capture task (FR-HUB-001).
     for task in state.mode.tasks() {
         match task {
-            hub_mode::Task::Inputs => drop(tokio::spawn(run_inputs(state.clone()))),
+            hub_mode::Task::Inputs => {
+                // Simulated devices do not use the requests to the desktop,
+                // which are limited (NFR-PERF-011).
+                #[cfg(target_os = "linux")]
+                if simulator.is_none() {
+                    realtime_kit::start();
+                }
+                drop(tokio::spawn(run_inputs(state.clone())));
+            }
             hub_mode::Task::DeviceWatch => drop(tokio::spawn(device_watch::run(state.clone()))),
             hub_mode::Task::Perf => drop(tokio::spawn(perf::run(state.clone(), perf::PERIOD))),
             hub_mode::Task::HoleWatch => drop(tokio::spawn(hole_watch::run(state.clone()))),
