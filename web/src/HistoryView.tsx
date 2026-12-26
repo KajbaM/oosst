@@ -761,7 +761,7 @@ export default function HistoryView({
                   <strong>{session.title}</strong>
                   <time>{new Date(session.started_utc).toLocaleString()}</time>
                   <span>
-                    {t('history.sessionLine', {
+                    {t(session.analysis.shots === 1 ? 'history.sessionLineOne' : 'history.sessionLine', {
                       shots: session.analysis.shots,
                       score: formatScore(session.analysis.total_tenths),
                       status: session.status,

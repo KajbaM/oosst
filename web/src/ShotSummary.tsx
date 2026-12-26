@@ -127,7 +127,12 @@ const ShotSummary = memo(function ShotSummary({
       <div className="series-strip" aria-label={t('shot.seriesStrip')}>
         <span className="series-title">{title}</span>
         {/* One dot per shot of the core series; the planned size is not known here. */}
-        <span className="series-dots" aria-label={t('shot.seriesShots', { count: seriesShots.length })}>
+        <span
+          className="series-dots"
+          aria-label={t(seriesShots.length === 1 ? 'shot.seriesShotsOne' : 'shot.seriesShots', {
+            count: seriesShots.length,
+          })}
+        >
           {seriesShots.map((shot) => (
             <Fragment key={shot.number}>
               <i

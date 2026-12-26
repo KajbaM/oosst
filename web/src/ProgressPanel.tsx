@@ -217,7 +217,7 @@ export default function ProgressPanel({
                   className="training-day"
                   data-date={day}
                   data-shots={shots}
-                  title={t('progress.dayShots', { date: day, shots })}
+                  title={t(shots === 1 ? 'progress.dayShotsOne' : 'progress.dayShots', { date: day, shots })}
                   style={{ opacity: shots ? 0.25 + (0.75 * shots) / maxShots : 0.08 }}
                 />
               );

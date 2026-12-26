@@ -64,6 +64,7 @@
   min-width: 0;
 }
 .shooter-profiles .shooter-identity strong {
+  overflow-wrap: anywhere;
   color: var(--paper);
   font-size: 13px;
   font-weight: 620;
