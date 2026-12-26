@@ -1385,6 +1385,7 @@ impl HistoryStore {
             std::fs::create_dir_all(parent).map_err(error)?;
         }
         backups::make_room_at_start(&path);
+        repair::finish_restore(&path);
         if let Some(reason) = repair::lost_content(&path) {
             return Err(reason.to_owned());
         }

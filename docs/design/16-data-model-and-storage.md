@@ -446,7 +446,8 @@ Import:
   2. It makes a copy of the newest good backup beside the library and migrates it. The paired clients and the station id come from the damaged library. When the paired clients are not readable, no client stays paired, because a revoked client must not return (FR-NET-006).
   3. It renames the damaged library to `oosst.damaged-<n>.db`, together with its `-wal` and `-shm` files. A WAL file that stays would go into the backup.
   4. It gives the copy the name of the library.
-  - The command runs only when the user starts it, because the sessions after the backup are not in it (Q-DATA-14).
+  - *2026-12-26 (`start-error-page`):* the restore holds the lock of the library (NFR-REL-013). After an error of step 3 or 4, all files get their old names again. After a power cut between the steps, the next start gives the copy the name of the library.
+  - The command runs only when the user starts it, because the sessions after the backup are not in it (Q-DATA-14). The button on the page of a failed start does the same (NFR-INST-011).
   - A library file with less than 512 bytes and without WAL content is damaged when a good backup exists (2026-12-25). SQLite takes such a file as a new database, so the station would start with an empty library. A library file with 0 bytes and with WAL content is always damaged (2026-12-26). SQLite deletes the WAL file when it opens such a file, so the station and `restore-library` do not open it.
 - Session deletion is permanent after confirmation.
 - Storage estimate: a 90-minute session at 100 fps is about 15 MB of aim data, plus ≤ 25 MB of audio snippets, plus small rows.

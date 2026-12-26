@@ -55,8 +55,8 @@ async fn fr_data_010_fr_data_008_the_log_is_in_a_file_and_in_the_bundle() {
     let _ = std::fs::remove_dir_all(&folder);
 }
 
-/// A user who starts the station from an icon sees no error text. The log
-/// file has the reason.
+/// The log file has the reason of a failed start, also when no browser shows
+/// it (NFR-INST-011).
 #[test]
 fn fr_data_010_nfr_rel_010_a_failed_start_is_in_the_log_file() {
     let folder = temporary_folder("start");

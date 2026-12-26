@@ -37,7 +37,7 @@ When the station uses the simulator, the view also shows the **Simulator control
 
 ## The log file
 
-OOSST writes its messages to files in the folder `logs`, beside the library. Open the file `oosst.log` with a text editor when OOSST does not start. The last lines show the reason.
+OOSST writes its messages to files in the folder `logs`, beside the library. When OOSST does not start, the browser shows a page with the reason and the path of this file. When you see no page, open the file `oosst.log` with a text editor. The last lines show the reason.
 
 | System | Folder |
 |---|---|

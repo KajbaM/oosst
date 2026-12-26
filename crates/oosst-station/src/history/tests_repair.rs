@@ -1,6 +1,6 @@
 //! A damaged library (NFR-REL-010).
 
-use super::repair::{restore_damaged, start_error};
+use super::repair::{move_library, restore_damaged, start_error};
 use super::tests_backup::{client, library, name, save};
 use super::{HistoryStore, HistoryWriter};
 use rusqlite::Connection;
@@ -62,7 +62,7 @@ async fn nfr_rel_010_an_unreadable_library_gets_the_newest_good_backup() {
     let (path, backup) = closed_library("repair-header").await;
     let damaged = overwrite(&path, 0, 0xA5);
     let reason = HistoryStore::open(path.clone()).err().expect("damaged");
-    let message = start_error(&path, &reason);
+    let message = start_error(&path, &reason).to_string();
     assert!(message.contains(&path.display().to_string()), "{message}");
     assert!(
         message.contains("oosst-station restore-library"),
@@ -98,7 +98,7 @@ async fn nfr_rel_010_an_empty_library_file_with_a_backup_is_damaged() {
     for content in [&b""[..], &[0; 100]] {
         std::fs::write(&path, content).expect("library");
         let reason = HistoryStore::open(path.clone()).err().expect("damaged");
-        let message = start_error(&path, &reason);
+        let message = start_error(&path, &reason).to_string();
         assert!(
             message.contains("is damaged: the file is empty"),
             "{message}"
@@ -120,13 +120,15 @@ async fn nfr_rel_010_an_empty_library_file_with_a_backup_is_damaged() {
     std::fs::write(wal(&path), b"the newest sessions").expect("WAL");
     std::fs::rename(&backups, &away).expect("no backup");
     let reason = HistoryStore::open(path.clone()).err().expect("damaged");
-    let message = start_error(&path, &reason);
+    let message = start_error(&path, &reason).to_string();
     assert!(message.contains("its WAL file has content"), "{message}");
     assert!(message.contains("There is no good backup"), "{message}");
     restore_damaged(&path).expect_err("no backup");
     std::fs::rename(&away, &backups).expect("backup");
     let reason = HistoryStore::open(path.clone()).err().expect("damaged");
-    assert!(start_error(&path, &reason).contains("restore-library"));
+    assert!(start_error(&path, &reason)
+        .to_string()
+        .contains("restore-library"));
     assert_eq!(
         std::fs::read(wal(&path)).expect("WAL"),
         b"the newest sessions"
@@ -187,8 +189,65 @@ async fn nfr_rel_010_without_a_good_backup_nothing_changes() {
     let damaged = overwrite(&path, 0, 0xA5);
     let refused = restore_damaged(&path).expect_err("no backup");
     assert!(refused.contains("There is no good backup"), "{refused}");
-    let message = start_error(&path, "file is not a database");
+    let message = start_error(&path, "file is not a database").to_string();
     assert!(message.contains("There is no good backup"), "{message}");
     assert_eq!(std::fs::read(&path).expect("library"), damaged);
+    remove(&path);
+}
+
+/// A restore that cannot move each file leaves the library as it was.
+#[tokio::test]
+async fn nfr_rel_010_a_failed_move_changes_nothing() {
+    let (path, _) = closed_library("repair-move").await;
+    let damaged = overwrite(&path, 0, 0xA5);
+    let beside = |name: &str| path.with_file_name(name);
+    std::fs::write(beside("oosst.db-shm"), "index").expect("index");
+    std::fs::write(beside("oosst.db-wal"), "wal").expect("WAL file");
+    // A folder with the new name of the WAL file stops the second move.
+    std::fs::create_dir_all(beside("oosst.damaged-1.db-wal/x")).expect("folder");
+    move_library(&path, &beside("oosst.damaged-1.db")).expect_err("no move");
+    assert_eq!(std::fs::read(&path).expect("library"), damaged);
+    assert_eq!(
+        std::fs::read(beside("oosst.db-shm")).expect("index"),
+        b"index"
+    );
+    assert_eq!(
+        std::fs::read(beside("oosst.db-wal")).expect("WAL file"),
+        b"wal"
+    );
+    assert!(!beside("oosst.damaged-1.db").exists());
+    remove(&path);
+}
+
+/// A power cut between the two moves of a restore: the next start completes
+/// it. A copy that is not complete is not used.
+#[tokio::test]
+async fn nfr_rel_010_the_next_start_completes_a_restore() {
+    let (path, _) = closed_library("repair-cut").await;
+    let staged = path.with_file_name("oosst.db.restore");
+    std::fs::rename(&path, &staged).expect("power cut");
+    let (sessions, _) = content(&path).await;
+    assert_eq!(sessions.len(), 2);
+    assert!(!staged.exists());
+    // With a library, a copy that stayed is not used.
+    std::fs::write(&staged, "half a copy").expect("copy");
+    assert_eq!(content(&path).await.0.len(), 2);
+    std::fs::remove_file(&path).expect("the user removed the library");
+    assert_eq!(content(&path).await.0.len(), 0);
+    assert!(staged.exists());
+    remove(&path);
+}
+
+/// A station that starts now has the lock of the library.
+#[tokio::test]
+async fn nfr_rel_010_nfr_rel_013_no_restore_while_a_station_starts() {
+    let (path, _) = closed_library("repair-lock").await;
+    let damaged = overwrite(&path, 0, 0xA5);
+    let station = crate::library_lock::hold(&path).expect("lock");
+    let refused = restore_damaged(&path).expect_err("a station starts");
+    assert!(refused.contains("Stop OOSST first"), "{refused}");
+    assert_eq!(std::fs::read(&path).expect("library"), damaged);
+    drop(station);
+    restore_damaged(&path).expect("restored");
     remove(&path);
 }
