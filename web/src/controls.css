@@ -31,6 +31,18 @@
 :where(textarea) {
   padding-block: 6px;
 }
+/* A long name in an option does not make a select or its group wider than the page (FR-UI-013). */
+:where(select) {
+  min-width: 0;
+  max-width: 100%;
+}
+:where(label:has(> select)) {
+  min-width: 0;
+  max-width: 100%;
+}
+:where(fieldset) {
+  min-width: 0;
+}
 :where(button) {
   cursor: pointer;
 }

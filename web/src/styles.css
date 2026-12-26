@@ -81,6 +81,8 @@ body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
+  /* A name without a space breaks at the edge of its box (FR-UI-013). */
+  overflow-wrap: break-word;
 }
 .app-shell {
   min-height: 100vh;
@@ -280,6 +282,7 @@ body {
 }
 .session-identity {
   min-width: 0;
+  max-width: 100%;
 }
 .session-identity h1 {
   max-width: 34vw;
