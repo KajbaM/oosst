@@ -140,8 +140,8 @@ Priority: M (Must) · Milestone: M6 · Ref: 19 §3 · Origin: `docs/archive/04-f
 - **THEN** the decision waits for the next frame, and the decision is not forced by the timeout
 
 #### Scenario: Replay that drops data fails
-- **WHEN** a replay drops a frame or an audio sample
-- **THEN** `replay` writes the number of dropped frames, dropped audio samples and timeout decisions, and it exits with an error
+- **WHEN** a replay skips a frame of the dataset, or it drops a frame or an audio sample
+- **THEN** `replay` writes the number of skipped frames, dropped frames, dropped audio samples and timeout decisions, and it exits with an error
 
 #### Scenario: Live capture keeps drop-oldest
 - **WHEN** a camera session runs with a real camera, or a live session runs with the simulator, and the vision worker is late
@@ -170,6 +170,22 @@ Priority: M (Must) · Milestone: M6 · Ref: 19 §3 · Origin: `docs/archive/04-f
 #### Scenario: Replay that is late at its start
 - **WHEN** a session of a replay reads its first samples, and the replay is 5 s behind the clock of the computer (`crates/oosst-station/src/camera/platform.rs`)
 - **THEN** the session gets each sample from the first one; with a live source, it gets only the samples of the last `trace.gap_break_ms`
+
+#### Scenario: Replay with a slow disk
+- **WHEN** the library of a replay needs longer for a write than the interval of the periodic writes, for example 1 s (`crates/oosst-station/src/session_actor/tests_outbox.rs`)
+- **THEN** the session actor runs the commands of a full interval between two writes, and the replay ends with the shots and the sound decisions of `expected.json`
+
+#### Scenario: First frame of a replay
+- **WHEN** the station needs some seconds for its start before a replay, for example with a slow disk (`crates/oosst-station/src/sim/camera.rs`)
+- **THEN** the dataset camera starts with the first frame of the dataset, and a camera that opens again goes on after its last frame
+
+#### Scenario: End of a replay during a decision
+- **WHEN** the shot decider took the last sound of a replay, and the decision or its write is not complete (`crates/oosst-station/src/audio_tests.rs`)
+- **THEN** the replay does not end
+
+#### Scenario: Replay that does not end
+- **WHEN** a replay is not complete at its safety limit
+- **THEN** the error gives the time of the frames and of the audio that are left, and the number of sounds without a decision
 
 ### Requirement: FR-DATA-005 Import .oosst with conflict handling (transactional)
 The station SHALL import a `.oosst` session file in one transaction: a new session is added with its missing dependencies, an identical session changes nothing, and for a different session with the same id the user selects Replace, Copy or Cancel (`21` Q-DATA-12).
@@ -231,6 +247,10 @@ Priority: M (Must) · Milestone: M8 · Ref: 16 §7 · Origin: `docs/archive/04-f
 #### Scenario: Library with its own calibration of a target
 - **WHEN** the library has a calibration profile for the equipment and the second target of a session file, with another id than in the file (`crates/oosst-station/src/history/tests_faces.rs`)
 - **THEN** the import adds the calibration versions of the file to the profile of the library and keeps the calibration events of both faces, the current version of that profile does not change, and a second import of the file is `identical`
+
+#### Scenario: File with a wrong value
+- **WHEN** a session file has a damaged page or index, a value of a type that its column does not have, a text that is not UTF-8, a `*_json` column without JSON, no value in a required column, a target definition that the target editor refuses, also one of a target swap, or a part of a stream that does not decode (`crates/oosst-station/src/history/archive_tests.rs`)
+- **THEN** the station answers 400 with the name of the column, the target or the stream, and the library does not change, so that the session list and the other sessions stay readable
 
 ### Requirement: FR-DATA-004 Session export formats
 The system SHALL export a session as a `.oosst` session file, CSV of the shots and of the trace, a JSON summary, a PDF report and PNG or SVG images of the target. An export SHALL need no free space on the disk of the station.

@@ -225,3 +225,7 @@ Priority: S (Should) · Milestone: M8 · Ref: 13 §7.4 · Origin: `docs/archive/
 #### Scenario: Type a decimal value
 - **WHEN** the user types a ring diameter of 0.50 mm key by key (`fr_sco_008_takes_a_decimal_typed_key_by_key`)
 - **THEN** the field shows `0.50` and the target has a ring diameter of 0.5 mm
+
+#### Scenario: Size limit
+- **WHEN** a target definition has a ring, a black, a reference, a projectile or a card with a size of more than 10 000 mm (`crates/oosst-core/src/targets.rs`)
+- **THEN** the station refuses the definition and names the size, because the scoring calculates with integer micrometres

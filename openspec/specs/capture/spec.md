@@ -177,7 +177,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 08 §1 · Origin: `docs/archive/04-f
 - **THEN** the history has 7 samples with the numbers 500 to 506, `driver_gaps` is 0, `driver_sequence_anomalies` is 2, and the reader gets each sample of the new run once
 
 ### Requirement: FR-CAP-004 Support GREY, Y16, YUYV/UYVY, NV12/I420 and MJPEG (luma-only decode)
-The station SHALL extract an 8-bit luma plane from GREY, Y16, YUYV, UYVY, NV12, I420 and MJPEG frames with the core luma rules and the row stride. Y16 SHALL shift by `camera.y16_bits` (default 10, 8 to 16) and saturate at 255. MJPEG SHALL decode to luma only. A damaged frame, and a frame with bad geometry or another format, SHALL be refused and counted.
+The station SHALL extract an 8-bit luma plane from GREY, Y16, YUYV, UYVY, NV12, I420 and MJPEG frames with the core luma rules and the row stride. Y16 SHALL shift by `camera.y16_bits` (default 10, 8 to 16) and saturate at 255. MJPEG SHALL decode to luma only. A damaged frame, an MJPEG frame with lost data, and a frame with bad geometry or another format SHALL be refused and counted.
 
 Priority: M (Must) · Milestone: M6 · Ref: 08 §2 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -208,6 +208,14 @@ Priority: M (Must) · Milestone: M6 · Ref: 08 §2 · Origin: `docs/archive/04-f
 #### Scenario: Damaged frames
 - **WHEN** the driver marks 2 of 10 frames as damaged, and a 640×480 MJPEG frame is cut at 30, 60, 90 and 97 % of its data, with and without zeros after the cut (`crates/oosst-station/src/camera/capture_tests.rs`, `crates/oosst-station/src/camera/luma.rs`)
 - **THEN** the station processes 8 frames and counts 2 decode errors, refuses each cut frame, also for the single frame of the setup view, and accepts a complete frame without an end marker, with padding after it, or with zeros before a header
+
+#### Scenario: Lost USB packet
+- **WHEN** a 640×480 MJPEG frame with an end marker loses 512, 1024 or 3060 bytes of its image data at each of 40 positions, so that it has less image data than its size needs, with and without zeros after the frame (`crates/oosst-station/src/camera/luma.rs`)
+- **THEN** the station refuses each of these frames
+
+#### Scenario: Frame with restart markers
+- **WHEN** an MJPEG frame with a restart marker after each 1, 7, 21 or 200 MCUs loses 512, 1024 or 3060 bytes at each of 60 positions, or loses 1 or 8 complete restart intervals (`crates/oosst-station/src/camera/jpeg_scan_tests.rs`)
+- **THEN** the station refuses each of these frames, and it accepts each complete frame with 4:4:4, 4:2:2, 4:2:0 and 4:4:0 sampling, with and without restart markers, also with bytes of an older frame after the end marker, without Huffman tables, and as a progressive JPEG
 
 ### Requirement: FR-CAP-005 List of all camera controls
 The station SHALL list all controls of the camera with id, name, type, minimum, maximum, step, default, current value, menu items and flags, on Linux V4L2 and Windows KS. The types SHALL be `int`, `bool`, `menu`, `int_menu`, `button` and `bitmask`; other types SHALL be `unsupported`. A read-only or inactive control SHALL show why it cannot change.
