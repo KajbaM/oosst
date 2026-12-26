@@ -62,7 +62,7 @@ This document describes the system's components, runtime structure, data flows, 
 | Thread | Priority | Work | Input → output |
 |---|---|---|---|
 | **T1 camera** | High | Dequeue a driver buffer, stamp the time (mid-exposure), extract luma (or hand over MJPEG bytes), re-queue the buffer | Driver → `FrameQueue` (SPSC, capacity `camera.buffer_count` + 2, **drop-oldest**, counts drops) |
-| **T2 vision** | High | MJPEG luma decode if needed, then `core::vision::process(frame)`: detection, fusion, gating, transform. The transform uses an **immutable calibration snapshot published by the session actor** (atomic pointer swap). Each sample is stamped with the snapshot's `calib_ver`. | `FrameQueue` → `AimSample` → `SessionInbox`; latest luma → preview slot |
+| **T2 vision** | High | MJPEG luma decode if needed (large frames: with the threads `cam-decode-N`), then `core::vision::process(frame)`: detection, fusion, gating, transform. The transform uses an **immutable calibration snapshot published by the session actor** (atomic pointer swap). Each sample is stamped with the snapshot's `calib_ver`. | `FrameQueue` → `AimSample` → `SessionInbox`; latest luma → preview slot |
 | **T3 audio callback** | Real-time (OS audio thread) | Copy samples plus the period timestamp into a lock-free ring buffer. **No allocation, no locks, no logging.** | Device → `AudioRing` (5 s) |
 | **T4 audio DSP** | High | Clock model, high-pass, envelope, onset, features, then the candidate | `AudioRing` → `SoundCandidate` → `SessionInbox` |
 | **T5 session actor** | Normal-high | Single writer. Applies AimSamples, SoundCandidates, Commands and Timer ticks to the session state. Decides shots (gates need vision context); interpolates positions; scores; computes metrics; manages episodes, phases and timers; emits events. | `SessionInbox` (MPSC, bounded 4096) → `Hub` events + `StorageQueue` ops |
@@ -78,6 +78,7 @@ Thread names (NFR-PERF-009). Each thread that the station starts has a name of a
 | `oosst-rt` | Runtime worker threads (4) and the blocking pool |
 | `cam-capture` | Camera capture (T1) of a session or of a preview. The blocking pool thread (`oosst-rt`) of the preview client only waits for it |
 | `cam-vision` | Vision (T2) |
+| `cam-decode-N` | MJPEG decode for T2, at most 3 threads. They start when T2 needs more than 80 % of the frame period for a frame and at least 2 frames wait (NFR-PERF-018, `08` §9) |
 | `cam-preview` | Preview and debug output (T7) |
 | `camera-exposure` | V4L2 exposure control |
 | `audio-worker` | Audio DSP (T4) |

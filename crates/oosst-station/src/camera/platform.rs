@@ -3,12 +3,12 @@
 //! simulator mode, else to the platform adapter (`v4l2.rs` on Linux).
 
 use super::debug::{DebugItem, DebugOutput};
+use super::decode_ahead;
 use super::frame_time::frame_time;
-use super::luma::{decode_luma_into, FrameGeometry};
 use super::preview::{downscale_luma, PreviewLimits};
 use super::{
     CameraCalibration, CameraCircleObservation, CameraSettingsStore, DetectionSnapshot,
-    FrameSource, LatestLumaFrame, RawFrame,
+    FrameSource, LatestLumaFrame,
 };
 use oosst_core::vision::quality::{QualityMeter, QualityUpdate};
 use std::{
@@ -517,9 +517,9 @@ fn run_capture(
     let selected = || settings.is_selected(id);
     opened();
     // Each frame with the instant when this thread read it and its number.
-    let captured = crossbeam_queue::ArrayQueue::<(std::time::Instant, u64, RawFrame)>::new(
-        frame_queue_len(buffer_count(settings)),
-    );
+    let captured = crossbeam_queue::ArrayQueue::<decode_ahead::Captured>::new(frame_queue_len(
+        buffer_count(settings),
+    ));
     let preview = crossbeam_queue::ArrayQueue::<std::sync::Arc<LatestLumaFrame>>::new(1);
     let debug = crossbeam_queue::ArrayQueue::<DebugItem>::new(super::debug::QUEUE_FRAMES);
     let demand = &settings.tracking.debug;
@@ -530,6 +530,7 @@ fn run_capture(
     // design D5).
     let vision_ready = AtomicBool::new(false);
     let fault = AtomicBool::new(false);
+    let decode_shared = decode_ahead::Shared::new();
     let result = caught_scope(|scope| {
         let running = &running;
         let fault = &fault;
@@ -541,10 +542,11 @@ fn run_capture(
         let fourcc = &format.fourcc;
         let period_us = format.period_us;
         let vision_ready = &vision_ready;
+        let decode_shared = &decode_shared;
         let vision = scope
             .builder()
             .name("cam-vision".to_owned())
-            .spawn(move |_| {
+            .spawn(move |scope| {
                 let _fault = FaultOnPanic(fault);
                 counters.vision_priority_raised.store(
                     crate::thread_priority::raise(crate::thread_priority::Class::High),
@@ -572,27 +574,66 @@ fn run_capture(
                     .tracker_scale
                     .store(Some(std::sync::Arc::new(scale)));
                 let mut detector = build_detector(&app);
-                // The luma buffer of the next frame. It is the buffer of an
-                // earlier frame when no reader holds that frame (A4).
-                let mut spare_luma = Vec::new();
+                // The luma buffer of a frame is the buffer of an earlier
+                // frame when no reader holds that frame (A4).
+                let frame_format = decode_ahead::Format {
+                    width: format.width,
+                    height: format.height,
+                    stride: format.stride,
+                    fourcc,
+                    period_us,
+                };
+                let processors = std::thread::available_parallelism().map_or(1, usize::from);
+                let mut decoder =
+                    decode_ahead::Decoder::new(decode_shared, frame_format, processors, |number| {
+                        let helper = scope
+                            .builder()
+                            .name(format!("cam-decode-{number}"))
+                            .spawn(move |_| {
+                                let _fault = FaultOnPanic(fault);
+                                crate::thread_priority::raise(crate::thread_priority::Class::High);
+                                decode_shared.help(frame_format);
+                            })
+                            .inspect_err(|error| {
+                                tracing::warn!(%error, "Could not start a decode thread");
+                            })
+                            .ok()?;
+                        crate::thread_priority::raise_started(
+                            &helper,
+                            crate::thread_priority::Class::High,
+                        );
+                        Some(helper.thread().clone())
+                    });
                 // Frame means for the flicker check (FR-PAR-011). The report is
                 // made every 25 frames; the mean uses every 8th pixel (A4).
                 let mut flicker = oosst_core::vision::flicker::FlickerDetector::default();
                 let mut flicker_frames = 0_u32;
                 let mut quality_meter = QualityMeter::default();
                 vision_ready.store(true, Ordering::Release);
-                while running.load(Ordering::Acquire) || !captured.is_empty() {
+                while running.load(Ordering::Acquire)
+                    || !captured.is_empty()
+                    || decoder.has_frames()
+                {
+                    // A helper thread that stopped gives no frame back.
+                    if fault.load(Ordering::Acquire) {
+                        break;
+                    }
                     // The capture thread wakes this thread with each frame.
-                    let Some((read_at, sequence, frame)) = captured.pop() else {
+                    let Some(decoded) = decoder.next(captured, app.camera.y16_bits) else {
                         std::thread::park_timeout(VISION_PARK);
                         continue;
                     };
-                    // How long the frame waited for this thread (A10): it
-                    // shows a stall also when the queue lost no frame.
-                    let waited = read_at.elapsed().as_micros();
+                    let decode_ahead::Decoded {
+                        number: sequence,
+                        frame,
+                        luma,
+                        good,
+                        decode_us,
+                        waited_us,
+                    } = decoded;
                     counters
                         .max_queue_wait_us
-                        .fetch_max(u64::try_from(waited).unwrap_or(u64::MAX), Ordering::Relaxed);
+                        .fetch_max(waited_us, Ordering::Relaxed);
                     // Test hook of `replay` and `record-raw --simulate`: a slow
                     // vision thread (FR-DATA-009, docs/19 §3.2). Only a
                     // lossless source reads it.
@@ -641,29 +682,16 @@ fn run_capture(
                                 .store(Some(std::sync::Arc::new(scale)));
                         }
                     }
-                    #[cfg(test)]
-                    assert_ne!(frame.bytes, FAULT_FRAME, "a fault of the test");
-                    let mut luma = std::mem::take(&mut spare_luma);
-                    let geometry = FrameGeometry {
-                        width: format.width,
-                        height: format.height,
-                        stride: format.stride,
-                        fourcc,
-                        y16_bits: app.camera.y16_bits,
-                    };
-                    // A damaged frame gives a wrong disc, so it is not tracked.
-                    if frame.damaged
-                        || decode_luma_into(&frame.bytes, &geometry, &mut luma).is_err()
-                    {
+                    if !good {
                         counters.decode_errors.fetch_add(1, Ordering::Relaxed);
-                        spare_luma = luma;
+                        decoder.give_back(luma);
                         continue;
                     }
                     let Some(luma_frame) =
                         oosst_core::vision::LumaFrame::packed(format.width, format.height, &luma)
                     else {
                         counters.decode_errors.fetch_add(1, Ordering::Relaxed);
-                        spare_luma = luma;
+                        decoder.give_back(luma);
                         continue;
                     };
                     // Mid-exposure driver time, else the arrival time with the
@@ -754,10 +782,12 @@ fn run_capture(
                             counters.debug.dropped.fetch_add(1, Ordering::Relaxed);
                         }
                     }
-                    counters.processing_us.fetch_add(
-                        processing_started_at.elapsed().as_micros() as u64,
-                        Ordering::Relaxed,
-                    );
+                    let used_us = decode_us + processing_started_at.elapsed().as_micros() as u64;
+                    counters.processing_us.fetch_add(used_us, Ordering::Relaxed);
+                    decoder.record(used_us, captured.len());
+                    counters
+                        .decode_helpers
+                        .store(decoder.helpers() as u64, Ordering::Relaxed);
                     counters.processed.fetch_add(1, Ordering::Relaxed);
                     // Released samples lag one frame (spike look-ahead). The
                     // sample time is the frame time of its own frame.
@@ -793,7 +823,7 @@ fn run_capture(
                     // for the next frame more often.
                     if let Some(previous) = counters.latest_frame.swap(Some(latest)) {
                         if let Ok(previous) = std::sync::Arc::try_unwrap(previous) {
-                            spare_luma = previous.luma;
+                            decoder.give_back(previous.luma);
                         }
                     }
                 }
@@ -2233,7 +2263,8 @@ mod tests {
 
     use super::super::luma::decode_luma;
     use super::{advance_preview_deadline, encode_luma_jpeg, push_latest};
-    use super::{encode_limited_jpeg, session_instant, session_us, FrameGeometry, PreviewLimits};
+    use super::{encode_limited_jpeg, session_instant, session_us, PreviewLimits};
+    use crate::camera::luma::FrameGeometry;
     use std::time::Duration;
 
     /// The interval of the schema default `preview.max_fps` 25.

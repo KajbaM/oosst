@@ -14,6 +14,7 @@ mod aim;
 pub(crate) mod bandwidth;
 pub(crate) mod controls;
 pub(crate) mod debug;
+mod decode_ahead;
 mod devices;
 pub(crate) mod frame_time;
 mod jpeg_scan;
@@ -165,6 +166,8 @@ struct PipelineCounters {
     preview_errors: AtomicU64,
     backpressure_drops: AtomicU64,
     processing_us: AtomicU64,
+    /// The helper threads that decode frames now (NFR-PERF-018).
+    decode_helpers: AtomicU64,
     last_processed_sequence: AtomicU64,
     last_driver_timestamp_us: AtomicI64,
     /// Frames timed by the arrival time: no usable driver timestamp
@@ -311,6 +314,7 @@ impl Default for PipelineCounters {
             preview_errors: AtomicU64::new(0),
             backpressure_drops: AtomicU64::new(0),
             processing_us: AtomicU64::new(0),
+            decode_helpers: AtomicU64::new(0),
             last_processed_sequence: AtomicU64::new(0),
             last_driver_timestamp_us: AtomicI64::new(0),
             timestamp_fallbacks: AtomicU64::new(0),
@@ -599,6 +603,7 @@ impl PipelineCounters {
             "preview_sent": self.preview_sent.load(Ordering::Relaxed),
             "preview_skipped": self.preview_skipped.load(Ordering::Relaxed),
             "processing_mean_us": self.processing_us.load(Ordering::Relaxed) / processed.max(1),
+            "decode_helpers": self.decode_helpers.load(Ordering::Relaxed),
             "detections": self.detected.load(Ordering::Relaxed),
             "tracker": self.tracker.load_full().map(|counters| *counters),
             "tracker_scale": self.tracker_scale.load_full().map(|scale| *scale),

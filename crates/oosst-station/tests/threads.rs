@@ -24,6 +24,7 @@ const THREAD_NAMES: &[&str] = &[
     "oosst-rt",
     "cam-capture",
     "cam-vision",
+    "cam-decode",
     "cam-preview",
     "camera-exposure",
     "audio-worker",

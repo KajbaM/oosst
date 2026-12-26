@@ -153,6 +153,8 @@ export interface CameraPerformance {
   processing_fps: number;
   preview_fps: number;
   processing_mean_us: number;
+  /** Threads that help the vision thread with the decode (NFR-PERF-018). */
+  decode_helpers?: number;
   detections: number;
   tracker: Record<string, number> | null;
   driver_gaps: number;

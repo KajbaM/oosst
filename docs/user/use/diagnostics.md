@@ -20,7 +20,7 @@ Each section has a mark at the right. Put the mouse pointer on the mark to see t
 | **Station** | The **Build**, the **Platform** and the **Uptime**. The versions are only in **About**. On Linux, a warning shows only when your user cannot open the camera or the microphone. The warning gives the command that fixes it. |
 | **Session** | The **Status** and the **Input** of the session, the number of **Shots**, and the state of the recording. |
 | **Live stream** | The number of connected browsers and tablets (**Clients**), the sent messages, and the messages that a slow connection lost (**Lag events**, **Gaps sent**). Each connected browser or tablet has a row with its delay (latency p50 / p95 in ms) and its frame rate. |
-| **Camera** | The selected **Device**, the frame rates (**FPS cap / vis / prev**: camera, tracking and preview), and the lost frames (**Pipeline drops**, **Driver gaps**, **Decode errors**). |
+| **Camera** | The selected **Device**, the frame rates (**FPS cap / vis / prev**: camera, tracking and preview), the **Decode helper threads** (more than 0 when one processor is too slow for the frames of the camera), and the lost frames (**Pipeline drops**, **Driver gaps**, **Decode errors**). |
 | **Audio** | The microphone state, the **Sample rate**, the **Dropped samples**, the sound **Candidates** and the **Last decision** about a sound. |
 | **History** | The folder (**Path**) and the **Size** of the library, and the writes to it (**Queued writes**, **Commits**, **Last commit**). |
 | **Settings** | Whether the settings files loaded. |
