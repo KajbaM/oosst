@@ -4,6 +4,7 @@ import { errorMessage, requestDelete, requestJson } from './api';
 import DeleteConfirm from './DeleteConfirm';
 import { t } from './i18n';
 import type { Shooter, ShooterSide } from './types';
+import { useDraft } from './useDraft';
 import { useLoad } from './useLoad';
 import './ShooterProfiles.css';
 
@@ -37,7 +38,7 @@ export default function ShooterProfiles() {
   const list = useLoad<{ shooters: Shooter[] }>('/api/v1/shooters?include_archived=true');
   const shooters = list.data?.shooters ?? null;
   const [showArchived, setShowArchived] = useState(false);
-  const [form, setForm] = useState<ShooterForm | null>(null);
+  const [form, setForm] = useDraft<ShooterForm | null>('shooters.form', null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');

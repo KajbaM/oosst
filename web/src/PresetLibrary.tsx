@@ -6,6 +6,7 @@ import { t, type MessageKey } from './i18n';
 import PresetEditor from './PresetEditor';
 import { mergePatch, type JsonObject } from './presetForm';
 import type { PresetSummary } from './types';
+import { forgetDraft, useDraft } from './useDraft';
 import { useLoad } from './useLoad';
 import './Library.css';
 
@@ -25,9 +26,9 @@ const sourceTag: Record<PresetSummary['source'], MessageKey> = {
 export default function PresetLibrary() {
   const list = useLoad<PresetSummary[]>('/api/v1/presets');
   const presets = list.data;
-  const [copying, setCopying] = useState<{ id: string; name: string } | null>(null);
+  const [copying, setCopying] = useDraft<{ id: string; name: string } | null>('presets.copy', null);
   const [deleting, setDeleting] = useState<string | null>(null);
-  const [editing, setEditing] = useState<{ id: string; preset: JsonObject } | null>(null);
+  const [editing, setEditing] = useDraft<{ id: string; preset: JsonObject } | null>('presets.edit', null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -61,10 +62,17 @@ export default function PresetLibrary() {
   async function edit(id: string) {
     setError('');
     try {
-      setEditing({ id, preset: await requestJson<JsonObject>(`/api/v1/presets/${encodeURIComponent(id)}`) });
+      const preset = await requestJson<JsonObject>(`/api/v1/presets/${encodeURIComponent(id)}`);
+      forgetDraft('presetEditor');
+      setEditing({ id, preset });
     } catch (reason) {
       setError(t('presets.editError', { message: errorProblems(reason) }));
     }
+  }
+
+  function closeEditor() {
+    forgetDraft('presetEditor');
+    setEditing(null);
   }
 
   /** Sends the edited document as a merge patch. The editor shows a refusal. */
@@ -74,7 +82,7 @@ export default function PresetLibrary() {
       method: 'PATCH',
       body: JSON.stringify(mergePatch(editing.preset, doc)),
     });
-    setEditing(null);
+    closeEditor();
     await list.reload();
   }
 
@@ -157,12 +165,7 @@ export default function PresetLibrary() {
       )}
 
       {editing && (
-        <PresetEditor
-          key={editing.id}
-          preset={editing.preset}
-          onSave={saveEdit}
-          onCancel={() => setEditing(null)}
-        />
+        <PresetEditor key={editing.id} preset={editing.preset} onSave={saveEdit} onCancel={closeEditor} />
       )}
 
       {presets === null ? (

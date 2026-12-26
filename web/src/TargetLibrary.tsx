@@ -9,6 +9,7 @@ import TargetEditor from './TargetEditor';
 import type { TargetDocument } from './targetForm';
 import { LOGICAL_SIZE, drawTargetFace, prepareCanvas } from './targetRenderer';
 import type { Target } from './types';
+import { forgetDraft, useDraft } from './useDraft';
 import { useLoad } from './useLoad';
 import './Library.css';
 
@@ -76,10 +77,20 @@ export default function TargetLibrary() {
   // The list name of `/api/v1/targets` is the name in the New session dialog.
   const list = useLoad<TargetRow[]>('/api/v1/targets', { read: readTargets });
   const targets = list.data;
-  const [editing, setEditing] = useState<Editing | null>(null);
+  const [editing, setEditing] = useDraft<Editing | null>('targets.edit', null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+
+  function openEditor(next: Editing) {
+    forgetDraft('targetEditor');
+    setEditing(next);
+  }
+
+  function closeEditor() {
+    forgetDraft('targetEditor');
+    setEditing(null);
+  }
 
   async function save(document: TargetDocument) {
     if (!editing) return;
@@ -91,7 +102,7 @@ export default function TargetLibrary() {
         body: JSON.stringify(mergePatch(editing.document as JsonObject, document as JsonObject)),
       });
     }
-    setEditing(null);
+    closeEditor();
     await list.reload();
   }
 
@@ -130,7 +141,7 @@ export default function TargetLibrary() {
   }
 
   const open = (mode: Editing['mode'], row: TargetRow) =>
-    setEditing({
+    openEditor({
       mode,
       id: row.id,
       document: {
@@ -167,7 +178,7 @@ export default function TargetLibrary() {
           })}
           document={editing.document}
           onSave={save}
-          onCancel={() => setEditing(null)}
+          onCancel={closeEditor}
         />
       )}
       {targets === null ? (
