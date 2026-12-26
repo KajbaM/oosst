@@ -26,6 +26,10 @@ fn text(path: &Path) -> Result<String, String> {
     std::fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))
 }
 
+/// The largest number of replays at the same time. A replay keeps its dataset
+/// in memory.
+const AT_ONCE: usize = 4;
+
 /// `cargo xtask golden`, also a step of `cargo xtask ci`.
 pub fn run(root: &Path) -> Result<(), String> {
     let found = datasets(root);
@@ -41,52 +45,27 @@ pub fn run(root: &Path) -> Result<(), String> {
     // The folder of the build above: another folder can hold an old station.
     let target_dir = std::env::var_os("CARGO_TARGET_DIR").unwrap_or_else(|| "target".into());
     let station = root.join(target_dir).join("release/oosst-station");
+    // A replay runs in real time and mostly waits, and its result does not
+    // depend on the load (FR-DATA-009). So some replays run at the same time.
     let mut failures = Vec::new();
-    for folder in &found {
-        let name = folder
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or_default()
-            .to_owned();
-        let work = std::env::temp_dir().join(format!("oosst-golden-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&work);
-        std::fs::create_dir_all(&work).map_err(|error| error.to_string())?;
-        let actual_path = work.join("actual.json");
-        eprintln!("xtask golden: replay {name}");
-        let status = Command::new(&station)
-            .arg("replay")
-            .arg(folder)
-            .arg("--emit")
-            .arg(&actual_path)
-            .env("OOSST_HISTORY_PATH", work.join("oosst.db"))
-            .env("OOSST_SETTINGS_PATH", work.join("station-settings.json"))
-            .env("OOSST_APP_SETTINGS_PATH", work.join("app-settings.json"))
-            .env("OOSST_NO_TRAY", "1")
-            .status()
-            .map_err(|error| format!("{}: {error}", station.display()))?;
-        if !status.success() {
-            failures.push(format!("{name}: replay failed ({status})"));
-            continue;
-        }
-        let parse_error = |file: &str, error: serde_json::Error| format!("{name}/{file}: {error}");
-        let manifest: Manifest = serde_json::from_str(&text(&folder.join("manifest.json"))?)
-            .map_err(|error| parse_error("manifest.json", error))?;
-        let expected: Expected = serde_json::from_str(&text(&folder.join("expected.json"))?)
-            .map_err(|error| parse_error("expected.json", error))?;
-        let actual: Expected = serde_json::from_str(&text(&actual_path)?)
-            .map_err(|error| parse_error("actual.json", error))?;
-        let target = std::fs::read_to_string(
-            root.join("data/targets")
-                .join(format!("{}.json", manifest.target_id)),
-        )
-        .ok()
-        .and_then(|json| oosst_core::Target::load(&json).ok());
-        failures.extend(
-            compare(&expected, &actual, target.as_ref())
+    for group in found.chunks(AT_ONCE) {
+        let results = std::thread::scope(|scope| {
+            let replays: Vec<_> = group
+                .iter()
+                .map(|folder| scope.spawn(|| replay(root, &station, folder)))
+                .collect();
+            replays
                 .into_iter()
-                .map(|difference| format!("{name}: {difference}")),
-        );
-        let _ = std::fs::remove_dir_all(&work);
+                .map(|replay| {
+                    replay
+                        .join()
+                        .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+                })
+                .collect::<Vec<_>>()
+        });
+        for differences in results {
+            failures.extend(differences?);
+        }
     }
     if failures.is_empty() {
         eprintln!("xtask golden: {} datasets pass", found.len());
@@ -94,6 +73,60 @@ pub fn run(root: &Path) -> Result<(), String> {
     } else {
         Err(format!("golden datasets differ:\n{}", failures.join("\n")))
     }
+}
+
+/// Replays the dataset in `folder` with `station` and gives the differences
+/// from its `expected.json`.
+fn replay(root: &Path, station: &Path, folder: &Path) -> Result<Vec<String>, String> {
+    let name = folder
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or_default()
+        .to_owned();
+    let work = std::env::temp_dir().join(format!("oosst-golden-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&work);
+    std::fs::create_dir_all(&work).map_err(|error| error.to_string())?;
+    let actual_path = work.join("actual.json");
+    let output = Command::new(station)
+        .arg("replay")
+        .arg(folder)
+        .arg("--emit")
+        .arg(&actual_path)
+        .env("OOSST_HISTORY_PATH", work.join("oosst.db"))
+        .env("OOSST_SETTINGS_PATH", work.join("station-settings.json"))
+        .env("OOSST_APP_SETTINGS_PATH", work.join("app-settings.json"))
+        .env("OOSST_NO_TRAY", "1")
+        .output()
+        .map_err(|error| format!("{}: {error}", station.display()))?;
+    eprint!(
+        "xtask golden: replay {name}\n{}",
+        String::from_utf8_lossy(&output.stdout)
+    );
+    if !output.status.success() {
+        return Ok(vec![format!(
+            "{name}: replay failed ({})\n{}",
+            output.status,
+            String::from_utf8_lossy(&output.stderr)
+        )]);
+    }
+    let parse_error = |file: &str, error: serde_json::Error| format!("{name}/{file}: {error}");
+    let manifest: Manifest = serde_json::from_str(&text(&folder.join("manifest.json"))?)
+        .map_err(|error| parse_error("manifest.json", error))?;
+    let expected: Expected = serde_json::from_str(&text(&folder.join("expected.json"))?)
+        .map_err(|error| parse_error("expected.json", error))?;
+    let actual: Expected = serde_json::from_str(&text(&actual_path)?)
+        .map_err(|error| parse_error("actual.json", error))?;
+    let target = std::fs::read_to_string(
+        root.join("data/targets")
+            .join(format!("{}.json", manifest.target_id)),
+    )
+    .ok()
+    .and_then(|json| oosst_core::Target::load(&json).ok());
+    let _ = std::fs::remove_dir_all(&work);
+    Ok(compare(&expected, &actual, target.as_ref())
+        .into_iter()
+        .map(|difference| format!("{name}: {difference}"))
+        .collect())
 }
 
 #[cfg(test)]
