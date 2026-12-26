@@ -725,6 +725,25 @@ impl Actor {
         self.emit("error", "state", t_us, json!({ "message": problem }));
     }
 
+    /// Pauses a running session, because the computer slept for `slept`
+    /// (NFR-REL-020). The pause starts at the last session time before the
+    /// sleep: on Windows, the session clock continues during the sleep, and
+    /// a timed phase would end at once.
+    pub(crate) fn pause_after_sleep(&mut self, slept: std::time::Duration) {
+        tracing::info!(slept_s = slept.as_secs(), "the computer slept");
+        if self.engine.as_ref().map(|e| e.status) != Some(SessionStatus::Running) {
+            return;
+        }
+        if let Err(error) = self.apply_command(EngineCommand::Pause) {
+            tracing::warn!(%error, "pause after a sleep of the computer refused");
+            return;
+        }
+        let t_us = self.clock_us;
+        let message = "The computer went to sleep, so the session is paused. \
+                       Continue when you are ready.";
+        self.emit("error", "state", t_us, json!({ "message": message }));
+    }
+
     /// Refreshes the clock-driven views (cheap; for frequent reads).
     pub(crate) fn sync_clock_views(&mut self) {
         self.snapshot.now_us = self.clock_us;

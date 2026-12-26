@@ -77,6 +77,7 @@ mod settings_transfer;
 mod shooters_api;
 mod shot_decision;
 mod sim;
+mod sleep_clock;
 mod sources;
 mod start_error_page;
 mod station_platform;

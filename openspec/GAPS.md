@@ -22,7 +22,8 @@ Do these items on real devices or on the reference laptop. The simulator and the
 - NFR-PERF-003: CPU on the reference laptop, and with two connected clients. The CPU test measures `replay`, which serves no HTTP.
 - NFR-PERF-005: render time on the reference laptop and a 2019 tablet.
 - NFR-REL-001: a real power cut with a microSD card or a USB disk. In a VM, `tools/vm/power-cut.mjs` passed 15 of 15 power cuts on 2026-12-24: no published shot and no settings change lost, at most 0.66 s of trace lost (limit 1 s). The control file without a sync was lost in 8 of 15 cuts. The VM does not test a disk that reports a sync too early.
-- NFR-REL-019: a laptop with a sleep time of a few minutes stays awake during a session on Windows, GNOME and KDE. The tests check the request, not the reaction of the desktop. Also open: a session on a computer that sleeps because the user closed the lid. The clock of the session then stops on Linux and continues on Windows.
+- NFR-REL-019: a laptop with a sleep time of a few minutes stays awake during a session on Windows, GNOME and KDE. The tests check the request, not the reaction of the desktop.
+- NFR-REL-020: the user closes the lid of a real laptop with a real camera during a session and opens it again, on Linux and on Windows. On 2026-12-26, debug builds with a simulator session passed a real suspend to RAM in the Ubuntu 22.04 VM and a real hibernate in the Windows 11 VM: the session was paused, and its active time did not include the sleep. On Windows, the session clock went from 5 s to 3657 s during the sleep, and the active time was 7.8 s.
 - NFR-LAT-002: a coach device over Wi-Fi (120 ms). The e2e check measures the local browser on loopback, at the arrival of each sample.
 
 ## Gaps found during implementation
