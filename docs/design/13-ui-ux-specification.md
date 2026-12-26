@@ -111,7 +111,7 @@ A state of the view that belongs to one session, shot or camera uses `web/src/us
   - Calibration age. Red when there is no calibration, amber after `calibration_age_warn_days`.
   - Microphone level, storage state and connected clients.
   - CPU % of one core, only from `perf`. Amber above `cpu_warn_pct`.
-- **Banners:** camera lost, microphone lost, calibration missing or expired, storage error, version mismatch, different clocks.
+- **Banners:** camera lost, microphone lost, calibration missing or expired, storage error, version mismatch (with the button "Load the page again"), different clocks.
   - *Added 2026-12-24 (FR-UI-004, `station-clock`):* the UI compares `generated_unix_ms` of each `GET /api/v1/diagnostics` answer with the clock of the browser. A station time between the request and the answer is no difference. From 5 minutes, the banner tells how much the station clock is behind or ahead. It does not tell which clock is wrong, because the UI cannot know it. Reason: a Raspberry Pi has no real-time clock (`21` Q-PI-2).
 - **Toasts:** command results, rejected sounds (optional), pairing events.
 - *Implementation (2026-11-15, FR-UI-001, FR-UI-004, FR-NET-003):*

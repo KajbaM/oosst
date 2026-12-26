@@ -1556,7 +1556,7 @@ const en = {
   'status.connectedBrowserClients': 'Connected browser clients',
   'status.stationStatusUnavailable': 'Station status unavailable: {pollError}',
   'status.versionMismatchPageRuns':
-    'Version mismatch: this page runs core {wasmCoreVersion}, the station runs {core_version}. Reload the page.',
+    'OOSST has another version now: this page has {wasmCoreVersion}, and the station runs {core_version}. Load the page again.',
   'clock.days': '{value} days',
   'clock.stationBehind':
     'The clock of the station is {difference} behind the clock of this device. New sessions can get a wrong date. Correct the clock that is wrong.',
