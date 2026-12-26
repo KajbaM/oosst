@@ -220,15 +220,13 @@ mod tests {
     /// and the nice value. The test uses no service of the computer.
     #[tokio::test]
     async fn nfr_perf_011_the_service_gets_the_thread_and_the_nice_value() {
-        let (station, desktop) = tokio::net::UnixStream::pair().expect("sockets");
+        let (station, desktop) = std::os::unix::net::UnixStream::pair().expect("sockets");
         let kit = service::Kit::default();
         let calls = Arc::clone(&kit.0);
         let desktop = zbus::connection::Builder::unix_stream(desktop)
             .server(zbus::Guid::generate())
-            .expect("guid")
             .p2p()
             .serve_at(PATH, kit)
-            .expect("service")
             .build();
         let station = zbus::connection::Builder::unix_stream(station)
             .p2p()

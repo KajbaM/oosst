@@ -110,10 +110,10 @@ windows-core = "0.101"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # Status tray indicator (NFR-INST-002, ADR-011).
-ksni = "0.3.7"
+ksni = "0.4"
 # The request to stay awake during a session (NFR-REL-019). The crate is
 # already in the tree through `ksni`.
-zbus = { version = "5", default-features = false, features = ["tokio"] }
+zbus = { version = "6", default-features = false, features = ["proxy", "tokio"] }
 libc = "0.2"
 v4l = "0.14"
 
@@ -124,7 +124,7 @@ tower = { version = "0.5", default-features = false, features = ["util"] }
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 # A desktop service on a socket pair, without the D-Bus of the host.
-zbus = { version = "5", default-features = false, features = ["p2p", "tokio"] }
+zbus = { version = "6", default-features = false, features = ["p2p", "service", "tokio"] }
 
 [target.'cfg(windows)'.dev-dependencies]
 # The working set and the private bytes of the station process in the soak
