@@ -18,7 +18,6 @@ use crate::history::mode_presets::NewPreset;
 use crate::shooters_api::{blocking, store, ApiError};
 use crate::{presets, AppState};
 use axum::{
-    body::Bytes,
     extract::{Path, State},
     http::{header, StatusCode},
     response::{IntoResponse, Response},
@@ -49,10 +48,6 @@ fn invalid(error: &PresetError) -> ApiError {
     let mut refused = ApiError::new(StatusCode::BAD_REQUEST, "invalid_args", error.to_string());
     refused.details = json!({ "problems": problems });
     refused
-}
-
-fn body_json(body: &Bytes) -> Result<Value, ApiError> {
-    serde_json::from_slice(body).map_err(|error| invalid(&PresetError::Parse(error.to_string())))
 }
 
 /// The stored row of a custom preset, or `None`. Without a library there
@@ -140,17 +135,17 @@ async fn insert(
 /// `POST /api/v1/presets`: 201 with the new row.
 pub async fn create(
     State(state): State<AppState>,
-    body: Bytes,
+    Json(document): Json<Value>,
 ) -> Result<(StatusCode, Json<Value>), ApiError> {
-    insert(&state, body_json(&body)?, "custom").await
+    insert(&state, document, "custom").await
 }
 
 /// `POST /api/v1/presets/import`: 201 with the new row.
 pub async fn import(
     State(state): State<AppState>,
-    body: Bytes,
+    Json(document): Json<Value>,
 ) -> Result<(StatusCode, Json<Value>), ApiError> {
-    insert(&state, body_json(&body)?, "imported").await
+    insert(&state, document, "imported").await
 }
 
 /// Applies a JSON merge patch (RFC 7386): an object merges key by key,
@@ -179,12 +174,11 @@ fn merge(target: &mut Value, patch: &Value) {
 pub async fn update(
     State(state): State<AppState>,
     Path(id): Path<String>,
-    body: Bytes,
+    Json(patch): Json<Value>,
 ) -> Result<Json<Value>, ApiError> {
     if presets::is_built_in(&id) {
         return Err(read_only());
     }
-    let patch = body_json(&body)?;
     let store = store(&state)?;
     let mut document = stored(&state, &id).await?.ok_or_else(not_found)?["preset"].clone();
     merge(&mut document, &patch);

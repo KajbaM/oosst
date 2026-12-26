@@ -241,6 +241,19 @@ impl Preset {
         Ok(preset)
     }
 
+    /// Parses and validates the preset document of a client (FR-MOD-005,
+    /// NFR-SEC-003). The error names the path of each refused field.
+    ///
+    /// # Errors
+    ///
+    /// As [`Preset::from_json`].
+    pub fn from_client(document: serde_json::Value) -> Result<Self, PresetError> {
+        let preset: Self = crate::settings::parse_client_value(document)
+            .map_err(|errors| PresetError::Parse(errors.join("; ")))?;
+        preset.validate()?;
+        Ok(preset)
+    }
+
     /// Checks the semantic rules of docs/12 §3 that the JSON Schema cannot
     /// express, reporting every problem found.
     pub fn validate(&self) -> Result<(), PresetError> {

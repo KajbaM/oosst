@@ -739,12 +739,15 @@ async fn fr_data_005_copy_shares_no_ids() {
     let copy = answer["id"].as_str().expect("new id").to_owned();
     let library = rusqlite::Connection::open(case.folder.join("oosst.db")).expect("library");
     let old = session_ids(&library, &case.id);
-    assert!(old.len() > 10, "{old:?}");
+    assert!(old.len() > 10, "the source session has too few rows");
     let text = session_text(&library, &copy);
     assert!(text.len() > 10, "{text:?}");
     for (column, value) in &text {
         for id in &old {
-            assert!(!value.contains(id.as_str()), "{column} holds {id}: {value}");
+            assert!(
+                !value.contains(id.as_str()),
+                "{column} holds an id: {value}"
+            );
         }
     }
     drop(library);

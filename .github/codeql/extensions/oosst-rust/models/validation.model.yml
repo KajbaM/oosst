@@ -1,0 +1,8 @@
+# The schema check of client values. `rust/unsafe-deserialization` reports
+# each parse of a client value that did not go through this function.
+extensions:
+  - addsTo:
+      pack: codeql/rust-all
+      extensible: barrierModel
+    data:
+      - ["oosst_core::settings::validate::checked", "ReturnValue", "unsafe-deserialization", "manual"]

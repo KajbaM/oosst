@@ -16,7 +16,6 @@
 use crate::shooters_api::{blocking, store, ApiError};
 use crate::{target_registry, AppState};
 use axum::{
-    body::Bytes,
     extract::{Path, State},
     http::{header, StatusCode},
     response::{IntoResponse, Response},
@@ -57,10 +56,6 @@ fn invalid(message: impl Into<String>) -> ApiError {
     refused
 }
 
-fn body_json(body: &Bytes) -> Result<Value, ApiError> {
-    serde_json::from_slice(body).map_err(|error| invalid(error.to_string()))
-}
-
 /// Gives the document the id `id` and validates it with the core. Returns
 /// the name and the stored text.
 fn checked(mut document: Value, id: &str) -> Result<(String, String), ApiError> {
@@ -70,7 +65,8 @@ fn checked(mut document: Value, id: &str) -> Result<(String, String), ApiError> 
         return Err(invalid("A target document must be a JSON object"));
     }
     let text = document.to_string();
-    let target = oosst_core::Target::load(&text).map_err(|error| invalid(error.to_string()))?;
+    let target =
+        oosst_core::Target::from_client(document).map_err(|error| invalid(error.to_string()))?;
     Ok((target.name, text))
 }
 
@@ -141,17 +137,17 @@ async fn insert(state: &AppState, document: Value) -> Result<(StatusCode, Json<V
 /// `POST /api/v1/targets`: 201 with the new row.
 pub async fn create(
     State(state): State<AppState>,
-    body: Bytes,
+    Json(document): Json<Value>,
 ) -> Result<(StatusCode, Json<Value>), ApiError> {
-    insert(&state, body_json(&body)?).await
+    insert(&state, document).await
 }
 
 /// `POST /api/v1/targets/import`: 201 with the new row.
 pub async fn import(
     State(state): State<AppState>,
-    body: Bytes,
+    Json(document): Json<Value>,
 ) -> Result<(StatusCode, Json<Value>), ApiError> {
-    insert(&state, body_json(&body)?).await
+    insert(&state, document).await
 }
 
 /// `PATCH /api/v1/targets/{id}`: merges the fields into the stored
@@ -159,12 +155,11 @@ pub async fn import(
 pub async fn update(
     State(state): State<AppState>,
     Path(id): Path<String>,
-    body: Bytes,
+    Json(patch): Json<Value>,
 ) -> Result<Json<Value>, ApiError> {
     if is_builtin(&id) {
         return Err(read_only());
     }
-    let patch = body_json(&body)?;
     let mut document = target_registry::get(&id)
         .and_then(|text| serde_json::from_str::<Value>(&text).ok())
         .ok_or_else(not_found)?;

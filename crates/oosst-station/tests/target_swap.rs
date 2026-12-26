@@ -8,7 +8,7 @@
 
 mod common;
 
-use common::{json_request, start, Station};
+use common::{json_request, request, start, Station};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -33,12 +33,6 @@ fn folder(name: &str) -> PathBuf {
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).expect("temporary folder");
     folder
-}
-
-async fn request(port: u16, method: &str, path: &str, body: Option<Value>) -> Value {
-    let (status, body) = json_request(port, method, path, body).await;
-    assert_eq!(status, 200, "{method} {path}: {body}");
-    body
 }
 
 async fn wait_for(what: &str, timeout: Duration, mut check: impl AsyncFnMut() -> bool) {

@@ -19,6 +19,7 @@ use oosst_core::{
     correction::{zero_after_change, CorrectionPlan, CorrectionScope, ZeroChange},
     AimPosition,
 };
+use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -230,7 +231,7 @@ pub(crate) async fn apply_hole_zero(
 
 /// The args of `calib.mpi_zero` (docs/17 §3.7): `last_n` or `shot_ids`,
 /// and `scope`.
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct MpiZeroArgs {
     #[serde(default)]
@@ -282,8 +283,8 @@ impl MpiZeroArgs {
 /// shots, camera_zero}`.
 pub(crate) async fn mpi_zero(state: &AppState, args: Value) -> Result<Value, ApiError> {
     let args = if args.is_null() { json!({}) } else { args };
-    let (selection, scope) = serde_json::from_value::<MpiZeroArgs>(args)
-        .map_err(|error| error.to_string())
+    let (selection, scope) = oosst_core::settings::parse_client_value::<MpiZeroArgs>(args)
+        .map_err(|errors| errors.join("; "))
         .and_then(MpiZeroArgs::selection)
         .map_err(|message| (StatusCode::BAD_REQUEST, message))?;
     let scope = scope.unwrap_or_else(|| default_scope(state));

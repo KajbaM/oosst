@@ -15,7 +15,6 @@ use crate::history::{
 };
 use crate::AppState;
 use axum::{
-    body::Bytes,
     extract::{Path, Query, State},
     http::StatusCode,
     response::{IntoResponse, Response},
@@ -112,15 +111,6 @@ pub(crate) async fn blocking<T: Send + 'static>(
         .map_err(ApiError::internal)
 }
 
-/// Parses and validates a POST or PATCH body. 400 `invalid_args` names the
-/// refused field in `details.field`.
-fn parse(body: &Bytes, create: bool) -> Result<ShooterPatch, ApiError> {
-    let patch: ShooterPatch = serde_json::from_slice(body).map_err(|error| {
-        ApiError::new(StatusCode::BAD_REQUEST, "invalid_args", error.to_string())
-    })?;
-    patch.validate(create).map_err(ApiError::invalid)
-}
-
 #[derive(Default, Deserialize)]
 #[serde(default)]
 pub struct ListQuery {
@@ -151,9 +141,9 @@ pub async fn get(
 /// `POST /api/v1/shooters`: 201 with the new shooter.
 pub async fn create(
     State(state): State<AppState>,
-    body: Bytes,
+    Json(patch): Json<ShooterPatch>,
 ) -> Result<(StatusCode, Json<Value>), ApiError> {
-    let patch = parse(&body, true)?;
+    let patch = patch.validate(true).map_err(ApiError::invalid)?;
     let store = store(&state)?;
     let shooter = store
         .writer()
@@ -168,9 +158,9 @@ pub async fn create(
 pub async fn update(
     State(state): State<AppState>,
     Path(id): Path<String>,
-    body: Bytes,
+    Json(patch): Json<ShooterPatch>,
 ) -> Result<Json<Value>, ApiError> {
-    let patch = parse(&body, false)?;
+    let patch = patch.validate(false).map_err(ApiError::invalid)?;
     let store = store(&state)?;
     let shooter = store
         .writer()

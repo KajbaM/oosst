@@ -11,6 +11,8 @@
 //! `x-format: "id"` (`^[a-z0-9_]+$`).
 
 use super::resolve;
+use schemars::JsonSchema;
+use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 /// Validates `value` against `schema` (which must carry its own `$defs`).
@@ -19,6 +21,33 @@ pub fn validate_value(schema: &Value, value: &Value) -> Vec<String> {
     let mut errors = Vec::new();
     check(schema, schema, value, "$", &mut errors);
     errors
+}
+
+/// Gives back `value` when it agrees with `schema`, else each problem. The
+/// value of a client goes through this check before the station parses it
+/// (NFR-SEC-003). `.github/codeql/extensions` names this function: CodeQL
+/// reports a parse of a client value without it.
+pub fn checked(schema: &Value, value: Value) -> Result<Value, Vec<String>> {
+    let errors = validate_value(schema, &value);
+    if errors.is_empty() {
+        Ok(value)
+    } else {
+        Err(errors)
+    }
+}
+
+/// Checks the value of a client against the schema of `T` and then parses it
+/// (NFR-SEC-003): the arguments of a command, a preset or a target.
+///
+/// # Errors
+///
+/// One text for each refused field.
+pub fn parse_client_value<T: DeserializeOwned + JsonSchema>(
+    value: Value,
+) -> Result<T, Vec<String>> {
+    let schema = Value::from(schemars::schema_for!(T));
+    let value = checked(&schema, value)?;
+    serde_json::from_value(value).map_err(|error| vec![error.to_string()])
 }
 
 /// As [`validate_value`], for the part `node` of the schema `root`. Each
@@ -64,10 +93,20 @@ fn check(root: &Value, node: &Value, value: &Value, path: &str, errors: &mut Vec
                 .collect::<Vec<_>>();
             match <[Vec<String>; 1]>::try_from(fitting) {
                 Ok([only]) => errors.extend(only),
-                Err(_) => errors.push(format!(
+                Err(fitting) if fitting.is_empty() => errors.push(format!(
                     "{path}: {} does not match any allowed form",
                     short(value)
                 )),
+                // More than one form fits, for example `"auto"` or a number
+                // of a range: name the problem of each form.
+                Err(fitting) => {
+                    let prefix = format!("{path}: ");
+                    let forms: Vec<String> = fitting
+                        .iter()
+                        .map(|errs| errs.join("; ").replace(&prefix, ""))
+                        .collect();
+                    errors.push(format!("{prefix}{}", forms.join(", or ")));
+                }
             }
         }
     }
@@ -227,7 +266,7 @@ fn check_object(
         match properties.and_then(|p| p.get(key)) {
             Some(child_schema) => check(root, child_schema, child, &child_path, errors),
             None => match node.get("additionalProperties") {
-                Some(Value::Bool(false)) => errors.push(format!("{child_path}: unknown setting")),
+                Some(Value::Bool(false)) => errors.push(format!("{child_path}: unknown field")),
                 Some(extra) => check(root, extra, child, &child_path, errors),
                 None => {}
             },

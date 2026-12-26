@@ -58,6 +58,7 @@ oosst-core = { path = "../oosst-core" }
 rust-embed = "8"
 rusqlite = { version = "0.44", features = ["bundled", "backup", "hooks", "serialize"] }
 uuid = { version = "1", features = ["v7"] }
+schemars.workspace = true
 serde = { workspace = true, features = ["rc"] }
 serde_json.workspace = true
 # Keepalive and user timeout of the accepted connections (NFR-REL-016).

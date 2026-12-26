@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// Version of the shared core, stamped on derived results (A9) and reported
@@ -38,7 +39,7 @@ pub use geometry::{
 };
 pub use simulator::{simulator_aim, simulator_cycle, simulator_shot_due};
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, JsonSchema)]
 pub struct Target {
     /// `oosst.target.v1`; empty for snapshots stored before validation existed.
     #[serde(default)]
@@ -61,7 +62,7 @@ pub struct Target {
 }
 
 /// The labels that the target card shows (docs/07 §3, docs/13 §10.1).
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Default, Deserialize, JsonSchema)]
 pub struct TargetLabels {
     /// Ring numbers on the horizontal and vertical axes.
     #[serde(default)]
@@ -69,30 +70,30 @@ pub struct TargetLabels {
 }
 
 /// The feature the vision pipeline locks scale on (docs/07 §3).
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, JsonSchema)]
 pub struct DetectionReference {
     pub feature: String,
     pub diameter_mm: f64,
 }
 
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Default, Deserialize, JsonSchema)]
 pub struct TargetCard {
     pub width_mm: f64,
     pub height_mm: f64,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, JsonSchema)]
 pub struct BlackArea {
     pub diameter_mm: f64,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, JsonSchema)]
 pub struct Ring {
     pub score: u8,
     pub diameter_mm: f64,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, JsonSchema)]
 pub struct InnerTen {
     pub rule: String,
     /// Required for `touch` and `shot_out` (checked by `Target::validate`).
@@ -102,7 +103,7 @@ pub struct InnerTen {
     pub threshold_tenths: Option<u16>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, JsonSchema)]
 pub struct DecimalScoring {
     pub model: String,
     pub max_tenths: u16,

@@ -32,7 +32,6 @@ use crate::{
     AppState, ServerEvent,
 };
 use axum::{
-    body::Bytes,
     extract::{ConnectInfo, Path, Request, State},
     http::{header, HeaderMap, HeaderValue, StatusCode},
     response::{IntoResponse, Response},
@@ -55,16 +54,9 @@ const MAX_NAME: usize = 64;
 pub const COOKIE_MAX_AGE_S: u32 = 31_536_000;
 
 #[derive(Deserialize)]
-#[serde(rename_all = "lowercase")]
-enum PairRole {
-    Coach,
-    Viewer,
-}
-
-#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct StartRequest {
-    role: PairRole,
+pub struct StartRequest {
+    role: String,
 }
 
 #[derive(Deserialize)]
@@ -122,7 +114,7 @@ pub async fn start(
     role: Option<Extension<Role>>,
     policy: Option<Extension<Arc<Policy>>>,
     headers: HeaderMap,
-    body: Bytes,
+    Json(request): Json<StartRequest>,
 ) -> Result<Response, ApiError> {
     // The route layer already checked the role; check it again (fail closed).
     if role.map(|Extension(role)| role) != Some(Role::Owner) {
@@ -132,11 +124,10 @@ pub async fn start(
             "only the owner starts a pairing",
         ));
     }
-    let request: StartRequest = serde_json::from_slice(&body)
-        .map_err(|_| invalid("role", "role must be coach or viewer"))?;
-    let role = match request.role {
-        PairRole::Coach => Role::Coach,
-        PairRole::Viewer => Role::Viewer,
+    let role = match request.role.as_str() {
+        "coach" => Role::Coach,
+        "viewer" => Role::Viewer,
+        _ => return Err(invalid("role", "role must be coach or viewer")),
     };
     let settings = state.app_settings.current();
     let ttl_s = settings.network.pairing_ttl_s.max(1);

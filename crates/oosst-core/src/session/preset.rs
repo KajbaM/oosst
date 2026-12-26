@@ -7,6 +7,7 @@
 //! shot limits, signal anchors).
 
 use crate::settings::OutOfWindowPolicy;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// The only accepted value of the preset `schema` field (A12).
@@ -33,7 +34,7 @@ pub const MAX_DURATION_S: f64 = 86_400.0;
 pub const DEFAULT_LOAD_TO_START_S: f64 = 5.0;
 
 /// A session mode preset (docs/12 §3.1, FR-MOD-001).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Preset {
     pub schema: String,
@@ -60,7 +61,7 @@ fn schema_default_true() -> bool {
 }
 
 /// Discipline id, list of ids, prefix wildcard (`10m_*`) or `*` (docs/12 §3.2).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 pub enum DisciplineSelector {
     One(String),
@@ -81,7 +82,7 @@ impl DisciplineSelector {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ScoringTotals {
     Integer,
@@ -89,7 +90,7 @@ pub enum ScoringTotals {
     DisciplineDefault,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum StartMode {
     Auto,
@@ -98,7 +99,9 @@ pub enum StartMode {
 }
 
 /// Phase kinds of docs/12 §3.1.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum PhaseKind {
     Free,
@@ -114,7 +117,9 @@ pub enum PhaseKind {
 }
 
 /// Shot kinds of docs/12 §1 (FR-SES-005).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum ShotKind {
     Match,
@@ -136,7 +141,9 @@ impl ShotKind {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum EndCondition {
     Time,
@@ -145,7 +152,7 @@ pub enum EndCondition {
 }
 
 /// One phase of a preset (docs/12 §3.1).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Phase {
     pub kind: PhaseKind,
@@ -187,7 +194,7 @@ impl Phase {
 
 /// A duration that is fixed or drawn uniformly per occurrence (docs/12 §3.2).
 /// The random form refuses unknown fields (Q-MOD-10, A10).
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged, deny_unknown_fields)]
 pub enum DurationSpec {
     Fixed(f64),
@@ -205,7 +212,7 @@ impl DurationSpec {
 }
 
 /// Window definitions (docs/12 §3.2, FR-MOD-003).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Windows {
     Series(SeriesWindows),
@@ -227,7 +234,7 @@ impl Windows {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SeriesWindows {
     pub count: u32,
@@ -241,7 +248,7 @@ pub struct SeriesWindows {
     pub between_s: Option<DurationSpec>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct DuelWindows {
     pub series: u32,
@@ -256,7 +263,7 @@ pub struct DuelWindows {
     pub between_series_s: Option<DurationSpec>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct FinalSeriesWindows {
     #[serde(default)]
@@ -268,7 +275,7 @@ pub struct FinalSeriesWindows {
     pub elimination_after_shots: Vec<u32>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct FinalStage {
     pub shots: u32,
@@ -276,7 +283,7 @@ pub struct FinalStage {
 }
 
 /// A voice, beep or light cue (docs/12 §3.3, FR-MOD-004).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Signal {
     pub at: SignalAnchor,
@@ -286,7 +293,7 @@ pub struct Signal {
     pub value: String,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SignalAnchor {
     PhaseStart,
@@ -296,7 +303,9 @@ pub enum SignalAnchor {
     SeriesStart,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum SignalType {
     Voice,

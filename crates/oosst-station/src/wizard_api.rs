@@ -25,12 +25,13 @@
 
 use crate::calibration_sync;
 use crate::history::calibration::VersionReason;
+use crate::json_body::JsonOrDefault;
 use crate::session_actor::{Command, WizardMeasured, WizardReply, WizardRequest, WizardStart};
 use crate::session_api::{ask, snapshot};
 use crate::shooters_api::ApiError;
 use crate::wizard_device;
 use crate::AppState;
-use axum::{body::Bytes, extract::State, http::StatusCode, Json};
+use axum::{extract::State, http::StatusCode, Json};
 use oosst_core::wizard::WizardStep;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -40,7 +41,7 @@ const WIZARD_PRESET: &str = "quick_zero_then_free";
 
 #[derive(Default, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct StartRequest {
+pub struct StartRequest {
     #[serde(default)]
     target_id: Option<String>,
     /// One step alone; omitted = the chained wizard.
@@ -155,14 +156,10 @@ async fn discard_session(state: &AppState) {
     }
 }
 
-pub async fn start(State(state): State<AppState>, bytes: Bytes) -> Result<Json<Value>, ApiError> {
-    let request: StartRequest = if bytes.is_empty() {
-        StartRequest::default()
-    } else {
-        serde_json::from_slice(&bytes).map_err(|error| {
-            ApiError::new(StatusCode::BAD_REQUEST, "invalid_args", error.to_string())
-        })?
-    };
+pub async fn start(
+    State(state): State<AppState>,
+    JsonOrDefault(request): JsonOrDefault<StartRequest>,
+) -> Result<Json<Value>, ApiError> {
     if request
         .target_id
         .as_deref()

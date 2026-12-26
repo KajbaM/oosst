@@ -51,7 +51,7 @@ pub use sensors::*;
 pub use shot::*;
 pub use tools::*;
 use validate::validate_node;
-pub use validate::validate_value;
+pub use validate::{parse_client_value, validate_value};
 
 use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -158,9 +158,11 @@ impl Settings {
         let mut document = serde_json::to_value(self)
             .map_err(|e| SettingsError(vec![format!("serialize: {e}")]))?;
         merge_patch(&mut document, patch);
-        // Deserialize first so `null`-removed keys regain their defaults,
-        // then validate the canonical document (catches range violations
-        // that serde's type checks accept).
+        replace_former_names(&mut document);
+        // The schema check comes before the parse, so the error names each
+        // refused setting. A key that `null` removed gets its default in the
+        // parse, so the check of the complete document follows.
+        let document = validate::checked(Self::schema_once(), document).map_err(SettingsError)?;
         let candidate: Settings =
             serde_json::from_value(document).map_err(|e| SettingsError(vec![e.to_string()]))?;
         let canonical = serde_json::to_value(&candidate)
@@ -384,6 +386,29 @@ pub fn migrate_retired_values(document: &mut Value) -> Vec<(String, Value, Value
 
 /// The detector id that a former schema permitted (FR-DET-004, removed).
 const RETIRED_DETECTOR: &str = "D4";
+
+/// Writes a value of a former schema with its current name, as the parse of
+/// the type does: the removed `classic` trace colours (FR-PAR-002) and the
+/// view-setting value `all`. The schema has only the current names, so a
+/// stored document with a former name loads (A12).
+fn replace_former_names(document: &mut Value) {
+    let Some(display) = document.get_mut("display") else {
+        return;
+    };
+    if let Some(preset) = display.get_mut("trace_color_preset") {
+        if preset
+            .as_str()
+            .is_some_and(TraceColorPreset::is_removed_classic)
+        {
+            *preset = serde_json::json!(TraceColorPreset::OosstDefault);
+        }
+    }
+    if let Some(shots) = display.get_mut("show_shots") {
+        if shots == "all" {
+            *shots = serde_json::json!(ShowShots::Session);
+        }
+    }
+}
 
 /// Applies an RFC 7386 merge patch to `target` without validation. An
 /// object patch on a value that is not an object starts from an empty

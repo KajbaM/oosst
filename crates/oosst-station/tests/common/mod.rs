@@ -206,6 +206,23 @@ pub async fn json_request(
     )
 }
 
+/// The JSON answer of a request that must succeed. A failure names the line
+/// of the test that sent the request.
+#[track_caller]
+pub fn request<'a>(
+    port: u16,
+    method: &'a str,
+    path: &'a str,
+    body: Option<Value>,
+) -> impl std::future::Future<Output = Value> + 'a {
+    let caller = std::panic::Location::caller();
+    async move {
+        let (status, body) = json_request(port, method, path, body).await;
+        assert_eq!(status, 200, "{method} from {caller}: {body}");
+        body
+    }
+}
+
 /// The camera pipeline counters, the simulator camera, and the decision of
 /// each sound, for a failure message of a camera test (A10).
 pub async fn camera_context(port: u16) -> Value {

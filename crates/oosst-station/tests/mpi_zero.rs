@@ -6,7 +6,7 @@
 
 mod common;
 
-use common::{json_request, start};
+use common::{json_request, request, start};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -46,12 +46,6 @@ fn scenario(folder: &Path) -> String {
     let file = folder.join("mpi_shots.json");
     std::fs::write(&file, scenario.to_string()).expect("scenario file");
     file.to_string_lossy().into_owned()
-}
-
-async fn request(port: u16, method: &str, path: &str, body: Option<Value>) -> Value {
-    let (status, body) = json_request(port, method, path, body).await;
-    assert_eq!(status, 200, "{method} {path}: {body}");
-    body
 }
 
 async fn action(port: u16, args: Value) -> (u16, Value) {
