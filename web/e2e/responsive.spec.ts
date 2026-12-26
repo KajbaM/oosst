@@ -573,3 +573,12 @@ test('FR-UI-007 laptop live view fits 1366×768', async ({ page }, testInfo) => 
   // The shot log shows its rows.
   await expect(page.locator('.shots-section tbody tr').first()).toBeInViewport({ ratio: 1 });
 });
+
+/** A headless browser has no pull gesture, so the test checks the style that turns it off. */
+test('FR-UI-007 a pull-down or a swipe at the edge of the page does not reload or leave it', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const style = await page.evaluate(() => getComputedStyle(document.documentElement).overscrollBehavior);
+  expect(style).toBe('none');
+});
