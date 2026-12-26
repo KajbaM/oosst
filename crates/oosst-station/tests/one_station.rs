@@ -144,6 +144,52 @@ async fn nfr_inst_011_a_failed_start_opens_a_page_with_the_error() {
     let _ = std::fs::remove_dir_all(&folder);
 }
 
+/// NFR-REL-013 "Start after an update": the user installed a new version and
+/// did not stop the old one. The page says so, and does not show the old
+/// version without a word. This test is the old station.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn nfr_rel_013_a_start_beside_another_version_says_so() {
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+    let folder = temporary_folder("update");
+    let lock = std::fs::File::create(folder.join("oosst.db.lock")).expect("lock file");
+    lock.try_lock().expect("lock");
+    let old = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("old station");
+    let port = old.local_addr().expect("address").port();
+    std::fs::write(folder.join("oosst.db.port"), port.to_string()).expect("port file");
+    let old = tokio::spawn(async move {
+        while let Ok((mut stream, _)) = old.accept().await {
+            let mut request = [0; 1024];
+            // The check of the port sends no request.
+            if stream.read(&mut request).await.unwrap_or(0) == 0 {
+                continue;
+            }
+            let answer = "HTTP/1.1 200 OK\r\nContent-Length: 19\r\n\r\n{\"version\":\"0.0.1\"}";
+            let _ = stream.write_all(answer.as_bytes()).await;
+        }
+    });
+    let (bin, opened) = browser(&folder);
+    let start = {
+        let folder = folder.clone();
+        tokio::spawn(async move { second_start(&folder, &[], Some(bin)).await })
+    };
+    let address = opened_address(&opened).await;
+    let host = address
+        .strip_prefix("http://")
+        .and_then(|rest| rest.strip_suffix('/'))
+        .unwrap_or_else(|| panic!("{address}"));
+    let page = send(host, "GET /", "").await;
+    assert!(page.contains("OOSST 0.0.1 still runs at"), "{page}");
+    let link = format!("<a href=\"http://127.0.0.1:{port}/\">");
+    assert!(page.contains(&link), "{page}");
+    assert_eq!(start.await.expect("start").status.code(), Some(1));
+    old.abort();
+    drop(lock);
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
 /// NFR-INST-011 "Restore button": the button puts the backup in place
 /// and starts the program again with the same options. `APPIMAGE` is here a
 /// program that writes its options into a file.

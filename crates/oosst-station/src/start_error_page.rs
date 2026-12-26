@@ -310,13 +310,16 @@ fn escaped(text: &str) -> String {
         .replace('>', "&gt;")
 }
 
-/// `text` as HTML. The parts between backquotes are commands.
+/// `text` as HTML. The parts between backquotes are commands or links.
 fn html(text: &str) -> String {
     escaped(text)
         .split('`')
         .enumerate()
         .map(|(index, part)| match index % 2 {
             0 => part.to_owned(),
+            _ if part.starts_with("http://127.0.0.1:") => {
+                format!("<a href=\"{part}\">{part}</a>")
+            }
             _ => format!("<code>{part}</code>"),
         })
         .collect()
@@ -447,6 +450,10 @@ mod tests {
         assert!(page.contains("<code>oosst-station restore-library</code>."));
         assert!(page.contains("<code>/home/a&amp;b/oosst.log</code>"));
         assert!(!page.contains("<button>"));
+        assert_eq!(
+            html("at `http://127.0.0.1:8080/`."),
+            "at <a href=\"http://127.0.0.1:8080/\">http://127.0.0.1:8080/</a>."
+        );
     }
 
     /// NFR-INST-011: the server ends after the page, and only the own page

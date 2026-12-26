@@ -117,6 +117,31 @@ pub fn hold(library: &Path) -> Result<Option<File>, String> {
     }
 }
 
+/// Why this version did not start: another version runs at `port`, for
+/// example after an update without a Quit. `None` for the same version, and
+/// for a station that does not tell its version.
+pub async fn other_version(port: u16) -> Option<String> {
+    use crate::hub_client::{call, Call, Limits};
+    let limits = Limits {
+        connect: Duration::from_secs(1),
+        total: Duration::from_secs(3),
+        body_bytes: 64 * 1024,
+    };
+    let address = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+    let about = Call::get("/api/v1/about");
+    let (_, about) = call(address, &address.to_string(), about, limits)
+        .await
+        .ok()?;
+    let (running, own) = (about["version"].as_str()?, env!("CARGO_PKG_VERSION"));
+    (running != own).then(|| {
+        format!(
+            "OOSST {running} still runs at `http://{address}/`, so OOSST {own} did not start. \
+             End the session. Then stop OOSST {running}: right-click its icon and select \
+             Quit, or restart the computer. Then start OOSST again."
+        )
+    })
+}
+
 /// The locked file, or `None` when another process holds the lock.
 fn try_lock(path: &Path) -> std::io::Result<Option<File>> {
     if let Some(folder) = path.parent() {
