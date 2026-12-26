@@ -27,6 +27,27 @@ use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
+/// The file that the user starts. An AppImage runs from a read-only mount:
+/// `APPIMAGE` is then the path of the AppImage file. When another AppImage
+/// started OOSST, the program is not in its mount `APPDIR`, and the variable
+/// does not count.
+pub fn program_file() -> std::io::Result<PathBuf> {
+    let program = std::env::current_exe()?;
+    let image = std::env::var_os("APPIMAGE").map(PathBuf::from);
+    let mount = std::env::var_os("APPDIR").map(PathBuf::from);
+    Ok(started_file(program, image, mount))
+}
+
+fn started_file(program: PathBuf, image: Option<PathBuf>, mount: Option<PathBuf>) -> PathBuf {
+    let inside = mount.is_none_or(|mount| {
+        program.starts_with(&mount)
+            || mount
+                .canonicalize()
+                .is_ok_and(|mount| program.starts_with(mount))
+    });
+    image.filter(|_| inside).unwrap_or(program)
+}
+
 /// Why the library is where it is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -253,6 +274,34 @@ pub fn current() -> Locations {
 mod tests {
     use super::*;
     use oosst_core::settings::StationSettings;
+
+    /// NFR-INST-011: another AppImage, for example a file manager, can start
+    /// OOSST and gives it its own variables.
+    #[test]
+    fn nfr_inst_011_the_appimage_of_another_program_does_not_count() {
+        let path = |text: &str| Some(PathBuf::from(text));
+        let own = PathBuf::from("/tmp/.mount_a/usr/bin/oosst-station");
+        let image = path("/home/a/oosst.AppImage");
+        for (program, image, mount, expected) in [
+            (
+                &own,
+                image.clone(),
+                path("/tmp/.mount_a"),
+                "/home/a/oosst.AppImage",
+            ),
+            (&own, image.clone(), None, "/home/a/oosst.AppImage"),
+            (
+                &own,
+                image,
+                path("/tmp/.mount_b"),
+                "/tmp/.mount_a/usr/bin/oosst-station",
+            ),
+            (&own, None, None, "/tmp/.mount_a/usr/bin/oosst-station"),
+        ] {
+            let file = started_file(program.clone(), image, mount);
+            assert_eq!(file, PathBuf::from(expected));
+        }
+    }
 
     fn folder(name: &str) -> PathBuf {
         let path =

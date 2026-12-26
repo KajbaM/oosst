@@ -2,7 +2,8 @@
 //!
 //! The station does not start with such a library and does not change it.
 //! [`start_error`] tells the user what is wrong and what to do.
-//! `oosst-station restore-library` ([`restore_damaged`]) moves the damaged
+//! `oosst-station restore-library` and the page of a failed start
+//! (`start_error_page.rs`) use [`restore_damaged`]. It moves the damaged
 //! library away and puts the newest good backup in its place. It runs only
 //! when the user asks for it, because the newer sessions are not in the
 //! backup.
@@ -117,32 +118,59 @@ fn newest_good(library: &Path) -> Option<(String, String)> {
     })
 }
 
-/// The message for a library that did not open with `reason`.
-pub fn start_error(library: &Path, reason: &str) -> String {
+/// The library is damaged, and [`restore_damaged`] can replace it with the
+/// newest good backup.
+#[derive(Debug)]
+pub struct Damaged {
+    pub library: PathBuf,
+    /// What is wrong, without the advice to run the command.
+    pub problem: String,
+    /// The UTC time of the backup.
+    pub utc: String,
+}
+
+impl std::fmt::Display for Damaged {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{} To use the newest good backup (from {}), run \
+             `oosst-station restore-library`. It keeps the damaged library as a copy.",
+            self.problem, self.utc
+        )
+    }
+}
+
+impl std::error::Error for Damaged {}
+
+/// The error for a library that did not open with `reason`. It is a
+/// [`Damaged`] when the user can restore a backup.
+pub fn start_error(library: &Path, reason: &str) -> anyhow::Error {
     let path = library.display();
     if super::room::cannot_open(library) {
-        return format!(
+        return anyhow::anyhow!(
             "OOSST cannot open the library {path}, because its disk is full: {reason}. \
              Delete files on this disk, then start OOSST again."
         );
     }
     if !matches!(damage(library), Ok(Some(_))) {
-        return format!(
+        return anyhow::anyhow!(
             "OOSST cannot open the library {path}: {reason}. \
              Make sure that this user can write to the library and to its folder."
         );
     }
-    let advice = match newest_good(library) {
-        Some((_, utc)) => format!(
-            "To use the newest good backup (from {utc}), run \
-             `oosst-station restore-library`. It keeps the damaged library as a copy."
+    let problem = format!("The library {path} is damaged: {reason}. OOSST did not change it.");
+    match newest_good(library) {
+        Some((_, utc)) => anyhow::Error::new(Damaged {
+            library: library.to_owned(),
+            problem,
+            utc,
+        }),
+        None => anyhow::anyhow!(
+            "{problem} There is no good backup. To start with an empty library, \
+             move the library file and the files with `-wal` and `-shm` after \
+             its name to another folder."
         ),
-        None => "There is no good backup. To start with an empty library, \
-                 move the library file and the files with `-wal` and `-shm` after \
-                 its name to another folder."
-            .to_owned(),
-    };
-    format!("The library {path} is damaged: {reason}. OOSST did not change it. {advice}")
+    }
 }
 
 /// Moves the damaged library away and puts the newest good backup in its
@@ -156,6 +184,7 @@ pub fn restore_damaged(library: &Path) -> Result<Restored, String> {
     if !library.is_file() {
         return Err(format!("There is no library at {path}"));
     }
+    let _lock = crate::library_lock::hold(library)?;
     // A program cannot use an empty library, and the check would delete the
     // WAL file.
     let empty = lost_content(library).is_some();
@@ -173,7 +202,7 @@ pub fn restore_damaged(library: &Path) -> Result<Restored, String> {
     let (backup, utc) = newest_good(library)
         .ok_or_else(|| format!("There is no good backup of {path}. No changes made"))?;
     let backup_file = backups::folder(library).join(&backup);
-    let staged = library.with_extension("db.restore");
+    let staged = staged(library);
     let prepared = prepare((!empty).then_some(library), &backup_file, &staged);
     let paired = match prepared {
         Ok(paired) => paired,
@@ -186,12 +215,21 @@ pub fn restore_damaged(library: &Path) -> Result<Restored, String> {
         remove_library(&staged);
         format!("Could not move the damaged library: {problem}. No changes made")
     })?;
-    std::fs::rename(&staged, library).map_err(|problem| {
-        format!(
-            "Could not put the backup in place: {problem}. The damaged library is {}",
-            kept.display()
-        )
-    })?;
+    if let Err(problem) = std::fs::rename(&staged, library) {
+        // Without a library, the next start would make an empty one.
+        let text = format!("Could not put the backup in place: {problem}");
+        return Err(match move_library(&kept, library) {
+            Ok(()) => {
+                remove_library(&staged);
+                format!("{text}. No changes made")
+            }
+            Err(_) => format!(
+                "{text}. The damaged library is {}. The next start of OOSST puts the \
+                 backup in place",
+                kept.display()
+            ),
+        });
+    }
     Ok(Restored {
         backup,
         utc,
@@ -255,13 +293,47 @@ fn set_aside(library: &Path) -> std::io::Result<PathBuf> {
         }
         number += 1;
     };
-    // The library last: after an error, the next run finds it again.
-    let moves = files(library).into_iter().zip(files(&kept)).rev();
-    for (from, to) in moves {
+    move_library(library, &kept)?;
+    Ok(kept)
+}
+
+/// Renames the files of a library. After an error, all files have their old
+/// names again. The library is the last file: when it is gone, its WAL file
+/// is gone too.
+pub(super) fn move_library(from: &Path, to: &Path) -> std::io::Result<()> {
+    let mut moved = Vec::new();
+    for (from, to) in files(from).into_iter().zip(files(to)).rev() {
         match std::fs::rename(&from, &to) {
-            Err(problem) if problem.kind() != std::io::ErrorKind::NotFound => return Err(problem),
-            _ => {}
+            Ok(()) => moved.push((from, to)),
+            Err(problem) if problem.kind() == std::io::ErrorKind::NotFound => {}
+            Err(problem) => {
+                for (from, to) in moved.iter().rev() {
+                    if let Err(problem) = std::fs::rename(to, from) {
+                        tracing::error!(%problem, file = %to.display(), "file not moved back");
+                    }
+                }
+                return Err(problem);
+            }
         }
     }
-    Ok(kept)
+    Ok(())
+}
+
+/// Completes a restore that a power cut stopped after [`set_aside`]: the
+/// library is absent and its complete copy waits. Without this step, the
+/// station would start with an empty library.
+pub(super) fn finish_restore(library: &Path) {
+    let staged = staged(library);
+    if library.exists() || !staged.is_file() || !matches!(damage(&staged), Ok(None)) {
+        return;
+    }
+    match std::fs::rename(&staged, library) {
+        Ok(()) => tracing::warn!(library = %library.display(), "completed the restore of a backup"),
+        Err(problem) => tracing::error!(%problem, "could not complete the restore of a backup"),
+    }
+}
+
+/// The copy of the backup before it gets the name of the library.
+fn staged(library: &Path) -> PathBuf {
+    library.with_extension("db.restore")
 }

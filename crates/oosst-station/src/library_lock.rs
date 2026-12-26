@@ -101,6 +101,22 @@ async fn acquire_within(library: &Path, wait: Duration) -> Start {
     }
 }
 
+/// Holds the lock of `library` for a restore, so that no station starts in
+/// this time. `None`: the file system has no locks.
+pub fn hold(library: &Path) -> Result<Option<File>, String> {
+    match try_lock(&beside(library, ".lock")) {
+        Ok(Some(file)) => Ok(Some(file)),
+        Ok(None) => Err(format!(
+            "Another program uses the library {}. Stop OOSST first",
+            library.display()
+        )),
+        Err(error) => {
+            tracing::warn!(%error, library = %library.display(), "no lock for the library");
+            Ok(None)
+        }
+    }
+}
+
 /// The locked file, or `None` when another process holds the lock.
 fn try_lock(path: &Path) -> std::io::Result<Option<File>> {
     if let Some(folder) = path.parent() {

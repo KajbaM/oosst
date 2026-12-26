@@ -57,6 +57,24 @@ pub async fn bind(
     }))
 }
 
+/// The text for a station that found no free port in `ports`.
+pub fn no_port(ports: &[u16], error: &std::io::Error) -> String {
+    let (name, use_) = match ports {
+        [port] => (format!("the port {port}"), "uses it"),
+        [first, .., last] => (format!("the ports {first} to {last}"), "uses them"),
+        [] => ("a port".to_owned(), "uses it"),
+    };
+    let reason = if error.kind() == std::io::ErrorKind::AddrInUse {
+        format!("another program {use_}")
+    } else {
+        error.to_string()
+    };
+    format!(
+        "OOSST cannot use {name}: {reason}. To select another port, start OOSST \
+         with the option `--port`, for example `--port 9080`."
+    )
+}
+
 /// Turns on `TCP_NODELAY` for one connection (NFR-LAT-002). A failure is
 /// logged (A10): the connection works, but its messages can be late.
 ///
@@ -597,7 +615,17 @@ mod tests {
         // A busy port gives the next candidate, as on loopback.
         let next = bind(true, [port, 0]).await.expect("fallback");
         assert_ne!(next.local_addr().expect("address").port(), port);
-        assert!(bind(true, [port]).await.is_err());
+        let error = bind(true, [port]).await.expect_err("in use");
+        let text = no_port(&[port], &error);
+        let start = format!("OOSST cannot use the port {port}: another program uses it. ");
+        assert!(
+            text.starts_with(&start) && text.contains("`--port`"),
+            "{text}"
+        );
+        let all = no_port(&[8080, 8081, 8089], &error);
+        assert!(all.contains("the ports 8080 to 8089: another program uses them"));
+        let refused = std::io::Error::from(std::io::ErrorKind::PermissionDenied);
+        assert!(no_port(&[80], &refused).contains("the port 80: permission denied"));
     }
 
     #[test]

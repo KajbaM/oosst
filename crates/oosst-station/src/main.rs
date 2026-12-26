@@ -76,6 +76,7 @@ mod shooters_api;
 mod shot_decision;
 mod sim;
 mod sources;
+mod start_error_page;
 mod station_platform;
 mod stop_request;
 mod stored_file;
@@ -185,9 +186,21 @@ const RUNTIME_WORKERS: usize = 4;
 /// The longest wait at the end for device calls that still run.
 const RUNTIME_END: Duration = Duration::from_secs(2);
 
-fn main() -> anyhow::Result<()> {
+fn main() -> std::process::ExitCode {
     // The drop at the end writes the last lines to the log files.
     let _log = logging::init();
+    match run() {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(error) => {
+            // The text comes before the page, which can wait for the user.
+            eprintln!("Error: {error:?}");
+            start_error_page::show(&error);
+            std::process::ExitCode::FAILURE
+        }
+    }
+}
+
+fn run() -> anyhow::Result<()> {
     // A dataset run keeps its files in a temporary folder (FR-DATA-009).
     // The folder lives longer than the runtime, so no task uses it when the
     // drop deletes it.
@@ -229,11 +242,8 @@ async fn station_main(scratch: Option<&locations::Scratch>) -> anyhow::Result<()
     // The storage locations (docs/16 §2): the full portable mode selects
     // the settings folder; the stored `station.portable` and
     // `station.data_dir` select the library folder (apply `restart`).
-    // An AppImage runs from a read-only mount; `APPIMAGE` is the path of
-    // the AppImage file, so its folder is the folder beside the program.
-    let exe_dir = std::env::var_os("APPIMAGE")
-        .map(std::path::PathBuf::from)
-        .or_else(|| std::env::current_exe().ok())
+    let exe_dir = locations::program_file()
+        .ok()
         .and_then(|exe| exe.parent().map(std::path::Path::to_path_buf));
     let (os_config, os_data) = locations::os_folders();
     let inputs = locations::Inputs {
@@ -310,6 +320,9 @@ async fn station_main(scratch: Option<&locations::Scratch>) -> anyhow::Result<()
         }
         Err(message) => anyhow::bail!(message),
     };
+    // From here, a user without a terminal sees an error in the browser
+    // (NFR-INST-011).
+    start_error_page::want(options.open_browser && record.is_none() && replay.is_none());
     // Only one station writes the library (NFR-REL-013, A5).
     let library = history::default_path();
     let library_lock = match library_lock::acquire(&library).await {
@@ -358,12 +371,7 @@ async fn station_main(scratch: Option<&locations::Scratch>) -> anyhow::Result<()
     let hub = hub::Hub::new(hub::HubConfig::from_settings(&defaults), Arc::clone(&stats));
     hub.spawn_pump(events.subscribe());
     let (history_store, history_writer) = history::HistoryStore::open(history::default_path())
-        .map_err(|reason| {
-            anyhow::Error::msg(history::repair::start_error(
-                &history::default_path(),
-                &reason,
-            ))
-        })?;
+        .map_err(|reason| history::repair::start_error(&history::default_path(), &reason))?;
     // Custom targets resolve like built-ins (FR-SCO-008); a read error is
     // visible in the log and the built-ins still work (A10).
     if let Some(hint) = permissions::linux()["hint"].as_str() {
@@ -608,12 +616,10 @@ async fn station_main(scratch: Option<&locations::Scratch>) -> anyhow::Result<()
 
     start_sensors(&state, &start_settings.sensors).await?;
     let lan_enabled = start_settings.network.lan_enabled;
-    let listener = network::bind(
-        lan_enabled,
-        cli::candidate_ports(options.port, defaults.station.port),
-    )
-    .await
-    .context("binding the OOSST station port")?;
+    let ports = cli::candidate_ports(options.port, defaults.station.port);
+    let listener = network::bind(lan_enabled, ports.iter().copied())
+        .await
+        .map_err(|error| anyhow::anyhow!(network::no_port(&ports, &error)))?;
     let address = listener.local_addr()?;
     let port = address.port();
     let url = format!("http://127.0.0.1:{port}/");
@@ -647,7 +653,7 @@ async fn station_main(scratch: Option<&locations::Scratch>) -> anyhow::Result<()
     if !lan_enabled {
         println!(
             "OOSST LAN access is off: only this computer can connect. \
-             Turn it on in Settings > Network, then restart."
+             Turn it on in Settings → Station → Network, then start OOSST again."
         );
     }
     let quit = Arc::new(tokio::sync::Notify::new());
@@ -664,6 +670,7 @@ async fn station_main(scratch: Option<&locations::Scratch>) -> anyhow::Result<()
     };
     let listener = connections::Connections::new(listener, per_address, Arc::clone(&state.stats));
     let app = router(state, policy);
+    start_error_page::want(false);
     if options.open_browser {
         if let Err(error) = cli::open_browser(&url) {
             tracing::warn!(%error, "could not open the browser; open the URL manually");
