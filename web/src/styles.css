@@ -2448,10 +2448,14 @@ td {
 }
 
 /* Live view: everything in the viewport on desktop (no page scroll). */
-@media (min-width: 1000px) and (min-height: 620px) {
+@media (min-width: 1000px) and (min-height: 480px) {
   .app-shell.live-mode {
     height: 100vh;
     overflow: hidden;
+  }
+  /* On a very low screen, the replay controls stay in reach by a scroll of the panel. */
+  .live-mode .target-panel {
+    overflow-y: auto;
   }
 }
 .live-side {
@@ -3093,6 +3097,36 @@ td {
   .live-side th {
     padding-right: 5px;
     padding-left: 5px;
+  }
+}
+
+/* Low laptop screen (FR-UI-007): a 1366×768 screen, or a 1920×1080 screen with
+   150 % scaling, leaves about 600 px for the page. One row for each bar of the
+   target keeps the complete target and the replay controls in view. */
+@media (min-width: 1000px) and (max-height: 700px) {
+  .live-mode .target-stage {
+    min-height: 200px;
+  }
+  .live-mode .target-tools-top {
+    column-gap: 6px;
+  }
+  .live-mode .target-tools-top select {
+    max-width: 120px;
+  }
+  .live-mode .target-tools-bottom {
+    column-gap: 6px;
+  }
+  .live-mode .target-tools-bottom select[data-setting-key='display.zoom'] {
+    max-width: 92px;
+  }
+  .live-mode .target-tools-bottom .target-zoom {
+    width: 60px;
+  }
+}
+/* A phone in landscape: the target is not higher than the screen. */
+@media (max-height: 479px) {
+  .live-mode .target-canvas {
+    max-width: calc(100vh - 16px);
   }
 }
 

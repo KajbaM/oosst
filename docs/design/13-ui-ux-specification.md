@@ -711,7 +711,9 @@ These are the defaults; all thresholds are configurable in the **Display options
 - On a laptop screen of 768 px height, the shot log of the Live view has a minimum height of 160 px, and each Live graph is 94 px high and not 112 px (`live-demo-fits`). Then the target, the control metrics, the graphs, the shot log and the session controls fit the viewport.
 - The phone layout of the Live view is one column: the target, the last shot, the control metrics, the graphs and the shot table. The display controls of the target (trace colours, shots, display options) are below the target (`phone-target-first`).
 - An error of one view, of the target, of the Live graphs or of the side panel stops only this part (NFR-REL-007, `web/src/ViewBoundary.tsx`). The part shows the error text and "Try again". A new part of the page that can fail alone gets its own `ViewBoundary`.
-- The Playwright tests in `web/e2e/responsive.spec.ts` use 1366×768, 1024×768, 1180×820 in both orientations, and 390×844. The touch tests use a context with touch on.
+- A low laptop screen (`low-laptop-screen`): a 1366×768 screen, or a 1920×1080 screen with 150 % scaling, leaves 560 to 640 px for the page. From 1000 px width and 480 px height, the Live view fits the viewport. At 700 px height and less, each bar of the target uses one row where the width permits, and the target can be 200 px high. The target panel scrolls when its parts need more height. The side column scrolls to the shot log.
+- On a screen lower than 480 px, for example a phone in landscape, the page scrolls, and the target is not higher than the screen.
+- The Playwright tests in `web/e2e/responsive.spec.ts` use 1366×768, 1366×640, 1280×600, 1280×560, 844×390, 667×375, 1024×768, 1180×820 in both orientations, and 390×844. The touch tests use a context with touch on.
 
 *Help (2026-11-21, NFR-USA-008):* the top bar has a **Help** link to the page of the user guide for the current view, and the Calibration section has **Help: calibration**. The guide (`docs/user/`) is rendered at build time and served by the station at `/help/`, so it works offline. `/help/` without a page name opens the first page.
 

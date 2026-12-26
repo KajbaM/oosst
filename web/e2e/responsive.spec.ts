@@ -582,3 +582,50 @@ test('FR-UI-007 a pull-down or a swipe at the edge of the page does not reload o
   const style = await page.evaluate(() => getComputedStyle(document.documentElement).overscrollBehavior);
   expect(style).toBe('none');
 });
+
+/**
+ * The page size of a 1366×768 laptop, and of a 1920×1080 laptop with 150 %
+ * scaling, without the bars of the browser and of the desktop.
+ */
+for (const [width, height] of [
+  [1366, 640],
+  [1280, 600],
+  [1280, 560],
+])
+  test(`FR-UI-007 the Live view of a low laptop screen shows the complete target (${width}×${height})`, async ({
+    page,
+  }) => {
+    await mockStation(page, 'owner', OWNER);
+    await page.setViewportSize({ width, height });
+    await page.goto('/');
+    await expect(page.getByRole('heading', { name: 'Responsive fixture' })).toBeVisible();
+    const footer = (await page.locator('.status-footer').boundingBox())!;
+    const target = page.locator('.live-grid canvas.target-canvas');
+    const replay = page.locator('.live-grid .target-tools-bottom');
+    for (const part of [target, replay]) {
+      const box = (await part.boundingBox())!;
+      expect(box.y).toBeGreaterThan(0);
+      expect(box.y + box.height).toBeLessThanOrEqual(footer.y + 1);
+    }
+    expect((await target.boundingBox())!.height).toBeGreaterThanOrEqual(200);
+    expect(await noHorizontalScroll(page, width)).toBe(true);
+    // The display options open above the other parts, not cut by the panel.
+    await page.locator('.display-options summary').click();
+    await expect(page.locator('.display-options-grid')).toBeInViewport({ ratio: 1 });
+  });
+
+test('FR-UI-007 a phone in landscape shows the complete target after a scroll', async ({ page }) => {
+  await mockStation(page, 'owner', OWNER);
+  for (const [width, height] of [
+    [844, 390],
+    [667, 375],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await page.goto('/');
+    const target = page.locator('.live-grid canvas.target-canvas');
+    await expect(async () => {
+      await target.scrollIntoViewIfNeeded();
+      await expect(target).toBeInViewport({ ratio: 0.99 });
+    }).toPass();
+  }
+});
