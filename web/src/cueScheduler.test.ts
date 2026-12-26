@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createSignalOutput } from './cueOutput';
 import { CueScheduler, type CueOutput, type SignalCue } from './cueScheduler';
 import { BeepPlayer, beepPattern, type AudioContextLike } from './signalAudio';
 import { StationStream, sessionToClientMs } from './stream';
@@ -186,6 +187,9 @@ describe('cue scheduler (FR-MOD-004, docs/12 §3.3)', () => {
 /** A Web Audio context that records the scheduled tones. */
 function fakeAudio(state: AudioContextState = 'running') {
   const tones: { frequency: number; start: number; stop: number }[] = [];
+  /** The sources of `callAt`, and the times of their `stop`. */
+  const sources: { onended: (() => void) | null }[] = [];
+  const ends: number[] = [];
   const context = {
     state,
     currentTime: 10,
@@ -211,6 +215,17 @@ function fakeAudio(state: AudioContextState = 'running') {
         },
       };
     },
+    createConstantSource() {
+      const source = {
+        onended: null as (() => void) | null,
+        connect: () => undefined,
+        disconnect: () => undefined,
+        start: () => undefined,
+        stop: (at: number) => void ends.push(at),
+      };
+      sources.push(source);
+      return source;
+    },
     createGain() {
       return {
         gain: { setValueAtTime: () => undefined, linearRampToValueAtTime: () => undefined },
@@ -219,8 +234,59 @@ function fakeAudio(state: AudioContextState = 'running') {
       };
     },
   } as unknown as AudioContextLike;
-  return { context, tones };
+  return { context, tones, sources, ends };
 }
+
+describe('a page in the background (FR-MOD-004)', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  /** An output with sound, its spoken texts, and the client clock. */
+  function voiceOutput() {
+    const { context, sources, ends } = fakeAudio();
+    const clock = { ms: 0 };
+    const now = () => clock.ms;
+    const spoken: string[] = [];
+    const output = createSignalOutput({
+      player: new BeepPlayer(() => context, now),
+      speech: { speak: (text) => void spoken.push(text) },
+      now,
+    });
+    output.attach({ toClientMs: (tUs) => tUs / 1000, toStationUs: (ms) => ms * 1000 });
+    return { output, sources, ends, spoken, clock };
+  }
+
+  it('fr_mod_004_the_audio_clock_starts_a_voice_cue_when_the_timer_is_late', () => {
+    const { output, sources, ends, spoken, clock } = voiceOutput();
+    output.receive({ signal_type: 'voice', value: 'start', t_us: 500_000 });
+    expect(ends).toEqual([10.5]);
+    // The event is 8 ms early: the voice waits for its time.
+    clock.ms = 492;
+    sources[0].onended?.();
+    expect(spoken).toEqual([]);
+    expect(ends.map((end) => Math.round(end * 1000))).toEqual([10_500, 10_008]);
+    clock.ms = 500;
+    sources[1].onended?.();
+    expect(spoken).toEqual(['Start']);
+    // The late timer does not speak the cue again.
+    vi.advanceTimersByTime(1500);
+    expect(spoken).toEqual(['Start']);
+  });
+
+  it('fr_mod_004_the_timer_cancels_the_audio_clock', () => {
+    const { output, sources, spoken } = voiceOutput();
+    output.receive({ signal_type: 'voice', value: 'start', t_us: 500_000 });
+    vi.advanceTimersByTime(500);
+    expect(spoken).toEqual(['Start']);
+    expect(sources[0].onended).toBeNull();
+    // A cancelled cue is not spoken.
+    output.receive({ signal_type: 'voice', value: 'stop', t_us: 900_000 });
+    output.sessionChanged();
+    vi.advanceTimersByTime(1500);
+    expect(sources[1].onended).toBeNull();
+    expect(spoken).toEqual(['Start']);
+  });
+});
 
 describe('beeps (FR-MOD-004, docs/12 §3.3, Q-MOD-13)', () => {
   it('fr_mod_004_beep_patterns', () => {

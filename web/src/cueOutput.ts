@@ -102,10 +102,22 @@ export function createSignalOutput(
     changed();
   };
 
-  /** Calls `action` at client time `atMs`. */
+  /**
+   * Calls `action` at client time `atMs`. The timer is exact on a visible
+   * page. In the background it is late, and the audio clock calls first.
+   */
   const at = (atMs: number, action: () => void, output: CueOutputKind): CueHandle => {
-    const timer = window.setTimeout(action, Math.max(0, atMs - now()));
-    return { cancel: () => window.clearTimeout(timer), output };
+    const cancel = () => {
+      window.clearTimeout(timer);
+      cancelAudio?.();
+    };
+    const run = () => {
+      cancel();
+      action();
+    };
+    const timer = window.setTimeout(run, Math.max(0, atMs - now()));
+    const cancelAudio = player.callAt(atMs, run);
+    return { cancel, output };
   };
 
   const none: CueHandle = { cancel: () => undefined, output: 'none' };

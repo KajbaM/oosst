@@ -114,6 +114,7 @@ The preset `discipline` field accepts an exact discipline id, a list of ids, a p
 - *Refined 2026-11-17 (FR-MOD-004, ADR-015): client output.*
   - The client converts `signal.cue.t_us` to its clock with the ping/pong offset (`17` §3.9) and starts the output at that time. When a new clock sample moves the time by more than 2 ms before the cue time, the client schedules the cue again.
   - Beeps use Web Audio. The ±20 ms rule applies to the scheduled start of a beep and of a light frame. Speech synthesis has a start delay that the client cannot control, so voice cues have a lower accuracy.
+  - *Added 2026-12-26 (`cue-hidden-page`):* a browser makes the timers of a hidden page up to 1 s late. So an event of the audio clock (`BeepPlayer.callAt`) starts a voice or light cue when it comes before the timer. This needs the sound to be on.
   - A light cue shows a frame in green or red around the window for 1 s.
   - A cue that comes before the first clock sample of the session waits for the sample. A cue that comes more than 500 ms after its time is not played, for example a replay after a reconnect.
   - The browser starts audio only after a user gesture. Until then, the live view shows "Turn on sound", and the client does not play beeps.
