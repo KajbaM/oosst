@@ -5,7 +5,7 @@ import 'uplot/dist/uPlot.min.css';
 import { ArrowLeft, ArrowRight, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react';
 import { t } from './i18n';
 import { fullRange, panRange, zoomRange, type Lane, type Range } from './laneData';
-import { canvasColor, chartColors, useTheme } from './theme';
+import { canvasColor, chartColors, useShownTheme } from './theme';
 import type { Playhead } from './playhead';
 import { useLatest } from './useLatest';
 import { useStateOf } from './useStateOf';
@@ -81,7 +81,7 @@ function LanePlot({
   const live = useLatest({ brush, callbacks, range });
   const points = lane.series[0]?.x.length ?? 0;
 
-  const [theme] = useTheme();
+  const theme = useShownTheme();
   const revision = useCanvasRevision();
   useEffect(() => {
     if (!host.current || !points) return;
