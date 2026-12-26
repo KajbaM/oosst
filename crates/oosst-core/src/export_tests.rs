@@ -2,6 +2,10 @@
 
 use super::*;
 
+fn standard_field(text: &str) -> String {
+    CsvFormat::Standard.field(&Cell::Text(text.to_owned()))
+}
+
 fn shot(number: u32, tenths: i32) -> ExportShot {
     ExportShot {
         counted_tenths: None,
@@ -56,7 +60,7 @@ fn fr_data_004_score_is_formatted_from_tenths() {
 
 #[test]
 fn fr_data_004_shots_csv_has_the_docs_16_columns_and_one_row_per_shot() {
-    let csv = shots_csv(&input());
+    let csv = shots_csv(&input(), CsvFormat::Standard);
     let lines: Vec<&str> = csv.split("\r\n").collect();
     // Header, 5 shots and the empty part after the last CRLF.
     assert_eq!(lines.len(), 7);
@@ -70,7 +74,7 @@ fn fr_data_004_shots_csv_has_the_docs_16_columns_and_one_row_per_shot() {
 
 #[test]
 fn fr_data_004_shots_csv_fields() {
-    let csv = shots_csv(&input());
+    let csv = shots_csv(&input(), CsvFormat::Standard);
     let row = csv.split("\r\n").nth(1).unwrap();
     assert!(row.starts_with(
         "s-1,2026-11-20T18:00:00Z,\"Ana \"\"A\"\", Novak\",10m_air_pistol,1,1,1,match,valid,5.000250,3.000,-4.000,5.000,143.1,10,10.6,false,false,"
@@ -90,9 +94,9 @@ fn fr_data_004_shots_csv_fields() {
 
 #[test]
 fn fr_data_004_fields_without_special_characters_are_not_quoted() {
-    assert_eq!(field("plain"), "plain");
-    assert_eq!(field("a,b"), "\"a,b\"");
-    assert_eq!(field("line\nbreak"), "\"line\nbreak\"");
+    assert_eq!(standard_field("plain"), "plain");
+    assert_eq!(standard_field("a,b"), "\"a,b\"");
+    assert_eq!(standard_field("line\nbreak"), "\"line\nbreak\"");
     assert_eq!(fixed(-0.0001, 3), "0.000");
     assert_eq!(fixed(f64::NAN, 3), "");
     assert_eq!(seconds(-1_500_000), "-1.500000");
@@ -116,7 +120,7 @@ fn fr_data_004_trace_csv_marks_the_first_sample_after_a_gap() {
             point(9_500_000, true),
         ],
     }];
-    let csv = trace_csv(&traces);
+    let csv = trace_csv(&traces, CsvFormat::Standard);
     assert_eq!(
         csv,
         "shot,t_s,rel_s,x_mm,y_mm,flags,kind\r\n\
@@ -150,10 +154,13 @@ fn fr_data_004_centred_shot_has_no_direction() {
     let mut centred = shot(1, 109);
     centred.x_mm = 0.0;
     centred.y_mm = 0.0;
-    let csv = shots_csv(&ShotsExport {
-        session: ExportSession::default(),
-        shots: vec![centred],
-    });
+    let csv = shots_csv(
+        &ShotsExport {
+            session: ExportSession::default(),
+            shots: vec![centred],
+        },
+        CsvFormat::Standard,
+    );
     assert!(csv
         .split("\r\n")
         .nth(1)
@@ -191,5 +198,48 @@ fn fr_cal_010_summary_has_no_series_of_calibration_shots() {
     assert_eq!(
         value["series"],
         json!([{ "phase": 1, "kind": "match", "series": 1, "shots": 1, "total_tenths": 100 }])
+    );
+}
+
+/// A spreadsheet of a region with a decimal comma reads "1.250" as 1250
+/// and can put a line with commas in one column.
+#[test]
+fn fr_data_004_csv_for_a_spreadsheet_with_a_decimal_comma() {
+    let mut input = input();
+    input.session.shooter = Some("Črt; Novak, ml.".into());
+    let csv = shots_csv(&input, CsvFormat::DecimalComma);
+    let csv = csv.strip_prefix('\u{feff}').expect("UTF-8 mark");
+    let lines: Vec<&str> = csv.split("\r\n").collect();
+    assert!(lines[0].starts_with("session_id;date;shooter;"));
+    assert!(lines[1].starts_with(
+        "s-1;2026-11-20T18:00:00Z;\"Črt; Novak, ml.\";10m_air_pistol;1;1;1;match;valid;\
+         5,000250;3,000;-4,000;5,000;"
+    ));
+    assert!(lines[1].contains(";10;10,6;false;false;"));
+    assert!(lines[1].contains(";1,5;"));
+    // Only the separator, the decimal sign and the mark are different.
+    let columns = lines[0].split(';').count();
+    assert_eq!(
+        lines[2]
+            .replace("\"Črt; Novak, ml.\"", "")
+            .split(';')
+            .count(),
+        columns
+    );
+
+    let trace = ExportTrace {
+        shot: 1,
+        kind: Some("match".into()),
+        t_us: 2_000_000,
+        points: vec![ExportTracePoint {
+            t_us: 1_500_000,
+            x_mm: 1.25,
+            y_mm: -0.5,
+            break_before: false,
+        }],
+    };
+    assert_eq!(
+        trace_csv(&[trace], CsvFormat::DecimalComma),
+        "\u{feff}shot;t_s;rel_s;x_mm;y_mm;flags;kind\r\n1;1,500000;-0,500000;1,250;-0,500;;match\r\n"
     );
 }

@@ -14,10 +14,20 @@ import type { Shot, Snapshot, Target } from './types';
  */
 
 export type ExportFormat =
-  'shots_csv' | 'trace_csv' | 'summary_json' | 'target_png' | 'target_svg' | 'session_oosst' | 'report_pdf';
+  | 'shots_csv'
+  | 'trace_csv'
+  | 'shots_csv_comma'
+  | 'trace_csv_comma'
+  | 'summary_json'
+  | 'target_png'
+  | 'target_svg'
+  | 'session_oosst'
+  | 'report_pdf';
 export const EXPORT_FORMATS: ExportFormat[] = [
   'shots_csv',
   'trace_csv',
+  'shots_csv_comma',
+  'trace_csv_comma',
   'summary_json',
   'target_png',
   'target_svg',
@@ -28,6 +38,8 @@ export const EXPORT_FORMATS: ExportFormat[] = [
 const SUFFIX: Record<ExportFormat, string> = {
   shots_csv: 'shots.csv',
   trace_csv: 'trace.csv',
+  shots_csv_comma: 'shots.csv',
+  trace_csv_comma: 'trace.csv',
   summary_json: 'summary.json',
   target_png: 'target.png',
   target_svg: 'target.svg',
@@ -122,10 +134,11 @@ function coreText(answer: string): string {
   return parsed.result;
 }
 
-export const shotsCsv = (input: ReturnType<typeof shotsExportInput>) =>
-  coreText(shots_csv_json(JSON.stringify(input)));
-export const traceCsv = (input: ReturnType<typeof traceExportInput>) =>
-  coreText(trace_csv_json(JSON.stringify(input)));
+/** `decimalComma`: the file is for a spreadsheet of a region with a decimal comma. */
+export const shotsCsv = (input: ReturnType<typeof shotsExportInput>, decimalComma: boolean) =>
+  coreText(shots_csv_json(JSON.stringify(input), decimalComma));
+export const traceCsv = (input: ReturnType<typeof traceExportInput>, decimalComma: boolean) =>
+  coreText(trace_csv_json(JSON.stringify(input), decimalComma));
 export function summaryJson(input: ReturnType<typeof shotsExportInput>): string {
   const parsed = JSON.parse(summary_json(JSON.stringify(input))) as {
     ok: boolean;

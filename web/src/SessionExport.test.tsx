@@ -53,12 +53,12 @@ describe('FR-DATA-004 export with metric values', () => {
 
   it('fr_data_004_files_with_metrics_wait_for_the_metric_rows', () => {
     render(null);
-    for (const format of ['shots_csv', 'summary_json', 'report_pdf'])
+    for (const format of ['shots_csv', 'shots_csv_comma', 'summary_json', 'report_pdf'])
       expect(option(format).disabled, format).toBe(true);
-    for (const format of ['trace_csv', 'target_svg', 'target_png', 'session_oosst'])
+    for (const format of ['trace_csv', 'trace_csv_comma', 'target_svg', 'target_png', 'session_oosst'])
       expect(option(format).disabled, format).toBe(false);
     render([]);
-    for (const format of ['shots_csv', 'summary_json', 'report_pdf'])
+    for (const format of ['shots_csv', 'shots_csv_comma', 'summary_json', 'report_pdf'])
       expect(option(format).disabled, format).toBe(false);
   });
 

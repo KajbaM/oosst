@@ -73,7 +73,7 @@ describe('FR-DATA-004 FR-REP-007 History exports', () => {
 
   it('fr_data_004_core_writes_the_shots_csv_and_the_summary', () => {
     const input = shotsExportInput({ snapshot, started_utc: '2026-11-20T18:00:00Z' }, []);
-    const lines = shotsCsv(input).split('\r\n');
+    const lines = shotsCsv(input, false).split('\r\n');
     expect(
       lines[0].startsWith('session_id,date,shooter,discipline,phase,series,number,kind,status,t_s'),
     ).toBe(true);
@@ -84,12 +84,19 @@ describe('FR-DATA-004 FR-REP-007 History exports', () => {
     expect(summary.shots).toHaveLength(3);
   });
 
+  it('fr_data_004_csv_for_a_spreadsheet_with_a_decimal_comma', () => {
+    const csv = shotsCsv(shotsExportInput({ snapshot, started_utc: '2026-11-20T18:00:00Z' }, []), true);
+    expect(csv.startsWith('\ufeffsession_id;date;shooter;')).toBe(true);
+    expect(csv.split('\r\n')[1]).toContain(';10;10,1;false;false');
+  });
+
   it('fr_data_004_trace_csv_uses_the_shown_shot_number', () => {
     const csv = traceCsv(
       traceExportInput(
         [{ number: 3, t_us: 15_000_000, points: [{ t_us: 14_000_000, x_mm: 1, y_mm: 2 }] }],
         [{ ...shot(3), display_number: 2 }],
       ),
+      false,
     );
     expect(csv).toBe('shot,t_s,rel_s,x_mm,y_mm,flags,kind\r\n2,14.000000,-1.000000,1.000,2.000,,match\r\n');
   });
