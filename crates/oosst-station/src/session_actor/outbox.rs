@@ -502,6 +502,11 @@ impl Outbox {
                 // The result of a replay does not depend on the commit time
                 // (A15, FR-DATA-009).
                 self.finish(actor).await;
+                // The next periodic write is due after a full interval of
+                // commands. Without this, a write that is longer than the
+                // interval makes the next one due at once, and the actor
+                // runs one command for each write (FR-DATA-009).
+                self.last_start = Instant::now();
             }
         } else if self.idle() && !self.uncommitted(actor) {
             let batch = std::mem::take(&mut self.staged);

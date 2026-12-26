@@ -319,6 +319,8 @@ const REPLAY_TAIL_US: i64 = 2_500_000;
 /// A10).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ReplayCounts {
+    /// Frames of the dataset that the camera pipeline did not get.
+    pub skipped_frames: u64,
     /// Frames that the capture-to-vision hand-off dropped.
     pub dropped_frames: u64,
     /// Audio samples that the sample ring dropped.
@@ -340,7 +342,12 @@ impl ReplayCounts {
             .performance_for(crate::sim::CAMERA_ID)
             .unwrap_or_default();
         let audio = state.audio.status();
+        let skipped = state
+            .camera_settings
+            .simulator()
+            .and_then(|simulator| Some(simulator.playback.as_ref()?.missing_frames()));
         Self {
+            skipped_frames: skipped.unwrap_or(0),
             dropped_frames: camera["pipeline_drops"].as_u64().unwrap_or(0),
             dropped_audio_samples: audio["dropped_samples"].as_u64().unwrap_or(0),
             dropped_audio_periods: audio["clock"]["period_drops"].as_u64().unwrap_or(0),
@@ -354,7 +361,8 @@ impl ReplayCounts {
     /// was lost. Timeout decisions alone are not an error, because a real
     /// recording can have a gap.
     pub fn check(&self) -> Result<(), String> {
-        let lost = self.dropped_frames
+        let lost = self.skipped_frames
+            + self.dropped_frames
             + self.dropped_audio_samples
             + self.dropped_audio_periods
             + self.cursor_jumps;
@@ -371,8 +379,10 @@ impl ReplayCounts {
     /// One console line with all counts.
     pub fn line(&self) -> String {
         format!(
-            "OOSST replay counts: dropped frames {}, dropped audio samples {}, \
-             dropped audio periods {}, cursor jumps {}, timeout decisions {}",
+            "OOSST replay counts: skipped frames {}, dropped frames {}, \
+             dropped audio samples {}, dropped audio periods {}, cursor jumps {}, \
+             timeout decisions {}",
+            self.skipped_frames,
             self.dropped_frames,
             self.dropped_audio_samples,
             self.dropped_audio_periods,
@@ -429,22 +439,26 @@ pub async fn replay(
     let mut done_once = false;
     loop {
         tokio::time::sleep(Duration::from_millis(100)).await;
-        if started.elapsed() > limit {
-            return Err(format!(
-                "the replay did not end within {} s. {}",
-                limit.as_secs(),
-                ReplayCounts::read(&state).line()
-            ));
-        }
+        let newest = state
+            .camera_settings
+            .newest_frame_at(crate::sim::CAMERA_ID)
+            .map(|at| simulator.scenario_us(at));
         let done = playback.end_us().is_some_and(|end| {
-            let newest = state
-                .camera_settings
-                .newest_frame_at(crate::sim::CAMERA_ID)
-                .map(|at| simulator.scenario_us(at));
             playback.has_processed_last_frame(newest)
                 && playback.audio_until_us() > end + REPLAY_TAIL_US
                 && state.audio.caught_up()
         });
+        if started.elapsed() > limit {
+            return Err(format!(
+                "the replay did not end within {} s. Not done: {:.1} s of the frames, \
+                 {:.1} s of the audio, {} open decisions. {}",
+                limit.as_secs(),
+                playback.left_s(newest),
+                playback.left_s(Some(playback.audio_until_us())),
+                state.audio.open_decisions(),
+                ReplayCounts::read(&state).line()
+            ));
+        }
         if done && done_once {
             break;
         }
@@ -520,6 +534,10 @@ mod tests {
         assert_eq!(timeouts.check(), Ok(()));
         for counts in [
             ReplayCounts {
+                skipped_frames: 9,
+                ..ReplayCounts::default()
+            },
+            ReplayCounts {
                 dropped_frames: 3,
                 ..ReplayCounts::default()
             },
@@ -540,6 +558,7 @@ mod tests {
             assert!(error.contains(&counts.line()), "{error}");
         }
         let line = ReplayCounts {
+            skipped_frames: 6,
             dropped_frames: 1,
             dropped_audio_samples: 2,
             dropped_audio_periods: 3,
@@ -549,8 +568,9 @@ mod tests {
         .line();
         assert_eq!(
             line,
-            "OOSST replay counts: dropped frames 1, dropped audio samples 2, \
-             dropped audio periods 3, cursor jumps 4, timeout decisions 5"
+            "OOSST replay counts: skipped frames 6, dropped frames 1, \
+             dropped audio samples 2, dropped audio periods 3, cursor jumps 4, \
+             timeout decisions 5"
         );
     }
 }

@@ -240,17 +240,17 @@ pub(super) struct FrameLoop {
 impl SimSensor {
     /// The next recorded frame of a dataset (FR-DATA-009), at its time
     /// after the playback base. Before the arm and after the last frame,
-    /// no frame arrives.
+    /// no frame arrives. The first frame is the first frame of the dataset:
+    /// it does not depend on the time that the station needed to start.
     fn next_dataset_frame(
         &mut self,
         simulator: &SimDevices,
         playback: &super::dataset::Playback,
     ) -> Result<RawFrame, String> {
         loop {
-            let (Some(base), Some(record)) = (
-                playback.base(simulator.now_us()),
-                playback.frames.get(self.next_index as usize),
-            ) else {
+            let (Some(base), Some(record)) =
+                (playback.base(simulator.now_us()), playback.next_frame())
+            else {
                 if self.stop.load(Ordering::Relaxed) {
                     return Err("Simulated camera closed".to_owned());
                 }
@@ -270,7 +270,7 @@ impl SimSensor {
             if due > now {
                 std::thread::sleep(due - now);
             }
-            self.next_index += 1;
+            playback.frame_delivered();
             simulator
                 .stats
                 .frames_delivered
@@ -303,10 +303,15 @@ impl FrameSource for SimCamera {
         if let Some(thread) = &self.thread {
             thread.thread().unpark();
         }
-        self.frames
+        let frame = self
+            .frames
             .as_ref()
             .and_then(|frames| frames.recv().ok())
-            .unwrap_or_else(|| Err("Simulated camera stopped".to_owned()))
+            .unwrap_or_else(|| Err("Simulated camera stopped".to_owned()))?;
+        if let Some(playback) = &self.simulator.playback {
+            playback.frame_received();
+        }
+        Ok(frame)
     }
 
     /// The driver clock of the simulated camera is the scenario time.
@@ -586,6 +591,62 @@ mod tests {
             ahead: None,
             frame_loop: FrameLoop::default(),
         }
+    }
+
+    /// FR-DATA-009 "First frame of a replay": the dataset camera starts with
+    /// the first frame, also when the station needed some seconds to start.
+    /// Before, it skipped the frames of this time, so a replay on a slow
+    /// computer lost its first shot. A camera that opens again goes on
+    /// after its last frame.
+    #[test]
+    fn fr_data_009_the_dataset_camera_starts_with_the_first_frame() {
+        let folder = crate::sim::tests::dataset_folder();
+        let simulator = SimDevices::from_dataset(&folder).expect("devices");
+        let _ = std::fs::remove_dir_all(&folder);
+        let playback = simulator.playback.clone().expect("playback");
+        playback.arm();
+        playback.note_decided_until(i64::MAX);
+        let mut numbers = Vec::new();
+        for frames in [2, 3] {
+            // The clock of a station that runs for 4 s at 100 fps.
+            let mut sensor = sensor(&simulator, 400);
+            for _ in 0..frames {
+                numbers.push(sensor.next_frame().expect("frame").sequence);
+            }
+        }
+        assert_eq!(numbers, [0, 1, 2, 3, 4]);
+        assert!(playback.next_frame().is_none(), "the end of the dataset");
+    }
+
+    /// FR-DATA-009, A10: a frame that the camera pipeline did not receive is
+    /// missing, also when the camera opens again. The counters of the
+    /// pipeline start again then.
+    #[test]
+    fn fr_data_009_the_missing_frames_include_a_camera_that_opens_again() {
+        let folder = crate::sim::tests::dataset_folder();
+        let simulator = SimDevices::from_dataset(&folder).expect("devices");
+        let _ = std::fs::remove_dir_all(&folder);
+        let playback = simulator.playback.clone().expect("playback");
+        playback.arm();
+        playback.note_decided_until(i64::MAX);
+        assert_eq!(playback.missing_frames(), 5);
+        let read = |frames: u64| {
+            let mut source = open(&simulator, &simulator.mode()).expect("open");
+            (0..frames).for_each(|_| drop(source.next_frame().expect("frame")));
+        };
+        read(2);
+        // The queue of the closed camera can hold more frames.
+        let left = playback.frames[..]
+            .iter()
+            .filter(|frame| {
+                playback
+                    .next_frame()
+                    .is_some_and(|next| next.seq <= frame.seq)
+            })
+            .count() as u64;
+        assert_eq!(playback.missing_frames(), 3);
+        read(left);
+        assert_eq!(playback.missing_frames(), 3 - left);
     }
 
     /// Devices of the accuracy scenario (no drops, no jitter) and the frame

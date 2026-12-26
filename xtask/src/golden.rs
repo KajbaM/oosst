@@ -38,7 +38,9 @@ pub fn run(root: &Path) -> Result<(), String> {
         "cargo",
         &["build", "--release", "-p", "oosst-station"],
     )?;
-    let station = root.join("target").join("release").join("oosst-station");
+    // The folder of the build above: another folder can hold an old station.
+    let target_dir = std::env::var_os("CARGO_TARGET_DIR").unwrap_or_else(|| "target".into());
+    let station = root.join(target_dir).join("release/oosst-station");
     let mut failures = Vec::new();
     for folder in &found {
         let name = folder

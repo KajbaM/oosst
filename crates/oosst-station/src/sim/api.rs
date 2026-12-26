@@ -45,13 +45,14 @@ pub(crate) async fn session_origin_us(
 }
 
 /// [`session_origin_us`] for the offline commands (`record-raw`,
-/// `replay`): it asks again for up to 5 s. The actor answers in order, so a
-/// slow history commit can delay one answer past 250 ms on a busy machine.
+/// `replay`): it asks again for up to 30 s. The actor answers in order, and in
+/// these commands it waits for each write, so a slow disk can delay the
+/// answer for some seconds.
 pub(crate) async fn session_origin_us_waiting(
     state: &AppState,
     simulator: &super::SimDevices,
 ) -> Option<i64> {
-    for _ in 0..20 {
+    for _ in 0..120 {
         if let Some(origin) = session_origin_us(state, simulator).await {
             return Some(origin);
         }
