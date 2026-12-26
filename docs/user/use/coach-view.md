@@ -13,6 +13,8 @@ A coach can follow your training on a tablet or a phone on the same network.
 
 On Windows, the firewall must allow OOSST on private networks. If the firewall blocks OOSST, the tablet cannot open the address. See [Allow LAN access](../install/windows.md#allow-lan-access).
 
+If the tablet shows **This browser blocks site data**, allow cookies and site data for the address of the station in the settings of the browser. Then load the page again.
+
 ## Use the coach view
 
 Click **Coach** in the top bar. The layout **Tablet** shows the session controls, the live target, the shot table and the statistics. The layout **Wide** is for a large screen and shows the **Composite** of the group. Click **Edit layout** to show more panels, for example **Composite**, **Camera preview**, **Live graphs**, **Notes**, **Sound event log** and **Calibration**. The **Sound event log** shows each sound with its decision, the reason, the level, the fire kind (**Live shot** or **Dry shot**) and the similarity to your taught live and dry shots. A coach can write notes and quick tags to a shot or to the session. OOSST saves the notes with the session, and the PDF report contains them.
