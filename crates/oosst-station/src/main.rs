@@ -44,6 +44,7 @@ mod hub_range;
 mod hub_relay;
 mod hub_stations_api;
 mod inputs;
+mod keep_awake;
 mod library_lock;
 mod locations;
 mod log_file;
@@ -571,6 +572,12 @@ async fn station_main(scratch: Option<&locations::Scratch>) -> anyhow::Result<()
             hub_mode::Task::DeviceWatch => drop(tokio::spawn(device_watch::run(state.clone()))),
             hub_mode::Task::Perf => drop(tokio::spawn(perf::run(state.clone(), perf::PERIOD))),
             hub_mode::Task::HoleWatch => drop(tokio::spawn(hole_watch::run(state.clone()))),
+            // With simulated devices nobody shoots, so the computer can go
+            // to sleep.
+            hub_mode::Task::KeepAwake if simulator.is_none() => {
+                drop(tokio::spawn(keep_awake::run(state.hub.clone())));
+            }
+            hub_mode::Task::KeepAwake => {}
         }
     }
     // `replay` (FR-DATA-009) plays the dataset and exits without a server.

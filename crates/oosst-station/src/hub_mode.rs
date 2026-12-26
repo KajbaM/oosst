@@ -53,6 +53,8 @@ pub enum Task {
     Perf,
     /// The live-fire hole detection (FR-CAL-013).
     HoleWatch,
+    /// The computer stays awake during a session (NFR-REL-019).
+    KeepAwake,
 }
 
 impl StationMode {
@@ -81,7 +83,13 @@ impl StationMode {
     /// camera and no microphone (FR-HUB-001, docs/design/14 §7).
     pub fn tasks(self) -> &'static [Task] {
         match self {
-            Self::Station => &[Task::Inputs, Task::DeviceWatch, Task::Perf, Task::HoleWatch],
+            Self::Station => &[
+                Task::Inputs,
+                Task::DeviceWatch,
+                Task::Perf,
+                Task::HoleWatch,
+                Task::KeepAwake,
+            ],
             Self::Hub => &[],
         }
     }
@@ -183,7 +191,13 @@ mod tests {
         assert!(StationMode::Hub.tasks().is_empty());
         assert_eq!(
             StationMode::Station.tasks(),
-            &[Task::Inputs, Task::DeviceWatch, Task::Perf, Task::HoleWatch]
+            &[
+                Task::Inputs,
+                Task::DeviceWatch,
+                Task::Perf,
+                Task::HoleWatch,
+                Task::KeepAwake
+            ]
         );
         assert_eq!(StationMode::from_flag(true), StationMode::Hub);
         assert_eq!(StationMode::from_flag(false), StationMode::Station);

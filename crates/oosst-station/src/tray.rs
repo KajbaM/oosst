@@ -147,13 +147,13 @@ pub struct Inputs {
 /// The session status from the latest `state` message of the hub. The
 /// message is parsed again only when the hub has a new one.
 #[derive(Default)]
-struct SessionStatus {
+pub(crate) struct SessionStatus {
     gseq: Option<u64>,
     status: String,
 }
 
 impl SessionStatus {
-    fn read(&mut self, hub: &crate::hub::Hub) -> &str {
+    pub(crate) fn read(&mut self, hub: &crate::hub::Hub) -> &str {
         #[derive(serde::Deserialize)]
         struct Message {
             data: Data,
