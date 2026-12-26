@@ -5,6 +5,7 @@ import { validate_target_json } from '../pkg/oosst_wasm';
 import { errorProblems } from './api';
 import { t } from './i18n';
 import { tabListKeyDown } from './keyboard';
+import { useDraft } from './useDraft';
 import {
   addRing,
   applyForm,
@@ -95,6 +96,18 @@ export function NumberText({
   );
 }
 
+/** The reason why `text` is not a JSON object, or an empty text. */
+function jsonProblem(text: string): string {
+  try {
+    const value: unknown = JSON.parse(text);
+    return typeof value === 'object' && value !== null && !Array.isArray(value)
+      ? ''
+      : t('targetEditor.notObject');
+  } catch (reason) {
+    return reason instanceof Error ? reason.message : String(reason);
+  }
+}
+
 export default function TargetEditor({
   title,
   document: initial,
@@ -106,10 +119,10 @@ export default function TargetEditor({
   onSave: (document: TargetDocument) => Promise<void>;
   onCancel: () => void;
 }) {
-  const [document, setDocument] = useState<TargetDocument>(initial);
+  const [document, setDocument] = useDraft<TargetDocument>('targetEditor.document', initial);
   const [tab, setTab] = useState<'form' | 'json'>('form');
-  const [json, setJson] = useState(() => JSON.stringify(initial, null, 2));
-  const [jsonError, setJsonError] = useState('');
+  const [json, setJson] = useDraft('targetEditor.json', JSON.stringify(initial, null, 2));
+  const jsonError = useMemo(() => jsonProblem(json), [json]);
   const [saveError, setSaveError] = useState('');
   const [busy, setBusy] = useState(false);
   const problem = useMemo(() => verdict(document), [document]);
@@ -120,7 +133,6 @@ export default function TargetEditor({
   function change(next: TargetDocument) {
     setDocument(next);
     setJson(JSON.stringify(next, null, 2));
-    setJsonError('');
   }
   const setField = (patch: Partial<TargetFormFields>) => change(applyForm(document, { ...fields, ...patch }));
   const setRing = (index: number, key: 'score' | 'diameter_mm', value: string) =>
@@ -246,15 +258,8 @@ export default function TargetEditor({
               spellCheck={false}
               onChange={(event) => {
                 setJson(event.target.value);
-                try {
-                  const parsed: unknown = JSON.parse(event.target.value);
-                  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed))
-                    throw new Error(t('targetEditor.notObject'));
-                  setDocument(parsed as TargetDocument);
-                  setJsonError('');
-                } catch (reason) {
-                  setJsonError(reason instanceof Error ? reason.message : String(reason));
-                }
+                if (!jsonProblem(event.target.value))
+                  setDocument(JSON.parse(event.target.value) as TargetDocument);
               }}
             />
           </label>

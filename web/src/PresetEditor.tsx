@@ -4,6 +4,7 @@ import { preset_timeline_json, validate_preset_json } from '../pkg/oosst_wasm';
 import { errorProblems } from './api';
 import { t } from './i18n';
 import { tabListKeyDown } from './keyboard';
+import { useDraft } from './useDraft';
 import {
   PHASE_FIELDS,
   PRESET_FIELDS,
@@ -362,8 +363,8 @@ export default function PresetEditor(props: {
   onSave: (doc: JsonObject) => Promise<void>;
   onCancel: () => void;
 }) {
-  const [doc, setDoc] = useState(props.preset);
-  const [jsonDraft, setJsonDraft] = useState<string | null>(null);
+  const [doc, setDoc] = useDraft('presetEditor.doc', props.preset);
+  const [jsonDraft, setJsonDraft] = useDraft<string | null>('presetEditor.json', null);
   const [tab, setTab] = useState<Tab>('form');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');

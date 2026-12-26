@@ -5,6 +5,7 @@ import { t } from '../i18n';
 import { noteAuthor, noteTime, type Annotation } from '../notes';
 import { defaultAt } from '../settingsSchema';
 import { recordLabel } from '../shotNumbers';
+import { useDraft } from '../useDraft';
 import { useLoad } from '../useLoad';
 import type { CoachPanelProps, NoteCommand } from './panels';
 
@@ -28,13 +29,20 @@ function useQuickTags(): string[] {
  * an `annotation.*` command through the session actor, and each client
  * gets the change on the `notes` channel. A viewer sees the notes only.
  */
-export default function NotesPanel({ context, selection }: CoachPanelProps) {
+export default function NotesPanel(props: CoachPanelProps) {
+  const session = props.context.snapshot.session_id;
+  if (!session) return <p className="coach-empty">{t('coach.notes.needsSession')}</p>;
+  // A draft belongs to its session.
+  return <SessionNotes key={session} {...props} />;
+}
+
+function SessionNotes({ context, selection }: CoachPanelProps) {
   const { snapshot, notes, noteAccess, onNoteCommand } = context;
   const quickTags = useQuickTags();
-  const [text, setText] = useState('');
-  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
+  const draft = `notes.${snapshot.session_id}`;
+  const [text, setText] = useDraft(`${draft}.text`, '');
+  const [editing, setEditing] = useDraft<{ id: string; text: string } | null>(`${draft}.edit`, null);
   const [error, setError] = useState('');
-  if (!snapshot.session_id) return <p className="coach-empty">{t('coach.notes.needsSession')}</p>;
   const shot = snapshot.shots.find((item) => item.number === selection.shot) ?? null;
   const shotText = (number: number) => recordLabel(snapshot.shots, number, false);
 
