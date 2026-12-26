@@ -6,6 +6,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { initSync, preset_timeline_json } from '../pkg/oosst_wasm';
 import { t } from './i18n';
 import PresetEditor from './PresetEditor';
+import { forgetDraft } from './useDraft';
 import {
   PHASE_FIELDS,
   SIGNAL_VALUES,
@@ -81,6 +82,8 @@ describe('FR-MOD-005 preset editor', () => {
   afterEach(() => {
     act(() => root.unmount());
     container.remove();
+    // The preset library deletes the draft when the editor closes.
+    forgetDraft('presetEditor');
   });
 
   async function render(preset: JsonObject, onSave = (doc: JsonObject) => void saved.push(doc)) {
@@ -115,6 +118,7 @@ describe('FR-MOD-005 preset editor', () => {
       await save();
       expect(saved.at(-1), `control ${index}: ${name}`).not.toEqual(preset);
       act(() => root.unmount());
+      forgetDraft('presetEditor');
       root = createRoot(container);
     }
     expect(saved.length).toBe(count);

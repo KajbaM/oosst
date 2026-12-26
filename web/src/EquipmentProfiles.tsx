@@ -11,6 +11,7 @@ import {
 } from './equipment';
 import { t } from './i18n';
 import SettingsForm from './SettingsForm';
+import { useDraft } from './useDraft';
 import { useLoad } from './useLoad';
 import { live_fire_mode } from '../pkg/oosst_wasm';
 import type { EquipmentProfile, GunType } from './types';
@@ -67,7 +68,7 @@ export default function EquipmentProfiles() {
   const list = useLoad<EquipmentList>('/api/v1/equipment', { read: readEquipment });
   const profiles = list.data?.equipment ?? null;
   const currentId = list.data?.current_id ?? null;
-  const [form, setForm] = useState<EquipmentForm | null>(null);
+  const [form, setForm] = useDraft<EquipmentForm | null>('equipment.form', null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
