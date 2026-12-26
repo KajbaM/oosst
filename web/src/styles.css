@@ -72,6 +72,11 @@ input:is([type='checkbox'], [type='radio']) {
 .main-content-start:focus {
   outline: none;
 }
+/* No reload by a pull-down and no "Back" by a swipe (FR-UI-007): after a
+   reload, the browser plays no signal cue until the user touches the page. */
+html {
+  overscroll-behavior: none;
+}
 body {
   margin: 0;
   min-width: 320px;
