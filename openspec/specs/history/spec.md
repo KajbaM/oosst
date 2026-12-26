@@ -24,8 +24,12 @@ Priority: M (Must) · Milestone: M8 · Ref: 13 §6 · Origin: `docs/archive/04-f
 - **THEN** each filter is in its own row at the width of the sidebar, and each select and date input shows its complete text, for example "All disciplines" and not "All discipline"
 
 #### Scenario: Unreadable session
-- **WHEN** the library has one good session, one ended session and one running session with damaged data, and the station starts (`crates/oosst-station/src/history/tests_backup.rs`)
-- **THEN** the library opens, the list has the good session and two sessions with the status `unreadable`, the progress view has the good session only, and the detail of a damaged session gives an error that names it
+- **WHEN** the library has one good session, one ended session with damaged data and three open sessions with damaged data (no JSON, no UTF-8 text, a blob), and the station starts (`crates/oosst-station/src/history/tests_backup.rs`)
+- **THEN** the library opens, the list has the good session and four sessions with the status `unreadable`, the progress view has the good session only, and the detail of a damaged session gives an error that names it
+
+#### Scenario: Damaged column
+- **WHEN** one column of one session row has a value of a wrong type or a text that is not UTF-8 (`crates/oosst-station/src/history/tests_backup.rs`)
+- **THEN** the list has all the other sessions, and the damaged session is in the list too, with the status `unreadable` when the list cannot read its times or its data
 
 ### Requirement: FR-HIST-002 Progress charts
 The Progress sub-tab of History SHALL show, at full width, the score average or the mean of any metric versus the date, one point per session, ISO week or month, for the sessions of the History filters. The points SHALL be in time order on a date axis, with a legend that shows a value.

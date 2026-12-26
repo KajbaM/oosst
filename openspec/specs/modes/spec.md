@@ -89,6 +89,10 @@ Priority: M (Must) · Milestone: M7 · Ref: 12 §3.3 · Origin: `docs/archive/04
 - **WHEN** a client has a cue that is not due yet, another session starts, and the new session has a cue with the session time, type and value of an earlier cue (`web/src/cueScheduler.test.ts`)
 - **THEN** the client cancels the cue of the former session and plays the cue of the new session
 
+#### Scenario: Page in the background
+- **WHEN** the sound is on, the page is hidden, and a voice cue is due (`web/src/cueScheduler.test.ts`)
+- **THEN** an event of the audio clock starts the voice, and the late timer of the browser does not start it again
+
 ### Requirement: FR-MOD-005 Preset editor with validation, timeline preview and JSON import/export
 The Presets page SHALL let the user copy a preset, and edit, import and export custom presets as JSON. The station SHALL validate each preset with the core before it stores it, and SHALL keep the built-in presets read-only. The editor SHALL show a timeline preview with the durations and signal times that the core calculates.
 

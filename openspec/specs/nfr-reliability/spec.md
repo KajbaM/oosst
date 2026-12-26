@@ -203,7 +203,7 @@ Priority: M (Must) · Milestone: - · Ref: 14 §10
 - **THEN** the station does not write the file, and it writes the file again when the file is absent or damaged
 
 ### Requirement: NFR-REL-010 The user can restore a damaged library
-When the library does not open, the station SHALL stop without a change of the library. The message SHALL name the library, the reason and what to do. `oosst-station restore-library` SHALL put the newest good backup in the place of a damaged library and SHALL keep the damaged library with its WAL file. It SHALL change nothing for a good library, for a library in use, or without a good backup.
+When the library does not open, or when its file is empty and a good backup or WAL content exists, the station SHALL stop without a change of the library. The message SHALL name the library, the reason and what to do. `oosst-station restore-library` SHALL put the newest good backup in its place and SHALL keep the damaged library with its WAL file. It SHALL change nothing for a good library, for a library in use, or without a good backup.
 
 Priority: M (Must) · Milestone: - · Ref: 16 §8
 
@@ -222,6 +222,14 @@ Priority: M (Must) · Milestone: - · Ref: 16 §8
 #### Scenario: Message at the start
 - **WHEN** the station starts with a damaged library
 - **THEN** it stops with a message that has the path of the library, the time of the newest good backup and the command `oosst-station restore-library`
+
+#### Scenario: Empty library file
+- **WHEN** the library file has 0 bytes and no WAL content, for example after a power cut, and the station starts (`crates/oosst-station/src/history/tests_repair.rs`)
+- **THEN** with a good backup the station stops with the message of a damaged library, and `restore-library` puts the backup in its place; without a backup the station starts with a new library
+
+#### Scenario: Empty library file with a WAL file
+- **WHEN** the library file has 0 bytes, its WAL file has content, and the station starts (`crates/oosst-station/src/history/tests_repair.rs`)
+- **THEN** the station stops with the message of a damaged library, with and without a good backup, the WAL file does not change, and `restore-library` puts the backup in its place and keeps the WAL file beside `oosst.damaged-1.db`
 
 ### Requirement: NFR-REL-011 Recovery from a failed write of the library
 After a failed write of the library, the station SHALL pause the session and SHALL keep the recorded samples for the next write. It SHALL start at most one automatic write per second until a write is good. The UI SHALL show the storage error until the next good write, and the diagnostics SHALL keep the number of failed writes. The log SHALL have one line for the start and one for the end of the problem.
@@ -266,7 +274,7 @@ Priority: M (Must) · Milestone: - · Ref: 14 §10
 - **THEN** the library closes, and the station ends at most 2 s later without the answer of the camera
 
 ### Requirement: NFR-REL-013 One station for each library
-While a station has a library open, a second start with this library SHALL NOT open it. The second start SHALL open the browser at the running station and end with exit code 0. Without a browser (`--no-open`), it SHALL end with an error that has the address of the running station. A start SHALL wait up to 15 s for a station that starts or stops. After a crash of the station, the next start SHALL open the library.
+While a station has a library open, a second start with this library SHALL NOT open it. The second start SHALL open the browser at a running station of the same version and end with exit code 0. Without a browser (`--no-open`), it SHALL end with an error that has the address of the running station. A start SHALL wait up to 15 s for a station that starts or stops. After a crash of the station, the next start SHALL open the library.
 
 Priority: M (Must) · Milestone: - · Ref: 14 §10
 
@@ -285,6 +293,10 @@ Priority: M (Must) · Milestone: - · Ref: 14 §10
 #### Scenario: Start after a crash
 - **WHEN** the station process is killed with SIGKILL and the station starts again (`crates/oosst-station/tests/crash_recovery.rs`)
 - **THEN** the station opens the library at once
+
+#### Scenario: Start after an update
+- **WHEN** the user installs another version, does not stop the running station, and starts OOSST (`crates/oosst-station/tests/one_station.rs`)
+- **THEN** the page of NFR-INST-011 tells which version still runs, has a link to it, and tells how to stop it; the running station does not change
 
 ### Requirement: NFR-REL-014 The recording stops before the disk is full
 The station SHALL pause a running session when the room is below 64 MB, and SHALL refuse a new session, a start, a resume and an import until the room is 96 MB. Room is the free space of the disk and the pages in the library without data. The end of a session, deletes and settings changes SHALL stay possible. A copy of the library SHALL NOT start without room for the copy and 64 MB.
@@ -390,3 +402,24 @@ Priority: S (Should) · Milestone: - · Origin: `canvas-restore`
 #### Scenario: Loss of a cached layer
 - **WHEN** the browser sends `contextrestored` for a layer that is not in the page (`web/src/canvasRestore.test.tsx`)
 - **THEN** each picture draws again
+
+### Requirement: NFR-REL-019 The computer stays awake during a session
+While a session runs, and for 10 minutes after it, the station SHALL ask the operating system to keep the computer and its screen awake. The operating system SHALL be able to remove the request when the station ends, also after a crash. The station SHALL NOT ask with simulated devices or as a hub. A refused request SHALL NOT stop the session, and the station SHALL log it.
+
+Priority: S (Should) · Milestone: - · Ref: 14 §10
+
+#### Scenario: Pause and end
+- **WHEN** a session runs for more than an hour, and then has a pause or ends (`crates/oosst-station/src/keep_awake.rs`)
+- **THEN** the station keeps its request for 10 minutes more, and then removes it
+
+#### Scenario: Linux desktop
+- **WHEN** a session starts on a Linux desktop
+- **THEN** the station calls `Inhibit` of `org.freedesktop.ScreenSaver` on the session bus one time, and keeps the connection open until the request ends
+
+#### Scenario: Windows
+- **WHEN** a session starts on Windows
+- **THEN** Windows accepts the request of `SetThreadExecutionState` for the system and the display
+
+#### Scenario: Refused request
+- **WHEN** the computer has no desktop, or the desktop refuses the request
+- **THEN** the session runs, the log has one message, and the station asks again only when a session starts or continues

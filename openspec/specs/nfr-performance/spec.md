@@ -139,7 +139,7 @@ Priority: S (Should) · Milestone: M9 · Ref: 14 §3, 15 ADR-020 · Origin: Open
 - **THEN** it prints one line for each thread name, with a trailing number removed (`sim-render-0` to `sim-render-3` give `sim-render`), with the CPU seconds and the share of one core, and the number of threads
 
 ### Requirement: NFR-PERF-011 Priority of the real-time threads
-Each camera capture thread, the vision thread and the audio DSP thread SHALL run at a raised thread priority, so that other programs at the normal priority do not delay them. When the operating system refuses the priority, the station SHALL log a warning, SHALL continue at the normal priority, and SHALL show the refusal of the vision thread in the diagnostics.
+Each camera capture thread, the vision thread and the audio DSP thread SHALL run at a raised priority, so that other programs at the normal priority do not delay them. On a Linux desktop, the station SHALL ask RealtimeKit when the user has no right. After a refusal, the station SHALL log a warning, SHALL continue at the normal priority, and SHALL show the refusal of the vision thread in the diagnostics.
 
 Priority: M (Must) · Milestone: M9 · Ref: 14 §3 · Origin: OpenSpec change thread-priority
 
@@ -152,7 +152,7 @@ Priority: M (Must) · Milestone: M9 · Ref: 14 §3 · Origin: OpenSpec change th
 - **THEN** the thread priority is 15 (time critical) for the class of the camera and audio threads, and 2 (highest) for the class of the vision thread
 
 #### Scenario: Linux refuses the priority
-- **WHEN** a station thread raises its priority on Linux without the right for `SCHED_FIFO` and for a negative nice value (`crates/oosst-station/src/thread_priority.rs`)
+- **WHEN** a station thread raises its priority on Linux without the right for `SCHED_FIFO` and for a negative nice value, and without RealtimeKit (`crates/oosst-station/src/thread_priority.rs`)
 - **THEN** the thread continues at the normal priority, the station logs "Could not raise the thread priority", and the answer is false
 
 #### Scenario: A new thread does not get the raised priority
@@ -166,6 +166,14 @@ Priority: M (Must) · Milestone: M9 · Ref: 14 §3 · Origin: OpenSpec change th
 #### Scenario: A session joins a preview
 - **WHEN** a preview client opens the camera, and then a session uses the same capture (`crates/oosst-station/src/camera/capture_tests.rs`)
 - **THEN** the capture runs on the thread `cam-capture` with the raised priority from its start, and the thread of the client keeps its priority
+
+#### Scenario: Linux desktop
+- **WHEN** the user has no right for a raised priority, and RealtimeKit is present (`crates/oosst-station/src/realtime_kit.rs`)
+- **THEN** RealtimeKit gives each real-time thread the nice value −10, the thread does not wait for the answer, and `vision_priority_raised` becomes true
+
+#### Scenario: Requests for other programs
+- **WHEN** the camera is lost, and its threads start again each second (`crates/oosst-station/src/realtime_kit.rs`)
+- **THEN** the station sends at most 10 requests in 20 s to RealtimeKit, and none for a thread that ended
 
 ### Requirement: NFR-PERF-012 Size of a UI load
 The station SHALL send the scripts, the styles and the WASM core with gzip to a client that reads gzip. The first load of the UI SHALL move at most 1.2 MB, and a reload at most 100 kB. After an update of the station, the next load SHALL show the new UI.
@@ -277,3 +285,28 @@ Priority: M (Must) · Milestone: - · Ref: 08 §4.2
 #### Scenario: Expected radius that does not fit the area
 - **WHEN** a wrong scale gives an expected radius of 10⁴ px, 10⁸ px or 10³⁰⁰ px, and D2 refines a predicted disc in a 160×160 frame with a free and with a held radius
 - **THEN** D2 has no result, and all refinements together end in less than 1 s in a debug build
+
+### Requirement: NFR-PERF-018 Large MJPEG frames on more than one processor
+The station SHALL decode MJPEG frames on helper threads when the mean time for the decode and the tracking of a frame is more than 80 % of the frame period and at least 2 frames wait. It SHALL use at most 3 helper threads. With 3 or more processors, it SHALL keep one processor free. Below 50 %, the vision thread SHALL decode alone. The tracker SHALL get the frames in their order. The diagnostics SHALL show the number of helper threads.
+
+Priority: S (Should) · Milestone: - · Ref: 08 §9, 14 §3
+
+#### Scenario: Same order and same frames
+- **WHEN** the station decodes 60 frames with helper threads, and 12 of these frames are damaged (`crates/oosst-station/src/camera/decode_ahead.rs`)
+- **THEN** the numbers, the order, the damaged frames and each byte of the luma are equal to the result of the vision thread alone
+
+#### Scenario: Small frames
+- **WHEN** a frame needs less than 80 % of the frame period, less than 2 frames wait, the host has one processor, or the frames are not compressed
+- **THEN** no helper thread decodes a frame
+
+#### Scenario: Capture with helper threads
+- **WHEN** a capture with helper threads gets 40 frames, 3 of them damaged, and then ends (`crates/oosst-station/src/camera/capture_tests.rs`)
+- **THEN** each frame is processed or counted, also the last frames
+
+#### Scenario: Fault of a helper thread
+- **WHEN** a helper thread stops with a panic
+- **THEN** the capture ends with the error of FR-CAP-008, each frame is counted, and the next capture works
+
+#### Scenario: 1920×1080 on a Raspberry Pi 4
+- **WHEN** a release build on a Raspberry Pi 4 gets colour MJPEG frames of 1920×1080 at 60 fps for 20 s (`crates/oosst-station/src/camera/capture_tests.rs`, `nfr_perf_018_large_frames_lose_no_frame`, a test that a person starts)
+- **THEN** it processes each frame, and `pipeline_drops` is 0
