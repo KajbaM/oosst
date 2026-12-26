@@ -170,7 +170,7 @@ Shared-core group analysis and explicitly raw/time-weighted per-shot measurement
 
 ## ADR-011 - Status tray indicator: `ksni` (StatusNotifierItem over D-Bus)
 
-**Decision (2026-11-12):** the station shows its tray icon (NFR-INST-002) with the `ksni` 0.3 crate on Linux. `ksni` is a pure-Rust StatusNotifierItem and `com.canonical.dbusmenu` service over D-Bus (`zbus` 5). It needs no GTK and no C library. It runs as a task on the station's tokio runtime. The dependency is Linux-only (`[target.'cfg(target_os = "linux")'.dependencies]`).
+**Decision (2026-11-12):** the station shows its tray icon (NFR-INST-002) with the `ksni` crate on Linux (0.3 at the decision, 0.4 since 2026-12-26). `ksni` is a pure-Rust StatusNotifierItem and `com.canonical.dbusmenu` service over D-Bus (`zbus`). It needs no GTK and no C library. It runs as a task on the station's tokio runtime. The dependency is Linux-only (`[target.'cfg(target_os = "linux")'.dependencies]`).
 
 **Options that we examined:**
 
@@ -190,6 +190,7 @@ Shared-core group analysis and explicitly raw/time-weighted per-shot measurement
 - `ksni` uses the Unlicense, a public-domain dedication. The FSF lists it as compatible with the GPL, so it is compatible with AGPL-3.0-or-later (ADR-008). `deny.toml` allows the Unlicense only for the `ksni` crate.
 - The tray adds 27 crates to `Cargo.lock` (`zbus`, `zvariant` and helpers; `uds_windows` is for Windows only and is not built). All of them, except `ksni`, use MIT or Apache-2.0.
 - RustSec marks `zvariant`, `zvariant_derive` and `zbus_names` 5.x as unmaintained (RUSTSEC-2026-0370, -0371, -0372), because `zbus` 6 merged them. No security advisory applies. `deny.toml` ignores these three IDs with a reason. Remove the entries when `ksni` uses `zbus` 6. If that does not occur, replace `ksni` with an own service on `zbus` 6.
+- *Refined 2026-12-26.* The station uses `ksni` 0.4 with `zbus` 6. The three `zvariant` and `zbus_names` crates are not in `Cargo.lock` any more, and `deny.toml` ignores no advisory. `NFR-REL-019` and `NFR-PERF-011` use the same `zbus`.
 
 **Binary size:** the release station binary increases from 18.7 MB to 23.7 MB (text segment +3.5 MB, without LTO). Most of this is `zbus` generic code.
 
@@ -632,7 +633,7 @@ Shared-core group analysis and explicitly raw/time-weighted per-shot measurement
 | `bluest` 0.7.0 (BSD-2-Clause or Apache-2.0; 2026-12-01) | Second choice. It uses `bluer` on Linux, so one library is sufficient there. It has fewer users. |
 | `ble-peripheral-rust` 0.2.0 (MIT; 2024-12-28) | Not selected: no release for two years. |
 | SimpleBLE binding | Rejected: the licence is not an OSI licence. |
-| Own code on `zbus` and `windows` | Not selected now, but it is the fallback. On Linux, `zbus` 5 is already in the station (`ksni`, ADR-011), so this option adds no C library and no second D-Bus library. We must maintain the BlueZ and Windows code. |
+| Own code on `zbus` and `windows` | Not selected now, but it is the fallback. On Linux, `zbus` is already in the station (`ksni`, ADR-011), so this option adds no C library and no second D-Bus library. We must maintain the BlueZ and Windows code. |
 | Web Bluetooth and Web Serial in the browser | Rejected as the primary path: a secure context is necessary, Firefox and Safari do not have it, and a second clock comes between the sensor and the station (`18` §6). |
 | ANT+ | Rejected: it needs a USB stick, and the certification program ended on 2025-06-30. |
 

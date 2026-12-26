@@ -272,7 +272,7 @@ mod linux {
         }
 
         /// A click on the icon opens the UI.
-        fn activate(&mut self, _x: i32, _y: i32) {
+        fn activate(&mut self, _x: i32, _y: i32, _xdg_token: Option<String>) {
             self.send(TrayAction::OpenUi);
         }
 
@@ -296,7 +296,7 @@ mod linux {
                             TrayAction::Quit => "application-exit",
                         }
                         .into(),
-                        activate: Box::new(move |tray: &mut Self| tray.send(action)),
+                        activate: Box::new(move |tray: &mut Self, _xdg_token| tray.send(action)),
                         ..Default::default()
                     }
                     .into(),
@@ -304,7 +304,7 @@ mod linux {
                 .collect()
         }
 
-        fn watcher_offline(&self, reason: ksni::OfflineReason) -> bool {
+        fn tray_unavailable(&self, reason: ksni::Error) -> bool {
             tracing::warn!(
                 ?reason,
                 "status tray host is offline; the icon shows again when it returns"

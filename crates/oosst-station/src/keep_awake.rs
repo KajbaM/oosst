@@ -274,15 +274,13 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[tokio::test]
     async fn nfr_rel_019_the_desktop_gets_the_request() {
-        let (station, desktop) = tokio::net::UnixStream::pair().expect("sockets");
+        let (station, desktop) = std::os::unix::net::UnixStream::pair().expect("sockets");
         let service = desktop::Desktop::default();
         let calls = Arc::clone(&service.0);
         let desktop = zbus::connection::Builder::unix_stream(desktop)
             .server(zbus::Guid::generate())
-            .expect("guid")
             .p2p()
             .serve_at("/org/freedesktop/ScreenSaver", service)
-            .expect("service")
             .build();
         let station = zbus::connection::Builder::unix_stream(station)
             .p2p()
