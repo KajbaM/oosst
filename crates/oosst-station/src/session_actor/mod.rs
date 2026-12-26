@@ -53,6 +53,8 @@ mod tests_runtime;
 #[cfg(test)]
 mod tests_sensors;
 #[cfg(test)]
+mod tests_sleep;
+#[cfg(test)]
 mod tests_sound;
 #[cfg(test)]
 mod tests_storage;
@@ -501,6 +503,8 @@ pub struct Actor {
     episodes: Option<EpisodeTracker>,
     /// Instant of session time 0 (creation); `None` = manual clock (tests).
     pub(crate) clock_origin: Option<Instant>,
+    /// Finds a sleep of the computer (NFR-REL-020).
+    pub(crate) sleep_clock: crate::sleep_clock::SleepClock,
     /// Session clock, µs (A7). Includes pauses; the active time is the
     /// engine's.
     pub(crate) clock_us: i64,
@@ -640,6 +644,7 @@ impl Actor {
             engine: None,
             episodes: None,
             clock_origin: None,
+            sleep_clock: crate::sleep_clock::SleepClock::default(),
             clock_us: 0,
             last_aim_us: 0,
             aim_seq: 0,
@@ -743,6 +748,9 @@ impl Actor {
 
     /// Advances the session clock and the engine to now.
     pub(crate) fn refresh_clock(&mut self) {
+        if let Some(slept) = self.sleep_clock.slept() {
+            self.pause_after_sleep(slept);
+        }
         if let Some(origin) = self.clock_origin {
             // In a replay, the session clock follows the data, so a slow
             // pipeline does not time out an episode (FR-DATA-009).
