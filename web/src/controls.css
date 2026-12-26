@@ -70,3 +70,11 @@
   font-size: var(--control-font-size);
   white-space: nowrap;
 }
+/* The text field of a copy without HTTPS (`clipboard.ts`): it needs a place on the page, but no user sees it. */
+.copy-source {
+  position: fixed;
+  top: 0;
+  left: 0;
+  opacity: 0;
+  pointer-events: none;
+}

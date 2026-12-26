@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { readStored, storedKeys, writeStored } from './browserStorage';
 
 /**
  * Per-client view settings (FR-UI-002, docs/13 §1): every view preference
@@ -6,8 +7,8 @@ import { useCallback, useEffect, useState } from 'react';
  * and never reaches the station or other clients. All reads and writes go
  * through this module; the key catalogue is documented in docs/13 §1.1.
  *
- * Storage can be unavailable (private windows, blocked site data): reads
- * then return the default and writes only update the running page.
+ * Storage can be unavailable (blocked site data, full storage): a change then
+ * applies until the page loads again (`browserStorage.ts`, FR-UI-014).
  */
 export const VIEW_PREFIX = 'oosst.v1.view.';
 const CHANGE_EVENT = 'oosst-view-setting';
@@ -18,21 +19,12 @@ export function viewKey(view: string, key: string): string {
 }
 
 export function readRaw(view: string, key: string): string | null {
-  try {
-    return localStorage.getItem(viewKey(view, key));
-  } catch {
-    return null;
-  }
+  return readStored(viewKey(view, key));
 }
 
 export function writeRaw(view: string, key: string, value: string | null): void {
   const storageKey = viewKey(view, key);
-  try {
-    if (value === null) localStorage.removeItem(storageKey);
-    else localStorage.setItem(storageKey, value);
-  } catch {
-    // Storage blocked: the change still applies to this page.
-  }
+  writeStored(storageKey, value);
   window.dispatchEvent(new CustomEvent(CHANGE_EVENT, { detail: storageKey }));
 }
 
@@ -131,9 +123,5 @@ export function useViewSetting<T>(
 
 /** Every stored view setting of this browser (for the help overlay reset). */
 export function storedViewKeys(): string[] {
-  try {
-    return Object.keys(localStorage).filter((key) => key.startsWith(VIEW_PREFIX));
-  } catch {
-    return [];
-  }
+  return storedKeys().filter((key) => key.startsWith(VIEW_PREFIX));
 }
