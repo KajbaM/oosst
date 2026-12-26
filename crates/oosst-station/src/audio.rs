@@ -38,7 +38,7 @@ use oosst_core::audio::{
 };
 use oosst_core::devices::identity::{match_identity, IdentityMatch, MicChoice, MicSelection};
 use oosst_core::settings::{SaveSnippets, Settings};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::{json, Value};
 use std::{
     collections::{BTreeMap, VecDeque},
@@ -61,11 +61,11 @@ const RETRY_INTERVAL: Duration = Duration::from_secs(1);
 /// The error of a capture that ended with a panic of the DSP worker.
 const WORKER_FAULT: &str = "Microphone lost: the audio worker stopped after an internal error";
 
-/// `POST /api/v1/audio/start` body. The three numeric fields are written
-/// through to the settings (`audio.abs_threshold_db`, `audio.refractory_ms`,
-/// `av_offset_us`), so the schema stays the single source (A3).
-#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
-#[serde(default, deny_unknown_fields)]
+/// The values of `POST /api/v1/audio/start`. The three numeric fields are
+/// written through to the settings (`audio.abs_threshold_db`,
+/// `audio.refractory_ms`, `av_offset_us`), so the schema stays the single
+/// source (A3).
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct AudioConfig {
     pub device_id: String,
     pub threshold_dbfs: f64,

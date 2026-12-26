@@ -44,27 +44,54 @@ pub(crate) async fn audio_status(State(state): State<AppState>) -> Json<Value> {
     Json(state.audio.status())
 }
 
+/// The body of `POST /api/v1/audio/start`. An omitted field has the value
+/// of [`audio::AudioConfig`].
+#[derive(Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub(crate) struct StartRequest {
+    device_id: String,
+    threshold_dbfs: f64,
+    refractory_ms: u32,
+    av_offset_ms: f64,
+    /// Removed: the station labels each candidate (FR-SHOT-015). A value,
+    /// also `null`, gives 400.
+    #[serde(deserialize_with = "crate::session_api::present")]
+    fire_mode: Option<Value>,
+}
+
+impl Default for StartRequest {
+    fn default() -> Self {
+        let config = audio::AudioConfig::default();
+        Self {
+            device_id: config.device_id,
+            threshold_dbfs: config.threshold_dbfs,
+            refractory_ms: config.refractory_ms,
+            av_offset_ms: config.av_offset_ms,
+            fire_mode: None,
+        }
+    }
+}
+
 /// `POST /api/v1/audio/start`. The removed field `fire_mode` gives 400
 /// `invalid_args`: the station labels each candidate (FR-SHOT-015).
 pub(crate) async fn audio_start(
     State(state): State<AppState>,
-    Json(body): Json<Value>,
-) -> axum::response::Response {
-    use axum::response::IntoResponse;
-    if body.get("fire_mode").is_some() {
+    Json(request): Json<StartRequest>,
+) -> Response {
+    if request.fire_mode.is_some() {
         return shooters_api::ApiError::removed_field(
             "fire_mode",
             "The field fire_mode is removed. The station labels each sound as live or dry",
         )
         .into_response();
     }
-    match serde_json::from_value::<audio::AudioConfig>(body) {
-        Ok(config) => audio_start_with(&state, config).await.into_response(),
-        Err(error) => {
-            shooters_api::ApiError::new(StatusCode::BAD_REQUEST, "invalid_args", error.to_string())
-                .into_response()
-        }
-    }
+    let config = audio::AudioConfig {
+        device_id: request.device_id,
+        threshold_dbfs: request.threshold_dbfs,
+        refractory_ms: request.refractory_ms,
+        av_offset_ms: request.av_offset_ms,
+    };
+    audio_start_with(&state, config).await.into_response()
 }
 
 pub(crate) async fn audio_start_with(
