@@ -255,6 +255,7 @@ fn fr_data_009_replay_with_late_audio_gives_the_same_decisions() {
         &[("OOSST_REPLAY_AUDIO_DELAY_US", "6000000")],
     );
     for name in [
+        "skipped frames",
         "dropped frames",
         "dropped audio samples",
         "dropped audio periods",

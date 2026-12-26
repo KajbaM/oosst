@@ -856,7 +856,15 @@ impl AudioService {
         Ok(())
     }
 
+    /// Takes the oldest sound for the shot decider. The sound counts as an
+    /// open decision before it leaves the queue, so [`Self::caught_up`]
+    /// sees it in each case. The decider sets its number of open decisions
+    /// at the end of its step.
     pub fn pop_candidate(&self) -> Option<SoundCandidate> {
+        if self.candidates.is_empty() {
+            return None;
+        }
+        self.pending_decisions.fetch_max(1, Ordering::AcqRel);
         self.candidates.pop()
     }
 
@@ -967,6 +975,11 @@ impl AudioService {
         self.pending_decisions.store(pending, Ordering::Release);
     }
 
+    /// The sounds without a decision: in the queue and at the decider.
+    pub fn open_decisions(&self) -> u64 {
+        self.candidates.len() as u64 + self.pending_decisions.load(Ordering::Acquire)
+    }
+
     /// True when the DSP worker has handled every captured sample and the
     /// shot decider holds no candidate (the end of `replay`, FR-DATA-009).
     pub fn caught_up(&self) -> bool {
@@ -979,7 +992,7 @@ impl AudioService {
                 run.processed.load(Ordering::Acquire) + run.dropped.load(Ordering::Relaxed)
                     >= run.captured.load(Ordering::Acquire)
             });
-        handled && self.candidates.is_empty() && self.pending_decisions.load(Ordering::Acquire) == 0
+        handled && self.open_decisions() == 0
     }
 
     /// The captured samples that wait for the DSP worker. The handled count

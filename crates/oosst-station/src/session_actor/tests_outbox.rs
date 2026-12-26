@@ -659,3 +659,41 @@ async fn nfr_rel_002_outbox_limit_stops_the_input() {
     assert_eq!(aims(&station.events()), 5);
     station.stop().await;
 }
+
+/// FR-DATA-009 "Replay with a slow disk": a replay waits for each write.
+/// A write that is longer than the interval of the periodic writes does not
+/// make the next one due at once. Before, the actor ran one command for each
+/// write, and the replay did not end.
+#[tokio::test]
+async fn fr_data_009_a_replay_runs_commands_between_slow_writes() {
+    let (_store, writer, mut gate, _) = gated_store("outbox-replay");
+    let (mut actor, origin) = camera_actor();
+    let scenario = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../testdata/scenarios/basic_ap10.json"
+    );
+    let devices = crate::sim::SimDevices::load_recording(std::path::Path::new(scenario));
+    actor.simulator = Some(devices.expect("devices"));
+    let interval = Duration::from_millis(u64::from(actor.settings.storage.stream_flush_ms));
+    let (sender, pending) = broadcast::channel(1 << 14);
+    let mut outbox = Outbox::new(&actor, Some(writer), pending, sender);
+    feed(&mut actor, origin, 0, 400_000);
+    let slow_disk = async {
+        gate.arrived().await;
+        time::sleep(interval + Duration::from_millis(50)).await;
+        gate.release();
+    };
+    tokio::join!(outbox.settle(&mut actor, false), slow_disk);
+    assert!(outbox.idle(), "a replay waits for its write");
+    feed(&mut actor, origin, 400_000, 800_000);
+    assert!(actor.periodic_save_due());
+    time::timeout(interval / 4, outbox.settle(&mut actor, false))
+        .await
+        .expect("no write before the next interval");
+    time::sleep(interval).await;
+    tokio::join!(outbox.settle(&mut actor, false), async {
+        gate.arrived().await;
+        gate.release();
+    });
+    assert!(actor.recorded_points.is_empty(), "the samples are stored");
+}

@@ -10,7 +10,7 @@
 
 use oosst_core::dataset::{FrameFormat, FrameRecord, Manifest};
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, AtomicUsize, Ordering};
 use std::sync::OnceLock;
 
 /// Lead between the arm and the first frame, µs.
@@ -34,6 +34,10 @@ pub struct Playback {
     /// Time of the first frame in the recording, µs.
     pub t0_us: i64,
     armed: AtomicBool,
+    /// The number of frames that the dataset camera delivered.
+    delivered: AtomicUsize,
+    /// The number of frames that the camera pipeline received.
+    received: AtomicUsize,
     base_us: OnceLock<i64>,
     /// The scenario time up to which the dataset microphone gave audio, µs.
     audio_until_us: AtomicI64,
@@ -68,6 +72,8 @@ impl Playback {
             rate,
             t0_us,
             armed: AtomicBool::new(false),
+            delivered: AtomicUsize::new(0),
+            received: AtomicUsize::new(0),
             base_us: OnceLock::new(),
             audio_until_us: AtomicI64::new(i64::MIN),
             decided_until_us: AtomicI64::new(i64::MIN),
@@ -78,6 +84,30 @@ impl Playback {
     /// Starts the playback at the next device request.
     pub fn arm(&self) {
         self.armed.store(true, Ordering::Release);
+    }
+
+    /// The next frame of the dataset. A camera that opens again goes on
+    /// after the last frame that it delivered.
+    pub fn next_frame(&self) -> Option<&FrameRecord> {
+        self.frames.get(self.delivered.load(Ordering::Acquire))
+    }
+
+    /// The dataset camera delivers the frame of [`Self::next_frame`].
+    pub fn frame_delivered(&self) {
+        self.delivered.fetch_add(1, Ordering::AcqRel);
+    }
+
+    /// The camera pipeline received a frame of the dataset.
+    pub fn frame_received(&self) {
+        self.received.fetch_add(1, Ordering::AcqRel);
+    }
+
+    /// The frames that the camera pipeline did not receive. The counters of
+    /// the pipeline start again when the camera opens again, so this count
+    /// does not use them (A10).
+    pub fn missing_frames(&self) -> u64 {
+        let received = self.received.load(Ordering::Acquire);
+        self.frames.len().saturating_sub(received) as u64
     }
 
     /// The scenario time of the first frame, once armed.
@@ -93,6 +123,18 @@ impl Playback {
         let base = *self.base_us.get()?;
         let last = self.frames.last().map_or(self.t0_us, |frame| frame.t_us);
         Some(base + last - self.t0_us)
+    }
+
+    /// The part of the dataset after scenario time `until_us`, s. `None`
+    /// means that nothing is done.
+    pub fn left_s(&self, until_us: Option<i64>) -> f64 {
+        let last = self.frames.last().map_or(self.t0_us, |frame| frame.t_us);
+        let length = last - self.t0_us;
+        let left = match (self.end_us(), until_us) {
+            (Some(end), Some(until)) => end.saturating_sub(until).clamp(0, length),
+            _ => length,
+        };
+        left as f64 / 1e6
     }
 
     /// The clock of the timeouts in a replay (FR-DATA-009, docs/19 §3.2),
@@ -301,6 +343,8 @@ mod tests {
             rate: 1000,
             t0_us: 1_000_000,
             armed: AtomicBool::new(false),
+            delivered: AtomicUsize::new(0),
+            received: AtomicUsize::new(0),
             base_us: OnceLock::new(),
             audio_until_us: AtomicI64::new(i64::MIN),
             decided_until_us: AtomicI64::new(i64::MIN),
@@ -365,6 +409,18 @@ mod tests {
         // The last frame was processed: the wall clock decides.
         let now = playback.clock_us(Some(5_320_000), wall_us);
         assert_eq!(timing.due(None, now), Some(DecisionTrigger::Timeout));
+    }
+
+    /// The error of a replay that does not end names what is left.
+    #[test]
+    fn fr_data_009_the_part_of_a_replay_that_is_left() {
+        let playback = playback(990_000);
+        assert_eq!(playback.left_s(None), 0.02);
+        playback.arm();
+        let base = playback.base(0).expect("armed");
+        assert_eq!(playback.left_s(Some(i64::MIN)), 0.02);
+        assert_eq!(playback.left_s(Some(base + 15_000)), 0.005);
+        assert_eq!(playback.left_s(Some(base + 2_000_000)), 0.0);
     }
 
     #[test]

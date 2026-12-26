@@ -342,6 +342,22 @@ fn fr_ext_002_microphone_presence_without_capture() {
     assert_eq!(audio.link.snapshot().present, Some(false));
 }
 
+/// FR-DATA-009 "The end waits for the last decision": a sound that the shot
+/// decider took is open until the decider sets its number again. Before,
+/// a replay on a busy host could end while the last shot waited for the disk.
+#[test]
+fn fr_data_009_a_replay_does_not_end_while_a_taken_sound_has_no_decision() {
+    let audio = AudioService::new();
+    audio.inject_candidate(-10.0, Instant::now());
+    assert!(!audio.caught_up(), "the sound is in the queue");
+    assert!(audio.pop_candidate().is_some());
+    assert!(!audio.caught_up(), "the decider has the sound");
+    assert!(audio.pop_candidate().is_none());
+    audio.set_pending_decisions(0);
+    assert!(audio.pop_candidate().is_none());
+    assert!(audio.caught_up());
+}
+
 /// FR-DATA-009, A4, A10: the dataset microphone of `replay` waits for
 /// space, so a slow DSP worker loses no sample. The audio callback path
 /// (`push` alone) still drops the oldest samples and counts them.
