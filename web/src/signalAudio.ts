@@ -58,6 +58,7 @@ export interface AudioContextLike {
   onstatechange: ((this: AudioContext, event: Event) => unknown) | null;
   createOscillator(): OscillatorNode;
   createGain(): GainNode;
+  createConstantSource(): ConstantSourceNode;
   resume(): Promise<void>;
   getOutputTimestamp?(): AudioTimestamp;
 }
@@ -147,6 +148,50 @@ export class BeepPlayer {
         }
       },
     };
+  }
+
+  /**
+   * Calls `action` at client time `atMs` with an event of the audio clock.
+   * A browser starts the timers of a page in the background up to 1 s late,
+   * but not this event. Returns the function that cancels the call, or null
+   * when the sound is not on.
+   */
+  callAt(atMs: number, action: () => void): (() => void) | null {
+    const context = this.audio();
+    if (context?.state !== 'running') return null;
+    let cancel: () => void;
+    // The audio clock moves in steps of one buffer, so the event can be some
+    // milliseconds early. A second event then waits for the rest.
+    const wait = () => {
+      cancel = this.after(context, Math.max(0, atMs - this.now()), () =>
+        this.now() < atMs ? wait() : action(),
+      );
+    };
+    wait();
+    return () => cancel();
+  }
+
+  /** Calls `action` after `waitMs` on the audio clock. Returns the function that cancels the call. */
+  private after(context: AudioContextLike, waitMs: number, action: () => void): () => void {
+    // A browser can ignore a source without a connection to the output.
+    const source = context.createConstantSource();
+    const silence = context.createGain();
+    silence.gain.value = 0;
+    source.connect(silence);
+    silence.connect(context.destination);
+    const end = () => {
+      source.onended = null;
+      source.disconnect();
+      silence.disconnect();
+    };
+    source.onended = () => {
+      end();
+      action();
+    };
+    source.start();
+    // Not `audioTime`: the output latency would make the event early.
+    source.stop(context.currentTime + waitMs / 1000);
+    return end;
   }
 
   /** The audio clock time (s) of client time `atMs`, not before the current audio time. */
