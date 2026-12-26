@@ -46,6 +46,12 @@ We do not know them yet. They depend on many things: the frame rate and the reso
 
 If the **Diagnostics** view shows dropped frames, select a camera mode with a lower frame rate or a lower resolution. Tell us how OOSST works on your computer: open an issue with the computer model, the operating system and the camera mode. Your results help us to write the requirements.
 
+## Can I use OOSST in my language?
+
+The user guide: yes. Open it with **Help**, and let the browser translate the page.
+
+The app: not yet. It has English texts only. OOSST tells the browser not to translate the app, because a translated page can show an old score. If you can help with a translation, see [Support OOSST](support.md).
+
 ## Why is OOSST free? Why do you not sell it?
 
 I do not want to fight the commercial products on commercial terms. I want to give OOSST to the community. I believe in open source, and I believe that the beautiful sport of shooting needs all the help from the community that it can get.
