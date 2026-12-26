@@ -302,3 +302,46 @@ Priority: S (Should) · Milestone: M9 · Ref: 13 §3.1
 #### Scenario: Complete setup
 - **WHEN** the camera, the microphone and the calibration are `ok` or `warn`
 - **THEN** the Live view shows no guide
+
+### Requirement: FR-UI-011 The Back button and a reload keep the user in the app
+Each change of the view SHALL add one step to the browser history, so the Back button of the browser returns to the view before. The address of the page SHALL name the view, so a reload and a copied link show the same view. The selection of a tool or of a settings group SHALL add no step.
+
+Priority: S (Should) · Milestone: M9 · Ref: 13 §2
+
+#### Scenario: Back and Forward
+- **WHEN** the user opens History, Settings, Tools, Coach and Diagnostics from the Live view, and then goes back five times and forward one time (`web/e2e/browserBack.spec.ts`)
+- **THEN** the app shows Coach, Tools, Settings, History and Live, and then History
+
+#### Scenario: No step without a change of the view
+- **WHEN** the user selects the History view two times, opens Settings, selects the group "Station" and goes back two times
+- **THEN** the app shows History after the first step and Live after the second step
+
+#### Scenario: Reload
+- **WHEN** the user reloads the page in each view
+- **THEN** the same view shows
+
+### Requirement: FR-UI-012 High-contrast mode of the operating system
+In the high-contrast mode of the operating system (`forced-colors: active`), the UI SHALL show each selected item in the selection colours of the palette, and SHALL keep the colours of legends, bars and marks. The palette SHALL select the dark or the light theme, so the charts are readable. The Theme select SHALL then be disabled with the reason, and the browser SHALL keep the stored theme.
+
+Priority: S (Should) · Milestone: M9 · Ref: 13 §12
+
+#### Scenario: Selected items
+- **WHEN** the browser has forced colours and the user opens each main view (`web/e2e/highContrast.spec.ts`)
+- **THEN** in each tab list only the selected tab has the background colour `SelectedItem`, and the current tool differs from the other tools
+
+#### Scenario: Legends and bars
+- **WHEN** the browser has forced colours
+- **THEN** the entries of the trace legend, of the graph key and of the envelope legend have different colours, and the microphone level bar differs from its track
+
+#### Scenario: Theme from the palette
+- **WHEN** the stored theme is dark and the forced palette is light, then dark, and then the mode ends
+- **THEN** the root element has `data-theme="light"`, then `dark`, the Theme select is disabled during the mode, and after it the stored theme shows and the select is enabled
+
+### Requirement: FR-UI-013 Long names fit in each view
+A session, shooter or equipment name of the maximum length SHALL not make a view wider than the window, on a computer, a tablet and a phone, also when the name has no space. A name SHALL not cover the controls of its row.
+
+Priority: S (Should) · Milestone: M9 · Ref: 13 §12
+
+#### Scenario: Name of 80 characters without a space
+- **WHEN** a session, a shooter and an equipment profile have such a name, and the user opens Live, Coach, History and Settings → Library in a window of 1280 px, 820 px and 390 px (`web/e2e/longNames.spec.ts`)
+- **THEN** no page is wider than its window, also when a select has the name as an option, and the name in a library row does not cover the buttons
