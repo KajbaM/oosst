@@ -68,6 +68,18 @@ Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-re
 - **WHEN** a client sends `[]`, `7`, `null`, text that is not JSON, or an object with only an unknown field to each `POST`, `PUT` and `PATCH` route of the router except the session file import (`crates/oosst-station/src/api_route_tests.rs`)
 - **THEN** each route refuses the body with a JSON error body, a body that is not an object gets 400 `invalid_args`, and the settings, the session, the presets, the targets, the shooters and the equipment do not change; a route without a request body ignores the fields of an object
 
+#### Scenario: Body without the JSON content type
+- **WHEN** a client sends `{}` with the content type `text/plain` to each `POST`, `PUT` and `PATCH` route with a JSON body, except `POST /api/v1/pairing/complete` and `/claim` (`crates/oosst-station/src/api_route_tests.rs`)
+- **THEN** each route answers 400 `invalid_args`, the message names `Content-Type`, and no stored data changes; a request without a body stays valid for the recompute of a session and the start of the calibration wizard
+
+#### Scenario: A refused settings patch names each setting
+- **WHEN** a client sends a settings patch with an unknown setting, `d1.threshold` 300, `kf.q` 0.0 and `trace.gap_break_ms` 5 (`crates/oosst-core/src/settings/tests.rs`)
+- **THEN** the answer has one problem for each of the four settings with its name, also for a value that the type of the setting cannot hold, and no setting changes
+
+#### Scenario: The schema check of a preset and a target of a client
+- **WHEN** a client sends each bundled preset and each built-in target, or a preset or target with two wrong fields (`crates/oosst-core/src/session/tests_presets.rs`, `crates/oosst-core/src/targets.rs`)
+- **THEN** the result is equal to the parse of the stored document, and an error names the path of each wrong field
+
 #### Scenario: Wrong path and query values get invalid_args
 - **WHEN** a client sends the text `x` for a number in the path or in the query (`crates/oosst-station/src/api_route_tests.rs`)
 - **THEN** the station answers 400 with the JSON error body of docs/17 and the code `invalid_args`
