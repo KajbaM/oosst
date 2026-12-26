@@ -161,13 +161,17 @@ Priority: M (Must) · Milestone: M9 · Ref: 20 M9 · Origin: project owner reque
 - **THEN** the page follows `docs/user/STYLE.md`, and the link check of CI finds no broken link
 
 ### Requirement: NFR-USA-008 In-app help is available offline
-Each main view SHALL have a Help link that opens its user guide page. The station SHALL serve the guide from the binary, with no outbound network call (A14).
+Each main view SHALL have a Help link that opens its user guide page. The station SHALL serve the guide from the binary, with no outbound network call (A14). The address `/help/` SHALL open the first page of the guide.
 
 Priority: S (Should) · Milestone: M9 · Ref: 13 §1 · Origin: project owner request, 2026-11-20
 
 #### Scenario: Help link
 - **WHEN** the user selects Help in the Calibration view
 - **THEN** the browser opens `/help/setup/calibration.html` from the station, with no network access needed
+
+#### Scenario: Address without a page name
+- **WHEN** the user opens `/help` or `/help/`
+- **THEN** the station redirects the browser to `/help/index.html`
 
 ### Requirement: NFR-USA-009 A view shows only the current data
 A view that reads data from the station SHALL show only the data of its current subject, for example the selected session or camera. It SHALL ignore a late answer. It SHALL show an error when a read fails, and SHALL remove this error after the next good answer. A view that reads again and again SHALL wait for an answer before the next read.
