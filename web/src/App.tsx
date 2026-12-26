@@ -926,6 +926,12 @@ export default function App() {
         return line && sections.tab
           ? { ...banner, action: { label: t('app.openSettings'), onClick: () => openSettings(line.group) } }
           : banner;
+      // A tablet in full screen has no reload control of its own.
+      if (banner.id === 'version')
+        return {
+          ...banner,
+          action: { label: t('viewError.reload'), onClick: () => window.location.reload() },
+        };
       const group = bannerGroup(banner.id);
       return group
         ? { ...banner, action: { label: t('app.openSettings'), onClick: () => openSettings(group) } }

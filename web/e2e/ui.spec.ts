@@ -1332,3 +1332,21 @@ test('NFR-REL-007 an error of the Live graphs keeps the target and the session c
   await expect(page.locator('.session-bar').getByRole('heading', { name: 'UI fixture' })).toBeVisible();
   await expect(page.getByRole('tab', { name: 'Shots' })).toBeVisible();
 });
+
+test('FR-UI-004 a page from before an update loads the new version with one button', async ({ page }) => {
+  let updated = true;
+  await page.route('**/api/v1/diagnostics', async (route) => {
+    const real = (await (await route.fetch()).json()) as { station: { core_version: string } };
+    if (updated) real.station.core_version = '9.9.9';
+    await route.fulfill({ json: real });
+  });
+  await page.goto('/');
+  const version = page.locator('[data-banner="version"]');
+  await expect(version).toContainText('station runs 9.9.9');
+  updated = false;
+  const loaded = page.waitForEvent('load');
+  await version.getByRole('button', { name: 'Load the page again' }).click();
+  await loaded;
+  await expect(page.locator('.status-footer')).toBeVisible();
+  await expect(version).toHaveCount(0);
+});
