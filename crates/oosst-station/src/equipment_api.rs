@@ -22,7 +22,6 @@ use crate::history::profile_delete::ProfileDelete;
 use crate::shooters_api::{blocking, in_use, open_session, store, ApiError};
 use crate::{AppState, Command};
 use axum::{
-    body::Bytes,
     extract::{Path, State},
     http::StatusCode,
     Json,
@@ -43,13 +42,6 @@ fn not_found() -> ApiError {
         "not_found",
         "Equipment profile not found",
     )
-}
-
-fn parse(body: &Bytes, create: bool) -> Result<EquipmentPatch, ApiError> {
-    let patch: EquipmentPatch = serde_json::from_slice(body).map_err(|error| {
-        ApiError::new(StatusCode::BAD_REQUEST, "invalid_args", error.to_string())
-    })?;
-    patch.validate(create).map_err(ApiError::invalid)
 }
 
 fn current_id(state: &AppState) -> Option<String> {
@@ -78,9 +70,9 @@ pub async fn get(
 /// `POST /api/v1/equipment`: 201 with the new profile.
 pub async fn create(
     State(state): State<AppState>,
-    body: Bytes,
+    Json(patch): Json<EquipmentPatch>,
 ) -> Result<(StatusCode, Json<Value>), ApiError> {
-    let patch = parse(&body, true)?;
+    let patch = patch.validate(true).map_err(ApiError::invalid)?;
     let row = store(&state)?
         .writer()
         .equipment_create(patch)
@@ -94,9 +86,9 @@ pub async fn create(
 pub async fn update(
     State(state): State<AppState>,
     Path(id): Path<String>,
-    body: Bytes,
+    Json(patch): Json<EquipmentPatch>,
 ) -> Result<Json<Value>, ApiError> {
-    let patch = parse(&body, false)?;
+    let patch = patch.validate(false).map_err(ApiError::invalid)?;
     // The lock keeps the stored profile and the equipment layer the same: a
     // settings patch between the two steps would lose one of the changes.
     let _layers = LAYERS.lock().await;

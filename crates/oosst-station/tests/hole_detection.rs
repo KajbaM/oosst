@@ -5,7 +5,7 @@
 
 mod common;
 
-use common::{json_request, start};
+use common::{request, start};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -42,12 +42,6 @@ fn scenario(folder: &Path, count: u32) -> String {
     let file = folder.join("holes.json");
     std::fs::write(&file, scenario.to_string()).expect("scenario file");
     file.to_string_lossy().into_owned()
-}
-
-async fn request(port: u16, method: &str, path: &str, body: Option<Value>) -> Value {
-    let (status, body) = json_request(port, method, path, body).await;
-    assert_eq!(status, 200, "{method} {path}: {body}");
-    body
 }
 
 async fn session_when(port: u16, what: &str, accept: impl Fn(&Value) -> bool) -> Value {

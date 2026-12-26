@@ -24,6 +24,7 @@ Other rules:
 - Only `main` saves build caches. GitHub keeps 10 GB of caches for the repository, and a pull request can read only its own caches and the caches of its base branch and of `main`.
 - The CI job `rust-arm64` runs the two parts of `cargo xtask ci` on a Linux arm64 runner (`ubuntu-24.04-arm`), with the golden replay (NFR-PORT-006, change `raspberry-pi-station`). It does not run the e2e suite.
 - `oosst-core` must contain `#![forbid(unsafe_code)]`.
+- The code scanning of GitHub (CodeQL, default setup) must have no open alert. Correct the code; do not dismiss an alert for code that can change. The model pack in `.github/codeql/extensions/oosst-rust` tells CodeQL which function checks a client value (`oosst_core::settings::validate::checked`). A parse of a client value without this check stays an alert (NFR-SEC-003, change `typed-request-bodies`).
 - `unsafe` in adapters is allowed only in small modules that document their invariants.
 
 ## 2. Test pyramid

@@ -14,11 +14,12 @@ use crate::{
     session_stats::{SeriesKey, DEFAULT_SERIES_SIZE},
     AimPosition, Score, Target,
 };
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// Which recorded shots a last-shot correction repositions. Every scope
 /// also applies the new zero to all future samples.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum CorrectionScope {
     /// The corrected shot and everything after it (earlier shots keep

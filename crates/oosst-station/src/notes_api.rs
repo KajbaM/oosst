@@ -24,7 +24,6 @@ use crate::session_actor::{notes::writer_error, Command, CommandError};
 use crate::shooters_api::ApiError as BodyError;
 use crate::{AppState, ServerEvent};
 use axum::{
-    body::Bytes,
     extract::{Path, State},
     http::StatusCode,
     response::{IntoResponse, Response},
@@ -58,7 +57,7 @@ struct AddArgs {
 /// the session, as in the other stored-session routes.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct AddBody {
+pub struct AddBody {
     #[serde(default)]
     shot_number: Option<u32>,
     #[serde(default)]
@@ -203,24 +202,16 @@ fn refused(error: &CommandError) -> Response {
 async fn respond(
     state: &AppState,
     id: String,
-    change: Result<AnnotationChange, CommandError>,
+    change: AnnotationChange,
     status: StatusCode,
 ) -> Response {
-    let change = match change.and_then(|change| {
-        change.validate().map_err(CommandError::meta)?;
-        Ok(change)
-    }) {
-        Ok(change) => change,
-        Err(error) => return refused(&error),
-    };
+    if let Err(error) = change.validate() {
+        return refused(&CommandError::meta(error));
+    }
     match run(state, Some(id), change).await {
         Ok(data) => (status, Json(data)).into_response(),
         Err(error) => refused(&error),
     }
-}
-
-fn body<T: DeserializeOwned>(bytes: &Bytes) -> Result<T, CommandError> {
-    serde_json::from_slice(bytes).map_err(|error| CommandError::args(error.to_string()))
 }
 
 /// `GET /api/v1/sessions/{id}/annotations`: the annotations in the order
@@ -249,27 +240,25 @@ pub async fn add(
     Path(id): Path<String>,
     Extension(role): Extension<Role>,
     paired: Option<Extension<Paired>>,
-    bytes: Bytes,
+    Json(args): Json<AddBody>,
 ) -> Response {
     let client_name = match paired {
         Some(Extension(client)) => client.client_name,
         None => crate::network::lane(&state.app_settings.current().station).name,
     };
-    let change = body::<AddBody>(&bytes).map(|args| {
-        AnnotationChange::Add(NewAnnotation {
-            shot: args.shot_number.map(ShotRef::Number),
-            t_us: args.t_us,
-            text: args.text,
-            author_role: author_role(role),
-            client_name,
-        })
+    let change = AnnotationChange::Add(NewAnnotation {
+        shot: args.shot_number.map(ShotRef::Number),
+        t_us: args.t_us,
+        text: args.text,
+        author_role: author_role(role),
+        client_name,
     });
     respond(&state, id, change, StatusCode::CREATED).await
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct EditBody {
+pub struct EditBody {
     text: String,
 }
 
@@ -277,12 +266,12 @@ struct EditBody {
 pub async fn edit(
     State(state): State<AppState>,
     Path((id, annotation_id)): Path<(String, String)>,
-    bytes: Bytes,
+    Json(edit): Json<EditBody>,
 ) -> Response {
-    let change = body::<EditBody>(&bytes).map(|edit| AnnotationChange::Edit {
+    let change = AnnotationChange::Edit {
         id: annotation_id,
         text: edit.text,
-    });
+    };
     respond(&state, id, change, StatusCode::OK).await
 }
 
@@ -293,5 +282,5 @@ pub async fn delete(
     Path((id, annotation_id)): Path<(String, String)>,
 ) -> Response {
     let change = AnnotationChange::Delete { id: annotation_id };
-    respond(&state, id, Ok(change), StatusCode::OK).await
+    respond(&state, id, change, StatusCode::OK).await
 }

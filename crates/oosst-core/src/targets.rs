@@ -76,6 +76,19 @@ impl Target {
         Ok(target)
     }
 
+    /// Parses and validates the target document of a client (FR-SCO-001,
+    /// NFR-SEC-003). The error names the path of each refused field.
+    ///
+    /// # Errors
+    ///
+    /// As [`Target::load`].
+    pub fn from_client(document: serde_json::Value) -> Result<Target, TargetError> {
+        let target: Target = crate::settings::parse_client_value(document)
+            .map_err(|errors| TargetError::Parse(errors.join("; ")))?;
+        target.validate()?;
+        Ok(target)
+    }
+
     /// The target with the effective projectile diameter of a session
     /// (FR-SCO-006). Scores, corrections, metrics and drawings read
     /// `default_projectile_diameter_mm`, so all of them use this diameter.
@@ -287,6 +300,26 @@ mod tests {
             let target = Target::load(json).unwrap_or_else(|e| panic!("{e}"));
             assert!(target.detection_reference.is_some());
         }
+    }
+
+    /// NFR-SEC-003: the target document of a client gives the same target
+    /// as the parse of a stored one, and an error names each refused field.
+    #[test]
+    fn nfr_sec_003_a_client_target_goes_through_the_schema() {
+        for json in BUILT_IN {
+            let stored = Target::load(json).expect("built-in target");
+            let client = Target::from_client(serde_json::from_str(json).expect("json"));
+            assert_eq!(
+                format!("{:?}", client.expect("target")),
+                format!("{stored:?}")
+            );
+        }
+        let mut wrong = custom();
+        wrong["rings"][0]["score"] = json!("ten");
+        wrong["black"]["diameter_mm"] = json!(null);
+        let error = Target::from_client(wrong).expect_err("refused").to_string();
+        assert!(error.contains("rings[0].score"), "{error}");
+        assert!(error.contains("black.diameter_mm"), "{error}");
     }
 
     #[test]

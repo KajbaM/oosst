@@ -134,6 +134,24 @@ fn fr_mod_005_random_duration_refuses_an_unknown_field() {
     Preset::from_json(json).expect("the bundled preset still loads");
 }
 
+/// NFR-SEC-003: the preset document of a client gives the same preset as
+/// the parse of a stored one, and an error names each refused field.
+#[test]
+fn nfr_sec_003_a_client_preset_goes_through_the_schema() {
+    for (id, json) in PRESETS {
+        let stored = Preset::from_json(json).expect("bundled preset");
+        let document = serde_json::from_str(json).expect("json");
+        let client = Preset::from_client(document).unwrap_or_else(|e| panic!("{id}: {e}"));
+        assert_eq!(client, stored, "{id}");
+    }
+    let mut wrong: serde_json::Value = serde_json::from_str(PRESETS[0].1).expect("json");
+    wrong["phases"][0]["kind"] = serde_json::json!("lunch");
+    wrong["phases"][0]["bogus"] = serde_json::json!(1);
+    let error = Preset::from_client(wrong).expect_err("refused").to_string();
+    assert!(error.contains("phases[0].kind"), "{error}");
+    assert!(error.contains("phases[0].bogus"), "{error}");
+}
+
 /// FR-MOD-005, docs/12 §6: the validator refuses a preset whose schedule
 /// is too large to build, and names each field.
 #[test]

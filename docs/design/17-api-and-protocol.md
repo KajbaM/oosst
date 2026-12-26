@@ -491,6 +491,8 @@ The settings routes with a list of problems (`{"errors": […]}`, §4.2) keep th
 
 *Added 2026-12-11 (NFR-SEC-003, `api-body-limit`).* A request body may have at most 2 MiB (`API_BODY_LIMIT`). A larger body gets 413 with the code `too_large` before a handler reads it, and nothing changes. Only `POST /api/v1/history/import` (a session file) has a larger limit, 1 GiB.
 
+*Added 2026-12-26 (NFR-SEC-003, `typed-request-bodies`).* A request with a JSON body must have the content type `application/json`. Without it, the station answers 400 `invalid_args` and does not read the body. Two routes have only optional fields and accept a request without a body: `POST /api/v1/sessions/{id}/recompute` and `POST /api/v1/calibration/wizard`. `POST /api/v1/pairing/complete` and `/claim` do not check the content type.
+
 A JSON request body must match the type of its route. An unknown field, a missing required field or a wrong type gives 400 `invalid_args`; the message names the field. The station does not ignore a misspelled field (A10).
 
 *Added 2026-12-22 (NFR-SEC-003, `api-input-validation`).* A request body must be a JSON object. The station refuses an array, a number, `null` and text that is not JSON with 400 `invalid_args`. A wrong value in the path or in the query gets the same answer. Only `POST /api/v1/history/import` takes a file.

@@ -24,15 +24,16 @@ use crate::history::{
     correction::ShotCorrection, exclusion::ShotExclusion, kind::ShotKindChange, query::Rows,
     query::SessionFilter, recalibration::Recalibration, HistoryStore,
 };
+use crate::json_body::JsonOrDefault;
 use crate::session_actor::{Command, StoredJob};
 use crate::AppState;
 use axum::{
-    body::Bytes,
     extract::{Path, Query, State},
     http::{header, HeaderValue, StatusCode},
     response::{IntoResponse, Response},
     Extension, Json,
 };
+use oosst_core::session::SessionMetaPatch;
 use oosst_core::stream::StreamKind;
 use serde::Deserialize;
 use serde_json::Value;
@@ -241,14 +242,8 @@ pub struct RecomputeRequest {
 pub async fn recompute(
     State(state): State<AppState>,
     Path(id): Path<String>,
-    body: Bytes,
+    JsonOrDefault(request): JsonOrDefault<RecomputeRequest>,
 ) -> Result<Json<Value>, ApiError> {
-    let request: RecomputeRequest = if body.is_empty() {
-        RecomputeRequest::default()
-    } else {
-        serde_json::from_slice(&body)
-            .map_err(|error| (StatusCode::BAD_REQUEST, error.to_string()))?
-    };
     let control_ms = request
         .params
         .control_time_ms
@@ -385,10 +380,8 @@ pub async fn exclude_shot(
 pub async fn set_kind(
     State(state): State<AppState>,
     Path(id): Path<String>,
-    body: Bytes,
+    Json(request): Json<ShotKindChange>,
 ) -> Result<Json<Value>, ApiError> {
-    let request: ShotKindChange = serde_json::from_slice(&body)
-        .map_err(|error| (StatusCode::BAD_REQUEST, format!("Invalid request: {error}")))?;
     stored_job(&state, id, StoredJob::SetKind(request)).await
 }
 
@@ -401,16 +394,9 @@ pub async fn set_kind(
 pub async fn update(
     State(state): State<AppState>,
     Path(id): Path<String>,
-    body: Bytes,
+    Json(patch): Json<SessionMetaPatch>,
 ) -> Response {
     use crate::shooters_api::ApiError as BodyError;
-    let patch = match serde_json::from_slice::<oosst_core::session::SessionMetaPatch>(&body) {
-        Ok(patch) => patch,
-        Err(error) => {
-            return BodyError::new(StatusCode::BAD_REQUEST, "invalid_args", error.to_string())
-                .into_response()
-        }
-    };
     if let Err(error) = patch.validate() {
         return crate::session_api::meta_refused(&crate::session_actor::CommandError::meta(error));
     }

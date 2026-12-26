@@ -44,6 +44,7 @@ mod hub_range;
 mod hub_relay;
 mod hub_stations_api;
 mod inputs;
+mod json_body;
 mod keep_awake;
 mod library_lock;
 mod locations;

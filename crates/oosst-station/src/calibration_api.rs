@@ -19,7 +19,6 @@ use crate::history::calibration::VersionReason;
 use crate::shooters_api::{blocking, store, ApiError};
 use crate::AppState;
 use axum::{
-    body::Bytes,
     extract::{Path, Query, State},
     http::StatusCode,
     Json,
@@ -102,8 +101,8 @@ fn conflict(message: impl Into<String>) -> ApiError {
 
 /// Checks a `PATCH …/current` body against the settings schema (A3) and
 /// returns the target and the fields to change.
-fn parse_change(body: &Bytes) -> Result<(String, Map<String, Value>), ApiError> {
-    let Ok(Value::Object(mut fields)) = serde_json::from_slice(body) else {
+fn parse_change(body: Value) -> Result<(String, Map<String, Value>), ApiError> {
+    let Value::Object(mut fields) = body else {
         return Err(invalid("body", "The body must be a JSON object"));
     };
     let target_id = match fields.remove("target_id") {
@@ -151,9 +150,9 @@ async fn refuse_during_session(state: &AppState, message: &str) -> Result<(), Ap
 /// session samples are not recomputed, and in simulator mode.
 pub async fn update_current(
     State(state): State<AppState>,
-    body: Bytes,
+    Json(body): Json<Value>,
 ) -> Result<Json<Value>, ApiError> {
-    let (target_id, fields) = parse_change(&body)?;
+    let (target_id, fields) = parse_change(body)?;
     refuse_during_session(
         &state,
         "End the session before you change the orientation or the roll",

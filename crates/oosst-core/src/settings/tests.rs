@@ -120,11 +120,33 @@ fn m0_patch_rejects_out_of_range_unknown_and_malformed_values() {
     assert!(patch_err(json!({"trace": {"outside_hold_ms": 99}})).contains("minimum"));
     assert!(patch_err(json!({"station": {"port": 80}})).contains("minimum"));
     assert!(patch_err(json!({"audio": {"abs_threshold_db": -90}})).contains("minimum"));
-    assert!(patch_err(json!({"d1": {"threshold": 300}})).contains("u8"));
-    assert!(patch_err(json!({"d1": {"thresold": 1}})).contains("unknown field"));
+    assert!(patch_err(json!({"d1": {"threshold": 300}}))
+        .contains("d1.threshold: 300 is above the maximum 255"));
+    assert!(patch_err(json!({"d1": {"thresold": 1}})).contains("d1.thresold: unknown field"));
     assert!(patch_err(json!({"trace": {"gap_break_ms": 5}})).contains("auto"));
     assert!(patch_err(json!({"calibration": {"zero_mm": [0.0, 600.0]}})).contains("maximum"));
-    assert!(patch_err(json!({"metrics": {"da_mode": "nope"}})).contains("unknown variant"));
+    assert!(patch_err(json!({"metrics": {"da_mode": "nope"}}))
+        .contains("metrics.da_mode: \"nope\" is not one of"));
+}
+
+/// NFR-SEC-003: the answer to a refused patch names each refused setting,
+/// also one with a value that the type of the setting cannot hold.
+#[test]
+fn nfr_sec_003_a_refused_patch_names_each_setting() {
+    let patch = json!({"bogus": 1, "d1": {"threshold": 300}, "kf": {"q": 0.0}, "trace": {"gap_break_ms": 5}});
+    let errors = Settings::default().apply_patch(&patch).unwrap_err().0;
+    assert_eq!(errors.len(), 4, "{errors:?}");
+    for text in [
+        "bogus: unknown field",
+        "d1.threshold: 300 is above the maximum 255",
+        "kf.q: 0 is below the minimum",
+        "trace.gap_break_ms: ",
+    ] {
+        assert!(
+            errors.iter().any(|error| error.contains(text)),
+            "{errors:?}"
+        );
+    }
 }
 
 /// FR-SET-001: a smallest disc above the largest one refuses each disc.
@@ -218,9 +240,14 @@ fn fr_det_005_detector_selection_settings_validate() {
     );
     // An empty consensus set, a duplicate or an unknown method is rejected.
     assert!(patch_err(json!({"detector": {"consensus_set": []}})).contains("at least 1"));
-    assert!(patch_err(json!({"detector": {"consensus_set": ["D1", "D5"]}})).contains("unknown"));
-    assert!(patch_err(json!({"detector": {"primary": "D9"}})).contains("unknown"));
-    assert!(patch_err(json!({"detector": {"fusion": "fastest"}})).contains("unknown"));
+    assert!(
+        patch_err(json!({"detector": {"consensus_set": ["D1", "D5"]}}))
+            .contains("\"D5\" is not one of")
+    );
+    assert!(patch_err(json!({"detector": {"primary": "D9"}}))
+        .contains("detector.primary: \"D9\" is not one of"));
+    assert!(patch_err(json!({"detector": {"fusion": "fastest"}}))
+        .contains("detector.fusion: \"fastest\" is not one of"));
     assert!(patch_err(json!({"detector": {"cascade_refine": "yes"}})).contains("bool"));
     assert!(Settings::validate_leaf("detector.consensus_set", &json!([])).is_err());
     assert!(Settings::validate_leaf("detector.consensus_set", &json!(["D2"])).is_ok());
@@ -489,6 +516,26 @@ fn nfr_main_007_legacy_classic_preset_value_still_loads() {
     let unknown: Result<Settings, _> =
         serde_json::from_value(serde_json::json!({"display": {"trace_color_preset": "neon"}}));
     assert!(unknown.is_err());
+}
+
+/// FR-SET-001 (A12): a stored document with a value of a former schema
+/// loads through the schema check. The parse alone also accepts it.
+#[test]
+fn fr_set_001_former_value_names_pass_the_schema_check() {
+    let legacy = format!("{}_classic", ["sc", "att"].concat());
+    for (key, stored, current) in [
+        ("trace_color_preset", "classic", "oosst_default"),
+        ("trace_color_preset", legacy.as_str(), "oosst_default"),
+        ("show_shots", "all", "session"),
+    ] {
+        let mut document = json!({"display": {}});
+        document["display"][key] = json!(stored);
+        let parsed: Settings = serde_json::from_value(document.clone()).expect("parse");
+        let settings = Settings::default().apply_patch(&document).expect("patch");
+        assert_eq!(settings, parsed, "{key} {stored}");
+        let saved = serde_json::to_value(&settings).expect("json");
+        assert_eq!(saved["display"][key], current, "{key} {stored}");
+    }
 }
 
 /// Q-PAR-1 (2026-11-27): `shot.velocity_lead_ms` is retired. A document with

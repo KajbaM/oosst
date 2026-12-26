@@ -100,7 +100,7 @@ pub fn checked(mut document: Value, id: &str) -> Result<(Preset, String), Preset
     if let Some(object) = document.as_object_mut() {
         object.insert("id".to_owned(), Value::String(id.to_owned()));
     }
-    let preset = Preset::from_json(&document.to_string())?;
+    let preset = Preset::from_client(document)?;
     let text = serde_json::to_string(&preset).map_err(|e| PresetError::Parse(e.to_string()))?;
     Ok((preset, text))
 }

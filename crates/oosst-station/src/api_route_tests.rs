@@ -21,7 +21,6 @@ const NO_BODY: &[&str] = &[
     "POST /api/v1/calibration/wizard/retry",
     "POST /api/v1/calibration/wizard/skip",
     "POST /api/v1/session/camera-shot",
-    "POST /api/v1/pairing/start",
     "PUT /api/v1/devices/sensors/{id}",
 ];
 
@@ -176,8 +175,19 @@ fn fr_net_008_the_route_table_of_docs_17_matches_the_station() {
     assert!(named > 100, "{named} routes in the text");
 }
 
-/// Sends `body` to the router of `rig` as the owner.
+/// Sends the JSON text `body` to the router of `rig` as the owner.
 async fn send(rig: &Rig, method: &str, path: &str, body: &'static str) -> (u16, Value) {
+    send_as(rig, method, path, "application/json", body).await
+}
+
+/// Sends `body` with the content type `kind` as the owner.
+async fn send_as(
+    rig: &Rig,
+    method: &str,
+    path: &str,
+    kind: &str,
+    body: &'static str,
+) -> (u16, Value) {
     use tower::ServiceExt as _;
     let port = rig.addr.port();
     let request = axum::http::Request::builder()
@@ -185,7 +195,7 @@ async fn send(rig: &Rig, method: &str, path: &str, body: &'static str) -> (u16, 
         .uri(path)
         .header("host", format!("127.0.0.1:{port}"))
         .header("origin", format!("http://127.0.0.1:{port}"))
-        .header("content-type", "application/json")
+        .header("content-type", kind)
         .body(axum::body::Body::from(body))
         .expect("request");
     let owner = crate::access::TestRole(crate::access::Role::Owner);
@@ -267,6 +277,58 @@ async fn nfr_sec_003_each_write_route_refuses_an_invalid_body() {
         before,
         "a refused request changed data"
     );
+}
+
+/// The pairing routes for a client without a token. They count the attempt
+/// before they read the body (FR-NET-003).
+const ATTEMPT_FIRST: &[&str] = &[
+    "POST /api/v1/pairing/complete",
+    "POST /api/v1/pairing/claim",
+];
+
+/// NFR-SEC-003 "Body without the JSON content type": each route with a body
+/// refuses the body before it reads a field, and nothing changes.
+#[tokio::test]
+async fn nfr_sec_003_each_write_route_refuses_a_body_without_the_json_type() {
+    let rig = rig().await;
+    let before = stored(&rig).await;
+    let mut problems = Vec::new();
+    let mut checked = 0;
+    for (method, pattern) in write_routes() {
+        let name = format!("{method} {pattern}");
+        if pattern == crate::router::FILE_ROUTE
+            || NO_BODY.contains(&name.as_str())
+            || ATTEMPT_FIRST.contains(&name.as_str())
+        {
+            continue;
+        }
+        checked += 1;
+        let path = pattern.replace(['{', '}'], "");
+        let (status, answer) = send_as(&rig, method, &path, "text/plain", "{}").await;
+        let message = answer["error"]["message"].as_str().unwrap_or_default();
+        if (status, code(&answer)) != (400, "invalid_args") || !message.contains("Content-Type") {
+            problems.push(format!("{name}: {status} {answer}"));
+        }
+    }
+    assert!(checked > 30, "{checked} routes");
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+    assert_eq!(stored(&rig).await, before);
+}
+
+/// NFR-SEC-003: a request without a body is valid for the two routes whose
+/// fields are all optional, also with the JSON content type. The unknown
+/// session of the first route shows that the station read the request.
+#[tokio::test]
+async fn nfr_sec_003_a_route_with_optional_fields_accepts_no_body() {
+    let rig = rig().await;
+    for kind in ["application/json", "text/plain"] {
+        let path = "/api/v1/sessions/unknown/recompute";
+        let (status, answer) = send_as(&rig, "POST", path, kind, "").await;
+        assert_eq!((status, code(&answer)), (404, "not_found"), "{answer}");
+        let path = "/api/v1/calibration/wizard";
+        let (status, answer) = send_as(&rig, "POST", path, kind, "").await;
+        assert_ne!((status, code(&answer)), (400, "invalid_args"), "{answer}");
+    }
 }
 
 /// NFR-SEC-003: a wrong value in the path or in the query gets the same

@@ -589,15 +589,15 @@ async fn fr_pro_002_a_profile_change_and_a_settings_patch_at_the_same_time_agree
         let profile = tokio::spawn(update(
             State(state.clone()),
             Path(id.clone()),
-            json!({"notes": format!("round {round}")})
-                .to_string()
-                .into(),
+            axum::Json(
+                serde_json::from_value(json!({"notes": format!("round {round}")})).expect("patch"),
+            ),
         ));
         let detection = json!({"detection": {"d1": {"threshold": threshold}}});
         let layer = tokio::spawn(update(
             State(state.clone()),
             Path(id.clone()),
-            detection.to_string().into(),
+            axum::Json(serde_json::from_value(detection).expect("patch")),
         ));
         let other = state.clone();
         let patch = tokio::spawn(async move {
@@ -958,7 +958,7 @@ fn text(value: &Value) -> String {
 #[tokio::test]
 async fn fr_cal_015_manual_rotate_90_and_roll_5_create_a_version() {
     use crate::calibration_api::update_current;
-    use axum::{body::Bytes, extract::State, response::IntoResponse, Json};
+    use axum::{extract::State, response::IntoResponse, Json};
     let ManualRig {
         folder,
         store,
@@ -967,7 +967,7 @@ async fn fr_cal_015_manual_rotate_90_and_roll_5_create_a_version() {
         commands,
         state,
     } = manual_rig();
-    let patch = |body: Value| update_current(State(state.clone()), Bytes::from(body.to_string()));
+    let patch = |body: Value| update_current(State(state.clone()), Json(body));
     let status = |result: Result<Json<Value>, crate::shooters_api::ApiError>| {
         result.map_or_else(|error| error.into_response().status().as_u16(), |_| 200)
     };

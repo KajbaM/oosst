@@ -1,0 +1,9 @@
+# CodeQL model pack for the code scanning of this repository
+# (docs/design/19 §1, NFR-SEC-003). The default setup of GitHub reads it.
+name: oosst/rust-models
+version: 0.0.1
+library: true
+extensionTargets:
+  codeql/rust-all: "*"
+dataExtensions:
+  - models/**/*.yml

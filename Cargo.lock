@@ -1306,6 +1306,7 @@ dependencies = [
  "qrcode",
  "rusqlite",
  "rust-embed",
+ "schemars",
  "serde",
  "serde_json",
  "sha2",
