@@ -8,9 +8,32 @@
     <meta name="theme-color" content="#171b19" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>OOSST | Live training</title>
+    <style>
+      /* The text shows only when the app does not start in 10 s (NFR-PORT-002). */
+      .no-app {
+        max-width: 60ch;
+        margin: 20vh auto 0;
+        padding: 0 16px;
+        font:
+          18px/1.5 system-ui,
+          sans-serif;
+        animation: no-app 10s step-end;
+      }
+      @keyframes no-app {
+        from {
+          visibility: hidden;
+        }
+      }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- The app replaces this text. It is English: no catalogue is loaded here. -->
+      <p class="no-app">
+        OOSST does not start in this browser. Load the page again. If this text comes back, update the
+        browser, or use a current version of Chrome, Edge, Firefox or Safari.
+      </p>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
