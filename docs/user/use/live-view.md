@@ -31,6 +31,10 @@ The right column shows the last shot:
 
 The control-time cards show more values. The graphs show the distance from the centre and the speed before and after the shot. The [metrics reference](metrics-reference.md) tells what each value means.
 
+## Go to a different view and back
+
+The Back button of the browser returns to the view before. The back gesture of a tablet does the same. The session continues while a different view shows.
+
 ## The shot table
 
 The tabs below the graphs show the **Shots**, the **Statistics** and the **Session graphs**. The composite of the group is in the [Coach view](coach-view.md).

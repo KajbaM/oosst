@@ -85,6 +85,7 @@ A state of the view that belongs to one session, shot or camera uses `web/src/us
 
 - **Top bar:**
   - View switcher: Live, Coach, Settings, History, Tools and Diagnostics.
+    - *Added 2026-12-26 (FR-UI-011, `browser-back`):* the address of the page has the view: `/`, `/coach`, `#settings/<group>`, `#history`, `#tools/<id>` or `#diagnostics` (`web/src/viewAddress.ts`). Each change of the view adds one step to the browser history. A tool or a settings group replaces the address without a step.
   - Shooter selector, disabled while a session is running. *Not built (2026-12-03): the top bar has no shooter selector. The New session dialog has the shooter (§4).*
   - Session status: idle / running / paused, with the elapsed time.
   - Mode phase and timer.
@@ -493,7 +494,7 @@ Trend and Score-by-aiming-time charts are also available. Every graph supports *
 
 - The page heading shows the group name and one help sentence. "Rescan devices" is in the heading of the Camera group.
 - The tab list is a WAI-ARIA `tablist` with `aria-orientation="vertical"`. Only the selected tab is in the Tab order. The arrow keys move to the next or the previous group and wrap; Home and End go to the first and the last group. The panel is one `tabpanel`.
-- The URL hash `#settings/<group>` shows the group. A link with the hash opens the Settings view at the group; a `hashchange` selects the group while the view shows. Leaving the view removes the hash, as for `#tools/<id>` (§9). The view setting `settings.group` (§1.1) keeps the last group.
+- The URL hash `#settings/<group>` shows the group. A link with the hash opens the Settings view at the group; a `hashchange` selects the group while the view shows. The address of the next view replaces the hash (§2, FR-UI-011), as for `#tools/<id>` (§9). The view setting `settings.group` (§1.1) keeps the last group.
 - "Open settings" of the readiness checklist (§3) opens the group that fixes the item: camera → Camera, microphone → Sound, calibration → Calibration, disk → Station, sensors → Camera. The camera and calibration banners open Camera and Calibration.
 - Only the selected group is mounted, except the camera preview band. The band is one element for Camera, Detection and Calibration, so the preview stream continues when the user changes between these groups. In the other groups the band is hidden and the stream stops. *Refined 2026-12-16 (`ui-settings-consistency`):* in the Camera group the band shows the preview, the preview limits and the pipeline counters only. The threshold, Find target, the detection result, the scale lock and the zero show in the Detection and Calibration groups.
 - In the Detection group, the detector parameters (D2 and D3, "D1 · threshold blob", "Tracking filter and camera format") are in a `<details>` part "Advanced parameters". It is closed at each mount (`21` Q-UX-3).

@@ -38,8 +38,8 @@ import { formatBytes } from './diagnostics';
 import { HiddenSettingsGroup } from './uiMode';
 import HistoryView from './HistoryView';
 import ToolsView from './tools/ToolsView';
-import { toolFromHash } from './tools/toolsModel';
-import { bannerGroup, isSettingsHash, settingsHash, type SettingsGroup } from './settingsGroups';
+import { bannerGroup, settingsHash, type SettingsGroup } from './settingsGroups';
+import { useViewAddress } from './viewAddress';
 import AnalysisOptions from './AnalysisOptions';
 import AnalysisGraphs from './AnalysisGraphs';
 import { useAnalysisPreferences } from './analysisPreferences';
@@ -248,59 +248,22 @@ export default function App() {
     () => ({ ...sections, wizard: controlAccess.calibrationWizard, teach: controlAccess.teachShots }),
     [sections, controlAccess.calibrationWizard, controlAccess.teachShots],
   );
-  // docs/17 §1: the deep link `/coach` opens the Coach view (FR-COACH-001).
-  const [selectedView, setView] = useState<
-    'live' | 'coach' | 'settings' | 'history' | 'tools' | 'diagnostics'
-  >(() =>
-    toolFromHash(window.location.hash)
-      ? 'tools'
-      : isSettingsHash(window.location.hash)
-        ? 'settings'
-        : window.location.pathname === '/coach'
-          ? 'coach'
-          : 'live',
-  );
+  // docs/13 §2: the address of the page has the view (FR-UI-011).
+  const [selectedView, setView] = useViewAddress();
   // A role without a settings page sees the Live view (FR-NET-003).
   const view = selectedView === 'settings' && !sections.tab ? 'live' : selectedView;
-  // docs/13 §9: a `#tools/<id>` link (for example from the calibration
-  // wizard) opens the Tools view. A `#settings/<group>` link opens the
-  // Settings view at that group (FR-SET-013). Leaving the view removes the hash.
-  useEffect(() => {
-    const open = () => {
-      if (toolFromHash(window.location.hash)) setView('tools');
-      else if (isSettingsHash(window.location.hash)) setView('settings');
-    };
-    window.addEventListener('hashchange', open);
-    // The hash can change after the first render and before this listener.
-    open();
-    return () => window.removeEventListener('hashchange', open);
-  }, []);
-  const lastView = useRef(view);
-  useEffect(() => {
-    // Remove the hash only when the user leaves the Tools or the Settings view.
-    if (lastView.current === 'tools' && view !== 'tools' && toolFromHash(window.location.hash))
-      window.history.replaceState(null, '', window.location.pathname);
-    if (lastView.current === 'settings' && view !== 'settings' && isSettingsHash(window.location.hash))
-      window.history.replaceState(null, '', window.location.pathname);
-    lastView.current = view;
-  }, [view]);
-  useEffect(() => {
-    const path = view === 'coach' ? '/coach' : '/';
-    if (window.location.pathname !== path && (view === 'coach' || window.location.pathname === '/coach'))
-      window.history.replaceState(
-        null,
-        '',
-        view === 'tools' || view === 'settings' ? `${path}${window.location.hash}` : path,
-      );
-  }, [view]);
   // "Open settings" of a readiness item or a banner opens the group that
   // fixes it (FR-SET-013). The hash change also selects the group when the
   // Settings view shows already.
-  const openSettings = useCallback((group: SettingsGroup) => {
-    window.history.replaceState(null, '', `${window.location.pathname}${settingsHash(group)}`);
-    window.dispatchEvent(new HashChangeEvent('hashchange'));
-  }, []);
-  const openLive = useCallback(() => setView('live'), []);
+  const openSettings = useCallback(
+    (group: SettingsGroup) => {
+      setView('settings');
+      window.history.replaceState(null, '', `/${window.location.search}${settingsHash(group)}`);
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    },
+    [setView],
+  );
+  const openLive = useCallback(() => setView('live'), [setView]);
   // Only the Live and Coach views show the live trace. The other views
   // compute it at most once per second, for the status footer (NFR-PERF-005).
   const liveTraceShown = view === 'live' || view === 'coach';
@@ -819,7 +782,7 @@ export default function App() {
       setHistorySelection({ id: snapshot.session_id, shot });
       setView('history');
     },
-    [snapshot.session_id],
+    [snapshot.session_id, setView],
   );
 
   const nudgeAvailable =
