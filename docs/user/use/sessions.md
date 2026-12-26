@@ -26,6 +26,8 @@ A session contains your shots, traces and notes from start to end. OOSST saves i
 | **Next phase** | Ends the current phase of a match mode, for example the sighting phase. |
 | **End session** | Ends the session and shows the summary. |
 
+OOSST keeps the computer and its screen awake during the session, and for 10 minutes after a pause or the end. Do not close the lid of a laptop: it then goes to sleep, and OOSST detects no shots. A connected tablet uses its own screen timeout.
+
 ## After the session
 
 The summary shows the totals per kind of shot. **Discard session** deletes the session after a confirmation. You can undo the discard for 10 s. Every saved session is in [History](history-and-replay.md).

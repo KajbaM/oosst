@@ -77,9 +77,9 @@ flacenc = { version = "0.5", default-features = false }
 claxon = "0.4"
 
 [target.'cfg(windows)'.dependencies]
-# Free disk space of the library folder (FR-PRO-003 readiness) and the
-# 1 ms timer resolution (A4).
-windows-sys = { version = "0.101", features = ["Win32_Media", "Win32_Storage_FileSystem"] }
+# Free disk space of the library folder (FR-PRO-003 readiness), the
+# 1 ms timer resolution (A4) and the request to stay awake (NFR-REL-019).
+windows-sys = { version = "0.101", features = ["Win32_Media", "Win32_Storage_FileSystem", "Win32_System_Power"] }
 # The Media Foundation camera adapter (ADR-019, windows-support design 1):
 # COM wrappers for the source reader, the KS camera controls
 # (`IAMCameraControl`, `IAMVideoProcAmp`), the device interface list of
@@ -111,6 +111,9 @@ windows-core = "0.101"
 [target.'cfg(target_os = "linux")'.dependencies]
 # Status tray indicator (NFR-INST-002, ADR-011).
 ksni = "0.3.7"
+# The request to stay awake during a session (NFR-REL-019). The crate is
+# already in the tree through `ksni`.
+zbus = { version = "5", default-features = false, features = ["tokio"] }
 libc = "0.2"
 v4l = "0.14"
 
@@ -118,6 +121,10 @@ v4l = "0.14"
 futures-util = { version = "0.3", default-features = false, features = ["sink"] }
 tokio-tungstenite = "0.30"
 tower = { version = "0.5", default-features = false, features = ["util"] }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+# A desktop service on a socket pair, without the D-Bus of the host.
+zbus = { version = "5", default-features = false, features = ["p2p", "tokio"] }
 
 [target.'cfg(windows)'.dev-dependencies]
 # The working set and the private bytes of the station process in the soak
