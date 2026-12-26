@@ -23,6 +23,13 @@ pub enum Class {
 ///
 /// Call it only on a thread that the station started for this work.
 pub fn raise(class: Class) -> bool {
+    raise_and_tell(class, || ())
+}
+
+/// As [`raise`]. On a Linux desktop the priority can come after the return,
+/// from RealtimeKit (`realtime_kit.rs`): the answer is then false, and
+/// `later` runs when the thread has its priority.
+pub fn raise_and_tell(class: Class, later: impl FnOnce() + Send + 'static) -> bool {
     let current = std::thread::current();
     let thread = current.name().unwrap_or("");
     match platform::raise(class) {
@@ -31,17 +38,28 @@ pub fn raise(class: Class) -> bool {
             true
         }
         Err(error) => {
-            // The camera thread starts again each second while the camera is
-            // lost, so only the first refusal of each thread name warns.
-            if first_refusal(thread) {
-                tracing::warn!(thread, ?class, %error, "Could not raise the thread priority");
-            } else {
-                tracing::debug!(thread, ?class, %error, "Could not raise the thread priority");
+            if !platform::ask_desktop(later) {
+                refused(thread, &error);
             }
             false
         }
     }
 }
+
+/// Logs that `thread` stays at the normal priority. The camera thread starts
+/// again each second while the camera is lost, so only the first refusal of
+/// each thread name warns.
+pub fn refused(thread: &str, error: &str) {
+    if first_refusal(thread) {
+        tracing::warn!(thread, error, "Could not raise the thread priority");
+    } else {
+        tracing::debug!(thread, error, "Could not raise the thread priority");
+    }
+}
+
+/// The nice value of a raised thread on Linux without `SCHED_FIFO`.
+#[cfg(target_os = "linux")]
+pub const NICE: i32 = -10;
 
 /// True for the first call with this thread name.
 fn first_refusal(thread: &str) -> bool {
@@ -90,6 +108,11 @@ mod platform {
         }
     }
 
+    /// Windows gives each program the right.
+    pub fn ask_desktop(_later: impl FnOnce() + Send + 'static) -> bool {
+        false
+    }
+
     pub fn raise(class: Class) -> Result<&'static str, String> {
         let (priority, name) = priority(class);
         // SAFETY: the pseudo handle of the current thread needs no close,
@@ -116,7 +139,9 @@ mod platform {
 
 #[cfg(target_os = "linux")]
 mod platform {
-    use super::Class;
+    use super::{Class, NICE};
+
+    pub use crate::realtime_kit::ask as ask_desktop;
 
     /// `SCHED_FIFO` if permitted, else nice −10 (docs/14 §3). With
     /// `SCHED_RESET_ON_FORK`, a thread that this thread starts gets the
@@ -131,7 +156,7 @@ mod platform {
         }
         set_scheduler(libc::SCHED_OTHER, 0).map_err(|error| error.to_string())?;
         // SAFETY: on Linux, `PRIO_PROCESS` with id 0 is the calling thread.
-        if unsafe { libc::setpriority(libc::PRIO_PROCESS, 0, -10) } == 0 {
+        if unsafe { libc::setpriority(libc::PRIO_PROCESS, 0, NICE) } == 0 {
             return Ok("nice -10");
         }
         Err(std::io::Error::last_os_error().to_string())

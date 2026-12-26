@@ -535,6 +535,7 @@ fn run_capture(
         let running = &running;
         let fault = &fault;
         let _end = EndOnDrop(running);
+        let priority = std::sync::Arc::clone(&counters);
         let counters = counters.as_ref();
         let captured = &captured;
         let preview = &preview;
@@ -548,10 +549,17 @@ fn run_capture(
             .name("cam-vision".to_owned())
             .spawn(move |scope| {
                 let _fault = FaultOnPanic(fault);
-                counters.vision_priority_raised.store(
-                    crate::thread_priority::raise(crate::thread_priority::Class::High),
-                    Ordering::Relaxed,
-                );
+                let raised = move || {
+                    priority
+                        .vision_priority_raised
+                        .store(true, Ordering::Relaxed)
+                };
+                if crate::thread_priority::raise_and_tell(
+                    crate::thread_priority::Class::High,
+                    raised.clone(),
+                ) {
+                    raised();
+                }
                 let mut app = settings.tracking.app.load_full();
                 let mut target = settings.tracking.target_id.load_full();
                 let measure_radius = &settings.tracking.measure_radius;
