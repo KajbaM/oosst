@@ -7,6 +7,8 @@
 //! CSV follows RFC 4180: a comma separator, CRLF line ends, a header row,
 //! and double quotes around a field with a comma, a quote, CR or LF.
 //! Scores stay integer tenths; only `score_dec` formats them (A16).
+//! [`CsvFormat::DecimalComma`] is for a spreadsheet of a region with a
+//! decimal comma: it reads "1.250" as 1250 and a comma as a decimal sign.
 
 use std::collections::BTreeMap;
 
@@ -140,23 +142,60 @@ pub fn format_tenths(tenths: i32) -> String {
     format!("{sign}{}.{}", abs / 10, abs % 10)
 }
 
-/// A field of a CSV line, quoted when necessary (RFC 4180).
-fn field(text: &str) -> String {
-    if text.contains([',', '"', '\r', '\n']) {
-        format!("\"{}\"", text.replace('"', "\"\""))
-    } else {
-        text.to_owned()
+/// The form of a CSV file (docs/16 §7).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CsvFormat {
+    /// RFC 4180: a comma between the fields and a decimal point.
+    Standard,
+    /// A semicolon between the fields, a decimal comma, and the UTF-8 mark
+    /// at the start of the file.
+    DecimalComma,
+}
+
+impl CsvFormat {
+    fn separator(self) -> char {
+        match self {
+            Self::Standard => ',',
+            Self::DecimalComma => ';',
+        }
+    }
+
+    /// The start of the file. With the mark, a spreadsheet reads the text
+    /// as UTF-8, for example the name of the shooter.
+    fn start(self) -> String {
+        match self {
+            Self::Standard => String::new(),
+            Self::DecimalComma => "\u{feff}".to_owned(),
+        }
+    }
+
+    /// A field of a CSV line, quoted when necessary (RFC 4180).
+    fn field(self, cell: &Cell) -> String {
+        let text = match (cell, self) {
+            (Cell::Number(text), Self::DecimalComma) => text.replace('.', ","),
+            (Cell::Number(text) | Cell::Text(text), _) => text.clone(),
+        };
+        if text.contains([self.separator(), '"', '\r', '\n']) {
+            format!("\"{}\"", text.replace('"', "\"\""))
+        } else {
+            text
+        }
+    }
+
+    fn line(self, cells: &[Cell]) -> String {
+        let fields: Vec<String> = cells.iter().map(|cell| self.field(cell)).collect();
+        fields.join(&self.separator().to_string()) + "\r\n"
     }
 }
 
-fn line(fields: &[String]) -> String {
-    let mut out = fields
-        .iter()
-        .map(|item| field(item))
-        .collect::<Vec<_>>()
-        .join(",");
-    out.push_str("\r\n");
-    out
+/// One field of a CSV line. Only a number gets the decimal comma.
+enum Cell {
+    Number(String),
+    Text(String),
+}
+
+fn header<'a>(names: impl Iterator<Item = &'a str>) -> Vec<Cell> {
+    names.map(|name| Cell::Text(name.to_owned())).collect()
 }
 
 /// A fixed-point number; empty when not finite; no negative zero.
@@ -219,51 +258,50 @@ fn derived(shot: &ExportShot) -> Derived {
 
 /// The shots CSV of a session (FR-DATA-004, docs/16 §7).
 #[must_use]
-pub fn shots_csv(input: &ShotsExport) -> String {
+pub fn shots_csv(input: &ShotsExport, format: CsvFormat) -> String {
+    use Cell::{Number, Text};
     let keys = metric_keys();
-    let mut header: Vec<String> = SHOT_COLUMNS.iter().map(|item| (*item).to_owned()).collect();
-    header.extend(keys.iter().cloned());
-    let mut out = line(&header);
+    let names = SHOT_COLUMNS
+        .into_iter()
+        .chain(keys.iter().map(String::as_str));
+    let mut out = format.start() + &format.line(&header(names));
     let session = &input.session;
     for shot in &input.shots {
         let extra = derived(shot);
         let mut row = vec![
-            session.id.clone(),
-            session.started_utc.clone(),
-            session.shooter.clone().unwrap_or_default(),
-            session.discipline.clone().unwrap_or_default(),
-            optional(extra.phase),
-            optional(shot.series_index),
-            optional(shot.display_number),
-            shot.kind.clone().unwrap_or_default(),
-            shot.status.clone().unwrap_or_default(),
-            seconds(shot.t_us),
-            fixed(shot.x_mm, 3),
-            fixed(shot.y_mm, 3),
-            fixed(extra.dist_mm, 3),
-            extra.direction.map(|v| fixed(v, 1)).unwrap_or_default(),
-            shot.score_int.to_string(),
-            format_tenths(shot.score_tenths),
-            shot.inner_ten.to_string(),
-            shot.out_of_window.to_string(),
+            Text(session.id.clone()),
+            Text(session.started_utc.clone()),
+            Text(session.shooter.clone().unwrap_or_default()),
+            Text(session.discipline.clone().unwrap_or_default()),
+            Number(optional(extra.phase)),
+            Number(optional(shot.series_index)),
+            Number(optional(shot.display_number)),
+            Text(shot.kind.clone().unwrap_or_default()),
+            Text(shot.status.clone().unwrap_or_default()),
+            Number(seconds(shot.t_us)),
+            Number(fixed(shot.x_mm, 3)),
+            Number(fixed(shot.y_mm, 3)),
+            Number(fixed(extra.dist_mm, 3)),
+            Number(extra.direction.map(|v| fixed(v, 1)).unwrap_or_default()),
+            Number(shot.score_int.to_string()),
+            Number(format_tenths(shot.score_tenths)),
+            Text(shot.inner_ten.to_string()),
+            Text(shot.out_of_window.to_string()),
         ];
         row.extend(
             keys.iter()
-                .map(|key| metric(shot.metrics.get(key).copied().flatten())),
+                .map(|key| Number(metric(shot.metrics.get(key).copied().flatten()))),
         );
-        out.push_str(&line(&row));
+        out.push_str(&format.line(&row));
     }
     out
 }
 
 /// The trace CSV of one or more shots (FR-DATA-004, docs/16 §7).
 #[must_use]
-pub fn trace_csv(traces: &[ExportTrace]) -> String {
-    let header: Vec<String> = TRACE_COLUMNS
-        .iter()
-        .map(|item| (*item).to_owned())
-        .collect();
-    let mut out = line(&header);
+pub fn trace_csv(traces: &[ExportTrace], format: CsvFormat) -> String {
+    use Cell::{Number, Text};
+    let mut out = format.start() + &format.line(&header(TRACE_COLUMNS.into_iter()));
     for trace in traces {
         for (index, point) in trace.points.iter().enumerate() {
             let flag = if point.break_before && index > 0 {
@@ -271,14 +309,14 @@ pub fn trace_csv(traces: &[ExportTrace]) -> String {
             } else {
                 ""
             };
-            out.push_str(&line(&[
-                trace.shot.to_string(),
-                seconds(point.t_us),
-                seconds(point.t_us - trace.t_us),
-                fixed(point.x_mm, 3),
-                fixed(point.y_mm, 3),
-                flag.to_owned(),
-                trace.kind.clone().unwrap_or_default(),
+            out.push_str(&format.line(&[
+                Number(trace.shot.to_string()),
+                Number(seconds(point.t_us)),
+                Number(seconds(point.t_us - trace.t_us)),
+                Number(fixed(point.x_mm, 3)),
+                Number(fixed(point.y_mm, 3)),
+                Text(flag.to_owned()),
+                Text(trace.kind.clone().unwrap_or_default()),
             ]));
         }
     }

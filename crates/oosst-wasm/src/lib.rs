@@ -591,24 +591,43 @@ pub fn validate_target_json(target_json: &str) -> String {
     )
 }
 
+fn csv_format(decimal_comma: bool) -> oosst_core::export::CsvFormat {
+    if decimal_comma {
+        oosst_core::export::CsvFormat::DecimalComma
+    } else {
+        oosst_core::export::CsvFormat::Standard
+    }
+}
+
 /// Shots CSV of a session (FR-DATA-004, docs/16 §7). `input_json` is
-/// `{session, shots}` of `oosst_core::export::ShotsExport`.
+/// `{session, shots}` of `oosst_core::export::ShotsExport`. `decimal_comma`
+/// selects the form for a spreadsheet of a region with a decimal comma.
 #[wasm_bindgen]
-pub fn shots_csv_json(input_json: &str) -> String {
+pub fn shots_csv_json(input_json: &str, decimal_comma: bool) -> String {
     progress_answer(
         serde_json::from_str::<oosst_core::export::ShotsExport>(input_json)
-            .map(|input| serde_json::json!(oosst_core::export::shots_csv(&input)))
+            .map(|input| {
+                serde_json::json!(oosst_core::export::shots_csv(
+                    &input,
+                    csv_format(decimal_comma)
+                ))
+            })
             .map_err(|e| e.to_string()),
     )
 }
 
 /// Trace CSV of one or more shots (FR-DATA-004). `traces_json` is
-/// `[{shot, t_us, points}]`.
+/// `[{shot, t_us, points}]`. For `decimal_comma`, see [`shots_csv_json`].
 #[wasm_bindgen]
-pub fn trace_csv_json(traces_json: &str) -> String {
+pub fn trace_csv_json(traces_json: &str, decimal_comma: bool) -> String {
     progress_answer(
         serde_json::from_str::<Vec<oosst_core::export::ExportTrace>>(traces_json)
-            .map(|traces| serde_json::json!(oosst_core::export::trace_csv(&traces)))
+            .map(|traces| {
+                serde_json::json!(oosst_core::export::trace_csv(
+                    &traces,
+                    csv_format(decimal_comma)
+                ))
+            })
             .map_err(|e| e.to_string()),
     )
 }

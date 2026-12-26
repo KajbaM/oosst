@@ -158,6 +158,8 @@ test('FR-DATA-004 FR-REP-007 History exports the shots CSV, the summary and the 
     'Choose a file',
     'Shots (CSV)',
     'Trace (CSV)',
+    'Shots (CSV, decimal comma)',
+    'Trace (CSV, decimal comma)',
     'Summary (JSON)',
     'Target (PNG)',
     'Target (SVG)',
@@ -178,6 +180,11 @@ test('FR-DATA-004 FR-REP-007 History exports the shots CSV, the summary and the 
   // Header, 5 shots and the empty part after the last CRLF.
   expect(lines).toHaveLength(7);
   expect(lines[1]).toContain(',10,10.1,false,false');
+  // A spreadsheet of a region with a decimal comma.
+  const comma = await save('Shots (CSV, decimal comma)');
+  expect(comma.name).toBe('Compare_fixture_A-shots.csv');
+  expect(comma.text.startsWith('\ufeffsession_id;date;')).toBe(true);
+  expect(comma.text.split('\r\n')[1]).toContain(';10;10,1;false;false');
   const summary = await save('Summary (JSON)');
   const parsed = JSON.parse(summary.text) as { schema: string; shots: { score_tenths: number }[] };
   expect(parsed.schema).toBe('oosst.summary.v1');

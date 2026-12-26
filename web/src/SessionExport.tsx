@@ -26,7 +26,12 @@ import type { Target } from './types';
 const PAGE = 100;
 
 /** The files that have metric values: they wait for the metric rows. */
-const WITH_METRICS: ReadonlySet<ExportFormat> = new Set(['shots_csv', 'summary_json', 'report_pdf']);
+const WITH_METRICS: ReadonlySet<ExportFormat> = new Set([
+  'shots_csv',
+  'shots_csv_comma',
+  'summary_json',
+  'report_pdf',
+]);
 
 /**
  * Export menu of the History session header (FR-REP-007, FR-DATA-004). The
@@ -82,9 +87,12 @@ export default function SessionExport({
     const metricRows = rows ?? [];
     switch (format) {
       case 'shots_csv':
+      case 'shots_csv_comma':
         return download(
           name,
-          new Blob([shotsCsv(shotsExportInput(session, metricRows))], { type: 'text/csv' }),
+          new Blob([shotsCsv(shotsExportInput(session, metricRows), format === 'shots_csv_comma')], {
+            type: 'text/csv',
+          }),
         );
       case 'summary_json':
         return download(
@@ -92,9 +100,13 @@ export default function SessionExport({
           new Blob([summaryJson(shotsExportInput(session, metricRows))], { type: 'application/json' }),
         );
       case 'trace_csv':
+      case 'trace_csv_comma':
         return download(
           name,
-          new Blob([traceCsv(traceExportInput(await traces(), snapshot.shots))], { type: 'text/csv' }),
+          new Blob(
+            [traceCsv(traceExportInput(await traces(), snapshot.shots), format === 'trace_csv_comma')],
+            { type: 'text/csv' },
+          ),
         );
       case 'target_svg':
         return download(

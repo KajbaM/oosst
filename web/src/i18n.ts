@@ -2213,6 +2213,8 @@ const en = {
   'export.choose': 'Choose a file',
   'export.shots_csv': 'Shots (CSV)',
   'export.trace_csv': 'Trace (CSV)',
+  'export.shots_csv_comma': 'Shots (CSV, decimal comma)',
+  'export.trace_csv_comma': 'Trace (CSV, decimal comma)',
   'export.summary_json': 'Summary (JSON)',
   'export.target_png': 'Target (PNG)',
   'export.target_svg': 'Target (SVG)',

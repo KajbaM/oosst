@@ -6,11 +6,14 @@ The **Export** menu in the header of a History session saves the session in thes
 |---|---|---|
 | **Shots (CSV)** | One row per shot with the score, position and metrics | Spreadsheets |
 | **Trace (CSV)** | The trace samples of the selected shot, or of all shots, with the number and the kind of each shot | Your own analysis |
+| **Shots (CSV, decimal comma)**, **Trace (CSV, decimal comma)** | The same data for a spreadsheet that writes "10,6" and not "10.6" | Excel or LibreOffice with a Slovenian, German, French or Italian region |
 | **Summary (JSON)** | Session, series, shots and metrics | Other programs |
 | **Target (PNG)** | The target picture as you see it | Sharing |
 | **Target (SVG)** | The target and the shots in true size | Printing, sharing |
 | **Session file (.oosst)** | The whole session with traces | Backup, give to a coach |
 | **Report (PDF)** | A printable report with the sections that you select | Coaching records |
+
+If the spreadsheet puts all values in one column, or shows a position that is 1000 times too large, use the entry with **decimal comma**.
 
 ## Import a session file
 
