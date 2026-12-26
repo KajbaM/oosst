@@ -380,7 +380,7 @@ fn manual_rig() -> ManualRig {
 #[tokio::test]
 async fn fr_cal_015_restore_makes_the_values_of_an_earlier_version_current() {
     use crate::calibration_api::restore;
-    use axum::{body::Bytes, extract::Path, extract::State, response::IntoResponse, Json};
+    use axum::{extract::Path, extract::State, response::IntoResponse, Json};
     let ManualRig {
         folder,
         store,
@@ -419,7 +419,7 @@ async fn fr_cal_015_restore_makes_the_values_of_an_earlier_version_current() {
         restore(
             State(state.clone()),
             Path(profile.to_owned()),
-            Bytes::from(body.to_string()),
+            Json(serde_json::from_value(body).expect("request")),
         )
     };
     let current = || {
@@ -476,7 +476,6 @@ async fn fr_cal_015_restore_makes_the_values_of_an_earlier_version_current() {
             json!({"restore_version_id": "unknown"}),
             400,
         ),
-        (profile.as_str(), json!({}), 400),
         ("unknown", json!({"restore_version_id": id(0)}), 404),
     ] {
         assert_eq!(

@@ -480,6 +480,40 @@ async fn nfr_sec_003_a_body_of_the_wrong_shape_gets_invalid_args() {
     assert!(message.contains("bogus"), "{body}");
     let (status, body) = post_raw(&rig, action, r#"{"name":7}"#.into()).await;
     assert_eq!((status, code(&body)), (400, "invalid_args"), "{body}");
+    // The start of the microphone and the restore of a calibration version.
+    let start = "/api/v1/audio/start";
+    for (field, value) in [
+        ("bogus", "1"),
+        ("device_id", "7"),
+        ("threshold_dbfs", "null"),
+    ] {
+        let request = format!("{{\"{field}\":{value}}}");
+        let (status, body) = post_raw(&rig, start, request).await;
+        assert_eq!((status, code(&body)), (400, "invalid_args"), "{body}");
+        let message = body["error"]["message"].as_str().unwrap_or_default();
+        assert!(message.contains(field), "{body}");
+    }
+    let restore = "/api/v1/calibration-profiles/unknown";
+    for request in [json!({}), json!({"restore_version_id": 7}), json!([])] {
+        let (status, body) = write(&rig, "PATCH", restore, &request).await;
+        assert_eq!((status, code(&body)), (400, "invalid_args"), "{body}");
+    }
+}
+
+/// FR-SHOT-015, A10: a start of the microphone with the removed field
+/// `fire_mode`, also with `null`, gets 400 that names the field, and the
+/// microphone does not start.
+#[tokio::test]
+async fn fr_shot_015_a_microphone_start_with_a_fire_mode_is_refused() {
+    let rig = rig().await;
+    for value in ["\"dry\"", "null"] {
+        let request = format!("{{\"fire_mode\":{value}}}");
+        let (status, body) = post_raw(&rig, "/api/v1/audio/start", request).await;
+        assert_eq!((status, code(&body)), (400, "invalid_args"), "{body}");
+        assert_eq!(body["error"]["details"]["field"], "fire_mode", "{body}");
+    }
+    let (_, status) = get(&rig, "/api/v1/audio").await;
+    assert_eq!(status["running"], false, "{status}");
 }
 
 #[path = "api_route_tests.rs"]

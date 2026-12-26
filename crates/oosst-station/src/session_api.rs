@@ -245,7 +245,9 @@ pub(crate) const FIRE_MODE_REMOVED: &str =
 
 /// Gives `Some` for each value of a field that is in the request, also
 /// for `null`.
-fn present<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<Value>, D::Error> {
+pub(crate) fn present<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Value>, D::Error> {
     Value::deserialize(deserializer).map(Some)
 }
 

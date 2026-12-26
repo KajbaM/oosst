@@ -899,7 +899,7 @@ mod tests {
         refuses_extra_field::<ThresholdRequest>(r#"{"threshold_dbfs":-20.0}"#);
         refuses_extra_field::<PresetRequest>(r#"{"preset":"standard"}"#);
         refuses_extra_field::<TraceSettingsRequest>(r#"{"outside_hold_ms":1500}"#);
-        refuses_extra_field::<audio::AudioConfig>(r#"{"device_id":"auto"}"#);
+        refuses_extra_field::<audio_api::StartRequest>(r#"{"device_id":"auto"}"#);
         refuses_extra_field::<TeachRequest>(r#"{"fire_kind":"live"}"#);
         refuses_extra_field::<CameraControlRequest>(r#"{"value":1}"#);
         refuses_extra_field::<CameraSelectionRequest>(r#"{"device_id":"cam0"}"#);

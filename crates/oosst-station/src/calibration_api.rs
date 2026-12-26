@@ -193,7 +193,7 @@ pub async fn update_current(
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct RestoreRequest {
+pub struct RestoreRequest {
     restore_version_id: String,
 }
 
@@ -206,10 +206,8 @@ struct RestoreRequest {
 pub async fn restore(
     State(state): State<AppState>,
     Path(id): Path<String>,
-    body: Bytes,
+    Json(request): Json<RestoreRequest>,
 ) -> Result<Json<Value>, ApiError> {
-    let request: RestoreRequest = serde_json::from_slice(&body)
-        .map_err(|error| invalid("restore_version_id", error.to_string()))?;
     let store = store(&state)?;
     let reader = std::sync::Arc::clone(&store);
     let profile_id = id.clone();
