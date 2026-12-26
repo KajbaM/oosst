@@ -17,6 +17,9 @@ struct Scripted {
     sequences: std::vec::IntoIter<u32>,
     /// The time before each frame.
     pause: Duration,
+    /// Only a frame number that is a multiple of this number has the pause
+    /// before it, so the frames come in groups.
+    group: u32,
     /// The numbers of the frames that the driver marks as damaged.
     damaged: Vec<u32>,
     /// The number of the frame that stops the vision thread with a panic.
@@ -41,6 +44,7 @@ impl Scripted {
             },
             sequences: sequences.into_iter(),
             pause,
+            group: 1,
             damaged: Vec::new(),
             fault: None,
             panics: false,
@@ -56,7 +60,10 @@ impl FrameSource for Scripted {
     }
 
     fn next_frame(&mut self) -> Result<RawFrame, String> {
-        std::thread::sleep(self.pause);
+        let first = |sequence: &u32| sequence.is_multiple_of(self.group);
+        if self.sequences.as_slice().first().is_none_or(first) {
+            std::thread::sleep(self.pause);
+        }
         let thread = std::thread::current();
         *self.reader.lock().expect("reader") = thread.name().unwrap_or("").to_owned();
         let sequence = self.sequences.next();
@@ -238,6 +245,128 @@ fn fr_det_009_the_last_frame_of_a_capture_is_classified() {
     assert_eq!(last.sample.seq, 11);
     assert!(last.sample.is_valid());
     assert!(performance[ID].held.load_full().is_none());
+}
+
+/// A source of MJPEG frames whose decode takes longer than the frame
+/// period of its format. Five frames come at once, so frames wait. The
+/// frame queue has space for six.
+fn slow_decode(sequences: Vec<u32>) -> Box<Scripted> {
+    let (width, height) = (640_u16, 480_u16);
+    let pause = Duration::from_millis(80);
+    let mut source = Scripted::new(u32::from(width), u32::from(height), sequences, pause);
+    let plane: Vec<u8> = (0..640_u32 * 480)
+        .map(|i| (i.wrapping_mul(2_654_435_761) >> 24) as u8)
+        .collect();
+    let mut jpeg = Vec::new();
+    jpeg_encoder::Encoder::new(&mut jpeg, 90)
+        .encode(&plane, width, height, jpeg_encoder::ColorType::Luma)
+        .expect("JPEG");
+    source.image = jpeg;
+    source.format.fourcc = "MJPG".to_owned();
+    source.format.period_us = 100;
+    source.group = 5;
+    source
+}
+
+/// A host with one processor has no helper thread.
+fn assert_helpers(doc: &serde_json::Value) {
+    let more = std::thread::available_parallelism().is_ok_and(|number| number.get() > 1);
+    assert_eq!(count(doc, "decode_helpers") > 0, more, "{doc}");
+}
+
+/// NFR-PERF-018 "Capture with helper threads", A10: each frame has one
+/// sample or one count, also the last frames of the capture.
+#[test]
+fn nfr_perf_018_a_capture_with_helper_threads_counts_each_frame() {
+    let mut source = slow_decode((0..40).collect());
+    source.damaged = vec![5, 20, 21];
+    let store = run_store(source);
+    let doc = store.performance_for(ID).expect("performance");
+    assert_helpers(&doc);
+    assert_eq!(count(&doc, "captured"), 40);
+    let (drops, bad) = (count(&doc, "pipeline_drops"), count(&doc, "decode_errors"));
+    assert_eq!(count(&doc, "processed") + drops + bad, 40, "{doc}");
+    if drops == 0 {
+        assert_eq!(bad, 3, "{doc}");
+    }
+}
+
+/// NFR-PERF-018 "Fault of a helper thread" (FR-CAP-008): the capture ends
+/// with an error, each frame is counted, and the next capture works.
+#[test]
+fn nfr_perf_018_fr_cap_008_a_fault_of_a_helper_thread_ends_the_capture() {
+    let settings = CameraSettingsStore::with_test_frames(&[]);
+    settings.finish_test_capture(ID);
+    let start = |source: Box<Scripted>| {
+        settings.set_test_source(source);
+        let (frames, _reader) = tokio::sync::mpsc::channel(2);
+        let error = stream_preview(ID, &settings, frames, PreviewLimits::default())
+            .expect_err("the capture ends");
+        (error, settings.performance_for(ID).expect("performance"))
+    };
+    let mut source = slow_decode((0..1_000).collect());
+    source.fault = Some(12);
+    let (error, doc) = start(source);
+    assert_eq!(error, "The camera pipeline stopped after an internal error");
+    assert_helpers(&doc);
+    let ended = count(&doc, "processed") + count(&doc, "pipeline_drops");
+    assert_eq!(ended, count(&doc, "captured"), "{doc}");
+    let (error, _) = start(slow_decode((0..5).collect()));
+    assert_eq!(error, "end of the script");
+}
+
+/// NFR-PERF-018 "1920×1080 on a Raspberry Pi 4": colour MJPEG frames of a
+/// target with sensor noise for 20 s. `OOSST_DECODE_MODE` gives another
+/// mode, for example `1280x720@120`.
+#[test]
+#[ignore = "a load test for a Raspberry Pi 4: run with --release"]
+fn nfr_perf_018_large_frames_lose_no_frame() {
+    let mode = std::env::var("OOSST_DECODE_MODE").unwrap_or_else(|_| "1920x1080@60".to_owned());
+    let numbers: Vec<u32> = mode
+        .split(['x', '@'])
+        .map(|part| part.parse().expect("WIDTHxHEIGHT@FPS"))
+        .collect();
+    let [width, height, fps] = numbers[..] else {
+        panic!("{mode}");
+    };
+    let mut noise = 1_u32;
+    let rgb: Vec<u8> = (0..width * height)
+        .flat_map(|i| {
+            let x = f64::from(i % width) - f64::from(width) / 2.0;
+            let y = f64::from(i / width) - f64::from(height) / 2.0;
+            noise = noise.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            let radius = f64::from(height) / 5.0;
+            let dark = x * x + y * y < radius * radius;
+            let value = if dark { 30 } else { 200 } + (noise >> 28) as u8;
+            [value; 3]
+        })
+        .collect();
+    let mut jpeg = Vec::new();
+    let mut encoder = jpeg_encoder::Encoder::new(&mut jpeg, 85);
+    encoder.set_sampling_factor(jpeg_encoder::SamplingFactor::R_4_2_2);
+    let size = (width as u16, height as u16);
+    encoder
+        .encode(&rgb, size.0, size.1, jpeg_encoder::ColorType::Rgb)
+        .expect("JPEG");
+    let frames = fps * 20;
+    let mut source = Scripted::new(width, height, (0..frames).collect(), Duration::ZERO);
+    source.pause = Duration::from_secs(1) / fps - Duration::from_micros(80);
+    source.format.fourcc = "MJPG".to_owned();
+    source.format.period_us = 1_000_000 / i64::from(fps);
+    source.image = jpeg;
+    let doc = run(source);
+    println!(
+        "{mode}: {} helper threads {:.1} of {:.1} fps, \
+         {} drops, frame time {} us, largest wait {} us",
+        doc["decode_helpers"],
+        doc["processing_fps"].as_f64().unwrap_or(0.0),
+        doc["capture_fps"].as_f64().unwrap_or(0.0),
+        doc["pipeline_drops"],
+        doc["processing_mean_us"],
+        doc["max_queue_wait_us"],
+    );
+    assert_eq!(count(&doc, "pipeline_drops"), 0, "{doc}");
+    assert_eq!(count(&doc, "processed"), u64::from(frames), "{doc}");
 }
 
 /// NFR-PERF-011 "A session joins a preview": the capture of a preview client

@@ -2909,6 +2909,7 @@ const en = {
   'diagnostics.device': 'Device',
   'diagnostics.fpsCapVisPrev': 'FPS cap / vis / prev',
   'diagnostics.processing': 'Processing',
+  'diagnostics.decodeHelpers': 'Decode helper threads',
   'diagnostics.pipelineDrops': 'Pipeline drops',
   'diagnostics.driverGaps': 'Driver gaps',
   'diagnostics.decodeErrors': 'Decode errors',

@@ -2,7 +2,7 @@
 
 A Raspberry Pi can be the OOSST station of a lane.
 
-> We tested the Raspberry Pi station on a Raspberry Pi 4 (4 GB) with a USB 3 camera. Tracking in 1280×720 works well. In 1920×1080 MJPEG, the Raspberry Pi 4 processes only about 40 frames each second, so use 1280×720 or less.
+> We tested the Raspberry Pi station on a Raspberry Pi 4 (4 GB) with a USB 3 camera. Tracking in 1280×720 works well. In a load test without a camera, 1920×1080 MJPEG at 60 frames per second also lost no frame. For a larger or faster mode, look at **Pipeline drops** in the [Diagnostics view](../use/diagnostics.md): it must stay 0. If it does not, select a mode with fewer pixels.
 
 > The ready image is new in 0.9.0. We tested it only in a virtual machine, not on a Raspberry Pi yet. If it does not start, use the package, and [tell us](../faq.md#i-found-a-bug-what-do-i-do).
 

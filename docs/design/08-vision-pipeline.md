@@ -290,6 +290,16 @@ These apply to the reference laptop (4-core x86-64, 2018 or newer; for example a
 
 The pipeline must sustain the camera rate up to 250 fps at 640×480 without dropping frames in track mode.
 
+**Large MJPEG frames** (NFR-PERF-018, `parallel-mjpeg-decode`, 2026-12-26; `camera/decode_ahead.rs`). The decode time grows with the number of pixels. On a Raspberry Pi 4, the decode and the tracking of a frame take 5.2 ms at 640×480, 13.3 ms at 1280×720, 28 ms at 1920×1080 and 49 ms at 2560×1440 (measured at the full clock rate; the tracking is 1.7 to 7.2 ms of it). One thread then loses frames. So the station measures the mean time for a frame. When this time is more than 80 % of the frame period and at least 2 frames wait, up to 3 helper threads decode the next frames at the same time. One processor stays free for the capture and the sound, so a Raspberry Pi 4 has 2 helper threads. Below 50 %, the vision thread decodes alone again. The vision thread puts the frames in their order before the tracking, so the result does not change. The latency of a frame stays the time of its own decode and tracking.
+
+Load test on a Raspberry Pi 4 for 20 s (`nfr_perf_018_large_frames_lose_no_frame`, colour MJPEG of a target with sensor noise):
+
+| Mode | Lost frames before | Lost frames now |
+|---|---|---|
+| 1920×1080 at 60 fps | 575 of 1200 | 0 |
+| 1280×720 at 120 fps | 1080 of 2400 | 0 |
+| 640×480 at 100 fps | 0 | 0 |
+
 `cargo xtask bench` checks these budgets on other machines. It multiplies each budget by the calibration factor of `19` §2.7, and it allows the p50 of each stage up to 15 % above its scaled budget (NFR-PERF-002). The p95 check has no margin. The ratio of a stage to the calibration kernel changes with the CPU type: on the Nightly runners from 2026-12-09 to 2026-12-16, the p50 of a stage was up to 13.6 % above its scaled budget, and each p95 was at most 0.67 of its scaled budget. The project owner chose the 15 % margin on 2026-12-17.
 
 ## 10. Accuracy requirements (verified with synthetic images, `19-testing-and-quality.md`)

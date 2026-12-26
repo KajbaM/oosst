@@ -255,6 +255,7 @@ export default function DiagnosticsView({
                   label={t('diagnostics.processing')}
                   value={t('unit.usValue', { value: performance.processing_mean_us })}
                 />
+                <Row label={t('diagnostics.decodeHelpers')} value={performance.decode_helpers ?? 0} />
                 <Row label={t('diagnostics.pipelineDrops')} value={performance.pipeline_drops} />
                 <Row label={t('diagnostics.driverGaps')} value={performance.driver_gaps} />
                 <Row label={t('diagnostics.decodeErrors')} value={performance.decode_errors} />
