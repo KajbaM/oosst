@@ -109,6 +109,10 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §2 · Origin: `docs/archive/04-f
 - **WHEN** the station sends an error, the user dismisses the toast, and the station sends an error with the same text (`web/e2e/ui.spec.ts`)
 - **THEN** the UI shows a toast again
 
+#### Scenario: Page from before an update
+- **WHEN** a page stays open during an update of the station, and the user clicks "Load the page again" on the version banner (`web/e2e/ui.spec.ts`)
+- **THEN** the browser loads the page again, and the banner goes away
+
 ### Requirement: FR-UI-005 Complete i18n catalogue for English
 The UI SHALL take each user-visible string from the `en` catalogue in `web/src/i18n.ts`, with no hard-coded string in the components. NFR-I18N-001 gives the full catalogue rules.
 

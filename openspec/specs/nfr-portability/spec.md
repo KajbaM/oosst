@@ -31,7 +31,7 @@ Priority: M (Must) · Milestone: - · Ref: 15, 21 Q-PLAT-2 · Origin: `docs/arch
 - **THEN** `station.permissions` of `GET /api/v1/diagnostics` is `null`, and the Diagnostics view shows no group warning
 
 ### Requirement: NFR-PORT-002 Station UI fully works in current Chrome and Edge (last 2 versions)
-The station UI SHALL fully work in the last 2 versions of Chrome and Edge. Viewing (live, replay) SHALL work in the current Firefox and Safari (iPadOS 17+).
+The station UI SHALL fully work in the last 2 versions of Chrome and Edge. Viewing (live, replay) SHALL work in the current Firefox and Safari (iPadOS 17+). When the app does not start, the page SHALL tell the user what to do.
 
 Priority: M (Must) · Milestone: - · Ref: 13, 19 §2.6 · Origin: `docs/archive/05-non-functional-requirements.md`
 
@@ -42,6 +42,10 @@ Priority: M (Must) · Milestone: - · Ref: 13, 19 §2.6 · Origin: `docs/archive
 #### Scenario: Edge, Firefox and Safari
 - **WHEN** the Windows CI job runs the Playwright suite on Edge (`OOSST_E2E_CHANNEL=msedge`), and the Ubuntu CI job runs the tests tagged `@viewing` (live view, trace renderer, WebSocket stream, replay transport, Replay view, History replay) with `OOSST_E2E_BROWSERS=firefox,webkit` on the `Desktop Firefox` and `Desktop Safari` devices
 - **THEN** every test passes
+
+#### Scenario: Browser that cannot run the app
+- **WHEN** the browser cannot read the script of the app, or does not get it (`web/e2e/noApp.spec.ts`)
+- **THEN** after 10 s the page tells the user to load the page again, and then to update the browser or to use another one
 
 ### Requirement: NFR-PORT-003 UVC pixel formats
 The station SHALL get the luma plane of camera frames in the formats MJPEG, YUYV, GREY, NV12 and Y16 (`06-hardware-and-physical-setup.md`) through the one core luma extractor, and SHALL refuse a frame of another format with a clear message.

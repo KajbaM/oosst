@@ -305,6 +305,10 @@ Priority: M (Must) · Milestone: M8 · Ref: 16 §7 · Origin: `docs/archive/04-f
 - **WHEN** the user exports the JSON summary of a session with one calibration shot and one match shot
 - **THEN** the shot list has both shots, and `series` has only the series of the match shot
 
+#### Scenario: CSV for a spreadsheet with a decimal comma
+- **WHEN** the user exports "Shots (CSV, decimal comma)" or "Trace (CSV, decimal comma)" (`fr_data_004_csv_for_a_spreadsheet_with_a_decimal_comma`)
+- **THEN** the file has the same rows and columns, a semicolon between the fields, a decimal comma in each number and the UTF-8 mark at its start, and the score of 106 tenths is `10,6`
+
 ### Requirement: FR-DATA-006 Automatic daily backups with a keep count
 The station SHALL write an automatic backup of the library at the start and then once per day, SHALL keep the newest `storage.backups_keep` automatic backups (default 7, 0: none) and every manual backup, and SHALL restore a backup on request. Both SHALL run only without an open session. It SHALL list only complete backups and refuse a damaged one. A restore SHALL keep the paired clients.
 

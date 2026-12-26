@@ -80,8 +80,8 @@ The investigation of 2026-12-08 to 2026-12-24 is closed: the memory growth, the 
 | Soak | Drops | Late camera frames | p95 start → end (largest) | Memory start → end |
 |---|---|---|---|---|
 | Development host, 250 fps, 2026-12-25 (version 0.9.0) | 0 | 0 of 1814356 | 1.13 → 1.49 ms (6.16) | 90528 → 107884 kB |
-| Nightly Linux, 100 fps, 2026-12-25 (run 51812764387) | 0 | 0 of 725729 | 0.64 → 0.69 ms (0.96) | 80176 → 113564 kB |
-| Nightly Windows, 100 fps, 2026-12-25 (run 51812764387) | 0 | 0 of 725767 | 1.65 → 1.66 ms (6.65) | 48204 → 71720 kB |
+| Nightly Linux, 100 fps, 2026-12-26 (run 51921631983) | 0 | 0 of 725724 | 1.12 → 1.29 ms (1.48) | 78904 → 113976 kB |
+| Nightly Windows, 100 fps, 2026-12-26 (run 51921631983) | 0 | 5 of 725781 | 1.66 → 1.92 ms (7.69) | 47636 → 74392 kB |
 | Raspberry Pi 4, YUYV 100 fps, 30 min, 2026-12-25 | 0 | 0 of 185639 | 3.91 → 4.09 ms (4.55) | 128756 → 142656 kB |
 | Raspberry Pi 4, MJPEG 60 fps, fixed clock, 30 min, 2026-12-25 | 0 | 0 of 111391 | 4.42 → 4.49 ms (5.66) | 69972 → 80848 kB |
 
