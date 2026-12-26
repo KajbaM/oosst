@@ -685,6 +685,10 @@ These are the defaults; all thresholds are configurable in the **Display options
 - Percentages: integer % (detail: 1 decimal).
 - Every language uses a dot decimal point, for example "10.6". Dates and times use the browser locale (NFR-I18N-002; Q-I18N-2 closed 2026-12-01).
 
+### 10.4 Page translator of the browser
+
+`web/index.html` has `translate="no"` and `notranslate` (NFR-I18N-005). A page translator replaces each text of the page with its own element. React then changes a text that is no longer in the page: a score, a hold time or a metric keeps its old number without a sign. Another language of the UI is a catalogue file (NFR-I18N-003). The user guide has no live values, so it stays translatable.
+
 ## 11. Responsive targets
 
 | Device | Support |
@@ -708,7 +712,7 @@ These are the defaults; all thresholds are configurable in the **Display options
 - An error of one view, of the target, of the Live graphs or of the side panel stops only this part (NFR-REL-007, `web/src/ViewBoundary.tsx`). The part shows the error text and "Try again". A new part of the page that can fail alone gets its own `ViewBoundary`.
 - The Playwright tests in `web/e2e/responsive.spec.ts` use 1366×768, 1024×768, 1180×820 in both orientations, and 390×844. The touch tests use a context with touch on.
 
-*Help (2026-11-21, NFR-USA-008):* the top bar has a **Help** link to the page of the user guide for the current view, and the Calibration section has **Help: calibration**. The guide (`docs/user/`) is rendered at build time and served by the station at `/help/`, so it works offline.
+*Help (2026-11-21, NFR-USA-008):* the top bar has a **Help** link to the page of the user guide for the current view, and the Calibration section has **Help: calibration**. The guide (`docs/user/`) is rendered at build time and served by the station at `/help/`, so it works offline. `/help/` without a page name opens the first page.
 
 ## 12. Visual design guidelines
 - **Identity:** "range instrument". Dark graphite UI (`#15171c` background, `#1d2027` panels). Target canvases use warm **target-paper white** (`#f4f1e8`) with true black (`#0b0b0b`). One accent colour (**signal amber** `#ffb000`) for focus and selection. The focus ring is 2 px of `--c-amber-50` with a 2 px offset; it has at least 3:1 contrast to the backgrounds in both themes (NFR-USA-003). Semantic green, amber and red appear **only** for status.

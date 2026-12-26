@@ -6,7 +6,7 @@ use axum::{
     body::Body,
     extract::Path,
     http::{header, HeaderMap, HeaderValue, StatusCode},
-    response::{IntoResponse, Response},
+    response::{IntoResponse, Redirect, Response},
 };
 use rust_embed::RustEmbed;
 use std::borrow::Cow;
@@ -43,9 +43,13 @@ pub(crate) async fn index(headers: HeaderMap) -> Response {
 
 /// The UI file of `path`. A path under `/api/` is not a page of the UI: a
 /// client with a wrong path gets 404, not the UI with the status 200.
+/// `/help/` opens the first page of the user guide (NFR-USA-008).
 pub(crate) async fn static_asset(Path(path): Path<String>, headers: HeaderMap) -> Response {
     if path == "api" || path.starts_with("api/") {
         return (StatusCode::NOT_FOUND, "The station has no such route").into_response();
+    }
+    if path == "help" || path == "help/" {
+        return Redirect::temporary("/help/index.html").into_response();
     }
     asset_response(&path, &headers, ui_file)
 }
@@ -198,6 +202,15 @@ mod tests {
         let script = get("assets/app-1a2b.js", &[]);
         assert_eq!(script.headers()[header::CONTENT_TYPE], "text/javascript");
         assert!(resolve_asset("pair", |_: &str| None::<()>).is_none());
+    }
+
+    #[tokio::test]
+    async fn nfr_usa_008_the_help_folder_opens_the_first_page_of_the_guide() {
+        for path in ["help", "help/"] {
+            let response = static_asset(Path(path.to_owned()), HeaderMap::new()).await;
+            assert_eq!(response.status(), StatusCode::TEMPORARY_REDIRECT, "{path}");
+            assert_eq!(response.headers()[header::LOCATION], "/help/index.html");
+        }
     }
 
     #[tokio::test]
