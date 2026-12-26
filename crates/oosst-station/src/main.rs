@@ -339,6 +339,9 @@ async fn station_main(scratch: Option<&locations::Scratch>) -> anyhow::Result<()
             if !options.open_browser || record.is_some() || replay.is_some() {
                 anyhow::bail!(message);
             }
+            if let Some(message) = library_lock::other_version(port).await {
+                anyhow::bail!(message);
+            }
             println!("{message}");
             return cli::open_browser(&url).context("opening the browser");
         }
