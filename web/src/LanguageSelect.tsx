@@ -1,3 +1,4 @@
+import { writeStored } from './browserStorage';
 import { CATALOGUES, currentLanguage, LANGUAGE_KEY, t } from './i18n';
 
 /**
@@ -14,11 +15,7 @@ export default function LanguageSelect() {
         aria-label={t('language.label')}
         value={currentLanguage()}
         onChange={(event) => {
-          try {
-            localStorage.setItem(LANGUAGE_KEY, event.target.value);
-          } catch {
-            // No storage: the choice lasts for this page only.
-          }
+          writeStored(LANGUAGE_KEY, event.target.value);
           window.location.reload();
         }}
       >

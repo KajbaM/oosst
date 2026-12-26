@@ -157,10 +157,10 @@ export interface FullscreenDocument {
 
 /**
  * Toggles full screen for the whole page (FR-UI-003, F11). The promise
- * rejects when the browser refuses the change.
+ * rejects when the browser refuses the change or has no full screen.
  */
-export function toggleFullscreen(target: FullscreenDocument = document): Promise<void> {
-  return target.fullscreenElement ? target.exitFullscreen() : target.documentElement.requestFullscreen();
+export async function toggleFullscreen(target: FullscreenDocument = document): Promise<void> {
+  await (target.fullscreenElement ? target.exitFullscreen() : target.documentElement.requestFullscreen());
 }
 
 const isOverrides = (value: unknown): value is Partial<ShortcutBindings> =>

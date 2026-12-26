@@ -18,6 +18,8 @@ import {
 import AboutSection from './AboutSection';
 import SimulatorControls from './SimulatorControls';
 import './DiagnosticsView.css';
+import { storageAvailable } from './browserStorage';
+import { copyText } from './clipboard';
 import { t } from './i18n';
 import { UiModeSwitch, useUiMode } from './uiMode';
 import { useLoad } from './useLoad';
@@ -34,6 +36,7 @@ function wasmCoreVersion(): string | null {
 
 function browserInfo() {
   return {
+    storage_available: storageAvailable(),
     user_agent: navigator.userAgent,
     language: navigator.language,
     device_pixel_ratio: window.devicePixelRatio,
@@ -115,12 +118,7 @@ export default function DiagnosticsView({
 
   async function copy() {
     const text = JSON.stringify({ station: doc, browser, copied_at: new Date().toISOString() }, null, 2);
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopyState('copied');
-    } catch {
-      setCopyState('failed');
-    }
+    setCopyState((await copyText(text)) ? 'copied' : 'failed');
     window.setTimeout(() => setCopyState('idle'), 2000);
   }
 
@@ -356,7 +354,11 @@ export default function DiagnosticsView({
 
           <Section
             title={t('diagnostics.browser')}
-            assessment={{ health: 'ok', note: t('diagnostics.ok') }}
+            assessment={
+              browser.storage_available
+                ? { health: 'ok', note: t('diagnostics.ok') }
+                : { health: 'warn', note: t('diagnostics.storageBlocked') }
+            }
             technical
           >
             <Row
@@ -366,6 +368,10 @@ export default function DiagnosticsView({
             <Row label={t('diagnostics.pixelRatio')} value={browser.device_pixel_ratio} />
             <Row label={t('diagnostics.viewport')} value={browser.viewport} />
             <Row label={t('diagnostics.language')} value={browser.language} />
+            <Row
+              label={t('diagnostics.browserStorage')}
+              value={t(browser.storage_available ? 'diagnostics.storageOk' : 'diagnostics.storageBlocked')}
+            />
             <Row label={t('diagnostics.userAgent')} value={<code>{browser.user_agent}</code>} />
           </Section>
           <AboutSection />

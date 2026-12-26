@@ -1,3 +1,4 @@
+import { readStored, writeStored } from './browserStorage';
 import { t } from './i18n';
 
 /**
@@ -25,44 +26,27 @@ export interface PairResult {
   client_id: string;
 }
 
-function read(key: string): string | null {
-  try {
-    return window.localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-
-function write(key: string, value: string | null): void {
-  try {
-    if (value === null) window.localStorage.removeItem(key);
-    else window.localStorage.setItem(key, value);
-  } catch {
-    // Storage blocked: the value applies to this page only.
-  }
-}
-
 export function storedClientToken(): string | null {
-  return read(CLIENT_TOKEN_KEY) || null;
+  return readStored(CLIENT_TOKEN_KEY) || null;
 }
 
 export function storeClientToken(token: string | null): void {
-  write(CLIENT_TOKEN_KEY, token);
+  writeStored(CLIENT_TOKEN_KEY, token);
 }
 
 export function storedClientName(): string {
-  return read(CLIENT_NAME_KEY) || DEFAULT_CLIENT_NAME;
+  return readStored(CLIENT_NAME_KEY) || DEFAULT_CLIENT_NAME;
 }
 
 /** The persistent client id (docs/17 §2); made once by this browser. */
 export function clientId(): string {
-  const stored = read(CLIENT_ID_KEY);
+  const stored = readStored(CLIENT_ID_KEY);
   if (stored) return stored;
   const id =
     typeof crypto !== 'undefined' && 'randomUUID' in crypto
       ? crypto.randomUUID()
       : `web-${Math.random().toString(16).slice(2)}`;
-  write(CLIENT_ID_KEY, id);
+  writeStored(CLIENT_ID_KEY, id);
   return id;
 }
 
@@ -135,7 +119,7 @@ export async function completePairing(input: {
   if (!response.ok) throw new Error(pairingError(response.status, body));
   const result = body as PairResult;
   storeClientToken(result.client_token);
-  write(CLIENT_NAME_KEY, name);
+  writeStored(CLIENT_NAME_KEY, name);
   return result;
 }
 
@@ -249,6 +233,6 @@ export async function claimOwner(input: { name: string }): Promise<ClaimResult> 
   if (!response.ok) throw claimError(response.status);
   const result = body as ClaimResult;
   storeClientToken(result.client_token);
-  write(CLIENT_NAME_KEY, name);
+  writeStored(CLIENT_NAME_KEY, name);
   return result;
 }
