@@ -18,6 +18,7 @@ The Live view shows the target with your aiming trace, the last shot and its val
 - **AAP** shows the average aiming point of the control time. **MPI** shows the centre of your group. **Group** shows the group overlays.
 - Zoom with the buttons, the mouse wheel or the keys 1 to 9 and 0 (to a ring). Double-click to reset.
 - The dashed circle in the 10 is the **inner ten**. The numbers show the value of each ring; the 10 shows when the zoom gives it space. **Display options** has a switch for the rings, the inner ten ring and the ring numbers.
+- A **triangle** in the top right corner shows that the next shot is a sighter. It is black on the paper and white on the black.
 - **Display options** set the line width, the trace length, the shot marker size, the trace heading and more. These settings are for this browser only.
 - In the simple mode, the toolbars and **Display options** show only the basic settings: **Trace colours**, **Shots**, **Auto replay**, the trace length, the shot marker, the scores, the rings and the zoom. To see all display settings, turn on **Advanced mode** at the top of **Display options**. A hidden setting still applies. When hidden settings are not at their default value, **Display options** shows **Advanced settings changed:** and their number. See [Settings](settings.md#simple-and-advanced-mode).
 

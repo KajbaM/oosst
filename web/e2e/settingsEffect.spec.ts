@@ -67,6 +67,16 @@ const FORMS_PER_GROUP: [SettingsGroupName, number][] = [
   ['Station', 4],
 ];
 
+// The defaults include the sighters at the start of free training. The test
+// stations have them off (`appSettings.ts`), and later tests of this station
+// count practice shots.
+test.afterAll(async ({ request }) => {
+  const restored = await request.patch('/api/v1/settings/app', {
+    data: { session: { start_with_sighters: false } },
+  });
+  expect(restored.ok(), await restored.text()).toBe(true);
+});
+
 test('E2E-07 each generic settings form field changes the effective value', async ({ page }) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 1440, height: 1000 });

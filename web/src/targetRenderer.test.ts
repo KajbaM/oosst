@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { drawTargetFace } from './targetRenderer';
+import { drawSighterMark, drawTargetFace, LOGICAL_SIZE, SIGHTER_MARK } from './targetRenderer';
 import type { Target } from './types';
 
 /** A context that records the radius of each filled arc and its colour. */
@@ -51,5 +51,33 @@ describe('FR-SCO-001 target face from the definition', () => {
     const without = recorder();
     drawTargetFace(without.context, target(false), geometry, options);
     expect(without.fills).toHaveLength(1);
+  });
+});
+
+describe('FR-LIVE-010 sighter mark', () => {
+  it('fr_live_010_inverts_a_triangle_in_the_top_right_corner', () => {
+    const points: [number, number][] = [];
+    const fills: { color: string; mode: string }[] = [];
+    const context = {
+      fillStyle: '',
+      globalCompositeOperation: 'source-over',
+      save: () => undefined,
+      restore: () => undefined,
+      beginPath: () => undefined,
+      closePath: () => undefined,
+      moveTo: (x: number, y: number) => points.push([x, y]),
+      lineTo: (x: number, y: number) => points.push([x, y]),
+      fill() {
+        fills.push({ color: this.fillStyle, mode: this.globalCompositeOperation });
+      },
+    };
+    drawSighterMark(context as unknown as CanvasRenderingContext2D);
+    expect(points).toEqual([
+      [LOGICAL_SIZE - SIGHTER_MARK, 0],
+      [LOGICAL_SIZE, 0],
+      [LOGICAL_SIZE, SIGHTER_MARK],
+    ]);
+    // White with `difference` gives the inverse colour of each pixel.
+    expect(fills).toEqual([{ color: '#ffffff', mode: 'difference' }]);
   });
 });

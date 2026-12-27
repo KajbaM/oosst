@@ -631,6 +631,11 @@ pub struct Snapshot {
     pub preview: bool,
     #[serde(default)]
     pub sighter: bool,
+    /// The kind that a shot gets now, also in the phases of a match. The
+    /// field is left out when the session accepts no shots, so stored
+    /// snapshots keep their form (A12).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shot_kind: Option<ShotKind>,
     #[serde(default)]
     pub actions: SessionActions,
     #[serde(default)]
@@ -826,6 +831,7 @@ impl Default for Snapshot {
             elimination_points: Vec::new(),
             preview: false,
             sighter: false,
+            shot_kind: None,
             actions: SessionActions::default(),
             audit: Vec::new(),
             sound_events: Vec::new(),

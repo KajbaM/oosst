@@ -159,6 +159,10 @@ pub enum OutOfWindowPolicy {
 pub struct SessionSettings {
     #[schemars(extend("x-oosst-level" = "basic", "x-scope" = "app"))]
     pub default_preset: String,
+    /// A session that starts with a free phase starts with the sighter
+    /// toggle on (FR-SES-005, docs/12 §4).
+    #[schemars(extend("x-oosst-level" = "basic", "x-scope" = "app"))]
+    pub start_with_sighters: bool,
     pub pause_stops_timer: bool,
     #[schemars(range(min = 0, max = 60), extend("x-scope" = "app"))]
     pub discard_undo_s: u32,
@@ -172,6 +176,7 @@ impl Default for SessionSettings {
     fn default() -> Self {
         Self {
             default_preset: "free_training".into(),
+            start_with_sighters: true,
             pause_stops_timer: true,
             discard_undo_s: 10,
             out_of_window_policy: None,

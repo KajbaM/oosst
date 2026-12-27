@@ -907,6 +907,7 @@ export default function App() {
     shots: faceShots,
     renderStyled,
     sampleTimes,
+    sighter: snapshot.shot_kind === 'sighter',
   };
   const shotTableProps: CoachPanelContext['shotTable'] = {
     shots: showDeleted ? snapshot.shots : activeShots,

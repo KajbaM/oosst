@@ -301,6 +301,7 @@ const en = {
   'settings.field.trace.trace_min_duration_ms': 'Shortest stored episode without a shot (ms)',
   'settings.field.trace.store_nonshot': 'Store episodes without a shot',
   'settings.field.session.default_preset': 'Default session preset',
+  'settings.field.session.start_with_sighters': 'Start free training with sighters',
   'settings.field.session.preview_mode': 'Start new sessions in preview',
   'settings.field.session.pause_stops_timer': 'Pause stops the timer',
   'settings.field.session.out_of_window_policy': 'Shots outside the window',
@@ -1789,6 +1790,8 @@ const en = {
   'target.liveTrace': 'LIVE TRACE',
   'target.liveTargetAimTrace': 'Live target and aim trace',
   'target.targetLiveAimingTrace': 'Target with live aiming trace and shot markers',
+  'target.targetLiveAimingTraceSighter':
+    'Target with live aiming trace and shot markers. The triangle in the corner shows a sighter.',
   'target.nominalXMm': 'NOMINAL X / MM',
   'target.nominalYMm': 'NOMINAL Y / MM',
   'target.replayZoomControls': 'Replay and zoom controls',

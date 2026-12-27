@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { stopStation } from './stationProcess';
 import { openSettings } from './settingsNav';
+import { practiceAppSettings } from './appSettings';
 
 /**
  * Screenshots of the user guide (docs/user/STYLE.md: simulator, 1280 px
@@ -58,7 +59,7 @@ test('user-guide screenshots from the simulator', async ({ page, request }) => {
         ...process.env,
         OOSST_HISTORY_PATH: join(folder, 'oosst.db'),
         OOSST_SETTINGS_PATH: join(folder, 'settings.json'),
-        OOSST_APP_SETTINGS_PATH: join(folder, 'app.json'),
+        OOSST_APP_SETTINGS_PATH: practiceAppSettings(join(folder, 'app.json')),
       },
       stdio: 'ignore',
     },

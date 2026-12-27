@@ -175,6 +175,7 @@ This appendix lists **every setting**, with its type, default, range, scope and 
 | Key | Type | Default | Range / values | Scope | Apply |
 |---|---|---|---|---|---|
 | `session.default_preset` | id | `free_training` | Preset ids | App | L |
+| `session.start_with_sighters` | bool | true | Free training starts with the sighter toggle on (applies to the next session) | App | L |
 | `session.pause_stops_timer` | bool | true | | Session | L |
 | `session.discard_undo_s` | int | 10 | 0–60 | App | L |
 | `session.out_of_window_policy` | enum | Preset value | flag, zero, reject | Session | L |

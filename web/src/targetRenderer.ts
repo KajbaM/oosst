@@ -123,6 +123,27 @@ export function drawTargetFace(
   }
 }
 
+/** Length of the two sides of the sighter mark at the corner, logical units. */
+export const SIGHTER_MARK = 104;
+
+/**
+ * The sighter mark (FR-LIVE-010): a triangle in the top right corner, as on
+ * an electronic target. It inverts the face below it, so it is black on the
+ * paper and white on the black, also when an edge of the black crosses it.
+ */
+export function drawSighterMark(context: CanvasRenderingContext2D) {
+  context.save();
+  context.globalCompositeOperation = 'difference';
+  context.fillStyle = '#ffffff';
+  context.beginPath();
+  context.moveTo(LOGICAL_SIZE - SIGHTER_MARK, 0);
+  context.lineTo(LOGICAL_SIZE, 0);
+  context.lineTo(LOGICAL_SIZE, SIGHTER_MARK);
+  context.closePath();
+  context.fill();
+  context.restore();
+}
+
 /** Trace segments; interpolated pieces are dashed, solid or hidden. */
 export function drawSegments(
   context: CanvasRenderingContext2D,

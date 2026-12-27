@@ -793,6 +793,7 @@ impl Actor {
         self.snapshot.timer = Some(session::timer_view(engine));
         self.snapshot.preview = engine.preview;
         self.snapshot.sighter = engine.sighter;
+        self.snapshot.shot_kind = engine.current_shot_kind();
         self.snapshot.discard_at_us = engine.discard_at_us;
         self.snapshot.summary = Some(summary);
         self.snapshot.elimination_points = session::elimination_points(engine);

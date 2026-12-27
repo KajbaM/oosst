@@ -203,6 +203,8 @@ export interface Snapshot {
   elimination_points?: number[];
   preview?: boolean;
   sighter?: boolean;
+  /** The kind that a shot gets now; not there when the session accepts no shots. */
+  shot_kind?: ShotKind;
   actions?: SessionActions;
   audit?: AuditRecord[];
   /** The full list in REST and History; the last 20 in `state` (FR-NET-011). */

@@ -8,7 +8,7 @@ use super::events::{
     Effect, NonConformity, PhaseEndReason, SessionError, SessionEvent, SessionStatus, Shot,
     StepKind,
 };
-use super::preset::{secs_to_us, EndCondition, Phase, Preset, StartMode};
+use super::preset::{secs_to_us, EndCondition, Phase, PhaseKind, Preset, ShotKind, StartMode};
 use super::schedule::{self, Draws, Schedule, TimelineEvent, TimelineItem};
 use crate::settings::{OutOfWindowPolicy, SessionSettings};
 use std::collections::{BTreeMap, BTreeSet};
@@ -214,12 +214,16 @@ impl SessionState {
             discard_undo_us: i64::from(settings.discard_undo_s) * 1_000_000,
         };
         let (initial_target, plan) = build_plan(&preset, &config.target_id);
+        let starts_free = preset
+            .phases
+            .first()
+            .is_some_and(|phase| phase.kind == PhaseKind::Free);
         let mut state = Self {
             rules,
             status: SessionStatus::Created,
             now_us: config.created_us,
             preview: settings.preview_mode,
-            sighter: false,
+            sighter: settings.start_with_sighters && starts_free,
             preview_changes: SwitchChanges::default(),
             sighter_changes: SwitchChanges::default(),
             current_target_id: initial_target,
@@ -283,6 +287,18 @@ impl SessionState {
                 .map(|p| (*phase_index, p)),
             PlanStep::TargetSwap { .. } => None,
         }
+    }
+
+    /// The kind that a shot gets now (FR-SES-005). `None` when the session
+    /// accepts no shots now.
+    pub fn current_shot_kind(&self) -> Option<ShotKind> {
+        let (_, phase) = self.step_phase(self.current_step?)?;
+        let kind = phase.shot_kind.filter(|_| phase.accept_shots)?;
+        Some(if phase.kind == PhaseKind::Free && self.sighter {
+            ShotKind::Sighter
+        } else {
+            kind
+        })
     }
 
     /// The active run (last run while a step is active).

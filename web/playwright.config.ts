@@ -4,6 +4,7 @@ import { copyFileSync, existsSync } from 'node:fs';
 import { availableParallelism, homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { defineConfig, devices, type PlaywrightTestProject } from '@playwright/test';
+import { practiceAppSettings } from './e2e/appSettings';
 import { advancedModeState } from './e2e/uiModeState';
 
 // No test station shows a status tray icon (NFR-INST-002). The stations
@@ -154,7 +155,7 @@ function stationServer(port: number) {
       OOSST_SETTINGS_PATH: settings,
       // A folder of its own: backups go to `backups/` next to the library (FR-SET-009).
       OOSST_HISTORY_PATH: join(tmpdir(), files, 'oosst.db'),
-      OOSST_APP_SETTINGS_PATH: join(tmpdir(), `${files}-app.json`),
+      OOSST_APP_SETTINGS_PATH: practiceAppSettings(join(tmpdir(), `${files}-app.json`)),
     },
     reuseExistingServer: false,
     timeout: 120_000,

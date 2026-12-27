@@ -213,6 +213,28 @@ fn fr_ses_005_sighter_toggle_marks_following_shots_in_free_training() {
 }
 
 #[test]
+fn fr_ses_005_free_training_starts_with_sighters_by_default() {
+    let (events, _rx) = tokio::sync::broadcast::channel(1 << 10);
+    let mut actor = Actor::new(events);
+    actor
+        .new_session(spec("simulated", &default_target(), "simulator"))
+        .expect("session");
+    actor.set_manual_clock(0);
+    actor.sync_snapshot();
+    // The clients show the sighter mark from the snapshot (FR-LIVE-010).
+    assert_eq!(actor.snapshot.shot_kind, Some(ShotKind::Sighter));
+    camera_shot(&mut actor, 1_000_000, 1.0).expect("sighter");
+    actor
+        .action("session.sighter", &json!({"on": false}))
+        .expect("sighter off");
+    actor.sync_snapshot();
+    assert_eq!(actor.snapshot.shot_kind, Some(ShotKind::Practice));
+    camera_shot(&mut actor, 5_000_000, 2.0).expect("practice");
+    let kinds: Vec<_> = actor.snapshot.shots.iter().map(|s| s.kind).collect();
+    assert_eq!(kinds, [ShotKind::Sighter, ShotKind::Practice]);
+}
+
+#[test]
 fn e2e_04_fr_ses_006_undo_restore_delete_and_promote_with_totals_and_audit() {
     let (mut actor, mut rx) = simulator_actor(&default_target());
     for (k, x) in [1.0, 2.0, 3.0].into_iter().enumerate() {

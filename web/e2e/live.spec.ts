@@ -9,6 +9,7 @@ import { expect, test } from '@playwright/test';
 import { decodeAimFrame, jsonFrame } from './aimFrames';
 import { PreviewStream } from './previewStream';
 import { openAdvanced, openSettings, selectSettingsGroup } from './settingsNav';
+import { practiceAppSettings } from './appSettings';
 
 // The tests of this file do not need each other. Two workers, each with its
 // own station, run them at the same time.
@@ -2369,7 +2370,7 @@ test('E2E-13 FR-CAP-011 camera disconnect shows a banner, recovers and the sessi
         OOSST_PORT: String(port),
         OOSST_HISTORY_PATH: join(tmpdir(), `oosst-e2e13-${id}.db`),
         OOSST_SETTINGS_PATH: join(tmpdir(), `oosst-e2e13-${id}.json`),
-        OOSST_APP_SETTINGS_PATH: join(tmpdir(), `oosst-e2e13-${id}-app.json`),
+        OOSST_APP_SETTINGS_PATH: practiceAppSettings(join(tmpdir(), `oosst-e2e13-${id}-app.json`)),
       },
       stdio: 'ignore',
     },
