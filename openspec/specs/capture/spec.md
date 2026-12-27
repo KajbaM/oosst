@@ -205,6 +205,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 08 §2 · Origin: `docs/archive/04-f
 - **WHEN** a release build decodes a noisy 640×480 YCbCr 4:2:2 MJPEG frame 600 times (`crates/oosst-station/src/camera/luma.rs`, in the Nightly job)
 - **THEN** the p50 of the luma decode is at most 1.5 ms
 
+#### Scenario: One decode for each frame
+- **WHEN** a complete MJPEG frame with 4:4:4, 4:2:2 or 4:2:0 sampling and an end marker arrives, with or without restart markers (`crates/oosst-station/src/camera/jpeg_scan_tests.rs`)
+- **THEN** the first decode accepts the frame, so the station does not decode it a second time
+
 #### Scenario: Damaged frames
 - **WHEN** the driver marks 2 of 10 frames as damaged, and a 640×480 MJPEG frame is cut at 30, 60, 90 and 97 % of its data, with and without zeros after the cut (`crates/oosst-station/src/camera/capture_tests.rs`, `crates/oosst-station/src/camera/luma.rs`)
 - **THEN** the station processes 8 frames and counts 2 decode errors, refuses each cut frame, also for the single frame of the setup view, and accepts a complete frame without an end marker, with padding after it, or with zeros before a header

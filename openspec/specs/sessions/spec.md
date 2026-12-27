@@ -110,7 +110,7 @@ Priority: M (Must) · Milestone: M5 · Ref: 12 §7 · Origin: `docs/archive/04-f
 - **THEN** the toast counts from 10 s to 6 s, and the next state message sets the time of the station
 
 ### Requirement: FR-SES-005 Shot kinds, statuses and the out-of-window flag
-The engine SHALL give each shot a kind (match, sighter, practice, calibration) and a status (valid, deleted, excluded, unscored). A shot outside a series window SHALL get the `out_of_window` flag and the policy of its phase (`flag`, `zero` or `reject`). In free training the sighter toggle SHALL mark the next shots as sighters.
+Each shot SHALL have a kind (match, sighter, practice, calibration) and a status (valid, deleted, excluded, unscored). A shot outside a series window SHALL get the `out_of_window` flag and the policy of its phase (`flag`, `zero`, `reject`). In free training the sighter toggle SHALL mark the next shots as sighters; `session.start_with_sighters` (default on) sets it at the start.
 
 Priority: M (Must) · Milestone: M4 · Ref: 12 §1, §3.1, §4 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -149,6 +149,10 @@ Priority: M (Must) · Milestone: M4 · Ref: 12 §1, §3.1, §4 · Origin: `docs/
 #### Scenario: Sighter switch at the shot time
 - **WHEN** the user switches sighters on at 2 s and off at 4 s in free training, and then the decisions of shots at 1 s, 3 s and 5 s come
 - **THEN** the shots are practice, sighter and practice
+
+#### Scenario: Free training starts with sighters
+- **WHEN** a free training session starts with the default settings, gets one shot, the user switches the sighters off, and a second shot comes
+- **THEN** the first shot is a sighter and the second is practice; with `session.start_with_sighters` off the first shot is practice, and in a match preset the setting has no effect
 
 ### Requirement: FR-SES-006 Undo, restore and delete with audit
 The engine SHALL soft-delete the last valid shot on Undo, delete any shot on Delete and give a deleted shot back on Restore, with an audit entry for each change. Deleted shots SHALL have no display number, and the later shots SHALL be renumbered.
