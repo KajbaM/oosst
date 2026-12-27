@@ -106,6 +106,39 @@ describe('FR-PAR-015 PDF session report', () => {
     expect(texts([pages[1]])).toContain('No.');
   });
 
+  it('fr_par_015_many_metric_columns_do_not_overlap', () => {
+    const names = Array.from({ length: 40 }, (_, index) => `Metric ${index + 1}`);
+    const report = input(12);
+    const shots = report.series[0].shots.map((item) => ({ ...item, values: names.map(() => '1234.56') }));
+    const pages = reportPages(
+      {
+        ...report,
+        columns: ['No.', 'Time', 'Score', 'Dir.', ...names],
+        series: [{ ...report.series[0], shots }],
+      },
+      new Set<ReportSection>(['series']),
+    );
+    for (const page of pages) {
+      // The texts of one row, from left to right.
+      const rows = new Map<number, { x: number; end: number }[]>();
+      for (const item of page.primitives) {
+        if (item.kind !== 'text' || item.size !== 2.6) continue;
+        const cell = { x: item.x, end: item.x + textWidth(item.text, item.size) };
+        rows.set(item.y, [...(rows.get(item.y) ?? []), cell]);
+      }
+      expect(rows.size).toBeGreaterThan(0);
+      for (const cells of rows.values()) {
+        cells.sort((a, b) => a.x - b.x);
+        cells.forEach((cell, index) => expect(cell.end).toBeLessThan(cells[index + 1]?.x ?? 195));
+      }
+    }
+    // Each part of the table has the shot number, and no column is lost.
+    const all = texts(pages);
+    for (const name of names) expect(all).toContain(name);
+    expect(all.filter((text) => text === '1234.56')).toHaveLength(12 * 40);
+    expect(all.filter((text) => text === 'No.').length).toBeGreaterThan(3);
+  });
+
   it('fr_par_015_pdf_has_the_text', () => {
     const bytes = pdfDocument(reportPages(input(5), new Set<ReportSection>(['info', 'notes'])));
     const text = String.fromCharCode(...bytes);

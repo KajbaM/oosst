@@ -5,7 +5,7 @@ import {
   type PrintPage,
   type PrintTarget,
 } from '../tools/print/drawing';
-import { wrapText } from '../tools/print/pdfText';
+import { textWidth, wrapText } from '../tools/print/pdfText';
 
 /**
  * PDF session report pages (FR-PAR-015, docs/13 §8). A pure builder: the
@@ -177,24 +177,66 @@ function targetBlock(
   return out;
 }
 
-function table(layout: Layout, header: string[], rows: string[][]) {
-  const width = WIDTH / header.length;
-  const height = LINE * 0.85;
-  const row = (cells: string[], fill: 'black' | 'grey') => {
-    cells.forEach((cell, index) =>
-      layout.add({ kind: 'text', x: MARGIN + index * width, y: layout.y + 2.4, size: 2.6, text: cell, fill }),
-    );
-    layout.y += height;
-  };
-  layout.need(height * 2);
-  row(header, 'grey');
-  for (const cells of rows) {
-    // A table that continues on a new page repeats its header.
-    const page = layout.pages.length;
-    layout.need(height);
-    if (layout.pages.length !== page) row(header, 'grey');
-    row(cells, 'black');
+/** The space between two table columns. */
+const COLUMN_GAP = 2;
+const TABLE_TEXT = 2.6;
+
+/**
+ * The columns of each table part, with the first column in each part: the
+ * columns that do not fit in the page width go to the next part.
+ */
+function tableParts(header: string[], rows: string[][]): { column: number; width: number }[][] {
+  const widths = header.map(
+    (title, index) =>
+      Math.max(
+        ...[title, ...rows.map((cells) => cells[index] ?? '')].map((cell) => textWidth(cell, TABLE_TEXT)),
+      ) + COLUMN_GAP,
+  );
+  const parts: number[][] = [[]];
+  let used = widths[0];
+  for (let column = 1; column < header.length; column += 1) {
+    const part = parts[parts.length - 1];
+    if (used + widths[column] > WIDTH && part.length) {
+      parts.push([column]);
+      used = widths[0] + widths[column];
+    } else {
+      part.push(column);
+      used += widths[column];
+    }
   }
+  return parts.map((part) => {
+    const columns = [0, ...part];
+    const equal = WIDTH / columns.length;
+    if (columns.every((column) => widths[column] <= equal))
+      return columns.map((column) => ({ column, width: equal }));
+    const free = WIDTH - columns.reduce((sum, column) => sum + widths[column], 0);
+    const extra = Math.max(0, free / columns.length);
+    return columns.map((column) => ({ column, width: widths[column] + extra }));
+  });
+}
+
+function table(layout: Layout, header: string[], rows: string[][]) {
+  const height = LINE * 0.85;
+  tableParts(header, rows).forEach((part, index) => {
+    const row = (cells: string[], fill: 'black' | 'grey') => {
+      let x = MARGIN;
+      for (const { column, width } of part) {
+        layout.add({ kind: 'text', x, y: layout.y + 2.4, size: TABLE_TEXT, text: cells[column] ?? '', fill });
+        x += width;
+      }
+      layout.y += height;
+    };
+    if (index > 0) layout.y += LINE / 2;
+    layout.need(height * 2);
+    row(header, 'grey');
+    for (const cells of rows) {
+      // A table that continues on a new page repeats its header.
+      const page = layout.pages.length;
+      layout.need(height);
+      if (layout.pages.length !== page) row(header, 'grey');
+      row(cells, 'black');
+    }
+  });
 }
 
 /** A plot box with points, lines and a caption. */
