@@ -59,7 +59,7 @@ The **Results** table below the tiles shows each lane with the shooter, the disc
 ## Start a match on all lanes
 
 1. Select the lanes: use the check box on each tile, or click **Select all**. The bar shows how many lanes you selected.
-2. If a lane has a session, click **End**. The lane ends its session.
+2. If a lane has a session, click **End**, then **End the selected lanes**. The lane ends its session and keeps the shots.
 3. Select the **Preset of a new session**, for example **ISSF 10 m Air Pistol – Qualification**.
 4. Click **New session**. Each selected lane opens a session with this preset. The session is ready, but it does not start yet.
 5. Click **Start** when the range officer gives the start. All selected lanes start at the same time. The bar shows the time between the starts, for example "within 6 ms".

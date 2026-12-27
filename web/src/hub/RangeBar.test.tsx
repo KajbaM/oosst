@@ -60,4 +60,44 @@ describe('FR-HUB-005 presets of the range bar', () => {
     await act(() => vi.advanceTimersByTimeAsync(20_000));
     expect(read).toHaveBeenCalledTimes(reads);
   });
+
+  it('fr_hub_005_end_asks_first', async () => {
+    const commands: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((path: string, init?: RequestInit) => {
+        if (!path.endsWith('/range/command')) return Promise.resolve(Response.json([]));
+        commands.push(String(init?.body));
+        return Promise.resolve(Response.json({ name: 'session.end', applied: 2, lanes: [] }));
+      }),
+    );
+    const nothing = () => undefined;
+    const click = async (text: string) => {
+      const button = [...container.querySelectorAll('button')].find((item) => item.textContent === text);
+      expect(button, text).toBeDefined();
+      await act(async () => {
+        button!.click();
+        await vi.advanceTimersByTimeAsync(10);
+      });
+    };
+    await act(async () => {
+      root.render(
+        <RangeBar
+          selected={['a', 'b']}
+          total={2}
+          onSelectAll={nothing}
+          onClear={nothing}
+          onResult={nothing}
+        />,
+      );
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    await click('End');
+    await click('Cancel');
+    expect(commands).toEqual([]);
+    await click('End');
+    await click('End the selected lanes (2)');
+    expect(commands.map((body) => (JSON.parse(body) as { name: string }).name)).toEqual(['session.end']);
+    expect(container.textContent).not.toContain('An ended session cannot continue');
+  });
 });
