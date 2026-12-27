@@ -601,3 +601,71 @@ fn fr_sen_008_a_scenario_without_sensors_keeps_its_ground_truth() {
         assert_eq!(crc, expected, "{}", scenario.name);
     }
 }
+
+/// Errors of the shot position over 200 or more simulated shots, sorted, mm.
+/// The target is not visible when its centre is outside a 640×480 image.
+fn shot_position_errors(recoil: bool, fps: i64) -> Vec<f64> {
+    use crate::geometry::{shot_position, InterpolationLimits, ShotPosition, TimedSample};
+    let period_us = 1_000_000 / fps;
+    let limits = InterpolationLimits {
+        gap_break_us: (period_us * 7 / 2).max(40_000),
+        interp_max_us: period_us * 5 / 2,
+    };
+    let mut errors = Vec::new();
+    for seed in 0..10 {
+        let mut basic = scenario(BASIC);
+        basic.shots.recoil = recoil;
+        basic.seed = seed;
+        let path = trajectory(&basic);
+        for cycle in path.cycles() {
+            let shot_us = cycle.shot_us;
+            // The shot is at another place between two frames each time.
+            let first_us = shot_us - (shot_us * 7919) % period_us - 40 * period_us;
+            let samples: Vec<TimedSample> = (0..46)
+                .map(|seq| (seq, first_us + seq as i64 * period_us))
+                .map(|(seq, t_us)| (seq, t_us, path.aim_at(t_us)))
+                .filter(|(_, _, aim)| aim.x_mm.abs() < 188.0 && aim.y_mm.abs() < 141.0)
+                .map(|(seq, t_us, aim)| TimedSample {
+                    seq,
+                    t_us,
+                    x: aim.x_mm,
+                    y: aim.y_mm,
+                })
+                .collect();
+            let truth = path.aim_at(shot_us);
+            let position = shot_position(&samples, shot_us, limits, Some(1.0)).expect("samples");
+            let (ShotPosition::Interpolated { x, y, .. } | ShotPosition::Approx { x, y, .. }) =
+                position
+            else {
+                panic!("the target is visible before the shot");
+            };
+            errors.push(libm::hypot(x - truth.x_mm, y - truth.y_mm));
+        }
+    }
+    assert!(errors.len() >= 200, "{} shots", errors.len());
+    errors.sort_by(f64::total_cmp);
+    errors
+}
+
+/// FR-SHOT-016: the muzzle flip between the shot and the next frame does not
+/// move the shot. An interpolation to this frame gives a median error of
+/// 9 mm at 100 fps.
+#[test]
+fn fr_shot_016_the_correction_keeps_recoil_out_of_the_position() {
+    for (fps, median_mm, worst_mm) in [(60, 0.3, 2.5), (100, 0.15, 1.5), (200, 0.1, 1.2)] {
+        let errors = shot_position_errors(true, fps);
+        let (median, worst) = (errors[errors.len() / 2], errors[errors.len() - 1]);
+        assert!(median <= median_mm, "{fps} fps: median {median:.2} mm");
+        assert!(worst <= worst_mm, "{fps} fps: worst {worst:.2} mm");
+    }
+}
+
+/// FR-SHOT-016: shots without recoil keep the interpolated position.
+#[test]
+fn fr_shot_016_shots_without_recoil_keep_the_interpolation() {
+    for (fps, worst_mm) in [(30, 0.6), (60, 0.2), (100, 0.1), (200, 0.05)] {
+        let errors = shot_position_errors(false, fps);
+        let worst = errors[errors.len() - 1];
+        assert!(worst <= worst_mm, "{fps} fps: worst {worst:.2} mm");
+    }
+}

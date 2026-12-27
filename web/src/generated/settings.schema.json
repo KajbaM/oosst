@@ -2269,6 +2269,12 @@
           "type": "integer",
           "x-oosst-level": "advanced"
         },
+        "recoil_correction": {
+          "default": false,
+          "description": "Takes the position of a live shot from the aim before the shot when\nthe next frame shows a sudden movement (FR-SHOT-016). Off by default:\na camera cannot tell recoil from a trigger jerk.",
+          "type": "boolean",
+          "x-oosst-level": "advanced"
+        },
         "store_nonshot": {
           "default": true,
           "type": "boolean",
@@ -2737,6 +2743,7 @@
         "outside_hold_ms": 1500,
         "post_shot_ms": 1500,
         "rapid_fire_shot_s": 10,
+        "recoil_correction": false,
         "store_nonshot": true,
         "trace_gap_ms": 1500,
         "trace_min_duration_ms": 2000

@@ -193,7 +193,7 @@ A session keeps its own copy in `session.mode_preset_json`. A change or a delete
 | t_shot_us | INT | |
 | t_onset_us | INT | Sound onset. A shot without a sound has the shot time. |
 | av_offset_us | INT | The A/V offset that the decision used (`09` §6.1): the offset of the calibration version, else of the app settings. 0 for a shot without a sound. Rows written before 2026-12-23 have the offset of the app settings. |
-| interp_json | TEXT | Interpolation record (`09` §7 step 5): `{pos_approx, timing_approx, seq_a, seq_b, weight}`. `seq_a` and `seq_b` are the frame seqs of the bracketing samples. `weight` is (t_shot − t_a)/(t_b − t_a). A `pos_approx` position has one sample: `seq_a` = `seq_b` and `weight` = 0. A shot without camera samples has `null` for the three keys. A recompute keeps the high bits of the stored seqs, because `aim.v1` keeps only the low 16 bits. |
+| interp_json | TEXT | Interpolation record (`09` §7 step 5): `{pos_approx, timing_approx, seq_a, seq_b, weight}`. `seq_a` and `seq_b` are the frame seqs of the bracketing samples. `weight` is (t_shot − t_a)/(t_b − t_a). It is 1 or more when the recoil correction applied: both samples are then before the shot (FR-SHOT-016). A `pos_approx` position has one sample: `seq_a` = `seq_b` and `weight` = 0. A shot without camera samples has `null` for the three keys. A recompute keeps the high bits of the stored seqs, because `aim.v1` keeps only the low 16 bits. |
 | calib_version_id | TEXT | |
 | x_mm, y_mm | REAL | |
 | score_int | INT | |

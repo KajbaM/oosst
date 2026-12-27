@@ -307,6 +307,7 @@ const en = {
   'settings.field.trace.store_nonshot': 'Store episodes without a shot',
   'settings.field.trace.rapid_fire_shot_s':
     'Rapid fire: longest window time for each shot, without a target exit between shots (s, 0 = off)',
+  'settings.field.trace.recoil_correction': 'Correct live shots for recoil (can hide a trigger jerk)',
   'settings.field.session.default_preset': 'Default session preset',
   'settings.field.session.start_with_sighters': 'Start free training with sighters',
   'settings.field.session.preview_mode': 'Start new sessions in preview',

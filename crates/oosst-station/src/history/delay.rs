@@ -59,13 +59,13 @@ pub(super) fn run(
     let transaction = connection.transaction().map_err(error)?;
     let (mut snapshot, _) = correction::ended_session(&transaction, id)?;
     let stored = stored_delays(&transaction, id, &snapshot);
+    let correct_recoil = super::stored_session_settings(&transaction, id)?
+        .is_some_and(|settings| settings.trace.recoil_correction);
     let samples = aim::SampleReader::new(&transaction, id)?;
     let (mut moved, mut skipped) = (Vec::new(), Vec::new());
     for index in 0..snapshot.shots.len() {
         let view = snapshot.shots[index].clone();
-        let kind = snapshot
-            .shot_fire_mode(&view)
-            .map_or(FireKind::Live, oosst_core::audio::FireMode::fire_kind);
+        let kind = snapshot.shot_fire_kind(&view);
         if fire_kind.is_some_and(|scope| scope != kind) {
             continue;
         }
@@ -84,7 +84,8 @@ pub(super) fn run(
             continue;
         }
         let points = read_points(&samples, &view)?;
-        match oosst_core::live::position_at(&points, t_us) {
+        match oosst_core::live::position_at(&points, t_us, correct_recoil && kind == FireKind::Live)
+        {
             Some((x_mm, y_mm)) => {
                 let shot = Arc::make_mut(&mut snapshot.shots[index]);
                 shot.t_us = t_us;

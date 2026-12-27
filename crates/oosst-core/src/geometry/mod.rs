@@ -8,6 +8,7 @@ pub mod calibration;
 pub mod hole_zero;
 pub mod interpolate;
 pub mod params;
+pub(crate) mod recoil;
 pub mod reduced;
 pub mod transform;
 
@@ -325,7 +326,7 @@ mod tests {
     fn fr_shot_008_i1_interpolates_midway() {
         let s = samples(&[(100.0, 0.0, 0.0), (110.0, 1.0, 0.0)]);
         let ShotPosition::Interpolated { x, y, weight, .. } =
-            shot_position(&s, 105_000, I_LIMITS).unwrap()
+            shot_position(&s, 105_000, I_LIMITS, None).unwrap()
         else {
             panic!("expected interpolation");
         };
@@ -335,7 +336,7 @@ mod tests {
     #[test]
     fn fr_shot_008_i2_interpolates_at_fractional_time() {
         let s = samples(&[(100.0, 0.0, 0.0), (110.0, 1.0, 2.0)]);
-        let result = shot_position(&s, 107_500, I_LIMITS).unwrap();
+        let result = shot_position(&s, 107_500, I_LIMITS, None).unwrap();
         assert_eq!(
             result,
             ShotPosition::Interpolated {
@@ -352,7 +353,7 @@ mod tests {
     fn fr_shot_008_i3_gap_uses_nearest_sample_as_pos_approx() {
         let s = samples(&[(100.0, 0.0, 0.0), (200.0, 5.0, 5.0)]);
         assert_eq!(
-            shot_position(&s, 120_000, I_LIMITS).unwrap(),
+            shot_position(&s, 120_000, I_LIMITS, None).unwrap(),
             ShotPosition::Approx {
                 x: 0.0,
                 y: 0.0,
@@ -365,16 +366,16 @@ mod tests {
     fn fr_shot_008_i4_no_sample_within_interp_max_is_unscored() {
         let s = samples(&[(100.0, 0.0, 0.0), (200.0, 5.0, 5.0)]);
         assert_eq!(
-            shot_position(&s, 150_000, I_LIMITS).unwrap(),
+            shot_position(&s, 150_000, I_LIMITS, None).unwrap(),
             ShotPosition::Unscored
         );
         assert_eq!(
-            shot_position(&[], 0, I_LIMITS).unwrap(),
+            shot_position(&[], 0, I_LIMITS, None).unwrap(),
             ShotPosition::Unscored
         );
         let unsorted = [s[1], s[0]];
         assert_eq!(
-            shot_position(&unsorted, 0, I_LIMITS),
+            shot_position(&unsorted, 0, I_LIMITS, None),
             Err(InterpolationError::UnsortedSamples)
         );
     }

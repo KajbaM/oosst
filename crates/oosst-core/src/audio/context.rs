@@ -395,7 +395,7 @@ mod tests {
             interp_max_us: 25_000,
         };
         let ShotPosition::Interpolated { x, y, weight, .. } =
-            shot_position(&samples, t_shot, limits).expect("position")
+            shot_position(&samples, t_shot, limits, None).expect("position")
         else {
             panic!("not interpolated");
         };

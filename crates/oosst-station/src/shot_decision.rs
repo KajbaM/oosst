@@ -414,9 +414,13 @@ impl ShotDecider {
             )
         });
         let context = match (active, camera_id) {
-            (true, Some(id)) => state
-                .camera_settings
-                .shot_context(id, target_id, t_shot_at, confirm),
+            (true, Some(id)) => state.camera_settings.shot_context(
+                id,
+                target_id,
+                t_shot_at,
+                confirm,
+                pending.fire_mode.fire_kind(),
+            ),
             (true, None) => Err("No camera selected".to_owned()),
             (false, _) => Err("No running camera session".to_owned()),
         };

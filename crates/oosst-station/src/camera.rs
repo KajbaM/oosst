@@ -1370,7 +1370,8 @@ impl CameraSettingsStore {
         if self.latest_sample_at(id).is_none_or(|latest| latest < at) {
             return Err("Waiting for camera samples around trigger".to_owned());
         }
-        let context = self.shot_context(id, target_id, at, None)?;
+        let context =
+            self.shot_context(id, target_id, at, None, oosst_core::audio::FireKind::Dry)?;
         context.aiming?;
         context.aim
     }
@@ -1444,6 +1445,9 @@ impl CameraSettingsStore {
     /// - `motion`: G7 evidence in the confirmation window, when `motion`
     ///   gives `(window_us, speed_mm_s)`.
     ///
+    /// The recoil correction is for a shot of the kind [`oosst_core::audio::FireKind::Live`]
+    /// only (FR-SHOT-016).
+    ///
     /// An error means that no camera context exists (`device_lost`).
     pub fn shot_context(
         &self,
@@ -1451,6 +1455,7 @@ impl CameraSettingsStore {
         target_id: &str,
         at: Instant,
         motion: Option<(i64, f64)>,
+        kind: oosst_core::audio::FireKind,
     ) -> Result<ShotContext, String> {
         let calibration = self.aim_calibration(id, target_id)?;
         let counters = self
@@ -1514,7 +1519,10 @@ impl CameraSettingsStore {
                         settings.shot.min_tracking_before_ms
                     ),
                 });
-        let aim = oosst_core::geometry::shot_position(&valid, 0, limits)
+        let recoil_scale = (settings.trace.recoil_correction
+            && kind == oosst_core::audio::FireKind::Live)
+            .then_some(calibration.transform.px_per_mm);
+        let aim = oosst_core::geometry::shot_position(&valid, 0, limits, recoil_scale)
             .map_err(|error| format!("Interpolation failed: {error:?}"))
             .and_then(|position| {
                 let interp = crate::session_actor::view::ShotInterp::of(&position);
