@@ -509,6 +509,8 @@ pub struct Actor {
     episodes: Option<EpisodeTracker>,
     /// Instant of session time 0 (creation); `None` = manual clock (tests).
     pub(crate) clock_origin: Option<Instant>,
+    /// The end of the newest rapid-fire window (FR-TRK-006).
+    last_rapid_until: Option<Instant>,
     /// Finds a sleep of the computer (NFR-REL-020).
     pub(crate) sleep_clock: crate::sleep_clock::SleepClock,
     /// Session clock, µs (A7). Includes pauses; the active time is the
@@ -650,6 +652,7 @@ impl Actor {
             engine: None,
             episodes: None,
             clock_origin: None,
+            last_rapid_until: None,
             sleep_clock: crate::sleep_clock::SleepClock::default(),
             clock_us: 0,
             last_aim_us: 0,
@@ -920,9 +923,13 @@ impl Actor {
     /// [`rest_snapshot`]: Self::rest_snapshot
     pub(crate) fn input_view(&mut self) -> InputView {
         self.sync_for_read();
+        if let Some(until) = self.rapid_until() {
+            self.last_rapid_until = Some(until);
+        }
         InputView {
             closed: self.closed_phase(),
             preview_from: self.preview_from(),
+            rapid_until: self.last_rapid_until,
             ..InputView::from(&self.snapshot)
         }
     }
@@ -931,6 +938,12 @@ impl Actor {
     fn preview_from(&self) -> Option<Instant> {
         let since_us = self.engine.as_ref()?.preview_since()?;
         Some(self.clock_origin? + Duration::from_micros(u64::try_from(since_us).ok()?))
+    }
+
+    /// The end of the open rapid-fire window as an instant (A7).
+    fn rapid_until(&self) -> Option<Instant> {
+        let window = self.rapid_window(self.snapshot.now_us)?;
+        Some(self.clock_origin? + Duration::from_micros(u64::try_from(window.end_us).ok()?))
     }
 
     /// The newest closed phase that accepted shots, with instants (A7).

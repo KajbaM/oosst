@@ -220,6 +220,7 @@ fn candidate(features: Features, onset_us: i64) -> RecordedGateInput {
             features,
         },
         onset_us,
+        rapid_fire: false,
         aiming: AimingContext::Aiming,
         motion: None,
     }
@@ -361,6 +362,7 @@ fn fr_shot_015_g6_with_fingerprints() {
                 session: SessionGate::Accepting,
                 candidate: &candidate,
                 onset_us: 1_000_000,
+                rapid_fire: false,
                 history: &history,
                 similarity: label.best_similarity(),
                 aiming: AimingContext::Aiming,

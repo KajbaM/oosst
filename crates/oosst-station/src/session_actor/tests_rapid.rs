@@ -164,3 +164,27 @@ fn fr_trk_006_other_windows_keep_the_target_exit() {
         assert_eq!(rig.announced(), [None]);
     }
 }
+
+/// The shot decision knows the window, also when it comes after the end of
+/// the window. The refractory time then is at most 500 ms.
+#[test]
+fn fr_trk_006_the_shot_decision_knows_the_rapid_fire_window() {
+    let mut rig = Rig::new(5, 4, 10);
+    let origin = rig.origin;
+    let at = |t_us: u64| origin + Duration::from_micros(t_us);
+    rig.aim_until(500_000);
+    let before = rig.actor.input_view();
+    assert!(!before.rapid_fire_at(at(500_000)), "before the window");
+    rig.aim_until(4_900_000);
+    rig.actor.input_view();
+    rig.aim_until(5_100_000);
+    let after = rig.actor.input_view();
+    assert!(after.rapid_fire_at(at(4_950_000)), "in the window");
+    assert!(!after.rapid_fire_at(at(5_050_000)), "after the window");
+    // One shot for each 50 s is not rapid fire.
+    let mut slow = Rig::new(5, 250, 10);
+    slow.aim_until(2_000_000);
+    let origin = slow.origin;
+    let view = slow.actor.input_view();
+    assert!(!view.rapid_fire_at(origin + Duration::from_secs(2)));
+}

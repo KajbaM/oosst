@@ -69,6 +69,8 @@ pub struct RecordedGateInput {
     pub session: SessionGate,
     pub candidate: Candidate,
     pub onset_us: i64,
+    /// The shot was in a rapid-fire window (FR-TRK-006).
+    pub rapid_fire: bool,
     pub aiming: AimingContext,
     pub motion: Option<MotionEvidence>,
 }
@@ -80,6 +82,7 @@ impl RecordedGateInput {
             session: inputs.session,
             candidate: *inputs.candidate,
             onset_us: inputs.onset_us,
+            rapid_fire: inputs.rapid_fire,
             aiming: inputs.aiming,
             motion: inputs.motion,
         }
@@ -96,6 +99,7 @@ impl RecordedGateInput {
             session: self.session,
             candidate: &self.candidate,
             onset_us: self.onset_us,
+            rapid_fire: self.rapid_fire,
             history,
             similarity,
             aiming: self.aiming,
@@ -150,6 +154,7 @@ mod tests {
             session: SessionGate::Accepting,
             candidate: &candidate,
             onset_us: 5_000_000,
+            rapid_fire: false,
             history: &history,
             similarity: None,
             aiming: AimingContext::Aiming,

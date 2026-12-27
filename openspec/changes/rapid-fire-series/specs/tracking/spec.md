@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: FR-TRK-006 Several shots in one trace in a rapid-fire window
-In a rapid-fire window with shots left, the station SHALL accept the next shot without a target exit, in the same trace and episode. A rapid-fire window has 2 or more shots and at most `trace.rapid_fire_shot_s` (default 10, 0 = off) for each shot. The metrics of a shot SHALL use only the samples after the previous counted shot.
+In a rapid-fire window with shots left, the station SHALL accept the next shot without a target exit, in the same trace and episode, and the refractory time SHALL be at most 500 ms. A rapid-fire window has 2 or more shots and at most `trace.rapid_fire_shot_s` (default 10, 0 = off) for each shot. The metrics of a shot SHALL use only the samples after the previous counted shot.
 
 Priority: M (Must) · Milestone: M8 · Ref: 08 §7, 11 §2.1 · Origin: `rapid-fire-series`
 
@@ -24,6 +24,10 @@ Priority: M (Must) · Milestone: M8 · Ref: 08 §7, 11 §2.1 · Origin: `rapid-f
 #### Scenario: Other windows
 - **WHEN** a window has 5 shots in 51 s, or one shot, or `trace.rapid_fire_shot_s` is 0
 - **THEN** the station rejects a second shot without a target exit with `not_aiming`
+
+#### Scenario: Sound preset for cartridge guns
+- **WHEN** the sound preset is `live_cartridge` (refractory time 800 ms), and five shots come 0.7 s apart in a rapid-fire window
+- **THEN** the station accepts the five shots, and in each other window it rejects a sound 700 ms after a shot with `refractory`
 
 #### Scenario: Live view
 - **WHEN** the station accepts a shot in a rapid-fire window with shots left

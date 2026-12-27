@@ -91,6 +91,13 @@ async fn fr_trk_006_fr_shot_016_a_dry_series_keeps_the_next_frame() {
     record_series("standard", "dry").await;
 }
 
+/// The refractory time of this preset is 800 ms, longer than the time
+/// between two shots.
+#[tokio::test]
+async fn fr_trk_006_a_rapid_fire_series_with_the_cartridge_preset() {
+    record_series("live_cartridge", "air").await;
+}
+
 /// Records one series with the sound preset `sound` and the recoil
 /// correction, and compares each shot with the ground truth.
 async fn record_series(sound: &str, fire_mode: &str) {
