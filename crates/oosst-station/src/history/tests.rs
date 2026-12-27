@@ -2487,6 +2487,33 @@ async fn fr_par_014_delay_of_one_fire_kind() {
     cleanup(&path);
 }
 
+/// FR-PAR-014 "History shows the delay in use": without a change after the
+/// fact, the session detail has the delays of the stored settings.
+#[tokio::test]
+async fn fr_par_014_the_detail_has_the_delays_of_the_stored_settings() {
+    let path = temp_path("delay-settings");
+    let (store, writer) = HistoryStore::open(path.clone()).expect("database");
+    let (state, points) = delay_session("delay-settings", "ended");
+    writer.save(state, points).await.expect("saved");
+    let used = || {
+        let detail = store.session("delay-settings").expect("read");
+        detail.expect("session")["shot_delays_us"].clone()
+    };
+    assert_eq!(used(), serde_json::json!({"dry": 0, "live": 0}));
+    Connection::open(&path)
+        .expect("connection")
+        .execute(
+            "UPDATE session SET settings_json=json_set(coalesce(settings_json,'{}'),
+             '$.shot',json('{\"delay_us\":{\"dry\":500,\"live\":4000}}'))",
+            [],
+        )
+        .expect("settings");
+    assert_eq!(used(), serde_json::json!({"dry": 500, "live": 4000}));
+    drop(writer);
+    drop(store);
+    cleanup(&path);
+}
+
 /// FR-PAR-014 "Older session with one delay": the shots of an `air`
 /// session stored before the shot labels are live; a change for `live`
 /// starts from the one stored delay and moves all its audio shots.
@@ -2499,6 +2526,9 @@ async fn fr_par_014_older_session_change_for_live_moves_all_audio_shots() {
     state.fire_mode = Some(SessionFireMode::Air);
     state.shot_delay_us = Some(1000);
     writer.save(state, points).await.expect("saved");
+    let used = store.session("delay-older").expect("read");
+    let used = used.expect("session")["shot_delays_us"].clone();
+    assert_eq!(used, serde_json::json!({"dry": 1000, "live": 1000}));
     let dry = writer
         .shot_delay("delay-older".into(), 5000, Some(FireKind::Dry))
         .await
@@ -2584,6 +2614,84 @@ async fn fr_hist_003_sighters_are_not_in_the_totals() {
     let sessions = store.sessions().expect("sessions");
     assert_eq!(sessions[0]["analysis"]["shots"], 12);
     assert_eq!(sessions[0]["analysis"]["total_tenths"], 1100);
+    drop(writer);
+    drop(store);
+    cleanup(&path);
+}
+
+/// FR-SES-007, FR-HIST-003: a crash leaves a session without a summary. Its
+/// series come from the series numbers of the shots, here 5 shots each. A
+/// session without series numbers has series of 10 shots.
+#[tokio::test]
+async fn fr_ses_007_a_recovered_session_keeps_its_series() {
+    let path = temp_path("recovered-series");
+    let (store, writer) = HistoryStore::open(path.clone()).expect("database");
+    let shots = |series: fn(usize) -> u32| -> Vec<ShotView> {
+        (1..=12)
+            .map(|number| ShotView {
+                series_index: series(number),
+                ..legacy_shot(number, number as i64 * 1_000_000, 0.0, 100)
+            })
+            .collect()
+    };
+    let numbered = snapshot("numbered", "recovered", shots(|n| (n as u32 - 1) / 5 + 1));
+    let oldest = snapshot("oldest", "recovered", shots(|_| 0));
+    writer.save(numbered, Vec::new()).await.expect("saved");
+    writer.save(oldest, Vec::new()).await.expect("saved");
+    let progress = store.progress().expect("progress");
+    let entry = |id: &str| {
+        let entries = progress.as_array().expect("entries").iter();
+        entries.clone().find(|entry| entry["id"] == id).cloned()
+    };
+    let entry_of = |id| entry(id).expect("entry");
+    assert_eq!(
+        entry_of("numbered")["series_tenths"],
+        json!([500, 500, 200])
+    );
+    assert_eq!(entry_of("numbered")["series_int"], json!([50, 50, 20]));
+    assert_eq!(entry_of("oldest")["series_tenths"], json!([1000, 200]));
+    let detail = store.session("numbered").expect("read").expect("session");
+    assert_eq!(detail["analysis"]["series_tenths"], json!([500, 500, 200]));
+    drop(writer);
+    drop(store);
+    cleanup(&path);
+}
+
+/// FR-HIST-004 "Progress route", docs/11 §2.5: the recoil of a cartridge
+/// shot is not in the mean of the follow-through values. The other values
+/// of the shot count. A shot without a label has the mode of the session.
+#[tokio::test]
+async fn fr_hist_004_recoil_is_not_in_the_follow_through_means() {
+    use oosst_core::audio::{FireMode, SessionFireMode};
+    let path = temp_path("progress-recoil");
+    let (store, writer) = HistoryStore::open(path.clone()).expect("database");
+    let shots = |modes: [Option<FireMode>; 2]| -> Vec<ShotView> {
+        let mut shots = vec![
+            legacy_shot(1, 1_000_000, 0.0, 100),
+            legacy_shot(2, 2_000_000, 0.0, 100),
+        ];
+        for ((shot, mode), value) in shots.iter_mut().zip(modes).zip([2.0, 80.0]) {
+            shot.fire_mode = mode;
+            shot.metrics = Some(json!({"followthrough_mm": value, "aiming_time_s": value}));
+        }
+        shots
+    };
+    let labels = shots([Some(FireMode::Dry), Some(FireMode::Cartridge)]);
+    let mut mixed = snapshot("mixed", "ended", labels);
+    mixed.fire_mode = Some(SessionFireMode::Mixed);
+    let mut older = snapshot("older", "ended", shots([None, None]));
+    older.fire_mode = Some(SessionFireMode::Cartridge);
+    writer.save(mixed, Vec::new()).await.expect("saved");
+    writer.save(older, Vec::new()).await.expect("saved");
+    let progress = store.progress().expect("progress");
+    let metrics = |id: &str| {
+        let mut entries = progress.as_array().expect("entries").iter();
+        entries.find(|entry| entry["id"] == id).expect("entry")["metrics"].clone()
+    };
+    assert_eq!(metrics("mixed")["followthrough_mm"], 2.0);
+    assert_eq!(metrics("mixed")["aiming_time_s"], 41.0);
+    assert!(metrics("older").get("followthrough_mm").is_none());
+    assert_eq!(metrics("older")["aiming_time_s"], 41.0);
     drop(writer);
     drop(store);
     cleanup(&path);

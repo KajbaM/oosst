@@ -390,10 +390,13 @@ export default function SessionStats({
   const shotsJson = statisticsShotsJson(shots);
   const rowsJson = metrics ? JSON.stringify(metrics.rows) : '';
   const [scoreMode] = useScoreMode();
+  const movingWindow = useAppSetting<number>('analysis.moving_average_window');
   const result = useMemo(() => {
     try {
       const statisticsIn = (mode: ScoreMode) =>
-        JSON.parse(session_statistics_json(shotsJson, rowsJson, undefined, mode)) as SessionStatistics;
+        JSON.parse(
+          session_statistics_json(shotsJson, rowsJson, undefined, mode, movingWindow),
+        ) as SessionStatistics;
       // Each value follows the score display (FR-SCO-010). The totals with
       // both values and the decimal distribution need the tenths.
       const statistics = statisticsIn(scoreMode);
@@ -401,12 +404,11 @@ export default function SessionStats({
     } catch (error) {
       return { error: error instanceof Error ? error.message : String(error) };
     }
-  }, [shotsJson, rowsJson, scoreMode]);
+  }, [shotsJson, rowsJson, scoreMode, movingWindow]);
   const scopeNumbers = shots.map((shot) => shot.number).join(',');
   useEffect(() => {
     scopeListener.current?.(scopeShotsRef.current);
   }, [scopeNumbers, shotsJson, scopeListener, scopeShotsRef]);
-  const movingWindow = useAppSetting<number>('analysis.moving_average_window');
   const metricTrend = useMemo(() => {
     if (trendMetric === 'score' || !metrics) return null;
     const inScope = new Set(scopeNumbers.split(',').map(Number));

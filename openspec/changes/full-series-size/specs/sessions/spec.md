@@ -37,6 +37,10 @@ Priority: M (Must) · Milestone: M1 · Ref: 12 §4 · Origin: `docs/archive/04-f
 - **WHEN** a session has match series in two phases
 - **THEN** the titles are "Phase 3, Match series 1" and "Phase 4, Match series 1", and a session with one match phase has the title "Series 1"
 
+#### Scenario: Session without a summary
+- **WHEN** a crash ends a session with series of 5 shots after 12 shots (`crates/oosst-station/src/history/tests.rs`)
+- **THEN** History shows the series totals of 5, 5 and 2 shots, and not one series of 10 shots
+
 ### Requirement: FR-SES-005 Shot kinds, statuses and the out-of-window flag
 Each shot SHALL have a kind (match, sighter, practice, calibration) and a status (valid, deleted, excluded, unscored). A shot outside a series window SHALL get the `out_of_window` flag and the policy of its phase (`flag`, `zero`, `reject`). In free training the sighter toggle SHALL mark the next shots as sighters; `session.start_with_sighters` (default on) sets it at the start.
 

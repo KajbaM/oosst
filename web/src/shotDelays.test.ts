@@ -19,10 +19,9 @@ describe('FR-PAR-014 shot delay of each fire kind', () => {
     expect(sessionFireKinds([])).toEqual([]);
   });
 
-  it('fr_par_014_older_session_with_one_delay', () => {
+  it('fr_par_014_shows_the_delay_that_the_session_used', () => {
     expect(storedShotDelay({ shot_delays_us: { dry: 0, live: 20000 } }, 'live')).toBe(20000);
     expect(storedShotDelay({ shot_delays_us: { dry: 0, live: 20000 } }, 'dry')).toBe(0);
-    expect(storedShotDelay({ shot_delay_us: 1000 }, 'dry')).toBe(1000);
     expect(storedShotDelay({}, 'live')).toBe(0);
   });
 });

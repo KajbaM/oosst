@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { requestJson } from './api';
 import type { MetricValues } from './analysisPreferences';
 import { download, downloadFromStation } from './download';
 import {
@@ -20,10 +19,8 @@ import ReportDialog from './report/ReportDialog';
 import { useShortcutAction } from './shortcuts';
 import { useAppSetting } from './appSettings';
 import { statisticsShots } from './shotNumbers';
+import { readTraces } from './traceRead';
 import type { Target } from './types';
-
-/** Shots per traces request; the station allows at most 200. */
-const PAGE = 100;
 
 /** The files that have metric values: they wait for the metric rows. */
 const WITH_METRICS: ReadonlySet<ExportFormat> = new Set([
@@ -71,15 +68,7 @@ export default function SessionExport({
     const numbers =
       shotNumber !== null ? [shotNumber] : statisticsShots(snapshot.shots).map((shot) => shot.number);
     const id = encodeURIComponent(snapshot.session_id ?? '');
-    const out: TraceAnswer[] = [];
-    for (let start = 0; start < numbers.length; start += PAGE) {
-      const page = numbers.slice(start, start + PAGE).join(',');
-      const answer = await requestJson<{ traces: TraceAnswer[] }>(
-        `/api/v1/history/sessions/${id}/traces?shots=${page}&before_ms=${controlMs}&after_ms=${followthroughMs}`,
-      );
-      if (Array.isArray(answer.traces)) out.push(...answer.traces);
-    }
-    return out;
+    return readTraces(`/api/v1/history/sessions/${id}`, numbers, controlMs, followthroughMs);
   }
   async function run(format: ExportFormat) {
     const name = exportFileName(snapshot.title, format);

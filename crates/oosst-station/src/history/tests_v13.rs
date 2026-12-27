@@ -137,6 +137,10 @@ async fn fr_data_001_migration_to_version_13_keeps_the_shots() {
         .expect("details")
         .values_mut()
     {
+        // The delays of the stored settings (FR-PAR-014) are newer too.
+        let delays = detail.as_object_mut().expect("detail");
+        let delays = delays.remove("shot_delays_us");
+        assert_eq!(delays, Some(json!({"dry": 0, "live": 0})));
         for shot in detail["snapshot"]["shots"].as_array_mut().expect("shots") {
             let size = shot.as_object_mut().expect("shot").remove("series_size");
             sizes += usize::from(size.is_some_and(|size| size == 10));

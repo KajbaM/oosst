@@ -19,8 +19,8 @@ pub use analyzers::{
 pub use centers::{kind_center, shot_centers, CenterShot, ShotCenters};
 pub use presets::{metric_presets, MetricPreset, DEFAULT_PRESET, PRESET_SETS, SHOT_TABLE_COLUMNS};
 pub use registry::{
-    analyzer_ids, default_visible_keys, definition, definitions, MetricDefinition, MetricValue,
-    MetricValues, ShotMetrics, DEFINITIONS, FLAGS, RECOIL,
+    analyzer_ids, default_visible_keys, definition, definitions, is_follow_through,
+    MetricDefinition, MetricValue, MetricValues, ShotMetrics, DEFINITIONS, FLAGS, RECOIL,
 };
 pub use release::Release;
 pub use scope::{
