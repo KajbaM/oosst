@@ -441,6 +441,9 @@ test('FR-LIVE-002 trace lifecycle and shot colors @viewing', async ({ page }, te
   await expect(canvas).toHaveAttribute('data-pan-x', '0');
   send({ type: 'aim', seq: 73, t_us: 3_600_000, data: { x_mm: 100, y_mm: 0 } });
   await expect(canvas).toHaveAttribute('data-trace-phase', 'waiting_for_exit');
+  // FR-LIVE-011: the text tells what the next shot needs.
+  const traceState = page.getByRole('status', { name: 'Trace state' });
+  await expect(traceState).toHaveText('NEXT SHOT: FIRST MOVE THE AIM OFF THE TARGET');
   send({ type: 'aim', seq: 74, t_us: 3_700_000, data: { x_mm: 200, y_mm: 0 } });
   await expect(canvas).toHaveAttribute('data-trace-phase', 'outside_dwell');
   send({ type: 'aim', seq: 75, t_us: 4_000_000, data: { x_mm: 0, y_mm: 0 } });
@@ -449,8 +452,10 @@ test('FR-LIVE-002 trace lifecycle and shot colors @viewing', async ({ page }, te
   send({ type: 'aim', seq: 77, t_us: 5_599_999, data: { x_mm: 200, y_mm: 0 } });
   await expect(canvas).toHaveAttribute('data-trace-phase', 'outside_dwell');
   await expect(canvas).toHaveAttribute('data-outside-elapsed-us', '1499999');
+  await expect(traceState).toHaveText('OFF THE TARGET 1.5 / 1.5 s');
   send({ type: 'aim', seq: 78, t_us: 5_600_000, data: { x_mm: 200, y_mm: 0 } });
   await expect(canvas).toHaveAttribute('data-trace-phase', 'waiting_for_return');
+  await expect(traceState).toHaveText('READY FOR THE NEXT SHOT');
   await page.getByRole('button', { name: 'Replay trace', exact: true }).click();
   send({ type: 'aim', seq: 79, t_us: 5_650_000, data: { x_mm: 40, y_mm: -20 } });
   send({ type: 'aim', seq: 80, t_us: 5_700_000, data: { x_mm: 42, y_mm: -18 } });
@@ -542,10 +547,10 @@ test('FR-LIVE-002 outside canvas duration settings reach every page', async ({ p
   );
   await page.goto('/');
   await openSettings(page, 'Scoring and display');
-  await expect(page.getByLabel('Outside canvas (seconds)')).toHaveValue('1.5');
-  await page.getByLabel('Outside canvas (seconds)').fill('2');
+  await expect(page.getByLabel('Time off the target before the next shot (s)')).toHaveValue('1.5');
+  await page.getByLabel('Time off the target before the next shot (s)').fill('2');
   // FR-SET-001: a valid value applies when the field loses the focus.
-  await page.getByLabel('Outside canvas (seconds)').blur();
+  await page.getByLabel('Time off the target before the next shot (s)').blur();
   await expect(page.getByRole('status', { name: 'Saved trace settings' })).toContainText('2 s');
   expect(settings.outside_hold_ms).toBe(2000);
   await expect(observer.locator('canvas.target-canvas')).toHaveAttribute(
@@ -554,7 +559,7 @@ test('FR-LIVE-002 outside canvas duration settings reach every page', async ({ p
   );
   await page.reload();
   await openSettings(page, 'Scoring and display');
-  await expect(page.getByLabel('Outside canvas (seconds)')).toHaveValue('2');
+  await expect(page.getByLabel('Time off the target before the next shot (s)')).toHaveValue('2');
   await observer.close();
 });
 
@@ -1825,7 +1830,7 @@ test('E2E-04 FR-SES-006 FR-LIVE-006 undo, restore, delete and promote update tot
   expect(session.audit.map((entry) => entry.action)).toEqual(['delete', 'restore', 'undo']);
   const afterUndo = total();
   const rejected = page.getByRole('region', { name: 'Rejected shots' });
-  await expect(rejected).toContainText('not_aiming');
+  await expect(rejected).toContainText('Not aiming');
   const event = session.sound_events.filter((item) => !item.accepted && item.reason === 'not_aiming').at(-1);
   expect(event).toBeDefined();
   // The engine refuses a promote while paused (session rule): resume first.
@@ -2082,7 +2087,7 @@ test('E2E-05 FR-SES-003 FR-SES-010 pause stops the timer and rejects shots with 
   const session = await runtimeSnapshot(request);
   expect(session.shots).toHaveLength(0);
   expect(session.rejections.paused).toBe(1);
-  await expect(page.getByRole('region', { name: 'Rejected shots' })).toContainText('paused');
+  await expect(page.getByRole('region', { name: 'Rejected shots' })).toContainText('Paused');
   await expect(page.locator('.summary-clock')).toHaveText(clock ?? '');
   await page.getByRole('button', { name: 'Resume' }).click();
   await expect
@@ -2108,7 +2113,7 @@ test('E2E-15 FR-PAR-008 preview mode tracks the aim but rejects shots with reaso
   const shot = await request.post('/api/v1/session/action', { data: { name: 'sim.shot' } });
   expect(shot.status()).toBe(409);
   expect(await shot.text()).toContain('preview');
-  await expect(page.getByRole('region', { name: 'Rejected shots' })).toContainText('preview');
+  await expect(page.getByRole('region', { name: 'Rejected shots' })).toContainText('Preview mode');
   const session = await runtimeSnapshot(request);
   expect(session.preview).toBe(true);
   expect(session.shots).toHaveLength(0);

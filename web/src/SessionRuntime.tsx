@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { RotateCcw, Trash2, X } from 'lucide-react';
 import type { MetricCollection } from './analysisPreferences';
+import { reasonLabel } from './audioDetection';
 import { ConformityFlag } from './Conformity';
 import { SummaryStatistics } from './GroupStatistics';
 import { hasMessage, t } from './i18n';
@@ -248,7 +249,7 @@ export function RejectedShots({ events, onPromote, onRestore }: RejectedShotsPro
           const action = soundEventAction(event);
           return (
             <li key={event.id} data-reason={event.reason ?? ''}>
-              <span className="reason">{event.reason}</span> <span>{event.message}</span>{' '}
+              <span className="reason">{reasonLabel(event.reason)}</span> <span>{event.message}</span>{' '}
               {event.promoted ? (
                 <span className="promoted">{t('session.promoted')}</span>
               ) : action === 'restore' && onRestore && event.shot_id !== null ? (

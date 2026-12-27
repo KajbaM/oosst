@@ -15,6 +15,7 @@ The Live view shows the target with your aiming trace, the last shot and its val
 - The **trace** shows where the gun aimed. **Trace colours** selects the colours: by time before the shot (default), by speed, by score zone or by distance from the group centre.
 - After the shot, OOSST records the follow-through. **Auto replay** plays the trace of the shot again after a short pause. Press Space to replay the last shot yourself.
 - **Shots** selects which shot markers show: none, the last shot, the series or all shots.
+- Between two shots, move the aim off the target for 1.5 seconds, for example lower the gun. The text next to the trace colours tells you when OOSST is ready for the next shot. OOSST rejects a sound before that, because the noise of the gun after a shot is not a shot. In a rapid-fire series, for example 5 shots in 8 seconds, you can keep the gun on the target.
 - **AAP** shows the average aiming point of the control time. **MPI** shows the centre of your group. **Group** shows the group overlays.
 - Zoom with the buttons, the mouse wheel or the keys 1 to 9 and 0 (to a ring). Double-click to reset.
 - The dashed circle in the 10 is the **inner ten**. The numbers show the value of each ring; the 10 shows when the zoom gives it space. **Display options** has a switch for the rings, the inner ten ring and the ring numbers.
