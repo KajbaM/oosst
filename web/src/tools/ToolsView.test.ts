@@ -66,6 +66,8 @@ const SESSION_WITH_SHOTS = {
 
 let equipment: Record<string, unknown> = {};
 let session: Record<string, unknown> = {};
+/** `GET /api/v1/settings`: the camera store of the equipment profile. */
+let cameras: Record<string, unknown> = {};
 
 beforeAll(() => {
   initSync({ module: readFileSync(resolve(here, '../../pkg/oosst_wasm_bg.wasm')) });
@@ -81,6 +83,7 @@ describe('FR-TOOL-002 FR-TOOL-003 FR-TOOL-004 Tools view', () => {
     // These tests use advanced settings: start in the advanced mode (FR-UI-008).
     localStorage.setItem('oosst.v1.view.ui_mode', 'advanced');
     equipment = { lens: { focal_mm: null, pixel_pitch_mm: null }, camera: { width: 640 } };
+    cameras = {};
     vi.stubGlobal(
       'fetch',
       vi.fn((url: string) => {
@@ -88,6 +91,7 @@ describe('FR-TOOL-002 FR-TOOL-003 FR-TOOL-004 Tools view', () => {
         const targetId = /\/api\/v1\/targets\/([a-z0-9_]+)$/.exec(url)?.[1];
         if (targetId) return respond(data(`targets/${targetId}.json`));
         if (url.endsWith('/api/v1/session')) return respond(JSON.stringify(session));
+        if (url.endsWith('/api/v1/settings')) return respond(JSON.stringify(cameras));
         if (url.endsWith('/api/v1/settings/app')) return respond(JSON.stringify({ settings: equipment }));
         return Promise.resolve(new Response('{}', { status: 404 }));
       }),
@@ -162,6 +166,16 @@ describe('FR-TOOL-002 FR-TOOL-003 FR-TOOL-004 Tools view', () => {
     // The change in the tool does not reach the station.
     const calls = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls;
     expect(calls.every(([, init]) => !init || (init as RequestInit).method === undefined)).toBe(true);
+  });
+
+  it('fr_tool_004 starts from the mode of the selected camera', async () => {
+    cameras = {
+      selected_device_id: 'cam-b',
+      modes: { 'cam-a': { width: 640, height: 480 }, 'cam-b': { width: 1920, height: 1200 } },
+    };
+    await render('#tools/lens');
+    expect(container.querySelector<HTMLInputElement>('input[name="width_px"]')!.value).toBe('1920');
+    expect(container.querySelector<HTMLInputElement>('input[name="height_px"]')!.value).toBe('1200');
   });
 
   it('fr_tool_004 gives the focal length and warns outside 80-200 px', async () => {
@@ -269,6 +283,23 @@ describe('FR-TOOL-002 FR-TOOL-003 FR-TOOL-004 Tools view', () => {
     expect(byId('tool-mpi-y').value).toBe('2.0');
     expect(output('clicks_x')).toBe('4 clicks to the right');
     expect(output('clicks_y')).toBe('2 clicks down');
+  });
+
+  it('fr_tool_008 uses the discipline of the session with its group', async () => {
+    session = { ...SESSION_WITH_SHOTS, discipline_id: '25m_pistol' };
+    await render('#tools/sight');
+    const discipline = container.querySelector<HTMLSelectElement>(
+      'select[data-setting-key="tools.discipline"]',
+    )!;
+    expect(discipline.value).toBe('10m_air_pistol');
+    await act(async () => button('Use the group of the last session').click());
+    expect(discipline.value).toBe('25m_pistol');
+    // One click of 1 mm at 10 m moves the impact by 2.5 mm at 25 m.
+    expect(output('click_nominal')).toContain('2.50');
+    // A discipline that the station does not have keeps the selected one.
+    session = { ...SESSION_WITH_SHOTS, discipline_id: 'other' };
+    await act(async () => button('Use the group of the last session').click());
+    expect(discipline.value).toBe('25m_pistol');
   });
 
   describe('FR-UI-008 simple mode', () => {

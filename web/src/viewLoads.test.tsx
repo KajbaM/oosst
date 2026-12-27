@@ -318,6 +318,7 @@ describe('NFR-USA-009 the loads of the Tools and of the hub', () => {
     let end: (value: unknown) => void = () => undefined;
     await show(<ToolsView />, (url) => {
       if (url.endsWith('/disciplines')) return { disciplines: [] };
+      if (url.endsWith('/api/v1/settings')) return {};
       return new Promise((done) => (end = done));
     });
     const width = () => container.querySelector<HTMLInputElement>('#tool-width-px')!;

@@ -10,6 +10,7 @@ import ReducedDistanceTool from './ReducedDistanceTool';
 import SightTool from './SightTool';
 import { useToolDiscipline } from './toolFields';
 import { toolFromHash, type ToolDiscipline, type ToolId, type ToolTarget } from './toolsModel';
+import type { CameraSettingsSnapshot } from '../types';
 import './Tools.css';
 
 /** The time before the next try of a read that failed; a good answer ends the reads. */
@@ -62,11 +63,15 @@ export default function ToolsView({
   const list = useLoad<{ disciplines: ToolDiscipline[] }>('/api/v1/disciplines', { pollMs: retry });
   const disciplines = list.data?.disciplines ?? [];
   const settings = useLoad<AppSettings>('/api/v1/settings/app').data?.settings;
+  // The Camera page keeps the mode of the selected camera in the camera store
+  // of the equipment profile, not in `camera.width` and `camera.height`.
+  const cameras = useLoad<Partial<CameraSettingsSnapshot>>('/api/v1/settings').data;
+  const cameraMode = cameras?.modes?.[cameras.selected_device_id ?? ''];
   const equipment: EquipmentLens = {
     pixel_pitch_mm: settings?.lens?.pixel_pitch_mm ?? null,
     focal_mm: settings?.lens?.focal_mm ?? null,
-    width_px: settings?.camera?.width ?? null,
-    height_px: settings?.camera?.height ?? null,
+    width_px: cameraMode?.width ?? settings?.camera?.width ?? null,
+    height_px: cameraMode?.height ?? settings?.camera?.height ?? null,
   };
 
   const discipline = disciplines.find((item) => item.id === disciplineId) ?? disciplines[0] ?? null;
