@@ -108,6 +108,10 @@ Priority: S (Should) · Milestone: - · Ref: 13, 17 §3 · Origin: project owner
 - **AND WHEN** the lane changes to another target face in a session (`web/src/hub/hubModel.test.ts`)
 - **THEN** the tile shows the score of the last shot of the former face, but does not draw this shot on the new face
 
+#### Scenario: Sighters on a lane
+- **WHEN** a lane starts an ISSF match, so its next shot is a sighter, and later changes to the match shots
+- **THEN** the target of the tile shows the triangle of FR-LIVE-010 in its top right corner, and then it does not
+
 #### Scenario: Lost samples and lost tracking
 - **WHEN** a lane sends a `gap`, and later `tracking_lost`
 - **THEN** the trace has no line across the lost samples, the tile shows the number of lost data parts, and the trace is empty after `tracking_lost`
@@ -145,6 +149,10 @@ Priority: S (Should) · Milestone: - · Ref: 07, 12 · Origin: project owner req
 #### Scenario: Score update
 - **WHEN** a lane records a shot
 - **THEN** the results board shows the new total of that lane within 1 s
+
+#### Scenario: Decimal and integer scores
+- **WHEN** a lane has a series with 96 points (99.8 decimal), and the user selects "Integer" in the toolbar of the hub (FR-SCO-010)
+- **THEN** the total of the row changes from "99.8 / 96" to "96 / 99.8", and the series changes from "99.8" to "96"
 
 #### Scenario: Lane without a connection
 - **WHEN** the connection to a lane stops after 12 shots

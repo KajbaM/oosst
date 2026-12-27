@@ -59,10 +59,8 @@ describe('FR-HUB-006 results board model', () => {
       name: 'Range 1',
       shooter: 'Ana',
       discipline: '10 m Air Pistol',
-      shots: 12,
-      totalInt: 115,
-      totalTenths: 1201,
-      series: [96, 19],
+      totals: totals(12, 115, 1201),
+      series: [totals(10, 96, 1002), totals(2, 19, 199)],
       oldSinceMs: null,
     });
   });
@@ -71,7 +69,7 @@ describe('FR-HUB-006 results board model', () => {
     const lane = { ...emptyLane(), state: 'connected' as const, presetName: 'Free training' };
     const row = boardRow(station, lane, new Map());
     expect(row.discipline).toBe('Free training');
-    expect(row.shots).toBeNull();
+    expect(row.totals).toBeNull();
     expect(row.series).toEqual([]);
     expect(boardRow(station, undefined, new Map()).shooter).toBeNull();
   });
@@ -80,7 +78,7 @@ describe('FR-HUB-006 results board model', () => {
     const lane = { ...emptyLane(), summary, lastDataMs: 500 };
     expect(boardRow(station, { ...lane, state: 'connected' }, new Map()).oldSinceMs).toBeNull();
     const lost = boardRow(station, { ...lane, state: 'lost' }, new Map());
-    expect(lost).toMatchObject({ shots: 12, totalTenths: 1201, oldSinceMs: 500 });
+    expect(lost).toMatchObject({ totals: { shots: 12, total_tenths: 1201 }, oldSinceMs: 500 });
     expect(boardRow(station, { ...lane, state: 'offline' }, new Map()).oldSinceMs).toBe(500);
   });
 });

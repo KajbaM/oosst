@@ -183,11 +183,21 @@ test('FR-HUB-004 FR-HUB-003 FR-HUB-005 FR-HUB-006 FR-HUB-007 hub grid of 4 lanes
     await expect(
       board
         .locator('.hub-board-total')
-        .filter({ hasText: /^\d+ \/ \d+\.\d$/ })
+        .filter({ hasText: /^\d+\.\d \/ \d+$/ })
         .first(),
     ).toBeVisible({
       timeout: 1_500,
     });
+    // The board follows the switch Decimal | Integer of the toolbar (FR-SCO-010).
+    const scoreMode = page.getByRole('group', { name: 'Score display' });
+    await scoreMode.getByRole('button', { name: 'Integer scores' }).click();
+    await expect(
+      board
+        .locator('.hub-board-total')
+        .filter({ hasText: /^\d+ \/ \d+\.\d$/ })
+        .first(),
+    ).toBeVisible();
+    await scoreMode.getByRole('button', { name: 'Decimal scores' }).click();
     await expect(board.locator('tbody tr').first().locator('td').nth(0)).toHaveText('–');
 
     // Range commands (FR-HUB-005): end the sessions, a new match and a
@@ -207,6 +217,8 @@ test('FR-HUB-004 FR-HUB-003 FR-HUB-005 FR-HUB-006 FR-HUB-007 hub grid of 4 lanes
     await expect(result).toHaveText(/^Start: applied on 4 of 4 lanes, within \d+ ms\.$/);
     for (const lane of [1, 2, 3, 4]) {
       await expect(tile(lane).locator('dd').nth(1)).toHaveText('Preparation & sighting', { timeout: 10_000 });
+      // The next shot is a sighter: the tile shows the triangle (FR-LIVE-010).
+      await expect(tile(lane).getByLabel(`Live target of Range ${lane}, sighters`)).toBeVisible();
     }
     const firstRow = board.locator('tbody tr').first();
     await expect(firstRow.locator('td').nth(1)).toHaveText('ISSF 10 m Air Pistol – Qualification');
