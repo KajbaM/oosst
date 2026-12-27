@@ -329,7 +329,7 @@ pub(super) fn waits(command: &Command) -> bool {
             | Command::AudioShot { .. }
             | Command::AudioRejected { .. }
             | Command::SoundEnvelope { .. }
-            | Command::WizardTap { .. }
+            | Command::WizardSound { .. }
             | Command::AudioSnippet { .. }
             | Command::AudioEnvelope(_)
             | Command::Perf { .. }

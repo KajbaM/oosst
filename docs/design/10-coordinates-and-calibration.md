@@ -162,6 +162,13 @@ All procedures are available in the **Calibration wizard** (`13-ui-ux-specificat
 - The version has the current parameters with only the value of the accepted step changed. Thus a change that a client stores while the wizard runs stays. The zeroing step adds its result to the zero of the wizard start, so the station refuses a zero change before this step ends.
 - In simulator mode, the station stores wizard versions only in a library that is not the user's default library (for example, the temporary library of tests and E2E runs). With the default library, the wizard shows the result and states that it is not stored.
 - The device check and the teach step use values that the station measures: the delivered frame rate, the flicker and the exposure controls of the camera, and the taught fingerprints. The core decides (`13` §7.5).
+- **Trigger as the accept action (FR-CAL-017).** *Added 2026-12-27 (`trigger-accept`).* A click moves the gun, so in the steps orientation, image quality, scale lock and roll a shot sound also accepts the step (`Wizard::trigger`).
+  - The sound must pass the audio gates of a shot (`09` §5.1: level, rise, refractory time, relative level, fingerprint). The gates of the aim point and the recoil do not apply, because before the scale lock there is no aim point.
+  - The target must be in view for 0.5 s before the sound, without a gap of more than 250 ms.
+  - The scale lock measures a snapshot: the newest detections before the sound, until it has 100 detections in 1 s or more, from the last 4 s. The snapshot replaces an earlier result of the step.
+  - Only a good result is accepted: an orientation proposal, a stable scale in the size range, a correct vertical sweep, or an image quality without a failed check. An exposure time that the camera does not tell is not a failed check. Else the wizard tells the reason, and the user can still click Accept.
+  - For 1.5 s after an accepted trigger, the wizard ignores each sound, so the noise of the action does not accept the next step.
+  - Such a sound is not a shot of the session. The tap test and the zeroing step use the sounds as before.
 - The REST endpoints are in `17` §4.3. The station sends the wizard state as the `calibration.wizard` message on the `state` channel.
 
 ### 6.1 Orientation (FR-CAL-002)

@@ -21,6 +21,8 @@ The calibration relates the camera image to the target. It finds which way is up
 10. **Teach your shots** (optional): click **Teach live shot** or **Teach dry shot**, fire at least 5 shots of that kind, then click **Save** and **Accept**. The station then labels each shot live or dry.
 11. The summary shows what changed. Click **Open the Live view** to train, or **Close wizard** to stay on this page.
 
+**Accept with the trigger:** for the steps orientation, image quality, scale lock and roll, you do not have to click **Accept**. Make sure that the gun is unloaded, aim at the target, hold still, and dry fire. The station uses the image before the trigger and accepts a good result. If it accepts nothing, the wizard tells you why. This needs a microphone that hears your trigger.
+
 If a step fails, click **Do the step again**. To go to the next step without a result, click **Skip step**. Each accepted step stores a new calibration version, so you can return to an earlier version later.
 
 To see the versions, use **Calibration profile** in the **Calibration** group. It shows the current values (scale, zero, roll, A/V offset) and the version history. Click a version to see what changed against the version before it. To go back to an earlier version, click **Use this version again**. End the session first.

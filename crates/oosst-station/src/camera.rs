@@ -1166,6 +1166,17 @@ impl CameraSettingsStore {
         }
     }
 
+    /// True when the last measurement of the image quality has no failed
+    /// check (FR-CAL-003, FR-CAL-017).
+    pub fn image_quality_ok(&self, device_id: &str) -> bool {
+        self.performance
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(device_id)
+            .and_then(|counters| counters.image_quality.load_full())
+            .is_some_and(|quality| quality.no_check_failed())
+    }
+
     /// The radius of the disc in the last 10 s (FR-DET-014); `None` before
     /// the pipeline of the camera has started.
     pub fn radius_for(&self, device_id: &str) -> Option<Value> {

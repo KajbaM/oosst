@@ -68,6 +68,15 @@ pub struct ImageQuality {
     pub exposure_ok: bool,
 }
 
+impl ImageQuality {
+    /// True when no check failed. An exposure time that the camera does not
+    /// tell is not a failed check. The trigger accepts the image-quality
+    /// step of the wizard only then (FR-CAL-017).
+    pub fn no_check_failed(&self) -> bool {
+        self.sharp && self.contrast_ok && (self.exposure_ok || self.blur_mm.is_none())
+    }
+}
+
 /// Bilinear luma at (x, y); `None` outside the frame.
 fn sample(frame: &LumaFrame, x: f64, y: f64) -> Option<f64> {
     if x < 0.0 || y < 0.0 {

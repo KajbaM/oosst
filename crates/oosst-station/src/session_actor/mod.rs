@@ -80,7 +80,7 @@ use tokio::{
     time::{self, MissedTickBehavior},
 };
 pub use view::{InputView, ShotView, Snapshot};
-pub use wizard::{WizardMeasured, WizardReply, WizardRequest, WizardStart};
+pub use wizard::{SoundUse, WizardMeasured, WizardReply, WizardRequest, WizardStart};
 
 /// A refused session command with its docs/17 §3.7 rejection code. The
 /// WebSocket `ack` sends the code; the REST API sends the message.
@@ -204,11 +204,15 @@ pub enum Command {
         values: Vec<Option<u16>>,
     },
     /// The audio onset of a sound candidate. The tap-test step of the
-    /// wizard takes it as a tap (FR-CAL-006). The reply is true when the
-    /// sound is a tap: it is then not a shot candidate.
-    WizardTap {
+    /// wizard takes it as a tap (FR-CAL-006), and other steps take it as
+    /// the trigger that accepts the step (FR-CAL-017). The reply tells if
+    /// the sound is still a shot candidate.
+    WizardSound {
         onset_at: Instant,
-        reply: oneshot::Sender<bool>,
+        /// `None`: the sound does not pass the audio gates of a shot. Else
+        /// true when the image quality has no failed check.
+        trigger: Option<bool>,
+        reply: oneshot::Sender<SoundUse>,
     },
     /// A finished audio snippet (docs/09 §8, FR-SHOT-009).
     AudioSnippet {
@@ -1343,8 +1347,12 @@ async fn run_command(
         Command::Wizard { request, reply } => {
             let _ = reply.send(actor.wizard_request(request));
         }
-        Command::WizardTap { onset_at, reply } => {
-            let _ = reply.send(actor.wizard_tap(onset_at));
+        Command::WizardSound {
+            onset_at,
+            trigger,
+            reply,
+        } => {
+            let _ = reply.send(actor.wizard_sound(onset_at, trigger));
         }
         Command::StoredJob { id, job, reply } => {
             let status = actor.snapshot.status.as_str();

@@ -371,6 +371,72 @@ async fn fr_cal_004_wizard_scale_lock_stores_the_scenario_scale() {
     let _ = std::fs::remove_dir_all(&folder);
 }
 
+/// The `cal_scale_lock` scenario with a gun that comes up after 2 s, and two
+/// shot sounds: one while the gun is down, one after a hold.
+fn trigger_scenario(folder: &Path) -> String {
+    let mut scenario: Value =
+        serde_json::from_str(&std::fs::read_to_string(SCALE_LOCK).expect("scenario"))
+            .expect("json");
+    scenario["duration_s"] = json!(8);
+    scenario["shots"] = json!({"count": 2, "fire_mode": "air"});
+    scenario["audio"] =
+        json!({"rate": 48000, "click_db": -12, "noise_db": -60, "av_offset_ms": 0.0});
+    scenario["script"] = json!({
+        "path": [
+            {"t_s": 0, "x_mm": 0, "y_mm": -300}, {"t_s": 2.0, "x_mm": 0, "y_mm": -300},
+            {"t_s": 2.5, "x_mm": 3, "y_mm": -2}
+        ],
+        "shots": [{"t_s": 1.5}, {"t_s": 5.5}]
+    });
+    let file = folder.join("cal_scale_lock_trigger.json");
+    std::fs::write(&file, scenario.to_string()).expect("scenario file");
+    file.to_string_lossy().into_owned()
+}
+
+/// A dry shot accepts the scale lock and stores the version without a
+/// click. A shot sound without the target in view accepts nothing.
+#[tokio::test]
+async fn fr_cal_017_a_trigger_accepts_the_scale_lock() {
+    let folder = folder("trigger");
+    let scenario = trigger_scenario(&folder);
+    let station = start(&folder, &["--simulate", &scenario]).await;
+    let port = station.port;
+    let started = request(port, "POST", WIZARD, Some(json!({"step": "scale_lock"}))).await;
+    assert_eq!(started["trigger"], Value::Null, "{started}");
+    let mut state = Value::Null;
+    wait_for("the first sound", Duration::from_secs(20), async || {
+        state = request(port, "GET", WIZARD, None).await;
+        !state["trigger"].is_null()
+    })
+    .await;
+    assert_eq!(state["trigger"]["outcome"], "no_target", "{state}");
+    assert_eq!(state["trigger"]["step"], "scale_lock", "{state}");
+    assert_eq!(state["wizard"]["finished"], false, "{state}");
+
+    wait_for("the accepted step", Duration::from_secs(20), async || {
+        state = request(port, "GET", WIZARD, None).await;
+        state["trigger"]["outcome"] == "accept"
+    })
+    .await;
+    assert_eq!(state["trigger"]["version"], "wizard", "{state}");
+    assert_eq!(state["wizard"]["finished"], true, "{state}");
+    let current = request(
+        port,
+        "GET",
+        &format!("/api/v1/calibration-profiles/current?target_id={TARGET}"),
+        None,
+    )
+    .await;
+    let scale = &current["version"]["params"]["scale"];
+    assert_eq!(scale["mode"], "locked", "{current}");
+    assert!(near(&scale["s_locked"], 2.0, 0.02), "{current}");
+    // The sounds are not shots of the session.
+    let session = request(port, "GET", "/api/v1/session", None).await;
+    assert_eq!(session["shots"], json!([]), "{session}");
+    drop(station);
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
 /// The scale hints of the tracker of the simulated camera.
 async fn tracker_scale(port: u16) -> Value {
     let performance = request(

@@ -592,6 +592,8 @@ The keys without a control are in the exemption list of `19` §6, each with its 
 ### 7.5 Calibration wizard and setup assistant
 This is a step-by-step flow, opened from Settings → Calibration or the readiness checklist. Every step shows the live preview, pass/fail indicators and a short instruction. Every step can be run alone or skipped. Results become a new **calibration version**, with a diff against the previous version (`10-coordinates-and-calibration.md` §6, §8).
 
+*Added 2026-12-27 (FR-CAL-017):* steps 2 to 5 tell the user to hold the aim and dry fire. The trigger then accepts a good result without a click. When a trigger accepts nothing, the step shows the reason.
+
 | # | Step | Pass criterion |
 |---|---|---|
 | 1 | **Device and mode check:** format, resolution, measured fps; exposure manual; auto-exposure priority off; flicker check | Measured fps ≥ 95 % of requested; no flicker warning |
