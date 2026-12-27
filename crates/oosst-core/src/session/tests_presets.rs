@@ -840,3 +840,30 @@ fn fr_mod_009_extra_shot_does_not_fill_the_phase_quota() {
         Some(&(2, PhaseEndReason::Shots, last))
     );
 }
+
+/// FR-SES-007: a window is one series, so its shot count is the size of a
+/// full series. The `series_size` of the phase only groups the other phases.
+#[test]
+fn fr_ses_007_a_full_series_of_a_window_has_the_shots_of_the_window() {
+    let final_10m = preset("issf_10m_final");
+    let sizes = |label_index: usize, windows: std::ops::RangeInclusive<u32>| -> Vec<Option<u32>> {
+        windows
+            .map(|index| final_10m.phases[label_index].full_series(Some(index)))
+            .collect()
+    };
+    let windowed: Vec<usize> = (0..final_10m.phases.len())
+        .filter(|&i| final_10m.phases[i].windows.is_some())
+        .collect();
+    let [stage, elimination] = windowed[..] else {
+        panic!("two windowed phases: {windowed:?}");
+    };
+    assert_eq!(sizes(stage, 1..=3), [Some(5), Some(5), None]);
+    assert_eq!(sizes(elimination, 1..=2), [Some(1), Some(1)]);
+    let beep = &preset("drill_shot_after_beep").phases[0];
+    assert_eq!(beep.full_series(Some(1)), Some(1));
+    let hold = &preset("drill_hold_no_shot").phases[0];
+    assert_eq!(hold.full_series(Some(1)), None, "a hold has no shots");
+    let qualification = preset("issf_10m_ap_qualification");
+    let last = qualification.phases.last().expect("match phase");
+    assert_eq!(last.full_series(None), Some(10));
+}

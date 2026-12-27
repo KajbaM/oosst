@@ -40,7 +40,7 @@ The Back button of the browser returns to the view before. The back gesture of a
 
 The tabs below the graphs show the **Shots**, the **Statistics** and the **Session graphs**. The composite of the group is in the [Coach view](coach-view.md).
 
-Each row is one shot. The column button in the header selects the columns. **Show deleted** shows deleted shots. The play button replays a shot.
+Each row is one shot. The column button in the header selects the columns. **Show deleted** shows deleted shots. The play button replays a shot. The mark **Outside** shows a shot outside its time window. Put the mouse pointer on the mark to see if the shot counts as 0.
 
 ## Phone
 

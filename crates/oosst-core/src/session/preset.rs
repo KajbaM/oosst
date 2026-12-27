@@ -190,6 +190,18 @@ impl Phase {
         self.max_shots
             .or_else(|| self.windows.as_ref().map(Windows::capacity))
     }
+
+    /// The shots of a full series (FR-SES-007, docs/12 §4). In a windowed
+    /// phase a series is one window, so its shot count is the size.
+    /// `window_index` is the 1-based window of a shot, `None` in a phase
+    /// without windows. `None` when a series has no fixed size.
+    pub fn full_series(&self, window_index: Option<u32>) -> Option<u32> {
+        let size = match (&self.windows, window_index) {
+            (Some(windows), Some(index)) => windows.series_shots(index),
+            _ => self.series_size,
+        };
+        size.filter(|&size| size > 0)
+    }
 }
 
 /// A duration that is fixed or drawn uniformly per occurrence (docs/12 §3.2).
@@ -230,6 +242,17 @@ impl Windows {
                 .stages
                 .iter()
                 .fold(0, |sum, stage| sum.saturating_add(stage.shots)),
+        }
+    }
+
+    /// The shot count of the series with the 1-based `index`; `None` when
+    /// the schedule does not have it.
+    fn series_shots(&self, index: u32) -> Option<u32> {
+        let position = index.checked_sub(1)?;
+        match self {
+            Self::Series(w) => (position < w.count).then_some(w.shots),
+            Self::Duel(w) => (position < w.series).then_some(w.shots_per_series),
+            Self::FinalSeries(w) => w.stages.get(position as usize).map(|stage| stage.shots),
         }
     }
 }

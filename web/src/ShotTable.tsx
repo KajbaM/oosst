@@ -85,6 +85,9 @@ interface Props {
 
 const NO_POINTS: number[] = [];
 
+/** The policy `zero` took the score of a shot out of the totals (docs/12 §3.1). */
+const countsAsZero = (shot: Shot) => shot.counted_tenths === 0 && shot.score_tenths > 0;
+
 /** The row tooltip with the notes of the shot, or none. */
 function noteTitle(texts: readonly string[] | undefined): string | undefined {
   return texts?.length ? t('shot.notesTitle', { notes: texts.join('\n') }) : undefined;
@@ -195,6 +198,14 @@ const ShotTable = memo(function ShotTable({
           {shot.status === 'excluded' && (
             <span className="excluded-mark" title={t('shot.excludedTitle')}>
               {t('shot.excludedMark')}
+            </span>
+          )}
+          {shot.out_of_window && (
+            <span
+              className="window-mark"
+              title={t(countsAsZero(shot) ? 'shot.outsideZeroTitle' : 'shot.outsideTitle')}
+            >
+              {t('shot.outsideMark')}
             </span>
           )}
         </>

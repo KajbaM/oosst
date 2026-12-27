@@ -52,7 +52,7 @@ function currentSeries(shots: Shot[]): {
   const members = seriesShots(shots, all)[index] ?? [];
   return {
     stats: sessionStatistics(resultShots(shots)),
-    title: all.series[index] ? seriesTitle(all.series[index]) : t('shot.firstSeries'),
+    title: all.series[index] ? seriesTitle(all.series[index], all.series) : t('shot.firstSeries'),
     series: sessionStatistics(statisticsShots(members)).series[0],
     seriesShots: members,
   };

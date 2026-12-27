@@ -205,6 +205,15 @@ impl SessionState {
             .count() as u32
     }
 
+    /// The shot that an undo deletes. An excluded shot is not a valid shot
+    /// (docs/12 §4).
+    pub(crate) fn last_valid_shot(&self) -> Option<&Shot> {
+        self.shots
+            .iter()
+            .filter(|s| !matches!(s.status, ShotStatus::Deleted | ShotStatus::Excluded))
+            .max_by_key(|s| (s.t_us, s.id))
+    }
+
     pub(crate) fn edit_shot(
         &mut self,
         t: i64,
@@ -213,15 +222,7 @@ impl SessionState {
     ) -> Result<(), SessionError> {
         let (id, action) = match command {
             Command::Undo => {
-                let last = self
-                    .shots
-                    .iter()
-                    .filter(|s| {
-                        // An excluded shot is not a valid shot (docs/12 §4).
-                        !matches!(s.status, ShotStatus::Deleted | ShotStatus::Excluded)
-                    })
-                    .max_by_key(|s| (s.t_us, s.id))
-                    .ok_or(SessionError::NothingToUndo)?;
+                let last = self.last_valid_shot().ok_or(SessionError::NothingToUndo)?;
                 (last.id, AuditAction::Undo)
             }
             Command::Delete { shot_id } => (*shot_id, AuditAction::Delete),

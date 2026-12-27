@@ -138,11 +138,14 @@ pub struct SeriesStats {
     pub series_index: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub kind: Option<ShotKind>,
+    /// The engine run of the series: `series_index` starts again in each run.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub run: Option<usize>,
     pub first_shot: u32,
     pub last_shot: u32,
     pub shots: usize,
-    /// The series is full: it holds the `series_size` shots of its phase
-    /// (else of the options).
+    /// The series is full: it holds at least the `series_size` shots of its
+    /// phase (else of the options). Shots outside the window can come on top.
     pub complete: bool,
     pub total_int: u64,
     pub total_tenths: u64,
@@ -524,11 +527,12 @@ fn series_stats(
                 number: index + 1,
                 series_index: first.series_index,
                 kind: first.series_index.and(first.kind),
+                run: first.series_index.and(first.run),
                 first_shot: first.number,
                 last_shot: last.number,
                 shots: chunk.len(),
                 complete: chunk.len()
-                    == first.series_size.map_or(series_size, |size| size as usize),
+                    >= first.series_size.map_or(series_size, |size| size as usize),
                 total_int: group.total_int,
                 total_tenths: group.total_tenths,
                 average_tenths: group.total_tenths as f64 / chunk.len() as f64,
@@ -1342,6 +1346,15 @@ mod tests {
         assert_eq!(complete, [(5, true), (5, true), (2, false)]);
         // The two shots of the last series have the lowest total.
         assert_eq!((stats.best_series, stats.worst_series), (Some(2), Some(1)));
+        assert_eq!(stats.series[0].run, Some(0));
+
+        // A sixth shot outside the window counts with the policy `flag`. The
+        // series stays full.
+        let mut extra = five;
+        extra[5].series_index = Some(1);
+        let stats =
+            session_statistics(&extra, &[], &SessionStatsOptions::default()).expect("stats");
+        assert_eq!((stats.series[0].shots, stats.series[0].complete), (6, true));
     }
 
     #[test]

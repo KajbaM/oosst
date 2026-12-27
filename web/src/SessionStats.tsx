@@ -10,7 +10,7 @@ import { formatMetric, metricDefinitions, useAnalysisPreferences } from './analy
 import type { MetricCollection } from './analysisPreferences';
 import { useAppSetting } from './appSettings';
 import { scopeOptions, scopedShots } from './statsScope';
-import { recordLabel } from './shotNumbers';
+import { namesPhase, recordLabel } from './shotNumbers';
 import type { Shot, ShotKind } from './types';
 import { t } from './i18n';
 import { useCanvasRevision } from './canvasRestore';
@@ -59,6 +59,8 @@ export interface SessionStatistics {
     /** The session actor's series and kind; absent for fixed-size chunks. */
     series_index?: number;
     kind?: ShotKind;
+    /** The engine run of the series: the series index starts again in each run. */
+    run?: number;
     first_shot: number;
     last_shot: number;
     shots: number;
@@ -716,6 +718,7 @@ export default function SessionStats({
                   }
                 >
                   <td>
+                    {namesPhase(series, statistics.series) && `${(series.run ?? 0) + 1}.`}
                     {series.kind === 'sighter' ? t('stats.sighterPrefix') : ''}
                     {series.series_index ?? series.number}
                     {!series.complete && <small> {t('stats.partial')}</small>}

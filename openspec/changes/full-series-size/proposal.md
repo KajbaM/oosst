@@ -10,10 +10,18 @@ A review of the changes of 2026-12-27 found wrong values:
 - The graph "Intervals" shows decimal scores in the integer mode.
 - The noise after an accepted trigger can become a tap of the next wizard step or a calibration shot (corrected in the open change `trigger-accept`).
 
+- A second review of the match modes found more: the views took the wrong shots for a series after calibration shots, a full window of 1 shot showed as partial, two phases had series of the same name, and the live 10a0 used sighters for a match shot. The shot list did not mark a shot outside its window.
+
 ## What Changes
 
 - Each shot has the optional field `series_size`: the size of a full series in its phase. The station reads it from the stored preset for an older session. The statistics use it for `complete`.
 - The worst series is a complete series.
+- In a phase with windows, the shot count of the window is the size of the series. A shot outside the window does not make a full series partial.
+- The views find the shots of a series by their record number, so calibration shots do not move them.
+- The title of a series has the phase when more than one phase has series of its kind.
+- The shot list marks a shot outside its window, and its tooltip tells if the shot counts as 0.
+- The live 10a0 uses the centre of the kind group of the shot (docs/11 §2.2).
+- A hold drill does not show "0 shots left", the hub shows "Target change", and the views do not offer an undo without a valid shot.
 - The share image fits the picture into the shorter side of its panel, and counts tens with the counted values.
 - The badge "SIGHTERS" shows while the next shot is a sighter. The switch shows only in a phase that has it.
 - The graph "Intervals" follows the switch Decimal | Integer (FR-SCO-010).

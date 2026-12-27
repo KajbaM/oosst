@@ -2010,9 +2010,9 @@ fn session_detail(connection: &Connection, id: &str) -> Result<Option<Value>, St
     if snapshot.shots.iter().any(|shot| shot.series_size.is_none()) {
         let preset = exclusion::StoredPreset::for_display(connection, id);
         for shot in &mut snapshot.shots {
-            let size = preset.series_size(shot.phase_index);
-            if shot.series_size.is_none() && size > 0 {
-                Arc::make_mut(shot).series_size = Some(size);
+            if shot.series_size.is_none() {
+                Arc::make_mut(shot).series_size =
+                    preset.full_series(shot.phase_index, shot.window_index);
             }
         }
     }

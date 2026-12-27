@@ -144,7 +144,7 @@ export default function CompositeView({ shots, target }: Props) {
             <option value={0}>{t('composite.currentSeries')}</option>
             {statistics.series.map((item) => (
               <option key={item.number} value={item.number}>
-                {seriesTitle(item)}
+                {seriesTitle(item, statistics.series)}
               </option>
             ))}
           </select>

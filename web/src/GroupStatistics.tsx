@@ -178,7 +178,7 @@ export function SummaryStatistics({ shots, metrics }: { shots: Shot[]; metrics: 
       const statistics = JSON.parse(session_statistics_json(resultJson, rowsJson)) as SessionStatistics;
       const scoped = JSON.parse(shotsJson) as Shot[];
       const series = seriesShots(scoped, all).map((members, index) => ({
-        label: seriesTitle(all.series[index]),
+        label: seriesTitle(all.series[index], all.series),
         group: JSON.parse(group_summary_json(JSON.stringify(members))) as GroupValues,
       }));
       return { statistics, series };

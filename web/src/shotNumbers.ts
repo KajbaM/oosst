@@ -97,16 +97,36 @@ export function sessionStatistics(shots: Shot[]): SessionStatistics {
  */
 export function seriesShots(shots: Shot[], statistics: SessionStatistics): Shot[][] {
   const groups = statistics.series.map((): Shot[] => []);
-  statistics.trend.points.forEach((point, index) => {
-    const shot = shots[index];
+  // By record number: the statistics leave out the calibration shots.
+  const byNumber = new Map(shots.map((shot) => [shot.number, shot]));
+  statistics.trend.points.forEach((point) => {
+    const shot = byNumber.get(point.number);
     if (shot) groups[point.series - 1]?.push(shot);
   });
   return groups;
 }
 
-/** The title of a series: "Series 2", or "Sighter series 1" for sighters. */
-export function seriesTitle(series: SeriesStatistics): string {
+/**
+ * True when more than one phase run of `all` has a series of this kind. The
+ * series index starts again in each run, so it does not name one series.
+ */
+export function namesPhase(series: SeriesStatistics, all: SeriesStatistics[]): boolean {
+  return all.some((other) => other.kind === series.kind && (other.run ?? 0) !== (series.run ?? 0));
+}
+
+/**
+ * The title of a series: "Series 2", or "Sighter series 1" for sighters.
+ * With series of the same kind in more phases of `all`, the title has the
+ * phase too: "Phase 3, Match series 1".
+ */
+export function seriesTitle(series: SeriesStatistics, all: SeriesStatistics[]): string {
   const index = series.series_index ?? series.number;
+  if (namesPhase(series, all))
+    return t('stats.scope.series', {
+      phase: (series.run ?? 0) + 1,
+      kind: t(`shot.kind.${series.kind ?? 'practice'}`),
+      index,
+    });
   return series.kind === 'sighter' ? t('shot.sighterSeries', { index }) : t('shot.series', { index });
 }
 

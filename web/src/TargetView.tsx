@@ -408,10 +408,9 @@ function TargetViewContent({
   const statistics = useMemo(() => sessionStatistics(shots), [shots]);
   const groups = useMemo(() => seriesShots(shots, statistics), [shots, statistics]);
   const series = statistics.series.some((item) => item.number === pickedSeries) ? pickedSeries : 0;
-  const selectedIndex = shots.findIndex((shot) => shot.number === selectedNumber);
   const currentSeries =
     series ||
-    statistics.trend.points.at(selectedIndex)?.series ||
+    statistics.trend.points.find((point) => point.number === selectedNumber)?.series ||
     statistics.trend.points.at(-1)?.series ||
     1;
   const scopedShots = useMemo(() => {
@@ -984,7 +983,7 @@ function TargetViewContent({
             <option value="0">{t('target.currentSeries')}</option>
             {statistics.series.map((item) => (
               <option key={item.number} value={item.number}>
-                {seriesTitle(item)}
+                {seriesTitle(item, statistics.series)}
               </option>
             ))}
           </select>

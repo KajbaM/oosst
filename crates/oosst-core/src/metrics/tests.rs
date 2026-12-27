@@ -592,6 +592,12 @@ fn fr_met_002_mv17_ten_a_center_options() {
     invalid[3].valid = false;
     let centers = shot_centers(&invalid, TenACenter::MpiSession);
     assert!(close(centers[3].ten_a, (1.0, 0.0)), "{:?}", centers[3]);
+    // The hold before the next shot has the centre of the kind group of that shot.
+    let next = |kind| crate::metrics::kind_center(&invalid, kind);
+    assert!(close(next(Match), (1.0, 0.0)));
+    assert!(close(next(crate::session::ShotKind::Practice), (1.0, 0.0)));
+    assert!(close(next(Sighter), (-10.0, 0.0)));
+    assert_eq!(next(crate::session::ShotKind::Calibration), (0.0, 0.0));
 }
 
 #[test]

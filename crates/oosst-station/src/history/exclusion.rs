@@ -8,7 +8,10 @@
 
 use super::{correction, error, recompute, rows, schema::NOW_UTC};
 use crate::session_actor::view::{unix_ms, AuditRecord};
-use oosst_core::{session::resummarize, settings::OutOfWindowPolicy};
+use oosst_core::{
+    session::{resummarize, Phase},
+    settings::OutOfWindowPolicy,
+};
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -96,6 +99,20 @@ impl StoredPreset {
             .and_then(Value::as_u64)
             .and_then(|size| u32::try_from(size).ok())
             .unwrap_or(0)
+    }
+
+    /// The shots of a full series for a shot in the phase `phase_index` and
+    /// the window `window_index`.
+    pub(super) fn full_series(&self, phase_index: usize, window_index: Option<u32>) -> Option<u32> {
+        let phase = self
+            .preset
+            .as_ref()?
+            .pointer(&format!("/phases/{phase_index}"))?;
+        match Phase::deserialize(phase) {
+            Ok(phase) => phase.full_series(window_index),
+            // A phase of an older preset: only its series size is known.
+            Err(_) => Some(self.series_size(phase_index)).filter(|&size| size > 0),
+        }
     }
 }
 
