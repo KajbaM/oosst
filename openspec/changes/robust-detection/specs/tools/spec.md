@@ -20,8 +20,12 @@ Priority: S (Should) · Milestone: M8 · Ref: 06 §3 · Origin: `docs/archive/04
 - **THEN** the tool shows a warning with the recommended minimum of 80 px and the acceptable minimum of 60 px; 339 px in an image 640 px wide gives no warning
 
 #### Scenario: Camera values come from the equipment profile
-- **WHEN** the equipment profile has `lens.pixel_pitch_mm`, `lens.focal_mm` or a camera width
+- **WHEN** the equipment profile has `lens.pixel_pitch_mm`, `lens.focal_mm` or a mode of the selected camera
 - **THEN** the lens calculator starts with these values, and the user can change them in the tool without a change to the profile
+
+#### Scenario: Image size of the selected camera
+- **WHEN** the profile has two cameras, and the mode of the selected camera is 1920 × 1200 px
+- **THEN** the lens calculator starts with an image width of 1920 px and an image height of 1200 px
 
 #### Scenario: Link from the setup assistant
 - **WHEN** the user selects the lens calculator link in the scale-lock step of the calibration wizard

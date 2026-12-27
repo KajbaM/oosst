@@ -59,6 +59,9 @@ export default function SightTool({ disciplines, discipline, setDisciplineId }: 
         setNotice(t('tools.sight.noShots'));
         return;
       }
+      // The group is in nominal mm at the distance of the session's discipline.
+      if (disciplines.some((item) => item.id === session.discipline_id))
+        setDisciplineId(session.discipline_id!);
       setX(group.mpi_x_mm.toFixed(1));
       setY(group.mpi_y_mm.toFixed(1));
       setNotice(t('tools.sight.fromSession', { count: shots.length, title: session.title }));
