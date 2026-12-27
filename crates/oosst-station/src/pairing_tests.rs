@@ -426,6 +426,35 @@ async fn fr_net_003_five_wrong_pins_end_the_pairing() {
     assert_eq!(status, 200, "{text}");
 }
 
+/// The owner cancels a pairing: its PIN and its token stop working at once.
+#[tokio::test]
+async fn fr_net_014_the_owner_cancels_a_pairing() {
+    const PAIRING: &str = "/api/v1/pairing";
+    let rig = rig().await;
+    let (status, text, _) = request(rig.owner, "DELETE", PAIRING, "").await;
+    assert_eq!((status, &text["ended"]), (200, &json!(false)), "{text}");
+
+    let pin = pin_of(&start(&rig, "coach").await);
+    // Only the owner cancels it.
+    for (peer, code) in [(rig.remote, 401), (rig.coach, 403)] {
+        let (status, text, _) = request(peer, "DELETE", PAIRING, "").await;
+        assert_eq!(status, code, "{text}");
+    }
+    let (status, text, _) = request(rig.owner, "DELETE", PAIRING, "").await;
+    assert_eq!((status, &text["ended"]), (200, &json!(true)), "{text}");
+    let (status, text, _) = post(rig.remote, COMPLETE, &client(("pin", &pin), "c")).await;
+    assert_eq!((status, error_code(&text)), (404, "not_found"), "{text}");
+
+    // An expired pairing is not open, and a new one works.
+    start(&rig, "coach").await;
+    rig.clock.advance(Duration::from_secs(300));
+    let (_, text, _) = request(rig.owner, "DELETE", PAIRING, "").await;
+    assert_eq!(text["ended"], false, "{text}");
+    let pin = pin_of(&start(&rig, "coach").await);
+    let (status, text, _) = post(rig.remote, COMPLETE, &client(("pin", &pin), "c")).await;
+    assert_eq!(status, 200, "{text}");
+}
+
 #[tokio::test]
 async fn fr_net_003_one_attempt_per_second_per_ip() {
     let rig = rig().await;

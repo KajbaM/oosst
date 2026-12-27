@@ -9,8 +9,8 @@
 //!
 //! Limits (fail closed):
 //! - One pairing is open at a time. A new start ends the open pairing.
-//! - A pairing ends after one success, after the TTL, and after the 5th
-//!   wrong PIN or one-time token.
+//! - A pairing ends after one success, after the TTL, after the 5th
+//!   wrong PIN or one-time token, and when the owner cancels it.
 //! - The station accepts one attempt per second from one IP address. An
 //!   attempt within 1 s of the last accepted attempt gets no PIN check.
 //! - The attempt table holds at most [`MAX_TRACKED_IPS`] addresses. When
@@ -254,6 +254,18 @@ impl Pairing {
             one_time_token,
             expires_unix_ms,
         })
+    }
+
+    /// Ends the open pairing (FR-NET-014): its PIN and its one-time token
+    /// stop working. Gives false when no pairing is open.
+    pub fn cancel(&self) -> bool {
+        let now = self.clock.monotonic();
+        let ended = self.state().open.take();
+        let ended = ended.is_some_and(|open| now < open.expires);
+        if ended {
+            tracing::info!("pairing cancelled by the owner");
+        }
+        ended
     }
 
     /// Records an attempt from `ip`. Call it before any other check of

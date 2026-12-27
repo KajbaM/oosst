@@ -143,6 +143,10 @@ export default function NetworkSettings() {
             t('network.paired', { name: String(event.data.client_name), role: String(event.data.role) }),
           );
         }
+        if (event.type === 'pairing.ended') {
+          setPairing(null);
+          setMessage(t('network.ended'));
+        }
         void loadClients();
       }),
     [loadClients],
@@ -197,6 +201,18 @@ export default function NetworkSettings() {
       );
       setNow(Date.now());
       setPairing({ ...started, deadline_ms: Date.now() + started.ttl_s * 1000 });
+    } catch (reason) {
+      fail(reason);
+    }
+  }
+
+  /** Ends the pairing at the station, so that its PIN stops working (FR-NET-014). */
+  async function cancelPairing() {
+    setError('');
+    try {
+      await requestJson('/api/v1/pairing', { method: 'DELETE' });
+      setPairing(null);
+      setMessage(t('network.cancelled'));
     } catch (reason) {
       fail(reason);
     }
@@ -351,7 +367,7 @@ export default function NetworkSettings() {
               {t('network.timeLeft')}{' '}
               <b aria-label={t('network.timeLeft')}>{formatLeft(pairing.deadline_ms - now)}</b>
             </span>
-            <button className="button button-secondary" type="button" onClick={() => setPairing(null)}>
+            <button className="button button-secondary" type="button" onClick={() => void cancelPairing()}>
               <X size={15} /> {t('network.cancel')}
             </button>
           </div>
