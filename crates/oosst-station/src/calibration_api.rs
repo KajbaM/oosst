@@ -239,6 +239,14 @@ pub async fn restore(
             "Select the equipment of this calibration profile first",
         ));
     }
+    // The scale, the roll and the A/V offset are values of one camera
+    // (docs/10 §8).
+    let camera = state.camera_settings.snapshot().selected_device_id;
+    if params.camera_id.is_some() && params.camera_id != camera {
+        return Err(conflict(
+            "This version belongs to another camera. Select that camera first, or calibrate this camera",
+        ));
+    }
     let target_id = profile["target_id"].as_str().unwrap_or_default().to_owned();
     let (offset_us, reason) = (params.av_offset_us, VersionReason::Manual);
     crate::calibration_sync::change(&state, &target_id, reason, |values| {

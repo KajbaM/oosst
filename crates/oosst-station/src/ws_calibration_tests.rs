@@ -106,6 +106,36 @@ fn assert_aims(aims: &[(f64, f64)], x_mm: f64, y_mm: f64, tolerance_mm: f64) {
     }
 }
 
+/// FR-CAL-004, FR-CAL-007: a scale is valid for its image size only. A frame
+/// of another size has no aim point, and its raw size goes to the wizard,
+/// which measures the scale again.
+#[test]
+fn fr_cal_004_a_frame_of_another_size_has_no_scale() {
+    let samples = |size: (u32, u32)| {
+        let camera = camera::CameraSettingsStore::with_test_frames(&[]);
+        let config =
+            TrackerConfig::from_settings(&former_jump_settings(), 10_000, ScaleHints::default())
+                .expect("tracker configuration");
+        let mut tracker = Tracker::new(config);
+        let blank = vec![200; 96 * 96];
+        let frame = LumaFrame::packed(96, 96, &blank).expect("frame");
+        let started = Instant::now();
+        for k in 0..8_u64 {
+            let released = tracker.process(&frame, k as i64 * 100, k, &Fixed(CENTRE, CENTRE), None);
+            camera.record_test_output(CAMERA, &released, started, size);
+        }
+        let live = camera.live_aims_since(CAMERA, TARGET, None, None);
+        let sample = live.samples.last().expect("a sample");
+        (
+            sample.aim.is_some(),
+            sample.unscaled,
+            camera.has_scale(TARGET),
+        )
+    };
+    assert_eq!(samples((96, 96)), (true, None, true));
+    assert_eq!(samples((64, 48)), (false, Some((64, 48)), false));
+}
+
 /// AT-CAL-01 and AT-CAL-03: +10 px in u gives −5 mm in x; +10 px in v
 /// (down) gives +5 mm in y.
 #[tokio::test]
@@ -490,6 +520,10 @@ async fn fr_cal_015_restore_makes_the_values_of_an_earlier_version_current() {
     let body = json!({"restore_version_id": id(0)});
     assert_eq!(status(send(&profile, body.clone()).await), 409);
     camera.set_test_equipment(&equipment);
+    // docs/10 §8: a version applies to its camera only.
+    camera.select_test_camera("second-camera", TARGET, 4.0);
+    assert_eq!(status(send(&profile, body.clone()).await), 409);
+    camera.select_test_camera(CAMERA, TARGET, 1.0);
     let (reply, result) = oneshot::channel();
     let spec = NewSessionSpec {
         title: "Restore".into(),

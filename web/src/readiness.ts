@@ -42,7 +42,10 @@ export interface Readiness {
     error?: string | null;
   };
   calibration: ReadinessItem & {
-    warnings: { kind: 'missing' | 'old' | 'target_changed' | 'scale_not_locked'; age_days?: number }[];
+    warnings: {
+      kind: 'missing' | 'old' | 'target_changed' | 'scale_missing' | 'scale_not_locked' | 'target_size';
+      age_days?: number;
+    }[];
     age_days: number | null;
     max_age_days: number;
   };

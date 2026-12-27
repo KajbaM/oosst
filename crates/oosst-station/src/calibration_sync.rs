@@ -251,7 +251,14 @@ pub async fn record(
             params
         }
     };
-    if current.is_some_and(|version| version.params == params) {
+    // An older version does not know the image size of its scale. That alone
+    // is no new calibration: a new version would hide the age of the old one.
+    let same = |version: &CalibrationVersion| {
+        let mut known = version.params.clone();
+        known.scale.frame_px = known.scale.frame_px.or(params.scale.frame_px);
+        known == params
+    };
+    if current.is_some_and(|version| same(&version)) {
         return Ok(());
     }
     params
@@ -418,8 +425,6 @@ pub async fn store_wizard(
     let (history, equipment_id) = wizard_context(state)?;
     oosst_core::geometry::Orientation::from_settings(&params.orientation)
         .map_err(|error| format!("Invalid calibration: {error}"))?;
-    let device_id = state.camera_settings.snapshot().selected_device_id;
-    let frame = device_id.and_then(|id| state.camera_settings.frame_size(&id));
     let row = store(
         state,
         &history,
@@ -431,11 +436,7 @@ pub async fn store_wizard(
     .await?;
     // The first scale lock of this camera and target. From the next frame,
     // the samples have an aim point.
-    if let Some(frame) = frame {
-        state
-            .camera_settings
-            .add_calibration(target_id, frame, &params)?;
-    }
+    state.camera_settings.add_calibration(target_id, &params)?;
     Ok(row)
 }
 

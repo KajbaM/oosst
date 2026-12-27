@@ -62,6 +62,8 @@ pub enum WizardRequest {
     /// Ends the wizard and its calibration phase.
     Stop,
     Get,
+    /// Refuses when the zeroing step is active or comes later.
+    ExpectNoZeroing,
     /// Gives a measured value to the active step.
     Measured(Box<WizardMeasured>),
 }
@@ -152,6 +154,7 @@ impl Actor {
         let mut accepted = None;
         match request {
             WizardRequest::Get => {}
+            WizardRequest::ExpectNoZeroing => self.expect_no_zeroing()?,
             WizardRequest::Start(start) => self.start_wizard(*start)?,
             WizardRequest::Stop => {
                 if self.wizard.take().is_none() {

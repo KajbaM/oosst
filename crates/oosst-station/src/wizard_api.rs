@@ -66,6 +66,19 @@ async fn send(state: &AppState, request: WizardRequest) -> Result<WizardReply, A
         .map_err(conflict)
 }
 
+/// Refuses a direct zero entry while the wizard still sets the zero: its
+/// result starts from the zero of the wizard start, so the entry would be
+/// lost (FR-CAL-010).
+pub(crate) async fn expect_no_zeroing(state: &AppState) -> Result<(), String> {
+    ask(state, |reply| Command::Wizard {
+        request: WizardRequest::ExpectNoZeroing,
+        reply,
+    })
+    .await
+    .map_err(|(_, error)| error)?
+    .map(|_| ())
+}
+
 /// Gives the measured camera state to the device check, or the taught shots
 /// to the teach step, when one of them is active. `fresh` reads the
 /// exposure controls again; else the station reads them one time for each

@@ -93,3 +93,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 10 §8–9 · Origin: `docs/archive/
 - **WHEN** the user changes the roll in Settings while a session is running (`crates/oosst-station/src/ws_calibration_tests.rs`, `web/e2e/orientation.spec.ts`)
 - **THEN** the station stores a `manual` version that applies from now, and only the roll changes
 - **AND** the page shows the reason of a refused change directly below the fields
+
+#### Scenario: Version of another camera
+- **WHEN** the user selects another camera and then makes a version of the first camera current again (`crates/oosst-station/src/ws_calibration_tests.rs`)
+- **THEN** the station refuses it with 409 and stores no version

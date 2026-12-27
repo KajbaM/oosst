@@ -3,7 +3,8 @@ import { MousePointerClick } from 'lucide-react';
 import { t, type MessageKey } from '../i18n';
 import NudgePad, { type ZeroScope } from '../NudgePad';
 import ShotCorrection, { type CorrectionScope } from '../ShotCorrection';
-import { defaultAt, settingAt } from '../settingsSchema';
+import { useAppSetting } from '../appSettings';
+import { settingAt } from '../settingsSchema';
 import { shotsOnFace } from '../sessionFace';
 import LiveTargetView from '../LiveTargetView';
 import type { AimPoint } from '../types';
@@ -50,8 +51,13 @@ function message(reason: unknown): string {
  */
 export default function CalibrationPanel({ context }: CoachPanelProps) {
   const { snapshot, target, calibrationAccess: access } = context;
-  const [scope, setScope] = useState<ZeroScope>(defaultAt<ZeroScope>('calibration.default_scope'));
-  const [count, setCount] = useState(String(defaultAt<number>('calibration.mpi_shots')));
+  // The first values are the settings of the station (docs/13 §5.2).
+  const defaultScope = useAppSetting<ZeroScope>('calibration.default_scope');
+  const defaultCount = useAppSetting<number>('calibration.mpi_shots');
+  const [chosenScope, setScope] = useState<ZeroScope | null>(null);
+  const [typedCount, setCount] = useState<string | null>(null);
+  const scope = chosenScope ?? defaultScope;
+  const count = typedCount ?? String(defaultCount);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ text: string; large: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);

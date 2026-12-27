@@ -2419,6 +2419,10 @@ const en = {
   'readiness.calibration.old':
     'The calibration is {days} days old (more than {max}). Check it with the calibration wizard.',
   'readiness.calibration.scale_not_locked': 'The scale is not locked. Lock it in the calibration wizard.',
+  'readiness.calibration.scale_missing':
+    'The camera has no scale for this target at its image size. Lock the scale in the calibration wizard.',
+  'readiness.calibration.target_size':
+    'The black of the target has another diameter than at the scale lock. Lock the scale again.',
   'readiness.calibration.ready': 'Calibrated {days} days ago',
   'readiness.disk.free': '{free} free',
   'readiness.disk.low':

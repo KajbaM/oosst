@@ -3,6 +3,7 @@ import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, X } from 'lucide-react';
 import { requestJson } from './api';
 import { useNotify } from './Notifications';
 import { currentCalibrationPath, fetchCurrentCalibration } from './previewOrientation';
+import { useAppSetting } from './appSettings';
 import { defaultAt, enumAt, settingAt } from './settingsSchema';
 import { useShortcutAction } from './shortcuts';
 import type { CameraSettingsSnapshot, Snapshot } from './types';
@@ -74,8 +75,9 @@ export default function NudgePad({ snapshot, onClose, onApplied, scope: parentSc
     stepCodec,
     defaultAt<number>('calibration.nudge_step_mm'),
   );
-  const [ownScope, setScope] = useState<Scope>(defaultAt<Scope>('calibration.default_scope'));
-  const scope = parentScope ?? ownScope;
+  const defaultScope = useAppSetting<Scope>('calibration.default_scope');
+  const [ownScope, setScope] = useState<Scope | null>(null);
+  const scope = parentScope ?? ownScope ?? defaultScope;
   const [busy, setBusy] = useState(false);
   const camera = snapshot.input_mode === 'camera';
   // A correction or another session zero reads the zero of the camera again.

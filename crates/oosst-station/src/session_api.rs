@@ -332,18 +332,18 @@ pub(crate) async fn create_session(
     let camera = match request.input_mode.as_str() {
         "simulator" => false,
         "camera" => {
-            let settings = state.camera_settings.snapshot();
-            let camera_id = settings.selected_device_id.ok_or_else(|| {
-                (
+            if state
+                .camera_settings
+                .snapshot()
+                .selected_device_id
+                .is_none()
+            {
+                return Err((
                     StatusCode::CONFLICT,
                     "Select a camera in Settings first".to_owned(),
-                )
-            })?;
-            if !request.without_scale
-                && !settings
-                    .calibrations
-                    .contains_key(&format!("{camera_id}|{target_id}"))
-            {
+                ));
+            }
+            if !request.without_scale && !state.camera_settings.has_scale(&target_id) {
                 return Err((
                     StatusCode::CONFLICT,
                     "The camera has no scale for this target. Run the calibration wizard first"

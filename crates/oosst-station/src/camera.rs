@@ -1303,9 +1303,10 @@ impl CameraSettingsStore {
                     height_px: camera.image_height,
                     auto_px_per_mm: camera.px_per_nominal_mm,
                 }),
+                // A scale of another image size is no scale for this frame.
                 unscaled: sample
                     .centre()
-                    .filter(|_| calibration.is_none())
+                    .filter(|_| camera.is_none())
                     .map(|_| (sample.width, sample.height)),
                 aim,
                 interpolated_join: sample.interpolated_join,
@@ -1673,18 +1674,27 @@ impl CameraSettingsStore {
     }
 
     /// True when the selected camera has a calibration, that is a scale,
-    /// for the target (FR-MOD-008, docs/12 §3.4). It does not copy the
-    /// settings.
+    /// for the target at the image size that it uses (FR-MOD-008, docs/12
+    /// §3.4). A calibration of another image size gives no aim, so it is no
+    /// scale (docs/10 §4.2).
     pub fn has_scale(&self, target_id: &str) -> bool {
-        let settings = self
-            .settings
-            .read()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let settings = self.snapshot();
         settings.selected_device_id.as_deref().is_some_and(|id| {
             settings
                 .calibrations
-                .contains_key(&calibration_key(id, target_id))
+                .get(&calibration_key(id, target_id))
+                .is_some_and(|camera| {
+                    self.used_frame_size(id)
+                        .is_none_or(|used| used == (camera.image_width, camera.image_height))
+                })
         })
+    }
+
+    /// The raw frame size that the camera uses: the newest frame of a
+    /// running capture, else its mode. `None` when no mode is known.
+    fn used_frame_size(&self, id: &str) -> Option<(u32, u32)> {
+        let running = self.is_capturing(id).then(|| self.frame_size(id)).flatten();
+        running.or_else(|| self.mode_for(id).map(|mode| (mode.width, mode.height)))
     }
 
     pub fn save_trace_settings(
@@ -2161,7 +2171,11 @@ impl CameraSettingsStore {
         updated.ok_or_else(|| "Lock the camera scale for this target first".to_owned())
     }
 
-    fn calibration_for(&self, device_id: &str, target_id: &str) -> Option<CameraCalibration> {
+    pub(crate) fn calibration_for(
+        &self,
+        device_id: &str,
+        target_id: &str,
+    ) -> Option<CameraCalibration> {
         self.snapshot()
             .calibrations
             .get(&calibration_key(device_id, target_id))

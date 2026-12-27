@@ -170,6 +170,10 @@ test('FR-SET-005 calibration profiles, current values and the version diff', asy
   await page.route('**/api/v1/calibration-profiles/current?*', (route) =>
     route.fulfill({ json: { profile: profiles[0], version: versions[1] } }),
   );
+  // The station restores versions only for the current equipment.
+  await page.route('**/api/v1/equipment', (route) =>
+    route.fulfill({ json: { equipment: [], current_id: 'eq-test-camera' } }),
+  );
   // FR-CAL-015: the first restore fails, as during a session.
   const restores: unknown[] = [];
   await page.route('**/api/v1/calibration-profiles/p-ap', (route) => {

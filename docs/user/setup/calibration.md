@@ -23,9 +23,11 @@ The calibration relates the camera image to the target. It finds which way is up
 
 **Accept with the trigger:** for the steps orientation, image quality, scale lock and roll, you do not have to click **Accept**. Make sure that the gun is unloaded, aim at the target, hold still, and dry fire. The station uses the image before the trigger and accepts a good result. If it accepts nothing, the wizard tells you why. This needs a microphone that hears your trigger.
 
+The scale belongs to one image size of the camera. After you select another image size, or correct the size of a custom target, do the step **Scale lock** again. OOSST tells you when this is necessary.
+
 If a step fails, click **Do the step again**. To go to the next step without a result, click **Skip step**. Each accepted step stores a new calibration version, so you can return to an earlier version later.
 
-To see the versions, use **Calibration profile** in the **Calibration** group. It shows the current values (scale, zero, roll, A/V offset) and the version history. Click a version to see what changed against the version before it. To go back to an earlier version, click **Use this version again**. End the session first.
+To see the versions, use **Calibration profile** in the **Calibration** group. It shows the current values (scale, zero, roll, A/V offset) and the version history. Click a version to see what changed against the version before it. To go back to an earlier version, click **Use this version again**. End the session first. A version of another camera needs that camera.
 
 ## Check
 

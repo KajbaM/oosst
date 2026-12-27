@@ -361,6 +361,8 @@ fn fr_cal_004_scale_lock_collects_100_detections_over_1_s() {
     assert_eq!(scale.mode, ScaleMode::Locked);
     assert_eq!(scale.s_locked, Some(report.s_locked));
     assert_eq!(scale.r_ref_mm, Some(29.75));
+    // The scale is valid for this image size only.
+    assert_eq!(scale.frame_px, Some([640, 480]));
 }
 
 #[test]

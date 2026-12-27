@@ -17,8 +17,21 @@ pub enum CalibrationWarning {
     /// The equipment has a calibration for another target, but not for this
     /// one: the target changed since the last calibration.
     TargetChanged,
+    /// The camera has no scale for the target at its image size, so it
+    /// gives no aim and the station refuses a camera session.
+    ScaleMissing,
     /// The scale mode is not `locked` (or `manual`) with a scale.
     ScaleNotLocked,
+    /// The black of the target does not have the diameter of the scale lock,
+    /// so all positions have a wrong size.
+    TargetSize,
+}
+
+impl CalibrationWarning {
+    /// The camera session cannot run, or its positions are wrong.
+    pub fn is_failure(&self) -> bool {
+        !matches!(self, Self::Old { .. } | Self::ScaleNotLocked)
+    }
 }
 
 /// The facts of the calibration item.
@@ -31,10 +44,21 @@ pub struct CalibrationFacts {
     pub s_locked: Option<f64>,
     /// The equipment has a calibration version for another target.
     pub other_target_calibrated: bool,
+    /// The camera has a scale for the target at its image size. True
+    /// without a selected camera.
+    pub has_scale: bool,
+    /// The radius of the black at the scale lock, mm.
+    pub r_ref_mm: Option<f64>,
+    /// The radius of the black of the target now, mm.
+    pub black_radius_mm: Option<f64>,
 }
 
+/// A smaller difference of the two radii is not a change of the target, mm.
+const TARGET_SIZE_TOLERANCE_MM: f64 = 0.01;
+
 /// The warnings of the calibration item at `now_s` (Unix seconds), in the
-/// order missing or target changed, old, scale not locked.
+/// order missing or target changed, old, scale missing or not locked, target
+/// size.
 pub fn calibration_warnings(
     facts: &CalibrationFacts,
     now_s: i64,
@@ -56,8 +80,16 @@ pub fn calibration_warnings(
     }
     let locked = matches!(facts.scale_mode, ScaleMode::Locked | ScaleMode::Manual)
         && facts.s_locked.is_some_and(|s| s.is_finite() && s > 0.0);
-    if !locked {
+    if !facts.has_scale {
+        out.push(CalibrationWarning::ScaleMissing);
+    } else if !locked {
         out.push(CalibrationWarning::ScaleNotLocked);
+    }
+    if let (true, Some(locked_mm), Some(black_mm)) = (locked, facts.r_ref_mm, facts.black_radius_mm)
+    {
+        if (locked_mm - black_mm).abs() > TARGET_SIZE_TOLERANCE_MM {
+            out.push(CalibrationWarning::TargetSize);
+        }
     }
     out
 }
@@ -143,7 +175,41 @@ mod tests {
             scale_mode: mode,
             s_locked: s,
             other_target_calibrated: other,
+            has_scale: true,
+            r_ref_mm: None,
+            black_radius_mm: None,
         }
+    }
+
+    /// The image size changed after the scale lock, or the camera has no
+    /// scale: the station refuses a camera session, so the item fails.
+    #[test]
+    fn fr_cal_016_a_missing_scale_and_another_target_size_fail() {
+        let locked = CalibrationFacts {
+            r_ref_mm: Some(29.75),
+            black_radius_mm: Some(29.75),
+            ..facts(Some(0), ScaleMode::Locked, Some(1.7), false)
+        };
+        assert!(calibration_warnings(&locked, 0, 14).is_empty());
+        let no_scale = CalibrationFacts {
+            has_scale: false,
+            ..locked.clone()
+        };
+        assert_eq!(
+            calibration_warnings(&no_scale, 0, 14),
+            [CalibrationWarning::ScaleMissing]
+        );
+        let corrected_target = CalibrationFacts {
+            black_radius_mm: Some(15.0),
+            ..locked
+        };
+        assert_eq!(
+            calibration_warnings(&corrected_target, 0, 14),
+            [CalibrationWarning::TargetSize]
+        );
+        assert!(CalibrationWarning::ScaleMissing.is_failure());
+        assert!(CalibrationWarning::TargetSize.is_failure());
+        assert!(!CalibrationWarning::ScaleNotLocked.is_failure());
     }
 
     #[test]
