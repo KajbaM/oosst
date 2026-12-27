@@ -35,7 +35,10 @@ export const EXPORT_FORMATS: ExportFormat[] = [
   'report_pdf',
 ];
 
-const SUFFIX: Record<ExportFormat, string> = {
+/** The files that a session gives: the exports and the share image (FR-REP-010). */
+type SessionFile = ExportFormat | 'share_png';
+
+const SUFFIX: Record<SessionFile, string> = {
   shots_csv: 'shots.csv',
   trace_csv: 'trace.csv',
   shots_csv_comma: 'shots.csv',
@@ -45,10 +48,11 @@ const SUFFIX: Record<ExportFormat, string> = {
   target_svg: 'target.svg',
   session_oosst: 'session.oosst',
   report_pdf: 'report.pdf',
+  share_png: 'share.png',
 };
 
 /** `<title>-<format>.<ext>`; characters outside A–Z a–z 0–9 - _ become `_`. */
-export function exportFileName(title: string, format: ExportFormat): string {
+export function exportFileName(title: string, format: SessionFile): string {
   const base = title.trim().replace(/[^A-Za-z0-9_-]/g, '_') || 'session';
   return `${base}-${SUFFIX[format]}`;
 }

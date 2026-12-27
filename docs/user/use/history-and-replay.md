@@ -12,7 +12,7 @@ History has two tabs above the session: **Sessions** shows one session. **Progre
 
 ## The session page
 
-The header of a session shows its title, date, duration, discipline and the ISSF conformity. Under the header, one row has **Shot group**, a shot delay for each fire kind of the session (for example **Shot delay of live shots (µs)**) with **Apply delay**, **Export** and **Delete session**. The totals and the group values are in **Session info** under **Statistics** ([Statistics and charts](statistics-and-charts.md)).
+The header of a session shows its title with **Share image** ([Share a session](exports.md#share-a-session)), its date, duration, discipline and the ISSF conformity. Under the header, one row has **Shot group**, a shot delay for each fire kind of the session (for example **Shot delay of live shots (µs)**) with **Apply delay**, **Export** and **Delete session**. The totals and the group values are in **Session info** under **Statistics** ([Statistics and charts](statistics-and-charts.md)).
 
 ## Replay a shot
 

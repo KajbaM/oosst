@@ -858,6 +858,12 @@ body {
 .history-analysis {
   min-width: 0;
 }
+.history-session-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+}
 .history-session-heading h2 {
   font-size: 20px;
   margin: 5px 0;
