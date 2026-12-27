@@ -444,6 +444,12 @@ pub fn definition(key: &str) -> Option<&'static MetricDefinition> {
     DEFINITIONS.iter().find(|definition| definition.key == key)
 }
 
+/// If `key` is a follow-through value. The averages leave it out for a shot
+/// with recoil: the recoil moves the aim after the shot (docs/11 §2.5).
+pub fn is_follow_through(key: &str) -> bool {
+    definition(key).is_some_and(|metric| metric.analyzer == analyzer_ids::FOLLOW_THROUGH)
+}
+
 /// Keys that are columns when the user has no preference.
 pub fn default_visible_keys() -> Vec<String> {
     DEFINITIONS

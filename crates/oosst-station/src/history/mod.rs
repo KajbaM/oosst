@@ -98,6 +98,7 @@ use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
+    collections::BTreeMap,
     path::PathBuf,
     sync::{
         atomic::{AtomicU64, Ordering},
@@ -1654,9 +1655,10 @@ impl HistoryStore {
         let connection = self.reader()?;
         let mut means = connection
             .prepare(
-                "SELECT m.key,avg(m.value) FROM shot_metric m JOIN shot s ON s.id=m.shot_id
+                "SELECT m.key,coalesce(s.fire_mode,?3)='cartridge',sum(m.value),count(m.value)
+                FROM shot_metric m JOIN shot s ON s.id=m.shot_id
                 WHERE s.session_id=?1 AND s.status='valid' AND s.kind=?2
-                GROUP BY m.key ORDER BY m.key",
+                GROUP BY 1,2 ORDER BY 1,2",
             )
             .map_err(error)?;
         let mut entries = Vec::new();
@@ -1685,15 +1687,17 @@ impl HistoryStore {
                         && shot.fire_mode == Some(oosst_core::audio::FireMode::Dry)
                 })
                 .count();
-            let metrics: serde_json::Map<String, Value> = means
-                .query_map(params![id, kind], |row| {
-                    Ok((row.get::<_, String>(0)?, row.get::<_, f64>(1)?))
+            let fire_mode = snapshot
+                .fire_mode
+                .and_then(oosst_core::audio::SessionFireMode::single)
+                .map(oosst_core::audio::FireMode::as_str);
+            let sums = means
+                .query_map(params![id, kind, fire_mode], |row| {
+                    Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
                 })
                 .map_err(error)?
-                .filter_map(Result::ok)
-                .filter(|(key, _)| key != "control_ms")
-                .map(|(key, value)| (key, json!(value)))
-                .collect();
+                .filter_map(Result::ok);
+            let metrics = metric_means(sums);
             entries.push(json!({
                 "id": id, "title": snapshot.title, "date": started.get(..10).unwrap_or_default(),
                 "started_utc": started,
@@ -2024,6 +2028,7 @@ fn session_detail(connection: &Connection, id: &str) -> Result<Option<Value>, St
         target["default_projectile_diameter_mm"] = json!(mm);
     }
     let analysis = result_analysis(&snapshot, true);
+    let shot_delays = delay::stored_delays(connection, id, &snapshot);
     let timing = oosst_core::metrics::timing_analysis(
         &snapshot
             .shots
@@ -2036,6 +2041,7 @@ fn session_detail(connection: &Connection, id: &str) -> Result<Option<Value>, St
         json!({"snapshot":snapshot,"target":target,"analysis":analysis,
         "timing":timing,"started_utc":started,"updated_utc":updated,
         "calibration_profile_id":profile_id,"raw_detections":raw_detections,
+        "shot_delays_us":shot_delays,
         "lane":lane_value(lane)}),
     ))
 }
@@ -2192,6 +2198,26 @@ fn read_episode_points(
     Ok(points)
 }
 
+/// The mean of each metric from its key, recoil flag, sum and count. The
+/// recoil moves the aim after the shot, so the follow-through values of
+/// such shots do not count (docs/11 §2.5).
+fn metric_means(
+    sums: impl Iterator<Item = (String, Option<bool>, Option<f64>, i64)>,
+) -> BTreeMap<String, f64> {
+    let mut totals: BTreeMap<String, (f64, i64)> = BTreeMap::new();
+    for (key, recoil, sum, count) in sums {
+        let left_out = recoil == Some(true) && oosst_core::metrics::is_follow_through(&key);
+        if let (Some(sum), false) = (sum, left_out || key == "control_ms") {
+            let total = totals.entry(key).or_default();
+            *total = (total.0 + sum, total.1 + count);
+        }
+    }
+    totals
+        .into_iter()
+        .map(|(key, (sum, count))| (key, sum / count as f64))
+        .collect()
+}
+
 /// The totals and the group values of the result of a session
 /// (FR-SCO-005, docs/11 §6): its match shots, else its practice shots, with
 /// the counted values and the series of the session summary. Sighters do
@@ -2200,15 +2226,47 @@ fn read_episode_points(
 fn result_analysis(snapshot: &Snapshot, sighters: bool) -> oosst_core::analysis::GroupAnalysis {
     let kind = result_kind(snapshot);
     let mut analysis = group_analysis(&result_shots(snapshot, sighters));
-    if let Some(summary) = snapshot.summary.as_ref().filter(|_| kind.is_some()) {
-        let rows = summary.series.iter();
+    if kind.is_some() {
+        let series = result_series(snapshot);
         analysis.set_series(
-            rows.filter(|row| Some(row.kind) == kind && row.totals.shots > 0)
-                .map(|row| u64::from(row.totals.total_tenths))
+            series
+                .iter()
+                .map(|totals| u64::from(totals.total_tenths))
                 .collect(),
         );
     }
     analysis
+}
+
+/// The totals of the series with result shots (FR-SES-007). A session that
+/// a crash ended has no summary: the series numbers of its shots give the
+/// series. The oldest sessions have no series numbers, so they have series
+/// of the default size.
+fn result_series(snapshot: &Snapshot) -> Vec<oosst_core::session::Totals> {
+    let kind = result_kind(snapshot);
+    let rows = match &snapshot.summary {
+        Some(summary) => summary.series.clone(),
+        None => {
+            let views = snapshot.shots.iter();
+            let mut shots: Vec<_> = views
+                .map(|view| recompute::core_shot(view, rows::shot_run(snapshot, view)))
+                .collect();
+            if shots.iter().all(|shot| shot.series_index == 0) {
+                let results = shots
+                    .iter_mut()
+                    .filter(|shot| shot.status.counts_in_statistics() && Some(shot.kind) == kind);
+                for (index, shot) in results.enumerate() {
+                    let full = index / oosst_core::session_stats::DEFAULT_SERIES_SIZE;
+                    shot.series_index = u32::try_from(full + 1).unwrap_or(u32::MAX);
+                }
+            }
+            oosst_core::session::series_rows_of(&shots)
+        }
+    };
+    rows.into_iter()
+        .filter(|row| Some(row.kind) == kind && row.totals.shots > 0)
+        .map(|row| row.totals)
+        .collect()
 }
 
 /// The shots of [`result_analysis`].
@@ -2226,18 +2284,9 @@ fn result_shots(snapshot: &Snapshot, sighters: bool) -> Vec<AnalysisShot> {
 /// The series totals of [`result_analysis`] in whole points (FR-SCO-010), in
 /// the same order.
 fn result_series_int(snapshot: &Snapshot) -> Vec<u64> {
-    let kind = result_kind(snapshot);
-    if let Some(summary) = snapshot.summary.as_ref().filter(|_| kind.is_some()) {
-        let rows = summary.series.iter();
-        return rows
-            .filter(|row| Some(row.kind) == kind && row.totals.shots > 0)
-            .map(|row| u64::from(row.totals.total_int))
-            .collect();
-    }
-    let shots = result_shots(snapshot, false);
-    shots
-        .chunks(oosst_core::session_stats::DEFAULT_SERIES_SIZE)
-        .map(|series| series.iter().map(AnalysisShot::total_int).sum())
+    result_series(snapshot)
+        .iter()
+        .map(|totals| u64::from(totals.total_int))
         .collect()
 }
 

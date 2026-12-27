@@ -1,5 +1,5 @@
 import type { FireKind } from './audioDetection';
-import type { Shot, Snapshot } from './types';
+import type { Shot } from './types';
 
 /** The order of the History delay inputs: as on the Sound page (FR-SHOT-007). */
 const ORDER: readonly FireKind[] = ['live', 'dry'];
@@ -20,13 +20,12 @@ export function sessionFireKinds(shots: readonly Pick<Shot, 'fire_mode'>[]): Fir
 }
 
 /**
- * The stored shot delay of `kind`: `shot_delays_us`, else the one delay
- * `shot_delay_us` of an older session, else 0 (FR-PAR-014 "Older session
- * with one delay").
+ * The shot delay of `kind` that the open session used (FR-PAR-014). The
+ * station gives it: its own delays, else the settings of the session.
  */
 export function storedShotDelay(
-  snapshot: Pick<Snapshot, 'shot_delay_us' | 'shot_delays_us'>,
+  detail: { shot_delays_us?: Readonly<Record<FireKind, number>> },
   kind: FireKind,
 ): number {
-  return snapshot.shot_delays_us?.[kind] ?? snapshot.shot_delay_us ?? 0;
+  return detail.shot_delays_us?.[kind] ?? 0;
 }

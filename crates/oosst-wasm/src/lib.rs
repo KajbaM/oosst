@@ -381,12 +381,15 @@ pub fn result_shot_kind(kinds_json: &str) -> Option<String> {
 /// (`[]` or empty when unavailable). `series_size` defaults to the core's
 /// `DEFAULT_SERIES_SIZE` when omitted. `score_mode` is `decimal` (default)
 /// or `integer`: then each shot counts its whole points (FR-SCO-010).
+/// `trend_window` is `analysis.moving_average_window` (FR-MET-005), or the
+/// default of the core.
 #[wasm_bindgen]
 pub fn session_statistics_json(
     shots_json: &str,
     metric_rows_json: &str,
     series_size: Option<u32>,
     score_mode: Option<String>,
+    trend_window: Option<u32>,
 ) -> Result<String, JsValue> {
     let shots: Vec<oosst_core::session_stats::SessionShot> =
         serde_json::from_str(shots_json).map_err(|error| JsValue::from_str(&error.to_string()))?;
@@ -399,6 +402,9 @@ pub fn session_statistics_json(
     let mut options = oosst_core::session_stats::SessionStatsOptions::default();
     if let Some(size) = series_size {
         options.series_size = size as usize;
+    }
+    if let Some(window) = trend_window {
+        options.trend_window = window as usize;
     }
     options.score_mode = score_mode_of(score_mode).map_err(|error| JsValue::from_str(&error))?;
     let statistics = oosst_core::session_stats::session_statistics(&shots, &rows, &options)
@@ -1424,14 +1430,21 @@ mod tests {
             {"number":2,"t_us":5000000,"x_mm":3,"y_mm":0,"score_int":9,"score_tenths":95,"inner_ten":false}]"#;
         let rows = r#"[{"number":2,"metrics":{"aiming_time_s":4.5,"low_coverage":false}}]"#;
         let stats: serde_json::Value = serde_json::from_str(
-            &super::session_statistics_json(shots, rows, Some(10), None).expect("stats"),
+            &super::session_statistics_json(shots, rows, Some(10), None, None).expect("stats"),
         )
         .expect("JSON");
         assert_eq!(stats["total_tenths"], 204);
         assert_eq!(stats["series"][0]["total_tenths"], 204);
         assert_eq!(stats["metrics"][0]["key"], "aiming_time_s");
         assert_eq!(stats["timing"]["duration_s"], 5.0);
-        assert!(super::session_statistics_json(shots, "", None, None).is_ok());
+        assert!(super::session_statistics_json(shots, "", None, None, None).is_ok());
+        // The window of the trend is `analysis.moving_average_window`.
+        let trend = |window| -> serde_json::Value {
+            let text = super::session_statistics_json(shots, "", None, None, window);
+            serde_json::from_str(&text.expect("stats")).expect("JSON")
+        };
+        assert_eq!(trend(None)["trend"]["window"], 5);
+        assert_eq!(trend(Some(2))["trend"]["window"], 2);
     }
 
     #[test]
@@ -1448,7 +1461,7 @@ mod tests {
         let shots = r#"[{"number":1,"x_mm":0,"y_mm":0,"score_int":10,"score_tenths":100,"inner_ten":false,"kind":"practice","run":0,"series_index":1},
             {"number":3,"x_mm":0,"y_mm":0,"score_int":9,"score_tenths":90,"inner_ten":false,"kind":"practice","run":0,"series_index":2}]"#;
         let stats: serde_json::Value = serde_json::from_str(
-            &super::session_statistics_json(shots, "", None, None).expect("stats"),
+            &super::session_statistics_json(shots, "", None, None, None).expect("stats"),
         )
         .expect("JSON");
         assert_eq!(stats["series"][1]["first_shot"], 3);

@@ -173,10 +173,6 @@ export interface PresetSummary {
 }
 
 export interface Snapshot {
-  /** The one shot delay of an older session, set after the fact (FR-PAR-014). */
-  shot_delay_us?: number;
-  /** The shot delay of each fire kind, set after the fact (FR-PAR-014). */
-  shot_delays_us?: { dry: number; live: number };
   session_id: string | null;
   status: 'idle' | 'created' | 'running' | 'paused' | 'ended' | 'recovered' | 'discarded';
   title: string;

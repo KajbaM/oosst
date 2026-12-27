@@ -62,6 +62,8 @@ export interface ReportArgs {
   version: string;
   /** The scores of the report: the score display of the browser (FR-SCO-010). */
   scoreMode: ScoreMode;
+  /** The window of the score trend: `analysis.moving_average_window` (FR-MET-005). */
+  trendWindow: number;
 }
 
 export async function reportInput({
@@ -72,11 +74,18 @@ export async function reportInput({
   minN,
   version,
   scoreMode,
+  trendWindow,
 }: ReportArgs): Promise<ReportInput> {
   const { snapshot } = session;
   const statisticsOf = (shots: Shot[]) =>
     JSON.parse(
-      session_statistics_json(statisticsShotsJson(shots), JSON.stringify(rows), undefined, scoreMode),
+      session_statistics_json(
+        statisticsShotsJson(shots),
+        JSON.stringify(rows),
+        undefined,
+        scoreMode,
+        trendWindow,
+      ),
     ) as SessionStatistics;
   // The totals, the group and the graphs are the ones of the result (match
   // shots, else practice shots). The series tables also have the sighters.

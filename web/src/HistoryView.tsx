@@ -66,6 +66,7 @@ import { tabListKeyDown } from './keyboard';
 import { EMPTY_SCOPE, matchesScope, matchesSearch, scopeCodec, scopeOptions } from './historyScope';
 import { usePlayhead } from './playhead';
 import { useLoad } from './useLoad';
+import { readTraces } from './traceRead';
 import { useStateOf } from './useStateOf';
 
 interface GroupAnalysis {
@@ -126,6 +127,8 @@ interface SessionDetail {
   calibration_profile_id?: string | null;
   /** The session has raw detections for a recalibration (FR-CAL-014). */
   raw_detections?: boolean;
+  /** The shot delay of each fire kind, µs: the station gives the one that the session used. */
+  shot_delays_us?: { dry: number; live: number };
   timing: {
     duration_s: number;
     average_interval_s: number | null;
@@ -277,7 +280,10 @@ export default function HistoryView({
   const [scope, setScope] = useViewSetting('history', 'scope', scopeCodec, EMPTY_SCOPE);
   const [tab, setTab] = useViewSetting<HistoryTab>('history', 'tab', HISTORY_TABS, 'sessions');
   // Without the names, the filters show the ids.
-  const shooters = useLoad<{ shooters: Named[] }>('/api/v1/shooters?include_archived=true').data?.shooters;
+  // An import can add a shooter, so the names have the revision of the list.
+  const shooters = useLoad<{ shooters: Named[] }>('/api/v1/shooters?include_archived=true', {
+    revision: reload,
+  }).data?.shooters;
   const disciplines = useLoad<{ disciplines: Named[] }>('/api/v1/disciplines').data?.disciplines;
   const shooterNames = useMemo(() => nameMap(shooters), [shooters]);
   const disciplineNames = useMemo(() => nameMap(disciplines), [disciplines]);
@@ -440,14 +446,20 @@ export default function HistoryView({
     return numbers.filter((number) => onFace.includes(number));
   }, [detail, faceId, overlayMode, overlayScope, ticked, shotNumber]);
   const overlayKey = overlayNumbers.join(',');
+  const beforeMs = preferences.control_ms;
   const followthroughMs = useAppSetting<number>('metrics.followthrough_ms');
-  const overlayRead = useLoad<{ traces: TraceAnswer[] }>(
+  const overlayRead = useLoad<TraceAnswer[]>(
     sessionPath && overlayKey
-      ? `${sessionPath}/traces?shots=${overlayKey}&before_ms=${preferences.control_ms}&after_ms=${followthroughMs}`
+      ? `${sessionPath}/traces?shots=${overlayKey}&before_ms=${beforeMs}&after_ms=${followthroughMs}`
       : null,
-    { subject: sessionId ?? '', revision: reload },
+    {
+      subject: sessionId ?? '',
+      revision: reload,
+      read: (_path, signal) =>
+        readTraces(sessionPath ?? '', overlayNumbers, beforeMs, followthroughMs, signal),
+    },
   );
-  const overlayAnswers = Array.isArray(overlayRead.data?.traces) ? overlayRead.data.traces : NO_TRACES;
+  const overlayAnswers = overlayRead.data ?? NO_TRACES;
   const overlays = useMemo(
     () => (overlayMode === 'single' ? null : overlayTraces(overlayAnswers, overlayPosition, overlayPalette)),
     [overlayMode, overlayAnswers, overlayPosition, overlayPalette],
@@ -889,9 +901,9 @@ export default function HistoryView({
                         stored &&
                         sessionFireKinds(detail.snapshot.shots).map((kind) => (
                           <ShotDelayControl
-                            key={`${sessionId}:${kind}:${storedShotDelay(detail.snapshot, kind)}`}
+                            key={`${sessionId}:${kind}:${storedShotDelay(detail, kind)}`}
                             kind={kind}
-                            value={storedShotDelay(detail.snapshot, kind)}
+                            value={storedShotDelay(detail, kind)}
                             onApply={(value) => void applyShotDelay(value, kind)}
                           />
                         ))}
@@ -1013,8 +1025,8 @@ export default function HistoryView({
                     {recalibrating && sessionId && (
                       <Recalibrate
                         sessionId={sessionId}
-                        shotNumber={selectedShot?.number ?? null}
-                        shotLabel={selectedShot ? shotLabel(selectedShot, false) : null}
+                        shotNumber={correctable ? selectedShot.number : null}
+                        shotLabel={correctable ? shotLabel(selectedShot, false) : null}
                         profileId={detail.calibration_profile_id ?? null}
                         rawDetections={detail.raw_detections ?? false}
                         onCancel={() => setRecalibrating(false)}

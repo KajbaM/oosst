@@ -10,8 +10,7 @@ use crate::analysis::{
     group_analysis, trace_group_analysis, AnalysisShot, GroupAnalysis, ShotHold, TraceGroupAnalysis,
 };
 use crate::metrics::{
-    analyzer_ids, default_control_ms, definition, definitions, timing_analysis, TimingAnalysis,
-    RECOIL,
+    default_control_ms, definitions, is_follow_through, timing_analysis, TimingAnalysis, RECOIL,
 };
 use crate::session::ShotKind;
 use crate::settings::ScoreMode;
@@ -611,12 +610,7 @@ fn metric_aggregates(
         };
         let recoil = row.metrics.get(RECOIL).and_then(serde_json::Value::as_bool) == Some(true);
         for (key, value) in &row.metrics {
-            // The recoil moves the aim after the shot, so the follow-through
-            // of a live-fire shot is not in the averages (docs/11 §2.5).
-            if recoil
-                && definition(key)
-                    .is_some_and(|metric| metric.analyzer == analyzer_ids::FOLLOW_THROUGH)
-            {
+            if recoil && is_follow_through(key) {
                 continue;
             }
             // Flags (`low_coverage`, `recoil`) and missing values (null) are not

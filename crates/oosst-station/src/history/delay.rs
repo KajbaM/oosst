@@ -24,7 +24,11 @@ pub fn delay_error(delay_us: i64) -> Option<String> {
 /// The delays that the stored session used: its stored override (one
 /// value for both fire kinds in a session stored before the shot labels),
 /// else the stored `shot.delay_us` of each fire kind, else 0.
-fn stored_delays(connection: &Connection, id: &str, snapshot: &crate::Snapshot) -> ShotDelays {
+pub(super) fn stored_delays(
+    connection: &Connection,
+    id: &str,
+    snapshot: &crate::Snapshot,
+) -> ShotDelays {
     if let Some(delays) = snapshot.stored_shot_delays() {
         return delays;
     }

@@ -221,3 +221,22 @@ test('FR-CAL-014 History applies a roll change to the whole session', async ({ p
     'Recalibration applied: 3 shots moved.',
   );
 });
+
+test('FR-CAL-014 an excluded shot is not the shot of a recalibration', async ({ page, request }) => {
+  const title = `Recalibrate excluded ${randomUUID().slice(0, 8)}`;
+  const { id, last } = await endedSession(request, title);
+  const excluded = await request.post(`${base}/api/v1/sessions/${id}/exclude-shot`, {
+    data: { shot_number: last, excluded: true },
+  });
+  expect(excluded.ok()).toBe(true);
+  await withRawDetections(page, id, null);
+  const bodies = await recalibrationResult(page, id, [1]);
+  // The excluded shot is the selected one. The station takes the last valid shot.
+  const panel = await openPanel(page, title, last);
+  await expect(panel.getByLabel('From the last valid shot to the end of the session')).toBeVisible();
+  await panel.getByLabel('Change the values').check();
+  await panel.getByLabel('Roll (degrees)').fill('5');
+  await panel.getByRole('button', { name: 'Apply recalibration' }).click();
+  await expect(panel).toHaveCount(0);
+  expect(bodies).toEqual([{ scope: 'session', change: { roll_deg: 5 } }]);
+});

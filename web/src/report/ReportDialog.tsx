@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { Download, X } from 'lucide-react';
 import { core_version } from '../../pkg/oosst_wasm';
 import type { MetricValues } from '../analysisPreferences';
-import { appSetting } from '../appSettings';
+import { appSetting, useAppSetting } from '../appSettings';
 import { download } from '../download';
 import { exportFileName, type ExportSessionInput } from '../exports';
 import { t } from '../i18n';
@@ -42,6 +42,7 @@ export default function ReportDialog({
     REPORT_SECTIONS,
   );
   const [scoreMode] = useScoreMode();
+  const trendWindow = useAppSetting<number>('analysis.moving_average_window');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const dialog = useRef<HTMLDivElement | null>(null);
@@ -60,6 +61,7 @@ export default function ReportDialog({
         minN: appSetting<number>('analysis.min_n_correlation'),
         version: core_version(),
         scoreMode,
+        trendWindow,
       });
       const bytes = pdfDocument(reportPages(input, new Set(sections)));
       download(
