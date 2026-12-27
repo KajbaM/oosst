@@ -67,6 +67,12 @@ impl<'a> ShotContext<'a> {
         params: &'a MetricParams,
     ) -> Self {
         let centers = centers.into();
+        // One trace can have several shots (FR-TRK-006). The samples up to
+        // the previous shot belong to that shot.
+        let points = match previous_us.filter(|previous| *previous < shot_us) {
+            Some(previous) => &points[points.partition_point(|p| p.t_us <= previous)..],
+            None => points,
+        };
         let samples = Samples::new(points);
         // The AAP does not depend on the centre (docs/11 §2.4).
         let center = match params.ten_a_center {

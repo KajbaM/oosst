@@ -301,6 +301,8 @@ const en = {
   'settings.field.trace.trace_gap_ms': 'Gap that ends an aiming episode (ms)',
   'settings.field.trace.trace_min_duration_ms': 'Shortest stored episode without a shot (ms)',
   'settings.field.trace.store_nonshot': 'Store episodes without a shot',
+  'settings.field.trace.rapid_fire_shot_s':
+    'Rapid fire: longest window time for each shot, without a target exit between shots (s, 0 = off)',
   'settings.field.session.default_preset': 'Default session preset',
   'settings.field.session.start_with_sighters': 'Start free training with sighters',
   'settings.field.session.preview_mode': 'Start new sessions in preview',

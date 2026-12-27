@@ -867,3 +867,55 @@ fn fr_ses_007_a_full_series_of_a_window_has_the_shots_of_the_window() {
     let last = qualification.phases.last().expect("match phase");
     assert_eq!(last.full_series(None), Some(10));
 }
+
+/// The windows of the bundled presets that take their shots without a
+/// target exit (FR-TRK-006): the preset and the open time in s.
+#[test]
+fn fr_trk_006_rapid_windows_of_the_bundled_presets() {
+    let mut found = BTreeSet::new();
+    for (id, _) in PRESETS {
+        let mut sim = Sim::new(id);
+        if sim.state.status == SessionStatus::Created {
+            sim.cmd(0, Command::Start);
+        }
+        for second in 1..7_200 {
+            let t = second * S;
+            sim.tick(t);
+            if let Some(window) = sim.state.rapid_window(t, 10 * S) {
+                assert_eq!(window.shots_left, 5, "{id}");
+                assert_eq!(sim.state.rapid_window(t, 0), None, "{id}");
+                let open = sim.state.rapid_window(t - S, 10 * S).is_none();
+                if open {
+                    found.insert((id, (window.end_us - t) / S));
+                }
+            }
+        }
+    }
+    assert_eq!(
+        found.into_iter().collect::<Vec<_>>(),
+        [
+            ("issf_25m_rapid_fire_single_target", 4),
+            ("issf_25m_rapid_fire_single_target", 6),
+            ("issf_25m_rapid_fire_single_target", 8),
+            ("issf_25m_standard_pistol", 10),
+            ("issf_25m_standard_pistol", 20),
+        ]
+    );
+}
+
+#[test]
+fn fr_trk_006_a_rapid_window_counts_its_shots() {
+    let mut sim = Sim::new("issf_25m_rapid_fire_single_target");
+    sim.cmd(0, Command::Start);
+    // The sighting series: preparation 180 s, 20 s and 7 s of signals.
+    sim.tick(208 * S);
+    for left in (2..=5).rev() {
+        let t = (213 - i64::from(left)) * S;
+        let window = sim.state.rapid_window(t, 10 * S).expect("window");
+        assert_eq!((window.end_us, window.shots_left), (215 * S, left));
+        sim.shot(t, score(10, 100));
+    }
+    sim.cmd(212 * S, Command::Delete { shot_id: ShotId(0) });
+    let left = sim.state.rapid_window(212 * S, 10 * S);
+    assert_eq!(left.map(|window| window.shots_left), Some(2));
+}

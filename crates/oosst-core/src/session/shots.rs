@@ -16,6 +16,16 @@ use super::preset::{EndCondition, PhaseKind, ShotKind, Windows};
 use crate::settings::OutOfWindowPolicy;
 use std::collections::BTreeMap;
 
+/// An open rapid-fire window ([`SessionState::rapid_window`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RapidWindow {
+    /// The close time of the window on the session clock.
+    pub end_us: i64,
+    /// The shots that the window still takes, before the shot at the time
+    /// of the question.
+    pub shots_left: u32,
+}
+
 impl SessionState {
     fn reject(&mut self, t: i64, reason: RejectReason, fx: &mut Vec<Effect>) {
         *self.rejections.entry(reason).or_insert(0) += 1;
@@ -55,6 +65,31 @@ impl SessionState {
                 end,
                 target_id.as_str(),
             ))
+        })
+    }
+
+    /// The rapid-fire window of a shot at `t` (FR-TRK-006): the open window
+    /// has two or more shots, at most `max_shot_us` for each shot, and room
+    /// for a shot. `None` in each other case, and when `max_shot_us` is 0.
+    pub fn rapid_window(&self, t: i64, max_shot_us: i64) -> Option<RapidWindow> {
+        let run_index = self.run_at(t)?;
+        let run = &self.runs[run_index];
+        let schedule = run.schedule.as_ref()?;
+        let elapsed = self.run_elapsed(run, t);
+        let slot_index = schedule.open_slot_at(elapsed)?;
+        let slot = &schedule.slots[slot_index];
+        let rapid = slot.capacity >= 2
+            && slot.close_us - slot.open_us <= max_shot_us.saturating_mul(slot.capacity.into());
+        let used = self
+            .shots
+            .iter()
+            .filter(|s| s.run == run_index && s.slot == Some(slot_index))
+            .filter(|s| s.status != ShotStatus::Deleted)
+            .count() as u32;
+        let shots_left = slot.capacity.saturating_sub(used);
+        (rapid && shots_left > 0).then(|| RapidWindow {
+            end_us: t + (slot.close_us - elapsed),
+            shots_left,
         })
     }
 

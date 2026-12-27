@@ -43,6 +43,8 @@ mod tests_patch;
 #[cfg(test)]
 mod tests_phase_end;
 #[cfg(test)]
+mod tests_rapid;
+#[cfg(test)]
 mod tests_rearm;
 #[cfg(test)]
 mod tests_revision;
@@ -848,11 +850,16 @@ impl Actor {
     /// found in `snapshot.shots` (a proven invariant for the indexing).
     pub(crate) fn emit_shot_record(&mut self, kind: &'static str, t_us: i64, index: usize) {
         let created = kind == "shot.created";
+        let more_shots_until_us = self
+            .trace_gate
+            .more_shots_until_us()
+            .filter(|_| created && self.trace_gate.shot_t_us() == Some(t_us));
         self.emit_shot(kind, t_us, |snapshot, shots_revision| {
             json!(view::ShotEvent {
                 shot: &snapshot.shots[index],
                 shots_revision,
                 index: created.then_some(index as u32),
+                more_shots_until_us,
             })
         });
     }

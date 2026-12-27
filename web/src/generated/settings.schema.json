@@ -2260,6 +2260,15 @@
           "type": "integer",
           "x-oosst-level": "advanced"
         },
+        "rapid_fire_shot_s": {
+          "default": 10,
+          "description": "A shooting window with this time or less for each shot is a\nrapid-fire window: its shots need no target exit between them\n(FR-TRK-006). 0 = each shot needs a target exit.",
+          "format": "uint32",
+          "maximum": 60,
+          "minimum": 0,
+          "type": "integer",
+          "x-oosst-level": "advanced"
+        },
         "store_nonshot": {
           "default": true,
           "type": "boolean",
@@ -2727,6 +2736,7 @@
         "interp_max_ms": "auto",
         "outside_hold_ms": 1500,
         "post_shot_ms": 1500,
+        "rapid_fire_shot_s": 10,
         "store_nonshot": true,
         "trace_gap_ms": 1500,
         "trace_min_duration_ms": 2000

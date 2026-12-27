@@ -232,6 +232,17 @@ impl LiveTrace {
         }
     }
 
+    /// A shot in a rapid-fire window with shots left: the trace takes more
+    /// shots up to `more_shots_until_us` (`shot.created`, FR-TRK-006).
+    pub fn observe_shot_in_window(&mut self, t_us: f64, more_shots_until_us: f64) {
+        if t_us.is_finite() && t_us >= 0.0 {
+            let until = more_shots_until_us
+                .is_finite()
+                .then_some(more_shots_until_us as i64);
+            self.inner.shot_in_window(t_us as i64, until);
+        }
+    }
+
     pub fn render_json(&self) -> Result<String, JsValue> {
         serde_json::to_string(&self.inner.render())
             .map_err(|error| JsValue::from_str(&error.to_string()))

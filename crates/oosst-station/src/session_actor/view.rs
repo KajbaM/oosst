@@ -35,6 +35,10 @@ pub struct ShotEvent<'a> {
     pub shots_revision: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub index: Option<u32>,
+    /// `shot.created` in a rapid-fire window with shots left (FR-TRK-006):
+    /// the trace takes the next shot without a target exit up to this time.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub more_shots_until_us: Option<i64>,
 }
 
 /// One shot in full form (docs/17 §3.6 `shot.created` data).
