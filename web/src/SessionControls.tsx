@@ -17,7 +17,8 @@ interface Props {
  * The session controls of the Live view and of the Coach view (docs/13
  * §5.1, §5.2). Each button sends a session command. A button is hidden
  * when the session state or the role does not allow its command. The
- * view puts its own controls before these controls.
+ * view puts its own controls before these controls. A `secondary-action` is
+ * behind "More controls" on a phone (FR-UI-007).
  */
 export default function SessionControls({
   snapshot,
@@ -54,7 +55,7 @@ export default function SessionControls({
         (snapshot.status === 'running' || snapshot.status === 'paused') &&
         can('shot.undo') && (
           <button
-            className="button button-secondary"
+            className="button button-secondary secondary-action"
             title={t('session.deleteLastValidShot')}
             onClick={() => onCommand('shot.undo')}
           >
@@ -72,7 +73,7 @@ export default function SessionControls({
       )}
       {(actions?.preview || snapshot.preview) && can('session.preview') && (
         <button
-          className="button button-secondary"
+          className="button button-secondary secondary-action"
           aria-pressed={Boolean(snapshot.preview)}
           title={t('session.trackShowTraceWithout')}
           onClick={() => onCommand('session.preview', { on: !snapshot.preview })}
@@ -94,12 +95,15 @@ export default function SessionControls({
         <>
           {snapshot.input_mode === 'simulator'
             ? can('sim.shot') && (
-                <button className="button button-secondary" onClick={() => onCommand('sim.shot')}>
+                <button
+                  className="button button-secondary secondary-action"
+                  onClick={() => onCommand('sim.shot')}
+                >
                   <Crosshair size={16} /> {t('session.simulateShot')}
                 </button>
               )
             : cameraShot && (
-                <button className="button button-secondary" onClick={onCameraShot}>
+                <button className="button button-secondary secondary-action" onClick={onCameraShot}>
                   <Camera size={16} /> {t('session.captureCameraShot')}
                 </button>
               )}

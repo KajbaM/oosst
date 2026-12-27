@@ -4,6 +4,7 @@ import {
   Activity,
   CircleDot,
   Crosshair,
+  Ellipsis,
   History,
   Keyboard,
   LayoutGrid,
@@ -180,6 +181,8 @@ export default function App() {
   const status = useStationStatus();
   const now = useNow();
   const [scoreMode, setScoreMode] = useScoreMode();
+  /** The controls that a phone hides at first (FR-UI-007). */
+  const [moreActions, setMoreActions] = useState(false);
   const [distanceMode, setDistanceMode] = useViewSetting(
     'live',
     'distance_mode',
@@ -1285,7 +1288,17 @@ export default function App() {
                 <dd className="summary-average">{average}</dd>
               </div>
             </dl>
-            <div className="session-actions">
+            <div className="session-actions" data-more={moreActions}>
+              {/* A phone shows only the main controls until the user opens the others. */}
+              <button
+                className="button button-secondary icon-button more-actions"
+                aria-label={t('app.moreControls')}
+                aria-expanded={moreActions}
+                title={t('app.moreControls')}
+                onClick={() => setMoreActions(!moreActions)}
+              >
+                <Ellipsis size={17} />
+              </button>
               {can('session.new') &&
               (!snapshot.session_id || snapshot.status === 'ended' || snapshot.status === 'recovered') ? (
                 <button className="button button-primary" onClick={openNewSession}>
@@ -1294,7 +1307,7 @@ export default function App() {
               ) : null}
               {snapshot.session_id && correctedShot && !correctionPoint && can('calib.last_shot') && (
                 <button
-                  className="button button-secondary"
+                  className="button button-secondary secondary-action"
                   title={t('app.moveLastShotWhere')}
                   onClick={() => setCorrectionPoint({ x_mm: correctedShot.x_mm, y_mm: correctedShot.y_mm })}
                 >
@@ -1305,8 +1318,8 @@ export default function App() {
                 <button
                   className={
                     nudgeOpen
-                      ? 'button button-secondary icon-button active'
-                      : 'button button-secondary icon-button'
+                      ? 'button button-secondary icon-button secondary-action active'
+                      : 'button button-secondary icon-button secondary-action'
                   }
                   aria-label={t('app.calibrationNudgePad')}
                   aria-pressed={nudgeOpen}
@@ -1319,8 +1332,8 @@ export default function App() {
               <button
                 className={
                   distanceMode
-                    ? 'button button-secondary icon-button active'
-                    : 'button button-secondary icon-button'
+                    ? 'button button-secondary icon-button secondary-action active'
+                    : 'button button-secondary icon-button secondary-action'
                 }
                 aria-label={t('app.distanceMode')}
                 data-setting-key="display.distance_mode"

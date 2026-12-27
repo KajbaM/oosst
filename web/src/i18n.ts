@@ -1649,6 +1649,7 @@ const en = {
   'app.calibrationNudgePad': 'Calibration nudge pad',
   'app.nudgeZeroK': 'Nudge the zero (K)',
   'app.distanceMode': 'Distance mode',
+  'app.moreControls': 'More controls',
   'app.distanceModeLargePrint': 'Distance mode: large print for the shooting position (F2)',
   'app.sessionPanels': 'Session panels',
   'app.statistics': 'Statistics',

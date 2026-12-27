@@ -42,6 +42,10 @@ The tabs below the graphs show the **Shots**, the **Statistics** and the **Sessi
 
 Each row is one shot. The column button in the header selects the columns. **Show deleted** shows deleted shots. The play button replays a shot.
 
+## Phone
+
+On a phone, the session bar shows the main controls only, so the target fits on the screen. Tap **More controls** (the button with three dots) to see the others, for example **Undo shot** and the switch **Decimal | Integer**.
+
 ## Keys
 
 Press ? to see all keys. You can change each key for this browser.
