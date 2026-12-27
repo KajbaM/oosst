@@ -153,6 +153,45 @@ test('FR-LIVE-005 timer bar shows tenths, remaining shots and the window state',
   await action(request, 'session.end');
 });
 
+test('FR-TRK-006 five shots of a rapid-fire window need no target exit', async ({ page, request }) => {
+  test.setTimeout(60_000);
+  const preset = await importPreset(request, 'Short rapid fire', [
+    {
+      kind: 'timed_series',
+      label: 'Rapid series',
+      shot_kind: 'match',
+      duration_s: null,
+      max_shots: null,
+      series_size: 5,
+      accept_shots: true,
+      // The simulated aim is on the target from the start for more than 5 s.
+      windows: {
+        type: 'series',
+        count: 2,
+        shots: 5,
+        ready_s: 0,
+        attention_delay_s: 1,
+        open_s: 4,
+        between_s: 30,
+      },
+      end_when: ['shots'],
+      out_of_window_policy: 'reject',
+      signals: [],
+    },
+  ]);
+  await openLive(page);
+  await startSession(request, 'Rapid fire', preset);
+  await matchShotsUntil(request, 5);
+  const shots = (await runtimeSnapshot(request)).shots as { t_us: number; episode_start_us: number }[];
+  expect(shots).toHaveLength(5);
+  expect(new Set(shots.map((shot) => shot.episode_start_us)).size).toBe(1);
+  expect(shots[4].t_us - shots[0].t_us).toBeLessThan(4_000_000);
+  // The live trace of the browser took each shot, not only the first one.
+  const canvas = page.locator('canvas[data-trace-shot-us]').first();
+  await expect(canvas).toHaveAttribute('data-trace-shot-us', String(shots[4].t_us));
+  await action(request, 'session.end');
+});
+
 test('FR-MOD-006 final shows elimination markers', async ({ page, request }) => {
   test.setTimeout(90_000);
   const preset = await importPreset(request, 'Short final', [

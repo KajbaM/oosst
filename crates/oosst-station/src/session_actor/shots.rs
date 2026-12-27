@@ -242,17 +242,20 @@ impl Actor {
             }
         };
         // The tracking stopped with the session. The shot belongs to the
-        // aiming run at its time, one shot for each run (docs/12 §4).
+        // aiming run at its time, one shot for each run (docs/12 §4), or
+        // more in a rapid-fire window (FR-TRK-006).
         let ended = self
             .engine
             .as_ref()
             .is_some_and(|engine| engine.status == oosst_core::session::SessionStatus::Ended);
         let last_run = if ended {
+            let rapid = self.rapid_window(t_us).is_some();
             self.aiming_run(t_us).filter(|run| {
-                !self.snapshot.shots.iter().any(|shot| {
-                    shot.episode_start_us == run.start_us
-                        && shot.status != oosst_core::session::ShotStatus::Deleted
-                })
+                rapid
+                    || !self.snapshot.shots.iter().any(|shot| {
+                        shot.episode_start_us == run.start_us
+                            && shot.status != oosst_core::session::ShotStatus::Deleted
+                    })
             })
         } else {
             None
@@ -299,6 +302,12 @@ impl Actor {
         Ok(id)
     }
 
+    /// The rapid-fire window of a shot at `t_us` (FR-TRK-006).
+    fn rapid_window(&self, t_us: i64) -> Option<oosst_core::session::RapidWindow> {
+        let max_shot_us = i64::from(self.settings.trace.rapid_fire_shot_s) * 1_000_000;
+        self.engine.as_ref()?.rapid_window(t_us, max_shot_us)
+    }
+
     /// The aiming run at `t_us`, or the newest run that ended not more than
     /// `trace.trace_gap_ms` before it (FR-TRK-002).
     fn aiming_run(&self, t_us: i64) -> Option<super::RunSpan> {
@@ -342,8 +351,15 @@ impl Actor {
         let projectile = target.default_projectile_diameter_mm;
         let score = oosst_core::score_shot(target, aim.x_mm, aim.y_mm, projectile)
             .map_err(|error| format!("Could not score shot: {error:?}"))?;
+        // A rapid-fire window with a shot left after this one keeps the
+        // trace open for it. The decision of a shot at the end of the window
+        // comes later than the shot (FR-TRK-006).
+        let more_shots_until_us = self
+            .rapid_window(t_us)
+            .filter(|window| latch && window.shots_left > 1)
+            .map(|window| window.end_us + oosst_core::trace::SHOT_DECISION_US);
         if latch {
-            self.trace_gate.shot(t_us);
+            self.trace_gate.shot_in_window(t_us, more_shots_until_us);
         }
         let id = self.engine.as_ref().map_or(0, |e| e.shots.len() as u32);
         let previous_us = self.previous_shot_us(t_us);
@@ -396,7 +412,10 @@ impl Actor {
             );
             (run.start_us, episode_id, metrics)
         } else {
-            let episode_id = self.episodes.as_mut().and_then(|e| e.shot(id, t_us));
+            let episode_id = self
+                .episodes
+                .as_mut()
+                .and_then(|e| e.shot(id, t_us, more_shots_until_us));
             // A promoted shot without a run keeps its own time as the start.
             let episode_start_us = self
                 .trace_gate

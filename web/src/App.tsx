@@ -478,7 +478,9 @@ export default function App() {
           if (event.type === 'shot.metrics_patch') setMetricPatches((count) => count + 1);
         } else if ((event.type === 'shot.created' || event.type === 'shot') && isShot(event.data)) {
           const shot = event.data;
-          liveTrace.observe_shot(event.t_us ?? shot.t_us);
+          // FR-TRK-006: in a rapid-fire window the trace takes the next shot.
+          const until = (event.data as { more_shots_until_us?: number }).more_shots_until_us;
+          liveTrace.observe_shot_in_window(event.t_us ?? shot.t_us, until ?? Number.NaN);
           lastShotNumber = Math.max(lastShotNumber, shot.number);
           refreshTrace();
           if (liveShots.applyShotMessage(event.type, event.data)) showLiveShots();

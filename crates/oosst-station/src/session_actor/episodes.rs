@@ -7,7 +7,8 @@
 //! - a sample counts as visible only inside the whole target canvas, so the
 //!   canvas-exit rule ends an unshot episode like a lost target does;
 //! - after a shot the episode ends when the post-shot window
-//!   (`trace.post_shot_ms`) has been recorded, and no new episode starts
+//!   (`trace.post_shot_ms`) has been recorded, or at the end of a
+//!   rapid-fire window with shots left (FR-TRK-006), and no new episode starts
 //!   until the station's re-arm latch ([`oosst_core::trace::LiveTrace`])
 //!   has released the trace (canvas exit for `trace.outside_hold_ms`);
 //! - pause and session end close the open episode;
@@ -34,7 +35,18 @@ struct OpenEpisode {
     t_start_us: i64,
     shot_ids: Vec<u32>,
     last_shot_us: Option<i64>,
+    /// The end of a rapid-fire window with shots left (FR-TRK-006).
+    more_shots_until_us: Option<i64>,
     preview: bool,
+}
+
+impl OpenEpisode {
+    /// The end of a shot episode: the post-shot window of the last shot, or
+    /// the end of its rapid-fire window when this is later.
+    fn shot_end_us(&self, post_shot_us: i64) -> Option<i64> {
+        let end = self.last_shot_us? + post_shot_us;
+        Some(self.more_shots_until_us.map_or(end, |until| end.max(until)))
+    }
 }
 
 /// Boundary events for the `episode` channel (docs/17 §3.5).
@@ -139,6 +151,7 @@ impl EpisodeTracker {
                 t_start_us: start_t_us,
                 shot_ids: Vec::new(),
                 last_shot_us: None,
+                more_shots_until_us: None,
                 preview,
             });
             changes.push(EpisodeChange::Started {
@@ -157,9 +170,16 @@ impl EpisodeTracker {
 
     /// An accepted shot at `t_us`: it belongs to the open episode, whose
     /// post-shot window now runs from this shot (consecutive shots extend
-    /// it, FR-TRK-002).
-    pub fn shot(&mut self, shot_id: u32, t_us: i64) -> Option<u64> {
+    /// it, FR-TRK-002). `more_shots_until_us`: the end of a rapid-fire
+    /// window with shots left (FR-TRK-006).
+    pub fn shot(
+        &mut self,
+        shot_id: u32,
+        t_us: i64,
+        more_shots_until_us: Option<i64>,
+    ) -> Option<u64> {
         let open = self.open.as_mut()?;
+        open.more_shots_until_us = more_shots_until_us;
         open.shot_ids.push(shot_id);
         open.last_shot_us = Some(open.last_shot_us.map_or(t_us, |last| last.max(t_us)));
         Some(open.id)
@@ -180,7 +200,8 @@ impl EpisodeTracker {
         valid_samples: u64,
     ) -> (Option<u64>, Vec<EpisodeChange>) {
         if episode.is_some() && episode == self.current() {
-            return (self.shot(shot_id, t_us), Vec::new());
+            let until = self.open.as_ref().and_then(|o| o.more_shots_until_us);
+            return (self.shot(shot_id, t_us, until), Vec::new());
         }
         if let Some(index) = self
             .stored
@@ -216,21 +237,15 @@ impl EpisodeTracker {
     /// Time-driven ends: the post-shot window has been recorded (FR-TRK-004)
     /// or the sample stream stalled for longer than `trace_gap_ms`.
     pub fn advance(&mut self, now_us: i64, trace_start: Option<i64>) -> Vec<EpisodeChange> {
-        let post_shot_done = self
+        let shot_end = self
             .open
             .as_ref()
-            .and_then(|open| open.last_shot_us)
-            .is_some_and(|shot| {
-                self.last_sample_us
-                    .is_some_and(|t| t >= shot + self.config.post_shot_us)
-                    || now_us >= shot + self.config.post_shot_us + self.config.aiming.trace_gap_us
+            .and_then(|open| open.shot_end_us(self.config.post_shot_us))
+            .filter(|end| {
+                self.last_sample_us.is_some_and(|t| t >= *end)
+                    || now_us >= end + self.config.aiming.trace_gap_us
             });
-        if post_shot_done {
-            let end = self
-                .open
-                .as_ref()
-                .and_then(|open| open.last_shot_us)
-                .map_or(now_us, |shot| shot + self.config.post_shot_us);
+        if let Some(end) = shot_end {
             self.held_trace = Some(trace_start);
             return self.end(end, EpisodeEndReason::PostShot);
         }
@@ -278,8 +293,11 @@ impl EpisodeTracker {
             EpisodeKind::Shot
         };
         // A shot episode ends at the end of its follow-through window.
-        let t_end_us = match (reason, open.as_ref().and_then(|o| o.last_shot_us)) {
-            (EpisodeEndReason::PostShot, Some(shot)) => shot + self.config.post_shot_us,
+        let shot_end = open
+            .as_ref()
+            .and_then(|o| o.shot_end_us(self.config.post_shot_us));
+        let t_end_us = match (reason, shot_end) {
+            (EpisodeEndReason::PostShot, Some(end)) => end,
             _ => end_t_us,
         };
         let episode = EpisodeView {
@@ -350,7 +368,7 @@ mod tests {
         let mut t = tracker();
         feed(&mut t, 0, 3_000_000, true, Some(0));
         assert_eq!(t.state(), AimingState::Tracking);
-        assert_eq!(t.shot(0, 3_000_000), Some(0));
+        assert_eq!(t.shot(0, 3_000_000, None), Some(0));
         feed(&mut t, 3_000_000, 4_400_000, true, Some(0));
         assert!(
             t.advance(4_400_000, Some(0)).is_empty(),
@@ -422,7 +440,7 @@ mod tests {
         assert_eq!(synced.len(), 3);
         // A shot episode.
         feed(&mut t, 15_000_000, 18_000_000, true, Some(15_000_000));
-        t.shot(1, 18_000_000);
+        t.shot(1, 18_000_000, None);
         feed(&mut t, 18_000_000, 19_600_000, true, Some(15_000_000));
         assert_eq!(t.advance(19_600_000, Some(15_000_000)).len(), 1);
         follows(&mut t, &mut synced);
@@ -447,9 +465,9 @@ mod tests {
     fn fr_trk_002_consecutive_shots_share_an_episode_and_pause_ends_it() {
         let mut t = tracker();
         feed(&mut t, 0, 2_000_000, true, Some(0));
-        t.shot(0, 2_000_000);
+        t.shot(0, 2_000_000, None);
         feed(&mut t, 2_000_000, 2_500_000, true, Some(0));
-        t.shot(1, 2_500_000);
+        t.shot(1, 2_500_000, None);
         // The window now runs from the second shot.
         feed(&mut t, 2_500_000, 3_800_000, true, Some(0));
         assert!(t.advance(3_800_000, Some(0)).is_empty());

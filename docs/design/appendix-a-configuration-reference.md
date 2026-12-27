@@ -121,8 +121,11 @@ This appendix lists **every setting**, with its type, default, range, scope and 
 | `trace.post_shot_ms` | int | 1500 | 500–5000 | Session | L |
 | `trace.store_nonshot` | bool | true | | Session | L |
 | `trace.outside_hold_ms` | int | 1500 | 100–10000 | App | L |
+| `trace.rapid_fire_shot_s` | int | 10 | 0–60 | Session | L |
 
 `trace.outside_hold_ms` is the continuous time the aim must stay outside the whole target canvas (or be lost) before a held trace is released and another shot can be accepted (FR-LIVE-002, `17` §4.2). A trace without a shot ends after this time, but not before 300 ms: the decision of a shot from before the loss comes later than the shot (`08` §7).
+
+`trace.rapid_fire_shot_s` is the longest time for each shot of a rapid-fire window. The shots of such a window need no target exit between them (FR-TRK-006, `08` §7). 0 = each shot needs a target exit.
 
 ## Audio and shot detection (`09-shot-detection-and-av-sync.md`)
 

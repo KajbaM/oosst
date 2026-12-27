@@ -283,7 +283,13 @@ export const SETTINGS_FORM_GROUPS = [
   },
   {
     id: 'recording',
-    paths: ['trace.post_shot_ms', 'trace.trace_gap_ms', 'trace.trace_min_duration_ms', 'trace.store_nonshot'],
+    paths: [
+      'trace.post_shot_ms',
+      'trace.trace_gap_ms',
+      'trace.trace_min_duration_ms',
+      'trace.store_nonshot',
+      'trace.rapid_fire_shot_s',
+    ],
   },
   {
     id: 'sessions',

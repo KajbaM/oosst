@@ -16,7 +16,7 @@ const DROP_POINTS: usize = 1_000;
 /// shot comes 60 to 110 ms after the shot (docs/09 §5). A loss that starts
 /// right after the shot must not end the trace before this decision, also
 /// when `trace.outside_hold_ms` is short (FR-TRK-002, docs/08 §7).
-const SHOT_DECISION_US: i64 = 300_000;
+pub const SHOT_DECISION_US: i64 = 300_000;
 
 #[derive(Clone, Copy, Deserialize, Serialize)]
 #[serde(default)]
@@ -224,6 +224,9 @@ pub struct LiveTrace {
     points: VecDeque<TracePoint>,
     intervals: VecDeque<i64>,
     shot_t_us: Option<i64>,
+    /// In a rapid-fire window with shots left: the trace accepts more shots
+    /// up to this time (FR-TRK-006). `None` = one shot for each trace.
+    more_shots_until_us: Option<i64>,
     end_pending: bool,
     break_pending: bool,
     /// Explicit `trace.gap_break_ms` in µs; `None` = auto from the observed
@@ -302,6 +305,10 @@ impl LiveTrace {
     /// Time of the shot that ended the current trace, if any.
     pub fn shot_t_us(&self) -> Option<i64> {
         self.shot_t_us
+    }
+    /// The time up to which this trace accepts one more shot (FR-TRK-006).
+    pub fn more_shots_until_us(&self) -> Option<i64> {
+        self.more_shots_until_us
     }
     /// True when the trace has a shot, its post-shot window has ended and
     /// the re-arm rule has not released it (FR-TRK-002, docs/08 §7).
@@ -458,6 +465,7 @@ impl LiveTrace {
         if self
             .shot_t_us
             .is_some_and(|shot| t_us > shot.saturating_add(post_shot_us()))
+            && (self.left_target || self.more_shots_until_us.is_none_or(|until| t_us > until))
         {
             self.finished = true;
             self.ghost = None;
@@ -477,14 +485,22 @@ impl LiveTrace {
     }
 
     /// True when a shot at `t_us` belongs to this trace: the trace has no
-    /// shot yet, and the aim was on the target at `t_us`. The decision comes
+    /// shot yet or expects one more shot in a rapid-fire window (FR-TRK-006),
+    /// and the aim was on the target at `t_us`. The decision comes
     /// after the shot, so the aim can be away now: recoil or a camera stall
     /// after `t_us` does not reject the shot (FR-TRK-002, docs/08 §7).
     pub fn can_shoot_at(&self, t_us: i64) -> bool {
         !self.finished
             && (!self.currently_outside || self.outside_since.is_some_and(|start| t_us < start))
-            && self.shot_t_us.is_none()
+            && self.takes_shot_at(t_us)
             && self.points.front().is_some_and(|point| point.t_us <= t_us)
+    }
+
+    /// The trace has no shot, or it expects one more shot and `t_us` is
+    /// after its last shot (FR-TRK-006).
+    fn takes_shot_at(&self, t_us: i64) -> bool {
+        self.shot_t_us
+            .is_none_or(|shot| self.more_shots_until_us.is_some() && t_us > shot)
     }
 
     /// True when (x, y) lies outside the whole rectangular target canvas,
@@ -563,13 +579,29 @@ impl LiveTrace {
     }
 
     pub fn shot(&mut self, t_us: i64) {
-        if t_us < 0 || self.points.is_empty() || self.finished || self.shot_t_us.is_some() {
+        self.shot_in_window(t_us, None);
+    }
+
+    /// A shot at `t_us`. With `more_shots_until_us`, the shot is in a
+    /// rapid-fire window with shots left (FR-TRK-006): the trace stays open
+    /// up to this time and takes the next shot without a target exit.
+    pub fn shot_in_window(&mut self, t_us: i64, more_shots_until_us: Option<i64>) {
+        if t_us < 0 || self.points.is_empty() || self.finished {
+            return;
+        }
+        if self.shot_t_us == Some(t_us) && more_shots_until_us.is_some() {
+            // The same shot, first known without its window.
+            self.more_shots_until_us = more_shots_until_us;
+            return;
+        }
+        if !self.takes_shot_at(t_us) {
             return;
         }
         if self.points.front().is_some_and(|first| t_us < first.t_us) {
             return;
         }
         self.shot_t_us = Some(t_us);
+        self.more_shots_until_us = more_shots_until_us;
     }
 
     pub fn push(&mut self, x_mm: f64, y_mm: f64, t_us: i64, seq: u64) {
@@ -885,6 +917,65 @@ impl LiveTrace {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Samples every 10 ms in [`from_ms`, `to_ms`) at x = `x_mm`.
+    fn aim(trace: &mut LiveTrace, from_ms: i64, to_ms: i64, x_mm: f64) {
+        for tick in from_ms / 10..to_ms / 10 {
+            trace.push(x_mm, 0.0, tick * 10_000, tick as u64 + 1);
+        }
+    }
+
+    #[test]
+    fn fr_trk_006_a_trace_takes_more_shots_up_to_the_end_of_the_window() {
+        let mut trace = LiveTrace::default();
+        trace.set_canvas_bounds(100.0, 100.0);
+        aim(&mut trace, 0, 1_000, 0.0);
+        trace.shot_in_window(900_000, Some(6_000_000));
+        // Not a second time for the same shot or an earlier time.
+        assert!(!trace.can_shoot_at(900_000) && !trace.can_shoot_at(800_000));
+        aim(&mut trace, 1_000, 4_000, 0.0);
+        assert!(!trace.is_held() && trace.can_shoot_at(3_900_000));
+        trace.shot_in_window(3_900_000, Some(6_000_000));
+        assert_eq!(trace.shot_t_us(), Some(3_900_000));
+        assert_eq!(trace.episode_start_us(), Some(0));
+        aim(&mut trace, 4_000, 6_000, 0.0);
+        assert!(trace.can_shoot_at(5_990_000));
+        aim(&mut trace, 6_000, 6_100, 0.0);
+        assert!(trace.is_held() && !trace.can_shoot_at(6_090_000));
+    }
+
+    #[test]
+    fn fr_trk_006_the_last_shot_and_a_target_exit_end_the_trace() {
+        let mut trace = LiveTrace::default();
+        trace.set_canvas_bounds(100.0, 100.0);
+        aim(&mut trace, 0, 1_000, 0.0);
+        trace.shot_in_window(500_000, Some(9_000_000));
+        trace.shot_in_window(900_000, None);
+        aim(&mut trace, 1_000, 2_500, 0.0);
+        assert!(trace.is_held());
+        // A target exit in the window: the next aim is a new trace.
+        let mut trace = LiveTrace::default();
+        trace.set_canvas_bounds(100.0, 100.0);
+        aim(&mut trace, 0, 1_000, 0.0);
+        trace.shot_in_window(900_000, Some(9_000_000));
+        aim(&mut trace, 1_000, 3_000, 200.0);
+        aim(&mut trace, 3_000, 4_000, 0.0);
+        assert_eq!(trace.episode_start_us(), Some(3_000_000));
+        assert_eq!(trace.shot_t_us(), None);
+        assert!(trace.can_shoot_at(3_900_000));
+    }
+
+    #[test]
+    fn fr_trk_006_the_window_can_come_after_the_shot() {
+        let mut trace = LiveTrace::default();
+        aim(&mut trace, 0, 1_000, 0.0);
+        trace.shot(900_000);
+        trace.shot_in_window(900_000, Some(6_000_000));
+        assert_eq!(trace.more_shots_until_us(), Some(6_000_000));
+        // A repeated message without the window does not close it.
+        trace.shot(900_000);
+        assert_eq!(trace.more_shots_until_us(), Some(6_000_000));
+    }
 
     #[test]
     fn fr_rep_005_recorded_episode_has_no_shot() {

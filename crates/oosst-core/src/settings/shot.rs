@@ -27,6 +27,11 @@ pub struct TraceSettings {
     /// is released and the shot re-arms (FR-LIVE-002, docs/17 §4.2).
     #[schemars(range(min = 100, max = 10000), extend("x-scope" = "app"))]
     pub outside_hold_ms: u32,
+    /// A shooting window with this time or less for each shot is a
+    /// rapid-fire window: its shots need no target exit between them
+    /// (FR-TRK-006). 0 = each shot needs a target exit.
+    #[schemars(range(min = 0, max = 60))]
+    pub rapid_fire_shot_s: u32,
 }
 
 impl Default for TraceSettings {
@@ -39,6 +44,7 @@ impl Default for TraceSettings {
             post_shot_ms: 1500,
             store_nonshot: true,
             outside_hold_ms: 1500,
+            rapid_fire_shot_s: 10,
         }
     }
 }
