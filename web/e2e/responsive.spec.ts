@@ -614,6 +614,42 @@ for (const [width, height] of [
     await expect(page.locator('.display-options-grid')).toBeInViewport({ ratio: 1 });
   });
 
+test('FR-UI-007 a phone shows the main controls and the complete target without a scroll', async ({
+  browser,
+}) => {
+  const { context, page } = await touchPage(browser, { width: 390, height: 844 });
+  try {
+    await mockStation(page, 'owner', [...OWNER, 'calib.last_shot', 'session.sighter', 'session.phase.next'], {
+      ...snapshot,
+      preset_name: 'Free training',
+      shot_kind: 'sighter',
+      sighter: true,
+      actions: { undo: true, sighter: true, next_phase: true, preview: true },
+    });
+    await page.goto('/');
+    const button = (name: string) => page.getByRole('button', { name, exact: true });
+    const main = ['Sighters on', 'Next phase', 'Pause session', 'End session'];
+    for (const name of main) await expect(button(name)).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('.live-grid canvas.target-canvas')).toBeInViewport({ ratio: 1 });
+
+    const others = ['Adjust last shot', 'Undo shot', 'Simulate shot', 'Distance mode', 'Integer scores'];
+    for (const name of others) await expect(button(name)).toBeHidden();
+    await button('More controls').click();
+    for (const name of [...main, ...others]) await expect(button(name)).toBeVisible();
+    await expect(button('More controls')).toHaveAttribute('aria-expanded', 'true');
+    expect(await noHorizontalScroll(page, 390)).toBe(true);
+    await button('More controls').click();
+    await expect(button('Undo shot')).toBeHidden();
+
+    // A larger screen shows all controls at once.
+    await page.setViewportSize({ width: 820, height: 1180 });
+    await expect(button('Undo shot')).toBeVisible();
+    await expect(button('More controls')).toBeHidden();
+  } finally {
+    await close(context, page);
+  }
+});
+
 test('FR-UI-007 a phone in landscape shows the complete target after a scroll', async ({ page }) => {
   await mockStation(page, 'owner', OWNER);
   for (const [width, height] of [

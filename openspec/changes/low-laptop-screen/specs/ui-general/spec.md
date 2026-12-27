@@ -45,6 +45,10 @@ Priority: M (Must) · Milestone: M7 · Ref: 13 §11 · Origin: `docs/archive/04-
 - **WHEN** the Live view opens at 1366×640, 1280×600 or 1280×560, the page size of a laptop screen without the bars of the browser and the desktop (`web/e2e/responsive.spec.ts`)
 - **THEN** the complete target and its replay controls are in view above the footer, and the target is at least 200 px high
 
+#### Scenario: Main controls on a phone
+- **WHEN** the owner opens the Live view of a running session at 390×844 (`web/e2e/responsive.spec.ts`)
+- **THEN** the sighter switch, "Next phase", Pause, End and the complete target are in view without a scroll, and "More controls" shows the other session controls
+
 #### Scenario: Phone in landscape
 - **WHEN** the Live view opens at 844×390 or 667×375 and the user scrolls to the target (`web/e2e/responsive.spec.ts`)
 - **THEN** the complete target is in view

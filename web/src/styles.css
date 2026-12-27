@@ -2315,8 +2315,11 @@ td {
     width: min(100%, 450px);
   }
   /* The target comes first; its display controls are the last part of the panel (FR-UI-007). */
-  .live-grid .target-tools-top {
+  .live-grid .trace-legend {
     order: 1;
+  }
+  .live-grid .target-tools-top {
+    order: 2;
     border-top: 1px solid var(--n-22-2);
     border-bottom: 0;
   }
@@ -3024,6 +3027,19 @@ td {
   justify-content: flex-end;
   row-gap: 6px;
 }
+/* Phone, also in landscape: the main controls use one row, and the button
+   shows the others. So the complete target is on the screen (FR-UI-007). */
+.more-actions {
+  display: none;
+}
+@media (max-width: 760px), (max-height: 479px) {
+  .session-bar .more-actions {
+    display: inline-flex;
+  }
+  .session-bar .session-actions[data-more='false'] :is(.secondary-action, .score-mode-switch) {
+    display: none;
+  }
+}
 /* Laptop and tablet (FR-UI-007): the items stay beside the product name. The bar
    keeps its height on a laptop when a session adds its status. */
 @media (min-width: 761px) {
@@ -3039,7 +3055,9 @@ td {
   .topbar-right {
     column-gap: 10px;
   }
-  /* The green icon and its title show a good connection. A lost connection keeps its text. */
+}
+/* The green icon and its title show a good connection. A lost connection keeps its text. */
+@media (max-width: 1599px) {
   .connection.is-online .connection-text {
     position: absolute;
     width: 1px;
@@ -3082,6 +3100,10 @@ td {
   }
   .view-switch {
     flex: 1 1 100%;
+  }
+  /* A phone has no keyboard for the shortcuts. */
+  .topbar-help {
+    display: none;
   }
   /* The narrower UI font and the content width keep each name whole at 11 px, also with six tabs. */
   .view-tab {
