@@ -482,8 +482,8 @@ fn fr_cal_005_at_cal_08_wizard_roll_step_recovers_7_degrees() {
     assert_eq!(roll.vertical_ok, Some(true));
     assert!(roll.warning.is_none());
     // The vertical sweep does not have the move between the sweeps: the
-    // step ignores a motion shorter than 3 s. The sweep is 4 s with the
-    // holds before and after it, at 100 fps.
+    // step ignores the 3 s after the horizontal sweep. The sweep has the
+    // last 4 s at 100 fps.
     assert!(90.0 - axis.abs() < 0.5, "{roll:?}");
     assert!((400..=650).contains(&roll.vertical_samples), "{roll:?}");
 
@@ -517,6 +517,110 @@ fn fr_cal_005_wizard_rejects_a_failed_vertical_verification() {
     wizard.retry().expect("retry");
     assert_eq!(wizard.view().roll_phase, Some(RollPhase::Horizontal));
     assert!(wizard.view().roll.is_none());
+}
+
+/// The sway of a free hand, px: sines of different periods. In each 0.5 s
+/// the centre moves by more than 9 px, as in the free-hand sessions of a
+/// real station.
+fn sway_px(t_us: i64) -> (f64, f64) {
+    let t_s = t_us as f64 / 1e6;
+    let wave = |amplitude: f64, period_s: f64, phase: f64| {
+        amplitude * libm::sin(2.0 * std::f64::consts::PI * t_s / period_s + phase)
+    };
+    (
+        wave(6.0, 0.9, 0.3) + wave(4.0, 0.37, 1.0),
+        wave(6.0, 1.1, 2.0) + wave(4.0, 0.31, 0.2),
+    )
+}
+
+fn with_sway(samples: &[WizardSample]) -> Vec<WizardSample> {
+    let swayed = samples.iter().map(|sample| {
+        let (du, dv) = sway_px(sample.t_us);
+        WizardSample {
+            raw_u_px: sample.raw_u_px + du,
+            raw_v_px: sample.raw_v_px + dv,
+            ..*sample
+        }
+    });
+    swayed.collect()
+}
+
+/// FR-CAL-005: the step does not need a still gun. The sway is larger than
+/// the 4.5 px that the step needed before 2026-12-27.
+#[test]
+fn fr_cal_005_wizard_roll_step_works_with_the_sway_of_a_free_hand() {
+    let (value, end_s) = sweeps(HORIZONTAL, VERTICAL);
+    let samples = with_sway(&scenario_samples(&value, end_s));
+    let stillest = samples
+        .windows(51)
+        .map(|half_second| {
+            let last = half_second[50];
+            let far = |s: &WizardSample| {
+                libm::hypot(s.raw_u_px - last.raw_u_px, s.raw_v_px - last.raw_v_px)
+            };
+            half_second.iter().map(far).fold(0.0, f64::max)
+        })
+        .fold(f64::MAX, f64::min);
+    assert!(stillest > 4.5, "never still: {stillest} px");
+    let mut wizard = roll_wizard();
+    for sample in &samples {
+        wizard.feed(*sample);
+    }
+    let roll = wizard.view().roll.expect("result");
+    assert_eq!(roll.vertical_ok, Some(true), "{roll:?}");
+    assert!((roll.roll_deg - 7.0).abs() <= 3.0, "{roll:?}");
+    wizard.accept().expect("accept");
+}
+
+/// FR-CAL-005: a gun that only sways, and a gun that comes up one time, are
+/// not a sweep.
+#[test]
+fn fr_cal_005_wizard_roll_step_ignores_a_hold_and_one_move() {
+    let hold = |t_us: i64, v_px: f64| WizardSample {
+        t_us,
+        raw_u_px: 320.0,
+        raw_v_px: v_px,
+        r_px: 50.0,
+    };
+    let samples: Vec<_> = (0..2_000)
+        .map(|frame| {
+            let t_us = frame * 10_000;
+            // The gun comes up in the first 3 s, then the user aims.
+            hold(t_us, 440.0 - 200.0 * (t_us as f64 / 3e6).min(1.0))
+        })
+        .collect();
+    let mut wizard = roll_wizard();
+    for sample in with_sway(&samples) {
+        wizard.feed(sample);
+    }
+    assert_eq!(wizard.view().roll_phase, Some(RollPhase::Horizontal));
+    assert!(wizard.view().roll.is_none());
+}
+
+/// FR-CAL-005: after a wrong vertical sweep, the user continues with a
+/// correct one, without a retry.
+#[test]
+fn fr_cal_005_a_correct_vertical_sweep_replaces_a_wrong_one() {
+    let mut wizard = roll_wizard();
+    let (wrong, end_s) = sweeps(HORIZONTAL, HORIZONTAL);
+    for sample in scenario_samples(&wrong, end_s) {
+        wizard.feed(sample);
+    }
+    assert_eq!(wizard.accept(), Err(WizardError::Rejected));
+    let (value, total_s) = sweeps(HORIZONTAL, VERTICAL);
+    let offset_us = libm::round(end_s * 1e6) as i64;
+    for sample in scenario_samples(&value, total_s) {
+        if sample.t_us >= 7_000_000 {
+            wizard.feed(WizardSample {
+                t_us: sample.t_us - 7_000_000 + offset_us,
+                ..sample
+            });
+        }
+    }
+    let roll = wizard.view().roll.expect("result");
+    assert_eq!(roll.vertical_ok, Some(true), "{roll:?}");
+    assert!(roll.warning.is_none());
+    wizard.accept().expect("accept");
 }
 
 /// FR-CAL-007: a value that changed after the wizard start stays.

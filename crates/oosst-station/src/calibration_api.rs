@@ -126,9 +126,9 @@ fn parse_change(body: Value) -> Result<(String, Map<String, Value>), ApiError> {
     Ok((target_id, fields))
 }
 
-/// A manual change needs a station without a running session, because the
-/// samples of the session are not recomputed (docs/10 §8). Simulator mode
-/// has no versions.
+/// A restored version changes the scale and the zero too, so it needs a
+/// station without a running session (docs/10 §8). Simulator mode has no
+/// versions.
 async fn refuse_during_session(state: &AppState, message: &str) -> Result<(), ApiError> {
     let session = crate::session_api::snapshot(state)
         .await
@@ -146,18 +146,17 @@ async fn refuse_during_session(state: &AppState, message: &str) -> Result<(), Ap
 /// roll_deg?}`: stores the orientation and the roll as a new `manual`
 /// version of the current equipment profile and the target (FR-CAL-002,
 /// FR-CAL-005, FR-CAL-015). Returns `{profile, version}`. Values that do
-/// not change create no version. 409 while a session runs, because the
-/// session samples are not recomputed, and in simulator mode.
+/// not change create no version. During a session the change applies from
+/// now, as an accepted wizard step: no sample is recomputed (docs/10 §8).
+/// 409 in simulator mode, which has no versions.
 pub async fn update_current(
     State(state): State<AppState>,
     Json(body): Json<Value>,
 ) -> Result<Json<Value>, ApiError> {
     let (target_id, fields) = parse_change(body)?;
-    refuse_during_session(
-        &state,
-        "End the session before you change the orientation or the roll",
-    )
-    .await?;
+    if state.camera_settings.simulator().is_some() {
+        return Err(conflict("Simulator mode has no calibration versions"));
+    }
     let store = store(&state)?;
     crate::calibration_sync::change(&state, &target_id, VersionReason::Manual, |params| {
         let orientation = &mut params.orientation;

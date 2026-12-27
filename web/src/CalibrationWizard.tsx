@@ -273,9 +273,10 @@ function StepScreen({ view, deviceId }: { view: WizardView; deviceId: string }) 
       const result = view.roll;
       return (
         <>
-          {view.roll_phase !== 'done' && (
+          {/* After a wrong vertical sweep, the station still measures the next one. */}
+          {result?.vertical_ok !== true && (
             <p className="wizard-instruction">
-              {t(view.roll_phase === 'vertical' ? 'wizard.roll.vertical' : 'wizard.roll.horizontal')}
+              {t(view.roll_phase === 'horizontal' ? 'wizard.roll.horizontal' : 'wizard.roll.vertical')}
             </p>
           )}
           {result && (

@@ -182,6 +182,12 @@ export default function CalibrationSettings({
           onCommit={(value) => void apply(draft, value)}
         />
       </form>
+      {/* Next to the fields: below the version lists, the user did not see it. */}
+      {error && (
+        <div className="settings-warning" role="alert">
+          {error}
+        </div>
+      )}
       <ol className="calibration-versions" aria-label={t('calibration.versions')}>
         {data?.versions.length === 0 && (
           <li className="calibration-versions-empty">{t('calibration.noVersions')}</li>
@@ -198,11 +204,6 @@ export default function CalibrationSettings({
         />
       )}
       <SettingsForm group="holes" />
-      {error && (
-        <div className="settings-warning" role="alert">
-          {error}
-        </div>
-      )}
     </section>
   );
 }
