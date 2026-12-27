@@ -1,15 +1,16 @@
 //! The image data of a camera JPEG (FR-CAP-004, docs/08 §2).
 //!
 //! A camera frame can lose a USB packet and keep its end marker. The decoder
-//! fills the missing blocks with zeros and gives no error. [`image_data`]
-//! gives the decoder a form of the frame that shows a loss:
+//! can then fill the missing blocks and give no error. [`image_data`] makes
+//! sure that a loss is found:
 //!
-//! - A frame without restart markers loses its end marker. The decoder then
-//!   finds no more data and gives an error.
+//! - A frame without restart markers has its end marker directly after the
+//!   data. In its strict mode, the decoder reaches this marker too early
+//!   after a loss and gives an error. So the frame needs one decode only.
 //! - In a frame with restart markers, the decoder continues at the next
 //!   marker also after a loss. So this module reads the Huffman codes of
 //!   each restart interval and counts the blocks. It does not calculate
-//!   pixels.
+//!   pixels. A frame without an end marker gets the same check.
 
 /// The Huffman tables of ITU-T T.81 §K.3.3 as the content of a DHT segment.
 /// A Motion JPEG frame can omit its tables and then uses these.
@@ -70,27 +71,25 @@ pub(super) fn image_data(jpeg: &[u8]) -> Result<ImageData<'_>, String> {
     let Some(scan) = headers.scan() else {
         return Ok(whole);
     };
-    if headers.restart_interval != 0 {
-        let end = scan.check(jpeg).ok_or(LOST)?;
-        return Ok(ImageData {
-            bytes: &jpeg[..end],
-            complete: true,
-        });
+    if headers.restart_interval == 0 {
+        if let Some((at, _)) = markers(jpeg, headers.data).find(|(_, marker)| *marker == EOI) {
+            return Ok(ImageData {
+                bytes: &jpeg[..at + 2],
+                complete: false,
+            });
+        }
     }
-    let end = match markers(jpeg, headers.data).find(|(_, marker)| *marker == EOI) {
-        Some((at, _)) => at,
-        None => without_padding(jpeg),
-    };
+    let end = scan.check(jpeg).ok_or(LOST)?;
     Ok(ImageData {
         bytes: &jpeg[..end],
-        complete: false,
+        complete: true,
     })
 }
 
 /// The part of the frame `jpeg` for the decoder when all its blocks are
-/// there. The decoder refuses a few complete frames without an end marker,
-/// because it reads more bytes than it needs. This check is slower than
-/// [`image_data`], so use it only for a refused frame.
+/// there. The strict mode of the decoder can refuse a complete frame, for
+/// example for unusual bytes before its end marker. This check is slower
+/// than [`image_data`], so use it only for a refused frame.
 pub(super) fn complete(jpeg: &[u8]) -> Option<&[u8]> {
     let headers = Headers::read(jpeg).filter(|headers| !headers.progressive)?;
     let end = headers.scan()?.check(jpeg)?;

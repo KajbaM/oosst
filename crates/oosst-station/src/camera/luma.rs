@@ -103,7 +103,7 @@ fn decode_mjpeg_luma_into(
 
 /// The Y plane of the JPEG frame `bytes` into `out`. In the strict mode,
 /// missing or wrong image data is an error.
-fn decode_jpeg(
+pub(super) fn decode_jpeg(
     bytes: &[u8],
     strict: bool,
     geometry: &FrameGeometry<'_>,
