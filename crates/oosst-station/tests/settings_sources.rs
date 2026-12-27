@@ -59,3 +59,28 @@ async fn fr_set_012_settings_answer_names_the_source_layer() {
     .await;
     assert!(app["sources"].get("metrics.followthrough_ms").is_none());
 }
+
+/// FR-PAR-009 "Edit switches to custom": the station applies the rule, so
+/// each page and each route has it. The same value keeps the preset.
+#[tokio::test]
+async fn fr_par_009_a_changed_preset_value_gives_the_preset_custom() {
+    let folder = std::env::temp_dir().join(format!("oosst-preset-{}", uuid::Uuid::now_v7()));
+    std::fs::create_dir_all(&folder).expect("temp folder");
+    let station = start(&folder, &[]).await;
+    let port = station.port;
+    let (status, body) = json_request(
+        port,
+        "PUT",
+        "/api/v1/audio/preset",
+        Some(json!({"preset": "ultra_sensitive"})),
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+    for (threshold, preset) in [(-50.0, "ultra_sensitive"), (-45.0, "custom")] {
+        let patch = json!({"audio": {"abs_threshold_db": threshold}});
+        let (status, app) = json_request(port, "PATCH", "/api/v1/settings/app", Some(patch)).await;
+        assert_eq!(status, 200, "{app}");
+        assert_eq!(app["settings"]["audio"]["abs_threshold_db"], threshold);
+        assert_eq!(app["settings"]["audio"]["preset"], preset);
+    }
+}

@@ -766,9 +766,13 @@ test('FR-SHOT-001 configures native threshold capture and keeps it active across
     return route.fulfill({ json: current });
   });
   // The page stores each change at once (FR-SHOT-013). The mock takes the
-  // patch, so the settings of this shared station do not change.
+  // patch, so the settings of this shared station do not change. Its answers
+  // have the complete settings, as the ones of the station.
+  const document = (await (await page.request.get('/api/v1/settings/app')).json()) as {
+    settings: { audio: object; av_offset_us: number };
+  };
   await page.route('**/api/v1/settings/app', (route) => {
-    if (route.request().method() !== 'PATCH') return route.continue();
+    if (route.request().method() !== 'PATCH') return route.fulfill({ json: document });
     const patch = route.request().postDataJSON() as {
       audio?: { abs_threshold_db?: number; refractory_ms?: number };
       av_offset_us?: number;
@@ -783,7 +787,12 @@ test('FR-SHOT-001 configures native threshold capture and keeps it active across
           patch.av_offset_us === undefined ? current.config.av_offset_ms : patch.av_offset_us / 1000,
       },
     };
-    return route.fulfill({ json: { settings: {}, sources: {} } });
+    document.settings = {
+      ...document.settings,
+      ...patch,
+      audio: { ...document.settings.audio, ...patch.audio },
+    };
+    return route.fulfill({ json: document });
   });
   await page.goto('/');
   await openSettings(page, 'Sound');

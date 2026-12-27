@@ -171,6 +171,46 @@ fn fr_set_011_device_ids_stay_on_their_computer() {
     assert_eq!(plan.diff, json!({}));
 }
 
+/// The A/V offset belongs to the camera and the microphone of a station
+/// (docs/09 §6.3). A file never changes it, with or without a value.
+#[test]
+fn fr_set_011_the_av_offset_stays_on_its_computer() {
+    let base = Settings {
+        av_offset_us: 12_000,
+        ..Settings::default()
+    };
+    let file = portable(serde_json::to_value(&base).expect("settings"));
+    assert!(file.get("av_offset_us").is_none());
+    assert_eq!(plan_ok(&json!({}), &base).diff, json!({}));
+    assert_eq!(
+        plan_ok(&json!({"av_offset_us": -3000}), &base).diff,
+        json!({})
+    );
+}
+
+/// A profile of the file has no microphone: with the id of another
+/// computer, no sound would come in after the user selects the profile.
+#[test]
+fn fr_set_011_a_profile_has_no_microphone() {
+    let row = json!({"id": "e1", "name": "Pistol", "gun_type": "air_pistol", "projectile_mm": 4.5,
+        "notes": "", "camera": {}, "detection": {},
+        "audio": {"audio": {"device_id": "mic:Desk", "abs_threshold_db": -40.0}}});
+    let kept = json!({"audio": {"abs_threshold_db": -40.0}});
+    assert_eq!(profile_fields(&row)["audio"], kept);
+    // A file of an older station still has the id.
+    let file = json!({"schema": EXPORT_SCHEMA, "settings": {}, "equipment": [row]});
+    let plan = plan(
+        &file,
+        &Settings::default(),
+        &[],
+        &[],
+        oosst_core::audio::FireMode::Air,
+        None,
+    )
+    .unwrap_or_else(|problems| panic!("{problems:?}"));
+    assert_eq!(plan.profiles[0].audio, Some(kept));
+}
+
 /// Q-PAR-1: an exported file with the retired `shot.velocity_lead_ms`
 /// imports with its other values (A12).
 #[test]

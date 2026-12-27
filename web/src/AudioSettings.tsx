@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { Mic, MicOff, RefreshCw, RotateCcw, Volume2 } from 'lucide-react';
-import { changeSettings, requestJson } from './api';
-import { publishAppSettings } from './appSettings';
+import { changeSettings, requestJson, settingsErrorText } from './api';
+import { publishAppSettings, reloadAppSettings } from './appSettings';
 import {
   formatDbfs,
   meterPercent,
@@ -203,6 +203,8 @@ export default function AudioSettings({ canTeach = true }: { canTeach?: boolean 
             body: JSON.stringify({ threshold_dbfs: edit.threshold_dbfs }),
           }),
         );
+        // A new threshold can change the preset too (FR-PAR-009).
+        void reloadAppSettings();
       } else {
         const answer = await changeSettings<{ settings: unknown }>('/api/v1/settings/app', {
           method: 'PATCH',
@@ -213,7 +215,7 @@ export default function AudioSettings({ canTeach = true }: { canTeach?: boolean 
       }
       setError('');
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : t('audio.couldNotStoreSetting'));
+      setError(reason instanceof Error ? settingsErrorText(reason) : t('audio.couldNotStoreSetting'));
     } finally {
       settle(edit);
     }

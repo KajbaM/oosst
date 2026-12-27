@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { changeSettings, requestJson } from './api';
+import { changeSettings, settingsErrorText } from './api';
+import { publishAppSettings, useAppSettings } from './appSettings';
 import {
-  delayBounds,
   delayPatch,
   detectionFields,
   fieldPatch,
@@ -20,7 +20,7 @@ import { EquipmentNote } from './EquipmentProfiles';
 import { t } from './i18n';
 import { PendingEdits, type PendingPatch } from './pendingEdits';
 import SettingsField from './SettingsField';
-import { settingField } from './settingFields';
+import { parseSetting, settingField } from './settingFields';
 import ShotTeaching from './ShotTeaching';
 import { useHiddenSettings } from './uiMode';
 
@@ -59,7 +59,8 @@ interface Props {
 export default function AudioDetection({ running, fingerprints, teach, canTeach = true }: Props) {
   const fields = useMemo(() => detectionFields(), []);
   const gateList = useMemo(() => gates(), []);
-  const [settings, setSettings] = useState<DetectionSettingsDoc | null>(null);
+  // The shared settings also have the changes of the other sections and browsers.
+  const settings = useAppSettings() as DetectionSettingsDoc | null;
   const [texts, setTexts] = useState<Record<string, string>>({});
   const [pending] = useState(() => new PendingEdits());
   const [error, setError] = useState('');
@@ -73,10 +74,8 @@ export default function AudioDetection({ running, fingerprints, teach, canTeach 
 
   useEffect(() => {
     let active = true;
-    requestJson<{ settings: DetectionSettingsDoc }>('/api/v1/settings/app')
-      .then((result) => {
-        if (active) setSettings(result.settings);
-      })
+    changeSettings<{ settings: DetectionSettingsDoc }>('/api/v1/settings/app', {})
+      .then((result) => publishAppSettings(result.settings))
       .catch((reason: unknown) => {
         if (active)
           setError(reason instanceof Error ? reason.message : t('audioDetection.couldNotLoadDetection'));
@@ -92,7 +91,7 @@ export default function AudioDetection({ running, fingerprints, teach, canTeach 
    */
   function show(sent: PendingPatch, document: DetectionSettingsDoc) {
     const { paths, newest } = pending.answered(sent);
-    if (newest) setSettings(document);
+    if (newest) publishAppSettings(document);
     setTexts((all) => Object.fromEntries(Object.entries(all).filter(([path]) => !paths.includes(path))));
     setError('');
   }
@@ -113,7 +112,7 @@ export default function AudioDetection({ running, fingerprints, teach, canTeach 
       show(sent, result.settings);
     } catch (reason) {
       pending.answered(sent);
-      setError(reason instanceof Error ? reason.message : t('audioDetection.stationDidNotAccept'));
+      setError(reason instanceof Error ? settingsErrorText(reason) : t('audioDetection.stationDidNotAccept'));
     }
   }
 
@@ -128,7 +127,9 @@ export default function AudioDetection({ running, fingerprints, teach, canTeach 
       show(sent, result.settings);
     } catch (reason) {
       pending.answered(sent);
-      setError(reason instanceof Error ? reason.message : t('audioDetection.couldNotSelectPreset'));
+      setError(
+        reason instanceof Error ? settingsErrorText(reason) : t('audioDetection.couldNotSelectPreset'),
+      );
     }
   }
 
@@ -139,13 +140,19 @@ export default function AudioDetection({ running, fingerprints, teach, canTeach 
   }
 
   /** Applies a valid value; an invalid text stays with its problem and is not sent. */
-  function commit(field: NumericField, text: string) {
-    const parsed = parseField(text, field);
-    if (parsed === null) return;
-    const id = fieldId(field);
-    const differs = parsed !== value(field);
+  function commit(
+    id: string,
+    text: string,
+    stored: number,
+    patchOf: (value: number) => Record<string, unknown>,
+  ) {
+    const field = settingField(id);
+    const parsed = parseField(text, { min: field.min ?? -Infinity, max: field.max ?? Infinity });
+    // The core also refuses, for example, a fraction for an integer (FR-SET-001).
+    if (parsed === null || 'errors' in parseSetting(field, String(parsed))) return;
+    const differs = parsed !== stored;
     if (pending.mustSend(id, text, differs)) {
-      void patch(fieldPatch(field.group, field.key, parsed), { [id]: text });
+      void patch(patchOf(parsed), { [id]: text });
     } else if (!differs) {
       setTexts(({ [id]: _done, ...rest }) => rest);
     }
@@ -198,7 +205,9 @@ export default function AudioDetection({ running, fingerprints, teach, canTeach 
               step={field.step}
               disabled={!settings}
               onChange={(text) => edit(id, text)}
-              onCommit={(text) => commit(field, text)}
+              onCommit={(text) =>
+                commit(id, text, value(field), (parsed) => fieldPatch(field.group, field.key, parsed))
+              }
             />
           );
         })}
@@ -233,21 +242,17 @@ export default function AudioDetection({ running, fingerprints, teach, canTeach 
       <div className="settings-fields">
         {DELAYS.map(({ kind, field }) => {
           const id = `shot.delay_us.${kind}`;
+          const stored = settings?.shot.delay_us[kind] ?? 0;
           return (
             <SettingsField
               key={id}
               field={field}
-              text={texts[id] ?? String(settings?.shot.delay_us[kind] ?? 0)}
+              text={texts[id] ?? String(stored)}
               label={t(`audioDetection.shotDelay.${kind}`)}
               step={100}
               disabled={!settings}
               onChange={(text) => edit(id, text)}
-              onCommit={(text) => {
-                const parsed = parseField(text, delayBounds(kind));
-                if (parsed !== null && Number.isInteger(parsed)) {
-                  void patch(delayPatch(kind, parsed), { [id]: text });
-                }
-              }}
+              onCommit={(text) => commit(id, text, stored, (parsed) => delayPatch(kind, parsed))}
             />
           );
         })}

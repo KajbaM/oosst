@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { RotateCcw } from 'lucide-react';
-import { changeSettings, requestJson } from './api';
+import { changeSettings, settingsErrorText } from './api';
 import { coachSetting } from './access';
-import { publishAppSettings } from './appSettings';
+import { publishAppSettings, useSettingsRevision } from './appSettings';
 import { t } from './i18n';
 import SettingsField, { type Choice } from './SettingsField';
 import {
   changedPatch,
+  followDraft,
   formDraft,
   resetPatch,
   resetTexts,
@@ -18,17 +19,8 @@ import {
 import { useEquipment } from './equipment';
 import { PendingEdits } from './pendingEdits';
 import { useHiddenSettings } from './uiMode';
+import { useLatest } from './useLatest';
 import './detectionSettings.css';
-
-/** The text of a refused request; the station sends `{"errors": [...]}` for a settings patch. */
-function errorText(reason: unknown): string {
-  const text = reason instanceof Error ? reason.message : String(reason);
-  try {
-    return (JSON.parse(text) as { errors: string[] }).errors.join('; ');
-  } catch {
-    return text;
-  }
-}
 
 interface Props {
   group: SettingsFormGroup['id'];
@@ -65,6 +57,8 @@ export default function SettingsForm({ group, choices = {}, owner = true }: Prop
   const [error, setError] = useState('');
   // Equip keys come from the current equipment profile (FR-PRO-002).
   const { generation, current } = useEquipment();
+  const revision = useSettingsRevision();
+  const shown = useLatest(saved);
   const shows = useHiddenSettings(
     fields.map((field) => field.path),
     saved,
@@ -72,21 +66,24 @@ export default function SettingsForm({ group, choices = {}, owner = true }: Prop
 
   useEffect(() => {
     let active = true;
-    void requestJson<{ settings: unknown; sources?: Record<string, string> }>('/api/v1/settings/app')
+    // The read waits for the changes before it, so its answer is not older than theirs.
+    void changeSettings<{ settings: unknown; sources?: Record<string, string> }>('/api/v1/settings/app', {})
       .then((app) => {
         if (!active) return;
+        const before = formDraft(fields, shown.current);
         setSaved(app.settings);
         setSources(app.sources ?? {});
         publishAppSettings(app.settings);
-        setDraft(formDraft(fields, app.settings));
+        setDraft((previous) => followDraft(previous, before, formDraft(fields, app.settings)));
       })
       .catch(
-        (reason: unknown) => active && setError(t('settings.form.loadError', { message: errorText(reason) })),
+        (reason: unknown) =>
+          active && setError(t('settings.form.loadError', { message: settingsErrorText(reason) })),
       );
     return () => {
       active = false;
     };
-  }, [fields, generation]);
+  }, [fields, generation, revision, shown]);
 
   /**
    * Sends a patch of the fields in `texts`. The answer replaces the inputs
@@ -116,7 +113,7 @@ export default function SettingsForm({ group, choices = {}, owner = true }: Prop
       setApplied(true);
     } catch (reason) {
       pending.answered(patch);
-      setError(t('settings.form.saveError', { message: errorText(reason) }));
+      setError(t('settings.form.saveError', { message: settingsErrorText(reason) }));
     } finally {
       setBusy(false);
     }

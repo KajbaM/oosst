@@ -87,6 +87,17 @@ export function errorBody(reason: unknown): string {
   return reason instanceof Error ? reason.message : String(reason);
 }
 
+/** The problems of a refused settings patch (`{"errors": [...]}`, docs/17 §4.2), else `errorMessage`. */
+export function settingsErrorText(reason: unknown): string {
+  try {
+    const { errors } = JSON.parse(errorBody(reason)) as { errors?: unknown };
+    if (Array.isArray(errors)) return errors.join('; ');
+  } catch {
+    // The body is not JSON: errorMessage gives the text.
+  }
+  return errorMessage(reason);
+}
+
 /** The message of a docs/17 §4 error body, or the plain error text. */
 export function errorMessage(reason: unknown): string {
   const text = reason instanceof Error ? reason.message : String(reason);

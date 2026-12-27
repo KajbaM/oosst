@@ -40,28 +40,40 @@ const PROFILE_FIELDS: [&str; 7] = [
 ];
 
 /// Settings keys of one computer: the file never has them, and an import
-/// keeps the current values.
-const LOCAL_KEYS: [(&str, &str); 2] = [("camera", "device_id"), ("audio", "device_id")];
+/// keeps the current values. The A/V offset belongs to the camera and the
+/// microphone (docs/09 §6.3).
+const LOCAL_KEYS: [&[&str]; 3] = [
+    &["camera", "device_id"],
+    &["audio", "device_id"],
+    &["av_offset_us"],
+];
 
 /// The settings layer without the keys of one computer.
 fn portable(mut settings: Value) -> Value {
-    for (group, key) in LOCAL_KEYS {
-        if let Some(object) = settings.get_mut(group).and_then(Value::as_object_mut) {
-            object.remove(key);
+    for path in LOCAL_KEYS {
+        if let Some((key, groups)) = path.split_last() {
+            let group = groups
+                .iter()
+                .try_fold(&mut settings, |node, group| node.get_mut(*group));
+            if let Some(object) = group.and_then(Value::as_object_mut) {
+                object.remove(*key);
+            }
         }
     }
     settings
 }
 
 /// `settings` with the local keys of `base`.
-fn with_local(mut settings: Value, base: &Value) -> Value {
-    for (group, key) in LOCAL_KEYS {
-        let current = base[group][key].clone();
-        if let Some(object) = settings.get_mut(group).and_then(Value::as_object_mut) {
-            object.insert(key.to_owned(), current);
-        } else if let Some(root) = settings.as_object_mut() {
-            root.insert(group.to_owned(), json!({ key: current }));
-        }
+fn with_local(settings: Value, base: &Value) -> Value {
+    let mut settings = portable(settings);
+    for path in LOCAL_KEYS {
+        let current = path.iter().fold(base, |node, key| &node[*key]).clone();
+        let patch = path
+            .iter()
+            .rev()
+            .fold(current, |value, key| json!({ *key: value }));
+        // A merge patch drops `null`, and an absent device id is `null` too.
+        oosst_core::settings::merge_patch(&mut settings, &patch);
     }
     settings
 }
@@ -135,6 +147,10 @@ fn profile_fields(row: &Value) -> Value {
     let mut out = Map::new();
     for key in PROFILE_FIELDS {
         out.insert(key.to_owned(), row.get(key).cloned().unwrap_or(Value::Null));
+    }
+    // The microphone of a profile stays on its computer, as `LOCAL_KEYS`.
+    if let Some(audio) = out.get_mut("audio") {
+        *audio = portable(audio.take());
     }
     Value::Object(out)
 }

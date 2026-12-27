@@ -525,13 +525,23 @@ pub async fn save_camera(state: &AppState) -> Result<(), String> {
 /// profile, all keys go to the file. The effective settings change before
 /// the profile is stored, so a read during the store sees the new values.
 /// A failed store restores the previous equipment layer.
+///
+/// A change of a value of the audio preset sets the preset to `custom`
+/// (FR-PAR-009), from each page and each route.
 pub async fn patch_settings(
     state: &AppState,
-    patch: Value,
+    mut patch: Value,
 ) -> Result<Arc<Settings>, SettingsError> {
     let fail = |error: String| SettingsError(vec![error]);
     let _layers = LAYERS.lock().await;
     let app_store = Arc::clone(&state.app_settings);
+    let current = app_store.current();
+    if patch.pointer("/audio/preset").is_none() {
+        let next = current.apply_patch(&patch)?;
+        if oosst_core::audio::gates::leaves_preset(&current, &next) {
+            merge_patch(&mut patch, &json!({"audio": {"preset": "custom"}}));
+        }
+    }
     let (Some(id), Some(history)) = (current_id(state), state.history.as_ref()) else {
         let keys = patch.clone();
         let settings = tokio::task::spawn_blocking(move || app_store.patch(&keys))

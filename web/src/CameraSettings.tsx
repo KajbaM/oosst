@@ -14,7 +14,8 @@ import ScoreDisplaySettings from './ScoreDisplaySettings';
 import TraceSettings from './TraceSettings';
 import TrackingSettings from './TrackingSettings';
 import ShooterProfiles from './ShooterProfiles';
-import EquipmentProfiles from './EquipmentProfiles';
+import { useSettingsRevision } from './appSettings';
+import EquipmentProfiles, { useCurrentEquipment } from './EquipmentProfiles';
 import PresetLibrary from './PresetLibrary';
 import StationSettings from './StationSettings';
 import SettingsTransfer from './SettingsTransfer';
@@ -215,6 +216,8 @@ export default function CameraSettings({
   // A different current equipment profile holds other equip settings
   // (FR-PRO-002): the sections read them again when `generation` changes.
   const { generation } = useEquipment();
+  const settingsRevision = useSettingsRevision();
+  useCurrentEquipment(`${generation}:${settingsRevision}`);
   // FR-SET-013: the view shows one group at a time.
   const [group, selectGroup] = useSettingsGroup();
   // FR-UI-008: the simple mode hides the threshold and the debug view. The
@@ -1000,7 +1003,7 @@ export default function CameraSettings({
               <StationSettings key={`station-${generation}`} owner={sections.network} />
             )}
             {group === 'station' && sections.network && <NetworkSettings key={`network-${generation}`} />}
-            {group === 'station' && sections.network && <DataSettings key={`data-${generation}`} />}
+            {group === 'station' && sections.network && <DataSettings />}
             {group === 'station' && <SettingsTransfer />}
           </div>
         </div>

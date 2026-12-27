@@ -1,7 +1,9 @@
 import { useRef, useState } from 'react';
 import { Archive, DatabaseBackup, RotateCcw, Trash2 } from 'lucide-react';
 import { errorProblems, requestJson } from './api';
+import { reloadAppSettings } from './appSettings';
 import { formatBytes } from './diagnostics';
+import { settingsReplaced } from './equipment';
 import { t } from './i18n';
 import { DialogFocus } from './keyboard';
 import { useLoad } from './useLoad';
@@ -163,6 +165,9 @@ export default function DataSettings() {
               void run(async () => {
                 await post('/api/v1/data/restore', { name: restoring.name });
                 setRestoring(null);
+                // The backup can have another current equipment profile (FR-PRO-002).
+                settingsReplaced();
+                void reloadAppSettings();
                 return t('data.restored');
               })
             }

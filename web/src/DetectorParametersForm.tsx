@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import { RotateCcw } from 'lucide-react';
-import { changeSettings, requestJson } from './api';
+import { changeSettings, settingsErrorText } from './api';
+import { publishAppSettings, useSettingsRevision } from './appSettings';
 import { hasMessage, t } from './i18n';
 import { PendingEdits } from './pendingEdits';
 import SettingsField from './SettingsField';
-import { settingField } from './settingFields';
+import { followDraft, settingField } from './settingFields';
 import { useHiddenSettings } from './uiMode';
+import { useLatest } from './useLatest';
 import {
   PARAMETER_FIELDS,
   PARAMETER_GROUPS,
@@ -27,15 +29,6 @@ function optionText(field: ParameterField, option: string): string {
   return hasMessage(key) ? t(key) : option;
 }
 
-function errorText(reason: unknown): string {
-  const text = reason instanceof Error ? reason.message : String(reason);
-  try {
-    return (JSON.parse(text) as { errors: string[] }).errors.join('; ');
-  } catch {
-    return text;
-  }
-}
-
 /** The texts of a reset: each field gets its schema default. */
 const RESET_TEXTS = Object.fromEntries(PARAMETER_FIELDS.map((field) => [field.path, null]));
 
@@ -54,6 +47,8 @@ export default function DetectorParameters() {
   const [busy, setBusy] = useState(false);
   const [applied, setApplied] = useState(false);
   const [error, setError] = useState('');
+  const revision = useSettingsRevision();
+  const shown = useLatest(saved);
   const shows = useHiddenSettings(
     PARAMETER_FIELDS.map((field) => field.path),
     saved,
@@ -61,20 +56,22 @@ export default function DetectorParameters() {
 
   useEffect(() => {
     let active = true;
-    void requestJson<AppDocument>('/api/v1/settings/app')
+    // The read waits for the changes before it, so its answer is not older than theirs.
+    void changeSettings<AppDocument>('/api/v1/settings/app', {})
       .then((app) => {
         if (!active) return;
+        const before = shown.current ? parameterDraft(shown.current) : {};
         setSaved(app.settings);
-        setDraft(parameterDraft(app.settings));
+        setDraft((previous) => followDraft(previous, before, parameterDraft(app.settings)));
       })
       .catch(
         (reason: unknown) =>
-          active && setError(t('detection.params.loadError', { message: errorText(reason) })),
+          active && setError(t('detection.params.loadError', { message: settingsErrorText(reason) })),
       );
     return () => {
       active = false;
     };
-  }, []);
+  }, [revision, shown]);
 
   /**
    * Sends a patch of the fields in `texts`. The answer replaces the inputs
@@ -92,7 +89,10 @@ export default function DetectorParameters() {
       });
       // Read-back: show the values that the station holds now.
       const { paths, newest } = pending.answered(patch);
-      if (newest) setSaved(result.settings);
+      if (newest) {
+        setSaved(result.settings);
+        publishAppSettings(result.settings);
+      }
       const stored = parameterDraft(result.settings);
       setDraft((previous) => ({
         ...previous,
@@ -101,7 +101,7 @@ export default function DetectorParameters() {
       setApplied(true);
     } catch (reason) {
       pending.answered(patch);
-      setError(t('detection.params.saveError', { message: errorText(reason) }));
+      setError(t('detection.params.saveError', { message: settingsErrorText(reason) }));
     } finally {
       setBusy(false);
     }

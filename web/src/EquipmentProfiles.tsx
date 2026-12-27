@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Check, Pencil, Plus, Save, Trash2, Wrench } from 'lucide-react';
 import { errorMessage, requestDelete, requestJson } from './api';
+import { useSettingsRevision } from './appSettings';
 import DeleteConfirm from './DeleteConfirm';
 import {
   GUN_TYPES,
@@ -63,9 +64,19 @@ async function readEquipment(path: string, signal: AbortSignal): Promise<Equipme
   return list;
 }
 
+/**
+ * Reads the current profile for the notes and the sources of the settings
+ * sections (FR-PRO-002, FR-SET-012). A session, the Library page or another
+ * browser can select another profile, and `revision` then changes.
+ */
+export function useCurrentEquipment(revision: string): void {
+  useLoad<EquipmentList>('/api/v1/equipment', { read: readEquipment, revision });
+}
+
 /** Settings → Profiles → Equipment (docs/13 §7.4; FR-PRO-002). */
 export default function EquipmentProfiles() {
-  const list = useLoad<EquipmentList>('/api/v1/equipment', { read: readEquipment });
+  const revision = useSettingsRevision();
+  const list = useLoad<EquipmentList>('/api/v1/equipment', { read: readEquipment, revision });
   const profiles = list.data?.equipment ?? null;
   const currentId = list.data?.current_id ?? null;
   const [form, setForm] = useDraft<EquipmentForm | null>('equipment.form', null);
