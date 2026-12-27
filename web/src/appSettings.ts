@@ -13,6 +13,8 @@ let settings: unknown = null;
 let loading: Promise<void> | null = null;
 /** Counts the published settings, so that a slow read does not replace a newer answer. */
 let published = 0;
+/** Counts the changes that only the poll found. */
+let elsewhere = 0;
 const listeners = new Set<() => void>();
 
 function subscribe(listener: () => void): () => void {
@@ -51,9 +53,20 @@ export function reloadAppSettings(): Promise<void> {
 export async function pollAppSettings<T>(): Promise<T> {
   const before = published;
   const answer = await requestJson<{ settings: T }>('/api/v1/settings/app');
-  if (published === before && JSON.stringify(answer.settings) !== JSON.stringify(settings))
+  if (published === before && JSON.stringify(answer.settings) !== JSON.stringify(settings)) {
+    if (settings !== null) elsewhere += 1;
     publishAppSettings(answer.settings);
+  }
   return answer.settings;
+}
+
+/**
+ * Counts the settings changes of other places, for example of another
+ * browser. A form that reads the settings itself reads them again when the
+ * number changes, so it does not show or send an old value.
+ */
+export function useSettingsRevision(): number {
+  return useSyncExternalStore(subscribe, () => elsewhere);
 }
 
 /** The value at a dotted key of the settings, or `undefined`. */

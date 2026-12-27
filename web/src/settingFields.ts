@@ -216,6 +216,24 @@ export function formDraft(fields: readonly SettingField[], settings: unknown): R
 }
 
 /**
+ * The input texts after a new read of the settings: a text that shows the
+ * station value of `before` shows the one of `after`. The other texts are
+ * edits of the user, and they stay.
+ */
+export function followDraft(
+  draft: Readonly<Record<string, string>>,
+  before: Readonly<Record<string, string>>,
+  after: Readonly<Record<string, string>>,
+): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(after).map(([path, text]) => [
+      path,
+      path in draft && draft[path] !== before[path] ? draft[path] : text,
+    ]),
+  );
+}
+
+/**
  * The groups of the generic forms in Settings. Each group is one form with
  * its own Apply and Reset (docs/13 §7.4).
  */

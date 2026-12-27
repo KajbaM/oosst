@@ -528,6 +528,25 @@ pub fn preset_patch(preset: AudioPreset) -> serde_json::Value {
     })
 }
 
+/// If the change from `current` to `next` leaves the audio preset: a value
+/// of its bundle ([`preset_patch`]) changes, and the preset does not. The
+/// preset is then `custom` (FR-PAR-009, docs/09 §5.1a).
+pub fn leaves_preset(current: &Settings, next: &Settings) -> bool {
+    let bundle = |settings: &Settings| {
+        let audio = &settings.audio;
+        (
+            audio.abs_threshold_db,
+            audio.snr_margin_db,
+            audio.max_rise_ms,
+            audio.refractory_ms,
+            settings.shot.gates.clone(),
+        )
+    };
+    next.audio.preset == current.audio.preset
+        && next.audio.preset != AudioPreset::Custom
+        && bundle(current) != bundle(next)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -869,6 +888,37 @@ mod tests {
             .expect("custom");
         assert_eq!(custom.audio.preset, AudioPreset::Custom);
         assert_eq!(custom.audio.abs_threshold_db, -20.0);
+    }
+
+    #[test]
+    fn fr_par_009_a_change_of_a_bundle_value_leaves_the_preset() {
+        let change = |settings: &Settings, patch: serde_json::Value| {
+            leaves_preset(settings, &settings.apply_patch(&patch).expect("patch"))
+        };
+        let standard = Settings::default();
+        for patch in [
+            serde_json::json!({"audio": {"abs_threshold_db": -45.0}}),
+            serde_json::json!({"audio": {"refractory_ms": 700}}),
+            serde_json::json!({"shot": {"gates": {"aiming": !standard.shot.gates.aiming}}}),
+        ] {
+            assert!(change(&standard, patch.clone()), "{patch}");
+            let custom = standard
+                .apply_patch(&preset_patch(AudioPreset::Custom))
+                .expect("custom");
+            assert!(!change(&custom, patch));
+        }
+        // The same value, and a value that is not in the bundle.
+        let same =
+            serde_json::json!({"audio": {"abs_threshold_db": standard.audio.abs_threshold_db}});
+        assert!(!change(&standard, same));
+        assert!(!change(
+            &standard,
+            serde_json::json!({"shot": {"confirm_window_ms": 80}})
+        ));
+        assert!(!change(
+            &standard,
+            preset_patch(AudioPreset::UltraSensitive)
+        ));
     }
 
     /// "Core shot time" with the delay of the fire kind (FR-SHOT-007).

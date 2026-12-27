@@ -132,7 +132,7 @@ A candidate becomes an **accepted shot** only if it passes every **enabled** sta
 | `ultra_sensitive` | For very quiet dry-fire clicks ("ultra-sensitive trigger mode"; FR-PAR-009): `abs_threshold_db` −50, `snr_margin_db` 12, `max_rise_ms` 5. G4 (`shot.gates.aiming`) and G6 (`shot.gates.fingerprint`) are forced on. G6 is `skipped` without a fingerprint. |
 | `live_cartridge` | `abs_threshold_db` −20, `refractory_ms` 800, `shot.gates.recoil` on |
 
-Editing any value switches the preset to `custom`. A forced gate shows as on and cannot be changed while its preset is selected.
+Editing any value switches the preset to `custom`. The station applies this rule to each settings patch and to the live threshold (`gates::leaves_preset`, *2026-12-27*), so each page has it. A forced gate shows as on and cannot be changed while its preset is selected.
 
 ### 5.1b Fire kind and fire mode of a shot (FR-SHOT-015)
 The core function `oosst_core::audio::classify` labels each candidate with a **fire kind**, `live` or `dry`. It uses the candidate features and the fingerprints of the current equipment profile:

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Cpu, RotateCcw } from 'lucide-react';
-import { changeSettings, requestJson } from './api';
+import { changeSettings, requestJson, settingsErrorText } from './api';
+import { publishAppSettings, useSettingsRevision } from './appSettings';
 import { performancePath } from './cameraPerformance';
 import { enumValues, groupKeys, settingSchema } from './settingsSchema';
 import './detectionSettings.css';
@@ -162,12 +163,7 @@ function describe(settings: DetectorSettings): string {
 }
 
 function errorText(reason: unknown, fallback: string): string {
-  const text = reason instanceof Error ? reason.message : fallback;
-  try {
-    return (JSON.parse(text) as { errors: string[] }).errors.join('; ');
-  } catch {
-    return text;
-  }
+  return reason instanceof Error ? settingsErrorText(reason) : fallback;
 }
 
 /**
@@ -193,6 +189,7 @@ export default function DetectionSettings({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const latestRequest = useRef(0);
+  const revision = useSettingsRevision();
   // FR-UI-008: the simple mode hides the methods, the debug view and the
   // statistics. The parts stay mounted, so a changed setting still counts.
   // The warnings still show.
@@ -205,7 +202,8 @@ export default function DetectionSettings({
 
   useEffect(() => {
     let active = true;
-    void requestJson<{ settings: { detector: DetectorSettings } }>('/api/v1/settings/app')
+    // The read waits for the changes before it, so its answer is not older than theirs.
+    void changeSettings<{ settings: { detector: DetectorSettings } }>('/api/v1/settings/app', {})
       .then((app) => active && setSettings(app.settings.detector))
       .catch(
         (reason: unknown) =>
@@ -214,7 +212,7 @@ export default function DetectionSettings({
     return () => {
       active = false;
     };
-  }, []);
+  }, [revision]);
 
   const poll = useLoad<Counters>(deviceId ? performancePath(deviceId) : null, {
     read: async (path, signal, shown) => count(await requestJson<DetectionReport>(path, { signal }), shown),
@@ -241,7 +239,10 @@ export default function DetectionSettings({
           body: JSON.stringify({ detector: patch }),
         },
       );
-      if (request === latestRequest.current) setSettings(result.settings.detector);
+      if (request === latestRequest.current) {
+        setSettings(result.settings.detector);
+        publishAppSettings(result.settings);
+      }
     } catch (reason) {
       setError(errorText(reason, t('detection.couldNotSaveDetection')));
       // Show what the station actually holds again.

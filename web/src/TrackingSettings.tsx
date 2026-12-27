@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Crosshair, RotateCcw } from 'lucide-react';
-import { changeSettings, requestJson } from './api';
+import { changeSettings, requestJson, settingsErrorText } from './api';
+import { publishAppSettings, useSettingsRevision } from './appSettings';
 import { EquipmentNote } from './EquipmentProfiles';
 import { performancePath } from './cameraPerformance';
 import { useEquipment } from './equipment';
@@ -9,6 +10,7 @@ import { PendingEdits } from './pendingEdits';
 import SettingsField from './SettingsField';
 import {
   changedPatch,
+  followDraft,
   formDraft,
   resetPatch,
   resetTexts,
@@ -16,6 +18,7 @@ import {
   type SettingField,
 } from './settingFields';
 import { useHiddenSettings } from './uiMode';
+import { useLatest } from './useLatest';
 import { useLoad } from './useLoad';
 interface TrackerCounters {
   processed: number;
@@ -137,6 +140,8 @@ export default function TrackingSettings() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const { current } = useEquipment();
+  const revision = useSettingsRevision();
+  const shown = useLatest(saved);
   const shows = useHiddenSettings(
     SCHEMA_FIELDS.map((field) => field.path),
     saved,
@@ -145,16 +150,19 @@ export default function TrackingSettings() {
   useEffect(() => {
     let active = true;
     void Promise.all([
-      requestJson<{ settings: unknown; sources?: Record<string, string>; load_error: string | null }>(
+      // The read waits for the changes before it, so its answer is not older than theirs.
+      changeSettings<{ settings: unknown; sources?: Record<string, string>; load_error: string | null }>(
         '/api/v1/settings/app',
+        {},
       ),
       requestJson<{ selected_device_id: string | null }>('/api/v1/settings'),
     ])
       .then(([app, camera]) => {
         if (!active) return;
+        const before = formDraft(SCHEMA_FIELDS, shown.current);
         setSaved(app.settings);
         setSources(app.sources ?? {});
-        setDraft(formDraft(SCHEMA_FIELDS, app.settings));
+        setDraft((previous) => followDraft(previous, before, formDraft(SCHEMA_FIELDS, app.settings)));
         setDeviceId(camera.selected_device_id);
         if (app.load_error) setError(t('tracking.savedSettingsCouldNot', { load_error: app.load_error }));
       })
@@ -165,7 +173,7 @@ export default function TrackingSettings() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [revision, shown]);
 
   /**
    * Sends a patch of the fields in `texts`. The answer replaces the inputs
@@ -184,17 +192,13 @@ export default function TrackingSettings() {
       if (newest) {
         setSaved(result.settings);
         setSources(result.sources ?? {});
+        publishAppSettings(result.settings);
       }
       const answered = SCHEMA_FIELDS.filter((field) => paths.includes(field.path));
       setDraft((previous) => ({ ...previous, ...formDraft(answered, result.settings) }));
     } catch (reason) {
       pending.answered(patch);
-      const text = reason instanceof Error ? reason.message : t('tracking.couldNotSaveTracking');
-      try {
-        setError((JSON.parse(text) as { errors: string[] }).errors.join('; '));
-      } catch {
-        setError(text);
-      }
+      setError(reason instanceof Error ? settingsErrorText(reason) : t('tracking.couldNotSaveTracking'));
     } finally {
       setBusy(false);
     }
