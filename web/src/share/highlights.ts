@@ -2,7 +2,7 @@ import { session_highlights_json } from '../../pkg/oosst_wasm';
 import type { MetricValues } from '../analysisPreferences';
 import { t, type MessageKey } from '../i18n';
 import type { ProgressEntry } from '../progressData';
-import { formatScore } from '../score';
+import { formatTenths, type ScoreMode } from '../scoreMode';
 import type { Shot, Snapshot } from '../types';
 
 /**
@@ -21,6 +21,7 @@ export type HighlightKind =
   | 'inner_tens'
   | 'best_series'
   | 'average'
+  | 'total'
   | 'hold'
   | 'strong_finish'
   | 'shots';
@@ -28,30 +29,44 @@ export type HighlightKind =
 export interface Highlight {
   kind: HighlightKind;
   value: number;
+  /** A score in whole points, in tenths; `null` for a fact that is no score. */
+  points: number | null;
+  /** The core selects this fact for the image. */
+  automatic: boolean;
 }
 
+/** The scores of the image: the tenths, the whole points, or both. */
+export type ShareScores = ScoreMode | 'both';
+
 export interface Highlights {
+  /** All facts of the session, the strongest one first. */
   highlights: Highlight[];
   /** The record number of the best shot. */
   best_shot: number;
   best_tenths: number;
 }
 
-/** The highlights of a session, or `null` when it has no shot. */
+/**
+ * The highlights of a session, or `null` when it has no shot. In the
+ * integer mode they are the ones of integer scoring (FR-SCO-010).
+ */
 export function sessionHighlights(
   sessionId: string,
   shots: Shot[],
   rows: { number: number; metrics: MetricValues }[],
   history: ProgressEntry[],
+  scoreMode: ScoreMode,
 ): Highlights | null {
   const answer = JSON.parse(
-    session_highlights_json(JSON.stringify({ session_id: sessionId, shots, rows, history })),
+    session_highlights_json(
+      JSON.stringify({ session_id: sessionId, shots, rows, history, score_mode: scoreMode }),
+    ),
   ) as { ok: true; result: Highlights | null } | { ok: false; message: string };
   if (!answer.ok) throw new Error(answer.message);
   return answer.result;
 }
 
-function valueText({ kind, value }: Highlight): string {
+function valueText(kind: HighlightKind, value: number, mode: ScoreMode): string {
   switch (kind) {
     case 'best_average_ever':
     case 'average':
@@ -60,9 +75,10 @@ function valueText({ kind, value }: Highlight): string {
     case 'best_series':
     case 'perfect_shot':
     case 'best_shot':
-      return formatScore(value);
+    case 'total':
+      return formatTenths(value, mode);
     case 'strong_finish':
-      return `+${formatScore(value)}`;
+      return `+${(value / 10).toFixed(1)}`;
     case 'each_shot_at_least':
       return `${value}+`;
     case 'hold':
@@ -73,10 +89,17 @@ function valueText({ kind, value }: Highlight): string {
 }
 
 /** The number and the words of a highlight, for example "7" and "tens in a row". */
-export function highlightText(highlight: Highlight): { value: string; label: string } {
+export function highlightText(
+  { kind, value, points }: Highlight,
+  scores: ShareScores,
+): { value: string; label: string } {
+  const main = valueText(kind, value, scores === 'integer' ? 'integer' : 'decimal');
   return {
-    value: valueText(highlight),
-    label: t(`share.highlight.${highlight.kind}` satisfies MessageKey),
+    value:
+      scores === 'both' && points !== null
+        ? t('share.bothValues', { decimal: main, integer: valueText(kind, points, 'integer') })
+        : main,
+    label: t(`share.highlight.${kind}` satisfies MessageKey),
   };
 }
 

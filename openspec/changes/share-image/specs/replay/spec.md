@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: FR-REP-010 Share image of a session
-History SHALL make an image with the highlights of a saved session. The core SHALL select them from the result shots, the strongest one first. The image SHALL show the best shot with its trace, or all shots, and the name OOSST. The image of a simulator session SHALL tell this. The shooter name SHALL be off until the user switches it on. The browser SHALL make the image, and OOSST SHALL NOT send it to another computer.
+History SHALL make an image with the highlights of a saved session. The core SHALL find the facts and select the strongest ones. The user SHALL select the scores (decimal, integer or both), the headline, the facts and the picture. The image SHALL show the name OOSST and mark a simulator session. The shooter name SHALL be off until the user switches it on. OOSST SHALL NOT send the image to another computer.
 
 Priority: S (Should) · Milestone: M8 · Ref: 11 §6.1, 13 §6.5
 
@@ -16,6 +16,18 @@ Priority: S (Should) · Milestone: M8 · Ref: 11 §6.1, 13 §6.5
 #### Scenario: Highlights of different sessions
 - **WHEN** one session has the best average of the shooter, and another session has three shots of low score
 - **THEN** the first image has the headline "new personal best average", and the second one shows its best shot and its number of shots, without an average
+
+#### Scenario: Decimal, integer or both scores
+- **WHEN** a session has the total 412.8 (396 points), and the user selects the headline "total" and then the scores "Decimal", "Integer" and "Decimal and integer"
+- **THEN** the headline is "412.8", "396" and "412.8 / 396"
+
+#### Scenario: Integer scores in the image
+- **WHEN** a session has the best decimal average but not the best integer average of the shooter, and the user selects "Integer"
+- **THEN** the image has no "new personal best average", and it has no "perfect shot" for a 10.9
+
+#### Scenario: Selected facts
+- **WHEN** the user opens the dialog for a session of 40 shots, switches "total" on and switches "average" off
+- **THEN** the image first has "40 shots" in the automatic selection, then shows the total and not the average, and the dialog has the same choices for the next image
 
 #### Scenario: Private at first
 - **WHEN** the session has a shooter and the user opens the dialog

@@ -1,13 +1,17 @@
 /* The share image dialog (FR-REP-010, docs/13 §6.5). */
 .session-dialog.share-dialog {
-  width: min(100%, 760px);
+  width: min(100%, 820px);
 }
 .share-layout {
   display: flex;
   flex-wrap: wrap;
+  align-items: flex-start;
   gap: 20px;
 }
+/* The preview stays visible while the user scrolls the choices. */
 .share-preview {
+  position: sticky;
+  top: 0;
   display: grid;
   flex: 1 1 300px;
   place-items: center;
@@ -23,16 +27,39 @@
   display: none;
 }
 .share-choices {
-  flex: 1 1 200px;
+  flex: 1 1 260px;
 }
 .session-dialog label.share-check {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-height: max(26px, var(--hit-min));
+  margin: 0;
 }
 .session-dialog .share-check input {
   width: auto;
   margin: 0;
+}
+.share-facts {
+  display: grid;
+  margin: 14px 0;
+  padding: 0;
+  border: 0;
+}
+.share-facts legend {
+  padding: 0 0 4px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.share-facts .button {
+  justify-self: start;
+  margin-top: 6px;
+}
+/* One column: the preview does not cover the choices. */
+@media (max-width: 700px) {
+  .share-preview {
+    position: static;
+  }
 }
 /* The words of the image, for a screen reader. */
 .share-texts {

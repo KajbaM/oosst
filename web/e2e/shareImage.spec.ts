@@ -76,6 +76,31 @@ test('FR-REP-010 History makes a share image of a session', async ({ page, reque
   await name.uncheck();
   await expect.poll(async () => (await look(canvas)).sum).toBe(portrait.sum);
 
+  // The number of shots is in the automatic selection; each fact is a choice.
+  const facts = dialog.getByRole('group', { name: 'Facts below the target' });
+  const texts = dialog.getByRole('listitem');
+  await dialog.getByLabel('Headline').selectOption('total');
+  await expect(facts.getByLabel(/^\d+ shots$/)).toBeChecked();
+  await expect(texts.first()).toHaveText(/^\d+\.\d total$/);
+  await dialog.getByLabel('Scores').selectOption('both');
+  await expect(texts.first()).toHaveText(/^\d+\.\d \/ \d+ total$/);
+  await dialog.getByLabel('Scores').selectOption('integer');
+  await expect(texts.first()).toHaveText(/^\d+ total$/);
+  await facts.getByLabel(/^\d+ shots$/).uncheck();
+  await expect(texts.filter({ hasText: /shots$/ })).toHaveCount(0);
+  await facts.getByLabel(/average$/).check();
+  await expect(texts.filter({ hasText: /average$/ })).toHaveCount(1);
+  // The browser keeps the choices, but not the shooter name.
+  await name.check();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Share image' }).click();
+  await expect(canvas).toBeVisible();
+  await expect(name).not.toBeChecked();
+  await expect(dialog.getByLabel('Scores')).toHaveValue('integer');
+  await expect(texts.first()).toHaveText(/^\d+ total$/);
+  await facts.getByRole('button', { name: 'Automatic selection' }).click();
+  await expect(facts.getByLabel(/^\d+ shots$/)).toBeChecked();
+
   const saved = page.waitForEvent('download');
   await dialog.getByRole('button', { name: 'Save image' }).click();
   const file = await saved;
