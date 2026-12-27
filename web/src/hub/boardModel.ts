@@ -1,4 +1,5 @@
 import { headlineKind } from '../SessionRuntime';
+import type { Totals } from '../types';
 import type { HubStation, LaneState, TileState } from './hubModel';
 
 /**
@@ -18,11 +19,9 @@ export interface BoardRow {
   shooter: string | null;
   discipline: string | null;
   /** The totals of the headline shot kind, or null without shots. */
-  shots: number | null;
-  totalInt: number | null;
-  totalTenths: number | null;
-  /** The integer total of each series of the headline shot kind, in order. */
-  series: number[];
+  totals: Totals | null;
+  /** The totals of each series of the headline shot kind, in order. */
+  series: Totals[];
   /**
    * The client time (ms) of the last data of a lane that is not connected,
    * or null. The values of the row are then old.
@@ -44,7 +43,7 @@ export function boardRow(
       ? summary.series
           .filter((item) => item.kind === kind)
           .sort((a, b) => a.run - b.run || a.series_index - b.series_index)
-          .map((item) => item.totals.total_int)
+          .map((item) => item.totals)
       : [];
   const disciplineId = lane?.disciplineId ?? null;
   return {
@@ -53,9 +52,7 @@ export function boardRow(
     name: station.name,
     shooter: lane?.shooterName ?? null,
     discipline: (disciplineId && disciplines.get(disciplineId)) || lane?.presetName || null,
-    shots: totals ? totals.shots : null,
-    totalInt: totals ? totals.total_int : null,
-    totalTenths: totals ? totals.total_tenths : null,
+    totals: totals ?? null,
     series,
     oldSinceMs: lane && lane.state !== 'connected' ? lane.lastDataMs : null,
   };

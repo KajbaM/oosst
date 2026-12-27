@@ -60,6 +60,8 @@ export interface LaneState {
   /** The effective projectile diameter of the session, mm (FR-SCO-006). */
   projectileMm: number | null;
   lastShot: LaneShot | null;
+  /** The next shot is a sighter (FR-LIVE-010). */
+  sighter: boolean;
   sessionStatus: Snapshot['status'] | null;
   /** The label of the timer phase, for example "Match". */
   phase: string | null;
@@ -154,6 +156,7 @@ export function emptyLane(): LaneState {
     sessionId: null,
     projectileMm: null,
     lastShot: null,
+    sighter: false,
     sessionStatus: null,
     phase: null,
     targetId: null,
@@ -229,6 +232,7 @@ export function applyLaneEvent(lane: LaneState, event: WireEvent, nowMs: number)
     next.phase = timer && typeof timer.label === 'string' && timer.label ? timer.label : null;
     const text = (value: unknown) => (typeof value === 'string' && value ? value : null);
     next.sessionId = text(data.session_id);
+    next.sighter = data.shot_kind === 'sighter';
     next.projectileMm = typeof data.projectile_mm === 'number' ? data.projectile_mm : null;
     if (next.sessionId !== lane.sessionId || next.targetId !== lane.targetId) next.trace = [];
     next.summary = isObject(data.summary) ? (data.summary as unknown as SessionSummary) : null;
