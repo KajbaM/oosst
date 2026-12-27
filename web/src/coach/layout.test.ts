@@ -74,6 +74,16 @@ describe('FR-COACH-001 coach layout', () => {
     expect(movePanel(moved, 'session', -1)).toEqual(moved);
     expect(movePanel(moved, 'stats', 1)).toEqual(moved);
     expect(movePanel(moved, 'shots', 1)).toEqual(presetLayout('wide'));
+    // A panel that the editor does not show is passed with one step.
+    const past = movePanel(presetLayout('wide'), 'target', -1, ['sensors']);
+    expect(past.panels.map((panel) => panel.id).slice(5, 9)).toEqual([
+      'whatif',
+      'target',
+      'calibration',
+      'sensors',
+    ]);
+    const last = movePanel(presetLayout('tablet'), 'calibration', 1, ['sensors']);
+    expect(last).toEqual(presetLayout('tablet'));
     // A stored layout comes back.
     writeCoachLayout(moved);
     expect(JSON.parse(localStorage.getItem(KEY) ?? 'null')).toEqual(moved);

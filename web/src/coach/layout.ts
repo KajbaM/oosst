@@ -171,13 +171,24 @@ export function writeCoachLayout(layout: CoachLayout): void {
   writeView(...LAYOUT_SETTING, layout);
 }
 
-/** Moves the panel one place up (`-1`) or down (`1`). A move past an end does nothing. */
-export function movePanel(layout: CoachLayout, id: PanelId, step: -1 | 1): CoachLayout {
+/**
+ * Moves the panel one place up (`-1`) or down (`1`) in the list of the
+ * layout editor. `hidden` panels are not in that list: the panel moves past
+ * them too. A move past an end does nothing.
+ */
+export function movePanel(
+  layout: CoachLayout,
+  id: PanelId,
+  step: -1 | 1,
+  hidden: readonly PanelId[] = [],
+): CoachLayout {
   const from = layout.panels.findIndex((panel) => panel.id === id);
-  const to = from + step;
-  if (from < 0 || to < 0 || to >= layout.panels.length) return layout;
+  if (from < 0) return layout;
+  let to = from + step;
+  while (hidden.includes(layout.panels[to]?.id)) to += step;
+  if (to < 0 || to >= layout.panels.length) return layout;
   const panels = [...layout.panels];
-  [panels[from], panels[to]] = [panels[to], panels[from]];
+  panels.splice(to, 0, ...panels.splice(from, 1));
   return { ...layout, panels };
 }
 
