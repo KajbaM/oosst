@@ -478,6 +478,21 @@ Trend and Score-by-aiming-time charts are also available. Every graph supports *
 - After the change, the view loads the session again and shows the number of moved shots and the new decimal total.
 - A session without raw detections (for example a version-1 session) shows that only a zero correction is possible (**Adjust shot**). The apply button is disabled. The view shows the error message of the station for a 400 or 409 response.
 
+### 6.5 Share image
+The History session header has the button **Share image** next to the session title (FR-REP-010). A session without a shot in its statistics does not have the button. A session with only sighters shows its sighters. The dialog shows a preview of the image and these choices:
+- **Format:** post (1080 × 1350 px) or story (1080 × 1920 px).
+- **Picture:** the best shot with its trace from 4 s before the shot to 0.3 s after it, or all shots. After a target swap, the picture shows the face of the best shot.
+- **Show the shooter name:** off at first. **Show the date:** on at first. The dialog does not keep the choices.
+
+From top to bottom, the image has:
+1. The mark of OOSST, the discipline, the fire mode and the date. A simulator session has the word "Simulator".
+2. The headline: the strongest highlight (`11` §6.1).
+3. The target with the picture.
+4. Up to four other highlights.
+5. A short description of OOSST and the address of the project.
+
+The image has one dark look, also with the light theme. The browser draws it on a canvas (`web/src/share/shareImage.ts`). **Save image** downloads `<session title>-share.png`. **Share…** gives the file to an app of the device (Web Share API). A browser shows this button only for a page of this computer or a page with HTTPS. OOSST sends the image nowhere (NFR-SEC-002).
+
 ## 7. Settings view
 
 *Implementation (2026-12-11, FR-SET-013, change `settings-layout`):* the Settings view shows its sections in seven groups, one group at a time. A vertical tab list at the left selects the group (`web/src/SettingsNav.tsx`, model `web/src/settingsGroups.ts`). The order is the setup order:

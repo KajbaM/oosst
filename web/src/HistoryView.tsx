@@ -4,6 +4,7 @@ import {
   MousePointerClick,
   RefreshCw,
   RotateCw,
+  Share2,
   SkipBack,
   SkipForward,
   Trash2,
@@ -11,11 +12,12 @@ import {
 import { errorMessage, requestJson } from './api';
 import type { FireKind } from './audioDetection';
 import { ConformityFlag } from './Conformity';
+import ShareDialog from './share/ShareDialog';
 import { DeleteSessionDialog, DeletedSessionToast } from './HistoryDelete';
 import type { DeletedSession } from './HistoryDelete';
 import { formatScore } from './score';
 import { laneLabel } from './stream';
-import { adjacentShot, recordLabel, shotLabel, statisticsShots } from './shotNumbers';
+import { adjacentShot, recordLabel, resultShots, shotLabel, statisticsShots } from './shotNumbers';
 import { sessionFireKinds, storedShotDelay } from './shotDelays';
 import ShotTable from './ShotTable';
 import { useScoreMode } from './scoreMode';
@@ -110,6 +112,9 @@ interface SessionLane {
   name: string | null;
   number: number | null;
 }
+/** The metric rows before the answer of the station. */
+const NO_ROWS: MetricCollection['rows'] = [];
+
 interface SessionDetail {
   snapshot: Snapshot;
   target: Target;
@@ -276,6 +281,14 @@ export default function HistoryView({
   const disciplines = useLoad<{ disciplines: Named[] }>('/api/v1/disciplines').data?.disciplines;
   const shooterNames = useMemo(() => nameMap(shooters), [shooters]);
   const disciplineNames = useMemo(() => nameMap(disciplines), [disciplines]);
+  const exportSession = (session: SessionDetail) => ({
+    snapshot: session.snapshot,
+    started_utc: session.started_utc,
+    shooterName: session.snapshot.shooter_id ? shooterNames.get(session.snapshot.shooter_id) : undefined,
+    disciplineName: session.snapshot.discipline_id
+      ? disciplineNames.get(session.snapshot.discipline_id)
+      : undefined,
+  });
   const [scoreMode] = useScoreMode();
   // Shot navigation (FR-REP-002): the replay state of the current shot, the
   // replay mode for the next shot, and the row to scroll into view.
@@ -294,6 +307,8 @@ export default function HistoryView({
   // Delete of a saved session (FR-REP-008): the open confirmation and the
   // deleted session while its undo window is open.
   const [confirmDelete, setConfirmDelete] = useState(false);
+  // The share image of the open session (FR-REP-010).
+  const [sharing, setSharing] = useStateOf(sessionId, false);
   const [deleted, setDeleted] = useState<DeletedSession | null>(null);
   const clearDeleted = useCallback(() => setDeleted(null), []);
 
@@ -640,6 +655,15 @@ export default function HistoryView({
           onExpired={clearDeleted}
         />
       )}
+      {sharing && detail && (
+        <ShareDialog
+          session={exportSession(detail)}
+          target={detail.target}
+          rows={metricRows?.control_ms === preferences.control_ms ? metricRows.rows : NO_ROWS}
+          controlMs={preferences.control_ms}
+          onClose={() => setSharing(false)}
+        />
+      )}
       {confirmDelete && sessionId && detail && (
         <DeleteSessionDialog
           id={sessionId}
@@ -829,7 +853,14 @@ export default function HistoryView({
                       <span className="eyebrow">
                         {detail.snapshot.input_mode.toUpperCase()} · {detail.snapshot.status.toUpperCase()}
                       </span>
-                      <h2>{detail.snapshot.title}</h2>
+                      <div className="history-session-title">
+                        <h2>{detail.snapshot.title}</h2>
+                        {resultShots(detail.snapshot.shots).length > 0 && (
+                          <button className="button button-secondary" onClick={() => setSharing(true)}>
+                            <Share2 size={15} /> {t('share.open')}
+                          </button>
+                        )}
+                      </div>
                       <p>
                         {new Date(detail.started_utc).toLocaleString()} ·{' '}
                         {(detail.snapshot.elapsed_us / 60_000_000).toFixed(1)} {t('history.min')}{' '}
@@ -861,16 +892,7 @@ export default function HistoryView({
                           />
                         ))}
                       <SessionExport
-                        session={{
-                          snapshot: detail.snapshot,
-                          started_utc: detail.started_utc,
-                          shooterName: detail.snapshot.shooter_id
-                            ? shooterNames.get(detail.snapshot.shooter_id)
-                            : undefined,
-                          disciplineName: detail.snapshot.discipline_id
-                            ? disciplineNames.get(detail.snapshot.discipline_id)
-                            : undefined,
-                        }}
+                        session={exportSession(detail)}
                         target={detail.target}
                         rows={metricRows?.control_ms === preferences.control_ms ? metricRows.rows : null}
                         shotNumber={shotNumber}

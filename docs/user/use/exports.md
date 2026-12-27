@@ -15,6 +15,17 @@ The **Export** menu in the header of a History session saves the session in thes
 
 If the spreadsheet puts all values in one column, or shows a position that is 1000 times too large, use the entry with **decimal comma**.
 
+## Share a session
+
+**Share image** next to the title of a History session makes an image for social media. OOSST looks for the best points of the session, for example a personal best, tens in a row or the best shot.
+
+1. Click **Share image**.
+2. Select the format: **Post (4:5)** or **Story (9:16)**.
+3. Select the picture: **Best shot with its trace** or **All shots**.
+4. Click **Save image**. On this computer and on pages with HTTPS, **Share…** gives the image to another app.
+
+The image shows your name only when you turn on **Show the shooter name**. OOSST does not send the image. You decide where it goes.
+
 ## Import a session file
 
 In History, click **Import session file** and select the `.oosst` file. If the library has the same session with other content, OOSST asks **Replace**, **Copy** or **Cancel**. **Copy** keeps the stored session and imports the file as a new session.
