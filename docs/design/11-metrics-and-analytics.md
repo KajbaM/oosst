@@ -231,7 +231,7 @@ The scope curves of the scope graphs (`metrics::scope_curves`, FR-PAR-005) use t
 ## 6. History and progress (per shooter)
 - **Per-session aggregates** (cached in `session.summary_json`): average score per shot, totals for match presets, mean metrics and group statistics.
 - **Progress charts:** any aggregate versus date, grouped by session, week or month, filtered by discipline, preset and fire mode.
-- **Personal bests:** best total per preset (for example 60-shot qualification), best series, best average per 10 shots.
+- **Personal bests:** best total per preset (for example 60-shot qualification), best series, best average per 10 shots. They use the score display of the browser (`13` §1.3): in the integer mode the whole points decide.
 - **Training volume:** shots per day (calendar heat-map) and dry vs live share.
 - **Comparison** of two sessions side by side, including the model overlay of §5.
 

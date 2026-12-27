@@ -4,7 +4,6 @@ import {
   Activity,
   CircleDot,
   Crosshair,
-  Hash,
   History,
   Keyboard,
   LayoutGrid,
@@ -46,7 +45,8 @@ import { useAnalysisPreferences } from './analysisPreferences';
 import type { MetricCollection } from './analysisPreferences';
 import { BannerStack, useNotify, type Banner } from './Notifications';
 import NudgePad from './NudgePad';
-import { useScoreMode } from './scoreMode';
+import { formatTotal, useScoreMode } from './scoreMode';
+import ScoreModeSwitch from './ScoreModeSwitch';
 import ShortcutHelp from './ShortcutHelp';
 import {
   useGlobalShortcuts,
@@ -70,7 +70,6 @@ import HoleDetection from './HoleDetection';
 import LiveGraphs from './LiveGraphs';
 import LivePanel from './LivePanel';
 import { pushAim, retractAim } from './liveAim';
-import { formatScore } from './score';
 import { showInView } from './showInView';
 import { t } from './i18n';
 import { DialogFocus, MAIN_CONTENT_ID, tabListKeyDown } from './keyboard';
@@ -759,7 +758,9 @@ export default function App() {
   // Totals come from the core (FR-SCO-005); the UI only formats them.
   const totals = headlineTotals(snapshot.summary);
   const totalTenths = totals?.total_tenths ?? 0;
-  const average = totals?.shots ? (totalTenths / totals.shots / 10).toFixed(1) : '—';
+  const total = { total_tenths: totalTenths, total_int: totals?.total_int ?? 0 };
+  const points = scoreMode === 'integer' ? total.total_int : totalTenths / 10;
+  const average = totals?.shots ? (points / totals.shots).toFixed(1) : '—';
   const actions = snapshot.actions;
   const targetName =
     targets.find((item) => item.id === snapshot.target_id)?.name ?? t('app.defaultTargetName');
@@ -1275,8 +1276,8 @@ export default function App() {
               <div>
                 <dt>{t('app.total')}</dt>
                 <dd data-testid="summary-total" data-total-tenths={totalTenths}>
-                  {totals?.total_int ?? 0}
-                  <small> / {formatScore(totalTenths)}</small>
+                  {formatTotal(total, scoreMode)}
+                  <small> / {formatTotal(total, scoreMode === 'integer' ? 'decimal' : 'integer')}</small>
                 </dd>
               </div>
               <div>
@@ -1329,20 +1330,7 @@ export default function App() {
               >
                 <Monitor size={16} />
               </button>
-              <button
-                className={
-                  scoreMode === 'integer'
-                    ? 'button button-secondary icon-button active'
-                    : 'button button-secondary icon-button'
-                }
-                aria-label={t('app.integerScores')}
-                aria-pressed={scoreMode === 'integer'}
-                data-setting-key="display.score_mode"
-                title={t('app.integerScoresTitle')}
-                onClick={() => setScoreMode(scoreMode === 'decimal' ? 'integer' : 'decimal')}
-              >
-                <Hash size={16} />
-              </button>
+              <ScoreModeSwitch />
               {sessionControls}
             </div>
           </section>

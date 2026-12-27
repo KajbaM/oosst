@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { errorMessage, requestJson } from '../api';
 import { useCanvasRevision } from '../canvasRestore';
 import { hasMessage, t, type MessageKey } from '../i18n';
-import { formatScore } from '../score';
+import { formatShotScore, useScoreMode } from '../scoreMode';
+import ScoreModeSwitch from '../ScoreModeSwitch';
 import { defaultAt } from '../settingsSchema';
 import { clockDiffers, differenceText } from '../stationClock';
 import { StationStream, type StreamStatus } from '../stream';
@@ -242,6 +243,7 @@ function LaneTile({
     if (canvas.current) drawLane(canvas.current, target, lane);
   }, [target, lane, revision]);
 
+  const [scoreMode] = useScoreMode();
   const state: TileState = tileState(station, status?.state ?? null);
   // The board needs the connection too: an old total must not look current.
   useEffect(() => onLane(station.station_id, { ...lane, state }), [station.station_id, lane, state, onLane]);
@@ -285,7 +287,7 @@ function LaneTile({
           <dl className="hub-facts">
             <div>
               <dt>{t('hub.lastScore')}</dt>
-              <dd className="hub-score">{lane.lastShot ? formatScore(lane.lastShot.score_tenths) : '–'}</dd>
+              <dd className="hub-score">{lane.lastShot ? formatShotScore(lane.lastShot, scoreMode) : '–'}</dd>
             </div>
             <div>
               <dt>{t('hub.phase')}</dt>
@@ -424,6 +426,7 @@ export default function HubView() {
             {t('hub.viewSettings')}
           </button>
         </nav>
+        <ScoreModeSwitch />
         <AddStation onAdded={refresh} />
       </header>
       {/* The collected sessions of the stations (FR-HUB-007). */}

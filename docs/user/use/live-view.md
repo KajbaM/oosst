@@ -46,6 +46,15 @@ Each row is one shot. The column button in the header selects the columns. **Sho
 
 Press ? to see all keys. You can change each key for this browser.
 
+## Decimal or integer scores
+
+The switch **Decimal | Integer** in the session bar selects how OOSST shows scores. Press **D** to change it with the keyboard.
+
+- **Decimal** shows the tenths, for example 10.6.
+- **Integer** counts whole points only, for example 10. The totals, the averages, the best series and the personal bests also use whole points.
+
+The switch is also in the Coach view, in History and in Settings → **Scoring and display**. All of them change the same setting, and each browser has its own. OOSST always stores both scores, so you can change the switch at any time, also for old sessions.
+
 ## Distance mode
 
 The screen button (or F2) shows a large score, the series total and the time. You can read them from the shooting position.

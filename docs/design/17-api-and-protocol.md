@@ -678,7 +678,7 @@ Presets, implementation status (FR-MOD-002, FR-MOD-005; added 2026-11-17):
 
 ### 4.5 Analytics
 - `GET /api/v1/history/sessions/{id}` gives the group analysis of a session and `GET /api/v1/history/sessions/{id}/metrics` gives its shot metrics (§4.2).
-- `GET /api/v1/history/progress` gives the progress data, with one entry for each session (§4.2).
+- `GET /api/v1/history/progress` gives the progress data, with one entry for each session (§4.2). `total_int`, `average_int` and `series_int` are the values of `total_tenths`, `average_tenths` and `series_tenths` in whole points *(2026-12-27, `score-display`)*.
 - `GET /api/v1/sessions/{id}/stats?scope=session|series:<n>|phase:<id>&kinds=match,sighter&control_ms=`: the group statistics and the metric aggregates of a part of a session. *Added 2026-12-22 (`planned-routes`).*
   - The answer is `{session_id, scope, kinds, control_ms, statistics}`. `statistics` is the result of the core function that the UI uses for a session (A2, FR-MET-005).
   - `scope` is `session` when the query does not have it. `<n>` is `statistics.series[].number` of the answer for `scope=session` with the same `kinds`. `<id>` is the `id` of a row of `/phases`.

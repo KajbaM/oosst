@@ -6,15 +6,20 @@ import { compareRows } from './compareRows';
 import { statisticsShotsJson } from './GroupStatistics';
 import { t } from './i18n';
 import type { SessionStatistics } from './SessionStats';
+import { useScoreMode, type ScoreMode } from './scoreMode';
 import { resultShots } from './shotNumbers';
 import type { Shot } from './types';
 import { useLoad } from './useLoad';
 
 /** The statistics of the result shots, as the session info shows them (FR-SCO-005). */
-function statistics(shots: Shot[], rows: MetricCollection['rows']): SessionStatistics | null {
+function statistics(
+  shots: Shot[],
+  rows: MetricCollection['rows'],
+  mode: ScoreMode,
+): SessionStatistics | null {
   try {
     return JSON.parse(
-      session_statistics_json(statisticsShotsJson(resultShots(shots)), JSON.stringify(rows)),
+      session_statistics_json(statisticsShotsJson(resultShots(shots)), JSON.stringify(rows), undefined, mode),
     ) as SessionStatistics;
   } catch {
     return null;
@@ -55,6 +60,7 @@ export default function SessionCompare({
   onUseAsModel: (id: string) => void;
 }) {
   const [preferences] = useAnalysisPreferences();
+  const [scoreMode] = useScoreMode();
   const [chosenId, setChosenId] = useState('');
   // The open session is not in `sessions`: it has no comparison with itself.
   const otherId = sessions.some((item) => item.id === chosenId) ? chosenId : '';
@@ -67,10 +73,10 @@ export default function SessionCompare({
   );
   const table = useMemo(() => {
     if (!other) return null;
-    const a = statistics(shots, rows);
-    const b = statistics(other.shots, other.rows);
+    const a = statistics(shots, rows, scoreMode);
+    const b = statistics(other.shots, other.rows, scoreMode);
     return a && b ? compareRows(a, b, preferences.visible_metrics) : null;
-  }, [shots, rows, other, preferences.visible_metrics]);
+  }, [shots, rows, other, preferences.visible_metrics, scoreMode]);
   return (
     <section className="session-compare" aria-label={t('compare.title')} data-rows={table?.length ?? 0}>
       <header className="analysis-charts-controls">

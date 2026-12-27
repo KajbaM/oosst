@@ -30,7 +30,7 @@ All view settings go through one helper, `web/src/viewSettings.ts`. A key is `oo
 | `live.ghost`, `live.auto_replay`, `live.auto_replay_pause_ms`, `live.auto_replay_speed_pct` | Ghost trace and auto-replay | `display.ghost_previous` (on), `live.auto_replay.*` |
 | `live.replay_speed`, `live.replay_loop_on`, `live.replay_loop` | Replay speed and loop window | 1×, off, `live.replay_loop.*` |
 | `live.columns` | Shot table columns | Classic set (§5.3) |
-| `live.score_mode` | `decimal` or `integer` (shortcut D, and the "Integer scores" button of the live view) | `decimal` |
+| `live.score_mode` | `decimal` or `integer` (shortcut D, and the switch of §1.3) | `decimal` |
 | `live.spike_delay` | Spike delay of this client: the station sends a new aim point one frame late, so a spike can be removed (FR-DET-009). Settings → Scoring and display has the control. A change connects the stream again with a resume. | `display.spike_delay` (on) |
 | `live.distance_mode` | Distance mode | off |
 | `composite.scope` | `series`, `session` or `custom` | `display.scope` |
@@ -69,6 +69,14 @@ A view reads its data with one hook, `web/src/useLoad.ts` (NFR-USA-009).
 - `replace` shows the answer of a command. An older read that still runs does not count. A function changes one part of the shown data, and a running read starts again.
 
 A state of the view that belongs to one session, shot or camera uses `web/src/useStateOf.ts`: another subject starts with the initial value in the same render. The ESLint rule `react-hooks/set-state-in-effect` refuses a state change at the start of an effect.
+
+### 1.3 Score display
+*Added 2026-12-27 (`score-display`, FR-SCO-010).* The switch **Decimal | Integer** (`web/src/ScoreModeSwitch.tsx`) selects the score display of the browser. It is in the session bar of Live, the toolbar of Coach, the sub-tab row of History, the toolbar of the hub, and Settings → Scoring and display. All switches show the same view setting `live.score_mode`.
+
+- **Follows the switch:** the scores of the shots (also on the target), totals, averages, SD, best and worst values, series and phase tables, the score trend, the History list, the progress chart, the personal bests, the session comparison and the PDF report.
+- **Whole points:** in the integer mode the core sets each shot to its integer score before it computes a value (`score_mode` of `session_statistics_json` and `personal_bests_json`, A2). The best series can thus be another one than in the decimal mode.
+- **Both values:** the total of the session bar and the total of the report show the selected value first and the other value after it. The info rows "Total" and "Average" always show the decimal value and then the integer value.
+- **Stays decimal:** the decimal distribution, the correlation, aim-score and timing-shift charts, the score chance and the preview of a shot correction. They need the tenths.
 
 ## 2. Global layout
 
@@ -269,7 +277,7 @@ Implementation notes (FR-UI-003, FR-PAR-003, FR-LIVE-001):
 *Refined 2026-12-17 (`ui-simple-advanced`, FR-UI-008):* the target view has the simple and the advanced mode of §7 (`web/src/targetViewSettings.ts`).
 - In the simple mode, the toolbars and "Display options" show only the controls of a `basic` key: trace colours, shots, auto replay, trace length, shot marker, scores, rings and zoom. The trace colour select sets `display.color_mode` and `display.trace_color_preset`; it shows because one of its keys is basic.
 - Controls without a settings key stay in both modes: MPI, Group, the series and shot selects, the replay transport and the zoom buttons. The paper colour presets set `display.paper_color`, so they hide with it.
-- The session bar buttons for distance mode and integer scores are not part of the target view. They show in both modes.
+- The session bar button for distance mode and the score display switch are not part of the target view. They show in both modes.
 - "Display options" has the switch "Advanced mode" and the notice "Advanced settings changed: N" at its top. A control that the advanced mode shows only in one colour mode counts only in that mode.
 
 **Auto-replay after the shot** (FR-PAR-001, classic trainer behaviour; on by default): when the post-shot window ends, and after `live.auto_replay.pause_ms` (default 1 s), the shot's trace replays in the live target at `live.auto_replay.speed_pct` (default 100 %). The shooter can watch the aiming they could not see while aiming. A new aiming episode interrupts the replay immediately.
@@ -503,7 +511,7 @@ The image has one dark look, also with the light theme. The browser draws it on 
 | Detection | Camera preview, Detection methods, Tracking and detection |
 | Calibration | Camera preview, Calibration (§7.4, §7.5) |
 | Sound | Microphone (§7.2) |
-| Scoring and display | Scoring and metrics, Trace behavior (§7.4) |
+| Scoring and display | Score display (§1.3), Scoring and metrics, Trace behavior (§7.4) |
 | Library | Shooters, Equipment, Targets, Presets |
 | Station | Station settings, Network (owner), Data (owner), Settings file |
 
@@ -519,7 +527,7 @@ The image has one dark look, also with the light theme. The browser draws it on 
 - *Refined 2026-12-16 (`ui-simple-advanced`, FR-UI-008):* the view has a simple and an advanced mode (`web/src/uiMode.tsx`). The switch "Advanced mode" is in the page heading of each group and of Diagnostics. The view setting `ui_mode` (§1.1) keeps the mode of this browser.
   - The core schema marks each setting `basic` or `advanced` (`x-oosst-level`). The UI has no list of its own.
   - The simple mode hides each field of an advanced setting. A section or a form without a basic setting does not show.
-  - *Refined 2026-12-22 (`robust-detection`):* a group without visible content has no tab. In the simple mode these are Detection and Scoring and display (`visibleGroups` in `web/src/settingsGroups.ts`, from the levels of the schema). The Calibration group has the same target tools as Detection, so a link to Detection shows Calibration, and the detection warnings show there. Each group counts the changed settings of the groups without a tab (A10).
+  - *Refined 2026-12-22 (`robust-detection`):* a group without visible content has no tab. In the simple mode this is Detection. *Changed 2026-12-27 (`score-display`):* Scoring and display has a tab, because the score display (§1.3) is a basic setting (`visibleGroups` in `web/src/settingsGroups.ts`, from the levels of the schema). The Calibration group has the same target tools as Detection, so a link to Detection shows Calibration, and the detection warnings show there. Each group counts the changed settings of the groups without a tab (A10).
   - The simple mode also hides the driver details of the camera controls (type, id, range), the debug view, the detection methods and their statistics, the threshold of the preview band, the gate switches and the shot delays of Sound, and the simulator controls.
   - Diagnostics in the simple mode shows the cards Station, Camera, Audio, History, Settings and About. It hides the technical cards Session, Live stream and Browser while their health is OK; a card with a warning or an error shows.
   - A hidden setting still applies. The heading of the group shows "Advanced settings changed: N" when N hidden settings of the group are not the default, with a button that turns on the advanced mode. N = 0 shows nothing.

@@ -15,12 +15,12 @@ import { ConformityFlag } from './Conformity';
 import ShareDialog from './share/ShareDialog';
 import { DeleteSessionDialog, DeletedSessionToast } from './HistoryDelete';
 import type { DeletedSession } from './HistoryDelete';
-import { formatScore } from './score';
 import { laneLabel } from './stream';
 import { adjacentShot, recordLabel, resultShots, shotLabel, statisticsShots } from './shotNumbers';
 import { sessionFireKinds, storedShotDelay } from './shotDelays';
 import ShotTable from './ShotTable';
-import { useScoreMode } from './scoreMode';
+import { formatTotal, useScoreMode } from './scoreMode';
+import ScoreModeSwitch from './ScoreModeSwitch';
 import { useShortcutAction } from './shortcuts';
 import TargetView, { type SeekRef } from './TargetView';
 import ShotCorrection from './ShotCorrection';
@@ -787,7 +787,7 @@ export default function HistoryView({
                   <span>
                     {t(session.analysis.shots === 1 ? 'history.sessionLineOne' : 'history.sessionLine', {
                       shots: session.analysis.shots,
-                      score: formatScore(session.analysis.total_tenths),
+                      score: formatTotal(session.analysis, scoreMode),
                       status: session.status,
                     })}
                   </span>
@@ -804,25 +804,28 @@ export default function HistoryView({
           </ul>
         </aside>
         <div className="history-main">
-          <div
-            className="view-switch history-tabs"
-            role="tablist"
-            aria-label={t('history.tabs')}
-            onKeyDown={tabListKeyDown}
-          >
-            {(['sessions', 'progress'] as const).map((item) => (
-              <button
-                key={item}
-                id={`history-tab-${item}`}
-                role="tab"
-                aria-selected={tab === item}
-                aria-controls={`history-panel-${item}`}
-                className={tab === item ? 'view-tab active' : 'view-tab'}
-                onClick={() => setTab(item)}
-              >
-                {t(item === 'sessions' ? 'history.tab.sessions' : 'history.tab.progress')}
-              </button>
-            ))}
+          <div className="history-bar">
+            <div
+              className="view-switch history-tabs"
+              role="tablist"
+              aria-label={t('history.tabs')}
+              onKeyDown={tabListKeyDown}
+            >
+              {(['sessions', 'progress'] as const).map((item) => (
+                <button
+                  key={item}
+                  id={`history-tab-${item}`}
+                  role="tab"
+                  aria-selected={tab === item}
+                  aria-controls={`history-panel-${item}`}
+                  className={tab === item ? 'view-tab active' : 'view-tab'}
+                  onClick={() => setTab(item)}
+                >
+                  {t(item === 'sessions' ? 'history.tab.sessions' : 'history.tab.progress')}
+                </button>
+              ))}
+            </div>
+            <ScoreModeSwitch />
           </div>
           {tab === 'progress' && (
             <div
@@ -1002,7 +1005,7 @@ export default function HistoryView({
                       <div className="calibration-warning" role="status">
                         {t('recalibrate.applied', {
                           moved: recalibrated,
-                          total: formatScore(analysis.total_tenths),
+                          total: formatTotal(analysis, scoreMode),
                         })}
                       </div>
                     )}

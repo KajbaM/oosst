@@ -39,9 +39,12 @@ const shots = Array.from({ length: FIXTURE_SHOTS }, (_, index) => {
 const totalTenths = shots.reduce((sum, shot) => sum + shot.score_tenths, 0);
 if (totalTenths !== 12194) throw new Error(`fixture total ${totalTenths}`);
 
+/** The same total in whole points (FR-SCO-010). */
+export const FIXTURE_TOTAL_INT = shots.reduce((sum, shot) => sum + shot.score_int, 0);
+
 const analysis = {
   shots: FIXTURE_SHOTS,
-  total_int: shots.reduce((sum, shot) => sum + shot.score_int, 0),
+  total_int: FIXTURE_TOTAL_INT,
   total_tenths: totalTenths,
   average_tenths: Math.round(totalTenths / FIXTURE_SHOTS),
   inner_tens: shots.filter((shot) => shot.inner_ten).length,

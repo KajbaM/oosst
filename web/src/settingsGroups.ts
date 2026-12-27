@@ -34,7 +34,12 @@ const SETTINGS_ONLY: Partial<Record<SettingsGroup, readonly string[]>> = {
     ...formPaths('tracking'),
     'trace.gap_break_ms',
   ],
-  display: [...formPaths('metrics', 'analysis', 'recording'), 'trace.outside_hold_ms', 'display.spike_delay'],
+  display: [
+    'display.score_mode',
+    ...formPaths('metrics', 'analysis', 'recording'),
+    'trace.outside_hold_ms',
+    'display.spike_delay',
+  ],
 };
 
 /** The groups that the mode shows: a group without a visible setting has no tab (FR-UI-008). */

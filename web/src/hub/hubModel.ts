@@ -44,6 +44,7 @@ export interface LaneShot {
   x_mm: number;
   y_mm: number;
   score_tenths: number;
+  score_int: number;
   /** The target face of the shot (docs/12 §3.4). */
   target_id?: string;
 }
@@ -167,16 +168,24 @@ export function emptyLane(): LaneState {
 /** The shot of a message. A deleted shot gives null, as in the Live view. */
 function shotOf(value: unknown): LaneShot | null {
   if (!isObject(value) || value.status === 'deleted') return null;
-  const { number, x_mm, y_mm, score_tenths } = value;
+  const { number, x_mm, y_mm, score_tenths, score_int } = value;
   if (
     typeof number !== 'number' ||
     typeof x_mm !== 'number' ||
     typeof y_mm !== 'number' ||
-    typeof score_tenths !== 'number'
+    typeof score_tenths !== 'number' ||
+    typeof score_int !== 'number'
   )
     return null;
   const target_id = value.target_id;
-  return { number, x_mm, y_mm, score_tenths, ...(typeof target_id === 'string' ? { target_id } : {}) };
+  return {
+    number,
+    x_mm,
+    y_mm,
+    score_tenths,
+    score_int,
+    ...(typeof target_id === 'string' ? { target_id } : {}),
+  };
 }
 
 /**

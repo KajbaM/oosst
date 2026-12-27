@@ -1,6 +1,6 @@
 import { useLiveView } from './liveView';
 import type { Shot } from './types';
-import { formatScore } from './score';
+import { formatShotScore, useScoreMode } from './scoreMode';
 import { shotLabel } from './shotNumbers';
 import { t } from './i18n';
 
@@ -35,6 +35,7 @@ interface Tile {
  * were released now and frozen at the shot (values from `oosst_core::live`).
  */
 export default function LivePanel({ controlMs, onControlMs, lastShot }: Props) {
+  const [scoreMode] = useScoreMode();
   const live = useLiveView()?.live ?? null;
   const tiles: Tile[] = [
     {
@@ -138,7 +139,7 @@ export default function LivePanel({ controlMs, onControlMs, lastShot }: Props) {
         </label>
         {lastShot && (
           <span className="live-last-shot" title={t('live.lastShotScore')}>
-            {t('live.last')} <strong>{formatScore(lastShot.score_tenths)}</strong>
+            {t('live.last')} <strong>{formatShotScore(lastShot, scoreMode)}</strong>
           </span>
         )}
       </header>

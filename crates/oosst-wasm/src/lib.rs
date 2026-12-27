@@ -358,12 +358,14 @@ pub fn result_shot_kind(kinds_json: &str) -> Option<String> {
 /// Whole-session statistics (FR-MET-005, FR-MET-007): `shots_json` is the
 /// station's `Shot[]`, `metric_rows_json` the `rows` of a metric collection
 /// (`[]` or empty when unavailable). `series_size` defaults to the core's
-/// `DEFAULT_SERIES_SIZE` when omitted.
+/// `DEFAULT_SERIES_SIZE` when omitted. `score_mode` is `decimal` (default)
+/// or `integer`: then each shot counts its whole points (FR-SCO-010).
 #[wasm_bindgen]
 pub fn session_statistics_json(
     shots_json: &str,
     metric_rows_json: &str,
     series_size: Option<u32>,
+    score_mode: Option<String>,
 ) -> Result<String, JsValue> {
     let shots: Vec<oosst_core::session_stats::SessionShot> =
         serde_json::from_str(shots_json).map_err(|error| JsValue::from_str(&error.to_string()))?;
@@ -377,9 +379,17 @@ pub fn session_statistics_json(
     if let Some(size) = series_size {
         options.series_size = size as usize;
     }
+    options.score_mode = score_mode_of(score_mode).map_err(|error| JsValue::from_str(&error))?;
     let statistics = oosst_core::session_stats::session_statistics(&shots, &rows, &options)
         .map_err(|error| JsValue::from_str(&error))?;
     serde_json::to_string(&statistics).map_err(|error| JsValue::from_str(&error.to_string()))
+}
+
+/// The score mode of the client: `decimal` when it is absent.
+fn score_mode_of(mode: Option<String>) -> Result<oosst_core::settings::ScoreMode, String> {
+    mode.map_or(Ok(oosst_core::settings::ScoreMode::default()), |mode| {
+        serde_json::from_value(mode.into()).map_err(|error| error.to_string())
+    })
 }
 
 /// The core default series size (`DEFAULT_SERIES_SIZE`, A3). Statistics
@@ -643,14 +653,15 @@ pub fn summary_json(input_json: &str) -> String {
 }
 
 /// Personal bests per discipline and preset (FR-HIST-003). `entries_json`
-/// is the answer of `GET /api/v1/history/progress`.
+/// is the answer of `GET /api/v1/history/progress`. `score_mode` as in
+/// `session_statistics_json`.
 #[wasm_bindgen]
-pub fn personal_bests_json(entries_json: &str) -> String {
-    progress_answer(
+pub fn personal_bests_json(entries_json: &str, score_mode: Option<String>) -> String {
+    progress_answer(score_mode_of(score_mode).and_then(|mode| {
         serde_json::from_str::<Vec<oosst_core::progress::ProgressEntry>>(entries_json)
-            .map(|entries| serde_json::json!(oosst_core::progress::personal_bests(&entries)))
-            .map_err(|e| e.to_string()),
-    )
+            .map(|entries| serde_json::json!(oosst_core::progress::personal_bests(&entries, mode)))
+            .map_err(|e| e.to_string())
+    }))
 }
 
 /// The highlights of a session for the share image (FR-REP-010).
@@ -1079,7 +1090,7 @@ mod tests {
         assert_eq!(groups["result"][0]["n"], 2);
         let entries = r#"[{"id":"a","date":"2026-11-02","shots":60,"total_tenths":5751,"series_tenths":[960],"complete":true,"fire_mode":"dry"}]"#;
         let bests: serde_json::Value =
-            serde_json::from_str(&super::personal_bests_json(entries)).expect("JSON");
+            serde_json::from_str(&super::personal_bests_json(entries, None)).expect("JSON");
         assert_eq!(bests["result"][0]["best_total"]["tenths"], 5751.0);
         let volume: serde_json::Value =
             serde_json::from_str(&super::training_volume_json(entries, "2026-11-20", 26))
@@ -1392,14 +1403,14 @@ mod tests {
             {"number":2,"t_us":5000000,"x_mm":3,"y_mm":0,"score_int":9,"score_tenths":95,"inner_ten":false}]"#;
         let rows = r#"[{"number":2,"metrics":{"aiming_time_s":4.5,"low_coverage":false}}]"#;
         let stats: serde_json::Value = serde_json::from_str(
-            &super::session_statistics_json(shots, rows, Some(10)).expect("stats"),
+            &super::session_statistics_json(shots, rows, Some(10), None).expect("stats"),
         )
         .expect("JSON");
         assert_eq!(stats["total_tenths"], 204);
         assert_eq!(stats["series"][0]["total_tenths"], 204);
         assert_eq!(stats["metrics"][0]["key"], "aiming_time_s");
         assert_eq!(stats["timing"]["duration_s"], 5.0);
-        assert!(super::session_statistics_json(shots, "", None).is_ok());
+        assert!(super::session_statistics_json(shots, "", None, None).is_ok());
     }
 
     #[test]
@@ -1415,9 +1426,10 @@ mod tests {
         // Record 2 was deleted; records 1 and 3 are series 1 and 2.
         let shots = r#"[{"number":1,"x_mm":0,"y_mm":0,"score_int":10,"score_tenths":100,"inner_ten":false,"kind":"practice","run":0,"series_index":1},
             {"number":3,"x_mm":0,"y_mm":0,"score_int":9,"score_tenths":90,"inner_ten":false,"kind":"practice","run":0,"series_index":2}]"#;
-        let stats: serde_json::Value =
-            serde_json::from_str(&super::session_statistics_json(shots, "", None).expect("stats"))
-                .expect("JSON");
+        let stats: serde_json::Value = serde_json::from_str(
+            &super::session_statistics_json(shots, "", None, None).expect("stats"),
+        )
+        .expect("JSON");
         assert_eq!(stats["series"][1]["first_shot"], 3);
         assert_eq!(stats["series_size"], super::default_series_size());
         assert_eq!(super::default_series_size(), 10);

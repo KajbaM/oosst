@@ -10,7 +10,7 @@ The **Settings** view has the settings of the station. The settings are in seven
 | **Detection** | How OOSST finds the target in the camera image and how it follows the aim, **Find target**, **Lock scale** and the zero. **Advanced parameters** is closed until you open it. |
 | **Calibration** | The calibration wizard, **Find target**, **Lock scale** and the zero, the orientation, the calibration profiles and versions |
 | **Sound** | The microphone, the level meter, the threshold, the refractory time and **Teach your shots** |
-| **Scoring and display** | The metrics, the analysis values of History and the trace |
+| **Scoring and display** | The score display (decimal or integer), the metrics, the analysis values of History and the trace |
 | **Library** | The shooters, the equipment profiles, the targets and the session presets |
 | **Station** | The session defaults, the lane, the data storage, the status bar warnings, the network, the data and the settings file |
 
@@ -23,7 +23,7 @@ OOSST has a simple mode and an advanced mode. The simple mode is the default. It
 - To change the mode, use the switch **Advanced mode** at the top right of each settings group. The switch is also in the **Diagnostics** view, in the **Tools** view and in **Display options** of the Live view.
 - Each browser keeps its own mode. A change of the mode on this browser does not change the mode of a tablet or of the coach's computer.
 - The simple mode also hides the technical parts: the details of the camera controls, the debug view and the detection methods of **Detection**, the gate switches of **Sound** and the simulator controls.
-- The simple mode does not show the groups **Detection** and **Scoring and display**, because all their settings are advanced settings. **Find target**, **Lock scale** and the zero are also in the group **Calibration**.
+- The simple mode does not show the group **Detection**, because all its settings are advanced settings. **Find target**, **Lock scale** and the zero are also in the group **Calibration**.
 - A hidden setting still applies. When hidden settings are not at their default value, the group shows **Advanced settings changed:** and their number. Click **Show advanced settings** to see them. This turns on the advanced mode.
 
 ## Change a setting

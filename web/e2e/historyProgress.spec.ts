@@ -21,6 +21,9 @@ const sessions = [
     date: day(9),
     total: 5704,
     series: [986, 950],
+    // Fewer tenths than `s2`, but more whole points (FR-SCO-010).
+    points: 552,
+    seriesPoints: [96, 92],
     fire: 'dry',
   },
   {
@@ -30,9 +33,21 @@ const sessions = [
     date: day(2),
     total: 5751,
     series: [960, 961],
+    points: 549,
+    seriesPoints: [93, 94],
     fire: 'air',
   },
-  { id: 's3', title: 'Bor one', shooter_id: 'bor', date: day(2), total: 5500, series: [920], fire: 'dry' },
+  {
+    id: 's3',
+    title: 'Bor one',
+    shooter_id: 'bor',
+    date: day(2),
+    total: 5500,
+    series: [920],
+    points: 530,
+    seriesPoints: [89],
+    fire: 'dry',
+  },
 ];
 /** Three disciplines for the bests table, with long session titles. */
 const DISCIPLINES = ['issf_10m_air_pistol', 'issf_10m_air_rifle', 'issf_25m_rapid_fire_pistol'];
@@ -73,6 +88,9 @@ async function mock(page: Page, options: { disciplines?: boolean } = {}) {
         total_tenths: session.total,
         average_tenths: session.total / 60,
         series_tenths: session.series,
+        total_int: session.points,
+        average_int: session.points / 60,
+        series_int: session.seriesPoints,
         mean_radius_mm: 5,
         complete: true,
         metrics: { aiming_time_s: 5 },
@@ -124,6 +142,14 @@ test('FR-HIST-001 FR-HIST-002 FR-HIST-003 FR-HIST-004 History shooter filter, pr
   await expect(bests).toContainText('575.1');
   await expect(bests).toContainText('98.6');
   await expect(bests).toContainText('95.85');
+
+  // FR-SCO-010 "Integer bests": the whole points decide, so the best total is of the other session.
+  await page.getByRole('button', { name: 'Integer scores' }).click();
+  await expect(bests.locator('tbody td').nth(2)).toHaveText(/^552 .*Ana one$/);
+  await expect(bests.locator('tbody td').nth(3)).toHaveText(/^96 .*Ana one$/);
+  await expect(bests.locator('tbody td').nth(4)).toHaveText(/^92\.00 .*Ana one$/);
+  await page.getByRole('button', { name: 'Decimal scores' }).click();
+  await expect(bests.locator('tbody td').nth(2)).toHaveText(/^575\.1 .*Ana two$/);
 
   // Calendar: 60 shots on each session day; dry 50 %, live 50 %.
   const calendar = progress.getByRole('figure', { name: 'Training calendar' });
