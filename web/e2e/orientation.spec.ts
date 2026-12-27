@@ -153,3 +153,38 @@ test('FR-CAL-015 manual orientation and roll create a version and turn the previ
   expect(current.version.params.orientation).toEqual({ rotate: 180, mirror_h: false, mirror_v: true });
   expect(current.version.params.roll_deg).toBe(0);
 });
+
+test('FR-CAL-015 the roll can change during a session, and a refused change shows next to the fields', async ({
+  page,
+  request,
+}) => {
+  await mockCamera(page);
+  const created = await request.post(`${base}/api/v1/session`, {
+    data: { title: 'Roll during a session', target_id: target, input_mode: 'simulator' },
+  });
+  expect(created.ok(), await created.text()).toBe(true);
+  await page.goto(`${base}/`);
+  await openSettings(page, 'Calibration');
+  const section = page.getByRole('region', { name: 'Manual calibration', exact: true });
+  const versions = section.getByRole('list', { name: 'Calibration versions' }).getByRole('listitem');
+  const roll = section.getByLabel('Roll (degrees)');
+
+  await roll.fill('6.4');
+  await roll.press('Enter');
+  await expect(versions.first()).toContainText('roll 6.4°');
+  await expect(section.getByRole('alert')).toHaveCount(0);
+
+  // The message is directly below the fields, above the list of versions.
+  const path = '**/api/v1/calibration-profiles/current';
+  await page.route(path, (route) =>
+    route.fulfill({
+      status: 409,
+      json: { error: { code: 'conflict', message: 'Simulator mode has no calibration versions' } },
+    }),
+  );
+  await roll.fill('2');
+  await roll.press('Enter');
+  await expect(section.locator('.settings-fields + [role="alert"]')).toHaveText(
+    'Could not save the orientation: Simulator mode has no calibration versions',
+  );
+});

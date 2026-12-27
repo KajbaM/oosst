@@ -1013,7 +1013,7 @@ async fn fr_cal_015_manual_rotate_90_and_roll_5_create_a_version() {
     ] {
         assert_eq!(status(patch(invalid).await), 400);
     }
-    // A running session refuses the change.
+    // During a session the change applies from now, as a wizard step.
     let (reply, result) = oneshot::channel();
     let spec = NewSessionSpec {
         title: "Manual calibration".into(),
@@ -1027,11 +1027,19 @@ async fn fr_cal_015_manual_rotate_90_and_roll_5_create_a_version() {
         .expect("command");
     result.await.expect("reply").expect("session");
     let body = json!({"target_id": TARGET, "roll_deg": 1.0});
-    assert_eq!(status(patch(body).await), 409);
+    let Json(live) = patch(body).await.expect("change during a session");
+    assert_eq!(live["version"]["reason"], "manual", "{live}");
+    assert_eq!(live["version"]["params"]["roll_deg"], 1.0);
+    assert_eq!(
+        live["version"]["params"]["orientation"]["rotate"], 90,
+        "only the roll changes"
+    );
+    let version = camera.calibration_version(TARGET).expect("live version");
+    assert_eq!(version.params.roll_deg, 1.0, "the camera path uses it");
     let profile = current["profile"]["id"].as_str().expect("profile");
     assert_eq!(
         store.calibration_versions(profile).expect("versions").len(),
-        2
+        3
     );
     drop((state, store, writer));
     let _ = std::fs::remove_dir_all(folder);

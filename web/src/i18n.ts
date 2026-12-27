@@ -527,12 +527,13 @@ const en = {
   'wizard.scale.unstable':
     'Unstable detection. The spread of the radius is more than 2 %. Improve the lighting or the focus, then do the step again.',
   'wizard.roll.horizontal':
-    'Sweep the muzzle left and right along a horizontal line for 3 to 5 s, then hold it still.',
-  'wizard.roll.vertical': 'Now sweep the muzzle up and down along a vertical line, then hold it still.',
+    'Sweep the muzzle left and right along a horizontal line until the next instruction shows. Make each sweep at least as wide as the black disc.',
+  'wizard.roll.vertical':
+    'Now sweep the muzzle up and down along a vertical line until the result shows. Make each sweep at least as high as the black disc.',
   'wizard.roll.result': 'Roll {roll}° from {samples} samples',
   'wizard.roll.vertical.axis': 'Vertical axis {axis}° (90° ± 5°)',
   'wizard.roll.repeat':
-    'The vertical sweep is not vertical after the roll correction. Do the step again. Keep the gun level in the horizontal sweep.',
+    'The vertical sweep is not vertical after the roll correction. Continue to sweep up and down, or do the step again. Keep the gun level in the horizontal sweep.',
   'wizard.tap.instruction': 'Tap the barrel lightly 6 times, about 1 s apart. Keep the target in view.',
   'wizard.tap.taps': 'Taps',
   'wizard.tap.tap': 'Tap {number}',

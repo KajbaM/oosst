@@ -198,7 +198,12 @@ The live preview shows:
 2. The system computes the principal axis of the a_cam samples (PCA): `φ = atan2(e_y, e_x)` of the major eigenvector, folded into (−45°, 45°].
 3. The system sets `φ`. Then it asks for a vertical sweep and verifies that its principal axis is within 90° ± 5°.
 
-*Implementation status (2026-11-11):* the wizard step finds each sweep as the motion between two still periods. The target centre moves by at least 30 px, and then it stays within 4.5 px for 0.5 s. A motion shorter than 3 s is not a sweep, so the step ignores the move from the end of one sweep to the start of the next sweep. The a_cam samples use the accepted orientation and lens, with no roll and no zero. The vertical sweep is checked after the roll correction (`21` Q-CAL-1). When the check fails, accept is refused, and the user must do the step again. Accept stores `roll_deg`.
+*Implementation status (2026-12-27, change `roll-from-hand`):* the wizard step (`oosst_core::wizard::roll`) looks at the samples of the last 4 s. They are a sweep when all these conditions are true for 1 s:
+- They cover at least 3 s.
+- The standard deviation along the principal axis is at least 0.5 radii of the black disc and at least 3 times the standard deviation across it.
+- The motion passes the centre at least two times, so it goes there and back.
+
+The user does not have to hold the gun still. Before, a sweep ended only when the target centre stayed within 4.5 px for 0.5 s. In 45 507 samples of a free-hand session on a real station, the smallest spread in 0.5 s was 9.4 px, so the step never ended. After the horizontal sweep, the step does not use the samples of the next 3 s, because the user reads the next instruction. The a_cam samples use the accepted orientation and lens, with no roll and no zero. The vertical sweep is checked after the roll correction (`21` Q-CAL-1). A wrong vertical sweep must stay wrong for 1.5 s. Then accept is refused, but the step continues to measure, and a later correct vertical sweep replaces the wrong one. Accept stores `roll_deg`.
 
 ### 6.5 A/V offset (FR-CAL-006)
 Defined in `09-shot-detection-and-av-sync.md` §6 (tap test). All targets of an equipment profile and a camera have the same offset (`09` §6.3).
@@ -335,8 +340,8 @@ D = k · (D_nom + e) − e
 - The correction of a stored session (§6.7) adds, for each version in force in the scope, a version with Z + Δ and reason `last_shot`. Its parent is the version that it copies. Each new version gets an event at the time of the copied event, or at the cut-off time when that is later. The current version of the profile does not change.
 - A recalibration of a stored session (§6.7) adds, for each version in force in the scope, a version with the change applied and reason `manual`, with the same event times as a correction. A restore records events of the earlier version at the same times and adds no version.
 - A retroactive zero correction in Live also adds a `last_shot` copy with Z + Δ of each version in force in its scope, for events before the time of the correction. Thus a recompute from raw detections gives the moved samples again.
-- A manual change of the orientation or the roll creates a version with reason `manual` (`17` §4.3). The station refuses it while a session is running or paused, because the samples of the session are not recomputed.
-- The user can make the values of an earlier version current again. The station stores them as a new version with reason `manual`, so the history stays complete. The same limits as for a manual change apply (`17` §4.3).
+- A manual change of the orientation or the roll creates a version with reason `manual` (`17` §4.3). *Refined 2026-12-27 (`roll-from-hand`):* during a session the change applies from now, as an accepted wizard result. Before, the station refused it while a session was running or paused, and the wizard leaves its session running.
+- The user can make the values of an earlier version current again. The station stores them as a new version with reason `manual`, so the history stays complete. The station refuses this while a session is running or paused, because the scale and the zero can change too (`17` §4.3).
 - An accepted wizard result can change the orientation or the roll during a session, because it applies from now (§6). No sample is recomputed.
 - The first version event of a camera session is at t = 0, when no camera sample came before it. A first version after samples without a version (simulator mode with the wizard) has its event at the time of its first frame.
 - The preview debug channel sends the calibrated centre crosshair of the current version: the raw pixel that gives the aim point (0, 0), that is the inverse transform of (0, 0) (`08` §8.2).

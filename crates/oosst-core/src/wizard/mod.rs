@@ -28,7 +28,8 @@ pub use orientation::{
     STILL_US,
 };
 pub use roll::{
-    RollPhase, RollResult, RollStep, REPEAT_ADVICE, SWEEP_MIN_US, SWEEP_STILL_PX, SWEEP_STILL_US,
+    RollPhase, RollResult, RollStep, REPEAT_ADVICE, SWEEP_HOLD_US, SWEEP_MIN_RADII,
+    SWEEP_MIN_RATIO, SWEEP_MIN_US, SWEEP_PAUSE_US, SWEEP_REJECT_US, SWEEP_WINDOW_US,
 };
 pub use scale::{ScaleLockResult, ScaleLockStep, UNSTABLE_ADVICE};
 pub use tap::{
