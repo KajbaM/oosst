@@ -242,7 +242,9 @@ The core computes the progress values (`progress` module, FR-HIST-002…004; WAS
 ### 6.1 Highlights of a session (share image)
 The share image (FR-REP-010, `13` §6.5) shows what went well in one session. The core selects the points (`highlights` module, WASM `session_highlights_json`). The input is the result shots, their metric rows and the progress entries of the same shooter. Each point is a fact from the stored shots, and the rule changes no value.
 
-Each point has a weight from 0 to 100. The weight only sorts the points. The weight goes in a straight line from the first to the second limit. The image has at most 5 points; the first one is the headline.
+Each point has a weight from 0 to 100. The weight only sorts the points. The weight goes in a straight line from the first to the second limit. The automatic selection has at most 5 points: the 4 strongest points and the number of shots. The first one is the headline.
+
+The core returns all points, also the ones below the condition with the weight 0, so the user can select them. A point that is a score also has its value in whole points. With `score_mode` = `integer`, all values, conditions and bests use whole points (`13` §1.3); there is then no point "10.9", and no best of all sessions when a session without the integer totals is in the comparison.
 
 | Point | Condition | Weight |
 |---|---|---|
@@ -253,6 +255,7 @@ Each point has a weight from 0 to 100. The weight only sorts the points. The wei
 | Tens one after the other | ≥ 3 | 60 to 92 (3 to 10) |
 | Each shot has the ring n or a higher one | n = 7, 8 or 9, ≥ 10 shots | 44 to 84 |
 | Average | ≥ 8.0, ≥ 10 shots | 34 to 86 (8.0 to 10.4) |
+| Total | average ≥ 8.0, ≥ 10 shots | 32 to 50 (8.0 to 10.4) |
 | Best series | average ≥ 8.0, ≥ 2 complete series | 36 to 82 (8.0 to 10.4) |
 | Time in the 10.0 zone in the control time | mean ≥ 50 %, ≥ 10 shots | 45 to 80 (50 % to 95 %) |
 | Number of tens | ≥ 3, and more than the longest run | 42 to 78 (0 % to 80 % of the shots) |
@@ -260,7 +263,7 @@ Each point has a weight from 0 to 100. The weight only sorts the points. The wei
 | Second half better than the first half | ≥ 0.2 per shot, ≥ 10 shots | 52 to 68 (0.2 to 1.0) |
 | Number of shots | always | 20 to 60 (1 to 120) |
 
-A value that says little good is not a point. For example, an average below 8.0 is not in the image. Sighters are not a result, so a session with only sighters has no best of all sessions.
+The automatic selection leaves out a value that says little good, for example an average below 8.0. Sighters are not a result, so a session with only sighters has no best of all sessions.
 
 ## 7. Metric test vectors (synthetic, 100 Hz, AR target unless stated; S10 = 2.5 mm, w = 2.5 mm)
 

@@ -21,6 +21,8 @@ export const SHARE_HEIGHT: Record<ShareFormat, number> = { portrait: 1350, story
 export interface ShareContent {
   headline: { value: string; label: string };
   facts: { value: string; label: string }[];
+  /** The session name on the target, or `null`. */
+  title: string | null;
   /** The line below the mark, for example the discipline and the date. */
   details: string[];
   name: string | null;
@@ -84,6 +86,23 @@ function line(
   context.textBaseline = 'alphabetic';
   context.fillText(text, x, y);
   return Math.min(measured, width);
+}
+
+/** A label with a round background on the target. */
+function chip(context: Context, text: string, x: number, y: number, width: number, dot: string | null) {
+  const start = dot ? 48 : 24;
+  context.font = '700 30px system-ui, "Segoe UI", Roboto, sans-serif';
+  const textWidth = Math.min(context.measureText(text).width, width - start - 24);
+  rounded(context, x, y, textWidth + start + 24, 58, 29);
+  context.fillStyle = COLORS.chip;
+  context.fill();
+  if (dot) {
+    context.beginPath();
+    context.arc(x + 28, y + 29, 9, 0, Math.PI * 2);
+    context.fillStyle = dot;
+    context.fill();
+  }
+  line(context, text, x + start, y + 39, { size: 30, width: textWidth, weight: 700 });
 }
 
 /** The mark of the top bar: the crosshair in its square (`favicon.svg`). */
@@ -235,7 +254,11 @@ export function drawShareImage(
   );
 
   // The target.
-  const tilesHeight = 132;
+  const gap = 18;
+  const tileHeight = 132;
+  // At most four tiles in a row; the target gives the space for the second row.
+  const rows = Math.ceil(content.facts.length / 4);
+  const tilesHeight = rows * (tileHeight + gap) - (rows ? gap : 0);
   const footer = height - (story ? 220 : 54);
   const tilesTop = footer - 66 - tilesHeight;
   const panelTop = headline + (story ? 60 : 40);
@@ -256,37 +279,28 @@ export function drawShareImage(
   context.lineWidth = 3;
   rounded(context, MARGIN, panelTop, inner, panelHeight, 28);
   context.stroke();
-  context.font = '700 30px system-ui, "Segoe UI", Roboto, sans-serif';
-  const chipWidth = context.measureText(content.caption).width + 72;
-  rounded(context, MARGIN + 20, panelTop + panelHeight - 78, chipWidth, 58, 29);
-  context.fillStyle = COLORS.chip;
-  context.fill();
-  context.beginPath();
-  context.arc(MARGIN + 48, panelTop + panelHeight - 49, 9, 0, Math.PI * 2);
+  if (content.title) chip(context, content.title, MARGIN + 20, panelTop + 20, inner - 40, null);
   // The dot has the colour of the shots that the text names.
-  context.fillStyle = content.trace || content.shots.length === 1 ? COLORS.best : COLORS.accent;
-  context.fill();
-  line(context, content.caption, MARGIN + 68, panelTop + panelHeight - 39, {
-    size: 30,
-    width: inner - 120,
-    weight: 700,
-  });
+  const dot = content.trace || content.shots.length === 1 ? COLORS.best : COLORS.accent;
+  chip(context, content.caption, MARGIN + 20, panelTop + panelHeight - 78, inner - 40, dot);
 
-  // The other highlights.
-  const gap = 18;
-  const count = content.facts.length;
-  const tile = (inner - gap * Math.max(count - 1, 0)) / Math.max(count, 1);
+  // The other highlights. The first row has the larger number of tiles.
+  const perRow = Math.ceil(content.facts.length / Math.max(rows, 1));
   content.facts.forEach((fact, index) => {
-    const x = MARGIN + index * (tile + gap);
-    rounded(context, x, tilesTop, tile, tilesHeight, 20);
+    const row = Math.floor(index / perRow);
+    const inRow = Math.min(perRow, content.facts.length - row * perRow);
+    const tile = (inner - gap * (inRow - 1)) / inRow;
+    const x = MARGIN + (index % perRow) * (tile + gap);
+    const y = tilesTop + row * (tileHeight + gap);
+    rounded(context, x, y, tile, tileHeight, 20);
     context.fillStyle = COLORS.panel;
     context.fill();
     context.strokeStyle = COLORS.line;
     context.lineWidth = 2;
     context.stroke();
     const options = { width: tile - 28, align: 'center' as const };
-    line(context, fact.value, x + tile / 2, tilesTop + 68, { ...options, size: 54, weight: 800 });
-    line(context, fact.label, x + tile / 2, tilesTop + 108, { ...options, size: 25, color: COLORS.soft });
+    line(context, fact.value, x + tile / 2, y + 68, { ...options, size: 54, weight: 800 });
+    line(context, fact.label, x + tile / 2, y + 108, { ...options, size: 25, color: COLORS.soft });
   });
 
   // The origin of the image.

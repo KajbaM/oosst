@@ -10,14 +10,16 @@ import { t } from '../i18n';
 import { useDialogFocus } from '../keyboard';
 import type { ProgressEntry } from '../progressData';
 import type { ShotDetail } from '../recordedShot';
-import { formatScore } from '../score';
+import { formatShotScore, useScoreMode } from '../scoreMode';
 import { shotFace, shotsOnFace } from '../sessionFace';
 import { resultShots } from '../shotNumbers';
 import { styledTrace } from '../traceSegments';
 import type { Target } from '../types';
 import { useLoad } from '../useLoad';
 import { fireText, highlightText, sessionHighlights } from './highlights';
-import { SHARE_HEIGHT, SHARE_WIDTH, drawShareImage, type ShareContent, type ShareFormat } from './shareImage';
+import ShareChoices from './ShareChoices';
+import { SHARE_HEIGHT, SHARE_WIDTH, drawShareImage, type ShareContent } from './shareImage';
+import { shareFacts, useShareOptions } from './shareOptions';
 import './ShareDialog.css';
 
 /** The part of the trace around the shot that the image shows, µs. */
@@ -70,10 +72,11 @@ export default function ShareDialog({
 }) {
   const { snapshot, started_utc: started, shooterName, disciplineName } = session;
   const sessionId = snapshot.session_id ?? '';
-  const [format, setFormat] = useState<ShareFormat>('portrait');
-  const [picture, setPicture] = useState<'trace' | 'shots'>('trace');
+  const [options, setOptions] = useShareOptions();
+  const { format, picture, headline, facts, showDate, showTitle } = options;
   const [showName, setShowName] = useState(false);
-  const [showDate, setShowDate] = useState(true);
+  const [scoreMode] = useScoreMode();
+  const scores = options.scores ?? scoreMode;
   const [error, setError] = useState('');
   const canvas = useRef<HTMLCanvasElement | null>(null);
   const dialog = useRef<HTMLDivElement | null>(null);
@@ -89,8 +92,13 @@ export default function ShareDialog({
     const history = (progress.data ?? []).filter(
       (entry) => entry.shooter_id === (snapshot.shooter_id ?? null),
     );
-    return sessionHighlights(sessionId, shots, rows, history);
-  }, [settled, progress.data, snapshot.shooter_id, sessionId, shots, rows]);
+    return sessionHighlights(sessionId, shots, rows, history, scores === 'integer' ? 'integer' : 'decimal');
+  }, [settled, progress.data, snapshot.shooter_id, sessionId, shots, rows, scores]);
+  const shown = useMemo(() => {
+    if (!found) return null;
+    const { headline: first, facts: others } = shareFacts(found.highlights, { headline, facts });
+    return { kind: first.kind, texts: [first, ...others].map((fact) => highlightText(fact, scores)) };
+  }, [found, headline, facts, scores]);
 
   const best = shots.find((shot) => shot.number === found?.best_shot);
   const target = useMemo(
@@ -123,16 +131,24 @@ export default function ShareDialog({
     [picture, detail, target, controlMs],
   );
   const ready = Boolean(found && best) && traceRead && (about.data !== null || about.error !== null);
-  const texts = found?.highlights.map(highlightText) ?? [];
+  const texts = shown?.texts ?? [];
   const address = about.data?.repository?.replace(/^https?:\/\//, '') ?? null;
   useEffect(() => {
-    if (!ready || !found || !best || !canvas.current) return;
+    if (!ready || !shown || !best || !canvas.current) return;
     const date = new Date(started).toLocaleDateString(undefined, { dateStyle: 'medium' });
     const faceShots = shotsOnFace(shots, snapshot.faces, target.id);
-    const [headline, ...facts] = found.highlights.map(highlightText);
+    const [first, ...others] = shown.texts;
+    const bestScore =
+      scores === 'both'
+        ? t('share.bothValues', {
+            decimal: formatShotScore(best, 'decimal'),
+            integer: formatShotScore(best, 'integer'),
+          })
+        : formatShotScore(best, scores);
     const content: ShareContent = {
-      headline,
-      facts,
+      headline: first,
+      facts: others,
+      title: showTitle ? snapshot.title : null,
       details: [disciplineName ?? target.name, fireText(snapshot), showDate ? date : null].filter(
         (text): text is string => text !== null,
       ),
@@ -144,14 +160,15 @@ export default function ShareDialog({
       best: best.number,
       caption:
         picture === 'trace'
-          ? t('share.bestShot', { score: formatScore(best.score_tenths) })
+          ? t('share.bestShot', { score: bestScore })
           : t('share.allShots', { count: faceShots.length }),
       trace,
     };
     if (!drawShareImage(canvas.current, format, content)) setError(t('share.failed'));
   }, [
     ready,
-    found,
+    shown,
+    scores,
     best,
     started,
     shots,
@@ -161,6 +178,7 @@ export default function ShareDialog({
     shooterName,
     showName,
     showDate,
+    showTitle,
     address,
     picture,
     trace,
@@ -224,7 +242,7 @@ export default function ShareDialog({
               role="img"
               aria-label={t('share.preview')}
               aria-describedby="share-texts"
-              data-headline={found?.highlights[0]?.kind}
+              data-headline={shown?.kind}
               data-trace={trace !== null}
             />
             {/* The words of the image, for a screen reader. */}
@@ -234,43 +252,14 @@ export default function ShareDialog({
               ))}
             </ul>
           </div>
-          <div className="share-choices">
-            <label>
-              {t('share.format')}
-              <select value={format} onChange={(event) => setFormat(event.target.value as ShareFormat)}>
-                <option value="portrait">{t('share.format.portrait')}</option>
-                <option value="story">{t('share.format.story')}</option>
-              </select>
-            </label>
-            <label>
-              {t('share.picture')}
-              <select
-                value={picture}
-                onChange={(event) => setPicture(event.target.value as 'trace' | 'shots')}
-              >
-                <option value="trace">{t('share.picture.trace')}</option>
-                <option value="shots">{t('share.picture.shots')}</option>
-              </select>
-            </label>
-            {shooterName && (
-              <label className="share-check">
-                <input
-                  type="checkbox"
-                  checked={showName}
-                  onChange={(event) => setShowName(event.target.checked)}
-                />
-                {t('share.showName')}
-              </label>
-            )}
-            <label className="share-check">
-              <input
-                type="checkbox"
-                checked={showDate}
-                onChange={(event) => setShowDate(event.target.checked)}
-              />
-              {t('share.showDate')}
-            </label>
-          </div>
+          <ShareChoices
+            options={options}
+            scores={scores}
+            found={found?.highlights ?? []}
+            showName={shooterName ? showName : null}
+            onChange={setOptions}
+            onShowName={setShowName}
+          />
         </div>
         {error && (
           <div className="dialog-error" role="alert">

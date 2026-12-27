@@ -2,15 +2,17 @@
 //! §6.1). The rule finds what went well in this session and puts the
 //! strongest point first, so a beginner and a champion both get a good
 //! image. Each highlight is a fact from the stored shots: the rule changes
-//! no value and leaves out a value that says little good.
+//! no value. The user can select the facts; the automatic selection leaves
+//! out a value that says little good.
 //!
 //! Each highlight has a weight from 0 to 100. The weight only sorts; it is
-//! not a value for the user.
+//! not a value for the user. Weight 0 is a fact that only the user selects.
 
 use crate::progress::ProgressEntry;
 use crate::session_stats::{
     session_statistics, MetricRow, SessionShot, SessionStatistics, SessionStatsOptions,
 };
+use crate::settings::ScoreMode;
 use serde::{Deserialize, Serialize};
 
 /// The other sessions that a personal best needs. A best of two sessions
@@ -20,7 +22,8 @@ pub const BEST_MIN_SESSIONS: usize = 3;
 pub const AVERAGE_MIN_SHOTS: usize = 10;
 /// The shortest run of tens that is a highlight.
 pub const RUN_MIN_SHOTS: usize = 3;
-/// The highlights of the image: the headline and the others.
+/// The automatic highlights: the headline and the others. The last one is
+/// always the number of shots.
 pub const MAX_HIGHLIGHTS: usize = 5;
 /// The second half is better than the first by this mean, tenths.
 const FINISH_MIN_TENTHS: f64 = 2.0;
@@ -53,6 +56,8 @@ pub enum HighlightKind {
     BestSeries,
     /// The mean per shot, tenths.
     Average,
+    /// The sum of the scores, tenths.
+    Total,
     /// The mean time in the 10.0 zone in the control time, percent.
     Hold,
     /// The second half against the first half, tenths per shot.
@@ -66,6 +71,11 @@ pub enum HighlightKind {
 pub struct Highlight {
     pub kind: HighlightKind,
     pub value: f64,
+    /// The same fact in whole points, in tenths, for example 940 for 94
+    /// points. Only for a fact that is a score.
+    pub points: Option<f64>,
+    /// The rule selects this fact when the user selects none.
+    pub automatic: bool,
     #[serde(skip)]
     weight: f64,
 }
@@ -80,9 +90,14 @@ pub struct HighlightsInput {
     pub rows: Vec<MetricRow>,
     #[serde(default)]
     pub history: Vec<ProgressEntry>,
+    /// `Integer` counts whole points (FR-SCO-010): the facts, their order
+    /// and the personal bests are then the ones of integer scoring.
+    #[serde(default)]
+    pub score_mode: ScoreMode,
 }
 
-/// The highlights, the strongest one first, and the shot of the image.
+/// All facts of the session, the strongest one first, and the shot of the
+/// image.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Highlights {
     pub highlights: Vec<Highlight>,
@@ -92,86 +107,146 @@ pub struct Highlights {
     pub best_tenths: u16,
 }
 
-/// The highlights of a session. `None` without a shot.
-pub fn session_highlights(input: &HighlightsInput) -> Option<Highlights> {
-    let options = SessionStatsOptions::default();
-    let statistics = session_statistics(&input.shots, &input.rows, &options).ok()?;
-    let score = statistics.score.as_ref()?;
-    let mut found = Vec::new();
-    let mut add = |kind, value: f64, weight: f64| {
-        found.push(Highlight {
-            kind,
-            value,
-            weight,
-        });
-    };
+/// Collects the facts.
+#[derive(Default)]
+struct Facts(Vec<Highlight>);
 
-    personal_bests(input, &statistics, &mut add);
-    shots_in_the_ten(&input.shots, &mut add);
-
-    let best = f64::from(score.best_tenths);
-    if score.best_tenths >= PERFECT_TENTHS {
-        add(HighlightKind::PerfectShot, best, 90.0);
-    } else if score.best_tenths >= BEST_SHOT_MIN_TENTHS {
-        // 9.0 gives 30, 10.8 gives 66.
-        add(
-            HighlightKind::BestShot,
-            best,
-            ramp(best, 90.0, 108.0, 30.0, 66.0),
-        );
+impl Facts {
+    fn add(&mut self, kind: HighlightKind, value: f64, weight: f64) {
+        self.push(kind, value, None, weight);
     }
 
+    /// A score in tenths, with the same score in whole points.
+    fn score(&mut self, kind: HighlightKind, value: f64, points: f64, weight: f64) {
+        self.push(kind, value, Some(points * 10.0), weight);
+    }
+
+    fn push(&mut self, kind: HighlightKind, value: f64, points: Option<f64>, weight: f64) {
+        self.0.push(Highlight {
+            kind,
+            value,
+            points,
+            automatic: false,
+            weight,
+        });
+    }
+
+    /// The strongest fact first, with the automatic selection.
+    fn sorted(mut self) -> Vec<Highlight> {
+        // A stable sort: equal weights keep the order of the calls.
+        self.0.sort_by(|a, b| b.weight.total_cmp(&a.weight));
+        let mut free = MAX_HIGHLIGHTS - 1;
+        for fact in &mut self.0 {
+            let shots = fact.kind == HighlightKind::Shots;
+            fact.automatic = shots || (fact.weight > 0.0 && free > 0);
+            free -= usize::from(fact.automatic && !shots);
+        }
+        self.0
+    }
+}
+
+/// The highlights of a session. `None` without a shot.
+pub fn session_highlights(input: &HighlightsInput) -> Option<Highlights> {
+    let statistics_in = |score_mode| {
+        let options = SessionStatsOptions {
+            score_mode,
+            ..SessionStatsOptions::default()
+        };
+        session_statistics(&input.shots, &input.rows, &options).ok()
+    };
+    // The picture shows the shot with the most tenths in each mode.
+    let decimal = statistics_in(ScoreMode::Decimal)?.score?;
+    let statistics = statistics_in(input.score_mode)?;
+    let score = statistics.score.as_ref()?;
+    let mut facts = Facts::default();
+
+    personal_bests(input, &statistics, &mut facts);
+    shots_in_the_ten(&input.shots, &mut facts);
+
+    let best = f64::from(score.best_tenths);
+    let best_points = input.shots.iter().map(|shot| shot.score_int).max()?;
+    let (kind, weight) = if score.best_tenths >= PERFECT_TENTHS {
+        (HighlightKind::PerfectShot, 90.0)
+    } else if score.best_tenths >= BEST_SHOT_MIN_TENTHS {
+        // 9.0 gives 30, 10.8 gives 66.
+        (HighlightKind::BestShot, ramp(best, 90.0, 108.0, 30.0, 66.0))
+    } else {
+        (HighlightKind::BestShot, 0.0)
+    };
+    facts.score(kind, best, f64::from(best_points), weight);
+
     let shots = input.shots.len();
-    if shots >= AVERAGE_MIN_SHOTS {
-        // Below 8.0 the average is not a point to show.
-        if score.mean_tenths >= 80.0 {
-            let weight = ramp(score.mean_tenths, 80.0, 104.0, 34.0, 86.0);
-            add(HighlightKind::Average, score.mean_tenths, weight);
+    let many = shots >= AVERAGE_MIN_SHOTS;
+    // Below 8.0 the average and the total are not points to show.
+    let good = |mean: f64, low: f64, high: f64| {
+        if mean >= 80.0 {
+            ramp(mean, 80.0, 104.0, low, high)
+        } else {
+            0.0
         }
-        let trend = &statistics.trend;
-        if let (Some(first), Some(second)) =
-            (trend.first_half_avg_tenths, trend.second_half_avg_tenths)
-        {
-            let gain = second - first;
-            if gain >= FINISH_MIN_TENTHS {
-                let weight = ramp(gain, FINISH_MIN_TENTHS, 10.0, 52.0, 68.0);
-                add(HighlightKind::StrongFinish, gain, weight);
-            }
+    };
+    let weight_of = |low, high| {
+        if many {
+            good(score.mean_tenths, low, high)
+        } else {
+            0.0
         }
-        if let Some(hold) = mean_hold(input).filter(|pct| *pct >= 50.0) {
-            add(
-                HighlightKind::Hold,
-                hold,
-                ramp(hold, 50.0, 95.0, 45.0, 80.0),
-            );
+    };
+    facts.score(
+        HighlightKind::Average,
+        score.mean_tenths,
+        score.mean_int,
+        weight_of(34.0, 86.0),
+    );
+    facts.score(
+        HighlightKind::Total,
+        statistics.total_tenths as f64,
+        statistics.total_int as f64,
+        weight_of(32.0, 50.0),
+    );
+    let trend = &statistics.trend;
+    if let (Some(first), Some(second)) = (trend.first_half_avg_tenths, trend.second_half_avg_tenths)
+    {
+        let gain = second - first;
+        if many && gain >= FINISH_MIN_TENTHS {
+            let weight = ramp(gain, FINISH_MIN_TENTHS, 10.0, 52.0, 68.0);
+            facts.add(HighlightKind::StrongFinish, gain, weight);
         }
+    }
+    if let Some(hold) = mean_hold(input) {
+        let weight = if hold >= 50.0 {
+            ramp(hold, 50.0, 95.0, 45.0, 80.0)
+        } else {
+            0.0
+        };
+        facts.add(HighlightKind::Hold, hold, weight);
     }
     // The best of one series is the total, so it needs two of them.
     let complete = statistics.series.iter().filter(|series| series.complete);
     if complete.clone().count() >= 2 {
-        let best = complete.max_by(|a, b| a.average_tenths.total_cmp(&b.average_tenths));
-        if let Some(series) = best.filter(|series| series.average_tenths >= 80.0) {
-            let weight = ramp(series.average_tenths, 80.0, 104.0, 36.0, 82.0);
-            add(
+        // Of equal series, the first one is the best.
+        let best = complete
+            .rev()
+            .max_by(|a, b| a.average_tenths.total_cmp(&b.average_tenths));
+        if let Some(series) = best {
+            facts.score(
                 HighlightKind::BestSeries,
                 series.total_tenths as f64,
-                weight,
+                series.total_int as f64,
+                good(series.average_tenths, 36.0, 82.0),
             );
         }
     }
-    add(
+    facts.add(
         HighlightKind::Shots,
         shots as f64,
         ramp(shots as f64, 1.0, 120.0, 20.0, 60.0),
     );
 
-    // A stable sort: equal weights keep the order above.
-    found.sort_by(|a, b| b.weight.total_cmp(&a.weight));
-    found.truncate(MAX_HIGHLIGHTS);
     Some(Highlights {
-        highlights: found,
-        best_shot: score.best_shot,
-        best_tenths: score.best_tenths,
+        highlights: facts.sorted(),
+        best_shot: decimal.best_shot,
+        best_tenths: decimal.best_tenths,
     })
 }
 
@@ -182,7 +257,7 @@ fn ramp(value: f64, from: f64, to: f64, low: f64, high: f64) -> f64 {
 }
 
 /// The runs and the numbers of tens, and the lowest ring of the session.
-fn shots_in_the_ten(shots: &[SessionShot], add: &mut impl FnMut(HighlightKind, f64, f64)) {
+fn shots_in_the_ten(shots: &[SessionShot], facts: &mut Facts) {
     let (mut run, mut longest) = (0_usize, 0_usize);
     for shot in shots {
         run = if shot.score_int >= 10 { run + 1 } else { 0 };
@@ -190,41 +265,40 @@ fn shots_in_the_ten(shots: &[SessionShot], add: &mut impl FnMut(HighlightKind, f
     }
     if longest >= RUN_MIN_SHOTS {
         let weight = ramp(longest as f64, 3.0, 10.0, 60.0, 92.0);
-        add(HighlightKind::TensInARow, longest as f64, weight);
+        facts.add(HighlightKind::TensInARow, longest as f64, weight);
     }
     let tens = shots.iter().filter(|shot| shot.score_int >= 10).count();
     let share = tens as f64 / shots.len().max(1) as f64;
     // All tens are the run of tens already.
-    if tens >= RUN_MIN_SHOTS && tens > longest {
-        add(
-            HighlightKind::Tens,
-            tens as f64,
-            ramp(share, 0.0, 0.8, 42.0, 78.0),
-        );
+    if tens > 0 {
+        let new = tens >= RUN_MIN_SHOTS && tens > longest;
+        let weight = if new {
+            ramp(share, 0.0, 0.8, 42.0, 78.0)
+        } else {
+            0.0
+        };
+        facts.add(HighlightKind::Tens, tens as f64, weight);
     }
     let inner = shots.iter().filter(|shot| shot.inner_ten).count();
-    if inner >= RUN_MIN_SHOTS {
+    if inner > 0 {
         let share = inner as f64 / shots.len() as f64;
-        add(
-            HighlightKind::InnerTens,
-            inner as f64,
-            ramp(share, 0.0, 0.5, 40.0, 76.0),
-        );
+        let weight = if inner >= RUN_MIN_SHOTS {
+            ramp(share, 0.0, 0.5, 40.0, 76.0)
+        } else {
+            0.0
+        };
+        facts.add(HighlightKind::InnerTens, inner as f64, weight);
     }
     let lowest = shots.iter().map(|shot| shot.score_int).min().unwrap_or(0);
     if shots.len() >= AVERAGE_MIN_SHOTS && (7..10).contains(&lowest) {
         let weight = ramp(f64::from(lowest), 7.0, 9.0, 44.0, 84.0);
-        add(HighlightKind::EachShotAtLeast, f64::from(lowest), weight);
+        facts.add(HighlightKind::EachShotAtLeast, f64::from(lowest), weight);
     }
 }
 
 /// The average and the best series against the other sessions with the same
 /// discipline, preset and fire mode.
-fn personal_bests(
-    input: &HighlightsInput,
-    statistics: &SessionStatistics,
-    add: &mut impl FnMut(HighlightKind, f64, f64),
-) {
+fn personal_bests(input: &HighlightsInput, statistics: &SessionStatistics, facts: &mut Facts) {
     let shots_of = |entry: &ProgressEntry| entry.result_shots.unwrap_or(entry.shots) as usize;
     let Some(this) = input.history.iter().find(|e| e.id == input.session_id) else {
         return;
@@ -245,19 +319,31 @@ fn personal_bests(
         return;
     }
     if let Some(score) = &statistics.score {
-        let best = others
-            .iter()
-            .map(|entry| entry.total_tenths as f64 / shots_of(entry) as f64)
-            .fold(0.0, f64::max);
-        if score.mean_tenths > best {
-            add(HighlightKind::BestAverageEver, score.mean_tenths, 100.0);
+        // Without the total of each other session, no best is sure.
+        let best = others.iter().try_fold(0.0, |best: f64, entry| {
+            let total = entry.totals(input.score_mode).0?;
+            Some(best.max(total as f64 / shots_of(entry) as f64))
+        });
+        if best.is_some_and(|best| score.mean_tenths > best) {
+            facts.score(
+                HighlightKind::BestAverageEver,
+                score.mean_tenths,
+                score.mean_int,
+                100.0,
+            );
         }
     }
+    let known = |entry: &&ProgressEntry| entry.totals(input.score_mode).0.is_some();
+    let before = others
+        .iter()
+        .flat_map(|entry| entry.totals(input.score_mode).1)
+        .max()
+        .filter(|_| others.iter().all(known));
     let series = statistics.series.iter().filter(|series| series.complete);
-    let before = others.iter().flat_map(|entry| &entry.series_tenths).max();
-    if let (Some(best), Some(before)) = (series.map(|s| s.total_tenths).max(), before) {
-        if best > *before {
-            add(HighlightKind::BestSeriesEver, best as f64, 96.0);
+    if let (Some(best), Some(before)) = (series.max_by_key(|s| s.total_tenths), before) {
+        if best.total_tenths > before {
+            let (total, points) = (best.total_tenths as f64, best.total_int as f64);
+            facts.score(HighlightKind::BestSeriesEver, total, points, 96.0);
         }
     }
 }
@@ -303,13 +389,23 @@ mod tests {
         .expect("entry")
     }
 
+    /// The automatic selection.
+    fn automatic(result: &Highlights) -> impl Iterator<Item = &Highlight> {
+        result.highlights.iter().filter(|h| h.automatic)
+    }
+
     fn kinds(result: &Highlights) -> Vec<HighlightKind> {
-        result.highlights.iter().map(|h| h.kind).collect()
+        automatic(result).map(|h| h.kind).collect()
     }
 
     fn value(result: &Highlights, kind: HighlightKind) -> Option<f64> {
+        automatic(result).find(|h| h.kind == kind).map(|h| h.value)
+    }
+
+    /// A fact that the user can select: the value and the whole points.
+    fn fact(result: &Highlights, kind: HighlightKind) -> Option<(f64, Option<f64>)> {
         let found = result.highlights.iter().find(|h| h.kind == kind);
-        found.map(|h| h.value)
+        found.map(|h| (h.value, h.points))
     }
 
     #[test]
@@ -360,7 +456,8 @@ mod tests {
         let mut tenths = vec![103_u16, 105, 101, 104, 106, 102, 105, 98, 97, 101];
         tenths.extend([102, 99, 104, 95, 103, 101, 100, 96, 104, 108]);
         let result = session_highlights(&input(&tenths)).expect("highlights");
-        assert_eq!(result.highlights.len(), MAX_HIGHLIGHTS);
+        assert_eq!(automatic(&result).count(), MAX_HIGHLIGHTS);
+        assert_eq!(value(&result, HighlightKind::Shots), Some(20.0));
         assert_eq!(value(&result, HighlightKind::TensInARow), Some(7.0));
         assert_eq!(value(&result, HighlightKind::EachShotAtLeast), Some(9.0));
         assert_eq!((result.best_shot, result.best_tenths), (20, 108));
@@ -372,6 +469,15 @@ mod tests {
         let tenths = [31, 52, 44, 60, 38, 71, 66, 82, 75, 91_u16];
         let result = session_highlights(&input(&tenths)).expect("highlights");
         assert_eq!(value(&result, HighlightKind::Average), None);
+        // The user can select the average and the total all the same.
+        assert_eq!(
+            fact(&result, HighlightKind::Average),
+            Some((61.0, Some(58.0)))
+        );
+        assert_eq!(
+            fact(&result, HighlightKind::Total),
+            Some((610.0, Some(580.0)))
+        );
         assert_eq!(kinds(&result)[0], HighlightKind::StrongFinish);
         assert_eq!(value(&result, HighlightKind::BestShot), Some(91.0));
         assert_eq!(value(&result, HighlightKind::Shots), Some(10.0));
@@ -403,5 +509,64 @@ mod tests {
         let result = session_highlights(&input(&[0, 31])).expect("highlights");
         assert_eq!(kinds(&result), [HighlightKind::Shots]);
         assert_eq!(session_highlights(&input(&[])), None);
+    }
+
+    /// FR-REP-010 "Integer scores in the image": the facts of integer
+    /// scoring, also the personal bests.
+    #[test]
+    fn fr_rep_010_integer_scores() {
+        let mut session = input(&[[99_u16; 10], [100; 10]].concat());
+        session.score_mode = ScoreMode::Integer;
+        let result = session_highlights(&session).expect("highlights");
+        assert_eq!(
+            fact(&result, HighlightKind::Total),
+            Some((1900.0, Some(1900.0)))
+        );
+        assert_eq!(
+            fact(&result, HighlightKind::Average),
+            Some((95.0, Some(95.0)))
+        );
+        assert_eq!(
+            fact(&result, HighlightKind::BestSeries),
+            Some((1000.0, Some(1000.0)))
+        );
+        // 10.9 has no name in integer scoring; the picture keeps that shot.
+        let mut session = input(&[104, 109]);
+        session.score_mode = ScoreMode::Integer;
+        let result = session_highlights(&session).expect("highlights");
+        assert_eq!(fact(&result, HighlightKind::PerfectShot), None);
+        assert_eq!(
+            fact(&result, HighlightKind::BestShot),
+            Some((100.0, Some(100.0)))
+        );
+        assert_eq!((result.best_shot, result.best_tenths), (2, 109));
+
+        // 9.7 is the best decimal average, and 9.0 is not the best integer average.
+        let whole = |id: &str, total: u64| {
+            let mut other = entry(id, &[96; 20]);
+            (other.total_int, other.series_int) = (Some(total), Some(vec![total / 2; 2]));
+            other
+        };
+        let mut session = input(&[97; 20]);
+        session.history = vec![
+            whole("this", 180),
+            whole("a", 184),
+            whole("b", 170),
+            whole("c", 170),
+        ];
+        let best = |session: &HighlightsInput| {
+            fact(
+                &session_highlights(session).expect("highlights"),
+                HighlightKind::BestAverageEver,
+            )
+        };
+        assert_eq!(best(&session), Some((97.0, Some(90.0))));
+        session.score_mode = ScoreMode::Integer;
+        assert_eq!(best(&session), None);
+        session.history[1] = whole("a", 178);
+        assert_eq!(best(&session), Some((90.0, Some(90.0))));
+        // The integer total of one session is not known.
+        session.history[1].total_int = None;
+        assert_eq!(best(&session), None);
     }
 }

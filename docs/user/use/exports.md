@@ -20,11 +20,14 @@ If the spreadsheet puts all values in one column, or shows a position that is 10
 **Share image** next to the title of a History session makes an image for social media. OOSST looks for the best points of the session, for example a personal best, tens in a row or the best shot.
 
 1. Click **Share image**.
-2. Select the format: **Post (4:5)** or **Story (9:16)**.
-3. Select the picture: **Best shot with its trace** or **All shots**.
-4. Click **Save image**. On this computer and on pages with HTTPS, **Share…** gives the image to another app.
+2. Select the scores: **Decimal**, **Integer** or **Decimal and integer**.
+3. Select the **Headline**, or keep the automatic one.
+4. Under **Facts below the target**, select what the image shows, for example the number of shots, the total or the average. You can select up to 8 facts. **Automatic selection** lets OOSST select.
+5. Select the picture: **Best shot with its trace** or **All shots**.
+6. Select the format: **Post (4:5)** or **Story (9:16)**.
+7. Click **Save image**. On this computer and on pages with HTTPS, **Share…** gives the image to another app.
 
-The image shows your name only when you turn on **Show the shooter name**. OOSST does not send the image. You decide where it goes.
+The image shows your name only when you turn on **Show the shooter name**. The browser keeps the other choices for your next image. OOSST does not send the image. You decide where it goes.
 
 ## Import a session file
 

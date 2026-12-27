@@ -38,6 +38,7 @@ All view settings go through one helper, `web/src/viewSettings.ts`. A key is `oo
 | `analysis.preferences` | Control time, metric columns and graphs of History | core `AnalysisPreferences` |
 | `ui.shortcuts` | Changed shortcut keys (action → keys) | §5.1 table |
 | `history.scope` | Scope filters of the History session list: `discipline`, `mode` (preset id), `from` and `to` (local days, `YYYY-MM-DD`; empty = no filter) (§6) | all empty |
+| `history.share_options` | The choices of the share image (§6.5): format, picture, scores, headline, facts, date and session name | post, trace, the score display, automatic, automatic, on, off |
 | `history.tab` | Sub-tab of History: `sessions` (one session) or `progress` (§6) | `sessions` |
 | `tools.discipline`, `tools.practice_distance_m`, `tools.eye_offset_m`, `tools.eye_height_m`, `tools.lens.pixel_pitch_um`, `tools.lens.black_px`, `tools.sight.*`, `tools.print.*` | Inputs of the Tools view (§9). A value that the schema refuses stays on the page with a message and is not stored. | `tools.*` |
 | `live.signals` | Signal choice of this client: `play`, `visual` or `mute` (`12` §3.3) | `display.signals`; null gives `play` for the `owner` and `visual` for a `coach` or a `viewer` |
@@ -488,15 +489,20 @@ Trend and Score-by-aiming-time charts are also available. Every graph supports *
 
 ### 6.5 Share image
 The History session header has the button **Share image** next to the session title (FR-REP-010). A session without a shot in its statistics does not have the button. A session with only sighters shows its sighters. The dialog shows a preview of the image and these choices:
+- **Scores:** decimal, integer, or both, for example "98.7 / 94". The first value is the score display of the browser (§1.3). With integer scores, the facts and their order are the ones of integer scoring.
+- **Headline:** the strongest fact, or a fact that the user selects.
+- **Facts below the target:** a list of all facts of the session with their values. At first the automatic selection of the core is on; the number of shots is always in it. The user can switch on up to 8 facts. **Automatic selection** goes back to the selection of the core.
 - **Format:** post (1080 × 1350 px) or story (1080 × 1920 px).
 - **Picture:** the best shot with its trace from 4 s before the shot to 0.3 s after it, or all shots. After a target swap, the picture shows the face of the best shot.
-- **Show the shooter name:** off at first. **Show the date:** on at first. The dialog does not keep the choices.
+- **Show the shooter name:** off at first. **Show the session name:** off at first. **Show the date:** on at first.
+
+The browser keeps the choices for the next image (`history.share_options`, §1.1), but not **Show the shooter name**: the name is private until the user shows it, each time. A selected fact that a session does not have is not in its image.
 
 From top to bottom, the image has:
 1. The mark of OOSST, the discipline, the fire mode and the date. A simulator session has the word "Simulator".
-2. The headline: the strongest highlight (`11` §6.1).
-3. The target with the picture.
-4. Up to four other highlights.
+2. The headline (`11` §6.1).
+3. The target with the picture, and the session name when it is on.
+4. The facts, at most four in a row.
 5. A short description of OOSST and the address of the project.
 
 The image has one dark look, also with the light theme. The browser draws it on a canvas (`web/src/share/shareImage.ts`). **Save image** downloads `<session title>-share.png`. **Share…** gives the file to an app of the device (Web Share API). A browser shows this button only for a page of this computer or a page with HTTPS. OOSST sends the image nowhere (NFR-SEC-002).
