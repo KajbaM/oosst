@@ -1731,6 +1731,13 @@
           "description": "Tracking without accepting shots (FR-PAR-008).",
           "type": "boolean",
           "x-oosst-level": "advanced"
+        },
+        "start_with_sighters": {
+          "default": true,
+          "description": "A session that starts with a free phase starts with the sighter\ntoggle on (FR-SES-005, docs/12 §4).",
+          "type": "boolean",
+          "x-oosst-level": "basic",
+          "x-scope": "app"
         }
       },
       "type": "object",
@@ -2637,7 +2644,8 @@
         "discard_undo_s": 10,
         "out_of_window_policy": null,
         "pause_stops_timer": true,
-        "preview_mode": false
+        "preview_mode": false,
+        "start_with_sighters": true
       }
     },
     "shot": {

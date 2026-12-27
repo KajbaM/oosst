@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { openSettings } from './settingsNav';
+import { practiceAppSettings } from './appSettings';
 
 // The camera preview of the Settings view (docs/13 §7.1): the focus bar
 // (FR-CAL-003) and the fixed position (FR-SET-013), in the simple mode. The test starts its own station on its own port, with the
@@ -30,7 +31,7 @@ test.beforeAll(async ({ request }) => {
         OOSST_PORT: String(port),
         OOSST_HISTORY_PATH: join(tmpdir(), `oosst-e2e-camera-${id}.db`),
         OOSST_SETTINGS_PATH: join(tmpdir(), `oosst-e2e-camera-${id}.json`),
-        OOSST_APP_SETTINGS_PATH: join(tmpdir(), `oosst-e2e-camera-${id}-app.json`),
+        OOSST_APP_SETTINGS_PATH: practiceAppSettings(join(tmpdir(), `oosst-e2e-camera-${id}-app.json`)),
       },
       stdio: 'ignore',
     },

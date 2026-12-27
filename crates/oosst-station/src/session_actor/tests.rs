@@ -442,6 +442,11 @@ async fn fr_sim_001_session_requires_explicit_start_and_scores_simulated_shot() 
 pub(super) fn simulator_actor(target_id: &str) -> (Actor, broadcast::Receiver<ServerEvent>) {
     let (events, receiver) = broadcast::channel(1 << 16);
     let mut actor = Actor::new(events);
+    // Most tests count practice shots from the first shot. The default is
+    // tested in `fr_ses_005_free_training_starts_with_sighters_by_default`.
+    Arc::make_mut(&mut actor.settings)
+        .session
+        .start_with_sighters = false;
     actor
         .new_session(spec("simulated", target_id, "simulator"))
         .expect("session");

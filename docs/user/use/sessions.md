@@ -19,12 +19,14 @@ A session contains your shots, traces and notes from start to end. OOSST saves i
 | Control | What it does |
 |---|---|
 | **Undo shot** | Deletes the last valid shot. Each row in the shot table also has buttons to delete or restore the shot. Other buttons exclude the shot from the statistics or include it again. |
-| **Sighters on** / **Sighters off** | Marks the next shots as sighters (S01, S02, …) in free training. |
+| **Sighters on** / **Sighters off** | Marks the next shots as sighters (S01, S02, …) in free training. A sighter does not count in the result. |
 | **Preview on** / **Preview off** | Keeps the trace, but does not count shots. Use it for warm-up shots. |
 | **Adjust last shot** | Moves the last shot to the real hole and corrects the zero for the next shots. |
 | The pause button (**Pause session**, key P) | Stops the timers and refuses shots. Click **Resume** to continue. |
 | **Next phase** | Ends the current phase of a match mode, for example the sighting phase. |
 | **End session** | Ends the session and shows the summary. |
+
+Free training starts with **Sighters on**. The target shows a triangle in the top right corner while the next shot is a sighter. When you are ready to count your shots, click **Sighters on**: the button then shows **Sighters off**. To start each session without sighters, turn off **Start free training with sighters** in **Settings**.
 
 OOSST keeps the computer and its screen awake during the session, and for 10 minutes after a pause or the end. Do not close the lid of a laptop: it then goes to sleep, and OOSST detects no shots. After the sleep, the session is paused. Select **Resume** to continue. The time of the phase does not run during the sleep. A connected tablet uses its own screen timeout.
 

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { stopStation } from './stationProcess';
+import { practiceAppSettings } from './appSettings';
 
 // The sound event log panel of the Coach view (FR-COACH-006) and E2E-14
 // (FR-SHOT-010, docs/19 §2). The tests start their own simulator station
@@ -54,7 +55,7 @@ test.beforeAll(async ({ request, browser }) => {
         OOSST_PORT: String(port),
         OOSST_HISTORY_PATH: join(folder, 'oosst.db'),
         OOSST_SETTINGS_PATH: join(folder, 'settings.json'),
-        OOSST_APP_SETTINGS_PATH: join(folder, 'app.json'),
+        OOSST_APP_SETTINGS_PATH: practiceAppSettings(join(folder, 'app.json')),
       },
       stdio: 'ignore',
     },

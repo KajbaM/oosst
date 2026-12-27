@@ -162,6 +162,7 @@ export default function ShotDrawer({ context, selection }: CoachPanelProps) {
           trace={recorded.trace}
           recorded
           live={recorded.shot ? recorded.live : null}
+          sighter={shot.kind === 'sighter'}
           selectedShotNumber={shot.number}
           shots={shownShots}
           seekRef={seekRef}

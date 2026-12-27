@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { stopStation } from './stationProcess';
+import { practiceAppSettings } from './appSettings';
 
 // The calibration panel of the Coach view (FR-COACH-008, docs/13 §5.2).
 // The test starts its own simulator station with a camera session and a
@@ -85,7 +86,7 @@ test.beforeAll(async ({ request }) => {
         OOSST_PORT: String(port),
         OOSST_HISTORY_PATH: join(folder, 'oosst.db'),
         OOSST_SETTINGS_PATH: join(folder, 'settings.json'),
-        OOSST_APP_SETTINGS_PATH: join(folder, 'app.json'),
+        OOSST_APP_SETTINGS_PATH: practiceAppSettings(join(folder, 'app.json')),
       },
       stdio: 'ignore',
     },

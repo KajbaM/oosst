@@ -271,6 +271,7 @@ export const SETTINGS_FORM_GROUPS = [
     id: 'sessions',
     paths: [
       'session.default_preset',
+      'session.start_with_sighters',
       'session.preview_mode',
       'session.pause_stops_timer',
       'session.out_of_window_policy',

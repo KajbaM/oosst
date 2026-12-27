@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { stopStation } from './stationProcess';
+import { practiceAppSettings } from './appSettings';
 
 // Replay session selection (FR-REP-001, docs/13 §6). The tests start their
 // own station, so a session of another test cannot change the running
@@ -29,7 +30,7 @@ test.beforeAll(async ({ request }) => {
         OOSST_PORT: String(port),
         OOSST_HISTORY_PATH: join(folder, 'oosst.db'),
         OOSST_SETTINGS_PATH: join(folder, 'settings.json'),
-        OOSST_APP_SETTINGS_PATH: join(folder, 'app.json'),
+        OOSST_APP_SETTINGS_PATH: practiceAppSettings(join(folder, 'app.json')),
       },
       stdio: 'ignore',
     },

@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { practiceAppSettings } from './appSettings';
 
 // Delete a saved session from History (FR-REP-008, docs/13 §6). The test
 // starts its own station with an empty library, so the deletes never touch
@@ -25,7 +26,7 @@ test.beforeAll(async ({ request }) => {
         OOSST_PORT: String(port),
         OOSST_HISTORY_PATH: join(tmpdir(), `oosst-e2e-delete-${id}.db`),
         OOSST_SETTINGS_PATH: join(tmpdir(), `oosst-e2e-delete-${id}.json`),
-        OOSST_APP_SETTINGS_PATH: join(tmpdir(), `oosst-e2e-delete-${id}-app.json`),
+        OOSST_APP_SETTINGS_PATH: practiceAppSettings(join(tmpdir(), `oosst-e2e-delete-${id}-app.json`)),
       },
       stdio: 'ignore',
     },

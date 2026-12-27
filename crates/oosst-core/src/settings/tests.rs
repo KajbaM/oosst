@@ -605,6 +605,7 @@ const BASIC_KEYS: &[&str] = &[
     "orientation.mirror_v",
     "orientation.rotate",
     "session.default_preset",
+    "session.start_with_sighters",
     "shot.untaught_fire_kind",
     "station.lane_name",
     "station.lane_number",

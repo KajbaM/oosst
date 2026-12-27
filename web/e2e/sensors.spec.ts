@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { openSettings } from './settingsNav';
 import { stopStation } from './stationProcess';
+import { practiceAppSettings } from './appSettings';
 
 // The external sensors from the settings to History (FR-SEN-002, FR-SEN-006,
 // FR-SEN-009, FR-SEN-010). The test starts its own station with the four
@@ -62,7 +63,7 @@ test.beforeAll(async ({ request }) => {
         OOSST_PORT: String(port),
         OOSST_HISTORY_PATH: join(folder, 'oosst.db'),
         OOSST_SETTINGS_PATH: join(folder, 'settings.json'),
-        OOSST_APP_SETTINGS_PATH: join(folder, 'app.json'),
+        OOSST_APP_SETTINGS_PATH: practiceAppSettings(join(folder, 'app.json')),
       },
       stdio: 'ignore',
     },

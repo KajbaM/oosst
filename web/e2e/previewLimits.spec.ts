@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { openSettings, selectSettingsGroup } from './settingsNav';
+import { practiceAppSettings } from './appSettings';
 
 // FR-SET-001: the preview limits of this browser (`preview.max_fps`,
 // `preview.max_width`, scope client) go to the station as query parameters
@@ -31,7 +32,7 @@ test.beforeAll(async ({ request }) => {
         OOSST_PORT: String(port),
         OOSST_HISTORY_PATH: join(tmpdir(), `oosst-e2e-preview-${id}`, 'oosst.db'),
         OOSST_SETTINGS_PATH: join(tmpdir(), `oosst-e2e-preview-${id}.json`),
-        OOSST_APP_SETTINGS_PATH: join(tmpdir(), `oosst-e2e-preview-${id}-app.json`),
+        OOSST_APP_SETTINGS_PATH: practiceAppSettings(join(tmpdir(), `oosst-e2e-preview-${id}-app.json`)),
       },
       stdio: 'ignore',
     },

@@ -357,6 +357,34 @@ fn fr_cal_011_rescore_updates_counted_values_with_an_audit_entry() {
     assert_eq!(sim.state.shots[1].counted_tenths, 0);
 }
 
+/// FR-SES-005: with the default settings, a session that starts with a free
+/// phase starts with sighters. The other sessions do not change.
+#[test]
+fn fr_ses_005_free_training_starts_with_sighters() {
+    let defaults = SessionSettings::default();
+    assert!(defaults.start_with_sighters);
+    let mut sim = Sim::with_settings("free_training", &defaults, "t");
+    assert!(sim.state.sighter);
+    assert_eq!(sim.state.current_shot_kind(), Some(ShotKind::Sighter));
+    let first = created(&sim.shot(S, score(8, 80))).expect("sighter");
+    assert_eq!((first.kind, first.number), (ShotKind::Sighter, Some(1)));
+    sim.cmd(2 * S, Command::SetSighter { on: false });
+    assert_eq!(sim.state.current_shot_kind(), Some(ShotKind::Practice));
+    let second = created(&sim.shot(3 * S, score(9, 90))).expect("practice");
+    assert_eq!((second.kind, second.number), (ShotKind::Practice, Some(1)));
+
+    // Other first phases: the switch stays off, the phase gives the kind.
+    let zero = Sim::with_settings("quick_zero_then_free", &defaults, "t");
+    assert!(!zero.state.sighter);
+    assert_eq!(zero.state.current_shot_kind(), Some(ShotKind::Calibration));
+    let mut ap = Sim::with_settings("issf_10m_ap_qualification", &defaults, "ap");
+    assert!(!ap.state.sighter);
+    ap.try_cmd(0, Command::Start).ok();
+    assert_eq!(ap.state.current_shot_kind(), Some(ShotKind::Sighter));
+    ap.cmd(S, Command::NextPhase);
+    assert_eq!(ap.state.current_shot_kind(), Some(ShotKind::Match));
+}
+
 /// Q-SES-3: the sighter switch marks the shots that are fired after it.
 #[test]
 fn fr_ses_005_the_sighter_switch_at_the_shot_time_counts() {

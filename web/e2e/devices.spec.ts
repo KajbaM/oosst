@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { openAdvanced, openSettings, selectSettingsGroup } from './settingsNav';
+import { practiceAppSettings } from './appSettings';
 
 // Device tests need a station with simulated devices (`--simulate
 // testdata/scenarios/e2e_devices.json`): a 100 fps GREY 160×120 camera on a
@@ -44,7 +45,7 @@ test.beforeAll(async ({ request }) => {
         OOSST_PORT: String(port),
         OOSST_HISTORY_PATH: join(tmpdir(), `oosst-e2e-devices-${id}.db`),
         OOSST_SETTINGS_PATH: join(tmpdir(), `oosst-e2e-devices-${id}.json`),
-        OOSST_APP_SETTINGS_PATH: join(tmpdir(), `oosst-e2e-devices-${id}-app.json`),
+        OOSST_APP_SETTINGS_PATH: practiceAppSettings(join(tmpdir(), `oosst-e2e-devices-${id}-app.json`)),
       },
       stdio: 'ignore',
     },

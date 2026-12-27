@@ -31,9 +31,19 @@ async fn set_kind(port: u16, id: &str, body: Value) -> (u16, Value) {
     .await
 }
 
-/// Creates a free training session and records `count` simulator shots.
+/// Creates a free training session without sighters and records `count`
+/// simulator shots.
 /// Returns the session id.
 async fn session_with_shots(port: u16, title: &str, count: usize) -> String {
+    // The tests change the kind of practice shots.
+    let (status, body) = json_request(
+        port,
+        "PATCH",
+        "/api/v1/settings/app",
+        Some(json!({"session": {"start_with_sighters": false}})),
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
     let (status, created) = json_request(
         port,
         "POST",

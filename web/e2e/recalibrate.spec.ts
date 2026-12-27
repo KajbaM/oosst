@@ -4,6 +4,7 @@ import { copyFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { practiceAppSettings } from './appSettings';
 
 // Recalibration of a stored session in History (FR-CAL-014, FR-DATA-007,
 // docs/13 §6.4). The test starts its own station on a copy of the
@@ -41,7 +42,7 @@ test.beforeAll(async ({ request }) => {
         OOSST_PORT: String(port),
         OOSST_HISTORY_PATH: history,
         OOSST_SETTINGS_PATH: join(tmpdir(), `oosst-e2e-recalibrate-${id}.json`),
-        OOSST_APP_SETTINGS_PATH: join(tmpdir(), `oosst-e2e-recalibrate-${id}-app.json`),
+        OOSST_APP_SETTINGS_PATH: practiceAppSettings(join(tmpdir(), `oosst-e2e-recalibrate-${id}-app.json`)),
       },
       stdio: 'ignore',
     },

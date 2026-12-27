@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { openSettings, selectSettingsGroup, SETTINGS_GROUP_NAMES } from './settingsNav';
+import { practiceAppSettings } from './appSettings';
 
 /**
  * Keyboard pass (docs/20 M9, NFR-USA-003, docs/13 §1 principle 7 and §12).
@@ -30,7 +31,7 @@ test.beforeAll(async ({ request }) => {
         OOSST_PORT: String(port),
         OOSST_HISTORY_PATH: join(tmpdir(), `oosst-e2e-keyboard-${id}`, 'oosst.db'),
         OOSST_SETTINGS_PATH: join(tmpdir(), `oosst-e2e-keyboard-${id}.json`),
-        OOSST_APP_SETTINGS_PATH: join(tmpdir(), `oosst-e2e-keyboard-${id}-app.json`),
+        OOSST_APP_SETTINGS_PATH: practiceAppSettings(join(tmpdir(), `oosst-e2e-keyboard-${id}-app.json`)),
       },
       stdio: 'ignore',
     },

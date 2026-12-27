@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { removeFolder, stopProcess } from './stationProcess';
 import { openSettings } from './settingsNav';
+import { practiceAppSettings } from './appSettings';
 
 // The calibration wizard UI (FR-CAL-007, docs/13 §7.5) against the
 // simulator. Each test starts its own station on a free port with the `cal_*` scenario
@@ -75,7 +76,7 @@ async function startStation(
     ...process.env,
     OOSST_PORT: String(port),
     OOSST_SETTINGS_PATH: join(folder, 'settings.json'),
-    OOSST_APP_SETTINGS_PATH: join(folder, 'app.json'),
+    OOSST_APP_SETTINGS_PATH: practiceAppSettings(join(folder, 'app.json')),
   };
   if (defaultLibrary) {
     delete env.OOSST_HISTORY_PATH;

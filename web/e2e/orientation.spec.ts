@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { PreviewStream } from './previewStream';
 import { openSettings } from './settingsNav';
+import { practiceAppSettings } from './appSettings';
 
 // Calibration versions need the library and no simulator (docs/10 §8). The
 // test starts its own station, so no session of another test can refuse
@@ -30,7 +31,7 @@ test.beforeAll(async ({ request }) => {
         OOSST_PORT: String(port),
         OOSST_HISTORY_PATH: join(tmpdir(), `oosst-e2e-orientation-${id}.db`),
         OOSST_SETTINGS_PATH: join(tmpdir(), `oosst-e2e-orientation-${id}.json`),
-        OOSST_APP_SETTINGS_PATH: join(tmpdir(), `oosst-e2e-orientation-${id}-app.json`),
+        OOSST_APP_SETTINGS_PATH: practiceAppSettings(join(tmpdir(), `oosst-e2e-orientation-${id}-app.json`)),
       },
       stdio: 'ignore',
     },

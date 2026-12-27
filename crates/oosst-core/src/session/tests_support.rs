@@ -105,8 +105,13 @@ impl Sim {
         Self { state, log }
     }
 
+    /// A session that starts without sighters, so its first shots count.
     pub fn new(id: &str) -> Self {
-        Self::with_settings(id, &SessionSettings::default(), "session_target")
+        let settings = SessionSettings {
+            start_with_sighters: false,
+            ..SessionSettings::default()
+        };
+        Self::with_settings(id, &settings, "session_target")
     }
 
     pub fn try_cmd(&mut self, t: i64, command: Command) -> Result<Vec<Effect>, SessionError> {

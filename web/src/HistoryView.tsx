@@ -1090,6 +1090,7 @@ export default function HistoryView({
                       trace={episodeNumber === null ? trace : recordedEpisode.trace}
                       recorded
                       live={episodeNumber === null && shot ? recordedLive : null}
+                      sighter={episodeNumber === null && selectedShot?.kind === 'sighter'}
                       selectedShotNumber={shotNumber}
                       shots={episodeNumber === null ? shownShots : []}
                       seekRef={seekRef}

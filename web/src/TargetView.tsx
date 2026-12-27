@@ -35,6 +35,7 @@ import {
   drawGroupOverlay,
   drawSegments,
   drawShots,
+  drawSighterMark,
   drawTargetFace,
   drawTenGlow,
   prepareCanvas,
@@ -90,6 +91,8 @@ interface Props {
   trace: (TraceState & Partial<Pick<TraceRender, 'segments'>>) | null;
   shots: Shot[];
   recorded?: boolean;
+  /** The next shot is a sighter, or the selected shot was one (FR-LIVE-010). */
+  sighter?: boolean;
   selectedShotNumber?: number | null;
   /** Draws the trace with the display settings. Keep the function while the target stays. */
   renderStyled: (
@@ -273,6 +276,7 @@ function TargetViewContent({
   trace,
   shots,
   recorded = false,
+  sighter = false,
   selectedShotNumber,
   renderStyled,
   seekRef,
@@ -672,17 +676,19 @@ function TargetViewContent({
     const geometryKey = `${revision}|${pixels}|${centerX}|${centerY}|${scale}`;
 
     // Static layer: redrawn only when the view or the target changes.
-    const faceKey = `${geometryKey}|${faceDefinition}|${display.paper_color}|${display.show_rings}|${display.show_inner_ten}|${display.show_ring_numbers}`;
+    const faceKey = `${geometryKey}|${faceDefinition}|${display.paper_color}|${display.show_rings}|${display.show_inner_ten}|${display.show_ring_numbers}|${sighter}`;
     if (!faceLayer.current || faceLayer.current.key !== faceKey) {
       const layer = faceLayer.current?.canvas ?? layerCanvas();
       const context = prepareCanvas(layer, pixels);
-      if (context)
+      if (context) {
         drawTargetFace(context, target, view, {
           paper: display.paper_color,
           showRings: display.show_rings,
           showInnerTen: display.show_inner_ten,
           showNumbers: display.show_ring_numbers,
         });
+        if (sighter) drawSighterMark(context);
+      }
       faceLayer.current = { canvas: layer, key: faceKey };
     }
 
@@ -876,6 +882,7 @@ function TargetViewContent({
   }, [
     canvasSize,
     correction,
+    sighter,
     faceDefinition,
     live,
     sessionGroup,
@@ -1411,7 +1418,8 @@ function TargetViewContent({
         <canvas
           ref={canvasRef}
           className={correction ? 'target-canvas correcting' : 'target-canvas'}
-          aria-label={t('target.targetLiveAimingTrace')}
+          aria-label={t(sighter ? 'target.targetLiveAimingTraceSighter' : 'target.targetLiveAimingTrace')}
+          data-sighter={sighter}
           onDoubleClick={
             correction
               ? undefined
