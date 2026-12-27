@@ -207,6 +207,7 @@ test('FR-HUB-004 FR-HUB-003 FR-HUB-005 FR-HUB-006 FR-HUB-007 hub grid of 4 lanes
     await range.getByRole('button', { name: 'Select all' }).click();
     await expect(range.getByText('4 of 4 lanes selected')).toBeVisible();
     await range.getByRole('button', { name: 'End', exact: true }).click();
+    await range.getByRole('button', { name: 'End the selected lanes (4)' }).click();
     await expect(result).toHaveText(/^End: applied on 4 of 4 lanes, within \d+ ms\.$/);
     await range
       .getByLabel('Preset of a new session')

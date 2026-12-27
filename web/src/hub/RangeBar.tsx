@@ -44,12 +44,15 @@ export default function RangeBar({
   const [chosen, setChosen] = useState('');
   const presetId = chosen || (presets.find((preset) => preset.start === 'manual') ?? presets[0])?.id || '';
   const [busy, setBusy] = useState(false);
+  // An ended session cannot continue, so End asks first.
+  const [ending, setEnding] = useState(false);
   const [result, setResult] = useState<RangeResult | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const send = (name: RangeCommandName) => {
     const preset = presets.find((item) => item.id === presetId) ?? null;
     setBusy(true);
+    setEnding(false);
     setError(null);
     requestJson<unknown>('/api/v1/hub/range/command', {
       method: 'POST',
@@ -93,12 +96,23 @@ export default function RangeBar({
             key={name}
             type="button"
             disabled={busy || selected.length === 0 || (name === 'session.new' && !presetId)}
-            onClick={() => send(name)}
+            onClick={() => (name === 'session.end' ? setEnding(true) : send(name))}
           >
             {commandLabel(name)}
           </button>
         ))}
       </div>
+      {ending && selected.length > 0 && (
+        <div className="hub-range-row" role="group" aria-label={t('hub.range.endQuestion')}>
+          <span>{t('hub.range.endHelp')}</span>
+          <button type="button" disabled={busy} onClick={() => send('session.end')}>
+            {t('hub.range.endConfirm', { count: selected.length })}
+          </button>
+          <button type="button" onClick={() => setEnding(false)}>
+            {t('hub.range.endCancel')}
+          </button>
+        </div>
+      )}
       {result && (
         <p className="hub-range-result" role="status">
           {result.spreadMs !== null

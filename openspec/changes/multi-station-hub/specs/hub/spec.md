@@ -141,6 +141,10 @@ Priority: S (Should) · Milestone: - · Ref: 12, 17 §3.7 · Origin: project own
 - **WHEN** one of the selected stations has no calibration and refuses the start
 - **THEN** the hub shows that lane with the reason of the station, and the other lanes start
 
+#### Scenario: End asks first
+- **WHEN** 4 lanes are selected and the user clicks "End" (`web/src/hub/RangeBar.test.tsx`)
+- **THEN** the hub sends no command and asks; it sends the command after "End the selected lanes (4)", and no command after "Cancel"
+
 ### Requirement: FR-HUB-006 Results board
 The hub SHALL show a results board with one row for each lane: the shooter, the discipline, the number of shots, the total score and the series scores, from the shot lists of the stations.
 
