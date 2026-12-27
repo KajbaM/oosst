@@ -15,7 +15,8 @@ use crate::calibration_sync::WizardStorage;
 use oosst_core::geometry::CalibrationParams;
 use oosst_core::session::{Command as EngineCommand, PhaseKind, SessionStatus, ShotKind};
 use oosst_core::wizard::{
-    DeviceInput, OrientationPhase, TaughtShots, Wizard, WizardSample, WizardStep, WizardView,
+    DeviceInput, OrientationPhase, TaughtShots, TriggerOutcome, Wizard, WizardSample, WizardStep,
+    WizardView,
 };
 use serde::Serialize;
 use serde_json::json;
@@ -47,6 +48,15 @@ pub struct WizardStart {
 pub enum WizardRequest {
     Start(Box<WizardStart>),
     Accept,
+    /// Accepts `step` after a trigger (FR-CAL-017). Refused when another
+    /// step is active, for example after a click at the same time.
+    AcceptStep(WizardStep),
+    /// The station stored the result that the trigger accepted.
+    Triggered {
+        step: WizardStep,
+        /// The reason of the stored version; `None` without a new version.
+        version: Option<String>,
+    },
     Retry,
     Skip,
     /// Ends the wizard and its calibration phase.
@@ -65,6 +75,29 @@ pub enum WizardMeasured {
     Taught(TaughtShots),
 }
 
+/// The last shot sound that a wizard step used (FR-CAL-017).
+#[derive(Clone, Debug, Serialize)]
+pub struct WizardTrigger {
+    pub step: WizardStep,
+    /// `accept` is sent when the result is stored.
+    pub outcome: TriggerOutcome,
+    /// The reason of the stored version (`calibration_versions.reason`).
+    pub version: Option<String>,
+    /// Number of the used shot sounds in this wizard run.
+    pub count: u32,
+}
+
+/// What the wizard does with a sound.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SoundUse {
+    /// The sound is a shot candidate.
+    Shot,
+    /// The wizard used the sound: a tap, or a trigger.
+    Used,
+    /// The trigger accepts the result of this step.
+    Accept(WizardStep),
+}
+
 /// The wizard state for clients (`GET /api/v1/calibration/wizard`, the
 /// `calibration.wizard` message on the `state` channel).
 #[derive(Clone, Debug, Serialize)]
@@ -74,6 +107,8 @@ pub struct WizardState {
     pub target_id: Option<String>,
     pub storage: Option<WizardStorage>,
     pub wizard: Option<WizardView>,
+    /// The last trigger, `null` before the first one (FR-CAL-017).
+    pub trigger: Option<WizardTrigger>,
 }
 
 /// The reply to a wizard request.
@@ -93,6 +128,21 @@ pub(crate) struct WizardRun {
     storage: WizardStorage,
     /// The step runs in a target-swap break.
     swap: bool,
+    trigger: Option<WizardTrigger>,
+    /// Number of the used shot sounds.
+    triggers: u32,
+}
+
+impl WizardRun {
+    fn note_trigger(&mut self, step: WizardStep, outcome: TriggerOutcome, version: Option<String>) {
+        self.triggers += 1;
+        self.trigger = Some(WizardTrigger {
+            step,
+            outcome,
+            version,
+            count: self.triggers,
+        });
+    }
 }
 
 impl Actor {
@@ -119,6 +169,12 @@ impl Actor {
                     self.publish_wizard();
                 }
             }
+            WizardRequest::Triggered { step, version } => {
+                if let Some(run) = self.wizard.as_mut() {
+                    run.note_trigger(step, TriggerOutcome::Accept, version);
+                    self.publish_wizard();
+                }
+            }
             action => {
                 let run = self
                     .wizard
@@ -126,8 +182,13 @@ impl Actor {
                     .ok_or("The calibration wizard does not run")?;
                 let before = run.wizard.params().clone();
                 let step = run.wizard.current_step();
+                if let WizardRequest::AcceptStep(expected) = action {
+                    if step != Some(expected) {
+                        return Err("Another wizard step is active".to_owned());
+                    }
+                }
                 match action {
-                    WizardRequest::Accept => {
+                    WizardRequest::Accept | WizardRequest::AcceptStep(_) => {
                         accepted = step;
                         run.wizard.accept()
                     }
@@ -135,6 +196,8 @@ impl Actor {
                     _ => run.wizard.skip(),
                 }
                 .map_err(|error| error.to_string())?;
+                // The reason of an earlier trigger is not correct any more.
+                run.trigger = None;
                 let after = run.wizard.params();
                 changed = (*after != before).then(|| after.clone());
                 self.publish_wizard();
@@ -197,6 +260,8 @@ impl Actor {
             target_id,
             storage,
             swap,
+            trigger: None,
+            triggers: 0,
         });
         self.publish_wizard();
         Ok(())
@@ -313,6 +378,47 @@ impl Actor {
             .is_some_and(|t_us| self.wizard_tap_at(t_us))
     }
 
+    /// A sound during the wizard: a tap of the tap test (FR-CAL-006), a
+    /// trigger that accepts the active step (FR-CAL-017), or a shot
+    /// candidate. `trigger` is `None` when the sound does not pass the
+    /// audio gates of a shot, else it tells if the image quality is good.
+    pub(crate) fn wizard_sound(
+        &mut self,
+        onset_at: std::time::Instant,
+        trigger: Option<bool>,
+    ) -> SoundUse {
+        if self.wizard_tap(onset_at) {
+            return SoundUse::Used;
+        }
+        match (self.session_time(onset_at), trigger) {
+            (Some(t_us), Some(image_ok)) => self.wizard_trigger_at(t_us, image_ok),
+            _ => SoundUse::Shot,
+        }
+    }
+
+    /// A shot sound with the onset on the session clock, µs (FR-CAL-017).
+    pub(crate) fn wizard_trigger_at(&mut self, t_us: i64, image_ok: bool) -> SoundUse {
+        let Some(run) = self.wizard.as_mut() else {
+            return SoundUse::Shot;
+        };
+        let (Some(step), Some(outcome)) = (
+            run.wizard.current_step(),
+            run.wizard.trigger(t_us, image_ok),
+        ) else {
+            return SoundUse::Shot;
+        };
+        tracing::info!(?step, ?outcome, t_us, "shot sound in a wizard step");
+        match outcome {
+            TriggerOutcome::Accept => return SoundUse::Accept(step),
+            TriggerOutcome::Repeated => {}
+            _ => {
+                run.note_trigger(step, outcome, None);
+                self.publish_wizard();
+            }
+        }
+        SoundUse::Used
+    }
+
     /// [`Self::wizard_tap`] with the onset on the session clock, µs.
     pub(crate) fn wizard_tap_at(&mut self, t_us: i64) -> bool {
         let Some(run) = self.wizard.as_mut().filter(|run| run.wizard.wants_taps()) else {
@@ -346,6 +452,7 @@ impl Actor {
                 target_id: Some(run.target_id.clone()),
                 storage: Some(run.storage.clone()),
                 wizard: Some(run.wizard.view()),
+                trigger: run.trigger.clone(),
             },
             None => WizardState {
                 active: false,
@@ -353,6 +460,7 @@ impl Actor {
                 target_id: None,
                 storage: None,
                 wizard: None,
+                trigger: None,
             },
         }
     }

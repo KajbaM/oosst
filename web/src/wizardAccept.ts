@@ -30,6 +30,16 @@ export function canAccept(view: WizardView): boolean {
   }
 }
 
+/** The steps that a trigger can accept (FR-CAL-017, `Wizard::trigger`). */
+export function usesTrigger(view: WizardView): boolean {
+  return (
+    view.current === 'orientation' ||
+    view.current === 'image_quality' ||
+    view.current === 'scale_lock' ||
+    view.current === 'roll'
+  );
+}
+
 /**
  * False at the scale lock of a camera that has no scale for the target yet,
  * as on a new station: the later steps need the scale (FR-CAL-007). One step

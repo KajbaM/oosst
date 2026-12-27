@@ -20,6 +20,7 @@ mod orientation;
 mod roll;
 mod scale;
 mod tap;
+mod trigger;
 mod zeroing;
 
 pub use device::{DeviceCheck, DeviceInput, TaughtShots};
@@ -36,6 +37,9 @@ pub use tap::{
     video_onset_us, Tap, TapProblem, TapTestReport, TapTestStep, TapTestView, TAP_BASELINE_US,
     TAP_LEAD_US, TAP_MAX_GAP_US, TAP_MAX_TAPS, TAP_MIN_SPACING_US, TAP_MIN_THRESHOLD_PX,
     TAP_REPEAT_ADVICE, TAP_SEARCH_US,
+};
+pub use trigger::{
+    TriggerOutcome, TRIGGER_HISTORY_US, TRIGGER_MAX_GAP_US, TRIGGER_PAUSE_US, TRIGGER_VIEW_US,
 };
 pub use zeroing::{
     ZeroingResult, ZeroingStep, ZeroingView, LARGE_ZERO_ADVICE, MPI_SHOTS_DEFAULT, MPI_SHOTS_RANGE,
@@ -218,6 +222,10 @@ pub struct Wizard {
     samples_unused: u64,
     /// The camera has no scale for the target yet (FR-CAL-007).
     scale_missing: bool,
+    /// The target in view, for the trigger (FR-CAL-017).
+    in_view: trigger::TargetView,
+    /// The last trigger that accepted a step, µs.
+    last_trigger_us: Option<i64>,
 }
 
 impl Wizard {
@@ -283,6 +291,8 @@ impl Wizard {
             samples_used: 0,
             samples_unused: 0,
             scale_missing: false,
+            in_view: trigger::TargetView::default(),
+            last_trigger_us: None,
         };
         wizard.steps[0].status = StepStatus::Active;
         wizard
@@ -368,6 +378,7 @@ impl Wizard {
     /// Gives one valid detection to the active step. Returns true when the
     /// step used it.
     pub fn feed(&mut self, sample: WizardSample) -> bool {
+        self.in_view.feed(sample.t_us);
         let used = match self.current_step() {
             Some(WizardStep::Orientation) => {
                 self.orientation.phase() != OrientationPhase::Done && {
@@ -390,6 +401,63 @@ impl Wizard {
             self.samples_unused += 1;
         }
         used
+    }
+
+    /// Gives a shot sound at `t_us` (session clock) to the active step
+    /// (FR-CAL-017). `None`: the step does not use the trigger. The scale
+    /// lock measures the samples before the trigger. `image_ok` tells that
+    /// the station has no advice about the image quality.
+    pub fn trigger(&mut self, t_us: i64, image_ok: bool) -> Option<TriggerOutcome> {
+        let step = self.current_step()?;
+        if !matches!(
+            step,
+            WizardStep::Orientation
+                | WizardStep::ImageQuality
+                | WizardStep::ScaleLock
+                | WizardStep::Roll
+        ) {
+            return None;
+        }
+        if self
+            .last_trigger_us
+            .is_some_and(|last| t_us - last < TRIGGER_PAUSE_US)
+        {
+            return Some(TriggerOutcome::Repeated);
+        }
+        let outcome = if self.in_view.covers(t_us) {
+            self.trigger_result(step, t_us, image_ok)
+        } else {
+            TriggerOutcome::NoTarget
+        };
+        if outcome == TriggerOutcome::Accept {
+            self.last_trigger_us = Some(t_us);
+        }
+        Some(outcome)
+    }
+
+    /// The state of the result of `step` at a trigger.
+    fn trigger_result(&mut self, step: WizardStep, t_us: i64, image_ok: bool) -> TriggerOutcome {
+        let good = match step {
+            WizardStep::Orientation => self
+                .orientation
+                .result()
+                .map(|result| result.proposal.is_some()),
+            WizardStep::ScaleLock => {
+                if !self.scale_lock.snapshot(t_us, self.black_diameter_mm) {
+                    return TriggerOutcome::NoTarget;
+                }
+                self.scale_lock
+                    .result()
+                    .map(|result| result.report.stable && result.in_range)
+            }
+            WizardStep::Roll => self.roll.result().and_then(|result| result.vertical_ok),
+            _ => Some(image_ok),
+        };
+        match good {
+            Some(true) => TriggerOutcome::Accept,
+            Some(false) => TriggerOutcome::NotGood,
+            None => TriggerOutcome::NoResult,
+        }
     }
 
     /// Gives the audio onset of a tap, µs on the session clock, to the
@@ -593,3 +661,5 @@ impl Wizard {
 mod tests;
 #[cfg(test)]
 mod tests_tap;
+#[cfg(test)]
+mod tests_trigger;

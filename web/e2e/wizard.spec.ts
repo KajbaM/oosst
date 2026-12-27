@@ -298,6 +298,46 @@ test('FR-CAL-004 NFR-ACC-003 wizard scale lock shows the IQR report and the setu
   }
 });
 
+test('FR-CAL-017 a dry shot accepts the scale lock without a click', async ({ page, request }) => {
+  test.setTimeout(90_000);
+  const station = await startStation(request, (folder) =>
+    writeScenario(folder, {
+      ...light(readScenario('cal_scale_lock.json')),
+      px_per_mm: 1.7,
+      duration_s: 12,
+      shots: { count: 2, fire_mode: 'air' },
+      audio: { rate: 48000, click_db: -12, noise_db: -60, av_offset_ms: 0 },
+      // The gun is down at the first sound and in the aim at the second.
+      script: {
+        path: [
+          { t_s: 0, x_mm: 0, y_mm: -300 },
+          { t_s: 5, x_mm: 0, y_mm: -300 },
+          { t_s: 5.5, x_mm: 3, y_mm: -2 },
+        ],
+        shots: [{ t_s: 2 }, { t_s: 9.5 }],
+      },
+    }),
+  );
+  try {
+    const wizard = await openWizard(page, station.base);
+    await startStep(wizard, 'Scale lock');
+    await expect(wizard).toContainText('hold your aim and dry fire');
+    await expect(wizard.getByRole('alert')).toContainText('the target was not in view long enough', {
+      timeout: 15_000,
+    });
+    await expect(wizard).toContainText(
+      'Trigger detected: Scale lock accepted. Calibration version stored (wizard).',
+      { timeout: 20_000 },
+    );
+    await expect(wizard).toContainText('All steps are complete.');
+    // The page shows the new version without a reload.
+    await wizard.getByRole('button', { name: 'Close wizard' }).click();
+    await expect(versions(page).getByRole('listitem').first()).toContainText('wizard');
+  } finally {
+    await station.stop();
+  }
+});
+
 test('FR-CAL-007 the wizard calibrates a new station that has no scale', async ({ page, request }) => {
   test.setTimeout(120_000);
   const station = await startStation(request, (folder) => {

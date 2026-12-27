@@ -5,7 +5,8 @@ import CalibrationDiffTable from './CalibrationDiffTable';
 import { useCameraPerformance } from './cameraPerformance';
 import { FOCUS_POLL_MS, FocusMeter } from './FocusMeter';
 import { t, type MessageKey } from './i18n';
-import { canAccept, canSkip, stationReady } from './wizardAccept';
+import { canAccept, canSkip, stationReady, usesTrigger } from './wizardAccept';
+import { useLatest } from './useLatest';
 import { useLoad } from './useLoad';
 import WizardCheck from './WizardCheck';
 import WizardPreview from './WizardPreview';
@@ -104,6 +105,14 @@ export interface WizardState {
   target_id: string | null;
   storage: { stored: boolean; message: string | null } | null;
   wizard: WizardView | null;
+  /** The last shot sound that a step used (FR-CAL-017). */
+  trigger: {
+    step: Step;
+    outcome: 'accept' | 'no_target' | 'no_result' | 'not_good';
+    /** The reason of the stored version. */
+    version: string | null;
+    count: number;
+  } | null;
   version: { reason: string } | null;
 }
 
@@ -192,6 +201,22 @@ export function LensCalculatorLink() {
       {t('wizard.scale.lensCalculator')}
     </a>
   );
+}
+
+/** The answer to the last trigger. A trigger that accepts nothing tells why. */
+function TriggerNote({ trigger, step }: { trigger: WizardState['trigger']; step: Step | null }) {
+  if (!trigger) return null;
+  const { outcome } = trigger;
+  if (outcome === 'accept')
+    return (
+      <p key={trigger.count} className="wizard-result" role="status">
+        {t('wizard.trigger.accept', { step: t(`wizard.step.${trigger.step}`) })}
+        {trigger.version && ` ${t('wizard.stored', { reason: trigger.version })}`}
+      </p>
+    );
+  // The reason belongs to its step only.
+  if (trigger.step !== step) return null;
+  return <Advice key={trigger.count} text={t(`wizard.trigger.${outcome}`)} />;
 }
 
 function StepScreen({ view, deviceId }: { view: WizardView; deviceId: string }) {
@@ -450,6 +475,13 @@ export default function CalibrationWizard({
   const view = state?.active ? state.wizard : null;
   const storage = state?.active ? state.storage : null;
   const running = Boolean(view);
+  // A trigger can store a version without a click (FR-CAL-017).
+  const trigger = state?.active ? state.trigger : null;
+  const storedByTrigger = trigger?.version ? trigger.count : 0;
+  const versionStored = useLatest(onVersion);
+  useEffect(() => {
+    if (storedByTrigger > 0) versionStored.current();
+  }, [storedByTrigger, versionStored]);
   const ready = view !== null && stationReady(view, storage?.stored === true);
   useEffect(() => {
     onActive?.(running);
@@ -539,8 +571,18 @@ export default function CalibrationWizard({
               >
                 <h4>{t(`wizard.step.${view.current}` as MessageKey)}</h4>
                 <StepScreen view={view} deviceId={deviceId} />
+                {usesTrigger(view) && (
+                  <p className="wizard-waiting">
+                    {t(
+                      view.current === 'orientation' || view.current === 'roll'
+                        ? 'wizard.trigger.hintResult'
+                        : 'wizard.trigger.hint',
+                    )}
+                  </p>
+                )}
               </div>
             )}
+            <TriggerNote trigger={trigger} step={view.current} />
             {view.finished && (
               <section className="wizard-summary" aria-label={t('wizard.summary')}>
                 <p className="wizard-result" role="status">

@@ -17,6 +17,8 @@
 //!   parameters with only the value of the accepted step changed.
 //! - In the device check and in the teach step, each request also gives the
 //!   measured camera state or the taught shots to the wizard.
+//! - A shot sound can also accept the active step (FR-CAL-017). The answer
+//!   has the last one in `trigger`.
 //! - `DELETE /api/v1/calibration/wizard` stops the wizard and ends its
 //!   calibration phase.
 //! - On a new station, the camera has no scale for the target. The wizard
@@ -227,6 +229,29 @@ pub async fn accept(State(state): State<AppState>) -> Result<Json<Value>, ApiErr
     measure(&state, before, true).await?;
     let reply = send(&state, WizardRequest::Accept).await?;
     let reply = measure(&state, reply, false).await?;
+    let version = store_accepted(&state, &reply).await?;
+    Ok(body(&reply, version))
+}
+
+/// Accepts the result of `step` after a trigger (FR-CAL-017), stores it as
+/// [`accept`] does, and then tells the clients.
+pub async fn accept_trigger(state: &AppState, step: WizardStep) {
+    let accepted = async {
+        let reply = send(state, WizardRequest::AcceptStep(step)).await?;
+        let reply = measure(state, reply, false).await?;
+        let version = store_accepted(state, &reply).await?;
+        let version = version["reason"].as_str().map(str::to_owned);
+        send(state, WizardRequest::Triggered { step, version }).await
+    };
+    if let Err(error) = accepted.await {
+        // For example, the user clicked "Accept" at the same time.
+        tracing::warn!(?step, ?error, "the trigger did not accept the wizard step");
+    }
+}
+
+/// Stores the parameters that an accept changed. Returns the version, or
+/// `null` without one.
+async fn store_accepted(state: &AppState, reply: &WizardReply) -> Result<Value, ApiError> {
     let stored = reply
         .state
         .storage
@@ -242,14 +267,14 @@ pub async fn accept(State(state): State<AppState>) -> Result<Json<Value>, ApiErr
             // Another client can store a version while the wizard runs, for
             // example a zero change. Only the accepted value changes.
             let (mut params, ..) =
-                calibration_sync::wizard_start_base(&state, target_id).map_err(conflict)?;
+                calibration_sync::wizard_start_base(state, target_id).map_err(conflict)?;
             step.copy_result(accepted, &mut params);
             let av_offset_us = params.av_offset_us;
-            let row = calibration_sync::store_wizard(&state, target_id, params, reason)
+            let row = calibration_sync::store_wizard(state, target_id, params, reason)
                 .await
                 .map_err(ApiError::internal)?;
             if step == WizardStep::TapTest {
-                calibration_sync::share_av_offset(&state, av_offset_us, reason)
+                calibration_sync::share_av_offset(state, av_offset_us, reason)
                     .await
                     .map_err(ApiError::internal)?;
             }
@@ -257,7 +282,7 @@ pub async fn accept(State(state): State<AppState>) -> Result<Json<Value>, ApiErr
         }
         _ => Value::Null,
     };
-    Ok(body(&reply, version))
+    Ok(version)
 }
 
 pub async fn retry(State(state): State<AppState>) -> Result<Json<Value>, ApiError> {

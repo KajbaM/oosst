@@ -554,6 +554,15 @@ const en = {
   'wizard.zero.newZero': 'New zero {x}, {y} mm',
   'wizard.zero.large':
     'Large zero change. The camera mount may have moved. Run the calibration wizard again before you apply a large change.',
+  'wizard.trigger.hint':
+    'You do not have to click: hold your aim and dry fire. The station then uses the image before the trigger and accepts a good result.',
+  'wizard.trigger.hintResult': 'Click Accept, or aim at the target and dry fire.',
+  'wizard.trigger.accept': 'Trigger detected: {step} accepted.',
+  'wizard.trigger.no_target':
+    'Trigger detected, but the target was not in view long enough before it. Hold your aim for a moment, then fire again.',
+  'wizard.trigger.no_result': 'Trigger detected, but the step has no result yet. Do the movement first.',
+  'wizard.trigger.not_good':
+    'Trigger detected, but the result has advice. Follow the advice and fire again, or click Accept.',
   'wizard.finished': 'All steps are complete.',
   'wizard.ready':
     'The station is ready to measure shots. The next steps are optional. They make the position and the time of the shots more exact.',

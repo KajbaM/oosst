@@ -6,10 +6,14 @@
 //! [`SCALE_LOCK_MIN_US`], it sets `s_locked = median(r) / R_ref` and
 //! reports the spread IQR(r) / median(r). A spread above 2 % gives a
 //! warning with advice. The warning does not block the result.
+//!
+//! A trigger replaces the result with a snapshot of the last samples before
+//! the shot sound (FR-CAL-017), with the same two minimum values.
 
-use super::WizardSample;
+use super::{WizardSample, TRIGGER_HISTORY_US, TRIGGER_MAX_GAP_US};
 use crate::geometry::{scale_lock, ScaleLockReport, SCALE_LOCK_MIN_SAMPLES, SCALE_LOCK_MIN_US};
 use serde::Serialize;
+use std::collections::VecDeque;
 
 /// The advice of an unstable scale lock (FR-CAL-004).
 pub const UNSTABLE_ADVICE: &str = "Unstable detection: the spread of the radius is more than 2 %. \
@@ -36,6 +40,8 @@ pub struct ScaleLockStep {
     first_us: Option<i64>,
     radii_px: Vec<f64>,
     result: Option<ScaleLockResult>,
+    /// The time and the radius of the last detections, for the snapshot.
+    recent: VecDeque<(i64, f64)>,
 }
 
 impl ScaleLockStep {
@@ -46,26 +52,70 @@ impl ScaleLockStep {
     /// Adds one detection. Returns true when the step used it: the radius
     /// is valid and the step has no result yet.
     pub fn feed(&mut self, sample: WizardSample, black_diameter_mm: f64) -> bool {
-        if self.result.is_some() || !sample.r_px.is_finite() || sample.r_px <= 0.0 {
+        if !sample.r_px.is_finite() || sample.r_px <= 0.0 {
+            return false;
+        }
+        self.recent.push_back((sample.t_us, sample.r_px));
+        while self
+            .recent
+            .front()
+            .is_some_and(|&(t_us, _)| sample.t_us - t_us > TRIGGER_HISTORY_US)
+        {
+            self.recent.pop_front();
+        }
+        if self.result.is_some() {
             return false;
         }
         let first_us = *self.first_us.get_or_insert(sample.t_us);
         self.radii_px.push(sample.r_px);
         let duration_us = sample.t_us - first_us;
         if self.radii_px.len() >= SCALE_LOCK_MIN_SAMPLES && duration_us >= SCALE_LOCK_MIN_US {
-            // An invalid target diameter gives no result.
-            self.result = scale_lock(&self.radii_px, black_diameter_mm)
-                .ok()
-                .map(|report| ScaleLockResult {
-                    warning: (!report.stable).then_some(UNSTABLE_ADVICE),
-                    diameter_px: 2.0 * report.median_r_px,
-                    in_range: crate::vision::quality::in_setup_range(2.0 * report.median_r_px),
-                    report,
-                    duration_us,
-                });
+            self.result = measure(&self.radii_px, black_diameter_mm, duration_us);
         }
         true
     }
+
+    /// Measures the last detections before `t_us`: the newest ones that
+    /// follow each other without a gap, until both minimum values are
+    /// reached. Returns false, and keeps the result, when they are not
+    /// sufficient.
+    pub fn snapshot(&mut self, t_us: i64, black_diameter_mm: f64) -> bool {
+        let mut radii_px = Vec::with_capacity(SCALE_LOCK_MIN_SAMPLES);
+        let (mut newest_us, mut before_us) = (None, t_us);
+        for &(sample_us, r_px) in self.recent.iter().rev() {
+            if sample_us > t_us {
+                continue;
+            }
+            if before_us - sample_us > TRIGGER_MAX_GAP_US {
+                return false;
+            }
+            before_us = sample_us;
+            radii_px.push(r_px);
+            let duration_us = *newest_us.get_or_insert(sample_us) - sample_us;
+            if radii_px.len() >= SCALE_LOCK_MIN_SAMPLES && duration_us >= SCALE_LOCK_MIN_US {
+                let result = measure(&radii_px, black_diameter_mm, duration_us);
+                let measured = result.is_some();
+                if measured {
+                    self.result = result;
+                }
+                return measured;
+            }
+        }
+        false
+    }
+}
+
+/// The result for the radii. An invalid target diameter gives no result.
+fn measure(radii_px: &[f64], black_diameter_mm: f64, duration_us: i64) -> Option<ScaleLockResult> {
+    let report = scale_lock(radii_px, black_diameter_mm).ok()?;
+    let diameter_px = 2.0 * report.median_r_px;
+    Some(ScaleLockResult {
+        warning: (!report.stable).then_some(UNSTABLE_ADVICE),
+        diameter_px,
+        in_range: crate::vision::quality::in_setup_range(diameter_px),
+        report,
+        duration_us,
+    })
 }
 
 #[cfg(test)]

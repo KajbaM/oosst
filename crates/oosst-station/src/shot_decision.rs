@@ -27,8 +27,8 @@
 
 use crate::{
     audio::{EnvelopeRecord, SoundCandidate},
-    session_actor::{AudioMeta, InputView},
-    AppState, Command, ServerEvent,
+    session_actor::{AudioMeta, InputView, SoundUse},
+    wizard_api, AppState, Command, ServerEvent,
 };
 use oosst_core::audio::event_record::{
     envelope_window, envelope_window_complete, ENVELOPE_HALF_WINDOW_US,
@@ -250,25 +250,38 @@ impl ShotDecider {
         }
         let settings = state.audio.settings();
         while let Some(sound) = state.audio.pop_candidate() {
-            // A tap of the wizard tap test is not a shot (FR-CAL-006).
-            if active {
-                let (reply, tap) = oneshot::channel();
-                let onset_at = state.audio.instant_at(sound.onset_us);
-                if state
-                    .commands
-                    .send(Command::WizardTap { onset_at, reply })
-                    .await
-                    .is_err()
-                {
-                    return false;
-                }
-                if tap.await.unwrap_or(false) {
-                    continue;
-                }
-            }
             let label = state.audio.label(&settings, &sound.candidate.features);
             let fire_mode = label.fire_mode(state.audio.live_fire_mode());
             let params = GateParams::from_settings(&settings, fire_mode);
+            // A tap (FR-CAL-006) or a trigger (FR-CAL-017) of the wizard is
+            // not a shot.
+            if active {
+                let trigger = self
+                    .sounds_like_a_shot(&params, &sound, label.best_similarity())
+                    .then(|| {
+                        camera_id.is_some_and(|id| state.camera_settings.image_quality_ok(id))
+                    });
+                let (reply, answer) = oneshot::channel();
+                let command = Command::WizardSound {
+                    onset_at: state.audio.instant_at(sound.onset_us),
+                    trigger,
+                    reply,
+                };
+                if state.commands.send(command).await.is_err() {
+                    return false;
+                }
+                match answer.await.unwrap_or(SoundUse::Shot) {
+                    SoundUse::Shot => {}
+                    SoundUse::Used => continue,
+                    SoundUse::Accept(step) => {
+                        // The store writes to the disk, so it must not hold
+                        // the decisions (A4).
+                        let state = state.clone();
+                        tokio::spawn(async move { wizard_api::accept_trigger(&state, step).await });
+                        continue;
+                    }
+                }
+            }
             // The A/V offset of the current calibration version of the
             // session target, else the app setting (docs/09 §6, FR-CAL-006).
             let av_offset_us = state
@@ -335,6 +348,28 @@ impl ShotDecider {
             .audio
             .set_pending_decisions((open + usize::from(self.awaiting.is_some())) as u64);
         alive
+    }
+
+    /// The gates of the sound alone (docs/09 §5.1): the wizard has no aim
+    /// point before the scale lock, and it checks the target itself.
+    fn sounds_like_a_shot(
+        &self,
+        params: &GateParams,
+        sound: &SoundCandidate,
+        similarity: Option<f64>,
+    ) -> bool {
+        let mut params = params.clone();
+        params.gates.recoil = false;
+        let inputs = GateInputs {
+            session: SessionGate::Accepting,
+            candidate: &sound.candidate,
+            onset_us: sound.onset_us,
+            history: &self.history,
+            similarity,
+            aiming: AimingContext::Aiming,
+            motion: None,
+        };
+        evaluate(&params, &inputs).accepted()
     }
 
     async fn decide(
@@ -944,8 +979,8 @@ mod tests {
                 tokio::time::timeout(Duration::from_millis(100), receiver.recv()).await
             {
                 match command {
-                    Command::WizardTap { reply, .. } => {
-                        let _ = reply.send(false);
+                    Command::WizardSound { reply, .. } => {
+                        let _ = reply.send(SoundUse::Shot);
                     }
                     Command::AudioShot { reply: shot, .. } => {
                         assert!(reply.replace(shot).is_none(), "one shot at a time");
