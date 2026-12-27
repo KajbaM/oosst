@@ -11,6 +11,8 @@ A coach can follow your training on a tablet or a phone on the same network.
 5. Click **Add device**. The station shows a QR code and a PIN.
 6. On the tablet, scan the QR code, or open the address and enter the PIN.
 
+The PIN and the QR code work one time and for a short time only. The page shows the time that is left. To stop the pairing before that, click **Cancel pairing**.
+
 On Windows, the firewall must allow OOSST on private networks. If the firewall blocks OOSST, the tablet cannot open the address. See [Allow LAN access](../install/windows.md#allow-lan-access).
 
 If the tablet shows **This browser blocks site data**, allow cookies and site data for the address of the station in the settings of the browser. Then load the page again.

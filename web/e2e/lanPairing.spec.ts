@@ -371,7 +371,11 @@ test('FR-SET-008 QR code address selection changes the URL QR code and the pairi
     await section.getByRole('button', { name: 'Add device' }).click();
     const panel = section.getByRole('group', { name: 'Pairing' });
     await expect(panel).toContainText(`open ${chosen.url}pair on the device and enter the PIN`);
-    await panel.getByRole('button', { name: 'Close' }).click();
+    await panel.getByRole('button', { name: 'Cancel pairing' }).click();
+    await expect(panel).toBeHidden();
+    // The station has no open pairing any more (FR-NET-014).
+    const again = await request.delete(`${station.base}/api/v1/pairing`);
+    expect(await again.json()).toEqual({ ended: false });
 
     // Automatic resets the setting.
     await selection.selectOption('');

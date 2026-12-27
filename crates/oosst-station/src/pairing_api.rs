@@ -2,6 +2,7 @@
 //!
 //! - `POST /api/v1/pairing/start` (owner) `{role: coach|viewer}`: gives
 //!   `role`, `pin`, `qr_payload`, `qr_svg` and `expires_at`.
+//! - `DELETE /api/v1/pairing` (owner): ends the open pairing (FR-NET-014).
 //! - `POST /api/v1/pairing/complete` (public) `{pin|one_time_token,
 //!   client_id, client_name}`: gives `client_token`, `role` and
 //!   `client_id`, and sets the cookie `oosst_token`.
@@ -151,6 +152,12 @@ pub async fn start(
         "expires_at": history::utc_from_unix_ms(expires_ms),
         "ttl_s": ttl_s,
     })))
+}
+
+/// `DELETE /api/v1/pairing` (owner, FR-NET-014): ends the open pairing.
+/// `{ended}` is false when no pairing was open.
+pub async fn cancel(State(state): State<AppState>) -> Json<Value> {
+    Json(json!({ "ended": state.pairing.cancel() }))
 }
 
 /// Checks the `complete` body. A body that names a role is refused.

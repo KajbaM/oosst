@@ -450,6 +450,10 @@ pub(crate) fn router(state: AppState, policy: security::SharedPolicy) -> Router 
         .route("/api/v1/simulator", get(sim::api::status))
         .route("/api/v1/simulator/truth", get(sim::api::truth))
         .route("/api/v1/simulator/events", post(sim::api::inject))
+        .route(
+            "/api/v1/pairing",
+            axum::routing::delete(pairing_api::cancel),
+        )
         .route("/api/v1/pairing/start", post(pairing_api::start))
         .route("/api/v1/pairing/complete", post(pairing_api::complete))
         .route(

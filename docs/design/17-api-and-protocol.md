@@ -708,6 +708,7 @@ Presets, implementation status (FR-MOD-002, FR-MOD-005; added 2026-11-17):
 
 ### 4.8 Pairing
 - `POST /api/v1/pairing/start` (owner) with `{role: coach|viewer}`: returns `pin`, `qr_payload`, `qr_svg` and `expires_at`. `qr_payload` is `http://<host>:<port>/pair#t=<one-time token>`. The fragment does not go to the server or to a log. `qr_svg` is an SVG image of `qr_payload`, made on the station, so the UI needs no QR library.
+- `DELETE /api/v1/pairing` (owner) ends the open pairing (FR-NET-014): its PIN and its one-time token stop working at once. It returns `{ended}`, `false` when no pairing was open. *Added 2026-12-27.*
 - `POST /api/v1/pairing/complete` (public) with `{pin|one_time_token, client_id, client_name}`: returns the client token with the role fixed by the owner, and sets the cookie `oosst_token` (§2). A body that names a role gets 400 `invalid_args`. The `client_id` of the owner of a headless station gets 409 `is_owner`, and the pairing stays open (*2026-12-25*, FR-NET-012). Attempts are limited (§2).
 - `GET /api/v1/pairing/claim` (public): `{open, closes_in_s}`. `open` is true while a client can claim the role `owner` (§2, owner claim). `closes_in_s` is the time in seconds until the window closes, else `null`. *Added 2026-12-20.*
 - `POST /api/v1/pairing/claim` (public) with `{client_id, client_name}` (the same rules as `complete`): 201 with `client_token`, `role` `owner` and `client_id`, and the cookie `oosst_token`. Errors: 429 `rate_limited` (the attempt limit of the PIN, checked first), 400 `invalid_args` (another body, for example one that names a role), 409 `claim_closed` (no `--headless`, the window closed, or an owner client exists) and 503 `unavailable` without a library. Both responses have `Cache-Control: no-store`. *Added 2026-12-20.*
@@ -718,7 +719,7 @@ Presets, implementation status (FR-MOD-002, FR-MOD-005; added 2026-11-17):
   - `GET /api/v1/pairing/clients` returns `{clients: [...]}`, ordered by `created_utc` and `client_id`. `connected` is true while the client has an open WebSocket. A row has no token and no hash. The response has `Cache-Control: no-store`.
   - `DELETE /api/v1/pairing/clients/{client_id}` returns `{client_id, closed_sockets}`. The station first removes the token from memory, then closes the sockets of the client with `error` `revoked`, then deletes the row. So the token stops working before the answer. An unknown `client_id` gets 404 `not_found`. When the row delete fails, the answer is 500 `internal`; the token stays refused until the station stops.
   - Pairing events go on the `log` channel (§3.5), so the owner clients can show a toast (FR-UI-004). *(Refined 2026-11-15.)* Only `owner` connections get them. A `coach` or `viewer` connection gets a `withheld` message in place of each event (§3.9). The types are `pairing.paired` (`client_id`, `client_name`, `role`, `replaced`), `pairing.ended` after the 5th wrong PIN or token (`reason: "failures"`, `failures`, `role`, `client_name` and `ip` of the last attempt) and `pairing.revoked` (`client_id`, `client_name`, `role`, `closed_sockets`). Each event has `level` (`info` or `warning`). An event has no PIN and no token.
-  - One pairing is open at a time. A new start ends the open pairing. A pairing ends after one success, after `network.pairing_ttl_s`, and after the 5th wrong PIN or one-time token.
+  - One pairing is open at a time. A new start ends the open pairing. A pairing ends after one success, after `network.pairing_ttl_s`, after the 5th wrong PIN or one-time token, and after a cancel of the owner.
   - `start` also returns `role` and `ttl_s`. `expires_at` is ISO-8601 UTC. The PIN has 6 digits. The one-time token and the client token are 128 random bits in base64url without padding.
   - The host of `qr_payload` is the first LAN IPv4 address of the station, else the first LAN host name (`14` §9), else the `Host` of the request.
     - *Refined 2026-11-19 (FR-NET-003, ADR-016).* The host of `qr_payload` is `network.qr_host` when the station has that host now. Else it is the first LAN host name of the rank order (ADR-016), else the `Host` of the request. Thus a virtual interface such as `docker0` is not the default.
@@ -876,6 +877,7 @@ Presets, implementation status (FR-MOD-002, FR-MOD-005; added 2026-11-17):
 | `/api/v1/info` | `GET` public |
 | `/api/v1/live/aim` | `GET` read |
 | `/api/v1/network` | `GET` owner |
+| `/api/v1/pairing` | `DELETE` owner |
 | `/api/v1/pairing/claim` | `GET` public, `POST` public |
 | `/api/v1/pairing/clients` | `GET` owner |
 | `/api/v1/pairing/clients/{client_id}` | `DELETE` owner |

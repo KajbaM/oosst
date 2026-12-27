@@ -280,6 +280,7 @@ pub const ROUTES: &[(&str, &str, Class)] = &[
     ("POST", "/api/v1/simulator/events", O),
     // Pairing (docs/17 §4.8). A remote client without a token completes it.
     ("POST", "/api/v1/pairing/start", O),
+    ("DELETE", "/api/v1/pairing", O),
     ("POST", "/api/v1/pairing/complete", P),
     ("GET", "/api/v1/pairing/clients", O),
     ("DELETE", "/api/v1/pairing/clients/{client_id}", O),
@@ -627,6 +628,7 @@ mod tests {
         }
         for route in [
             "POST /api/v1/pairing/start",
+            "DELETE /api/v1/pairing",
             "POST /api/v1/pairing/complete",
             "GET /api/v1/pairing/clients",
             "DELETE /api/v1/pairing/clients/{client_id}",

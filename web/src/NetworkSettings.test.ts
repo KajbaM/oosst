@@ -2,6 +2,7 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import NetworkSettings from './NetworkSettings';
+import { announcePairingEvent } from './pairing';
 
 declare global {
   // React's act() environment flag for non-RTL tests.
@@ -123,6 +124,83 @@ describe('FR-SET-008 QR code address', () => {
     // The stored value stays visible, so the owner can see and change it.
     expect(select()?.value).toBe('10.0.0.5');
     expect(select()?.selectedOptions[0]?.textContent).toBe('10.0.0.5 (not available)');
+  });
+});
+
+describe('FR-NET-014 the end of an open pairing', () => {
+  let container: HTMLDivElement;
+  let root: Root;
+  let sent: string[];
+  let refuse = false;
+
+  beforeEach(async () => {
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+    sent = [];
+    refuse = false;
+    const started = {
+      role: 'viewer',
+      pin: '123456',
+      qr_payload: `${WIFI}pair#t=x`,
+      qr_svg: '<svg/>',
+      ttl_s: 300,
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((path: string, init?: RequestInit) => {
+        if (init?.method) sent.push(`${init.method} ${path}`);
+        if (path === '/api/v1/network')
+          return Promise.resolve(
+            Response.json(network({ qr_url: WIFI, qr_host: null, qr_host_available: true })),
+          );
+        if (path === '/api/v1/settings/app')
+          return Promise.resolve(Response.json({ settings: { network: { lan_enabled: true, mdns: true } } }));
+        if (path === '/api/v1/pairing/start') return Promise.resolve(Response.json(started));
+        if (path === '/api/v1/pairing')
+          return Promise.resolve(
+            refuse
+              ? Response.json({ error: { message: 'no answer' } }, { status: 500 })
+              : Response.json({ ended: true }),
+          );
+        return Promise.resolve(Response.json({ clients: [] }));
+      }),
+    );
+    container = document.createElement('div');
+    document.body.append(container);
+    root = createRoot(container);
+    await act(async () => root.render(createElement(NetworkSettings)));
+    await press('Add device');
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    vi.unstubAllGlobals();
+  });
+
+  const press = (name: string) =>
+    act(async () => {
+      [...container.querySelectorAll('button')].find((item) => item.textContent?.trim() === name)?.click();
+    });
+  const pin = () => container.querySelector('.network-pin')?.textContent ?? null;
+
+  it('fr_net_014_cancel_ends_the_pairing_at_the_station', async () => {
+    expect(pin()).toBe('123456');
+    // The PIN still works at the station: the panel stays.
+    refuse = true;
+    await press('Cancel pairing');
+    expect(pin()).toBe('123456');
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain('no answer');
+    refuse = false;
+    await press('Cancel pairing');
+    expect(pin()).toBeNull();
+    expect(sent.at(-1)).toBe('DELETE /api/v1/pairing');
+    expect(container.textContent).toContain('The pairing is cancelled.');
+  });
+
+  it('fr_net_014_too_many_wrong_pins_close_the_panel', async () => {
+    act(() => announcePairingEvent({ type: 'pairing.ended', data: { failures: 5 } }));
+    expect(pin()).toBeNull();
+    expect(container.textContent).toContain('The pairing ended after too many wrong PINs.');
   });
 });
 
