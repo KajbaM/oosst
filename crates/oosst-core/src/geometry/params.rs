@@ -22,6 +22,10 @@ pub struct ScaleParams {
     pub r_ref_mm: Option<f64>,
     /// Time of the scale lock, ISO-8601 UTC.
     pub measured_at: Option<String>,
+    /// Raw frame size (width, height) of the scale lock. The scale is valid
+    /// for this size only. `None` in a version before 2026-12-27.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub frame_px: Option<[u32; 2]>,
 }
 
 impl Default for ScaleParams {
@@ -101,6 +105,7 @@ impl CalibrationParams {
                 s_locked: calibration.scale_locked_px_per_mm,
                 r_ref_mm: None,
                 measured_at: None,
+                frame_px: None,
             },
             roll_deg: calibration.roll_deg,
             zero_mm: calibration.zero_mm,
@@ -155,6 +160,7 @@ mod tests {
                 s_locked: Some(s_px_per_mm),
                 r_ref_mm: Some(15.25),
                 measured_at: Some("2026-11-10T10:00:00.000Z".to_owned()),
+                frame_px: Some([1280, 720]),
             },
             ..CalibrationParams::default()
         }

@@ -40,6 +40,7 @@ pub fn with_camera(base: CalibrationParams, camera: &CameraCalibration) -> Calib
         scale: ScaleParams {
             mode: ScaleMode::Locked,
             s_locked: Some(camera.px_per_nominal_mm),
+            frame_px: Some([camera.image_width, camera.image_height]),
             ..base.scale
         },
         zero_mm: [camera.zero_x_mm, camera.zero_y_mm],
@@ -88,9 +89,21 @@ impl CameraSettingsStore {
                 mode: ScaleMode::Locked,
                 s_locked: Some(s),
                 r_ref_mm,
+                frame_px,
                 ..
             } = params.scale
             {
+                // The scale is valid for its image size only. Two equipment
+                // profiles can use the camera with different sizes.
+                let frame = frame_px.unwrap_or([camera.image_width, camera.image_height]);
+                if camera.px_per_nominal_mm != s
+                    || [camera.image_width, camera.image_height] != frame
+                {
+                    // The warning belongs to the scale lock before.
+                    camera.quality_warning = None;
+                    camera.saved_unix_ms = Some(super::unix_ms_now());
+                }
+                [camera.image_width, camera.image_height] = frame;
                 camera.px_per_nominal_mm = s;
                 if let Some(r_ref) = r_ref_mm {
                     camera.radius_px = Some(s * r_ref);
@@ -101,12 +114,12 @@ impl CameraSettingsStore {
 
     /// Adds the camera calibration of the selected camera and the target
     /// from the first scale lock of the calibration wizard (FR-CAL-007).
-    /// `frame` is the raw frame size. Does nothing when the camera has a
-    /// calibration for the target, or when `params` has no locked scale.
+    /// Does nothing when the camera has a calibration for the target, or
+    /// when `params` has no locked scale with its image size: then the scale
+    /// is not from this lock.
     pub fn add_calibration(
         &self,
         target_id: &str,
-        (image_width, image_height): (u32, u32),
         params: &CalibrationParams,
     ) -> Result<(), String> {
         let Some(device_id) = self.snapshot().selected_device_id else {
@@ -116,12 +129,15 @@ impl CameraSettingsStore {
             mode: ScaleMode::Locked,
             s_locked: Some(s),
             r_ref_mm,
+            frame_px: Some([image_width, image_height]),
             ..
         } = params.scale
         else {
             return Ok(());
         };
-        if self.has_scale(target_id) {
+        let key = super::calibration_key(&device_id, target_id);
+        if self.snapshot().calibrations.contains_key(&key) {
+            // [`Self::mirror_version`] wrote the values.
             return Ok(());
         }
         let [zero_x_mm, zero_y_mm] = params.zero_mm;
@@ -137,9 +153,7 @@ impl CameraSettingsStore {
             saved_unix_ms: Some(super::unix_ms_now()),
         };
         self.update(|settings| {
-            settings
-                .calibrations
-                .insert(super::calibration_key(&device_id, target_id), calibration);
+            settings.calibrations.insert(key, calibration);
         })
     }
 
@@ -331,6 +345,77 @@ mod tests {
         // A frame of another size has no calibrated centre.
         assert_eq!(store.calibrated_centres(camera, 640, 480), json!([]));
         assert_eq!(store.calibrated_centres("other", 96, 96), json!([]));
+    }
+
+    /// FR-CAL-015, docs/10 §8: two equipment profiles use one camera with two
+    /// image sizes. The settings entry takes the image size with the scale.
+    #[test]
+    fn fr_cal_015_the_settings_entry_takes_the_image_size_of_the_version() {
+        const TARGET: &str = "issf_10m_air_pistol";
+        let camera = "synthetic-audio-camera";
+        let store = CameraSettingsStore::with_test_frames(&[]);
+        let mode = |width, height| super::super::CameraModeSetting {
+            fourcc: "MJPG".to_owned(),
+            width,
+            height,
+            interval_numerator: 1,
+            interval_denominator: 60,
+        };
+        let use_mode = |width, height| {
+            store
+                .update(|settings| {
+                    settings
+                        .modes
+                        .insert(camera.to_owned(), mode(width, height));
+                })
+                .expect("mode");
+        };
+        let params = |s, frame_px| CalibrationParams {
+            scale: ScaleParams {
+                mode: ScaleMode::Locked,
+                s_locked: Some(s),
+                r_ref_mm: Some(29.75),
+                frame_px,
+                ..ScaleParams::default()
+            },
+            ..CalibrationParams::default()
+        };
+        let entry = || store.calibration_for(camera, TARGET).expect("entry");
+        // The entry of 96×96 px is no scale for another image size.
+        assert!(store.has_scale(TARGET), "no mode is known");
+        use_mode(640, 480);
+        assert!(!store.has_scale(TARGET));
+
+        store
+            .update(|settings| {
+                for entry in settings.calibrations.values_mut() {
+                    entry.quality_warning = Some("too small".to_owned());
+                }
+            })
+            .expect("warning");
+        store
+            .mirror_version(TARGET, &params(2.0, Some([640, 480])))
+            .expect("mirror");
+        assert_eq!((entry().image_width, entry().image_height), (640, 480));
+        assert_eq!(entry().quality_warning, None, "the warning of the old lock");
+        assert!(store.has_scale(TARGET));
+        use_mode(1280, 720);
+        assert!(!store.has_scale(TARGET));
+        // An older version does not know its image size.
+        store
+            .mirror_version(TARGET, &params(4.0, None))
+            .expect("mirror");
+        assert_eq!((entry().image_width, entry().px_per_nominal_mm), (640, 4.0));
+
+        // Only a scale with its image size makes a new entry.
+        store
+            .add_calibration("other", &params(4.0, None))
+            .expect("add");
+        assert!(store.calibration_for(camera, "other").is_none());
+        store
+            .add_calibration("other", &params(4.0, Some([1280, 720])))
+            .expect("add");
+        assert!(store.has_scale("other"));
     }
 
     /// docs/10 §4.2: the locked scale of the current version gives the

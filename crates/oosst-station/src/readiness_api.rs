@@ -198,10 +198,15 @@ pub async fn readiness(
     let camera = camera_item(&state);
     let microphone = microphone_item(&state);
     let selected_equipment = state.camera_settings.equipment().map(|(id, _)| id);
+    let selected = state.camera_settings.snapshot().selected_device_id;
     let camera_id = match state.camera_settings.simulator() {
         Some(_) => None,
-        None => state.camera_settings.snapshot().selected_device_id,
+        None => selected.clone(),
     };
+    let has_scale = selected.is_none() || state.camera_settings.has_scale(&target_id);
+    let black_radius_mm = crate::target_data(&target_id)
+        .and_then(|json| serde_json::from_str::<oosst_core::Target>(&json).ok())
+        .map(|target| target.black.diameter_mm / 2.0);
     let history = state.history.clone();
     let now_s = unix_now_s();
     let (calibration, disk) = blocking(move || {
@@ -244,11 +249,12 @@ pub async fn readiness(
             scale_mode: params.as_ref().map(|p| p.scale.mode).unwrap_or_default(),
             s_locked: params.as_ref().and_then(|p| p.scale.s_locked),
             other_target_calibrated: others.iter().any(|other| other != &target_id),
+            has_scale,
+            r_ref_mm: params.as_ref().and_then(|p| p.scale.r_ref_mm),
+            black_radius_mm,
         };
         let warnings = calibration_warnings(&facts, now_s, max_age_days);
-        let missing = warnings
-            .iter()
-            .any(|w| matches!(w, CalibrationWarning::Missing | CalibrationWarning::TargetChanged));
+        let missing = warnings.iter().any(CalibrationWarning::is_failure);
         let calibration = json!({
             "status": if missing { "fail" } else if warnings.is_empty() { "ok" } else { "warn" },
             "warnings": warning_json(&warnings),

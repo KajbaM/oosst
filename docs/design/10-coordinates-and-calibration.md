@@ -81,6 +81,8 @@ Scale modes (`calibration.scale_mode`):
 | `auto` | `s` is a robust running estimate: the median of the last 31 valid radii, or an EMA with α = `scale_ema_alpha` (default 0.05). It updates only from detections whose circle is fully inside the frame with high quality. Useful while setting up. |
 | `manual` | The user enters *s* directly (diagnostics only). |
 
+A scale is valid for the raw image size of its lock only. A camera mode with another size can show another part of the scene, so the station does not convert the scale. For another size the camera has no scale for the target: the samples have no aim point, the station refuses a camera session, and the wizard measures the scale again (*2026-12-27*, `camera-frame-size`).
+
 **Why locked is the default:** a per-frame scale makes every aim coordinate inherit radius noise. Radius noise is larger than centre noise, and it is biased when the circle is partially outside the frame. Locking removes both effects.
 
 ### 4.3 Raw aim in the camera frame
@@ -354,7 +356,7 @@ D = k · (D_nom + e) − e
 - The preview debug channel sends the calibrated centre crosshair of the current version: the raw pixel that gives the aim point (0, 0), that is the inverse transform of (0, 0) (`08` §8.2).
 - Without a version (simulator mode, no library), the station uses the scale and zero of the camera calibration in the station settings file, with the default orientation, roll and reference pixel.
 - The current version is the source of truth for the scale and Z. A nudge, a numeric zero entry, a last-shot correction and a scale lock start from the current version and change only their own values. Thus a later change keeps a wizard MPI zero or scale lock. The station writes Z and the locked scale of each new version to the camera calibration in the settings file, so the import at startup (`16` §4.7a) adds no version with older values. In simulator mode, after the wizard stored a version of the target, a later change also stores a version.
-- The scale, the roll, the reference pixel and the A/V offset belong to one camera, so each version names its camera (`camera_id`, since 2026-12-23). A version applies to its camera only:
+- The scale, the roll, the reference pixel and the A/V offset belong to one camera, so each version names its camera (`camera_id`, since 2026-12-23). A version applies to its camera only. The station refuses to make a version of another camera current again (*2026-12-27*):
   - After the selection of another camera, the newest version of that camera for the profile and the target becomes the current one, as a new version with reason `import`. Without such a version, the camera calibration in the settings file gives the scale and the zero, and the settings give the other values. Without both, the target has no version.
   - After a change of the equipment profile, the station does the same. It also writes the values of the versions to the settings file, so the import at the next start does not put the values of the former profile into the new one. The scale of a camera calibration in the settings file stays, but its zero belongs to the former profile. When the new profile has no version of the camera and the target, the station sets this zero to 0.
   - A version of an older station has no `camera_id`. The station stores its values once more with the selected camera, at the start or at the change of the equipment profile. At the change, the scale comes from the camera calibration in the settings file.
@@ -372,7 +374,7 @@ A **calibration profile** belongs to an *equipment profile* (gun + camera + moun
 | Field | Description |
 |---|---|
 | `orientation` | rotate, mirror_h, mirror_v |
-| `scale` | mode, s_locked, R_ref used, measured_at |
+| `scale` | mode, s_locked, R_ref used, measured_at, raw image size of the lock (`frame_px`) |
 | `roll_deg` | φ |
 | `zero_mm` | Z |
 | `av_offset_us` | A/V offset (see `09-shot-detection-and-av-sync.md`) |

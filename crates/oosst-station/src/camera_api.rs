@@ -351,7 +351,13 @@ pub(crate) async fn camera_lock_scale(
     )
     .await
     .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error))?;
-    serde_json::to_value(calibration)
+    // The lock measures no zero. The new version keeps the zero that the
+    // target had, and the settings entry agrees with the version.
+    let stored = state
+        .camera_settings
+        .calibration_for(&id, &request.target_id)
+        .unwrap_or(calibration);
+    serde_json::to_value(stored)
         .map(Json)
         .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))
 }
@@ -361,6 +367,9 @@ pub(crate) async fn camera_set_zero(
     Path(id): Path<String>,
     Json(request): Json<ZeroCalibrationRequest>,
 ) -> Result<Json<Value>, (StatusCode, String)> {
+    crate::wizard_api::expect_no_zeroing(&state)
+        .await
+        .map_err(|error| (StatusCode::CONFLICT, error))?;
     let (camera_id, target_id) = (id.clone(), request.target_id.clone());
     let calibration = camera_call(&state, move |settings| {
         camera::set_zero(

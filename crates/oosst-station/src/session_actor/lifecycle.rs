@@ -456,6 +456,11 @@ impl Actor {
                     }
                     if *kind != session::StepKind::TargetSwap {
                         self.end_swap();
+                        // The wizard takes only calibration shots. After the
+                        // command "next phase" it would wait without end.
+                        if *kind != session::StepKind::Phase(session::PhaseKind::Calibration) {
+                            self.drop_wizard();
+                        }
                     }
                 }
                 Effect::TargetSwapRequired { from, to, .. } => self.start_swap(from, to),

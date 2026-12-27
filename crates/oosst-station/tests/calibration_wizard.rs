@@ -193,6 +193,27 @@ async fn fr_cal_007_wizard_start_during_a_session_enters_a_calibration_phase() {
     let _ = std::fs::remove_dir_all(&folder);
 }
 
+/// FR-CAL-007: the command "next phase" ends the calibration phase. The
+/// wizard ends too, because it takes only calibration shots.
+#[tokio::test]
+async fn fr_cal_007_the_next_phase_ends_the_wizard() {
+    let folder = folder("next-phase");
+    let station = start(&folder, &["--simulate", RIGHT_UP]).await;
+    let port = station.port;
+    let body = json!({"step": "zeroing", "target_id": TARGET});
+    let started = request(port, "POST", WIZARD, Some(body)).await;
+    assert_eq!(started["active"], true, "{started}");
+    let next = json!({"name": "session.phase.next"});
+    let session = request(port, "POST", "/api/v1/session/action", Some(next)).await;
+    assert_eq!(session["status"], "running", "{session}");
+    let session = request(port, "GET", "/api/v1/session", None).await;
+    assert_eq!(current_phase_kind(&session), "free", "{session}");
+    let state = request(port, "GET", WIZARD, None).await;
+    assert_eq!(state["active"], false, "{state}");
+    drop(station);
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
 /// The calibration events of a session in the library, oldest first.
 fn calibration_events(database: &Path, session_id: &str) -> Vec<(i64, String)> {
     let connection =
@@ -602,6 +623,10 @@ async fn fr_cal_010_at_cal_06_wizard_mpi_zero_through_the_station() {
     // The step adds its result to this zero, so the zero cannot change now.
     let nudge = json!({"change": {"kind": "nudge", "direction": "up", "step_mm": 0.5}, "scope": "from_now"});
     let (status, refused) = json_request(port, "POST", "/api/v1/session/zero", Some(nudge)).await;
+    assert_eq!(status, 409, "{refused}");
+    let entry = json!({"target_id": TARGET, "zero_x_mm": 5.0, "zero_y_mm": 0.0});
+    let path = "/api/v1/devices/cameras/oosst-sim-camera/calibration/zero";
+    let (status, refused) = json_request(port, "PUT", path, Some(entry)).await;
     assert_eq!(status, 409, "{refused}");
 
     // The scenario fires at (1,1), (3,1) and (2,4) mm while the user aims

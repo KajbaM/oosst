@@ -538,6 +538,7 @@ impl Wizard {
                     s_locked: Some(report.s_locked),
                     r_ref_mm: Some(report.r_ref_mm),
                     measured_at: None,
+                    frame_px: Some([self.frame.0, self.frame.1]),
                 };
                 self.scale_missing = false;
                 self.advance(StepStatus::Passed);

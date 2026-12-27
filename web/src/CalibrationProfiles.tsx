@@ -51,7 +51,10 @@ export default function CalibrationProfiles({
 
   const list = useLoad<{ profiles: Profile[] }>('/api/v1/calibration-profiles', { revision: generation });
   // Without the names, the list shows the ids of the equipment.
-  const equipmentList = useLoad<{ equipment: EquipmentProfile[] }>('/api/v1/equipment');
+  const equipmentList = useLoad<{ equipment: EquipmentProfile[]; current_id: string | null }>(
+    '/api/v1/equipment',
+    { revision: generation },
+  );
   const names = Object.fromEntries(equipmentList.data?.equipment.map((item) => [item.id, item.name]) ?? []);
   const profiles = list.data?.profiles ?? [];
   const profileId = chosen ?? selectedId ?? profiles[0]?.id ?? null;
@@ -70,8 +73,7 @@ export default function CalibrationProfiles({
   const error = restoreError || (loadError && t('calibration.profilesError', { message: loadError }));
 
   // The station restores versions only for the current equipment.
-  const equipment = profiles.find((item) => item.id === selectedId)?.equipment_id;
-  const restorable = profile !== undefined && profile.equipment_id === equipment;
+  const restorable = profile !== undefined && profile.equipment_id === equipmentList.data?.current_id;
 
   /** Stores the values of `version` as a new version (FR-CAL-015). */
   async function restore(version: Version) {
