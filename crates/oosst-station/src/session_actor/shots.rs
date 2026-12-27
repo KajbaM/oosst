@@ -303,7 +303,7 @@ impl Actor {
     }
 
     /// The rapid-fire window of a shot at `t_us` (FR-TRK-006).
-    fn rapid_window(&self, t_us: i64) -> Option<oosst_core::session::RapidWindow> {
+    pub(super) fn rapid_window(&self, t_us: i64) -> Option<oosst_core::session::RapidWindow> {
         let max_shot_us = i64::from(self.settings.trace.rapid_fire_shot_s) * 1_000_000;
         self.engine.as_ref()?.rapid_window(t_us, max_shot_us)
     }

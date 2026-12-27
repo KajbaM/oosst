@@ -37,6 +37,7 @@ fn meta(id: u64, peak_db: f64, rise_ms: f64, gate: Option<RejectReason>) -> Audi
                 features,
             },
             onset_us: id as i64 * 1_000_000,
+            rapid_fire: false,
             aiming: AimingContext::Aiming,
             motion: None,
         }),

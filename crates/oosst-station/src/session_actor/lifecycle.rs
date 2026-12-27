@@ -151,6 +151,7 @@ impl Actor {
         self.engine = Some(engine);
         let origin = Instant::now();
         self.clock_origin = Some(origin);
+        self.last_rapid_until = None;
         // A scripted scenario runs on session time (docs/19 §4.5).
         if let Some(simulator) = &self.simulator {
             simulator.set_script_origin(origin);
@@ -566,6 +567,7 @@ impl Actor {
             ..Snapshot::default()
         };
         self.clock_origin = None;
+        self.last_rapid_until = None;
         self.recorded_points.clear();
         self.recorded_frames.clear();
         self.runs.clear();

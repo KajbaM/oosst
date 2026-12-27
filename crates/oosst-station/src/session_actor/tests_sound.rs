@@ -31,6 +31,7 @@ fn gate_input(onset_us: i64) -> RecordedGateInput {
             },
         },
         onset_us,
+        rapid_fire: false,
         aiming: AimingContext::Aiming,
         motion: None,
     }

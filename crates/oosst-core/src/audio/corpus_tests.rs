@@ -46,6 +46,7 @@ fn decide(
                     session: SessionGate::Accepting,
                     candidate: &candidate,
                     onset_us,
+                    rapid_fire: false,
                     history: &history,
                     similarity: fingerprint.map(|print| print.similarity(&candidate.features)),
                     aiming: aiming(candidate.onset_index),

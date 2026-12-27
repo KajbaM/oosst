@@ -86,6 +86,7 @@ mod tests {
                 },
             },
             onset_us,
+            rapid_fire: false,
             aiming: AimingContext::Aiming,
             motion: None,
         }

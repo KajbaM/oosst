@@ -146,6 +146,9 @@ pub struct GateParams {
     pub gates: GateSet,
     pub max_rise_ms: f64,
     pub refractory_us: i64,
+    /// The longest refractory time in a rapid-fire window: the default of
+    /// `audio.refractory_ms` (FR-TRK-006).
+    pub rapid_refractory_us: i64,
     pub rel_margin_db: f64,
     pub fingerprint_min: f64,
 }
@@ -168,6 +171,7 @@ impl GateParams {
             gates,
             max_rise_ms: settings.audio.max_rise_ms,
             refractory_us: i64::from(settings.audio.refractory_ms) * 1000,
+            rapid_refractory_us: i64::from(Settings::default().audio.refractory_ms) * 1000,
             rel_margin_db: settings.audio.rel_margin_db,
             fingerprint_min: settings.audio.fingerprint_min,
         }
@@ -284,6 +288,9 @@ pub struct GateInputs<'a> {
     pub candidate: &'a Candidate,
     /// Onset on the session or station clock, µs (G3 compares onsets).
     pub onset_us: i64,
+    /// The shot is in a rapid-fire window (FR-TRK-006): G3 waits at most
+    /// [`GateParams::rapid_refractory_us`].
+    pub rapid_fire: bool,
     pub history: &'a AcceptedHistory,
     /// The best similarity of the taught fingerprints
     /// ([`super::classify::Label::best_similarity`]); `None` without a
@@ -380,13 +387,18 @@ pub fn evaluate(params: &GateParams, inputs: &GateInputs<'_>) -> GateDecision {
     set(1, gates.level, Some(level));
 
     // G3 refractory.
+    let refractory_us = if inputs.rapid_fire {
+        params.refractory_us.min(params.rapid_refractory_us)
+    } else {
+        params.refractory_us
+    };
     let refractory = match inputs.history.last_onset_us() {
-        Some(last) if inputs.onset_us - last < params.refractory_us => Err((
+        Some(last) if inputs.onset_us - last < refractory_us => Err((
             RejectReason::Refractory,
             format!(
                 "{:.0} ms after the last accepted shot (refractory {} ms)",
                 (inputs.onset_us - last) as f64 / 1000.0,
-                params.refractory_us / 1000
+                refractory_us / 1000
             ),
         )),
         _ => Ok(()),
@@ -583,6 +595,7 @@ mod tests {
             session: SessionGate::Accepting,
             candidate,
             onset_us: 10_000_000,
+            rapid_fire: false,
             history,
             similarity: None,
             aiming: AimingContext::Aiming,
@@ -809,6 +822,36 @@ mod tests {
         assert!(decision.detail.starts_with("120 ms"), "{}", decision.detail);
         history.record(10_000_000 - 500_000, FireKind::Dry, -10.0);
         assert!(evaluate(&params(FireMode::Dry), &inputs(&candidate, &history)).accepted());
+    }
+
+    /// FR-TRK-006: the shots of a rapid-fire window can come faster than the
+    /// refractory time of the preset `live_cartridge`. A shorter setting
+    /// stays.
+    #[test]
+    fn fr_trk_006_rapid_fire_limits_the_refractory_time() {
+        let candidate = candidate(-10.0, 0.5);
+        for (setting_ms, rapid_fire, after_ms, accepted) in [
+            (800, false, 700, false),
+            (800, true, 700, true),
+            (800, true, 499, false),
+            (300, true, 400, true),
+            (300, true, 299, false),
+        ] {
+            let mut settings = Settings::default();
+            settings.audio.refractory_ms = setting_ms;
+            let params = GateParams::from_settings(&settings, FireMode::Dry);
+            let mut history = AcceptedHistory::default();
+            history.record(10_000_000 - after_ms * 1000, FireKind::Dry, -10.0);
+            let input = GateInputs {
+                rapid_fire,
+                ..inputs(&candidate, &history)
+            };
+            assert_eq!(
+                evaluate(&params, &input).accepted(),
+                accepted,
+                "{setting_ms} ms, rapid fire {rapid_fire}, {after_ms} ms after a shot"
+            );
+        }
     }
 
     /// "Motion confirmation G7": G7 checks only a live `cartridge`

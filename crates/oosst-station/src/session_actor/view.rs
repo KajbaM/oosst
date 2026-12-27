@@ -521,6 +521,8 @@ pub struct InputView {
     /// is on since the creation of the session.
     pub preview_from: Option<Instant>,
     pub phase_accepts_shots: Option<bool>,
+    /// The end of the newest rapid-fire window (FR-TRK-006).
+    pub rapid_until: Option<Instant>,
     pub now_us: i64,
 }
 
@@ -535,6 +537,7 @@ impl From<&Snapshot> for InputView {
             preview: snapshot.preview,
             preview_from: None,
             phase_accepts_shots: snapshot.phase_accepts_shots,
+            rapid_until: None,
             now_us: snapshot.now_us,
         }
     }
@@ -565,6 +568,12 @@ impl InputView {
     /// the preview is a shot, also when its decision comes later (Q-SES-3).
     pub fn preview_at(&self, at: Instant) -> bool {
         self.preview && self.preview_from.is_none_or(|from| at >= from)
+    }
+
+    /// True when a shot at `at` was in a rapid-fire window (FR-TRK-006),
+    /// also when its decision comes after the end of the window.
+    pub fn rapid_fire_at(&self, at: Instant) -> bool {
+        self.rapid_until.is_some_and(|until| at < until)
     }
 
     /// The closed phase of a shot at `at`, when that phase accepted shots.
