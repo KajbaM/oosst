@@ -2487,6 +2487,52 @@ async fn fr_par_014_delay_of_one_fire_kind() {
     cleanup(&path);
 }
 
+/// FR-SHOT-016 "Change of the shot delay": the correction is for the live
+/// shot only, and only with the stored setting of the session.
+#[tokio::test]
+async fn fr_shot_016_a_delay_change_corrects_only_live_shots_with_the_setting() {
+    use oosst_core::audio::{FireMode, SessionFireMode};
+    // The aim jumps 60 mm up at 1.52 s. The new shot time is 1.515 s.
+    for (setting, fire_mode, y_mm) in [
+        ("true", FireMode::Air, 0.0),
+        ("true", FireMode::Dry, 30.0),
+        ("false", FireMode::Air, 30.0),
+    ] {
+        let id = format!("delay-recoil-{setting}-{fire_mode:?}");
+        let path = temp_path(&id);
+        let (store, writer) = HistoryStore::open(path.clone()).expect("database");
+        let (mut state, mut points) = delay_session(&id, "ended");
+        for recorded in &mut points[152..] {
+            recorded.point.y_mm += 60.0;
+        }
+        let mut shot = legacy_shot(1, 1_500_000, 3.0, 50);
+        shot.source = Some("audio".into());
+        shot.fire_mode = Some(fire_mode);
+        state.shots = vec![Arc::new(shot)];
+        state.fire_mode = Some(SessionFireMode::Mixed);
+        writer.save(state, points).await.expect("saved");
+        Connection::open(&path)
+            .expect("connection")
+            .execute(
+                "UPDATE session SET settings_json=json_set(coalesce(settings_json,'{}'),
+                 '$.trace',json('{\"recoil_correction\":' || ?1 || '}'))",
+                [setting],
+            )
+            .expect("settings");
+        writer
+            .shot_delay(id.clone(), 15_000, None)
+            .await
+            .expect("delay");
+        let detail = store.session(&id).expect("read").expect("session");
+        let shot = &detail["snapshot"]["shots"][0];
+        let y = shot["y_mm"].as_f64().expect("y");
+        assert!((y - y_mm).abs() < 1e-3, "{setting} {fire_mode:?}: {y}");
+        drop(writer);
+        drop(store);
+        cleanup(&path);
+    }
+}
+
 /// FR-PAR-014 "History shows the delay in use": without a change after the
 /// fact, the session detail has the delays of the stored settings.
 #[tokio::test]

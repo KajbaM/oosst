@@ -18,6 +18,7 @@
 use super::{aim, analysis_shot, calibration, faces::Faces, read_points, rows, schema::NOW_UTC};
 use crate::{session_actor::view::ShotInterp, ShotView, Snapshot};
 use oosst_core::{
+    audio::FireKind,
     geometry::{shot_position, AimTransform, InterpolationLimits, ShotPosition, TimedSample},
     metrics::{shot_metrics, MetricParams},
     session::{resummarize, Shot, ShotId, ShotScore},
@@ -144,10 +145,12 @@ pub(super) fn rederive_positions(
         return Ok(None);
     }
     // The last event at or before t wins (docs/16 §4.7a).
-    let aim_at = |t_us: i64, u: f64, v: f64| {
+    let transform_at = |t_us: i64| {
         let (_, transform) = timeline.iter().rev().find(|(at, _)| *at <= t_us)?;
-        transform.raw_to_aim(u, v).ok()
+        Some(transform)
     };
+    let aim_at = |t_us: i64, u: f64, v: f64| transform_at(t_us)?.raw_to_aim(u, v).ok();
+    let scale_at = |t_us: i64| transform_at(t_us).map(|transform| transform.px_per_mm);
     let samples = aim::rederive_stream(transaction, &stream_id, from_us, aim_at)?;
     if samples.is_empty() {
         return Ok(None);
@@ -156,13 +159,19 @@ pub(super) fn rederive_positions(
     let limits = InterpolationLimits::resolve(&settings.trace, frame_period_us(&samples))
         .map_err(|e| format!("{e:?}"))?;
     let mut moved = Vec::new();
-    for shot in snapshot
-        .shots
-        .iter_mut()
-        .map(Arc::make_mut)
-        .filter(|shot| from_us.is_none_or(|from| shot.t_us >= from))
-    {
-        let position = shot_position(&samples, shot.t_us, limits);
+    for index in 0..snapshot.shots.len() {
+        // FR-SHOT-016: the correction is for live shots only.
+        let correct_recoil = settings.trace.recoil_correction
+            && snapshot.shot_fire_kind(&snapshot.shots[index]) == FireKind::Live;
+        let shot = Arc::make_mut(&mut snapshot.shots[index]);
+        if from_us.is_some_and(|from| shot.t_us < from) {
+            continue;
+        }
+        let Some(px_per_mm) = scale_at(shot.t_us) else {
+            continue;
+        };
+        let recoil_scale = correct_recoil.then_some(px_per_mm);
+        let position = shot_position(&samples, shot.t_us, limits, recoil_scale);
         // `aim.v1` keeps the low 16 bits of the frame seq: keep the high
         // bits of the stored record.
         let interp = position

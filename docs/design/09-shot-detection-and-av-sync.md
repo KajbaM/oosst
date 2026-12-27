@@ -257,9 +257,25 @@ Each shot has its own old delay (*2026-12-23*, `history-delay-per-shot`): `t_sho
 
 1. Find the valid aim samples s_a and s_b with t_a ≤ t_shot ≤ t_b.
 2. **Normal case**, both present and t_b − t_a ≤ `gap_break_ms`: linear interpolation `p = s_a + (s_b − s_a)·(t_shot − t_a)/(t_b − t_a)`, computed on the **raw detections** (u, v), then transformed (`10-coordinates-and-calibration.md` §4.7).
+   **Recoil** (*added 2026-12-28, FR-SHOT-016*). With `trace.recoil_correction` on, a live shot can take its position from the path of the samples before the shot. See "Recoil between two frames" below.
 3. **Edge case**, a gap or only one side present: use the nearest valid sample within `interp_max_ms`. The shot gets the flag `pos_approx`.
 4. **No valid sample** within `interp_max_ms`: the shot is stored as `unscored` (normally prevented by G4). The UI prompts the user to delete it or place it manually.
 5. The shot record stores t_shot, t_onset, av_offset_us, the bracketing sample sequence numbers and the interpolation weight. This makes the result reproducible.
+
+**Recoil between two frames** (*added 2026-12-28, FR-SHOT-016*). The shot leaves the gun before the muzzle flips. At 100 fps, the next frame is up to 10 ms after the shot, and the target can then be tens of millimetres away. An interpolation to this frame moves the shot in the direction of the recoil. The setting `trace.recoil_correction` corrects this:
+
+- The path of the aim is the line through the last sample s_a and the oldest sample at most 25 ms before it (at least the sample before s_a).
+- The path error of a sample is its distance from the path of the samples before it. The usual error is the median of the path errors for each µs over the last 400 ms.
+- s_b shows a sudden movement when its path error is more than 6 × the usual error for the time t_b − t_a, and more than 1 nominal mm.
+- The position is then the path at t_shot. The shot record has the two samples of the path, and the weight is 1 or more.
+- With fewer than 8 path errors (a short trace, or a gap longer than `gap_break_ms`), the linear interpolation stays.
+- The recompute job and a change of the shot delay (FR-PAR-014) use the same rule, with the stored setting of the session.
+
+The setting is off by default, and a shot with the label dry never uses the correction. Without a taught gun sound, the label is `shot.untaught_fire_kind` (§5.1b), so a dry shot can then have the label live. The camera cannot tell recoil from a trigger jerk that starts between s_a and the shot: both give a sudden movement in s_b. The correction then hides a real error of the shooter. A jerk that starts before s_a stays in the position, because s_a is on the path.
+
+Measured with the core tests on the simulated muzzle flip of `19` §4.2 at 100 fps: the median error is 0.07 mm with the correction and 9 mm without it.
+
+Measured on 478 recorded shots of an air pistol at 83 fps: the correction would change 3 shots, by 0.7 to 5.6 mm. One of them is a dry shot, which has no recoil. In 103 live shots with a frame at least 8 ms after the shot, the median movement is 1.9 mm, and only 2 shots are far above it, in different directions. Recoil repeats at each shot of a gun. So these movements are probably trigger jerks or detection errors, and an air pistol does not need the correction. Its use is for guns with a large muzzle flip, for example .22 pistols (`21` Q-SHOT-15).
 
 ## 8. Audio snippets (diagnostics and learning)
 - With `audio.save_snippets` = `accepted+rejected` (default; options `off`, `accepted`), a snippet of [t_onset − 200 ms, t_onset + 400 ms] is stored as 16-bit PCM for each candidate.
@@ -319,3 +335,4 @@ Full ranges are in `appendix-a-configuration-reference.md`.
 | AT-SHOT-09 | Live .22 mode, bang without recoil motion (neighbour) | Rejected, reason `no_recoil` |
 | AT-SHOT-10 | Live .22 mode, own shot whose recoil throws the target out of the frame 8 ms after t_shot | Accepted (G7 condition b) |
 | AT-SHOT-11 | av_offset +14 ms, 100 fps: decision waits for the frame after t_shot | Shot not `pos_approx`; interpolated position error ≤ 0.05 mm on the synthetic trace |
+| AT-SHOT-12 | 200 shots with the simulated muzzle flip at 60, 100 and 200 fps, and five shots with a 40 mm flip through the simulated devices | With `trace.recoil_correction`: median position error ≤ 0.3, 0.15 and 0.1 mm; live shots through the devices ≤ 1 mm each and ≤ 0.2 mm median |

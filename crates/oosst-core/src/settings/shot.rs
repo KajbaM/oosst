@@ -32,6 +32,10 @@ pub struct TraceSettings {
     /// (FR-TRK-006). 0 = each shot needs a target exit.
     #[schemars(range(min = 0, max = 60))]
     pub rapid_fire_shot_s: u32,
+    /// Takes the position of a live shot from the aim before the shot when
+    /// the next frame shows a sudden movement (FR-SHOT-016). Off by default:
+    /// a camera cannot tell recoil from a trigger jerk.
+    pub recoil_correction: bool,
 }
 
 impl Default for TraceSettings {
@@ -45,6 +49,7 @@ impl Default for TraceSettings {
             store_nonshot: true,
             outside_hold_ms: 1500,
             rapid_fire_shot_s: 10,
+            recoil_correction: false,
         }
     }
 }

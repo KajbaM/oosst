@@ -1,6 +1,7 @@
 //! Shot time and shot position by interpolation at t_shot (FR-SHOT-007,
 //! FR-SHOT-008, docs/09 §6.1, §7).
 
+use super::recoil::position_before_recoil;
 use super::transform::{AimPosition, TransformError};
 use crate::settings::{AutoOr, TraceSettings};
 use std::fmt;
@@ -109,7 +110,9 @@ pub struct TimedSample {
 pub enum ShotPosition {
     /// Normal case: bracketing samples within `gap_break`. `weight` is
     /// `(t_shot − t_a)/(t_b − t_a)`; a sample at t_shot gives weight 0 and
-    /// `before_seq == after_seq`.
+    /// `before_seq == after_seq`. When the frame after the shot shows the
+    /// recoil, both samples are before the shot and `weight` is at least 1
+    /// (FR-SHOT-016).
     Interpolated {
         x: f64,
         y: f64,
@@ -125,10 +128,15 @@ pub enum ShotPosition {
 
 /// Finds the shot position at `t_shot_us` from time-sorted valid samples
 /// (FR-SHOT-008, docs/09 §7). A tie for the nearest sample picks the earlier.
+/// `recoil_scale` turns on the recoil correction (FR-SHOT-016): when the
+/// sample after the shot shows a sudden movement, the position is on the
+/// path of the samples before the shot. Its value is the number of sample
+/// units in one nominal mm: the scale of the image for raw detections.
 pub fn shot_position(
     samples: &[TimedSample],
     t_shot_us: i64,
     limits: InterpolationLimits,
+    recoil_scale: Option<f64>,
 ) -> Result<ShotPosition, InterpolationError> {
     if samples.windows(2).any(|pair| pair[1].t_us < pair[0].t_us) {
         return Err(InterpolationError::UnsortedSamples);
@@ -151,6 +159,18 @@ pub fn shot_position(
     if let (Some(a), Some(b)) = (before, after) {
         let span = b.t_us.abs_diff(a.t_us);
         if i64::try_from(span).is_ok_and(|span| span <= limits.gap_break_us) {
+            let recoil_free = recoil_scale.and_then(|units_per_mm| {
+                position_before_recoil(
+                    &samples[..split],
+                    &b,
+                    t_shot_us,
+                    limits.gap_break_us,
+                    units_per_mm,
+                )
+            });
+            if let Some(position) = recoil_free {
+                return Ok(position);
+            }
             let weight = t_shot_us.abs_diff(a.t_us) as f64 / span as f64;
             return Ok(ShotPosition::Interpolated {
                 x: a.x + (b.x - a.x) * weight,

@@ -289,6 +289,7 @@ export const SETTINGS_FORM_GROUPS = [
       'trace.trace_min_duration_ms',
       'trace.store_nonshot',
       'trace.rapid_fire_shot_s',
+      'trace.recoil_correction',
     ],
   },
   {

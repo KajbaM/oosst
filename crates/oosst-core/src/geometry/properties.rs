@@ -110,7 +110,7 @@ proptest! {
         }).collect();
         let s = samples[pick.index(samples.len())];
         let limits = InterpolationLimits { gap_break_us: gap, interp_max_us: max };
-        let result = shot_position(&samples, s.t_us, limits).unwrap();
+        let result = shot_position(&samples, s.t_us, limits, None).unwrap();
         prop_assert_eq!(result, ShotPosition::Interpolated {
             x: s.x, y: s.y, before_seq: s.seq, after_seq: s.seq, weight: 0.0,
         });
@@ -126,7 +126,7 @@ proptest! {
         let b = TimedSample { seq: 1, t_us: span, x: bx, y: by };
         let t = (frac * span as f64) as i64;
         let limits = InterpolationLimits { gap_break_us: span, interp_max_us: 0 };
-        let ShotPosition::Interpolated { x, y, weight, .. } = shot_position(&[a, b], t, limits).unwrap() else {
+        let ShotPosition::Interpolated { x, y, weight, .. } = shot_position(&[a, b], t, limits, None).unwrap() else {
             return Err(TestCaseError::fail("expected interpolation"));
         };
         prop_assert!((0.0..=1.0).contains(&weight));

@@ -189,6 +189,13 @@ impl Snapshot {
         })
     }
 
+    /// The fire kind of `shot`. A shot without a fire mode in a session
+    /// without one counts as live.
+    pub fn shot_fire_kind(&self, shot: &ShotView) -> oosst_core::audio::FireKind {
+        self.shot_fire_mode(shot)
+            .map_or(oosst_core::audio::FireKind::Live, |mode| mode.fire_kind())
+    }
+
     /// The stored shot delays: `shot_delays_us`, else the one delay
     /// `shot_delay_us` of a session stored before this change for both
     /// fire kinds (FR-PAR-014 "Older session with one delay").

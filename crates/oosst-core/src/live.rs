@@ -9,6 +9,7 @@
 
 use crate::{
     analysis::AnalysisShot,
+    geometry::{recoil, ShotPosition, TimedSample},
     interpolate_aim,
     metrics::{shot_metrics, MetricParams},
     trace::TracePoint,
@@ -57,8 +58,9 @@ pub struct LiveMetrics {
 }
 
 /// Aim position on the trace at `t_us`, interpolated between bracketing
-/// samples of one unbroken run.
-pub fn position_at(points: &[TracePoint], t_us: i64) -> Option<(f64, f64)> {
+/// samples of one unbroken run. With `correct_recoil`, the recoil between the
+/// two samples does not move the position (FR-SHOT-016).
+pub fn position_at(points: &[TracePoint], t_us: i64, correct_recoil: bool) -> Option<(f64, f64)> {
     let right = points.partition_point(|point| point.t_us < t_us);
     let after = points.get(right)?;
     if after.t_us == t_us {
@@ -70,6 +72,15 @@ pub fn position_at(points: &[TracePoint], t_us: i64) -> Option<(f64, f64)> {
     }
     let dt = u64::try_from(after.t_us - before.t_us).ok()?;
     let at = u64::try_from(t_us - before.t_us).ok()?;
+    if correct_recoil {
+        let run: Vec<TimedSample> = samples_of_run(&points[..right]).collect();
+        let next = timed(right, after);
+        if let Some(ShotPosition::Interpolated { x, y, .. }) =
+            recoil::position_before_recoil(&run, &next, t_us, i64::MAX, 1.0)
+        {
+            return Some((x, y));
+        }
+    }
     interpolate_aim(
         &AimPosition {
             x_mm: before.x_mm,
@@ -84,6 +95,32 @@ pub fn position_at(points: &[TracePoint], t_us: i64) -> Option<(f64, f64)> {
     )
     .ok()
     .map(|aim| (aim.x_mm, aim.y_mm))
+}
+
+/// A trace point as a sample of the shot position, in mm.
+fn timed(index: usize, point: &TracePoint) -> TimedSample {
+    TimedSample {
+        seq: index as u64,
+        t_us: point.t_us,
+        x: point.x_mm,
+        y: point.y_mm,
+    }
+}
+
+/// The samples of the last unbroken run of `points` that the recoil rule
+/// uses.
+fn samples_of_run(points: &[TracePoint]) -> impl Iterator<Item = TimedSample> + '_ {
+    let from_us = points.last().map_or(0, |last| last.t_us) - recoil::HISTORY_US;
+    let recent = points.partition_point(|point| point.t_us < from_us);
+    let run = points
+        .iter()
+        .rposition(|point| point.break_before)
+        .unwrap_or(0);
+    let first = recent.max(run);
+    points[first..]
+        .iter()
+        .enumerate()
+        .map(move |(index, point)| timed(first + index, point))
 }
 
 /// Evaluates the control-window metrics of the live trace.
@@ -101,7 +138,7 @@ pub fn live_metrics(
     let last = points.last()?;
     let reference = shot.map_or(last.t_us, |(t_us, _)| t_us);
     let shot_point =
-        shot.and_then(|(t_us, position)| position.or_else(|| position_at(points, t_us)));
+        shot.and_then(|(t_us, position)| position.or_else(|| position_at(points, t_us, false)));
     let probe = shot_point.unwrap_or((last.x_mm, last.y_mm));
     // The live view shows no extended metric (docs/11 §3).
     let basic = MetricParams {
@@ -474,10 +511,26 @@ mod tests {
     #[test]
     fn fr_shot_008_position_at_interpolates_only_within_a_run() {
         let mut points = line(3, 10_000, 1.0, (0.0, 0.0));
-        assert_eq!(position_at(&points, 5_000), Some((0.5, 0.0)));
-        assert_eq!(position_at(&points, 20_000), Some((2.0, 0.0)));
-        assert_eq!(position_at(&points, 25_000), None);
+        assert_eq!(position_at(&points, 5_000, false), Some((0.5, 0.0)));
+        assert_eq!(position_at(&points, 20_000, false), Some((2.0, 0.0)));
+        assert_eq!(position_at(&points, 25_000, false), None);
         points[2].break_before = true;
-        assert_eq!(position_at(&points, 15_000), None);
+        assert_eq!(position_at(&points, 15_000, false), None);
+    }
+
+    /// A change of the shot delay moves a stored shot with this function.
+    #[test]
+    fn fr_shot_016_position_at_does_not_follow_the_recoil() {
+        let mut points = line(60, 10_000, 0.1, (0.0, 0.0));
+        points[50].y_mm += 60.0;
+        let (x, y) = position_at(&points, 495_000, true).expect("position");
+        assert!((x - 4.95).abs() < 1e-9 && y.abs() < 1e-9, "{x} {y}");
+        // Without the correction, the next sample counts.
+        let (_, y) = position_at(&points, 495_000, false).expect("position");
+        assert!((y - 30.0).abs() < 1e-9, "{y}");
+        // A trace that starts just before the shot has no usual motion.
+        points[45].break_before = true;
+        let (_, y) = position_at(&points, 495_000, true).expect("position");
+        assert!((y - 30.0).abs() < 1e-9, "{y}");
     }
 }
