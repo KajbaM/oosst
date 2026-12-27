@@ -653,6 +653,19 @@ pub fn personal_bests_json(entries_json: &str) -> String {
     )
 }
 
+/// The highlights of a session for the share image (FR-REP-010).
+/// `input_json` is a `HighlightsInput`: the result shots, their metric rows
+/// and the progress entries of the shooter. The result is `null` without a
+/// shot.
+#[wasm_bindgen]
+pub fn session_highlights_json(input_json: &str) -> String {
+    progress_answer(
+        serde_json::from_str::<oosst_core::highlights::HighlightsInput>(input_json)
+            .map(|input| serde_json::json!(oosst_core::highlights::session_highlights(&input)))
+            .map_err(|e| e.to_string()),
+    )
+}
+
 /// Shots per day and the dry and live share (FR-HIST-004).
 #[wasm_bindgen]
 pub fn training_volume_json(entries_json: &str, today: &str, weeks: u32) -> String {

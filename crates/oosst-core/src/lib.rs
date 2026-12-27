@@ -16,6 +16,7 @@ pub mod display;
 pub mod export;
 pub mod geometry;
 pub mod group;
+pub mod highlights;
 pub mod live;
 pub mod metrics;
 pub mod progress;

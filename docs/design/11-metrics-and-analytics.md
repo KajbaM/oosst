@@ -239,6 +239,29 @@ The core computes the progress values (`progress` module, FR-HIST-002…004; WAS
 
 *Result of a session (2026-12-23, FR-SCO-005, `history-totals`):* the result has the match shots, or the practice shots in a session without match shots. The core rule is `ShotKind::of_result`. The session list, the progress values, the personal bests and the totals of the PDF report use the counted values (`07` §4.5) and the series of the result shots. Sighters are only in the training volume and in their own series. The averages are total / shots. The ring counts, the best and worst shot, the median and the SD use the real scores. In the session info panel, the scope "Result" is the first one when the session also has other shots.
 
+### 6.1 Highlights of a session (share image)
+The share image (FR-REP-010, `13` §6.5) shows what went well in one session. The core selects the points (`highlights` module, WASM `session_highlights_json`). The input is the result shots, their metric rows and the progress entries of the same shooter. Each point is a fact from the stored shots, and the rule changes no value.
+
+Each point has a weight from 0 to 100. The weight only sorts the points. The weight goes in a straight line from the first to the second limit. The image has at most 5 points; the first one is the headline.
+
+| Point | Condition | Weight |
+|---|---|---|
+| Best average of all sessions | ≥ 10 shots, and ≥ 3 other sessions of ≥ 10 shots with the same discipline, preset and fire mode | 100 |
+| Best series of all sessions | the same | 96 |
+| A shot of 10.9 | | 90 |
+| Best shot | 5.0 to 10.8 | 30 to 66 (9.0 to 10.8) |
+| Tens one after the other | ≥ 3 | 60 to 92 (3 to 10) |
+| Each shot has the ring n or a higher one | n = 7, 8 or 9, ≥ 10 shots | 44 to 84 |
+| Average | ≥ 8.0, ≥ 10 shots | 34 to 86 (8.0 to 10.4) |
+| Best series | average ≥ 8.0, ≥ 2 complete series | 36 to 82 (8.0 to 10.4) |
+| Time in the 10.0 zone in the control time | mean ≥ 50 %, ≥ 10 shots | 45 to 80 (50 % to 95 %) |
+| Number of tens | ≥ 3, and more than the longest run | 42 to 78 (0 % to 80 % of the shots) |
+| Number of inner tens | ≥ 3 | 40 to 76 (0 % to 50 % of the shots) |
+| Second half better than the first half | ≥ 0.2 per shot, ≥ 10 shots | 52 to 68 (0.2 to 1.0) |
+| Number of shots | always | 20 to 60 (1 to 120) |
+
+A value that says little good is not a point. For example, an average below 8.0 is not in the image. Sighters are not a result, so a session with only sighters has no best of all sessions.
+
 ## 7. Metric test vectors (synthetic, 100 Hz, AR target unless stated; S10 = 2.5 mm, w = 2.5 mm)
 
 The table uses the registry keys without their unit suffix (`hold_mr` is `hold_mr_mm`), and the column names T, S1, S2, L and DA.
