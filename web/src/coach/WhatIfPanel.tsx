@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
-import { changeSettings, requestJson } from '../api';
+import { useMemo, useState } from 'react';
+import { changeSettings, requestJson, settingsErrorText } from '../api';
+import { publishAppSettings, useAppSettings } from '../appSettings';
 import { parseField, reasonLabel } from '../audioDetection';
 import { formatDbfs } from '../audioMeter';
 import { t } from '../i18n';
@@ -22,10 +23,6 @@ interface AudioSettingsDoc {
   settings: { audio: Record<string, unknown> };
 }
 
-function message(reason: unknown): string {
-  return reason instanceof Error ? reason.message : String(reason);
-}
-
 function Decision({ value }: { value: WhatIfDecision }) {
   return (
     <span className={`decision-${value.decision}`}>
@@ -45,36 +42,27 @@ function Decision({ value }: { value: WhatIfDecision }) {
  */
 export default function WhatIfPanel({ context }: CoachPanelProps) {
   const fields = useMemo(() => whatIfFields(), []);
-  const [current, setCurrent] = useState<Record<string, unknown> | null>(null);
-  const [texts, setTexts] = useState<Record<string, string>>({});
+  // The shared settings follow a change of another page or another browser.
+  const current = (useAppSettings() as AudioSettingsDoc['settings'] | null)?.audio ?? null;
+  /** The texts that the user typed. The other fields show the station value. */
+  const [typed, setTyped] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [applied, setApplied] = useState(false);
   const { whatIfAccess: access, snapshot } = context;
   const sessionId = snapshot.session_id;
   // A new session has other events: the old result does not apply.
   const [rows, setRows] = useStateOf<WhatIfRow[] | null>(sessionId, null);
+  const [applied, setApplied] = useStateOf(sessionId, false);
   /** The patch of the last run. Apply sends it. */
   const [tested, setTested] = useStateOf<Record<string, unknown> | null>(sessionId, null);
 
-  useEffect(() => {
-    if (!access) return;
-    let active = true;
-    requestJson<AudioSettingsDoc>(SETTINGS_PATH)
-      .then((result) => {
-        if (!active) return;
-        const audio = result.settings.audio;
-        setCurrent(audio);
-        setTexts(Object.fromEntries(fields.map((field) => [field.key, String(audio[field.key] ?? '')])));
-      })
-      .catch((reason: unknown) => {
-        if (active) setError(t('coach.whatif.error', { message: message(reason) }));
-      });
-    return () => {
-      active = false;
-    };
-  }, [access, fields]);
-
+  const texts = useMemo(
+    () =>
+      Object.fromEntries(
+        fields.map(({ key }) => [key, typed[key] ?? (current ? String(current[key] ?? '') : '')]),
+      ),
+    [current, fields, typed],
+  );
   const values: Record<string, number> | null = useMemo(() => {
     const parsed: Record<string, number> = {};
     for (const field of fields) {
@@ -101,7 +89,7 @@ export default function WhatIfPanel({ context }: CoachPanelProps) {
         setRows(parseWhatIf(body));
         setTested(patch);
       })
-      .catch((reason: unknown) => setError(t('coach.whatif.error', { message: message(reason) })))
+      .catch((reason: unknown) => setError(t('coach.whatif.error', { message: settingsErrorText(reason) })))
       .finally(() => setBusy(false));
   };
 
@@ -111,11 +99,12 @@ export default function WhatIfPanel({ context }: CoachPanelProps) {
     setError(null);
     changeSettings<AudioSettingsDoc>(SETTINGS_PATH, { method: 'PATCH', body: JSON.stringify(tested) })
       .then((result) => {
-        setCurrent(result.settings.audio);
+        publishAppSettings(result.settings);
+        setTyped({});
         setTested(null);
         setApplied(true);
       })
-      .catch((reason: unknown) => setError(t('coach.whatif.error', { message: message(reason) })))
+      .catch((reason: unknown) => setError(t('coach.whatif.error', { message: settingsErrorText(reason) })))
       .finally(() => setBusy(false));
   };
 
@@ -137,7 +126,7 @@ export default function WhatIfPanel({ context }: CoachPanelProps) {
                 max={field.max}
                 step={field.step}
                 value={texts[field.key] ?? ''}
-                onChange={(event) => setTexts((old) => ({ ...old, [field.key]: event.target.value }))}
+                onChange={(event) => setTyped((old) => ({ ...old, [field.key]: event.target.value }))}
               />
               {field.unit && <span className="coach-empty">{field.unit}</span>}
             </label>
@@ -160,7 +149,9 @@ export default function WhatIfPanel({ context }: CoachPanelProps) {
           </button>
         </div>
       )}
-      {values === null && access && <p className="calibration-warning">{t('coach.whatif.invalid')}</p>}
+      {values === null && current && access && (
+        <p className="calibration-warning">{t('coach.whatif.invalid')}</p>
+      )}
       {error && (
         <p className="calibration-warning" role="alert">
           {error}

@@ -11,6 +11,7 @@ import {
   movePanel,
   presetLayout,
   setPanelVisible,
+  type PanelId,
   type PresetId,
 } from './layout';
 import { useCanConnectSensors } from '../sensors/sensorTransports';
@@ -41,7 +42,8 @@ export default function CoachView({ context }: { context: CoachPanelContext }) {
   const selection = { shot: selectedShot, onSelect: setSelectedShot };
   // The sensor panel shows only on a station that can connect a sensor (A11).
   const connects = useCanConnectSensors();
-  const panels = layout.panels.filter((panel) => panel.id !== 'sensors' || connects);
+  const absent: PanelId[] = connects ? [] : ['sensors'];
+  const panels = layout.panels.filter((panel) => !absent.includes(panel.id));
   const last = panels.length - 1;
   return (
     <section className="coach-view" aria-label={t('coach.title')}>
@@ -83,7 +85,7 @@ export default function CoachView({ context }: { context: CoachPanelContext }) {
                     aria-label={t('coach.moveUp', { panel: name })}
                     title={t('coach.moveUp', { panel: name })}
                     disabled={index === 0}
-                    onClick={() => setLayout(movePanel(layout, panel.id, -1))}
+                    onClick={() => setLayout(movePanel(layout, panel.id, -1, absent))}
                   >
                     <ArrowUp size={14} />
                   </button>
@@ -93,7 +95,7 @@ export default function CoachView({ context }: { context: CoachPanelContext }) {
                     aria-label={t('coach.moveDown', { panel: name })}
                     title={t('coach.moveDown', { panel: name })}
                     disabled={index === last}
-                    onClick={() => setLayout(movePanel(layout, panel.id, 1))}
+                    onClick={() => setLayout(movePanel(layout, panel.id, 1, absent))}
                   >
                     <ArrowDown size={14} />
                   </button>
