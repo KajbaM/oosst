@@ -34,6 +34,7 @@ export function statisticsShotsJson(shots: Shot[]): string {
         kind,
         run,
         series_index,
+        series_size,
       }) => ({
         number,
         t_us,
@@ -47,6 +48,7 @@ export function statisticsShotsJson(shots: Shot[]): string {
         kind,
         run,
         series_index,
+        series_size,
       }),
     ),
   );

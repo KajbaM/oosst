@@ -1,3 +1,4 @@
+import { shotTenths, type ScoreMode } from './scoreMode';
 import type { TraceAnswer } from './traceOverlay';
 import type { Shot } from './types';
 
@@ -10,11 +11,11 @@ export function scopeTraceInput(
   return answers.map((answer) => ({ shot_us: answer.t_us, points: answer.points }));
 }
 
-/** The Intervals graph: a score bar at each shot time (s); 10s marked. */
-export function intervalBars(shots: Shot[]): { x: number; score: number; ten: boolean }[] {
+/** The Intervals graph: a score bar at each shot time (s) in the score display; 10s marked. */
+export function intervalBars(shots: Shot[], mode: ScoreMode): { x: number; score: number; ten: boolean }[] {
   return shots.map((shot) => ({
     x: shot.t_us / 1_000_000,
-    score: shot.score_tenths / 10,
+    score: shotTenths(shot, mode) / 10,
     ten: shot.score_int >= 10,
   }));
 }

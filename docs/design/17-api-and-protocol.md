@@ -267,6 +267,7 @@ A sensor of a client (`sensor.announce`) is a different way in. It stays reserve
   "metrics":{"aiming_time_s":6.12,"p10_0":64.0,"p10a0":71.5,"s1_mm_s":12.4,"s2_mm_s":8.1,"da_mm":1.51,"l250_mm":4.1, "...":0},
   "flags":["pos_approx?"], "episode_id":"…", "sound_event_id":"…"}}
 ```
+- `series_size` (optional, *2026-12-27*) is the number of shots of a full series in the phase of the shot. The preset gives it. A shot of a phase without a series size does not have the field.
 - Decimal scores always travel as integer **`score_tenths`** (106 = 10.6). Clients format them; they never compute them.
 - `shot.updated` follows after the post-shot window, adding follow-through metrics. It is also sent after an edit or a recomputation of **that** shot (rescore, recalibration), and always carries the full updated record.
 - Each `shot.created`, `shot.updated` and `shot.metrics_patch` carries **`shots_revision`**, the revision of the shot list after its change (§3.4, FR-NET-010). `shot.created` also carries **`index`**, the place of the new shot in the full list (shots are in time order, so a late or promoted shot goes before later shots). A client finds the shot of `shot.updated` by `id`, because a late shot changes the numbers of the later shots.

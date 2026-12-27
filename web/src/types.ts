@@ -41,6 +41,8 @@ export interface Shot {
   /** Series from the session actor (docs/12 §4), per run and kind. */
   series_index?: number;
   number_in_series?: number | null;
+  /** The shots of a full series in the phase of the shot; absent when the phase has none. */
+  series_size?: number;
   /** Engine run (phase occurrence); absent in older sessions. */
   run?: number;
   counted_int?: number;

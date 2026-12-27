@@ -178,15 +178,10 @@ fn fr_cal_007_wizard_state_goes_to_the_state_channel_and_ends_with_the_session()
     assert_eq!(wizard_messages(&mut receiver), [json!(false)]);
 }
 
-/// FR-CAL-006: during the tap-test step a sound is a tap, not a shot
-/// candidate. The step finds the video onset in the session samples.
-#[test]
-fn fr_cal_006_wizard_takes_sounds_as_taps_in_the_tap_test() {
-    let mut actor = camera_actor();
-    actor.set_manual_clock(1_000_000);
-    assert!(!actor.wizard_tap_at(900_000), "no wizard runs");
-    let start = wizard::WizardStart {
-        step: Some(oosst_core::wizard::WizardStep::TapTest),
+/// A start of the wizard with one step.
+fn wizard_start(step: oosst_core::wizard::WizardStep) -> wizard::WizardStart {
+    wizard::WizardStart {
+        step: Some(step),
         target_id: default_target(),
         params: oosst_core::geometry::CalibrationParams::default(),
         width: 640,
@@ -199,7 +194,17 @@ fn fr_cal_006_wizard_takes_sounds_as_taps_in_the_tap_test() {
             message: Some("not stored".to_owned()),
         },
         scale_missing: false,
-    };
+    }
+}
+
+/// FR-CAL-006: during the tap-test step a sound is a tap, not a shot
+/// candidate. The step finds the video onset in the session samples.
+#[test]
+fn fr_cal_006_wizard_takes_sounds_as_taps_in_the_tap_test() {
+    let mut actor = camera_actor();
+    actor.set_manual_clock(1_000_000);
+    assert!(!actor.wizard_tap_at(900_000), "no wizard runs");
+    let start = wizard_start(oosst_core::wizard::WizardStep::TapTest);
     actor
         .wizard_request(WizardRequest::Start(Box::new(start)))
         .expect("start");
@@ -224,6 +229,30 @@ fn fr_cal_006_wizard_takes_sounds_as_taps_in_the_tap_test() {
     assert!((delta_us - 12_000).abs() <= 100, "{delta_us}");
     actor.wizard_request(WizardRequest::Skip).expect("skip");
     assert!(!actor.wizard_tap_at(3_000_000), "the wizard is finished");
+}
+
+/// FR-CAL-017: after a trigger accepts the only step, the noise of the
+/// action is no calibration shot. The next sound is one again.
+#[test]
+fn fr_cal_017_the_noise_after_the_last_step_is_no_shot() {
+    let mut actor = camera_actor();
+    actor.set_manual_clock(1_000_000);
+    let start = wizard_start(oosst_core::wizard::WizardStep::ScaleLock);
+    actor
+        .wizard_request(WizardRequest::Start(Box::new(start)))
+        .expect("start");
+    for t_us in (1_000_000..4_000_000).step_by(10_000) {
+        actor.feed_wizard(t_us, 320.0, 240.0, 50.0);
+    }
+    let sound = actor.wizard_sound_at(4_000_000, Some(true));
+    assert!(matches!(sound, SoundUse::Accept(_)), "the trigger accepts");
+    actor.wizard_request(WizardRequest::Accept).expect("accept");
+    for gates in [None, Some(true)] {
+        let noise = actor.wizard_sound_at(4_300_000, gates);
+        assert!(matches!(noise, SoundUse::Used), "the noise is not used");
+    }
+    let shot = actor.wizard_sound_at(6_000_000, Some(true));
+    assert!(matches!(shot, SoundUse::Shot), "the next sound is a shot");
 }
 
 /// The stored chunks of the session stream of `kind`, uncompressed, with

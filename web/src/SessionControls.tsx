@@ -61,7 +61,7 @@ export default function SessionControls({
             <Undo2 size={16} /> {t('session.undoShot')}
           </button>
         )}
-      {(actions?.sighter || snapshot.sighter) && can('session.sighter') && (
+      {actions?.sighter && can('session.sighter') && (
         <button
           className="button button-secondary"
           aria-pressed={Boolean(snapshot.sighter)}

@@ -19,4 +19,4 @@ Priority: S (Should) · Milestone: M8 · Ref: 10 §6, 13 §7.5
 
 #### Scenario: Noise after the trigger
 - **WHEN** a second sound comes less than 1.5 s after a trigger that accepted a step
-- **THEN** the wizard does not accept the next step
+- **THEN** the wizard does not accept the next step, the sound is no tap of a tap test, and it is no calibration shot when the accepted step was the last one

@@ -127,6 +127,29 @@ fn fr_cal_017_the_noise_after_a_trigger_does_not_accept_the_next_step() {
     assert_eq!(wizard.trigger(next_us, true), Some(TriggerOutcome::Accept));
 }
 
+/// The roll step gives way to the tap test, and a single step ends the
+/// wizard: the noise is then no tap and no shot.
+#[test]
+fn fr_cal_017_the_pause_after_a_trigger_continues_after_the_last_step() {
+    let mut wizard = single(WizardStep::ScaleLock);
+    feed(&mut wizard, 0, 3_000_000, 50.0);
+    assert!(!wizard.trigger_pause(3_000_000));
+    assert_eq!(
+        wizard.trigger(3_000_000, true),
+        Some(TriggerOutcome::Accept)
+    );
+    wizard.accept().expect("accept");
+    assert_eq!(wizard.current_step(), None);
+    let next_us = 3_000_000 + TRIGGER_PAUSE_US;
+    assert!(wizard.trigger_pause(next_us - 1));
+    assert_eq!(
+        wizard.trigger(next_us - 1, true),
+        Some(TriggerOutcome::Repeated)
+    );
+    assert!(!wizard.trigger_pause(next_us));
+    assert_eq!(wizard.trigger(next_us, true), None);
+}
+
 #[test]
 fn fr_cal_017_steps_without_a_hold_do_not_use_the_trigger() {
     for step in [

@@ -7,7 +7,7 @@ import type { Shot } from './types';
 import type { ShiftPoint, TimelinePoint } from './analysisPreferences';
 import { useAnalysisPreferences } from './analysisPreferences';
 import { t } from './i18n';
-import { useScoreMode } from './scoreMode';
+import { shotTenths, useScoreMode } from './scoreMode';
 import TimelineLanes from './TimelineLanes';
 import { historyLanes, type Lane, type Range, type ShotAudio } from './laneData';
 import { canvasColor, chartColors, useShownTheme } from './theme';
@@ -221,7 +221,7 @@ export default function AnalysisGraphs({
         {
           label: t('analysis.shotScore'),
           color: 'var(--series-amber)',
-          values: shots.map((shot) => (scoreMode === 'integer' ? shot.score_int * 10 : shot.score_tenths)),
+          values: shots.map((shot) => shotTenths(shot, scoreMode)),
         },
       ],
       shotNumbers: shots.map((shot) => shot.number),

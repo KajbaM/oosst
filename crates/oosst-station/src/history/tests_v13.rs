@@ -128,6 +128,21 @@ async fn fr_data_001_migration_to_version_13_keeps_the_shots() {
         assert_eq!(shots, expected, "shot list of session {id}");
     }
     let expected: Value = serde_json::from_str(V12_EXPECTED).expect("expected reads");
+    // The expected reads are from before the shots had `series_size`
+    // (FR-SES-007). It is not a stored value: a read takes it from the preset.
+    let mut read = read;
+    let mut sizes = 0;
+    for detail in read["details"]
+        .as_object_mut()
+        .expect("details")
+        .values_mut()
+    {
+        for shot in detail["snapshot"]["shots"].as_array_mut().expect("shots") {
+            let size = shot.as_object_mut().expect("shot").remove("series_size");
+            sizes += usize::from(size.is_some_and(|size| size == 10));
+        }
+    }
+    assert!(sizes > 0, "shots with the series size of their preset");
     assert_eq!(
         first_difference(&read, &expected, "$"),
         None,

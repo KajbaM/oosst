@@ -74,6 +74,10 @@ pub struct ShotView {
     pub series_index: u32,
     #[serde(default)]
     pub number_in_series: Option<u32>,
+    /// The shots of a full series in the phase of the shot (preset
+    /// `series_size`). `None` when the phase has no series size.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub series_size: Option<u32>,
     #[serde(default)]
     pub phase_index: usize,
     #[serde(default)]

@@ -2006,6 +2006,16 @@ fn session_detail(connection: &Connection, id: &str) -> Result<Option<Value>, St
     };
     let mut snapshot = stored::parse(connection, id, &text)?;
     snapshot.label_older_shots();
+    // A session stored before the shots had the size of a full series.
+    if snapshot.shots.iter().any(|shot| shot.series_size.is_none()) {
+        let preset = exclusion::StoredPreset::for_display(connection, id);
+        for shot in &mut snapshot.shots {
+            let size = preset.series_size(shot.phase_index);
+            if shot.series_size.is_none() && size > 0 {
+                Arc::make_mut(shot).series_size = Some(size);
+            }
+        }
+    }
     let mut target: Value = serde_json::from_str(&target).map_err(error)?;
     // The effective diameter scored the shots (FR-SCO-006), so the metrics,
     // the drawings, the exports and the report of the session use it.

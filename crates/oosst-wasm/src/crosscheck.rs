@@ -427,6 +427,7 @@ fn metrics_section(h: &mut Fnv) {
             series_index: None,
             kind: None,
             run: None,
+            series_size: None,
             counted_int: None,
             counted_tenths: None,
         });

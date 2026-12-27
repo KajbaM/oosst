@@ -1261,7 +1261,7 @@ export default function App() {
                   }
                 />
                 {snapshot.preview && <span className="mode-flag">{t('app.preview')}</span>}
-                {snapshot.sighter && <span className="mode-flag">{t('app.sighters')}</span>}
+                {snapshot.shot_kind === 'sighter' && <span className="mode-flag">{t('app.sighters')}</span>}
               </div>
             </div>
             <dl className="session-summary" aria-label={t('app.sessionSummary')}>
