@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { LiveTrace, group_summary_json } from '../pkg/oosst_wasm';
+import { LiveTrace, kind_centers_json } from '../pkg/oosst_wasm';
 import {
   Activity,
   CircleDot,
@@ -112,12 +112,16 @@ import type {
   PresetSummary,
   Snapshot,
   Shot,
+  ShotKind,
   Target,
   TimerView,
   TraceState,
   TraceSettingsConfig,
   WireEvent,
 } from './types';
+
+/** The live 10a0 centre in mm of each shot kind (`kind_centers_json`). */
+type KindCenters = Partial<Record<ShotKind, [number, number]>>;
 import { withProjectile } from './targetFace';
 import { useLatest } from './useLatest';
 import { useNow } from './useNow';
@@ -219,7 +223,8 @@ export default function App() {
   const traceRef = useRef<LiveTrace | null>(null);
   const refreshRef = useRef<() => void>(() => {});
   const shotsRef = useRef<Shot[]>([]);
-  const centerRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const centersRef = useRef<KindCenters>({});
+  const nextKindRef = useRef<ShotKind>('practice');
   const snapshotHandler = useRef<((snapshot: Snapshot) => void) | null>(null);
   const [streamStatus, setStreamStatus] = useState<StreamStatus | null>(null);
   const streamRef = useRef<StationStream | null>(null);
@@ -346,13 +351,9 @@ export default function App() {
         render.shot_t_us === null
           ? undefined
           : shotsRef.current.find((candidate) => candidate.t_us === render.shot_t_us);
+      const [centerX, centerY] = centersRef.current[shot?.kind ?? nextKindRef.current] ?? [0, 0];
       const live = JSON.parse(
-        liveTrace.live_metrics_json(
-          centerRef.current.x,
-          centerRef.current.y,
-          shot?.x_mm ?? Number.NaN,
-          shot?.y_mm ?? Number.NaN,
-        ),
+        liveTrace.live_metrics_json(centerX, centerY, shot?.x_mm ?? Number.NaN, shot?.y_mm ?? Number.NaN),
       ) as LiveMetrics | null;
       liveView.set({ trace: render, live, graph: liveTrace.live_graph() });
     };
@@ -596,19 +597,19 @@ export default function App() {
   );
   // Excluded shots stay in the list and on the target but leave the statistics (FR-SES-005).
   const countedShots = useMemo(() => statisticsShots(activeShots), [activeShots]);
-  // Session MPI: the absolute-ten centre of 10a0 (docs/11 §2.2 default).
-  const sessionCenter = useMemo(() => {
-    const group = JSON.parse(group_summary_json(JSON.stringify(countedShots))) as {
-      mpi_x_mm: number | null;
-      mpi_y_mm: number | null;
-    };
-    return { x: group.mpi_x_mm ?? 0, y: group.mpi_y_mm ?? 0 };
-  }, [countedShots]);
+  // The absolute-ten centre of 10a0 for each shot kind: the session MPI of
+  // its kind group (docs/11 §2.2 default).
+  const kindCenters = useMemo(
+    () => JSON.parse(kind_centers_json(JSON.stringify(countedShots))) as KindCenters,
+    [countedShots],
+  );
+  const nextKind = snapshot.shot_kind ?? 'practice';
   useEffect(() => {
     shotsRef.current = activeShots;
-    centerRef.current = sessionCenter;
+    centersRef.current = kindCenters;
+    nextKindRef.current = nextKind;
     refreshRef.current();
-  }, [activeShots, sessionCenter]);
+  }, [activeShots, kindCenters, nextKind]);
 
   async function createSession(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();

@@ -197,6 +197,8 @@ fn fr_ses_006_undo_does_not_take_an_excluded_shot() {
     sim.cmd(4 * S, Command::Undo);
     let statuses: Vec<_> = sim.state.shots.iter().map(|s| s.status).collect();
     assert_eq!(statuses, [ShotStatus::Deleted, ShotStatus::Excluded]);
+    // The views do not offer an undo that must fail.
+    assert!(!sim.state.allows(&Command::Undo));
     assert_eq!(
         sim.try_cmd(5 * S, Command::Undo),
         Err(SessionError::NothingToUndo)
@@ -521,6 +523,7 @@ fn fr_mod_009_hold_drill_rejects_shots_and_cues_every_window_close() {
         rejected(&sim.shot(5 * S, score(9, 90))),
         Some(RejectReason::PhaseClosed)
     );
+    assert_eq!(timer_view(&sim.state).shots_left, None, "no shots to take");
     sim.tick(1000 * S);
     let holds: Vec<i64> = cues(&sim.log)
         .into_iter()

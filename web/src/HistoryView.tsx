@@ -36,7 +36,7 @@ import { brushMetrics, type BrushWindow } from './laneData';
 import EpisodeList from './EpisodeList';
 import { useRecordedEpisode } from './recordedEpisode';
 import { cvd_palette_json } from '../pkg/oosst_wasm';
-import { defaultAt } from './settingsSchema';
+import { useAppSetting } from './appSettings';
 import {
   MAX_COMPARE,
   overlayTraces,
@@ -440,9 +440,10 @@ export default function HistoryView({
     return numbers.filter((number) => onFace.includes(number));
   }, [detail, faceId, overlayMode, overlayScope, ticked, shotNumber]);
   const overlayKey = overlayNumbers.join(',');
+  const followthroughMs = useAppSetting<number>('metrics.followthrough_ms');
   const overlayRead = useLoad<{ traces: TraceAnswer[] }>(
     sessionPath && overlayKey
-      ? `${sessionPath}/traces?shots=${overlayKey}&before_ms=${preferences.control_ms}&after_ms=${defaultAt<number>('metrics.followthrough_ms')}`
+      ? `${sessionPath}/traces?shots=${overlayKey}&before_ms=${preferences.control_ms}&after_ms=${followthroughMs}`
       : null,
     { subject: sessionId ?? '', revision: reload },
   );

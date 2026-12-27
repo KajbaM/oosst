@@ -18,7 +18,7 @@ import {
 import { t } from './i18n';
 import ReportDialog from './report/ReportDialog';
 import { useShortcutAction } from './shortcuts';
-import { defaultAt } from './settingsSchema';
+import { useAppSetting } from './appSettings';
 import { statisticsShots } from './shotNumbers';
 import type { Target } from './types';
 
@@ -60,6 +60,7 @@ export default function SessionExport({
 }) {
   const { snapshot } = session;
   const [reporting, setReporting] = useState(false);
+  const followthroughMs = useAppSetting<number>('metrics.followthrough_ms');
   // Ctrl+P in History opens the PDF report of this session (FR-UI-003, docs/13 §5.1).
   useShortcutAction((action) => {
     if (action !== 'print_report') return;
@@ -69,13 +70,12 @@ export default function SessionExport({
   async function traces(): Promise<TraceAnswer[]> {
     const numbers =
       shotNumber !== null ? [shotNumber] : statisticsShots(snapshot.shots).map((shot) => shot.number);
-    const after = defaultAt<number>('metrics.followthrough_ms');
     const id = encodeURIComponent(snapshot.session_id ?? '');
     const out: TraceAnswer[] = [];
     for (let start = 0; start < numbers.length; start += PAGE) {
       const page = numbers.slice(start, start + PAGE).join(',');
       const answer = await requestJson<{ traces: TraceAnswer[] }>(
-        `/api/v1/history/sessions/${id}/traces?shots=${page}&before_ms=${controlMs}&after_ms=${after}`,
+        `/api/v1/history/sessions/${id}/traces?shots=${page}&before_ms=${controlMs}&after_ms=${followthroughMs}`,
       );
       if (Array.isArray(answer.traces)) out.push(...answer.traces);
     }

@@ -16,7 +16,7 @@ pub use analyzers::{
     run_analyzers, run_center_analyzers, AnalysisWindow, FollowThrough, Hold, HoldZone, Position,
     ShotAnalyzer, ShotContext, Speed, Timing, ANALYZERS, CENTER_ANALYZERS,
 };
-pub use centers::{shot_centers, CenterShot, ShotCenters};
+pub use centers::{kind_center, shot_centers, CenterShot, ShotCenters};
 pub use presets::{metric_presets, MetricPreset, DEFAULT_PRESET, PRESET_SETS, SHOT_TABLE_COLUMNS};
 pub use registry::{
     analyzer_ids, default_visible_keys, definition, definitions, MetricDefinition, MetricValue,

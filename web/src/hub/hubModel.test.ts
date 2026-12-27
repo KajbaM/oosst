@@ -120,6 +120,12 @@ describe('FR-HUB-004 hub grid model', () => {
       40,
     );
     expect(lane.lastShot?.number).toBe(3);
+    lane = applyLaneEvent(
+      lane,
+      { type: 'state', data: { status: 'running', timer: { kind: 'target_swap', label: 'target_swap' } } },
+      45,
+    );
+    expect(lane.phase).toBe('Target change');
     lane = applyLaneEvent(lane, { type: 'state', data: { status: 'idle', target_id: '', timer: null } }, 50);
     expect(lane).toMatchObject({
       sessionStatus: 'idle',

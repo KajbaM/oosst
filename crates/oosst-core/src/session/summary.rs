@@ -309,8 +309,10 @@ pub fn timer_view(state: &SessionState) -> TimerView {
             view.kind = Some(StepKind::Phase(phase.kind));
             view.label = Some(phase.label.clone());
             let run_index = state.runs.len().saturating_sub(1);
+            // A hold drill takes no shots, so it has no shots left to show.
             view.shots_left = phase
                 .quota()
+                .filter(|&quota| phase.accept_shots && quota > 0)
                 .map(|quota| quota.saturating_sub(state.quota_count(run_index)));
         }
         None => {

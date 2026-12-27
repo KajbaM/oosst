@@ -1,5 +1,6 @@
 import type { ConnectionState } from '../stream';
 import { clockDifference } from '../stationClock';
+import { t } from '../i18n';
 import type { SessionSummary, Snapshot, WireEvent } from '../types';
 
 /**
@@ -229,7 +230,12 @@ export function applyLaneEvent(lane: LaneState, event: WireEvent, nowMs: number)
     if (typeof data.status === 'string') next.sessionStatus = data.status as Snapshot['status'];
     next.targetId = typeof data.target_id === 'string' && data.target_id ? data.target_id : null;
     const timer = isObject(data.timer) ? data.timer : null;
-    next.phase = timer && typeof timer.label === 'string' && timer.label ? timer.label : null;
+    next.phase =
+      timer?.kind === 'target_swap'
+        ? t('timer.targetSwap')
+        : timer && typeof timer.label === 'string' && timer.label
+          ? timer.label
+          : null;
     const text = (value: unknown) => (typeof value === 'string' && value ? value : null);
     next.sessionId = text(data.session_id);
     next.sighter = data.shot_kind === 'sighter';

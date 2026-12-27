@@ -198,7 +198,7 @@ Actions: **Start**, Cancel.
 **Layout, landscape, ≥ 1280 px wide:** left 62 % is the **Live target**; right 38 % is a column with:
 1. **Last-shot card:** score (decimal or integer per client), X badge, direction arrow and clock position, plus the key metrics T, 10.0, S1 and DA.
 2. **Series strip:** series total, shots n/N as dots coloured by score, session total, average, X count.
-3. **Shot table:** compact, last 10 rows, Classic columns (§5.3).
+3. **Shot table:** compact, last 10 rows, Classic columns (§5.3). A shot outside its window has the mark "Outside", with the effect on the total in its tooltip (*2026-12-27*, FR-SES-005).
 4. **Mini composite:** current series or session, with the group overlay. *Changed 2026-12-16 (FR-COACH-003, change `live-readiness-popover`):* the Live view has no composite. The Group toggle and the G key show the group overlay on the live target, and the Composite panel of the Coach view (§5.2) shows the composite.
 5. **Controls:** Pause/Resume, Undo, End, next phase (for example "Start match"), Preview-mode toggle, sighter toggle (free training), and a calibration nudge pad (collapsible).
 

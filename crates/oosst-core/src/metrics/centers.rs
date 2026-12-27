@@ -4,18 +4,32 @@
 use super::MetricParams;
 use crate::session::ShotKind;
 use crate::settings::{DaMode, TenACenter};
+use serde::Deserialize;
 use std::collections::BTreeMap;
 
 /// One shot as the centre computation sees it.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 pub struct CenterShot {
     pub x_mm: f64,
     pub y_mm: f64,
+    #[serde(default = "practice")]
     pub kind: ShotKind,
     /// The same value for each shot of one series (for `mpi_series`).
+    #[serde(default)]
     pub series: u32,
     /// The shot counts in the statistics.
+    #[serde(default = "counts")]
     pub valid: bool,
+}
+
+/// A shot without a kind is a practice shot.
+fn practice() -> ShotKind {
+    ShotKind::Practice
+}
+
+/// A list of shots has the shots that count, if it does not say more.
+fn counts() -> bool {
+    true
 }
 
 /// The centres that the analyzers of one shot read.
@@ -95,6 +109,17 @@ impl Sum {
             (self.x / self.n as f64, self.y / self.n as f64)
         }
     }
+}
+
+/// The session MPI of the kind group of `kind` (docs/11 §2.2); (0, 0) when
+/// the group has no valid shot. The live 10a0 of a hold uses it: a hold has
+/// the kind of the next shot, but it is not a shot yet.
+pub fn kind_center(shots: &[CenterShot], kind: ShotKind) -> (f64, f64) {
+    let mut sum = Sum::default();
+    for shot in shots.iter().filter(|shot| group(shot.kind) == group(kind)) {
+        sum.add(shot);
+    }
+    sum.mean()
 }
 
 /// The centres of each shot of `shots` (in shot order) for `mode`. A shot

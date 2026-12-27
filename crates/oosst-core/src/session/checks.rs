@@ -6,7 +6,7 @@
 //! design D3).
 
 use super::engine::{PlanStep, SessionState};
-use super::events::{Command, SessionError, SessionEvent, SessionStatus, ShotStatus};
+use super::events::{Command, SessionError, SessionEvent, SessionStatus};
 use super::preset::{secs_to_us, EndCondition, PhaseKind, MAX_DURATION_S};
 
 impl SessionState {
@@ -114,11 +114,9 @@ impl SessionState {
             }
             Command::Undo => {
                 self.require(&[Running, Paused, Ended, Recovered], "shot edit")?;
-                if self.shots.iter().any(|s| s.status != ShotStatus::Deleted) {
-                    Ok(())
-                } else {
-                    Err(SessionError::NothingToUndo)
-                }
+                self.last_valid_shot()
+                    .map(|_| ())
+                    .ok_or(SessionError::NothingToUndo)
             }
             Command::Restore { .. }
             | Command::Delete { .. }

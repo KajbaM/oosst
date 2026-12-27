@@ -130,7 +130,7 @@ export async function reportInput({
     };
   });
   const series = seriesShots(counted, allSeries).map((members, index) => ({
-    title: seriesTitle(allSeries.series[index]),
+    title: seriesTitle(allSeries.series[index], allSeries.series),
     total: formatTotal(allSeries.series[index], scoreMode),
     shots: members.map(reportShot),
     face: reportFace(shotFace(target, snapshot.faces, members[0])),
@@ -195,7 +195,7 @@ export async function reportInput({
       [t('report.shots'), String(statistics.shots)],
       [t('report.total'), totalText(valid, statistics, scoreMode)],
       ...allSeries.series.map(
-        (item) => [seriesTitle(item), formatTotal(item, scoreMode)] as [string, string],
+        (item) => [seriesTitle(item, allSeries.series), formatTotal(item, scoreMode)] as [string, string],
       ),
     ],
     faces,

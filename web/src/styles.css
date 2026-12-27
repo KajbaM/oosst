@@ -2843,7 +2843,8 @@ td {
   color: var(--muted);
   font-style: italic;
 }
-.excluded-mark {
+.excluded-mark,
+.window-mark {
   margin-left: 6px;
   padding: 0 4px;
   border: 1px solid var(--line);

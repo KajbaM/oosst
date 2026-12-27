@@ -7,7 +7,15 @@ import { initSync } from '../pkg/oosst_wasm';
 import CompositeView from './CompositeView';
 import LivePanel from './LivePanel';
 import { liveView } from './liveView';
-import { recordLabel, shotName, statisticsShots } from './shotNumbers';
+import ShotTable from './ShotTable';
+import {
+  recordLabel,
+  seriesShots,
+  seriesTitle,
+  sessionStatistics,
+  shotName,
+  statisticsShots,
+} from './shotNumbers';
 import ShotSummary from './ShotSummary';
 import type { LiveMetrics, Shot, TraceState } from './types';
 
@@ -144,6 +152,57 @@ describe('FR-SES-006 FR-LIVE-003 display numbers in the live views', () => {
       '2',
       ...Array.from({ length: 9 }, (_, i) => String(i + 3)),
     ]);
+  });
+
+  it('fr_ses_007_fr_cal_010_calibration_shots_do_not_move_the_series', () => {
+    // Five zeroing shots, then two training shots in series 1.
+    const shots: Shot[] = session()
+      .slice(3, 10)
+      .map((shot, index) => ({
+        ...shot,
+        kind: index < 5 ? 'calibration' : 'practice',
+        series_index: 1,
+        run: index < 5 ? 0 : 1,
+      }));
+    const members = seriesShots(shots, sessionStatistics(shots));
+    expect(members.map((group) => group.map((shot) => shot.number))).toEqual([[9, 10]]);
+  });
+
+  it('fr_ses_007_series_of_two_phases_have_two_names', () => {
+    const shots: Shot[] = session()
+      .slice(3, 7)
+      .map((shot, index) => ({ ...shot, kind: 'match', series_index: 1, run: index < 2 ? 2 : 3 }));
+    const titles = (some: Shot[]) => {
+      const { series } = sessionStatistics(some);
+      return series.map((item) => seriesTitle(item, series));
+    };
+    expect(titles(shots)).toEqual(['Phase 3, Match series 1', 'Phase 4, Match series 1']);
+    expect(titles(shots.slice(0, 2))).toEqual(['Series 1']);
+  });
+
+  it('fr_ses_005_the_shot_list_marks_a_shot_outside_its_window', () => {
+    const [inside, flagged, , zeroed] = session();
+    const shots: Shot[] = [
+      { ...inside, out_of_window: false },
+      { ...flagged, out_of_window: true, counted_tenths: flagged.score_tenths },
+      { ...zeroed, out_of_window: true, counted_tenths: 0 },
+    ];
+    act(() => {
+      root.render(
+        createElement(ShotTable, {
+          shots,
+          metrics: null,
+          running: false,
+          mode: 'decimal',
+          onReplay: () => {},
+        }),
+      );
+    });
+    const mark = (number: number) =>
+      host.querySelector<HTMLElement>(`tr[data-number="${number}"] .window-mark`)?.title;
+    expect(mark(1)).toBeUndefined();
+    expect(mark(2)).toBe('This shot is outside its window. It counts with its score.');
+    expect(mark(4)).toBe('This shot is outside its window. It counts as 0.');
   });
 
   it('fr_ses_006_record_numbers_resolve_to_display_labels', () => {

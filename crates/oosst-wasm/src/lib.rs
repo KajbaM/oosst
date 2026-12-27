@@ -336,6 +336,27 @@ pub fn group_summary_json(shots_json: &str) -> Result<String, JsValue> {
         .map_err(|error| JsValue::from_str(&error.to_string()))
 }
 
+/// The live centre of 10a0 for each shot kind (FR-MET-002, docs/11 §2.2):
+/// `{"match": [x, y], …}` in mm. `shots_json` lists the shots that count in
+/// the statistics, with `x_mm`, `y_mm` and `kind`.
+#[wasm_bindgen]
+pub fn kind_centers_json(shots_json: &str) -> Result<String, JsValue> {
+    use oosst_core::session::ShotKind;
+    let error = |error: serde_json::Error| JsValue::from_str(&error.to_string());
+    let shots: Vec<oosst_core::metrics::CenterShot> =
+        serde_json::from_str(shots_json).map_err(error)?;
+    let centers: std::collections::BTreeMap<ShotKind, (f64, f64)> = [
+        ShotKind::Match,
+        ShotKind::Practice,
+        ShotKind::Sighter,
+        ShotKind::Calibration,
+    ]
+    .into_iter()
+    .map(|kind| (kind, oosst_core::metrics::kind_center(&shots, kind)))
+    .collect();
+    serde_json::to_string(&centers).map_err(error)
+}
+
 /// The core rule for totals and statistics (FR-SES-005, docs/12 §1): only
 /// `valid` shots count. `status` is a docs/16 shot status, for example
 /// `excluded`. An unknown status does not count.
