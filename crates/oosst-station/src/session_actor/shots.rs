@@ -50,6 +50,12 @@ fn reason_code(reason: RejectReason) -> String {
 }
 
 impl Actor {
+    /// The shots of a full series in the phase `phase_index` of the preset.
+    fn series_size(&self, phase_index: usize) -> Option<u32> {
+        let phase = self.engine.as_ref()?.preset.phases.get(phase_index)?;
+        phase.series_size
+    }
+
     /// The engine's verdict on a shot at `t_us` without changing the state.
     fn engine_gate(&self, t_us: i64) -> Result<(), RejectReason> {
         let Some(engine) = self.engine.as_ref() else {
@@ -496,6 +502,7 @@ impl Actor {
             display_number: shot.number,
             series_index: shot.series_index,
             number_in_series: shot.number_in_series,
+            series_size: self.series_size(shot.phase_index),
             phase_index: shot.phase_index,
             window_index: shot.window_index,
             counted_int: shot.counted_int,

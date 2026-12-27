@@ -149,6 +149,7 @@ fn session_statistics_1000(c: &mut Criterion) {
             series_index: Some(index / 10 + 1),
             kind: None,
             run: Some(0),
+            series_size: None,
         })
         .collect();
     let rows: Vec<MetricRow> = shots

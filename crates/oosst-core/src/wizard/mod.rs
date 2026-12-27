@@ -403,11 +403,22 @@ impl Wizard {
         used
     }
 
+    /// True for a sound at `t_us` in the pause after an accepted trigger.
+    /// It is the noise of the action: no tap of the next step, and no shot
+    /// after the last step.
+    pub fn trigger_pause(&self, t_us: i64) -> bool {
+        self.last_trigger_us
+            .is_some_and(|last| t_us - last < TRIGGER_PAUSE_US)
+    }
+
     /// Gives a shot sound at `t_us` (session clock) to the active step
     /// (FR-CAL-017). `None`: the step does not use the trigger. The scale
     /// lock measures the samples before the trigger. `image_ok` tells that
     /// the station has no advice about the image quality.
     pub fn trigger(&mut self, t_us: i64, image_ok: bool) -> Option<TriggerOutcome> {
+        if self.trigger_pause(t_us) {
+            return Some(TriggerOutcome::Repeated);
+        }
         let step = self.current_step()?;
         if !matches!(
             step,
@@ -417,12 +428,6 @@ impl Wizard {
                 | WizardStep::Roll
         ) {
             return None;
-        }
-        if self
-            .last_trigger_us
-            .is_some_and(|last| t_us - last < TRIGGER_PAUSE_US)
-        {
-            return Some(TriggerOutcome::Repeated);
         }
         let outcome = if self.in_view.covers(t_us) {
             self.trigger_result(step, t_us, image_ok)

@@ -370,14 +370,6 @@ impl Actor {
         self.feed_wizard(t_us, sample.u_px, sample.v_px, sample.r_px);
     }
 
-    /// The audio onset of a sound: the tap-test step takes it as a tap
-    /// (FR-CAL-006). Returns true when the wizard waits for taps, so the
-    /// sound is not a shot candidate.
-    pub(crate) fn wizard_tap(&mut self, onset_at: std::time::Instant) -> bool {
-        self.session_time(onset_at)
-            .is_some_and(|t_us| self.wizard_tap_at(t_us))
-    }
-
     /// A sound during the wizard: a tap of the tap test (FR-CAL-006), a
     /// trigger that accepts the active step (FR-CAL-017), or a shot
     /// candidate. `trigger` is `None` when the sound does not pass the
@@ -387,13 +379,19 @@ impl Actor {
         onset_at: std::time::Instant,
         trigger: Option<bool>,
     ) -> SoundUse {
-        if self.wizard_tap(onset_at) {
+        self.session_time(onset_at)
+            .map_or(SoundUse::Shot, |t_us| self.wizard_sound_at(t_us, trigger))
+    }
+
+    /// [`Self::wizard_sound`] with the onset on the session clock, µs.
+    pub(crate) fn wizard_sound_at(&mut self, t_us: i64, trigger: Option<bool>) -> SoundUse {
+        let pause = |run: &WizardRun| run.wizard.trigger_pause(t_us);
+        if self.wizard.as_ref().is_some_and(pause) || self.wizard_tap_at(t_us) {
             return SoundUse::Used;
         }
-        match (self.session_time(onset_at), trigger) {
-            (Some(t_us), Some(image_ok)) => self.wizard_trigger_at(t_us, image_ok),
-            _ => SoundUse::Shot,
-        }
+        trigger.map_or(SoundUse::Shot, |image_ok| {
+            self.wizard_trigger_at(t_us, image_ok)
+        })
     }
 
     /// A shot sound with the onset on the session clock, µs (FR-CAL-017).
@@ -419,7 +417,9 @@ impl Actor {
         SoundUse::Used
     }
 
-    /// [`Self::wizard_tap`] with the onset on the session clock, µs.
+    /// The audio onset of a sound, µs on the session clock: the tap-test
+    /// step takes it as a tap (FR-CAL-006). Returns true when the wizard
+    /// waits for taps, so the sound is not a shot candidate.
     pub(crate) fn wizard_tap_at(&mut self, t_us: i64) -> bool {
         let Some(run) = self.wizard.as_mut().filter(|run| run.wizard.wants_taps()) else {
             return false;

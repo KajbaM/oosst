@@ -640,6 +640,7 @@ pub(super) fn shot_view(number: usize, x_mm: f64, y_mm: f64) -> ShotView {
         display_number: Some(number as u32),
         series_index: 1,
         number_in_series: Some(number as u32),
+        series_size: None,
         phase_index: 0,
         window_index: None,
         counted_int: 10,

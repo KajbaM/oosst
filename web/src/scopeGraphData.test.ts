@@ -29,10 +29,13 @@ describe('FR-PAR-005 scope graph data', () => {
   });
 
   it('fr_par_005 gives one score bar per shot at its time and marks the 10s', () => {
-    expect(intervalBars([shot(1, 104), shot(2, 98)])).toEqual([
+    const shots = [shot(1, 104), shot(2, 98)];
+    expect(intervalBars(shots, 'decimal')).toEqual([
       { x: 10, score: 10.4, ten: true },
       { x: 20, score: 9.8, ten: false },
     ]);
+    // FR-SCO-010: the graph follows the score display.
+    expect(intervalBars(shots, 'integer').map((bar) => bar.score)).toEqual([10, 9]);
   });
 
   it('fr_par_005 gives the last 0.2 s before the shot as the coordination range', () => {

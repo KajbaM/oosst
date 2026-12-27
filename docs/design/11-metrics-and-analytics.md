@@ -201,10 +201,10 @@ C is the control time of the last recompute of the session, or the schema defaul
 | `duration_s` | Time from the first to the last shot of the scope | Total shooting time |
 | `avg_time_per_shot_s` | duration / (n − 1) | Average time per shot |
 | `interval_stability_pct` | 100·max(0, 1 − SD(Δt)/mean(Δt)), using the sample SD of the time intervals between consecutive shots | Stability of time interval between shots |
-| `best_series`, `worst_series` | By total | — |
+| `best_series`, `worst_series` | By total. The worst series is a complete series (*2026-12-27*): a series that is not full has a low total. | — |
 | `median_tenths`, `best`, `worst` | Median decimal score; best and worst shot (ties: earliest shot) | — |
 | `decimal_buckets` | Shot counts in half-point decimal buckets 10.5+, 10.0–10.4, 9.5–9.9, 9.0–9.4 and one bucket below 9.0 | — |
-| `series[]` | Per series (default 10 shots, configurable): shots, integer and decimal total, average, best, worst, X count, MPI, MR, ES | Series results |
+| `series[]` | Per series (the series of the session, else 10 shots). `complete`: the series has the `series_size` shots of its preset phase (`12` §3.1), else of the options. Values: shots, integer and decimal total, average, best, worst, X count, MPI, MR, ES | Series results |
 
 The core computes all of these in one call (`session_stats::session_statistics`, WASM `session_statistics_json`). Each series and each phase (engine run) also has its ring counts and the n, mean and sample SD of every metric (FR-MET-005). `session_stats::metric_trend` (WASM `metric_trend_json`) gives the trend of any metric versus the shot number with the same rules as the score trend; shots without the value are left out (FR-MET-007). Metric aggregates include every finite numeric per-shot metric (booleans and nulls are skipped), in metric-registry order. The sequence/trend analysis (§5) uses a trailing moving average (fewer than 5 shots at the start), a cumulative average, and first-half vs second-half means over the first and last ⌊n/2⌋ shots.
 
@@ -258,7 +258,7 @@ The core returns all points, also the ones below the condition with the weight 0
 | Total | average ≥ 8.0, ≥ 10 shots | 32 to 50 (8.0 to 10.4) |
 | Best series | average ≥ 8.0, ≥ 2 complete series | 36 to 82 (8.0 to 10.4) |
 | Time in the 10.0 zone in the control time | mean ≥ 50 %, ≥ 10 shots | 45 to 80 (50 % to 95 %) |
-| Number of tens | ≥ 3, and more than the longest run | 42 to 78 (0 % to 80 % of the shots) |
+| Number of tens (a shot that counts 0 is no ten) | ≥ 3, and more than the longest run | 42 to 78 (0 % to 80 % of the shots) |
 | Number of inner tens | ≥ 3 | 40 to 76 (0 % to 50 % of the shots) |
 | Second half better than the first half | ≥ 0.2 per shot, ≥ 10 shots | 52 to 68 (0.2 to 1.0) |
 | Number of shots | always | 20 to 60 (1 to 120) |

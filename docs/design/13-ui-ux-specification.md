@@ -74,7 +74,7 @@ A state of the view that belongs to one session, shot or camera uses `web/src/us
 ### 1.3 Score display
 *Added 2026-12-27 (`score-display`, FR-SCO-010).* The switch **Decimal | Integer** (`web/src/ScoreModeSwitch.tsx`) selects the score display of the browser. It is in the session bar of Live, the toolbar of Coach, the sub-tab row of History, the toolbar of the hub, and Settings → Scoring and display. All switches show the same view setting `live.score_mode`.
 
-- **Follows the switch:** the scores of the shots (also on the target), totals, averages, SD, best and worst values, series and phase tables, the score trend, the History list, the progress chart, the personal bests, the session comparison and the PDF report.
+- **Follows the switch:** the scores of the shots (also on the target), totals, averages, SD, best and worst values, series and phase tables, the score trend, the graph "Intervals", the History list, the progress chart, the personal bests, the session comparison and the PDF report.
 - **Whole points:** in the integer mode the core sets each shot to its integer score before it computes a value (`score_mode` of `session_statistics_json` and `personal_bests_json`, A2). The best series can thus be another one than in the decimal mode.
 - **Both values:** the total of the session bar, the total of the report and the totals of the results board of the hub show the selected value first and the other value after it. The info rows "Total" and "Average" always show the decimal value and then the integer value.
 - **Stays decimal:** the decimal distribution, the correlation, aim-score and timing-shift charts, the score chance and the preview of a shot correction. They need the tenths.
@@ -501,7 +501,7 @@ The browser keeps the choices for the next image (`history.share_options`, §1.1
 From top to bottom, the image has:
 1. The mark of OOSST, the discipline, the fire mode and the date. A simulator session has the word "Simulator".
 2. The headline (`11` §6.1).
-3. The target with the picture, and the session name when it is on.
+3. The target with the picture, and the session name when it is on. The last 1.5 s of the trace before the shot, or all shots, fit into the shorter side of the picture.
 4. The facts, at most four in a row.
 5. A short description of OOSST and the address of the project.
 

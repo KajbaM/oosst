@@ -71,6 +71,8 @@ fn fr_mod_001_a_shot_before_the_end_of_the_session_counts() {
     let recorded = actor.snapshot.shots[0].clone();
     assert_eq!((recorded.t_us, recorded.episode_start_us), (3_960_000, 0));
     assert_eq!(recorded.score_int, 9);
+    // FR-SES-007: the series size of the phase.
+    assert_eq!(recorded.series_size, Some(10));
     assert!(
         recorded.followthrough_complete,
         "the end completes the shot"

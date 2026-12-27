@@ -258,16 +258,21 @@ fn ramp(value: f64, from: f64, to: f64, low: f64, high: f64) -> f64 {
 
 /// The runs and the numbers of tens, and the lowest ring of the session.
 fn shots_in_the_ten(shots: &[SessionShot], facts: &mut Facts) {
+    // A shot out of the window can count 0 (docs/12 §3.2): it is then no ten.
+    let points = |shot: &SessionShot| match shot.counted_int {
+        Some(0) => 0,
+        _ => shot.score_int,
+    };
     let (mut run, mut longest) = (0_usize, 0_usize);
     for shot in shots {
-        run = if shot.score_int >= 10 { run + 1 } else { 0 };
+        run = if points(shot) >= 10 { run + 1 } else { 0 };
         longest = longest.max(run);
     }
     if longest >= RUN_MIN_SHOTS {
         let weight = ramp(longest as f64, 3.0, 10.0, 60.0, 92.0);
         facts.add(HighlightKind::TensInARow, longest as f64, weight);
     }
-    let tens = shots.iter().filter(|shot| shot.score_int >= 10).count();
+    let tens = shots.iter().filter(|shot| points(shot) >= 10).count();
     let share = tens as f64 / shots.len().max(1) as f64;
     // All tens are the run of tens already.
     if tens > 0 {
@@ -279,7 +284,10 @@ fn shots_in_the_ten(shots: &[SessionShot], facts: &mut Facts) {
         };
         facts.add(HighlightKind::Tens, tens as f64, weight);
     }
-    let inner = shots.iter().filter(|shot| shot.inner_ten).count();
+    let inner = shots
+        .iter()
+        .filter(|shot| shot.inner_ten && points(shot) > 0)
+        .count();
     if inner > 0 {
         let share = inner as f64 / shots.len() as f64;
         let weight = if inner >= RUN_MIN_SHOTS {
@@ -289,7 +297,7 @@ fn shots_in_the_ten(shots: &[SessionShot], facts: &mut Facts) {
         };
         facts.add(HighlightKind::InnerTens, inner as f64, weight);
     }
-    let lowest = shots.iter().map(|shot| shot.score_int).min().unwrap_or(0);
+    let lowest = shots.iter().map(points).min().unwrap_or(0);
     if shots.len() >= AVERAGE_MIN_SHOTS && (7..10).contains(&lowest) {
         let weight = ramp(f64::from(lowest), 7.0, 9.0, 44.0, 84.0);
         facts.add(HighlightKind::EachShotAtLeast, f64::from(lowest), weight);
@@ -568,5 +576,40 @@ mod tests {
         // The integer total of one session is not known.
         session.history[1].total_int = None;
         assert_eq!(best(&session), None);
+    }
+
+    /// FR-SES-007: the series of a 25 m match have 5 shots.
+    #[test]
+    fn fr_rep_010_series_of_five_shots_give_a_best_series() {
+        let mut input = input(&[90, 90, 90, 90, 90, 100, 100, 100, 100, 100, 109]);
+        for (index, shot) in input.shots.iter_mut().enumerate() {
+            shot.series_index = Some(index as u32 / 5 + 1);
+        }
+        let best = |input: &HighlightsInput| {
+            let result = session_highlights(input).expect("highlights");
+            fact(&result, HighlightKind::BestSeries)
+        };
+        assert_eq!(best(&input), None, "no series of 10");
+        for shot in &mut input.shots {
+            shot.series_size = Some(5);
+        }
+        assert_eq!(best(&input), Some((500.0, Some(500.0))));
+    }
+
+    /// docs/12 §3.2: a shot out of the window can count 0.
+    #[test]
+    fn fr_rep_010_a_shot_that_counts_zero_is_no_ten() {
+        let mut input = input(&[105, 105, 105, 105]);
+        for shot in &mut input.shots {
+            shot.counted_int = Some(10);
+            shot.counted_tenths = Some(105);
+        }
+        input.shots[1].counted_int = Some(0);
+        input.shots[1].counted_tenths = Some(0);
+        let result = session_highlights(&input).expect("highlights");
+        let value = |kind| fact(&result, kind).map(|(value, _)| value);
+        assert_eq!(value(HighlightKind::Tens), Some(3.0));
+        assert_eq!(value(HighlightKind::InnerTens), Some(3.0));
+        assert_eq!(value(HighlightKind::TensInARow), None, "2 and then 1");
     }
 }

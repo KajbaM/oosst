@@ -53,6 +53,10 @@ pub struct SessionShot {
     pub kind: Option<ShotKind>,
     #[serde(default)]
     pub run: Option<usize>,
+    /// The shots of a full series in the phase of the shot (preset
+    /// `series_size`). `None` is the `series_size` of the options.
+    #[serde(default)]
+    pub series_size: Option<u32>,
 }
 
 impl SessionShot {
@@ -137,7 +141,8 @@ pub struct SeriesStats {
     pub first_shot: u32,
     pub last_shot: u32,
     pub shots: usize,
-    /// The series holds `series_size` shots.
+    /// The series is full: it holds the `series_size` shots of its phase
+    /// (else of the options).
     pub complete: bool,
     pub total_int: u64,
     pub total_tenths: u64,
@@ -522,7 +527,8 @@ fn series_stats(
                 first_shot: first.number,
                 last_shot: last.number,
                 shots: chunk.len(),
-                complete: chunk.len() == series_size,
+                complete: chunk.len()
+                    == first.series_size.map_or(series_size, |size| size as usize),
                 total_int: group.total_int,
                 total_tenths: group.total_tenths,
                 average_tenths: group.total_tenths as f64 / chunk.len() as f64,
@@ -671,8 +677,10 @@ pub fn session_statistics(
         .rev()
         .max_by_key(|series| series.total_tenths)
         .map(|series| series.number);
+    // A series that is not full has a low total, so it is never the worst.
     let worst_series = series
         .iter()
+        .filter(|series| series.complete)
         .min_by_key(|series| series.total_tenths)
         .map(|series| series.number);
     let times: Option<Vec<i64>> = shots.iter().map(|shot| shot.t_us).collect();
@@ -715,6 +723,7 @@ mod tests {
             series_index: None,
             kind: None,
             run: None,
+            series_size: None,
             counted_int: None,
             counted_tenths: None,
         }
@@ -1098,7 +1107,8 @@ mod tests {
             (1, false, 75)
         );
         assert!(close(third.mean_radius_mm, 0.0));
-        assert_eq!((stats.best_series, stats.worst_series), (Some(1), Some(3)));
+        // The third series is not full, so it is not the worst one.
+        assert_eq!((stats.best_series, stats.worst_series), (Some(1), Some(2)));
         // Whole-session group reuses `group_analysis` (MPI −0.4/−0.8, ES 8).
         assert!(close(stats.group.mpi_x_mm, -0.4) && close(stats.group.mpi_y_mm, -0.8));
         assert!(close(stats.group.extreme_spread_mm, 8.0));
@@ -1312,6 +1322,26 @@ mod tests {
         assert_eq!(series, [(1, 2, true), (4, 4, false)]);
         let json = serde_json::to_value(&stats).expect("JSON");
         assert!(json["series"][0].get("series_index").is_none());
+    }
+
+    /// FR-SES-007: the preset phase gives the size of a full series, for
+    /// example 5 shots in a 25 m match and 10 shots in a 10 m match.
+    #[test]
+    fn fr_ses_007_a_full_series_has_the_size_of_its_phase() {
+        let five: Vec<SessionShot> = (1..=12)
+            .map(|number| SessionShot {
+                series_index: Some((number - 1) / 5 + 1),
+                series_size: Some(5),
+                kind: Some(ShotKind::Match),
+                run: Some(0),
+                ..shot(number, 0.0, 0.0, 10, 100 + (number / 6) as u16)
+            })
+            .collect();
+        let stats = session_statistics(&five, &[], &SessionStatsOptions::default()).expect("stats");
+        let complete: Vec<_> = stats.series.iter().map(|s| (s.shots, s.complete)).collect();
+        assert_eq!(complete, [(5, true), (5, true), (2, false)]);
+        // The two shots of the last series have the lowest total.
+        assert_eq!((stats.best_series, stats.worst_series), (Some(2), Some(1)));
     }
 
     #[test]

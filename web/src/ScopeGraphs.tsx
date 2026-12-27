@@ -8,6 +8,7 @@ import { statisticsShots } from './shotNumbers';
 import { shotsOnFace } from './sessionFace';
 import { t } from './i18n';
 import { tabListKeyDown } from './keyboard';
+import { useScoreMode } from './scoreMode';
 import { coordinationRange, intervalBars, scopeTraceInput } from './scopeGraphData';
 import { useAppSetting } from './appSettings';
 import type { TraceAnswer } from './traceOverlay';
@@ -101,6 +102,7 @@ export default function ScopeGraphs({
   onModelId: (id: string) => void;
 }) {
   const [tab, setTab] = useState<Tab>('distance');
+  const [scoreMode] = useScoreMode();
   // Compare with model (FR-PAR-006): another saved session.
   const { data: model, error: modelError } = useLoad<Model | null>(
     modelId ? `/api/v1/history/sessions/${encodeURIComponent(modelId)}` : null,
@@ -226,7 +228,7 @@ export default function ScopeGraphs({
       bars: false,
     };
   } else if (tab === 'intervals') {
-    const bars = intervalBars(shots);
+    const bars = intervalBars(shots, scoreMode);
     plot = {
       x: bars.map((bar) => bar.x),
       series: [

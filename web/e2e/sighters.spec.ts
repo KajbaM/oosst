@@ -103,6 +103,20 @@ test('FR-SES-005 FR-LIVE-010 free training starts with sighters and the target s
   await expect(canvas).toHaveAttribute('data-sighter', 'false');
 });
 
+test('FR-SES-005 an ended session shows no sighter badge and no sighter button', async ({
+  page,
+  request,
+}) => {
+  await startFreeTraining(request, 'Ended with sighters');
+  await page.goto('/');
+  const badge = page.locator('.mode-flag', { hasText: /sighters/i });
+  await expect(badge).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sighters on' })).toBeVisible();
+  await action(request, 'session.end');
+  await expect(badge).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Sighters on' })).toHaveCount(0);
+});
+
 test('FR-SES-005 the setting starts free training without sighters', async ({ page, request }) => {
   await startWithSighters(request, false);
   await startFreeTraining(request, 'No sighters');

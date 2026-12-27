@@ -50,6 +50,24 @@ impl StoredPreset {
         })
     }
 
+    /// The mode preset only, to show a session. A preset that cannot be
+    /// read must not stop the user from opening the session.
+    pub(super) fn for_display(connection: &Connection, id: &str) -> Self {
+        let text = connection.query_row(
+            "SELECT mode_preset_json FROM session WHERE id=?1",
+            [id],
+            |row| row.get::<_, Option<String>>(0),
+        );
+        let preset = text.unwrap_or_else(|problem| {
+            tracing::warn!(session = id, %problem, "mode preset not read");
+            None
+        });
+        Self {
+            settings: None,
+            preset: preset.and_then(|text| serde_json::from_str(&text).ok()),
+        }
+    }
+
     /// The out-of-window policy of the phase `phase_index`: the session
     /// setting, else the preset, else the default.
     pub(super) fn policy(&self, phase_index: usize) -> OutOfWindowPolicy {

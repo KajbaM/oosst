@@ -133,8 +133,10 @@ function mark(context: Context, x: number, y: number, size: number) {
   context.restore();
 }
 
+type Picture = Pick<ShareContent, 'target' | 'shots' | 'trace'>;
+
 /** The radius of the view, mm: the trace or the shots with a margin. */
-function viewRadiusMm({ target, shots, trace }: ShareContent): number {
+function viewRadiusMm({ target, shots, trace }: Picture): number {
   const reach = Math.max(trace?.radiusMm ?? 0, ...shots.map((shot) => Math.hypot(shot.x_mm, shot.y_mm)));
   // The edge of the black is always visible, so each shooter knows the target.
   const least = (target.black.diameter_mm / 2) * 1.1;
@@ -142,8 +144,20 @@ function viewRadiusMm({ target, shots, trace }: ShareContent): number {
   return Math.min(Math.max(reach * 1.15, least), Math.max(most, least));
 }
 
-/** Draws the target with the shots and the trace on a canvas of its own. */
-function targetPicture(content: ShareContent, pixels: number): HTMLCanvasElement {
+/**
+ * The scale of the square picture, logical units per mm. The panel cuts the
+ * picture to `visible` of its `pixels` in one direction, and the radius of
+ * the view fits into this part.
+ */
+export function pictureScale(content: Picture, pixels: number, visible: number): number {
+  return ((LOGICAL_SIZE / 2) * visible) / pixels / viewRadiusMm(content);
+}
+
+/**
+ * Draws the target with the shots and the trace on a square canvas of its
+ * own. The panel cuts the square to `visible` of its `pixels` in one direction.
+ */
+function targetPicture(content: ShareContent, pixels: number, visible: number): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   const context = prepareCanvas(canvas, pixels);
   if (!context) return canvas;
@@ -151,7 +165,7 @@ function targetPicture(content: ShareContent, pixels: number): HTMLCanvasElement
   const geometry: ViewGeometry = {
     centerX: LOGICAL_SIZE / 2,
     centerY: LOGICAL_SIZE / 2,
-    scale: LOGICAL_SIZE / 2 / viewRadiusMm(content),
+    scale: pictureScale(content, pixels, visible),
   };
   drawTargetFace(context, target, geometry, {
     paper: '#f4f1e6',
@@ -268,7 +282,7 @@ export function drawShareImage(
   rounded(context, MARGIN, panelTop, inner, panelHeight, 28);
   context.clip();
   context.drawImage(
-    targetPicture(content, side),
+    targetPicture(content, side, Math.min(inner, panelHeight)),
     MARGIN - (side - inner) / 2,
     panelTop - (side - panelHeight) / 2,
     side,

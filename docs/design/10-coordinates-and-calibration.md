@@ -167,7 +167,7 @@ All procedures are available in the **Calibration wizard** (`13-ui-ux-specificat
   - The target must be in view for 0.5 s before the sound, without a gap of more than 250 ms.
   - The scale lock measures a snapshot: the newest detections before the sound, until it has 100 detections in 1 s or more, from the last 4 s. The snapshot replaces an earlier result of the step.
   - Only a good result is accepted: an orientation proposal, a stable scale in the size range, a correct vertical sweep, or an image quality without a failed check. An exposure time that the camera does not tell is not a failed check. Else the wizard tells the reason, and the user can still click Accept.
-  - For 1.5 s after an accepted trigger, the wizard ignores each sound, so the noise of the action does not accept the next step.
+  - For 1.5 s after an accepted trigger, the wizard ignores each sound, so the noise of the action does not accept the next step. The noise is also no tap of a tap test that comes next, and no calibration shot after the last step.
   - Such a sound is not a shot of the session. The tap test and the zeroing step use the sounds as before.
 - The REST endpoints are in `17` §4.3. The station sends the wizard state as the `calibration.wizard` message on the `state` channel.
 

@@ -123,6 +123,19 @@ fn cleanup(path: &Path) {
     let _ = std::fs::remove_dir_all(path.parent().expect("folder"));
 }
 
+/// FR-SES-007: a session stored before the shots had the size of a full
+/// series gets it from its stored preset. Without a preset, it has none.
+#[tokio::test]
+async fn fr_ses_007_an_older_session_gets_the_series_size_of_its_preset() {
+    for (policy, size) in [(Some("flag"), json!(10)), (None, Value::Null)] {
+        let (path, store, _writer) = ended("derive-series-size", [1.0, 2.0, 3.0], policy).await;
+        for shot in stored_shots(&store) {
+            assert_eq!(shot["series_size"], size);
+        }
+        cleanup(&path);
+    }
+}
+
 /// FR-DATA-007, FR-CAL-011: a miss outside its window has the score 0. After
 /// a correction gives it a score, the stored policy decides if it counts.
 #[tokio::test]

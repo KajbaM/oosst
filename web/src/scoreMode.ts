@@ -25,6 +25,11 @@ export function formatTenths(tenths: number, mode: ScoreMode): string {
   return mode === 'integer' ? String(Math.round(tenths / 10)) : formatScore(tenths);
 }
 
+/** The score of a shot in tenths for a chart: whole points in the integer mode. */
+export function shotTenths(shot: { score_tenths: number; score_int: number }, mode: ScoreMode): number {
+  return mode === 'integer' ? shot.score_int * 10 : shot.score_tenths;
+}
+
 export function formatShotScore(shot: { score_tenths: number; score_int: number }, mode: ScoreMode): string {
   return mode === 'integer' ? String(shot.score_int) : formatScore(shot.score_tenths);
 }
