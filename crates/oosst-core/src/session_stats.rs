@@ -14,6 +14,7 @@ use crate::metrics::{
     RECOIL,
 };
 use crate::session::ShotKind;
+use crate::settings::ScoreMode;
 use serde::{Deserialize, Serialize};
 use std::borrow::Borrow;
 use std::collections::BTreeMap;
@@ -54,6 +55,18 @@ pub struct SessionShot {
     pub run: Option<usize>,
 }
 
+impl SessionShot {
+    /// The shot with whole points only: 9.8 becomes 9.0 (FR-SCO-010). Each
+    /// average, best value and series order of these shots is then the
+    /// result of integer scoring, and not a rounded decimal result.
+    #[must_use]
+    pub fn whole_points(mut self) -> Self {
+        self.score_tenths = u16::from(self.score_int) * 10;
+        self.counted_tenths = self.counted_int.map(|points| points * 10);
+        self
+    }
+}
+
 /// One row of `GET /api/v1/history/sessions/{id}/metrics`.
 #[derive(Clone, Debug, Deserialize)]
 pub struct MetricRow {
@@ -65,6 +78,9 @@ pub struct MetricRow {
 pub struct SessionStatsOptions {
     pub series_size: usize,
     pub trend_window: usize,
+    /// `Integer` counts whole points only: the `*_tenths` values are then
+    /// ten times the integer values (FR-SCO-010).
+    pub score_mode: ScoreMode,
 }
 
 impl Default for SessionStatsOptions {
@@ -72,6 +88,7 @@ impl Default for SessionStatsOptions {
         Self {
             series_size: DEFAULT_SERIES_SIZE,
             trend_window: DEFAULT_TREND_WINDOW,
+            score_mode: ScoreMode::default(),
         }
     }
 }
@@ -639,7 +656,10 @@ pub fn session_statistics(
     if options.trend_window == 0 {
         return Err("trend_window must be at least 1".into());
     }
-    let results = shots_in_results(shots);
+    let mut results = shots_in_results(shots);
+    if options.score_mode == ScoreMode::Integer {
+        results = results.into_iter().map(SessionShot::whole_points).collect();
+    }
     let shots = results.as_slice();
     let rows = &rows_by_shot(metric_rows);
     let analysis: Vec<_> = shots.iter().map(analysis_shot).collect();
@@ -715,7 +735,46 @@ mod tests {
         SessionStatsOptions {
             series_size: 2,
             trend_window: 2,
+            score_mode: ScoreMode::Decimal,
         }
+    }
+
+    /// FR-SCO-010 "Whole points in the statistics": integer scoring is not
+    /// the rounded decimal result, so the best series can be another one.
+    #[test]
+    fn fr_sco_010_integer_mode_counts_whole_points() {
+        let shots = [
+            shot(1, 0.0, 0.0, 10, 109),
+            shot(2, 0.0, 0.0, 9, 99),
+            shot(3, 0.0, 0.0, 10, 100),
+            shot(4, 0.0, 0.0, 10, 101),
+        ];
+        let decimal = session_statistics(&shots, &[], &options()).expect("decimal");
+        assert_eq!((decimal.total_tenths, decimal.best_series), (409, Some(1)));
+        let integer = SessionStatsOptions {
+            score_mode: ScoreMode::Integer,
+            ..options()
+        };
+        let whole = session_statistics(&shots, &[], &integer).expect("integer");
+        assert_eq!((whole.total_int, whole.total_tenths), (39, 390));
+        assert_eq!(whole.best_series, Some(2));
+        let score = whole.score.expect("score");
+        assert!(close(Some(score.mean_tenths), 97.5));
+        assert_eq!((score.best_tenths, score.best_shot), (100, 1));
+        assert_eq!((score.worst_tenths, score.worst_shot), (90, 2));
+        assert!(whole
+            .trend
+            .points
+            .iter()
+            .all(|point| point.score_tenths % 10 == 0));
+        // The position values and the inner tens do not change.
+        assert_eq!(whole.inner_tens, decimal.inner_tens);
+        assert_eq!(whole.ring_counts, decimal.ring_counts);
+        // A counted value (docs/07 §4.5) also becomes whole points.
+        let mut counted = shot(1, 0.0, 0.0, 10, 105);
+        (counted.counted_int, counted.counted_tenths) = (Some(8), Some(85));
+        let whole = session_statistics(&[counted], &[], &integer).expect("integer");
+        assert_eq!((whole.total_int, whole.total_tenths), (8, 80));
     }
 
     fn close(actual: Option<f64>, expected: f64) -> bool {
@@ -754,6 +813,7 @@ mod tests {
         let options = SessionStatsOptions {
             series_size: 10,
             trend_window: 5,
+            score_mode: ScoreMode::Decimal,
         };
         let stats = session_statistics(&shots, &rows, &options).expect("stats");
         let of = |key: &str| {
@@ -806,6 +866,7 @@ mod tests {
         let options = SessionStatsOptions {
             series_size: 10,
             trend_window: 5,
+            score_mode: ScoreMode::Decimal,
         };
         let stats = session_statistics(&shots, &rows, &options).expect("stats");
         let aggregate = |metrics: &[MetricAggregate]| {
@@ -851,6 +912,7 @@ mod tests {
         let options = SessionStatsOptions {
             series_size: 10,
             trend_window: 5,
+            score_mode: ScoreMode::Decimal,
         };
         let stats = session_statistics(&shots, &rows, &options).expect("stats");
         assert_eq!(stats.phases.len(), 2);
@@ -1150,6 +1212,7 @@ mod tests {
         assert!(session_statistics(&vector(), &[], &zero_series).is_err());
         let zero_window = SessionStatsOptions {
             trend_window: 0,
+            score_mode: ScoreMode::Decimal,
             ..SessionStatsOptions::default()
         };
         assert!(session_statistics(&vector(), &[], &zero_window).is_err());
@@ -1238,6 +1301,7 @@ mod tests {
         let options = SessionStatsOptions {
             series_size: 2,
             trend_window: 5,
+            score_mode: ScoreMode::Decimal,
         };
         let stats = session_statistics(&older, &[], &options).expect("stats");
         let series: Vec<_> = stats
@@ -1259,6 +1323,7 @@ mod tests {
             &SessionStatsOptions {
                 series_size: 1,
                 trend_window: 5,
+                score_mode: ScoreMode::Decimal,
             },
         )
         .expect("stats");

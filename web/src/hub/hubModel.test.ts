@@ -93,8 +93,8 @@ describe('FR-HUB-004 hub grid model', () => {
           target_id: 'issf_10m_air_pistol',
           timer: { label: 'Match' },
           shots: [
-            { number: 1, x_mm: 0, y_mm: 0, score_tenths: 104 },
-            { number: 2, x_mm: 3, y_mm: -2, score_tenths: 97 },
+            { number: 1, x_mm: 0, y_mm: 0, score_tenths: 104, score_int: 10 },
+            { number: 2, x_mm: 3, y_mm: -2, score_tenths: 97, score_int: 9 },
           ],
         },
       },
@@ -104,19 +104,19 @@ describe('FR-HUB-004 hub grid model', () => {
       sessionStatus: 'running',
       targetId: 'issf_10m_air_pistol',
       phase: 'Match',
-      lastShot: { number: 2, score_tenths: 97 },
+      lastShot: { number: 2, score_tenths: 97, score_int: 9 },
       lastDataMs: 20,
     });
     lane = applyLaneEvent(
       lane,
-      { type: 'shot', data: { number: 3, x_mm: 1, y_mm: 1, score_tenths: 106 } },
+      { type: 'shot', data: { number: 3, x_mm: 1, y_mm: 1, score_tenths: 106, score_int: 10 } },
       30,
     );
-    expect(lane.lastShot).toEqual({ number: 3, x_mm: 1, y_mm: 1, score_tenths: 106 });
+    expect(lane.lastShot).toEqual({ number: 3, x_mm: 1, y_mm: 1, score_tenths: 106, score_int: 10 });
     // An older shot does not replace the newest one.
     lane = applyLaneEvent(
       lane,
-      { type: 'shot', data: { number: 2, x_mm: 0, y_mm: 0, score_tenths: 90 } },
+      { type: 'shot', data: { number: 2, x_mm: 0, y_mm: 0, score_tenths: 90, score_int: 9 } },
       40,
     );
     expect(lane.lastShot?.number).toBe(3);
@@ -157,20 +157,20 @@ describe('FR-HUB-004 hub grid model', () => {
 
   it('FR-HUB-004 a deleted shot is not the last shot of the tile', () => {
     const shots = [
-      { number: 1, x_mm: 0, y_mm: 0, score_tenths: 104 },
-      { number: 2, x_mm: 3, y_mm: -2, score_tenths: 97, status: 'deleted' },
+      { number: 1, x_mm: 0, y_mm: 0, score_tenths: 104, score_int: 10 },
+      { number: 2, x_mm: 3, y_mm: -2, score_tenths: 97, score_int: 9, status: 'deleted' },
     ];
     const lane = applyLaneEvent(emptyLane(), { type: 'state', data: { status: 'running', shots } }, 1);
     expect(lane.lastShot).toMatchObject({ number: 1 });
   });
 
   it('FR-HUB-004 a shot of the former face is not drawn after a target swap', () => {
-    const shots = [{ number: 1, x_mm: 0, y_mm: 0, score_tenths: 104, target_id: 'precision' }];
+    const shots = [{ number: 1, x_mm: 0, y_mm: 0, score_tenths: 104, score_int: 10, target_id: 'precision' }];
     const lane = (target_id: string) =>
       applyLaneEvent(emptyLane(), { type: 'state', data: { status: 'running', target_id, shots } }, 1);
     expect(drawnShot(lane('precision'))).toMatchObject({ number: 1 });
     expect(drawnShot(lane('rapid'))).toBeNull();
-    expect(lane('rapid').lastShot).toMatchObject({ score_tenths: 104 });
+    expect(lane('rapid').lastShot).toMatchObject({ score_tenths: 104, score_int: 10 });
   });
 
   it('FR-HUB-002 names the stations with a duplicate station id', () => {

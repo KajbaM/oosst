@@ -21,7 +21,7 @@ pub struct AnalysisShot {
 
 impl AnalysisShot {
     /// The integer value in the totals (FR-SCO-005).
-    fn total_int(&self) -> u64 {
+    pub fn total_int(&self) -> u64 {
         self.counted_int
             .map_or(u64::from(self.score_int), u64::from)
     }

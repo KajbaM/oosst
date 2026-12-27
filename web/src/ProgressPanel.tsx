@@ -11,7 +11,7 @@ import {
   type ProgressEntry,
   type ProgressGroup,
 } from './progressData';
-import { formatScore } from './score';
+import { formatTenths, useScoreMode } from './scoreMode';
 import { useLoad } from './useLoad';
 
 /** The training calendar covers this many weeks (FR-HIST-004). */
@@ -83,6 +83,7 @@ export default function ProgressPanel({
   const { data, error } = useLoad<ProgressEntry[]>('/api/v1/history/progress', { revision });
   const entries = useMemo(() => (Array.isArray(data) ? localEntries(data) : []), [data]);
   const [value, setValue] = useState('average');
+  const [scoreMode] = useScoreMode();
   const [grouping, setGrouping] = useState<'session' | 'week' | 'month'>('session');
   // The view gives a new set on each render; the groups change only with its ids.
   const allowedKey = [...allowed].sort().join('\n');
@@ -90,15 +91,16 @@ export default function ProgressPanel({
   const filtered = useMemo(() => entries.filter((entry) => ids.has(entry.id)), [entries, ids]);
   const groups = useMemo(
     () =>
-      parse<ProgressGroup[]>(progress_json(JSON.stringify(progressPoints(entries, ids, value)), grouping)) ??
-      [],
-    [entries, ids, value, grouping],
+      parse<ProgressGroup[]>(
+        progress_json(JSON.stringify(progressPoints(entries, ids, value, scoreMode)), grouping),
+      ) ?? [],
+    [entries, ids, value, grouping, scoreMode],
   );
   const times = useMemo(() => groupTimes(groups), [groups]);
   const means = useMemo(() => groups.map((group) => group.mean), [groups]);
   const bests = useMemo(
-    () => parse<Bests[]>(personal_bests_json(JSON.stringify(filtered))) ?? [],
-    [filtered],
+    () => parse<Bests[]>(personal_bests_json(JSON.stringify(filtered), scoreMode)) ?? [],
+    [filtered, scoreMode],
   );
   const volume = useMemo(
     () => parse<Volume>(training_volume_json(JSON.stringify(filtered), today(), WEEKS)),
@@ -119,7 +121,7 @@ export default function ProgressPanel({
   const best = (item: Best | null, decimals = false) =>
     item ? (
       <>
-        {decimals ? (item.tenths / 10).toFixed(2) : formatScore(Math.round(item.tenths))}{' '}
+        {decimals ? (item.tenths / 10).toFixed(2) : formatTenths(item.tenths, scoreMode)}{' '}
         <small>
           {dayLabel(item.date)} · {titleOf(item.session_id)}
         </small>

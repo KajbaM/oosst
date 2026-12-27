@@ -10,6 +10,7 @@ import { useLoad } from './useLoad';
 import { useStateOf } from './useStateOf';
 import { PreviewWindowLink } from './PreviewPage';
 import ThresholdEditor from './ThresholdEditor';
+import ScoreDisplaySettings from './ScoreDisplaySettings';
 import TraceSettings from './TraceSettings';
 import TrackingSettings from './TrackingSettings';
 import ShooterProfiles from './ShooterProfiles';
@@ -988,6 +989,7 @@ export default function CameraSettings({
             )}
             {group === 'camera' && <DeviceManager canSelect={sections.cameraDevice} />}
             {group === 'sound' && <AudioSettings key={`audio-${generation}`} canTeach={sections.teach} />}
+            {group === 'display' && <ScoreDisplaySettings />}
             {group === 'display' && <ScoringMetricsSettings />}
             {group === 'display' && <TraceSettings />}
             {group === 'library' && <ShooterProfiles />}

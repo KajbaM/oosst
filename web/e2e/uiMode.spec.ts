@@ -63,6 +63,7 @@ async function openSettingsView(page: Page): Promise<void> {
 const READY: Partial<Record<(typeof SETTINGS_GROUP_NAMES)[number], string>> = {
   Calibration: 'orientation.rotate',
   Sound: 'audio.device_id',
+  'Scoring and display': 'display.score_mode',
   Station: 'station.lane_number',
 };
 
@@ -83,7 +84,7 @@ const ADVANCED: Partial<Record<(typeof SETTINGS_GROUP_NAMES)[number], string[]>>
 };
 
 /** The groups without a basic setting: the simple mode has no tab for them. */
-const HIDDEN_GROUPS: readonly string[] = ['Detection', 'Scoring and display'];
+const HIDDEN_GROUPS: readonly string[] = ['Detection'];
 const SIMPLE_GROUPS = SETTINGS_GROUP_NAMES.filter((group) => !HIDDEN_GROUPS.includes(group));
 
 const modeSwitch = (page: Page) => page.getByRole('switch', { name: 'Advanced mode' });

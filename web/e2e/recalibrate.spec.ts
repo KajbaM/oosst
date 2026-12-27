@@ -191,7 +191,7 @@ test('FR-CAL-014 History restores an earlier calibration version for the whole s
     analysis: { total_tenths: number };
   };
   await expect(page.getByRole('status').filter({ hasText: 'Recalibration applied' })).toHaveText(
-    `Recalibration applied: 2 shots moved. Decimal total: ${(detail.analysis.total_tenths / 10).toFixed(1)}.`,
+    `Recalibration applied: 2 shots moved. Total: ${(detail.analysis.total_tenths / 10).toFixed(1)}.`,
   );
 });
 

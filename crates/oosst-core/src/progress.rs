@@ -1,6 +1,7 @@
 //! History and progress across sessions (FR-HIST-002…004, docs/11 §6):
 //! date grouping, personal bests and the training volume.
 
+use crate::settings::ScoreMode;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -147,8 +148,32 @@ pub struct ProgressEntry {
     pub total_tenths: u64,
     #[serde(default)]
     pub series_tenths: Vec<u64>,
+    /// The same totals in whole points (FR-SCO-010). `None` in an entry
+    /// without these fields: it has no integer best.
+    #[serde(default)]
+    pub total_int: Option<u64>,
+    #[serde(default)]
+    pub series_int: Option<Vec<u64>>,
     #[serde(default)]
     pub complete: bool,
+}
+
+impl ProgressEntry {
+    /// The total and the series totals in the score mode, in tenths. In the
+    /// integer mode they are ten times the whole points.
+    pub fn totals(&self, mode: ScoreMode) -> (Option<u64>, Vec<u64>) {
+        match mode {
+            ScoreMode::Decimal => (Some(self.total_tenths), self.series_tenths.clone()),
+            ScoreMode::Integer => (
+                self.total_int.map(|total| total * 10),
+                self.series_int
+                    .iter()
+                    .flatten()
+                    .map(|total| total * 10)
+                    .collect(),
+            ),
+        }
+    }
 }
 
 /// A best value with its session.
@@ -185,8 +210,9 @@ fn better(best: &mut Option<Best>, tenths: f64, entry: &ProgressEntry) {
 }
 
 /// The best total (complete sessions), best series and best average per
-/// 10 shots per discipline and preset; ties keep the earliest session.
-pub fn personal_bests(entries: &[ProgressEntry]) -> Vec<PersonalBests> {
+/// 10 shots per discipline and preset, in the score mode (FR-SCO-010); ties
+/// keep the earliest session.
+pub fn personal_bests(entries: &[ProgressEntry], mode: ScoreMode) -> Vec<PersonalBests> {
     let mut groups: BTreeMap<(Option<String>, Option<String>), PersonalBests> = BTreeMap::new();
     for entry in entries {
         let key = (entry.discipline_id.clone(), entry.preset_id.clone());
@@ -199,16 +225,18 @@ pub fn personal_bests(entries: &[ProgressEntry]) -> Vec<PersonalBests> {
             best_average_10: None,
         });
         let shots = entry.result_shots.unwrap_or(entry.shots);
-        if entry.complete && shots > 0 {
-            better(&mut bests.best_total, entry.total_tenths as f64, entry);
-        }
-        if let Some(series) = entry.series_tenths.iter().max() {
+        let (total, series_totals) = entry.totals(mode);
+        if let Some(series) = series_totals.iter().max() {
             better(&mut bests.best_series, *series as f64, entry);
+        }
+        let Some(total) = total else { continue };
+        if entry.complete && shots > 0 {
+            better(&mut bests.best_total, total as f64, entry);
         }
         if shots >= 10 {
             better(
                 &mut bests.best_average_10,
-                entry.total_tenths as f64 * 10.0 / f64::from(shots),
+                total as f64 * 10.0 / f64::from(shots),
                 entry,
             );
         }
@@ -391,6 +419,8 @@ mod tests {
             shots,
             total_tenths: total,
             series_tenths: series.to_vec(),
+            total_int: None,
+            series_int: None,
             complete,
         }
     }
@@ -401,7 +431,7 @@ mod tests {
     fn fr_hist_003_sighters_do_not_change_the_bests() {
         let mut session = entry("a", "2026-12-20", 950, 25, &[950], true);
         session.result_shots = Some(10);
-        let bests = personal_bests(&[session.clone()]);
+        let bests = personal_bests(&[session.clone()], ScoreMode::Decimal);
         let average = bests[0].best_average_10.as_ref().expect("average");
         assert!((average.tenths - 950.0).abs() < 1e-9);
         assert_eq!(
@@ -411,7 +441,7 @@ mod tests {
         // A session with only sighters has no best.
         session.result_shots = Some(0);
         session.series_tenths.clear();
-        let bests = personal_bests(&[session]);
+        let bests = personal_bests(&[session], ScoreMode::Decimal);
         assert_eq!(bests[0].best_total, None);
         assert_eq!(bests[0].best_average_10, None);
     }
@@ -438,7 +468,7 @@ mod tests {
             // An incomplete session never gives the best total.
             entry("c", "2026-11-10", 5900, 60, &[980], false),
         ];
-        let bests = personal_bests(&entries);
+        let bests = personal_bests(&entries, ScoreMode::Decimal);
         assert_eq!(bests.len(), 1);
         let b = &bests[0];
         assert_eq!(
@@ -460,6 +490,26 @@ mod tests {
             average.tenths
         );
         assert_eq!(average.session_id, "c");
+    }
+
+    /// FR-SCO-010 "Integer bests": the whole points decide, so the best
+    /// session can be another one than in the decimal mode.
+    #[test]
+    fn fr_sco_010_integer_bests() {
+        let mut a = entry("a", "2026-11-02", 1959, 20, &[983, 976], true);
+        (a.total_int, a.series_int) = (Some(188), Some(vec![95, 93]));
+        let mut b = entry("b", "2026-11-09", 1950, 20, &[975, 975], true);
+        (b.total_int, b.series_int) = (Some(190), Some(vec![94, 96]));
+        // An entry without the integer values has no integer best.
+        let c = entry("c", "2026-11-10", 2100, 20, &[1050, 1050], true);
+        let best = |best: &Option<Best>| best.as_ref().map(|b| (b.tenths, b.session_id.clone()));
+        let entries = [a, b, c];
+        let bests = &personal_bests(&entries[..2], ScoreMode::Decimal)[0];
+        assert_eq!(best(&bests.best_total), Some((1959.0, "a".into())));
+        let bests = &personal_bests(&entries, ScoreMode::Integer)[0];
+        assert_eq!(best(&bests.best_total), Some((1900.0, "b".into())));
+        assert_eq!(best(&bests.best_series), Some((960.0, "b".into())));
+        assert_eq!(best(&bests.best_average_10), Some((950.0, "b".into())));
     }
 
     #[test]

@@ -963,9 +963,17 @@ body {
 .history-main {
   min-width: 0;
 }
+/* The sub-tabs, and the score display for all of them (FR-SCO-010). */
+.history-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 16px;
+}
 .history-tabs {
   width: fit-content;
-  margin-bottom: 16px;
 }
 /* The Progress sub-tab uses the full width next to the sidebar (FR-HIST-002…004). */
 .progress-panel {

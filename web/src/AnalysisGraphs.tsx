@@ -7,6 +7,7 @@ import type { Shot } from './types';
 import type { ShiftPoint, TimelinePoint } from './analysisPreferences';
 import { useAnalysisPreferences } from './analysisPreferences';
 import { t } from './i18n';
+import { useScoreMode } from './scoreMode';
 import TimelineLanes from './TimelineLanes';
 import { historyLanes, type Lane, type Range, type ShotAudio } from './laneData';
 import { canvasColor, chartColors, useShownTheme } from './theme';
@@ -211,6 +212,7 @@ export default function AnalysisGraphs({
   }, [hasLanes, timeline, laneAudio, sensorLanes, shotUs, laneTargetJson, projectileMm, visibleKey]);
   const toRelative = (us: number) => (us - shotUs) / 1_000_000;
   const toAbsolute = (s: number) => Math.round(shotUs + s * 1_000_000);
+  const [scoreMode] = useScoreMode();
   const sessionSignature = shots.map((shot) => `${shot.number}:${shot.t_us}:${shot.score_tenths}`).join('|');
   const graphs = useMemo(() => {
     const session: PlotData = {
@@ -219,7 +221,7 @@ export default function AnalysisGraphs({
         {
           label: t('analysis.shotScore'),
           color: 'var(--series-amber)',
-          values: shots.map((shot) => shot.score_tenths),
+          values: shots.map((shot) => (scoreMode === 'integer' ? shot.score_int * 10 : shot.score_tenths)),
         },
       ],
       shotNumbers: shots.map((shot) => shot.number),
@@ -287,7 +289,7 @@ export default function AnalysisGraphs({
     // `sessionSignature` is the value-equality key for `shots`; the parent
     // passes a new array on every poll even when no shot changed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessionSignature, timeline, shift]);
+  }, [sessionSignature, timeline, shift, scoreMode]);
   const definitions = [
     ['score_time', t('analysis.scoreVsTime'), t('analysis.sessionTimeS'), t('analysis.score'), true],
     ['intervals', t('analysis.shotIntervals'), t('analysis.sessionTimeS'), t('analysis.intervalS'), false],

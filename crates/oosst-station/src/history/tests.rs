@@ -2577,6 +2577,10 @@ async fn fr_hist_003_sighters_are_not_in_the_totals() {
     assert_eq!(entry["result_shots"], 12);
     assert_eq!(entry["total_tenths"], 1100);
     assert_eq!(entry["series_tenths"], json!([1000, 100]));
+    // FR-SCO-010: the same values in whole points.
+    assert_eq!(entry["total_int"], 110);
+    assert_eq!(entry["series_int"], json!([100, 10]));
+    assert_eq!(entry["average_int"].as_f64(), Some(110.0 / 12.0));
     let sessions = store.sessions().expect("sessions");
     assert_eq!(sessions[0]["analysis"]["shots"], 12);
     assert_eq!(sessions[0]["analysis"]["total_tenths"], 1100);

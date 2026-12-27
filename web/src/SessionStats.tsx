@@ -5,6 +5,7 @@ import './SessionStats.css';
 import { metric_trend_json, session_statistics_json } from '../pkg/oosst_wasm';
 import { MetricAveragesTable, statisticsShotsJson, TraceGroupTiles } from './GroupStatistics';
 import { formatScore } from './score';
+import { formatTenths, formatTotal, useScoreMode, type ScoreMode } from './scoreMode';
 import { formatMetric, metricDefinitions, useAnalysisPreferences } from './analysisPreferences';
 import type { MetricCollection } from './analysisPreferences';
 import { useAppSetting } from './appSettings';
@@ -188,8 +189,8 @@ interface TrendData {
   points: { number: number; series: number; value: number; moving: number; cumulative: number }[];
   first: number | null;
   second: number | null;
-  /** Score values are tenths; metric values are shown as they are. */
-  score: boolean;
+  /** Score values are tenths, in this score mode; metric values are shown as they are. */
+  score: ScoreMode | null;
   label: string;
 }
 
@@ -262,7 +263,7 @@ function TrendChart({
             width: 0,
             points: { show: true, size: 6, fill: token('--stats-score') },
             value: (_plot: uPlot, value: number | null) =>
-              value == null ? '--' : score ? formatScore(value) : value.toFixed(2),
+              value == null ? '--' : score ? formatTenths(value, score) : value.toFixed(2),
           },
           {
             label: t('stats.movingAvg', { trendWindow }),
@@ -386,13 +387,19 @@ export default function SessionStats({
   // Value-equality keys: live parents pass new arrays on every poll.
   const shotsJson = statisticsShotsJson(shots);
   const rowsJson = metrics ? JSON.stringify(metrics.rows) : '';
+  const [scoreMode] = useScoreMode();
   const result = useMemo(() => {
     try {
-      return { statistics: JSON.parse(session_statistics_json(shotsJson, rowsJson)) as SessionStatistics };
+      const statisticsIn = (mode: ScoreMode) =>
+        JSON.parse(session_statistics_json(shotsJson, rowsJson, undefined, mode)) as SessionStatistics;
+      // Each value follows the score display (FR-SCO-010). The totals with
+      // both values and the decimal distribution need the tenths.
+      const statistics = statisticsIn(scoreMode);
+      return { statistics, decimal: scoreMode === 'decimal' ? statistics : statisticsIn('decimal') };
     } catch (error) {
       return { error: error instanceof Error ? error.message : String(error) };
     }
-  }, [shotsJson, rowsJson]);
+  }, [shotsJson, rowsJson, scoreMode]);
   const scopeNumbers = shots.map((shot) => shot.number).join(',');
   useEffect(() => {
     scopeListener.current?.(scopeShotsRef.current);
@@ -427,7 +434,8 @@ export default function SessionStats({
       </div>
     );
   }
-  const statistics = result.statistics;
+  const { statistics, decimal } = result;
+  const total = { total_tenths: decimal.total_tenths, total_int: statistics.total_int };
   const score = statistics.score;
   const lowestRing = Math.min(
     7,
@@ -442,11 +450,11 @@ export default function SessionStats({
         onClick={() => onShot(number)}
         title={t('stats.showShot', { label: label(number) })}
       >
-        {formatScore(tenths)} <small>#{label(number)}</small>
+        {formatTenths(tenths, scoreMode)} <small>#{label(number)}</small>
       </button>
     ) : (
       <>
-        {formatScore(tenths)} <small>#{label(number)}</small>
+        {formatTenths(tenths, scoreMode)} <small>#{label(number)}</small>
       </>
     );
   const definitions = metricDefinitions();
@@ -469,7 +477,7 @@ export default function SessionStats({
         })),
         first: metricTrend.first_half_mean,
         second: metricTrend.second_half_mean,
-        score: false,
+        score: null,
         label: definitions.find((definition) => definition.key === trendMetric)?.label ?? trendMetric,
       }
     : {
@@ -483,17 +491,17 @@ export default function SessionStats({
         })),
         first: statistics.trend.first_half_avg_tenths,
         second: statistics.trend.second_half_avg_tenths,
-        score: true,
+        score: scoreMode,
         label: t('stats.score'),
       };
   const group = statistics.group;
   const info: [string, string, React.ReactNode][] = [
     ['n', t('stats.info.n'), String(statistics.shots)],
-    ['total', t('stats.info.totals'), `${formatScore(statistics.total_tenths)} / ${statistics.total_int}`],
+    ['total', t('stats.info.totals'), `${formatScore(total.total_tenths)} / ${total.total_int}`],
     [
       'average',
       t('stats.info.averages'),
-      `${average(score?.mean_tenths)} / ${group.average_int == null ? '--' : group.average_int.toFixed(2)}`,
+      `${average(decimal.score?.mean_tenths)} / ${group.average_int == null ? '--' : group.average_int.toFixed(2)}`,
     ],
     ['inner_tens', t('stats.innerTens'), String(statistics.inner_tens)],
     ['best', t('stats.info.best'), score ? shotButton(score.best_shot, score.best_tenths) : '--'],
@@ -578,8 +586,12 @@ export default function SessionStats({
             <div data-stat="total">
               <dt>{t('stats.total')}</dt>
               <dd>
-                {formatScore(statistics.total_tenths)}{' '}
-                <small>{t('stats.totalInt', { total_int: statistics.total_int })}</small>
+                {formatTotal(total, scoreMode)}{' '}
+                <small>
+                  {scoreMode === 'integer'
+                    ? t('stats.totalDecimal', { total: formatScore(total.total_tenths) })
+                    : t('stats.totalInt', { total_int: total.total_int })}
+                </small>
               </dd>
             </div>
             <div data-stat="average">
@@ -643,7 +655,7 @@ export default function SessionStats({
           <Bars
             label={t('stats.decimal')}
             total={statistics.shots}
-            rows={statistics.decimal_buckets.map((bucket) => ({
+            rows={decimal.decimal_buckets.map((bucket) => ({
               key: String(bucket.from_tenths),
               label: bucketLabel(bucket),
               count: bucket.count,
@@ -678,7 +690,7 @@ export default function SessionStats({
                 <th>{t('stats.series')}</th>
                 <th>{t('stats.shots')}</th>
                 <th>{t('stats.total')}</th>
-                <th>{t('stats.intHeading')}</th>
+                {scoreMode === 'decimal' && <th>{t('stats.intHeading')}</th>}
                 <th>{t('stats.avg')}</th>
                 <th>{t('stats.best')}</th>
                 <th>{t('stats.worst')}</th>
@@ -717,11 +729,11 @@ export default function SessionStats({
                   <td>
                     {label(series.first_shot)}–{label(series.last_shot)}
                   </td>
-                  <td>{formatScore(series.total_tenths)}</td>
-                  <td>{series.total_int}</td>
+                  <td>{formatTotal(series, scoreMode)}</td>
+                  {scoreMode === 'decimal' && <td>{series.total_int}</td>}
                   <td>{average(series.average_tenths)}</td>
-                  <td>{formatScore(series.best_tenths)}</td>
-                  <td>{formatScore(series.worst_tenths)}</td>
+                  <td>{formatTenths(series.best_tenths, scoreMode)}</td>
+                  <td>{formatTenths(series.worst_tenths, scoreMode)}</td>
                   <td>{series.inner_tens}</td>
                   <td>
                     {mm(series.mpi_x_mm)} / {mm(series.mpi_y_mm)}
@@ -735,7 +747,9 @@ export default function SessionStats({
               ))}
               {statistics.series.length === 0 && (
                 <tr>
-                  <td colSpan={11 + visibleMetrics.length}>{t('stats.noShotsYet')}</td>
+                  <td colSpan={(scoreMode === 'decimal' ? 11 : 10) + visibleMetrics.length}>
+                    {t('stats.noShotsYet')}
+                  </td>
                 </tr>
               )}
             </tbody>
@@ -761,7 +775,7 @@ export default function SessionStats({
                 <tr key={phase.run} data-run={phase.run}>
                   <td>{phase.run + 1}</td>
                   <td>{phase.shots}</td>
-                  <td>{formatScore(phase.total_tenths)}</td>
+                  <td>{formatTotal(phase, scoreMode)}</td>
                   <td>{average(phase.average_tenths)}</td>
                   <td>{phase.inner_tens}</td>
                   <td>{ringsText(phase.ring_counts)}</td>

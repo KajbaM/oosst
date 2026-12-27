@@ -9,10 +9,10 @@ import { requestJson } from '../api';
 import type { ExportSessionInput } from '../exports';
 import { statisticsShotsJson } from '../GroupStatistics';
 import { t } from '../i18n';
-import { formatScore } from '../score';
+import { formatShotScore, formatTotal, type ScoreMode } from '../scoreMode';
 import type { SessionStatistics } from '../SessionStats';
 import { faceGroups, shotFace } from '../sessionFace';
-import { resultShots, seriesShots, seriesTitle, statisticsShots } from '../shotNumbers';
+import { resultShots, seriesShots, seriesTitle, sessionStatistics, statisticsShots } from '../shotNumbers';
 import type { PrintTarget } from '../tools/print/drawing';
 import type { Shot, Target } from '../types';
 import type { ReportFace, ReportInput, ReportShot } from './sessionReport';
@@ -44,6 +44,14 @@ function coreAnswer<T>(text: string): T | null {
 
 const mm = (value: number | null | undefined) => (value == null ? '--' : `${value.toFixed(1)} mm`);
 
+/** The total in the score mode, and the other total after it: "95.3 (91)". */
+function totalText(shots: Shot[], statistics: SessionStatistics, mode: ScoreMode): string {
+  const other = mode === 'integer' ? 'decimal' : 'integer';
+  // The integer statistics have no tenths, so the totals come from the decimal statistics.
+  const total = mode === 'integer' ? sessionStatistics(shots) : statistics;
+  return `${formatTotal(total, mode)} (${formatTotal(total, other)})`;
+}
+
 export interface ReportArgs {
   session: ExportSessionInput;
   target: Target;
@@ -52,6 +60,8 @@ export interface ReportArgs {
   metricKeys: string[];
   minN: number;
   version: string;
+  /** The scores of the report: the score display of the browser (FR-SCO-010). */
+  scoreMode: ScoreMode;
 }
 
 export async function reportInput({
@@ -61,11 +71,12 @@ export async function reportInput({
   metricKeys,
   minN,
   version,
+  scoreMode,
 }: ReportArgs): Promise<ReportInput> {
   const { snapshot } = session;
   const statisticsOf = (shots: Shot[]) =>
     JSON.parse(
-      session_statistics_json(statisticsShotsJson(shots), JSON.stringify(rows)),
+      session_statistics_json(statisticsShotsJson(shots), JSON.stringify(rows), undefined, scoreMode),
     ) as SessionStatistics;
   // The totals, the group and the graphs are the ones of the result (match
   // shots, else practice shots). The series tables also have the sighters.
@@ -85,7 +96,7 @@ export async function reportInput({
     return {
       number: String(shot.display_number ?? shot.number),
       time: (shot.t_us / 1_000_000).toFixed(1),
-      score: formatScore(shot.score_tenths),
+      score: formatShotScore(shot, scoreMode),
       direction: direction ? `${direction.clock}${t('unit.h')}` : '--',
       values: columns.map((column) => formatMetricValue(metrics[column.key], column.unit)),
       x_mm: shot.x_mm,
@@ -120,7 +131,7 @@ export async function reportInput({
   });
   const series = seriesShots(counted, allSeries).map((members, index) => ({
     title: seriesTitle(allSeries.series[index]),
-    total: formatScore(allSeries.series[index].total_tenths),
+    total: formatTotal(allSeries.series[index], scoreMode),
     shots: members.map(reportShot),
     face: reportFace(shotFace(target, snapshot.faces, members[0])),
   }));
@@ -182,9 +193,9 @@ export async function reportInput({
       [t('report.mode'), snapshot.preset_name ?? snapshot.preset_id ?? '--'],
       [t('report.target'), faces.map((face) => face.target.name).join(' · ')],
       [t('report.shots'), String(statistics.shots)],
-      [t('report.total'), `${formatScore(statistics.total_tenths)} (${statistics.total_int})`],
+      [t('report.total'), totalText(valid, statistics, scoreMode)],
       ...allSeries.series.map(
-        (item) => [seriesTitle(item), formatScore(item.total_tenths)] as [string, string],
+        (item) => [seriesTitle(item), formatTotal(item, scoreMode)] as [string, string],
       ),
     ],
     faces,

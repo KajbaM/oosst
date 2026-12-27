@@ -23,7 +23,7 @@ import ReplayTransport, { REPLAY_SPEEDS, type LoopWindow } from './ReplayTranspo
 import { playheadAt } from './replayClock';
 import TraceColorEditor from './TraceColorEditor';
 import { t } from './i18n';
-import { formatScore } from './score';
+import { formatShotScore, useScoreMode } from './scoreMode';
 import { boundsAt, defaultAt, enumAt } from './settingsSchema';
 import { useShortcutAction, type ShortcutAction } from './shortcuts';
 import { seriesShots, seriesTitle, sessionStatistics, shotLabel, statisticsShots } from './shotNumbers';
@@ -308,6 +308,7 @@ function TargetViewContent({
   const shotLayer = useRef<{ canvas: HTMLCanvasElement; key: string; drawn: readonly unknown[] } | null>(
     null,
   );
+  const [scoreMode] = useScoreMode();
   const [showGhost, setShowGhost] = useViewSetting(
     'live',
     'ghost',
@@ -789,7 +790,7 @@ function TargetViewContent({
     // a replay changes them only when it passes the time of a shot. The count
     // is sufficient for that: a later playhead only adds shots.
     if (visibleShots.length || groupOn) {
-      const shotKey = `${geometryKey}|${visibleShots.length}|${target.default_projectile_diameter_mm}|${display.show_scores}|${display.shot_marker}|${groupOn}`;
+      const shotKey = `${geometryKey}|${visibleShots.length}|${target.default_projectile_diameter_mm}|${display.show_scores && scoreMode}|${display.shot_marker}|${groupOn}`;
       const drawn = [scopedShots, group, groupShots, overlaySet];
       let shotsDrawn = shotLayer.current;
       if (shotsDrawn?.key !== shotKey || shotsDrawn.drawn.some((value, index) => value !== drawn[index])) {
@@ -799,7 +800,7 @@ function TargetViewContent({
           if (groupOn) drawGroupOverlay(context, view, group, groupShots, overlaySet);
           drawShots(context, view, target, visibleShots, {
             highlight: visibleShots.at(-1)?.number,
-            label: display.show_scores ? (shot) => formatScore(shot.score_tenths) : undefined,
+            label: display.show_scores ? (shot) => formatShotScore(shot, scoreMode) : undefined,
             marker: display.shot_marker,
           });
         }
@@ -881,6 +882,7 @@ function TargetViewContent({
     recordFrame(performance.now() - started, incremental);
   }, [
     canvasSize,
+    scoreMode,
     correction,
     sighter,
     faceDefinition,

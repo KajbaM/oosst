@@ -70,10 +70,10 @@ test('NFR-I18N-005 the live values and the views work with a page translator', a
   const clock = page.locator('.summary-clock');
   const total = page.getByTestId('summary-total');
   await expect(clock).toHaveText('00:12');
-  await expect(total).toHaveText('0 / 0.0');
+  await expect(total).toHaveText('0.0 / 0');
   send({ type: 'state', data: { ...snapshot, elapsed_us: 75_000_000, summary: totals(1, 10, 102) } });
   await expect(clock).toHaveText('01:15');
-  await expect(total).toHaveText('10 / 10.2');
+  await expect(total).toHaveText('10.2 / 10');
   for (const view of ['History', 'Tools', 'Settings', 'Diagnostics', 'Live']) {
     await page.getByRole('tab', { name: view, exact: true }).click();
     await expect(page.locator('.view-error')).toHaveCount(0);

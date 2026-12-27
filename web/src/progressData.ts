@@ -4,6 +4,7 @@
  * History filters.
  */
 import { localDay } from './historyScope';
+import type { ScoreMode } from './scoreMode';
 
 export interface ProgressEntry {
   id: string;
@@ -20,6 +21,10 @@ export interface ProgressEntry {
   total_tenths: number;
   average_tenths: number | null;
   series_tenths: number[];
+  /** The same values in whole points (FR-SCO-010). */
+  total_int?: number;
+  average_int?: number | null;
+  series_int?: number[];
   mean_radius_mm: number | null;
   complete: boolean;
   metrics: Record<string, number>;
@@ -34,7 +39,9 @@ export function localEntries(entries: ProgressEntry[]): ProgressEntry[] {
 }
 
 /** The value of `key` per session: `average`, `total`, `mean_radius` or a metric key. */
-function valueOf(entry: ProgressEntry, key: string): number | null {
+function valueOf(entry: ProgressEntry, key: string, mode: ScoreMode): number | null {
+  if (mode === 'integer' && key === 'average') return entry.average_int ?? null;
+  if (mode === 'integer' && key === 'total') return entry.total_int ?? null;
   if (key === 'average') return entry.average_tenths == null ? null : entry.average_tenths / 10;
   if (key === 'total') return entry.total_tenths / 10;
   if (key === 'mean_radius') return entry.mean_radius_mm;
@@ -47,10 +54,11 @@ export function progressPoints(
   entries: ProgressEntry[],
   allowed: ReadonlySet<string>,
   key: string,
+  mode: ScoreMode = 'decimal',
 ): { date: string; started_utc: string; id: string; value: number }[] {
   return entries.flatMap((entry) => {
     if (!allowed.has(entry.id)) return [];
-    const value = valueOf(entry, key);
+    const value = valueOf(entry, key, mode);
     return value === null ? [] : [{ date: entry.date, started_utc: entry.started_utc, id: entry.id, value }];
   });
 }

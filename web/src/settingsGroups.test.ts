@@ -53,16 +53,24 @@ describe('FR-SET-013 settings groups', () => {
   });
 
   it('fr_ui_008 the simple mode has no tab for a group without a basic setting', () => {
-    expect(visibleGroups('simple')).toEqual(['camera', 'calibration', 'sound', 'library', 'station']);
+    expect(visibleGroups('simple')).toEqual([
+      'camera',
+      'calibration',
+      'sound',
+      'display',
+      'library',
+      'station',
+    ]);
     expect(visibleGroups('advanced')).toEqual([...SETTINGS_GROUPS]);
     // A link or a stored value of a hidden group shows a visible group.
     expect(shownGroup('simple', 'detection')).toBe('calibration');
-    expect(shownGroup('simple', 'display')).toBe('camera');
+    // The score display is a basic setting (FR-SCO-010).
+    expect(shownGroup('simple', 'display')).toBe('display');
     expect(shownGroup('simple', 'sound')).toBe('sound');
     expect(shownGroup('advanced', 'display')).toBe('display');
     // The settings of the hidden groups stay in the count (A10).
     expect(settingsOfHiddenGroups('simple')).toEqual(
-      expect.arrayContaining(['kf.q', 'detector.fusion', 'gate.radius_pct', 'trace.post_shot_ms']),
+      expect.arrayContaining(['kf.q', 'detector.fusion', 'gate.radius_pct', 'trace.gap_break_ms']),
     );
     expect(settingsOfHiddenGroups('advanced')).toEqual([]);
   });

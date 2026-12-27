@@ -1703,6 +1703,9 @@ impl HistoryStore {
                 "dry_shots": dry_shots,
                 "shots": shots, "result_shots": analysis.shots, "total_tenths": analysis.total_tenths,
                 "average_tenths": analysis.average_tenths, "series_tenths": analysis.series_tenths,
+                // FR-SCO-010: the same values in whole points.
+                "total_int": analysis.total_int, "average_int": analysis.average_int,
+                "series_int": result_series_int(&snapshot),
                 "mean_radius_mm": analysis.mean_radius_mm, "complete": snapshot.status == "ended",
                 "metrics": metrics,
             }));
@@ -2186,14 +2189,7 @@ fn read_episode_points(
 /// `sighters` is set.
 fn result_analysis(snapshot: &Snapshot, sighters: bool) -> oosst_core::analysis::GroupAnalysis {
     let kind = result_kind(snapshot);
-    let shots: Vec<AnalysisShot> = snapshot
-        .shots
-        .iter()
-        .filter(|shot| shot.counts_in_results())
-        .filter(|shot| kind.map_or(sighters, |kind| shot.kind == kind))
-        .map(|shot| analysis_shot(shot))
-        .collect();
-    let mut analysis = group_analysis(&shots);
+    let mut analysis = group_analysis(&result_shots(snapshot, sighters));
     if let Some(summary) = snapshot.summary.as_ref().filter(|_| kind.is_some()) {
         let rows = summary.series.iter();
         analysis.set_series(
@@ -2203,6 +2199,36 @@ fn result_analysis(snapshot: &Snapshot, sighters: bool) -> oosst_core::analysis:
         );
     }
     analysis
+}
+
+/// The shots of [`result_analysis`].
+fn result_shots(snapshot: &Snapshot, sighters: bool) -> Vec<AnalysisShot> {
+    let kind = result_kind(snapshot);
+    snapshot
+        .shots
+        .iter()
+        .filter(|shot| shot.counts_in_results())
+        .filter(|shot| kind.map_or(sighters, |kind| shot.kind == kind))
+        .map(|shot| analysis_shot(shot))
+        .collect()
+}
+
+/// The series totals of [`result_analysis`] in whole points (FR-SCO-010), in
+/// the same order.
+fn result_series_int(snapshot: &Snapshot) -> Vec<u64> {
+    let kind = result_kind(snapshot);
+    if let Some(summary) = snapshot.summary.as_ref().filter(|_| kind.is_some()) {
+        let rows = summary.series.iter();
+        return rows
+            .filter(|row| Some(row.kind) == kind && row.totals.shots > 0)
+            .map(|row| u64::from(row.totals.total_int))
+            .collect();
+    }
+    let shots = result_shots(snapshot, false);
+    shots
+        .chunks(oosst_core::session_stats::DEFAULT_SERIES_SIZE)
+        .map(|series| series.iter().map(AnalysisShot::total_int).sum())
+        .collect()
 }
 
 /// The kind of the result shots of a session (FR-SCO-005).

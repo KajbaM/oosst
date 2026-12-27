@@ -7,6 +7,7 @@ import { download } from '../download';
 import { exportFileName, type ExportSessionInput } from '../exports';
 import { t } from '../i18n';
 import { useDialogFocus } from '../keyboard';
+import { useScoreMode } from '../scoreMode';
 import { pdfDocument } from '../tools/print/pdfWriter';
 import type { Target } from '../types';
 import { jsonCodec, useViewSetting } from '../viewSettings';
@@ -40,6 +41,7 @@ export default function ReportDialog({
     sectionsCodec,
     REPORT_SECTIONS,
   );
+  const [scoreMode] = useScoreMode();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const dialog = useRef<HTMLDivElement | null>(null);
@@ -57,6 +59,7 @@ export default function ReportDialog({
         metricKeys,
         minN: appSetting<number>('analysis.min_n_correlation'),
         version: core_version(),
+        scoreMode,
       });
       const bytes = pdfDocument(reportPages(input, new Set(sections)));
       download(

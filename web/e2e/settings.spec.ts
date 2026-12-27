@@ -68,8 +68,11 @@ test('fr_set_001_client_controls_change_the_view_settings', async ({ page }) => 
   await integer.click();
   await expect(integer).toHaveAttribute('aria-pressed', 'true');
   expect(await page.evaluate(() => localStorage.getItem('oosst.v1.view.live.score_mode'))).toBe('integer');
-  await integer.click();
   await openSettings(page, 'Scoring and display');
+  // The switch of the Settings view shows the same value (FR-SCO-010).
+  await expect(page.getByRole('button', { name: 'Integer scores' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Decimal scores' }).click();
+  expect(await page.evaluate(() => localStorage.getItem('oosst.v1.view.live.score_mode'))).toBe('decimal');
   const spike = page.getByLabel('Delay each new aim point by one frame to remove spikes (this browser)');
   await expect(spike).toBeChecked();
   await spike.uncheck();

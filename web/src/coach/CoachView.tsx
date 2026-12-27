@@ -16,6 +16,7 @@ import {
 import { useCanConnectSensors } from '../sensors/sensorTransports';
 import { PANEL_VIEWS, type CoachPanelContext } from './panels';
 import ShotDrawer from './ShotDrawer';
+import ScoreModeSwitch from '../ScoreModeSwitch';
 import './CoachView.css';
 
 const panelTitle = (id: string) => {
@@ -59,6 +60,7 @@ export default function CoachView({ context }: { context: CoachPanelContext }) {
             ))}
           </select>
         </label>
+        <ScoreModeSwitch />
         <details className="coach-layout-editor">
           <summary>{t('coach.editLayout')}</summary>
           <ol role="group" aria-label={t('coach.panels')}>
