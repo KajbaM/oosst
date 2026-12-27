@@ -50,10 +50,11 @@ jobs:
       # the release reference (project owner, 2026-12-11).
       # AT-SHOT-06 is ignored because it fails and waits for an owner
       # decision (openspec/GAPS.md); it is skipped here until then.
+      # A failed timing probe does not stop the soak (`--no-fail-fast`).
       # The station log of the ignored tests goes to a file. The job
       # uploads it after a failure (`history-write-timing`).
       - if: ${{ !cancelled() }}
-        run: cargo test --workspace --release -- --ignored --nocapture --skip at_shot_06
+        run: cargo test --workspace --release --no-fail-fast -- --ignored --nocapture --skip at_shot_06
         env:
           OOSST_SOAK_SECONDS: '7200'
           OOSST_SOAK_FPS: '100'

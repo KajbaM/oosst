@@ -1,6 +1,6 @@
 //! The image data of camera JPEG frames (FR-CAP-004, docs/08 §2).
 
-use super::super::luma::{decode_luma, FrameGeometry};
+use super::super::luma::{decode_jpeg, decode_luma, FrameGeometry};
 use super::{complete, image_data, markers, Headers, EOI, STANDARD_TABLES};
 use jpeg_encoder::{ColorType, Encoder, SamplingFactor};
 
@@ -85,6 +85,12 @@ fn fr_cap_004_complete_jpeg_frames_are_accepted() {
                 let data = image_data(&frame).expect(&name);
                 assert_eq!(data.complete, interval != 0, "{name}");
                 assert_eq!(complete(&frame), Some(frame.as_slice()), "{name}");
+                // The first decode accepts the frame: a second decode of each
+                // frame needs two times the budget (NFR-PERF-002). The strict
+                // decoder refuses complete 4:4:0 frames, which cameras do not
+                // send.
+                let first = decode_jpeg(data.bytes, !data.complete, &size(), &mut Vec::new());
+                assert!(first.is_ok() || sampling == R_4_4_0, "{name}: {first:?}");
                 let luma = decode_luma(&frame, &size()).expect(&name);
                 assert!(luma == plain_luma(&frame), "{name}");
             }
@@ -97,6 +103,7 @@ fn fr_cap_004_complete_jpeg_frames_are_accepted() {
 #[ignore = "a measurement: run with --release"]
 fn fr_cap_004_time_of_the_jpeg_scan() {
     let frame = jpeg(1, |encoder| encoder.set_restart_interval(21));
+    let without_markers = jpeg(1, |_| {});
     let mut out = Vec::new();
     let mut measure = |name: &str, work: &mut dyn FnMut(&mut Vec<u8>)| {
         let started = std::time::Instant::now();
@@ -106,6 +113,9 @@ fn fr_cap_004_time_of_the_jpeg_scan() {
     measure("scan", &mut |_| assert!(complete(&frame).is_some()));
     measure("scan and decoder", &mut |out| {
         super::super::luma::decode_luma_into(&frame, &size(), out).expect("luma");
+    });
+    measure("decoder, no restart markers", &mut |out| {
+        super::super::luma::decode_luma_into(&without_markers, &size(), out).expect("luma");
     });
 }
 
