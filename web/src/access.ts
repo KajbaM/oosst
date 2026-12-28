@@ -72,6 +72,7 @@ export function settingsSections(access: Access) {
  *   `calib.set_zero`. `…/correct-shot` moves a shot and the zero, like
  *   `calib.last_shot`. `…/exclude-shot` is the stored form of
  *   `shot.exclude`. These three are `coach` routes.
+ * - `PUT` and `DELETE /api/v1/comparisons` are `coach` routes, like `shot.exclude`.
  * - The calibration wizard routes are `owner` routes (`calib.wizard.start`).
  * - `POST /api/v1/session/camera-shot` is a `coach` route, like `session.end`.
  */
@@ -81,6 +82,7 @@ export const CONTROL_COMMANDS = {
   historyRecalibrate: 'calib.set_zero',
   historyCorrect: 'calib.last_shot',
   historyExclude: 'shot.exclude',
+  comparisonImport: 'shot.exclude',
   /** `POST …/shot-delay` is an `owner` route (FR-PAR-014). */
   historyShotDelay: 'session.discard',
   calibrationWizard: 'calib.wizard.start',

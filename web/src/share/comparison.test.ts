@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { initSync } from '../../pkg/oosst_wasm';
 import type { Shot } from '../types';
-import { comparisonName, comparisonText, sessionComparisons } from './comparison';
+import { comparisonGroups, comparisonName, comparisonText, sessionComparisons } from './comparison';
 import { DEFAULT_SHARE_OPTIONS, isShareOptions } from './shareOptions';
 
 const shots = (count: number, tenths: number) =>
@@ -53,6 +53,16 @@ describe('FR-REP-011 comparison with international results', () => {
       label: 'of the world record, men',
       note: 'Total 600.0 · record 637.9 (2023)',
     });
+  });
+
+  it('fr_rep_012_the_list_has_the_records_first_and_then_the_newest_year', () => {
+    const [record, field] = sessionComparisons('10m_air_rifle', 'issf_10m_air_rifle', shots(60, 100));
+    const groups = comparisonGroups([{ ...field, year: 2022 }, record, field, { ...field, id: 'other' }]);
+    expect(groups.map(({ label, items }) => [label, items.length])).toEqual([
+      ['Records', 1],
+      ['2024', 2],
+      ['2022', 1],
+    ]);
   });
 
   it('fr_rep_011_few_shots_or_another_discipline_have_no_comparison', () => {

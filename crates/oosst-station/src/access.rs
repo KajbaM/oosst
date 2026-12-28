@@ -188,6 +188,9 @@ pub const ROUTES: &[(&str, &str, Class)] = &[
     // `session.new`; the handler also checks the command row.
     ("POST", "/api/v1/session", C),
     ("GET", "/api/v1/disciplines", R),
+    ("GET", "/api/v1/comparisons", R),
+    ("PUT", "/api/v1/comparisons", C),
+    ("DELETE", "/api/v1/comparisons", C),
     ("GET", "/api/v1/presets", R),
     ("POST", "/api/v1/presets", C),
     ("POST", "/api/v1/presets/import", C),

@@ -158,6 +158,7 @@ const ALL_CONTROLS: Pick<
   | 'historyRecalibrate'
   | 'historyCorrect'
   | 'historyExclude'
+  | 'comparisonImport'
   | 'historyShotDelay'
 > = {
   historyDelete: true,
@@ -165,6 +166,7 @@ const ALL_CONTROLS: Pick<
   historyRecalibrate: true,
   historyCorrect: true,
   historyExclude: true,
+  comparisonImport: true,
   historyShotDelay: true,
 };
 
@@ -674,6 +676,7 @@ export default function HistoryView({
           target={detail.target}
           rows={metricRows?.control_ms === preferences.control_ms ? metricRows.rows : NO_ROWS}
           controlMs={preferences.control_ms}
+          canImport={controls.comparisonImport}
           onClose={() => setSharing(false)}
         />
       )}

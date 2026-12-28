@@ -280,7 +280,9 @@ The share image can compare the session with one result of `data/comparisons.jso
 | 30 shots, 289 points | the same | 578, place 7 of 34 |
 | 40 shots, 383 points | the same | 574 |
 
-To add a result, use the official result list, and write its address in `source`. The scores must be the final ones, from the highest to the lowest. A test checks the file.
+The user can import an own document (FR-REP-012). It has the schema of `data/comparisons.json`. Its results come after the built-in ones, and a result with a known `id` replaces the built-in one. A document has at most 5000 results, and a result has at most 1000 scores. `kind` is `record` (one score) or `field`. `scoring` is `integer` or `decimal`, and `scores_tenths` has tenths in each case. `target_id` is optional.
+
+To add a result to the project file, use the official result list, and write its address in `source`. The scores must be the final ones, from the highest to the lowest. A test checks the file.
 
 ## 7. Metric test vectors (synthetic, 100 Hz, AR target unless stated; S10 = 2.5 mm, w = 2.5 mm)
 
