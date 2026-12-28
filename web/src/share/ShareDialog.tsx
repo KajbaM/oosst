@@ -17,6 +17,7 @@ import { styledTrace } from '../traceSegments';
 import type { Target } from '../types';
 import { useLoad } from '../useLoad';
 import {
+  chosenComparison,
   comparisonSentence,
   comparisonText,
   scaleLabels,
@@ -117,7 +118,7 @@ export default function ShareDialog({
     () => sessionComparisons(snapshot.discipline_id ?? null, sessionTarget.id, shots, imported),
     [snapshot.discipline_id, sessionTarget.id, shots, imported],
   );
-  const comparison = comparisons.find(({ id }) => id === options.comparison) ?? null;
+  const comparison = chosenComparison(comparisons, options.comparison);
 
   const best = shots.find((shot) => shot.number === found?.best_shot);
   const target = useMemo(

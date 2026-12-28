@@ -6,6 +6,8 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { initSync } from '../../pkg/oosst_wasm';
 import type { Shot } from '../types';
 import {
+  STRONGEST_COMPARISON,
+  chosenComparison,
   comparisonGroups,
   comparisonName,
   comparisonSentence,
@@ -76,6 +78,20 @@ describe('FR-REP-011 comparison with international results', () => {
       ['2024', 2],
       ['2022', 1],
     ]);
+  });
+
+  it('fr_rep_011_the_automatic_choice_is_the_strongest_comparison_of_the_session', () => {
+    const id = (session: Shot[], choice: string | null | undefined) =>
+      chosenComparison(sessionComparisons('10m_air_pistol', 'issf_10m_air_pistol', session), choice)?.id;
+    // 570 points: 8 of the 33 men and more than half of the women have an equal or lower score.
+    const middle = [...shots(30, 100), ...shots(30, 90)].map((shot, index) => ({ ...shot, id: index + 1 }));
+    expect(id(middle, STRONGEST_COMPARISON)).toBe('paris_2024_10m_air_pistol_women');
+    // Behind all athletes: the record with the lowest score.
+    expect(id(shots(60, 60), STRONGEST_COMPARISON)).toBe('world_record_10m_air_pistol_women');
+    expect(id(shots(60, 95), 'paris_2024_10m_air_pistol_men')).toBe('paris_2024_10m_air_pistol_men');
+    for (const choice of ['unknown_result', null, undefined])
+      expect(id(shots(60, 95), choice)).toBeUndefined();
+    expect(id(shots(9, 95), STRONGEST_COMPARISON)).toBeUndefined();
   });
 
   it('fr_rep_011_few_shots_or_another_discipline_have_no_comparison', () => {

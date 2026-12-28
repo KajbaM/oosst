@@ -16,7 +16,7 @@ export interface ShareOptions {
   headline: HighlightKind | null;
   /** `null`: the automatic selection of the core. */
   facts: HighlightKind[] | null;
-  /** The id of a comparison (FR-REP-011). Choices of older versions do not have it. */
+  /** The id of a comparison, or `STRONGEST_COMPARISON` (FR-REP-011). Choices of older versions do not have it. */
   comparison?: string | null;
   showDate: boolean;
   showTitle: boolean;
