@@ -1,0 +1,208 @@
+//! The full-frame search in two steps (FR-DET-015, docs/08 §3).
+//!
+//! A full-frame run of the detectors on a large frame can need more time
+//! than one frame period, and more with noise. The frame queue then fills,
+//! and the tracker does not find the disc again. So the search first finds
+//! possible discs in a reduced image, where each pixel is the mean of a
+//! block. The mean also decreases the noise. Then the configured detector
+//! confirms the best ones in a small area of the full-resolution frame, as
+//! in track mode. The accuracy of the result is thus that of track mode.
+
+use super::d1::{D1Scratch, D1};
+use super::d3::add_row;
+use super::select::{rank_candidates, selection_score};
+use super::types::{Candidate, Detector, Hints, LumaFrame, Method, Roi, ThresholdState};
+use crate::settings::{D1Settings, Settings, ThresholdMode};
+use std::cell::RefCell;
+
+/// The smallest disc radius in the reduced image, px. A smaller disc has
+/// too few pixels for D1.
+const REDUCED_R_MIN: f64 = 3.5;
+/// The smallest width of the reduced image, px. A frame of 640×480 is thus
+/// not reduced: its full-frame search is fast.
+const REDUCED_WIDTH_MIN: u32 = 480;
+/// The largest reduction.
+const REDUCTION_MAX: u32 = 8;
+/// The number of possible discs that the detector confirms.
+const CONFIRM_MAX: usize = 4;
+/// Two finds nearer than this part of the radius are the same disc.
+const SAME_DISC: f64 = 0.5;
+/// The confirmation decides on the shape and the contrast, so the search
+/// in the reduced image accepts more.
+const FIND_MIN_CIRCULARITY: f64 = 0.6;
+/// The smallest contrast of a possible disc, grey levels. The dark areas
+/// that noise makes in blank paper have less, and a confirmation of each
+/// of them costs time. The confidence at this contrast is at most 0.1.
+const FIND_MIN_CONTRAST: f64 = 6.0;
+
+/// Settings and buffers of the search. One instance for each pipeline.
+#[derive(Debug)]
+pub struct FrameSearch {
+    roi_factor: f64,
+    local: D1,
+    global: D1,
+    scratch: RefCell<Scratch>,
+}
+
+#[derive(Debug, Default)]
+struct Scratch {
+    sums: Vec<u16>,
+    reduced: Vec<u8>,
+    d1: D1Scratch,
+    found: Vec<Candidate>,
+    all: Vec<Candidate>,
+}
+
+impl FrameSearch {
+    pub fn from_settings(settings: &Settings) -> Self {
+        let d1 = |mode| {
+            D1::new(D1Settings {
+                threshold_mode: mode,
+                min_circularity: settings.d1.min_circularity.min(FIND_MIN_CIRCULARITY),
+                ..settings.d1.clone()
+            })
+        };
+        Self {
+            roi_factor: settings.tracking.roi_factor,
+            local: d1(ThresholdMode::Adaptive),
+            global: d1(ThresholdMode::Otsu),
+            scratch: RefCell::default(),
+        }
+    }
+
+    /// The reduction for a frame `width` px wide: the largest power of two
+    /// that keeps the smallest disc and the image large enough.
+    fn reduction(&self, r_expected: Option<f64>, width: u32) -> u32 {
+        let (r_min, _) = self.global.radius_limits(r_expected, width);
+        let mut f = 1;
+        while f < REDUCTION_MAX
+            && width / (2 * f) >= REDUCED_WIDTH_MIN
+            && r_min / f64::from(2 * f) >= REDUCED_R_MIN
+        {
+            f *= 2;
+        }
+        f
+    }
+
+    /// The search with `detector` for the confirmation.
+    pub fn with<'a>(&'a self, detector: &'a dyn Detector) -> SearchDetector<'a> {
+        SearchDetector {
+            search: self,
+            detector,
+        }
+    }
+
+    /// Writes the possible discs in frame coordinates to `s.all`, best first.
+    /// The local threshold needs the radius; Otsu does not (Q-DET-4).
+    fn find(&self, frame: &LumaFrame<'_>, f: u32, hints: &Hints, s: &mut Scratch) {
+        s.all.clear();
+        let (w, h) = (frame.width / f, frame.height / f);
+        reduce(frame, f, &mut s.sums, &mut s.reduced);
+        let Some(small) = LumaFrame::packed(w, h, &s.reduced) else {
+            return;
+        };
+        let ff = f64::from(f);
+        let offset = (ff - 1.0) / 2.0;
+        let small_hints = Hints {
+            r_expected: hints.r_expected.map(|r| r / ff),
+            radius_locked: false,
+            predicted: hints
+                .predicted
+                .map(|(u, v)| ((u - offset) / ff, (v - offset) / ff)),
+            initial: None,
+            threshold: ThresholdState::default(),
+        };
+        let roi = small.full_roi();
+        if hints.r_expected.is_some() {
+            self.local
+                .detect_with(&small, &roi, &small_hints, &mut s.d1, &mut s.found);
+            s.all.append(&mut s.found);
+        }
+        self.global
+            .detect_with(&small, &roi, &small_hints, &mut s.d1, &mut s.found);
+        s.all.append(&mut s.found);
+        s.all
+            .retain(|c| c.quality.contrast >= Some(FIND_MIN_CONTRAST));
+        for c in &mut s.all {
+            c.u = c.u * ff + offset;
+            c.v = c.v * ff + offset;
+            c.r *= ff;
+        }
+        rank_candidates(&mut s.all, hints);
+        let mut kept = 0usize;
+        for i in 0..s.all.len() {
+            let c = s.all[i];
+            let same = s.all[..kept]
+                .iter()
+                .any(|k| libm::hypot(k.u - c.u, k.v - c.v) < SAME_DISC * k.r.min(c.r));
+            if !same {
+                s.all[kept] = c;
+                kept += 1;
+                if kept == CONFIRM_MAX {
+                    break;
+                }
+            }
+        }
+        s.all.truncate(kept);
+    }
+}
+
+/// Writes the block means of `frame` into `out`.
+fn reduce(frame: &LumaFrame<'_>, f: u32, sums: &mut Vec<u16>, out: &mut Vec<u8>) {
+    let (w, h) = ((frame.width / f) as usize, (frame.height / f) as usize);
+    let block = f as usize;
+    out.clear();
+    out.reserve(w * h);
+    let shift = 2 * f.trailing_zeros();
+    for y in 0..h {
+        sums.clear();
+        sums.resize(w, 0);
+        for row in 0..block {
+            let start = (y * block + row) * frame.stride as usize;
+            let line = &frame.data[start..start + w * block];
+            match f {
+                2 => add_row::<2>(line, sums),
+                4 => add_row::<4>(line, sums),
+                _ => add_row::<8>(line, sums),
+            }
+        }
+        out.extend(sums.iter().map(|&sum| (sum >> shift) as u8));
+    }
+}
+
+/// [`FrameSearch`] with the detector that confirms a disc.
+pub struct SearchDetector<'a> {
+    search: &'a FrameSearch,
+    detector: &'a dyn Detector,
+}
+
+impl Detector for SearchDetector<'_> {
+    fn method(&self) -> Method {
+        self.detector.method()
+    }
+
+    fn detect(&self, frame: &LumaFrame<'_>, roi: &Roi, hints: &Hints) -> Vec<Candidate> {
+        let f = self.search.reduction(hints.r_expected, frame.width);
+        if f == 1 {
+            return self.detector.detect(frame, roi, hints);
+        }
+        let mut scratch = self.search.scratch.borrow_mut();
+        self.search.find(frame, f, hints, &mut scratch);
+        let mut confirmed: Vec<Candidate> = Vec::with_capacity(CONFIRM_MAX);
+        for c in &scratch.all {
+            let half = self.search.roi_factor * hints.r_expected.unwrap_or(c.r).max(c.r);
+            let area = Roi::around(c.u, c.v, half, frame.width, frame.height);
+            let near = Hints {
+                predicted: hints.predicted.or(Some((c.u, c.v))),
+                ..*hints
+            };
+            confirmed.extend(self.detector.detect(frame, &area, &near).first());
+        }
+        confirmed.sort_by(|a, b| selection_score(b, hints).total_cmp(&selection_score(a, hints)));
+        confirmed
+    }
+}
+
+#[cfg(test)]
+#[path = "search_tests.rs"]
+mod tests;

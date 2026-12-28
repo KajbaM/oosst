@@ -592,6 +592,7 @@ fn run_capture(
                     .tracker_scale
                     .store(Some(std::sync::Arc::new(scale)));
                 let mut detector = build_detector(&app);
+                let mut search = oosst_core::vision::search::FrameSearch::from_settings(&app);
                 // The luma buffer of a frame is the buffer of an earlier
                 // frame when no reader holds that frame (A4).
                 let frame_format = decode_ahead::Format {
@@ -676,6 +677,8 @@ fn run_capture(
                         if !std::sync::Arc::ptr_eq(&now_app, &app) {
                             let kept = same_detection(&now_app, &app).then(|| detector.stats());
                             detector = build_detector(&now_app);
+                            search =
+                                oosst_core::vision::search::FrameSearch::from_settings(&now_app);
                             // Counters restart when the detection settings
                             // change, so they show the new choice's cost.
                             if let Some(stats) = kept {
@@ -756,8 +759,15 @@ fn run_capture(
                     if let Some(request) = debug_request {
                         detector.request_debug(request);
                     }
-                    let released =
-                        tracker.process(&luma_frame, time.t_us, sequence, &detector, None);
+                    // A full-frame search of a large frame uses a reduced
+                    // image first (FR-DET-015).
+                    let released = tracker.process(
+                        &luma_frame,
+                        time.t_us,
+                        sequence,
+                        &detector,
+                        Some(&search.with(&detector)),
+                    );
                     // Image quality of the circle in this frame (FR-CAL-003).
                     // Without the spike filter, the tracker holds no sample.
                     let circle = released
@@ -1125,8 +1135,9 @@ pub fn detect_target(
     let luma = oosst_core::vision::LumaFrame::packed(frame.width, frame.height, &frame.luma)
         .ok_or("Camera frame has an unexpected size")?;
     let app = settings.tracking.app.load_full();
+    let search = oosst_core::vision::search::FrameSearch::from_settings(&app);
     let found = oosst_core::vision::Detector::detect(
-        &build_detector(&app),
+        &search.with(&build_detector(&app)),
         &luma,
         &luma.full_roi(),
         &oosst_core::vision::Hints::default(),

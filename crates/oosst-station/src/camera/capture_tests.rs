@@ -319,7 +319,9 @@ fn nfr_perf_018_fr_cap_008_a_fault_of_a_helper_thread_ends_the_capture() {
 /// target with sensor noise for 20 s. `OOSST_DECODE_MODE` gives another
 /// mode, for example `1280x720@120`. `OOSST_DECODE_NOISE` gives the noise of
 /// the sensor in bits (4) and restart markers, so 6 makes frames of 1 MB as
-/// a camera with a high gain sends them.
+/// a camera with a high gain sends them. `OOSST_DECODE_TARGET=0` gives an
+/// image without a target, so each frame has a full-frame search
+/// (FR-DET-015).
 #[test]
 #[ignore = "a load test for a Raspberry Pi 4: run with --release"]
 fn nfr_perf_018_large_frames_lose_no_frame() {
@@ -334,6 +336,7 @@ fn nfr_perf_018_large_frames_lose_no_frame() {
     let noise_bits = std::env::var("OOSST_DECODE_NOISE").ok();
     let restart = noise_bits.is_some();
     let noise_bits: u32 = noise_bits.map_or(4, |bits| bits.parse().expect("bits"));
+    let target = std::env::var("OOSST_DECODE_TARGET").map_or(true, |value| value != "0");
     let mut noise = 1_u32;
     let rgb: Vec<u8> = (0..width * height)
         .flat_map(|i| {
@@ -341,7 +344,7 @@ fn nfr_perf_018_large_frames_lose_no_frame() {
             let y = f64::from(i / width) - f64::from(height) / 2.0;
             noise = noise.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
             let radius = f64::from(height) / 5.0;
-            let dark = x * x + y * y < radius * radius;
+            let dark = target && x * x + y * y < radius * radius;
             let value = if dark { 30 } else { 180 } + (noise >> (32 - noise_bits)) as u8;
             [value; 3]
         })

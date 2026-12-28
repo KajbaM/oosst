@@ -319,7 +319,7 @@ struct Edge {
 const BLOCK: usize = 16;
 
 /// Adds one frame row to a row of block sums, `F` pixels for each block.
-fn add_row<const F: usize>(line: &[u8], out: &mut [u16]) {
+pub(super) fn add_row<const F: usize>(line: &[u8], out: &mut [u16]) {
     for (slot, block) in out.iter_mut().zip(line.as_chunks::<F>().0) {
         *slot += block.iter().map(|&p| u16::from(p)).sum::<u16>();
     }
