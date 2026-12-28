@@ -13,6 +13,7 @@ use std::{
 mod aim;
 pub(crate) mod bandwidth;
 pub(crate) mod controls;
+mod damage_log;
 pub(crate) mod debug;
 mod decode_ahead;
 mod devices;
@@ -156,6 +157,9 @@ struct PipelineCounters {
     /// capture, also on another camera.
     run: u64,
     decode_errors: AtomicU64,
+    /// The damaged frames of the last measurement, and why the station
+    /// refused the last one (FR-CAP-013).
+    damage: arc_swap::ArcSwapOption<damage_log::DamageReport>,
     preview_superseded: AtomicU64,
     preview_sent: AtomicU64,
     /// Preview frames that a client of the running capture did not get,
@@ -310,6 +314,7 @@ impl Default for PipelineCounters {
             pipeline_drops_before: AtomicU64::new(0),
             run: 0,
             decode_errors: AtomicU64::new(0),
+            damage: arc_swap::ArcSwapOption::empty(),
             preview_superseded: AtomicU64::new(0),
             preview_sent: AtomicU64::new(0),
             preview_skipped: AtomicU64::new(0),
@@ -633,6 +638,8 @@ impl PipelineCounters {
             "pipeline_drops": self.pipeline_drops.load(Ordering::Relaxed),
             "pipeline_drops_since_station_start": self.pipeline_drops_since_station_start(),
             "decode_errors": self.decode_errors.load(Ordering::Relaxed),
+            // The damaged frames of the last 5 s (FR-CAP-013); null before the first result.
+            "damage": self.damage.load_full().map(|report| serde_json::json!(*report)),
             "preview_superseded": self.preview_superseded.load(Ordering::Relaxed),
             "preview_errors": self.preview_errors.load(Ordering::Relaxed),
             "backpressure_drops": self.backpressure_drops.load(Ordering::Relaxed),

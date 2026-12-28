@@ -28,6 +28,11 @@ export default function CameraPerformanceRow({ performance }: { performance: Cam
       <span>{t('camera.driverGaps', { driver_gaps: performance.driver_gaps })}</span>
       <span>{t('camera.pipelineDrops', { pipeline_drops: performance.pipeline_drops })}</span>
       <span>{t('camera.decodeErrors', { decode_errors: performance.decode_errors })}</span>
+      {performance.damage?.warn && (
+        <span className="rate-low" data-damage-warning="">
+          {t('banners.cameraFramesDamaged', { pct: performance.damage.pct.toFixed(0) })}
+        </span>
+      )}
       {performance.flicker?.warn && (
         <span className="rate-low" data-flicker-warning="">
           {t('readiness.camera.flicker', {

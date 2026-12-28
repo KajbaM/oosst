@@ -449,6 +449,7 @@ A valid announcement and a sensor frame get `error` `not_implemented`. Other cli
   - `cpu_pct`: the CPU time of the station process over the last second, in percent of one core. The value is `null` on platforms other than Linux and in the first message.
   - `tracking` `{valid, expected, pct}`: tracking quality over the last 10 s (FR-TRK-005). It is valid tracker samples over processed tracker frames. The value is `null` without a camera.
 - When the camera pipeline starts again, its counters go back to zero. The windows then start again.
+- *Added 2026-12-28 (FR-CAP-013, `damaged-frames-reason`):* `camera.performance.damage` has the damaged frames of the last 5 s: `frames`, `damaged`, `pct`, `warn`, `reason` (the text of the last refused frame, or null) and `driver_marked` (the frames of this capture that the driver marked). It is null before the first 5 s.
 - *Added 2026-12-22 (A10, `drop-count-restart`):* `camera.performance.pipeline_drops_since_station_start` of `GET /api/v1/diagnostics` does not go back to zero. It is the pipeline drops of all starts of the pipeline of this camera since the station started. Reason: a reconnect of the camera must not hide the drops before it (the soak checks this count).
 - The web footer uses the newest `perf` message that is not older than 3 s (`13` §2).
 

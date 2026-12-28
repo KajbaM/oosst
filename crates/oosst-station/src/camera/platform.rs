@@ -630,6 +630,7 @@ fn run_capture(
                 let mut flicker = oosst_core::vision::flicker::FlickerDetector::default();
                 let mut flicker_frames = 0_u32;
                 let mut quality_meter = QualityMeter::default();
+                let mut damage = super::damage_log::DamageLog::new(id);
                 vision_ready.store(true, Ordering::Release);
                 while running.load(Ordering::Acquire)
                     || !captured.is_empty()
@@ -648,7 +649,7 @@ fn run_capture(
                         number: sequence,
                         frame,
                         luma,
-                        good,
+                        problem,
                         decode_us,
                         waited_us,
                     } = decoded;
@@ -705,7 +706,13 @@ fn run_capture(
                                 .store(Some(std::sync::Arc::new(scale)));
                         }
                     }
-                    if !good {
+                    damage.push(
+                        counters,
+                        session_us(started_at, frame.arrived_at),
+                        &frame,
+                        problem.as_deref(),
+                    );
+                    if problem.is_some() {
                         counters.decode_errors.fetch_add(1, Ordering::Relaxed);
                         decoder.give_back(luma);
                         continue;

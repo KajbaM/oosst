@@ -419,6 +419,8 @@ export interface CameraPerformance {
   driver_gaps: number;
   pipeline_drops: number;
   decode_errors: number;
+  /** The damaged frames of the last 5 s (FR-CAP-013); absent in older stations. */
+  damage?: CameraDamage | null;
   /** Requested and delivered rate (FR-CAP-012); absent in older stations. */
   rate?: CameraRate;
   /** Light modulation of the last 2 s (FR-PAR-011); null before 1 s of frames. */
@@ -437,6 +439,19 @@ export interface CameraPerformance {
   } | null;
   /** Why the capture stopped, when it stopped with an error. */
   error?: string | null;
+}
+
+/** The part of the frames that lost data on the way from the camera (FR-CAP-013). */
+export interface CameraDamage {
+  frames: number;
+  damaged: number;
+  pct: number;
+  /** So many frames are damaged that the trace has gaps. */
+  warn: boolean;
+  /** Why the station refused the last damaged frame. */
+  reason: string | null;
+  /** The damaged frames of this capture that the driver marked. */
+  driver_marked: number;
 }
 
 /** Delivered frame rate against the mode rate (FR-CAP-012). */

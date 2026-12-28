@@ -52,6 +52,24 @@ function doc(): StationDiagnostics {
   } as StationDiagnostics;
 }
 
+describe('FR-CAP-013 damaged frames', () => {
+  const damage = { frames: 600, damaged: 162, pct: 27, warn: true, reason: 'x', driver_marked: 0 };
+
+  it('fr_cap_013_the_banner_tells_the_part_and_what_helps', () => {
+    const value = doc();
+    value.camera.performance = { ...performance, damage };
+    expect(deviceBanners(value, false, false)).toEqual([
+      {
+        id: 'camera-damage',
+        tone: 'warn',
+        text: '27 % of the camera frames arrive damaged, so the trace has gaps. Use a different USB cable or a USB port on the computer without a hub, or select a lower frame rate on the Camera page of Settings.',
+      },
+    ]);
+    value.camera.performance = { ...performance, damage: { ...damage, pct: 1, warn: false } };
+    expect(deviceBanners(value, false, false)).toEqual([]);
+  });
+});
+
 describe('FR-CAP-008 device loss banners', () => {
   it('shows no banner while both devices deliver data', () => {
     expect(deviceBanners(doc(), false, false)).toEqual([]);
