@@ -1959,6 +1959,52 @@ test('FR-SES-005 an exclusion in Live gives the other shots their new metrics', 
   await expect(cells).toHaveText(await stored());
 });
 
+test('FR-SES-012 the dialog starts with the choices of the last session', async ({ page, request }) => {
+  const name = `Mia ${randomUUID().slice(0, 8)}`;
+  const shooter = (await (await request.post('/api/v1/shooters', { data: { name } })).json()) as {
+    id: string;
+  };
+  await page.goto('/');
+  const open = page.getByRole('button', { name: 'New session' });
+  await open.click();
+  const dialog = page.getByRole('form', { name: 'New session' });
+  await dialog.getByText('More details').click();
+  await expect(dialog.getByLabel('Shooter').locator('option', { hasText: name })).toHaveCount(1);
+  await dialog.getByLabel('Shooter').selectOption(shooter.id);
+  await dialog.getByLabel('Discipline').selectOption('10m_air_rifle');
+  await expect(dialog.getByLabel('Target')).toHaveValue('issf_10m_air_rifle');
+  await dialog.getByLabel('Session preset').selectOption('drill_shot_after_beep');
+  await dialog.getByLabel('Session name').fill('Evening practice');
+  await dialog.getByLabel('Notes').fill('Only for this session');
+  await dialog.getByRole('button', { name: 'Simulator' }).click();
+  await dialog.getByRole('button', { name: 'Create session' }).click();
+  await expect(dialog).toBeHidden();
+  await endRunningSession(request);
+
+  // Another client uses another target. A reload must not lose the choices.
+  await freeTraining(request, 'Other client');
+  await endRunningSession(request);
+  await page.reload();
+  await open.click();
+  await expect(dialog.getByLabel('Target')).toHaveValue('issf_10m_air_rifle');
+  await expect(dialog.getByLabel('Session preset')).toHaveValue('drill_shot_after_beep');
+  await expect(dialog.getByLabel('Session name')).toHaveValue('Evening practice');
+  await expect(dialog.getByLabel('Shooter')).toHaveValue(shooter.id);
+  await expect(dialog.getByLabel('Discipline')).toHaveValue('10m_air_rifle');
+  await expect(dialog.getByLabel('Notes')).toHaveValue('');
+  await expect(dialog.getByRole('button', { name: 'Camera', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+
+  // An archived shooter is not selected any more.
+  await request.patch(`/api/v1/shooters/${shooter.id}`, { data: { archived: true } });
+  await page.reload();
+  await open.click();
+  await expect(dialog.getByLabel('Target')).toHaveValue('issf_10m_air_rifle');
+  await expect(dialog.getByLabel('Shooter')).toHaveValue('');
+});
+
 test('FR-SES-001 FR-REP-001 the dialog keeps the selected target, and an old link opens no old session', async ({
   page,
   request,

@@ -70,7 +70,15 @@ export default function SessionSetupFields({ value, setValue, onTarget, onError 
       })
       .catch(fail);
     requestJson<{ disciplines: Discipline[] }>('/api/v1/disciplines')
-      .then((body) => active && setDisciplines(body.disciplines))
+      .then((body) => {
+        if (!active) return;
+        setDisciplines(body.disciplines);
+        setValue((setup) =>
+          body.disciplines.some((discipline) => discipline.id === setup.disciplineId)
+            ? setup
+            : { ...setup, disciplineId: '' },
+        );
+      })
       .catch(fail);
     requestJson<{ equipment: EquipmentProfile[]; current_id: string | null }>('/api/v1/equipment')
       .then((body) => {
