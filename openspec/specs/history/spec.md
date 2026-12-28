@@ -100,7 +100,7 @@ Priority: S (Should) · Milestone: M8 · Ref: 11 §6 · Origin: `docs/archive/04
 
 #### Scenario: Progress route
 - **WHEN** a client calls `GET /api/v1/history/progress`
-- **THEN** the response has one entry per saved session with `date`, `started_utc`, `shooter_id`, `discipline_id`, `preset_id`, `fire_mode`, `shots`, `total_tenths`, `average_tenths`, `series_tenths`, `mean_radius_mm` and `metrics` (the mean of each stored shot metric)
+- **THEN** the response has one entry per saved session with `date`, `started_utc`, `shooter_id`, `discipline_id`, `preset_id`, `fire_mode`, `shots`, `total_tenths`, `average_tenths`, `series_tenths`, `mean_radius_mm` and `metrics` (the mean of each stored shot metric, without the follow-through values of shots with recoil, docs/11 §2.5)
 
 #### Scenario: Progress tab layout
 - **WHEN** the Progress sub-tab opens at 1280×800 (`web/e2e/historyProgress.spec.ts`)
@@ -109,6 +109,10 @@ Priority: S (Should) · Milestone: M8 · Ref: 11 §6 · Origin: `docs/archive/04
 #### Scenario: Local day
 - **WHEN** a session starts at 2026-11-02 23:30 UTC and the browser runs in the time zone Europe/Ljubljana
 - **THEN** the calendar, the bests and the chart have the session on 2026-11-03, as the date filter of History does
+
+#### Scenario: Recoil in the progress values
+- **WHEN** a session has a dry shot with `followthrough_mm` 2 and a cartridge shot with 80, and `aiming_time_s` 2 and 80 (`crates/oosst-station/src/history/tests.rs`)
+- **THEN** its entry has `followthrough_mm` 2 and `aiming_time_s` 41
 
 ### Requirement: FR-HIST-005 Side-by-side comparison of two sessions
 History SHALL compare the open session with a second saved session: the session info values of docs/11 §4 and the mean of each visible metric of both sessions, with the difference, computed by the core. The user SHALL be able to use the second session as the model of the scope graphs.

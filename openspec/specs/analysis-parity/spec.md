@@ -75,7 +75,7 @@ Priority: M (Must) · Milestone: M5 · Ref: 12 §2 · Origin: `docs/design/03-an
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the user selects "Preview off" in a free-training session and the simulator fires a shot (E2E-15)
-- **THEN** the button shows "Preview on" with `aria-pressed` true, the status shows PREVIEW, the trace gets more than 5 points, the shot request gets 409 with `preview`, the session has no shot and 1 or more `preview` rejections, and the Rejected shots list shows `preview`
+- **THEN** the button shows "Preview on" with `aria-pressed` true, the status shows PREVIEW, the trace gets more than 5 points, the shot request gets 409 with `preview`, the session has no shot and 1 or more `preview` rejections, and the Rejected shots list shows "Preview mode"
 
 #### Scenario: Timers run in preview mode
 - **WHEN** a 10 m air pistol qualification starts with preview on and a shot arrives at 10 s
@@ -153,6 +153,10 @@ Priority: S (Should) · Milestone: M7 · Ref: 09 §5 · Origin: `docs/design/03-
 - **WHEN** the user changes one value of the bundle
 - **THEN** the preset becomes `custom`
 
+#### Scenario: Threshold or refractory time of the Sound page
+- **WHEN** the preset is `standard` and the user moves the threshold or changes the refractory time on the Sound page (`crates/oosst-station/tests/settings_sources.rs`)
+- **THEN** the preset becomes `custom`, so the user can select `standard` again to get its values back, and a request with the same values keeps the preset
+
 ### Requirement: FR-PAR-010 Plain black disc style of the target print
 The target print tool SHALL have the style "plain black disc". In this style the black area is one solid disc, with no ring lines, numbers, white dot or aiming lines inside it. Ring lines outside the black area SHALL be an option. "Plain black disc" SHALL be the default style, because it makes detection more robust.
 
@@ -196,6 +200,10 @@ Priority: M (Must) · Milestone: M8 · Ref: 13 §6.1 · Origin: `docs/design/03-
 #### Scenario: Leave the overlay
 - **WHEN** the user selects "Single trace"
 - **THEN** the target shows the replay of the selected shot again
+
+#### Scenario: Long session
+- **WHEN** the user selects All traces with the scope "Session" in a session with 250 valid shots (`web/src/traceRead.test.ts`)
+- **THEN** History reads the traces with more than one request, and the target shows 250 traces
 
 ### Requirement: FR-PAR-007 Session info panel with a selectable scope
 History SHALL show a session info panel with every value of docs/11 §4, the best and the worst shot, the score SD and the pace, for a scope that the user selects: the session, one series, one phase, or the shots ticked for the compare. The History session page SHALL show these values only in this panel.
@@ -317,6 +325,10 @@ Priority: S (Should) · Milestone: M8 · Ref: 09 §6.1 · Origin: `docs/design/0
 - **WHEN** the user ends a session, sets the shot delay to 4000 µs in History and then edits the session (`crates/oosst-station/src/session_actor/tests_live_metrics.rs`)
 - **THEN** the stored session still has `shot_delays_us` 4000
 
+#### Scenario: History shows the delay in use
+- **WHEN** a stored session used the setting `shot.delay_us.live` 4000 and no delay change came after it
+- **THEN** the session detail has `shot_delays_us.live` 4000, and the "Shot delay" control of the fire kind `live` shows 4000
+
 ### Requirement: FR-PAR-015 PDF report with selectable sections
 History SHALL make a PDF session report with selectable sections: general information, all shots on one target, series with shot details, the graphs and the coach notes.
 
@@ -341,3 +353,7 @@ Priority: S (Should) · Milestone: M8 · Ref: 13 §8 · Origin: `docs/design/03-
 #### Scenario: Long notes and special letters
 - **WHEN** a coach note is longer than one line, or a text has letters such as `č`, `š`, `ž` or `€`
 - **THEN** the report shows the complete note with line breaks inside the margins, and it prints these letters
+
+#### Scenario: Many metric columns
+- **WHEN** the shot table shows 40 metrics, and the user downloads the report (`fr_par_015_many_metric_columns_do_not_overlap`)
+- **THEN** the series table continues in more parts below the first part, each part starts with the shot number, and no text is on another text

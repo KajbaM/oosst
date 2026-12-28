@@ -316,3 +316,15 @@ Priority: S (Should) · Milestone: M8 · Ref: 11 §6.1, 13 §6.5
 #### Scenario: Session without a shot
 - **WHEN** the session has no shot that counts in its statistics
 - **THEN** History does not show the button "Share image"
+
+#### Scenario: Shot far above the centre
+- **WHEN** the shot with the largest distance is at 12 o'clock, and the image shows all shots with two rows of facts
+- **THEN** the picture of the target shows that shot completely
+
+#### Scenario: Series of five shots
+- **WHEN** a 25 m session has two or more complete series of 5 shots
+- **THEN** the facts have "best series"
+
+#### Scenario: Shot that counts zero
+- **WHEN** a 10.6 out of its window counts 0
+- **THEN** the numbers of tens and inner tens do not contain it, as in the statistics

@@ -86,7 +86,7 @@ Priority: M (Must) · Milestone: M4 · Ref: 12 §2 · Origin: `docs/archive/04-f
 
 #### Scenario: Pause in the live view (E2E-05)
 - **WHEN** the user selects Pause session and the simulator fires a shot
-- **THEN** the station answers 409 with `paused`, the session has no shot and 1 `paused` rejection, the Rejected shots list shows `paused`, and `elapsed_us` and the shown clock do not change until Resume
+- **THEN** the station answers 409 with `paused`, the session has no shot and 1 `paused` rejection, the Rejected shots list shows "Paused", and `elapsed_us` and the shown clock do not change until Resume
 
 #### Scenario: Timers keep running when configured
 - **WHEN** `session.pause_stops_timer` is false and the session is paused during the match phase
@@ -154,6 +154,10 @@ Priority: M (Must) · Milestone: M4 · Ref: 12 §1, §3.1, §4 · Origin: `docs/
 - **WHEN** a free training session starts with the default settings, gets one shot, the user switches the sighters off, and a second shot comes
 - **THEN** the first shot is a sighter and the second is practice; with `session.start_with_sighters` off the first shot is practice, and in a match preset the setting has no effect
 
+#### Scenario: Mark in the shot list
+- **WHEN** a session has a shot outside its window with the policy `flag` or `zero`
+- **THEN** the shot list shows the mark "Outside" at the shot, and the tooltip tells that it counts with its score, or that it counts as 0
+
 ### Requirement: FR-SES-006 Undo, restore and delete with audit
 The engine SHALL soft-delete the last valid shot on Undo, delete any shot on Delete and give a deleted shot back on Restore, with an audit entry for each change. Deleted shots SHALL have no display number, and the later shots SHALL be renumbered.
 
@@ -184,7 +188,7 @@ Priority: M (Must) · Milestone: M4 · Ref: 12 §4 · Origin: `docs/archive/04-f
 - **THEN** shot 1 is deleted, shot 2 is still excluded, and a second Undo is refused
 
 ### Requirement: FR-SES-007 Series assignment and series totals
-The engine SHALL give each shot a `series_index`: one series per window in windowed phases, else `floor((n−1)/series_size) + 1` over the valid shots of the phase. The engine SHALL make one series row with the totals for each series.
+The engine SHALL give each shot a `series_index`: one series per window in windowed phases, else `floor((n−1)/series_size) + 1` over the valid shots of the phase. Each series SHALL have one row with its totals. A series SHALL be complete when it has at least the shots of its window, or the `series_size` shots of a phase without windows; else the statistics SHALL show it as partial.
 
 Priority: M (Must) · Milestone: M1 · Ref: 12 §4 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -199,6 +203,30 @@ Priority: M (Must) · Milestone: M1 · Ref: 12 §4 · Origin: `docs/archive/04-f
 #### Scenario: Older sessions without series data
 - **WHEN** the session statistics get shots without series_index
 - **THEN** the statistics group the shots by the configured series size, as before
+
+#### Scenario: Complete series of five shots
+- **WHEN** a 25 m session with `series_size` 5 has 12 shots
+- **THEN** the statistics show two complete series and one partial series, and the partial series is not the worst series
+
+#### Scenario: Stored session without the series size
+- **WHEN** the user opens a session that was stored before its shots had the series size
+- **THEN** the station reads the size from the stored preset of the session, and a session without a preset uses the default size of 10 shots
+
+#### Scenario: Window of one shot and extra shots
+- **WHEN** a window has 1 shot, or a window of 5 shots gets a sixth shot with the policy `flag`
+- **THEN** the statistics show the series as complete, although the preset phase has another `series_size`
+
+#### Scenario: Calibration shots before the first series
+- **WHEN** a session has 5 zeroing shots and then 1 practice shot
+- **THEN** the series strip shows the practice shot and its total, and the PDF series table has no calibration shot
+
+#### Scenario: Series of more than one phase
+- **WHEN** a session has match series in two phases
+- **THEN** the titles are "Phase 3, Match series 1" and "Phase 4, Match series 1", and a session with one match phase has the title "Series 1"
+
+#### Scenario: Session without a summary
+- **WHEN** a crash ends a session with series of 5 shots after 12 shots (`crates/oosst-station/src/history/tests.rs`)
+- **THEN** History shows the series totals of 5, 5 and 2 shots, and not one series of 10 shots
 
 ### Requirement: FR-SES-009 Crash recovery (RECOVERED status, no shot loss)
 After a crash, the station SHALL give the interrupted session the status `recovered` at the next start and SHALL keep every shot that it published before the crash.
@@ -259,3 +287,20 @@ Priority: S (Should) · Milestone: M7 · Ref: 12 §4 · Origin: `docs/archive/04
 #### Scenario: Kind change in a stored session
 - **WHEN** the user changes the kind of a shot of an ended session in History
 - **THEN** the station changes the stored shot, the numbers and the summary in one transaction, with an audit entry
+
+### Requirement: FR-SES-012 The New session dialog remembers the last session
+The New session dialog SHALL start with the session name, the target, the preset, the shooter and the discipline of the last session that this browser created. A choice that does not exist any more SHALL have its usual start value. The notes, the tags and the conditions SHALL be empty.
+
+Priority: S (Should) · Milestone: M8 · Ref: 13 §4
+
+#### Scenario: Reload of the page
+- **WHEN** the user creates a session with a shooter, the discipline 10 m air rifle, a drill preset and a session name, another client creates a session with another target, and the user loads the page again (`web/e2e/live.spec.ts`)
+- **THEN** the dialog has the five choices of the user, the input source Camera and empty notes
+
+#### Scenario: Archived shooter
+- **WHEN** a client archives the shooter of the last session (`web/e2e/live.spec.ts`)
+- **THEN** the dialog has no shooter selected and keeps the other choices
+
+#### Scenario: New default preset
+- **WHEN** the setting "Default session preset" changes after the last session (`web/src/sessionMemory.test.ts`)
+- **THEN** the dialog starts with the new default preset

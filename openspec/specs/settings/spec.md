@@ -231,7 +231,7 @@ Priority: M (Must) · Milestone: M8 · Ref: 16 §7 · Origin: `docs/archive/04-f
 
 #### Scenario: Export does not contain the computer-specific data
 - **WHEN** a user exports the settings
-- **THEN** the file has no camera device document, no `camera.device_id` and `audio.device_id`, and no pairing tokens, and an import keeps the device ids of the station
+- **THEN** the file has no camera device document, no `camera.device_id`, `audio.device_id` and `av_offset_us`, and no pairing tokens, and an import keeps these values of the station
 
 #### Scenario: An invalid file changes nothing
 - **WHEN** a user imports a file with a settings value outside its schema range and a preset that the core validator refuses
@@ -265,6 +265,14 @@ Priority: M (Must) · Milestone: M8 · Ref: 16 §7 · Origin: `docs/archive/04-f
 - **WHEN** the user imports an export of 0.8.6, which has each value and no mark `changes_only` (`crates/oosst-station/tests/settings_transfer.rs`)
 - **THEN** a value that is equal to a former default takes the new default, and the other values of the file apply
 
+#### Scenario: Tap test and import
+- **WHEN** a station has the A/V offset 12 ms from a tap test, and the user imports a file of a station without a tap test (`crates/oosst-station/src/settings_transfer_tests.rs`)
+- **THEN** the A/V offset of the station and of its calibration versions stays 12 ms
+
+#### Scenario: Microphone of a profile
+- **WHEN** the user exports the equipment profiles, and the current profile has a selected microphone
+- **THEN** the profile in the file has no `audio.device_id`, and an import of an older file with one removes it
+
 ### Requirement: FR-SET-012 Show each setting's effective value and source layer
 The system SHALL show for each setting its effective value and the layer that gives the value: the built-in default, the app settings or the current equipment profile.
 
@@ -285,6 +293,18 @@ Priority: S (Should) · Milestone: M8 · Ref: 14 §6 · Origin: `docs/archive/04
 #### Scenario: Reset to default
 - **WHEN** the user resets a key and no layer sets it any more
 - **THEN** the key has no `sources` entry and the form shows "Default"
+
+#### Scenario: Change in another browser
+- **WHEN** two browsers show the settings, and one of them changes a value or selects another equipment profile (`web/src/settingsFollow.test.tsx`)
+- **THEN** the other browser shows the new values, their sources and the profile name after the next status poll, and a text that the user did not send yet stays
+
+#### Scenario: Restore of a backup
+- **WHEN** the owner restores a backup that has another current equipment profile
+- **THEN** the settings show the name and the values of that profile without a reload of the page
+
+#### Scenario: Profile of a new session
+- **WHEN** the user creates a session with the profile B and then opens the settings
+- **THEN** the sections show "Saved to equipment profile: B"
 
 ### Requirement: FR-SET-006 Scoring, metrics, trace and display pages
 The Settings page SHALL have the scoring and metrics settings, and the target view SHALL have the trace and display settings: the metric and analysis parameters, the shot marker, the trace heading and the theme.

@@ -358,6 +358,14 @@ Priority: S (Should) · Milestone: M7 · Ref: 09 §5.3 · Origin: `docs/archive/
 - **WHEN** a new session starts before the what-if of the former session answers (`web/src/lateAnswers.test.tsx`)
 - **THEN** the panel does not show the events of the former session
 
+#### Scenario: Settings change in another place
+- **WHEN** the what-if panel is open, and another browser changes a gate value
+- **THEN** the panel shows the new value, and a value that the user typed stays
+
+#### Scenario: Refused value
+- **WHEN** the station refuses the values of Apply
+- **THEN** the panel shows the problem as a sentence, and the typed values stay
+
 ### Requirement: FR-SHOT-015 Live or dry label of each shot
 The core SHALL label each candidate `live` or `dry` (the fire kind) from its features and the fingerprints of the current equipment profile, with a deterministic rule. Without a fingerprint, the label SHALL be `shot.untaught_fire_kind` (default `live`). A live shot SHALL get the fire mode of the equipment profile, `air` or `cartridge`, or `air` without a profile.
 
