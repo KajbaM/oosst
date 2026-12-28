@@ -25,6 +25,8 @@ export interface ComparisonBanner {
   /** The scores of the competition and of the session on the scale, from 0 to 1. */
   marks: number[];
   mark: number;
+  /** The labels below the scale. The first ones are more important. */
+  labels: { text: string; position: number }[];
   /** A record: the scale is a bar from zero. */
   bar: boolean;
 }
@@ -147,10 +149,42 @@ function mark(context: Context, x: number, y: number, size: number) {
 }
 
 const BANNER_HEIGHT = 158;
+/** The line of the labels below the scale. */
+const LABELS_HEIGHT = 26;
+const bannerHeight = (content: ComparisonBanner | null) =>
+  BANNER_HEIGHT + (content?.labels.length ? LABELS_HEIGHT : 0);
+
+/**
+ * The start of each label below the scale, so that no label covers another
+ * one: a label moves away from the more important ones, or it is left out.
+ */
+export function labelStarts(
+  labels: { width: number; center: number }[],
+  from: number,
+  to: number,
+  gap = 16,
+): (number | null)[] {
+  const placed: { start: number; end: number }[] = [];
+  return labels.map(({ width, center }) => {
+    const inside = (start: number) => Math.min(Math.max(start, from), to - width);
+    const free = (start: number) =>
+      start >= from &&
+      start + width <= to &&
+      placed.every((other) => start >= other.end + gap || start + width + gap <= other.start);
+    const wanted = inside(center - width / 2);
+    // Beside the label in the way, but its mark must stay above the label.
+    const start = [wanted, ...placed.flatMap(({ start, end }) => [start - gap - width, end + gap])]
+      .filter((x) => free(x) && Math.abs(x - wanted) <= width)
+      .sort((a, b) => Math.abs(a - wanted) - Math.abs(b - wanted))[0];
+    if (start === undefined) return null;
+    placed.push({ start, end: start + width });
+    return start;
+  });
+}
 
 /** The comparison: the place or the percent, its words, and the scale of the scores. */
 function banner(context: Context, content: ComparisonBanner, x: number, y: number, width: number) {
-  rounded(context, x, y, width, BANNER_HEIGHT, 20);
+  rounded(context, x, y, width, bannerHeight(content), 20);
   context.fillStyle = COLORS.panel;
   context.fill();
   context.strokeStyle = COLORS.accent;
@@ -193,6 +227,18 @@ function banner(context: Context, content: ComparisonBanner, x: number, y: numbe
   context.lineWidth = 3;
   context.stroke();
   context.lineCap = 'butt';
+
+  context.font = '400 20px system-ui, "Segoe UI", Roboto, sans-serif';
+  const labels = content.labels.map(({ text, position }) => ({
+    text,
+    width: context.measureText(text).width,
+    center: at(position),
+  }));
+  labelStarts(labels, left, left + inner).forEach((start, index) => {
+    const { text, width } = labels[index];
+    if (start !== null)
+      line(context, text, start, scaleY + 38, { size: 20, width: width + 1, color: COLORS.soft });
+  });
 }
 
 type Picture = Pick<ShareContent, 'target' | 'shots' | 'trace'>;
@@ -338,7 +384,7 @@ export function drawShareImage(
   const footer = height - (story ? 220 : 54);
   const tilesTop = footer - 66 - tilesHeight;
   const panelTop = headline + (story ? 60 : 40);
-  const bannerTop = tilesTop - (rows ? gap : 0) - BANNER_HEIGHT;
+  const bannerTop = tilesTop - (rows ? gap : 0) - bannerHeight(content.comparison);
   const panelHeight = (content.comparison ? bannerTop : tilesTop) - 28 - panelTop;
   const side = Math.max(inner, panelHeight);
   context.save();

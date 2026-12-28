@@ -272,6 +272,7 @@ The share image can compare the session with one result of `data/comparisons.jso
 - The results with the discipline of the session apply. A session without a discipline uses the results with its target; only the 10 m events have a target in the file. The session needs ≥ 10 shots.
 - `S` = total of the session in the scoring of the result (whole points or tenths, `07` §4.5). For a session of n shots, the score of the comparison is `floor(S × N / n)`. With n ≠ N, the image says that the score is the average over N shots.
 - Percent = score / best score of the result, rounded down to 0.1 %.
+- Average of a field = mean of its scores, rounded to 0.1.
 - Place in a field = 1 + the number of higher scores, of (scores in the field + 1).
 
 | Session | Result | Comparison |

@@ -5,7 +5,14 @@ import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { initSync } from '../../pkg/oosst_wasm';
 import type { Shot } from '../types';
-import { comparisonGroups, comparisonName, comparisonText, sessionComparisons } from './comparison';
+import {
+  comparisonGroups,
+  comparisonName,
+  comparisonSentence,
+  comparisonText,
+  scaleLabels,
+  sessionComparisons,
+} from './comparison';
 import { DEFAULT_SHARE_OPTIONS, isShareOptions } from './shareOptions';
 
 const shots = (count: number, tenths: number) =>
@@ -41,8 +48,13 @@ describe('FR-REP-011 comparison with international results', () => {
     expect(comparisonText(men)).toEqual({
       value: 'Place 34 of 34',
       label: "Paris 2024 Olympics, men's qualification",
-      note: '540 at this average over 60 shots · best 584',
+      note: '540 at this average over 60 shots',
+      average: 'average 572.6',
     });
+    expect(comparisonSentence(men)).toBe(
+      "Place 34 of 34 Paris 2024 Olympics, men's qualification. 540 at this average over 60 shots · best 584 · average 572.6",
+    );
+    expect(scaleLabels(men).map(({ text }) => text)).toEqual(['584', 'average 572.6', '554']);
   });
 
   it('fr_rep_011_a_record_gives_the_percent', () => {
@@ -52,6 +64,7 @@ describe('FR-REP-011 comparison with international results', () => {
       value: '94.0 %',
       label: 'of the world record, men',
       note: 'Total 600.0 · record 637.9 (2023)',
+      average: null,
     });
   });
 

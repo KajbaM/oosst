@@ -22,11 +22,14 @@ export interface Comparison {
   same_shots: boolean;
   score_tenths: number;
   best_tenths: number;
+  average_tenths: number | null;
+  lowest_tenths: number | null;
   percent: number;
   place: number | null;
   places: number | null;
   /** The scores of the result and of the session, from 0 to 1. */
   marks: number[];
+  average_mark: number | null;
   mark: number;
 }
 
@@ -35,6 +38,8 @@ export interface ComparisonText {
   label: string;
   /** The scores behind the value. */
   note: string;
+  /** The average score of a competition, or `null` for a record. */
+  average: string | null;
 }
 
 /** The results that the user imported (FR-REP-012, `GET /api/v1/comparisons`). */
@@ -91,11 +96,37 @@ export function comparisonText(comparison: Comparison): ComparisonText {
     ? {
         value: t('share.comparison.place', { place: place ?? 1, places: places ?? 1 }),
         label: name,
-        note: t('share.comparison.best', { own, best }),
+        note: own,
+        average:
+          comparison.average_tenths === null
+            ? null
+            : t('share.comparison.average', { average: formatTenths(comparison.average_tenths, 'decimal') }),
       }
     : {
         value: t('share.comparison.percent', { percent: percent.toFixed(1) }),
         label: t('share.comparison.ofRecord', { name }),
         note: t('share.comparison.record', { own, best, year }),
+        average: null,
       };
+}
+
+/** The labels below the scale of a competition: its lowest, average and best score. */
+export function scaleLabels(comparison: Comparison): { text: string; position: number }[] {
+  const { marks, scoring, average_mark: averageMark, lowest_tenths: lowest } = comparison;
+  const { average } = comparisonText(comparison);
+  if (average === null || averageMark === null || lowest === null) return [];
+  return [
+    { text: formatTenths(comparison.best_tenths, scoring), position: marks[0] },
+    { text: average, position: averageMark },
+    { text: formatTenths(lowest, scoring), position: marks[marks.length - 1] },
+  ];
+}
+
+/** The words of a comparison for a screen reader. */
+export function comparisonSentence(comparison: Comparison): string {
+  const { value, label, note, average } = comparisonText(comparison);
+  const best = formatTenths(comparison.best_tenths, comparison.scoring);
+  return average === null
+    ? t('share.comparison.text', { value, label, note })
+    : t('share.comparison.fieldText', { value, label, note, best, average });
 }

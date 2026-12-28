@@ -516,7 +516,7 @@ From top to bottom, the image has:
 1. The mark of OOSST, the discipline, the fire mode and the date. A simulator session has the word "Simulator".
 2. The headline (`11` §6.1).
 3. The target with the picture, and the session name when it is on. The last 1.5 s of the trace before the shot, or all shots, fit into the shorter side of the picture.
-4. The comparison, when it is on: the place or the percent, the name of the result, the scores, and a scale. For a competition the scale has a line for each score and a dot for the session. For a record it is a bar.
+4. The comparison, when it is on: the place or the percent, the name of the result, the scores, and a scale. For a competition the scale has a line for each score, a dot for the session, and the lowest, the average and the best score below it. A label without space for it is left out. For a record it is a bar.
 5. The facts, at most four in a row.
 6. A short description of OOSST and the address of the project.
 
