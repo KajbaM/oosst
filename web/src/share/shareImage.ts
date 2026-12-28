@@ -182,6 +182,22 @@ export function labelStarts(
   });
 }
 
+/**
+ * A text that is too wide for one line, in two lines. The break is at the
+ * space that gives the shortest longer line. A break after a comma reads
+ * better, so it counts as 20 % shorter.
+ */
+export function textLines(text: string, widthOf: (text: string) => number, width: number): string[] {
+  if (widthOf(text) <= width) return [text];
+  const words = text.split(' ');
+  const splits = words
+    .slice(1)
+    .map((_, index) => [words.slice(0, index + 1).join(' '), words.slice(index + 1).join(' ')]);
+  const longer = (lines: string[]) =>
+    Math.max(...lines.map(widthOf)) * (lines.length > 1 && lines[0].endsWith(',') ? 0.8 : 1);
+  return splits.reduce((best, lines) => (longer(lines) < longer(best) ? lines : best), [text]);
+}
+
 /** The comparison: the place or the percent, its words, and the scale of the scores. */
 function banner(context: Context, content: ComparisonBanner, x: number, y: number, width: number) {
   rounded(context, x, y, width, bannerHeight(content), 20);
@@ -200,8 +216,25 @@ function banner(context: Context, content: ComparisonBanner, x: number, y: numbe
   });
   const textX = left + valueWidth + 28;
   const textWidth = x + width - 28 - textX;
-  line(context, content.label, textX, y + 46, { size: 30, width: textWidth, weight: 700 });
-  line(context, content.note, textX, y + 80, { size: 23, width: textWidth, color: COLORS.soft });
+  context.font = '700 30px system-ui, "Segoe UI", Roboto, sans-serif';
+  const widthOf = (text: string) => context.measureText(text).width;
+  const lines = textLines(content.label, widthOf, textWidth);
+  // Both lines have the size that fits the longer one.
+  const size = Math.floor(
+    Math.min(lines.length > 1 ? 28 : 30, (30 * textWidth) / Math.max(...lines.map(widthOf))),
+  );
+  lines.forEach((text, index) =>
+    line(context, text, textX, y + (lines.length > 1 ? 36 : 46) + index * 31, {
+      size,
+      width: textWidth,
+      weight: 700,
+    }),
+  );
+  line(context, content.note, textX, y + (lines.length > 1 ? 95 : 80), {
+    size: 23,
+    width: textWidth,
+    color: COLORS.soft,
+  });
 
   const scaleY = y + 124;
   const at = (position: number) => left + position * inner;
