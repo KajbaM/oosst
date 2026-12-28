@@ -1,20 +1,18 @@
 //! The image data of camera JPEG frames (FR-CAP-004, docs/08 §2).
 
-use super::super::luma::{decode_jpeg, decode_luma, FrameGeometry};
 use super::{complete, image_data, markers, Headers, EOI, STANDARD_TABLES};
+use crate::mjpeg::{decode_jpeg, decode_luma_into};
 use jpeg_encoder::{ColorType, Encoder, SamplingFactor};
 
 const WIDTH: u16 = 322;
 const HEIGHT: u16 = 243;
 
-fn size() -> FrameGeometry<'static> {
-    FrameGeometry {
-        width: u32::from(WIDTH),
-        height: u32::from(HEIGHT),
-        stride: 0,
-        fourcc: "MJPG",
-        y16_bits: 10,
-    }
+const SIZE: (u32, u32) = (WIDTH as u32, HEIGHT as u32);
+
+fn decode_luma(jpeg: &[u8]) -> Result<Vec<u8>, String> {
+    let mut out = Vec::new();
+    decode_luma_into(jpeg, SIZE, &mut out)?;
+    Ok(out)
 }
 
 /// A target with sensor noise. `seed` changes the noise and the position.
@@ -89,9 +87,9 @@ fn fr_cap_004_complete_jpeg_frames_are_accepted() {
                 // frame needs two times the budget (NFR-PERF-002). The strict
                 // decoder refuses complete 4:4:0 frames, which cameras do not
                 // send.
-                let first = decode_jpeg(data.bytes, !data.complete, &size(), &mut Vec::new());
+                let first = decode_jpeg(data.bytes, !data.complete, SIZE, &mut Vec::new());
                 assert!(first.is_ok() || sampling == R_4_4_0, "{name}: {first:?}");
-                let luma = decode_luma(&frame, &size()).expect(&name);
+                let luma = decode_luma(&frame).expect(&name);
                 assert!(luma == plain_luma(&frame), "{name}");
             }
         }
@@ -112,10 +110,10 @@ fn fr_cap_004_time_of_the_jpeg_scan() {
     };
     measure("scan", &mut |_| assert!(complete(&frame).is_some()));
     measure("scan and decoder", &mut |out| {
-        super::super::luma::decode_luma_into(&frame, &size(), out).expect("luma");
+        decode_luma_into(&frame, SIZE, out).expect("luma");
     });
     measure("decoder, no restart markers", &mut |out| {
-        super::super::luma::decode_luma_into(&without_markers, &size(), out).expect("luma");
+        decode_luma_into(&without_markers, SIZE, out).expect("luma");
     });
 }
 
@@ -144,7 +142,7 @@ fn fr_cap_004_unusual_ends_of_a_jpeg_are_accepted() {
             forms.push(("fill bytes", [body, &[0, 0xFF, 0xFF, 0xD9]].concat()));
         }
         for (name, form) in forms {
-            let luma = decode_luma(&form, &size());
+            let luma = decode_luma(&form);
             assert!(luma.expect(name) == good, "{name}, interval {interval}");
         }
     }
@@ -166,11 +164,11 @@ fn fr_cap_004_a_jpeg_without_huffman_tables_is_accepted() {
             &short[2..],
         ]
         .concat();
-        let luma = decode_luma(&avi, &size()).expect("luma");
+        let luma = decode_luma(&avi).expect("luma");
         assert!(luma == plain_luma(&frame), "interval {interval}");
         let middle = avi.len() / 2;
         let lost = [&avi[..middle], &avi[middle + 512..]].concat();
-        assert!(decode_luma(&lost, &size()).is_err(), "interval {interval}");
+        assert!(decode_luma(&lost).is_err(), "interval {interval}");
     }
 }
 
@@ -179,7 +177,7 @@ fn fr_cap_004_a_jpeg_without_huffman_tables_is_accepted() {
 #[test]
 fn fr_cap_004_a_progressive_jpeg_is_accepted() {
     let frame = jpeg(4, |encoder| encoder.set_progressive(true));
-    let luma = decode_luma(&frame, &size()).expect("luma");
+    let luma = decode_luma(&frame).expect("luma");
     assert!(luma == plain_luma(&frame));
 }
 
@@ -195,7 +193,7 @@ fn fr_cap_004_a_jpeg_with_restart_markers_that_lost_data_is_refused() {
                 let start = data + step * (frame.len() - 2 - lost - data) / 59;
                 let damaged = [&frame[..start], &frame[start + lost..]].concat();
                 assert!(
-                    decode_luma(&damaged, &size()).is_err(),
+                    decode_luma(&damaged).is_err(),
                     "interval {interval}, {lost} bytes at {start} of {}",
                     frame.len()
                 );
@@ -206,7 +204,7 @@ fn fr_cap_004_a_jpeg_with_restart_markers_that_lost_data_is_refused() {
         for count in [1, 8] {
             if at.len() > count + 1 {
                 let damaged = [&frame[..at[0]], &frame[at[count]..]].concat();
-                assert!(decode_luma(&damaged, &size()).is_err(), "{count} intervals");
+                assert!(decode_luma(&damaged).is_err(), "{count} intervals");
             }
         }
     }

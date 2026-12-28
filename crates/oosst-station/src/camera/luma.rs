@@ -5,7 +5,6 @@
 //! decoded plane through the same extractor, so one implementation checks
 //! the geometry of every format (A2).
 
-use super::jpeg_scan;
 use oosst_core::vision::luma::{extract_luma_into, LumaError, PixelFormat, RawFrame};
 
 /// How the station gets the luma plane of a V4L2 FourCC.
@@ -72,72 +71,10 @@ pub(super) fn decode_luma_into(
         .map_err(incomplete),
         // The luma (Y) plane only: the decoder skips the colour conversion
         // and writes into the reused buffer (NFR-PERF-002, docs/08 §2).
-        FrameFormat::Mjpeg => decode_mjpeg_luma_into(bytes, geometry, out),
+        FrameFormat::Mjpeg => {
+            oosst_codec::mjpeg::decode_luma_into(bytes, (geometry.width, geometry.height), out)
+        }
     }
-}
-
-/// The Y plane of a Motion JPEG frame into `out` (its capacity is reused).
-/// Refuses a frame whose image data ends before the last row: the decoder
-/// can fill the missing rows with grey, and a grey half disc is a wrong
-/// measurement. A camera can have unusual headers, padding, or no end
-/// marker, so these are accepted.
-///
-/// A frame that lost a USB packet has less image data, and each block after
-/// the loss is at a wrong position. [`jpeg_scan`] makes such a loss
-/// visible.
-fn decode_mjpeg_luma_into(
-    bytes: &[u8],
-    geometry: &FrameGeometry<'_>,
-    out: &mut Vec<u8>,
-) -> Result<(), String> {
-    let data = jpeg_scan::image_data(bytes)
-        .map_err(|problem| format!("Could not decode camera frame: {problem}"))?;
-    match decode_jpeg(data.bytes, !data.complete, geometry, out) {
-        Err(problem) if !data.complete => match jpeg_scan::complete(bytes) {
-            Some(bytes) => decode_jpeg(bytes, false, geometry, out),
-            None => Err(problem),
-        },
-        result => result,
-    }
-}
-
-/// The Y plane of the JPEG frame `bytes` into `out`. In the strict mode,
-/// missing or wrong image data is an error.
-pub(super) fn decode_jpeg(
-    bytes: &[u8],
-    strict: bool,
-    geometry: &FrameGeometry<'_>,
-    out: &mut Vec<u8>,
-) -> Result<(), String> {
-    let options = zune_core::options::DecoderOptions::default()
-        .jpeg_set_out_colorspace(zune_core::colorspace::ColorSpace::Luma);
-    let mut decoder = zune_jpeg::JpegDecoder::new_with_options(
-        zune_core::bytestream::ZCursor::new(bytes),
-        options,
-    );
-    let failed =
-        |error: zune_jpeg::errors::DecodeErrors| format!("Could not decode camera frame: {error}");
-    decoder.decode_headers().map_err(failed)?;
-    // The strict mode after the headers applies to the image data only.
-    decoder.set_options(decoder.options().set_strict_mode(strict));
-    let (width, height) = decoder
-        .dimensions()
-        .ok_or_else(|| "Could not decode camera frame: no image size".to_owned())?;
-    if u32::try_from(width).ok() != Some(geometry.width)
-        || u32::try_from(height).ok() != Some(geometry.height)
-    {
-        return Err("Camera JPEG dimensions do not match selected mode".to_owned());
-    }
-    let size = decoder
-        .output_buffer_size()
-        .ok_or_else(|| "Could not decode camera frame: no output size".to_owned())?;
-    if size != width * height {
-        return Err(
-            "Could not decode camera frame: the luma output is not one byte per pixel".to_owned(),
-        );
-    }
-    out.resize(size, 0);
-    decoder.decode_into(out).map_err(failed)
 }
 
 /// Like [`decode_luma_into`], with a new buffer. For one-shot frames only.

@@ -47,7 +47,7 @@ const LOST: &str = "the image data is not complete";
 
 /// What the decoder gets.
 #[derive(Debug, PartialEq, Eq)]
-pub(super) struct ImageData<'a> {
+pub(crate) struct ImageData<'a> {
     pub bytes: &'a [u8],
     /// Each block of the image is in `bytes`. The decoder does not have to
     /// check this again.
@@ -57,7 +57,7 @@ pub(super) struct ImageData<'a> {
 /// The part of the frame `jpeg` for the decoder. An error means that the
 /// frame lost image data. The decoder refuses a frame without usable
 /// headers, so such a frame stays as it is.
-pub(super) fn image_data(jpeg: &[u8]) -> Result<ImageData<'_>, String> {
+pub(crate) fn image_data(jpeg: &[u8]) -> Result<ImageData<'_>, String> {
     let whole = ImageData {
         bytes: jpeg,
         complete: false,
@@ -90,7 +90,7 @@ pub(super) fn image_data(jpeg: &[u8]) -> Result<ImageData<'_>, String> {
 /// there. The strict mode of the decoder can refuse a complete frame, for
 /// example for unusual bytes before its end marker. This check is slower
 /// than [`image_data`], so use it only for a refused frame.
-pub(super) fn complete(jpeg: &[u8]) -> Option<&[u8]> {
+pub(crate) fn complete(jpeg: &[u8]) -> Option<&[u8]> {
     let headers = Headers::read(jpeg).filter(|headers| !headers.progressive)?;
     let end = headers.scan()?.check(jpeg)?;
     Some(&jpeg[..end])
@@ -288,7 +288,7 @@ impl<'a> Headers<'a> {
             for slot in [dc, ac] {
                 let (counts, values) = sources[slot]?;
                 if tables[slot].is_none() {
-                    tables[slot] = Some(Table::new(counts, values)?);
+                    tables[slot] = Some(Table::new(slot >= 4, counts, values)?);
                 }
             }
             let blocks = if self.count == 1 { 1 } else { component.blocks };
@@ -373,23 +373,41 @@ impl Scan {
 /// Codes up to this length are in the direct table.
 const DIRECT_BITS: u32 = 10;
 
-/// A Huffman table that gives the length and the value of a code.
+/// The coefficients of a step that ends its block. It is larger than each
+/// position that a run of zeros can reach.
+const END_OF_BLOCK: usize = 128;
+
+/// One Huffman code and its extra bits: `bits << 8 | coefficients`. The scan
+/// needs only the length of the bits, not the value of a coefficient.
+fn step(ac: bool, length: u32, value: u8) -> u16 {
+    let (zeros, size) = (value >> 4, value & 15);
+    let coefficients = match (ac, zeros, size) {
+        (false, ..) => 1,
+        (true, 0..=14, 0) => END_OF_BLOCK as u16,
+        (true, ..) => u16::from(zeros) + 1,
+    };
+    (length as u16 + u16::from(size)) << 8 | coefficients
+}
+
+/// A Huffman table that gives the step of a code.
 struct Table {
-    /// `length << 8 | value` for the next [`DIRECT_BITS`] bits, 0 for a
-    /// longer code.
+    /// The step for the next [`DIRECT_BITS`] bits, 0 for a longer code.
     direct: [u16; 1 << DIRECT_BITS],
     /// For each code length: the first 16-bit value after its codes, and
     /// the offset from a code to its value.
     limits: [(u32, i32); 17],
     values: [u8; 256],
+    /// The table is for the AC coefficients.
+    ac: bool,
 }
 
 impl Table {
-    fn new(counts: &[u8], values: &[u8]) -> Option<Self> {
+    fn new(ac: bool, counts: &[u8], values: &[u8]) -> Option<Self> {
         let mut table = Self {
             direct: [0; 1 << DIRECT_BITS],
             limits: [(0, 0); 17],
             values: [0; 256],
+            ac,
         };
         table
             .values
@@ -405,7 +423,7 @@ impl Table {
                 }
                 if length <= DIRECT_BITS {
                     let from = (code << (DIRECT_BITS - length)) as usize;
-                    let entry = (length as u16) << 8 | u16::from(*value);
+                    let entry = step(ac, length, *value);
                     table.direct[from..from + (1 << (DIRECT_BITS - length))].fill(entry);
                 }
                 code += 1;
@@ -417,21 +435,28 @@ impl Table {
         Some(table)
     }
 
-    /// The length and the value of the code at the start of the 16 bits
-    /// `next`.
+    /// The step of the code at the start of the 16 bits `next`: its bits
+    /// and its coefficients.
     #[inline]
-    fn code(&self, next: u32) -> Option<(u32, u8)> {
-        let entry = self.direct[(next >> (16 - DIRECT_BITS)) as usize];
-        if entry != 0 {
-            return Some((u32::from(entry >> 8), entry as u8));
-        }
+    fn step(&self, next: u32) -> Option<(u32, usize)> {
+        let entry = match self.direct[(next >> (16 - DIRECT_BITS)) as usize] {
+            0 => self.long_step(next)?,
+            entry => entry,
+        };
+        Some((u32::from(entry >> 8), usize::from(entry & 0xFF)))
+    }
+
+    /// The step of a code that is longer than [`DIRECT_BITS`].
+    #[cold]
+    fn long_step(&self, next: u32) -> Option<u16> {
         (DIRECT_BITS + 1..=16).find_map(|length| {
             let (limit, offset) = self.limits[length as usize];
             if next >= limit {
                 return None;
             }
             let index = (next >> (16 - length)) as i32 + offset;
-            Some((length, *self.values.get(usize::try_from(index).ok()?)?))
+            let value = *self.values.get(usize::try_from(index).ok()?)?;
+            Some(step(self.ac, length, value))
         })
     }
 }
@@ -484,39 +509,27 @@ impl<'a> Bits<'a> {
         }
     }
 
-    /// Reads one Huffman code and gives its value.
+    /// Reads one Huffman code with its extra bits, 31 bits at most, and
+    /// gives its coefficients. After the end of the data, `count` is
+    /// negative.
     #[inline]
-    fn value(&mut self, table: &Table) -> Option<u8> {
+    fn step(&mut self, table: &Table) -> Option<usize> {
         self.fill();
-        let (length, value) = table.code((self.buffer >> 48) as u32)?;
-        self.skip(length)?;
-        Some(value)
-    }
-
-    /// Reads `bits` bits, 16 at most. A code and its bits need one `fill`.
-    #[inline]
-    fn skip(&mut self, bits: u32) -> Option<()> {
+        let (bits, coefficients) = table.step((self.buffer >> 48) as u32)?;
         self.buffer <<= bits;
         self.count -= bits as i32;
-        (self.count >= 0).then_some(())
+        Some(coefficients)
     }
 
     /// Reads one block of 64 coefficients.
     #[inline]
     fn block(&mut self, dc: &Table, ac: &Table) -> Option<()> {
-        let size = self.value(dc)?;
-        self.skip(u32::from(size & 15))?;
-        let mut coefficients = 1;
+        let mut coefficients = self.step(dc)?;
         while coefficients < 64 {
-            let value = self.value(ac)?;
-            let (zeros, size) = (value >> 4, value & 15);
-            if size == 0 && zeros != 15 {
-                break;
-            }
-            coefficients += zeros + 1;
-            self.skip(u32::from(size))?;
+            coefficients += self.step(ac)?;
         }
-        (coefficients <= 64).then_some(())
+        let complete = coefficients == 64 || coefficients >= END_OF_BLOCK;
+        (complete && self.count >= 0).then_some(())
     }
 
     /// True when the rest is only the padding of the last byte, or bytes

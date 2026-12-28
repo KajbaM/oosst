@@ -96,8 +96,8 @@ pub(crate) async fn forward_and_watch(
     visible: &mut bool,
 ) {
     // The actor's aiming machine finds a tracking loss from the
-    // rejected samples. This loop reports a loss only when no
-    // sample arrives for `trace.gap_break_ms` (a stall).
+    // rejected samples. This loop reports a loss only when the camera
+    // gives no frame for `trace.gap_break_ms` (a stall).
     let aims = forward_camera_samples(
         &state.camera_settings,
         &state.commands,
@@ -109,13 +109,9 @@ pub(crate) async fn forward_and_watch(
     if aims.samples.iter().any(|sample| sample.aim.is_some()) {
         *visible = true;
     }
-    // In a replay, the stall check runs on the data clock (FR-DATA-009).
-    let now = state
+    let stalled = state
         .camera_settings
-        .decision_clock(cursor.forwarded.newest_at, Instant::now());
-    let stalled = aims
-        .last_sample_at
-        .is_none_or(|at| now.saturating_duration_since(at) > aims.gap_break);
+        .stalled(&aims, cursor.forwarded.newest_at, Instant::now());
     if *visible && stalled {
         *visible = false;
         let _ = state.commands.send(Command::TrackingLost).await;
