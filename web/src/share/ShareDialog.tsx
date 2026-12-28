@@ -16,6 +16,7 @@ import { resultShots } from '../shotNumbers';
 import { styledTrace } from '../traceSegments';
 import type { Target } from '../types';
 import { useLoad } from '../useLoad';
+import { comparisonText, sessionComparisons } from './comparison';
 import { fireText, highlightText, sessionHighlights } from './highlights';
 import ShareChoices from './ShareChoices';
 import { SHARE_HEIGHT, SHARE_WIDTH, drawShareImage, type ShareContent } from './shareImage';
@@ -100,6 +101,12 @@ export default function ShareDialog({
     return { kind: first.kind, texts: [first, ...others].map((fact) => highlightText(fact, scores)) };
   }, [found, headline, facts, scores]);
 
+  const comparisons = useMemo(
+    () => sessionComparisons(snapshot.discipline_id ?? null, sessionTarget.id, shots),
+    [snapshot.discipline_id, sessionTarget.id, shots],
+  );
+  const comparison = comparisons.find(({ id }) => id === options.comparison) ?? null;
+
   const best = shots.find((shot) => shot.number === found?.best_shot);
   const target = useMemo(
     () => shotFace(sessionTarget, snapshot.faces, best),
@@ -148,6 +155,12 @@ export default function ShareDialog({
     const content: ShareContent = {
       headline: first,
       facts: others,
+      comparison: comparison && {
+        ...comparisonText(comparison),
+        marks: comparison.marks,
+        mark: comparison.mark,
+        bar: comparison.kind === 'record',
+      },
       title: showTitle ? snapshot.title : null,
       details: [disciplineName ?? target.name, fireText(snapshot), showDate ? date : null].filter(
         (text): text is string => text !== null,
@@ -168,6 +181,7 @@ export default function ShareDialog({
   }, [
     ready,
     shown,
+    comparison,
     scores,
     best,
     started,
@@ -250,12 +264,14 @@ export default function ShareDialog({
               {texts.map((text) => (
                 <li key={text.label}>{t('share.previewText', text)}</li>
               ))}
+              {comparison && <li>{t('share.comparison.text', { ...comparisonText(comparison) })}</li>}
             </ul>
           </div>
           <ShareChoices
             options={options}
             scores={scores}
             found={found?.highlights ?? []}
+            comparisons={comparisons}
             showName={shooterName ? showName : null}
             onChange={setOptions}
             onShowName={setShowName}

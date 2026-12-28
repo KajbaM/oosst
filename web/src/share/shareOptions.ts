@@ -16,6 +16,8 @@ export interface ShareOptions {
   headline: HighlightKind | null;
   /** `null`: the automatic selection of the core. */
   facts: HighlightKind[] | null;
+  /** The id of a comparison (FR-REP-011). Choices of older versions do not have it. */
+  comparison?: string | null;
   showDate: boolean;
   showTitle: boolean;
 }
@@ -26,6 +28,7 @@ export const DEFAULT_SHARE_OPTIONS: ShareOptions = {
   scores: null,
   headline: null,
   facts: null,
+  comparison: null,
   showDate: true,
   showTitle: false,
 };
@@ -46,6 +49,7 @@ export function isShareOptions(value: unknown): value is ShareOptions {
     (options.headline === null || typeof options.headline === 'string') &&
     (options.facts === null ||
       (Array.isArray(options.facts) && options.facts.every((kind) => typeof kind === 'string'))) &&
+    typeof (options.comparison ?? '') === 'string' &&
     typeof options.showDate === 'boolean' &&
     typeof options.showTitle === 'boolean'
   );

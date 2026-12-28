@@ -1,0 +1,78 @@
+import { session_comparisons_json } from '../../pkg/oosst_wasm';
+import { t } from '../i18n';
+import { formatTenths, type ScoreMode } from '../scoreMode';
+import type { Shot } from '../types';
+
+/**
+ * The words of the comparison with international results (FR-REP-011). The
+ * core has the results and calculates the places (`oosst_core::comparison`,
+ * A2); this module only formats them.
+ */
+
+export interface Comparison {
+  id: string;
+  /** One score, for example a world record, or all scores of a competition. */
+  kind: 'record' | 'field';
+  name: string;
+  year: number;
+  /** The shots of the result. */
+  shots: number;
+  scoring: ScoreMode;
+  /** `false`: the score is the average of the session over `shots`. */
+  same_shots: boolean;
+  score_tenths: number;
+  best_tenths: number;
+  percent: number;
+  place: number | null;
+  places: number | null;
+  /** The scores of the result and of the session, from 0 to 1. */
+  marks: number[];
+  mark: number;
+}
+
+export interface ComparisonText {
+  value: string;
+  label: string;
+  /** The scores behind the value. */
+  note: string;
+}
+
+/** The comparisons that fit the discipline and the shots of a session. */
+export function sessionComparisons(
+  disciplineId: string | null,
+  targetId: string,
+  shots: Shot[],
+): Comparison[] {
+  const answer = JSON.parse(
+    session_comparisons_json(JSON.stringify({ discipline_id: disciplineId, target_id: targetId, shots })),
+  ) as { ok: true; result: Comparison[] } | { ok: false; message: string };
+  if (!answer.ok) throw new Error(answer.message);
+  return answer.result;
+}
+
+/** The name of a comparison in the list of choices. */
+export function comparisonName({ kind, name, year }: Comparison): string {
+  const text = kind === 'record' ? t('share.comparison.recordName', { name, year }) : name;
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** For example "Place 14 of 34" and "Paris 2024 Olympics, men's qualification". */
+export function comparisonText(comparison: Comparison): ComparisonText {
+  const { kind, name, year, shots, scoring, same_shots: sameShots, percent, place, places } = comparison;
+  const score = formatTenths(comparison.score_tenths, scoring);
+  const best = formatTenths(comparison.best_tenths, scoring);
+  const own = sameShots
+    ? t('share.comparison.total', { score })
+    : t('share.comparison.pace', { score, shots });
+  return kind === 'field'
+    ? {
+        value: t('share.comparison.place', { place: place ?? 1, places: places ?? 1 }),
+        label: name,
+        note: t('share.comparison.best', { own, best }),
+      }
+    : {
+        value: t('share.comparison.percent', { percent: percent.toFixed(1) }),
+        label: t('share.comparison.ofRecord', { name }),
+        note: t('share.comparison.record', { own, best, year }),
+      };
+}

@@ -101,6 +101,9 @@ test('FR-REP-010 History makes a share image of a session', async ({ page, reque
   await facts.getByRole('button', { name: 'Automatic selection' }).click();
   await expect(facts.getByLabel(/^\d+ shots$/)).toBeChecked();
 
+  // A session with fewer than 10 shots has no comparison (FR-REP-011).
+  await expect(dialog.getByLabel('Comparison')).toBeDisabled();
+
   const saved = page.waitForEvent('download');
   await dialog.getByRole('button', { name: 'Save image' }).click();
   const file = await saved;
@@ -115,4 +118,51 @@ test('FR-REP-010 History makes a share image of a session', async ({ page, reque
   await expect(canvas).toHaveJSProperty('height', 1920);
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
+});
+
+test('FR-REP-011 The share image compares the session with a competition', async ({ page, request }) => {
+  test.setTimeout(180_000);
+  await sessionWithShots(request, 'Compare me', 1);
+  // Ten shots of the simulator need 100 s. Repeat the first one.
+  await page.route(/\/api\/v1\/history\/sessions\/[^/]+$/, async (route) => {
+    const response = await route.fetch();
+    const detail = (await response.json()) as { snapshot: Snapshot };
+    const [shot] = detail.snapshot.shots;
+    detail.snapshot.shots = Array.from({ length: 20 }, (_, index) => ({
+      ...shot,
+      number: shot.number + index,
+    }));
+    await route.fulfill({ response, json: detail });
+  });
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'History' }).click();
+  await page
+    .getByRole('button', { name: /Compare me/ })
+    .first()
+    .click();
+  await page.getByRole('button', { name: 'Share image' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Share image' });
+  const canvas = dialog.locator('canvas');
+  const choice = dialog.getByLabel('Comparison');
+  const texts = dialog.getByRole('listitem');
+  await expect(canvas).toBeVisible();
+  // The comparison is off until the user selects one.
+  await expect(choice).toHaveValue('');
+  await expect(texts.filter({ hasText: /Paris|record/ })).toHaveCount(0);
+  const without = await look(canvas);
+
+  await choice.selectOption({ label: "Paris 2024 Olympics, men's qualification" });
+  await expect(texts.last()).toHaveText(
+    /^Place \d+ of 34 Paris 2024 Olympics, men's qualification\. \d+ at this average over 60 shots · best 584$/,
+  );
+  await expect.poll(async () => (await look(canvas)).sum).not.toBe(without.sum);
+  await choice.selectOption({ label: 'World record, men (2009)' });
+  await expect(texts.last()).toHaveText(/^\d+\.\d % of the world record, men\. .* record 594 \(2009\)$/);
+
+  // The browser keeps the choice for the next image.
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Share image' }).click();
+  await expect(choice).toHaveValue('world_record_10m_air_pistol_men');
+  await choice.selectOption('');
+  await expect.poll(async () => (await look(canvas)).sum).toBe(without.sum);
 });

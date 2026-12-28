@@ -715,6 +715,18 @@ pub fn session_highlights_json(input_json: &str) -> String {
     )
 }
 
+/// The comparisons of a session with international results for the share
+/// image (FR-REP-011). `input_json` is a `ComparisonInput`.
+#[wasm_bindgen]
+pub fn session_comparisons_json(input_json: &str) -> String {
+    progress_answer(
+        serde_json::from_str::<oosst_core::comparison::ComparisonInput>(input_json)
+            .map_err(|e| e.to_string())
+            .and_then(|input| oosst_core::comparison::session_comparisons(&input))
+            .map(|comparisons| serde_json::json!(comparisons)),
+    )
+}
+
 /// Shots per day and the dry and live share (FR-HIST-004).
 #[wasm_bindgen]
 pub fn training_volume_json(entries_json: &str, today: &str, weeks: u32) -> String {

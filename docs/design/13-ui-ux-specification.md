@@ -504,6 +504,7 @@ The History session header has the button **Share image** next to the session ti
 - **Scores:** decimal, integer, or both, for example "98.7 / 94". The first value is the score display of the browser (§1.3). With integer scores, the facts and their order are the ones of integer scoring.
 - **Headline:** the strongest fact, or a fact that the user selects.
 - **Facts below the target:** a list of all facts of the session with their values. At first the automatic selection of the core is on; the number of shots is always in it. The user can switch on up to 8 facts. **Automatic selection** goes back to the selection of the core.
+- **Comparison:** none at first, or one world record or competition of the discipline (FR-REP-011, `11` §6.2). A session with fewer than 10 shots, or with a discipline without a result, has no comparison.
 - **Format:** post (1080 × 1350 px) or story (1080 × 1920 px).
 - **Picture:** the best shot with its trace from 4 s before the shot to 0.3 s after it, or all shots. After a target swap, the picture shows the face of the best shot.
 - **Show the shooter name:** off at first. **Show the session name:** off at first. **Show the date:** on at first.
@@ -514,8 +515,9 @@ From top to bottom, the image has:
 1. The mark of OOSST, the discipline, the fire mode and the date. A simulator session has the word "Simulator".
 2. The headline (`11` §6.1).
 3. The target with the picture, and the session name when it is on. The last 1.5 s of the trace before the shot, or all shots, fit into the shorter side of the picture.
-4. The facts, at most four in a row.
-5. A short description of OOSST and the address of the project.
+4. The comparison, when it is on: the place or the percent, the name of the result, the scores, and a scale. For a competition the scale has a line for each score and a dot for the session. For a record it is a bar.
+5. The facts, at most four in a row.
+6. A short description of OOSST and the address of the project.
 
 The image has one dark look, also with the light theme. The browser draws it on a canvas (`web/src/share/shareImage.ts`). **Save image** downloads `<session title>-share.png`. **Share…** gives the file to an app of the device (Web Share API). A browser shows this button only for a page of this computer or a page with HTTPS. OOSST sends the image nowhere (NFR-SEC-002).
 

@@ -266,6 +266,22 @@ The core returns all points, also the ones below the condition with the weight 0
 
 The automatic selection leaves out a value that says little good, for example an average below 8.0. Sighters are not a result, so a session with only sighters has no best of all sessions.
 
+### 6.2 Comparison with international results (share image)
+The share image can compare the session with one result of `data/comparisons.json` (FR-REP-011). The core has the rule (`comparison` module, WASM `session_comparisons_json`). A result is a record (one score) or a field (all scores of a competition), with its discipline, its number of shots N, its scoring and its public source. The file has no names of athletes.
+
+- The results with the discipline of the session apply. A session without a discipline uses the results with its target; only the 10 m events have a target in the file. The session needs ≥ 10 shots.
+- `S` = total of the session in the scoring of the result (whole points or tenths, `07` §4.5). For a session of n shots, the score of the comparison is `floor(S × N / n)`. With n ≠ N, the image says that the score is the average over N shots.
+- Percent = score / best score of the result, rounded down to 0.1 %.
+- Place in a field = 1 + the number of higher scores, of (scores in the field + 1).
+
+| Session | Result | Comparison |
+|---|---|---|
+| 60 shots, 575 points | Paris 2024, 10 m air pistol men (33 scores, best 584) | 575, 98.4 %, place 14 of 34 |
+| 30 shots, 289 points | the same | 578, place 7 of 34 |
+| 40 shots, 383 points | the same | 574 |
+
+To add a result, use the official result list, and write its address in `source`. The scores must be the final ones, from the highest to the lowest. A test checks the file.
+
 ## 7. Metric test vectors (synthetic, 100 Hz, AR target unless stated; S10 = 2.5 mm, w = 2.5 mm)
 
 The table uses the registry keys without their unit suffix (`hold_mr` is `hold_mr_mm`), and the column names T, S1, S2, L and DA.
