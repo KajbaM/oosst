@@ -13,5 +13,6 @@
 //! library, and gives the values to these functions.
 
 pub mod bandwidth;
+pub mod damage;
 pub mod identity;
 pub mod rate;

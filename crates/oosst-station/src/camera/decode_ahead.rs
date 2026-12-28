@@ -38,15 +38,18 @@ const WEIGHT: f64 = 0.125;
 /// of the capture wake it at once.
 const HELPER_PARK: Duration = Duration::from_millis(200);
 
+/// The problem of a frame that the driver marks as damaged.
+const DRIVER_DAMAGE: &str = "The camera driver marked the frame as damaged";
+
 /// A frame after its decode.
 pub(super) struct Decoded {
     pub number: u64,
     pub frame: RawFrame,
-    /// The luma plane. It has no use when `good` is false.
+    /// The luma plane. It has no use when the frame has a `problem`.
     pub luma: Vec<u8>,
-    /// False for a frame that the driver marks as damaged, and for a frame
-    /// that the station cannot decode (FR-CAP-004).
-    pub good: bool,
+    /// Why the station refuses the frame: the driver marks it as damaged,
+    /// or the station cannot decode it (FR-CAP-004). `None` for a good frame.
+    pub problem: Option<String>,
     /// The time of the decode, µs.
     pub decode_us: u64,
     /// The time from the read of the frame until the vision thread got it,
@@ -90,12 +93,16 @@ fn decode(
         y16_bits,
     };
     // A damaged frame gives a wrong disc, so it is not tracked.
-    let good = !frame.damaged && decode_luma_into(&frame.bytes, &geometry, &mut luma).is_ok();
+    let problem = if frame.damaged {
+        Some(DRIVER_DAMAGE.to_owned())
+    } else {
+        decode_luma_into(&frame.bytes, &geometry, &mut luma).err()
+    };
     let decoded = Decoded {
         number,
         frame,
         luma,
-        good,
+        problem,
         decode_us: micros(started.elapsed()),
         waited_us: 0,
     };
@@ -388,12 +395,13 @@ mod tests {
                 };
                 decoder.record(decoded.decode_us, queue.len());
                 most = most.max(decoder.helpers());
-                let luma = if decoded.good {
+                let good = decoded.problem.is_none();
+                let luma = if good {
                     decoded.luma.clone()
                 } else {
                     Vec::new()
                 };
-                output.push((decoded.number, decoded.good, luma));
+                output.push((decoded.number, good, luma));
                 decoder.give_back(decoded.luma);
             }
             assert!(!decoder.has_frames());

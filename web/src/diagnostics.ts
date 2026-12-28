@@ -1,4 +1,4 @@
-import type { CameraRate, DeviceLinkState } from './types';
+import type { CameraDamage, CameraRate, DeviceLinkState } from './types';
 import { t } from './i18n';
 
 /** `GET /api/v1/diagnostics` document (`oosst.diagnostics.v1`). */
@@ -160,6 +160,8 @@ export interface CameraPerformance {
   driver_gaps: number;
   pipeline_drops: number;
   decode_errors: number;
+  /** The damaged frames of the last 5 s (FR-CAP-013). */
+  damage?: CameraDamage | null;
   /** Frames timed by the arrival time: no usable driver timestamp (FR-CAP-003). */
   timestamp_fallbacks?: number;
   /** Frames timed without the mid-exposure correction: exposure not known (FR-CAP-003). */

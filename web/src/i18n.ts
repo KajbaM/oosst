@@ -1492,6 +1492,8 @@ const en = {
   'banners.cameraLostNoFrames': 'Camera lost: no frames from {selected_device_id}.',
   'banners.cameraDeliversFpsRequested':
     'Camera delivers {delivered_fps} fps of the requested {requested_fps} fps. Turn off auto-exposure priority (Exposure, Dynamic Framerate) or use a shorter exposure.',
+  'banners.cameraFramesDamaged':
+    '{pct} % of the camera frames arrive damaged, so the trace has gaps. Use a different USB cable or a USB port on the computer without a hub, or select a lower frame rate on the Camera page of Settings.',
   'banners.cameraUsbLimit':
     'Camera delivers {delivered_fps} fps of the requested {requested_fps} fps. {advice}',
   'camera.usbLimit':
@@ -3053,6 +3055,7 @@ const en = {
   'diagnostics.pipelineDrops': 'Pipeline drops',
   'diagnostics.driverGaps': 'Driver gaps',
   'diagnostics.decodeErrors': 'Decode errors',
+  'diagnostics.damageReason': 'Last damaged frame',
   'diagnostics.arrivalTimeFrames': 'Arrival-time frames',
   'diagnostics.exposureUnknown': 'Exposure unknown',
   'diagnostics.backpressure': 'Backpressure',

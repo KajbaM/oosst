@@ -53,6 +53,13 @@ export function deviceBanners(
       tone: 'error',
       text: t('banners.cameraLostNoFrames', { selected_device_id: doc.camera.selected_device_id }),
     });
+  } else if (performance.damage?.warn) {
+    // Before the rate: a full USB link can also lower the rate.
+    banners.push({
+      id: 'camera-damage',
+      tone: 'warn',
+      text: t('banners.cameraFramesDamaged', { pct: performance.damage.pct.toFixed(0) }),
+    });
   } else if (performance.rate?.low && performance.rate.delivered_fps !== null) {
     const rate = performance.rate;
     banners.push({
