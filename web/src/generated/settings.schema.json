@@ -703,6 +703,12 @@
           "default": "cascade",
           "x-oosst-level": "advanced"
         },
+        "noise_filter": {
+          "$ref": "#/$defs/NoiseFilter",
+          "default": "auto",
+          "description": "Filter against sensor noise (FR-DET-016).",
+          "x-oosst-level": "advanced"
+        },
         "primary": {
           "$ref": "#/$defs/DetectorId",
           "default": "D1",
@@ -1414,6 +1420,16 @@
       "type": "object",
       "x-apply": "restart",
       "x-scope": "app"
+    },
+    "NoiseFilter": {
+      "description": "The filter against sensor noise in front of the detectors (FR-DET-016).\nWith `auto`, the measured noise selects the filter.",
+      "enum": [
+        "auto",
+        "off",
+        "light",
+        "strong"
+      ],
+      "type": "string"
     },
     "OrientationSettings": {
       "additionalProperties": false,
@@ -2513,6 +2529,7 @@
           "D3"
         ],
         "fusion": "cascade",
+        "noise_filter": "auto",
         "primary": "D1"
       }
     },

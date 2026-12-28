@@ -3,6 +3,7 @@ import { AlertTriangle, Camera, Crosshair, Maximize, Minimize, RefreshCw } from 
 import AudioSettings from './AudioSettings';
 import CameraControls from './CameraControls';
 import DetectionSettings from './DetectionSettings';
+import SettingsForm from './SettingsForm';
 import { FrameWidthContext } from './frameWidth';
 import { useFullscreen } from './fullscreen';
 import { useLatest } from './useLatest';
@@ -861,6 +862,7 @@ export default function CameraSettings({
               <FrameWidthContext.Provider
                 value={selectedDevice?.available ? (activeMode?.width ?? null) : null}
               >
+                <SettingsForm key={`search-${generation}`} group="search" />
                 <DetectionSettings
                   key={`detection-${generation}`}
                   deviceId={deviceId}

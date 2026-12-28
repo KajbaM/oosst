@@ -1403,6 +1403,7 @@ test('FR-DET-005 detection methods panel round-trips the detector settings', asy
     consensus_set: ['D1', 'D2', 'D3'],
     cascade_refine: true,
     cascade_fallback: true,
+    noise_filter: 'auto',
   });
 });
 
