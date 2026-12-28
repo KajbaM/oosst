@@ -504,7 +504,7 @@ The History session header has the button **Share image** next to the session ti
 - **Scores:** decimal, integer, or both, for example "98.7 / 94". The first value is the score display of the browser (§1.3). With integer scores, the facts and their order are the ones of integer scoring.
 - **Headline:** the strongest fact, or a fact that the user selects.
 - **Facts below the target:** a list of all facts of the session with their values. At first the automatic selection of the core is on; the number of shots is always in it. The user can switch on up to 8 facts. **Automatic selection** goes back to the selection of the core.
-- **Comparison:** none at first, or one world record or competition of the discipline (FR-REP-011, `11` §6.2). A session with fewer than 10 shots, or with a discipline without a result, has no comparison.
+- **Comparison:** none at first, or one world record or competition of the discipline (FR-REP-011, `11` §6.2). The entry "Automatic: the strongest comparison" selects a result for each session again. A session with fewer than 10 shots, or with a discipline without a result, has no comparison.
 - **Import results**, **Remove imported results** (roles owner and coach): one file with own results (FR-REP-012). A link opens the newest file of the project on its website. OOSST does not download it.
 - **Format:** post (1080 × 1350 px) or story (1080 × 1920 px).
 - **Picture:** the best shot with its trace from 4 s before the shot to 0.3 s after it, or all shots. After a target swap, the picture shows the face of the best shot.

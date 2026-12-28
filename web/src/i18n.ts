@@ -2265,6 +2265,7 @@ const en = {
   'share.comparison': 'Comparison',
   'share.comparison.records': 'Records',
   'share.comparison.none': 'None',
+  'share.comparison.strongest': 'Automatic: the strongest comparison',
   'share.comparison.missing': 'Needs 10 shots and a discipline with known results',
   'share.comparison.recordName': '{name} ({year})',
   'share.comparison.place': 'Place {place} of {places}',

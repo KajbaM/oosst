@@ -274,6 +274,7 @@ The share image can compare the session with one result of `data/comparisons.jso
 - Percent = score / best score of the result, rounded down to 0.1 %.
 - Average of a field = mean of its scores, rounded to 0.1.
 - Place in a field = 1 + the number of higher scores, of (scores in the field + 1).
+- The strongest comparison is the field with the largest share (athletes with an equal or lower score) / (athletes). With equal shares, the field with more athletes comes first, then the newer year, then the file order. When this share is 0 in all fields, the strongest comparison is the record with the highest percent. The core compares exact fractions.
 
 | Session | Result | Comparison |
 |---|---|---|

@@ -1,6 +1,12 @@
 import type { ReactNode } from 'react';
 import { t } from '../i18n';
-import { comparisonGroups, comparisonName, type Comparison } from './comparison';
+import {
+  STRONGEST_COMPARISON,
+  chosenComparison,
+  comparisonGroups,
+  comparisonName,
+  type Comparison,
+} from './comparison';
 import { highlightText, type Highlight, type HighlightKind, type ShareScores } from './highlights';
 import type { ShareFormat } from './shareImage';
 import { MAX_FACTS, shareFacts, type ShareOptions } from './shareOptions';
@@ -114,13 +120,16 @@ export default function ShareChoices({
       <label>
         {t('share.comparison')}
         <select
-          value={comparisons.find(({ id }) => id === options.comparison)?.id ?? ''}
+          value={chosenComparison(comparisons, options.comparison) ? (options.comparison ?? '') : ''}
           disabled={comparisons.length === 0}
           onChange={(event) => set({ comparison: event.target.value || null })}
         >
           <option value="">
             {t(comparisons.length === 0 ? 'share.comparison.missing' : 'share.comparison.none')}
           </option>
+          {comparisons.some(({ strongest }) => strongest) && (
+            <option value={STRONGEST_COMPARISON}>{t('share.comparison.strongest')}</option>
+          )}
           {comparisonGroups(comparisons).map(({ label, items }) => (
             <optgroup key={label} label={label}>
               {items.map((comparison) => (

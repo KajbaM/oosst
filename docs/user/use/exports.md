@@ -23,7 +23,7 @@ If the spreadsheet puts all values in one column, or shows a position that is 10
 2. Select the scores: **Decimal**, **Integer** or **Decimal and integer**.
 3. Select the **Headline**, or keep the automatic one.
 4. Under **Facts below the target**, select what the image shows, for example the number of shots, the total or the average. You can select up to 8 facts. **Automatic selection** lets OOSST select.
-5. To compare the session with a world record or with an Olympic qualification, select a **Comparison**. The session needs 10 shots or more. With fewer or more shots than the competition, OOSST uses your average, and the image says so.
+5. To compare the session with a world record or with an Olympic qualification, select a **Comparison**. **Automatic: the strongest comparison** selects the competition in which you leave the largest share of the athletes behind. The session needs 10 shots or more. With fewer or more shots than the competition, OOSST uses your average, and the image says so.
 6. Select the picture: **Best shot with its trace** or **All shots**.
 7. Select the format: **Post (4:5)** or **Story (9:16)**.
 8. Click **Save image**. On this computer and on pages with HTTPS, **Share…** gives the image to another app.

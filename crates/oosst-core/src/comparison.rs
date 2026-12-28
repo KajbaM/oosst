@@ -167,6 +167,8 @@ pub struct Comparison {
     pub average_mark: Option<f64>,
     /// The position of the session on the same scale.
     pub mark: f64,
+    /// The comparison that shows the session best: see [`strongest`].
+    pub strongest: bool,
 }
 
 /// The comparisons of a session with the built-in and the imported results,
@@ -200,14 +202,49 @@ pub fn compare(input: &ComparisonInput, results: &[ReferenceResult]) -> Vec<Comp
         points: statistics.total_int,
         tenths: statistics.total_tenths,
     };
-    results
+    let mut comparisons: Vec<_> = results
         .iter()
         .filter(|result| match input.discipline_id.as_deref() {
             Some(id) => id == result.discipline_id,
             None => result.target_id.as_ref() == Some(&input.target_id),
         })
         .filter_map(|result| comparison(&totals, result))
-        .collect()
+        .collect();
+    if let Some(index) = strongest(&comparisons) {
+        comparisons[index].strongest = true;
+    }
+    comparisons
+}
+
+/// The index of the competition in which the session has a score equal to
+/// or higher than the largest share of the athletes. With equal shares, the
+/// larger competition comes first, then the newer one, then the file order.
+/// When the session is behind all athletes of each competition, the result
+/// is the record with the highest percent.
+fn strongest(comparisons: &[Comparison]) -> Option<usize> {
+    // Exact fractions, so that the result does not depend on rounding (A15).
+    let reached = |c: &Comparison| Some((c.places?.checked_sub(c.place?)?, c.places? - 1));
+    let field = comparisons
+        .iter()
+        .enumerate()
+        .filter_map(|(index, c)| Some((index, c, reached(c)?)))
+        .filter(|(_, _, (equal_or_lower, _))| *equal_or_lower > 0)
+        .max_by(|(i, a, (an, ad)), (j, b, (bn, bd))| {
+            (an * bd)
+                .cmp(&(bn * ad))
+                .then(ad.cmp(bd))
+                .then(a.year.cmp(&b.year))
+                .then(j.cmp(i))
+        })
+        .map(|(index, ..)| index);
+    field.or_else(|| {
+        comparisons
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| c.kind == ComparisonKind::Record)
+            .max_by(|(i, a), (j, b)| a.percent.total_cmp(&b.percent).then(j.cmp(i)))
+            .map(|(index, _)| index)
+    })
 }
 
 fn comparison(session: &Totals, result: &ReferenceResult) -> Option<Comparison> {
@@ -247,6 +284,7 @@ fn comparison(session: &Totals, result: &ReferenceResult) -> Option<Comparison> 
         marks: result.scores_tenths.iter().map(|s| position(*s)).collect(),
         average_mark: average.map(position),
         mark: position(score),
+        strongest: false,
     })
 }
 
@@ -315,6 +353,52 @@ mod tests {
         assert!(session_comparisons(&session(9, 90, 950))
             .unwrap()
             .is_empty());
+    }
+
+    /// The id of the strongest comparison with these own results.
+    fn strongest_id(input: &ComparisonInput, results: &[(&str, &str, u16, &[u32])]) -> String {
+        let results: Vec<_> = results
+            .iter()
+            .map(|(id, kind, year, scores)| {
+                serde_json::from_value(serde_json::json!({"id": id, "kind": kind,
+                    "discipline_id": "10m_air_pistol", "name": id, "year": year, "shots": 60,
+                    "scoring": "integer", "scores_tenths": scores, "source": "test"}))
+                .expect("result")
+            })
+            .collect();
+        let all = compare(input, &results);
+        assert!(all.iter().filter(|c| c.strongest).count() <= 1);
+        let found = all.into_iter().find(|c| c.strongest);
+        found.map(|c| c.id).unwrap_or_default()
+    }
+
+    /// Scenario "Strongest comparison".
+    #[test]
+    fn fr_rep_011_the_strongest_comparison_has_the_largest_share_of_athletes() {
+        let input = session(60, 570, 5900);
+        let half: (&str, &str, u16, &[u32]) = ("half", "field", 2026, &[5800, 5600]);
+        let most: (&str, &str, u16, &[u32]) = ("most", "field", 2020, &[5800, 5700, 5600]);
+        let record: (&str, &str, u16, &[u32]) = ("record", "record", 2024, &[5900]);
+        assert_eq!(strongest_id(&input, &[record, half, most]), "most");
+        // Equal shares: the larger one, then the newer one, then the first one.
+        let large: (&str, &str, u16, &[u32]) = ("large", "field", 2010, &[5800, 5750, 5600, 5500]);
+        assert_eq!(strongest_id(&input, &[half, large]), "large");
+        let older = ("older", "field", 2025, half.3);
+        assert_eq!(strongest_id(&input, &[older, half]), "half");
+        assert_eq!(
+            strongest_id(&input, &[half, ("same", "field", 2026, half.3)]),
+            "half"
+        );
+    }
+
+    #[test]
+    fn fr_rep_011_a_session_behind_all_athletes_has_a_record_as_the_strongest() {
+        let input = session(60, 500, 5200);
+        let field: (&str, &str, u16, &[u32]) = ("field", "field", 2026, &[5800, 5600]);
+        let high: (&str, &str, u16, &[u32]) = ("high", "record", 2024, &[5900]);
+        let low: (&str, &str, u16, &[u32]) = ("low", "record", 2024, &[5500]);
+        assert_eq!(strongest_id(&input, &[field, high, low]), "low");
+        assert_eq!(strongest_id(&input, &[field]), "");
     }
 
     /// Scores outside the range of the competition.

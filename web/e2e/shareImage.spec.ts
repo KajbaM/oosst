@@ -159,6 +159,11 @@ test('FR-REP-011 The share image compares the session with a competition', async
   await choice.selectOption({ label: 'World record, men (2009)' });
   await expect(texts.last()).toHaveText(/^\d+\.\d % of the world record, men\. .* record 594 \(2009\)$/);
 
+  // The automatic choice names the result that it selected.
+  await choice.selectOption({ label: 'Automatic: the strongest comparison' });
+  await expect(texts.last()).toHaveText(/^(Place \d+ of \d+ Paris 2024|\d+\.\d % of the world record)/);
+  await choice.selectOption({ label: 'World record, men (2009)' });
+
   // The browser keeps the choice for the next image.
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Share image' }).click();

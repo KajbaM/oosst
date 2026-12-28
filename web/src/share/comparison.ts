@@ -31,6 +31,8 @@ export interface Comparison {
   marks: number[];
   average_mark: number | null;
   mark: number;
+  /** The comparison that shows the session best. */
+  strongest: boolean;
 }
 
 export interface ComparisonText {
@@ -65,6 +67,23 @@ export function sessionComparisons(
   ) as { ok: true; result: Comparison[] } | { ok: false; message: string };
   if (!answer.ok) throw new Error(answer.message);
   return answer.result;
+}
+
+/**
+ * The choice of the strongest comparison of each session. The core accepts
+ * no id without a visible character, so a result cannot have this value.
+ */
+export const STRONGEST_COMPARISON = ' ';
+
+/** The comparison of a choice, or `null` when the session does not have it. */
+export function chosenComparison(
+  comparisons: Comparison[],
+  choice: string | null | undefined,
+): Comparison | null {
+  const chosen = comparisons.find(({ id, strongest }) =>
+    choice === STRONGEST_COMPARISON ? strongest : id === choice,
+  );
+  return chosen ?? null;
 }
 
 /** The name of a comparison in the list of choices. */
