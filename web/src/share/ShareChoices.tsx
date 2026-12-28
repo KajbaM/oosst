@@ -1,4 +1,5 @@
 import { t } from '../i18n';
+import { comparisonName, type Comparison } from './comparison';
 import { highlightText, type Highlight, type HighlightKind, type ShareScores } from './highlights';
 import type { ShareFormat } from './shareImage';
 import { MAX_FACTS, shareFacts, type ShareOptions } from './shareOptions';
@@ -32,6 +33,7 @@ export default function ShareChoices({
   options,
   scores,
   found,
+  comparisons,
   showName,
   onChange,
   onShowName,
@@ -41,6 +43,8 @@ export default function ShareChoices({
   scores: ShareScores;
   /** All facts of the session, the strongest one first. */
   found: Highlight[];
+  /** The results that fit the session (FR-REP-011). */
+  comparisons: Comparison[];
   /** `null` for a session without a shooter. */
   showName: boolean | null;
   onChange: (options: ShareOptions) => void;
@@ -103,6 +107,23 @@ export default function ShareChoices({
           {t('share.facts.automatic')}
         </button>
       </fieldset>
+      <label>
+        {t('share.comparison')}
+        <select
+          value={comparisons.find(({ id }) => id === options.comparison)?.id ?? ''}
+          disabled={comparisons.length === 0}
+          onChange={(event) => set({ comparison: event.target.value || null })}
+        >
+          <option value="">
+            {t(comparisons.length === 0 ? 'share.comparison.missing' : 'share.comparison.none')}
+          </option>
+          {comparisons.map((comparison) => (
+            <option key={comparison.id} value={comparison.id}>
+              {comparisonName(comparison)}
+            </option>
+          ))}
+        </select>
+      </label>
       <label>
         {t('share.picture')}
         <select

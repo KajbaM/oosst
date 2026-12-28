@@ -18,9 +18,22 @@ export type ShareFormat = 'portrait' | 'story';
 export const SHARE_WIDTH = 1080;
 export const SHARE_HEIGHT: Record<ShareFormat, number> = { portrait: 1350, story: 1920 };
 
+export interface ComparisonBanner {
+  value: string;
+  label: string;
+  note: string;
+  /** The scores of the competition and of the session on the scale, from 0 to 1. */
+  marks: number[];
+  mark: number;
+  /** A record: the scale is a bar from zero. */
+  bar: boolean;
+}
+
 export interface ShareContent {
   headline: { value: string; label: string };
   facts: { value: string; label: string }[];
+  /** The banner of the comparison with international results, or `null` (FR-REP-011). */
+  comparison: ComparisonBanner | null;
   /** The session name on the target, or `null`. */
   title: string | null;
   /** The line below the mark, for example the discipline and the date. */
@@ -131,6 +144,55 @@ function mark(context: Context, x: number, y: number, size: number) {
   }
   context.stroke();
   context.restore();
+}
+
+const BANNER_HEIGHT = 158;
+
+/** The comparison: the place or the percent, its words, and the scale of the scores. */
+function banner(context: Context, content: ComparisonBanner, x: number, y: number, width: number) {
+  rounded(context, x, y, width, BANNER_HEIGHT, 20);
+  context.fillStyle = COLORS.panel;
+  context.fill();
+  context.strokeStyle = COLORS.accent;
+  context.lineWidth = 2;
+  context.stroke();
+  const left = x + 28;
+  const inner = width - 56;
+  const valueWidth = line(context, content.value, left, y + 70, {
+    size: 50,
+    width: inner * 0.45,
+    weight: 800,
+    color: COLORS.accent,
+  });
+  const textX = left + valueWidth + 28;
+  const textWidth = x + width - 28 - textX;
+  line(context, content.label, textX, y + 46, { size: 30, width: textWidth, weight: 700 });
+  line(context, content.note, textX, y + 80, { size: 23, width: textWidth, color: COLORS.soft });
+
+  const scaleY = y + 124;
+  const at = (position: number) => left + position * inner;
+  context.lineCap = 'round';
+  const stroke = (from: number, to: number, color: string, lineWidth: number) => {
+    context.beginPath();
+    context.moveTo(at(from), scaleY);
+    context.lineTo(at(to), scaleY);
+    context.strokeStyle = color;
+    context.lineWidth = lineWidth;
+    context.stroke();
+  };
+  stroke(0, 1, COLORS.line, content.bar ? 14 : 4);
+  if (content.bar) stroke(0, content.mark, COLORS.accent, 14);
+  context.fillStyle = content.bar ? COLORS.text : COLORS.soft;
+  // Equal scores of the competition have one line.
+  for (const position of content.marks) context.fillRect(at(position) - 2, scaleY - 13, 4, 26);
+  context.beginPath();
+  context.arc(at(content.mark), scaleY, 13, 0, Math.PI * 2);
+  context.fillStyle = COLORS.best;
+  context.fill();
+  context.strokeStyle = COLORS.text;
+  context.lineWidth = 3;
+  context.stroke();
+  context.lineCap = 'butt';
 }
 
 type Picture = Pick<ShareContent, 'target' | 'shots' | 'trace'>;
@@ -276,7 +338,8 @@ export function drawShareImage(
   const footer = height - (story ? 220 : 54);
   const tilesTop = footer - 66 - tilesHeight;
   const panelTop = headline + (story ? 60 : 40);
-  const panelHeight = tilesTop - 28 - panelTop;
+  const bannerTop = tilesTop - (rows ? gap : 0) - BANNER_HEIGHT;
+  const panelHeight = (content.comparison ? bannerTop : tilesTop) - 28 - panelTop;
   const side = Math.max(inner, panelHeight);
   context.save();
   rounded(context, MARGIN, panelTop, inner, panelHeight, 28);
@@ -297,6 +360,8 @@ export function drawShareImage(
   // The dot has the colour of the shots that the text names.
   const dot = content.trace || content.shots.length === 1 ? COLORS.best : COLORS.accent;
   chip(context, content.caption, MARGIN + 20, panelTop + panelHeight - 78, inner - 40, dot);
+
+  if (content.comparison) banner(context, content.comparison, MARGIN, bannerTop, inner);
 
   // The other highlights. The first row has the larger number of tiles.
   const perRow = Math.ceil(content.facts.length / Math.max(rows, 1));

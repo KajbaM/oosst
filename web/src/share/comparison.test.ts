@@ -1,0 +1,70 @@
+/// <reference types="node" />
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { initSync } from '../../pkg/oosst_wasm';
+import type { Shot } from '../types';
+import { comparisonName, comparisonText, sessionComparisons } from './comparison';
+import { DEFAULT_SHARE_OPTIONS, isShareOptions } from './shareOptions';
+
+const shots = (count: number, tenths: number) =>
+  Array.from(
+    { length: count },
+    (_, index) =>
+      ({
+        id: index + 1,
+        number: index + 1,
+        t_us: (index + 1) * 1_000_000,
+        x_mm: 0,
+        y_mm: 0,
+        score_int: Math.floor(tenths / 10),
+        score_tenths: tenths,
+        inner_ten: tenths >= 104,
+        kind: 'match',
+        status: 'valid',
+      }) as Shot,
+  );
+
+beforeAll(() => {
+  const here = dirname(fileURLToPath(import.meta.url));
+  initSync({ module: readFileSync(resolve(here, '../../pkg/oosst_wasm_bg.wasm')) });
+});
+
+const find = (discipline: string | null, target: string, session: Shot[], id: string) =>
+  sessionComparisons(discipline, target, session).find((comparison) => comparison.id === id)!;
+
+describe('FR-REP-011 comparison with international results', () => {
+  it('fr_rep_011_a_field_gives_the_place_and_the_average_over_its_shots', () => {
+    const men = find('10m_air_pistol', 'issf_10m_air_pistol', shots(20, 95), 'paris_2024_10m_air_pistol_men');
+    expect(comparisonName(men)).toBe("Paris 2024 Olympics, men's qualification");
+    expect(comparisonText(men)).toEqual({
+      value: 'Place 34 of 34',
+      label: "Paris 2024 Olympics, men's qualification",
+      note: '540 at this average over 60 shots · best 584',
+    });
+  });
+
+  it('fr_rep_011_a_record_gives_the_percent', () => {
+    const record = find(null, 'issf_10m_air_rifle', shots(60, 100), 'world_record_10m_air_rifle_men');
+    expect(comparisonName(record)).toBe('World record, men (2023)');
+    expect(comparisonText(record)).toEqual({
+      value: '94.0 %',
+      label: 'of the world record, men',
+      note: 'Total 600.0 · record 637.9 (2023)',
+    });
+  });
+
+  it('fr_rep_011_few_shots_or_another_discipline_have_no_comparison', () => {
+    expect(sessionComparisons('10m_air_pistol', 'issf_10m_air_pistol', shots(9, 95))).toEqual([]);
+    expect(sessionComparisons('50m_pistol', 'issf_25m_precision_pistol', shots(60, 95))).toEqual([]);
+  });
+
+  it('fr_rep_011_stored_choices_of_an_older_version_stay_valid', () => {
+    const older: Record<string, unknown> = { ...DEFAULT_SHARE_OPTIONS };
+    delete older.comparison;
+    expect(isShareOptions(older)).toBe(true);
+    expect(isShareOptions({ ...older, comparison: 'unknown_result' })).toBe(true);
+    expect(isShareOptions({ ...older, comparison: 7 })).toBe(false);
+  });
+});

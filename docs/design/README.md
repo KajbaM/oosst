@@ -55,6 +55,7 @@ This folder is the narrative specification of OOSST. Everything learned from fiv
 - `data/targets/*.json`: ISSF target definitions (schema `schemas/target.v1.schema.json`).
 - `data/presets/*.json`: session mode presets (schema `schemas/preset.v1.schema.json`).
 - `data/disciplines.json`: disciplines (distance, height, projectile, scoring, presets) (schema `schemas/disciplines.v1.schema.json`).
+- `data/comparisons.json`: world records and competition results for the share image (`11` §6.2), with their sources. A core test checks it.
 - `data/scoring-test-vectors.json`: generated scoring vectors.
 
 All JSON data files validate against their schemas.
