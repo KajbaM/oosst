@@ -617,6 +617,11 @@ Calibration wizard, implementation status (FR-CAL-007, `10` §6, `12` §3.5):
 Disciplines, implementation status (FR-SES-001, FR-SCO-006):
 - `GET /api/v1/disciplines` returns `{disciplines}`: the documents of `data/disciplines.json` in file order. They are read-only.
 
+Comparison results, implementation status (FR-REP-012; added 2026-12-28):
+- `GET /api/v1/comparisons` returns `{imported}`: the imported document (`11` §6.2) or `null`. The built-in results are in the core.
+- `PUT /api/v1/comparisons` takes a document and replaces the imported one. It returns `{imported}`. A document that is not valid gets 400 `invalid_args` with the reason.
+- `DELETE /api/v1/comparisons` removes the imported document (204).
+
 Presets, implementation status (FR-MOD-002, FR-MOD-005; added 2026-11-17):
 - The 14 built-in presets of `12` §5 come from the application bundle. They are read-only. Custom and imported presets are in the library table `mode_preset` (`16` §4.2).
 - `GET /api/v1/presets` returns an array: the built-in presets in `12` §5 order, then the custom and imported presets ordered by name. Each item has `id`, `name`, `source` (`builtin`, `custom` or `imported`), `discipline`, `start` and `phases` (`kind`, `label`, `shot_kind`).
@@ -832,6 +837,7 @@ Presets, implementation status (FR-MOD-002, FR-MOD-005; added 2026-11-17):
 | `/api/v1/calibration/wizard/accept` | `POST` owner |
 | `/api/v1/calibration/wizard/retry` | `POST` owner |
 | `/api/v1/calibration/wizard/skip` | `POST` owner |
+| `/api/v1/comparisons` | `GET` read, `PUT` coach, `DELETE` coach |
 | `/api/v1/data` | `GET` owner |
 | `/api/v1/data/backup` | `POST` owner |
 | `/api/v1/data/backups/{name}` | `DELETE` owner |

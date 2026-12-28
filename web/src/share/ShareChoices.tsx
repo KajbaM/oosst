@@ -1,5 +1,6 @@
+import type { ReactNode } from 'react';
 import { t } from '../i18n';
-import { comparisonName, type Comparison } from './comparison';
+import { comparisonGroups, comparisonName, type Comparison } from './comparison';
 import { highlightText, type Highlight, type HighlightKind, type ShareScores } from './highlights';
 import type { ShareFormat } from './shareImage';
 import { MAX_FACTS, shareFacts, type ShareOptions } from './shareOptions';
@@ -37,6 +38,7 @@ export default function ShareChoices({
   showName,
   onChange,
   onShowName,
+  children,
 }: {
   options: ShareOptions;
   /** The scores that the image shows. */
@@ -49,6 +51,8 @@ export default function ShareChoices({
   showName: boolean | null;
   onChange: (options: ShareOptions) => void;
   onShowName: (show: boolean) => void;
+  /** The import of comparison results, below their choice. */
+  children?: ReactNode;
 }) {
   const set = (change: Partial<ShareOptions>) => onChange({ ...options, ...change });
   const text = (fact: Highlight) => t('share.previewText', highlightText(fact, scores));
@@ -117,13 +121,18 @@ export default function ShareChoices({
           <option value="">
             {t(comparisons.length === 0 ? 'share.comparison.missing' : 'share.comparison.none')}
           </option>
-          {comparisons.map((comparison) => (
-            <option key={comparison.id} value={comparison.id}>
-              {comparisonName(comparison)}
-            </option>
+          {comparisonGroups(comparisons).map(({ label, items }) => (
+            <optgroup key={label} label={label}>
+              {items.map((comparison) => (
+                <option key={comparison.id} value={comparison.id}>
+                  {comparisonName(comparison)}
+                </option>
+              ))}
+            </optgroup>
           ))}
         </select>
       </label>
+      {children}
       <label>
         {t('share.picture')}
         <select

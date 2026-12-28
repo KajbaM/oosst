@@ -16,7 +16,8 @@ import { resultShots } from '../shotNumbers';
 import { styledTrace } from '../traceSegments';
 import type { Target } from '../types';
 import { useLoad } from '../useLoad';
-import { comparisonText, sessionComparisons } from './comparison';
+import { comparisonText, sessionComparisons, type ImportedResults } from './comparison';
+import ComparisonFile from './ComparisonFile';
 import { fireText, highlightText, sessionHighlights } from './highlights';
 import ShareChoices from './ShareChoices';
 import { SHARE_HEIGHT, SHARE_WIDTH, drawShareImage, type ShareContent } from './shareImage';
@@ -63,12 +64,15 @@ export default function ShareDialog({
   target: sessionTarget,
   rows,
   controlMs,
+  canImport,
   onClose,
 }: {
   session: ExportSessionInput;
   target: Target;
   rows: { number: number; metrics: MetricValues }[];
   controlMs: number;
+  /** The role can import comparison results (FR-NET-003). */
+  canImport: boolean;
   onClose: () => void;
 }) {
   const { snapshot, started_utc: started, shooterName, disciplineName } = session;
@@ -85,6 +89,8 @@ export default function ShareDialog({
 
   const progress = useLoad<ProgressEntry[]>('/api/v1/history/progress');
   const about = useLoad<{ repository: string | null }>('/api/v1/about');
+  const ownResults = useLoad<{ imported: ImportedResults | null }>('/api/v1/comparisons');
+  const imported = ownResults.data?.imported ?? null;
   const shots = useMemo(() => resultShots(snapshot.shots), [snapshot.shots]);
   // Without the other sessions, the image has no personal best.
   const settled = progress.data !== null || progress.error !== null;
@@ -102,8 +108,8 @@ export default function ShareDialog({
   }, [found, headline, facts, scores]);
 
   const comparisons = useMemo(
-    () => sessionComparisons(snapshot.discipline_id ?? null, sessionTarget.id, shots),
-    [snapshot.discipline_id, sessionTarget.id, shots],
+    () => sessionComparisons(snapshot.discipline_id ?? null, sessionTarget.id, shots, imported),
+    [snapshot.discipline_id, sessionTarget.id, shots, imported],
   );
   const comparison = comparisons.find(({ id }) => id === options.comparison) ?? null;
 
@@ -275,7 +281,15 @@ export default function ShareDialog({
             showName={shooterName ? showName : null}
             onChange={setOptions}
             onShowName={setShowName}
-          />
+          >
+            <ComparisonFile
+              imported={imported}
+              loadError={ownResults.error}
+              canImport={canImport}
+              repository={about.data?.repository ?? null}
+              onChanged={ownResults.reload}
+            />
+          </ShareChoices>
         </div>
         {error && (
           <div className="dialog-error" role="alert">

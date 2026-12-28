@@ -37,14 +37,26 @@ export interface ComparisonText {
   note: string;
 }
 
-/** The comparisons that fit the discipline and the shots of a session. */
+/** The results that the user imported (FR-REP-012, `GET /api/v1/comparisons`). */
+export interface ImportedResults {
+  name: string;
+  results: unknown[];
+}
+
+/**
+ * The comparisons that fit the discipline and the shots of a session, with
+ * the built-in and the imported results.
+ */
 export function sessionComparisons(
   disciplineId: string | null,
   targetId: string,
   shots: Shot[],
+  imported: ImportedResults | null = null,
 ): Comparison[] {
   const answer = JSON.parse(
-    session_comparisons_json(JSON.stringify({ discipline_id: disciplineId, target_id: targetId, shots })),
+    session_comparisons_json(
+      JSON.stringify({ discipline_id: disciplineId, target_id: targetId, shots, imported }),
+    ),
   ) as { ok: true; result: Comparison[] } | { ok: false; message: string };
   if (!answer.ok) throw new Error(answer.message);
   return answer.result;
@@ -54,6 +66,17 @@ export function sessionComparisons(
 export function comparisonName({ kind, name, year }: Comparison): string {
   const text = kind === 'record' ? t('share.comparison.recordName', { name, year }) : name;
   return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** The groups of the list of choices: the records, then each year, the newest one first. */
+export function comparisonGroups(comparisons: Comparison[]): { label: string; items: Comparison[] }[] {
+  const records = comparisons.filter(({ kind }) => kind === 'record');
+  const fields = comparisons.filter(({ kind }) => kind === 'field');
+  const years = [...new Set(fields.map(({ year }) => year))].sort((a, b) => b - a);
+  return [
+    { label: t('share.comparison.records'), items: records },
+    ...years.map((year) => ({ label: String(year), items: fields.filter((field) => field.year === year) })),
+  ].filter(({ items }) => items.length > 0);
 }
 
 /** For example "Place 14 of 34" and "Paris 2024 Olympics, men's qualification". */

@@ -149,6 +149,7 @@ describe('FR-NET-003 role in the UI', () => {
       historyRecalibrate: value,
       historyCorrect: value,
       historyExclude: value,
+      comparisonImport: value,
       historyShotDelay: value,
       calibrationWizard: value,
       teachShots: value,

@@ -21,6 +21,7 @@ mod camera;
 mod camera_api;
 mod camera_opener;
 mod cli;
+mod comparisons_api;
 mod connections;
 mod data_api;
 mod dataset_io;

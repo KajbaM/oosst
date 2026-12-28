@@ -165,4 +165,41 @@ test('FR-REP-011 The share image compares the session with a competition', async
   await expect(choice).toHaveValue('world_record_10m_air_pistol_men');
   await choice.selectOption('');
   await expect.poll(async () => (await look(canvas)).sum).toBe(without.sum);
+
+  // The results of a club from a file (FR-REP-012).
+  const club = {
+    schema: 'oosst.comparisons.v1',
+    name: 'Our club',
+    updated: '2026-12-28',
+    results: [
+      {
+        id: 'club_2026',
+        kind: 'field',
+        discipline_id: '10m_air_pistol',
+        target_id: 'issf_10m_air_pistol',
+        name: 'club championship',
+        year: 2026,
+        shots: 20,
+        scoring: 'integer',
+        scores_tenths: [1900, 1850],
+        source: 'The result list of the club',
+      },
+    ],
+  };
+  const load = (results: object) =>
+    dialog.getByLabel('Import results').setInputFiles({
+      name: 'club.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(results)),
+    });
+  await load({ ...club, schema: 'other' });
+  await expect(dialog.getByRole('alert')).toContainText('The schema must be oosst.comparisons.v1');
+  await load(club);
+  await expect(dialog.getByText('Imported: Our club, results: 1')).toBeVisible();
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
+  await choice.selectOption({ label: 'Club championship' });
+  await expect(texts.last()).toHaveText(/^Place \d of 3 club championship\. Total \d+ · best 190$/);
+  await dialog.getByRole('button', { name: 'Remove imported results' }).click();
+  await expect(choice).toHaveValue('');
+  await expect(choice.getByRole('option', { name: 'Club championship' })).toHaveCount(0);
 });

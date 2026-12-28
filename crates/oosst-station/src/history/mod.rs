@@ -31,6 +31,7 @@ mod audio;
 pub mod backups;
 pub mod calibration;
 pub mod collected;
+mod comparisons;
 pub mod correction;
 pub mod custom_targets;
 pub mod delay;
@@ -384,6 +385,8 @@ enum Op {
     /// Store or delete (`None`) a selected sensor: device id, selection
     /// (FR-SEN-002).
     SelectSensor(String, Option<crate::sensors::Selection>),
+    /// Store or delete (`None`) the imported comparison results (FR-REP-012).
+    Comparisons(Option<oosst_core::comparison::ReferenceResults>),
     /// Panics in the writer thread (NFR-REL-017).
     #[cfg(test)]
     Panic,
@@ -1014,6 +1017,14 @@ impl HistoryWriter {
         self.send(Op::SelectSensor(id, selection)).await.map(|_| ())
     }
 
+    /// Stores the imported comparison results; `None` removes them (FR-REP-012).
+    pub async fn store_comparisons(
+        &self,
+        document: Option<oosst_core::comparison::ReferenceResults>,
+    ) -> Result<(), String> {
+        self.send(Op::Comparisons(document)).await.map(|_| ())
+    }
+
     /// Stores a row of the collection journal of a hub (FR-HUB-007).
     pub async fn collected(
         &self,
@@ -1304,6 +1315,7 @@ impl Writer {
             Op::SelectSensor(id, selection) => {
                 sensors::store(&self.connection, id, selection.as_ref())
             }
+            Op::Comparisons(document) => comparisons::store(&self.connection, document.as_ref()),
             Op::Collected(station, session, entry) => {
                 collected::store(&self.connection, station, session, entry)
             }

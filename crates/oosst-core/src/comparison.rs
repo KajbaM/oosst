@@ -5,14 +5,22 @@
 //! each with its public source. It has no names of athletes. The rule
 //! changes no value of the session. A session with another number of shots
 //! than the competition is compared by its average ("pace").
+//!
+//! The user can import an own document (FR-REP-012). It has the same schema.
 
 use crate::highlights::AVERAGE_MIN_SHOTS;
 use crate::session_stats::{session_statistics, SessionShot, SessionStatsOptions};
 use crate::settings::ScoreMode;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 
 const DATA: &str = include_str!("../../../data/comparisons.json");
 pub const SCHEMA: &str = "oosst.comparisons.v1";
+/// The limits of a document, so that an import stays small.
+const MAX_RESULTS: usize = 5000;
+const MAX_SCORES: usize = 1000;
+const MAX_SHOTS: u32 = 1000;
+const MAX_TEXT: usize = 120;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -58,17 +66,37 @@ impl ReferenceResults {
     /// Reads and checks a document.
     pub fn parse(json: &str) -> Result<Self, String> {
         let document: Self = serde_json::from_str(json).map_err(|error| error.to_string())?;
-        if document.schema != SCHEMA {
+        document.check()?;
+        Ok(document)
+    }
+
+    /// Checks the values of a document that is already typed.
+    pub fn check(&self) -> Result<(), String> {
+        if self.schema != SCHEMA {
             return Err(format!("The schema must be {SCHEMA}"));
         }
-        for result in &document.results {
+        let text = |text: &str| !text.trim().is_empty() && text.chars().count() <= MAX_TEXT;
+        if !text(&self.name) {
+            return Err(format!("name: 1 to {MAX_TEXT} characters"));
+        }
+        if self.results.is_empty() || self.results.len() > MAX_RESULTS {
+            return Err(format!("results: 1 to {MAX_RESULTS} results"));
+        }
+        let mut ids = BTreeSet::new();
+        for result in &self.results {
             let highest = result.shots.saturating_mul(match result.scoring {
                 ScoreMode::Integer => 100,
                 ScoreMode::Decimal => 109,
             });
             let scores = &result.scores_tenths;
-            let problem = if result.shots == 0 {
-                "no shots"
+            let problem = if !text(&result.id) || !text(&result.name) {
+                "id and name need 1 to 120 characters"
+            } else if !ids.insert(&result.id) {
+                "two results have this id"
+            } else if result.shots == 0 || result.shots > MAX_SHOTS {
+                "shots must be from 1 to 1000"
+            } else if scores.len() > MAX_SCORES {
+                "more than 1000 scores"
             } else if scores.is_empty() {
                 "no scores"
             } else if result.kind == ComparisonKind::Record && scores.len() != 1 {
@@ -84,7 +112,7 @@ impl ReferenceResults {
             };
             return Err(format!("{}: {problem}", result.id));
         }
-        Ok(document)
+        Ok(())
     }
 }
 
@@ -95,6 +123,9 @@ pub struct ComparisonInput {
     pub discipline_id: Option<String>,
     pub target_id: String,
     pub shots: Vec<SessionShot>,
+    /// The document that the user imported (FR-REP-012).
+    #[serde(default)]
+    pub imported: Option<ReferenceResults>,
 }
 
 /// The totals of the session, as its statistics show them.
@@ -132,9 +163,20 @@ pub struct Comparison {
     pub mark: f64,
 }
 
-/// The comparisons of a session with the built-in results, in file order.
+/// The comparisons of a session with the built-in and the imported results,
+/// in file order. An imported result replaces the built-in one with its id.
 pub fn session_comparisons(input: &ComparisonInput) -> Result<Vec<Comparison>, String> {
-    Ok(compare(input, &ReferenceResults::parse(DATA)?.results))
+    let mut results = ReferenceResults::parse(DATA)?.results;
+    if let Some(imported) = &input.imported {
+        imported.check()?;
+        for result in &imported.results {
+            match results.iter_mut().find(|known| known.id == result.id) {
+                Some(known) => *known = result.clone(),
+                None => results.push(result.clone()),
+            }
+        }
+    }
+    Ok(compare(input, &results))
 }
 
 /// The comparisons with the `results` of the discipline of the session.
@@ -311,6 +353,44 @@ mod tests {
         assert!(with("[5940]", "[6010]").contains("not possible"));
         assert!(with("[5940]", "[]").contains("no scores"));
         assert!(with("[5840, 5810", "[5810, 5840").contains("not first"));
-        assert!(with("\"shots\": 60", "\"shots\": 0").contains("no shots"));
+        assert!(with("\"shots\": 60", "\"shots\": 0").contains("shots must be"));
+        let second = "paris_2024_10m_air_pistol_men";
+        assert!(with(second, "world_record_10m_air_pistol_men").contains("two results"));
+        assert!(with("\"world record, men\"", "\" \"").contains("120 characters"));
+    }
+
+    /// Scenario "Own results": a new result is added, and a result with a
+    /// known id replaces the built-in one.
+    #[test]
+    fn fr_rep_012_imported_results_are_added_or_replace_known_ones() {
+        let club = |id: &str| ReferenceResult {
+            id: id.into(),
+            kind: ComparisonKind::Field,
+            discipline_id: "10m_air_pistol".into(),
+            target_id: None,
+            name: "club championship".into(),
+            year: 2026,
+            shots: 40,
+            scoring: ScoreMode::Integer,
+            scores_tenths: vec![3800, 3700, 3600],
+            source: "The result list of the club".into(),
+        };
+        let mut input = session(40, 372, 3900);
+        let built_in = session_comparisons(&input).unwrap().len();
+        input.imported = Some(ReferenceResults {
+            schema: SCHEMA.into(),
+            name: "Our club".into(),
+            updated: "2026-12-28".into(),
+            results: vec![club("club_2026"), club(PARIS)],
+        });
+        assert_eq!(session_comparisons(&input).unwrap().len(), built_in + 1);
+        let own = find(&input, "club_2026");
+        assert_eq!(
+            (own.place, own.places, own.same_shots),
+            (Some(2), Some(4), true)
+        );
+        assert_eq!(find(&input, PARIS).name, "club championship");
+        input.imported.as_mut().unwrap().results[0].shots = 0;
+        assert!(session_comparisons(&input).is_err());
     }
 }

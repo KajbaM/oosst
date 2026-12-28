@@ -30,6 +30,16 @@ If the spreadsheet puts all values in one column, or shows a position that is 10
 
 The image shows your name only when you turn on **Show the shooter name**. The browser keeps the other choices for your next image. OOSST does not send the image. You decide where it goes.
 
+### Compare with your own results
+
+You can add results to the **Comparison** list, for example the championship of your club or a national record.
+
+1. Make a JSON file with the results. The link **Newest results of the project** in the dialog shows an example. The schema is `oosst.comparisons.v1`.
+2. In the **Share image** dialog, click **Import results** and select the file.
+3. Select the result under **Comparison**.
+
+`scores_tenths` has each score multiplied by 10, the highest score first. A new import replaces the file before it. **Remove imported results** goes back to the results of OOSST. OOSST does not download results from the internet.
+
 ## Import a session file
 
 In History, click **Import session file** and select the `.oosst` file. If the library has the same session with other content, OOSST asks **Replace**, **Copy** or **Cancel**. **Copy** keeps the stored session and imports the file as a new session.

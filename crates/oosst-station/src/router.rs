@@ -1,9 +1,9 @@
 //! The HTTP router of the station and its request layers (docs/17 §4).
 
 use crate::{
-    about_api, access, archive_api, audio_api::*, calibration_api, camera_api::*, data_api,
-    diagnostics, disciplines, equipment_api, history_api::*, hub_mode, hub_pairing, hub_range,
-    hub_relay, hub_stations_api, info, network_api, notes_api, pairing_api, presets_api,
+    about_api, access, archive_api, audio_api::*, calibration_api, camera_api::*, comparisons_api,
+    data_api, diagnostics, disciplines, equipment_api, history_api::*, hub_mode, hub_pairing,
+    hub_range, hub_relay, hub_stations_api, info, network_api, notes_api, pairing_api, presets_api,
     ranges_api, readiness_api, security, sensors, session_api, sessions_api, settings_api::*,
     settings_transfer, shooters_api, sim, sources, targets_api, web_assets, wizard_api, ws, zero,
     AppState,
@@ -268,6 +268,12 @@ pub(crate) fn router(state: AppState, policy: security::SharedPolicy) -> Router 
             get(session_api::session).post(session_api::new_session),
         )
         .route("/api/v1/disciplines", get(disciplines::list))
+        .route(
+            "/api/v1/comparisons",
+            get(comparisons_api::get)
+                .put(comparisons_api::put)
+                .delete(comparisons_api::delete),
+        )
         .route(
             "/api/v1/presets",
             get(presets_api::list).post(presets_api::create),
