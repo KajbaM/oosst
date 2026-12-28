@@ -32,7 +32,7 @@ All settings fields have the same form. Under each field, a hint shows the defau
 
 When a value is not the default, a line under the field shows where the value comes from: **Source: app settings** or **Source: equipment profile** and the name of the profile. A field with the default value shows no such line.
 
-Some values of **Detection** are a part of the camera image: **Jump tolerance**, **Minimum radius**, **Maximum radius** and **Inlier tolerance**. These fields show the unit **% of image width** next to the value. Under the field, a line shows the value in pixels of the active camera mode, for example "38.4 px in the active camera mode (1280 px wide)". When no camera mode is active, the field shows only the unit. When you change the camera mode, these values stay correct, so you do not set them again. These four fields show only in the advanced mode.
+Some values of **Detection** are a part of the camera image: **Jump tolerance**, **Minimum radius**, **Maximum radius** and **Inlier tolerance**. These fields show the unit **% of image width** next to the value. Under the field, a line shows the value in pixels of the active camera mode, for example "38.4 px in the active camera mode (1280 px wide)". To enter these values in pixels, click **Use px** next to the unit. Click **Use %** to go back. When no camera mode is active, the field shows only the unit. When you change the camera mode, these values stay correct, so you do not set them again. These four fields show only in the advanced mode.
 
 A change applies at once. There is no **Apply** button.
 

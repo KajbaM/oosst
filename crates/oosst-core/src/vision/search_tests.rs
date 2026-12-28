@@ -197,3 +197,85 @@ fn fr_det_015_a_disc_at_the_frame_edge_and_a_room_without_a_disc() {
     let limit = settings.gate.min_confidence;
     assert!(found.iter().all(|c| c.confidence < limit), "{found:?}");
 }
+
+/// Default settings with manual radius limits, % of the image width.
+fn manual(r_min_pct: f64, r_max_pct: f64) -> Settings {
+    let mut settings = Settings::default();
+    settings.d1.radius_limits = crate::settings::RadiusLimits::Manual;
+    settings.d1.r_min_pct = r_min_pct;
+    settings.d1.r_max_pct = r_max_pct;
+    settings
+}
+
+/// The larger dark disc has the better contrast, but only the smaller one
+/// is in the limits of the user. A calibration for the larger disc does
+/// not change that.
+#[test]
+fn fr_det_017_the_search_finds_only_discs_in_the_manual_limits() {
+    let mut data = room(3, Some((1300.0, 500.0, 60.0)), 6.0);
+    let (u, v, r) = (400.0, 600.0, 150.0);
+    for (i, pixel) in data.iter_mut().enumerate() {
+        let (x, y) = ((i % 1920) as f64, (i / 1920) as f64);
+        if (x - u).abs() < 300.0 && (y - v).abs() < 300.0 {
+            *pixel = if libm::hypot(x - u, y - v) < r {
+                15
+            } else {
+                200
+            };
+        }
+    }
+    let frame = LumaFrame::packed(SIZE.0, SIZE.1, &data).unwrap();
+    let centres = |settings: &Settings, hints: &Hints| -> Vec<(f64, f64)> {
+        let detector = cascade(settings);
+        FrameSearch::from_settings(settings)
+            .with(&detector)
+            .detect(&frame, &frame.full_roi(), hints)
+            .iter()
+            .filter(|c| c.confidence >= settings.gate.min_confidence)
+            .map(|c| (c.u, c.v))
+            .collect()
+    };
+    let near = |found: &[(f64, f64)], u: f64, v: f64| {
+        found.iter().any(|&(x, y)| libm::hypot(x - u, y - v) < 2.0)
+    };
+    // 2.6 % to 3.6 % of 1920 px: 50 px to 69 px.
+    let limited = centres(&manual(2.6, 3.6), &Hints::default());
+    assert!(near(&limited, 1300.0, 500.0), "{limited:?}");
+    assert!(!near(&limited, u, v), "{limited:?}");
+    let automatic = centres(&Settings::default(), &Hints::default());
+    assert!(near(&automatic, u, v), "{automatic:?}");
+}
+
+#[test]
+fn fr_det_017_manual_limits_replace_the_limits_of_the_locked_scale() {
+    let settings = manual(2.0, 10.0);
+    let d1 = D1::new(settings.d1.clone());
+    assert_eq!(d1.radius_limits(Some(85.0), 1000), (20.0, 100.0));
+    assert_eq!(d1.radius_limits(None, 1000), (20.0, 100.0));
+    assert_eq!(d1.window_radius(None, 1000), Some(100.0));
+    let automatic = D1::new(Settings::default().d1);
+    assert_eq!(automatic.radius_limits(Some(40.0), 1000), (30.0, 50.0));
+    assert_eq!(automatic.window_radius(None, 1000), None);
+}
+
+#[test]
+fn fr_det_017_a_calibration_outside_the_limits_is_not_expected() {
+    use super::super::ScaleHints;
+    let scale = ScaleHints {
+        r_expected: Some(85.0),
+        radius_locked: true,
+        px_per_mm: Some(1.4),
+    };
+    let inside = manual(4.0, 5.0);
+    assert_eq!(scale.with_limits(&inside.d1, 1920), scale);
+    let outside = manual(2.0, 3.0);
+    assert_eq!(
+        scale.with_limits(&outside.d1, 1920),
+        ScaleHints {
+            r_expected: None,
+            radius_locked: false,
+            px_per_mm: Some(1.4),
+        }
+    );
+    assert_eq!(scale.with_limits(&Settings::default().d1, 100), scale);
+}

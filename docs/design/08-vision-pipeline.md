@@ -89,6 +89,7 @@ Methods **D1** and **D2** are mandatory. **D3** is mandatory for acquisition. A 
 5. **Connected components** (8-connectivity) with stats: area A, bounding box, first and second moments, perimeter P (from the contour) and a border-touch flag.
 6. **Candidate filters.** All thresholds are configurable:
    - A within [π·r_min², π·r_max²]. r_min and r_max come from `d1.r_min_pct`/`d1.r_max_pct` (default 0.8 % and 45 % of the image width: 10.24 px and 576 px at 1280 px, 5.12 px and 288 px at 640 px), or **automatically ±25 % around r_expected** once the scale is locked.
+   - `d1.radius_limits = manual` (FR-DET-017, change `search-radius-limits`, 2026-12-28) always uses `d1.r_min_pct` and `d1.r_max_pct`, also with a locked scale. D1, D3 and the full-frame search (§3) use the same limits. The adaptive threshold without r_expected then uses a box of side 2·r_max. When the calibrated radius is outside the limits, the tracker does not expect it: the radius gate is off and the samples get `SCALE_UNLOCKED`. The scale in px per mm stays. `auto` is the default.
    - Circularity 4πA/P² ≥ `d1.min_circularity` (default 0.75). Border-touching blobs are exempt; see step 8.
    - Eccentricity from second moments ≤ `d1.max_eccentricity` (default 0.6).
 7. **Sub-pixel centre (weighted moments).**
@@ -126,7 +127,7 @@ Methods **D1** and **D2** are mandatory. **D3** is mandatory for acquisition. A 
 ### 4.3 D3 — Gradient Hough circle (acquisition and validation)
 - Runs on a ×2 downscaled frame.
 - Uses Sobel gradients; only pixels with gradient magnitude ≥ `d3.min_gradient` (default 20) vote.
-- Each edge pixel votes along its gradient direction **towards darker intensity** for radii in [r_min, r_max] into a centre accumulator. Without a locked scale, r_min and r_max are `d1.r_min_pct` and `d1.r_max_pct` of the frame width (§4.1); with a locked scale, r_expected ± 25 %. The accumulator is smoothed with a 3×3 box filter.
+- Each edge pixel votes along its gradient direction **towards darker intensity** for radii in [r_min, r_max] into a centre accumulator. Without a locked scale, or with `d1.radius_limits = manual`, r_min and r_max are `d1.r_min_pct` and `d1.r_max_pct` of the frame width (§4.1); with a locked scale, r_expected ± 25 %. The accumulator is smoothed with a 3×3 box filter.
 - For the top `d3.max_peaks` (default 5) centre peaks, a radius histogram picks the best r.
 - **Dark-interior validation:** the median interior intensity must be lower than the median of the annulus [1.1r, 1.4r] by at least `d3.min_contrast` (default 25 levels).
 - Output: candidates with confidence = normalised votes × contrast factor.
@@ -384,6 +385,7 @@ All parameters are live-adjustable in Settings → Detection. They are persisted
 | `d1.k_open` | 3 |
 | `d1.min_circularity` | 0.75 |
 | `d1.max_eccentricity` | 0.6 |
+| `d1.radius_limits` | `auto` |
 | `d1.r_min_pct` | 0.8 (% of image width) |
 | `d1.r_max_pct` | 45 (% of image width) |
 | `d2.rays` | 90 |

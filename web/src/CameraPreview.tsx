@@ -8,6 +8,7 @@ import {
   previewTransform,
   type PreviewOrientation,
 } from './previewOrientation';
+import { RadiusLimitsOverlay, type RadiusLimits } from './radiusLimits';
 import { pictureView, readPreview } from './previewStream';
 import { useLatest } from './useLatest';
 import { useLoad } from './useLoad';
@@ -27,6 +28,8 @@ interface Props {
   orientation?: PreviewOrientation | null;
   /** Raw frame size, for the fit of a quarter turn. */
   frameSize?: { width: number; height: number } | null;
+  /** The radius limits of the target search, drawn over the image (FR-DET-017). */
+  radiusLimits?: RadiusLimits | null;
   /** The preview fills the screen or a window (FR-SET-013). */
   large?: boolean;
   /** The preview stopped. `reason` is the reason of the station, or empty when it gave none. */
@@ -60,6 +63,7 @@ export default function CameraPreview({
   alt,
   orientation,
   frameSize,
+  radiusLimits,
   large = false,
   onError,
   onConfidence,
@@ -102,6 +106,7 @@ export default function CameraPreview({
         {debugView !== 'raw' && (
           <PreviewDebugOverlay view={debugView} targetId={targetId} onConfidence={onConfidence} />
         )}
+        {radiusLimits && frameSize && <RadiusLimitsOverlay limits={radiusLimits} frameSize={frameSize} />}
       </div>
     </div>
   );

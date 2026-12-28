@@ -593,6 +593,8 @@ export interface CameraCalibration {
   zero_x_mm: number;
   zero_y_mm: number;
   quality_warning: string | null;
+  /** Radius of the disc at the scale lock, px; `null`/absent for older calibrations. */
+  radius_px?: number | null;
   /** Unix ms of the last save; `null`/absent for older calibrations. */
   saved_unix_ms?: number | null;
 }

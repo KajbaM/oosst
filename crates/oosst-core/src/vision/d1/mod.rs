@@ -172,10 +172,14 @@ impl D1 {
         }
     }
 
-    /// Accepted radius range: ±25 % around `r_expected` once the scale is
+    /// Accepted radius range: the limits of the user (FR-DET-017), else
+    /// ±25 % around `r_expected` once the scale is
     /// locked, otherwise `d1.r_min_pct`..`d1.r_max_pct` of the frame
     /// `width` (appendix A, FR-DET-001).
     pub fn radius_limits(&self, r_expected: Option<f64>, width: u32) -> (f64, f64) {
+        if let Some(limits) = self.settings.manual_radius_px(width) {
+            return limits;
+        }
         match r_expected.filter(|r| *r > 0.0 && r.is_finite()) {
             Some(r) => (
                 r * (1.0 - LOCKED_RADIUS_BAND),
@@ -183,6 +187,16 @@ impl D1 {
             ),
             None => (self.settings.r_min_px(width), self.settings.r_max_px(width)),
         }
+    }
+
+    /// The half side of the window of the local mean: r_expected, or the
+    /// largest radius that the user set. `None` when no radius is known.
+    pub fn window_radius(&self, r_expected: Option<f64>, width: u32) -> Option<f64> {
+        r_expected.or_else(|| {
+            self.settings
+                .manual_radius_px(width)
+                .map(|(_, r_max)| r_max)
+        })
     }
 
     /// Runs D1 in `roi` (clipped to the frame), appending candidates best
@@ -209,7 +223,9 @@ impl D1 {
 
         // Steps 1–2: threshold and mask.
         let adaptive_half = match self.settings.threshold_mode {
-            ThresholdMode::Adaptive => r_expected.map(|r| libm::round(r) as usize),
+            ThresholdMode::Adaptive => self
+                .window_radius(r_expected, frame.width)
+                .map(|r| libm::round(r) as usize),
             _ => None,
         };
         if let Some(half) = adaptive_half {

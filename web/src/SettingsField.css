@@ -67,6 +67,10 @@
   color: var(--soft);
   white-space: nowrap;
 }
+.settings-field-unit-switch {
+  padding: 0 8px;
+  white-space: nowrap;
+}
 .settings-field-parts {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));

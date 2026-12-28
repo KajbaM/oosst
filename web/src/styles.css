@@ -2222,6 +2222,10 @@ td {
 .debug-prediction {
   stroke: var(--c-violet-67);
 }
+.radius-limit {
+  stroke: var(--c-amber-57-2);
+  stroke-dasharray: 8 5;
+}
 .debug-fit {
   stroke: var(--c-green-49);
   stroke-width: 2;

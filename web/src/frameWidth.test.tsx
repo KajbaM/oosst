@@ -7,7 +7,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { initSync } from '../pkg/oosst_wasm';
 import DetectorParameters from './DetectorParametersForm';
-import { FrameWidthContext, pxText } from './frameWidth';
+import { FrameWidthContext, pctInputText, pxInputText, pxText } from './frameWidth';
 import schema from './generated/settings.schema.json';
 import SettingsField from './SettingsField';
 import SettingsForm from './SettingsForm';
@@ -68,6 +68,7 @@ describe('FR-DET-001 FR-DET-002 FR-DET-008 settings in % of the image width', ()
     container.remove();
     vi.unstubAllGlobals();
     localStorage.removeItem('oosst.v1.view.ui_mode');
+    localStorage.removeItem('oosst.v1.view.settings.length_unit');
   });
 
   async function show(element: ReactElement) {
@@ -141,7 +142,7 @@ describe('FR-DET-001 FR-DET-002 FR-DET-008 settings in % of the image width', ()
   it('fr_det_001_fr_det_002_each_page_field_shows_the_unit_once', async () => {
     await show(
       <FrameWidthContext.Provider value={1280}>
-        <SettingsForm group="d1" />
+        <SettingsForm group="search" />
         <TrackingSettings />
         <DetectorParameters />
       </FrameWidthContext.Provider>,
@@ -162,5 +163,60 @@ describe('FR-DET-001 FR-DET-002 FR-DET-008 settings in % of the image width', ()
     }
     // A field in another unit has no unit text.
     expect(fieldOf('gate.radius_pct').querySelector('.settings-field-unit')).toBeNull();
+  });
+
+  it('fr_det_017_a_length_can_be_entered_in_px', async () => {
+    const changes: string[] = [];
+    const commits: string[] = [];
+    const radius = (width: number | null) => (
+      <FrameWidthContext.Provider value={width}>
+        <SettingsField
+          field={settingField('d1.r_min_pct')}
+          text={changes.at(-1) ?? '0.8'}
+          onChange={(text) => changes.push(text)}
+          onCommit={(text) => commits.push(text)}
+        />
+      </FrameWidthContext.Provider>
+    );
+    await show(radius(1920));
+    const input = () => fieldOf('d1.r_min_pct').querySelector('input') as HTMLInputElement;
+    expect(input().value).toBe('0.8');
+    act(() => fieldOf('d1.r_min_pct').querySelector('button')?.click());
+    // This browser keeps the unit for each length field.
+    expect(localStorage.getItem('oosst.v1.view.settings.length_unit')).toBe('px');
+    expect(input().value).toBe('15.4');
+    expect(fieldOf('d1.r_min_pct').querySelector('.settings-field-unit')?.textContent).toBe('px');
+    // The loss of the focus without an edit sends no rounded value.
+    act(() => {
+      input().focus();
+      input().blur();
+    });
+    expect(commits).toEqual([]);
+    act(() => {
+      input().focus();
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input(), '60');
+      input().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(input().value).toBe('60');
+    act(() => input().blur());
+    // 60 px of 1920 px are 3.125 %: the station stores the part of the width.
+    expect(changes).toEqual(['3.125']);
+    expect(commits).toEqual(['3.125']);
+    await show(radius(1920));
+    expect(input().value).toBe('60');
+    expect(fieldOf('d1.r_min_pct').querySelector('.settings-field-px')?.textContent).toBe(
+      'Stored as 3.125 % of the image width (1920 px wide)',
+    );
+    // Without a camera mode the width is not known, so the field shows %.
+    await show(radius(null));
+    expect(input().value).toBe('3.125');
+    expect(fieldOf('d1.r_min_pct').querySelector('button')).toBeNull();
+  });
+
+  it('fr_det_017_px_texts_keep_a_tenth_of_a_px', () => {
+    for (const width of [640, 1280, 1920, 3840])
+      for (const px of ['8.3', '85', '240.7'])
+        expect(pxInputText(pctInputText(px, width), width), `${px} at ${width}`).toBe(px);
+    expect(pctInputText('', 1280)).toBe('');
   });
 });
