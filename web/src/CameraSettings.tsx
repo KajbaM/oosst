@@ -201,6 +201,9 @@ interface Props {
   sections?: { cameraDevice: boolean; network: boolean; wizard: boolean; teach: boolean };
   /** Opens the Live view, the next step after the calibration wizard. */
   onLive?: () => void;
+  /** The target that the calibration is for (FR-SET-014). */
+  target: string;
+  onTarget: (targetId: string) => void;
 }
 
 /** A mode selection that waits for the end of the change before it. */
@@ -212,6 +215,8 @@ interface ModeChange {
 export default function CameraSettings({
   sections = { cameraDevice: true, network: true, wizard: true, teach: true },
   onLive,
+  target,
+  onTarget,
 }: Props) {
   // A different current equipment profile holds other equip settings
   // (FR-PRO-002): the sections read them again when `generation` changes.
@@ -235,6 +240,8 @@ export default function CameraSettings({
   const loading = cameras.pending;
   const targetList = useLoad<{ id: string; name: string }[]>('/api/v1/targets', { revision });
   const targets = targetList.data ?? [];
+  // A client can delete the custom target of the last session.
+  const targetId = targets.length && !targets.some((item) => item.id === target) ? targets[0].id : target;
   // The camera that the user selected on this page.
   const [chosenId, setChosenId] = useStateOf(revision, '');
   const stored = useLoad<CameraSettingsSnapshot>('/api/v1/settings', { revision: `${revision}:${chosenId}` });
@@ -260,7 +267,6 @@ export default function CameraSettings({
   // then names no back end.
   const info = useLoad<unknown>('/api/v1/info');
   const platform = info.data ? parsePlatform(info.data) : null;
-  const [targetId, setTargetId] = useState('issf_10m_air_pistol');
   const nextMode = useRef<ModeChange | null>(null);
   const changingMode = useRef(false);
   const [previewing, setPreviewing] = useStateOf(deviceId, false);
@@ -703,7 +709,7 @@ export default function CameraSettings({
               <CalibrationWizard
                 targetId={targetId}
                 targets={targets}
-                onTarget={setTargetId}
+                onTarget={onTarget}
                 deviceId={selectedDevice?.available ? selectedDevice.id : ''}
                 onVersion={() => {
                   setWizardVersions((count) => count + 1);
@@ -783,7 +789,7 @@ export default function CameraSettings({
                   id="scale-target"
                   className="settings-control"
                   value={targetId}
-                  onChange={(event) => setTargetId(event.target.value)}
+                  onChange={(event) => onTarget(event.target.value)}
                 >
                   {targets.map((targetOption) => (
                     <option key={targetOption.id} value={targetOption.id}>

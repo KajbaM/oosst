@@ -272,6 +272,9 @@ export default function App() {
     [setView],
   );
   const openLive = useCallback(() => setView('live'), [setView]);
+  // The target that the user selected in the Settings, or in the New session
+  // dialog before "Calibrate"; `null` is the target in use (FR-SET-014).
+  const [settingsTarget, setSettingsTarget] = useState<string | null>(null);
   // Only the Live and Coach views show the live trace. The other views
   // compute it at most once per second, for the status footer (NFR-PERF-005).
   const liveTraceShown = view === 'live' || view === 'coach';
@@ -413,6 +416,7 @@ export default function App() {
       if (next.session_id !== sessionId || next.target_id !== targetId) {
         liveTrace.reset();
         lastShotNumber = 0;
+        setSettingsTarget(null);
         // Without a last session of this browser, the dialog starts with the
         // target of the station. Later messages keep the choice of the user.
         if (!memoryRef.current) setSelectedTarget(next.target_id);
@@ -882,7 +886,10 @@ export default function App() {
 
   // FR-PRO-003: the readiness of the target of the last session, when no session runs.
   const noSession = !sessionRuns(snapshot);
-  const readiness = useReadiness(noSession && snapshot.target_id ? snapshot.target_id : null);
+  // After a start of the station there is no last session: the last session
+  // of this browser gives the target (FR-SES-012).
+  const targetInUse = snapshot.session_id ? snapshot.target_id : (memory?.targetId ?? snapshot.target_id);
+  const readiness = useReadiness(noSession && targetInUse ? targetInUse : null);
   const readinessIndicator = topBarIndicator({
     sessionRuns: !noSession,
     inputMode: snapshot.input_mode,
@@ -1171,7 +1178,12 @@ export default function App() {
         // FR-UI-008: the group counts the hidden settings that are not the default.
         <ViewBoundary key="settings">
           <HiddenSettingsGroup>
-            <SettingsPage sections={settingsPageSections} onLive={openLive} />
+            <SettingsPage
+              sections={settingsPageSections}
+              onLive={openLive}
+              target={settingsTarget ?? targetInUse}
+              onTarget={setSettingsTarget}
+            />
           </HiddenSettingsGroup>
         </ViewBoundary>
       ) : view === 'tools' ? (
@@ -1574,6 +1586,7 @@ export default function App() {
                     sections.tab
                       ? (group) => {
                           setCreating(false);
+                          setSettingsTarget(selectedTarget);
                           openSettings(group);
                         }
                       : undefined

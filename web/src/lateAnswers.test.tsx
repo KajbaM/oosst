@@ -183,7 +183,7 @@ describe('FR-CAP-002 the mode of a former camera', () => {
   it('fr_cap_002_the_modes_of_the_former_camera_go_at_once', async () => {
     const second = gate<unknown>();
     serve((url) => (url.endsWith('/b/modes') ? second.promise : other(url)));
-    show(<CameraSettings />);
+    show(<CameraSettings target="issf_10m_air_pistol" onTarget={() => undefined} />);
     await settle(60);
     expect(band()).toContain('640');
     selectCamera('b');
@@ -205,7 +205,7 @@ describe('FR-CAP-002 the mode of a former camera', () => {
     });
     const two = modes(640);
     two.formats[0].sizes.push(modes(1280).formats[0].sizes[0]);
-    show(<CameraSettings />);
+    show(<CameraSettings target="issf_10m_air_pistol" onTarget={() => undefined} />);
     await settle(60);
     const sizes = [...container.querySelectorAll<HTMLSelectElement>('.modes-band select')].find((item) =>
       [...item.options].some((option) => option.value.includes('1280')),
@@ -229,7 +229,7 @@ describe('FR-CAP-002 the mode of a former camera', () => {
   it('fr_cap_002_a_late_target_check_of_the_former_camera_is_ignored', async () => {
     const check = gate<unknown>();
     serve((url) => (url.endsWith('/a/detection') ? check.promise : other(url)));
-    show(<CameraSettings />);
+    show(<CameraSettings target="issf_10m_air_pistol" onTarget={() => undefined} />);
     await settle(60);
     const result = () => container.querySelector('.detection-result')?.textContent;
     const button = [...container.querySelectorAll('button')].find(
@@ -276,7 +276,7 @@ describe('FR-CAP-001 a slow camera does not delay the stored values', () => {
       if (url.endsWith('/devices/cameras')) return cameras.promise;
       return url.endsWith('/settings') ? stored(1.7) : other(url);
     });
-    show(<CameraSettings />);
+    show(<CameraSettings target="issf_10m_air_pistol" onTarget={() => undefined} />);
     await settle(60);
     expect(container.textContent).toContain('Pistol');
     expect(container.textContent).toContain('1.700 px/mm');
@@ -291,7 +291,7 @@ describe('FR-CAP-001 a slow camera does not delay the stored values', () => {
       if (url.endsWith('/devices/cameras')) return cameras.promise;
       return url.endsWith('/settings') ? { ...settings, selected_device_id: null } : other(url);
     });
-    show(<CameraSettings />);
+    show(<CameraSettings target="issf_10m_air_pistol" onTarget={() => undefined} />);
     await settle(60);
     const field = () => container.querySelector('#camera-device')?.textContent;
     expect(field()).toBe('Loading cameras...');
@@ -307,7 +307,7 @@ describe('FR-CAP-001 a slow camera does not delay the stored values', () => {
       if (url.endsWith('/calibration/scale')) return calibration(2.5);
       return url.endsWith('/settings') ? stored(1.7) : other(url);
     });
-    show(<CameraSettings />);
+    show(<CameraSettings target="issf_10m_air_pistol" onTarget={() => undefined} />);
     await settle(60);
     const button = [...container.querySelectorAll('button')].find(
       (item) => item.textContent?.trim() === 'Lock scale',
@@ -340,7 +340,7 @@ describe('NFR-USA-005 a failed read does not say "Loading"', () => {
 
   it('nfr_usa_005_the_camera_modes_and_controls_say_that_the_read_failed', async () => {
     serve((url) => (/modes|controls/.test(url) ? undefined : other(url)));
-    show(<CameraSettings />);
+    show(<CameraSettings target="issf_10m_air_pistol" onTarget={() => undefined} />);
     await settle(60);
     expect(band()).toContain('Could not read the camera modes.');
     expect(container.textContent).toContain('Could not read the camera controls.');

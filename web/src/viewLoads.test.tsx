@@ -130,7 +130,7 @@ describe('NFR-USA-009 the loads of the Camera page', () => {
     return {};
   };
   it('nfr_usa_009_the_page_reads_the_stored_values_one_time', async () => {
-    await show(<CameraSettings />, camera);
+    await show(<CameraSettings target="issf_10m_air_pistol" onTarget={() => undefined} />, camera);
     await wait(50);
     expect(container.querySelector('.modes-band')?.textContent).toContain('Active: MJPG 640');
     expect(count('/api/v1/settings')).toBe(1);
@@ -144,7 +144,7 @@ describe('NFR-USA-009 the loads of the Camera page', () => {
       name: id === 'c' ? 'Camera c' : 'Camera',
       available: true,
     }));
-    await show(<CameraSettings />, (url, method) =>
+    await show(<CameraSettings target="issf_10m_air_pistol" onTarget={() => undefined} />, (url, method) =>
       url.endsWith('/devices/cameras') ? list : camera(url, method),
     );
     await wait(50);
@@ -154,7 +154,7 @@ describe('NFR-USA-009 the loads of the Camera page', () => {
 
   it('nfr_usa_009_the_error_of_the_frame_rates_ends_with_the_next_good_answer', async () => {
     let works = false;
-    await show(<CameraSettings />, (url, method) => {
+    await show(<CameraSettings target="issf_10m_air_pistol" onTarget={() => undefined} />, (url, method) => {
       if (url.endsWith('/performance')) return works ? null : undefined;
       return camera(url, method);
     });
