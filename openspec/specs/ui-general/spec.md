@@ -39,6 +39,10 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §1 · Origin: `docs/archive/04-f
 - **WHEN** `oosst.v1.view.live.zoom_mode` has the value `nonsense` and the page loads
 - **THEN** the zoom mode is the schema default `fit_black`
 
+#### Scenario: Choices of the History charts
+- **WHEN** the user selects a histogram of a metric in the Charts panel, and a value and a grouping in the Progress tab, and loads the page again (`web/e2e/analysisCharts.spec.ts`, `web/e2e/historyProgress.spec.ts`)
+- **THEN** each chart has the same choices, and a stored metric that the core does not have gives the default
+
 ### Requirement: FR-UI-003 Configurable keyboard shortcuts and a help overlay
 The UI SHALL have keyboard shortcuts with default bindings, a help overlay that lists them, and an editor in the overlay that changes a binding for this browser.
 
