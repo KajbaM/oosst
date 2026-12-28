@@ -45,6 +45,7 @@ All view settings go through one helper, `web/src/viewSettings.ts`. A key is `oo
 | `preview.max_fps`, `preview.max_width` | Preview limits of this browser: frames per second and width in px of the camera preview. Settings → Camera has the controls below the preview. A change opens a new preview stream (`08` §8.2). | `preview.max_fps`, `preview.max_width` |
 | `composite.center_mpi` | "Centre on MPI" of the composite: the drawing moves the group so its MPI is at the target centre (§6.3) | off |
 | `settings.group` | The last group of the Settings view: `camera`, `detection`, `calibration`, `sound`, `display`, `library` or `station` (§7) | `camera` |
+| `live.last_session` | The choices of the last session that this browser created: session name, target, preset, shooter and discipline, and the station default preset of that time (FR-SES-012, §4) | none |
 | `live.start_guide_hidden` | The user closed the start guide (§3.1) | off |
 | `live.demo_session` | The id of the last demo session of this browser, for its notice (§3.1) | empty |
 | `live.sensor_values` | The Live view of this client shows the newest value of each selected sensor (FR-SEN-009). Settings → Camera → Devices has the control. The Coach view has the panel "Sensors" for the same values, hidden in both presets | off |
@@ -189,6 +190,14 @@ Actions: **Start**, Cancel.
 *Implementation (checked 2026-12-03):* the dialog has Session name, Mode (the preset), Target, Input source (Camera or Simulator), Shooter, Equipment profile, Discipline, Notes, Tags and Conditions. The actions are **Create session** and Cancel. Not built: the practice distance and print scale, the Scoring and metrics row (Settings → Scoring and display → Scoring and metrics has the defaults, §7.4), editable preset parameters with "Save as new preset" (Settings → Library → Presets has the editor), and the Checks row.
 
 *Changed 2026-12-24 (change `camera-first`, FR-SES-001):* each new dialog starts with the input source Camera. When the readiness of the camera, the microphone or the calibration is `fail` for the selected target, the dialog shows one line for each item, with a button that opens the settings group of the item. The simulator needs none of them. The input source, the target, the mode and the session name come first. The other fields are in the closed part "More details" (`oosst.v1.view.live.session_details`), which opens by itself when a shooter or a discipline is selected.
+
+*Changed 2026-12-28 (change `session-dialog-memory`, FR-SES-012):* the dialog starts with the session name, the target, the preset, the shooter and the discipline of the last session that this browser created (`oosst.v1.view.live.last_session`).
+
+- The choices stay after a reload of the page and after a restart of the station.
+- A choice that does not exist any more, for example an archived shooter, has the usual start value.
+- A new value of `session.default_preset` takes the place of the last preset.
+- The input source is always Camera (FR-SES-001). The notes, tags and conditions are empty. The station keeps the current equipment profile.
+- "Try a demo" does not change the choices.
 
 *Changed 2026-12-17 (change `simple-shot-trigger`, FR-SES-001, FR-SHOT-015):* the dialog has no fire mode field. The station labels each shot live or dry (`09` §5.1b), and the gun type of the equipment profile gives the fire mode of the live shots.
 

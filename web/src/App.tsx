@@ -83,6 +83,7 @@ import type { StreamStatus } from './stream';
 import SessionInputSource, { missingForCamera, type InputMode } from './SessionInputSource';
 import StartGuide, { DemoNotice, useGuideHidden } from './StartGuide';
 import SessionMoreDetails from './SessionMoreDetails';
+import { rememberedPreset, useSessionMemory } from './sessionMemory';
 import { emptySetup, setupRequest, type SessionSetup } from './SessionSetupFields';
 import SessionStats from './SessionStats';
 import SessionControls from './SessionControls';
@@ -297,7 +298,14 @@ export default function App() {
   const [presets, setPresets] = useState<PresetSummary[]>([]);
   // The choice of the user in the dialog; `null` uses the station setting.
   const [chosenPreset, setChosenPreset] = useState<string | null>(null);
-  const presetId = dialogPreset(chosenPreset, useAppSetting<string>('session.default_preset'), presets);
+  // The dialog starts with the choices of the last session (FR-SES-012).
+  const [memory, setMemory] = useSessionMemory();
+  const defaultPreset = useAppSetting<string>('session.default_preset');
+  const presetId = dialogPreset(
+    chosenPreset ?? rememberedPreset(memory, defaultPreset),
+    defaultPreset,
+    presets,
+  );
   // Read the presets again when the New session dialog opens: Settings →
   // Presets can add or delete a custom preset (FR-MOD-005).
   useEffect(() => {
@@ -313,20 +321,31 @@ export default function App() {
     // Settings → Targets can add or delete a custom target (FR-SCO-008).
     requestJson<{ id: string; name: string }[]>('/api/v1/targets')
       .then((items) => {
-        if (active) setTargets(items);
+        if (!active) return;
+        setTargets(items);
+        // The target of the last session can be a deleted custom target.
+        setSelectedTarget((id) => (items.some((item) => item.id === id) ? id : defaultSnapshot.target_id));
       })
       .catch(() => undefined);
     return () => {
       active = false;
     };
   }, [creating]);
-  const [setup, setSetup] = useState<SessionSetup>(emptySetup);
+  const [setup, setSetup] = useState<SessionSetup>({
+    ...emptySetup,
+    shooterId: memory?.shooterId ?? '',
+    disciplineId: memory?.disciplineId ?? '',
+  });
   const [showDeleted, setShowDeleted] = useState(false);
   const [summaryOpen, setSummaryOpen] = useState(false);
-  const [title, setTitle] = useState(t('app.practiceSession'));
+  const [title, setTitle] = useState(memory?.title ?? t('app.practiceSession'));
   const [metaText, setMetaText] = useState<SessionMetaText>(emptyMetaText);
   const [inputMode, setInputMode] = useState<InputMode>('camera');
-  const [selectedTarget, setSelectedTarget] = useState(defaultSnapshot.target_id);
+  const [selectedTarget, setSelectedTarget] = useState(memory?.targetId ?? defaultSnapshot.target_id);
+  const memoryRef = useRef(memory);
+  useEffect(() => {
+    memoryRef.current = memory;
+  }, [memory]);
   const [error, setError] = useState('');
   // Each failed "Create session" scrolls to its error, also when the same
   // error is still there. An error of the stream does not scroll the form.
@@ -394,8 +413,9 @@ export default function App() {
       if (next.session_id !== sessionId || next.target_id !== targetId) {
         liveTrace.reset();
         lastShotNumber = 0;
-        // Later messages keep the target that the user selects in the dialog.
-        setSelectedTarget(next.target_id);
+        // Without a last session of this browser, the dialog starts with the
+        // target of the station. Later messages keep the choice of the user.
+        if (!memoryRef.current) setSelectedTarget(next.target_id);
       } else if (status === 'running' && (next.status === 'paused' || next.status === 'ended')) {
         liveTrace.end_episode();
       }
@@ -632,6 +652,15 @@ export default function App() {
       });
       snapshotHandler.current?.(sessionData);
       setCreating(false);
+      setMemory({
+        title,
+        targetId: selectedTarget,
+        presetId,
+        defaultPreset,
+        shooterId: setup.shooterId,
+        disciplineId: setup.disciplineId,
+      });
+      setChosenPreset(null);
       // The notes, tags and conditions belong to one session (FR-SES-008).
       setMetaText(emptyMetaText);
     } catch (reason) {
