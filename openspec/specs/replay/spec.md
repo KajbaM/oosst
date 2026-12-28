@@ -330,7 +330,7 @@ Priority: S (Should) · Milestone: M8 · Ref: 11 §6.1, 13 §6.5
 - **THEN** the numbers of tens and inner tens do not contain it, as in the statistics
 
 ### Requirement: FR-REP-011 Comparison with international results in the share image
-The share image SHALL be able to show one comparison of the session with a world record or a competition of the same discipline. The core SHALL calculate the place or the percent. A session with another number of shots SHALL be compared by its average, and the image SHALL say so. The comparison SHALL be off until the user selects it. The results SHALL have a public source and no athlete names.
+The share image SHALL be able to show one comparison of the session with a world record or a competition of the same discipline. The core SHALL calculate the place or the percent, and it SHALL select the strongest comparison on request. A session with another number of shots SHALL be compared by its average, and the image SHALL say so. The comparison SHALL be off at first. The results SHALL have a public source and no athlete names.
 
 Priority: C (Could) · Milestone: M8 · Ref: 11 §6.2, 13 §6.5
 
@@ -353,6 +353,14 @@ Priority: C (Could) · Milestone: M8 · Ref: 11 §6.2, 13 §6.5
 #### Scenario: No comparison
 - **WHEN** the session has fewer than 10 shots, or no result has its discipline
 - **THEN** the choice "Comparison" is not available and says what it needs
+
+#### Scenario: Strongest comparison
+- **WHEN** the user selects "Automatic: the strongest comparison", and the session has a score equal to or higher than 1 of 2 athletes of one competition and 2 of 3 athletes of another one
+- **THEN** the image shows the place in the competition with 3 athletes
+
+#### Scenario: Behind all athletes
+- **WHEN** the user selects "Automatic: the strongest comparison", and each athlete of each competition has a higher score than the session
+- **THEN** the image shows the record with the highest percent
 
 ### Requirement: FR-REP-012 Import of comparison results
 The user SHALL be able to import a file with results for the comparison of FR-REP-011, and to remove it. The core SHALL check the file. An imported result SHALL replace a built-in result with the same id. The station SHALL keep the file in its library. OOSST SHALL NOT download results.
