@@ -277,6 +277,10 @@ Priority: S (Should) · Milestone: M8 · Ref: 11 §5 · Origin: `docs/archive/04
 - **WHEN** the user selects the metric `aiming_time_s` in the trend chart
 - **THEN** the chart shows `aiming_time_s` versus the shot number with its moving average and the series boundaries
 
+#### Scenario: Window of the score trend
+- **WHEN** the user sets `analysis.moving_average_window` to 3
+- **THEN** the trend of the score in the statistics and in the PDF report uses 3 shots, as the trend of a metric does
+
 ### Requirement: FR-MET-011 Metric selection presets and reset
 The metric selection SHALL have "Reset to default" and the presets Aiming, Shot release and Scoring. The core SHALL define the default selection and each preset set once, from registry keys, and the UI SHALL read them through `oosst-wasm` only.
 

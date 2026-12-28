@@ -101,7 +101,7 @@ Priority: S (Should) · Milestone: M6 · Ref: 10 §6.2 · Origin: `docs/archive/
 - **THEN** the focus value rises with each step to the focus, and it is within 20 % of the value without ring lines
 
 ### Requirement: FR-CAL-004 Scale modes locked/auto/manual
-The scale modes `locked` and `manual` SHALL use `s_locked`. The mode `auto` SHALL use the running estimate, or refuse a transform without one. The scale-lock step SHALL set s_locked = median(r) / R_ref (R_ref: half the black diameter) from the first window of ≥ 100 valid detections over ≥ 1 s, and SHALL report the radius spread. "Lock scale" SHALL refuse a disc below the tracking gate.
+The scale modes `locked` and `manual` SHALL use `s_locked`, for its image size only. `auto` SHALL use the running estimate, or refuse a transform without one. The lock step SHALL set s_locked = median(r) / R_ref (R_ref: the black radius) from the first window of ≥ 100 valid detections over ≥ 1 s, and report the radius spread. "Lock scale" SHALL refuse a disc below the tracking gate.
 
 Priority: M (Must) · Milestone: M6 · Ref: 10 §4.2, §6.3 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -148,6 +148,18 @@ Priority: M (Must) · Milestone: M6 · Ref: 10 §4.2, §6.3 · Origin: `docs/arc
 #### Scenario: Target check with a slow camera
 - **WHEN** automatic exposure lowers the camera to 5 fps, and the user finds the target or locks the scale 220 ms after the newest frame (`crates/oosst-station/src/camera/platform.rs`)
 - **THEN** the station uses the newest frame, and it says "Camera processing is falling behind" only when this frame is older than 100 ms and older than two periods of the delivered rate, or older than 1 s
+
+#### Scenario: Another image size
+- **WHEN** the scale was locked at 96×96 px and the camera gives frames of 64×48 px (`crates/oosst-station/src/ws_calibration_tests.rs`)
+- **THEN** the frames have no aim point, the station has no scale for the target, it refuses a new camera session, and the wizard measures the scale again
+
+#### Scenario: Two equipment profiles with different image sizes
+- **WHEN** profile A has a scale of 640×480 px and profile B has a scale of 1280×720 px of the same camera and target, and the user selects A again (`crates/oosst-station/src/camera/aim.rs`)
+- **THEN** the station uses the scale of A with 640×480 px, and the aim continues without a new scale lock
+
+#### Scenario: Lock scale keeps the zero
+- **WHEN** the target has the zero (3.2, −1.0) mm and the user presses "Lock scale"
+- **THEN** the answer and the fields show the zero (3.2, −1.0) mm
 
 ### Requirement: FR-CAL-005 Roll wizard (PCA of a horizontal sweep, vertical verification)
 The roll step SHALL set φ = atan2(e_y, e_x) of the major eigenvector of the a_cam samples of a horizontal sweep, folded into (−45°, 45°]. It SHALL then check that the principal axis of a vertical sweep after the roll correction is within 90° ± 5°, and SHALL refuse accept when the check fails.
@@ -308,6 +320,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 13 §7.5 · Origin: `docs/archive/04
 - **WHEN** the station refuses the preview while the wizard runs (`web/src/WizardPreview.test.tsx`)
 - **THEN** the wizard shows the reason of the station and "Try again", which opens the preview again
 
+#### Scenario: Next phase during the wizard
+- **WHEN** a client sends `session.phase.next` while the wizard runs (`crates/oosst-station/tests/calibration_wizard.rs`)
+- **THEN** the session continues in the free phase and the wizard ends
+
 ### Requirement: FR-CAL-010 MPI zeroing with N calibration shots (excluded from results)
 The MPI zero step SHALL collect `calibration.mpi_shots` calibration shots (default 5, range 3 to 20) and SHALL set Z_new = Z_old + (P_aim − MPI). Accept SHALL store a version with reason `mpi`. A zero change above the ring-8 radius SHALL give a warning. Calibration shots SHALL have kind `calibration` and SHALL not count in totals, series, statistics or metrics.
 
@@ -332,6 +348,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 10 §6.6 · Origin: `docs/archive/04
 #### Scenario: Station MPI zero
 - **WHEN** the station runs the zeroing step on the simulated shots of `cal_shots.json` (`crates/oosst-station/tests/calibration_wizard.rs`)
 - **THEN** the shot positions and the change (−2, −2) mm are within 0.1 mm, the `mpi` version zero is the old zero plus the change, the session summary has no series, and the History analysis has 0 shots
+
+#### Scenario: Zero entry during the wizard
+- **WHEN** the zeroing step of the wizard is active or comes later, and a client enters a zero in Settings (`crates/oosst-station/tests/calibration_wizard.rs`)
+- **THEN** the station refuses the entry with 409, because the result of the step would replace it
 
 ### Requirement: FR-CAL-011 Last-shot correction by clicking the true or desired position
 A last-shot correction SHALL set Z_new = Z_old + (p_click − p_last), move the shots in its scope (`from_shot` default, `series`, `session`) by Δ and rescore them. In History, the correction of an ended session SHALL store a `last_shot` version for each version in scope, recompute the scores, write an audit entry and keep the live calibration.
@@ -463,6 +483,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 10 §6.7 · Origin: `docs/archive/04
 - **THEN** the shots 1 to 5 use the restored version, and the shots 6 to 12 and their samples do not change
 - **AND** a restore of that version from shot 8 is refused, because the scope has no sample of the first face
 
+#### Scenario: Excluded shot selected
+- **WHEN** the user opens the recalibration in History while an excluded shot is selected (`web/e2e/recalibrate.spec.ts`)
+- **THEN** the panel shows the last valid shot, the request has no `shot_number` of the excluded shot, and the station accepts the recalibration
+
 ### Requirement: FR-CAL-015 Versioned calibration profiles per equipment and target
 A calibration profile SHALL exist for each equipment profile and target. Every change SHALL append an immutable version with a reason and its parent, and SHALL make it the current version. A version SHALL name its camera and apply to that camera only. The database SHALL refuse to change or delete a version. Each aim sample and shot SHALL resolve to one version through version-change events.
 
@@ -526,7 +550,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 10 §8–9 · Origin: `docs/archive/
 - **THEN** the field "Zero X (mm)" of the camera preview shows 0
 
 ### Requirement: FR-CAL-016 Warnings for calibration age, target change and scale lock
-The readiness check SHALL warn when the current calibration version is older than `ui.footer.calibration_age_warn_days` (default 14), when the equipment is calibrated for another target but not for this one, when no version exists, or when the scale is not locked.
+The readiness check SHALL warn when the current calibration version is older than `ui.footer.calibration_age_warn_days` (default 14), when the equipment is calibrated for another target but not for this one, when no version exists, when the camera has no scale for the target at its image size, when the black of the target changed after the scale lock, or when the scale is not locked.
 
 Priority: S (Should) · Milestone: M6 · Ref: 13 §3 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -541,3 +565,7 @@ Priority: S (Should) · Milestone: M6 · Ref: 13 §3 · Origin: `docs/archive/04
 #### Scenario: Warning text
 - **WHEN** the Live view shows an old calibration of 30 days with the limit 14 (`web/e2e/readiness.spec.ts`)
 - **THEN** the item is `warn` and says "The calibration is 30 days old (more than 14). Check it with the calibration wizard."
+
+#### Scenario: No scale for the image size, or another target size
+- **WHEN** the camera has no scale for the target at its image size, or the black diameter of the target changes from 59.5 mm to 30 mm after the scale lock (`crates/oosst-core/src/readiness.rs`)
+- **THEN** the calibration item is `fail` with `scale_missing` or `target_size`, and the New session dialog shows it before the user creates the session

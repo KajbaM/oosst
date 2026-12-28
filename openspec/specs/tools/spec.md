@@ -205,3 +205,7 @@ Priority: S (Should) · Milestone: M9 · Ref: 10 §7, 13 §9
 #### Scenario: Group of the last session
 - **WHEN** the user clicks "Use the group of the last session"
 - **THEN** the tool takes the centre of the result shots of the session, or tells that the session has no shots
+
+#### Scenario: Group of another discipline
+- **WHEN** the tool has the discipline 10 m Air Pistol, and the user takes the group of a 25 m Pistol session
+- **THEN** the tool selects 25 m Pistol, and the clicks are for 25 m
