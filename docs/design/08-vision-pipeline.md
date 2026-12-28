@@ -48,11 +48,18 @@ The detector works in one of three modes:
 
 | Mode | When | Search area |
 |---|---|---|
-| **Acquire** | No valid detection in the last `acquire_after_ms` (default 100 ms) | Full frame, optionally downscaled ×2 (`acquire_downscale`, default 2) |
+| **Acquire** | No valid detection in the last `acquire_after_ms` (default 100 ms) | Full frame, in two steps for a large frame (see below) |
 | **Track** | Recent valid detection | ROI = square centred on the predicted centre, with side `roi_factor × r_expected × 2`. Default `roi_factor` = 2.0 (ROI side = 4 radii). Clipped to the frame. |
-| **Re-acquire** | Track mode failed on this frame | Full-frame search on the same frame, if the time budget allows; otherwise on the next frame |
+| **Re-acquire** | Track mode failed on this frame | Full-frame search on the same frame |
 
 The predicted centre comes from a constant-velocity predictor, the Kalman filter in §6.4, using the frame's own timestamp.
+
+**Full-frame search in two steps** (FR-DET-015, `full-frame-search`, 2026-12-28; `vision/search.rs`). A detector run on a full 1920×1080 frame with much noise needed up to 65 ms. That is slower than the camera, so the frame queue filled and the tracker did not find the disc again.
+
+1. **Find.** Reduce the frame by f = 1, 2, 4 or 8 with block means. f is the largest value that keeps the smallest disc at r ≥ 3.5 px and the reduced width at 480 px or more. Run D1 on the reduced image with Otsu and, with a known radius, also with the local threshold. The minimum circularity is 0.6 here. The minimum contrast is 6 grey levels, because noise in blank paper makes dark areas with less. Keep the 4 candidates with the best selection score (§5) that are not the same disc.
+2. **Confirm.** Run the configured detector in a square of `roi_factor` · r around each candidate in the full-resolution frame. Order the results by the selection score.
+
+With f = 1, for example at 640×480, the detector runs directly on the full frame. The block mean divides the noise by up to f, and the histogram of a small area shows a disc that is lost in the histogram of the full frame. `tracking.acquire_downscale` is the reduction in D3 (§4.3), not in this search.
 
 ## 4. Detection methods
 
