@@ -16,7 +16,13 @@ import { resultShots } from '../shotNumbers';
 import { styledTrace } from '../traceSegments';
 import type { Target } from '../types';
 import { useLoad } from '../useLoad';
-import { comparisonText, sessionComparisons, type ImportedResults } from './comparison';
+import {
+  comparisonSentence,
+  comparisonText,
+  scaleLabels,
+  sessionComparisons,
+  type ImportedResults,
+} from './comparison';
 import ComparisonFile from './ComparisonFile';
 import { fireText, highlightText, sessionHighlights } from './highlights';
 import ShareChoices from './ShareChoices';
@@ -164,6 +170,7 @@ export default function ShareDialog({
       comparison: comparison && {
         ...comparisonText(comparison),
         marks: comparison.marks,
+        labels: scaleLabels(comparison),
         mark: comparison.mark,
         bar: comparison.kind === 'record',
       },
@@ -270,7 +277,7 @@ export default function ShareDialog({
               {texts.map((text) => (
                 <li key={text.label}>{t('share.previewText', text)}</li>
               ))}
-              {comparison && <li>{t('share.comparison.text', { ...comparisonText(comparison) })}</li>}
+              {comparison && <li>{comparisonSentence(comparison)}</li>}
             </ul>
           </div>
           <ShareChoices

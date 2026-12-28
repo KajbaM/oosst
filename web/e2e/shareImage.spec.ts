@@ -153,7 +153,7 @@ test('FR-REP-011 The share image compares the session with a competition', async
 
   await choice.selectOption({ label: "Paris 2024 Olympics, men's qualification" });
   await expect(texts.last()).toHaveText(
-    /^Place \d+ of 34 Paris 2024 Olympics, men's qualification\. \d+ at this average over 60 shots · best 584$/,
+    /^Place \d+ of 34 Paris 2024 Olympics, men's qualification\. \d+ at this average over 60 shots · best 584 · average 572\.6$/,
   );
   await expect.poll(async () => (await look(canvas)).sum).not.toBe(without.sum);
   await choice.selectOption({ label: 'World record, men (2009)' });
@@ -198,7 +198,9 @@ test('FR-REP-011 The share image compares the session with a competition', async
   await expect(dialog.getByText('Imported: Our club, results: 1')).toBeVisible();
   await expect(dialog.getByRole('alert')).toHaveCount(0);
   await choice.selectOption({ label: 'Club championship' });
-  await expect(texts.last()).toHaveText(/^Place \d of 3 club championship\. Total \d+ · best 190$/);
+  await expect(texts.last()).toHaveText(
+    /^Place \d of 3 club championship\. Total \d+ · best 190 · average 187\.5$/,
+  );
   await dialog.getByRole('button', { name: 'Remove imported results' }).click();
   await expect(choice).toHaveValue('');
   await expect(choice.getByRole('option', { name: 'Club championship' })).toHaveCount(0);

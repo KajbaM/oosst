@@ -151,6 +151,10 @@ pub struct Comparison {
     pub score_tenths: u32,
     /// The record, or the best score of the competition, tenths.
     pub best_tenths: u32,
+    /// The mean score of the competition, tenths, rounded. `None` for a record.
+    pub average_tenths: Option<u32>,
+    /// The lowest score of the competition, tenths. `None` for a record.
+    pub lowest_tenths: Option<u32>,
     /// `score_tenths` in percent of `best_tenths`, not rounded up.
     pub percent: f64,
     /// The place in the competition, with equal scores on the same place.
@@ -159,6 +163,8 @@ pub struct Comparison {
     pub places: Option<usize>,
     /// Positions of the competition scores from 0 (lowest) to 1 (highest).
     pub marks: Vec<f64>,
+    /// The position of the average on the same scale.
+    pub average_mark: Option<f64>,
     /// The position of the session on the same scale.
     pub mark: f64,
 }
@@ -221,6 +227,7 @@ fn comparison(session: &Totals, result: &ReferenceResult) -> Option<Comparison> 
         .map_or(0, |lowest| (*lowest).min(score));
     let span = f64::from(best.max(score) - low).max(1.0);
     let position = |value: u32| f64::from(value - low) / span;
+    let average = field.then(|| mean(&result.scores_tenths));
     let better = result.scores_tenths.iter().filter(|s| **s > score).count();
     Some(Comparison {
         id: result.id.clone(),
@@ -232,12 +239,22 @@ fn comparison(session: &Totals, result: &ReferenceResult) -> Option<Comparison> 
         same_shots: session.shots == u64::from(result.shots),
         score_tenths: score,
         best_tenths: best,
+        average_tenths: average,
+        lowest_tenths: result.scores_tenths.last().copied().filter(|_| field),
         percent: (u64::from(score) * 1000 / u64::from(best)) as f64 / 10.0,
         place: field.then_some(better + 1),
         places: field.then_some(result.scores_tenths.len() + 1),
         marks: result.scores_tenths.iter().map(|s| position(*s)).collect(),
+        average_mark: average.map(position),
         mark: position(score),
     })
+}
+
+/// The mean of the scores, rounded to a tenth. The scores are not empty.
+fn mean(scores: &[u32]) -> u32 {
+    let count = scores.len() as u64;
+    let sum: u64 = scores.iter().map(|score| u64::from(*score)).sum();
+    ((sum + count / 2) / count) as u32
 }
 
 #[cfg(test)]
@@ -275,11 +292,14 @@ mod tests {
         assert!(field.same_shots);
         assert_eq!((field.score_tenths, field.best_tenths), (5750, 5840));
         assert_eq!(field.percent, 98.4);
+        assert_eq!(field.average_tenths, Some(5726));
         assert_eq!((field.marks.len(), field.marks[0]), (33, 1.0));
-        assert_eq!(field.marks[32], 0.0);
+        assert_eq!((field.marks[32], field.lowest_tenths), (0.0, Some(5540)));
+        assert!((field.average_mark.unwrap() - (5726.0 - 5540.0) / 300.0).abs() < 1e-9);
         assert!((field.mark - 0.7).abs() < 1e-9);
         let record = find(&session(60, 575, 6011), "world_record_10m_air_pistol_men");
         assert_eq!((record.place, record.percent), (None, 96.8));
+        assert_eq!(record.average_tenths, None);
         assert!((record.mark - 5750.0 / 5940.0).abs() < 1e-9);
     }
 

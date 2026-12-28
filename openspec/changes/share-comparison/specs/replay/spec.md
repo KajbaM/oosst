@@ -7,11 +7,11 @@ Priority: C (Could) · Milestone: M8 · Ref: 11 §6.2, 13 §6.5
 
 #### Scenario: Complete qualification
 - **WHEN** a session of 60 shots of 10 m air pistol has 575 points, and the user selects "Paris 2024 Olympics, men's qualification"
-- **THEN** the image shows "Place 14 of 34" and "Total 575 · best 584"
+- **THEN** the image shows "Place 14 of 34" "Total 575", and a scale with the labels "554", "average 572.6" and "584"
 
 #### Scenario: Short training
 - **WHEN** a session of 30 shots has 289 points, and the user selects the same competition
-- **THEN** the image shows "Place 7 of 34" and "578 at this average over 60 shots · best 584"
+- **THEN** the image shows "Place 7 of 34" and "578 at this average over 60 shots"
 
 #### Scenario: Record
 - **WHEN** a session of 60 shots of 10 m air rifle has the total 600.0, and the user selects "World record, men (2023)"
