@@ -39,6 +39,9 @@ All view settings go through one helper, `web/src/viewSettings.ts`. A key is `oo
 | `ui.shortcuts` | Changed shortcut keys (action → keys) | §5.1 table |
 | `history.scope` | Scope filters of the History session list: `discipline`, `mode` (preset id), `from` and `to` (local days, `YYYY-MM-DD`; empty = no filter) (§6) | all empty |
 | `history.share_options` | The choices of the share image (§6.5): format, picture, scores, headline, facts, date and session name | post, trace, the score display, automatic, automatic, on, off |
+| `history.progress_value`, `history.progress_grouping` | The value and the grouping of the Progress chart (§6) | `average`, `session` |
+| `history.chart`, `history.chart_x`, `history.chart_y`, `history.chart_histogram` | The chart of the Charts panel and its values (§6.3) | `correlation`, `aiming_time_s`, `score`, `score` |
+| `history.trend_metric`, `history.scope_graph` | The metric of the trend chart, and the tab of the scope graphs | `score`, `distance` |
 | `history.tab` | Sub-tab of History: `sessions` (one session) or `progress` (§6) | `sessions` |
 | `tools.discipline`, `tools.practice_distance_m`, `tools.eye_offset_m`, `tools.eye_height_m`, `tools.lens.pixel_pitch_um`, `tools.lens.black_px`, `tools.sight.*`, `tools.print.*` | Inputs of the Tools view (§9). A value that the schema refuses stays on the page with a message and is not stored. | `tools.*` |
 | `live.signals` | Signal choice of this client: `play`, `visual` or `mute` (`12` §3.3) | `display.signals`; null gives `play` for the `owner` and `visual` for a `coach` or a `viewer` |

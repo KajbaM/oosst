@@ -199,6 +199,17 @@ test('FR-REP-006 FR-MET-006 History charts: correlation, histogram, score by aim
   // Intervals: the first shot has no interval.
   await charts.getByLabel('Chart').selectOption('intervals');
   await expect(charts).toHaveAttribute('data-points', '6');
+
+  // FR-UI-002: this browser keeps the chart and its value.
+  await charts.getByLabel('Chart').selectOption('histogram');
+  await page.reload();
+  await expect(charts.getByLabel('Chart')).toHaveValue('histogram');
+  await expect(charts.getByLabel('Value')).toHaveValue('s1_mm_s');
+  await page.evaluate(() =>
+    window.localStorage.setItem('oosst.v1.view.history.chart_histogram', 'no_metric'),
+  );
+  await page.reload();
+  await expect(charts.getByLabel('Value')).toHaveValue('score');
 });
 
 test('FR-SET-006 metrics and analysis settings forms change the History charts', async ({ page }) => {

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { personal_bests_json, progress_json, training_volume_json } from '../pkg/oosst_wasm';
 import { DatePlot, dateLabels } from './AnalysisCharts';
 import { metricDefinitions } from './analysisPreferences';
@@ -13,6 +13,7 @@ import {
 } from './progressData';
 import { formatTenths, useScoreMode } from './scoreMode';
 import { useLoad } from './useLoad';
+import { useChartChoice, useChartValue } from './chartChoices';
 
 /** The training calendar covers this many weeks (FR-HIST-004). */
 const WEEKS = 26;
@@ -64,6 +65,8 @@ function daysBetween(from: string, to: string): string[] {
   return out;
 }
 
+const GROUPINGS = ['session', 'week', 'month'] as const;
+
 /**
  * History progress for the sessions of the History filters (FR-HIST-002…004,
  * docs/11 §6): progress chart, personal bests and training calendar. The
@@ -82,9 +85,9 @@ export default function ProgressPanel({
   // An empty view looks like a library without sessions, so an error shows (A10).
   const { data, error } = useLoad<ProgressEntry[]>('/api/v1/history/progress', { revision });
   const entries = useMemo(() => (Array.isArray(data) ? localEntries(data) : []), [data]);
-  const [value, setValue] = useState('average');
+  const [value, setValue] = useChartValue('progress_value', ['average', 'total', 'mean_radius'], 'average');
   const [scoreMode] = useScoreMode();
-  const [grouping, setGrouping] = useState<'session' | 'week' | 'month'>('session');
+  const [grouping, setGrouping] = useChartChoice('progress_grouping', GROUPINGS, 'session');
   // The view gives a new set on each render; the groups change only with its ids.
   const allowedKey = [...allowed].sort().join('\n');
   const ids = useMemo(() => new Set(allowedKey.split('\n')), [allowedKey]);
