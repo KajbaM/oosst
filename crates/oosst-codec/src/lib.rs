@@ -1,13 +1,18 @@
-//! JPEG encoding for the station: the preview frames (docs/13 §7) and the
-//! simulated MJPEG camera (FR-CAP-011).
+//! The JPEG code that runs for each frame: the encoder of the preview
+//! frames (docs/13 §7) and of the simulated MJPEG camera (FR-CAP-011), and
+//! the luma decoder of the camera frames (FR-CAP-004, [`mjpeg`]).
 //!
-//! The encoder of `jpeg-encoder` is generic over its writer, so Rust
-//! compiles it in the crate that names the writer type. In the station
-//! that is a dev build at `opt-level` 0, where one 640×480 frame took about
-//! 6 ms instead of 1.3 ms. This crate names the writer type, and the
+//! The encoder and the decoder are generic over the writer and the reader,
+//! so Rust compiles them in the crate that names these types. In the station
+//! that is a dev build at `opt-level` 0. There, one 640×480 frame took about
+//! 6 ms instead of 1.3 ms to encode, and the check for lost image data of
+//! one 1920×1080 frame took 14 ms. This crate names the types, and the
 //! workspace `Cargo.toml` builds it optimised in dev builds.
 
 #![forbid(unsafe_code)]
+
+mod jpeg_scan;
+pub mod mjpeg;
 
 /// Encodes an 8-bit luma image of `width` × `height` pixels as a
 /// grey-scale JPEG at `quality` (1 to 100).

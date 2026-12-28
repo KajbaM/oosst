@@ -317,7 +317,9 @@ fn nfr_perf_018_fr_cap_008_a_fault_of_a_helper_thread_ends_the_capture() {
 
 /// NFR-PERF-018 "1920×1080 on a Raspberry Pi 4": colour MJPEG frames of a
 /// target with sensor noise for 20 s. `OOSST_DECODE_MODE` gives another
-/// mode, for example `1280x720@120`.
+/// mode, for example `1280x720@120`. `OOSST_DECODE_NOISE` gives the noise of
+/// the sensor in bits (4) and restart markers, so 6 makes frames of 1 MB as
+/// a camera with a high gain sends them.
 #[test]
 #[ignore = "a load test for a Raspberry Pi 4: run with --release"]
 fn nfr_perf_018_large_frames_lose_no_frame() {
@@ -329,6 +331,9 @@ fn nfr_perf_018_large_frames_lose_no_frame() {
     let [width, height, fps] = numbers[..] else {
         panic!("{mode}");
     };
+    let noise_bits = std::env::var("OOSST_DECODE_NOISE").ok();
+    let restart = noise_bits.is_some();
+    let noise_bits: u32 = noise_bits.map_or(4, |bits| bits.parse().expect("bits"));
     let mut noise = 1_u32;
     let rgb: Vec<u8> = (0..width * height)
         .flat_map(|i| {
@@ -337,7 +342,7 @@ fn nfr_perf_018_large_frames_lose_no_frame() {
             noise = noise.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
             let radius = f64::from(height) / 5.0;
             let dark = x * x + y * y < radius * radius;
-            let value = if dark { 30 } else { 200 } + (noise >> 28) as u8;
+            let value = if dark { 30 } else { 180 } + (noise >> (32 - noise_bits)) as u8;
             [value; 3]
         })
         .collect();
@@ -345,6 +350,10 @@ fn nfr_perf_018_large_frames_lose_no_frame() {
     let mut encoder = jpeg_encoder::Encoder::new(&mut jpeg, 85);
     encoder.set_sampling_factor(jpeg_encoder::SamplingFactor::R_4_2_2);
     let size = (width as u16, height as u16);
+    if restart {
+        encoder.set_quality(90);
+        encoder.set_restart_interval(size.0.div_ceil(16));
+    }
     encoder
         .encode(&rgb, size.0, size.1, jpeg_encoder::ColorType::Rgb)
         .expect("JPEG");
@@ -353,10 +362,11 @@ fn nfr_perf_018_large_frames_lose_no_frame() {
     source.pause = Duration::from_secs(1) / fps - Duration::from_micros(80);
     source.format.fourcc = "MJPG".to_owned();
     source.format.period_us = 1_000_000 / i64::from(fps);
+    let bytes = jpeg.len();
     source.image = jpeg;
     let doc = run(source);
     println!(
-        "{mode}: {} helper threads {:.1} of {:.1} fps, \
+        "{mode}, {bytes} bytes: {} helper threads {:.1} of {:.1} fps, \
          {} drops, frame time {} us, largest wait {} us",
         doc["decode_helpers"],
         doc["processing_fps"].as_f64().unwrap_or(0.0),

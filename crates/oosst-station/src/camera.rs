@@ -17,7 +17,6 @@ pub(crate) mod debug;
 mod decode_ahead;
 mod devices;
 pub(crate) mod frame_time;
-mod jpeg_scan;
 mod live_mode;
 mod luma;
 // Only the V4L2 and the Media Foundation adapters open a camera without a
@@ -204,6 +203,9 @@ struct PipelineCounters {
     forward_overruns: AtomicU64,
     /// Time from the device open to the first frame, µs (0 before it).
     first_frame_us: AtomicU64,
+    /// Time from the device open to the newest frame read, µs (0 before the
+    /// first one). The stall check uses it (docs/08 §7).
+    last_read_us: AtomicU64,
     /// Longest time between two frame reads of the capture thread, µs. A
     /// long pause makes the driver drop frames (A10).
     max_read_gap_us: AtomicU64,
@@ -329,6 +331,7 @@ impl Default for PipelineCounters {
             error: arc_swap::ArcSwapOption::empty(),
             forward_overruns: AtomicU64::new(0),
             first_frame_us: AtomicU64::new(0),
+            last_read_us: AtomicU64::new(0),
             max_read_gap_us: AtomicU64::new(0),
             max_queue_wait_us: AtomicU64::new(0),
             vision_priority_raised: std::sync::atomic::AtomicBool::new(false),
@@ -337,6 +340,10 @@ impl Default for PipelineCounters {
         }
     }
 }
+
+/// The longest time without a sample while the camera still gives frames
+/// (docs/08 §7).
+const LATE_SAMPLES: std::time::Duration = std::time::Duration::from_secs(1);
 
 struct TimedDetection {
     at: Instant,
@@ -398,6 +405,19 @@ impl PipelineCounters {
                 height,
             })
         }));
+    }
+
+    /// Notes that the capture thread read a frame at `at`.
+    fn note_read(&self, at: Instant) {
+        let us = at.saturating_duration_since(self.started_at).as_micros();
+        let us = u64::try_from(us).unwrap_or(u64::MAX).max(1);
+        self.last_read_us.store(us, Ordering::Release);
+    }
+
+    /// When the capture thread read the newest frame.
+    fn last_read_at(&self) -> Option<Instant> {
+        let us = self.last_read_us.load(Ordering::Acquire);
+        (us > 0).then(|| self.started_at + std::time::Duration::from_micros(us))
     }
 
     /// Puts a released sample in the history ring.
@@ -822,8 +842,12 @@ pub struct LiveAims {
     pub provisional: Option<CameraSample>,
     /// Newest processed sample (valid or not).
     pub latest: Option<LivePosition>,
-    /// Arrival time of the newest sample, valid or not.
+    /// Frame time of the newest sample, valid or not.
     pub last_sample_at: Option<Instant>,
+    /// When the tracker released the newest sample.
+    pub last_release_at: Option<Instant>,
+    /// When the capture thread read the newest frame from the camera.
+    pub last_read_at: Option<Instant>,
     /// Time without samples after which the input loop reports a stall.
     pub gap_break: std::time::Duration,
     /// The calibration version of the aim points; `None` without a
@@ -992,6 +1016,12 @@ impl CameraSettingsStore {
             });
         }
         store
+    }
+
+    /// Notes a frame read of the test camera `id` at `at`.
+    #[cfg(test)]
+    pub fn note_test_read(&self, id: &str, at: Instant) {
+        self.performance.read().expect("performance")[id].note_read(at);
     }
 
     /// Stores one tracker call's output of the test camera `id` as the
@@ -1248,7 +1278,10 @@ impl CameraSettingsStore {
         counters
             .forward_overruns
             .fetch_add(released.overwritten, Ordering::Relaxed);
-        result.last_sample_at = counters.newest_released().map(|sample| sample.at);
+        let newest = counters.newest_released();
+        result.last_sample_at = newest.as_ref().map(|sample| sample.at);
+        result.last_release_at = newest.map(|sample| sample.vision_end);
+        result.last_read_at = counters.last_read_at();
         result.latest = released
             .newest
             .map(|seq| LivePosition {
@@ -1262,7 +1295,9 @@ impl CameraSettingsStore {
             // First poll: only samples from the last gap-break interval. A
             // replay on a loaded computer runs late, and its result must not
             // depend on the clock (A15), so it uses each sample.
-            None => lossless || sample.at.elapsed() <= result.gap_break,
+            // The age counts from the release: a large frame needs time for
+            // its decode, and this delay does not make the sample old.
+            None => lossless || sample.vision_end.elapsed() <= result.gap_break,
         };
         let held = held.filter(|held| {
             same_run.is_none_or(|_| forwarded_held != Some(held.sample.seq))
@@ -1400,6 +1435,32 @@ impl CameraSettingsStore {
             .cloned()?;
         let held = counters.held.load_full().map(|sample| sample.at);
         counters.newest_released().map(|sample| sample.at).max(held)
+    }
+
+    /// True when the camera gives no more samples (a stall, docs/08 §7).
+    ///
+    /// A delay of the samples is no stall. A large frame can need more time
+    /// for its decode than the gap break, and the decode threads release
+    /// their samples in groups. So the check uses the time of the newest
+    /// release and of the newest read, not the time of the frame. Without a
+    /// sample for [`LATE_SAMPLES`], the pipeline does not work, also when
+    /// the camera still gives frames. In a replay, the check uses the frame
+    /// times on the data clock (FR-DATA-009).
+    pub fn stalled(&self, aims: &LiveAims, newest_frame: Option<Instant>, now: Instant) -> bool {
+        let older = |at: Option<Instant>, now: Instant, limit: std::time::Duration| {
+            at.is_none_or(|at| now.saturating_duration_since(at) > limit)
+        };
+        if self
+            .simulator
+            .as_ref()
+            .is_some_and(|simulator| simulator.playback.is_some())
+        {
+            let clock = self.decision_clock(newest_frame, now);
+            return older(aims.last_sample_at, clock, aims.gap_break);
+        }
+        older(aims.last_release_at, now, aims.gap_break)
+            && (older(aims.last_read_at, now, aims.gap_break)
+                || older(aims.last_release_at, now, LATE_SAMPLES))
     }
 
     /// The clock of the shot decision timeouts and of the stall check: in a

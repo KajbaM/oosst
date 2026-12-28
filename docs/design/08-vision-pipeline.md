@@ -206,7 +206,9 @@ HOLD_LOST ──(no valid sample > trace_gap_ms)──▶ NO_TARGET   [aiming ep
 - `acq_frames` (default 3): consecutive valid samples needed to enter TRACKING.
 - `trace_gap_ms` (default 1500): invisibility time that ends an aiming **episode**.
 
-*Refined 2026-11-09.* The station sends every released sample of every frame to the session actor, valid or rejected (FR-TRK-001). The rejected samples carry their reject reason in the flag bits. The machine thus leaves TRACKING by frame time. The station reports `tracking_lost` when TRACKING ends, or when no sample arrives for `gap_break_ms` (camera stall).
+*Refined 2026-11-09.* The station sends every released sample of every frame to the session actor, valid or rejected (FR-TRK-001). The rejected samples carry their reject reason in the flag bits. The machine thus leaves TRACKING by frame time. The station reports `tracking_lost` when TRACKING ends, or when the camera stalls.
+
+*Refined 2026-12-28 (FR-TRK-007, `late-samples`).* A **camera stall** is a time longer than `gap_break_ms` in which the camera gives no frame and the tracker releases no sample. A late sample is no stall. A large frame can need more time for its decode than the gap break, and the decode threads release their samples in groups (§9). Thus the station uses the time of the newest frame read and of the newest release. It does not use the time of the frame. Before this change, the station compared the frame time with the present time. At 1920×1080 with a delay of 60 ms, each sample then started a new part of the trace, and the user saw only dots. When the camera gives frames but no sample comes for 1 s, the station also reports a stall. The frame times alone decide where a gap breaks the trace.
 
 **Aiming episode** (the stored "trace"): a continuous period of target visibility, bridged by HOLD_LOST gaps.
 - **Starts** at the first valid sample after NO_TARGET.
@@ -292,6 +294,8 @@ These apply to the reference laptop (4-core x86-64, 2018 or newer; for example a
 The pipeline must sustain the camera rate up to 250 fps at 640×480 without dropping frames in track mode.
 
 **Large MJPEG frames** (NFR-PERF-018, `parallel-mjpeg-decode`, 2026-12-26; `camera/decode_ahead.rs`). The decode time grows with the number of pixels. On a Raspberry Pi 4, the decode and the tracking of a frame take 5.2 ms at 640×480, 13.3 ms at 1280×720, 28 ms at 1920×1080 and 49 ms at 2560×1440 (measured at the full clock rate; the tracking is 1.7 to 7.2 ms of it). One thread then loses frames. So the station measures the mean time for a frame. When this time is more than 80 % of the frame period and at least 2 frames wait, up to 3 helper threads decode the next frames at the same time. One processor stays free for the capture and the sound, so a Raspberry Pi 4 has 2 helper threads. Below 50 %, the vision thread decodes alone again. The vision thread puts the frames in their order before the tracking, so the result does not change. The latency of a frame stays the time of its own decode and tracking.
+
+The decoder and the check for lost image data (§2) are in the crate `oosst-codec`, which a development build also optimises (`late-samples`, 2026-12-28). In the station crate, a development build needed 14 ms for the check of one 1920×1080 frame of 325 kB. A frame with much sensor noise has up to 1 MB and needed three times as long.
 
 Load test on a Raspberry Pi 4 for 20 s (`nfr_perf_018_large_frames_lose_no_frame`, colour MJPEG of a target with sensor noise):
 

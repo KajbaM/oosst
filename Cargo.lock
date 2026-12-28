@@ -1251,6 +1251,9 @@ name = "oosst-codec"
 version = "0.9.0"
 dependencies = [
  "jpeg-encoder",
+ "memchr",
+ "zune-core",
+ "zune-jpeg",
 ]
 
 [[package]]
@@ -1296,7 +1299,6 @@ dependencies = [
  "libc",
  "libm",
  "mdns-sd",
- "memchr",
  "mime_guess",
  "miniz_oxide",
  "om-fork-ep-miniaudio-sys",
@@ -1324,8 +1326,6 @@ dependencies = [
  "windows-sys 0.101.0",
  "zbus",
  "zstd",
- "zune-core",
- "zune-jpeg",
 ]
 
 [[package]]

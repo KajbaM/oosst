@@ -97,6 +97,10 @@ impl FrameNumbers {
     }
 }
 
+/// The time that a session waits for the start of its camera. The open goes
+/// on after it.
+const START_LIMIT: Duration = Duration::from_secs(5);
+
 /// The error of a capture that ended with a panic of one of its threads.
 const PIPELINE_FAULT: &str = "The camera pipeline stopped after an internal error";
 
@@ -256,8 +260,14 @@ pub fn ensure_session_capture(
     crate::thread_priority::raise_started(&capture, crate::thread_priority::Class::Critical);
     drop(capture);
     result
-        .recv_timeout(Duration::from_secs(5))
-        .map_err(|error| error.to_string())?
+        .recv_timeout(START_LIMIT)
+        .map_err(|error| match error {
+            std::sync::mpsc::RecvTimeoutError::Timeout => format!(
+                "The camera did not start within {} s; the station waits for it",
+                START_LIMIT.as_secs()
+            ),
+            std::sync::mpsc::RecvTimeoutError::Disconnected => PIPELINE_FAULT.to_owned(),
+        })?
 }
 
 /// The configured detector fusion (docs/08 §5; default cascade: D1
@@ -948,6 +958,7 @@ fn run_capture(
                         .store(first.max(1), Ordering::Relaxed);
                 }
                 last_read = Some(read_done);
+                counters.note_read(read_done);
                 if last_arrival.is_none() && selected() {
                     settings.link.connected(id);
                 }
@@ -1714,6 +1725,51 @@ mod tests {
         let aims = store.live_aims_since(id, target, last, None);
         assert_eq!(aims.samples.len(), 512);
         assert_eq!(counters.forward_overruns.load(Ordering::Relaxed), 600 - 512);
+    }
+
+    /// FR-TRK-001 "Late samples": large frames need 60 ms for their decode,
+    /// and three decode threads release their samples in groups. The camera
+    /// gives each frame, so the target is not lost.
+    #[test]
+    fn fr_trk_001_late_samples_are_no_stall_and_a_silent_camera_is_one() {
+        let store = super::super::CameraSettingsStore::with_test_frames(&[]);
+        let (id, target) = ("synthetic-audio-camera", "issf_10m_air_pistol");
+        let counters = store.performance.read().expect("performance")[id].clone();
+        let ms = std::time::Duration::from_millis;
+        let start = std::time::Instant::now();
+        let release = |seq: u64, released_ms: u64| {
+            counters.keep_released(super::super::TimedDetection {
+                at: start + ms(seq * 8),
+                vision_end: start + ms(released_ms),
+                sample: super::super::valid_test_sample(seq, 48.0, 48.0, 20.0),
+                interpolated_join: false,
+                width: 96,
+                height: 96,
+            });
+        };
+        let stalled = |now_ms: u64| {
+            let aims = store.live_aims_since(id, target, None, None);
+            assert_eq!(aims.gap_break.as_millis(), 116, "auto at 30 fps");
+            store.stalled(&aims, None, start + ms(now_ms))
+        };
+        assert!(stalled(0), "no sample yet");
+        // The newest frame is 192 ms old at its release.
+        release(1, 200);
+        assert!(!stalled(201));
+        // The camera gives frames, and the next group comes after 150 ms.
+        store.note_test_read(id, start + ms(345));
+        assert!(!stalled(350));
+        release(4, 350);
+        assert!(!stalled(351));
+        // The camera is silent for longer than the gap break.
+        assert!(!stalled(462));
+        assert!(stalled(468));
+        // Frames without a sample for more than 1 s: the pipeline does not
+        // work.
+        store.note_test_read(id, start + ms(1_350));
+        assert!(!stalled(1_350));
+        store.note_test_read(id, start + ms(1_351));
+        assert!(stalled(1_351));
     }
 
     /// FR-DATA-009 "Replay on a loaded computer", A15: the first poll of a
