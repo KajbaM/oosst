@@ -862,9 +862,70 @@ test('FR-SES-001 a new session starts with the camera, and the dialog names what
   await page.getByRole('button', { name: 'Cancel' }).click();
   await page.getByRole('button', { name: 'New session' }).click();
   await expect(camera).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('form', { name: 'New session' }).getByLabel('Target').selectOption('issf_50m_rifle');
   await missing.getByRole('button', { name: 'Calibrate' }).click();
   await expect(page.getByRole('form', { name: 'New session' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Start wizard' })).toBeVisible();
+  // The calibration is for the target of the dialog, also after another view.
+  await expect(page.locator('#scale-target')).toHaveValue('issf_50m_rifle');
+  await page.getByRole('tab', { name: 'Live', exact: true }).click();
+  await openSettings(page, 'Calibration');
+  await expect(page.locator('#scale-target')).toHaveValue('issf_50m_rifle');
+});
+
+test('FR-SET-014 the calibration and the readiness start with the target in use', async ({
+  page,
+  request,
+}) => {
+  const checked: (string | null)[] = [];
+  page.on('request', (sent) => {
+    const url = new URL(sent.url());
+    if (url.pathname === '/api/v1/readiness') checked.push(url.searchParams.get('target_id'));
+  });
+  await request.post('/api/v1/session', {
+    data: {
+      title: 'Rifle',
+      target_id: 'issf_10m_air_rifle',
+      input_mode: 'simulator',
+      preset: 'free_training',
+    },
+  });
+  await endRunningSession(request);
+  await page.goto('/');
+  await openSettings(page, 'Calibration');
+  const target = page.locator('#scale-target');
+  await expect(target).toHaveValue('issf_10m_air_rifle');
+  await expect.poll(() => checked.at(-1)).toBe('issf_10m_air_rifle');
+
+  // A cancelled session leaves the station without a session, as after a
+  // start. The last session of this browser then gives the target.
+  await request.post('/api/v1/session', {
+    data: {
+      title: 'Cancelled',
+      target_id: 'issf_10m_air_pistol',
+      input_mode: 'simulator',
+      preset: 'issf_10m_ap_qualification',
+    },
+  });
+  await expect(target).toHaveValue('issf_10m_air_pistol');
+  const cancelled = await request.post('/api/v1/session/action', { data: { name: 'session.cancel' } });
+  expect(cancelled.ok()).toBe(true);
+  await page.evaluate(() =>
+    window.localStorage.setItem(
+      'oosst.v1.view.live.last_session',
+      JSON.stringify({
+        title: 'Smallbore',
+        targetId: 'issf_50m_rifle',
+        presetId: 'free_training',
+        defaultPreset: 'free_training',
+        shooterId: '',
+        disciplineId: '',
+      }),
+    ),
+  );
+  await page.reload();
+  await expect(target).toHaveValue('issf_50m_rifle');
+  await expect.poll(() => checked.at(-1)).toBe('issf_50m_rifle');
 });
 
 test('FR-SES-001 camera sessions require a selected scale calibration', async ({ request }) => {
