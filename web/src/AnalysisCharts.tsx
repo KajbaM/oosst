@@ -9,8 +9,10 @@ import { t } from './i18n';
 import { useAppSetting } from './appSettings';
 import type { Shot } from './types';
 import { canvasColor, chartColors, useShownTheme } from './theme';
+import { useChartChoice, useChartValue } from './chartChoices';
 
-type ChartKind = 'correlation' | 'histogram' | 'buckets' | 'intervals';
+const CHART_KINDS = ['correlation', 'histogram', 'buckets', 'intervals'] as const;
+type ChartKind = (typeof CHART_KINDS)[number];
 
 interface Correlation {
   n: number;
@@ -206,10 +208,10 @@ export function DatePlot({
  * FR-MET-006, docs/13 §6.3). Every number comes from the core (A2).
  */
 export default function AnalysisCharts({ shots, rows }: { shots: Shot[]; rows: MetricRows }) {
-  const [kind, setKind] = useState<ChartKind>('correlation');
-  const [xKey, setXKey] = useState('aiming_time_s');
-  const [yKey, setYKey] = useState('score');
-  const [histKey, setHistKey] = useState('score');
+  const [kind, setKind] = useChartChoice<ChartKind>('chart', CHART_KINDS, 'correlation');
+  const [xKey, setXKey] = useChartValue('chart_x', ['score'], 'aiming_time_s');
+  const [yKey, setYKey] = useChartValue('chart_y', ['score'], 'score');
+  const [histKey, setHistKey] = useChartValue('chart_histogram', ['score'], 'score');
   const definitions = metricDefinitions();
   const keys = [
     { key: 'score', label: t('stats.score') },

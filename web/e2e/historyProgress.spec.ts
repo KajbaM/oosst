@@ -159,6 +159,12 @@ test('FR-HIST-001 FR-HIST-002 FR-HIST-003 FR-HIST-004 History shooter filter, pr
   // Grouping by month gives at most two points.
   await progress.getByLabel('Group by').selectOption('month');
   await expect.poll(async () => Number(await progress.getAttribute('data-points'))).toBeLessThanOrEqual(2);
+
+  // FR-UI-002: this browser keeps the value and the grouping.
+  await progress.getByLabel('Value').selectOption('mean_radius');
+  await page.reload();
+  await expect(progress.getByLabel('Value')).toHaveValue('mean_radius');
+  await expect(progress.getByLabel('Group by')).toHaveValue('month');
 });
 
 test('FR-HIST-002 Sub-tabs: Sessions first, Progress after a reload, one sidebar', async ({ page }) => {

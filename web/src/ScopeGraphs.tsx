@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { probability_json, scope_curves_json, session_statistics_json } from '../pkg/oosst_wasm';
 import { requestJson } from './api';
 import { Plot } from './AnalysisCharts';
@@ -14,6 +14,7 @@ import { useAppSetting } from './appSettings';
 import type { TraceAnswer } from './traceOverlay';
 import type { Shot, Snapshot, Target } from './types';
 import { useLoad } from './useLoad';
+import { useChartChoice } from './chartChoices';
 
 type Tab = 'distance' | 'coordination' | 'shift' | 'speed' | 'intervals' | 'probability';
 const TABS: Tab[] = ['distance', 'coordination', 'shift', 'speed', 'intervals', 'probability'];
@@ -101,7 +102,7 @@ export default function ScopeGraphs({
   modelId: string;
   onModelId: (id: string) => void;
 }) {
-  const [tab, setTab] = useState<Tab>('distance');
+  const [tab, setTab] = useChartChoice<Tab>('scope_graph', TABS, 'distance');
   const [scoreMode] = useScoreMode();
   // Compare with model (FR-PAR-006): another saved session.
   const { data: model, error: modelError } = useLoad<Model | null>(

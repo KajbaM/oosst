@@ -16,6 +16,7 @@ import { t } from './i18n';
 import { useCanvasRevision } from './canvasRestore';
 import { useShownTheme } from './theme';
 import { useLatest } from './useLatest';
+import { useChartValue } from './chartChoices';
 
 /** JSON shape of `oosst_core::analysis::TraceGroupAnalysis` (FR-MET-004). */
 export interface TraceGroupStatistics {
@@ -379,7 +380,7 @@ export default function SessionStats({
   // The info panel scope (FR-PAR-007): every value uses these shots.
   // The first scope is the result, else the session (FR-SCO-005).
   const [scope, setScope] = useState('');
-  const [trendMetric, setTrendMetric] = useState('score');
+  const [trendMetric, setTrendMetric] = useChartValue('trend_metric', ['score'], 'score');
   const [preferences] = useAnalysisPreferences();
   const options = scopeOptions(allShots, ticked.length > 0);
   const scopeValue = options.some((option) => option.value === scope) ? scope : options[0].value;
