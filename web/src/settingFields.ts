@@ -239,6 +239,10 @@ export function followDraft(
  */
 export const SETTINGS_FORM_GROUPS = [
   {
+    id: 'search',
+    paths: ['detector.noise_filter'],
+  },
+  {
     id: 'd1',
     paths: [
       'd1.adaptive_c',

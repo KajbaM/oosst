@@ -24,6 +24,18 @@ pub enum DetectorId {
     D3,
 }
 
+/// The filter against sensor noise in front of the detectors (FR-DET-016).
+/// With `auto`, the measured noise selects the filter.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum NoiseFilter {
+    #[default]
+    Auto,
+    Off,
+    Light,
+    Strong,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 #[schemars(extend("x-scope" = "equip", "x-apply" = "live"))]
@@ -40,6 +52,8 @@ pub struct DetectorSettings {
     /// `cascade`: run D3 when D1 finds nothing (docs/08 §4.3 item 1).
     /// Off saves D3's cost on frames without a D1 candidate.
     pub cascade_fallback: bool,
+    /// Filter against sensor noise (FR-DET-016).
+    pub noise_filter: NoiseFilter,
 }
 
 impl Default for DetectorSettings {
@@ -50,6 +64,7 @@ impl Default for DetectorSettings {
             consensus_set: [DetectorId::D1, DetectorId::D2, DetectorId::D3].into(),
             cascade_refine: true,
             cascade_fallback: true,
+            noise_filter: NoiseFilter::Auto,
         }
     }
 }

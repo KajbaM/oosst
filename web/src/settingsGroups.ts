@@ -31,7 +31,7 @@ const formPaths = (...ids: string[]): string[] =>
 const SETTINGS_ONLY: Partial<Record<SettingsGroup, readonly string[]>> = {
   detection: [
     ...settingsOf('detector', 'd1', 'd2', 'd3', 'gate', 'tracking'),
-    ...formPaths('tracking'),
+    ...formPaths('search', 'tracking'),
     'trace.gap_break_ms',
   ],
   display: [

@@ -16,6 +16,7 @@
 //! fusion choice is visible (FR-SET-004).
 
 use super::debug::{DebugFrame, DebugRequest, DetectionDebug, DetectorDebug, MethodDebug};
+use super::denoise::Denoise;
 use super::select;
 use super::types::{Candidate, Detector, Hints, LumaFrame, Method, Roi};
 use crate::settings::{DetectorId, DetectorSettings, Fusion};
@@ -156,6 +157,8 @@ pub struct FusedDetector {
     debug: RefCell<DebugFrame>,
     /// Debug data of the methods of the current call, in run order.
     debug_details: RefCell<Vec<DetectorDebug>>,
+    /// The buffers of the noise filter (FR-DET-016).
+    denoise: RefCell<Denoise>,
 }
 
 impl FusedDetector {
@@ -169,6 +172,7 @@ impl FusedDetector {
             debug_armed: Cell::new(false),
             debug: RefCell::new(DebugFrame::default()),
             debug_details: RefCell::new(Vec::new()),
+            denoise: RefCell::default(),
         }
     }
 
@@ -280,10 +284,14 @@ impl FusedDetector {
         best
     }
 
-    /// Detects and fuses (docs/08 §5).
+    /// Detects and fuses (docs/08 §5). All methods get the image after the
+    /// noise filter (FR-DET-016).
     pub fn run(&self, frame: &LumaFrame<'_>, roi: &Roi, hints: &Hints) -> FusionOutput {
         let started = self.now();
         let mut out = FusionOutput::default();
+        let mut denoise = self.denoise.borrow_mut();
+        let filtered = denoise.apply(frame, roi, self.settings.noise_filter);
+        let frame = filtered.as_ref().unwrap_or(frame);
         match self.settings.fusion {
             Fusion::Single => self.single(frame, roi, hints, &mut out),
             Fusion::Cascade => self.cascade(frame, roi, hints, &mut out),

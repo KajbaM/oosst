@@ -43,6 +43,7 @@ const PAGES: [string, ReactElement][] = [
   [
     'Detection',
     <>
+      <SettingsForm group="search" />
       <SettingsForm group="d1" />
       <SettingsForm group="tracking" />
       <TrackingSettings />
@@ -218,5 +219,21 @@ describe('FR-SET-001 one field style', () => {
     expect(patches).toEqual([]);
     await enter(input('d1.adaptive_c'), '9');
     expect(patches).toEqual([{ d1: { adaptive_c: 9 } }]);
+  });
+
+  it('fr_det_016_a_noise_filter_applies_at_once', async () => {
+    await show(<SettingsForm group="search" />);
+    const select = container.querySelector<HTMLSelectElement>('[data-setting-key="detector.noise_filter"]');
+    expect([...(select?.options ?? [])].map((option) => option.text)).toEqual([
+      'Automatic',
+      'Off',
+      'Light',
+      'Strong',
+    ]);
+    await act(async () => {
+      if (select) select.value = 'strong';
+      select?.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(patches).toEqual([{ detector: { noise_filter: 'strong' } }]);
   });
 });

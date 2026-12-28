@@ -135,6 +135,32 @@ Methods **D1** and **D2** are mandatory. **D3** is mandatory for acquisition. A 
   1. As the acquisition fallback when D1 finds no candidate.
   2. Optionally as a validator in `consensus` fusion.
 
+### 4.4 Noise filter in front of the detectors
+*Added 2026-12-28 (FR-DET-016, change `noise-filter`; `vision/denoise.rs`).* In dim light the camera uses a high gain, and the noise breaks the edge of the disc. The fused detector filters the search area before all methods. `detector.noise_filter` selects the filter:
+
+| Value | Filter |
+|---|---|
+| `off` | None |
+| `light` | Binomial kernel [1 4 6 4 1]/16 in both directions (σ = 1 px) |
+| `strong` | Binomial kernel [1 8 28 56 70 56 28 8 1]/256 in both directions (σ = 1.4 px) |
+| `auto` (**default**) | The noise level selects: below 8 none, from 8 light, from 16 strong |
+
+- The noise level is the median of |I(x) − I(x + 4)| in each fourth row of the search area. For Gaussian noise it is 0.95 σ. The distance of 4 px is necessary because the camera and its JPEG encoder smooth the noise of near pixels.
+- The kernels are symmetric, so the filter does not move the centre. It uses one frame only: a mean of more than one frame would delay the trace and hide its movement.
+- An image with the noise of §10 (σ 4) stays as it is, so its results do not change.
+- The preview, the image quality and a recording use the frame without the filter.
+
+Result in dim light (r 85 px, 24 frames, cascade):
+
+| Paper, black, noise σ | Threshold | Accepted, RMS error: off | Accepted, RMS error: auto |
+|---|---|---|---|
+| 110, 30, 25 | Otsu | 24, 0.37 px | 24, 0.24 px |
+| 110, 30, 25 | Adaptive | 17, 0.33 px | 24, 0.24 px |
+| 70, 30, 15 | Otsu | 21, 0.47 px | 24, 0.37 px |
+| 70, 30, 15 | Adaptive | 2, 0.37 px | 24, 0.37 px |
+
+The filter adds whole rows in 16-bit integers and rounds to a grey level after each direction. `auto` takes 0.14 ms for a disc of 85 px and 0.9 ms for a disc of 216 px (search area 864×864 px).
+
 ## 5. Fusion
 
 `detector.fusion` selects how the methods combine. Every output sample records a **method bitmask** and the per-method results, for the debug view. The fused detector also counts, per method, how often it ran, found a candidate and contributed to the output, and its mean time per run (timed with a clock injected by the station; the core reads no clock). The station shows these in Settings → Detection methods so the accuracy/CPU trade-off of a choice is visible.
@@ -350,6 +376,7 @@ All parameters are live-adjustable in Settings → Detection. They are persisted
 | `detector.fusion` | `cascade` |
 | `detector.primary` | `D1` |
 | `detector.cascade_refine` / `detector.cascade_fallback` | true / true |
+| `detector.noise_filter` | `auto` |
 | `d1.threshold_mode` | `otsu` |
 | `d1.threshold` | 80 |
 | `d1.adaptive_c` | 7 |

@@ -17,6 +17,7 @@ describe('settings schema access (A3)', () => {
       'cascade_refine',
       'consensus_set',
       'fusion',
+      'noise_filter',
       'primary',
     ]);
   });
