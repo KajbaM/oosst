@@ -545,6 +545,12 @@
           "x-oosst-level": "advanced",
           "x-oosst-unit": "pct_width"
         },
+        "radius_limits": {
+          "$ref": "#/$defs/RadiusLimits",
+          "default": "auto",
+          "description": "Which radius limits D1, D3 and the full-frame search use (FR-DET-017).",
+          "x-oosst-level": "advanced"
+        },
         "threshold": {
           "default": 80,
           "format": "uint8",
@@ -1568,6 +1574,14 @@
       },
       "type": "object"
     },
+    "RadiusLimits": {
+      "description": "The disc sizes that the search accepts (FR-DET-017). With `auto`, a\nlocked scale gives them. With `manual`, `d1.r_min_pct` and\n`d1.r_max_pct` always give them.",
+      "enum": [
+        "auto",
+        "manual"
+      ],
+      "type": "string"
+    },
     "ReleaseQualityWeights": {
       "additionalProperties": false,
       "description": "Weights of the experimental release-quality score (docs/11 §3.2):\n`100 − min(v_cap, v·v_w) − min(a_cap, a·|a_w|) − min(aapdev_cap,\naapdev·aapdev_w) + inward·inward_w − min(mr_cap, mr·mr_w)`.",
@@ -2495,6 +2509,7 @@
         "min_circularity": 0.75,
         "r_max_pct": 45.0,
         "r_min_pct": 0.8,
+        "radius_limits": "auto",
         "threshold": 80,
         "threshold_mode": "otsu"
       }

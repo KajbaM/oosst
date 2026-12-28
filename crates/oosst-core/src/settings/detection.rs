@@ -78,6 +78,17 @@ pub enum ThresholdMode {
     Adaptive,
 }
 
+/// The disc sizes that the search accepts (FR-DET-017). With `auto`, a
+/// locked scale gives them. With `manual`, `d1.r_min_pct` and
+/// `d1.r_max_pct` always give them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RadiusLimits {
+    #[default]
+    Auto,
+    Manual,
+}
+
 /// D1 threshold + morphology + moments (docs/08 §4.1).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
@@ -96,6 +107,8 @@ pub struct D1Settings {
     pub min_circularity: f64,
     #[schemars(range(min = 0.0, max = 0.95))]
     pub max_eccentricity: f64,
+    /// Which radius limits D1, D3 and the full-frame search use (FR-DET-017).
+    pub radius_limits: RadiusLimits,
     /// Minimum radius, % of the image width; auto ±25 % around the locked
     /// scale when locked (FR-DET-001).
     #[schemars(range(min = 0.1, max = 80.0), extend("x-oosst-unit" = "pct_width"))]
@@ -115,6 +128,23 @@ impl D1Settings {
     pub fn r_max_px(&self, width: u32) -> f64 {
         pct_of_width(self.r_max_pct, width)
     }
+
+    /// The radius limits that the user set, in px. `None` when the station
+    /// selects them (FR-DET-017).
+    pub fn manual_radius_px(&self, width: u32) -> Option<(f64, f64)> {
+        (self.radius_limits == RadiusLimits::Manual)
+            .then(|| (self.r_min_px(width), self.r_max_px(width)))
+    }
+}
+
+/// The inverse of [`pct_of_width`]: a value in px as % of the image width,
+/// for an input in px (FR-DET-017). A width of 0 gives 0.
+pub fn width_pct_of_px(px: f64, width: u32) -> f64 {
+    if width == 0 {
+        0.0
+    } else {
+        px * 100.0 / f64::from(width)
+    }
 }
 
 /// Converts a value in % of the image width to px for a frame `width` px
@@ -133,6 +163,7 @@ impl Default for D1Settings {
             k_open: 3,
             min_circularity: 0.75,
             max_eccentricity: 0.6,
+            radius_limits: RadiusLimits::Auto,
             r_min_pct: 0.8,
             r_max_pct: 45.0,
         }

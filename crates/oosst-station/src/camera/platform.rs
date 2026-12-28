@@ -319,12 +319,14 @@ fn tracker_config(
 ) -> oosst_core::vision::TrackerConfig {
     // The scale lock measures the radius, so it does not hold it
     // (FR-CAL-004).
-    let scale = settings.tracker_scale(
-        device_id,
-        target_id.map(String::as_str),
-        size,
-        measure_radius,
-    );
+    let scale = settings
+        .tracker_scale(
+            device_id,
+            target_id.map(String::as_str),
+            size,
+            measure_radius,
+        )
+        .with_limits(&app.d1, size.0);
     oosst_core::vision::TrackerConfig::from_settings(app, period_us, scale)
         .or_else(|error| {
             tracing::warn!(?error, "invalid tracking settings; using defaults");

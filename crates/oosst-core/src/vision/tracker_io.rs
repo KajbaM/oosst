@@ -4,7 +4,7 @@
 use super::aiming::{AimingConfig, AimingState, EpisodeEvent};
 use super::types::{AimSample, Roi};
 use crate::geometry::{AimTransform, InterpolationError, InterpolationLimits};
-use crate::settings::{GateSettings, KalmanSettings, Settings, TrackingSettings};
+use crate::settings::{D1Settings, GateSettings, KalmanSettings, Settings, TrackingSettings};
 use serde::{Deserialize, Serialize};
 
 /// What the pipeline knows about the image scale (docs/10 §4.2).
@@ -18,6 +18,28 @@ pub struct ScaleHints {
     /// Scale s in px/mm from any scale mode; enables the `v_max` term of
     /// the jump gate. `None` → only `gate.jump_pct` applies.
     pub px_per_mm: Option<f64>,
+}
+
+impl ScaleHints {
+    /// The hints for a frame `width` px wide with the radius limits of the
+    /// user (FR-DET-017). A recorded radius outside the limits is wrong for
+    /// the disc that the user wants, so the tracker does not expect it: the
+    /// samples get `SCALE_UNLOCKED`. The scale for the millimetres stays.
+    pub fn with_limits(self, d1: &D1Settings, width: u32) -> Self {
+        let outside = d1
+            .manual_radius_px(width)
+            .zip(self.r_expected)
+            .is_some_and(|((r_min, r_max), r)| r < r_min || r > r_max);
+        if outside {
+            Self {
+                r_expected: None,
+                radius_locked: false,
+                ..self
+            }
+        } else {
+            self
+        }
+    }
 }
 
 /// Resolved tracker configuration (docs/08 §11, appendix A).

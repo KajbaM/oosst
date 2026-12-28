@@ -240,19 +240,11 @@ export function followDraft(
 export const SETTINGS_FORM_GROUPS = [
   {
     id: 'search',
-    paths: ['detector.noise_filter'],
+    paths: ['detector.noise_filter', 'd1.radius_limits', 'd1.r_min_pct', 'd1.r_max_pct'],
   },
   {
     id: 'd1',
-    paths: [
-      'd1.adaptive_c',
-      'd1.k_open',
-      'd1.k_close',
-      'd1.min_circularity',
-      'd1.max_eccentricity',
-      'd1.r_min_pct',
-      'd1.r_max_pct',
-    ],
+    paths: ['d1.adaptive_c', 'd1.k_open', 'd1.k_close', 'd1.min_circularity', 'd1.max_eccentricity'],
   },
   {
     id: 'tracking',

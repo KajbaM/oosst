@@ -1094,6 +1094,13 @@ pub fn pct_of_width(pct: f64, width: u32) -> f64 {
     oosst_core::settings::pct_of_width(pct, width)
 }
 
+/// A value in px as % of the image width of a frame `width` px wide, for an
+/// input in px (FR-DET-017).
+#[wasm_bindgen]
+pub fn width_pct_of_px(px: f64, width: u32) -> f64 {
+    oosst_core::settings::width_pct_of_px(px, width)
+}
+
 #[wasm_bindgen]
 pub fn core_version() -> String {
     env!("CARGO_PKG_VERSION").to_owned()
@@ -1119,6 +1126,15 @@ mod tests {
     fn fr_det_008_pct_of_width_gives_px_of_the_frame() {
         assert!((super::pct_of_width(0.5, 1280) - 6.4).abs() < 1e-12);
         assert!((super::pct_of_width(0.5, 640) - 3.2).abs() < 1e-12);
+    }
+
+    #[test]
+    fn fr_det_017_width_pct_of_px_is_the_inverse() {
+        assert!((super::width_pct_of_px(6.4, 1280) - 0.5).abs() < 1e-12);
+        assert!(
+            (super::pct_of_width(super::width_pct_of_px(85.0, 1920), 1920) - 85.0).abs() < 1e-9
+        );
+        assert_eq!(super::width_pct_of_px(85.0, 0), 0.0);
     }
 
     #[test]

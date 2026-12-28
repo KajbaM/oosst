@@ -113,7 +113,11 @@ impl FrameSearch {
             threshold: ThresholdState::default(),
         };
         let roi = small.full_roi();
-        if hints.r_expected.is_some() {
+        if self
+            .local
+            .window_radius(hints.r_expected, frame.width)
+            .is_some()
+        {
             self.local
                 .detect_with(&small, &roi, &small_hints, &mut s.d1, &mut s.found);
             s.all.append(&mut s.found);

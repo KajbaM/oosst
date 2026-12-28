@@ -1,8 +1,9 @@
-import type { KeyboardEvent } from 'react';
-import { pxText, useFrameWidth } from './frameWidth';
+import { useState, type KeyboardEvent } from 'react';
+import { lengthUnitCodec, pctInputText, pxInputText, pxText, useFrameWidth } from './frameWidth';
 import { hasMessage, t } from './i18n';
 import { fieldValue, parseSetting, type SettingField } from './settingFields';
 import { useHiddenField } from './uiMode';
+import { useViewSetting } from './viewSettings';
 import './SettingsField.css';
 
 /** One option of a select: a value and its translated label. */
@@ -15,6 +16,12 @@ export interface Choice {
 export function fieldLabel(field: SettingField): string {
   const key = `settings.field.${field.path}`;
   return hasMessage(key) ? t(key) : field.path;
+}
+
+/** The description of a field: `settings.help.<path>`, when the catalogue has it. */
+export function fieldHelp(field: SettingField): string | undefined {
+  const key = `settings.help.${field.path}`;
+  return hasMessage(key) ? t(key) : undefined;
 }
 
 /** The translated label of an enum value. The empty text is the `null` value. */
@@ -66,6 +73,55 @@ export function pxHint(text: string, width: number | null): string | null {
   return t('settings.form.pxOfMode', { px: pxText(pct, width), width });
 }
 
+/** The hint of a length field in px: the default and the range at the active camera mode (FR-DET-017). */
+export function pxFieldHint(field: SettingField, width: number): string {
+  const px = (value: unknown) => pxInputText(String(value), width);
+  return field.min !== undefined && field.max !== undefined
+    ? t('settings.form.range', { default: px(field.default), min: px(field.min), max: px(field.max) })
+    : t('settings.form.default', { default: px(field.default) });
+}
+
+interface PxInputProps {
+  id: string;
+  path: string;
+  /** The value in % of the image width: the station stores this unit. */
+  text: string;
+  width: number;
+  invalid: boolean;
+  disabled?: boolean;
+  onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void;
+  onChange: (text: string) => void;
+  onCommit?: (text: string) => void;
+}
+
+/** The input of a length in px of the active camera mode (FR-DET-017). */
+function PxInput({ id, path, text, width, invalid, disabled, onKeyDown, onChange, onCommit }: PxInputProps) {
+  // The typed text stays until the input loses the focus, so a conversion
+  // does not change it while the user types.
+  const [typed, setTyped] = useState<string | null>(null);
+  return (
+    <input
+      id={id}
+      data-setting-key={path}
+      type="number"
+      step="any"
+      value={typed ?? pxInputText(text, width)}
+      disabled={disabled}
+      aria-invalid={invalid}
+      onKeyDown={onKeyDown}
+      onBlur={() => {
+        // Without an edit there is no new value: the conversion rounds.
+        if (typed !== null) onCommit?.(pctInputText(typed, width));
+        setTyped(null);
+      }}
+      onChange={(event) => {
+        setTyped(event.target.value);
+        onChange(pctInputText(event.target.value, width));
+      }}
+    />
+  );
+}
+
 /** The parts of a `numbers` text; an invalid text gives no parts. */
 function parsedObject(text: string): Record<string, unknown> {
   try {
@@ -98,7 +154,7 @@ export interface SettingsFieldProps {
   onCommit?: (text: string) => void;
   /** The label; default `settings.field.<path>`. */
   label?: string;
-  /** A description of the field above the hint. */
+  /** A description of the field above the hint; default `settings.help.<path>`, if it exists. */
   help?: string;
   /** The label of the automatic checkbox of an `auto` field. */
   autoLabel?: string;
@@ -129,7 +185,7 @@ export default function SettingsField({
   onChange,
   onCommit,
   label = fieldLabel(field),
-  help,
+  help = fieldHelp(field),
   autoLabel,
   choices,
   source,
@@ -141,6 +197,7 @@ export default function SettingsField({
   // An empty text before the value loads is no change.
   const visible = useHiddenField(field, text === '' && !field.nullable ? undefined : fieldValue(field, text));
   const frameWidth = useFrameWidth();
+  const [lengthUnit, setLengthUnit] = useViewSetting('settings', 'length_unit', lengthUnitCodec, 'pct');
   if (!visible) return null;
   const id = `setting-${field.path.replace(/\./g, '-')}`;
   const problems =
@@ -162,6 +219,11 @@ export default function SettingsField({
       event.currentTarget.blur();
     }
   };
+  // A value in % of the image width shows its unit and the px value of the
+  // active camera mode (FR-DET-008). The user can enter it in px instead
+  // when a camera mode gives the width (FR-DET-017).
+  const pctWidth = field.unit === 'pct_width';
+  const inPx = pctWidth && lengthUnit === 'px' ? frameWidth : null;
   const numberStep = step ?? (field.kind === 'integer' || field.kind === 'auto' ? 1 : 'any');
   let control;
   if (field.kind === 'boolean') {
@@ -261,6 +323,20 @@ export default function SettingsField({
         />
       </span>
     );
+  } else if (inPx !== null) {
+    control = (
+      <PxInput
+        id={id}
+        path={field.path}
+        text={text}
+        width={inPx}
+        invalid={invalid}
+        disabled={disabled}
+        onKeyDown={enter}
+        onChange={onChange}
+        onCommit={onCommit}
+      />
+    );
   } else {
     const numeric = field.kind === 'integer' || field.kind === 'number';
     control = (
@@ -280,24 +356,36 @@ export default function SettingsField({
       />
     );
   }
-  // A value in % of the image width shows the unit next to the control
-  // and the px value of the active camera mode (FR-DET-008).
-  const pctWidth = field.unit === 'pct_width';
-  const px = pctWidth ? pxHint(text, frameWidth) : null;
+  const px = pctWidth && inPx === null ? pxHint(text, frameWidth) : null;
+  const pct = inPx !== null && !invalid ? t('settings.form.pctOfMode', { pct: text, width: inPx }) : null;
   return (
     <div className="settings-field" data-field-kind={field.kind}>
       <label htmlFor={id}>{label}</label>
       {pctWidth ? (
         <span className="settings-field-unit-row">
           {control}
-          <span className="settings-field-unit">{t('settings.form.unitPctWidth')}</span>
+          <span className="settings-field-unit">
+            {t(inPx === null ? 'settings.form.unitPctWidth' : 'settings.form.unitPx')}
+          </span>
+          {frameWidth !== null && (
+            <button
+              type="button"
+              className="button button-secondary settings-field-unit-switch"
+              aria-label={t(inPx === null ? 'settings.form.enterPxLabel' : 'settings.form.enterPctLabel')}
+              onClick={() => setLengthUnit(inPx === null ? 'px' : 'pct')}
+            >
+              {t(inPx === null ? 'settings.form.enterPx' : 'settings.form.enterPct')}
+            </button>
+          )}
         </span>
       ) : (
         control
       )}
-      {px && <small className="settings-field-px">{px}</small>}
+      {(px ?? pct) && <small className="settings-field-px">{px ?? pct}</small>}
       {help && <small className="settings-field-help">{help}</small>}
-      <small className="settings-field-hint">{fieldHint(field, choices)}</small>
+      <small className="settings-field-hint">
+        {inPx === null ? fieldHint(field, choices) : pxFieldHint(field, inPx)}
+      </small>
       {source !== undefined && source !== 'default' && (
         <small className="setting-source" data-source={source}>
           {sourceLabel(source, profile)}

@@ -32,6 +32,7 @@ import DeviceManager from './DeviceManager';
 import NetworkSettings from './NetworkSettings';
 import SettingsNav, { useSettingsGroup } from './SettingsNav';
 import { settingsOfHiddenGroups } from './settingsGroups';
+import { RadiusLimitsNote, useRadiusLimits } from './radiusLimits';
 import { type PreviewOrientation } from './previewOrientation';
 import { useEquipment } from './equipment';
 import { changeSettings, errorMessage, requestJson } from './api';
@@ -305,6 +306,9 @@ export default function CameraSettings({
   );
   const modes = modeList.data;
   const activeMode = (modes?.fallback_mode ?? savedSettings?.modes[deviceId]) || null;
+  // The settings in % of the image width use the width of this mode.
+  const frameWidth = selectedDevice?.available ? (activeMode?.width ?? null) : null;
+  const radiusLimits = useRadiusLimits(frameWidth);
   // The mode of a change that the station did not answer yet.
   const [nextChoice, setNextChoice] = useStateOf<CameraModeSetting | null>(deviceId, null);
   // A camera can answer after seconds, when the page shows another one.
@@ -692,6 +696,7 @@ export default function CameraSettings({
                   width: activeMode?.width ?? calibration?.image_width ?? 4,
                   height: activeMode?.height ?? calibration?.image_height ?? 3,
                 }}
+                radiusLimits={group === 'detection' && uiMode === 'advanced' ? radiusLimits : null}
                 onError={(error) =>
                   setError(
                     error ? t('readiness.camera.error', { error }) : t('camera.cameraPreviewFailedCheck'),
@@ -859,10 +864,9 @@ export default function CameraSettings({
             {group === 'detection' && (
               // The px hints of the settings in % of the image width use the
               // width of the active camera mode (FR-DET-008).
-              <FrameWidthContext.Provider
-                value={selectedDevice?.available ? (activeMode?.width ?? null) : null}
-              >
+              <FrameWidthContext.Provider value={frameWidth}>
                 <SettingsForm key={`search-${generation}`} group="search" />
+                {uiMode === 'advanced' && <RadiusLimitsNote calibration={calibration} width={frameWidth} />}
                 <DetectionSettings
                   key={`detection-${generation}`}
                   deviceId={deviceId}
