@@ -21,6 +21,8 @@ pub mod debug;
 #[cfg(test)]
 mod debug_tests;
 pub mod denoise;
+#[cfg(test)]
+mod dim_light_tests;
 pub mod flicker;
 pub mod fusion;
 pub mod gaps;

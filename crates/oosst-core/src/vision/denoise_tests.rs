@@ -139,6 +139,26 @@ fn fr_det_016_auto_filters_only_a_noisy_image() {
     assert_ne!(strong, filtered(25.0, NoiseFilter::Light));
 }
 
+/// The contrast of the disc decreases with the light, so the same noise
+/// breaks its edge earlier.
+#[test]
+fn fr_det_020_auto_filters_less_noise_in_dim_light() {
+    let mut denoise = Denoise::default();
+    let mut filtered = |light: (f64, f64), filter| {
+        let (_, _, image) = dim(1, 85.0, light, 6.0);
+        let frame = LumaFrame::packed(380, 380, &image).unwrap();
+        denoise
+            .apply(&frame, &frame.full_roi(), filter)
+            .map(|out| out.data.to_vec())
+    };
+    assert_eq!(filtered((110.0, 30.0), NoiseFilter::Auto), None);
+    let dim = (35.0, 15.0);
+    assert_eq!(
+        filtered(dim, NoiseFilter::Auto),
+        filtered(dim, NoiseFilter::Light)
+    );
+}
+
 #[test]
 fn fr_det_016_the_filter_finds_the_disc_in_dim_light_and_decreases_the_error() {
     for mode in [ThresholdMode::Otsu, ThresholdMode::Adaptive] {

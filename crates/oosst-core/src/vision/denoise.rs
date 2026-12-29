@@ -16,6 +16,10 @@ const STRONG: [u16; 9] = [1, 8, 28, 56, 70, 56, 28, 8, 1];
 /// [`AUTO_STRONG`].
 const AUTO_LIGHT: u32 = 8;
 const AUTO_STRONG: u32 = 16;
+/// In dim light the contrast of the disc is small, so less noise breaks its
+/// edge. `auto` also uses the light filter when the noise level is at least the
+/// median grey level divided by this number.
+const DIM_LIGHT: u32 = 8;
 /// The distance between the two pixels of a difference. The noise of near
 /// pixels is similar, because the camera and its JPEG encoder smooth the
 /// image.
@@ -59,11 +63,17 @@ impl Denoise {
             NoiseFilter::Off => return None,
             NoiseFilter::Light => false,
             NoiseFilter::Strong => true,
-            NoiseFilter::Auto => match noise_level(frame, &area) {
-                level if level >= AUTO_STRONG => true,
-                level if level >= AUTO_LIGHT => false,
-                _ => return None,
-            },
+            NoiseFilter::Auto => {
+                let noise = noise_level(frame, &area);
+                let light = median_level(frame, &area);
+                if noise >= AUTO_STRONG {
+                    true
+                } else if noise >= AUTO_LIGHT.min(light.div_ceil(DIM_LIGHT)) {
+                    false
+                } else {
+                    return None;
+                }
+            }
         };
         let size = frame.width as usize * frame.height as usize;
         if self.plane.len() != size {
@@ -147,10 +157,27 @@ pub fn noise_level(frame: &LumaFrame<'_>, area: &Roi) -> u32 {
             pairs += 1;
         }
     }
+    median(&histogram, pairs)
+}
+
+/// The median grey level of each [`ROW_STEP`]th row.
+fn median_level(frame: &LumaFrame<'_>, area: &Roi) -> u32 {
+    let mut histogram = [0u32; 256];
+    for y in (area.y0..area.y1).step_by(ROW_STEP) {
+        let start = y as usize * frame.stride as usize;
+        for &p in &frame.data[start + area.x0 as usize..start + area.x1 as usize] {
+            histogram[usize::from(p)] += 1;
+        }
+    }
+    median(&histogram, histogram.iter().sum())
+}
+
+/// The median of `count` values with this histogram.
+fn median(histogram: &[u32; 256], count: u32) -> u32 {
     let mut below = 0;
-    for (level, &count) in (0..).zip(&histogram) {
-        below += count;
-        if 2 * below > pairs {
+    for (level, &part) in (0..).zip(histogram) {
+        below += part;
+        if 2 * below > count {
             return level;
         }
     }

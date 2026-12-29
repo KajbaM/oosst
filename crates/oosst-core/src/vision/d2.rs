@@ -13,7 +13,9 @@
 //! radius.
 
 use super::circle::{self, Circle};
+use super::d1::clip_roi;
 use super::debug::{DebugRequest, DetectorDebug};
+use super::denoise::noise_level;
 use super::types::{Candidate, Detector, Hints, LumaFrame, Method, Quality, Roi};
 use crate::settings::{D2Settings, FixedRadius, Settings};
 use rand_chacha::ChaCha8Rng;
@@ -31,6 +33,13 @@ const STEP_PX: f64 = 0.5;
 const AMBIGUOUS_RATIO: f64 = 0.7;
 /// … and closer than this fraction of r0 make the ray ambiguous.
 const AMBIGUOUS_SPACING: f64 = 0.15;
+/// The largest minimum gradient for each grey level of the disc contrast.
+/// The default of `d2.min_gradient` applies from a contrast of 40 levels.
+const DIM_GRADIENT: f64 = 0.1;
+/// This needs a contrast of at least this number of noise levels.
+const DIM_CONTRAST: f64 = 4.0;
+/// A result with this confidence needs no second fit for dim light.
+const DIM_CONFIDENCE: f64 = 0.7;
 /// Minimum inliers for a valid result (docs/08 §4.2 step 6).
 const MIN_INLIERS: usize = 12;
 /// Minimum angular coverage with a fixed / free radius (§4.2 step 6).
@@ -162,11 +171,38 @@ impl D2 {
     /// soon as the distance to the target changes. Only a partial disk
     /// uses the locked radius (§4.2 step 4).
     pub fn refine(&self, frame: &LumaFrame<'_>, roi: &Roi, hints: &Hints) -> Option<D2Fit> {
+        let normal = self.refine_with(frame, roi, hints, self.settings.min_gradient);
+        let rank = |fit: &Option<D2Fit>| {
+            fit.as_ref()
+                .map_or((false, 0.0), |fit| (fit.valid, fit.candidate.confidence))
+        };
+        let (valid, confidence) = rank(&normal);
+        if valid && confidence >= DIM_CONFIDENCE {
+            return normal;
+        }
+        let Some(min_gradient) = self.dim_gradient(frame, roi, hints) else {
+            return normal;
+        };
+        let dim = self.refine_with(frame, roi, hints, min_gradient);
+        if rank(&dim) > (valid, confidence) {
+            dim
+        } else {
+            normal
+        }
+    }
+
+    fn refine_with(
+        &self,
+        frame: &LumaFrame<'_>,
+        roi: &Roi,
+        hints: &Hints,
+        min_gradient: f64,
+    ) -> Option<D2Fit> {
         let fixed = self.fixed_radius(hints);
         if fixed.is_none() || self.settings.fixed_radius == FixedRadius::On {
-            return self.fit(frame, roi, hints, fixed);
+            return self.fit(frame, roi, hints, fixed, min_gradient);
         }
-        let free = self.fit(frame, roi, hints, None);
+        let free = self.fit(frame, roi, hints, None, min_gradient);
         let covered = |fit: &D2Fit| {
             fit.valid
                 && fit
@@ -178,7 +214,7 @@ impl D2 {
         if free.as_ref().is_some_and(covered) {
             return free;
         }
-        match self.fit(frame, roi, hints, fixed) {
+        match self.fit(frame, roi, hints, fixed, min_gradient) {
             Some(held) if held.valid => Some(held),
             held => free.filter(|fit| fit.valid).or(held),
         }
@@ -191,10 +227,11 @@ impl D2 {
         roi: &Roi,
         hints: &Hints,
         fixed: Option<f64>,
+        min_gradient: f64,
     ) -> Option<D2Fit> {
         let (c0, r0) = initial_estimate(hints, fixed)?;
         let bounds = Bounds::new(frame, roi)?;
-        let mut fit = self.pass(frame, &bounds, c0, r0, fixed)?;
+        let mut fit = self.pass(frame, &bounds, c0, r0, fixed, min_gradient)?;
         let shift = libm::hypot(fit.candidate.u - c0.0, fit.candidate.v - c0.1);
         if shift > RECAST_SHIFT_MIN_PX.max(RECAST_SHIFT_FRAC * r0) {
             let c1 = (fit.candidate.u, fit.candidate.v);
@@ -206,7 +243,7 @@ impl D2 {
             if fixed.is_none() && r1 > bounds.half_perimeter() {
                 return Some(fit);
             }
-            if let Some(second) = self.pass(frame, &bounds, c1, r1, fixed) {
+            if let Some(second) = self.pass(frame, &bounds, c1, r1, fixed, min_gradient) {
                 fit = second;
             }
         }
@@ -217,6 +254,19 @@ impl D2 {
     /// radius `r0` (§4.2 step 4).
     pub(crate) fn inlier_tol(&self, width: u32, r0: f64) -> f64 {
         self.settings.inlier_tol_px(width) + INLIER_SHAPE_FRAC * r0
+    }
+
+    /// The smallest edge gradient in dim light (FR-DET-020). The contrast of
+    /// the disc is small there, so its edge is flat: the limit is a part of
+    /// the contrast that D1 measured. `None` when `d2.min_gradient` is not
+    /// larger, or when the contrast is not clearly larger than the noise,
+    /// because noise also makes dark areas.
+    fn dim_gradient(&self, frame: &LumaFrame<'_>, roi: &Roi, hints: &Hints) -> Option<f64> {
+        let contrast = hints.initial?.quality.contrast?;
+        let gradient = DIM_GRADIENT * contrast;
+        let noise = || f64::from(noise_level(frame, &clip_roi(frame, roi)).max(1));
+        (gradient < self.settings.min_gradient && contrast >= DIM_CONTRAST * noise())
+            .then_some(gradient)
     }
 
     /// `Some(r)` when the radius is held at `r_expected` (§4.2 step 4).
@@ -236,9 +286,11 @@ impl D2 {
         c0: (f64, f64),
         r0: f64,
         fixed: Option<f64>,
+        min_gradient: f64,
     ) -> Option<D2Fit> {
         let geometry = RayGeometry::new(r0, self.settings.search_band, bounds.farthest(c0))?;
-        let (points, edges, steps, rays) = self.cast_rays(frame, bounds, c0, &geometry);
+        let (points, edges, steps, rays) =
+            self.cast_rays(frame, bounds, c0, &geometry, min_gradient);
         let min_points = if fixed.is_some() { 2 } else { 3 };
         if points.len() < min_points {
             return None;
@@ -321,6 +373,7 @@ impl D2 {
         bounds: &Bounds,
         c0: (f64, f64),
         geometry: &RayGeometry,
+        min_gradient: f64,
     ) -> (Vec<(f64, f64)>, Vec<EdgePoint>, Vec<f64>, RayStats) {
         let n_rays = self.settings.rays.max(1);
         let mut stats = RayStats {
@@ -365,7 +418,14 @@ impl D2 {
                 i += 1;
             }
             let start = first.unwrap_or(profile.len());
-            match self.edge_on_ray(&profile, start, geometry, &mut derivative, &mut scratch) {
+            match self.edge_on_ray(
+                &profile,
+                start,
+                geometry,
+                min_gradient,
+                &mut derivative,
+                &mut scratch,
+            ) {
                 RayOutcome::Edge { s, gradient, step } => {
                     let p = (c0.0 + s * dir.0, c0.1 + s * dir.1);
                     points.push(p);
@@ -398,6 +458,7 @@ impl D2 {
         profile: &[f64],
         start: usize,
         geometry: &RayGeometry,
+        min_gradient: f64,
         derivative: &mut Vec<f64>,
         buffers: &mut RayScratch,
     ) -> RayOutcome {
@@ -427,7 +488,6 @@ impl D2 {
             &mut derivative[lo - 1..hi + 2],
         );
         let derivative: &[f64] = derivative;
-        let min_gradient = self.settings.min_gradient;
         // Local maxima of the outward derivative inside the band.
         peaks.clear();
         let mut k = lo;
