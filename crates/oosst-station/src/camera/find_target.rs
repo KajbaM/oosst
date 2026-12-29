@@ -1,7 +1,7 @@
 //! The search of the target in one camera frame, and what the station
 //! measures from it: the scale, the zero and the aim position (docs/10 §6).
 
-use super::platform::build_detector;
+use super::vision_loop::build_detector;
 use super::{CameraCalibration, CameraCircleObservation, CameraSettingsStore, LatestLumaFrame};
 
 /// One JPEG frame: the simulator frame in simulator mode, else a frame of

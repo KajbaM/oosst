@@ -6,7 +6,7 @@
 use super::*;
 use crate::camera::frame_time::{frame_time, FrameTimeSource};
 use crate::camera::nodes::check_id;
-use crate::camera::platform::session_us;
+use crate::camera::pipeline::session_us;
 use crate::camera::RawFrame;
 use std::time::{Duration, Instant};
 

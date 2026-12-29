@@ -81,7 +81,7 @@ fn decode(
     #[cfg(test)]
     assert_ne!(
         frame.bytes,
-        super::platform::FAULT_FRAME,
+        super::pipeline::FAULT_FRAME,
         "a fault of the test"
     );
     let started = Instant::now();
