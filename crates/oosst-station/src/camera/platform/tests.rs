@@ -250,7 +250,7 @@ fn fr_data_009_lossless_source_waits_and_live_source_drops_the_oldest() {
             got
         });
         let dropped = (0..50)
-            .filter(|&frame| super::hand_over(&queue, frame, true, || false))
+            .filter(|&frame| crate::camera::read_loop::hand_over(&queue, frame, true, || false))
             .count();
         assert_eq!(dropped, 0);
         consumer.join().expect("consumer")
@@ -258,7 +258,7 @@ fn fr_data_009_lossless_source_waits_and_live_source_drops_the_oldest() {
     assert_eq!(received, (0..50).collect::<Vec<_>>());
     let live = crossbeam_queue::ArrayQueue::new(3);
     let dropped = (0..10)
-        .filter(|&frame| super::hand_over(&live, frame, false, || false))
+        .filter(|&frame| crate::camera::read_loop::hand_over(&live, frame, false, || false))
         .count();
     assert_eq!(dropped, 7);
     assert_eq!(
@@ -267,7 +267,7 @@ fn fr_data_009_lossless_source_waits_and_live_source_drops_the_oldest() {
     );
     let full = crossbeam_queue::ArrayQueue::new(1);
     full.push(0).expect("space");
-    assert!(super::hand_over(&full, 1, true, || true));
+    assert!(crate::camera::read_loop::hand_over(&full, 1, true, || true));
 }
 
 /// FR-TRK-001, A4, A10: at 250 fps and a 20 ms input loop, every
@@ -408,7 +408,7 @@ fn fr_data_009_a_late_replay_keeps_its_first_samples() {
 #[test]
 fn fr_cap_003_frame_numbers_always_increase() {
     let numbers = |driver: &[u32]| {
-        let mut numbers = super::FrameNumbers::default();
+        let mut numbers = crate::camera::read_loop::FrameNumbers::default();
         driver
             .iter()
             .map(|&driver| numbers.next(driver))
@@ -763,7 +763,7 @@ fn fr_set_004_fr_det_014_detection_snapshot_reports_the_chosen_methods_and_their
     let app = oosst_core::settings::Settings::default()
         .apply_patch(&serde_json::json!({"detector": {"cascade_refine": false}}))
         .expect("valid settings");
-    let detector = super::build_detector(&app);
+    let detector = crate::camera::vision_loop::build_detector(&app);
     for _ in 0..4 {
         let out = detector.run(
             &frame,
@@ -805,8 +805,11 @@ fn fr_set_004_fr_det_014_detection_snapshot_reports_the_chosen_methods_and_their
     let trace_only = app
         .apply_patch(&serde_json::json!({"trace": {"gap_break_ms": 80}}))
         .expect("valid settings");
-    assert!(super::same_detection(&app, &trace_only));
-    assert!(!super::same_detection(
+    assert!(crate::camera::vision_loop::same_detection(
+        &app,
+        &trace_only
+    ));
+    assert!(!crate::camera::vision_loop::same_detection(
         &app,
         &oosst_core::settings::Settings::default()
     ));
@@ -828,7 +831,7 @@ fn fr_set_004_fr_det_013_d2_and_d3_parameters_reach_the_station_detector() {
             }
         }
         let luma = oosst_core::vision::LumaFrame::packed(96, 96, &pixels).expect("frame");
-        let detector = super::build_detector(&app);
+        let detector = crate::camera::vision_loop::build_detector(&app);
         detector.request_debug(oosst_core::vision::debug::DebugRequest {
             edges: true,
             ..Default::default()
@@ -930,8 +933,12 @@ fn fr_cal_004_find_target_refuses_an_old_frame_at_each_rate() {
 
 use super::super::jpeg::{encode_limited_jpeg, encode_luma_jpeg};
 use super::super::luma::decode_luma;
-use super::{advance_preview_deadline, push_latest, session_instant, session_us, PreviewLimits};
 use crate::camera::luma::FrameGeometry;
+use crate::camera::{
+    pipeline::{push_latest, session_instant, session_us},
+    preview::PreviewLimits,
+    preview_loop::advance_preview_deadline,
+};
 use std::time::Duration;
 
 /// The interval of the schema default `preview.max_fps` 25.
@@ -965,7 +972,8 @@ fn fr_cap_003_full_rate_queue_drops_oldest_without_waiting() {
 #[test]
 fn fr_cap_003_frame_queue_holds_a_burst_of_the_driver() {
     for buffers in 2..=8 {
-        let queue = crossbeam_queue::ArrayQueue::new(super::frame_queue_len(buffers));
+        let queue =
+            crossbeam_queue::ArrayQueue::new(crate::camera::pipeline::frame_queue_len(buffers));
         for sequence in 0..=buffers {
             assert!(!push_latest(&queue, sequence), "{buffers}: {sequence}");
         }

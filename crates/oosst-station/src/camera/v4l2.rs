@@ -9,7 +9,7 @@ use super::controls::{ControlInput, ControlKind, ControlSpec};
 use super::frame_time::v4l2_stamp;
 use super::jpeg::{encode_preview_jpeg, preview_quality};
 use super::luma::FrameGeometry;
-use super::platform::session_us;
+use super::pipeline::session_us;
 use super::v4l2_mode::{apply_mode, same_interval};
 use super::{
     CameraControl, CameraDevice, CameraModeSetting, CameraSettingsStore, FrameSource, RawFrame,

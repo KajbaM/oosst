@@ -137,7 +137,7 @@ fn track(frames: &[FrameRecord], settings: &Settings, scale: ScaleHints) -> Vec<
     let config = TrackerConfig::from_settings(settings, period_us(frames), scale);
     // Invariant: the settings are valid, and the period is at least 1 µs.
     let mut tracker = Tracker::new(config.expect("tracker configuration"));
-    let detector = super::platform::build_detector(settings);
+    let detector = super::vision_loop::build_detector(settings);
     let search = oosst_core::vision::search::FrameSearch::from_settings(settings);
     let mut luma = Vec::new();
     let mut out: Vec<Checked> = Vec::with_capacity(frames.len());

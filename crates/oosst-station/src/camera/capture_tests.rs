@@ -70,7 +70,7 @@ impl FrameSource for Scripted {
         assert!(sequence.is_some() || !self.panics, "a fault of the source");
         let sequence = sequence.ok_or("end of the script")?;
         let bytes = if self.fault == Some(sequence) {
-            super::platform::FAULT_FRAME.to_vec()
+            super::pipeline::FAULT_FRAME.to_vec()
         } else {
             self.image.clone()
         };

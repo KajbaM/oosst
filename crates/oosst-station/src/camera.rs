@@ -2344,7 +2344,11 @@ pub struct CameraControl {
 mod adapter;
 mod find_target;
 mod jpeg;
+mod pipeline;
 mod platform;
+mod preview_loop;
+mod read_loop;
+mod vision_loop;
 
 /// The platform camera adapter: V4L2 on Linux (docs/14 §8.1).
 #[cfg(target_os = "linux")]

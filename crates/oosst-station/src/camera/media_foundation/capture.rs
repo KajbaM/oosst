@@ -14,7 +14,7 @@ use super::reader::{capture_reader, event_error, native_types, select, Delivery,
 use crate::camera::adapter::{lost_timeout, FIRST_FRAME_TIMEOUT};
 use crate::camera::mf_model::mf_stamp;
 use crate::camera::mf_stream::FrameIntervals;
-use crate::camera::platform::session_us;
+use crate::camera::pipeline::session_us;
 use crate::camera::{CameraModeSetting, FrameSource, RawFrame, SourceFormat};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
