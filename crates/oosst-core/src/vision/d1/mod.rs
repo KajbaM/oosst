@@ -406,6 +406,7 @@ impl D1 {
                 contrast: Some(contrast),
                 border_touch: border,
                 inliers: None,
+                look: None,
                 methods: 0,
             },
         })

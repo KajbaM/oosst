@@ -142,6 +142,12 @@ pub struct TrackerCounters {
     pub ts_repaired: u64,
     pub acquire_frames: u64,
     pub reacquire_attempts: u64,
+    /// Full-frame searches for a better disc in track mode, and the changes
+    /// to another disc (FR-TRK-008).
+    #[serde(default)]
+    pub rival_searches: u64,
+    #[serde(default)]
+    pub rival_changes: u64,
     /// Trace polyline segments started (docs/08 §6.3: every gap counted).
     pub segments: u64,
 }
