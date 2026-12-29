@@ -183,7 +183,7 @@ The station SHALL replace a settings file, the station list or the tokens of the
 Priority: M (Must) · Milestone: - · Ref: 14 §10
 
 #### Scenario: Damaged camera settings
-- **WHEN** the camera settings file is empty, has only zeros or is not complete, the station starts, and a client changes a trace setting (`crates/oosst-station/src/camera/platform.rs`)
+- **WHEN** the camera settings file is empty, has only zeros or is not complete, the station starts, and a client changes a trace setting (`crates/oosst-station/src/camera/platform/tests.rs`)
 - **THEN** the station stores the change, `station-settings.v1.damaged.json` has the content of the damaged file, and the next start reads the settings without an error
 
 #### Scenario: Damaged app settings or hub tokens
@@ -195,11 +195,11 @@ Priority: M (Must) · Milestone: - · Ref: 14 §10
 - **THEN** the save fails with an error, and the former file and the values in use do not change
 
 #### Scenario: Slow disk
-- **WHEN** the disk does not answer during a save of the camera settings (`crates/oosst-station/src/camera/platform.rs`)
+- **WHEN** the disk does not answer during a save of the camera settings (`crates/oosst-station/src/camera/platform/tests.rs`)
 - **THEN** the vision thread reads the former settings without a wait
 
 #### Scenario: Equal settings
-- **WHEN** the station saves camera settings that are equal to the stored settings (`crates/oosst-station/src/camera/platform.rs`)
+- **WHEN** the station saves camera settings that are equal to the stored settings (`crates/oosst-station/src/camera/platform/tests.rs`)
 - **THEN** the station does not write the file, and it writes the file again when the file is absent or damaged
 
 ### Requirement: NFR-REL-010 The user can restore a damaged library

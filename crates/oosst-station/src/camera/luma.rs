@@ -271,7 +271,7 @@ pub(super) mod tests {
             assert!(decode_luma(&cut, &size).is_err(), "zeros from {percent} %");
         }
         // The single frame of the setup view and the scale lock too.
-        let single = |frame: &[u8]| super::super::platform::encode_preview_jpeg(frame, &size, 85);
+        let single = |frame: &[u8]| super::super::jpeg::encode_preview_jpeg(frame, &size, 85);
         let error = single(&jpeg[..jpeg.len() / 2]).expect_err("cut");
         assert!(error.starts_with("Camera returned an incomplete frame"));
         assert_eq!(single(&jpeg).expect("frame"), jpeg);

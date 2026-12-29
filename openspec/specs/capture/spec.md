@@ -149,7 +149,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 08 §1 · Origin: `docs/archive/04-f
 - **THEN** a monotonic stamp with the start-of-exposure source is a start stamp, a monotonic stamp without a source flag is an end stamp, and an unknown clock, a copied stamp, a zero stamp or an unknown source gives no driver stamp
 
 #### Scenario: Full queue drops the oldest frame
-- **WHEN** the capture thread pushes 100 frames into a queue of 3 that nobody reads (`crates/oosst-station/src/camera/platform.rs`)
+- **WHEN** the capture thread pushes 100 frames into a queue of 3 that nobody reads (`crates/oosst-station/src/camera/platform/tests.rs`)
 - **THEN** each push after the third reports a drop without a wait, and the queue holds the frames 97, 98 and 99
 
 #### Scenario: Frame arrival latency
@@ -157,7 +157,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 08 §1 · Origin: `docs/archive/04-f
 - **THEN** the arrival histogram counts the two timed frames in the 0.5 ms bins 8 and 10 and not the third, and the `perf` channel sends `lat_arrival_ms` with p50 and p95 over the last 5 s
 
 #### Scenario: Burst of the driver and a full queue
-- **WHEN** the driver delivers all its buffers at once and then the next frame, before the vision thread takes a frame, for each `camera.buffer_count` from 2 to 8 (`crates/oosst-station/src/camera/platform.rs`)
+- **WHEN** the driver delivers all its buffers at once and then the next frame, before the vision thread takes a frame, for each `camera.buffer_count` from 2 to 8 (`crates/oosst-station/src/camera/platform/tests.rs`)
 - **THEN** the queue between the capture and the vision thread holds `camera.buffer_count` + 2 frames and drops no frame, and a full queue drops and counts the oldest frame
 
 #### Scenario: Gaps of the driver
@@ -173,7 +173,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 08 §1 · Origin: `docs/archive/04-f
 - **THEN** a separate thread reads the exposure time at most one time per second, a frame gets the last value without a wait, and a failed read gives an unknown exposure
 
 #### Scenario: Frame numbers of the station
-- **WHEN** a source gives frames with the driver numbers 500, 501, 501, 0, 1, 2 and 3 (`crates/oosst-station/src/camera/capture_tests.rs`), and a new capture run starts with numbers near the last number of the former run (`crates/oosst-station/src/camera/platform.rs`)
+- **WHEN** a source gives frames with the driver numbers 500, 501, 501, 0, 1, 2 and 3 (`crates/oosst-station/src/camera/capture_tests.rs`), and a new capture run starts with numbers near the last number of the former run (`crates/oosst-station/src/camera/platform/tests.rs`)
 - **THEN** the history has 7 samples with the numbers 500 to 506, `driver_gaps` is 0, `driver_sequence_anomalies` is 2, and the reader gets each sample of the new run once
 
 ### Requirement: FR-CAP-004 Support GREY, Y16, YUYV/UYVY, NV12/I420 and MJPEG (luma-only decode)
@@ -194,7 +194,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 08 §2 · Origin: `docs/archive/04-f
 - **THEN** the luma value is 255
 
 #### Scenario: MJPEG luma decode and bad frames
-- **WHEN** the station decodes an 8×8 MJPEG frame of value 64 and bad frames (`crates/oosst-station/src/camera/platform.rs`, `crates/oosst-station/src/camera/luma.rs`)
+- **WHEN** the station decodes an 8×8 MJPEG frame of value 64 and bad frames (`crates/oosst-station/src/camera/platform/tests.rs`, `crates/oosst-station/src/camera/luma.rs`)
 - **THEN** the 64 luma values are within 2 of 64, a wrong frame size, a cut JPEG, an RGB3 frame and a Y16 bit depth of 7 are refused, and the station reuses its luma buffer without a new allocation
 
 #### Scenario: Colour MJPEG gives the Y plane

@@ -2,13 +2,14 @@
 //! modes, controls, the single-frame preview and the capture stream. The
 //! camera pipeline in `platform.rs` uses this adapter.
 
+use super::adapter::{
+    buffer_count, lost_timeout, nominal_period_us, reapply_on_open, start_mode, FIRST_FRAME_TIMEOUT,
+};
 use super::controls::{ControlInput, ControlKind, ControlSpec};
 use super::frame_time::v4l2_stamp;
+use super::jpeg::{encode_preview_jpeg, preview_quality};
 use super::luma::FrameGeometry;
-use super::platform::{
-    buffer_count, encode_preview_jpeg, lost_timeout, nominal_period_us, preview_quality,
-    reapply_on_open, session_us, start_mode, FIRST_FRAME_TIMEOUT,
-};
+use super::platform::session_us;
 use super::v4l2_mode::{apply_mode, same_interval};
 use super::{
     CameraControl, CameraDevice, CameraModeSetting, CameraSettingsStore, FrameSource, RawFrame,

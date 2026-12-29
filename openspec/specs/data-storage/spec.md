@@ -168,7 +168,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 19 §3 · Origin: `docs/archive/04-f
 - **THEN** the replay gives the 4 and 5 shots of the scenario ground truth within the docs/19 §3.3 tolerances, no spike moves a shot, and each other sound is rejected with its reason
 
 #### Scenario: Replay that is late at its start
-- **WHEN** a session of a replay reads its first samples, and the replay is 5 s behind the clock of the computer (`crates/oosst-station/src/camera/platform.rs`)
+- **WHEN** a session of a replay reads its first samples, and the replay is 5 s behind the clock of the computer (`crates/oosst-station/src/camera/platform/tests.rs`)
 - **THEN** the session gets each sample from the first one; with a live source, it gets only the samples of the last `trace.gap_break_ms`
 
 #### Scenario: Replay with a slow disk

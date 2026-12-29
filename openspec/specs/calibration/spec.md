@@ -142,7 +142,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 10 §4.2, §6.3 · Origin: `docs/arc
 - **THEN** the Calibration page shows the stored scale in px/mm, and it shows no scale state when no camera is saved
 
 #### Scenario: Lock scale without a certain disc
-- **WHEN** "Lock scale" on the Camera page finds only a spot with the radius 5.89 px and the confidence 0.00, and `gate.min_confidence` is 0.5 (`crates/oosst-station/src/camera/platform.rs`)
+- **WHEN** "Lock scale" on the Camera page finds only a spot with the radius 5.89 px and the confidence 0.00, and `gate.min_confidence` is 0.5 (`crates/oosst-station/src/camera/platform/tests.rs`)
 - **THEN** the station refuses the lock with the confidence, the limit and the advice about the aim, the focus and the light, and the stored scale does not change
 
 #### Scenario: Scale lock while the camera reads its modes
@@ -150,7 +150,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 10 §4.2, §6.3 · Origin: `docs/arc
 - **THEN** the page keeps the new scale after the modes arrive
 
 #### Scenario: Target check with a slow camera
-- **WHEN** automatic exposure lowers the camera to 5 fps, and the user finds the target or locks the scale 220 ms after the newest frame (`crates/oosst-station/src/camera/platform.rs`)
+- **WHEN** automatic exposure lowers the camera to 5 fps, and the user finds the target or locks the scale 220 ms after the newest frame (`crates/oosst-station/src/camera/platform/tests.rs`)
 - **THEN** the station uses the newest frame, and it says "Camera processing is falling behind" only when this frame is older than 100 ms and older than two periods of the delivered rate, or older than 1 s
 
 #### Scenario: Another image size

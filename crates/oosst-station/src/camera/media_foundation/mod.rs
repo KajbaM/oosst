@@ -16,9 +16,10 @@ mod devices;
 mod ks;
 mod reader;
 
+use super::adapter::{reapply_on_open, start_mode};
+use super::jpeg::{encode_preview_jpeg, preview_quality};
 use super::luma::FrameGeometry;
 use super::mf_stream::modes_report;
-use super::platform::{encode_preview_jpeg, preview_quality, reapply_on_open, start_mode};
 use super::{CameraControl, CameraDevice, CameraModeSetting, CameraSettingsStore, FrameSource};
 use com::Session;
 use ks::KsDevice;

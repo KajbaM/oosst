@@ -2341,6 +2341,9 @@ pub struct CameraControl {
     pub reapply_error: Option<String>,
 }
 
+mod adapter;
+mod find_target;
+mod jpeg;
 mod platform;
 
 /// The platform camera adapter: V4L2 on Linux (docs/14 §8.1).
@@ -2396,10 +2399,8 @@ pub fn select_device(settings: &CameraSettingsStore, device_id: &str) -> Result<
     settings.save_device(device_id, device.identity)
 }
 
-pub use platform::{
-    capture_aim, detect_target, detection_quality, ensure_session_capture, lock_scale, set_zero,
-    stream_preview,
-};
+pub use find_target::{capture_aim, detect_target, detection_quality, lock_scale, set_zero};
+pub use platform::{ensure_session_capture, stream_preview};
 
 #[cfg(test)]
 mod capture_tests;
