@@ -55,6 +55,23 @@ pub fn selection_score(candidate: &Candidate, hints: &Hints) -> f64 {
         + W_PROXIMITY * proximity_score(candidate, hints)
 }
 
+/// Look of a blob that the image border cuts: its shape is not known.
+const LOOK_BORDER: f64 = 0.5;
+
+/// How much a blob of D1 looks like the black disc, in [0, 1]:
+/// axis_ratio^16 · √(contrast / 255) (docs/08 §3). The camera looks along
+/// the barrel, so the disc is almost a circle: a tilt of 5° gives 0.94 and
+/// an axis ratio of 0.9 gives 0.19. The contrast has less weight, because an
+/// object in the room can be darker than a disc in dim light. Implements
+/// FR-DET-018.
+pub fn disc_look(blob: &Candidate) -> f64 {
+    let shape = blob.quality.axis_ratio.map_or(LOOK_BORDER, |ratio| {
+        (0..4).fold(ratio.clamp(0.0, 1.0), |power, _| power * power)
+    });
+    let contrast = blob.quality.contrast.unwrap_or(0.0) / 255.0;
+    shape * libm::sqrt(contrast.clamp(0.0, 1.0))
+}
+
 /// Sorts candidates best first by [`selection_score`]. Ties keep the
 /// input order (stable sort), so the result is deterministic (A15).
 /// Implements FR-DET-006.
@@ -136,5 +153,29 @@ mod tests {
         rank_candidates(&mut ties, &hints);
         assert_eq!(ties, [right, left]);
         assert_eq!(select_best(&[left, right], &hints), Some(&left));
+    }
+
+    #[test]
+    fn fr_det_018_the_look_prefers_a_round_shape_to_a_high_contrast() {
+        let look = |axis_ratio: Option<f64>, contrast: f64| {
+            let quality = Quality {
+                axis_ratio,
+                contrast: Some(contrast),
+                ..Quality::default()
+            };
+            disc_look(&Candidate {
+                quality,
+                ..candidate(0.0, 0.0, 50.0, 1.0)
+            })
+        };
+        assert_eq!(look(Some(1.0), 255.0), 1.0);
+        assert!((look(Some(0.9), 255.0) - libm::pow(0.9, 16.0)).abs() < 1e-12);
+        assert!((look(Some(1.0), 63.75) - 0.5).abs() < 1e-12);
+        // A dim disc and a dark object that is not round.
+        assert!(look(Some(0.99), 35.0) > look(Some(0.9), 140.0));
+        // The image border cuts the blob, or the blob is not dark.
+        assert_eq!(look(None, 255.0), 0.5);
+        assert_eq!(look(Some(1.0), -10.0), 0.0);
+        assert_eq!(disc_look(&candidate(0.0, 0.0, 50.0, 1.0)), 0.0);
     }
 }
