@@ -4,7 +4,8 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { initSync } from '../../pkg/oosst_wasm';
 import type { Shot } from '../types';
 import type { BoardRow } from './boardModel';
-import { createRanker, rankEntries, rankRows, type RankEntry } from './ranking';
+import { resultsCsv } from '../exports';
+import { createRanker, rankEntries, rankRows, resultLines, type RankEntry } from './ranking';
 
 beforeAll(() => {
   initSync({ module: readFileSync(resolve('pkg/oosst_wasm_bg.wasm')) });
@@ -86,5 +87,28 @@ describe('FR-HUB-009 ranking of the lanes', () => {
     const never = vi.fn(rankEntries);
     expect(rankRows([row('a', null, [])], 'integer', never)).toHaveLength(1);
     expect(never).not.toHaveBeenCalled();
+  });
+
+  it('FR-HUB-012 gives the results file in the order of the ranking', () => {
+    const totals = { shots: 2, total_int: 20, total_tenths: 204, inner_tens: 1, out_of_window: 0 };
+    const rows: BoardRow[] = [
+      { ...row('a', 'Pistol', []), lane: 4 },
+      { ...row('b', 'Pistol', shots(90)), shooter: 'Bor', sessionId: 's-b' },
+      {
+        ...row('c', 'Pistol', shots(104, 100)),
+        shooter: 'Ana; Novak',
+        sessionId: 's-c',
+        totals,
+        series: [totals],
+        startedMs: Date.UTC(2026, 11, 29, 9),
+      },
+    ];
+    const lines = resultsCsv(resultLines(rows, 'decimal'), true).split('\r\n');
+    expect(lines.slice(1)).toEqual([
+      'Pistol;decimal;1;"Ana; Novak";1;2026-12-29T09:00:00.000Z;2;20;20,4;1;20;20,4;s-c',
+      'Pistol;decimal;2;Bor;1;;0;0;0,0;0;;;s-b',
+      'Pistol;decimal;;;4;;0;0;0,0;0;;;',
+      '',
+    ]);
   });
 });

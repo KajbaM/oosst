@@ -1,4 +1,5 @@
 import { rank_sessions_json } from '../../pkg/oosst_wasm';
+import type { ResultLine } from '../exports';
 import type { ScoreMode } from '../scoreMode';
 import type { Shot, ShotKind } from '../types';
 import type { BoardRow } from './boardModel';
@@ -93,4 +94,25 @@ export function createRanker(): typeof rankEntries {
     former.set(key, { by, entries, places });
     return places;
   };
+}
+
+/** The rows of the results CSV (FR-HUB-012), in the order of the ranking. */
+export function resultLines(rows: BoardRow[], by: ScoreMode, rank = rankEntries): ResultLine[] {
+  return rankRows(rows, by, rank).flatMap(({ discipline, rows: members }) =>
+    members.map(({ row, place }) => ({
+      event: discipline,
+      ranked_by: by,
+      place: place?.rank ?? null,
+      shooter: row.shooter,
+      lane: row.lane,
+      started_utc: row.startedMs === null ? null : new Date(row.startedMs).toISOString(),
+      shots: row.totals?.shots ?? 0,
+      total_int: row.totals?.total_int ?? 0,
+      total_tenths: row.totals?.total_tenths ?? 0,
+      inner_tens: row.totals?.inner_tens ?? 0,
+      series_int: row.series.map((item) => item.total_int),
+      series_tenths: row.series.map((item) => item.total_tenths),
+      session_id: row.sessionId,
+    })),
+  );
 }

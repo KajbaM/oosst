@@ -416,6 +416,7 @@ A **recompute job** re-derives all caches for a session (`POST /api/v1/sessions/
 |---|---|---|
 | **`.oosst` session file** | SQLite file with the same schema, containing exactly one session and its dependencies: shooter (minimal), equipment snapshot, calibration versions, target definition, streams, attachments | Backup, sharing with a coach, loading in browser-only analysis mode |
 | **CSV (shots)** | One row per shot: session id, date, shooter, discipline, phase, series, number, kind, status, t_s, x_mm, y_mm, dist_mm, direction_deg, score_int, score_dec (formatted from tenths, for example "10.6"), inner_ten, out_of_window, and every metric key | Spreadsheets |
+| **CSV (results)** | One row per session of the result list of the hub, in the order of the ranking: event, ranked_by, place, shooter, lane, date, shots, total_int, total_dec, inner_tens, series_int, series_dec, session_id. A series cell has the series totals with a space between them (FR-HUB-012, *2026-12-29*). | Results of a competition |
 | **CSV (trace)** | shot, t_s, rel_s, x_mm, y_mm, flags and kind for the selected episode(s) | Ad-hoc analysis |
 | **JSON (summary)** | Session metadata, series, shots and metrics. No raw streams. | Integrations |
 | **PDF report** | Printable session report (`13-ui-ux-specification.md` §8) | Coaching records |

@@ -1,8 +1,9 @@
-import { shots_csv_json, summary_json, trace_csv_json } from '../pkg/oosst_wasm';
+import { results_csv_json, shots_csv_json, summary_json, trace_csv_json } from '../pkg/oosst_wasm';
 import type { MetricValues } from './analysisPreferences';
 import { cardPrimitives, shiftPrimitive, type Primitive, type PrintTarget } from './tools/print/drawing';
 import { svgDocument } from './tools/print/svgWriter';
 import { t } from './i18n';
+import type { ScoreMode } from './scoreMode';
 import { faceGroups } from './sessionFace';
 import { statisticsShots } from './shotNumbers';
 import type { Shot, Snapshot, Target } from './types';
@@ -143,6 +144,24 @@ export const shotsCsv = (input: ReturnType<typeof shotsExportInput>, decimalComm
   coreText(shots_csv_json(JSON.stringify(input), decimalComma));
 export const traceCsv = (input: ReturnType<typeof traceExportInput>, decimalComma: boolean) =>
   coreText(trace_csv_json(JSON.stringify(input), decimalComma));
+/** One row of the result list of the range hub: `ResultLine` of the core. */
+export interface ResultLine {
+  event: string | null;
+  ranked_by: ScoreMode;
+  place: number | null;
+  shooter: string | null;
+  lane: number | null;
+  started_utc: string | null;
+  shots: number;
+  total_int: number;
+  total_tenths: number;
+  inner_tens: number;
+  series_int: number[];
+  series_tenths: number[];
+  session_id: string | null;
+}
+export const resultsCsv = (lines: ResultLine[], decimalComma: boolean) =>
+  coreText(results_csv_json(JSON.stringify(lines), decimalComma));
 export function summaryJson(input: ReturnType<typeof shotsExportInput>): string {
   const parsed = JSON.parse(summary_json(JSON.stringify(input))) as {
     ok: boolean;

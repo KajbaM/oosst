@@ -1,4 +1,7 @@
 import { useState } from 'react';
+import { Printer } from 'lucide-react';
+import { download } from '../download';
+import { resultsCsv } from '../exports';
 import { t } from '../i18n';
 import { useScoreMode } from '../scoreMode';
 import { useLoad } from '../useLoad';
@@ -6,7 +9,7 @@ import { boolCodec, enumCodec, useViewSetting } from '../viewSettings';
 import type { BoardRow } from './boardModel';
 import { bestRows, createDayJoiner, dayOf, dayPath, type DayResults } from './dayModel';
 import RankingBoard from './RankingBoard';
-import { createRanker } from './ranking';
+import { createRanker, resultLines } from './ranking';
 
 /** The hub copies the ended sessions every 10 s (docs/17 §4.9). */
 const DAY_INTERVAL_MS = 5000;
@@ -33,8 +36,8 @@ export default function ResultsView({
   const [join] = useState(createDayJoiner);
   const [rank] = useState(createRanker);
   const today = dayOf(new Date());
-  const day = chosen ?? today;
   const isDay = source === 'day';
+  const day = (isDay && chosen) || today;
   const { data, error } = useLoad<DayResults>(isDay ? dayPath(day) : null, {
     pollMs: (_, failure) => (day === today || failure !== null ? DAY_INTERVAL_MS : null),
   });
@@ -43,7 +46,12 @@ export default function ResultsView({
   const events = [...new Set(all.map((row) => row.discipline ?? ''))].sort();
   // An event that is not in the list any more does not hide the results.
   const selected = events.includes(event) ? event : '';
-  const shown = selected ? all.filter((row) => row.discipline === selected) : all;
+  const inEvent = selected ? all.filter((row) => row.discipline === selected) : all;
+  const shown = isDay && best ? bestRows(inEvent, mode, rank) : inEvent;
+  function save(decimalComma: boolean) {
+    const text = resultsCsv(resultLines(shown, mode, rank), decimalComma);
+    download(`${t('hub.results.fileName')}-${day}.csv`, new Blob([text], { type: 'text/csv' }));
+  }
   return (
     <>
       <div className="hub-results-bar">
@@ -89,6 +97,26 @@ export default function ResultsView({
             </select>
           </label>
         )}
+        {shown.length > 0 && (
+          <>
+            <label>
+              {t('export.label')}
+              <select
+                value=""
+                onChange={(change) => {
+                  if (change.target.value) save(change.target.value === 'comma');
+                }}
+              >
+                <option value="">{t('export.choose')}</option>
+                <option value="csv">{t('hub.results.csv')}</option>
+                <option value="comma">{t('hub.results.csvComma')}</option>
+              </select>
+            </label>
+            <button type="button" className="button button-secondary" onClick={() => window.print()}>
+              <Printer size={15} /> {t('hub.results.print')}
+            </button>
+          </>
+        )}
       </div>
       {isDay && error !== null && (
         <p className="hub-error" role="alert">
@@ -101,7 +129,12 @@ export default function ResultsView({
         </p>
       )}
       {shown.length > 0 ? (
-        <RankingBoard rows={isDay && best ? bestRows(shown, mode, rank) : shown} start={isDay} />
+        <>
+          <h2 className="hub-results-print">
+            {t('hub.results.printTitle', { day: new Date(`${day}T12:00`).toLocaleDateString() })}
+          </h2>
+          <RankingBoard rows={shown} start={isDay} />
+        </>
       ) : (
         (!isDay || data) && <p className="hub-empty">{t(isDay ? 'hub.results.none' : 'hub.empty')}</p>
       )}
