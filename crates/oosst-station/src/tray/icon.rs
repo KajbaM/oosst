@@ -17,7 +17,7 @@ const MARK: [u8; 3] = [0x20, 0x20, 0x20];
 /// The colour of the shape of each state.
 pub fn colour(state: TrayState) -> [u8; 3] {
     match state {
-        TrayState::Ready => [0x2e, 0xa0, 0x4f],
+        TrayState::Ready | TrayState::Hub { .. } => [0x2e, 0xa0, 0x4f],
         TrayState::Running => [0xd3, 0x2f, 0x2f],
         TrayState::Paused => [0xf0, 0xa2, 0x02],
         TrayState::CameraLost => [0xf5, 0x7c, 0x00],
@@ -38,7 +38,9 @@ fn layer(state: TrayState, x: f64, y: f64) -> Option<Layer> {
     let distance2 = dx * dx + dy * dy;
     let inside = match state {
         // A ring.
-        TrayState::Ready => (0.26 * 0.26..=0.42 * 0.42).contains(&distance2),
+        TrayState::Ready | TrayState::Hub { .. } => {
+            (0.26 * 0.26..=0.42 * 0.42).contains(&distance2)
+        }
         // The record symbol: a filled circle.
         TrayState::Running => distance2 <= 0.40 * 0.40,
         // The pause symbol: two bars.
