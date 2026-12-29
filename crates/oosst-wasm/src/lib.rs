@@ -1061,6 +1061,17 @@ pub fn sight_clicks_json(input_json: &str) -> String {
     )
 }
 
+/// The ranking of several sessions (FR-HUB-009, docs/12 §7a). The input is
+/// `RankInput` as JSON: `by` is `integer` or `decimal`, and each entry
+/// has `id`, `kind` and the `shots` of the session snapshot.
+#[wasm_bindgen]
+pub fn rank_sessions_json(input_json: &str) -> Result<String, JsValue> {
+    let input: oosst_core::session::RankInput =
+        serde_json::from_str(input_json).map_err(|error| JsValue::from_str(&error.to_string()))?;
+    serde_json::to_string(&oosst_core::session::rank(&input.entries, input.by))
+        .map_err(|error| JsValue::from_str(&error.to_string()))
+}
+
 /// The page layout of the target print tool (FR-TOOL-001, docs/13 §9).
 /// The input is `PrintLayoutInput` as JSON; `paper` is `"a4"`, `"a3"`,
 /// `"letter"` or `{"custom": {"width_mm": w, "height_mm": h}}`.

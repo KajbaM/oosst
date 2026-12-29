@@ -68,6 +68,17 @@ The **Results** table below the tiles shows each lane with the shooter, the disc
 
 When a lane does not do a command, its tile shows **Refused:** and the reason from the station. For example, a lane without calibration cannot open a camera session. The other lanes do the command.
 
+## Show the ranking
+
+Click **Results** at the top of the hub page. The hub shows the places of all lanes in large text, for example on a television at the range. A new score changes the ranking in less than 1 second.
+
+- Each discipline has its own ranking.
+- Select **Decimal** or **Integer** in the toolbar. The ranking uses these scores.
+- For equal totals, the hub uses the ISSF rule: the inner tens (only with integer scores), then the last 10 shots, the 10 shots before them, and so on, then each shot from the last one back. The row shows which step decided the place.
+- The ranking has only the present session of each lane. The sessions of an earlier relay are in the **History**.
+
+The ranking is a help for the range. The jury decides the official result.
+
 ## Find the finished sessions
 
 The hub copies each finished session of each paired lane. Each lane keeps its own copy.

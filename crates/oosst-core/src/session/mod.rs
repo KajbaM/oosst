@@ -18,6 +18,7 @@ mod engine;
 mod events;
 mod metadata;
 mod preset;
+mod ranking;
 mod schedule;
 mod shots;
 mod summary;
@@ -42,6 +43,7 @@ pub use preset::{
     Phase, PhaseKind, Preset, ScoringTotals, SeriesWindows, ShotKind, Signal, SignalAnchor,
     SignalType, StartMode, Windows, DEFAULT_LOAD_TO_START_S, MIN_WINDOW_S, PRESET_SCHEMA,
 };
+pub use ranking::{rank, RankBy, RankEntry, RankInput, RankShot, RankStep, Ranked};
 pub use schedule::{Schedule, WindowSlot};
 pub use shots::{renumber_shots, NumberingRule, RapidWindow};
 pub use summary::{
