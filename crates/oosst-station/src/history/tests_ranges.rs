@@ -4,6 +4,7 @@
 use super::ranges::{PartStatistics, Scope};
 use super::tests::{cleanup, legacy_shot, point, snapshot, temp_path};
 use super::*;
+use crate::ShotView;
 use oosst_core::session::ShotKind;
 use oosst_core::vision::flags;
 

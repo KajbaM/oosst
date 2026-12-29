@@ -7,7 +7,8 @@
 //! rows (`shot.snapshot_json`, by time and then by number). A session row with a shot list
 //! (schema 12 and older) keeps it (design D2 and D6).
 
-use super::{error, partial, query, rows, ShotView, Snapshot};
+use super::{error, partial, query, rows};
+use crate::{ShotView, Snapshot};
 use rusqlite::{Connection, OptionalExtension, Transaction};
 use serde_json::{json, Value};
 use std::sync::Arc;

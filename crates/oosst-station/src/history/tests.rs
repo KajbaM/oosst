@@ -3,7 +3,9 @@
 
 use super::*;
 use crate::session_actor::view::{EpisodeKind, EpisodeView, SoundEventView, SoundSource};
-use oosst_core::vision::EpisodeEndReason;
+use crate::{ShotView, Snapshot};
+use oosst_core::{settings::Settings, trace::TracePoint, vision::EpisodeEndReason};
+use rusqlite::params;
 use std::sync::Arc;
 
 /// The version-1 library that the first station release wrote: two

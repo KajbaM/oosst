@@ -16,6 +16,7 @@ use super::tests::{cleanup, legacy_shot, point, snapshot, temp_path};
 use super::*;
 use crate::history::archive::OnConflict;
 use crate::session_actor::view::{EpisodeView, SoundEventView};
+use crate::ShotView;
 use std::path::Path;
 
 const EPISODE_US: i64 = 30_000_000;
