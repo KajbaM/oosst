@@ -9,12 +9,13 @@ declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
 }
 
-const lane = (stationId: string, shooterName: string | null = null): RangeLane => ({
+const lane = (stationId: string, shooterName: string | null = null, inProgress = false): RangeLane => ({
   stationId,
   lane: 1,
   name: stationId,
   sessionId: 'last',
   shooterName,
+  inProgress,
 });
 
 describe('FR-HUB-005 presets of the range bar', () => {
@@ -115,6 +116,45 @@ describe('FR-HUB-005 presets of the range bar', () => {
     await click('End the selected lanes (2)');
     expect(commands.map((body) => (JSON.parse(body) as { name: string }).name)).toEqual(['session.end']);
     expect(container.textContent).not.toContain('An ended session cannot continue');
+  });
+
+  it('fr_hub_020_the_setup_is_open_only_while_the_lanes_can_get_a_session', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(Response.json([]))),
+    );
+    document.body.append(container);
+    const nothing = () => undefined;
+    const setup = async (selected: RangeLane[]) => {
+      await act(async () => {
+        root.render(
+          <RangeBar
+            selected={selected}
+            total={2}
+            onSelectAll={nothing}
+            onClear={nothing}
+            onResult={nothing}
+          />,
+        );
+        await vi.advanceTimersByTimeAsync(10);
+      });
+      return container.querySelector<HTMLDetailsElement>('details.hub-range-setup')!;
+    };
+    const toggle = (details: HTMLDetailsElement) =>
+      act(() => {
+        details.open = !details.open;
+        details.dispatchEvent(new Event('toggle'));
+      });
+    expect((await setup([])).open).toBe(false);
+    expect((await setup([lane('a'), lane('b')])).open).toBe(true);
+    // One lane of the selection runs a session.
+    const running = [lane('a'), lane('b', null, true)];
+    expect((await setup(running)).open).toBe(false);
+    // The choice of the user stays until the lanes change.
+    toggle(await setup(running));
+    expect((await setup(running)).open).toBe(true);
+    expect((await setup([lane('a'), lane('b')])).open).toBe(true);
+    container.remove();
   });
 
   it('fr_hub_008_a_new_session_gets_the_name_of_each_lane', async () => {

@@ -184,6 +184,7 @@ export default function HubView() {
                 name: station.name,
                 sessionId: lane?.sessionId ?? null,
                 shooterName: lane?.shooterName ?? null,
+                inProgress: lane?.sessionStatus === 'running' || lane?.sessionStatus === 'paused',
               };
             })}
           total={paired.length}

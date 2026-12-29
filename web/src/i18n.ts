@@ -112,6 +112,7 @@ const en = {
   'hub.range.selectAll': 'Select all',
   'hub.range.clear': 'Clear selection',
   'hub.range.selectLane': 'Select lane {lane}: {name}',
+  'hub.range.setup': 'Set up a new session',
   'hub.range.preset': 'Preset of a new session',
   'hub.range.shooters': 'Shooters of a new session',
   'hub.range.shooterOf': 'Shooter on lane {lane}: {name}',

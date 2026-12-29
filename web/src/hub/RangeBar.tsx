@@ -54,6 +54,12 @@ export default function RangeBar({
   const names = shooterNames(selected, typed);
   const [chosen, setChosen] = useState('');
   const presetId = chosen || (presets.find((preset) => preset.start === 'manual') ?? presets[0])?.id || '';
+  // The setup of a new session needs much space, so it is open only while
+  // the selected lanes can get one (FR-HUB-020). A click of the user is in
+  // force until that changes.
+  const ready = selected.length > 0 && !selected.some((lane) => lane.inProgress);
+  const [choice, setChoice] = useState<{ ready: boolean; open: boolean } | null>(null);
+  const open = choice?.ready === ready ? choice.open : ready;
   const [busy, setBusy] = useState(false);
   // An ended session cannot continue, so End asks first.
   const [ending, setEnding] = useState(false);
@@ -89,6 +95,16 @@ export default function RangeBar({
   };
 
   const commandLabel = (name: string) => t(`hub.range.cmd.${name}` as MessageKey);
+  const commandButton = (name: RangeCommandName) => (
+    <button
+      key={name}
+      type="button"
+      disabled={busy || selected.length === 0 || (name === 'session.new' && !presetId)}
+      onClick={() => (name === 'session.end' ? setEnding(true) : send(name))}
+    >
+      {commandLabel(name)}
+    </button>
+  );
   return (
     <section className="hub-range" aria-label={t('hub.range.label')}>
       <div className="hub-range-row">
@@ -99,36 +115,40 @@ export default function RangeBar({
         <button type="button" onClick={onClear} disabled={selected.length === 0}>
           {t('hub.range.clear')}
         </button>
-        <label className="hub-range-field">
-          {t('hub.range.preset')}
-          <select value={presetId} onChange={(event) => setChosen(event.target.value)}>
-            {presets.map((preset) => (
-              <option key={preset.id} value={preset.id}>
-                {preset.name}
-              </option>
-            ))}
-          </select>
-        </label>
       </div>
-      <LaneShooters
-        lanes={selected}
-        names={names}
-        known={known}
-        onName={(lane, name) =>
-          setTyped((current) => new Map(current).set(lane.stationId, { sessionId: lane.sessionId, name }))
-        }
-      />
+      <details
+        className="hub-range-setup"
+        open={open}
+        onToggle={(event) => {
+          // The event also comes after a change of `open` by this component.
+          if (event.currentTarget.open !== open) setChoice({ ready, open: event.currentTarget.open });
+        }}
+      >
+        <summary>{t('hub.range.setup')}</summary>
+        <div className="hub-range-row">
+          <label className="hub-range-field">
+            {t('hub.range.preset')}
+            <select value={presetId} onChange={(event) => setChosen(event.target.value)}>
+              {presets.map((preset) => (
+                <option key={preset.id} value={preset.id}>
+                  {preset.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <LaneShooters
+          lanes={selected}
+          names={names}
+          known={known}
+          onName={(lane, name) =>
+            setTyped((current) => new Map(current).set(lane.stationId, { sessionId: lane.sessionId, name }))
+          }
+        />
+        <div className="hub-range-row">{commandButton('session.new')}</div>
+      </details>
       <div className="hub-range-row">
-        {RANGE_COMMANDS.map((name) => (
-          <button
-            key={name}
-            type="button"
-            disabled={busy || selected.length === 0 || (name === 'session.new' && !presetId)}
-            onClick={() => (name === 'session.end' ? setEnding(true) : send(name))}
-          >
-            {commandLabel(name)}
-          </button>
-        ))}
+        {RANGE_COMMANDS.filter((name) => name !== 'session.new').map(commandButton)}
       </div>
       {ending && selected.length > 0 && (
         <div className="hub-range-row" role="group" aria-label={t('hub.range.endQuestion')}>

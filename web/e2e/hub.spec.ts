@@ -229,6 +229,9 @@ test('FR-HUB-004 FR-HUB-003 FR-HUB-005 FR-HUB-006 FR-HUB-007 FR-HUB-008 FR-HUB-0
     await expect(result).toHaveText(/^New session: applied on 4 of 4 lanes, within \d+ ms\.$/);
     await range.getByRole('button', { name: 'Start', exact: true }).click();
     await expect(result).toHaveText(/^Start: applied on 4 of 4 lanes, within \d+ ms\.$/);
+    // The setup of a new session closes during the relay (FR-HUB-020).
+    const setup = range.getByLabel('Preset of a new session');
+    await expect(setup).toBeHidden();
     for (const lane of [1, 2, 3, 4]) {
       await expect(tile(lane).locator('dd').nth(1)).toHaveText('Preparation & sighting', { timeout: 10_000 });
       // The time left of the phase counts down (FR-HUB-013).
@@ -241,7 +244,11 @@ test('FR-HUB-004 FR-HUB-003 FR-HUB-005 FR-HUB-006 FR-HUB-007 FR-HUB-008 FR-HUB-0
     }
     const firstRow = board.locator('tbody tr').first();
     await expect(board.locator('tbody tr').locator('td:nth-child(2)')).toHaveText(['Ana', 'Bor', '–', '–']);
+    await range.getByText('Set up a new session').click();
+    await expect(setup).toBeVisible();
     await expect(range.getByLabel('Shooter on lane 1: Range 1')).toHaveValue('Ana');
+    await range.getByText('Set up a new session').click();
+    await expect(setup).toBeHidden();
     // Each tile has the name of its shooter (FR-HUB-014).
     await expect(tiles.locator('.hub-shooter')).toHaveText(['Ana', 'Bor', 'No shooter', 'No shooter']);
     await expect(firstRow.locator('td').nth(1)).toHaveText('ISSF 10 m Air Pistol – Qualification');
@@ -313,7 +320,11 @@ test('FR-HUB-004 FR-HUB-003 FR-HUB-005 FR-HUB-006 FR-HUB-007 FR-HUB-008 FR-HUB-0
     await page.getByRole('button', { name: 'Results', exact: true }).click();
     await page.getByLabel('Sessions').selectOption('Of one day');
     await expect(ranking.getByRole('columnheader', { name: 'Start' }).first()).toBeVisible();
-    await expect(ranking.locator('tbody tr')).toHaveCount(scored.length);
+    // The stored sessions and, after its first shot, the present session of
+    // each lane. Later shots add no row, so the count is then stable.
+    const rows = scored.length + stations.length;
+    await expect(ranking.locator('tbody tr')).toHaveCount(rows, { timeout: 30_000 });
+    await expect(ranking.getByText('On the lane')).toHaveCount(stations.length);
     await expect(ranking.locator(`tr[data-station="${scored[0].id}"]`)).toBeVisible();
     // The files of the results (FR-HUB-012).
     const saved = page.waitForEvent('download');
@@ -323,7 +334,7 @@ test('FR-HUB-004 FR-HUB-003 FR-HUB-005 FR-HUB-006 FR-HUB-007 FR-HUB-008 FR-HUB-0
     const lines = readFileSync(await file.path(), 'utf8')
       .trim()
       .split('\r\n');
-    expect(lines).toHaveLength(scored.length + 1);
+    expect(lines).toHaveLength(rows + 1);
     expect(lines[0]).toMatch(/^event,ranked_by,place,shooter,/);
     // The share image of the ranking (FR-HUB-018).
     await page.getByRole('button', { name: 'Share image' }).click();

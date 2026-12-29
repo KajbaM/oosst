@@ -68,6 +68,7 @@ The **Results** table below the tiles shows each lane with the shooter, the disc
 
 1. Select the lanes: use the check box on each tile, or click **Select all**. The bar shows how many lanes you selected.
 2. If a lane has a session, click **End**, then **End the selected lanes**. The lane ends its session and keeps the shots.
+   The part **Set up a new session** opens when no selected lane runs a session. It closes when the lanes start, so you see more tiles. Click its title to open or close it.
 3. Select the **Preset of a new session**, for example **ISSF 10 m Air Pistol – Qualification**.
 4. In **Shooters of a new session**, type the name of the shooter on each lane. The field suggests the names that the hub knows, and it shows the last shooter of the lane. Check each name before you continue. Leave a field empty for a session without a shooter.
    - To fill all lanes at the same time, copy the names from a spreadsheet and paste them into the first field. The names go to the lanes in order. If the first column has the lane numbers, copy it too: each name then goes to its lane.
