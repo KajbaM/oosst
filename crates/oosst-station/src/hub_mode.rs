@@ -135,6 +135,7 @@ const SESSION_ROUTES: &[&str] = &[
     "/api/v1/audio",
     "/api/v1/settings/camera",
     "/api/v1/calibration/wizard",
+    "/api/v1/diagnostics/camera-images",
     "/api/v1/simulator",
 ];
 

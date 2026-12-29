@@ -4,6 +4,7 @@
 //!
 //! The recorder tap and the dataset writer are in `recording/writer.rs`.
 
+pub mod images;
 mod writer;
 
 use oosst_core::dataset::Manifest;
@@ -13,6 +14,7 @@ use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 pub use writer::{
     safety_limit, write_dataset, RecorderTap, RecordingInfo, Window, SAFETY_LIMIT_REASON,
+    SIZE_LIMIT_REASON,
 };
 
 /// The result of `record-raw` for its console line (FR-DATA-009, A10).
@@ -61,6 +63,58 @@ fn delay_from_env(name: &str) -> Result<Option<u64>, String> {
         .parse()
         .map(Some)
         .map_err(|_| format!("{name}: `{value}` is not a number of µs"))
+}
+
+/// The devices, the settings and the calibration of a recording for its
+/// manifest, without a scenario and a licence.
+fn recording_info(state: &crate::AppState, target_id: &str) -> RecordingInfo {
+    let camera = state.camera_settings.snapshot();
+    let calibration = match (&state.history, state.camera_settings.equipment()) {
+        (Some(history), Some((equipment, _))) => history
+            .calibration_current(&equipment, target_id)
+            .ok()
+            .flatten()
+            .map(|current| current["version"]["params"].clone())
+            .unwrap_or(Value::Null),
+        _ => Value::Null,
+    };
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_millis())
+        .unwrap_or_default();
+    RecordingInfo {
+        camera: json!({
+            "device_id": camera.selected_device_id,
+            "settings": serde_json::to_value(&camera).unwrap_or(Value::Null),
+        }),
+        audio: state.audio.status()["input"].clone(),
+        target_id: target_id.to_owned(),
+        calibration,
+        scenario: Value::Null,
+        created_utc: crate::history::utc_from_unix_ms(now_ms),
+        licence: String::new(),
+    }
+}
+
+/// Session time 0 as an instant (A7); `None` before the first session.
+async fn session_origin(state: &crate::AppState) -> Result<Option<Instant>, String> {
+    let (reply, origin) = tokio::sync::oneshot::channel();
+    state
+        .commands
+        .send(crate::Command::ClockOrigin(reply))
+        .await
+        .map_err(|_| "the session actor stopped".to_owned())?;
+    origin
+        .await
+        .map_err(|_| "the session actor stopped".to_owned())
+}
+
+/// The time from `origin` to `at`, µs; negative before `origin`.
+fn us_after(origin: Instant, at: Instant) -> i64 {
+    match at.checked_duration_since(origin) {
+        Some(after) => i64::try_from(after.as_micros()).unwrap_or(i64::MAX),
+        None => -i64::try_from(origin.duration_since(at).as_micros()).unwrap_or(i64::MAX),
+    }
 }
 
 /// `oosst-station record-raw` (FR-DATA-009): starts a camera session with
@@ -126,53 +180,23 @@ pub async fn record_raw(
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    let camera = json!({
-        "device_id": selected,
-        "settings": serde_json::to_value(state.camera_settings.snapshot()).unwrap_or(Value::Null),
-    });
-    let calibration = match (&state.history, state.camera_settings.equipment()) {
-        (Some(history), Some((equipment, _))) => history
-            .calibration_current(&equipment, &record.target_id)
-            .ok()
-            .flatten()
-            .map(|current| current["version"]["params"].clone())
-            .unwrap_or(Value::Null),
-        _ => Value::Null,
-    };
-    let now_ms = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|elapsed| elapsed.as_millis())
-        .unwrap_or_default();
     let info = RecordingInfo {
-        camera,
-        audio: state.audio.status()["input"].clone(),
-        target_id: record.target_id.clone(),
-        calibration,
         // A synthetic recording keeps its scenario: replay takes the camera
         // geometry from it, and the ground truth comes from it (docs/19 §3.2).
         scenario: scenario
             .and_then(|path| std::fs::read_to_string(path).ok())
             .and_then(|text| serde_json::from_str(&text).ok())
             .unwrap_or(Value::Null),
-        created_utc: crate::history::utc_from_unix_ms(now_ms),
+        licence: "CC-BY-4.0".to_owned(),
+        ..recording_info(&state, &record.target_id)
     };
     // Session time 0 as an instant, to map the audio clock (A7).
-    let (reply, origin) = tokio::sync::oneshot::channel();
-    state
-        .commands
-        .send(crate::Command::ClockOrigin(reply))
-        .await
-        .map_err(|_| "the session actor stopped".to_owned())?;
-    let session_origin = origin
-        .await
-        .map_err(|_| "the session actor stopped".to_owned())?
+    let session_origin = session_origin(&state)
+        .await?
         .ok_or("the session clock does not run")?;
     let audio = std::sync::Arc::clone(&state.audio);
     let duration = Duration::from_secs_f64(record.duration_s);
-    let session_of = move |at: Instant| match at.checked_duration_since(session_origin) {
-        Some(after) => i64::try_from(after.as_micros()).unwrap_or(i64::MAX),
-        None => -i64::try_from(session_origin.duration_since(at).as_micros()).unwrap_or(i64::MAX),
-    };
+    let session_of = move |at: Instant| us_after(session_origin, at);
     let tap = std::sync::Arc::new(if lossless {
         let start = Instant::now();
         RecorderTap::lossless(Window {

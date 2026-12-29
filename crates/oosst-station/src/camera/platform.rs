@@ -2023,6 +2023,7 @@ mod tests {
             performance: std::sync::RwLock::new(std::collections::BTreeMap::new()),
             versions: arc_swap::ArcSwap::default(),
             recorder: arc_swap::ArcSwapOption::empty(),
+            images: std::sync::Arc::default(),
             replay_vision_delay_us: std::sync::atomic::AtomicU64::new(0),
             fallback_modes: std::sync::RwLock::default(),
             reapply_errors: std::sync::RwLock::default(),

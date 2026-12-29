@@ -900,6 +900,8 @@ pub struct CameraSettingsStore {
     versions: arc_swap::ArcSwap<CalibrationVersions>,
     /// The `record-raw` tap of the vision worker (FR-DATA-009), or none.
     pub recorder: arc_swap::ArcSwapOption<crate::recording::RecorderTap>,
+    /// The recording of camera images for a problem report (FR-DATA-011).
+    pub images: Arc<crate::recording::images::ImageRecording>,
     /// The test hook `OOSST_REPLAY_VISION_DELAY_US` of `replay` and of
     /// `record-raw --simulate`, µs; 0 is off (FR-DATA-009, docs/19 §3.2).
     /// Only a lossless source reads it.
@@ -999,6 +1001,7 @@ impl CameraSettingsStore {
             equipment: RwLock::new(None),
             versions: arc_swap::ArcSwap::default(),
             recorder: arc_swap::ArcSwapOption::empty(),
+            images: Arc::default(),
             replay_vision_delay_us: AtomicU64::new(0),
             #[cfg(test)]
             test_source: Mutex::new(None),
@@ -1080,6 +1083,7 @@ impl CameraSettingsStore {
             equipment: RwLock::new(None),
             versions: arc_swap::ArcSwap::default(),
             recorder: arc_swap::ArcSwapOption::empty(),
+            images: Arc::default(),
             replay_vision_delay_us: AtomicU64::new(0),
             #[cfg(test)]
             test_source: Mutex::new(None),
@@ -1121,6 +1125,7 @@ impl CameraSettingsStore {
             equipment: RwLock::new(None),
             versions: arc_swap::ArcSwap::default(),
             recorder: arc_swap::ArcSwapOption::empty(),
+            images: Arc::default(),
             replay_vision_delay_us: AtomicU64::new(0),
             #[cfg(test)]
             test_source: Mutex::new(None),
