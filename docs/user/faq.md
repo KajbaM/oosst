@@ -65,7 +65,8 @@ Open an issue on GitHub: [github.com/KajbaM/oosst/issues](https://github.com/Kaj
 1. What you did, step by step.
 2. What you saw, and what you expected.
 3. The OOSST version (Diagnostics → **About**), the operating system, the camera and the microphone.
-4. Optional: attach the file of **Download diagnostics bundle** from the **Diagnostics** view. The file has your settings, the names of the connected devices and the last messages of OOSST, but no shots and no traces. Read it before you attach it. If OOSST does not start, attach the [log file](use/diagnostics.md#the-log-file).
+4. Optional: attach the file of **Download diagnostics bundle** from the **Diagnostics** view. The file has your settings, the names of the connected devices and the last messages of OOSST, but no shots and no traces. The messages can have folder names and network addresses. Read it before you attach it. If OOSST does not start, attach the [log file](use/diagnostics.md#the-log-file).
+5. When OOSST does not find the target or loses it: [record the camera images](use/diagnostics.md#record-the-camera-images). The images show your room, and an issue is public. Do not attach them. Write in the issue that you have them.
 
 Search the open issues first. If somebody reported the same problem, add your information to that issue.
 
