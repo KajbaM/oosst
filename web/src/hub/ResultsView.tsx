@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { Monitor, Printer } from 'lucide-react';
+import { Image, Monitor, Printer } from 'lucide-react';
 import { download } from '../download';
 import { resultsCsv } from '../exports';
 import { t } from '../i18n';
@@ -9,7 +9,8 @@ import { boolCodec, enumCodec, useViewSetting } from '../viewSettings';
 import type { BoardRow } from './boardModel';
 import { bestRows, createDayJoiner, dayOf, dayPath, type DayResults } from './dayModel';
 import RankingBoard from './RankingBoard';
-import { createRanker, resultLines } from './ranking';
+import { createRanker, rankRows, resultLines } from './ranking';
+import ResultsImageDialog from './ResultsImageDialog';
 import WallDisplay from './WallDisplay';
 
 /** The hub copies the ended sessions every 10 s (docs/17 §4.9). */
@@ -34,6 +35,7 @@ export default function ResultsView({
   const [chosen, setChosen] = useState<string | null>(null);
   const [event, setEvent] = useState('');
   const [wall, setWall] = useState(false);
+  const [image, setImage] = useState(false);
   const [mode] = useScoreMode();
   const [join] = useState(createDayJoiner);
   const [rank] = useState(createRanker);
@@ -50,7 +52,8 @@ export default function ResultsView({
   const selected = events.includes(event) ? event : '';
   const inEvent = selected ? all.filter((row) => row.discipline === selected) : all;
   const shown = isDay && best ? bestRows(inEvent, mode, rank) : inEvent;
-  const title = t('hub.results.printTitle', { day: new Date(`${day}T12:00`).toLocaleDateString() });
+  const dayText = new Date(`${day}T12:00`).toLocaleDateString();
+  const title = t('hub.results.printTitle', { day: dayText });
   function openWall() {
     setWall(true);
     // Without the full screen of the browser, the list fills the window.
@@ -133,6 +136,9 @@ export default function ResultsView({
             <button type="button" className="button button-secondary" onClick={() => window.print()}>
               <Printer size={15} /> {t('hub.results.print')}
             </button>
+            <button type="button" className="button button-secondary" onClick={() => setImage(true)}>
+              <Image size={15} /> {t('share.open')}
+            </button>
           </>
         )}
         <button type="button" className="button button-secondary" onClick={openWall}>
@@ -148,6 +154,14 @@ export default function ResultsView({
         <p className="settings-warning" role="alert">
           {t('hub.results.unreadable', { count: data.unreadable })}
         </p>
+      )}
+      {image && (
+        <ResultsImageDialog
+          groups={rankRows(shown, mode, rank).filter((group) => group.rows.some(({ place }) => place))}
+          day={dayText}
+          fileName={`${t('hub.results.fileName')}-${day}.png`}
+          onClose={() => setImage(false)}
+        />
       )}
       <h2 className="hub-results-print">{title}</h2>
       {wall ? (

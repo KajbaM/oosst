@@ -1,16 +1,9 @@
 import { useState } from 'react';
 import { t } from '../i18n';
-import { formatTotal, useScoreMode, type ScoreMode } from '../scoreMode';
-import type { Totals } from '../types';
+import { formatTotal, useScoreMode } from '../scoreMode';
 import type { BoardRow } from './boardModel';
 import { wallTime } from './hubModel';
-import { createRanker, rankRows } from './ranking';
-
-/** The total with the inner tens of a full-ring score: "571-12x". */
-function rankedTotal(totals: Totals, mode: ScoreMode): string {
-  const total = formatTotal(totals, mode);
-  return mode === 'integer' ? t('hub.ranking.innerTens', { total, inner: totals.inner_tens }) : total;
-}
+import { createRanker, rankedTotal, rankRows } from './ranking';
 
 const timeOfDay = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
