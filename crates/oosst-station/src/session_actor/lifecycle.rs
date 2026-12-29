@@ -312,16 +312,19 @@ impl Actor {
         let args = if args.is_null() { &json!({}) } else { args };
         let patch = SessionMetaPatch::deserialize(args)
             .map_err(|error| CommandError::args(error.to_string()))?;
-        self.set_meta(patch)
+        self.set_meta(patch.into())
     }
 
     /// Applies a metadata change that the core validator accepts.
-    pub(crate) fn set_meta(&mut self, patch: SessionMetaPatch) -> Result<(), CommandError> {
+    pub(crate) fn set_meta(
+        &mut self,
+        update: crate::history::metadata::MetaUpdate,
+    ) -> Result<(), CommandError> {
         if self.snapshot.session_id.is_none() || self.snapshot.status == "discarded" {
             return Err(CommandError::state("No session is active"));
         }
-        patch.validate().map_err(CommandError::meta)?;
-        self.snapshot.apply_meta(patch);
+        update.meta.validate().map_err(CommandError::meta)?;
+        update.apply(&mut self.snapshot);
         self.mark_changed();
         Ok(())
     }

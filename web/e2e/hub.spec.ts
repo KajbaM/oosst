@@ -277,6 +277,11 @@ test('FR-HUB-004 FR-HUB-003 FR-HUB-005 FR-HUB-006 FR-HUB-007 FR-HUB-008 FR-HUB-0
     await expect(mdns).toBeHidden();
     await advanced.check();
     await expect(mdns).toBeVisible();
+    // The shooters of the start list: a corrected name applies to the next session (FR-SES-013).
+    await page.getByRole('button', { name: 'Edit Ana', exact: true }).click();
+    await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Ana K.');
+    await page.getByRole('button', { name: 'Save shooter' }).click();
+    await expect(page.getByRole('button', { name: 'Edit Ana K.' })).toBeVisible();
     await page.getByRole('button', { name: 'Lanes', exact: true }).click();
     await expect(tile(1).getByRole('status')).toHaveText('Connected');
 

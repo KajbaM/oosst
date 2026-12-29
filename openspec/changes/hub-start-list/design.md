@@ -2,7 +2,7 @@
 
 ## The hub owns the shooter
 
-The hub finds the shooter by name in its library or creates one, and sends `shooter: {id, name}` to the lane. The lane uses the shooter with this id or creates it. The import of a collected session (FR-HUB-007) adds a shooter by its id, so the session finds the shooter of the hub.
+The hub finds the shooter by name in its library or creates one, and sends `shooter: {id, name}` to the lane. The lane uses the shooter with this id or creates it. A shooter that the lane has keeps its fields on the lane (`session-details` gives the session the name of the hub). The import of a collected session (FR-HUB-007) adds a shooter by its id, so the session finds the shooter of the hub.
 
 A name only is not sufficient: each station would create its own id, and the hub would get one shooter for each lane.
 

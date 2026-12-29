@@ -12,7 +12,7 @@ History has two tabs above the session: **Sessions** shows one session. **Progre
 
 ## The session page
 
-The header of a session shows its title with **Share image** ([Share a session](exports.md#share-a-session)), its date, duration, discipline and the ISSF conformity. Under the header, one row has **Shot group**, a shot delay for each fire kind of the session (for example **Shot delay of live shots (µs)**) with **Apply delay**, **Export** and **Delete session**. The totals and the group values are in **Session info** under **Statistics** ([Statistics and charts](statistics-and-charts.md)).
+The header of a session shows its title with **Share image** ([Share a session](exports.md#share-a-session)) and **Edit details** ([Correct the details](#correct-the-details-of-a-session)), its date, duration, discipline and the ISSF conformity. Under the header, one row has **Shot group**, a shot delay for each fire kind of the session (for example **Shot delay of live shots (µs)**) with **Apply delay**, **Export** and **Delete session**. The totals and the group values are in **Session info** under **Statistics** ([Statistics and charts](statistics-and-charts.md)).
 
 ## Replay a shot
 
@@ -34,6 +34,17 @@ The header of a session shows its title with **Share image** ([Share a session](
 The chart shows the value against the date. The line under the chart shows the newest value. Move the pointer on a point to see its date and value. The **Personal bests** table shows the best total, the best series and the best average per 10 shots of each discipline and session mode. The **Training calendar** shows the shots of each day in the last 26 weeks, and the share of dry and live shots.
 
 Progress uses the sessions that the **Scope** filters and **Filter sessions** show. Click a session in the list to open it on the **Sessions** tab.
+
+## Correct the details of a session
+
+You can correct the name, the shooter, the notes, the tags and the conditions of a saved session.
+
+1. Open the session.
+2. Click **Edit details**.
+3. Change the fields. For example, select the correct **Shooter**.
+4. Click **Save details**.
+
+The scores and the shots do not change. The **Progress** and the filters use the new shooter.
 
 ## Correct a shot
 

@@ -92,6 +92,11 @@ The hub copies each finished session of each paired lane. Each lane keeps its ow
 
 The sessions of one shooter are together in the History, also when this person used different lanes: select the shooter in the filter.
 
+## Correct the name of a shooter
+
+- **A name with a typing error:** click **Settings** at the top of the hub page. Under **Shooters**, click **Edit** and correct the name. The next session of this shooter has the new name on the results board.
+- **A session with the wrong shooter:** open the session in the **History** of the hub and click **Edit details**. Select the correct shooter. This changes only the copy on the hub. The lane keeps its session.
+
 A finished session shows in the History of the hub some seconds after its end.
 
 ## Check

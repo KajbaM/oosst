@@ -82,6 +82,8 @@ export const CONTROL_COMMANDS = {
   historyRecalibrate: 'calib.set_zero',
   historyCorrect: 'calib.last_shot',
   historyExclude: 'shot.exclude',
+  /** `PATCH /api/v1/sessions/{id}` is a `coach` route (FR-SES-008, FR-SES-013). */
+  historyDetails: 'session.update',
   comparisonImport: 'shot.exclude',
   /** `POST …/shot-delay` is an `owner` route (FR-PAR-014). */
   historyShotDelay: 'session.discard',

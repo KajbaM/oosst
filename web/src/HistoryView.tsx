@@ -7,6 +7,7 @@ import {
   Share2,
   SkipBack,
   SkipForward,
+  Pencil,
   Trash2,
 } from 'lucide-react';
 import { errorMessage, requestJson } from './api';
@@ -14,6 +15,7 @@ import type { FireKind } from './audioDetection';
 import { ConformityFlag } from './Conformity';
 import ShareDialog from './share/ShareDialog';
 import { DeleteSessionDialog, DeletedSessionToast } from './HistoryDelete';
+import SessionDetailsDialog from './SessionDetailsDialog';
 import type { DeletedSession } from './HistoryDelete';
 import { laneLabel } from './stream';
 import { adjacentShot, recordLabel, resultShots, shotLabel, statisticsShots } from './shotNumbers';
@@ -158,6 +160,7 @@ const ALL_CONTROLS: Pick<
   | 'historyRecalibrate'
   | 'historyCorrect'
   | 'historyExclude'
+  | 'historyDetails'
   | 'comparisonImport'
   | 'historyShotDelay'
 > = {
@@ -166,6 +169,7 @@ const ALL_CONTROLS: Pick<
   historyRecalibrate: true,
   historyCorrect: true,
   historyExclude: true,
+  historyDetails: true,
   comparisonImport: true,
   historyShotDelay: true,
 };
@@ -317,6 +321,7 @@ export default function HistoryView({
   const [confirmDelete, setConfirmDelete] = useState(false);
   // The share image of the open session (FR-REP-010).
   const [sharing, setSharing] = useStateOf(sessionId, false);
+  const [editing, setEditing] = useStateOf(sessionId, false);
   const [deleted, setDeleted] = useState<DeletedSession | null>(null);
   const clearDeleted = useCallback(() => setDeleted(null), []);
 
@@ -680,6 +685,16 @@ export default function HistoryView({
           onClose={() => setSharing(false)}
         />
       )}
+      {editing && detail && (
+        <SessionDetailsDialog
+          snapshot={detail.snapshot}
+          onCancel={() => setEditing(false)}
+          onSaved={() => {
+            setEditing(false);
+            readAgain();
+          }}
+        />
+      )}
       {confirmDelete && sessionId && detail && (
         <DeleteSessionDialog
           id={sessionId}
@@ -799,6 +814,9 @@ export default function HistoryView({
                   }}
                 >
                   <strong>{session.title}</strong>
+                  {session.shooter_id && shooterNames.has(session.shooter_id) && (
+                    <span>{shooterNames.get(session.shooter_id)}</span>
+                  )}
                   <time>{new Date(session.started_utc).toLocaleString()}</time>
                   <span>
                     {t(session.analysis.shots === 1 ? 'history.sessionLineOne' : 'history.sessionLine', {
@@ -879,6 +897,11 @@ export default function HistoryView({
                             <Share2 size={15} /> {t('share.open')}
                           </button>
                         )}
+                        {controls.historyDetails && stored && (
+                          <button className="button button-secondary" onClick={() => setEditing(true)}>
+                            <Pencil size={15} /> {t('history.editDetails')}
+                          </button>
+                        )}
                       </div>
                       <p>
                         {new Date(detail.started_utc).toLocaleString()} ·{' '}
@@ -887,7 +910,12 @@ export default function HistoryView({
                         {detail.lane && <> · {laneLabel(detail.lane)}</>}
                       </p>
                       {detail.snapshot.summary && <ConformityFlag summary={detail.snapshot.summary} />}
-                      <SessionMetaList snapshot={detail.snapshot} />
+                      <SessionMetaList
+                        snapshot={detail.snapshot}
+                        shooter={
+                          shooterNames.get(detail.snapshot.shooter_id ?? '') ?? detail.snapshot.shooter_name
+                        }
+                      />
                     </div>
                     <div className="history-session-actions control-bar">
                       <button
@@ -1348,12 +1376,17 @@ export default function HistoryView({
   );
 }
 
-/** The notes, tags and conditions of a stored session (FR-SES-008). */
-function SessionMetaList({ snapshot }: { snapshot: Snapshot }) {
+/** The shooter, notes, tags and conditions of a stored session (FR-SES-008, FR-SES-013). */
+function SessionMetaList({ snapshot, shooter }: { snapshot: Snapshot; shooter: string | null | undefined }) {
   const conditions = conditionLines(snapshot.conditions);
-  if (!snapshot.notes && !snapshot.tags?.length && !conditions.length) return null;
+  if (!shooter && !snapshot.notes && !snapshot.tags?.length && !conditions.length) return null;
   return (
     <ul className="history-meta" aria-label={t('history.details')}>
+      {shooter && (
+        <li>
+          <strong>{t('history.shooter')}</strong> {shooter}
+        </li>
+      )}
       {snapshot.notes && (
         <li>
           <strong>{t('history.notes')}</strong> {snapshot.notes}

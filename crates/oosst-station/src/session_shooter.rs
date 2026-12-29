@@ -4,8 +4,8 @@
 //!
 //! - `shooter_id`: a shooter that this station has.
 //! - `shooter` `{id, name}`: a shooter of a hub. The station uses its own
-//!   shooter with this id. If it has none, it makes one with this id and
-//!   this name. Thus one person is one shooter on all lanes, and also in
+//!   shooter with this id, and the session gets the name of the hub. If it
+//!   has none, it makes one with this id and this name. Thus one person is one shooter on all lanes, and also in
 //!   the library of the hub after the collection (FR-HUB-007).
 //!
 //! [`check`] refuses a wrong shooter before the other parts of the setup
@@ -62,9 +62,10 @@ pub async fn check(
         (Some(row), _) if row["archived"].as_bool() == Some(true) => Err(bad_request(
             "The shooter is archived. Restore the shooter first",
         )),
-        (Some(row), _) => Ok(Some(SessionShooter {
+        (Some(row), name) => Ok(Some(SessionShooter {
             id,
-            name: row["name"].as_str().unwrap_or_default().to_owned(),
+            // The results board of the hub shows the name of its shooter.
+            name: name.unwrap_or_else(|| row["name"].as_str().unwrap_or_default().to_owned()),
             new: false,
         })),
         (None, Some(name)) => {

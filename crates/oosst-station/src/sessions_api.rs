@@ -20,6 +20,7 @@
 //! reloads it (A5). The history writer runs the jobs on other sessions.
 
 use crate::access::Role;
+use crate::history::metadata::{MetaUpdate, SessionShooterName};
 use crate::history::{
     correction::ShotCorrection, exclusion::ShotExclusion, kind::ShotKindChange, query::Rows,
     query::SessionFilter, recalibration::Recalibration, HistoryStore,
@@ -385,8 +386,9 @@ pub async fn set_kind(
     stored_job(&state, id, StoredJob::SetKind(request)).await
 }
 
-/// `PATCH /api/v1/sessions/{id}` (FR-SES-008): changes the title, notes,
-/// tags and conditions. The session actor changes the session that it
+/// `PATCH /api/v1/sessions/{id}` (FR-SES-008, FR-SES-013): changes the
+/// title, notes, tags, conditions and the shooter (`shooter_id`, `null`
+/// removes it). The session actor changes the session that it
 /// holds, also an active one (A5). The history writer changes the other
 /// stored sessions. Errors use the docs/17 §4 body: 400 `invalid_args`
 /// with `details.field`, 404 `not_found`, 409 `invalid_state` for a
@@ -394,13 +396,28 @@ pub async fn set_kind(
 pub async fn update(
     State(state): State<AppState>,
     Path(id): Path<String>,
-    Json(patch): Json<SessionMetaPatch>,
+    Json(mut body): Json<serde_json::Map<String, Value>>,
 ) -> Response {
     use crate::shooters_api::ApiError as BodyError;
-    if let Err(error) = patch.validate() {
+    let shooter = match body.remove("shooter_id") {
+        None => None,
+        Some(id) => match new_shooter(&state, &id).await {
+            Ok(shooter) => Some(shooter),
+            Err(refused) => return refused.into_response(),
+        },
+    };
+    let meta: SessionMetaPatch = match serde_json::from_value(Value::Object(body)) {
+        Ok(meta) => meta,
+        Err(error) => {
+            return BodyError::new(StatusCode::BAD_REQUEST, "invalid_args", error.to_string())
+                .into_response()
+        }
+    };
+    if let Err(error) = meta.validate() {
         return crate::session_api::meta_refused(&crate::session_actor::CommandError::meta(error));
     }
-    match stored_job(&state, id, StoredJob::Meta(patch)).await {
+    let update = MetaUpdate { meta, shooter };
+    match stored_job(&state, id, StoredJob::Meta(update)).await {
         Ok(result) => result.into_response(),
         Err((status, message)) => {
             let code = match status {
@@ -412,6 +429,31 @@ pub async fn update(
             BodyError::new(status, code, message).into_response()
         }
     }
+}
+
+/// The shooter of a changed session. An archived shooter is correct: an old
+/// session can belong to a person who does not shoot here any more.
+async fn new_shooter(
+    state: &AppState,
+    id: &Value,
+) -> Result<Option<SessionShooterName>, crate::shooters_api::ApiError> {
+    use crate::shooters_api::ApiError as BodyError;
+    let refused = |message: &str| {
+        BodyError::new(StatusCode::BAD_REQUEST, "invalid_args", message)
+            .with_details(serde_json::json!({ "field": "shooter_id" }))
+    };
+    let id = match id {
+        Value::Null => return Ok(None),
+        Value::String(id) => id.clone(),
+        _ => return Err(refused("shooter_id must be a text or null")),
+    };
+    let lookup = id.clone();
+    let row = crate::session_api::library_row(state, move |history| history.shooter(&lookup))
+        .await
+        .map_err(|(status, message)| BodyError::new(status, "unavailable", message))?
+        .ok_or_else(|| refused("Unknown shooter id"))?;
+    let name = row["name"].as_str().unwrap_or_default().to_owned();
+    Ok(Some(SessionShooterName { id, name }))
 }
 
 /// `POST /api/v1/sessions/{id}/recalibrate` (FR-CAL-014, FR-DATA-007): a

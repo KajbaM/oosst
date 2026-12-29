@@ -164,3 +164,71 @@ async fn fr_ses_008_patch_stored_session_metadata() {
     drop(station);
     let _ = std::fs::remove_dir_all(folder);
 }
+
+/// FR-SES-013: the shooter of a session changes after the start, in the
+/// session that the actor holds and in another stored session.
+#[tokio::test]
+async fn fr_ses_013_the_shooter_of_a_session_changes_after_the_start() {
+    let folder = std::env::temp_dir().join(format!("oosst-owner-{}", uuid::Uuid::now_v7()));
+    let station = start(&folder, &[]).await;
+    let port = station.port;
+    let shooter = |name: &str| {
+        let body = json!({ "name": name });
+        async move {
+            let (status, row) = json_request(port, "POST", "/api/v1/shooters", Some(body)).await;
+            assert_eq!(status, 201, "{row}");
+            row["id"].as_str().expect("id").to_owned()
+        }
+    };
+    let (ana, bor) = (shooter("Ana").await, shooter("Bor").await);
+    let of = |id: String| async move {
+        let path = format!("/api/v1/sessions?shooter_id={id}");
+        let (_, body) = json_request(port, "GET", &path, None).await;
+        body["sessions"].as_array().map_or(0, Vec::len)
+    };
+    let new = json!({"title": "Morning", "input_mode": "simulator", "shooter_id": ana});
+    let (status, session) = create(port, new).await;
+    assert_eq!(status, 200, "{session}");
+    let id = session["session_id"].as_str().expect("id").to_owned();
+
+    // During the session, and after its end while the actor holds it.
+    let (status, changed) = patch(port, &id, json!({"shooter_id": bor})).await;
+    assert_eq!(status, 200, "{changed}");
+    assert_eq!(changed["shooter_name"], "Bor", "{changed}");
+    assert_eq!(changed["title"], "Morning", "{changed}");
+    let live = json_request(port, "GET", "/api/v1/session", None).await.1;
+    assert_eq!(live["shooter_name"], "Bor", "{live}");
+    assert_eq!((of(ana.clone()).await, of(bor.clone()).await), (0, 1));
+    end(port).await;
+    let (status, changed) = patch(port, &id, json!({"shooter_id": null})).await;
+    assert_eq!(status, 200, "{changed}");
+    assert!(changed["shooter_id"].is_null(), "{changed}");
+    assert_eq!(of(bor.clone()).await, 0);
+
+    // The history writer changes a session that the actor does not hold.
+    let (status, second) = create(port, json!({"input_mode": "simulator"})).await;
+    assert_eq!(status, 200, "{second}");
+    let body = json!({"shooter_id": ana, "title": "Morning match"});
+    let (status, changed) = patch(port, &id, body).await;
+    assert_eq!(status, 200, "{changed}");
+    assert_eq!(of(ana.clone()).await, 1);
+    let path = format!("/api/v1/history/sessions/{id}");
+    let detail = json_request(port, "GET", &path, None).await.1;
+    assert_eq!(detail["snapshot"]["shooter_name"], "Ana", "{detail}");
+    assert_eq!(detail["snapshot"]["title"], "Morning match", "{detail}");
+
+    // A refused shooter changes nothing.
+    for body in [
+        json!({"shooter_id": "nobody", "title": "Bad"}),
+        json!({"shooter_id": 5, "title": "Bad"}),
+        json!({"shooter_id": bor, "title": ""}),
+        json!({"shooter_id": bor, "shooter": "Bor"}),
+    ] {
+        let (status, refused) = patch(port, &id, body.clone()).await;
+        assert_eq!(status, 400, "{body}: {refused}");
+        assert_eq!(refused["error"]["code"], "invalid_args", "{refused}");
+    }
+    let stored = row(port, &id).await;
+    assert_eq!(stored["title"], "Morning match", "{stored}");
+    assert_eq!(stored["shooter_id"], json!(ana), "{stored}");
+}

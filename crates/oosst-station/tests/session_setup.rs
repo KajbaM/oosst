@@ -293,14 +293,17 @@ async fn fr_hub_008_new_session_takes_the_shooter_of_a_hub() {
     assert_eq!(count().await, 1);
     end(port).await;
 
-    // The shooter of the station keeps its fields.
+    // The shooter of the station keeps its fields. The session has the name
+    // of the hub.
     let path = "/api/v1/shooters/hub-1";
     let patch = |body: Value| json_request(port, "PATCH", path, Some(body));
     assert_eq!(patch(json!({"name": "Ana K."})).await.0, 200);
     let ana = new(json!({"id": "hub-1", "name": "Ana"}));
     let (status, session) = json_request(port, "POST", "/api/v1/session", Some(ana.clone())).await;
     assert_eq!(status, 200, "{session}");
-    assert_eq!(session["shooter_name"], "Ana K.");
+    assert_eq!(session["shooter_name"], "Ana");
+    let (_, row) = json_request(port, "GET", path, None).await;
+    assert_eq!(row["name"], "Ana K.");
     assert_eq!(count().await, 1);
     end(port).await;
 
