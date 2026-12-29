@@ -64,7 +64,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 10 §3 · Origin: `docs/archive/04-f
 - **THEN** the orientation and roll fields take no input, and they show rotate 180 and take input after the answer
 
 ### Requirement: FR-CAL-003 Image-quality assistant
-The station SHALL measure the tracked circle: the 10–90 % edge width (target < 2 px), the contrast (median background − median black) / 255 (target above 0.35) and the blur at 50 mm/s for the exposure (target ≤ 0.1 mm). The wizard image-quality step SHALL show these checks and the frame rate check, with advice. That step and the camera preview SHALL show a focus bar with the best value.
+The station SHALL measure the tracked circle: the 10–90 % edge width (target < 4 % of the radius, at least 2 px), the contrast (median background − median black) / 255 (target > 0.35) and the blur at 50 mm/s for the exposure (target ≤ 0.1 mm). The wizard SHALL show these checks and the frame rate, with advice. The wizard and the camera preview SHALL show a focus bar with the best value.
 
 Priority: S (Should) · Milestone: M6 · Ref: 10 §6.2 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -99,6 +99,10 @@ Priority: S (Should) · Milestone: M6 · Ref: 10 §6.2 · Origin: `docs/archive/
 #### Scenario: Ring lines of the target
 - **WHEN** the core measures the black of the air rifle and the air pistol target with all its ring lines, with a radius of 30, 60 and 120 px and a blur σ from 9 px to 0.3 px (`crates/oosst-core/src/vision/quality.rs`)
 - **THEN** the focus value rises with each step to the focus, and it is within 20 % of the value without ring lines
+
+#### Scenario: Sharpness and resolution
+- **WHEN** the core measures synthetic frames of a disc with a radius of 50, 100 and 170 px, with an edge blur σ of 1.2 % and of 2.5 % of the radius (`crates/oosst-core/src/vision/quality.rs`)
+- **THEN** each frame with 1.2 % is sharp, and no frame with 2.5 % is sharp
 
 ### Requirement: FR-CAL-004 Scale modes locked/auto/manual
 The scale modes `locked` and `manual` SHALL use `s_locked`, for its image size only. `auto` SHALL use the running estimate, or refuse a transform without one. The lock step SHALL set s_locked = median(r) / R_ref (R_ref: the black radius) from the first window of ≥ 100 valid detections over ≥ 1 s, and report the radius spread. "Lock scale" SHALL refuse a disc below the tracking gate.
