@@ -7,7 +7,7 @@
 
 use super::d1::{clip_roi, D1Report, D1Scratch, D1};
 use super::debug::{DebugRequest, DetectorDebug, MaskThumbnail};
-use super::{Candidate, Detector, Hints, LumaFrame, Method, Roi, ThresholdState};
+use super::{Candidate, Detector, Hints, LumaFrame, Method, Purpose, Roi, ThresholdState};
 use crate::settings::D1Settings;
 use std::cell::{Cell, RefCell};
 
@@ -50,8 +50,12 @@ impl Detector for LiveD1 {
     }
 
     fn detect(&self, frame: &LumaFrame<'_>, roi: &Roi, hints: &Hints) -> Vec<Candidate> {
+        let follow = hints.purpose == Purpose::Follow;
         let hints = Hints {
-            threshold: self.threshold.get(),
+            threshold: match hints.threshold.level {
+                None if follow => self.threshold.get(),
+                _ => hints.threshold,
+            },
             ..*hints
         };
         let mut out = Vec::new();
@@ -65,7 +69,10 @@ impl Detector for LiveD1 {
                 .d1
                 .detect_with(frame, roi, &hints, &mut D1Scratch::default(), &mut out),
         };
-        self.threshold.set(report.threshold);
+        // The areas of a search show other objects (FR-DET-019).
+        if follow {
+            self.threshold.set(report.threshold);
+        }
         self.last_report.set(report);
         out
     }
@@ -124,5 +131,44 @@ mod tests {
             assert!((best.u - params.u).abs() < 0.1 && (best.v - params.v).abs() < 0.1);
             assert!(detector.threshold_state().level.is_some());
         }
+    }
+
+    /// A search sees other objects between two frames of the same disc.
+    #[test]
+    fn fr_det_019_only_track_mode_stores_the_threshold() {
+        let run = |detector: &LiveD1, light: (f64, f64), purpose, level| {
+            let params = SynthParams {
+                width: 200,
+                height: 160,
+                u: 90.0,
+                v: 80.0,
+                r: 30.0,
+                paper: light.0,
+                black: light.1,
+                ..SynthParams::default()
+            };
+            let image = render(&params);
+            let frame = LumaFrame::packed(200, 160, &image).unwrap();
+            let hints = Hints {
+                purpose,
+                threshold: ThresholdState { level },
+                ..Hints::default()
+            };
+            assert!(!detector
+                .detect(&frame, &frame.full_roi(), &hints)
+                .is_empty());
+            detector.threshold_state().level.expect("level")
+        };
+        let (bright, dim) = ((230.0, 90.0), (70.0, 20.0));
+        let detector = LiveD1::new(D1Settings::default(), None);
+        let held = run(&detector, bright, Purpose::Follow, None);
+        assert!(held > 120, "{held}");
+        for purpose in [Purpose::Find, Purpose::Survey] {
+            assert_eq!(run(&detector, dim, purpose, None), held);
+            assert_eq!(run(&detector, dim, purpose, Some(45)), held);
+        }
+        // The level of a found disc replaces the stored one.
+        let next = run(&detector, dim, Purpose::Follow, Some(45));
+        assert!(next.abs_diff(45) <= 4, "{next}");
     }
 }

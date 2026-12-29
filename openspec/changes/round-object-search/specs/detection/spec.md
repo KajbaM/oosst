@@ -16,3 +16,7 @@ Priority: M (Must) · Milestone: - · Ref: 08 §3
 #### Scenario: Object that the gate refuses
 - **WHEN** the scale is locked, and a round object with the highest contrast has a radius that is 21.5 % too large
 - **THEN** the first result is the disc
+
+#### Scenario: Card and disc with the same centre
+- **WHEN** the wall has the level 200, the paper 58 and the black 22, so the card and its disc are one dark object below the first threshold (`crates/oosst-core/src/vision/search_threshold_tests.rs`)
+- **THEN** the first result has the radius of the disc within 0.5 px

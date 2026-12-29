@@ -11,9 +11,9 @@
 use super::d1::threshold::{otsu_threshold, roi_histogram};
 use super::d1::{D1Scratch, D1};
 use super::d3::add_row;
-use super::denoise::Denoise;
+use super::denoise::{noise_level, Denoise};
 use super::select::{disc_look, selection_score};
-use super::types::{Candidate, Detector, Hints, LumaFrame, Method, Roi, ThresholdState};
+use super::types::{Candidate, Detector, Hints, LumaFrame, Method, Purpose, Roi, ThresholdState};
 use crate::settings::{D1Settings, GateSettings, NoiseFilter, Settings, ThresholdMode};
 use std::cell::RefCell;
 
@@ -32,6 +32,9 @@ const DIRECT_WIDTH: u32 = 960;
 const CONFIRM_MAX: usize = 4;
 /// Two finds nearer than this part of the radius are the same disc.
 const SAME_DISC: f64 = 0.5;
+/// But not when the smaller radius is below this part of the larger one. The
+/// card and its disc have the same centre.
+const SAME_RADIUS: f64 = 0.7;
 /// The confirmation decides on the shape and the contrast, so the search
 /// in the reduced image accepts more.
 const FIND_MIN_CIRCULARITY: f64 = 0.6;
@@ -39,6 +42,10 @@ const FIND_MIN_CIRCULARITY: f64 = 0.6;
 /// that noise makes in blank paper have less, and a confirmation of each
 /// of them costs time. The confidence at this contrast is at most 0.1.
 const FIND_MIN_CONTRAST: f64 = 6.0;
+
+/// A threshold that only divides Gaussian noise gives two classes with a
+/// difference of 1.7 times the noise level. The search does not use it.
+const NOISE_CONTRAST: f64 = 2.0;
 
 /// The number of global thresholds. The first one can lie between the paper
 /// and a brighter wall, and the disc is then a part of the dark paper. The
@@ -133,6 +140,7 @@ impl FrameSearch {
                 .predicted
                 .map(|(u, v)| ((u - offset) / ff, (v - offset) / ff)),
             initial: None,
+            purpose: Purpose::Find,
             threshold: ThresholdState::default(),
         };
         if self
@@ -144,13 +152,14 @@ impl FrameSearch {
                 .detect_with(&small, &roi, &small_hints, &mut s.d1, &mut s.found);
             s.all.append(&mut s.found);
         }
+        let least = NOISE_CONTRAST * f64::from(noise_level(&small, &roi));
         let mut histogram = roi_histogram(&small, &roi);
         for _ in 0..GLOBAL_LEVELS {
             let Some(level) = otsu_threshold(&histogram) else {
                 break;
             };
             // In blank paper the threshold only divides the noise.
-            if class_contrast(&histogram, level) >= FIND_MIN_CONTRAST {
+            if class_contrast(&histogram, level) >= least.max(FIND_MIN_CONTRAST) {
                 self.global
                     .detect_below(&small, level, &small_hints, &mut s.d1, &mut s.all);
             }
@@ -168,9 +177,10 @@ impl FrameSearch {
         let mut kept = 0usize;
         for i in 0..s.all.len() {
             let c = s.all[i];
-            let same = s.all[..kept]
-                .iter()
-                .any(|k| libm::hypot(k.u - c.u, k.v - c.v) < SAME_DISC * k.r.min(c.r));
+            let same = s.all[..kept].iter().any(|k| {
+                let (small, large) = (k.r.min(c.r), k.r.max(c.r));
+                libm::hypot(k.u - c.u, k.v - c.v) < SAME_DISC * small && small > SAME_RADIUS * large
+            });
             if !same {
                 s.all[kept] = c;
                 kept += 1;
@@ -252,6 +262,10 @@ impl Detector for SearchDetector<'_> {
 
     fn detect(&self, frame: &LumaFrame<'_>, roi: &Roi, hints: &Hints) -> Vec<Candidate> {
         let f = self.search.reduction(hints.r_expected, frame.width);
+        let purpose = match hints.purpose {
+            Purpose::Survey => Purpose::Survey,
+            Purpose::Follow | Purpose::Find => Purpose::Find,
+        };
         let mut scratch = self.search.scratch.borrow_mut();
         self.search.find(frame, f, hints, &mut scratch);
         let mut confirmed: Vec<(bool, f64, Candidate)> = Vec::with_capacity(CONFIRM_MAX);
@@ -260,22 +274,37 @@ impl Detector for SearchDetector<'_> {
             let area = Roi::around(c.u, c.v, half, frame.width, frame.height);
             let near = Hints {
                 predicted: hints.predicted.or(Some((c.u, c.v))),
+                purpose,
+                threshold: ThresholdState {
+                    level: c.quality.middle,
+                },
                 ..*hints
             };
             if let Some(disc) = self.detector.detect(frame, &area, &near).first() {
                 let mut disc = *disc;
                 disc.quality.look = Some(disc_look(c));
-                confirmed.push((
-                    self.search.passes_gate(&disc, hints),
-                    look_score(&disc, c, hints),
-                    disc,
-                ));
+                disc.quality.middle = c.quality.middle;
+                let accepted = self.search.passes_gate(&disc, hints);
+                let score = look_score(&disc, c, hints);
+                confirmed.push((accepted, score, disc));
+                // The possible discs are in the order of the look score.
+                if accepted && purpose == Purpose::Find {
+                    break;
+                }
             }
         }
         // D1 found nothing. In a small frame there is time for the other
         // methods of the detector, for example D3.
         if confirmed.is_empty() && frame.width < DIRECT_WIDTH {
-            return self.detector.detect(frame, roi, hints);
+            return self.detector.detect(
+                frame,
+                roi,
+                &Hints {
+                    purpose,
+                    threshold: ThresholdState::default(),
+                    ..*hints
+                },
+            );
         }
         confirmed.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.total_cmp(&a.1)));
         confirmed.into_iter().map(|(_, _, disc)| disc).collect()
@@ -289,3 +318,7 @@ mod tests;
 #[cfg(test)]
 #[path = "search_clutter_tests.rs"]
 mod clutter_tests;
+
+#[cfg(test)]
+#[path = "search_threshold_tests.rs"]
+mod threshold_tests;

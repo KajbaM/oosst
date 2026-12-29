@@ -407,6 +407,10 @@ impl D1 {
                 border_touch: border,
                 inliers: None,
                 look: None,
+                middle: bg.zip(fg).map(|(bg, fg)| {
+                    let level = (bg.at(blob.cx, blob.cy) + fg.at(blob.cx, blob.cy)) / 2.0;
+                    libm::round(level).clamp(1.0, 255.0) as u8
+                }),
                 methods: 0,
             },
         })

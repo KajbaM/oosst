@@ -13,7 +13,9 @@
 use super::aiming::{AimingMachine, AimingState, EpisodeEndReason, EpisodeEvent};
 use super::kalman::ConstantVelocityKalman;
 pub use super::tracker_io::*;
-use super::types::{flags, AimSample, Candidate, Detector, Hints, LumaFrame, Roi, ThresholdState};
+use super::types::{
+    flags, AimSample, Candidate, Detector, Hints, LumaFrame, Purpose, Roi, ThresholdState,
+};
 use std::collections::VecDeque;
 
 #[path = "rival.rs"]
@@ -86,6 +88,8 @@ pub struct Tracker {
     /// (t_us, px) inter-frame steps between adjacent confirmed valid samples.
     steps: VecDeque<(i64, f64)>,
     scratch: Vec<f64>,
+    /// The threshold of a disc that the search found, for the next frame
+    /// (FR-DET-019).
     threshold: ThresholdState,
     last_frame: Option<FrameReport>,
     rival: RivalWatch,
@@ -144,12 +148,6 @@ impl Tracker {
     /// The last frame's search mode, ROI and prediction (docs/08 §8.2).
     pub fn last_frame(&self) -> Option<&FrameReport> {
         self.last_frame.as_ref()
-    }
-
-    /// Threshold state passed to the detectors in [`Hints`] (D1 otsu
-    /// hysteresis); the caller stores what the detector reports.
-    pub fn set_threshold_state(&mut self, threshold: ThresholdState) {
-        self.threshold = threshold;
     }
 
     /// Processes one frame (docs/08 §1, §3, §6). `t_us` is mid-exposure on
@@ -219,6 +217,12 @@ impl Tracker {
             base_flags |= flags::ACQUIRE;
         }
         self.last_frame = Some(report);
+        self.threshold = ThresholdState {
+            level: outcome
+                .candidate
+                .filter(|_| acquired && outcome.reasons == 0)
+                .and_then(|disc| disc.quality.middle),
+        };
 
         let mut sample = blank_sample(t, seq, base_flags);
         let mut fix = None;
@@ -399,6 +403,7 @@ impl Tracker {
                 radius_locked: self.config.scale.radius_locked,
                 predicted,
                 initial: None,
+                purpose: Purpose::Follow,
                 threshold: self.threshold,
             };
             let candidates = detector.detect(frame, roi, &hints);
