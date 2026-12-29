@@ -291,6 +291,9 @@ function LaneTile({
         <PairForm station={station} onPaired={onChanged} />
       ) : (
         <>
+          <p className="hub-shooter" title={lane.shooterName ?? undefined}>
+            {lane.shooterName ?? t('hub.range.noShooter')}
+          </p>
           <canvas
             ref={canvas}
             className="hub-target"
