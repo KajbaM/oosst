@@ -131,3 +131,67 @@ Priority: S (Should) · Milestone: - · Ref: 13 §5.4 · Origin: change `hub-til
 #### Scenario: Names of the start list
 - **WHEN** the range officer starts a new session on 4 lanes with a name for lanes 1 and 2 (`web/e2e/hub.spec.ts`)
 - **THEN** the tiles of lanes 1 and 2 show these names, and the tiles of lanes 3 and 4 show "No shooter"
+
+### Requirement: FR-HUB-015 Open the station of a lane
+The hub SHALL give a link to the UI of each online station on its lane tile. The link SHALL work for a browser on the computer of the hub and for a browser on another device.
+
+Priority: S (Should) · Milestone: - · Ref: 13 §5.4 · Origin: change `hub-open-lane`, 2026-12-29
+
+#### Scenario: Open a lane
+- **WHEN** the user clicks the name of the station on a tile (`web/e2e/hub.spec.ts`)
+- **THEN** the Live view of this station opens in a new tab, and the hub stays open
+
+#### Scenario: Station on the computer of the hub
+- **WHEN** a tablet shows the hub, and a station has a loopback address on the hub (`web/src/hub/hubModel.test.ts`)
+- **THEN** the link has the host name of the hub and the port of the station
+
+### Requirement: FR-HUB-016 Wall display of the results
+The hub SHALL show the results without controls in full screen, with the title and the time of day. A list that is longer than the screen SHALL turn its pages, so that each row shows completely without a user action.
+
+Priority: S (Should) · Milestone: - · Ref: 13 §5.4 · Origin: change `hub-wall-display`, 2026-12-29
+
+#### Scenario: Long list
+- **WHEN** the wall display has more rows than the screen (`web/e2e/hub.spec.ts`, `web/src/hub/wallPages.test.ts`)
+- **THEN** every 10 s it shows the next page, which starts with the first row that was not complete, and after the last row it starts again
+
+#### Scenario: Short list
+- **WHEN** all rows fit on the screen
+- **THEN** the list does not move
+
+#### Scenario: Close
+- **WHEN** the user presses Escape or clicks the close button (`web/src/hub/WallDisplay.test.tsx`)
+- **THEN** the view Results with its controls shows again
+
+### Requirement: FR-HUB-017 Paste a start list
+The hub SHALL fill the shooter fields of the selected lanes from a pasted list with one row for each lane. Rows that start with a lane number SHALL go to this lane; other rows SHALL go to the lanes in order. The hub SHALL show each name that has no selected lane.
+
+Priority: S (Should) · Milestone: - · Ref: 13 §5.4 · Origin: change `hub-paste-names`, 2026-12-29
+
+#### Scenario: Column of names
+- **WHEN** the user copies a column with 3 names from a spreadsheet and pastes it into the field of the first of 2 selected lanes (`web/src/hub/RangeBar.test.tsx`)
+- **THEN** the 2 fields have the first 2 names, and the page shows the third name as a name without a lane
+
+#### Scenario: Lane numbers
+- **WHEN** each pasted row starts with a lane number (`web/src/hub/rangeModel.test.ts`)
+- **THEN** each name goes to the lane with this number, also when the rows are not in order
+
+#### Scenario: One name
+- **WHEN** the user pastes a text of one line
+- **THEN** only the field of the paste changes
+
+### Requirement: FR-HUB-018 Share image of the results
+The hub SHALL make an image of the ranking of an event for social media, with the name of the competition, the event, the day, and the places, names and totals. The image SHALL follow the selected scores. The hub SHALL NOT send the image, and SHALL tell the user that it has the names of the shooters.
+
+Priority: C (Could) · Milestone: - · Ref: 13 §5.4, 13 §6.5 · Origin: change `hub-results-image`, 2026-12-29
+
+#### Scenario: Save the image
+- **WHEN** the user clicks "Share image" in the view Results, types a name and clicks "Save image" (`web/e2e/hub.spec.ts`)
+- **THEN** the browser saves `results-<day>.png`
+
+#### Scenario: Long list
+- **WHEN** the event has more results than fit into the image (`web/src/hub/resultsImage.test.ts`)
+- **THEN** the image shows the best results and the number of the other results
+
+#### Scenario: More than one event
+- **WHEN** the view has more than one event
+- **THEN** the user selects the event of the image
