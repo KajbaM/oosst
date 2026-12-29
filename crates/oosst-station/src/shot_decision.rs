@@ -62,6 +62,9 @@ pub struct Forwarded {
     /// The newest forwarded sample, the held sample included. In a replay,
     /// the data clock follows it (FR-DATA-009).
     pub newest_at: Option<Instant>,
+    /// When the camera gave its newest frame. The sample of this frame can
+    /// come later (docs/09 §5.2).
+    pub read_at: Option<Instant>,
 }
 
 /// A decision that waits for the end of its envelope window.
@@ -321,6 +324,15 @@ impl ShotDecider {
         let latest_us = camera_id
             .and(forwarded.classified_at)
             .map(|at| state.audio.us_since_epoch(at));
+        // In a replay, the clock already follows the samples.
+        let replay = state
+            .camera_settings
+            .simulator()
+            .is_some_and(|simulator| simulator.playback.is_some());
+        let frame_us = forwarded
+            .read_at
+            .filter(|_| !replay)
+            .map(|at| state.audio.us_since_epoch(at));
         let mut index = 0;
         while self.awaiting.is_none() && index < self.pending.len() {
             let pending = &self.pending[index];
@@ -328,7 +340,7 @@ impl ShotDecider {
             let trigger = if !active || !pending.sound.is_active() {
                 Some(None)
             } else {
-                pending.timing.due(latest_us, now_us).map(Some)
+                pending.timing.due(latest_us, frame_us, now_us).map(Some)
             };
             let Some(trigger) = trigger else {
                 index += 1;
@@ -828,6 +840,7 @@ mod tests {
             let forwarded = Forwarded {
                 classified_at: latest,
                 newest_at: latest,
+                ..Forwarded::default()
             };
             self.poll_with(decider, forwarded).await;
         }
@@ -914,6 +927,7 @@ mod tests {
             let forwarded = Forwarded {
                 classified_at: newest,
                 newest_at: newest,
+                ..Forwarded::default()
             };
             h.poll_with(&mut decider, forwarded).await;
             assert_eq!(h.events().len(), decided, "newest frame at {ms} ms");
@@ -927,6 +941,34 @@ mod tests {
         assert!(error <= 0.05, "position error {error} mm");
         // The frame after the shot is not good enough for this limit.
         assert!((sway(20.0) - sway(14.0)).abs() > 0.1);
+    }
+
+    /// The pipeline is slow: 250 ms after the shot, the camera gave frames
+    /// after the shot, but their samples are not there. The shot gets its
+    /// position from the frame after it and not from the last one before it.
+    #[tokio::test]
+    async fn fr_shot_006_a_late_sample_gives_the_shot_position() {
+        let at = Instant::now() - Duration::from_millis(250);
+        let h = harness(store(at, -500, 300, steady), json!({}));
+        let mut decider = ShotDecider::default();
+        h.state.audio.inject_candidate(-10.0, at);
+        let forwarded = |ms: i64| {
+            let newest = at
+                .checked_sub(Duration::from_millis(100))
+                .map(|start| start + Duration::from_millis(u64::try_from(100 + ms).expect("time")));
+            Forwarded {
+                classified_at: newest,
+                newest_at: newest,
+                read_at: Some(at + Duration::from_millis(240)),
+            }
+        };
+        h.poll_with(&mut decider, forwarded(-20)).await;
+        assert!(h.events().is_empty(), "decided without the late sample");
+        h.poll_with(&mut decider, forwarded(20)).await;
+        let events = h.events();
+        assert_eq!(events[0]["accepted"], true, "{}", events[0]);
+        assert_eq!(events[0]["timing"], "aim_sample");
+        assert_eq!(events[0]["pos_approx"], false);
     }
 
     /// docs/09 §5.2: the decider decides only on camera samples that the
@@ -944,12 +986,14 @@ mod tests {
         let before = Forwarded {
             classified_at: Some(at - Duration::from_millis(10)),
             newest_at: Some(at - Duration::from_millis(10)),
+            ..Forwarded::default()
         };
         h.poll_with(&mut decider, before).await;
         assert!(h.events().is_empty(), "decided on a sample not forwarded");
         let after = Forwarded {
             classified_at: Some(at + Duration::from_millis(10)),
             newest_at: Some(at + Duration::from_millis(10)),
+            ..Forwarded::default()
         };
         h.poll_with(&mut decider, after).await;
         let events = h.events();
@@ -977,6 +1021,7 @@ mod tests {
         let forwarded = Forwarded {
             classified_at: latest,
             newest_at: latest,
+            ..Forwarded::default()
         };
         let mut decider = ShotDecider::default();
         let actor = async {
@@ -1546,6 +1591,7 @@ mod tests {
             let forwarded = Forwarded {
                 classified_at: newest,
                 newest_at: newest,
+                ..Forwarded::default()
             };
             while h.events().is_empty() {
                 assert!(
@@ -1598,6 +1644,7 @@ mod tests {
             let forwarded = Forwarded {
                 classified_at: newest,
                 newest_at: newest,
+                ..Forwarded::default()
             };
             while h.events().is_empty() {
                 assert!(

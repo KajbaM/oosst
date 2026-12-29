@@ -10,6 +10,9 @@ use crate::geometry::TimedSample;
 
 /// Extra wait of the decision timeout (docs/09 §5.2 (b)).
 pub const DECISION_TIMEOUT_EXTRA_US: i64 = 50_000;
+/// The largest extra wait for a sample whose frame the camera already gave
+/// (docs/09 §5.2 (b)). The decode of a large frame can need this time.
+pub const LATE_SAMPLE_WAIT_US: i64 = 500_000;
 /// G7 (b): tracking needed before the lost frames.
 pub const MOTION_MIN_TRACKING_US: i64 = 100_000;
 /// G7 (b): consecutive rejected or lost frames.
@@ -46,15 +49,21 @@ impl DecisionTiming {
     }
 
     /// Whether to decide now, given the newest aim sample time (valid or
-    /// not) and the current time.
-    pub fn due(&self, latest_aim_us: Option<i64>, now_us: i64) -> Option<DecisionTrigger> {
+    /// not), the time when the camera gave its newest frame, and the
+    /// current time. A frame after the required time gives a sample soon,
+    /// so the timeout then waits for it.
+    pub fn due(
+        &self,
+        latest_aim_us: Option<i64>,
+        latest_frame_us: Option<i64>,
+        now_us: i64,
+    ) -> Option<DecisionTrigger> {
         if latest_aim_us.is_some_and(|t| t >= self.aim_after_us) {
-            Some(DecisionTrigger::AimSample)
-        } else if now_us >= self.timeout_us {
-            Some(DecisionTrigger::Timeout)
-        } else {
-            None
+            return Some(DecisionTrigger::AimSample);
         }
+        let late = latest_frame_us.is_some_and(|t| t >= self.aim_after_us);
+        let wait_us = if late { LATE_SAMPLE_WAIT_US } else { 0 };
+        (now_us >= self.timeout_us + wait_us).then_some(DecisionTrigger::Timeout)
     }
 }
 
@@ -248,21 +257,47 @@ mod tests {
         let timing = DecisionTiming::new(1_000_000, false, 60_000, 25_000);
         assert_eq!(timing.aim_after_us, 1_000_000);
         assert_eq!(timing.timeout_us, 1_075_000);
-        assert_eq!(timing.due(Some(999_000), 1_010_000), None);
+        assert_eq!(timing.due(Some(999_000), None, 1_010_000), None);
         assert_eq!(
-            timing.due(Some(1_004_000), 1_010_000),
+            timing.due(Some(1_004_000), None, 1_010_000),
             Some(DecisionTrigger::AimSample)
         );
-        assert_eq!(timing.due(None, 1_074_999), None);
-        assert_eq!(timing.due(None, 1_075_000), Some(DecisionTrigger::Timeout));
+        assert_eq!(timing.due(None, None, 1_074_999), None);
+        assert_eq!(
+            timing.due(None, None, 1_075_000),
+            Some(DecisionTrigger::Timeout)
+        );
         // With G7 the confirmation window must be covered first.
         let g7 = DecisionTiming::new(1_000_000, true, 60_000, 25_000);
         assert_eq!(g7.aim_after_us, 1_060_000);
         assert_eq!(g7.timeout_us, 1_110_000);
-        assert_eq!(g7.due(Some(1_050_000), 1_100_000), None);
+        assert_eq!(g7.due(Some(1_050_000), None, 1_100_000), None);
         assert_eq!(
-            g7.due(Some(1_060_000), 1_100_000),
+            g7.due(Some(1_060_000), None, 1_100_000),
             Some(DecisionTrigger::AimSample)
+        );
+    }
+
+    #[test]
+    fn fr_shot_006_the_timeout_waits_for_a_frame_in_the_pipeline() {
+        let timing = DecisionTiming::new(1_000_000, false, 60_000, 25_000);
+        // The camera gave a frame after the shot, but its sample is late.
+        let frame = Some(1_010_000);
+        assert_eq!(timing.due(Some(990_000), frame, 1_075_000), None);
+        assert_eq!(timing.due(Some(990_000), frame, 1_574_999), None);
+        assert_eq!(
+            timing.due(Some(1_004_000), frame, 1_200_000),
+            Some(DecisionTrigger::AimSample)
+        );
+        // The wait has a limit.
+        assert_eq!(
+            timing.due(Some(990_000), frame, 1_575_000),
+            Some(DecisionTrigger::Timeout)
+        );
+        // The camera stopped before the shot: no late sample can come.
+        assert_eq!(
+            timing.due(Some(990_000), Some(999_999), 1_075_000),
+            Some(DecisionTrigger::Timeout)
         );
     }
 

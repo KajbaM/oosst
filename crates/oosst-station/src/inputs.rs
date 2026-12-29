@@ -42,6 +42,7 @@ pub(crate) async fn forward_camera_samples(
         cursor.provisional = None;
     }
     cursor.classified = aims.latest;
+    cursor.forwarded.read_at = aims.last_read_at;
     // The session actor records a version change before the first sample
     // of the new version (FR-CAL-015).
     let first = aims.samples.first().or(aims.provisional.as_ref());
