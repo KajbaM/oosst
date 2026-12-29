@@ -6,6 +6,7 @@ use serde_json::Value;
 use std::{
     path::Path,
     process::{Child, Command, Stdio},
+    sync::atomic::{AtomicU32, Ordering},
     time::{Duration, Instant},
 };
 use tokio::{
@@ -26,10 +27,24 @@ impl Drop for Station {
     }
 }
 
+/// The first port of the tests and the number of blocks. The ports are
+/// below the range that the OS uses for connections (from 32768 on Linux,
+/// from 49152 on Windows).
+const FIRST_PORT: u32 = 25_000;
+const BLOCKS: u32 = 350;
+/// The number of ports of one test program.
+const BLOCK: u32 = 20;
+
+/// A port that no other test uses. Each test program has its own block,
+/// and each call gives the next port of the block. A port from the OS can
+/// go to two programs, because the station opens it some time later.
 pub fn free_port() -> u16 {
-    std::net::TcpListener::bind("127.0.0.1:0")
-        .and_then(|listener| listener.local_addr())
-        .map(|address| address.port())
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    let block = FIRST_PORT + std::process::id() % BLOCKS * BLOCK;
+    (0..BLOCK)
+        .map(|_| block + NEXT.fetch_add(1, Ordering::Relaxed) % BLOCK)
+        .filter_map(|port| u16::try_from(port).ok())
+        .find(|&port| std::net::TcpListener::bind(("127.0.0.1", port)).is_ok())
         .expect("free port")
 }
 
