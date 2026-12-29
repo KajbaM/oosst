@@ -538,7 +538,7 @@ const en = {
   'wizard.imageQuality.instruction':
     'Check the image. Accept when the checks pass, or improve the setup and watch the values change.',
   'wizard.imageQuality.checks': 'Image-quality checks',
-  'wizard.imageQuality.sharpness': 'Sharpness: edge width {width} px (target below 2 px)',
+  'wizard.imageQuality.sharpness': 'Sharpness: edge width {width} px (target below {limit} px)',
   'wizard.imageQuality.contrast': 'Contrast {value} (target above 0.35)',
   'wizard.imageQuality.blur': 'Motion blur at 50 mm/s: {blur} mm (target 0.1 mm or less)',
   'wizard.imageQuality.fps': 'Frame rate {delivered} of {requested} fps',
