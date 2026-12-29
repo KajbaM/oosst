@@ -48,7 +48,7 @@ The detector works in one of three modes:
 
 | Mode | When | Search area |
 |---|---|---|
-| **Acquire** | No valid detection in the last `acquire_after_ms` (default 100 ms) | Full frame, in two steps for a large frame (see below) |
+| **Acquire** | No valid detection in the last `acquire_after_ms` (default 100 ms) | Full frame, in two steps (see below) |
 | **Track** | Recent valid detection | ROI = square centred on the predicted centre, with side `roi_factor × r_expected × 2`. Default `roi_factor` = 2.0 (ROI side = 4 radii). Clipped to the frame. |
 | **Re-acquire** | Track mode failed on this frame | Full-frame search on the same frame |
 
@@ -56,12 +56,12 @@ The predicted centre comes from a constant-velocity predictor, the Kalman filter
 
 **Full-frame search in two steps** (FR-DET-015, `full-frame-search`, 2026-12-28; `vision/search.rs`). A detector run on a full 1920×1080 frame with much noise needed up to 65 ms. That is slower than the camera, so the frame queue filled and the tracker did not find the disc again.
 
-1. **Find.** Reduce the frame by f = 1, 2, 4 or 8 with block means. f is the largest value that keeps the smallest disc at r ≥ 3.5 px and the reduced width at 480 px or more. Run D1 on the reduced image with Otsu and, with a known radius, also with the local threshold. The minimum circularity is 0.6 here. The minimum contrast is 6 grey levels, because noise in blank paper makes dark areas with less. Run Otsu also on the pixels below its first threshold: with a wall that is brighter than the paper, the card and the disc are one dark object below the first threshold. Keep the 4 candidates with the best look score that are not the same disc.
+1. **Find.** Reduce the frame by f = 1, 2, 4 or 8 with block means. f is the largest value that keeps the smallest disc at r ≥ 3.5 px and the reduced width at 320 px or more. The noise filter (§4.4) filters the reduced image. Run D1 on the reduced image with Otsu and, with a known radius, also with the local threshold. The minimum circularity is 0.6 here. The minimum contrast is 6 grey levels, because noise in blank paper makes dark areas with less. Run Otsu also on the pixels below its first threshold: with a wall that is brighter than the paper, the card and the disc are one dark object below the first threshold. Keep the 4 candidates with the best look score that are not the same disc.
 2. **Confirm.** Run the configured detector in a square of `roi_factor` · r around each candidate in the full-resolution frame. Order the results by the look score. The results that the gates (§6.1) refuse come last.
 
 **Look score** (FR-DET-018, `round-object-search`, 2026-12-29). This is the selection score of §5 with the look in place of the confidence: look = axis_ratio^16 · √(contrast / 255). Both values come from D1 on the reduced image. axis_ratio is the shortest axis divided by the longest axis of the blob, from its second moments. A blob at the frame border has no axis ratio, and 0.5 replaces axis_ratio^16. The confidence of D2 cannot select, because it is near 1 for each clean edge, also for a weak elliptical shadow. The camera looks along the barrel, so the disc is almost a circle: a tilt of 5° gives a factor of 0.94, and an object with an axis ratio of 0.9 gets 0.19. The contrast has less weight, because an object in the room can be darker than a disc in dim light. An object that is an exact circle can still win without a calibration. Then `d1.radius_limits` (§4.1) excludes it by its size.
 
-With f = 1, for example at 640×480, the detector runs directly on the full frame. The block mean divides the noise by up to f, and the histogram of a small area shows a disc that is lost in the histogram of the full frame. `tracking.acquire_downscale` is the reduction in D3 (§4.3), not in this search.
+With f = 1, the first step uses the full-resolution frame. When the two steps find nothing in a frame below 960 px in width, the detector searches the full frame. The search does not use a threshold when the mean grey levels of its two classes differ by less than 6, because it then only divides the noise of blank paper. The block mean divides the noise by up to f, and the histogram of a small area shows a disc that is lost in the histogram of the full frame. `tracking.acquire_downscale` is the reduction in D3 (§4.3), not in this search.
 
 ## 4. Detection methods
 

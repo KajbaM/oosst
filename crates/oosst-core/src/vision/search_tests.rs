@@ -89,8 +89,10 @@ fn fr_det_015_reduction_keeps_the_disc_and_a_small_frame() {
     // (locked radius, frame width) → reduction.
     for (r, width, expected) in [
         (Some(85.0), 1920, 4),
-        (Some(85.0), 1280, 2),
-        (Some(85.0), 640, 1),
+        (Some(85.0), 1280, 4),
+        (Some(85.0), 640, 2),
+        (Some(12.0), 640, 2),
+        (Some(8.0), 640, 1),
         (Some(12.0), 1920, 2),
         (Some(8.0), 1920, 1),
         (Some(400.0), 3840, 8),
@@ -121,19 +123,84 @@ fn fr_det_015_a_reduced_pixel_is_the_mean_of_its_block() {
 }
 
 #[test]
-fn fr_det_015_a_small_frame_uses_the_detector_directly() {
+fn fr_det_018_the_contrast_of_the_two_classes_of_a_threshold() {
+    let mut histogram = [0u32; 256];
+    histogram[30] = 10;
+    histogram[40] = 10;
+    histogram[100] = 300;
+    histogram[104] = 100;
+    assert!((class_contrast(&histogram, 70) - (101.0 - 35.0)).abs() < 1e-9);
+    // Noise in blank paper.
+    let noise: [u32; 256] = core::array::from_fn(|value| match value {
+        98..=102 => 100,
+        _ => 0,
+    });
+    assert!((class_contrast(&noise, 100) - 2.5).abs() < 1e-9);
+}
+
+/// The confirmation is a detector run in the area of the disc, so the result
+/// is as good as that of the detector on the full frame.
+#[test]
+fn fr_det_015_a_small_frame_has_the_accuracy_of_the_detector() {
     let settings = Settings::default();
     let detector = cascade(&settings);
     let search = FrameSearch::from_settings(&settings);
-    let params = synth::SynthParams::default();
-    let data = synth::render(&params);
-    let frame = LumaFrame::packed(params.width, params.height, &data).unwrap();
-    let roi = frame.full_roi();
-    for hints in [Hints::default(), locked(50.0)] {
-        assert_eq!(
-            search.with(&detector).detect(&frame, &roi, &hints),
-            detector.detect(&frame, &roi, &hints)
-        );
+    for (u, v) in [(320.3, 240.6), (101.2, 377.8), (560.7, 90.1)] {
+        let params = synth::SynthParams {
+            u,
+            v,
+            ..synth::SynthParams::default()
+        };
+        let data = synth::render(&params);
+        let frame = LumaFrame::packed(params.width, params.height, &data).unwrap();
+        for hints in [Hints::default(), locked(params.r)] {
+            let found = search
+                .with(&detector)
+                .detect(&frame, &frame.full_roi(), &hints);
+            let direct = detector.detect(&frame, &frame.full_roi(), &hints);
+            let error = |c: &Candidate| libm::hypot(c.u - u, c.v - v);
+            assert!(error(&found[0]) < 0.05, "{hints:?}: {found:?}");
+            assert!(
+                error(&found[0]) < error(&direct[0]) + 0.02,
+                "{hints:?}: {found:?}, {direct:?}"
+            );
+            assert!((found[0].confidence - direct[0].confidence).abs() < 0.02);
+        }
+    }
+}
+
+/// D1 finds nothing in the small frame, so the full detector runs.
+#[test]
+fn fr_det_015_a_small_frame_without_a_find_uses_the_detector() {
+    struct Fixed;
+    impl Detector for Fixed {
+        fn method(&self) -> Method {
+            Method::D3
+        }
+        fn detect(&self, _: &LumaFrame<'_>, roi: &Roi, _: &Hints) -> Vec<Candidate> {
+            vec![Candidate {
+                u: f64::from(roi.width()),
+                v: f64::from(roi.height()),
+                r: 50.0,
+                confidence: 1.0,
+                method: Method::D3,
+                quality: Default::default(),
+            }]
+        }
+    }
+    let search = FrameSearch::from_settings(&Settings::default());
+    for ((w, h), expected) in [((640, 480), 1), ((1920, 1080), 0)] {
+        let data = vec![120; (w * h) as usize];
+        let frame = LumaFrame::packed(w, h, &data).unwrap();
+        for hints in [Hints::default(), locked(85.0)] {
+            let found = search
+                .with(&Fixed)
+                .detect(&frame, &frame.full_roi(), &hints);
+            assert_eq!(found.len(), expected, "{w} px");
+            assert!(found
+                .iter()
+                .all(|c| (c.u, c.v) == (f64::from(w), f64::from(h))));
+        }
     }
 }
 

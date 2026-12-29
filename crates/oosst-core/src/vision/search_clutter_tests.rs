@@ -7,6 +7,8 @@ use super::*;
 const SIZE: (usize, usize) = (1920, 1080);
 /// The radius of the disc, px.
 const R: f64 = 85.0;
+/// Reductions of the scene: a camera with 1920×1080 and one with 640×360.
+const SCALES: [usize; 2] = [1, 3];
 /// Half of the card side for an air pistol target, in disc radii.
 const CARD: f64 = 170.0 / 59.5;
 
@@ -58,28 +60,30 @@ fn objects(seed: u64, disc: (f64, f64), levels: (f64, f64)) -> Vec<Object> {
 }
 
 /// The room with the disc at `disc`. The camera looks at the target with a
-/// tilt of 5°.
-fn render(seed: u64, disc: (f64, f64), light: &Light, objects: &[Object]) -> Vec<u8> {
+/// tilt of 5°. The image is `scale` times smaller than [`SIZE`].
+fn render(seed: u64, disc: (f64, f64), light: &Light, objects: &[Object], scale: usize) -> Vec<u8> {
+    let (width, height) = (SIZE.0 / scale, SIZE.1 / scale);
+    let pixel = scale as f64;
     let mut rng = synth::rng(seed);
     let squeeze = libm::cos(5.0_f64.to_radians());
-    let mut out = Vec::with_capacity(SIZE.0 * SIZE.1);
-    for i in 0..SIZE.0 * SIZE.1 {
-        let (x, y) = ((i % SIZE.0) as f64, (i / SIZE.0) as f64);
+    let mut out = Vec::with_capacity(width * height);
+    for i in 0..width * height {
+        let (x, y) = ((i % width) as f64 * pixel, (i / width) as f64 * pixel);
         let mut level = light.wall;
         for o in objects {
             let (du, dv) = (x - o.u, y - o.v);
-            if du.abs().max(dv.abs()) > o.r + 1.0 {
+            if du.abs().max(dv.abs()) > o.r + pixel {
                 continue;
             }
             let (cos, sin) = (libm::cos(o.angle), libm::sin(o.angle));
             let long = du * cos + dv * sin;
             let short = (dv * cos - du * sin) / o.axis_ratio;
-            let inside = (o.r - libm::hypot(long, short) + 0.5).clamp(0.0, 1.0);
+            let inside = ((o.r - libm::hypot(long, short)) / pixel + 0.5).clamp(0.0, 1.0);
             level += (o.level - level) * inside;
         }
         let (du, dv) = (x - disc.0, y - disc.1);
         if du.abs().max(dv.abs()) < CARD * R {
-            let inside = (R - libm::hypot(du / squeeze, dv) + 0.5).clamp(0.0, 1.0);
+            let inside = ((R - libm::hypot(du / squeeze, dv)) / pixel + 0.5).clamp(0.0, 1.0);
             level = light.paper + (light.black - light.paper) * inside;
         }
         // A uniform value in ±√3 has the standard deviation 1.
@@ -89,20 +93,28 @@ fn render(seed: u64, disc: (f64, f64), light: &Light, objects: &[Object]) -> Vec
     out
 }
 
-fn locked() -> Hints {
+fn locked(scale: usize) -> Hints {
     Hints {
-        r_expected: Some(R),
+        r_expected: Some(R / scale as f64),
         radius_locked: true,
         ..Hints::default()
     }
 }
 
-fn search(data: &[u8], hints: &Hints) -> Vec<Candidate> {
+/// The results in the coordinates of [`SIZE`].
+fn search(data: &[u8], hints: &Hints, scale: usize) -> Vec<Candidate> {
     let settings = Settings::default();
-    let frame = LumaFrame::packed(SIZE.0 as u32, SIZE.1 as u32, data).expect("frame");
-    FrameSearch::from_settings(&settings)
+    let (width, height) = ((SIZE.0 / scale) as u32, (SIZE.1 / scale) as u32);
+    let frame = LumaFrame::packed(width, height, data).expect("frame");
+    let mut found = FrameSearch::from_settings(&settings)
         .with(&cascade(&settings))
-        .detect(&frame, &frame.full_roi(), hints)
+        .detect(&frame, &frame.full_roi(), hints);
+    for c in &mut found {
+        c.u *= scale as f64;
+        c.v *= scale as f64;
+        c.r *= scale as f64;
+    }
+    found
 }
 
 /// Fails when the first result in one of 8 rooms is not the disc.
@@ -113,15 +125,18 @@ fn check(name: &str, light: Light) {
             synth::uniform(&mut rng, 260.0, 1660.0),
             synth::uniform(&mut rng, 260.0, 820.0),
         );
-        let data = render(seed, disc, &light, &objects(seed, disc, light.objects));
-        for hints in [Hints::default(), locked()] {
-            let found = search(&data, &hints);
-            let best = found.first().expect("a disc");
-            assert!(
-                libm::hypot(best.u - disc.0, best.v - disc.1) < 1.0 && best.confidence >= 0.7,
-                "{name}, room {seed}, locked {}: disc at {disc:?}, found {found:?}",
-                hints.radius_locked
-            );
+        let objects = objects(seed, disc, light.objects);
+        for scale in SCALES {
+            let data = render(seed, disc, &light, &objects, scale);
+            for hints in [Hints::default(), locked(scale)] {
+                let found = search(&data, &hints, scale);
+                let best = found.first().expect("a disc");
+                assert!(
+                    libm::hypot(best.u - disc.0, best.v - disc.1) < 1.0 && best.confidence >= 0.7,
+                    "{name}, room {seed}, scale {scale}, locked {}: disc at {disc:?}, found {found:?}",
+                    hints.radius_locked
+                );
+            }
         }
     }
 }
@@ -172,8 +187,11 @@ fn fr_det_018_an_object_that_the_gate_refuses_does_not_hide_the_disc() {
         level: 0.0,
     };
     let disc = (1300.0, 600.0);
-    let found = search(&render(1, disc, &light, &[object]), &locked());
-    assert!(found.len() >= 2, "both are possible discs: {found:?}");
-    let error = libm::hypot(found[0].u - disc.0, found[0].v - disc.1);
-    assert!(error < 1.0, "{found:?}");
+    for scale in SCALES {
+        let data = render(1, disc, &light, &[object], scale);
+        let found = search(&data, &locked(scale), scale);
+        assert!(found.len() >= 2, "both are possible discs: {found:?}");
+        let error = libm::hypot(found[0].u - disc.0, found[0].v - disc.1);
+        assert!(error < 1.0, "{found:?}");
+    }
 }

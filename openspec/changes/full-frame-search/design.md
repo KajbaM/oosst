@@ -14,7 +14,7 @@ In 6 synthetic scenes with 5 frames each, D3 on the reduced image found at most 
 
 ## D3. Small frames
 
-The direct search of a 640×480 frame needs less than 1 ms. It stays, so the golden datasets do not change.
+The direct search of a 640×480 frame needs less than 1 ms. It stayed at first. `round-object-search` changed this on 2026-12-29: small frames use the two steps too, and the smallest reduced width is 320 px (its design D4).
 
 ## D4. Load test
 
