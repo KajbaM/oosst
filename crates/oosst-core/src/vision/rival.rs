@@ -7,7 +7,7 @@
 //! while the aim is far from the present disc. An aim on the target thus
 //! never has such a search, and the tracker cannot leave the target then.
 
-use super::super::types::{Candidate, Detector, Hints, LumaFrame};
+use super::super::types::{Candidate, Detector, Hints, LumaFrame, Purpose};
 use super::{is_finite, Outcome, Tracker};
 use crate::geometry::AimPosition;
 
@@ -117,6 +117,7 @@ impl Tracker {
         let hints = Hints {
             r_expected: self.config.scale.r_expected,
             radius_locked: self.config.scale.radius_locked,
+            purpose: Purpose::Survey,
             ..Hints::default()
         };
         let found = acquirer.detect(frame, &frame.full_roi(), &hints);

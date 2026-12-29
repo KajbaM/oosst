@@ -123,6 +123,9 @@ pub struct Quality {
     /// ([`super::select::disc_look`]). Only the full-frame search sets it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub look: Option<f64>,
+    /// The grey level in the middle between the paper and the black (D1).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub middle: Option<u8>,
     /// The candidate touched the ROI or frame border.
     pub border_touch: bool,
     /// D2 inlier count, used for its fusion variance.
@@ -153,6 +156,23 @@ pub struct ThresholdState {
     pub level: Option<u8>,
 }
 
+/// Why a detector runs (FR-DET-019, docs/08 §3). D1 smooths its threshold
+/// from call to call. This is correct only for calls that see the same disc.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Purpose {
+    /// The disc of the last frame. D1 continues its threshold, or starts
+    /// with the one in the hints.
+    #[default]
+    Follow,
+    /// The disc is not known. The full-frame search stops at the first disc
+    /// that the gates accept. D1 does not store its threshold.
+    Find,
+    /// All discs of the frame, while the tracker follows one of them. D1
+    /// does not store its threshold.
+    Survey,
+}
+
 /// What the pipeline knows before detecting (docs/08 §4).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Hints {
@@ -165,6 +185,10 @@ pub struct Hints {
     pub predicted: Option<(f64, f64)>,
     /// An initial estimate to refine (cascade: D1/D3 result for D2).
     pub initial: Option<Candidate>,
+    /// Why the detector runs.
+    #[serde(default)]
+    pub purpose: Purpose,
+    /// The threshold that D1 starts with. Without a level, D1 uses its own.
     pub threshold: ThresholdState,
 }
 
