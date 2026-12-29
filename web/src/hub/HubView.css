@@ -307,6 +307,54 @@
   margin: 0;
 }
 
+/* The results without controls on a wall screen (FR-HUB-016). */
+.hub-wall {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  padding: 16px 24px 0;
+  background: var(--n-10-3);
+}
+.hub-wall-header {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding-bottom: 12px;
+  font-size: clamp(16px, 2.2vw, 36px);
+}
+.hub-wall-header h2 {
+  flex: 1;
+  margin: 0;
+  font-size: inherit;
+}
+.hub-wall-header time {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.hub-wall-area {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: none;
+}
+/* The last page can start at any row. */
+.hub-wall-area::after {
+  display: block;
+  height: 100%;
+  content: '';
+}
+.hub-wall .hub-ranking {
+  overflow: visible;
+}
+.hub-wall .hub-ranking thead th {
+  position: sticky;
+  top: 0;
+  background: var(--n-10-3);
+}
+
 /* The title is only on the paper: the page shows the day in its field. */
 .hub-results-print {
   display: none;

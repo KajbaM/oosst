@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Printer } from 'lucide-react';
+import { useCallback, useState } from 'react';
+import { Monitor, Printer } from 'lucide-react';
 import { download } from '../download';
 import { resultsCsv } from '../exports';
 import { t } from '../i18n';
@@ -10,6 +10,7 @@ import type { BoardRow } from './boardModel';
 import { bestRows, createDayJoiner, dayOf, dayPath, type DayResults } from './dayModel';
 import RankingBoard from './RankingBoard';
 import { createRanker, resultLines } from './ranking';
+import WallDisplay from './WallDisplay';
 
 /** The hub copies the ended sessions every 10 s (docs/17 §4.9). */
 const DAY_INTERVAL_MS = 5000;
@@ -32,6 +33,7 @@ export default function ResultsView({
   // Null follows the clock, so a screen on the range shows the new day after midnight.
   const [chosen, setChosen] = useState<string | null>(null);
   const [event, setEvent] = useState('');
+  const [wall, setWall] = useState(false);
   const [mode] = useScoreMode();
   const [join] = useState(createDayJoiner);
   const [rank] = useState(createRanker);
@@ -48,10 +50,26 @@ export default function ResultsView({
   const selected = events.includes(event) ? event : '';
   const inEvent = selected ? all.filter((row) => row.discipline === selected) : all;
   const shown = isDay && best ? bestRows(inEvent, mode, rank) : inEvent;
+  const title = t('hub.results.printTitle', { day: new Date(`${day}T12:00`).toLocaleDateString() });
+  function openWall() {
+    setWall(true);
+    // Without the full screen of the browser, the list fills the window.
+    document.documentElement.requestFullscreen?.().catch(() => undefined);
+  }
+  const closeWall = useCallback(() => {
+    setWall(false);
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => undefined);
+  }, []);
   function save(decimalComma: boolean) {
     const text = resultsCsv(resultLines(shown, mode, rank), decimalComma);
     download(`${t('hub.results.fileName')}-${day}.csv`, new Blob([text], { type: 'text/csv' }));
   }
+  const board =
+    shown.length > 0 ? (
+      <RankingBoard rows={shown} start={isDay} />
+    ) : (
+      (!isDay || data) && <p className="hub-empty">{t(isDay ? 'hub.results.none' : 'hub.empty')}</p>
+    );
   return (
     <>
       <div className="hub-results-bar">
@@ -117,6 +135,9 @@ export default function ResultsView({
             </button>
           </>
         )}
+        <button type="button" className="button button-secondary" onClick={openWall}>
+          <Monitor size={15} /> {t('hub.wall.label')}
+        </button>
       </div>
       {isDay && error !== null && (
         <p className="hub-error" role="alert">
@@ -128,15 +149,13 @@ export default function ResultsView({
           {t('hub.results.unreadable', { count: data.unreadable })}
         </p>
       )}
-      {shown.length > 0 ? (
-        <>
-          <h2 className="hub-results-print">
-            {t('hub.results.printTitle', { day: new Date(`${day}T12:00`).toLocaleDateString() })}
-          </h2>
-          <RankingBoard rows={shown} start={isDay} />
-        </>
+      <h2 className="hub-results-print">{title}</h2>
+      {wall ? (
+        <WallDisplay title={title} onClose={closeWall}>
+          {board}
+        </WallDisplay>
       ) : (
-        (!isDay || data) && <p className="hub-empty">{t(isDay ? 'hub.results.none' : 'hub.empty')}</p>
+        board
       )}
     </>
   );
