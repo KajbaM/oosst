@@ -1,0 +1,349 @@
+import { ExternalLink } from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { errorMessage, requestJson } from '../api';
+import { useCanvasRevision } from '../canvasRestore';
+import { hasMessage, t, type MessageKey } from '../i18n';
+import { formatShotScore, useScoreMode } from '../scoreMode';
+import { defaultAt } from '../settingsSchema';
+import { clockDiffers, differenceText } from '../stationClock';
+import { StationStream, type StreamStatus } from '../stream';
+import {
+  drawSighterMark,
+  drawTargetFace,
+  LOGICAL_SIZE,
+  prepareCanvas,
+  toCanvas,
+  type ViewGeometry,
+} from '../targetRenderer';
+import type { Target } from '../types';
+import {
+  applyLaneEvent,
+  drawnShot,
+  emptyLane,
+  relayUrl,
+  stationUrl,
+  tileState,
+  wallTime,
+  type HubStation,
+  type LaneState,
+  type TileState,
+} from './hubModel';
+import { useLoad } from '../useLoad';
+import type { BoardLane } from './boardModel';
+import TimeLeft from './TimeLeft';
+
+/** The repaint interval of a tile. */
+const PAINT_INTERVAL_MS = 100;
+/** The device pixels of a tile canvas. */
+const CANVAS_PIXELS = 320;
+
+/** The time before the next try to read a target that the lane did not give. */
+const TARGET_RETRY_MS = 5000;
+
+/**
+ * The route of the target definition `id` of a lane, read from its station: a custom
+ * target is only in the library of the station (FR-SCO-008). A tile reads
+ * it for each session, because a user can change a custom target between
+ * two sessions.
+ */
+const targetPath = (stationId: string, id: string) =>
+  `/api/v1/hub/stations/${encodeURIComponent(stationId)}/targets/${encodeURIComponent(id)}`;
+
+function cssToken(name: string): string {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
+
+function drawLane(canvas: HTMLCanvasElement, target: Target | null, lane: LaneState): void {
+  const context = prepareCanvas(canvas, CANVAS_PIXELS);
+  if (!context || !target) return;
+  const card = Math.min(target.card.width_mm, target.card.height_mm);
+  const geometry: ViewGeometry = {
+    centerX: LOGICAL_SIZE / 2,
+    centerY: LOGICAL_SIZE / 2,
+    scale: (LOGICAL_SIZE * 0.85) / card,
+  };
+  drawTargetFace(context, target, geometry, {
+    paper: defaultAt<string>('display.paper_color'),
+    showRings: true,
+    showInnerTen: true,
+    showNumbers: false,
+  });
+  // Before the trace, so the mark inverts only the face (FR-LIVE-010).
+  if (lane.sighter) drawSighterMark(context);
+  if (lane.trace.length > 1) {
+    context.strokeStyle = cssToken('--lime');
+    context.lineWidth = 4;
+    context.beginPath();
+    lane.trace.forEach((point, index) => {
+      const { x, y } = toCanvas(geometry, point);
+      if (index === 0 || point.break) context.moveTo(x, y);
+      else context.lineTo(x, y);
+    });
+    context.stroke();
+  }
+  const shot = drawnShot(lane);
+  if (shot) {
+    const { x, y } = toCanvas(geometry, shot);
+    context.fillStyle = cssToken('--orange');
+    context.beginPath();
+    const projectileMm = lane.projectileMm ?? target.default_projectile_diameter_mm;
+    context.arc(x, y, (projectileMm * geometry.scale) / 2, 0, Math.PI * 2);
+    context.fill();
+  }
+}
+
+function PairForm({ station, onPaired }: { station: HubStation; onPaired: () => void }) {
+  const [pin, setPin] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    requestJson(`/api/v1/hub/stations/${encodeURIComponent(station.station_id)}/pair`, {
+      method: 'POST',
+      body: JSON.stringify({ pin: pin.trim() }),
+    })
+      .then(() => {
+        setPin('');
+        onPaired();
+      })
+      .catch((reason: unknown) => setError(errorMessage(reason)))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <form className="hub-pair" onSubmit={submit}>
+      <label>
+        {t('hub.pinLabel')}
+        <input
+          inputMode="numeric"
+          autoComplete="off"
+          value={pin}
+          onChange={(event) => setPin(event.target.value)}
+          aria-label={t('hub.pinFor', { name: station.name })}
+        />
+      </label>
+      <button type="submit" disabled={busy || !pin.trim()}>
+        {t('hub.pair')}
+      </button>
+      {error && (
+        <p className="hub-error" role="alert">
+          {error}
+        </p>
+      )}
+    </form>
+  );
+}
+
+/** Removes a station that is not connected from the list of the hub. */
+function RemoveStation({ station, onRemoved }: { station: HubStation; onRemoved: () => void }) {
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const remove = () => {
+    setBusy(true);
+    setError(null);
+    requestJson(`/api/v1/hub/stations/${encodeURIComponent(station.station_id)}`, { method: 'DELETE' })
+      .then(onRemoved)
+      .catch((reason: unknown) => setError(errorMessage(reason)))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <div className="hub-remove">
+      {asking ? (
+        <>
+          <p>{t('hub.removeHelp')}</p>
+          <button type="button" disabled={busy} onClick={remove}>
+            {t('hub.removeConfirm', { name: station.name })}
+          </button>
+          <button type="button" disabled={busy} onClick={() => setAsking(false)}>
+            {t('hub.removeCancel')}
+          </button>
+        </>
+      ) : (
+        <button type="button" onClick={() => setAsking(true)}>
+          {t('hub.remove')}
+        </button>
+      )}
+      {error && (
+        <p className="hub-error" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * One lane of the hub (FR-HUB-004): the live target, the last score, the
+ * phase with the time left, and the connection to its station.
+ */
+export default function LaneTile({
+  station,
+  onChanged,
+  selected,
+  onSelect,
+  refusal,
+  onLane,
+}: {
+  station: HubStation;
+  /** The hub paired with the station or removed it. */
+  onChanged: () => void;
+  selected: boolean;
+  onSelect: (selected: boolean) => void;
+  refusal: string | undefined;
+  /** Gets the lane state at each repaint, for the results board. */
+  onLane: (stationId: string, lane: BoardLane) => void;
+}) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const revision = useCanvasRevision();
+  const live = useRef<LaneState>(emptyLane());
+  const dirty = useRef(false);
+  const [lane, setLane] = useState<LaneState>(emptyLane);
+  const [status, setStatus] = useState<StreamStatus | null>(null);
+  const face = useLoad<Target>(lane.targetId ? targetPath(station.station_id, lane.targetId) : null, {
+    revision: lane.sessionId ?? undefined,
+    pollMs: (_, error) => (error === null ? null : TARGET_RETRY_MS),
+  });
+  const target = face.error === null ? face.data : null;
+
+  useEffect(() => {
+    if (!station.paired) return undefined;
+    live.current = emptyLane();
+    const stream = new StationStream({
+      url: relayUrl(station.station_id, window.location),
+      onStatus: setStatus,
+      onEvent: (event) => {
+        live.current = applyLaneEvent(live.current, event, performance.now());
+        dirty.current = true;
+      },
+    });
+    stream.start();
+    const paint = window.setInterval(() => {
+      if (!dirty.current) return;
+      dirty.current = false;
+      setLane(live.current);
+    }, PAINT_INTERVAL_MS);
+    return () => {
+      window.clearInterval(paint);
+      stream.stop();
+      setStatus(null);
+    };
+  }, [station.station_id, station.paired]);
+
+  useEffect(() => {
+    if (canvas.current) drawLane(canvas.current, target, lane);
+  }, [target, lane, revision]);
+
+  const [scoreMode] = useScoreMode();
+  const state: TileState = tileState(station, status?.state ?? null);
+  // The board needs the connection too: an old total must not look current.
+  useEffect(() => onLane(station.station_id, { ...lane, state }), [station.station_id, lane, state, onLane]);
+  const statusKey = lane.sessionStatus ? `hub.session.${lane.sessionStatus}` : '';
+  const phase = lane.phase ?? (hasMessage(statusKey) ? t(statusKey) : lane.sessionStatus);
+  return (
+    <article
+      className={`hub-tile hub-tile-${state}`}
+      aria-label={t('hub.laneLabel', { lane: station.lane, name: station.name })}
+    >
+      <header className="hub-tile-header">
+        <span className="hub-lane">{t('hub.lane', { lane: station.lane })}</span>
+        <span className="hub-name">
+          {station.state === 'online' ? (
+            <a
+              href={stationUrl(station, window.location.hostname)}
+              target="_blank"
+              rel="noreferrer"
+              title={t('hub.openStation')}
+            >
+              {station.name} <ExternalLink size={13} aria-hidden="true" />
+            </a>
+          ) : (
+            station.name
+          )}
+        </span>
+        <span className={`hub-state hub-state-${state}`} role="status">
+          {t(`hub.state.${state}` as MessageKey)}
+        </span>
+        {station.paired && (
+          <input
+            type="checkbox"
+            className="hub-select"
+            checked={selected}
+            onChange={(event) => onSelect(event.target.checked)}
+            aria-label={t('hub.range.selectLane', { lane: station.lane, name: station.name })}
+          />
+        )}
+      </header>
+      {refusal !== undefined && (
+        <p className="hub-refusal" role="alert">
+          {t('hub.range.refused', { reason: refusal })}
+        </p>
+      )}
+      {state === 'not_paired' ? (
+        <PairForm station={station} onPaired={onChanged} />
+      ) : (
+        <>
+          <p className="hub-shooter" title={lane.shooterName ?? undefined}>
+            {lane.shooterName ?? t('hub.range.noShooter')}
+          </p>
+          <canvas
+            ref={canvas}
+            className="hub-target"
+            aria-label={t(lane.sighter ? 'hub.targetOfSighter' : 'hub.targetOf', { name: station.name })}
+          />
+          <dl className="hub-facts">
+            <div>
+              <dt>{t('hub.lastScore')}</dt>
+              <dd className="hub-score">{lane.lastShot ? formatShotScore(lane.lastShot, scoreMode) : '–'}</dd>
+            </div>
+            <div>
+              <dt>{t('hub.phase')}</dt>
+              <dd>{phase ?? '–'}</dd>
+            </div>
+            <div>
+              <dt>{t('hub.timeLeft')}</dt>
+              <dd>
+                {/* A lane without a connection must not count down. */}
+                {state === 'connected' ? (
+                  <TimeLeft timer={lane.timer} paused={lane.sessionStatus === 'paused'} />
+                ) : (
+                  '–'
+                )}
+              </dd>
+            </div>
+            <div>
+              <dt>{t('hub.roundTrip')}</dt>
+              <dd>{status?.rttMs != null ? t('hub.rttMs', { ms: Math.round(status.rttMs) }) : '–'}</dd>
+            </div>
+          </dl>
+          {state === 'lost' && lane.lastDataMs !== null && (
+            <p className="hub-lost">{t('hub.lastData', { time: wallTime(lane.lastDataMs) })}</p>
+          )}
+          {clockDiffers(station.clock_difference_ms) && (
+            <p className="hub-lost">
+              {t(station.clock_difference_ms < 0 ? 'hub.laneClockBehind' : 'hub.laneClockAhead', {
+                difference: differenceText(station.clock_difference_ms),
+              })}
+            </p>
+          )}
+          {face.error !== null && <p className="hub-lost">{t('hub.targetMissing')}</p>}
+          {status !== null && status.gaps > 0 && (
+            <p className="hub-lost">{t('hub.gaps', { count: status.gaps })}</p>
+          )}
+          {station.collect.error !== null && (
+            <p className="hub-lost">
+              {t('hub.collectFailed', { count: station.collect.failed, reason: station.collect.error })}
+            </p>
+          )}
+          {station.collect.conflicts > 0 && (
+            <p className="hub-lost">{t('hub.collectConflicts', { count: station.collect.conflicts })}</p>
+          )}
+        </>
+      )}
+      {(state === 'not_paired' || (state !== 'connected' && station.state === 'offline')) && (
+        <RemoveStation station={station} onRemoved={onChanged} />
+      )}
+    </article>
+  );
+}
