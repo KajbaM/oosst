@@ -43,6 +43,7 @@ describe('FR-HUB-005 range command model', () => {
       name: 'Range 1',
       sessionId,
       shooterName,
+      inProgress: false,
     });
     const shown = (state: RangeLane, typed?: string) =>
       shooterNames(
@@ -64,6 +65,7 @@ describe('FR-HUB-005 range command model', () => {
       name: '',
       sessionId: null,
       shooterName: null,
+      inProgress: false,
     }));
     const read = (text: string, from = 0) => {
       const list = pastedNames(text, lanes, lanes[from]);

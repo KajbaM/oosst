@@ -165,8 +165,18 @@
   color: var(--muted);
   font-size: 12px;
 }
+/* No own space while the setup is closed (FR-HUB-020). */
+.hub-range-setup > summary {
+  width: fit-content;
+  cursor: pointer;
+}
+.hub-range-setup > .hub-range-row,
 .hub-range-shooters {
-  margin: 0;
+  margin-top: 8px;
+}
+.hub-range-shooters {
+  margin-inline: 0;
+  margin-bottom: 0;
   padding: 8px;
   border: 1px solid var(--line);
   border-radius: 6px;

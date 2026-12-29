@@ -24,6 +24,8 @@ export interface RangeLane {
   sessionId: string | null;
   /** The shooter of the session of the lane. */
   shooterName: string | null;
+  /** The lane runs a session now, or the session is paused. */
+  inProgress: boolean;
 }
 
 /** A name that the user typed while the lane had the session `sessionId`. */
