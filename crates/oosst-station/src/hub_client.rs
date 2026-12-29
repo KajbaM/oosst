@@ -270,7 +270,7 @@ async fn call_once(
     limits: Limits,
 ) -> Result<(u16, Option<Bytes>), Failure> {
     let unreachable = |error: &dyn std::fmt::Display| Failure::Unreachable(error.to_string());
-    let stream = tokio::time::timeout(limits.connect, tokio::net::TcpStream::connect(address))
+    let stream = tokio::time::timeout(limits.connect, crate::connections::connect_lane(address))
         .await
         .map_err(|_| Failure::Timeout)?
         .map_err(|error| unreachable(&error))?;
