@@ -16,6 +16,7 @@ use super::circle::{self, Circle};
 use super::d1::clip_roi;
 use super::debug::{DebugRequest, DetectorDebug};
 use super::denoise::fine_noise_level;
+use super::reduced::Reduced;
 use super::types::{Candidate, Detector, Hints, LumaFrame, Method, Quality, Roi};
 use crate::settings::{D2Settings, FixedRadius, Settings};
 use rand_chacha::ChaCha8Rng;
@@ -38,8 +39,15 @@ const AMBIGUOUS_SPACING: f64 = 0.15;
 const DIM_GRADIENT: f64 = 0.1;
 /// This needs a contrast of at least this number of noise levels.
 const DIM_CONTRAST: f64 = 3.5;
-/// A result with this confidence needs no second fit for dim light.
+/// A result with this confidence needs no second fit (FR-DET-020, FR-DET-021).
 const DIM_CONFIDENCE: f64 = 0.7;
+/// The gradient of a sharp edge in levels/px, for each grey level of the disc
+/// contrast. A blur of σ = 2.5 px has this gradient after the smoothing of
+/// [`DERIVATIVE_SIGMA_PX`].
+const SHARP_GRADIENT: f64 = 0.14;
+/// The largest RMS residual of the fit on a smaller image, as a part of the
+/// radius. An ellipse with the axis ratio 0.93 has this residual.
+const SOFT_RESIDUAL_FRAC: f64 = 0.025;
 /// Minimum inliers for a valid result (docs/08 §4.2 step 6).
 const MIN_INLIERS: usize = 12;
 /// Minimum angular coverage with a fixed / free radius (§4.2 step 6).
@@ -180,15 +188,62 @@ impl D2 {
         if valid && confidence >= DIM_CONFIDENCE {
             return normal;
         }
-        let Some(min_gradient) = self.dim_gradient(frame, roi, hints) else {
-            return normal;
-        };
-        let dim = self.refine_with(frame, roi, hints, min_gradient);
-        if rank(&dim) > (valid, confidence) {
-            dim
-        } else {
-            normal
+        let dim = self.dim_gradient(frame, roi, hints);
+        let mut best = normal;
+        // An edge that is not sharp (FR-DET-021).
+        if !(valid && has_sharp_edge(best.as_ref(), hints)) {
+            let min_gradient = dim.unwrap_or(self.settings.min_gradient);
+            let soft = self.soft_fit(frame, roi, hints, min_gradient);
+            if rank(&soft) > rank(&best) {
+                best = soft;
+            }
         }
+        let (valid, confidence) = rank(&best);
+        if valid && confidence >= DIM_CONFIDENCE {
+            return best;
+        }
+        // Very dim light (FR-DET-020).
+        if let Some(min_gradient) = dim {
+            let dim = self.refine_with(frame, roi, hints, min_gradient);
+            if rank(&dim) > (valid, confidence) {
+                best = dim;
+            }
+        }
+        best
+    }
+
+    /// The fit on a smaller image, for a large disc with a soft edge
+    /// (FR-DET-021). `None` when the edge is not round: a room has more
+    /// objects with a soft edge than with a sharp edge.
+    fn soft_fit(
+        &self,
+        frame: &LumaFrame<'_>,
+        roi: &Roi,
+        hints: &Hints,
+        min_gradient: f64,
+    ) -> Option<D2Fit> {
+        let (_, r) = initial_estimate(hints, None)?;
+        let small = Reduced::new(frame, roi, r)?;
+        let fit = self.refine_with(
+            &small.frame()?,
+            &small.roi,
+            &small.hints(hints),
+            min_gradient,
+        )?;
+        let factor = |fit: &D2Fit| {
+            let px = fit.candidate.quality.residual_px.unwrap_or(f64::INFINITY);
+            residual_factor(px, fit.candidate.r)
+        };
+        let small_factor = factor(&fit);
+        let mut fit = small.restore(fit);
+        let px = fit.candidate.quality.residual_px?;
+        if small_factor <= 0.0 || px > SOFT_RESIDUAL_FRAC * fit.candidate.r {
+            return None;
+        }
+        // The confidence as for a fit on the camera image, so that the
+        // comparison with that fit is fair.
+        fit.candidate.confidence *= factor(&fit) / small_factor;
+        Some(fit)
     }
 
     fn refine_with(
@@ -325,10 +380,9 @@ impl D2 {
         };
         let coverage = bins.iter().filter(|b| **b).count() as f64 / COVERAGE_BINS as f64;
         let inlier_fraction = inliers as f64 / points.len() as f64;
-        let residual_zero = RESIDUAL_ZERO_CONFIDENCE_PX + RESIDUAL_ZERO_CONFIDENCE_FRAC * circle.r;
         let confidence = inlier_fraction
             * (coverage / COVERAGE_FULL).clamp(0.0, 1.0)
-            * (1.0 - residual_px / residual_zero).clamp(0.0, 1.0);
+            * residual_factor(residual_px, circle.r);
         let min_coverage = if fixed.is_some() {
             MIN_COVERAGE_FIXED
         } else {
@@ -722,6 +776,26 @@ impl Detector for D2 {
             mask: None,
         }
     }
+}
+
+/// True when the median gradient of the edge points is at least
+/// [`SHARP_GRADIENT`] of the contrast that D1 measured (FR-DET-021).
+fn has_sharp_edge(fit: Option<&D2Fit>, hints: &Hints) -> bool {
+    let contrast = hints.initial.and_then(|c| c.quality.contrast);
+    let gradient = fit.and_then(|fit| {
+        let mut gradients: Vec<f64> = fit.edges.iter().map(|edge| edge.gradient).collect();
+        median(&mut gradients)
+    });
+    gradient
+        .zip(contrast)
+        .is_some_and(|(gradient, contrast)| gradient >= SHARP_GRADIENT * contrast)
+}
+
+/// The part of the confidence that comes from the RMS residual (§4.2
+/// step 5): 1 without a residual, 0 from the limit for a disc of radius `r`.
+fn residual_factor(residual_px: f64, r: f64) -> f64 {
+    let zero = RESIDUAL_ZERO_CONFIDENCE_PX + RESIDUAL_ZERO_CONFIDENCE_FRAC * r;
+    (1.0 - residual_px / zero).clamp(0.0, 1.0)
 }
 
 /// The initial centre and radius (§4.2 step 1): `Hints::initial`, else the
