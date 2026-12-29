@@ -119,6 +119,10 @@ pub struct Quality {
     pub coverage: Option<f64>,
     /// Paper − black level difference in grey levels.
     pub contrast: Option<f64>,
+    /// How much the blob looks like the black disc
+    /// ([`super::select::disc_look`]). Only the full-frame search sets it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub look: Option<f64>,
     /// The candidate touched the ROI or frame border.
     pub border_touch: bool,
     /// D2 inlier count, used for its fusion variance.

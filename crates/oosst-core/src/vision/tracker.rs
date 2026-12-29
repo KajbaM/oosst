@@ -16,6 +16,10 @@ pub use super::tracker_io::*;
 use super::types::{flags, AimSample, Candidate, Detector, Hints, LumaFrame, Roi, ThresholdState};
 use std::collections::VecDeque;
 
+#[path = "rival.rs"]
+mod rival;
+use rival::RivalWatch;
+
 /// Spike threshold window: median inter-frame step over the last 0.5 s
 /// (docs/08 §6.2).
 const SPIKE_WINDOW_US: i64 = 500_000;
@@ -84,6 +88,12 @@ pub struct Tracker {
     scratch: Vec<f64>,
     threshold: ThresholdState,
     last_frame: Option<FrameReport>,
+    rival: RivalWatch,
+    /// After a change to another disc, the samples up to this time are not
+    /// valid, so the trace breaks (docs/08 §6.3).
+    blocked_until_us: Option<i64>,
+    /// The place of that disc. The next search prefers it.
+    acquire_near: Option<(f64, f64)>,
     /// Time of the last released valid sample and the number of released
     /// samples after it that are not valid (FR-DET-010).
     last_released_valid_us: Option<i64>,
@@ -105,6 +115,9 @@ impl Tracker {
             scratch: Vec::with_capacity(MAX_STEPS),
             threshold: ThresholdState::default(),
             last_frame: None,
+            rival: RivalWatch::default(),
+            blocked_until_us: None,
+            acquire_near: None,
             last_released_valid_us: None,
             not_valid_since: 0,
         }
@@ -173,8 +186,13 @@ impl Tracker {
             SearchMode::Track => detector,
             SearchMode::Acquire => full_frame,
         };
-        let mut outcome = self.attempt(frame, &plan.roi, plan.predicted, first, t, &mut spike);
-        let mut acquired = plan.mode == SearchMode::Acquire;
+        let blocked = self.blocked_until_us.is_some_and(|until| t <= until);
+        let mut outcome = if blocked {
+            Outcome::BLOCKED
+        } else {
+            self.attempt(frame, &plan.roi, plan.predicted, first, t, &mut spike)
+        };
+        let mut acquired = plan.mode == SearchMode::Acquire && !blocked;
         if plan.mode == SearchMode::Track && outcome.reasons != 0 {
             report.reacquired = true;
             self.counters.reacquire_attempts += 1;
@@ -185,6 +203,16 @@ impl Tracker {
                 outcome = retry;
                 acquired = true;
             }
+        }
+        let rival = (plan.mode == SearchMode::Track)
+            .then(|| self.find_rival(frame, t, &outcome, acquirer))
+            .flatten();
+        if let Some(rival) = rival {
+            self.acquire_near = Some((rival.u, rival.v));
+            self.counters.rival_changes += 1;
+            self.motion = Motion::default();
+            self.blocked_until_us = Some(t.saturating_add(self.config.limits.gap_break_us));
+            outcome = Outcome::BLOCKED;
         }
         if acquired {
             self.counters.acquire_frames += 1;
@@ -345,7 +373,7 @@ impl Tracker {
             _ => Plan {
                 mode: SearchMode::Acquire,
                 roi: frame.full_roi(),
-                predicted: None,
+                predicted: self.acquire_near,
             },
         }
     }
@@ -495,6 +523,7 @@ impl Tracker {
             }
         }
         self.motion.last_valid = Some(fix);
+        self.acquire_near = None;
     }
 
     /// The held sample survived look-ahead: record its step and release it.
@@ -589,6 +618,14 @@ struct Outcome {
     reasons: u16,
 }
 
+impl Outcome {
+    /// No position in the time after a change to another disc.
+    const BLOCKED: Self = Self {
+        candidate: None,
+        reasons: flags::REJ_JUMP,
+    };
+}
+
 fn is_finite(c: &Candidate) -> bool {
     c.u.is_finite() && c.v.is_finite() && c.r.is_finite() && !c.confidence.is_nan()
 }
@@ -607,3 +644,7 @@ fn blank_sample(t_us: i64, seq: u64, sample_flags: u16) -> AimSample {
         flags: sample_flags,
     }
 }
+
+#[cfg(test)]
+#[path = "rival_tests.rs"]
+mod rival_tests;

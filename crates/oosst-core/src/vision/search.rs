@@ -263,10 +263,12 @@ impl Detector for SearchDetector<'_> {
                 ..*hints
             };
             if let Some(disc) = self.detector.detect(frame, &area, &near).first() {
+                let mut disc = *disc;
+                disc.quality.look = Some(disc_look(c));
                 confirmed.push((
-                    self.search.passes_gate(disc, hints),
-                    look_score(disc, c, hints),
-                    *disc,
+                    self.search.passes_gate(&disc, hints),
+                    look_score(&disc, c, hints),
+                    disc,
                 ));
             }
         }

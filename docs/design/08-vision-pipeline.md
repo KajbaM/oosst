@@ -63,6 +63,8 @@ The predicted centre comes from a constant-velocity predictor, the Kalman filter
 
 With f = 1, the first step uses the full-resolution frame. When the two steps find nothing in a frame below 960 px in width, the detector searches the full frame. The search does not use a threshold when the mean grey levels of its two classes differ by less than 6, because it then only divides the noise of blank paper. The block mean divides the noise by up to f, and the histogram of a small area shows a disc that is lost in the histogram of the full frame. `tracking.acquire_downscale` is the reduction in D3 (§4.3), not in this search.
 
+**Change from a wrong disc** (FR-TRK-008, `wrong-disc-change`, 2026-12-29; `vision/rival.rs`). Track mode sees only the area around the present disc. When the gun comes up, this disc can be a lamp or the target of the next lane. So the tracker searches the full frame every 250 ms while the aim point is more than 3 disc radii from the present disc. The aim point is the raw position of the target centre for an aim at the centre, or the centre of the image without a calibration. The tracker changes to another disc when two searches in a row find the same one, the gates (§6.1) accept it, it is nearer to the aim point, and its look is at least 0.8 of the look of the present disc. The nearest disc to the aim point wins. The samples of the next `gap_break_ms` are rejected with `REJ_JUMP`, so the trace breaks (§6.3). An aim inside 3 radii, which includes all scoring rings, has no such search: the tracker cannot leave the target while the shooter aims. The counters `rival_searches` and `rival_changes` are in the diagnostics.
+
 ## 4. Detection methods
 
 All methods implement the same interface:
