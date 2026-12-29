@@ -273,7 +273,7 @@ pub fn ensure_session_capture(
 /// The configured detector fusion (docs/08 §5; default cascade: D1
 /// detects, D2 refines, D3 when D1 finds nothing). Each method is timed
 /// with the monotonic clock for the performance endpoint (FR-SET-004).
-fn build_detector(
+pub(super) fn build_detector(
     app: &oosst_core::settings::Settings,
 ) -> oosst_core::vision::fusion::FusedDetector {
     let base = std::time::Instant::now();

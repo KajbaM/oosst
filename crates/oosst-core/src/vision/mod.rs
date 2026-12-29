@@ -57,6 +57,7 @@ pub use tracker::{
     fill_mm, FrameReport, Released, ScaleHints, SearchMode, TrackedSample, Tracker, TrackerConfig,
     TrackerCounters,
 };
+pub use tracker_io::FAINT_CONFIDENCE;
 pub use types::*;
 
 use std::f64::consts::PI;

@@ -292,6 +292,13 @@ async fn station_main(scratch: Option<&locations::Scratch>) -> anyhow::Result<()
             print!("{}", cli::HELP);
             return Ok(());
         }
+        // FR-DATA-012: no station starts.
+        Ok(cli::Parsed::CheckImages(check)) => {
+            let report = camera::check_images::run(&check.folder, check.out.as_deref())
+                .map_err(anyhow::Error::msg)?;
+            print!("{report}");
+            return Ok(());
+        }
         // FR-NET-003, Q-PI-4: the owner of a `--headless` station is lost.
         Ok(cli::Parsed::ResetOwner) => {
             let path = history::default_path();

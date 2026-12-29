@@ -47,6 +47,11 @@ COMMANDS:
     replay <DIR> --emit <FILE> [OPTIONS]
                      Play a dataset folder through the station pipeline and
                      write its shots and sound decisions (docs/19 §3.2).
+    check-images <DIR> [--out <DIR>]
+                     Run the detection on the camera images of a dataset
+                     folder and tell when it does not find the target and
+                     why (docs/19 §3.2). --out also writes a table of the
+                     frames and an image for each time without a target.
     reset-owner [--hub]
                      Delete each owner device of a --headless station from
                      the library, then exit. Stop the station first. The
@@ -99,8 +104,17 @@ pub struct Replay {
     pub emit: std::path::PathBuf,
 }
 
+/// `check-images` (FR-DATA-012, docs/19 §3.2).
+#[derive(Debug, PartialEq)]
+pub struct CheckImages {
+    pub folder: std::path::PathBuf,
+    pub out: Option<std::path::PathBuf>,
+}
+
 #[derive(Debug, PartialEq)]
 pub enum Parsed {
+    /// Check the camera images of a dataset, then exit.
+    CheckImages(CheckImages),
     /// Play a dataset with the station options, then exit.
     Replay(Options, Replay),
     Run(Options),
@@ -180,6 +194,10 @@ where
             return parse_library_command(args, command, parsed);
         }
     }
+    if args.first().is_some_and(|first| first == "check-images") {
+        args.remove(0);
+        return parse_check_images(args);
+    }
     if args.first().is_some_and(|first| first == "replay") {
         args.remove(0);
         if args.is_empty() || args[0].to_string_lossy().starts_with("--") {
@@ -209,6 +227,24 @@ where
         };
     }
     parse_station(args, env_port, env_no_tray, default_open)
+}
+
+/// Parses the arguments of `check-images`. It starts no station, so it
+/// has no station options.
+fn parse_check_images(args: Vec<OsString>) -> Result<Parsed, String> {
+    const USAGE: &str = "check-images needs <DIR> [--out <DIR>]";
+    let parts: Vec<_> = args.iter().map(|arg| arg.to_string_lossy()).collect();
+    let parts: Vec<&str> = parts.iter().map(AsRef::as_ref).collect();
+    let out = match parts.as_slice() {
+        ["--help" | "-h", ..] => return Ok(Parsed::Help),
+        [folder] if !folder.starts_with("--") => None,
+        [folder, "--out", _] if !folder.starts_with("--") => Some(args[2].clone().into()),
+        _ => return Err(USAGE.to_owned()),
+    };
+    Ok(Parsed::CheckImages(CheckImages {
+        folder: args[0].clone().into(),
+        out,
+    }))
 }
 
 /// Parses the options of a command that only changes the library. Only
@@ -433,6 +469,28 @@ mod tests {
             None
         )
         .is_err());
+    }
+
+    #[test]
+    fn fr_data_012_check_images_parses_its_folders() {
+        let check = |out: Option<&str>| {
+            Ok(Parsed::CheckImages(CheckImages {
+                folder: "dir".into(),
+                out: out.map(Into::into),
+            }))
+        };
+        assert_eq!(run(&["check-images", "dir"], None), check(None));
+        let with_out = ["check-images", "dir", "--out", "report"];
+        assert_eq!(run(&with_out, None), check(Some("report")));
+        assert_eq!(run(&["check-images", "--help"], None), Ok(Parsed::Help));
+        for wrong in [
+            &["check-images"][..],
+            &["check-images", "--out", "report"],
+            &["check-images", "dir", "--out"],
+            &["check-images", "dir", "--port", "1"],
+        ] {
+            assert!(run(wrong, None).is_err(), "{wrong:?}");
+        }
     }
 
     #[test]
