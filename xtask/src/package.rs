@@ -122,12 +122,16 @@ pub fn deb_file_name(version: &str, arch: LinuxArch) -> String {
 }
 
 /// The files of `packaging/linux` in the archive.
-pub const ARCHIVE_FILES: &[&str] = &["oosst.desktop", "oosst.svg"];
+pub const ARCHIVE_FILES: &[&str] = &["oosst.desktop", "oosst-hub.desktop", "oosst.svg"];
 
 /// The files of `packaging/linux` in the `.deb`, with their path in the
 /// package. Only the `.deb` has the systemd unit (NFR-INST-010).
 pub const DEB_FILES: &[(&str, &str)] = &[
     ("oosst.desktop", "usr/share/applications/oosst.desktop"),
+    (
+        "oosst-hub.desktop",
+        "usr/share/applications/oosst-hub.desktop",
+    ),
     (
         "oosst.svg",
         "usr/share/icons/hicolor/scalable/apps/oosst.svg",
@@ -313,6 +317,9 @@ pub fn msi_version(version: &str) -> Option<String> {
     }
 }
 
+/// The start files of the simulator and of the range hub (FR-HUB-010).
+pub const WINDOWS_START_FILES: &[&str] = &["oosst-simulator.cmd", "oosst-hub.cmd"];
+
 /// The scenarios of the simulator that the Windows zip carries.
 pub const WINDOWS_SCENARIOS: [&str; 1] = ["basic_ap10.json"];
 
@@ -353,10 +360,9 @@ pub fn windows(root: &Path) -> Result<(), String> {
         &folder.join("oosst-station.exe"),
     )?;
     copy(&files.join("README.txt"), &folder.join("README.txt"))?;
-    copy(
-        &files.join("oosst-simulator.cmd"),
-        &folder.join("oosst-simulator.cmd"),
-    )?;
+    for start in WINDOWS_START_FILES {
+        copy(&files.join(start), &folder.join(start))?;
+    }
     for scenario in WINDOWS_SCENARIOS {
         copy(
             &root.join("testdata/scenarios").join(scenario),
@@ -452,10 +458,13 @@ mod tests {
             "oosst-1.0.0-rc.1-windows-x86_64"
         );
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-        for file in ["README.txt", "oosst-simulator.cmd"] {
+        assert!(root.join("packaging/windows/README.txt").is_file());
+        for file in WINDOWS_START_FILES {
+            let start =
+                std::fs::read_to_string(root.join("packaging/windows").join(file)).expect("file");
             assert!(
-                root.join("packaging/windows").join(file).is_file(),
-                "{file}"
+                start.contains("\r\n"),
+                "{file}: a cmd file has CRLF line ends"
             );
         }
         for scenario in WINDOWS_SCENARIOS {
@@ -465,7 +474,22 @@ mod tests {
         let start = std::fs::read_to_string(root.join("packaging/windows/oosst-simulator.cmd"))
             .expect("start file");
         assert!(start.contains(r"scenarios\basic_ap10.json"));
-        assert!(start.contains("\r\n"), "a cmd file has CRLF line ends");
+    }
+
+    /// FR-HUB-010: the packages have an entry that starts the hub.
+    #[test]
+    fn fr_hub_010_the_packages_start_the_hub_without_a_terminal() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../packaging");
+        let read = |file: &str| std::fs::read_to_string(root.join(file)).expect("file");
+        assert!(read("linux/oosst-hub.desktop").contains("\nExec=oosst-station --hub\n"));
+        assert!(DEB_FILES
+            .iter()
+            .any(|(file, _)| *file == "oosst-hub.desktop"));
+        assert!(ARCHIVE_FILES.contains(&"oosst-hub.desktop"));
+        assert!(read("windows/oosst-hub.cmd").contains(r#""%~dp0oosst-station.exe" --hub %*"#));
+        let msi = read("windows/oosst.wxs");
+        assert!(msi.contains(r#"Name="OOSST range hub""#));
+        assert!(msi.contains(r#"Arguments="--hub""#));
     }
 
     #[test]
@@ -493,6 +517,7 @@ mod tests {
             "oosst-station.exe",
             "README.txt",
             "oosst-simulator.cmd",
+            "oosst-hub.cmd",
             "LICENSE",
             "README.md",
             "CHANGELOG.md",

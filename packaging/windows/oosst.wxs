@@ -49,6 +49,7 @@
         <File Id="StationExe" Source="$(var.SourceDir)\oosst-station.exe" />
         <File Id="ReadmeTxt" Source="$(var.SourceDir)\README.txt" />
         <File Id="SimulatorCmd" Source="$(var.SourceDir)\oosst-simulator.cmd" />
+        <File Id="HubCmd" Source="$(var.SourceDir)\oosst-hub.cmd" />
         <File Id="License" Source="$(var.SourceDir)\LICENSE" />
         <File Id="ReadmeMd" Source="$(var.SourceDir)\README.md" />
         <File Id="Changelog" Source="$(var.SourceDir)\CHANGELOG.md" />
@@ -77,6 +78,10 @@
                   Description="Start OOSST with the simulated camera and microphone."
                   Target="[INSTALLFOLDER]oosst-station.exe"
                   Arguments='--simulate "[INSTALLFOLDER]scenarios\basic_ap10.json"'
+                  WorkingDirectory="INSTALLFOLDER" Icon="OosstIcon" />
+        <Shortcut Id="HubShortcut" Name="OOSST range hub"
+                  Description="Show and start all lanes of a range from this computer, without a camera."
+                  Target="[INSTALLFOLDER]oosst-station.exe" Arguments="--hub"
                   WorkingDirectory="INSTALLFOLDER" Icon="OosstIcon" />
         <RemoveFolder Id="RemoveMenuFolder" On="uninstall" />
       </Component>

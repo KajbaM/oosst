@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=OOSST range hub
+GenericName=Range hub
+Comment=Show and start all lanes of a range from one computer, without a camera
+Exec=oosst-station --hub
+Icon=oosst
+Terminal=false
+Categories=Education;Sports;
+Keywords=shooting;range;lanes;match;results;
+StartupNotify=false
