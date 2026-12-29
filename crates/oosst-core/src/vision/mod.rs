@@ -36,10 +36,13 @@ pub mod luma;
 mod pipeline_tests;
 pub mod prototype;
 pub mod quality;
+mod reduced;
 #[cfg(test)]
 mod robustness_tests;
 pub mod search;
 pub mod select;
+#[cfg(test)]
+mod soft_edge_tests;
 pub mod synth;
 #[cfg(test)]
 mod testutil;
