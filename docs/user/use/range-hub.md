@@ -78,6 +78,8 @@ The **Results** table below the tiles shows each lane with the shooter, the disc
 
 When a lane does not do a command, its tile shows **Refused:** and the reason from the station. For example, a lane without calibration cannot open a camera session. The other lanes do the command.
 
+A lane without power or network does not answer. The bar tells this after 1 second, and you can send the next command to the other lanes.
+
 ## Show the ranking
 
 Click **Results** at the top of the hub page. The hub shows the places of all lanes in large text, for example on a television at the range. A new score changes the ranking in less than 1 second.

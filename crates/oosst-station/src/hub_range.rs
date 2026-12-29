@@ -25,6 +25,11 @@
 //! lanes. A lane that the hub does not send to (not listed, not local, not
 //! paired) and a lane that refuses the command have `ok` false with the
 //! code and the message (A10).
+//!
+//! A lane has at most one command of the hub in flight (FR-HUB-021): two
+//! requests on two connections could arrive in the wrong order. While a
+//! lane still owes an answer, the hub does not send it the next command
+//! (`lane_busy`), so one silent lane does not hold the other lanes.
 
 use crate::history::shooters::ShooterPatch;
 use crate::hub_client::{self, Call, Failure, Limits};
@@ -40,7 +45,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 /// The session commands that the hub sends to a lane (FR-HUB-005).
@@ -83,6 +88,32 @@ pub struct RangeStats {
     refused: AtomicU64,
     /// Lanes that did not answer, or gave an answer that is not valid.
     failed: AtomicU64,
+    /// The lanes that did not answer the last command yet (FR-HUB-021).
+    waiting: Mutex<BTreeSet<String>>,
+}
+
+/// The one command in flight of a lane. The drop frees the lane, also
+/// when the browser closes the request.
+struct InFlight {
+    discovery: Arc<Discovery>,
+    station_id: String,
+}
+
+impl InFlight {
+    /// None while the lane still owes the answer of an earlier command.
+    fn begin(discovery: &Arc<Discovery>, station_id: &str) -> Option<Self> {
+        let free = hub_discovery::lock(&discovery.range.waiting).insert(station_id.to_owned());
+        free.then(|| Self {
+            discovery: Arc::clone(discovery),
+            station_id: station_id.to_owned(),
+        })
+    }
+}
+
+impl Drop for InFlight {
+    fn drop(&mut self) {
+        hub_discovery::lock(&self.discovery.range.waiting).remove(&self.station_id);
+    }
 }
 
 impl RangeStats {
@@ -179,11 +210,12 @@ async fn with_shooter(state: &AppState, payload: &Value, name: String) -> Result
 struct Lane {
     index: usize,
     token: String,
+    in_flight: InFlight,
 }
 
 /// The lane `station_id`, or the result of a lane that the hub does not
 /// send to.
-fn lane(discovery: &Discovery, index: usize, station_id: &str) -> Result<Lane, Value> {
+fn lane(discovery: &Arc<Discovery>, index: usize, station_id: &str) -> Result<Lane, Value> {
     let not_sent = |code: &str, message: &str| {
         json!({"station_id": station_id, "ok": false, "status": null,
             "error": {"code": code, "message": message}})
@@ -204,7 +236,17 @@ fn lane(discovery: &Discovery, index: usize, station_id: &str) -> Result<Lane, V
             "the hub is not paired with this station",
         ));
     };
-    Ok(Lane { index, token })
+    let Some(in_flight) = InFlight::begin(discovery, station_id) else {
+        return Err(not_sent(
+            "lane_busy",
+            "the lane did not answer the last command yet",
+        ));
+    };
+    Ok(Lane {
+        index,
+        token,
+        in_flight,
+    })
 }
 
 fn micros(duration: Duration) -> i64 {
@@ -299,6 +341,8 @@ pub async fn command(
         let discovery = Arc::clone(&discovery);
         let station_id = body.station_ids[lane.index].clone();
         tasks.spawn(async move {
+            // Until the answer or the time-out.
+            let _in_flight = lane.in_flight;
             // The command goes only to the station that the user selected.
             let found = crate::hub_identity::recent_address(&discovery, &station_id).await;
             let (address, authority) = match found {

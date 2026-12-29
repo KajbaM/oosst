@@ -132,6 +132,8 @@ const en = {
   'hub.range.endCancel': 'Cancel',
   'hub.range.applied': '{command}: applied on {applied} of {count} lanes.',
   'hub.range.appliedWithin': '{command}: applied on {applied} of {count} lanes, within {ms} ms.',
+  'hub.range.waiting':
+    '{command}: a lane did not answer yet. You can send the next command to the other lanes.',
   'hub.range.refused': 'Refused: {reason}',
   'hub.range.badAnswer': 'The hub gave an answer that is not a range answer.',
   'shooters.title': 'Shooters',
