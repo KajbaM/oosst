@@ -58,6 +58,7 @@ const STATES: [TrayState; 4] = [
     TrayState::CameraLost,
 ];
 
+/// The index of the icon of `state`. A hub has the Ready icon.
 fn state_index(state: TrayState) -> usize {
     STATES.iter().position(|item| *item == state).unwrap_or(0)
 }

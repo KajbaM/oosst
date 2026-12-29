@@ -688,6 +688,7 @@ async fn station_main(scratch: Option<&locations::Scratch>) -> anyhow::Result<()
     let tray_inputs = tray::Inputs {
         hub: state.hub.clone(),
         camera: Arc::clone(&state.camera_settings),
+        stations: state.stations.clone(),
         url: url.clone(),
         quit: Arc::clone(&quit),
     };

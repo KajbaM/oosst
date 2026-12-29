@@ -16,6 +16,7 @@
 #![cfg_attr(not(any(target_os = "linux", windows)), allow(dead_code))]
 
 use crate::device_link::LinkStatus;
+use crate::hub_discovery::{Discovery, Entry, Presence};
 use std::sync::Arc;
 use tokio::sync::Notify;
 
@@ -37,6 +38,8 @@ pub enum TrayState {
     /// The station wants the camera, but the camera is lost. This state
     /// has priority over the session states.
     CameraLost,
+    /// The range hub (FR-HUB-010). It has no session and no camera.
+    Hub { online: usize, stations: usize },
 }
 
 impl TrayState {
@@ -50,6 +53,17 @@ impl TrayState {
             "running" => Self::Running,
             "paused" => Self::Paused,
             _ => Self::Ready,
+        }
+    }
+
+    /// The tray state of a hub from its station list.
+    pub fn from_hub(stations: &[Entry]) -> Self {
+        let online = stations
+            .iter()
+            .filter(|station| station.state == Presence::Online);
+        Self::Hub {
+            online: online.count(),
+            stations: stations.len(),
         }
     }
 }
@@ -96,23 +110,30 @@ pub struct TrayModel {
     pub menu: Vec<MenuEntry>,
 }
 
-const TITLE: &str = "OOSST station";
-
 /// The tray content for `state`. `url` is the station URL.
 pub fn model(state: TrayState, url: &str) -> TrayModel {
     let (text, icon_name) = match state {
-        TrayState::Ready => ("Ready", "camera-web"),
-        TrayState::Running => ("Session runs", "media-record"),
-        TrayState::Paused => ("Session paused", "media-playback-pause"),
-        TrayState::CameraLost => ("Camera lost", "dialog-warning"),
+        TrayState::Ready => ("Ready".to_owned(), "camera-web"),
+        TrayState::Running => ("Session runs".to_owned(), "media-record"),
+        TrayState::Paused => ("Session paused".to_owned(), "media-playback-pause"),
+        TrayState::CameraLost => ("Camera lost".to_owned(), "dialog-warning"),
+        TrayState::Hub { stations: 0, .. } => ("No lanes".to_owned(), "network-server"),
+        TrayState::Hub { online, stations } => (
+            format!("Lanes online: {online} of {stations}"),
+            "network-server",
+        ),
+    };
+    let (title, name) = match state {
+        TrayState::Hub { .. } => ("OOSST range hub", "Range hub"),
+        _ => ("OOSST station", "Station"),
     };
     TrayModel {
-        title: TITLE,
+        title,
         tooltip: format!("{text}. {url}"),
         icon_name,
         attention: state == TrayState::CameraLost,
         menu: vec![
-            MenuEntry::Label(format!("Station: {text}")),
+            MenuEntry::Label(format!("{name}: {text}")),
             MenuEntry::Separator,
             MenuEntry::Action {
                 label: "Open UI",
@@ -138,6 +159,8 @@ pub fn effect(action: TrayAction, url: &str) -> Effect {
 pub struct Inputs {
     pub hub: crate::hub::Hub,
     pub camera: Arc<crate::camera::CameraSettingsStore>,
+    /// The station list of a hub. `None` for a station.
+    pub stations: Option<Arc<Discovery>>,
     /// The station URL, for the tooltip and Open UI.
     pub url: String,
     /// The tray Quit action notifies this.
@@ -177,6 +200,9 @@ impl SessionStatus {
 }
 
 fn current_state(inputs: &Inputs, session: &mut SessionStatus) -> TrayState {
+    if let Some(discovery) = &inputs.stations {
+        return TrayState::from_hub(&discovery.stations());
+    }
     TrayState::from_station(session.read(&inputs.hub), inputs.camera.link.status())
 }
 
@@ -432,5 +458,37 @@ mod tests {
             Effect::OpenBrowser(URL.to_owned())
         );
         assert_eq!(effect(TrayAction::Quit, URL), Effect::Shutdown);
+    }
+
+    /// FR-HUB-010: the tray of a hub shows the lanes, not a session state.
+    #[test]
+    fn fr_hub_010_the_tray_of_a_hub_shows_the_lanes_that_are_online() {
+        use crate::hub_discovery::{Event, Sighting, Source};
+        let discovery = Discovery::new(Arc::new(crate::diagnostics::StationStats::new()));
+        let text = |discovery: &Discovery| {
+            let tray = model(TrayState::from_hub(&discovery.stations()), URL);
+            assert_eq!(tray.title, "OOSST range hub");
+            assert!(!tray.attention);
+            tray.menu[0].clone()
+        };
+        let label = |text: &str| MenuEntry::Label(format!("Range hub: {text}"));
+        assert_eq!(text(&discovery), label("No lanes"));
+        for lane in [1, 2] {
+            discovery.apply(Event::Resolved(Sighting {
+                station_id: format!("s-{lane}"),
+                name: format!("Range {lane}"),
+                lane,
+                addresses: vec![std::net::Ipv4Addr::new(192, 168, 1, 20).into()],
+                port: 8080 + lane,
+                instance: Some(format!("range-{lane}")),
+                url: None,
+                source: Source::Mdns,
+            }));
+        }
+        assert_eq!(text(&discovery), label("Lanes online: 2 of 2"));
+        discovery.apply(Event::Removed {
+            instance: "range-1".to_owned(),
+        });
+        assert_eq!(text(&discovery), label("Lanes online: 1 of 2"));
     }
 }
