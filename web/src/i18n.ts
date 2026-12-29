@@ -111,6 +111,9 @@ const en = {
   'hub.range.shooters': 'Shooters of a new session',
   'hub.range.shooterOf': 'Shooter on lane {lane}: {name}',
   'hub.range.noShooter': 'No shooter',
+  'hub.range.pasteHelp':
+    'To fill all lanes, copy the names from a spreadsheet and paste them into the first field.',
+  'hub.range.pasteRest': 'No selected lane for: {names}',
   'hub.range.cmd.session.new': 'New session',
   'hub.range.cmd.session.start': 'Start',
   'hub.range.cmd.session.phase.next': 'Next phase',

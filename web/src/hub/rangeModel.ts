@@ -46,6 +46,51 @@ export function shooterNames(lanes: RangeLane[], typed: ReadonlyMap<string, Type
   );
 }
 
+/** The names of a pasted list (FR-HUB-017). */
+export interface PastedNames {
+  /** The name of each lane that the list has. */
+  names: Map<RangeLane, string>;
+  /** The names that have no selected lane. */
+  rest: string[];
+}
+
+const WHOLE_NUMBER = /^\d+$/;
+
+/**
+ * Reads a list that the user pasted into the name field of the lane `from`
+ * (FR-HUB-017): the rows of a spreadsheet or the lines of a text. When each
+ * row starts with a number, the number is the lane. Else the first row goes
+ * to `from` and each next row to the next selected lane; an empty row
+ * leaves its lane empty. A text of one line is not a list: null.
+ */
+export function pastedNames(text: string, lanes: RangeLane[], from: RangeLane): PastedNames | null {
+  const rows = text
+    .replace(/\s+$/, '')
+    .split(/\r\n|\r|\n/)
+    .map((row) => row.split(/[\t;]/).map((cell) => cell.trim().replace(/\s+/g, ' ')));
+  if (rows.length < 2) return null;
+  const nameOf = (cells: string[]) => cells.filter((cell) => cell && !WHOLE_NUMBER.test(cell)).join(' ');
+  const filled = rows.filter((cells) => cells.some(Boolean));
+  const numbered = filled.every((cells) => cells.length > 1 && WHOLE_NUMBER.test(cells[0]));
+  const names = new Map<RangeLane, string>();
+  const rest: string[] = [];
+  const give = (lane: RangeLane | undefined, name: string) => {
+    if (lane) names.set(lane, name);
+    else if (name) rest.push(name);
+  };
+  if (numbered) {
+    for (const cells of filled)
+      give(
+        lanes.find((lane) => lane.lane === Number(cells[0])),
+        nameOf(cells),
+      );
+  } else {
+    const first = lanes.indexOf(from);
+    rows.forEach((cells, index) => give(lanes[first + index], nameOf(cells)));
+  }
+  return { names, rest };
+}
+
 /** The result of one lane. */
 export interface LaneResult {
   station_id: string;

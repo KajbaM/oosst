@@ -216,7 +216,13 @@ test('FR-HUB-004 FR-HUB-003 FR-HUB-005 FR-HUB-006 FR-HUB-007 FR-HUB-008 FR-HUB-0
       .getByLabel('Preset of a new session')
       .selectOption({ label: 'ISSF 10 m Air Pistol – Qualification' });
     // The start list (FR-HUB-008): a name for lanes 1 and 2.
-    await range.getByLabel('Shooter on lane 1: Range 1').fill('Ana');
+    // A pasted list fills the lanes (FR-HUB-017), and the user corrects a name.
+    await range.getByLabel('Shooter on lane 1: Range 1').evaluate((field) => {
+      const clipboardData = new DataTransfer();
+      clipboardData.setData('text', 'Ana\r\nBro\r\n');
+      field.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+    });
+    await expect(range.getByLabel('Shooter on lane 2: Range 2')).toHaveValue('Bro');
     await range.getByLabel('Shooter on lane 2: Range 2').fill('Bor');
     await range.getByRole('button', { name: 'New session', exact: true }).click();
     await expect(result).toHaveText(/^New session: applied on 4 of 4 lanes, within \d+ ms\.$/);

@@ -171,4 +171,37 @@ describe('FR-HUB-005 presets of the range bar', () => {
       },
     ]);
   });
+
+  it('fr_hub_017_a_pasted_list_fills_the_lanes', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(Response.json([]))),
+    );
+    const nothing = () => undefined;
+    await act(async () => {
+      root.render(
+        <RangeBar
+          selected={[lane('a', 'Ana'), lane('b')]}
+          total={2}
+          onSelectAll={nothing}
+          onClear={nothing}
+          onResult={nothing}
+        />,
+      );
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    const fields = () => [...container.querySelectorAll<HTMLInputElement>('.hub-range-shooters input')];
+    const paste = (text: string) => {
+      const event = new Event('paste', { bubbles: true, cancelable: true });
+      Object.assign(event, { clipboardData: { getData: () => text } });
+      act(() => void fields()[0].dispatchEvent(event));
+      return event.defaultPrevented;
+    };
+    expect(paste('Eva\nFran\nGal')).toBe(true);
+    expect(fields().map((field) => field.value)).toEqual(['Eva', 'Fran']);
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe('No selected lane for: Gal');
+    // One name: the browser does the paste.
+    expect(paste('Ana')).toBe(false);
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+  });
 });
