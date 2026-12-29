@@ -16,6 +16,7 @@ import {
   type StationDiagnostics,
 } from './diagnostics';
 import AboutSection from './AboutSection';
+import CameraImages from './CameraImages';
 import SimulatorControls from './SimulatorControls';
 import './DiagnosticsView.css';
 import { storageAvailable } from './browserStorage';
@@ -377,6 +378,7 @@ export default function DiagnosticsView({
             />
             <Row label={t('diagnostics.userAgent')} value={<code>{browser.user_agent}</code>} />
           </Section>
+          {bundle && <CameraImages />}
           <AboutSection />
         </div>
       )}

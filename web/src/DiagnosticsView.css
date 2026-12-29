@@ -31,6 +31,11 @@
   font-size: 11px;
   overflow-wrap: anywhere;
 }
+.diag-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .diag-section dl {
   display: grid;
   grid-template-columns: minmax(110px, auto) minmax(0, 1fr);
