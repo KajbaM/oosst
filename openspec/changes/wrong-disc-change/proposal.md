@@ -8,7 +8,7 @@ In track mode, the detectors search only the area around the present disc. When 
 
 ## What Changes
 
-- When the aim point is more than 3 disc radii from the present disc, the tracker searches the full frame every 250 ms.
+- When the aim point is more than 3 disc radii from the present disc, the tracker searches the full frame every 100 ms, and again in the next frame when it finds another disc.
 - It changes to another disc when two searches in a row find the same one, this disc is nearer to the aim point, it looks like the target at least 0.8 times as much as the present one, and the gates accept it.
 - The trace breaks at the change. The samples for the time of a gap break are rejected with the reason `REJ_JUMP`.
 - An aim on the target has no such search, so the tracker cannot leave the target then.

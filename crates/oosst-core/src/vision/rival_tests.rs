@@ -108,7 +108,7 @@ fn fr_trk_008_the_target_replaces_a_lamp() {
         .iter()
         .position(|s| s.sample.is_valid() && f64::from(s.sample.u_px) < 400.0)
         .expect("the tracker changes to the target");
-    assert!(first <= 60, "after {first} frames");
+    assert!(first <= 20, "after {first} frames");
     // The trace breaks, so no line goes from the lamp to the target.
     assert!(after[first].segment_start && !after[first].interpolated_join);
     assert!(after[first - 1].sample.flags & flags::REJ_JUMP != 0);
@@ -139,21 +139,27 @@ fn fr_trk_008_an_aim_on_the_target_has_no_search() {
     assert!(run.out.iter().all(|s| s.sample.is_valid()));
 }
 
+/// The name, the other disc, and the frames that show it.
+type Case = (&'static str, (f64, f64, f64), fn(i32) -> bool);
+
 #[test]
 fn fr_trk_008_a_weaker_a_farther_or_a_short_disc_changes_nothing() {
     let present = (100.0, 100.0, 0.5);
-    for (name, other, frames) in [
-        ("weaker", (300.0, 240.0, 0.39), 200),
-        ("farther from the aim point", (600.0, 440.0, 1.0), 200),
+    let always = |_: i32| true;
+    let short = |k: i32| k % 3 == 0;
+    let cases: [Case; 3] = [
+        ("weaker", (300.0, 240.0, 0.39), always),
+        ("farther from the aim point", (600.0, 440.0, 1.0), always),
         // In one of two searches only.
-        ("short", (300.0, 240.0, 1.0), 25),
-    ] {
+        ("short", (300.0, 240.0, 1.0), short),
+    ];
+    for (name, other, visible) in cases {
         let mut run = Run::new();
         for _ in 0..20 {
             run.frame(&[present]);
         }
         for k in 0..200 {
-            if k % 50 < frames.min(50) {
+            if visible(k) {
                 run.frame(&[present, other]);
             } else {
                 run.frame(&[present]);
