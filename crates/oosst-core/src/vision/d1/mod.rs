@@ -273,6 +273,21 @@ impl D1 {
         report
     }
 
+    /// [`Self::detect_with`] with the fixed threshold `level` in place of
+    /// the threshold of the settings. Adds the candidates to `out`.
+    pub(crate) fn detect_below(
+        &self,
+        frame: &LumaFrame<'_>,
+        level: u8,
+        hints: &Hints,
+        scratch: &mut D1Scratch,
+        out: &mut Vec<Candidate>,
+    ) {
+        let roi = frame.full_roi();
+        threshold::global_mask(frame, &roi, level, &mut scratch.mask);
+        self.segment(frame, &roi, hints, scratch, out, &mut D1Report::default());
+    }
+
     /// Steps 3–9 on the mask in `scratch.mask`, appending to `out`.
     fn segment(
         &self,
@@ -384,6 +399,8 @@ impl D1 {
             method: Method::D1,
             quality: Quality {
                 circularity: Some(circularity),
+                axis_ratio: (!border)
+                    .then(|| libm::sqrt((1.0 - eccentricity * eccentricity).max(0.0))),
                 residual_px: None,
                 coverage,
                 contrast: Some(contrast),

@@ -8,11 +8,12 @@
 //! confirms the best ones in a small area of the full-resolution frame, as
 //! in track mode. The accuracy of the result is thus that of track mode.
 
+use super::d1::threshold::{otsu_threshold, roi_histogram};
 use super::d1::{D1Scratch, D1};
 use super::d3::add_row;
-use super::select::{rank_candidates, selection_score};
+use super::select::{disc_look, selection_score};
 use super::types::{Candidate, Detector, Hints, LumaFrame, Method, Roi, ThresholdState};
-use crate::settings::{D1Settings, Settings, ThresholdMode};
+use crate::settings::{D1Settings, GateSettings, Settings, ThresholdMode};
 use std::cell::RefCell;
 
 /// The smallest disc radius in the reduced image, px. A smaller disc has
@@ -35,10 +36,16 @@ const FIND_MIN_CIRCULARITY: f64 = 0.6;
 /// of them costs time. The confidence at this contrast is at most 0.1.
 const FIND_MIN_CONTRAST: f64 = 6.0;
 
+/// The number of global thresholds. The first one can lie between the paper
+/// and a brighter wall, and the disc is then a part of the dark paper. The
+/// second one divides the darker class (FR-DET-018).
+const GLOBAL_LEVELS: usize = 2;
+
 /// Settings and buffers of the search. One instance for each pipeline.
 #[derive(Debug)]
 pub struct FrameSearch {
     roi_factor: f64,
+    gate: GateSettings,
     local: D1,
     global: D1,
     scratch: RefCell<Scratch>,
@@ -64,6 +71,7 @@ impl FrameSearch {
         };
         Self {
             roi_factor: settings.tracking.roi_factor,
+            gate: settings.gate.clone(),
             local: d1(ThresholdMode::Adaptive),
             global: d1(ThresholdMode::Otsu),
             scratch: RefCell::default(),
@@ -122,9 +130,15 @@ impl FrameSearch {
                 .detect_with(&small, &roi, &small_hints, &mut s.d1, &mut s.found);
             s.all.append(&mut s.found);
         }
-        self.global
-            .detect_with(&small, &roi, &small_hints, &mut s.d1, &mut s.found);
-        s.all.append(&mut s.found);
+        let mut histogram = roi_histogram(&small, &roi);
+        for _ in 0..GLOBAL_LEVELS {
+            let Some(level) = otsu_threshold(&histogram) else {
+                break;
+            };
+            self.global
+                .detect_below(&small, level, &small_hints, &mut s.d1, &mut s.all);
+            histogram[usize::from(level)..].fill(0);
+        }
         s.all
             .retain(|c| c.quality.contrast >= Some(FIND_MIN_CONTRAST));
         for c in &mut s.all {
@@ -132,7 +146,8 @@ impl FrameSearch {
             c.v = c.v * ff + offset;
             c.r *= ff;
         }
-        rank_candidates(&mut s.all, hints);
+        s.all
+            .sort_by(|a, b| look_score(b, b, hints).total_cmp(&look_score(a, a, hints)));
         let mut kept = 0usize;
         for i in 0..s.all.len() {
             let c = s.all[i];
@@ -149,6 +164,27 @@ impl FrameSearch {
         }
         s.all.truncate(kept);
     }
+
+    /// True when the gates of the tracker accept `c` (docs/08 §6.1). A disc
+    /// that they refuse must not hide one that they accept.
+    fn passes_gate(&self, c: &Candidate, hints: &Hints) -> bool {
+        let radius_ok = match hints.r_expected {
+            Some(r) if hints.radius_locked => (c.r - r).abs() <= self.gate.radius_pct / 100.0 * r,
+            _ => true,
+        };
+        radius_ok && c.confidence >= self.gate.min_confidence
+    }
+}
+
+/// The selection score of `c` with the look of its blob in the reduced
+/// image in place of the confidence (FR-DET-018). The confidence of D2 is
+/// near 1 for each clean edge, also for a weak shadow, so it cannot select.
+fn look_score(c: &Candidate, blob: &Candidate, hints: &Hints) -> f64 {
+    let seen = Candidate {
+        confidence: disc_look(blob),
+        ..*c
+    };
+    selection_score(&seen, hints)
 }
 
 /// Writes the block means of `frame` into `out`.
@@ -192,7 +228,7 @@ impl Detector for SearchDetector<'_> {
         }
         let mut scratch = self.search.scratch.borrow_mut();
         self.search.find(frame, f, hints, &mut scratch);
-        let mut confirmed: Vec<Candidate> = Vec::with_capacity(CONFIRM_MAX);
+        let mut confirmed: Vec<(bool, f64, Candidate)> = Vec::with_capacity(CONFIRM_MAX);
         for c in &scratch.all {
             let half = self.search.roi_factor * hints.r_expected.unwrap_or(c.r).max(c.r);
             let area = Roi::around(c.u, c.v, half, frame.width, frame.height);
@@ -200,13 +236,23 @@ impl Detector for SearchDetector<'_> {
                 predicted: hints.predicted.or(Some((c.u, c.v))),
                 ..*hints
             };
-            confirmed.extend(self.detector.detect(frame, &area, &near).first());
+            if let Some(disc) = self.detector.detect(frame, &area, &near).first() {
+                confirmed.push((
+                    self.search.passes_gate(disc, hints),
+                    look_score(disc, c, hints),
+                    *disc,
+                ));
+            }
         }
-        confirmed.sort_by(|a, b| selection_score(b, hints).total_cmp(&selection_score(a, hints)));
-        confirmed
+        confirmed.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.total_cmp(&a.1)));
+        confirmed.into_iter().map(|(_, _, disc)| disc).collect()
     }
 }
 
 #[cfg(test)]
 #[path = "search_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "search_clutter_tests.rs"]
+mod clutter_tests;

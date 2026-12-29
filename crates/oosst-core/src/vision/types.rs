@@ -109,6 +109,10 @@ impl Method {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Quality {
     pub circularity: Option<f64>,
+    /// Shortest / longest axis of the blob from its second moments (D1):
+    /// 1 for a circle.
+    #[serde(default)]
+    pub axis_ratio: Option<f64>,
     pub residual_px: Option<f64>,
     /// Fraction of the expected edge that supported the fit (D2) or of the
     /// disk area that was visible.
