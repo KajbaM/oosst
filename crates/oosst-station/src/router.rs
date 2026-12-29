@@ -314,6 +314,7 @@ pub(crate) fn router(state: AppState, policy: security::SharedPolicy) -> Router 
             get(history_shot),
         )
         .route("/api/v1/history/progress", get(history_progress))
+        .route("/api/v1/history/results", get(history_results))
         .route("/api/v1/history/sessions/{id}/traces", get(history_traces))
         .route(
             "/api/v1/history/sessions/{id}/export.oosst",

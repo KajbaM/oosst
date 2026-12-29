@@ -60,11 +60,9 @@ export function rankRows(rows: BoardRow[], by: ScoreMode, rank = rankEntries): R
   const groups = new Map<string | null, BoardRow[]>();
   for (const row of rows) groups.set(row.discipline, [...(groups.get(row.discipline) ?? []), row]);
   return [...groups].map(([discipline, members]) => {
-    const entries = members.flatMap(({ stationId, kind, shots }) =>
-      kind ? [{ id: stationId, kind, shots }] : [],
-    );
+    const entries = members.flatMap(({ id, kind, shots }) => (kind ? [{ id, kind, shots }] : []));
     const ranked = (entries.length ? rank(entries, by) : []).flatMap((place) => {
-      const row = members.find((member) => member.stationId === place.id);
+      const row = members.find((member) => member.id === place.id);
       return row ? [{ row, place }] : [];
     });
     const without = members.filter((row) => !row.kind).map((row) => ({ row, place: null }));

@@ -12,15 +12,23 @@ function rankedTotal(totals: Totals, mode: ScoreMode): string {
   return mode === 'integer' ? t('hub.ranking.innerTens', { total, inner: totals.inner_tens }) : total;
 }
 
+const timeOfDay = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
 /**
  * The view Results of the hub (FR-HUB-009, docs/13 §5.4): the ranking of
  * the lanes in large text for a screen that all people on the range see.
  * It follows the switch Decimal | Integer of the toolbar.
  */
-export default function RankingBoard({ rows }: { rows: BoardRow[] }) {
+export default function RankingBoard({
+  rows,
+  start = false,
+}: {
+  rows: BoardRow[];
+  /** Shows the start time of each session (FR-HUB-011). */
+  start?: boolean;
+}) {
   const [mode] = useScoreMode();
   const [rank] = useState(createRanker);
-  if (rows.length === 0) return <p className="hub-empty">{t('hub.empty')}</p>;
   return (
     <section className="hub-ranking" aria-label={t('hub.ranking.label')}>
       {rankRows(rows, mode, rank).map((group) => (
@@ -31,6 +39,7 @@ export default function RankingBoard({ rows }: { rows: BoardRow[] }) {
               <th scope="col">{t('hub.ranking.place')}</th>
               <th scope="col">{t('hub.board.shooter')}</th>
               <th scope="col">{t('hub.board.lane')}</th>
+              {start && <th scope="col">{t('hub.ranking.start')}</th>}
               <th scope="col">{t('hub.board.series')}</th>
               <th scope="col">{t('hub.board.shots')}</th>
               <th scope="col">{t('hub.board.total')}</th>
@@ -38,7 +47,7 @@ export default function RankingBoard({ rows }: { rows: BoardRow[] }) {
           </thead>
           <tbody>
             {group.rows.map(({ row, place }) => (
-              <tr key={row.stationId} data-station={row.stationId}>
+              <tr key={row.id} data-station={row.id}>
                 <td className="hub-ranking-place">{place?.rank ?? '–'}</td>
                 <th scope="row">
                   {row.shooter ?? '–'}
@@ -48,7 +57,10 @@ export default function RankingBoard({ rows }: { rows: BoardRow[] }) {
                     </span>
                   )}
                 </th>
-                <td>{row.lane}</td>
+                <td>{row.lane ?? '–'}</td>
+                {start && (
+                  <td>{row.startedMs === null ? t('hub.ranking.onLane') : timeOfDay(row.startedMs)}</td>
+                )}
                 <td>
                   {row.series.length ? row.series.map((item) => formatTotal(item, mode)).join(' ') : '–'}
                 </td>

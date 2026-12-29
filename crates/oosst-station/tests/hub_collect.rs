@@ -150,6 +150,31 @@ async fn fr_hub_008_the_shooter_of_each_lane_comes_from_the_hub() {
         assert_eq!(&session["shooter_id"], ana, "{session}");
     }
 
+    // FR-HUB-011: the results of a time range, with the corrected name.
+    let path = format!("/api/v1/shooters/{}", ana.as_str().expect("id"));
+    let name = json!({"name": "Ana K."});
+    let (status, body) = json_request(hub.port, "PATCH", &path, Some(name)).await;
+    assert_eq!(status, 200, "{body}");
+    let results = |range: &'static str| async move {
+        let path = format!("/api/v1/history/results{range}");
+        json_request(hub.port, "GET", &path, None).await
+    };
+    let (status, day) = results("?from=2020-01-01T00:00:00Z&to=2999-01-01T00:00:00Z").await;
+    assert_eq!(status, 200, "{day}");
+    assert_eq!(day["unreadable"], 0, "{day}");
+    let rows = day["sessions"].as_array().expect("sessions");
+    assert_eq!(rows.len(), 2, "{day}");
+    for row in rows {
+        assert_eq!(row["shooter_name"], "Ana K.", "{row}");
+        assert_eq!(&row["shooter_id"], ana, "{row}");
+        assert_eq!(row["status"], "ended", "{row}");
+        assert!(row["preset_name"].is_string(), "{row}");
+        assert!(row["lane"]["name"].is_string(), "{row}");
+    }
+    let (_, before) = results("?from=2020-01-01T00:00:00Z&to=2020-01-02T00:00:00Z").await;
+    assert_eq!(before["sessions"], json!([]), "{before}");
+    assert_eq!(results("?from=2020-01-01T00:00:00Z").await.0, 400);
+
     for lane in &mut lanes {
         let _ = lane.child.kill();
     }
@@ -187,6 +212,18 @@ async fn fr_hub_007_hub_collects_a_finished_session_of_a_paired_station() {
     let station_shots = shots(station.port, &id).await;
     assert!(!station_shots.is_empty());
     assert_eq!(shots(hub.port, &id).await, station_shots);
+    // FR-HUB-011: the results have the score fields for the ranking.
+    let path = "/api/v1/history/results?from=2020-01-01T00:00:00Z&to=2999-01-01T00:00:00Z";
+    let (_, day) = json_request(hub.port, "GET", path, None).await;
+    let ranked = day["sessions"][0]["shots"].as_array().expect("shots");
+    assert_eq!(ranked.len(), station_shots.len(), "{day}");
+    for (shot, recorded) in ranked.iter().zip(&station_shots) {
+        assert_eq!(shot["number"], recorded["number"], "{shot}");
+        assert_eq!(shot["counted_tenths"], recorded["score_tenths"], "{shot}");
+        for field in ["kind", "status", "counted_int", "inner_ten"] {
+            assert!(!shot[field].is_null(), "{field}: {shot}");
+        }
+    }
     // The station keeps its copy.
     let (status, _) = json_request(
         station.port,

@@ -37,8 +37,8 @@ import { AdvancedChangedNotice, HiddenSettingsGroup, UiModeSwitch } from '../uiM
 import { useLoad } from '../useLoad';
 import { boardRow, type BoardLane } from './boardModel';
 import RangeBar from './RangeBar';
-import RankingBoard from './RankingBoard';
 import ResultsBoard from './ResultsBoard';
+import ResultsView from './ResultsView';
 import { keepSelection, refusals, type RangeResult } from './rangeModel';
 import './HubView.css';
 
@@ -444,8 +444,8 @@ export default function HubView() {
         <ScoreModeSwitch />
         {view === 'lanes' && <AddStation onAdded={refresh} />}
       </header>
-      {/* The ranking for a screen on the range (FR-HUB-009). */}
-      {view === 'results' && <RankingBoard rows={rows} />}
+      {/* The ranking for a screen on the range (FR-HUB-009, FR-HUB-011). */}
+      {view === 'results' && <ResultsView rows={rows} disciplines={disciplines} />}
       {/* The collected sessions of the stations (FR-HUB-007). */}
       {view === 'history' && <HistoryView initialSessionId={null} initialShotNumber={null} />}
       {/* The network of the hub: LAN access, mDNS and the paired tablets (FR-NET-001, Q-HUB-1). */}

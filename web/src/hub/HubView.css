@@ -209,6 +209,26 @@
   justify-content: flex-end;
 }
 /* The view Results: large text for a screen on the range (FR-HUB-009). */
+.hub-results-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 16px;
+  margin-bottom: 16px;
+}
+.hub-results-bar label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.hub-results-bar .hub-results-check {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+}
 .hub-ranking {
   display: flex;
   flex-direction: column;

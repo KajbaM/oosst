@@ -25,17 +25,22 @@ const shots = (...tenths: number[]): Shot[] =>
     status: 'valid',
   }));
 
-const row = (stationId: string, discipline: string | null, list: Shot[]): BoardRow => ({
-  stationId,
+const row = (id: string, discipline: string | null, list: Shot[]): BoardRow => ({
+  id,
   lane: 1,
-  name: stationId,
+  name: id,
+  sessionId: null,
+  active: false,
+  shooterId: null,
   shooter: null,
+  mode: null,
   discipline,
   totals: null,
   series: [],
   oldSinceMs: null,
   kind: list.length ? 'match' : null,
   shots: list,
+  startedMs: null,
 });
 
 describe('FR-HUB-009 ranking of the lanes', () => {
@@ -49,11 +54,7 @@ describe('FR-HUB-009 ranking of the lanes', () => {
     const view = (by: 'integer' | 'decimal') =>
       rankRows(rows, by).map((group) => [
         group.discipline,
-        group.rows.map((item) => [
-          item.row.stationId,
-          item.place?.rank ?? null,
-          item.place?.decided_by ?? null,
-        ]),
+        group.rows.map((item) => [item.row.id, item.place?.rank ?? null, item.place?.decided_by ?? null]),
       ]);
     expect(view('integer')).toEqual([
       [
