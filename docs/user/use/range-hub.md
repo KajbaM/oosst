@@ -78,7 +78,16 @@ Click **Results** at the top of the hub page. The hub shows the places of all la
 - Each discipline has its own ranking.
 - Select **Decimal** or **Integer** in the toolbar. The ranking uses these scores.
 - For equal totals, the hub uses the ISSF rule: the inner tens (only with integer scores), then the last 10 shots, the 10 shots before them, and so on, then each shot from the last one back. The row shows which step decided the place.
-- The ranking has only the present session of each lane. The sessions of an earlier relay are in the **History**.
+- **Sessions** is **On the lanes now** at first. The ranking then has only the present session of each lane.
+
+To rank all relays of a competition together:
+
+1. Set **Sessions** to **Of one day**. The ranking has all sessions of today, also the sessions that the lanes shoot now.
+2. If the day has more than one event, select the **Event**, for example the qualification.
+3. If a shooter can start more than one time, select **Only the best result of each shooter**.
+4. To see an earlier day, change **Day**.
+
+A session of an earlier relay shows when the hub has its copy (see [Find the finished sessions](#find-the-finished-sessions)). Correct a wrong shooter in the **History** of the hub.
 
 The ranking is a help for the range. The jury decides the official result.
 

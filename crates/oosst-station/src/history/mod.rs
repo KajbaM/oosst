@@ -51,6 +51,7 @@ pub mod recalibration;
 mod recompute;
 mod removal;
 pub mod repair;
+pub mod results;
 mod room;
 mod rows;
 mod schema;
@@ -1659,7 +1660,7 @@ impl HistoryStore {
     pub fn sessions(&self) -> Result<Value, String> {
         let connection = self.reader()?;
         let mut sessions = Vec::new();
-        listed_sessions(&connection, |id, row, snapshot| {
+        listed_sessions(&connection, None, |id, row, snapshot| {
             let snapshot = match snapshot {
                 Ok(snapshot) => snapshot,
                 Err(problem) => {
@@ -1698,7 +1699,7 @@ impl HistoryStore {
             )
             .map_err(error)?;
         let mut entries = Vec::new();
-        listed_sessions(&connection, |id, row, snapshot| {
+        listed_sessions(&connection, None, |id, row, snapshot| {
             // The session list shows a session that cannot be read (A10).
             let snapshot = match snapshot {
                 Ok(snapshot) => snapshot,
@@ -1908,18 +1909,21 @@ fn readable_text<'row>(row: &'row rusqlite::Row<'_>) -> Result<&'row str, String
 /// Gives each session that is not deleted to `entry`, the newest first: its
 /// id, its row and its snapshot without the parts that a list does not use
 /// (`stored::parse_for_list`). It holds one session at a time in the memory
-/// (NFR-PERF-013).
+/// (NFR-PERF-013). `range` limits the start time of the sessions.
 fn listed_sessions(
     connection: &Connection,
+    range: Option<&results::ResultRange>,
     mut entry: impl FnMut(&str, &rusqlite::Row<'_>, Result<Snapshot, String>) -> Result<(), String>,
 ) -> Result<(), String> {
     let mut statement = connection
         .prepare(&format!(
             "SELECT id,snapshot_json,started_utc,updated_utc,{LANE_SQL} AS lane FROM session
-            WHERE status!='discarded' ORDER BY started_utc DESC,id DESC"
+            WHERE status!='discarded' AND (?1 IS NULL OR started_utc>=?1)
+            AND (?2 IS NULL OR started_utc<?2) ORDER BY started_utc DESC,id DESC"
         ))
         .map_err(error)?;
-    let mut rows = statement.query([]).map_err(error)?;
+    let (from, to) = range.map(|range| (&range.from, &range.to)).unzip();
+    let mut rows = statement.query([from, to]).map_err(error)?;
     while let Some(row) = rows.next().map_err(error)? {
         let id: String = match row.get(0) {
             Ok(id) => id,

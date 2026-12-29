@@ -30,7 +30,7 @@ export default function ResultsBoard({ rows }: { rows: BoardRow[] }) {
         </thead>
         <tbody>
           {rows.map((row) => (
-            <tr key={row.stationId} data-station={row.stationId}>
+            <tr key={row.id} data-station={row.id}>
               <th scope="row">
                 {t('hub.laneLabel', { lane: row.lane, name: row.name })}
                 {row.oldSinceMs !== null && (

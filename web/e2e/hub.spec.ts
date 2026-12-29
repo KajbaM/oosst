@@ -166,15 +166,10 @@ test('FR-HUB-004 FR-HUB-003 FR-HUB-005 FR-HUB-006 FR-HUB-007 FR-HUB-008 FR-HUB-0
     await tile(4).getByRole('button', { name: 'Pair' }).click();
     await expect(tile(4).getByRole('status')).toHaveText('Connected', { timeout: 20_000 });
 
-    // A shot of the simulated shooter gives a score on its tile.
-    await expect(
-      tiles
-        .locator('.hub-score')
-        .filter({ hasText: /^\d+\.\d$/ })
-        .first(),
-    ).toBeVisible({
-      timeout: 60_000,
-    });
+    // A shot of the simulated shooter gives a score on its tile. The test
+    // waits for each lane, because the results of the day need 4 scores.
+    const scores = tiles.locator('.hub-score').filter({ hasText: /^\d+\.\d$/ });
+    await expect(scores).toHaveCount(4, { timeout: 60_000 });
 
     // The results board (FR-HUB-006): one row for each paired lane, and the
     // total of a lane with a shot within 1 s of its tile.
@@ -232,7 +227,8 @@ test('FR-HUB-004 FR-HUB-003 FR-HUB-005 FR-HUB-006 FR-HUB-007 FR-HUB-008 FR-HUB-0
     // name in it, and no place before the first match shot of a lane.
     await page.getByRole('button', { name: 'Results', exact: true }).click();
     const ranking = page.getByRole('region', { name: 'Ranking' });
-    await expect(ranking.locator('caption')).toHaveText('ISSF 10 m Air Pistol – Qualification');
+    // The list form waits: the rows follow the tiles up to 0.5 s later.
+    await expect(ranking.locator('caption')).toHaveText(['ISSF 10 m Air Pistol – Qualification']);
     await expect(ranking.locator('tbody tr')).toHaveCount(4);
     await expect(ranking.getByRole('rowheader', { name: 'Ana' })).toBeVisible();
     await expect(range).toBeHidden();
@@ -263,6 +259,30 @@ test('FR-HUB-004 FR-HUB-003 FR-HUB-005 FR-HUB-006 FR-HUB-007 FR-HUB-008 FR-HUB-0
         { timeout: 30_000 },
       )
       .toBeGreaterThanOrEqual(4);
+    // The results of the day (FR-HUB-011): the copies on the hub, also of an earlier relay.
+    type Day = { sessions: { id: string; shots: unknown[] }[]; unreadable: number };
+    const span = 'from=2020-01-01T00:00:00Z&to=2999-01-01T00:00:00Z';
+    const results = async (base: string) =>
+      (await (await request.get(`${base}/api/v1/history/results?${span}`)).json()) as Day;
+    const day = await results(hub.base);
+    expect(day.unreadable).toBe(0);
+    // Each copy has the shots of its lane.
+    const onLanes = new Map(
+      (await Promise.all(stations.map((station) => results(station.base))))
+        .flatMap((lane) => lane.sessions)
+        .map((session) => [session.id, session.shots]),
+    );
+    for (const session of day.sessions) expect(session.shots).toEqual(onLanes.get(session.id));
+    const scored = day.sessions.filter((session) => session.shots.length > 0);
+    expect(scored.length).toBeGreaterThanOrEqual(4);
+    await page.getByRole('button', { name: 'Results', exact: true }).click();
+    await page.getByLabel('Sessions').selectOption('Of one day');
+    await expect(ranking.getByRole('columnheader', { name: 'Start' }).first()).toBeVisible();
+    await expect(ranking.locator('tbody tr')).toHaveCount(scored.length);
+    await expect(ranking.locator(`tr[data-station="${scored[0].id}"]`)).toBeVisible();
+    await page.getByLabel('Day', { exact: true }).fill('2020-01-01');
+    await expect(page.getByText('No session with a scored shot on this day.')).toBeVisible();
+    await page.getByLabel('Sessions').selectOption('On the lanes now');
     await page.getByRole('button', { name: 'History', exact: true }).click();
     await expect(page.locator('button.history-session').filter({ hasText: 'Lane 1' }).first()).toBeVisible({
       timeout: 10_000,

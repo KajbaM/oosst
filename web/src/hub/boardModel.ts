@@ -1,5 +1,5 @@
 import { headlineKind } from '../SessionRuntime';
-import type { Shot, ShotKind, Totals } from '../types';
+import type { SessionSummary, Shot, ShotKind, Totals } from '../types';
 import type { HubStation, LaneState, TileState } from './hubModel';
 
 /**
@@ -11,12 +11,20 @@ import type { HubStation, LaneState, TileState } from './hubModel';
 /** The state of a lane with the connection state of its tile. */
 export type BoardLane = LaneState & { state: TileState };
 
-/** One row of the results board. */
+/** One row of the results board: the present session of a lane, or a stored session (FR-HUB-011). */
 export interface BoardRow {
-  stationId: string;
-  lane: number;
+  /** The station id, or the session id of a stored session. */
+  id: string;
+  /** The lane number; null for a stored session without one. */
+  lane: number | null;
   name: string;
+  sessionId: string | null;
+  /** The session is not ended. */
+  active: boolean;
+  shooterId: string | null;
   shooter: string | null;
+  /** The name of the session mode (preset). */
+  mode: string | null;
   discipline: string | null;
   /** The totals of the headline shot kind, or null without shots. */
   totals: Totals | null;
@@ -31,7 +39,27 @@ export interface BoardRow {
   kind: ShotKind | null;
   /** All shots of the session, for the ranking (FR-HUB-009). */
   shots: Shot[];
+  /** The start time (Unix ms) of a stored session. */
+  startedMs: number | null;
 }
+
+/** The headline kind of `summary` with its totals and series. */
+export function headline(
+  summary: SessionSummary | null | undefined,
+): Pick<BoardRow, 'kind' | 'totals' | 'series'> {
+  const kind = headlineKind(summary);
+  if (!kind || !summary) return { kind: null, totals: null, series: [] };
+  return {
+    kind,
+    totals: summary.by_kind[kind] ?? null,
+    series: summary.series
+      .filter((item) => item.kind === kind)
+      .sort((a, b) => a.run - b.run || a.series_index - b.series_index)
+      .map((item) => item.totals),
+  };
+}
+
+const ACTIVE: ReadonlySet<string | null> = new Set(['created', 'running', 'paused']);
 
 /** The board row of `station` with its lane state. */
 export function boardRow(
@@ -39,27 +67,20 @@ export function boardRow(
   lane: BoardLane | undefined,
   disciplines: ReadonlyMap<string, string>,
 ): BoardRow {
-  const summary = lane?.summary ?? null;
-  const kind = headlineKind(summary);
-  const totals = kind && summary ? summary.by_kind[kind] : undefined;
-  const series =
-    kind && summary
-      ? summary.series
-          .filter((item) => item.kind === kind)
-          .sort((a, b) => a.run - b.run || a.series_index - b.series_index)
-          .map((item) => item.totals)
-      : [];
   const disciplineId = lane?.disciplineId ?? null;
   return {
-    stationId: station.station_id,
+    id: station.station_id,
     lane: station.lane,
     name: station.name,
+    sessionId: lane?.sessionId ?? null,
+    active: ACTIVE.has(lane?.sessionStatus ?? null),
+    shooterId: lane?.shooterId ?? null,
     shooter: lane?.shooterName ?? null,
+    mode: lane?.presetName ?? null,
     discipline: (disciplineId && disciplines.get(disciplineId)) || lane?.presetName || null,
-    totals: totals ?? null,
-    series,
+    ...headline(lane?.summary),
     oldSinceMs: lane && lane.state !== 'connected' ? lane.lastDataMs : null,
-    kind,
     shots: lane?.shots ?? [],
+    startedMs: null,
   };
 }

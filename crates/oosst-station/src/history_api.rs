@@ -1,6 +1,9 @@
 //! The read routes of History `/api/v1/history/…` (docs/17 §4.3).
 
-use crate::{history, AppState};
+use crate::{
+    history::{self, results::ResultRange},
+    AppState,
+};
 use axum::{
     extract::{Path, Query, State},
     http::StatusCode,
@@ -155,6 +158,22 @@ pub(crate) async fn history_progress(
         "History unavailable".to_owned(),
     ))?;
     tokio::task::spawn_blocking(move || store.progress())
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?
+        .map(Json)
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error))
+}
+
+/// `GET /api/v1/history/results?from=&to=` (FR-HUB-011).
+pub(crate) async fn history_results(
+    State(state): State<AppState>,
+    Query(range): Query<ResultRange>,
+) -> Result<Json<Value>, (StatusCode, String)> {
+    let store = state.history.ok_or((
+        StatusCode::SERVICE_UNAVAILABLE,
+        "History unavailable".to_owned(),
+    ))?;
+    tokio::task::spawn_blocking(move || store.results(&range))
         .await
         .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?
         .map(Json)

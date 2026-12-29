@@ -73,6 +73,7 @@ export interface LaneState {
   summary: SessionSummary | null;
   /** The shots of the session for the ranking (FR-HUB-009). */
   shots: Shot[];
+  shooterId: string | null;
   shooterName: string | null;
   disciplineId: string | null;
   presetName: string | null;
@@ -166,6 +167,7 @@ export function emptyLane(): LaneState {
     lastDataMs: null,
     summary: null,
     shots: [],
+    shooterId: null,
     shooterName: null,
     disciplineId: null,
     presetName: null,
@@ -245,6 +247,7 @@ export function applyLaneEvent(lane: LaneState, event: WireEvent, nowMs: number)
     next.projectileMm = typeof data.projectile_mm === 'number' ? data.projectile_mm : null;
     if (next.sessionId !== lane.sessionId || next.targetId !== lane.targetId) next.trace = [];
     next.summary = isObject(data.summary) ? (data.summary as unknown as SessionSummary) : null;
+    next.shooterId = text(data.shooter_id);
     next.shooterName = text(data.shooter_name);
     next.disciplineId = text(data.discipline_id);
     next.presetName = text(data.preset_name);

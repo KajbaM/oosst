@@ -48,22 +48,30 @@ describe('FR-HUB-006 results board model', () => {
       ...emptyLane(),
       state: 'connected' as const,
       summary,
+      sessionId: 'live',
+      sessionStatus: 'paused' as const,
+      shooterId: 'ana',
       shooterName: 'Ana',
       disciplineId: '10m_air_pistol',
       presetName: 'ISSF 10 m Air Pistol – Qualification',
     };
     const row = boardRow(station, lane, new Map([['10m_air_pistol', '10 m Air Pistol']]));
     expect(row).toEqual({
-      stationId: 's-1',
+      id: 's-1',
       lane: 1,
       name: 'Range 1',
+      sessionId: 'live',
+      active: true,
+      shooterId: 'ana',
       shooter: 'Ana',
+      mode: 'ISSF 10 m Air Pistol – Qualification',
       discipline: '10 m Air Pistol',
       totals: totals(12, 115, 1201),
       series: [totals(10, 96, 1002), totals(2, 19, 199)],
       oldSinceMs: null,
       kind: 'match',
       shots: [],
+      startedMs: null,
     });
   });
 
