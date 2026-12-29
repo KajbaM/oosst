@@ -529,7 +529,7 @@ fn fr_coach_002_a_shared_preview_sends_the_mjpeg_frame_of_the_camera() {
     );
     source.format.fourcc = "MJPG".to_owned();
     let luma: Vec<u8> = (0..width * height).map(|i| (i % width) as u8).collect();
-    let jpeg = super::platform::encode_luma_jpeg(&luma, width, height, 90).expect("jpeg");
+    let jpeg = super::jpeg::encode_luma_jpeg(&luma, width, height, 90).expect("jpeg");
     source.image = jpeg.clone();
     settings.set_test_source(source);
     super::ensure_session_capture(ID.to_owned(), std::sync::Arc::clone(&settings))

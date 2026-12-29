@@ -6,7 +6,7 @@ The station SHALL report a target loss for a camera stall when, for longer than 
 Priority: M (Must) · Milestone: - · Ref: 08 §7
 
 #### Scenario: Late samples
-- **WHEN** a sample comes 192 ms after its frame, and the next group of samples comes 150 ms later while the camera gives frames (`crates/oosst-station/src/camera/platform.rs`)
+- **WHEN** a sample comes 192 ms after its frame, and the next group of samples comes 150 ms later while the camera gives frames (`crates/oosst-station/src/camera/platform/tests.rs`)
 - **THEN** the station reports no loss
 
 #### Scenario: Silent camera

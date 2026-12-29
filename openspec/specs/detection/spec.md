@@ -266,7 +266,7 @@ Each detection parameter of `08` §11 SHALL have a Settings control that takes i
 Priority: M (Must) · Milestone: M6 · Ref: 08 §11 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** the station builds its detector from changed settings (`crates/oosst-station/src/camera/platform.rs`)
+- **WHEN** the station builds its detector from changed settings (`crates/oosst-station/src/camera/platform/tests.rs`)
 - **THEN** `d2.rays` 24 gives 12 to 24 D2 edge points instead of more than 24, `d3.min_contrast` 255 makes the D3 probe find nothing, a fixed D1 threshold of 20 makes the D1 probe find nothing, and a change of `trace.gap_break_ms` only does not restart the detection counters
 
 #### Scenario: Each parameter has a control
@@ -295,7 +295,7 @@ Priority: S (Should) · Milestone: M6 · Ref: 13 §7.3 · Origin: `docs/archive/
 - **THEN** the Detection cost panel shows "Measured with cascade D1/D3 → D2 over 200 detection calls" and "640 µs per call", D1 "100 %" and "210 µs", D3 "10 %" and "1.50 ms", no D4 row, and the warning "80 % of frames fail"
 
 #### Scenario: Station detection snapshot
-- **WHEN** the station runs its detector 4 times with `cascade_refine` false (`crates/oosst-station/src/camera/platform.rs`)
+- **WHEN** the station runs its detector 4 times with `cascade_refine` false (`crates/oosst-station/src/camera/platform/tests.rs`)
 - **THEN** the snapshot shows 4 calls and 4 fused results, D1 with 4 runs, 4 uses and a mean time above 0, D2 and D3 with 0 runs, D2 available and D4 not available
 
 #### Scenario: Counters per method and per reason
@@ -311,7 +311,7 @@ Priority: S (Should) · Milestone: M6 · Ref: 13 §7.3 · Origin: `docs/archive/
 - **THEN** the graph names the median radius and the spread with the limit 2 %, it shows the band of a stable radius, and D1 and D2 show the same radius within 1 px
 
 #### Scenario: Live result of each method
-- **WHEN** the fused detector runs a cascade in which D1 finds the disc in two calls, then only D3 finds it, then no method finds it (`crates/oosst-core/src/vision/fusion_config_tests.rs`), and the station makes a snapshot of 4 calls with D1 only (`crates/oosst-station/src/camera/platform.rs`)
+- **WHEN** the fused detector runs a cascade in which D1 finds the disc in two calls, then only D3 finds it, then no method finds it (`crates/oosst-core/src/vision/fusion_config_tests.rs`), and the station makes a snapshot of 4 calls with D1 only (`crates/oosst-station/src/camera/platform/tests.rs`)
 - **THEN** each method has the selected candidate of its newest run and the number of calls since that run, a run without a disc has no candidate, a method that did not run has no result, a reset removes the results, and the snapshot of a disc at (48, 48) with the radius 20 px shows this result for D1 within 0.5 px
 
 #### Scenario: Live results and rejection rates on the page

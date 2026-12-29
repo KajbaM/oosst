@@ -17,7 +17,7 @@ Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-re
 - **THEN** the centre RMS error is at most 0.03 px for both radii
 
 #### Scenario: Warning outside the range
-- **WHEN** the camera scale lock finds a disc of 40 px or 339 px, or the wizard scale lock has a median radius of 29 px, 30 px or 169.5 px (`crates/oosst-station/src/camera/platform.rs`, `crates/oosst-core/src/wizard/scale.rs`)
+- **WHEN** the camera scale lock finds a disc of 40 px or 339 px, or the wizard scale lock has a median radius of 29 px, 30 px or 169.5 px (`crates/oosst-station/src/camera/platform/tests.rs`, `crates/oosst-core/src/wizard/scale.rs`)
 - **THEN** the camera page warns "Detected black disc is 40 px; at least 60 px is recommended" for 40 px and gives no warning for 339 px, and the wizard result has `in_range` false only for 29 px
 
 #### Scenario: Wizard range check

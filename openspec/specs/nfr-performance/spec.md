@@ -53,7 +53,7 @@ Priority: S (Should) · Milestone: - · Origin: `docs/archive/05-non-functional-
 - **THEN** the user and system CPU time of the station process over 10 s is at most 35 % of the wall time
 
 #### Scenario: Read position of the input loop
-- **WHEN** the ring of 512 samples gets the samples 0, 1, 4 and 5, then 6 to 599, and a reader has the position 0, then 5 (`crates/oosst-station/src/camera/platform.rs`)
+- **WHEN** the ring of 512 samples gets the samples 0, 1, 4 and 5, then 6 to 599, and a reader has the position 0, then 5 (`crates/oosst-station/src/camera/platform/tests.rs`)
 - **THEN** the reader gets 1, 4 and 5 without a loss, then the 512 samples 88 to 599 and a loss of 82, and a sample that the vision thread overwrites during the read counts as lost
 
 #### Scenario: Order of the audio clock

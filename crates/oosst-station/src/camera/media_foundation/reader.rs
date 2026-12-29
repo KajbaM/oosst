@@ -11,8 +11,8 @@
 
 use super::com::error_text;
 use super::devices::Device;
+use crate::camera::adapter::nominal_period_us;
 use crate::camera::mf_stream::{find_native, frame_stride, NativeType};
-use crate::camera::platform::nominal_period_us;
 use crate::camera::{CameraModeSetting, SourceFormat};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{sync_channel, Receiver, SyncSender, TrySendError};
