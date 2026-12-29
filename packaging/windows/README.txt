@@ -12,17 +12,18 @@ Install with the msi
    Windows can show "Windows protected your PC", because the files have no
    signature. Click "More info", then click "Run anyway".
 2. The installer needs no administrator rights. It installs OOSST for
-   your Windows user in %LOCALAPPDATA%\Programs\OOSST and adds two entries
-   to the start menu: "OOSST" and "OOSST simulator".
+   your Windows user in %LOCALAPPDATA%\Programs\OOSST and adds three
+   entries to the start menu: "OOSST", "OOSST simulator" and "OOSST range
+   hub". The range hub shows all lanes of a range and uses no camera.
 3. To remove OOSST, open Settings > Apps, select OOSST and click
    Uninstall. Your data stays (see below).
 
 Use the zip (portable)
 ----------------------
 1. Extract the zip to a folder.
-2. Double-click oosst-station.exe to start OOSST with your camera, or
+2. Double-click oosst-station.exe to start OOSST with your camera,
    oosst-simulator.cmd to start it with the simulated camera and
-   microphone.
+   microphone, or oosst-hub.cmd to start the range hub.
 3. To remove OOSST, delete the folder. Your data stays (see below).
 
 Start and stop OOSST

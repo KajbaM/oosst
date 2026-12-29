@@ -15,16 +15,18 @@ The Windows build of OOSST is experimental. It works with a USB camera and a mic
 1. Download `oosst-<version>-windows-x86_64.msi` from the releases page of the project.
 2. Double-click the msi.
    - Windows can show "Windows protected your PC", because the files have no signature. Click **More info**, then click **Run anyway**.
-3. The installer needs no administrator rights. It installs OOSST for your Windows user in `%LOCALAPPDATA%\Programs\OOSST`. It adds two entries to the start menu: **OOSST** and **OOSST simulator**.
+3. The installer needs no administrator rights. It installs OOSST for your Windows user in `%LOCALAPPDATA%\Programs\OOSST`. It adds three entries to the start menu: **OOSST**, **OOSST simulator** and **OOSST range hub**.
 4. In the start menu, click **OOSST**. A console window opens, and the browser opens OOSST. If the browser does not open, open `http://127.0.0.1:8080` in your browser.
 
 **OOSST simulator** starts OOSST with a simulated camera and microphone. Use it to try the user interface without a camera.
+
+**OOSST range hub** shows all lanes of a range on one screen. See [Run a range with the hub](../use/range-hub.md).
 
 ## Steps: use the zip (portable)
 
 1. Download `oosst-<version>-windows-x86_64.zip` from the releases page of the project.
 2. Extract the zip to a folder, for example `Documents\OOSST`.
-3. In the folder, double-click `oosst-station.exe`. To use the simulator, double-click `oosst-simulator.cmd`.
+3. In the folder, double-click `oosst-station.exe`. To use the simulator, double-click `oosst-simulator.cmd`. To use the range hub, double-click `oosst-hub.cmd`.
    - Windows can show "Windows protected your PC". Click **More info**, then click **Run anyway**.
 
 To see the options, run `oosst-station.exe --help` in a terminal.

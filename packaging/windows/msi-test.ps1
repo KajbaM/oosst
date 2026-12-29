@@ -42,6 +42,7 @@ Assert-Path $exe $true
 Assert-Path (Join-Path $program 'scenarios\basic_ap10.json') $true
 Assert-Path (Join-Path $menu 'OOSST.lnk') $true
 Assert-Path (Join-Path $menu 'OOSST simulator.lnk') $true
+Assert-Path (Join-Path $menu 'OOSST range hub.lnk') $true
 & $exe --version
 if ($LASTEXITCODE -ne 0) { throw 'the installed oosst-station --version failed' }
 

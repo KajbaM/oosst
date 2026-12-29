@@ -19,7 +19,7 @@ You download one file, start it, and OOSST opens in your browser.
 
 A click on the icon opens OOSST in the browser. The tooltip of the icon shows the state of OOSST and its address. On GNOME, the icon shows only with the AppIndicator extension. When you started OOSST in a terminal, Ctrl+C in the terminal also stops OOSST. When you close the terminal or log out, OOSST saves the open session and stops.
 
-On Debian and Ubuntu, you can also install the `.deb` package: `sudo apt install ./oosst_<version>_amd64.deb`. Then start **OOSST** from the application menu.
+On Debian and Ubuntu, you can also install the `.deb` package: `sudo apt install ./oosst_<version>_amd64.deb`. Then start **OOSST** from the application menu. The entry **OOSST range hub** shows all lanes of a range on one screen: see [Run a range with the hub](../use/range-hub.md).
 
 ## Where OOSST keeps your data
 
