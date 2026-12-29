@@ -99,21 +99,7 @@ pub async fn third_party() -> Response {
 /// `GET /api/v1/diagnostics/bundle` (FR-DATA-008): owner only, because it
 /// has the settings, the client names and the log.
 pub async fn bundle(State(state): State<AppState>) -> Response {
-    let actor = crate::diagnostics::actor_snapshot(&state.commands).await;
-    let log = tokio::task::spawn_blocking(crate::log_file::last_lines)
-        .await
-        .unwrap_or_default();
-    let doc = json!({
-        "schema": "oosst.diagnostics_bundle.v1",
-        "about": about_json(),
-        "diagnostics": crate::diagnostics::build(&state, actor),
-        "settings": {
-            "app": serde_json::to_value(&*state.app_settings.current()).unwrap_or(Value::Null),
-            "camera": serde_json::to_value(state.camera_settings.snapshot()).unwrap_or(Value::Null),
-        },
-        "log": log,
-    });
-    let body = serde_json::to_vec_pretty(&doc).unwrap_or_default();
+    let body = serde_json::to_vec_pretty(&bundle_document(&state).await).unwrap_or_default();
     (
         [
             (header::CONTENT_TYPE, "application/json".to_owned()),
@@ -125,4 +111,22 @@ pub async fn bundle(State(state): State<AppState>) -> Response {
         body,
     )
         .into_response()
+}
+
+/// The document of the diagnostics bundle (FR-DATA-008, FR-DATA-011).
+pub async fn bundle_document(state: &AppState) -> Value {
+    let actor = crate::diagnostics::actor_snapshot(&state.commands).await;
+    let log = tokio::task::spawn_blocking(crate::log_file::last_lines)
+        .await
+        .unwrap_or_default();
+    json!({
+        "schema": "oosst.diagnostics_bundle.v1",
+        "about": about_json(),
+        "diagnostics": crate::diagnostics::build(state, actor),
+        "settings": {
+            "app": serde_json::to_value(&*state.app_settings.current()).unwrap_or(Value::Null),
+            "camera": serde_json::to_value(state.camera_settings.snapshot()).unwrap_or(Value::Null),
+        },
+        "log": log,
+    })
 }

@@ -172,6 +172,13 @@ testdata/golden/<name>/
   - The console line of `record-raw` has the late frames of the simulated camera and the tap waits.
   - The test hook `OOSST_REPLAY_VISION_DELAY_US` also applies to `record-raw --simulate`. `fr_data_009_simulated_recording_with_a_slow_pipeline_loses_no_data` (`crates/oosst-station/tests/record_raw.rs`) records with 30 ms per frame and replays the dataset against `truth.json`.
 
+- *Camera images of a user (2026-12-29, FR-DATA-011, change `camera-images`):* the owner records the images in the running station with **Diagnostics → Camera images**. A defect of the detection on a computer that the developer does not have needs these images.
+  - The recording uses the same tap of the vision thread as `record-raw`. The tap drops the oldest frame and counts it when the disk is slow, so the pipeline does not wait (A4).
+  - A recording has 10 s. It ends earlier when the frames have 256 MB, and `notes` of the manifest is then `size_limit`. This limit also limits the memory, because the queue holds only frames of the recording.
+  - The file is a `tar` file with the dataset files and `diagnostics.json` (the diagnostics bundle with the settings). To use it: `mkdir data && tar -xf oosst-camera-images.tar -C data`, then `replay data --emit out.json`.
+  - It has no sound, because a microphone records speech. `audio.flac` has 0.1 s of silence, because `replay` needs the file. `licence` of the manifest is empty: the user gives the images for a defect, not for `testdata/golden`.
+  - The file is in the folder `camera-images` beside the library. The station keeps one file and deletes it at its next start.
+
 ### 3.3 Tolerances (defaults)
 | Quantity | Tolerance |
 |---|---|

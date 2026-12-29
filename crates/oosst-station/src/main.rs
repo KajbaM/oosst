@@ -44,6 +44,7 @@ mod hub_pairing;
 mod hub_range;
 mod hub_relay;
 mod hub_stations_api;
+mod images_api;
 mod inputs;
 mod json_body;
 mod keep_awake;
@@ -579,6 +580,8 @@ async fn station_main(scratch: Option<&locations::Scratch>) -> anyhow::Result<()
     if let Err(error) = calibration_sync::import(&state).await {
         tracing::warn!(%error, "camera calibrations not imported as versions");
     }
+    // The camera images of a problem report do not stay (FR-DATA-011).
+    recording::images::clean(&state);
     // The daily backup keeps `storage.backups_keep` automatic backups.
     drop(tokio::spawn(data_api::run_daily(state.clone())));
     // The hub starts no capture task (FR-HUB-001).

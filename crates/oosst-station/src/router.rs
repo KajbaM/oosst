@@ -3,10 +3,10 @@
 use crate::{
     about_api, access, archive_api, audio_api::*, calibration_api, camera_api::*, comparisons_api,
     data_api, diagnostics, disciplines, equipment_api, history_api::*, hub_mode, hub_pairing,
-    hub_range, hub_relay, hub_stations_api, info, network_api, notes_api, pairing_api, presets_api,
-    ranges_api, readiness_api, security, sensors, session_api, sessions_api, settings_api::*,
-    settings_transfer, shooters_api, sim, sources, targets_api, web_assets, wizard_api, ws, zero,
-    AppState,
+    hub_range, hub_relay, hub_stations_api, images_api, info, network_api, notes_api, pairing_api,
+    presets_api, ranges_api, readiness_api, security, sensors, session_api, sessions_api,
+    settings_api::*, settings_transfer, shooters_api, sim, sources, targets_api, web_assets,
+    wizard_api, ws, zero, AppState,
 };
 use axum::{
     http::{header, StatusCode},
@@ -172,6 +172,16 @@ pub(crate) fn router(state: AppState, policy: security::SharedPolicy) -> Router 
         .route("/api/v1/about/license", get(about_api::license))
         .route("/api/v1/about/third-party", get(about_api::third_party))
         .route("/api/v1/diagnostics/bundle", get(about_api::bundle))
+        .route(
+            "/api/v1/diagnostics/camera-images",
+            get(images_api::status)
+                .post(images_api::start)
+                .delete(images_api::delete),
+        )
+        .route(
+            "/api/v1/diagnostics/camera-images/file",
+            get(images_api::file),
+        )
         .route("/api/v1/network", get(network_api::info))
         .route("/api/v1/devices/audio", get(audio_devices))
         .route("/api/v1/audio", get(audio_status))

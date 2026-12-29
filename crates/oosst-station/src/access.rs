@@ -147,6 +147,11 @@ pub const ROUTES: &[(&str, &str, Class)] = &[
     ("GET", "/api/v1/readiness", R),
     // The bundle has the settings and the client names (FR-DATA-008).
     ("GET", "/api/v1/diagnostics/bundle", O),
+    // The recording has images of the room (FR-DATA-011).
+    ("GET", "/api/v1/diagnostics/camera-images", O),
+    ("POST", "/api/v1/diagnostics/camera-images", O),
+    ("DELETE", "/api/v1/diagnostics/camera-images", O),
+    ("GET", "/api/v1/diagnostics/camera-images/file", O),
     ("GET", "/api/v1/settings", R),
     ("GET", "/api/v1/settings/schema", R),
     ("GET", "/api/v1/settings/app", R),

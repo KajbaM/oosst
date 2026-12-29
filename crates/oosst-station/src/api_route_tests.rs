@@ -17,6 +17,7 @@ const NO_BODY: &[&str] = &[
     "POST /api/v1/audio/fingerprint/teach/finish",
     "POST /api/v1/history/sessions/{id}/restore",
     "POST /api/v1/data/backup",
+    "POST /api/v1/diagnostics/camera-images",
     "POST /api/v1/calibration/wizard/accept",
     "POST /api/v1/calibration/wizard/retry",
     "POST /api/v1/calibration/wizard/skip",

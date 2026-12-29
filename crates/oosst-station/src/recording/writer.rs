@@ -31,6 +31,10 @@ const SAMPLE_QUEUE: usize = 48_000 * 4;
 /// ended (FR-DATA-009, design D4 of `lossless-record-simulator`).
 pub const SAFETY_LIMIT_REASON: &str = "safety_limit";
 
+/// The manifest `notes` of a recording that ended at its limit of bytes
+/// (FR-DATA-011). It has each frame up to that time.
+pub const SIZE_LIMIT_REASON: &str = "size_limit";
+
 /// The wall-clock limit of a lossless recording: 10 × the duration plus
 /// 30 s (FR-DATA-009).
 pub fn safety_limit(duration: Duration) -> Duration {
@@ -96,6 +100,12 @@ pub struct RecorderTap {
     audio_done: AtomicBool,
     /// Set when the writer stops. It ends each wait of a lossless push.
     closed: AtomicBool,
+    /// The most frame bytes that the tap takes (FR-DATA-011), or no limit.
+    /// The frames in the queue are a part of them, so it limits the memory.
+    limit_bytes: Option<u64>,
+    taken_bytes: AtomicU64,
+    /// A frame was more than `limit_bytes`: the tap takes no more frames.
+    full: AtomicBool,
     /// Pushes of a lossless tap that waited for the writer (A10).
     pub waits: AtomicU64,
 }
@@ -116,6 +126,9 @@ impl Default for RecorderTap {
             frames_done: AtomicBool::new(false),
             audio_done: AtomicBool::new(false),
             closed: AtomicBool::new(false),
+            limit_bytes: None,
+            taken_bytes: AtomicU64::new(0),
+            full: AtomicBool::new(false),
             waits: AtomicU64::new(0),
         }
     }
@@ -131,6 +144,36 @@ impl RecorderTap {
             window: Some(window),
             ..Self::default()
         }
+    }
+
+    /// A tap that takes at most `limit_bytes` of frames (FR-DATA-011). The
+    /// recording ends at the first frame that does not fit.
+    pub fn limited(limit_bytes: u64) -> Self {
+        Self {
+            limit_bytes: Some(limit_bytes),
+            ..Self::default()
+        }
+    }
+
+    /// True when the recording reached its limit of bytes.
+    pub fn is_full(&self) -> bool {
+        self.full.load(Ordering::Acquire)
+    }
+
+    /// Counts `bytes` of a frame. False when the tap takes no more frames.
+    fn take_bytes(&self, bytes: usize) -> bool {
+        let Some(limit) = self.limit_bytes else {
+            return true;
+        };
+        if self.is_full() {
+            return false;
+        }
+        let bytes = bytes as u64;
+        let fits = self.taken_bytes.fetch_add(bytes, Ordering::Relaxed) + bytes <= limit;
+        if !fits {
+            self.full.store(true, Ordering::Release);
+        }
+        fits
     }
 
     /// Ends each wait of a lossless push. The writer calls it when it
@@ -177,6 +220,9 @@ impl RecorderTap {
             if self.frames_done.load(Ordering::Acquire) || window.before(origin, t_us) {
                 return;
             }
+        }
+        if !self.take_bytes(record.bytes.len()) {
+            return;
         }
         self.frames_origin.get_or_init(|| origin);
         if self.put(&self.frames, record) {
@@ -289,6 +335,7 @@ pub struct RecordingInfo {
     pub calibration: Value,
     pub scenario: Value,
     pub created_utc: String,
+    pub licence: String,
 }
 
 /// Drains the tap into `folder` for `duration`, then writes `audio.flac`
@@ -364,18 +411,29 @@ fn write_dataset_until(
                 safety_stop = true;
                 break;
             }
-        } else if started.elapsed() >= duration {
+        } else if started.elapsed() >= duration || tap.is_full() {
             break;
         }
         drain(&mut frames, &mut samples)?;
         std::thread::sleep(Duration::from_millis(20));
     }
+    let recorded = if tap.is_full() {
+        started.elapsed().min(duration)
+    } else {
+        duration
+    };
     drain(&mut frames, &mut samples)?;
     let count = frames.finish()?;
     // The audio worker maps sample indexes to the audio service clock; the
     // frames use the session clock (A7).
     let (audio_epoch_us, audio_rate) = tap.audio_origin().unwrap_or((0, 48_000));
     let audio_start_us = audio_to_session_us(audio_epoch_us);
+    let sample_count = samples.len();
+    if samples.is_empty() {
+        // A recording without a microphone: `replay` needs an audio file, and
+        // it plays silence after the end of the file.
+        samples.resize(audio_rate as usize / 10, 0.0);
+    }
     crate::dataset_io::write_flac(&folder.join("audio.flac"), &samples, audio_rate)?;
     let dropped_frames = tap.dropped_frames.load(Ordering::Relaxed);
     let dropped_samples = tap.dropped_samples.load(Ordering::Relaxed);
@@ -384,9 +442,9 @@ fn write_dataset_until(
         station_version: env!("CARGO_PKG_VERSION").to_owned(),
         core_version: oosst_core::VERSION.to_owned(),
         created_utc: info.created_utc.clone(),
-        duration_s: duration.as_secs_f64(),
+        duration_s: recorded.as_secs_f64(),
         camera: info.camera.clone(),
-        audio: json!({"device": info.audio, "samples": samples.len()}),
+        audio: json!({"device": info.audio, "samples": sample_count}),
         target_id: info.target_id.clone(),
         calibration: info.calibration.clone(),
         audio_file: "audio.flac".to_owned(),
@@ -401,10 +459,12 @@ fn write_dataset_until(
         // dataset format does not change (`oosst.dataset.v1`).
         notes: if safety_stop {
             SAFETY_LIMIT_REASON.to_owned()
+        } else if tap.is_full() {
+            SIZE_LIMIT_REASON.to_owned()
         } else {
             String::new()
         },
-        licence: "CC-BY-4.0".to_owned(),
+        licence: info.licence.clone(),
     };
     let text = serde_json::to_string_pretty(&manifest).map_err(|error| error.to_string())?;
     std::fs::write(folder.join("manifest.json"), text)
