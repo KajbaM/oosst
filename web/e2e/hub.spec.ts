@@ -106,7 +106,7 @@ async function pin(request: APIRequestContext, station: Process): Promise<string
 
 test.describe.configure({ mode: 'serial' });
 
-test('FR-HUB-004 FR-HUB-003 FR-HUB-005 FR-HUB-006 FR-HUB-007 FR-HUB-008 hub grid of 4 lanes: live target, phase, round trip, pairing, results board, range commands, start list, collection and connection lost', async ({
+test('FR-HUB-004 FR-HUB-003 FR-HUB-005 FR-HUB-006 FR-HUB-007 FR-HUB-008 FR-HUB-009 hub grid of 4 lanes: live target, phase, round trip, pairing, results board, range commands, start list, ranking, collection and connection lost', async ({
   page,
   request,
 }) => {
@@ -228,6 +228,23 @@ test('FR-HUB-004 FR-HUB-003 FR-HUB-005 FR-HUB-006 FR-HUB-007 FR-HUB-008 hub grid
     await expect(board.locator('tbody tr').locator('td:nth-child(2)')).toHaveText(['Ana', 'Bor', '–', '–']);
     await expect(range.getByLabel('Shooter on lane 1: Range 1')).toHaveValue('Ana');
     await expect(firstRow.locator('td').nth(1)).toHaveText('ISSF 10 m Air Pistol – Qualification');
+    // The ranking (FR-HUB-009): one group for the match, the lanes with a
+    // name in it, and no place before the first match shot of a lane.
+    await page.getByRole('button', { name: 'Results', exact: true }).click();
+    const ranking = page.getByRole('region', { name: 'Ranking' });
+    await expect(ranking.locator('caption')).toHaveText('ISSF 10 m Air Pistol – Qualification');
+    await expect(ranking.locator('tbody tr')).toHaveCount(4);
+    await expect(ranking.getByRole('rowheader', { name: 'Ana' })).toBeVisible();
+    await expect(range).toBeHidden();
+    // Large text: a screen on the wall shows it.
+    const size = (part: string) =>
+      ranking
+        .locator(part)
+        .first()
+        .evaluate((element) => parseFloat(getComputedStyle(element).fontSize));
+    expect(await size('tbody th')).toBeGreaterThanOrEqual(24);
+    expect(await size('.hub-ranking-total')).toBeGreaterThanOrEqual(24);
+    await page.getByRole('button', { name: 'Lanes', exact: true }).click();
     // A second start: each lane refuses, and each tile shows the reason of its station.
     await range.getByRole('button', { name: 'Start', exact: true }).click();
     await expect(result).toHaveText('Start: applied on 0 of 4 lanes.');

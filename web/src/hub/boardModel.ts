@@ -1,5 +1,5 @@
 import { headlineKind } from '../SessionRuntime';
-import type { Totals } from '../types';
+import type { Shot, ShotKind, Totals } from '../types';
 import type { HubStation, LaneState, TileState } from './hubModel';
 
 /**
@@ -27,6 +27,10 @@ export interface BoardRow {
    * or null. The values of the row are then old.
    */
   oldSinceMs: number | null;
+  /** The headline shot kind, or null without shots. */
+  kind: ShotKind | null;
+  /** All shots of the session, for the ranking (FR-HUB-009). */
+  shots: Shot[];
 }
 
 /** The board row of `station` with its lane state. */
@@ -55,5 +59,7 @@ export function boardRow(
     totals: totals ?? null,
     series,
     oldSinceMs: lane && lane.state !== 'connected' ? lane.lastDataMs : null,
+    kind,
+    shots: lane?.shots ?? [],
   };
 }

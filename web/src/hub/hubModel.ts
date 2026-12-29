@@ -1,7 +1,7 @@
 import type { ConnectionState } from '../stream';
 import { clockDifference } from '../stationClock';
 import { t } from '../i18n';
-import type { SessionSummary, Snapshot, WireEvent } from '../types';
+import type { SessionSummary, Shot, Snapshot, WireEvent } from '../types';
 
 /**
  * The model of the hub grid (FR-HUB-004, `multi-station-hub` task 3.1):
@@ -71,6 +71,8 @@ export interface LaneState {
   lastDataMs: number | null;
   /** The session values of the results board (FR-HUB-006). */
   summary: SessionSummary | null;
+  /** The shots of the session for the ranking (FR-HUB-009). */
+  shots: Shot[];
   shooterName: string | null;
   disciplineId: string | null;
   presetName: string | null;
@@ -163,6 +165,7 @@ export function emptyLane(): LaneState {
     targetId: null,
     lastDataMs: null,
     summary: null,
+    shots: [],
     shooterName: null,
     disciplineId: null,
     presetName: null,
@@ -246,6 +249,7 @@ export function applyLaneEvent(lane: LaneState, event: WireEvent, nowMs: number)
     next.disciplineId = text(data.discipline_id);
     next.presetName = text(data.preset_name);
     if (Array.isArray(data.shots)) {
+      next.shots = data.shots as Shot[];
       const shots = data.shots.map(shotOf).filter((shot): shot is LaneShot => shot !== null);
       next.lastShot = shots.reduce<LaneShot | null>(
         (last, shot) => (last === null || shot.number > last.number ? shot : last),

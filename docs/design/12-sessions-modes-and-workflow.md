@@ -227,6 +227,22 @@ Finals exist in ISSF only for 10 m AR/AP, 50 m 3P, 25 m RFP and 25 m Pistol (wom
 
 The scope is the shots that count in the statistics (FR-SES-005). The core computes all values through WASM (A2). The session values come from `session_statistics_json` with the recorded metric rows. Each series row comes from `group_summary_json` over the shots of that core series.
 
+## 7a. Ranking of several sessions
+*Added 2026-12-29 (FR-HUB-009).* The hub ranks the sessions of its lanes. The core has the rule (`oosst_core::session::rank`). The order is the total of the counted values (§4), the largest first. Equal totals follow rule 6.15.1 of the general technical rules of the ISSF (edition 2025, second print, effective 1 July 2026):
+
+| Step | Integer scores | Decimal scores |
+|---|---|---|
+| 1 | Number of inner tens | – |
+| 2 | Total of the last 10 shots, then of the 10 shots before them, and so on | The same, with decimal totals |
+| 3 | Each shot from the last one back; an inner ten is better than another ten | Each decimal score from the last shot back |
+| 4 | The decimal score of each shot from the last one back | – |
+
+- The shots of one kind count: match, else practice, else sighter. Deleted, unscored and excluded shots do not count.
+- The 10-shot series of step 2 do not depend on the series size of the preset.
+- Two results that are equal in all steps have the same rank. The next rank is then free (1, 2, 2, 4).
+- Two results with a different number of shots are compared in the same way. A missing shot counts as 0.
+- The ranking is a help for the range. The jury decides the official result.
+
 ## 8. Station runtime rules (M4)
 
 The station session actor uses the core engine (`oosst_core::session`) for all rules in this document. These rules refine the station behaviour:

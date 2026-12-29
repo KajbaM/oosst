@@ -208,3 +208,62 @@
   display: flex;
   justify-content: flex-end;
 }
+/* The view Results: large text for a screen on the range (FR-HUB-009). */
+.hub-ranking {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  overflow-x: auto;
+  font-size: clamp(16px, 2.2vw, 36px);
+}
+.hub-ranking table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.hub-ranking caption {
+  padding-bottom: 6px;
+  font-size: inherit;
+  text-align: left;
+  font-weight: 600;
+}
+.hub-ranking th,
+.hub-ranking td {
+  padding: 0.25em 0.5em;
+  border-bottom: 1px solid var(--line);
+  color: var(--soft);
+  text-align: left;
+  /* The other tables of the UI have small text. */
+  font-family: inherit;
+  font-size: inherit;
+  letter-spacing: normal;
+}
+.hub-ranking tbody th {
+  font-weight: 600;
+}
+.hub-ranking thead th,
+.hub-ranking-step,
+.hub-ranking .hub-board-old,
+.hub-ranking-rule {
+  font-size: max(12px, 0.5em);
+  font-weight: 400;
+}
+.hub-ranking thead th,
+.hub-ranking-step,
+.hub-ranking-rule {
+  color: var(--muted);
+}
+/* The same side padding in px as the larger text of the rows. */
+.hub-ranking thead th {
+  padding-inline: 1em;
+}
+.hub-ranking-step {
+  display: block;
+}
+.hub-ranking-place,
+.hub-ranking-total {
+  font-weight: 700;
+}
+.hub-ranking-rule {
+  margin: 0;
+}

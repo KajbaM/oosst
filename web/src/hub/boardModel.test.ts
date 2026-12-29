@@ -62,6 +62,8 @@ describe('FR-HUB-006 results board model', () => {
       totals: totals(12, 115, 1201),
       series: [totals(10, 96, 1002), totals(2, 19, 199)],
       oldSinceMs: null,
+      kind: 'match',
+      shots: [],
     });
   });
 

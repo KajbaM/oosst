@@ -36,6 +36,7 @@ import { AdvancedChangedNotice, HiddenSettingsGroup, UiModeSwitch } from '../uiM
 import { useLoad } from '../useLoad';
 import { boardRow, type BoardLane } from './boardModel';
 import RangeBar from './RangeBar';
+import RankingBoard from './RankingBoard';
 import ResultsBoard from './ResultsBoard';
 import { keepSelection, refusals, type RangeResult } from './rangeModel';
 import './HubView.css';
@@ -380,7 +381,7 @@ function AddStation({ onAdded }: { onAdded: () => void }) {
 const NO_LIST = { stations: [] as HubStation[], duplicates: [] as string[], hubClock: null };
 
 export default function HubView() {
-  const [view, setView] = useState<'lanes' | 'history' | 'settings'>('lanes');
+  const [view, setView] = useState<'lanes' | 'results' | 'history' | 'settings'>('lanes');
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [refused, setRefused] = useState<Map<string, string>>(() => new Map());
   const laneStates = useRef(new Map<string, BoardLane>());
@@ -420,6 +421,7 @@ export default function HubView() {
     return () => window.clearInterval(timer);
   }, []);
   const paired = stations.filter((station) => station.paired);
+  const rows = paired.map((station) => boardRow(station, boardLanes.get(station.station_id), disciplines));
   return (
     <main className="hub-view">
       <header className="hub-toolbar">
@@ -427,6 +429,9 @@ export default function HubView() {
         <nav className="hub-views" aria-label={t('hub.views')}>
           <button type="button" aria-pressed={view === 'lanes'} onClick={() => setView('lanes')}>
             {t('hub.viewLanes')}
+          </button>
+          <button type="button" aria-pressed={view === 'results'} onClick={() => setView('results')}>
+            {t('hub.viewResults')}
           </button>
           <button type="button" aria-pressed={view === 'history'} onClick={() => setView('history')}>
             {t('hub.viewHistory')}
@@ -436,8 +441,10 @@ export default function HubView() {
           </button>
         </nav>
         <ScoreModeSwitch />
-        <AddStation onAdded={refresh} />
+        {view === 'lanes' && <AddStation onAdded={refresh} />}
       </header>
+      {/* The ranking for a screen on the range (FR-HUB-009). */}
+      {view === 'results' && <RankingBoard rows={rows} />}
       {/* The collected sessions of the stations (FR-HUB-007). */}
       {view === 'history' && <HistoryView initialSessionId={null} initialShotNumber={null} />}
       {/* The network of the hub: LAN access, mDNS and the paired tablets (FR-NET-001, Q-HUB-1). */}
@@ -451,7 +458,7 @@ export default function HubView() {
           <NetworkSettings />
         </HiddenSettingsGroup>
       )}
-      {/* The lanes stay connected while the History shows. */}
+      {/* The lanes stay connected while another view shows. */}
       <div className="hub-lanes" hidden={view !== 'lanes'}>
         {error && (
           <p className="hub-error" role="alert">
@@ -509,9 +516,7 @@ export default function HubView() {
             />
           ))}
         </section>
-        <ResultsBoard
-          rows={paired.map((station) => boardRow(station, boardLanes.get(station.station_id), disciplines))}
-        />
+        <ResultsBoard rows={rows} />
       </div>
     </main>
   );
