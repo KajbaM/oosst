@@ -42,6 +42,9 @@ pub const HUB_PER_ADDRESS: usize = 2 * crate::hub_range::MAX_LANES + 32;
 pub const LAN_TOTAL: usize = 512;
 /// The time without an answer of the peer after which a connection ends.
 pub const GONE_AFTER: Duration = Duration::from_secs(60);
+/// The same time for a connection of the hub to a lane (FR-HUB-022). The
+/// hub waits for the file of a lane, and the other lanes wait for the hub.
+pub const LANE_GONE_AFTER: Duration = Duration::from_secs(15);
 
 /// The number of open connections of each LAN address.
 pub type Open = Arc<Mutex<BTreeMap<IpAddr, usize>>>;
@@ -80,7 +83,7 @@ impl Listener for Connections {
                 continue;
             };
             crate::network::no_send_delay(&stream);
-            end_when_gone(&stream);
+            end_when_gone(&stream, GONE_AFTER);
             return (
                 Connection {
                     stream,
@@ -97,21 +100,31 @@ impl Listener for Connections {
 }
 
 /// Lets the system end the connection when the peer does not answer for
-/// [`GONE_AFTER`]. A failure is logged (A10): the connection works.
-fn end_when_gone(stream: &TcpStream) {
+/// `after`. A failure is logged (A10): the connection works.
+fn end_when_gone(stream: &TcpStream, after: Duration) {
     let socket = SockRef::from(stream);
     let keepalive = TcpKeepalive::new()
-        .with_time(GONE_AFTER / 2)
-        .with_interval(GONE_AFTER / 6)
+        .with_time(after / 2)
+        .with_interval(after / 6)
         .with_retries(3);
     let set = socket.set_tcp_keepalive(&keepalive);
     // The keepalive runs only while no data waits for a confirmation. This
     // is the limit for a live stream.
     #[cfg(target_os = "linux")]
-    let set = set.and_then(|()| socket.set_tcp_user_timeout(Some(GONE_AFTER)));
+    let set = set.and_then(|()| socket.set_tcp_user_timeout(Some(after)));
     if let Err(error) = set {
         tracing::warn!(%error, "could not limit the wait for a device that is gone");
     }
+}
+
+/// Opens a connection of the hub to a lane. A lane without power or network
+/// does not close it, so the system ends it after [`LANE_GONE_AFTER`]
+/// (FR-HUB-022).
+pub async fn connect_lane(address: SocketAddr) -> io::Result<TcpStream> {
+    let stream = TcpStream::connect(address).await?;
+    crate::network::no_send_delay(&stream);
+    end_when_gone(&stream, LANE_GONE_AFTER);
+    Ok(stream)
 }
 
 /// The place of one open connection (or preview) in the limits. A loopback
@@ -272,5 +285,26 @@ mod tests {
         assert!(socket.keepalive().expect("option"));
         #[cfg(target_os = "linux")]
         assert_eq!(socket.tcp_user_timeout().expect("option"), Some(GONE_AFTER));
+    }
+
+    /// FR-HUB-022: a lane without power does not hold the hub.
+    #[tokio::test]
+    async fn fr_hub_022_a_connection_to_a_lane_ends_when_the_lane_is_gone() {
+        let lane = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let stream = connect_lane(lane.local_addr().expect("address"))
+            .await
+            .expect("connect");
+        assert!(stream.nodelay().expect("option"));
+        let socket = SockRef::from(&stream);
+        assert!(socket.keepalive().expect("option"));
+        #[cfg(target_os = "linux")]
+        {
+            let after = LANE_GONE_AFTER;
+            assert_eq!(
+                socket.tcp_keepalive_time().expect("option"),
+                Duration::from_secs(7)
+            );
+            assert_eq!(socket.tcp_user_timeout().expect("option"), Some(after));
+        }
     }
 }

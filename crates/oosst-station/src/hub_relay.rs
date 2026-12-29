@@ -269,11 +269,10 @@ async fn connect(
     discovery: &Discovery,
 ) -> Result<StationSocket, String> {
     let limits = discovery.limits;
-    let stream = tokio::time::timeout(limits.connect, tokio::net::TcpStream::connect(address))
+    let stream = tokio::time::timeout(limits.connect, crate::connections::connect_lane(address))
         .await
         .map_err(|_| format!("no connection to {address} in {:?}", limits.connect))?
         .map_err(|error| format!("no connection to {address}: {error}"))?;
-    crate::network::no_send_delay(&stream);
     let request = tungstenite::http::Request::builder()
         .uri(format!("ws://{address}/api/v1/ws"))
         .header("Host", address.to_string())
