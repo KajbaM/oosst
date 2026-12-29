@@ -4,6 +4,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
+import { noHorizontalScroll, smallTargets } from './layoutChecks';
 import { openSettings } from './settingsNav';
 import { practiceAppSettings } from './appSettings';
 
@@ -223,6 +224,27 @@ test('FR-SET-013 the preview fills the screen and its own window', async ({ page
   await own.goto(`${base}/preview?camera=missing`);
   await expect(own.getByRole('alert')).toContainText('missing');
   await expect(own.getByRole('button', { name: 'Try again' })).toBeVisible();
+});
+
+test('FR-UI-007 the preview window has 44 px targets on a phone', async ({ browser }) => {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  const page = await context.newPage();
+  try {
+    await page.goto(`${base}/preview`);
+    await expect(page.getByRole('button', { name: 'Full screen' })).toBeVisible();
+    expect(await smallTargets(page, 'main')).toEqual([]);
+    expect(await noHorizontalScroll(page, 390)).toBe(true);
+    await page.goto(`${base}/preview?camera=missing`);
+    await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+    expect(await smallTargets(page, 'main')).toEqual([]);
+  } finally {
+    await page.goto('about:blank');
+    await context.close();
+  }
 });
 
 test('FR-SET-013 the preview window follows a new image size', async ({ page }) => {

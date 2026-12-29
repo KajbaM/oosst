@@ -186,6 +186,26 @@
 .hub-select {
   margin-left: auto;
 }
+@media (pointer: coarse) {
+  .hub-tile-header {
+    align-items: center;
+  }
+  /* The complete header end of a tile selects the lane, not only the box. */
+  .hub-select {
+    min-width: var(--hit-min);
+    justify-content: center;
+  }
+  /* An inline link has no minimum height. */
+  .hub-name a {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+}
+/* On a phone, the table scrolls and not the page. */
+.hub-board {
+  overflow-x: auto;
+}
 .hub-refusal {
   margin: 0;
   color: var(--orange);
