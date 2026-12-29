@@ -16,8 +16,9 @@ use crate::geometry::AimPosition;
 const FAR_RADII: f64 = 3.0;
 /// Time between two searches. One search needs the time of some track
 /// frames (A4).
-const INTERVAL_US: i64 = 250_000;
-/// The number of searches in a row that must find the same other disc.
+const INTERVAL_US: i64 = 100_000;
+/// The number of searches in a row that must find the same other disc. The
+/// second one is in the next frame.
 const CONFIRMATIONS: u32 = 2;
 /// The other disc needs at least this part of the look of the present one.
 /// The discs of two lanes have almost the same look.
@@ -87,6 +88,8 @@ impl RivalWatch {
         });
         self.count = if again { self.count + 1 } else { 1 };
         self.seen = Some(place);
+        // The next frame confirms it.
+        self.next_us = Some(i64::MIN);
         (self.count >= CONFIRMATIONS).then_some(*rival)
     }
 }
