@@ -1,6 +1,7 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useSyncExternalStore } from 'react';
 import { t } from './i18n';
-import { advanceTimer, countdownText, liveTimer } from './timerCountdown';
+import { countdownText, liveTimer } from './timerCountdown';
+import { useCountdown } from './useCountdown';
 import './TimerBar.css';
 
 /**
@@ -10,18 +11,9 @@ import './TimerBar.css';
  * counts down between two views. Distance mode keeps the bar.
  */
 export default function TimerBar() {
-  const { view: timer, receivedMs } = useSyncExternalStore(liveTimer.subscribe, liveTimer.get);
-  const [nowMs, setNowMs] = useState(receivedMs);
-  // Count down only while a running timer has a time to show.
-  const counting = Boolean(timer?.timer_running && (timer.remaining_us !== null || timer.window));
-  useEffect(() => {
-    if (!counting) return;
-    const id = window.setInterval(() => setNowMs(performance.now()), 100);
-    return () => window.clearInterval(id);
-  }, [counting]);
-  if (!timer?.label) return null;
-  const view = advanceTimer(timer, nowMs - receivedMs);
-  const label = timer.kind === 'target_swap' ? t('timer.targetSwap') : timer.label;
+  const view = useCountdown(useSyncExternalStore(liveTimer.subscribe, liveTimer.get));
+  if (!view?.label) return null;
+  const label = view.kind === 'target_swap' ? t('timer.targetSwap') : view.label;
   const slot = view.window ?? null;
   const windowState = slot ? (slot.open ? 'open' : 'closed') : 'none';
   return (

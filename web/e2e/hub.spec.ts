@@ -155,7 +155,7 @@ test('FR-HUB-004 FR-HUB-003 FR-HUB-005 FR-HUB-006 FR-HUB-007 FR-HUB-008 FR-HUB-0
       await expect(tile(lane).getByLabel(`Live target of Range ${lane}`)).toBeVisible();
       // The phase is the label of the session timer.
       await expect(tile(lane).locator('dd').nth(1)).toHaveText('Training');
-      await expect(tile(lane).locator('dd').nth(2)).toHaveText(/^\d+ ms$/, { timeout: 10_000 });
+      await expect(tile(lane).locator('dd').nth(3)).toHaveText(/^\d+ ms$/, { timeout: 10_000 });
     }
 
     // Lane 4: the user types the PIN of the station in the grid.
@@ -216,6 +216,11 @@ test('FR-HUB-004 FR-HUB-003 FR-HUB-005 FR-HUB-006 FR-HUB-007 FR-HUB-008 FR-HUB-0
     await expect(result).toHaveText(/^Start: applied on 4 of 4 lanes, within \d+ ms\.$/);
     for (const lane of [1, 2, 3, 4]) {
       await expect(tile(lane).locator('dd').nth(1)).toHaveText('Preparation & sighting', { timeout: 10_000 });
+      // The time left of the phase counts down (FR-HUB-013).
+      const left = tile(lane).locator('.hub-time');
+      await expect(left).toHaveText(/^\d\d:\d\d$/);
+      const before = await left.textContent();
+      await expect(left).not.toHaveText(before ?? '', { timeout: 3_000 });
       // The next shot is a sighter: the tile shows the triangle (FR-LIVE-010).
       await expect(tile(lane).getByLabel(`Live target of Range ${lane}, sighters`)).toBeVisible();
     }
@@ -343,6 +348,7 @@ test('FR-HUB-004 FR-HUB-003 FR-HUB-005 FR-HUB-006 FR-HUB-007 FR-HUB-008 FR-HUB-0
     await stop(stations[2]);
     processes.splice(processes.indexOf(stations[2]), 1);
     await expect(tile(3).getByRole('status')).toHaveText('Connection lost', { timeout: 20_000 });
+    await expect(tile(3).locator('.hub-time')).toHaveCount(0);
     await expect(tile(3).getByText(/^Connection lost\. Last data at /)).toBeVisible();
     await expect(tile(1).getByRole('status')).toHaveText('Connected');
     expect(ids).toHaveLength(4);

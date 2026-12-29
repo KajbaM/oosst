@@ -1,5 +1,10 @@
 import type { TimerView } from './types';
 
+/** Checks a timer view from a message of the station. */
+export function isTimerView(value: unknown): value is TimerView {
+  return typeof value === 'object' && value !== null && 'timer_running' in value && 'remaining_us' in value;
+}
+
 const pad = (value: number) => String(value).padStart(2, '0');
 
 /**

@@ -135,6 +135,26 @@ describe('FR-HUB-004 hub grid model', () => {
     });
   });
 
+  it('FR-HUB-013 keeps the timer of the phase with the time when it arrived', () => {
+    const view = (remaining_us: number, label = 'Match') => ({ label, remaining_us, timer_running: true });
+    let lane = applyLaneEvent(
+      emptyLane(),
+      { type: 'state', data: { status: 'running', timer: view(60_000_000) } },
+      10,
+    );
+    expect(lane.timer).toMatchObject({ view: { remaining_us: 60_000_000 }, receivedMs: 10 });
+    lane = applyLaneEvent(lane, { type: 'timer', data: view(59_750_000) }, 260);
+    expect(lane.timer).toMatchObject({ view: { remaining_us: 59_750_000 }, receivedMs: 260 });
+    // Another message does not change the arrival time.
+    lane = applyLaneEvent(lane, { type: 'aim', data: { x_mm: 0, y_mm: 0 } }, 300);
+    expect(lane.timer.receivedMs).toBe(260);
+    // The phase and its time come from the same message.
+    lane = applyLaneEvent(lane, { type: 'timer', data: view(5_000_000, 'Final') }, 510);
+    expect(lane).toMatchObject({ phase: 'Final', timer: { view: { remaining_us: 5_000_000 } } });
+    lane = applyLaneEvent(lane, { type: 'state', data: { status: 'ended', timer: null } }, 600);
+    expect(lane).toMatchObject({ phase: null, timer: { view: null } });
+  });
+
   it('FR-HUB-004 breaks the trace at lost samples and clears it when the tracking ends', () => {
     const aim = (x_mm: number) => ({ type: 'aim', data: { x_mm, y_mm: 0 } });
     const after = (events: { type: string; data?: unknown }[], lane = emptyLane()) =>

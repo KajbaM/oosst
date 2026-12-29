@@ -39,14 +39,15 @@ import { boardRow, type BoardLane } from './boardModel';
 import RangeBar from './RangeBar';
 import ResultsBoard from './ResultsBoard';
 import ResultsView from './ResultsView';
+import TimeLeft from './TimeLeft';
 import { keepSelection, refusals, type RangeResult } from './rangeModel';
 import './HubView.css';
 
 /**
  * The hub view (FR-HUB-004, `multi-station-hub` task 3.1): one tile for
  * each station of `GET /api/v1/hub/stations`, with the live target and
- * the trace, the last score, the session phase, the connection state and
- * the round-trip time. A paired tile reads its lane through the relay of
+ * the trace, the last score, the session phase, the time left, the
+ * connection state and the round-trip time. A paired tile reads its lane through the relay of
  * the hub, so it gets the resume and the `gap` messages of the station.
  * A tile without a token pairs with the PIN of the station (FR-HUB-003).
  */
@@ -303,6 +304,17 @@ function LaneTile({
             <div>
               <dt>{t('hub.phase')}</dt>
               <dd>{phase ?? '–'}</dd>
+            </div>
+            <div>
+              <dt>{t('hub.timeLeft')}</dt>
+              <dd>
+                {/* A lane without a connection must not count down. */}
+                {state === 'connected' ? (
+                  <TimeLeft timer={lane.timer} paused={lane.sessionStatus === 'paused'} />
+                ) : (
+                  '–'
+                )}
+              </dd>
             </div>
             <div>
               <dt>{t('hub.roundTrip')}</dt>

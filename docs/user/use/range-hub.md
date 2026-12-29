@@ -48,7 +48,9 @@ Do these steps one time for each lane. The hub keeps the pairing when you start 
 Each tile shows:
 
 - the live target with the trace and the last shot,
-- **Last score**, **Phase** and **Round trip** (the delay between the hub and the lane),
+- **Last score** and **Phase**,
+- **Time left**: the time until the end of the phase. In a series with a time window, it also tells if the window is open. A phase without a time limit shows a dash,
+- **Round trip**: the delay between the hub and the lane,
 - the connection: **Connected**, **Connecting**, **Offline** or **Connection lost**.
 
 When a lane stops, its tile shows **Connection lost** and the time of the last data. The tile connects again when the lane starts again.

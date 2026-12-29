@@ -97,7 +97,7 @@
 }
 .hub-facts {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 6px;
   margin: 0;
 }
@@ -111,6 +111,16 @@
 .hub-score {
   font-size: 20px;
   font-weight: 700;
+}
+.hub-time {
+  font-size: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.hub-time-note {
+  display: block;
+  font-size: 13px;
+  white-space: nowrap;
 }
 .hub-lost,
 .hub-empty {
