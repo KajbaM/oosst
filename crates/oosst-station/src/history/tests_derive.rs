@@ -9,6 +9,8 @@ use crate::history::{
     exclusion::ShotExclusion,
     kind::ShotKindChange,
 };
+use crate::Snapshot;
+use oosst_core::trace::TracePoint;
 use oosst_core::{correction::CorrectionScope, geometry::CalibrationParams, session::ShotKind};
 use std::path::{Path, PathBuf};
 

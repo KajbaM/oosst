@@ -10,6 +10,7 @@ use crate::history::{
     rows::{Extra, RunRow},
 };
 use crate::session_actor::view::{EpisodeKind, EpisodeView, SessionFace};
+use crate::Snapshot;
 use oosst_core::{
     correction::CorrectionScope, geometry::CalibrationParams, vision::EpisodeEndReason,
 };

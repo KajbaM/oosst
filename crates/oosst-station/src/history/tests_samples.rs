@@ -7,11 +7,13 @@ use super::{
     tests::{cleanup, legacy_shot, point, snapshot, temp_path},
     *,
 };
+use crate::ShotView;
 use oosst_core::{
-    settings::StorageSettings,
+    settings::{Settings, StorageSettings},
     stream::{AimRecord, Timed, TimedCodec},
     vision::flags,
 };
+use rusqlite::params;
 use std::sync::atomic::AtomicU64;
 
 const ID: &str = "samples";

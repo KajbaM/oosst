@@ -6,7 +6,8 @@
 //! A target definition of a file gets the same check as a custom target,
 //! because the scoring expects a valid one.
 
-use super::{aim, archive::quoted, archive::refused, error, Snapshot};
+use super::{aim, archive::quoted, archive::refused, error};
+use crate::Snapshot;
 use rusqlite::types::ValueRef;
 use rusqlite::Connection;
 
