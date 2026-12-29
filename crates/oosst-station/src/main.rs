@@ -74,6 +74,7 @@ mod security;
 mod sensors;
 mod session_actor;
 mod session_api;
+mod session_shooter;
 mod sessions_api;
 mod settings_api;
 mod settings_transfer;

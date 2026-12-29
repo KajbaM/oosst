@@ -1,14 +1,18 @@
 import { useMemo, useState } from 'react';
 import { errorMessage, requestJson } from '../api';
 import { t, type MessageKey } from '../i18n';
-import type { PresetSummary } from '../types';
+import type { PresetSummary, Shooter } from '../types';
 import { useLoad } from '../useLoad';
+import LaneShooters from './LaneShooters';
 import {
   parseRangeAnswer,
   RANGE_COMMANDS,
   rangeBody,
+  shooterNames,
   type RangeCommandName,
+  type RangeLane,
   type RangeResult,
+  type TypedName,
 } from './rangeModel';
 
 /** The time before the next read of the presets after a failed read. */
@@ -16,8 +20,8 @@ const PRESETS_RETRY_MS = 5_000;
 
 /**
  * The range bar of the hub view (FR-HUB-005, docs/13 §5.4): the lane
- * selection, the preset of a new session and the session commands for the
- * selected lanes. Each command goes to `POST /api/v1/hub/range/command`;
+ * selection, the preset and the shooters (FR-HUB-008) of a new session and
+ * the session commands for the selected lanes. Each command goes to `POST /api/v1/hub/range/command`;
  * the hub view shows the refusal of each lane on its tile.
  */
 export default function RangeBar({
@@ -27,7 +31,7 @@ export default function RangeBar({
   onClear,
   onResult,
 }: {
-  selected: string[];
+  selected: RangeLane[];
   total: number;
   onSelectAll: () => void;
   onClear: () => void;
@@ -41,6 +45,13 @@ export default function RangeBar({
     () => (list.data ?? []).filter((preset) => preset.source === 'builtin'),
     [list.data],
   );
+  const shooters = useLoad<{ shooters: Shooter[] }>('/api/v1/shooters');
+  const known = useMemo(
+    () => [...new Set((shooters.data?.shooters ?? []).map((shooter) => shooter.name))],
+    [shooters.data],
+  );
+  const [typed, setTyped] = useState<ReadonlyMap<string, TypedName>>(new Map());
+  const names = shooterNames(selected, typed);
   const [chosen, setChosen] = useState('');
   const presetId = chosen || (presets.find((preset) => preset.start === 'manual') ?? presets[0])?.id || '';
   const [busy, setBusy] = useState(false);
@@ -56,13 +67,22 @@ export default function RangeBar({
     setError(null);
     requestJson<unknown>('/api/v1/hub/range/command', {
       method: 'POST',
-      body: JSON.stringify(rangeBody(name, selected, preset)),
+      body: JSON.stringify(
+        rangeBody(
+          name,
+          selected.map((lane) => lane.stationId),
+          preset,
+          names,
+        ),
+      ),
     })
       .then((answer) => {
         const parsed = parseRangeAnswer(answer);
         if (!parsed) throw new Error(t('hub.range.badAnswer'));
         setResult(parsed);
         onResult(parsed);
+        // The hub can have new shooters now.
+        if (name === 'session.new') shooters.reload();
       })
       .catch((reason: unknown) => setError(errorMessage(reason)))
       .finally(() => setBusy(false));
@@ -79,7 +99,7 @@ export default function RangeBar({
         <button type="button" onClick={onClear} disabled={selected.length === 0}>
           {t('hub.range.clear')}
         </button>
-        <label className="hub-range-preset">
+        <label className="hub-range-field">
           {t('hub.range.preset')}
           <select value={presetId} onChange={(event) => setChosen(event.target.value)}>
             {presets.map((preset) => (
@@ -90,6 +110,14 @@ export default function RangeBar({
           </select>
         </label>
       </div>
+      <LaneShooters
+        lanes={selected}
+        names={names}
+        known={known}
+        onName={(lane, name) =>
+          setTyped((current) => new Map(current).set(lane.stationId, { sessionId: lane.sessionId, name }))
+        }
+      />
       <div className="hub-range-row">
         {RANGE_COMMANDS.map((name) => (
           <button

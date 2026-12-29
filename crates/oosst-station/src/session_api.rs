@@ -2,8 +2,8 @@
 //! the session actor (A5) and answers with the actor's snapshot.
 //!
 //! - `GET /api/v1/session`: current snapshot (docs/17 §3.4).
-//! - `POST /api/v1/session`: `session.new` with `shooter_id`,
-//!   `equipment_id`, `discipline_id`, `preset` and `overrides`
+//! - `POST /api/v1/session`: `session.new` with `shooter_id` or `shooter`
+//!   (`crate::session_shooter`), `equipment_id`, `discipline_id`, `preset` and `overrides`
 //!   (FR-SES-001). The session fire mode comes from the shots
 //!   (FR-SHOT-015).
 //! - `POST /api/v1/session/action` `{name, args}`: any docs/17 §3.7 session
@@ -20,7 +20,7 @@
 
 use crate::access::{self, Role};
 use crate::session_actor::{Command, CommandError, NewSessionSpec, Snapshot};
-use crate::{camera, presets, target_data, AppState};
+use crate::{camera, presets, session_shooter, target_data, AppState};
 use axum::{
     extract::State,
     http::StatusCode,
@@ -67,6 +67,9 @@ pub struct NewSessionRequest {
     target_id: Option<String>,
     #[serde(default)]
     shooter_id: Option<String>,
+    /// The shooter of a hub, in place of `shooter_id` (FR-HUB-008).
+    #[serde(default)]
+    shooter: Option<session_shooter::SentShooter>,
     /// Omitted = the current equipment profile.
     #[serde(default)]
     equipment_id: Option<String>,
@@ -169,12 +172,12 @@ pub(crate) async fn snapshot(state: &AppState) -> Result<Snapshot, ApiError> {
     ask(state, Command::Snapshot).await
 }
 
-fn bad_request(message: &str) -> ApiError {
+pub(crate) fn bad_request(message: &str) -> ApiError {
     (StatusCode::BAD_REQUEST, message.to_owned())
 }
 
 /// Reads a library row with a read-only connection.
-async fn library_row(
+pub(crate) async fn library_row(
     state: &AppState,
     read: impl FnOnce(&crate::history::HistoryStore) -> Result<Option<Value>, String> + Send + 'static,
 ) -> Result<Option<Value>, ApiError> {
@@ -190,21 +193,16 @@ async fn library_row(
         .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error))
 }
 
-/// Checks the shooter (FR-PRO-001): it exists and is not archived.
-/// Checks the shooter of a new session and gives the shooter name.
-async fn check_shooter(state: &AppState, id: Option<String>) -> Result<Option<String>, ApiError> {
-    let Some(id) = id else {
-        return Ok(None);
-    };
-    let row = library_row(state, move |history| history.shooter(&id))
-        .await?
-        .ok_or_else(|| bad_request("Unknown shooter id"))?;
-    if row["archived"].as_bool() == Some(true) {
-        return Err(bad_request(
-            "The shooter is archived. Restore the shooter first",
+/// Refuses a new session while a session runs or is paused.
+pub(crate) async fn refuse_active(state: &AppState) -> Result<(), ApiError> {
+    let status = snapshot(state).await?.status;
+    if matches!(status.as_str(), "running" | "paused") {
+        return Err((
+            StatusCode::CONFLICT,
+            "End the active session before creating another".to_owned(),
         ));
     }
-    Ok(row["name"].as_str().map(str::to_owned))
+    Ok(())
 }
 
 /// The equipment profile of the session (FR-PRO-002): the requested
@@ -224,13 +222,7 @@ async fn session_equipment(
         .await?
         .ok_or_else(|| bad_request("Unknown equipment id"))?;
     if current.as_deref() != Some(id.as_str()) {
-        let status = snapshot(state).await?.status;
-        if matches!(status.as_str(), "running" | "paused") {
-            return Err((
-                StatusCode::CONFLICT,
-                "End the active session before creating another".to_owned(),
-            ));
-        }
+        refuse_active(state).await?;
         row = crate::equipment_api::activate(state, &id)
             .await
             .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error))?
@@ -359,7 +351,7 @@ pub(crate) async fn create_session(
             ))
         }
     };
-    let shooter_name = check_shooter(&state, request.shooter_id.clone()).await?;
+    let shooter = session_shooter::check(&state, request.shooter_id, request.shooter).await?;
     // The WebSocket `session.new` refuses the removed field too.
     if request.fire_mode.is_some() {
         return Err(bad_request(FIRE_MODE_REMOVED));
@@ -380,6 +372,8 @@ pub(crate) async fn create_session(
         // (FR-PRO-002, FR-CAP-007).
         crate::equipment_api::apply_camera(&state).await;
     }
+    session_shooter::store(&state, shooter.as_ref()).await?;
+    let (shooter_id, shooter_name) = shooter.map(|shooter| (shooter.id, shooter.name)).unzip();
     let spec = NewSessionSpec {
         title: request.title,
         target_id,
@@ -387,7 +381,7 @@ pub(crate) async fn create_session(
         preset_id: Some(preset_id),
         preset,
         projectile_mm: request.overrides.projectile_mm,
-        shooter_id: request.shooter_id,
+        shooter_id,
         shooter_name,
         equipment_id,
         equipment_projectile_mm,

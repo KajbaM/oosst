@@ -337,6 +337,14 @@ enum Op {
     Snapshot(String),
     /// Create a shooter (`None`) or patch one (FR-PRO-001).
     Shooter(Option<String>, shooters::ShooterPatch),
+    /// The shooter with this id. Create it with this name if there is none
+    /// (FR-HUB-008).
+    ShooterWithId {
+        id: String,
+        name: String,
+    },
+    /// The shooter with this name. Create it if there is none (FR-HUB-008).
+    ShooterNamed(String),
     /// Create an equipment profile (`None`) or patch one (FR-PRO-002).
     Equipment(Option<String>, equipment::EquipmentPatch),
     /// Delete a shooter that nothing uses (FR-PRO-001).
@@ -864,6 +872,18 @@ impl HistoryWriter {
         self.send(Op::Shooter(Some(id), patch)).await
     }
 
+    /// Gives the shooter `id`. Creates it with the validated `name` if the
+    /// library has none (FR-HUB-008).
+    pub async fn shooter_with_id(&self, id: String, name: String) -> Result<Value, String> {
+        self.send(Op::ShooterWithId { id, name }).await
+    }
+
+    /// Gives the shooter with the validated `name`. Creates it if the
+    /// library has none (FR-HUB-008).
+    pub async fn shooter_named(&self, name: String) -> Result<Value, String> {
+        self.send(Op::ShooterNamed(name)).await
+    }
+
     /// Stores a new equipment profile from a validated patch.
     pub async fn equipment_create(
         &self,
@@ -1267,6 +1287,8 @@ impl Writer {
             }
             Op::Shooter(None, patch) => shooters::create(&self.connection, patch),
             Op::Shooter(Some(id), patch) => shooters::update(&self.connection, id, patch),
+            Op::ShooterWithId { id, name } => shooters::with_id(&self.connection, id, name),
+            Op::ShooterNamed(name) => shooters::named(&self.connection, name),
             Op::Equipment(None, patch) => equipment::create(&self.connection, patch),
             Op::Equipment(Some(id), patch) => equipment::update(&self.connection, id, patch),
             Op::ShooterDelete(id) => {

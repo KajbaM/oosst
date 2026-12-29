@@ -55,6 +55,15 @@ pub(super) fn invalid(field: &'static str, message: impl Into<String>) -> Invali
 }
 
 impl ShooterPatch {
+    /// Checks and trims the name of a new shooter.
+    pub fn named(name: &str) -> Result<String, Invalid> {
+        let patch = Self {
+            name: Some(name.to_owned()),
+            ..Self::default()
+        };
+        Ok(patch.validate(true)?.name.unwrap_or_default())
+    }
+
     /// Checks the values and trims the name. `create` requires a name.
     pub fn validate(mut self, create: bool) -> Result<Self, Invalid> {
         if let Some(name) = self.name.as_mut() {
@@ -135,7 +144,10 @@ fn read(connection: &Connection, id: &str) -> Result<Option<Value>, String> {
 
 /// Inserts a validated shooter and returns its row.
 pub(super) fn create(connection: &Connection, patch: &ShooterPatch) -> Result<Value, String> {
-    let id = uuid::Uuid::now_v7().to_string();
+    insert(connection, &uuid::Uuid::now_v7().to_string(), patch)
+}
+
+fn insert(connection: &Connection, id: &str, patch: &ShooterPatch) -> Result<Value, String> {
     let prefs = Value::Object(patch.prefs.clone().unwrap_or_default()).to_string();
     connection
         .execute(
@@ -154,7 +166,51 @@ pub(super) fn create(connection: &Connection, patch: &ShooterPatch) -> Result<Va
             ],
         )
         .map_err(error)?;
-    read(connection, &id)?.ok_or_else(|| "The new shooter was not stored".to_owned())
+    read(connection, id)?.ok_or_else(|| "The new shooter was not stored".to_owned())
+}
+
+fn name_only(name: &str) -> ShooterPatch {
+    ShooterPatch {
+        name: Some(name.to_owned()),
+        ..ShooterPatch::default()
+    }
+}
+
+/// The shooter `id`. A stored shooter keeps its fields. If the library has
+/// none, it gets one with this id and the validated `name` (FR-HUB-008).
+pub(super) fn with_id(connection: &Connection, id: &str, name: &str) -> Result<Value, String> {
+    match read(connection, id)? {
+        Some(row) => Ok(row),
+        None => insert(connection, id, &name_only(name)),
+    }
+}
+
+/// The active shooter with the validated `name`, without a difference
+/// between small and capital letters, or a new shooter (FR-HUB-008).
+///
+/// Two lanes can have a shooter with one name each, and a hub gets both
+/// with their sessions. Then the shooter with the newest session applies,
+/// else the newest shooter.
+pub(super) fn named(connection: &Connection, name: &str) -> Result<Value, String> {
+    let wanted = name.to_lowercase();
+    let rows: Vec<(String, String)> = connection
+        .prepare(
+            "SELECT id,name FROM shooter WHERE archived=0 ORDER BY
+            (SELECT max(started_utc) FROM session WHERE shooter_id=shooter.id) DESC NULLS LAST,
+            created_utc DESC,id DESC",
+        )
+        .map_err(error)?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        .map_err(error)?
+        .collect::<Result<_, _>>()
+        .map_err(error)?;
+    let found = rows
+        .into_iter()
+        .find(|(_, stored)| stored.to_lowercase() == wanted);
+    match found {
+        Some((id, _)) => read(connection, &id).map(Option::unwrap_or_default),
+        None => create(connection, &name_only(name)),
+    }
 }
 
 /// Applies a validated patch. Returns `Null` for an unknown id.
@@ -255,6 +311,60 @@ mod tests {
             Some("archived")
         );
         assert!(serde_json::from_value::<ShooterPatch>(json!({"colour": "red"})).is_err());
+    }
+
+    /// FR-HUB-008: a name finds the shooter again. With two shooters of one
+    /// name, the shooter with the newest session applies.
+    #[tokio::test]
+    async fn fr_hub_008_a_name_or_an_id_finds_the_shooter_again() {
+        let folder = std::env::temp_dir().join(format!("oosst-named-{}", uuid::Uuid::now_v7()));
+        let path = folder.join("oosst.db");
+        let (_store, writer) = HistoryStore::open(path.clone()).expect("database");
+        let id = |row: &Value| row["id"].as_str().expect("id").to_owned();
+        let ziga = writer.shooter_named("Žiga".into()).await.expect("new");
+        let again = writer.shooter_named("žIGA".into()).await.expect("again");
+        assert_eq!(again, ziga, "one shooter, and the first spelling stays");
+
+        // A shooter of a hub gets its id. The stored name stays.
+        let hub = writer
+            .shooter_with_id("hub-1".into(), "Žiga".into())
+            .await
+            .expect("with id");
+        assert_eq!((id(&hub), &hub["name"]), ("hub-1".into(), &json!("Žiga")));
+        let kept = writer
+            .shooter_with_id("hub-1".into(), "Other".into())
+            .await
+            .expect("kept");
+        assert_eq!(kept, hub);
+
+        // The newer shooter applies until the older one has a session.
+        let found = writer.shooter_named("Žiga".into()).await.expect("found");
+        assert_eq!(id(&found), "hub-1");
+        let session = Snapshot {
+            session_id: Some("s-1".into()),
+            status: "ended".into(),
+            target_id: "issf_10m_air_pistol".into(),
+            input_mode: "simulator".into(),
+            ..Default::default()
+        };
+        writer.save(session, Vec::new()).await.expect("session");
+        Connection::open(&path)
+            .expect("database")
+            .execute("UPDATE session SET shooter_id=?1", [&id(&ziga)])
+            .expect("link");
+        let found = writer.shooter_named("Žiga".into()).await.expect("found");
+        assert_eq!(id(&found), id(&ziga));
+
+        // An archived shooter does not come back by its name.
+        for row in [&ziga, &hub] {
+            writer
+                .shooter_update(id(row), patch(json!({"archived": true})))
+                .await
+                .expect("archived");
+        }
+        let new = writer.shooter_named("Žiga".into()).await.expect("new");
+        assert!(id(&new) != id(&ziga) && id(&new) != "hub-1");
+        let _ = std::fs::remove_dir_all(&folder);
     }
 
     /// FR-PRO-001: create, edit, archive and unarchive. The archived

@@ -83,6 +83,82 @@ async fn wait_for(hub: u16, what: &str, done: impl Fn(&Value) -> bool) {
     }
 }
 
+/// Adds the station to the hub, pairs them and gives the station id.
+async fn pair(hub: u16, station: u16) -> String {
+    let url = json!({"url": format!("http://127.0.0.1:{station}/")});
+    let (status, entry) = json_request(hub, "POST", "/api/v1/hub/stations", Some(url)).await;
+    assert_eq!(status, 200, "{entry}");
+    let station_id = entry["station_id"].as_str().expect("station id").to_owned();
+    let role = json!({"role": "coach"});
+    let (status, pairing) =
+        json_request(station, "POST", "/api/v1/pairing/start", Some(role)).await;
+    assert_eq!(status, 200, "{pairing}");
+    let pin = json!({"pin": pairing["pin"]});
+    let path = format!("/api/v1/hub/stations/{station_id}/pair");
+    let (status, paired) = json_request(hub, "POST", &path, Some(pin)).await;
+    assert_eq!(status, 200, "{paired}");
+    station_id
+}
+
+/// FR-HUB-008: one person on two lanes is one shooter on both lanes and in
+/// the library of the hub.
+#[tokio::test]
+async fn fr_hub_008_the_shooter_of_each_lane_comes_from_the_hub() {
+    let folders = ["shooter-lane-1", "shooter-lane-2", "shooter-hub"].map(folder);
+    let mut lanes = [
+        start(&folders[0], &["--simulate", SHOTS]).await,
+        start(&folders[1], &["--simulate", SHOTS]).await,
+    ];
+    let mut hub = start_with_default_library(&folders[2], &["--hub"]).await;
+    let mut ids = Vec::new();
+    for lane in &lanes {
+        ids.push(pair(hub.port, lane.port).await);
+    }
+    let mut shooters = json!({});
+    shooters[&ids[0]] = json!(" Ana ");
+    shooters[&ids[1]] = json!("ana");
+    let command = json!({"station_ids": ids, "name": "session.new", "shooters": shooters,
+        "args": {"title": "Match", "input_mode": "simulator"}});
+    let path = "/api/v1/hub/range/command";
+    let (status, answer) = json_request(hub.port, "POST", path, Some(command)).await;
+    assert_eq!(status, 200, "{answer}");
+    assert_eq!(answer["applied"], 2, "{answer}");
+
+    let (_, known) = json_request(hub.port, "GET", "/api/v1/shooters", None).await;
+    let known = known["shooters"].as_array().expect("shooters");
+    assert_eq!(known.len(), 1, "one shooter of the hub: {known:?}");
+    let ana = &known[0]["id"];
+    let mut sessions = Vec::new();
+    for lane in &lanes {
+        let (_, session) = json_request(lane.port, "GET", "/api/v1/session", None).await;
+        assert_eq!(session["shooter_name"], "Ana", "{session}");
+        assert_eq!(&session["shooter_id"], ana, "{session}");
+        sessions.push(session["session_id"].as_str().expect("id").to_owned());
+        let end = json!({"name": "session.end"});
+        let (status, body) =
+            json_request(lane.port, "POST", "/api/v1/session/action", Some(end)).await;
+        assert_eq!(status, 200, "{body}");
+    }
+    wait_for(hub.port, "both sessions", |list| {
+        list["collect"]["imported"] == 2
+    })
+    .await;
+    let (_, stored) = json_request(hub.port, "GET", "/api/v1/history/sessions", None).await;
+    let stored = stored.as_array().expect("sessions");
+    assert_eq!(stored.len(), 2, "{stored:?}");
+    for session in stored {
+        assert_eq!(&session["shooter_id"], ana, "{session}");
+    }
+
+    for lane in &mut lanes {
+        let _ = lane.child.kill();
+    }
+    let _ = hub.child.kill();
+    for folder in &folders {
+        let _ = std::fs::remove_dir_all(folder);
+    }
+}
+
 #[tokio::test]
 async fn fr_hub_007_hub_collects_a_finished_session_of_a_paired_station() {
     let station_folder = folder("collect-station");
@@ -91,18 +167,7 @@ async fn fr_hub_007_hub_collects_a_finished_session_of_a_paired_station() {
     let mut hub = start_with_default_library(&hub_folder, &["--hub"]).await;
     let id = record(station.port).await;
 
-    let url = json!({"url": format!("http://127.0.0.1:{}/", station.port)});
-    let (status, entry) = json_request(hub.port, "POST", "/api/v1/hub/stations", Some(url)).await;
-    assert_eq!(status, 200, "{entry}");
-    let station_id = entry["station_id"].as_str().expect("station id").to_owned();
-    let role = json!({"role": "coach"});
-    let (status, pairing) =
-        json_request(station.port, "POST", "/api/v1/pairing/start", Some(role)).await;
-    assert_eq!(status, 200, "{pairing}");
-    let pin = json!({"pin": pairing["pin"]});
-    let path = format!("/api/v1/hub/stations/{station_id}/pair");
-    let (status, paired) = json_request(hub.port, "POST", &path, Some(pin)).await;
-    assert_eq!(status, 200, "{paired}");
+    pair(hub.port, station.port).await;
 
     // The hub collects every 10 s.
     let deadline = Instant::now() + Duration::from_secs(40);

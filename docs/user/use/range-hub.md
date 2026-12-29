@@ -61,9 +61,10 @@ The **Results** table below the tiles shows each lane with the shooter, the disc
 1. Select the lanes: use the check box on each tile, or click **Select all**. The bar shows how many lanes you selected.
 2. If a lane has a session, click **End**, then **End the selected lanes**. The lane ends its session and keeps the shots.
 3. Select the **Preset of a new session**, for example **ISSF 10 m Air Pistol – Qualification**.
-4. Click **New session**. Each selected lane opens a session with this preset. The session is ready, but it does not start yet.
-5. Click **Start** when the range officer gives the start. All selected lanes start at the same time. The bar shows the time between the starts, for example "within 6 ms".
-6. Use **Next phase**, **Pause**, **Resume** and **End** in the same way.
+4. In **Shooters of a new session**, type the name of the shooter on each lane. The field suggests the names that the hub knows, and it shows the last shooter of the lane. Check each name before you continue. Leave a field empty for a session without a shooter.
+5. Click **New session**. Each selected lane opens a session with this preset. The session is ready, but it does not start yet.
+6. Click **Start** when the range officer gives the start. All selected lanes start at the same time. The bar shows the time between the starts, for example "within 6 ms".
+7. Use **Next phase**, **Pause**, **Resume** and **End** in the same way.
 
 When a lane does not do a command, its tile shows **Refused:** and the reason from the station. For example, a lane without calibration cannot open a camera session. The other lanes do the command.
 
@@ -74,6 +75,8 @@ The hub copies each finished session of each paired lane. Each lane keeps its ow
 1. Click **History** at the top of the hub page. The hub shows its History with the sessions of all lanes.
 2. Click a session to see the shots, the scores and the replay. See [History and replay](history-and-replay.md).
 3. Click **Lanes** to go back to the tiles. The lanes stay connected.
+
+The sessions of one shooter are together in the History, also when this person used different lanes: select the shooter in the filter.
 
 A finished session shows in the History of the hub some seconds after its end.
 

@@ -244,3 +244,70 @@ async fn fr_ses_001_the_default_preset_can_be_a_custom_preset() {
     let (status, answer) = json_request(port, "POST", "/api/v1/session", request()).await;
     assert_eq!(status, 400, "{answer}");
 }
+
+/// FR-HUB-008: `session.new` takes the id and the name of a shooter of a
+/// hub. The station makes this shooter one time, and a refused setup makes
+/// no shooter.
+#[tokio::test]
+async fn fr_hub_008_new_session_takes_the_shooter_of_a_hub() {
+    let folder = folder("hub-shooter");
+    let station = start(&folder, &[]).await;
+    let port = station.port;
+    let new =
+        |shooter: Value| json!({"title": "Lane", "input_mode": "simulator", "shooter": shooter});
+    let count = || async move {
+        let path = "/api/v1/shooters?include_archived=true";
+        let (_, list) = json_request(port, "GET", path, None).await;
+        list["shooters"].as_array().map_or(0, Vec::len)
+    };
+    let mut both = new(json!({"id": "hub-1", "name": "Ana"}));
+    both["shooter_id"] = json!("hub-1");
+    for (body, message) in [
+        (both, "not both"),
+        (new(json!({"id": "a b", "name": "Ana"})), "shooter id"),
+        (
+            new(json!({"id": "hub-1", "name": " "})),
+            "must not be empty",
+        ),
+    ] {
+        let (status, text) = http(port, "POST", "/api/v1/session", Some(&body))
+            .await
+            .expect("request");
+        let text = String::from_utf8_lossy(&text);
+        assert_eq!(status, 400, "{body}: {text}");
+        assert!(text.contains(message), "{body}: {text}");
+    }
+    assert_eq!(count().await, 0);
+
+    let ana = new(json!({"id": "hub-1", "name": " Ana "}));
+    let (status, session) = json_request(port, "POST", "/api/v1/session", Some(ana)).await;
+    assert_eq!(status, 200, "{session}");
+    assert_eq!(session["shooter_id"], "hub-1");
+    assert_eq!(session["shooter_name"], "Ana");
+    assert_eq!(count().await, 1);
+
+    // The session runs: the station refuses the next one and its shooter.
+    let bor = new(json!({"id": "hub-2", "name": "Bor"}));
+    let (status, _) = json_request(port, "POST", "/api/v1/session", Some(bor)).await;
+    assert_eq!(status, 409);
+    assert_eq!(count().await, 1);
+    end(port).await;
+
+    // The shooter of the station keeps its fields.
+    let path = "/api/v1/shooters/hub-1";
+    let patch = |body: Value| json_request(port, "PATCH", path, Some(body));
+    assert_eq!(patch(json!({"name": "Ana K."})).await.0, 200);
+    let ana = new(json!({"id": "hub-1", "name": "Ana"}));
+    let (status, session) = json_request(port, "POST", "/api/v1/session", Some(ana.clone())).await;
+    assert_eq!(status, 200, "{session}");
+    assert_eq!(session["shooter_name"], "Ana K.");
+    assert_eq!(count().await, 1);
+    end(port).await;
+
+    assert_eq!(patch(json!({"archived": true})).await.0, 200);
+    let (status, text) = http(port, "POST", "/api/v1/session", Some(&ana))
+        .await
+        .expect("request");
+    assert_eq!(status, 400);
+    assert!(String::from_utf8_lossy(&text).contains("archived"));
+}
