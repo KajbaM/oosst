@@ -15,7 +15,7 @@
 use super::circle::{self, Circle};
 use super::d1::clip_roi;
 use super::debug::{DebugRequest, DetectorDebug};
-use super::denoise::noise_level;
+use super::denoise::fine_noise_level;
 use super::types::{Candidate, Detector, Hints, LumaFrame, Method, Quality, Roi};
 use crate::settings::{D2Settings, FixedRadius, Settings};
 use rand_chacha::ChaCha8Rng;
@@ -37,7 +37,7 @@ const AMBIGUOUS_SPACING: f64 = 0.15;
 /// The default of `d2.min_gradient` applies from a contrast of 40 levels.
 const DIM_GRADIENT: f64 = 0.1;
 /// This needs a contrast of at least this number of noise levels.
-const DIM_CONTRAST: f64 = 4.0;
+const DIM_CONTRAST: f64 = 3.5;
 /// A result with this confidence needs no second fit for dim light.
 const DIM_CONFIDENCE: f64 = 0.7;
 /// Minimum inliers for a valid result (docs/08 §4.2 step 6).
@@ -264,7 +264,7 @@ impl D2 {
     fn dim_gradient(&self, frame: &LumaFrame<'_>, roi: &Roi, hints: &Hints) -> Option<f64> {
         let contrast = hints.initial?.quality.contrast?;
         let gradient = DIM_GRADIENT * contrast;
-        let noise = || f64::from(noise_level(frame, &clip_roi(frame, roi)).max(1));
+        let noise = || fine_noise_level(frame, &clip_roi(frame, roi)).max(1.0);
         (gradient < self.settings.min_gradient && contrast >= DIM_CONTRAST * noise())
             .then_some(gradient)
     }

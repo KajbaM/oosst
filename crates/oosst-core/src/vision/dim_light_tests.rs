@@ -109,6 +109,38 @@ fn fr_det_020_finds_the_disc_in_very_dim_light() {
     }
 }
 
+/// The number of 40 frames in which the tracker does not see the disc.
+fn missed(paper: f64, sigma: f64) -> usize {
+    let scene = Scene {
+        paper,
+        sigma,
+        blur: 0.5,
+        grain: true,
+        target: true,
+    };
+    let seen = |seed: &u64| {
+        let (data, (u, v)) = render(*seed, &scene);
+        let [track, _] = detect(&data, (u, v));
+        track.is_some_and(|disc| libm::hypot(disc.u - u, disc.v - v) < 1.5)
+    };
+    (0..40).filter(|seed| !seen(seed)).count()
+}
+
+/// The noise of these scenes is near the limit of the rule for dim light.
+///
+/// | Rule | Paper 20, σ 4 | Paper 18, σ 4.5 |
+/// |---|---|---|
+/// | 3.5 noise levels with fractions | 0 | 9 |
+/// | 4 noise levels with fractions | 0 | 27 |
+/// | 3.5 whole noise levels | 0 | 18 |
+/// | 4 whole noise levels | 7 | 40 |
+#[test]
+fn fr_det_020_the_disc_does_not_go_away_in_single_frames() {
+    assert_eq!(missed(20.0, 4.0), 0);
+    let missed = missed(18.0, 4.5);
+    assert!(missed <= 12, "{missed} of 40 frames without the disc");
+}
+
 /// Noise also makes dark areas with a small contrast. They are no discs.
 #[test]
 fn fr_det_020_noise_on_a_dim_wall_is_no_disc() {
