@@ -118,6 +118,56 @@ describe('FR-HUB-005 presets of the range bar', () => {
     expect(container.textContent).not.toContain('An ended session cannot continue');
   });
 
+  it('fr_hub_021_a_silent_lane_locks_the_commands_for_1_s_only', async () => {
+    const answers: { name: string; resolve: (response: Response) => void }[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((path: string, init?: RequestInit) => {
+        if (!path.endsWith('/range/command')) return Promise.resolve(Response.json([]));
+        const { name } = JSON.parse(String(init?.body)) as { name: string };
+        return new Promise<Response>((resolve) => answers.push({ name, resolve }));
+      }),
+    );
+    const nothing = () => undefined;
+    const results: string[] = [];
+    const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+    const button = (text: string) =>
+      [...container.querySelectorAll('button')].find((item) => item.textContent === text)!;
+    const status = () => container.querySelector('[role="status"]')?.textContent;
+    const answer = async (index: number, applied: number) => {
+      const { name, resolve } = answers[index];
+      resolve(Response.json({ name, applied, spread_us: null, lanes: [] }));
+      await wait(10);
+    };
+    act(() =>
+      root.render(
+        <RangeBar
+          selected={[lane('a'), lane('b')]}
+          total={2}
+          onSelectAll={nothing}
+          onClear={nothing}
+          onResult={(result) => results.push(result.name)}
+        />,
+      ),
+    );
+    act(() => button('Start').click());
+    await wait(900);
+    expect(button('Pause').disabled).toBe(true);
+    await wait(200);
+    expect(button('Pause').disabled).toBe(false);
+    expect(status()).toMatch(/^Start: a lane did not answer yet/);
+    act(() => button('Pause').click());
+    // The late answer of the first command changes nothing.
+    await answer(0, 1);
+    expect(results).toEqual([]);
+    expect(button('Pause').disabled).toBe(true);
+    await answer(1, 1);
+    expect(answers.map(({ name }) => name)).toEqual(['session.start', 'session.pause']);
+    expect(results).toEqual(['session.pause']);
+    expect(status()).toMatch(/^Pause: applied on 1/);
+    expect(button('Pause').disabled).toBe(false);
+  });
+
   it('fr_hub_020_the_setup_is_open_only_while_the_lanes_can_get_a_session', async () => {
     vi.stubGlobal(
       'fetch',

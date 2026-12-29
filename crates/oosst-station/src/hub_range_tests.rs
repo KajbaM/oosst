@@ -202,6 +202,62 @@ async fn fr_hub_005_a_lane_that_refuses_is_shown_with_the_reason() {
     );
 }
 
+/// A lane that accepts the connection and never answers does not hold the
+/// other lanes, and it gets no second command before its answer.
+#[tokio::test]
+async fn fr_hub_021_a_silent_lane_gets_one_command_at_a_time() {
+    let good = station_named("s-1", false).await;
+    let silent = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    let silent_addr = silent.local_addr().expect("address");
+    let hub = hub(&[("s-1", good.addr, true), ("s-2", silent_addr, true)]).await;
+    let ids = json!(["s-1", "s-2"]);
+    let first = tokio::spawn(range(
+        hub,
+        json!({"station_ids": ids, "name": "session.new", "args": new_match()}),
+    ));
+    // The good lane has the session; the silent lane has the request.
+    let _open = silent.accept().await.expect("accept");
+    let created = tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            let (_, session) = http(good.addr, "GET", "/api/v1/session", None).await;
+            if !session["session_id"].is_null() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    });
+    created.await.expect("the good lane gets the session");
+    // The last answer of the good lane can still be on its way to the hub.
+    let started = tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            let body = json!({"station_ids": ids, "name": "session.start"});
+            let (status, answer) = range(hub, body).await;
+            assert_eq!(status, 200, "{answer}");
+            assert!(!first.is_finished(), "the first command still waits");
+            assert_eq!(answer["lanes"][1]["error"]["code"], "lane_busy", "{answer}");
+            assert!(answer["lanes"][1]["status"].is_null(), "{answer}");
+            if answer["lanes"][0]["ok"] == true {
+                break;
+            }
+            assert_eq!(answer["lanes"][0]["error"]["code"], "lane_busy", "{answer}");
+        }
+    });
+    started.await.expect("the good lane starts");
+    let (_, session) = http(good.addr, "GET", "/api/v1/session", None).await;
+    assert_eq!(session["status"], "running", "{session}");
+    // After the time-out, the hub sends to the silent lane again.
+    let (status, answer) = first.await.expect("first command");
+    assert_eq!(status, 200, "{answer}");
+    assert_eq!(answer["applied"], 1, "{answer}");
+    assert_eq!(
+        answer["lanes"][1]["error"]["code"], "station_timeout",
+        "{answer}"
+    );
+    drop(silent);
+    let (_, answer) = range(hub, json!({"station_ids": ["s-2"], "name": "session.end"})).await;
+    assert_ne!(answer["lanes"][0]["error"]["code"], "lane_busy", "{answer}");
+}
+
 #[tokio::test]
 async fn fr_hub_005_range_command_checks_the_body_and_the_mode() {
     let lane = station_named("s-1", false).await;

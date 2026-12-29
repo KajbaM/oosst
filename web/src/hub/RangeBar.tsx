@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { errorMessage, requestJson } from '../api';
 import { t, type MessageKey } from '../i18n';
 import type { PresetSummary, Shooter } from '../types';
@@ -17,6 +17,8 @@ import {
 
 /** The time before the next read of the presets after a failed read. */
 const PRESETS_RETRY_MS = 5_000;
+/** The longest time that a command without an answer of each lane locks the buttons. */
+const LOCK_MS = 1_000;
 
 /**
  * The range bar of the hub view (FR-HUB-005, docs/13 §5.4): the lane
@@ -60,7 +62,11 @@ export default function RangeBar({
   const ready = selected.length > 0 && !selected.some((lane) => lane.inProgress);
   const [choice, setChoice] = useState<{ ready: boolean; open: boolean } | null>(null);
   const open = choice?.ready === ready ? choice.open : ready;
-  const [busy, setBusy] = useState(false);
+  // A silent lane answers with a time-out after some seconds. The other
+  // lanes must take the next command before that (FR-HUB-021).
+  const [busy, setBusy] = useState<{ name: RangeCommandName; slow: boolean } | null>(null);
+  const locked = busy !== null && !busy.slow;
+  const newest = useRef(0);
   // An ended session cannot continue, so End asks first.
   const [ending, setEnding] = useState(false);
   const [result, setResult] = useState<RangeResult | null>(null);
@@ -68,7 +74,10 @@ export default function RangeBar({
 
   const send = (name: RangeCommandName) => {
     const preset = presets.find((item) => item.id === presetId) ?? null;
-    setBusy(true);
+    const number = ++newest.current;
+    const isNewest = () => number === newest.current;
+    setBusy({ name, slow: false });
+    const lock = window.setTimeout(() => isNewest() && setBusy({ name, slow: true }), LOCK_MS);
     setEnding(false);
     setError(null);
     requestJson<unknown>('/api/v1/hub/range/command', {
@@ -85,13 +94,18 @@ export default function RangeBar({
       .then((answer) => {
         const parsed = parseRangeAnswer(answer);
         if (!parsed) throw new Error(t('hub.range.badAnswer'));
-        setResult(parsed);
-        onResult(parsed);
         // The hub can have new shooters now.
         if (name === 'session.new') shooters.reload();
+        // The newer command tells which lane still owes an answer.
+        if (!isNewest()) return;
+        setResult(parsed);
+        onResult(parsed);
       })
-      .catch((reason: unknown) => setError(errorMessage(reason)))
-      .finally(() => setBusy(false));
+      .catch((reason: unknown) => isNewest() && setError(errorMessage(reason)))
+      .finally(() => {
+        window.clearTimeout(lock);
+        if (isNewest()) setBusy(null);
+      });
   };
 
   const commandLabel = (name: string) => t(`hub.range.cmd.${name}` as MessageKey);
@@ -99,7 +113,7 @@ export default function RangeBar({
     <button
       key={name}
       type="button"
-      disabled={busy || selected.length === 0 || (name === 'session.new' && !presetId)}
+      disabled={locked || selected.length === 0 || (name === 'session.new' && !presetId)}
       onClick={() => (name === 'session.end' ? setEnding(true) : send(name))}
     >
       {commandLabel(name)}
@@ -153,7 +167,7 @@ export default function RangeBar({
       {ending && selected.length > 0 && (
         <div className="hub-range-row" role="group" aria-label={t('hub.range.endQuestion')}>
           <span>{t('hub.range.endHelp')}</span>
-          <button type="button" disabled={busy} onClick={() => send('session.end')}>
+          <button type="button" disabled={locked} onClick={() => send('session.end')}>
             {t('hub.range.endConfirm', { count: selected.length })}
           </button>
           <button type="button" onClick={() => setEnding(false)}>
@@ -161,7 +175,12 @@ export default function RangeBar({
           </button>
         </div>
       )}
-      {result && (
+      {busy?.slow && (
+        <p className="hub-range-result" role="status">
+          {t('hub.range.waiting', { command: commandLabel(busy.name) })}
+        </p>
+      )}
+      {result && !busy?.slow && (
         <p className="hub-range-result" role="status">
           {result.spreadMs !== null
             ? t('hub.range.appliedWithin', {
