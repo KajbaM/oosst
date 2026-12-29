@@ -5,7 +5,7 @@
 //! the request, so the owner rule of docs/14 §9 holds. The station never
 //! reads a header such as `X-Forwarded-For` for this decision. A
 //! non-loopback peer gets the role of its client token (`Authorization:
-//! Bearer`, or the cookie `oosst_token` for `GET`), else no role. A token
+//! Bearer`, or the token cookie for `GET`), else no role. A token
 //! gives `owner` only on a `--headless` station after the owner claim
 //! (FR-NET-003, Q-PI-4).
 //!
@@ -405,9 +405,9 @@ fn peer_role(request: &Request) -> Option<Role> {
 }
 
 /// The client token of a request (docs/17 §2): the `Authorization:
-/// Bearer` header, else the cookie `oosst_token` of a `GET` or `HEAD`
-/// request. A request with an `Authorization` header never uses the
-/// cookie, so a wrong header is refused (fail closed).
+/// Bearer` header, else the token cookie of a `GET` or `HEAD` request. A
+/// request with an `Authorization` header never uses the cookie, so a
+/// wrong header is refused (fail closed).
 fn token(request: &Request) -> Option<&str> {
     let headers = request.headers();
     if headers.contains_key(header::AUTHORIZATION) {
@@ -416,12 +416,18 @@ fn token(request: &Request) -> Option<&str> {
     if !matches!(*request.method(), Method::GET | Method::HEAD) {
         return None;
     }
+    cookie(headers, &token_cookie(request)).or_else(|| cookie(headers, TOKEN_COOKIE))
+}
+
+/// The value of the cookie `name`.
+fn cookie<'a>(headers: &'a axum::http::HeaderMap, name: &str) -> Option<&'a str> {
     headers
         .get_all(header::COOKIE)
         .iter()
         .filter_map(|value| value.to_str().ok())
         .flat_map(|value| value.split(';'))
-        .find_map(|pair| pair.trim().strip_prefix(TOKEN_COOKIE))
+        .filter_map(|pair| pair.trim().split_once('='))
+        .find_map(|(key, value)| (key == name).then_some(value))
 }
 
 /// The token of the `Authorization: Bearer` header, else `None`.
@@ -431,8 +437,22 @@ pub fn bearer(headers: &axum::http::HeaderMap) -> Option<&str> {
     scheme.eq_ignore_ascii_case("bearer").then(|| token.trim())
 }
 
-/// The cookie name with its `=`.
-const TOKEN_COOKIE: &str = "oosst_token=";
+/// The cookie of a client that paired before 2026-12-29.
+const TOKEN_COOKIE: &str = "oosst_token";
+
+/// The name of the token cookie (FR-NET-015), for example
+/// `oosst_token_8080`. A browser sends a cookie to each port of a host.
+/// With one name for all ports, a pairing with the range hub replaced the
+/// cookie of the station on the same computer.
+pub fn token_cookie(request: &Request) -> String {
+    request
+        .extensions()
+        .get::<std::sync::Arc<crate::security::Policy>>()
+        .map_or_else(
+            || TOKEN_COOKIE.to_owned(),
+            |policy| format!("{TOKEN_COOKIE}_{}", policy.port()),
+        )
+}
 
 /// Stores `last_seen_utc` through the history writer. The request does
 /// not wait for it.

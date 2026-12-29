@@ -7,8 +7,8 @@ import { t } from './i18n';
  * A paired browser keeps its client token in localStorage under
  * `oosst.v1.client_token`. The REST client sends it in the `Authorization`
  * header with the `Bearer` scheme, and the stream client sends it in
- * `hello.data.token`. The station also sets the `HttpOnly` cookie
- * `oosst_token` at pairing. Media `GET` requests use the cookie, because an
+ * `hello.data.token`. The station also sets an `HttpOnly` cookie
+ * at pairing (FR-NET-015). Media `GET` requests use the cookie, because an
  * `<img>` or `<audio>` element cannot send a header. A state-changing request
  * needs the header, so the client keeps the token itself.
  */

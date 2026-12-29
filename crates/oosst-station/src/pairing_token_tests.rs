@@ -320,3 +320,61 @@ async fn fr_net_003_paired_viewer_receives_signal_cues() {
     assert_eq!(cue["ch"], "timer", "{cue}");
     assert!(cue["data"]["value"].is_string(), "{cue}");
 }
+
+/// The `Set-Cookie` pair (`name=value`) of a new pairing with `rig`.
+async fn paired_cookie(rig: &Rig, id: &str) -> String {
+    let pin = pin_of(&start(rig, "coach").await);
+    let (status, paired, head) = post(rig.remote, COMPLETE, &client(("pin", &pin), id)).await;
+    assert_eq!(status, 200, "{paired}");
+    let token = paired["client_token"].as_str().expect("token");
+    let name = head
+        .lines()
+        .find_map(|line| line.strip_prefix("set-cookie: "))
+        .and_then(|cookie| cookie.split_once('='))
+        .map(|(name, _)| name.to_owned())
+        .expect("cookie");
+    format!("{name}={token}")
+}
+
+#[tokio::test]
+async fn fr_net_015_two_stations_of_one_computer_keep_their_pairings() {
+    // A browser has one cookie store for all ports of a host: a cookie
+    // with a known name replaces the old one.
+    let (station, hub) = (rig().await, rig().await);
+    let first = paired_cookie(&station, "tablet").await;
+    let second = paired_cookie(&hub, "tablet").await;
+    assert_ne!(first.split('=').next(), second.split('=').next());
+    let both = format!("{first}; {second}");
+    for to in [station.remote, hub.remote] {
+        let (status, body) = call(
+            to,
+            "GET",
+            "/api/v1/session",
+            &format!("Cookie: {both}\r\n"),
+            "",
+        )
+        .await;
+        assert_eq!(status, 200, "{body}");
+        socket(to, &[("cookie", both.clone())])
+            .await
+            .expect("upgrade");
+    }
+    // The cookie of the other port alone gives no role.
+    let other = format!("Cookie: {second}\r\n");
+    let (status, body) = call(station.remote, "GET", "/api/v1/session", &other, "").await;
+    assert_eq!((status, error_code(&body)), (401, "unauthorized"), "{body}");
+}
+
+#[tokio::test]
+async fn fr_net_015_a_client_with_the_cookie_of_an_older_version_stays_paired() {
+    let rig = rig().await;
+    let token = pair(&rig, "coach", "coach-old").await;
+    let old = format!("Cookie: oosst_token={token}\r\n");
+    let (status, body) = call(rig.remote, "GET", "/api/v1/session", &old, "").await;
+    assert_eq!(status, 200, "{body}");
+    // The cookie with the port comes first, also when it is second in the line.
+    let port = rig.remote.port();
+    let both = format!("Cookie: oosst_token=AAAA; oosst_token_{port}={token}\r\n");
+    let (status, body) = call(rig.remote, "GET", "/api/v1/session", &both, "").await;
+    assert_eq!(status, 200, "{body}");
+}

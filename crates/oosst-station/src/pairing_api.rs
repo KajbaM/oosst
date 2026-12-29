@@ -5,14 +5,14 @@
 //! - `DELETE /api/v1/pairing` (owner): ends the open pairing (FR-NET-014).
 //! - `POST /api/v1/pairing/complete` (public) `{pin|one_time_token,
 //!   client_id, client_name}`: gives `client_token`, `role` and
-//!   `client_id`, and sets the cookie `oosst_token`.
+//!   `client_id`, and sets the token cookie (FR-NET-015).
 //! - `GET /api/v1/pairing/clients` (owner): the paired clients.
 //! - `DELETE /api/v1/pairing/clients/{client_id}` (owner): revoke.
 //! - `GET /api/v1/pairing/claim` (public): `{open, closes_in_s}`.
 //! - `POST /api/v1/pairing/claim` (public) `{client_id, client_name}`:
 //!   the owner claim of a `--headless` station (Q-PI-4). 201 with
 //!   `client_token`, `role` `owner` and `client_id`, and the cookie
-//!   `oosst_token`; 409 `claim_closed` when no claim is possible.
+//!   of the token; 409 `claim_closed` when no claim is possible.
 //!
 //! The pairing events go on the `log` channel (FR-UI-004):
 //! `pairing.paired`, `pairing.ended` (5 wrong PINs or tokens) and
@@ -50,7 +50,7 @@ use std::{
 pub(crate) const MAX_BODY: usize = 4096;
 /// The longest `client_id` and `client_name`, in characters.
 const MAX_NAME: usize = 64;
-/// The life of the cookie `oosst_token`: 1 year. The browser keeps the
+/// The life of the token cookie: 1 year. The browser keeps the
 /// cookie after a restart. Revoke refuses it at once (docs/17 §2).
 pub const COOKIE_MAX_AGE_S: u32 = 31_536_000;
 
@@ -230,6 +230,7 @@ pub async fn complete(State(state): State<AppState>, request: Request) -> Respon
 
 async fn complete_inner(state: AppState, request: Request) -> Result<Response, ApiError> {
     let ip = peer_ip(&request);
+    let cookie = crate::access::token_cookie(&request);
     if state.pairing.attempt(ip) == Err(Refusal::RateLimited) {
         tracing::info!(%ip, "pairing attempt refused: rate limit");
         return Err(rate_limited());
@@ -291,6 +292,7 @@ async fn complete_inner(state: AppState, request: Request) -> Result<Response, A
         &request.client_id,
         &request.client_name,
         ip,
+        &cookie,
     )
     .await
 }
@@ -374,6 +376,7 @@ pub async fn claim(State(state): State<AppState>, request: Request) -> Response 
 
 async fn claim_inner(state: &AppState, request: Request) -> Result<Response, ApiError> {
     let ip = peer_ip(&request);
+    let cookie = crate::access::token_cookie(&request);
     if state.pairing.attempt(ip) == Err(Refusal::RateLimited) {
         tracing::info!(%ip, "owner claim refused: rate limit");
         return Err(rate_limited());
@@ -407,6 +410,7 @@ async fn claim_inner(state: &AppState, request: Request) -> Result<Response, Api
         &request.client_id,
         &request.client_name,
         ip,
+        &cookie,
     )
     .await;
     state.pairing.claim_done();
@@ -425,6 +429,7 @@ async fn store_client(
     client_id: &str,
     client_name: &str,
     ip: IpAddr,
+    cookie_name: &str,
 ) -> Result<Response, ApiError> {
     let client_name = client_name.trim().to_owned();
     let utc = history::utc_from_unix_ms(u128::try_from(granted.unix_ms).unwrap_or(0));
@@ -469,7 +474,7 @@ async fn store_client(
         "client paired"
     );
     let cookie = HeaderValue::from_str(&format!(
-        "oosst_token={}; HttpOnly; SameSite=Strict; Path=/api/v1; Max-Age={COOKIE_MAX_AGE_S}",
+        "{cookie_name}={}; HttpOnly; SameSite=Strict; Path=/api/v1; Max-Age={COOKIE_MAX_AGE_S}",
         granted.client_token
     ))
     .map_err(|_| ApiError::internal("cookie not made"))?;
