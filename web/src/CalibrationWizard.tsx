@@ -155,6 +155,7 @@ function ImageQualityPanel({ deviceId }: { deviceId: string }) {
           ok={quality.sharp}
           label={t('wizard.imageQuality.sharpness', {
             width: quality.edge_width_px == null ? '--' : quality.edge_width_px.toFixed(2),
+            limit: quality.edge_width_limit_px == null ? '--' : quality.edge_width_limit_px.toFixed(1),
           })}
         />
         <WizardCheck

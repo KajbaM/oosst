@@ -428,6 +428,8 @@ export interface CameraPerformance {
   /** Image quality of the tracked circle (FR-CAL-003); null before a detection and after a lost target. */
   image_quality?: {
     edge_width_px: number | null;
+    /** The edge width of a sharp image is below this value; absent in older stations. */
+    edge_width_limit_px?: number;
     /** Focus value of the edge width, 0 to 100 %, and the value at the limit of a sharp edge. */
     focus_pct: number | null;
     focus_target_pct: number;

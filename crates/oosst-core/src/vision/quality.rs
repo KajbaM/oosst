@@ -8,8 +8,11 @@ use super::LumaFrame;
 use libm::{cos, floor, sin};
 use serde::Serialize;
 
-/// Targets of docs/10 §6.2.
+/// The smallest limit of the edge width, px (docs/10 §6.2).
 pub const EDGE_WIDTH_MAX_PX: f64 = 2.0;
+/// The limit of the edge width as a part of the disc radius. The same lens
+/// at the same focus gives a wider edge in px on a camera with more pixels.
+pub const EDGE_WIDTH_MAX_RADII: f64 = 0.04;
 pub const CONTRAST_MIN: f64 = 0.35;
 /// Blur limit at the reference aim speed: exposure ≤ 2 ms.
 pub const BLUR_LIMIT_MM: f64 = 0.1;
@@ -50,14 +53,22 @@ pub fn focus_pct(edge_width_px: f64) -> f64 {
     (100.0 * PERFECT_EDGE_PX / edge_width_px.max(PERFECT_EDGE_PX)).clamp(0.0, 100.0)
 }
 
+/// The edge width of a sharp image is below this value, px, for a disc of
+/// the radius `r_px`.
+pub fn edge_width_limit_px(r_px: f64) -> f64 {
+    (EDGE_WIDTH_MAX_RADII * r_px).max(EDGE_WIDTH_MAX_PX)
+}
+
 /// The metrics of one frame and one detected circle.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub struct ImageQuality {
     /// Mean 10–90 % edge width, px. `None` when no profile is usable.
     pub edge_width_px: Option<f64>,
+    /// [`edge_width_limit_px`] of the circle.
+    pub edge_width_limit_px: f64,
     /// [`focus_pct`] of the edge width. `None` without an edge width.
     pub focus_pct: Option<f64>,
-    /// [`focus_pct`] at the limit [`EDGE_WIDTH_MAX_PX`]: the mark of a bar.
+    /// [`focus_pct`] at the limit: the mark of a bar.
     pub focus_target_pct: f64,
     pub contrast: Option<f64>,
     /// Blur at 50 mm/s for the exposure, nominal mm. `None` without an
@@ -223,6 +234,7 @@ pub fn image_quality(
     exposure_us: Option<f64>,
 ) -> ImageQuality {
     assess(
+        r,
         edge_width_px(frame, u, v, r),
         contrast(frame, u, v, r),
         exposure_us,
@@ -230,18 +242,21 @@ pub fn image_quality(
 }
 
 fn assess(
+    r_px: f64,
     edge_width_px: Option<f64>,
     contrast: Option<f64>,
     exposure_us: Option<f64>,
 ) -> ImageQuality {
     let blur_mm = exposure_us.filter(|value| *value > 0.0).map(blur_mm);
+    let edge_width_limit_px = edge_width_limit_px(r_px);
     ImageQuality {
         edge_width_px,
+        edge_width_limit_px,
         focus_pct: edge_width_px.map(focus_pct),
-        focus_target_pct: focus_pct(EDGE_WIDTH_MAX_PX),
+        focus_target_pct: focus_pct(edge_width_limit_px),
         contrast,
         blur_mm,
-        sharp: edge_width_px.is_some_and(|width| width < EDGE_WIDTH_MAX_PX),
+        sharp: edge_width_px.is_some_and(|width| width < edge_width_limit_px),
         contrast_ok: contrast.is_some_and(|value| value > CONTRAST_MIN),
         exposure_ok: blur_mm.is_some_and(|value| value <= BLUR_LIMIT_MM),
     }
@@ -299,6 +314,7 @@ impl QualityMeter {
             self.contrast = contrast(frame, u, v, r);
         }
         QualityUpdate::New(assess(
+            r,
             edge_width_px(frame, u, v, r),
             self.contrast,
             exposure_us,
@@ -363,6 +379,38 @@ mod tests {
         );
         assert!((quality.blur_mm.expect("blur") - 0.2).abs() < 1e-9);
         assert_eq!(image_quality(&luma, 320.3, 240.6, 50.0, None).blur_mm, None);
+    }
+
+    /// One lens at one focus, seen by cameras with more and more pixels.
+    #[test]
+    fn fr_cal_003_the_sharpness_does_not_depend_on_the_resolution() {
+        let quality = |r: f64, blur: f64| {
+            let (width, height) = (4 * r as u32, 4 * r as u32);
+            let (u, v) = (2.0 * r, 2.0 * r);
+            let data = render(&SynthParams {
+                width,
+                height,
+                u,
+                v,
+                r,
+                blur_sigma: blur * r,
+                noise_sigma: 1.0,
+                ..SynthParams::default()
+            });
+            let luma = LumaFrame::packed(width, height, &data).expect("frame");
+            image_quality(&luma, u, v, r, None)
+        };
+        for r in [50.0, 100.0, 170.0] {
+            let good = quality(r, 0.012);
+            assert!(good.sharp, "r {r}: {good:?}");
+            assert!(good.focus_pct > Some(good.focus_target_pct), "{good:?}");
+            let soft = quality(r, 0.025);
+            assert!(!soft.sharp, "r {r}: {soft:?}");
+            assert!(soft.focus_pct < Some(soft.focus_target_pct), "{soft:?}");
+        }
+        assert_eq!(edge_width_limit_px(30.0), EDGE_WIDTH_MAX_PX);
+        assert_eq!(edge_width_limit_px(50.0), EDGE_WIDTH_MAX_PX);
+        assert!((edge_width_limit_px(170.0) - 6.8).abs() < 1e-9);
     }
 
     #[test]

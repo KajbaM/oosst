@@ -219,6 +219,7 @@ test('FR-CAL-007 FR-CAL-003 chained wizard shows the image-quality checks, accep
     // (FR-CAL-003, docs/10 §6.2).
     const checks = screen.getByRole('list', { name: 'Image-quality checks' });
     await expect(checks).toContainText('Sharpness: edge width', { timeout: 20_000 });
+    await expect(checks).toContainText(/target below \d+\.\d px/);
     await expect(checks).toContainText('Contrast');
     // The simulated camera reports no exposure time: the blur has no value, and it does not fail.
     await expect(checks.getByRole('listitem').filter({ hasText: 'Motion blur at 50 mm/s' })).toContainText(
