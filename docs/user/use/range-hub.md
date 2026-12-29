@@ -54,6 +54,8 @@ Each tile shows:
 - **Round trip**: the delay between the hub and the lane,
 - the connection: **Connected**, **Connecting**, **Offline** or **Connection lost**.
 
+To see more of a lane, click the name of its station. The full view of the station opens in a new tab. The first time, the station asks for a PIN: see [Coach view on a tablet](coach-view.md).
+
 When a lane stops, its tile shows **Connection lost** and the time of the last data. The tile connects again when the lane starts again.
 
 When the clock of a lane is wrong, its tile tells how much it is behind or ahead of the hub. The sessions of this lane then get a wrong date. A Raspberry Pi without internet can have a wrong clock: see [If the clock is wrong](../install/raspberry-pi.md#if-the-clock-is-wrong).
