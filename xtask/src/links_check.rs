@@ -3,6 +3,9 @@
 //! and the root `README.md`, `CONTRIBUTING.md` and `SECURITY.md` must point
 //! to a file or a folder that exists. External links (`http:`, `https:`,
 //! `mailto:`) and in-page anchors are not checked.
+//!
+//! A scenario names the test that checks it. Each source file in backticks
+//! in `openspec/specs/` and `docs/design/` must exist too.
 
 use std::path::{Path, PathBuf};
 
@@ -82,8 +85,47 @@ pub fn broken(root: &Path) -> Vec<String> {
     out
 }
 
+/// The folders whose files a document names with the full path.
+const SOURCE_FOLDERS: [&str; 4] = ["crates/", "web/", "tools/", "xtask/"];
+/// The extensions of files that a person writes. A build makes the others.
+const SOURCE_EXTENSIONS: [&str; 8] = ["rs", "ts", "tsx", "mjs", "css", "sh", "ps1", "py"];
+
+/// The source files in backticks in a Markdown text.
+fn source_files(text: &str) -> impl Iterator<Item = &str> {
+    text.lines()
+        .flat_map(|line| line.split('`').skip(1).step_by(2))
+        .filter(|name| {
+            SOURCE_FOLDERS.iter().any(|folder| name.starts_with(folder))
+                && !name.contains(|c: char| c.is_whitespace() || "*<{".contains(c))
+                && Path::new(name)
+                    .extension()
+                    .is_some_and(|ext| SOURCE_EXTENSIONS.iter().any(|known| ext == *known))
+        })
+}
+
+/// The named source files that do not exist, as `file: name`.
+fn missing_sources(root: &Path) -> Vec<String> {
+    let mut files = Vec::new();
+    markdown_files(&root.join("openspec").join("specs"), &mut files);
+    markdown_files(&root.join("docs").join("design"), &mut files);
+    files.sort();
+    let mut out = Vec::new();
+    for file in files {
+        let text = std::fs::read_to_string(&file).unwrap_or_default();
+        for name in source_files(&text).filter(|name| !root.join(name).exists()) {
+            out.push(format!(
+                "{}: {name}",
+                file.strip_prefix(root).unwrap_or(&file).display()
+            ));
+        }
+    }
+    out.dedup();
+    out
+}
+
 pub fn run(root: &Path) -> Result<(), String> {
-    let broken = broken(root);
+    let mut broken = broken(root);
+    broken.extend(missing_sources(root));
     if broken.is_empty() {
         Ok(())
     } else {
@@ -108,5 +150,16 @@ mod tests {
         assert!(external("https://x.org"));
         assert!(external("#top"));
         assert!(!external("a.md"));
+    }
+
+    #[test]
+    fn nfr_main_005_finds_the_source_files_of_a_requirement() {
+        let text = "- **WHEN** a frame comes (`crates/a/src/b.rs`, `web/e2e/x.spec.ts`)\n\
+                    Not checked: `web/pkg/x.wasm`, `crates/*/src/lib.rs`, `b.rs`, web/src/y.ts\n\
+                    `cargo run crates/x.rs`";
+        assert_eq!(
+            source_files(text).collect::<Vec<_>>(),
+            ["crates/a/src/b.rs", "web/e2e/x.spec.ts"]
+        );
     }
 }

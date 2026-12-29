@@ -206,7 +206,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 08 §2 · Origin: `docs/archive/04-f
 - **THEN** the p50 of the luma decode is at most 1.5 ms
 
 #### Scenario: One decode for each frame
-- **WHEN** a complete MJPEG frame with 4:4:4, 4:2:2 or 4:2:0 sampling and an end marker arrives, with or without restart markers (`crates/oosst-station/src/camera/jpeg_scan_tests.rs`)
+- **WHEN** a complete MJPEG frame with 4:4:4, 4:2:2 or 4:2:0 sampling and an end marker arrives, with or without restart markers (`crates/oosst-codec/src/jpeg_scan_tests.rs`)
 - **THEN** the first decode accepts the frame, so the station does not decode it a second time
 
 #### Scenario: Damaged frames
@@ -218,7 +218,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 08 §2 · Origin: `docs/archive/04-f
 - **THEN** the station refuses each of these frames
 
 #### Scenario: Frame with restart markers
-- **WHEN** an MJPEG frame with a restart marker after each 1, 7, 21 or 200 MCUs loses 512, 1024 or 3060 bytes at each of 60 positions, or loses 1 or 8 complete restart intervals (`crates/oosst-station/src/camera/jpeg_scan_tests.rs`)
+- **WHEN** an MJPEG frame with a restart marker after each 1, 7, 21 or 200 MCUs loses 512, 1024 or 3060 bytes at each of 60 positions, or loses 1 or 8 complete restart intervals (`crates/oosst-codec/src/jpeg_scan_tests.rs`)
 - **THEN** the station refuses each of these frames, and it accepts each complete frame with 4:4:4, 4:2:2, 4:2:0 and 4:4:0 sampling, with and without restart markers, also with bytes of an older frame after the end marker, without Huffman tables, and as a progressive JPEG
 
 ### Requirement: FR-CAP-005 List of all camera controls
