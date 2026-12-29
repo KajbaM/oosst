@@ -1,10 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Download, Share2 } from 'lucide-react';
 import { LiveTrace, display_settings_json } from '../../pkg/oosst_wasm';
 import type { MetricValues } from '../analysisPreferences';
 import { errorMessage, requestJson } from '../api';
 import type { DisplayPreferences } from '../displayPreferences';
-import { download } from '../download';
 import { exportFileName, type ExportSessionInput } from '../exports';
 import { t } from '../i18n';
 import { useDialogFocus } from '../keyboard';
@@ -26,8 +24,10 @@ import {
 } from './comparison';
 import ComparisonFile from './ComparisonFile';
 import { fireText, highlightText, sessionHighlights } from './highlights';
+import { SHARE_HEIGHT, SHARE_WIDTH } from './imageParts';
+import ShareActions from './ShareActions';
 import ShareChoices from './ShareChoices';
-import { SHARE_HEIGHT, SHARE_WIDTH, drawShareImage, type ShareContent } from './shareImage';
+import { drawShareImage, type ShareContent } from './shareImage';
 import { shareFacts, useShareOptions } from './shareOptions';
 import './ShareDialog.css';
 
@@ -213,29 +213,6 @@ export default function ShareDialog({
     format,
   ]);
 
-  async function image(): Promise<Blob> {
-    const blob = await new Promise<Blob | null>((resolve) =>
-      canvas.current ? canvas.current.toBlob(resolve, 'image/png') : resolve(null),
-    );
-    if (!blob) throw new Error(t('share.failed'));
-    return blob;
-  }
-  const name = exportFileName(snapshot.title, 'share_png');
-  const act = (action: (blob: Blob) => Promise<void> | void) => {
-    setError('');
-    image()
-      .then(action)
-      .catch((reason: unknown) => {
-        // The user closed the list of apps.
-        if (reason instanceof DOMException && reason.name === 'AbortError') return;
-        setError(errorMessage(reason));
-      });
-  };
-  // Only a page of this computer or with HTTPS can give a file to an app.
-  const canSend =
-    typeof navigator.canShare === 'function' &&
-    navigator.canShare({ files: [new File([], name, { type: 'image/png' })] });
-
   return (
     <div
       className="dialog-backdrop"
@@ -304,31 +281,13 @@ export default function ShareDialog({
             {error}
           </div>
         )}
-        <div className="dialog-actions">
-          <button type="button" className="button button-secondary" onClick={onClose}>
-            {t('share.close')}
-          </button>
-          {canSend && (
-            <button
-              type="button"
-              className="button button-secondary"
-              disabled={!ready}
-              onClick={() =>
-                act((blob) => navigator.share({ files: [new File([blob], name, { type: 'image/png' })] }))
-              }
-            >
-              <Share2 size={15} /> {t('share.send')}
-            </button>
-          )}
-          <button
-            type="button"
-            className="button button-primary"
-            disabled={!ready}
-            onClick={() => act((blob) => download(name, blob))}
-          >
-            <Download size={15} /> {t('share.save')}
-          </button>
-        </div>
+        <ShareActions
+          canvas={canvas}
+          name={exportFileName(snapshot.title, 'share_png')}
+          ready={ready}
+          onError={setError}
+          onClose={onClose}
+        />
       </div>
     </div>
   );

@@ -1,7 +1,8 @@
 import { rank_sessions_json } from '../../pkg/oosst_wasm';
 import type { ResultLine } from '../exports';
-import type { ScoreMode } from '../scoreMode';
-import type { Shot, ShotKind } from '../types';
+import { t } from '../i18n';
+import { formatTotal, type ScoreMode } from '../scoreMode';
+import type { Shot, ShotKind, Totals } from '../types';
 import type { BoardRow } from './boardModel';
 
 /**
@@ -34,6 +35,12 @@ export interface RankedRow {
 export interface RankedGroup {
   discipline: string | null;
   rows: RankedRow[];
+}
+
+/** The total with the inner tens of a full-ring score: "571-12x". */
+export function rankedTotal(totals: Totals, mode: ScoreMode): string {
+  const total = formatTotal(totals, mode);
+  return mode === 'integer' ? t('hub.ranking.innerTens', { total, inner: totals.inner_tens }) : total;
 }
 
 /** The places of `entries` from the core. */

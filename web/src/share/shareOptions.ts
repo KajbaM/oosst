@@ -1,6 +1,6 @@
 import { jsonCodec, useViewSetting } from '../viewSettings';
 import type { Highlight, HighlightKind, ShareScores } from './highlights';
-import type { ShareFormat } from './shareImage';
+import type { ShareFormat } from './imageParts';
 
 /**
  * The choices of the share image (FR-REP-010, docs/13 §6.5). The browser

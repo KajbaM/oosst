@@ -100,6 +100,7 @@ To show the results on a television or a projector, click **Wall display**. The 
 To give the results to other people:
 
 - **Print** opens the print dialog of the browser. You can print the list or save it as a PDF file.
+- **Share image** makes a picture of the ranking for social media. Type the name of the competition, select the format, then click **Save image**. The picture has the names of the shooters: share it only when they agree.
 - **Export** saves the list as a CSV file for a spreadsheet. Select the file with the decimal comma if your spreadsheet uses a decimal comma.
 
 The print and the file have the same rows as the page.

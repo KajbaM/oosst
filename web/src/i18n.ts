@@ -87,6 +87,11 @@ const en = {
   'hub.results.fileName': 'results',
   'hub.results.print': 'Print',
   'hub.results.printTitle': 'Results, {day}',
+  'hub.image.hint':
+    'OOSST makes an image of the ranking with the names of the shooters. Share it only when they agree. The image stays on this device until you share it.',
+  'hub.image.title': 'Name of the competition',
+  'hub.image.titleHint': 'For example: Club championship 2026',
+  'hub.image.more': 'and {count} more',
   'hub.wall.label': 'Wall display',
   'hub.wall.close': 'Close the wall display',
   'hub.results.none': 'No session with a scored shot on this day.',

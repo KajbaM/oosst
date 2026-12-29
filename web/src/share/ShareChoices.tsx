@@ -8,7 +8,7 @@ import {
   type Comparison,
 } from './comparison';
 import { highlightText, type Highlight, type HighlightKind, type ShareScores } from './highlights';
-import type { ShareFormat } from './shareImage';
+import type { ShareFormat } from './imageParts';
 import { MAX_FACTS, shareFacts, type ShareOptions } from './shareOptions';
 
 function Check({

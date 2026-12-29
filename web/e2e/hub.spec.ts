@@ -324,6 +324,14 @@ test('FR-HUB-004 FR-HUB-003 FR-HUB-005 FR-HUB-006 FR-HUB-007 FR-HUB-008 FR-HUB-0
       .split('\r\n');
     expect(lines).toHaveLength(scored.length + 1);
     expect(lines[0]).toMatch(/^event,ranked_by,place,shooter,/);
+    // The share image of the ranking (FR-HUB-018).
+    await page.getByRole('button', { name: 'Share image' }).click();
+    const share = page.getByRole('dialog', { name: 'Share image' });
+    await share.getByLabel('Name of the competition').fill('Club championship');
+    const picture = page.waitForEvent('download');
+    await share.getByRole('button', { name: 'Save image' }).click();
+    expect((await picture).suggestedFilename()).toMatch(/^results-\d{4}-\d{2}-\d{2}\.png$/);
+    await share.getByRole('button', { name: 'Close' }).click();
     // On paper, the list has a title and no controls.
     await page.emulateMedia({ media: 'print' });
     await expect(page.getByRole('heading', { name: /^Results, / })).toBeVisible();
