@@ -153,7 +153,7 @@ pub fn has_hub_flag(args: impl IntoIterator<Item = std::ffi::OsString>) -> bool 
 /// camera uses the camera settings and the calibration of the user.
 pub fn is_dataset_run(args: &[std::ffi::OsString]) -> bool {
     match args.first().and_then(|first| first.to_str()) {
-        Some("replay") => true,
+        Some("replay" | "check-images") => true,
         Some("record-raw") => args.iter().any(|arg| {
             arg.to_str()
                 .is_some_and(|arg| arg == "--simulate" || arg.starts_with("--simulate="))
@@ -400,6 +400,7 @@ mod tests {
             )
         };
         assert!(run(&["replay", "dir", "--emit", "e.json"]));
+        assert!(run(&["check-images", "dir"]));
         assert!(run(&["record-raw", "--out", "d", "--simulate", "s.json"]));
         assert!(run(&["record-raw", "--simulate=s.json", "--out", "d"]));
         assert!(!run(&["record-raw", "--out", "d", "--duration", "5"]));

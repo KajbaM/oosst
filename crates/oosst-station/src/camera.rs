@@ -12,6 +12,7 @@ use std::{
 
 mod aim;
 pub(crate) mod bandwidth;
+pub(crate) mod check_images;
 pub(crate) mod controls;
 mod damage_log;
 pub(crate) mod debug;

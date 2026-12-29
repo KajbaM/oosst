@@ -1,5 +1,6 @@
 //! FR-DATA-011: the owner records camera images in the running station and
 //! downloads one `tar` file. `replay` plays the unpacked file.
+//! FR-DATA-012: `check-images` finds the target in it.
 
 mod common;
 
@@ -124,5 +125,31 @@ async fn fr_data_011_the_owner_records_camera_images_and_replay_plays_them() {
         "{text}\n{}",
         String::from_utf8_lossy(&output.stderr)
     );
+
+    // FR-DATA-012: the check finds the target in the recorded images.
+    let report = folder.join("report");
+    let output = Command::new(env!("CARGO_BIN_EXE_oosst-station"))
+        .arg("check-images")
+        .arg(&dataset)
+        .arg("--out")
+        .arg(&report)
+        .output()
+        .expect("check-images runs");
+    let text = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success(),
+        "{text}\n{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let table = std::fs::read_to_string(report.join("frames.csv")).expect("table");
+    let rows: Vec<Vec<&str>> = table
+        .lines()
+        .skip(1)
+        .map(|line| line.split(',').collect())
+        .collect();
+    assert_eq!(rows.len() as u64, frames, "one row for each frame");
+    let found = rows.iter().filter(|row| row[2] == "1").count();
+    let line = format!("Target found in {found} of {frames} frames");
+    assert!(found > 100 && text.contains(&line), "{text}");
     let _ = std::fs::remove_dir_all(&folder);
 }

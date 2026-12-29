@@ -175,9 +175,15 @@ testdata/golden/<name>/
 - *Camera images of a user (2026-12-29, FR-DATA-011, change `camera-images`):* the owner records the images in the running station with **Diagnostics → Camera images**. A defect of the detection on a computer that the developer does not have needs these images.
   - The recording uses the same tap of the vision thread as `record-raw`. The tap drops the oldest frame and counts it when the disk is slow, so the pipeline does not wait (A4).
   - A recording has 10 s. It ends earlier when the frames have 256 MB, and `notes` of the manifest is then `size_limit`. This limit also limits the memory, because the queue holds only frames of the recording.
-  - The file is a `tar` file with the dataset files and `diagnostics.json` (the diagnostics bundle with the settings). To use it: `mkdir data && tar -xf oosst-camera-images.tar -C data`, then `replay data --emit out.json`.
+  - The file is a `tar` file with the dataset files and `diagnostics.json` (the diagnostics bundle with the settings). To use it: `mkdir data && tar -xf oosst-camera-images.tar -C data`, then `check-images data` or `replay data --emit out.json`.
   - It has no sound, because a microphone records speech. `audio.flac` has 0.1 s of silence, because `replay` needs the file. `licence` of the manifest is empty: the user gives the images for a defect, not for `testdata/golden`.
   - The file is in the folder `camera-images` beside the library. The station keeps one file and deletes it at its next start.
+
+- *Check of the images (2026-12-29, FR-DATA-012, change `check-images`):* `oosst-station check-images <dir> [--out <dir>]` runs the decoder, the detectors and the tracker of the camera pipeline on the frames of a dataset.
+  - It uses the settings and the scale of `diagnostics.json`. Without this file, it uses the default settings and the scale of the calibration in `manifest.json`. `replay` always uses the default settings and needs a scale, so it does not show why a camera without a calibration misses the target.
+  - The report has the light of the image, the number of frames with the target, the radius, and each time without the target with its reasons: `no disc`, `wrong radius`, `low confidence`, `jump`, `spike` or `damaged`.
+  - `--out` writes `frames.csv` with one row for each frame, and the first image of each time without the target as a `.pgm` file (20 at most).
+  - The command starts no station and does not read or change the settings and the library of the user.
 
 ### 3.3 Tolerances (defaults)
 | Quantity | Tolerance |
