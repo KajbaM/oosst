@@ -87,6 +87,8 @@ const en = {
   'hub.results.fileName': 'results',
   'hub.results.print': 'Print',
   'hub.results.printTitle': 'Results, {day}',
+  'hub.wall.label': 'Wall display',
+  'hub.wall.close': 'Close the wall display',
   'hub.results.none': 'No session with a scored shot on this day.',
   'hub.results.failed': 'Could not read the results: {reason}',
   'hub.results.unreadable': '{count} sessions of this day cannot be read. They are not in the ranking.',

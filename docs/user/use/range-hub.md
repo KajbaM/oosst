@@ -94,6 +94,8 @@ To rank all relays of a competition together:
 
 A session of an earlier relay shows when the hub has its copy (see [Find the finished sessions](#find-the-finished-sessions)). Correct a wrong shooter in the **History** of the hub.
 
+To show the results on a television or a projector, click **Wall display**. The ranking fills the screen, without buttons. When the list is longer than the screen, it turns the page every 10 seconds. Press **Esc** to go back. If the screen goes dark after some minutes, change the power settings of that computer.
+
 To give the results to other people:
 
 - **Print** opens the print dialog of the browser. You can print the list or save it as a PDF file.

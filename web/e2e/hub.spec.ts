@@ -255,6 +255,19 @@ test('FR-HUB-004 FR-HUB-003 FR-HUB-005 FR-HUB-006 FR-HUB-007 FR-HUB-008 FR-HUB-0
         .evaluate((element) => parseFloat(getComputedStyle(element).fontSize));
     expect(await size('tbody th')).toBeGreaterThanOrEqual(24);
     expect(await size('.hub-ranking-total')).toBeGreaterThanOrEqual(24);
+    // The wall display (FR-HUB-016): no controls, and the pages turn when
+    // the list is longer than the screen. The height is clearly less than the
+    // list with each font.
+    const size0 = page.viewportSize() ?? { width: 1280, height: 720 };
+    await page.setViewportSize({ width: 1280, height: 260 });
+    await page.getByRole('button', { name: 'Wall display' }).click();
+    const wall = page.getByRole('dialog', { name: 'Wall display' });
+    await expect(wall.locator('tbody tr')).toHaveCount(4);
+    const area = wall.locator('.hub-wall-area');
+    await expect.poll(() => area.evaluate((box) => box.scrollTop), { timeout: 15_000 }).toBeGreaterThan(50);
+    await page.keyboard.press('Escape');
+    await expect(wall).toBeHidden();
+    await page.setViewportSize(size0);
     await page.getByRole('button', { name: 'Lanes', exact: true }).click();
     // A second start: each lane refuses, and each tile shows the reason of its station.
     await range.getByRole('button', { name: 'Start', exact: true }).click();
