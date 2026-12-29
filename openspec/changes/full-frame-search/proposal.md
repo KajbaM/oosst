@@ -21,7 +21,7 @@ The full frame also found less: the disc is a very small part of the histogram. 
 
 - The full-frame search of a large frame has two steps. It finds possible discs in a reduced image, where each pixel is the mean of a block. Then the configured detector confirms at most 4 of them in small areas of the full-resolution frame.
 - The scale lock and the wizard use the same search for one frame.
-- A frame of 640×480 is not reduced, so its results do not change.
+- A frame of 640×480 is not reduced, so its results do not change (`round-object-search` changed this later).
 
 No setting, no data format and no protocol message changes. `tracking.acquire_downscale` stays the reduction of D3.
 

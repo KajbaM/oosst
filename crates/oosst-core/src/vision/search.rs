@@ -11,19 +11,23 @@
 use super::d1::threshold::{otsu_threshold, roi_histogram};
 use super::d1::{D1Scratch, D1};
 use super::d3::add_row;
+use super::denoise::Denoise;
 use super::select::{disc_look, selection_score};
 use super::types::{Candidate, Detector, Hints, LumaFrame, Method, Roi, ThresholdState};
-use crate::settings::{D1Settings, GateSettings, Settings, ThresholdMode};
+use crate::settings::{D1Settings, GateSettings, NoiseFilter, Settings, ThresholdMode};
 use std::cell::RefCell;
 
 /// The smallest disc radius in the reduced image, px. A smaller disc has
 /// too few pixels for D1.
 const REDUCED_R_MIN: f64 = 3.5;
 /// The smallest width of the reduced image, px. A frame of 640×480 is thus
-/// not reduced: its full-frame search is fast.
-const REDUCED_WIDTH_MIN: u32 = 480;
+/// reduced only when the disc is known to be large enough.
+const REDUCED_WIDTH_MIN: u32 = 320;
 /// The largest reduction.
 const REDUCTION_MAX: u32 = 8;
+/// In a frame with a smaller width, px, the detector searches the full frame
+/// when the two steps find nothing.
+const DIRECT_WIDTH: u32 = 960;
 /// The number of possible discs that the detector confirms.
 const CONFIRM_MAX: usize = 4;
 /// Two finds nearer than this part of the radius are the same disc.
@@ -46,6 +50,7 @@ const GLOBAL_LEVELS: usize = 2;
 pub struct FrameSearch {
     roi_factor: f64,
     gate: GateSettings,
+    noise_filter: NoiseFilter,
     local: D1,
     global: D1,
     scratch: RefCell<Scratch>,
@@ -55,6 +60,7 @@ pub struct FrameSearch {
 struct Scratch {
     sums: Vec<u16>,
     reduced: Vec<u8>,
+    denoise: Denoise,
     d1: D1Scratch,
     found: Vec<Candidate>,
     all: Vec<Candidate>,
@@ -72,6 +78,7 @@ impl FrameSearch {
         Self {
             roi_factor: settings.tracking.roi_factor,
             gate: settings.gate.clone(),
+            noise_filter: settings.detector.noise_filter,
             local: d1(ThresholdMode::Adaptive),
             global: d1(ThresholdMode::Otsu),
             scratch: RefCell::default(),
@@ -105,10 +112,18 @@ impl FrameSearch {
     fn find(&self, frame: &LumaFrame<'_>, f: u32, hints: &Hints, s: &mut Scratch) {
         s.all.clear();
         let (w, h) = (frame.width / f, frame.height / f);
-        reduce(frame, f, &mut s.sums, &mut s.reduced);
-        let Some(small) = LumaFrame::packed(w, h, &s.reduced) else {
-            return;
+        let small = if f == 1 {
+            *frame
+        } else {
+            reduce(frame, f, &mut s.sums, &mut s.reduced);
+            match LumaFrame::packed(w, h, &s.reduced) {
+                Some(small) => small,
+                None => return,
+            }
         };
+        let roi = small.full_roi();
+        let filtered = s.denoise.apply(&small, &roi, self.noise_filter);
+        let small = filtered.unwrap_or(small);
         let ff = f64::from(f);
         let offset = (ff - 1.0) / 2.0;
         let small_hints = Hints {
@@ -120,7 +135,6 @@ impl FrameSearch {
             initial: None,
             threshold: ThresholdState::default(),
         };
-        let roi = small.full_roi();
         if self
             .local
             .window_radius(hints.r_expected, frame.width)
@@ -135,8 +149,11 @@ impl FrameSearch {
             let Some(level) = otsu_threshold(&histogram) else {
                 break;
             };
-            self.global
-                .detect_below(&small, level, &small_hints, &mut s.d1, &mut s.all);
+            // In blank paper the threshold only divides the noise.
+            if class_contrast(&histogram, level) >= FIND_MIN_CONTRAST {
+                self.global
+                    .detect_below(&small, level, &small_hints, &mut s.d1, &mut s.all);
+            }
             histogram[usize::from(level)..].fill(0);
         }
         s.all
@@ -187,6 +204,18 @@ fn look_score(c: &Candidate, blob: &Candidate, hints: &Hints) -> f64 {
     selection_score(&seen, hints)
 }
 
+/// The difference of the mean grey levels at and above `level` and below it.
+fn class_contrast(histogram: &[u32; 256], level: u8) -> f64 {
+    let mean = |levels: core::ops::Range<usize>| {
+        let (sum, count) = levels.fold((0.0, 0.0), |(sum, count), value| {
+            let pixels = f64::from(histogram[value]);
+            (sum + pixels * value as f64, count + pixels)
+        });
+        sum / f64::max(count, 1.0)
+    };
+    mean(usize::from(level)..256) - mean(0..usize::from(level))
+}
+
 /// Writes the block means of `frame` into `out`.
 fn reduce(frame: &LumaFrame<'_>, f: u32, sums: &mut Vec<u16>, out: &mut Vec<u8>) {
     let (w, h) = ((frame.width / f) as usize, (frame.height / f) as usize);
@@ -223,9 +252,6 @@ impl Detector for SearchDetector<'_> {
 
     fn detect(&self, frame: &LumaFrame<'_>, roi: &Roi, hints: &Hints) -> Vec<Candidate> {
         let f = self.search.reduction(hints.r_expected, frame.width);
-        if f == 1 {
-            return self.detector.detect(frame, roi, hints);
-        }
         let mut scratch = self.search.scratch.borrow_mut();
         self.search.find(frame, f, hints, &mut scratch);
         let mut confirmed: Vec<(bool, f64, Candidate)> = Vec::with_capacity(CONFIRM_MAX);
@@ -243,6 +269,11 @@ impl Detector for SearchDetector<'_> {
                     *disc,
                 ));
             }
+        }
+        // D1 found nothing. In a small frame there is time for the other
+        // methods of the detector, for example D3.
+        if confirmed.is_empty() && frame.width < DIRECT_WIDTH {
+            return self.detector.detect(frame, roi, hints);
         }
         confirmed.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.total_cmp(&a.1)));
         confirmed.into_iter().map(|(_, _, disc)| disc).collect()

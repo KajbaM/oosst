@@ -14,6 +14,16 @@ Each row has 40 synthetic frames of 1920×1080 with the target, 8 round dark obj
 | Wall brighter than the paper | 40 | 9 | 7 | 3 |
 | Dim target, objects darker than the disc | 17 | 8 | 2 | 4 |
 
+The same scenes at 640×360:
+
+| Scene | No calibration: before | No calibration: now | Calibrated: before | Calibrated: now |
+|---|---|---|---|---|
+| Wall darker than the paper | 0 | 0 | 0 | 0 |
+| Wall as bright as the paper | 25 | 0 | 5 | 0 |
+| The same, objects as large as the disc | 23 | 0 | 14 | 0 |
+| Wall brighter than the paper | 40 | 6 | 36 | 1 |
+| Dim target, objects darker than the disc | 38 | 12 | 17 | 3 |
+
 There are three causes:
 
 1. The confirmed discs were in the order of the confidence of D2. This confidence is near 1 for each clean edge, also for a weak shadow with an elliptical shape.
@@ -26,7 +36,10 @@ There are three causes:
 - The search uses a second global threshold for the darker class.
 - A result that the gates of the tracker refuse comes after each result that they accept.
 
-No setting, no data format and no default changes. A frame without a reduction, for example 640×480, has the same result as before.
+- Small frames, for example 640×480, use the same search. The detector searched them directly, and it kept only one disc before the selection.
+- The noise filter (FR-DET-016) also filters the reduced image.
+
+No setting, no data format and no default changes.
 
 ## Capabilities
 
@@ -36,7 +49,7 @@ None.
 
 ### Modified Capabilities
 
-- `detection`: new requirement FR-DET-018.
+- `detection`: new requirement FR-DET-018. The text of FR-DET-015 for small frames changes in the open change `full-frame-search`.
 
 ## Impact
 

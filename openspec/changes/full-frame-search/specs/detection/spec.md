@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: FR-DET-015 Full-frame search in two steps
-A full-frame search of a large frame SHALL find possible discs in an image that is reduced by block means, and SHALL confirm at most 4 of them with the configured detector in areas of the full-resolution frame. The reduction SHALL keep the smallest permitted disc and an image width of at least 480 px. A frame without a reduction SHALL use the detector directly. The scale lock SHALL use the same search.
+A full-frame search SHALL find possible discs in an image that is reduced by block means, and SHALL confirm at most 4 of them with the configured detector in areas of the full-resolution frame. The reduction SHALL keep the smallest permitted disc and an image width of at least 320 px. In a frame below 960 px in width, the detector SHALL search the full frame when these steps find nothing. The scale lock SHALL use the same search.
 
 Priority: M (Must) · Milestone: - · Ref: 08 §3
 
@@ -14,5 +14,5 @@ Priority: M (Must) · Milestone: - · Ref: 08 §3
 - **THEN** the search finds the disc within 1 px with `border_touch`, and gives no candidate above `gate.min_confidence` for the room without a disc
 
 #### Scenario: Small frame
-- **WHEN** the frame has 640×480 px
-- **THEN** the result is equal to the result of the detector on the full frame
+- **WHEN** a 640×480 frame shows the disc, and then a blank 640×480 frame follows
+- **THEN** the centre of the disc has the accuracy of the detector on the full frame, and the detector searches the full blank frame
