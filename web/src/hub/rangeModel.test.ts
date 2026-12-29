@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { keepSelection, parseRangeAnswer, rangeBody, refusals } from './rangeModel';
+import {
+  keepSelection,
+  parseRangeAnswer,
+  rangeBody,
+  refusals,
+  shooterNames,
+  type RangeLane,
+} from './rangeModel';
 
 describe('FR-HUB-005 range command model', () => {
   it('FR-HUB-005 builds the body of a new session with the preset and the camera input', () => {
@@ -14,6 +21,39 @@ describe('FR-HUB-005 range command model', () => {
       station_ids: ['s-1'],
       name: 'session.start',
     });
+  });
+
+  it('FR-HUB-008 sends the name of each selected lane that has one', () => {
+    const names = new Map([
+      ['s-1', 'Ana'],
+      ['s-2', '  '],
+      ['s-9', 'Bor'],
+    ]);
+    const preset = { id: 'free_training', name: 'Free' };
+    expect(rangeBody('session.new', ['s-1', 's-2'], preset, names).shooters).toEqual({ 's-1': 'Ana' });
+    expect(rangeBody('session.new', ['s-2'], preset, names)).not.toHaveProperty('shooters');
+    expect(rangeBody('session.start', ['s-1'], preset, names)).not.toHaveProperty('shooters');
+  });
+
+  it('FR-HUB-008 shows the typed name until the next session of the lane', () => {
+    const lane = (sessionId: string | null, shooterName: string | null): RangeLane => ({
+      stationId: 's-1',
+      lane: 1,
+      name: 'Range 1',
+      sessionId,
+      shooterName,
+    });
+    const shown = (state: RangeLane, typed?: string) =>
+      shooterNames(
+        [state],
+        new Map(typed === undefined ? [] : [['s-1', { sessionId: 'a', name: typed }]]),
+      ).get('s-1');
+    expect(shown(lane(null, null))).toBe('');
+    expect(shown(lane('a', 'Ana'))).toBe('Ana');
+    expect(shown(lane('a', 'Ana'), 'Bor')).toBe('Bor');
+    // The user can remove the name of the last shooter.
+    expect(shown(lane('a', 'Ana'), '')).toBe('');
+    expect(shown(lane('b', 'Bor'), 'Other')).toBe('Bor');
   });
 
   it('FR-HUB-005 reads the lane results and keeps the reason of a refusal', () => {

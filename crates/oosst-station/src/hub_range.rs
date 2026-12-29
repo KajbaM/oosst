@@ -11,6 +11,10 @@
 //!   `session.resume` and `session.end` go to `POST
 //!   /api/v1/session/action` `{name, args}`.
 //!
+//! `session.new` also takes `shooters` `{station_id: name}` (FR-HUB-008):
+//! the hub finds or makes a shooter with this name in its own library and
+//! sends its id and its name to the lane as `shooter` (docs/17 §4.4).
+//!
 //! The hub sends the requests in parallel, one task for each lane. The
 //! answer gives the result of each lane in the order of `station_ids`,
 //! with the times on the monotonic clock of the hub from the start of the
@@ -22,6 +26,7 @@
 //! paired) and a lane that refuses the command have `ok` false with the
 //! code and the message (A10).
 
+use crate::history::shooters::ShooterPatch;
 use crate::hub_client::{self, Call, Failure, Limits};
 use crate::hub_discovery::{self, Discovery};
 use crate::hub_stations_api::discovery;
@@ -33,7 +38,7 @@ use axum::Json;
 use bytes::Bytes;
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -62,6 +67,9 @@ pub struct RangeCommand {
     name: String,
     #[serde(default)]
     args: Value,
+    /// The name of the shooter of a lane, only for `session.new`.
+    #[serde(default)]
+    shooters: BTreeMap<String, String>,
 }
 
 /// The range command counters of `GET /api/v1/hub/stations` (A10).
@@ -125,6 +133,46 @@ fn request(body: &RangeCommand) -> Result<(&'static str, Value), ApiError> {
             json!({"name": body.name, "args": args}),
         )
     })
+}
+
+/// The checked shooter names of the lanes (FR-HUB-008).
+fn names(body: &RangeCommand) -> Result<BTreeMap<&str, String>, ApiError> {
+    if !body.shooters.is_empty() && body.name != "session.new" {
+        return Err(invalid("shooters", "only session.new takes shooters"));
+    }
+    let mut names = BTreeMap::new();
+    for (station_id, name) in &body.shooters {
+        if !body.station_ids.contains(station_id) {
+            return Err(invalid(
+                "shooters",
+                "each shooter must be on a selected lane",
+            ));
+        }
+        let name =
+            ShooterPatch::named(name).map_err(|error| invalid("shooters", &error.message))?;
+        names.insert(station_id.as_str(), name);
+    }
+    Ok(names)
+}
+
+/// The station body of a lane with the shooter `name`: `payload` with the
+/// shooter of the hub library (FR-HUB-008).
+async fn with_shooter(state: &AppState, payload: &Value, name: String) -> Result<Value, ApiError> {
+    let history = state.history.as_ref().ok_or_else(|| {
+        ApiError::new(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "unavailable",
+            "the library of the hub is not available",
+        )
+    })?;
+    let row = history
+        .writer()
+        .shooter_named(name)
+        .await
+        .map_err(ApiError::internal)?;
+    let mut payload = payload.clone();
+    payload["shooter"] = json!({"id": row["id"], "name": row["name"]});
+    Ok(payload)
 }
 
 /// A lane that the hub can send to.
@@ -222,12 +270,19 @@ pub async fn command(
 ) -> Result<Json<Value>, ApiError> {
     let discovery = Arc::clone(discovery(&state)?);
     let (path, payload) = request(&body)?;
+    let mut names = names(&body)?;
     let payload = Arc::new(payload);
     let mut lanes: Vec<Value> = vec![Value::Null; body.station_ids.len()];
     let mut ready = Vec::new();
     for (index, station_id) in body.station_ids.iter().enumerate() {
         match lane(&discovery, index, station_id) {
-            Ok(lane) => ready.push(lane),
+            Ok(lane) => {
+                let payload = match names.remove(station_id.as_str()) {
+                    Some(name) => Arc::new(with_shooter(&state, &payload, name).await?),
+                    None => Arc::clone(&payload),
+                };
+                ready.push((lane, payload));
+            }
             Err(result) => {
                 discovery.range.refused.fetch_add(1, Ordering::Relaxed);
                 tracing::info!(%station_id, name = %body.name,
@@ -240,8 +295,7 @@ pub async fn command(
     let limits: Limits = discovery.limits;
     let start = Instant::now();
     let mut tasks = tokio::task::JoinSet::new();
-    for lane in ready {
-        let payload = Arc::clone(&payload);
+    for (lane, payload) in ready {
         let discovery = Arc::clone(&discovery);
         let station_id = body.station_ids[lane.index].clone();
         tasks.spawn(async move {
@@ -348,6 +402,29 @@ mod tests {
             station_ids: ids.iter().map(|id| (*id).to_owned()).collect(),
             name: name.to_owned(),
             args,
+            shooters: BTreeMap::new(),
+        }
+    }
+
+    #[test]
+    fn fr_hub_008_shooters_belong_to_selected_lanes_of_a_new_session() {
+        let with = |name: &str, station: &str, shooter: &str| {
+            let mut body = body(name, &["s-1", "s-2"], Value::Null);
+            body.shooters.insert(station.into(), shooter.into());
+            body
+        };
+        let good = with("session.new", "s-2", " Ana ");
+        assert_eq!(
+            names(&good).expect("names"),
+            BTreeMap::from([("s-2", "Ana".to_owned())])
+        );
+        for refused in [
+            with("session.start", "s-1", "Ana"),
+            with("session.new", "s-9", "Ana"),
+            with("session.new", "s-1", "  "),
+        ] {
+            let error = names(&refused).expect_err("refused");
+            assert_eq!(error.code(), "invalid_args", "{refused:?}");
         }
     }
 

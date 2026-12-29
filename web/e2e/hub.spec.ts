@@ -106,7 +106,7 @@ async function pin(request: APIRequestContext, station: Process): Promise<string
 
 test.describe.configure({ mode: 'serial' });
 
-test('FR-HUB-004 FR-HUB-003 FR-HUB-005 FR-HUB-006 FR-HUB-007 hub grid of 4 lanes: live target, phase, round trip, pairing, results board, range commands, collection and connection lost', async ({
+test('FR-HUB-004 FR-HUB-003 FR-HUB-005 FR-HUB-006 FR-HUB-007 FR-HUB-008 hub grid of 4 lanes: live target, phase, round trip, pairing, results board, range commands, start list, collection and connection lost', async ({
   page,
   request,
 }) => {
@@ -212,6 +212,9 @@ test('FR-HUB-004 FR-HUB-003 FR-HUB-005 FR-HUB-006 FR-HUB-007 hub grid of 4 lanes
     await range
       .getByLabel('Preset of a new session')
       .selectOption({ label: 'ISSF 10 m Air Pistol – Qualification' });
+    // The start list (FR-HUB-008): a name for lanes 1 and 2.
+    await range.getByLabel('Shooter on lane 1: Range 1').fill('Ana');
+    await range.getByLabel('Shooter on lane 2: Range 2').fill('Bor');
     await range.getByRole('button', { name: 'New session', exact: true }).click();
     await expect(result).toHaveText(/^New session: applied on 4 of 4 lanes, within \d+ ms\.$/);
     await range.getByRole('button', { name: 'Start', exact: true }).click();
@@ -222,6 +225,8 @@ test('FR-HUB-004 FR-HUB-003 FR-HUB-005 FR-HUB-006 FR-HUB-007 hub grid of 4 lanes
       await expect(tile(lane).getByLabel(`Live target of Range ${lane}, sighters`)).toBeVisible();
     }
     const firstRow = board.locator('tbody tr').first();
+    await expect(board.locator('tbody tr').locator('td:nth-child(2)')).toHaveText(['Ana', 'Bor', '–', '–']);
+    await expect(range.getByLabel('Shooter on lane 1: Range 1')).toHaveValue('Ana');
     await expect(firstRow.locator('td').nth(1)).toHaveText('ISSF 10 m Air Pistol – Qualification');
     // A second start: each lane refuses, and each tile shows the reason of its station.
     await range.getByRole('button', { name: 'Start', exact: true }).click();

@@ -473,7 +473,16 @@ export default function HubView() {
         <RangeBar
           selected={stations
             .filter((station) => selected.has(station.station_id))
-            .map((station) => station.station_id)}
+            .map((station) => {
+              const lane = boardLanes.get(station.station_id);
+              return {
+                stationId: station.station_id,
+                lane: station.lane,
+                name: station.name,
+                sessionId: lane?.sessionId ?? null,
+                shooterName: lane?.shooterName ?? null,
+              };
+            })}
           total={paired.length}
           onSelectAll={() => setSelected(new Set(paired.map((station) => station.station_id)))}
           onClear={() => setSelected(new Set())}

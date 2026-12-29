@@ -139,10 +139,20 @@
 .hub-range-count {
   color: var(--muted);
 }
-.hub-range-preset {
+.hub-range-field {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.hub-range-shooters {
+  margin: 0;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.hub-range-shooters legend {
   color: var(--muted);
   font-size: 12px;
 }

@@ -2,11 +2,20 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import RangeBar from './RangeBar';
+import type { RangeLane } from './rangeModel';
 
 declare global {
   // React's act() environment flag for non-RTL tests.
   var IS_REACT_ACT_ENVIRONMENT: boolean;
 }
+
+const lane = (stationId: string, shooterName: string | null = null): RangeLane => ({
+  stationId,
+  lane: 1,
+  name: stationId,
+  sessionId: 'last',
+  shooterName,
+});
 
 describe('FR-HUB-005 presets of the range bar', () => {
   let container: HTMLDivElement;
@@ -27,8 +36,9 @@ describe('FR-HUB-005 presets of the range bar', () => {
 
   it('fr_hub_005_the_range_bar_reads_the_presets_again_after_a_failed_read', async () => {
     let down = true;
-    const read = vi.fn(() =>
-      Promise.resolve(
+    const read = vi.fn((path: string) => {
+      if (path.endsWith('/shooters')) return Promise.resolve(Response.json({ shooters: [] }));
+      return Promise.resolve(
         down
           ? Response.json({ message: 'not ready' }, { status: 503 })
           : Response.json([
@@ -36,13 +46,19 @@ describe('FR-HUB-005 presets of the range bar', () => {
               { id: 'free', name: 'Free training', source: 'builtin', start: 'manual' },
               { id: 'own', name: 'Own', source: 'user', start: 'manual' },
             ]),
-      ),
-    );
+      );
+    });
     vi.stubGlobal('fetch', read);
     const nothing = () => undefined;
     await act(async () => {
       root.render(
-        <RangeBar selected={['a']} total={1} onSelectAll={nothing} onClear={nothing} onResult={nothing} />,
+        <RangeBar
+          selected={[lane('a')]}
+          total={1}
+          onSelectAll={nothing}
+          onClear={nothing}
+          onResult={nothing}
+        />,
       );
       await vi.advanceTimersByTimeAsync(10);
     });
@@ -83,7 +99,7 @@ describe('FR-HUB-005 presets of the range bar', () => {
     await act(async () => {
       root.render(
         <RangeBar
-          selected={['a', 'b']}
+          selected={[lane('a'), lane('b')]}
           total={2}
           onSelectAll={nothing}
           onClear={nothing}
@@ -99,5 +115,60 @@ describe('FR-HUB-005 presets of the range bar', () => {
     await click('End the selected lanes (2)');
     expect(commands.map((body) => (JSON.parse(body) as { name: string }).name)).toEqual(['session.end']);
     expect(container.textContent).not.toContain('An ended session cannot continue');
+  });
+
+  it('fr_hub_008_a_new_session_gets_the_name_of_each_lane', async () => {
+    const bodies: unknown[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((path: string, init?: RequestInit) => {
+        if (path.endsWith('/shooters')) {
+          return Promise.resolve(Response.json({ shooters: [{ id: '1', name: 'Ana' }] }));
+        }
+        if (path.endsWith('/presets')) {
+          return Promise.resolve(
+            Response.json([{ id: 'free', name: 'Free', source: 'builtin', start: 'manual' }]),
+          );
+        }
+        bodies.push(JSON.parse(String(init?.body)));
+        return Promise.resolve(Response.json({ name: 'session.new', applied: 2, lanes: [] }));
+      }),
+    );
+    const nothing = () => undefined;
+    await act(async () => {
+      root.render(
+        <RangeBar
+          selected={[lane('a', 'Ana'), lane('b')]}
+          total={2}
+          onSelectAll={nothing}
+          onClear={nothing}
+          onResult={nothing}
+        />,
+      );
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    const fields = [...container.querySelectorAll<HTMLInputElement>('.hub-range-shooters input')];
+    // The shooter of the last session of the lane is in the field.
+    expect(fields.map((field) => field.value)).toEqual(['Ana', '']);
+    expect([...container.querySelectorAll('datalist option')].map((o) => o.getAttribute('value'))).toEqual([
+      'Ana',
+    ]);
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(fields[1], 'Bor');
+      fields[1].dispatchEvent(new Event('input', { bubbles: true }));
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    await act(async () => {
+      [...container.querySelectorAll('button')].find((item) => item.textContent === 'New session')!.click();
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    expect(bodies).toEqual([
+      {
+        station_ids: ['a', 'b'],
+        name: 'session.new',
+        args: { title: 'Free', preset: 'free', input_mode: 'camera' },
+        shooters: { a: 'Ana', b: 'Bor' },
+      },
+    ]);
   });
 });

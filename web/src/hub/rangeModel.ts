@@ -16,6 +16,36 @@ export const RANGE_COMMANDS = [
 
 export type RangeCommandName = (typeof RANGE_COMMANDS)[number];
 
+/** A selected lane with its session, for the start list (FR-HUB-008). */
+export interface RangeLane {
+  stationId: string;
+  lane: number;
+  name: string;
+  sessionId: string | null;
+  /** The shooter of the session of the lane. */
+  shooterName: string | null;
+}
+
+/** A name that the user typed while the lane had the session `sessionId`. */
+export interface TypedName {
+  sessionId: string | null;
+  name: string;
+}
+
+/**
+ * The shown name of each lane (FR-HUB-008): the typed name, else the
+ * shooter of the last session of the lane. A typed name ends with the next
+ * session of the lane, so the field then shows who shoots there.
+ */
+export function shooterNames(lanes: RangeLane[], typed: ReadonlyMap<string, TypedName>): Map<string, string> {
+  return new Map(
+    lanes.map((lane) => {
+      const own = typed.get(lane.stationId);
+      return [lane.stationId, own && own.sessionId === lane.sessionId ? own.name : (lane.shooterName ?? '')];
+    }),
+  );
+}
+
 /** The result of one lane. */
 export interface LaneResult {
   station_id: string;
@@ -66,19 +96,25 @@ export function parseRangeAnswer(answer: unknown): RangeResult | null {
   };
 }
 
-/** The request body of a range command. A new session uses the camera of each lane. */
+/**
+ * The request body of a range command. A new session uses the camera of
+ * each lane, and the shooter of each lane that has a name.
+ */
 export function rangeBody(
   name: RangeCommandName,
   stationIds: string[],
   preset: { id: string; name: string } | null,
+  names: ReadonlyMap<string, string> = new Map(),
 ): Record<string, unknown> {
   if (name === 'session.new') {
+    const shooters = [...names].filter(([id, shooter]) => stationIds.includes(id) && shooter.trim());
     return {
       station_ids: stationIds,
       name,
       args: preset
         ? { title: preset.name, preset: preset.id, input_mode: 'camera' }
         : { input_mode: 'camera' },
+      ...(shooters.length > 0 && { shooters: Object.fromEntries(shooters) }),
     };
   }
   return { station_ids: stationIds, name };
