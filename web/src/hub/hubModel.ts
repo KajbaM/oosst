@@ -1,6 +1,7 @@
 import type { ConnectionState } from '../stream';
 import { clockDifference } from '../stationClock';
 import { t } from '../i18n';
+import { isLoopbackHost } from '../pairing';
 import { isTimerView, type ReceivedTimer } from '../timerCountdown';
 import type { SessionSummary, Shot, Snapshot, WireEvent } from '../types';
 
@@ -154,6 +155,16 @@ export function duplicateStations(answer: unknown): string[] {
 export function relayUrl(stationId: string, location: { protocol: string; host: string }): string {
   const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
   return `${protocol}//${location.host}/api/v1/hub/stations/${encodeURIComponent(stationId)}/ws`;
+}
+
+/**
+ * The address of the UI of a station for this browser (FR-HUB-015). A
+ * station on the computer of the hub has a loopback address there; another
+ * device reaches it at the host of the hub.
+ */
+export function stationUrl(station: HubStation, hubHost: string): string {
+  const host = isLoopbackHost(station.address) ? hubHost : station.address;
+  return `http://${host.includes(':') && !host.startsWith('[') ? `[${host}]` : host}:${station.port}/`;
 }
 
 export function emptyLane(): LaneState {

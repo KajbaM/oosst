@@ -158,6 +158,14 @@ test('FR-HUB-004 FR-HUB-003 FR-HUB-005 FR-HUB-006 FR-HUB-007 FR-HUB-008 FR-HUB-0
       await expect(tile(lane).locator('dd').nth(3)).toHaveText(/^\d+ ms$/, { timeout: 10_000 });
     }
 
+    // The name of a lane opens the UI of its station (FR-HUB-015).
+    const opened = page.waitForEvent('popup');
+    await tile(1).getByRole('link', { name: 'Range 1' }).click();
+    const lanePage = await opened;
+    await expect(lanePage).toHaveURL(new RegExp(`^${stations[0].base}/`));
+    await expect(lanePage.getByTestId('timer-phase')).toHaveText('Training');
+    await lanePage.close();
+
     // Lane 4: the user types the PIN of the station in the grid.
     await expect(tile(4).getByRole('status')).toHaveText('Not paired');
     await tile(4)

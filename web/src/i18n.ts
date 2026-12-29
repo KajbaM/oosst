@@ -18,6 +18,7 @@ const en = {
   'hub.laneLabel': 'Lane {lane}: {name}',
   'hub.targetOf': 'Live target of {name}',
   'hub.targetOfSighter': 'Live target of {name}, sighters',
+  'hub.openStation': 'Open the station of this lane in a new tab',
   'hub.lastScore': 'Last score',
   'hub.phase': 'Phase',
   'hub.timeLeft': 'Time left',

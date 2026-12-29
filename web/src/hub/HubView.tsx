@@ -1,3 +1,4 @@
+import { ExternalLink } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { errorMessage, requestJson } from '../api';
 import { useCanvasRevision } from '../canvasRestore';
@@ -24,6 +25,7 @@ import {
   hubClockDifference,
   parseStations,
   relayUrl,
+  stationUrl,
   tileState,
   wallTime,
   type HubStation,
@@ -268,7 +270,20 @@ function LaneTile({
     >
       <header className="hub-tile-header">
         <span className="hub-lane">{t('hub.lane', { lane: station.lane })}</span>
-        <span className="hub-name">{station.name}</span>
+        <span className="hub-name">
+          {station.state === 'online' ? (
+            <a
+              href={stationUrl(station, window.location.hostname)}
+              target="_blank"
+              rel="noreferrer"
+              title={t('hub.openStation')}
+            >
+              {station.name} <ExternalLink size={13} aria-hidden="true" />
+            </a>
+          ) : (
+            station.name
+          )}
+        </span>
         <span className={`hub-state hub-state-${state}`} role="status">
           {t(`hub.state.${state}` as MessageKey)}
         </span>

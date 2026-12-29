@@ -7,6 +7,7 @@ import {
   hubClockDifference,
   parseStations,
   relayUrl,
+  stationUrl,
   tileState,
   TRACE_SAMPLES,
   type HubStation,
@@ -72,6 +73,15 @@ describe('FR-HUB-004 hub grid model', () => {
       'ws://hub:8080/api/v1/hub/stations/s%201/ws',
     );
     expect(relayUrl('s-1', { protocol: 'https:', host: 'hub' })).toBe('wss://hub/api/v1/hub/stations/s-1/ws');
+  });
+
+  it('FR-HUB-015 gives the address of the UI of a station', () => {
+    const at = (address: string) => station({ address, port: 8081 });
+    expect(stationUrl(at('192.168.1.21'), 'hub.local')).toBe('http://192.168.1.21:8081/');
+    expect(stationUrl(at('fd00::1'), 'hub.local')).toBe('http://[fd00::1]:8081/');
+    // A station on the computer of the hub, for a tablet.
+    expect(stationUrl(at('127.0.0.1'), '192.168.1.5')).toBe('http://192.168.1.5:8081/');
+    expect(stationUrl(at('::1'), '[fd00::5]')).toBe('http://[fd00::5]:8081/');
   });
 
   it('FR-HUB-004 keeps the trace, the last shot, the phase and the time of the last data', () => {
