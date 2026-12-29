@@ -266,13 +266,14 @@ export default function LaneTile({
           {t(`hub.state.${state}` as MessageKey)}
         </span>
         {station.paired && (
-          <input
-            type="checkbox"
-            className="hub-select"
-            checked={selected}
-            onChange={(event) => onSelect(event.target.checked)}
-            aria-label={t('hub.range.selectLane', { lane: station.lane, name: station.name })}
-          />
+          <label className="hub-select">
+            <input
+              type="checkbox"
+              checked={selected}
+              onChange={(event) => onSelect(event.target.checked)}
+              aria-label={t('hub.range.selectLane', { lane: station.lane, name: station.name })}
+            />
+          </label>
         )}
       </header>
       {refusal !== undefined && (

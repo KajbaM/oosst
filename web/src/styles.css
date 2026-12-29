@@ -2992,9 +2992,11 @@ td {
   background: var(--panel);
 }
 
-/* Touch screens (FR-UI-007, docs/13 §11): each control is at least --hit-min. */
+/* Touch screens (FR-UI-007, docs/13 §11): each control is at least --hit-min.
+   The rule starts at the root, so it also applies to the range hub
+   (FR-HUB-019), the pairing page and the preview window. */
 @media (pointer: coarse) {
-  .app-shell
+  :root
     :is(
       button,
       select,
@@ -3009,15 +3011,15 @@ td {
     min-height: var(--hit-min);
   }
   /* A checkbox or a radio button has its label as the hit target. */
-  :where(.app-shell label:has(> input[type='checkbox'], > input[type='radio'])) {
+  :where(:root label:has(> input[type='checkbox'], > input[type='radio'])) {
     display: inline-flex;
     align-items: center;
   }
-  .app-shell label:has(> input[type='checkbox'], > input[type='radio']) {
+  :root label:has(> input[type='checkbox'], > input[type='radio']) {
     min-height: var(--hit-min);
   }
   /* A selectable table row. A cell height is the minimum row height. */
-  .app-shell tr[tabindex] > td {
+  :root tr[tabindex] > td {
     height: var(--hit-min);
   }
 }

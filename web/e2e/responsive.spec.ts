@@ -6,6 +6,7 @@ import {
   type CDPSession,
   type Page,
 } from '@playwright/test';
+import { noHorizontalScroll, smallTargets } from './layoutChecks';
 
 /**
  * Responsive layouts (FR-UI-007, docs/13 §11). The session and the stream
@@ -129,17 +130,6 @@ async function openCoach(page: Page) {
 }
 
 /**
- * True when the page has no horizontal scroll at the viewport width. A
- * mobile browser zooms out a page that is too wide, so the layout width
- * must also be the viewport width.
- */
-const noHorizontalScroll = (page: Page, width: number) =>
-  page.evaluate(
-    (width) => window.innerWidth === width && document.documentElement.scrollWidth <= width,
-    width,
-  );
-
-/**
  * The elements that go past the right edge of the viewport. An element in
  * a scroll container that is in the viewport is not on this list.
  */
@@ -162,42 +152,6 @@ const wideElements = (page: Page, width: number) =>
     return wide.slice(0, 8);
   }, width);
 
-/**
- * Each visible interactive element of `root` that is smaller than 44 px.
- * A checkbox or a radio button in a label has the label as its hit area.
- */
-async function smallTargets(page: Page, root: string) {
-  return page.locator(root).evaluateAll((roots) => {
-    const selector = [
-      'button',
-      'select',
-      'input:not([type="hidden"])',
-      'textarea',
-      'summary',
-      'a[href]',
-      '[role="button"]',
-      '[role="tab"]',
-      '[tabindex]:not([tabindex="-1"])',
-    ].join(',');
-    const small: string[] = [];
-    for (const element of roots.flatMap((item) => [...item.querySelectorAll<HTMLElement>(selector)])) {
-      if (!element.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
-      const input = element instanceof HTMLInputElement ? element : null;
-      const label = input && /^(checkbox|radio)$/.test(input.type) ? input.closest('label') : null;
-      const box = (label ?? element).getBoundingClientRect();
-      if (box.width === 0 && box.height === 0) continue;
-      if (Math.round(box.width) < 44 || Math.round(box.height) < 44) {
-        const name =
-          element.getAttribute('aria-label') ?? element.textContent?.trim().slice(0, 30) ?? element.tagName;
-        small.push(
-          `${element.tagName.toLowerCase()} "${name}" ${Math.round(box.width)}×${Math.round(box.height)}`,
-        );
-      }
-    }
-    return small;
-  });
-}
-
 const TABLETS = [
   { width: 1024, height: 768 },
   { width: 768, height: 1024 },
@@ -208,6 +162,18 @@ const TABLETS = [
 test.afterEach(async ({ page }) => {
   await page.unrouteAll({ behavior: 'ignoreErrors' });
   await page.goto('about:blank');
+});
+
+test('FR-UI-007 the pairing page has 44 px targets', async ({ browser }) => {
+  const { context, page } = await touchPage(browser, { width: 390, height: 844 });
+  try {
+    await page.goto('/pair');
+    await expect(page.locator('main').getByRole('button').first()).toBeVisible();
+    expect(await smallTargets(page, 'main')).toEqual([]);
+    expect(await noHorizontalScroll(page, 390)).toBe(true);
+  } finally {
+    await close(context, page);
+  }
 });
 
 test('FR-UI-007 NFR-USA-006 tablet coach layout without horizontal scroll and with 44 px targets', async ({

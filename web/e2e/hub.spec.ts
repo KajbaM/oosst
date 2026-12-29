@@ -6,6 +6,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type APIRequestContext } from '@playwright/test';
+import { noHorizontalScroll, smallTargets } from './layoutChecks';
 import { removeFolder, stopProcess } from './stationProcess';
 
 /**
@@ -348,6 +349,25 @@ test('FR-HUB-004 FR-HUB-003 FR-HUB-005 FR-HUB-006 FR-HUB-007 FR-HUB-008 FR-HUB-0
     // The network settings of the hub: LAN access and mDNS (FR-NET-001).
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await expect(page.getByRole('checkbox', { name: 'LAN access' })).toBeVisible();
+    // A tablet and a phone on the range (FR-HUB-019).
+    for (const viewport of [
+      { width: 820, height: 1180 },
+      { width: 390, height: 844 },
+    ]) {
+      const context = await page
+        .context()
+        .browser()!
+        .newContext({ viewport, hasTouch: true, isMobile: true });
+      const touch = await context.newPage();
+      await touch.goto(`${hub.base}/`);
+      await expect(touch.getByRole('checkbox', { name: 'Select lane 1: Range 1' })).toBeVisible();
+      for (const view of ['Lanes', 'Results', 'History', 'Settings']) {
+        await touch.getByRole('button', { name: view, exact: true }).click();
+        await expect.poll(() => smallTargets(touch, 'main'), { message: view }).toEqual([]);
+        expect(await noHorizontalScroll(touch, viewport.width), `${view} ${viewport.width}`).toBe(true);
+      }
+      await context.close();
+    }
     // The advanced network settings come with the advanced mode (FR-UI-008).
     const mdns = page.locator('[data-setting-key="network.mdns"]');
     const advanced = page.getByRole('switch', { name: 'Advanced mode' });
