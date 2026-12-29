@@ -49,6 +49,16 @@ test('FR-SET-010 FR-DATA-008 about, licence and the diagnostics bundle', async (
   await expect(log.locator('code')).toHaveText(/logs[\\/]oosst\.log$/);
 });
 
+/** FR-DATA-011: without a running camera, the view shows why nothing is recorded. */
+test('FR-DATA-011 no camera images without a camera', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'Diagnostics' }).click();
+  const card = page.getByRole('region', { name: 'Camera images' });
+  await card.getByRole('button', { name: 'Record camera images' }).click();
+  await expect(card.getByRole('alert')).toContainText('The camera is not running');
+  await expect(card.getByRole('button', { name: 'Download the images' })).toHaveCount(0);
+});
+
 /**
  * FR-SET-010: the value column of the Station card has its width also with
  * a permission hint. Before, the hint was an item of the list grid, and each

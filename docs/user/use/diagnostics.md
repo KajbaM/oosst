@@ -35,6 +35,21 @@ When the station uses the simulator, the view also shows the **Simulator control
 - **Copy diagnostics** copies the values of the view to the clipboard. Paste them into a message or an issue.
 - **Download diagnostics bundle** saves the file `oosst-diagnostics.json`. It has the diagnostics, the versions, your settings and the last messages of OOSST (the log), but no shots and no traces. The log can have folder names, device names and network addresses. Only the station computer shows this button, not a paired tablet. Read the file before you give it to another person.
 
+## Record the camera images
+
+Use this when OOSST does not find the target or loses it. The images show a developer what your camera sees.
+
+1. Start a session with the camera.
+2. Open **Diagnostics** and go to **Camera images**.
+3. Click **Record camera images**. Aim at the target as usual for 10 seconds.
+4. Click **Download the images**.
+5. Give the file `oosst-camera-images.tar` to the developer. The file is often too large for an attachment. Then use a file sharing service, and give the link only to the developer.
+6. Click **Delete the images**.
+
+The file shows the room in front of the camera. It has no sound. It also has the content of the diagnostics bundle. OOSST does not send the file. OOSST deletes it from the station at the next start. Only the owner of the station sees this section.
+
+A recording has 256 MB at most. With a very large image, it ends before 10 seconds.
+
 ## The log file
 
 OOSST writes its messages to files in the folder `logs`, beside the library. When OOSST does not start, the browser shows a page with the reason and the path of this file. When you see no page, open the file `oosst.log` with a text editor. The last lines show the reason.
@@ -51,6 +66,7 @@ If you moved the library in the settings, the folder `logs` is in the new folder
 
 | You see | Look at |
 |---|---|
+| OOSST does not find the target, or it finds a wrong object. | **Camera images**: record the images for a problem report. |
 | The trace jumps or the frame rate is low. | **Camera**: **Pipeline drops**, **Driver gaps** and the frame rates. Select a camera mode with a lower frame rate or resolution. |
 | OOSST detects no shots. | **Audio**: the microphone must capture, and **Last decision** tells why OOSST rejected the last sound. |
 | A tablet shows the trace late or with breaks. | **Live stream**: the row of the tablet, **Lag events** and **Gaps sent**. |

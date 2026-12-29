@@ -193,6 +193,40 @@ test('FR-SIM-003 each simulator control posts its event and the station shows th
   await expect.poll(() => stateValue(page, 'events')).toBe(6);
 });
 
+/** FR-DATA-011: the owner records the camera images, downloads the file and deletes it. */
+test('FR-DATA-011 record, download and delete the camera images', async ({ page, request }) => {
+  test.setTimeout(90_000);
+  // The session of the test before this one can still run; then the station refuses this one.
+  const session = { title: 'Images', target_id: 'issf_10m_air_pistol', input_mode: 'camera' };
+  await request.post(`${base}/api/v1/session`, { data: session });
+  await expect
+    .poll(
+      async () => {
+        const answer = await request.get(`${base}/api/v1/diagnostics`);
+        const doc = (await answer.json()) as { camera: { performance?: { running?: boolean } } };
+        return doc.camera.performance?.running;
+      },
+      { timeout: 20_000 },
+    )
+    .toBe(true);
+  await page.goto(`${base}/`);
+  await page.getByRole('tab', { name: 'Diagnostics' }).click();
+  const card = page.getByRole('region', { name: 'Camera images' });
+  const status = card.getByRole('status');
+  const start = card.getByRole('button', { name: 'Record camera images' });
+  await start.click();
+  await expect(status).toContainText('OOSST records');
+  await expect(start).toBeDisabled();
+  await expect(status).toContainText('The file is ready', { timeout: 40_000 });
+
+  const download = page.waitForEvent('download');
+  await card.getByRole('button', { name: 'Download the images' }).click();
+  expect((await download).suggestedFilename()).toBe('oosst-camera-images.tar');
+  await card.getByRole('button', { name: 'Delete the images' }).click();
+  await expect(status).toBeEmpty();
+  await expect(card.getByRole('button', { name: 'Delete the images' })).toHaveCount(0);
+});
+
 test('FR-SIM-003 a viewer sees no simulator controls', async ({ page }) => {
   const snapshot = {
     session_id: 'viewer-fixture',

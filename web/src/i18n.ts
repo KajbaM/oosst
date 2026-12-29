@@ -2410,6 +2410,18 @@ const en = {
   'about.thirdParty': 'Third-party components',
   'about.thirdPartyLink': 'Licences of the third-party components',
   'diagnostics.downloadBundle': 'Download diagnostics bundle',
+  'cameraImages.title': 'Camera images',
+  'cameraImages.purpose':
+    'Use this when OOSST does not find or follow the target. OOSST records the camera images for {seconds} s into a file for a problem report.',
+  'cameraImages.privacy':
+    'The file shows the room in front of the camera. It has no sound. It also has the diagnostics bundle. OOSST does not send it, and it deletes the file at its next start.',
+  'cameraImages.start': 'Record camera images',
+  'cameraImages.recording': 'OOSST records. Aim at the target as usual.',
+  'cameraImages.ready': 'The file is ready: {seconds} s, {frames} frames, {size}.',
+  'cameraImages.sizeLimit': 'The recording ended early at the size limit.',
+  'cameraImages.dropped': 'The disk was too slow, so {count} frames are missing.',
+  'cameraImages.download': 'Download the images',
+  'cameraImages.delete': 'Delete the images',
   'tools.latency.title': 'Latency test',
   'tools.latency.step1':
     'Put the camera on a tripod and point it at this screen. Open the Live view on a second screen or device.',

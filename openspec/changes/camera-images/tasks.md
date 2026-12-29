@@ -9,7 +9,7 @@
 
 ## 2. Web
 
-- [ ] 2.1 Section "Camera images" in the Diagnostics view, with a browser test
+- [x] 2.1 Section "Camera images" in the Diagnostics view, with a browser test
 
 ## 3. Documents
 
