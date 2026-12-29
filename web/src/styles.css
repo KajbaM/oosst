@@ -2174,6 +2174,7 @@ td {
 }
 /* The text of an empty list has no number. */
 .calibration-versions-empty {
+  margin-left: -18px;
   list-style: none;
 }
 .calibration-history {

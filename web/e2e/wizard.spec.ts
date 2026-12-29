@@ -136,7 +136,7 @@ async function acceptAndClose(wizard: Locator, reason: string) {
 
 const versions = (page: Page) =>
   page
-    .getByRole('region', { name: 'Manual calibration', exact: true })
+    .getByRole('region', { name: 'Orientation by hand', exact: true })
     .getByRole('list', { name: 'Calibration versions' });
 
 test('FR-CAL-002 FR-CAL-007 wizard orientation step proposes the mirror and stores a version', async ({
@@ -349,7 +349,7 @@ test('FR-CAL-007 the wizard calibrates a new station that has no scale', async (
   try {
     const wizard = await openWizard(page, station.base);
     // The wizard comes before the manual values.
-    const manual = page.getByRole('heading', { name: 'Manual calibration' });
+    const manual = page.getByRole('heading', { name: 'Orientation by hand' });
     const preview = page.getByRole('region', { name: 'Camera preview' });
     await expect(preview).toBeVisible();
     expect((await wizard.boundingBox())!.y).toBeLessThan((await manual.boundingBox())!.y);

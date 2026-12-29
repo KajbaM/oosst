@@ -650,6 +650,8 @@ This is a step-by-step flow, opened from Settings → Calibration or the readine
 
 *Changed 2026-12-28 (change `settings-target`, FR-SET-014):* the calibration settings start with the target of the current or last session. When the station has no session, the last session of this browser gives the target (`live.last_session`, §1.1). "Calibrate" in the New session dialog opens the target of the dialog. The readiness check of §3 uses the same target. A target that the user selects here stays until the next session.
 
+*Changed 2026-12-29 (change `calibration-page-order`):* the group Calibration has three parts with a heading: "Calibration wizard", "Scale and zero by hand" (Find target, Lock scale, the zero) and "Orientation by hand" (rotation, mirror, roll, versions and profiles). The second part tells the user that the wizard measures these values.
+
 *Added 2026-12-27 (FR-CAL-017):* steps 2 to 5 tell the user to hold the aim and dry fire. The trigger then accepts a good result without a click. When a trigger accepts nothing, the step shows the reason.
 
 | # | Step | Pass criterion |

@@ -1362,7 +1362,7 @@ export default function HistoryView({
               ) : (
                 <p className="history-empty">
                   {!sessionId
-                    ? t('history.selectSavedSession')
+                    ? t(sessions.length ? 'history.selectSavedSession' : 'history.howToStart')
                     : opened.error
                       ? t('history.couldNotLoadSession')
                       : t('history.loadingSavedSession')}

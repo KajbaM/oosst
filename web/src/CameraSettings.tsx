@@ -726,6 +726,17 @@ export default function CameraSettings({
               />
             )}
             <section className="settings-band preview-tools" hidden={!vision || !toolsShown || wizardShown}>
+              {group === 'calibration' && (
+                <div className="settings-section-heading">
+                  <span className="settings-section-icon">
+                    <Crosshair size={17} />
+                  </span>
+                  <div>
+                    <h2>{t('camera.scaleAndZero')}</h2>
+                    <p>{t('camera.scaleAndZeroHelp')}</p>
+                  </div>
+                </div>
+              )}
               <div className="preview-tools-row" hidden={noTargetTools}>
                 <label className="detection-threshold" hidden={noTargetTools || !thresholdShown}>
                   {t('camera.threshold')}
