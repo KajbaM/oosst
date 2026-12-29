@@ -155,6 +155,8 @@ With `t_shot = t_onset + av_offset_us + shot_delay_us` (§6.1), the decision is 
 - **(a)** an aim sample with `t ≥ t_shot` has arrived. When G7 checks the candidate (G7 on, a `live` candidate with the fire mode `cartridge`), it must be `t ≥ t_shot + confirm_window_ms`. This guarantees that the bracketing frame for interpolation (§7) and the data for G4 and G7 exist.
 - **(b)** a timeout at `t_shot + max(interp_max_ms, confirm_window_ms if G7 checks the candidate) + 50 ms` (for example when tracking was lost). The decision then uses the data available.
 
+*Added 2026-12-29 (change `late-shot-samples`).* The decode of a large frame can need more time than the timeout, mainly on a slow computer. The sample of the frame after the shot then came after the decision, and the shot got the position of a frame before it (`pos_approx`), or no position. So when the camera already gave a frame at or after the time of (a), the timeout is 500 ms later: the sample of that frame is still in the pipeline. A camera that stopped before the shot keeps the timeout of (b). A replay does not use this rule, because its clock follows the samples (FR-DATA-009). The shot is then later than the limit of NFR-LAT-004, but its position is correct.
+
 The shot event reaches the UI ≤ 100 ms after **t_shot** (≤ 150 ms with G7) (NFR-LAT-004).
 
 When no camera session runs, no aim sample can arrive. The decision is then immediate (G1 rejects the candidate).

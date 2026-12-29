@@ -400,15 +400,18 @@ mod tests {
         // no aim sample reaches the required time.
         let timing = DecisionTiming::new(5_250_000, false, 0, 10_000);
         let timeout = 5_250_000 + 10_000 + oosst_core::audio::context::DECISION_TIMEOUT_EXTRA_US;
-        assert_eq!(timing.due(None, timeout - 1), None);
-        assert_eq!(timing.due(None, timeout), Some(DecisionTrigger::Timeout));
+        assert_eq!(timing.due(None, None, timeout - 1), None);
+        assert_eq!(
+            timing.due(None, None, timeout),
+            Some(DecisionTrigger::Timeout)
+        );
         let wall_us = timeout + 5_000_000;
         // The pipeline is late: the newest frame is before the timeout.
         let now = playback.clock_us(Some(timeout - 1), wall_us);
-        assert_eq!(timing.due(None, now), None);
+        assert_eq!(timing.due(None, None, now), None);
         // The last frame was processed: the wall clock decides.
         let now = playback.clock_us(Some(5_320_000), wall_us);
-        assert_eq!(timing.due(None, now), Some(DecisionTrigger::Timeout));
+        assert_eq!(timing.due(None, None, now), Some(DecisionTrigger::Timeout));
     }
 
     /// The error of a replay that does not end names what is left.
