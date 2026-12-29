@@ -287,3 +287,38 @@
 .hub-ranking-rule {
   margin: 0;
 }
+
+/* The title is only on the paper: the page shows the day in its field. */
+.hub-results-print {
+  display: none;
+}
+/* The result list on paper (FR-HUB-012): system colours and no controls. */
+@media print {
+  :root:has(.hub-results-bar) {
+    color-scheme: light;
+  }
+  :root:has(.hub-results-bar) body,
+  :root:has(.hub-results-bar) body * {
+    color: CanvasText;
+    background: none;
+  }
+  .hub-view:has(.hub-results-bar) .hub-toolbar,
+  .hub-results-bar {
+    display: none;
+  }
+  .hub-results-print {
+    display: block;
+    margin: 0 0 12px;
+    font-size: 18pt;
+  }
+  .hub-ranking {
+    overflow: visible;
+    font-size: 11pt;
+  }
+  .hub-ranking tr {
+    break-inside: avoid;
+  }
+  .hub-ranking caption {
+    break-after: avoid;
+  }
+}

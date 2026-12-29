@@ -680,6 +680,23 @@ pub fn trace_csv_json(traces_json: &str, decimal_comma: bool) -> String {
     )
 }
 
+/// Results CSV of the range hub (FR-HUB-012, docs/16 §7). `lines_json` is
+/// a list of `oosst_core::export::ResultLine`. For `decimal_comma`, see
+/// [`shots_csv_json`].
+#[wasm_bindgen]
+pub fn results_csv_json(lines_json: &str, decimal_comma: bool) -> String {
+    progress_answer(
+        serde_json::from_str::<Vec<oosst_core::export::ResultLine>>(lines_json)
+            .map(|lines| {
+                serde_json::json!(oosst_core::export::results_csv(
+                    &lines,
+                    csv_format(decimal_comma)
+                ))
+            })
+            .map_err(|e| e.to_string()),
+    )
+}
+
 /// JSON summary of a session (FR-DATA-004): `oosst.summary.v1`.
 #[wasm_bindgen]
 pub fn summary_json(input_json: &str) -> String {

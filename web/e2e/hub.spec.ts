@@ -280,6 +280,22 @@ test('FR-HUB-004 FR-HUB-003 FR-HUB-005 FR-HUB-006 FR-HUB-007 FR-HUB-008 FR-HUB-0
     await expect(ranking.getByRole('columnheader', { name: 'Start' }).first()).toBeVisible();
     await expect(ranking.locator('tbody tr')).toHaveCount(scored.length);
     await expect(ranking.locator(`tr[data-station="${scored[0].id}"]`)).toBeVisible();
+    // The files of the results (FR-HUB-012).
+    const saved = page.waitForEvent('download');
+    await page.getByLabel('Export').selectOption('Results (CSV)');
+    const file = await saved;
+    expect(file.suggestedFilename()).toMatch(/^results-\d{4}-\d{2}-\d{2}\.csv$/);
+    const lines = readFileSync(await file.path(), 'utf8')
+      .trim()
+      .split('\r\n');
+    expect(lines).toHaveLength(scored.length + 1);
+    expect(lines[0]).toMatch(/^event,ranked_by,place,shooter,/);
+    // On paper, the list has a title and no controls.
+    await page.emulateMedia({ media: 'print' });
+    await expect(page.getByRole('heading', { name: /^Results, / })).toBeVisible();
+    await expect(page.getByLabel('Sessions')).toBeHidden();
+    await expect(ranking.locator('tbody tr').first()).toBeVisible();
+    await page.emulateMedia({ media: null });
     await page.getByLabel('Day', { exact: true }).fill('2020-01-01');
     await expect(page.getByText('No session with a scored shot on this day.')).toBeVisible();
     await page.getByLabel('Sessions').selectOption('On the lanes now');

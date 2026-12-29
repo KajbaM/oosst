@@ -89,6 +89,13 @@ To rank all relays of a competition together:
 
 A session of an earlier relay shows when the hub has its copy (see [Find the finished sessions](#find-the-finished-sessions)). Correct a wrong shooter in the **History** of the hub.
 
+To give the results to other people:
+
+- **Print** opens the print dialog of the browser. You can print the list or save it as a PDF file.
+- **Export** saves the list as a CSV file for a spreadsheet. Select the file with the decimal comma if your spreadsheet uses a decimal comma.
+
+The print and the file have the same rows as the page.
+
 The ranking is a help for the range. The jury decides the official result.
 
 ## Find the finished sessions

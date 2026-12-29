@@ -18,6 +18,9 @@ use serde_json::{json, Value};
 use crate::geometry::direction_deg;
 use crate::metrics::definitions;
 
+mod results;
+pub use results::{results_csv, ResultLine, RESULT_COLUMNS};
+
 /// Schema id of the JSON summary (A12).
 pub const SUMMARY_SCHEMA: &str = "oosst.summary.v1";
 
