@@ -47,6 +47,7 @@ Do these steps one time for each lane. The hub keeps the pairing when you start 
 
 Each tile shows:
 
+- the shooter of the session,
 - the live target with the trace and the last shot,
 - **Last score** and **Phase**,
 - **Time left**: the time until the end of the phase. In a series with a time window, it also tells if the window is open. A phase without a time limit shows a dash,

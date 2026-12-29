@@ -227,6 +227,8 @@ test('FR-HUB-004 FR-HUB-003 FR-HUB-005 FR-HUB-006 FR-HUB-007 FR-HUB-008 FR-HUB-0
     const firstRow = board.locator('tbody tr').first();
     await expect(board.locator('tbody tr').locator('td:nth-child(2)')).toHaveText(['Ana', 'Bor', '–', '–']);
     await expect(range.getByLabel('Shooter on lane 1: Range 1')).toHaveValue('Ana');
+    // Each tile has the name of its shooter (FR-HUB-014).
+    await expect(tiles.locator('.hub-shooter')).toHaveText(['Ana', 'Bor', 'No shooter', 'No shooter']);
     await expect(firstRow.locator('td').nth(1)).toHaveText('ISSF 10 m Air Pistol – Qualification');
     // The ranking (FR-HUB-009): one group for the match, the lanes with a
     // name in it, and no place before the first match shot of a lane.

@@ -79,6 +79,12 @@
   white-space: nowrap;
   color: var(--muted);
 }
+.hub-shooter {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .hub-state {
   font-size: 12px;
 }
