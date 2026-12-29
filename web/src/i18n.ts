@@ -20,6 +20,7 @@ const en = {
   'hub.targetOfSighter': 'Live target of {name}, sighters',
   'hub.lastScore': 'Last score',
   'hub.phase': 'Phase',
+  'hub.timeLeft': 'Time left',
   'hub.roundTrip': 'Round trip',
   'hub.rttMs': '{ms} ms',
   'hub.lastData': 'Connection lost. Last data at {time}.',

@@ -101,7 +101,7 @@ import TimerBar from './TimerBar';
 import TargetSwapDialog from './TargetSwapDialog';
 import SignalOutput, { useSignalChoice } from './SignalOutput';
 import { signalOutput } from './cueOutput';
-import { liveTimer } from './timerCountdown';
+import { isTimerView, liveTimer } from './timerCountdown';
 import { liveSensors } from './sensors/liveSensors';
 import SensorValues from './sensors/SensorValues';
 import { SENSOR_VALUES_VIEW } from './sensors/sensorView';
@@ -115,7 +115,6 @@ import type {
   Shot,
   ShotKind,
   Target,
-  TimerView,
   TraceState,
   TraceSettingsConfig,
   WireEvent,
@@ -160,10 +159,6 @@ const defaultSnapshot: Snapshot = {
 
 function isSnapshot(value: unknown): value is Snapshot {
   return typeof value === 'object' && value !== null && 'status' in value && 'shots' in value;
-}
-
-function isTimerView(value: unknown): value is TimerView {
-  return typeof value === 'object' && value !== null && 'timer_running' in value && 'remaining_us' in value;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

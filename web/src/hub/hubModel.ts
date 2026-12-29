@@ -1,6 +1,7 @@
 import type { ConnectionState } from '../stream';
 import { clockDifference } from '../stationClock';
 import { t } from '../i18n';
+import { isTimerView, type ReceivedTimer } from '../timerCountdown';
 import type { SessionSummary, Shot, Snapshot, WireEvent } from '../types';
 
 /**
@@ -66,6 +67,8 @@ export interface LaneState {
   sessionStatus: Snapshot['status'] | null;
   /** The label of the timer phase, for example "Match". */
   phase: string | null;
+  /** The timer of the phase and the client time when it arrived (FR-HUB-013). */
+  timer: ReceivedTimer;
   targetId: string | null;
   /** The client time (ms) of the last message from the station. */
   lastDataMs: number | null;
@@ -163,6 +166,7 @@ export function emptyLane(): LaneState {
     sighter: false,
     sessionStatus: null,
     phase: null,
+    timer: { view: null, receivedMs: 0 },
     targetId: null,
     lastDataMs: null,
     summary: null,
@@ -207,10 +211,21 @@ export function drawnShot(lane: LaneState): LaneShot | null {
   return shot && (shot.target_id ?? lane.targetId) === lane.targetId ? shot : null;
 }
 
+/** The phase and its timer from the timer view of a message. */
+function timerOf(value: unknown, nowMs: number): Pick<LaneState, 'phase' | 'timer'> {
+  const { kind, label } = isObject(value) ? value : {};
+  const name = typeof label === 'string' && label ? label : null;
+  return {
+    phase: kind === 'target_swap' ? t('timer.targetSwap') : name,
+    timer: { view: isTimerView(value) ? value : null, receivedMs: nowMs },
+  };
+}
+
 /**
  * The lane after `event` at client time `nowMs`. An `aim` sample goes into
  * the trace, a `shot` becomes the last shot, and a `state` gives the
  * session status, the phase, the target and the newest shot of the list.
+ * A `timer` comes 4 times per second with the phase and the time left.
  * A `gap` breaks the trace, and the end of the tracking clears it: the tile
  * draws no line across lost samples and no trace of a lowered gun (A6).
  */
@@ -230,17 +245,13 @@ export function applyLaneEvent(lane: LaneState, event: WireEvent, nowMs: number)
   } else if (event.type === 'shot' || event.type === 'shot.created') {
     const shot = shotOf(event.data);
     if (shot && (lane.lastShot === null || shot.number >= lane.lastShot.number)) next.lastShot = shot;
+  } else if (event.type === 'timer') {
+    Object.assign(next, timerOf(event.data, nowMs));
   } else if (event.type === 'state' && isObject(event.data)) {
     const data = event.data;
     if (typeof data.status === 'string') next.sessionStatus = data.status as Snapshot['status'];
     next.targetId = typeof data.target_id === 'string' && data.target_id ? data.target_id : null;
-    const timer = isObject(data.timer) ? data.timer : null;
-    next.phase =
-      timer?.kind === 'target_swap'
-        ? t('timer.targetSwap')
-        : timer && typeof timer.label === 'string' && timer.label
-          ? timer.label
-          : null;
+    Object.assign(next, timerOf(data.timer, nowMs));
     const text = (value: unknown) => (typeof value === 'string' && value ? value : null);
     next.sessionId = text(data.session_id);
     next.sighter = data.shot_kind === 'sighter';
