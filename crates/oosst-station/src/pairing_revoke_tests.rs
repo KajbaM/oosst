@@ -249,7 +249,11 @@ async fn fr_net_003_fr_net_006_cookie_lasts_one_year_and_revoke_refuses_it() {
     let mut parts = cookie_parts(&head);
     assert_eq!(
         parts.remove(0),
-        format!("oosst_token={}", token.to_ascii_lowercase())
+        format!(
+            "oosst_token_{}={}",
+            rig.remote.port(),
+            token.to_ascii_lowercase()
+        )
     );
     parts.sort();
     // A persistent cookie: the browser keeps it after a restart.

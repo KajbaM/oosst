@@ -53,7 +53,7 @@ async fn fr_net_003_claim_within_the_window_gives_an_owner_token() {
     );
     let token = claimed["client_token"].as_str().expect("token").to_owned();
     assert_eq!(token_bytes(&token).len(), 16, "128-bit token");
-    assert!(head.contains("set-cookie: oosst_token="), "{head}");
+    assert!(head.contains("set-cookie: oosst_token_"), "{head}");
     let role: String = library(&rig)
         .query_row(
             "SELECT role FROM paired_client WHERE client_id='phone-1'",

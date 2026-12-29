@@ -237,7 +237,8 @@ async fn fr_net_003_pin_pairing_returns_a_token_bound_to_the_role() {
     assert_eq!(token_bytes(token).len(), 16, "128-bit token");
     assert!(
         head.contains(&format!(
-            "set-cookie: oosst_token={}; httponly; samesite=strict; path=/api/v1",
+            "set-cookie: oosst_token_{}={}; httponly; samesite=strict; path=/api/v1",
+            rig.remote.port(),
             token.to_ascii_lowercase()
         )),
         "{head}"

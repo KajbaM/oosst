@@ -230,7 +230,7 @@ Shared-core group analysis and explicitly raw/time-weighted per-shot measurement
 **Client tokens:**
 - A client token is a 128-bit random value. The station stores only its SHA-256 hash in the table `paired_client` (docs/16 §4.5). A slow password hash is not necessary, because the token has 128 random bits. The comparison is constant time.
 - The client keeps the token in localStorage (`oosst.v1.client_token`). It sends the token in `hello.data.token` and in the `Authorization: Bearer` header.
-- An `<img>` or `<audio>` element cannot send an `Authorization` header. Pairing completion therefore also sets the cookie `oosst_token` (`HttpOnly`, `SameSite=Strict`, `Path=/api/v1`). The station accepts the cookie for GET requests only. A state-changing request needs the `Bearer` header and must pass the `Origin` check. *Refined 2026-11-15:* the cookie has `Max-Age` 1 year, so it stays after a browser restart. Revoke refuses it at once.
+- An `<img>` or `<audio>` element cannot send an `Authorization` header. Pairing completion therefore also sets the cookie `oosst_token_<port>` (`HttpOnly`, `SameSite=Strict`, `Path=/api/v1`). The station accepts the cookie for GET requests only. A state-changing request needs the `Bearer` header and must pass the `Origin` check. *Refined 2026-11-15:* the cookie has `Max-Age` 1 year, so it stays after a browser restart. Revoke refuses it at once. *Refined 2026-12-29:* the name has the port of the station (FR-NET-015).
 - The owner can revoke a client. Revoke deletes the row and closes the open sockets of that client with `error` `revoked`.
 
 **Options that we examined:**
