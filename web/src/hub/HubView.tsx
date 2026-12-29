@@ -32,6 +32,7 @@ import {
 } from './hubModel';
 import HistoryView from '../HistoryView';
 import NetworkSettings from '../NetworkSettings';
+import ShooterProfiles from '../ShooterProfiles';
 import { AdvancedChangedNotice, HiddenSettingsGroup, UiModeSwitch } from '../uiMode';
 import { useLoad } from '../useLoad';
 import { boardRow, type BoardLane } from './boardModel';
@@ -456,6 +457,8 @@ export default function HubView() {
           </div>
           <AdvancedChangedNotice />
           <NetworkSettings />
+          {/* The shooters of the start list, for example to correct a name (FR-HUB-008). */}
+          <ShooterProfiles />
         </HiddenSettingsGroup>
       )}
       {/* The lanes stay connected while another view shows. */}

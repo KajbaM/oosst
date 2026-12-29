@@ -40,7 +40,7 @@ pub mod exclusion;
 mod faces;
 mod file_values;
 pub mod kind;
-mod metadata;
+pub mod metadata;
 pub mod mode_presets;
 pub mod paired;
 mod partial;
@@ -315,10 +315,11 @@ enum Op {
         id: String,
         request: kind::ShotKindChange,
     },
-    /// Title, notes, tags and conditions of a stored session (FR-SES-008).
+    /// Title, notes, tags, conditions and shooter of a stored session
+    /// (FR-SES-008, FR-SES-013).
     Meta {
         id: String,
-        patch: oosst_core::session::SessionMetaPatch,
+        update: metadata::MetaUpdate,
     },
     /// Add, edit or delete an annotation of a session (FR-COACH-005).
     Annotation {
@@ -801,14 +802,15 @@ impl HistoryWriter {
         self.send(Op::SetKind { id, request }).await
     }
 
-    /// Changes the title, notes, tags and conditions of a stored session
-    /// (FR-SES-008).
+    /// Changes the title, notes, tags, conditions and the shooter of a
+    /// stored session (FR-SES-008, FR-SES-013).
     pub async fn update_meta(
         &self,
         id: String,
-        patch: oosst_core::session::SessionMetaPatch,
+        update: impl Into<metadata::MetaUpdate>,
     ) -> Result<Value, String> {
-        self.send(Op::Meta { id, patch }).await
+        let update = update.into();
+        self.send(Op::Meta { id, update }).await
     }
 
     /// Adds, edits or deletes an annotation of session `id`
@@ -1256,7 +1258,7 @@ impl Writer {
                 self.cache.clear();
                 kind::run(&mut self.connection, id, request)
             }
-            Op::Meta { id, patch } => metadata::run(&mut self.connection, id, patch.clone()),
+            Op::Meta { id, update } => metadata::run(&mut self.connection, id, update.clone()),
             Op::Annotation { id, change } => annotations::run(&mut self.connection, id, change),
             Op::Recalibrate { id, request } => {
                 self.cache.clear();
@@ -2450,7 +2452,7 @@ fn save(writer: &mut Writer, request: &SaveRequest) -> Result<(), String> {
             &format!(
                 "UPDATE session SET title=?2,status=?3,duration_us=?4,snapshot_json=?5,
                 updated_utc={now},preview=?6,projectile_mm=?7,summary_json=?8,computed_with=?9,
-                notes=?11,tags_json=?12,conditions_json=?13,
+                notes=?11,tags_json=?12,conditions_json=?13,shooter_id=?14,
                 ended_utc=CASE WHEN ?3 IN ('ended','recovered') THEN coalesce(ended_utc,{now}) END,
                 discard_after_utc=CASE WHEN ?10 IS NULL THEN NULL ELSE strftime('%Y-%m-%dT%H:%M:%fZ','now',?10) END
                 WHERE id=?1",
@@ -2469,7 +2471,8 @@ fn save(writer: &mut Writer, request: &SaveRequest) -> Result<(), String> {
                 discard_after,
                 snapshot.notes,
                 serde_json::to_string(&snapshot.tags).map_err(error)?,
-                serde_json::to_string(&snapshot.conditions).map_err(error)?
+                serde_json::to_string(&snapshot.conditions).map_err(error)?,
+                snapshot.shooter_id
             ],
         )
         .map_err(error)?;

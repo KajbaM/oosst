@@ -396,9 +396,10 @@ pub enum StoredJob {
     Delete {
         window: Duration,
     },
-    /// Change the title, notes, tags and conditions (FR-SES-008). The
-    /// actor runs it on each session that it holds, also an active one.
-    Meta(oosst_core::session::SessionMetaPatch),
+    /// Change the title, notes, tags, conditions and the shooter
+    /// (FR-SES-008, FR-SES-013). The actor runs it on each session that it
+    /// holds, also an active one.
+    Meta(history::metadata::MetaUpdate),
     /// Import a `.oosst` file of this session (FR-DATA-005). When the actor
     /// holds the ended session, it closes it after a replace, so its next
     /// save cannot write the old content again (A5).
@@ -423,7 +424,7 @@ impl StoredJob {
             } => writer.shot_delay(id, delay_us, fire_kind).await,
             Self::SetKind(request) => writer.set_kind(id, request).await,
             Self::Delete { window } => writer.delete_from_history(id, window).await,
-            Self::Meta(patch) => writer.update_meta(id, patch).await,
+            Self::Meta(update) => writer.update_meta(id, update).await,
             Self::Import { path, on_conflict } => {
                 writer.import_session(path, id, on_conflict).await
             }
@@ -1034,9 +1035,9 @@ async fn run_stored_job(
         }
         return Ok(result);
     }
-    if let StoredJob::Meta(patch) = job {
+    if let StoredJob::Meta(update) = job {
         actor
-            .set_meta(patch)
+            .set_meta(update)
             .map_err(|error| format!("Invalid metadata: {}", error.message))?;
         outbox.commit(actor).await?;
         return Ok(actor.snapshot.meta_json());

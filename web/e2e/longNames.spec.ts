@@ -72,7 +72,8 @@ test('FR-UI-013 a long name does not make a view wider than the window', async (
     // The list of the other sessions has the long title as an option.
     await expect(page.locator('.session-compare option').filter({ hasText: long })).toHaveCount(1);
     await expectNoOverflow(page, 'History, short name');
-    await rows.filter({ hasText: long }).click();
+    // The two rows have the long name of the shooter.
+    await rows.filter({ has: page.locator('strong', { hasText: long }) }).click();
     await expect(page.getByRole('heading', { name: long })).toBeVisible();
     await expectNoOverflow(page, 'History, long name');
     await openSettings(page, 'Library');

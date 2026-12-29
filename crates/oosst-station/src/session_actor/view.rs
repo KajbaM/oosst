@@ -960,7 +960,8 @@ impl Snapshot {
     /// The metadata fields as JSON (`PATCH /api/v1/sessions/{id}`).
     pub fn meta_json(&self) -> Value {
         serde_json::json!({"id": self.session_id, "title": self.title, "notes": self.notes,
-            "tags": self.tags, "conditions": self.conditions})
+            "tags": self.tags, "conditions": self.conditions,
+            "shooter_id": self.shooter_id, "shooter_name": self.shooter_name})
     }
 }
 

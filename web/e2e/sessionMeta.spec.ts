@@ -70,4 +70,26 @@ test('FR-SES-008 metadata from the New session dialog appears in History', async
   await expect(details).toContainText(`club, ${tag}`);
   await expect(details).toContainText('location: Range 2');
   await expect(details).toContainText('temperature: 18 C');
+
+  // FR-SES-013: the user corrects the title and the shooter in History.
+  const name = `Ana ${suffix}`;
+  const added = await request.post('/api/v1/shooters', { data: { name } });
+  expect(added.status()).toBe(201);
+  const shooter = (await added.json()) as { id: string };
+  const heading = page.locator('.history-session-heading');
+  await heading.getByRole('button', { name: 'Edit details' }).click();
+  const form = page.getByRole('form', { name: 'Edit details' });
+  await expect(form.getByLabel('Notes')).toHaveValue('Calm air, good light');
+  await form.getByLabel('Session name').fill(`${title} corrected`);
+  await form.getByLabel('Shooter').selectOption({ label: name });
+  await form.getByRole('button', { name: 'Save details' }).click();
+  await expect(form).toBeHidden();
+  await expect(page.getByRole('heading', { name: `${title} corrected`, exact: true })).toBeVisible();
+  await expect(details).toContainText(name);
+  await expect(details).toContainText(`club, ${tag}`);
+  await expect(entry).toContainText(name);
+  const stored = (await (await request.get(`/api/v1/sessions?shooter_id=${shooter.id}`)).json()) as {
+    sessions: StoredSession[];
+  };
+  expect(stored.sessions.map((session) => session.title)).toEqual([`${title} corrected`]);
 });

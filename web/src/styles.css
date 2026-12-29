@@ -839,6 +839,7 @@ body {
 }
 .history-session > span {
   font-size: 11px;
+  overflow-wrap: anywhere;
 }
 .history-session small.history-tags {
   color: var(--lime);
