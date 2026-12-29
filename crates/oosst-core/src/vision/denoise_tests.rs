@@ -182,3 +182,26 @@ fn fr_det_016_the_filter_finds_the_disc_in_dim_light_and_decreases_the_error() {
     );
     assert!(before < 12, "{before}");
 }
+
+/// FR-DET-020: the noise level with fractions follows σ between two whole
+/// grey levels. The rounding of the image adds 1/12 to σ².
+#[test]
+fn fr_det_020_the_fine_noise_level_has_fractions() {
+    const N: usize = 256;
+    for sigma in [2.0, 2.3, 2.6, 2.9, 3.2, 6.0] {
+        let mut rng = synth::rng(5);
+        let image: Vec<u8> = (0..N * N)
+            .map(|_| (80.0 + sigma * synth::standard_normal(&mut rng)).round() as u8)
+            .collect();
+        let frame = LumaFrame::packed(N as u32, N as u32, &image).expect("frame");
+        let level = fine_noise_level(&frame, &frame.full_roi());
+        let expected = 0.95 * libm::sqrt(sigma * sigma + 1.0 / 12.0);
+        assert!(
+            (level - expected).abs() < 0.05 * expected,
+            "{sigma}: {level} and {expected}"
+        );
+    }
+    let flat = vec![80; N * N];
+    let frame = LumaFrame::packed(N as u32, N as u32, &flat).expect("frame");
+    assert!(fine_noise_level(&frame, &frame.full_roi()) <= 0.5);
+}

@@ -147,6 +147,26 @@ fn narrow(sums: &[u16], out: &mut [u8]) {
 /// Gaussian noise it is 0.95 σ. The edge of the disc has no effect on it,
 /// because few of the pairs are at the edge.
 pub fn noise_level(frame: &LumaFrame<'_>, area: &Roi) -> u32 {
+    let (histogram, pairs) = differences(frame, area);
+    median(&histogram, pairs)
+}
+
+/// [`noise_level`] with fractions of a grey level (FR-DET-020). In dim light
+/// the noise is 2 or 3 levels. A comparison with the whole number then
+/// changes its result from frame to frame. The pairs of one difference `d`
+/// count as evenly spread from `d` - 0.5 to `d` + 0.5.
+pub fn fine_noise_level(frame: &LumaFrame<'_>, area: &Roi) -> f64 {
+    let (histogram, pairs) = differences(frame, area);
+    let level = median(&histogram, pairs) as usize;
+    let below: u32 = histogram[..level].iter().sum();
+    let half = f64::from(pairs) / 2.0;
+    let part = (half - f64::from(below)) / f64::from(histogram[level].max(1));
+    f64::max(level as f64 - 0.5 + part, 0.0)
+}
+
+/// The differences of the pixels [`LAG`] apart as a histogram, and the
+/// number of pairs.
+fn differences(frame: &LumaFrame<'_>, area: &Roi) -> ([u32; 256], u32) {
     let mut histogram = [0u32; 256];
     let mut pairs = 0u32;
     for y in (area.y0..area.y1).step_by(ROW_STEP) {
@@ -157,7 +177,7 @@ pub fn noise_level(frame: &LumaFrame<'_>, area: &Roi) -> u32 {
             pairs += 1;
         }
     }
-    median(&histogram, pairs)
+    (histogram, pairs)
 }
 
 /// The median grey level of each [`ROW_STEP`]th row.
