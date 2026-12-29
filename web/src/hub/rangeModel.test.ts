@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   keepSelection,
   parseRangeAnswer,
+  pastedNames,
   rangeBody,
   refusals,
   shooterNames,
@@ -54,6 +55,51 @@ describe('FR-HUB-005 range command model', () => {
     // The user can remove the name of the last shooter.
     expect(shown(lane('a', 'Ana'), '')).toBe('');
     expect(shown(lane('b', 'Bor'), 'Other')).toBe('Bor');
+  });
+
+  it('FR-HUB-017 reads a pasted list of names', () => {
+    const lanes = [1, 2, 3, 5].map((lane): RangeLane => ({
+      stationId: `s-${lane}`,
+      lane,
+      name: '',
+      sessionId: null,
+      shooterName: null,
+    }));
+    const read = (text: string, from = 0) => {
+      const list = pastedNames(text, lanes, lanes[from]);
+      return list && { names: [...list.names].map(([lane, name]) => [lane.lane, name]), rest: list.rest };
+    };
+    // A text of one line is a usual paste, also with the end of line of a spreadsheet cell.
+    expect(read('Ana Novak')).toBeNull();
+    expect(read('Ana Novak\r\n')).toBeNull();
+    // One name in each row: the lanes in order, from the field of the paste.
+    expect(read('Ana  Novak\r\nBor Kranjc\r\n', 1)).toEqual({
+      names: [
+        [2, 'Ana Novak'],
+        [3, 'Bor Kranjc'],
+      ],
+      rest: [],
+    });
+    // An empty row leaves its lane empty, and a name without a lane is reported.
+    expect(read('Ana\n\nEva\nDina\nFran')).toEqual({
+      names: [
+        [1, 'Ana'],
+        [2, ''],
+        [3, 'Eva'],
+        [5, 'Dina'],
+      ],
+      rest: ['Fran'],
+    });
+    // Rows with the lane number, a bib number and two columns for the name.
+    expect(read('5\t1023\tNOVAK\tAna\n\n2\t1044\tKRANJC\tBor\n4\t1050\tZUPAN\tEva')).toEqual({
+      names: [
+        [5, 'NOVAK Ana'],
+        [2, 'KRANJC Bor'],
+      ],
+      rest: ['ZUPAN Eva'],
+    });
+    // A comma is a part of the name.
+    expect(read('Novak, Ana\nKranjc, Bor')?.names[0]).toEqual([1, 'Novak, Ana']);
   });
 
   it('FR-HUB-005 reads the lane results and keeps the reason of a refusal', () => {

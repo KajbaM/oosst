@@ -70,6 +70,7 @@ The **Results** table below the tiles shows each lane with the shooter, the disc
 2. If a lane has a session, click **End**, then **End the selected lanes**. The lane ends its session and keeps the shots.
 3. Select the **Preset of a new session**, for example **ISSF 10 m Air Pistol – Qualification**.
 4. In **Shooters of a new session**, type the name of the shooter on each lane. The field suggests the names that the hub knows, and it shows the last shooter of the lane. Check each name before you continue. Leave a field empty for a session without a shooter.
+   - To fill all lanes at the same time, copy the names from a spreadsheet and paste them into the first field. The names go to the lanes in order. If the first column has the lane numbers, copy it too: each name then goes to its lane.
 5. Click **New session**. Each selected lane opens a session with this preset. The session is ready, but it does not start yet.
 6. Click **Start** when the range officer gives the start. All selected lanes start at the same time. The bar shows the time between the starts, for example "within 6 ms".
 7. Use **Next phase**, **Pause**, **Resume** and **End** in the same way.

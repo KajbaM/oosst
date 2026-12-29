@@ -1,11 +1,12 @@
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import { t } from '../i18n';
-import type { RangeLane } from './rangeModel';
+import { pastedNames, type RangeLane } from './rangeModel';
 
 /**
  * The start list of the range bar (FR-HUB-008, docs/13 §5.4): one name
  * field for each selected lane, with the shooters of the hub as
- * suggestions. An empty field gives a session without a shooter.
+ * suggestions. An empty field gives a session without a shooter. A pasted
+ * list fills the fields (FR-HUB-017).
  */
 export default function LaneShooters({
   lanes,
@@ -21,6 +22,8 @@ export default function LaneShooters({
   onName: (lane: RangeLane, name: string) => void;
 }) {
   const listId = useId();
+  // The names of the last pasted list that have no selected lane.
+  const [rest, setRest] = useState<string[]>([]);
   if (lanes.length === 0) return null;
   return (
     <fieldset className="hub-range-shooters">
@@ -37,10 +40,23 @@ export default function LaneShooters({
               placeholder={t('hub.range.noShooter')}
               aria-label={t('hub.range.shooterOf', { lane: lane.lane, name: lane.name })}
               onChange={(event) => onName(lane, event.target.value)}
+              onPaste={(event) => {
+                const list = pastedNames(event.clipboardData.getData('text'), lanes, lane);
+                setRest(list?.rest ?? []);
+                if (!list) return;
+                event.preventDefault();
+                for (const [to, name] of list.names) onName(to, name);
+              }}
             />
           </label>
         ))}
       </div>
+      <p className="hub-range-paste">{t('hub.range.pasteHelp')}</p>
+      {rest.length > 0 && (
+        <p className="hub-error" role="alert">
+          {t('hub.range.pasteRest', { names: rest.join(', ') })}
+        </p>
+      )}
       <datalist id={listId}>
         {known.map((name) => (
           <option key={name} value={name} />
