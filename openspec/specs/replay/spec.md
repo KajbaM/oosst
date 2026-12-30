@@ -172,6 +172,10 @@ Priority: M (Must) · Milestone: M8 · Ref: 13 §6.2 · Origin: `docs/archive/04
 - **WHEN** the user zooms the lanes of a shot while the session runs (`web/e2e/timelineLanes.spec.ts`)
 - **THEN** the lanes keep the zoom when History reads the session again
 
+#### Scenario: Mouse buttons on a lane
+- **WHEN** the user clicks a lane with the middle or the right mouse button (`web/e2e/timelineLanes.spec.ts`)
+- **THEN** the replay does not move, and a click with the main button moves it
+
 ### Requirement: FR-REP-004 Overlay comparison of up to 10 shot traces aligned at the shot time
 History SHALL overlay the traces of up to 10 shots that the user selects, each in the window from −C to +`metrics.followthrough_ms` around its shot time, either moved so its shot point is at the target centre or in absolute coordinates. Each trace SHALL have its own colour, and a legend SHALL name the shots.
 

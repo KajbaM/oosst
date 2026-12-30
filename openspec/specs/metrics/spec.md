@@ -209,7 +209,7 @@ Priority: M (Must) · Milestone: M8 · Ref: 11 §5 · Origin: `docs/archive/04-f
 - **THEN** it gets the same values as the core function, as JSON
 
 ### Requirement: FR-MET-010 Metrics for a brushed time window in the timeline
-For a time window that the user brushes on a lane, the system SHALL show the mean distance from the centre, the share of covered time in the 10.0 zone, the mean speed and the path length, computed by the core with the rules of docs/11 §1. The target SHALL highlight the trace in the window.
+For a time window that the user brushes on a lane with the mouse or a finger, the system SHALL show the mean distance from the centre, the share of covered time in the 10.0 zone, the mean speed and the path length, computed by the core with the rules of docs/11 §1. The target SHALL highlight the trace in the window.
 
 Priority: S (Should) · Milestone: M8 · Ref: 13 §6.2 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -234,6 +234,10 @@ Priority: S (Should) · Milestone: M8 · Ref: 13 §6.2 · Origin: `docs/archive/
 #### Scenario: Smoothing of the session
 - **WHEN** the session has another value of `metrics.speed_smoothing_ms` than the default (`fr_met_010_window_metrics_use_the_settings_of_the_session`)
 - **THEN** the path length and the mean speed of the window use the value of the session
+
+#### Scenario: Brush with a finger
+- **WHEN** the user drags a finger along a lane, clears the brush, and then taps the lane (`web/e2e/timelineLanes.spec.ts`)
+- **THEN** the drag shows the window metrics, and the tap moves the replay to its time without a brush
 
 ### Requirement: FR-MET-005 Series and session aggregates (mean, SD) of every metric
 The core SHALL give, for the session, for each series and for each phase, the number of shots, the mean and the sample SD of every finite numeric metric of the shots, and the count of shots per ring. The History statistics SHALL show them.

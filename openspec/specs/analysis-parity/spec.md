@@ -52,7 +52,7 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §10.2 · Origin: `docs/design/03
 - **THEN** the newest part of the live trace of that length is drawn at double width
 
 ### Requirement: FR-PAR-003 Zoom shortcuts
-The Live view SHALL zoom to a ring with the number keys (1 to ring 1 … 9 to ring 9, 0 to ring 10), to a ring on a double-click on it, and to a rectangle with Shift + drag. A double-click on the background or Esc SHALL reset the zoom. The browser option "Smooth zoom" (`oosst.v1.view.live.smooth_zoom`, default on) SHALL animate the zoom change.
+The Live view SHALL zoom to a ring with the number keys (1 to ring 1 … 9 to ring 9, 0 to ring 10), to a ring on a double-click on it, and to a rectangle with Shift + drag. A double-click on the background or Esc SHALL reset the zoom. The browser option "Smooth zoom" (`oosst.v1.view.live.smooth_zoom`, default on) SHALL animate the zoom change. Only the main mouse button SHALL drag.
 
 Priority: S (Should) · Milestone: M5 · Ref: 13 §5.1 · Origin: `docs/design/03-analysis-feature-set.md`
 
@@ -67,6 +67,10 @@ Priority: S (Should) · Milestone: M5 · Ref: 13 §5.1 · Origin: `docs/design/0
 #### Scenario: Smooth zoom option and reduced motion
 - **WHEN** the browser asks for reduced motion, or the user clears "Smooth zoom"
 - **THEN** the zoom changes in one step, and the cleared option is stored as `false` and stays after a reload
+
+#### Scenario: Other mouse buttons
+- **WHEN** the user drags the target with the right or the middle mouse button, or clicks with the right button in the shot correction mode
+- **THEN** the view and the shot point do not move
 
 ### Requirement: FR-PAR-008 Preview mode (toggle)
 While preview mode is on, the station SHALL track the aim and draw the trace, SHALL register no shot, and SHALL log each shot sound as a rejection with the reason `preview`. The session timers SHALL keep running in preview mode. `session.preview_mode` SHALL give the start value of the toggle.
@@ -235,7 +239,7 @@ Priority: M (Must) · Milestone: M8 · Ref: 11 §4 · Origin: `docs/design/03-an
 - **THEN** the panel first shows the scope "Result (Match shots)" with the total of the session list, and the scope "Session" has all valid shots
 
 ### Requirement: FR-PAR-005 scope graphs
-History SHALL show, for the shots of the statistics scope, the scope graphs Distance (mean R, X, Y), Coordination, Shift, Speed, Intervals and Probability, with scope-averaged curves and estimates from the core (docs/11 §5).
+History SHALL show, for the shots of the statistics scope, the scope graphs Distance (mean R, X, Y), Coordination, Shift, Speed, Intervals and Probability, with scope-averaged curves and estimates from the core (docs/11 §5). A mean curve SHALL have no value where fewer than half of the shots have a sample.
 
 Priority: M (Must) · Milestone: M8 · Ref: 11 §5 · Origin: `docs/design/03-analysis-feature-set.md`
 
@@ -246,6 +250,14 @@ Priority: M (Must) · Milestone: M8 · Ref: 11 §5 · Origin: `docs/design/03-an
 #### Scenario: Shots without samples at an offset
 - **WHEN** one shot has samples from −2000 ms and the other only from −500 ms
 - **THEN** the mean at −1000 ms uses only the first shot, and n is 1 there
+
+#### Scenario: Few shots at the edge of the window
+- **WHEN** one of three shots has samples at −1000 ms (`crates/oosst-core/src/metrics/scope.rs`)
+- **THEN** the mean curves and the mean shift curve have no value there, and n is 1
+
+#### Scenario: A trace that ends one frame early
+- **WHEN** the last samples of three shots are at 500, 490 and 480 ms, with a sample each 10 ms (`crates/oosst-core/src/metrics/scope.rs`)
+- **THEN** n is 3 at each offset, and the mean uses all three shots up to 500 ms
 
 #### Scenario: Mean shift curve
 - **WHEN** the shift curves of two shots score 109 and 101 at Δ = −500 ms

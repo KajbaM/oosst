@@ -43,6 +43,10 @@ Priority: M (Must) · Milestone: M7 · Ref: 13 §5.2 · Origin: `docs/archive/04
 - **WHEN** the station cannot connect a sensor, and the user moves the panel after the sensor panel up one time
 - **THEN** the panel is above the next panel of the list, because the move passes the sensor panel too
 
+#### Scenario: Size of the target
+- **WHEN** the Coach view shows in a window of 390×844, 820×1180 or 1366×768 px (`web/e2e/coach.spec.ts`)
+- **THEN** the target fills the width or the height of its panel, without an empty band above and below it
+
 ### Requirement: FR-COACH-002 Camera preview panel with overlays and debug modes
 The Coach view SHALL have a camera preview panel with the debug modes raw, mask, edges and roi. Vector overlays SHALL show the detected circle, the calibrated centre, the fps and the confidence. The client SHALL receive the preview stream only while the panel is visible.
 
