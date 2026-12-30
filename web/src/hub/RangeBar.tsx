@@ -24,7 +24,7 @@ const LOCK_MS = 1_000;
  * The range bar of the hub view (FR-HUB-005, docs/13 §5.4): the lane
  * selection, the preset and the shooters (FR-HUB-008) of a new session and
  * the session commands for the selected lanes. Each command goes to `POST /api/v1/hub/range/command`;
- * the hub view shows the refusal of each lane on its tile.
+ * the hub view shows the problem of each lane on its tile.
  */
 export default function RangeBar({
   selected,

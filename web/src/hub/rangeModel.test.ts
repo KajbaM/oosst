@@ -4,7 +4,7 @@ import {
   parseRangeAnswer,
   pastedNames,
   rangeBody,
-  refusals,
+  problems,
   shooterNames,
   type RangeLane,
 } from './rangeModel';
@@ -104,7 +104,7 @@ describe('FR-HUB-005 range command model', () => {
     expect(read('Novak, Ana\nKranjc, Bor')?.names[0]).toEqual([1, 'Novak, Ana']);
   });
 
-  it('FR-HUB-005 reads the lane results and keeps the reason of a refusal', () => {
+  it('FR-HUB-005 FR-HUB-023 reads the lane results and the problem of each lane', () => {
     const result = parseRangeAnswer({
       name: 'session.start',
       applied: 1,
@@ -118,16 +118,23 @@ describe('FR-HUB-005 range command model', () => {
           error: { code: 'invalid_state', message: 'No session' },
         },
         { station_id: 's-3', ok: false, status: null, error: { code: 'not_paired', message: '' } },
+        {
+          station_id: 's-4',
+          ok: false,
+          status: null,
+          error: { code: 'station_timeout', message: 'the station did not answer in time' },
+        },
         { ok: true },
       ],
     });
     expect(result).not.toBeNull();
     expect(result?.applied).toBe(1);
     expect(result?.spreadMs).toBeCloseTo(4.2);
-    expect(result?.lanes).toHaveLength(3);
-    expect(result && [...refusals(result)]).toEqual([
-      ['s-2', 'No session'],
-      ['s-3', 'not_paired'],
+    expect(result?.lanes).toHaveLength(4);
+    expect(result && [...problems(result)]).toEqual([
+      ['s-2', { kind: 'refused', reason: 'No session' }],
+      ['s-3', { kind: 'notSent', reason: 'not_paired' }],
+      ['s-4', { kind: 'noAnswer', reason: 'the station did not answer in time' }],
     ]);
     expect(parseRangeAnswer({ name: 'x' })).toBeNull();
     expect(parseRangeAnswer({ name: 'session.end', lanes: [], spread_us: null })?.spreadMs).toBeNull();

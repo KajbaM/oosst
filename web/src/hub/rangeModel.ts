@@ -167,13 +167,26 @@ export function rangeBody(
   return { station_ids: stationIds, name };
 }
 
-/** The refusal reason of each lane that did not apply the command. */
-export function refusals(result: RangeResult): Map<string, string> {
-  const reasons = new Map<string, string>();
-  for (const lane of result.lanes) {
-    if (!lane.ok) reasons.set(lane.station_id, lane.error?.message || lane.error?.code || '');
+/** The codes of a lane that the hub sent nothing to (docs/17 §4.9). */
+const NOT_SENT: readonly string[] = ['not_found', 'not_local', 'not_paired', 'lane_busy'];
+
+/** Why a lane did not apply a command (FR-HUB-023). */
+export interface LaneProblem {
+  /** `noAnswer`: the hub does not know if the lane did the command. */
+  kind: 'refused' | 'notSent' | 'noAnswer';
+  reason: string;
+}
+
+/** The problem of each lane that did not apply the command. */
+export function problems(result: RangeResult): Map<string, LaneProblem> {
+  const found = new Map<string, LaneProblem>();
+  for (const { station_id, ok, status, error } of result.lanes) {
+    if (ok) continue;
+    const kind =
+      status !== null ? 'refused' : error && NOT_SENT.includes(error.code) ? 'notSent' : 'noAnswer';
+    found.set(station_id, { kind, reason: error?.message || error?.code || '' });
   }
-  return reasons;
+  return found;
 }
 
 /** The selection after a new station list: only listed, paired stations stay selected. */

@@ -28,6 +28,7 @@ import {
   type LaneState,
   type TileState,
 } from './hubModel';
+import type { LaneProblem } from './rangeModel';
 import { useLoad } from '../useLoad';
 import type { BoardLane } from './boardModel';
 import TimeLeft from './TimeLeft';
@@ -183,7 +184,7 @@ export default function LaneTile({
   onChanged,
   selected,
   onSelect,
-  refusal,
+  problem,
   onLane,
 }: {
   station: HubStation;
@@ -191,7 +192,7 @@ export default function LaneTile({
   onChanged: () => void;
   selected: boolean;
   onSelect: (selected: boolean) => void;
-  refusal: string | undefined;
+  problem: LaneProblem | undefined;
   /** Gets the lane state at each repaint, for the results board. */
   onLane: (stationId: string, lane: BoardLane) => void;
 }) {
@@ -276,9 +277,9 @@ export default function LaneTile({
           </label>
         )}
       </header>
-      {refusal !== undefined && (
+      {problem !== undefined && (
         <p className="hub-refusal" role="alert">
-          {t('hub.range.refused', { reason: refusal })}
+          {t(`hub.range.${problem.kind}`, { reason: problem.reason })}
         </p>
       )}
       {state === 'not_paired' ? (

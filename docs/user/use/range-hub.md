@@ -78,6 +78,9 @@ The **Results** table below the tiles shows each lane with the shooter, the disc
 
 When a lane does not do a command, its tile shows **Refused:** and the reason from the station. For example, a lane without calibration cannot open a camera session. The other lanes do the command.
 
+- **Not sent:** the hub did not send the command to this lane, for example because the lane did not answer the last command yet.
+- **No answer:** the hub does not know if the lane did the command. Look at the state on the tile before you send the command again.
+
 A lane without power or network does not answer. The bar tells this after 1 second, and you can send the next command to the other lanes.
 
 ## Show the ranking
