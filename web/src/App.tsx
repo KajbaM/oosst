@@ -16,7 +16,6 @@ import {
   Wifi,
   Wrench,
   WifiOff,
-  X,
 } from 'lucide-react';
 import { accessOf, allows, controls, settingsSections } from './access';
 import LanguageSelect from './LanguageSelect';
@@ -30,8 +29,7 @@ import {
 } from './readiness';
 import { useReadiness } from './readinessPoll';
 import { errorMessage, requestJson } from './api';
-import { useAppSetting, useAppSettings } from './appSettings';
-import { dialogPreset } from './newSessionPreset';
+import { useAppSettings } from './appSettings';
 import CameraSettings from './CameraSettings';
 import DiagnosticsView from './DiagnosticsView';
 import { formatBytes } from './diagnostics';
@@ -71,20 +69,18 @@ import HoleDetection from './HoleDetection';
 import LiveGraphs from './LiveGraphs';
 import LivePanel from './LivePanel';
 import { pushAim, retractAim } from './liveAim';
-import { showInView } from './showInView';
 import { t } from './i18n';
-import { DialogFocus, MAIN_CONTENT_ID, tabListKeyDown } from './keyboard';
+import { MAIN_CONTENT_ID, tabListKeyDown } from './keyboard';
 import { announcePairingEvent, isPairingEvent, pairingToast } from './pairing';
 import { defaultAt } from './settingsSchema';
 import { isNoteEvent, notesByShot, useSessionNotes } from './notes';
 import { LiveShots } from './liveShots';
 import { StationStream, laneLabel, stationSocketUrl } from './stream';
 import type { StreamStatus } from './stream';
-import SessionInputSource, { missingForCamera, type InputMode } from './SessionInputSource';
+import { missingForCamera } from './SessionInputSource';
 import StartGuide, { DemoNotice, useGuideHidden } from './StartGuide';
-import SessionMoreDetails from './SessionMoreDetails';
-import { rememberedPreset, useSessionMemory } from './sessionMemory';
-import { emptySetup, setupRequest, type SessionSetup } from './SessionSetupFields';
+import NewSessionDialog from './NewSessionDialog';
+import { useNewSession } from './useNewSession';
 import SessionStats from './SessionStats';
 import SessionControls from './SessionControls';
 import CoachView from './coach/CoachView';
@@ -96,7 +92,6 @@ import { DiscardToast, RejectedShots, SessionSummaryDialog, headlineTotals } fro
 import LiveTargetView, { type LiveTargetProps } from './LiveTargetView';
 import { liveView } from './liveView';
 import { styledTrace } from './traceSegments';
-import { emptyMetaText, metaRequest, type SessionMetaText } from './sessionMeta';
 import TimerBar from './TimerBar';
 import TargetSwapDialog from './TargetSwapDialog';
 import SignalOutput, { useSignalChoice } from './SignalOutput';
@@ -210,7 +205,6 @@ export default function App() {
   const [readPatches, setReadPatches] = useState(0);
   const [snapshot, setSnapshot] = useState(defaultSnapshot);
   const sessionStatusRef = useLatest(snapshot.status);
-  const [targets, setTargets] = useState<{ id: string; name: string }[]>([]);
   const [face, setFace] = useState<Target | null>(null);
   // FR-SCO-006: the shots, the correction and the trace colours use the
   // effective projectile of the session.
@@ -283,75 +277,27 @@ export default function App() {
     id: null,
     shot: null,
   });
-  const [creating, setCreating] = useState(false);
-  // The dialog is part of the Live view. Each new session starts with the
-  // camera, also after a session with the simulator (FR-SES-001).
-  const openNewSession = () => {
-    setView('live');
-    setError('');
-    setInputMode('camera');
-    setCreating(true);
-  };
-  const newSessionRef = useRef<HTMLFormElement | null>(null);
-  const [presets, setPresets] = useState<PresetSummary[]>([]);
-  // The choice of the user in the dialog; `null` uses the station setting.
-  const [chosenPreset, setChosenPreset] = useState<string | null>(null);
-  // The dialog starts with the choices of the last session (FR-SES-012).
-  const [memory, setMemory] = useSessionMemory();
-  const defaultPreset = useAppSetting<string>('session.default_preset');
-  const presetId = dialogPreset(
-    chosenPreset ?? rememberedPreset(memory, defaultPreset),
-    defaultPreset,
-    presets,
-  );
-  // Read the presets again when the New session dialog opens: Settings →
-  // Presets can add or delete a custom preset (FR-MOD-005).
-  useEffect(() => {
-    if (!creating) return;
-    let active = true;
-    requestJson<PresetSummary[]>('/api/v1/presets')
-      .then((items) => {
-        if (!active) return;
-        setPresets(items);
-      })
-      // The list of the last read stays; the station checks the id at session.new.
-      .catch(() => undefined);
-    // Settings → Targets can add or delete a custom target (FR-SCO-008).
-    requestJson<{ id: string; name: string }[]>('/api/v1/targets')
-      .then((items) => {
-        if (!active) return;
-        setTargets(items);
-        // The target of the last session can be a deleted custom target.
-        setSelectedTarget((id) => (items.some((item) => item.id === id) ? id : defaultSnapshot.target_id));
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, [creating]);
-  const [setup, setSetup] = useState<SessionSetup>({
-    ...emptySetup,
-    shooterId: memory?.shooterId ?? '',
-    disciplineId: memory?.disciplineId ?? '',
+  const [error, setError] = useState('');
+  const {
+    form: newSession,
+    creating,
+    setCreating,
+    targets,
+    memory,
+    receiveLists,
+    followStation,
+    showForm,
+  } = useNewSession({
+    setError,
+    onCreated: (created) => snapshotHandler.current?.(created),
   });
+  const openNewSession = () => {
+    // The dialog is part of the Live view.
+    setView('live');
+    showForm();
+  };
   const [showDeleted, setShowDeleted] = useState(false);
   const [summaryOpen, setSummaryOpen] = useState(false);
-  const [title, setTitle] = useState(memory?.title ?? t('app.practiceSession'));
-  const [metaText, setMetaText] = useState<SessionMetaText>(emptyMetaText);
-  const [inputMode, setInputMode] = useState<InputMode>('camera');
-  const [selectedTarget, setSelectedTarget] = useState(memory?.targetId ?? defaultSnapshot.target_id);
-  const memoryRef = useRef(memory);
-  useEffect(() => {
-    memoryRef.current = memory;
-  }, [memory]);
-  const [error, setError] = useState('');
-  // Each failed "Create session" scrolls to its error, also when the same
-  // error is still there. An error of the stream does not scroll the form.
-  const [createFailures, setCreateFailures] = useState(0);
-  const createErrorRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (createFailures > 0) showInView(createErrorRef.current);
-  }, [createFailures]);
   // The latest rejected audio trigger, shown briefly in the live view.
   const [triggerNotice, setTriggerNotice] = useState<{ reason: string; level?: number; id: number } | null>(
     null,
@@ -414,7 +360,7 @@ export default function App() {
         setSettingsTarget(null);
         // Without a last session of this browser, the dialog starts with the
         // target of the station. Later messages keep the choice of the user.
-        if (!memoryRef.current) setSelectedTarget(next.target_id);
+        followStation(next.target_id);
       } else if (status === 'running' && (next.status === 'paused' || next.status === 'ended')) {
         liveTrace.end_episode();
       }
@@ -452,9 +398,8 @@ export default function App() {
     ])
       .then(([sessionData, targetData, , traceSettings, presetData]) => {
         if (!active) return;
-        setPresets(presetData);
+        receiveLists(presetData, targetData);
         if (sessionId === undefined) acceptSnapshot(sessionData);
-        setTargets(targetData);
         if (!receivedTraceSettings) acceptTraceSettings(traceSettings);
       })
       .catch(() => setError(t('app.stationUnavailableStartOosst')));
@@ -565,7 +510,7 @@ export default function App() {
       liveView.set(null);
       liveTrace.free();
     };
-  }, [notifyRef, receiveNote, receiveSound, sessionStatusRef, spikeDelayRef]);
+  }, [followStation, receiveLists, notifyRef, receiveNote, receiveSound, sessionStatusRef, spikeDelayRef]);
 
   // A change of the spike delay connects the stream again with the new value.
   useEffect(() => {
@@ -631,42 +576,6 @@ export default function App() {
     nextKindRef.current = nextKind;
     refreshRef.current();
   }, [activeShots, kindCenters, nextKind]);
-
-  async function createSession(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setError('');
-    try {
-      const meta = metaRequest(metaText);
-      if (!meta) throw new Error(t('session.conditionsError'));
-      const sessionData = await requestJson<Snapshot>('/api/v1/session', {
-        method: 'POST',
-        body: JSON.stringify({
-          title,
-          target_id: selectedTarget,
-          input_mode: inputMode,
-          preset: presetId,
-          ...setupRequest(setup),
-          ...meta,
-        }),
-      });
-      snapshotHandler.current?.(sessionData);
-      setCreating(false);
-      setMemory({
-        title,
-        targetId: selectedTarget,
-        presetId,
-        defaultPreset,
-        shooterId: setup.shooterId,
-        disciplineId: setup.disciplineId,
-      });
-      setChosenPreset(null);
-      // The notes, tags and conditions belong to one session (FR-SES-008).
-      setMetaText(emptyMetaText);
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : t('app.couldNotCreateSession'));
-      setCreateFailures((count) => count + 1);
-    }
-  }
 
   async function command(name: string, args: Record<string, unknown> = {}) {
     setError('');
@@ -1546,109 +1455,20 @@ export default function App() {
           </section>
 
           {creating && (
-            <div
-              className="dialog-backdrop"
-              role="presentation"
-              onMouseDown={(event) => {
-                if (event.target === event.currentTarget) setCreating(false);
-              }}
-            >
-              <DialogFocus target={newSessionRef} onEscape={() => setCreating(false)} />
-              <form
-                ref={newSessionRef}
-                className="session-dialog"
-                onSubmit={(event) => void createSession(event)}
-                aria-label={t('app.newSession')}
-              >
-                <div className="dialog-heading">
-                  <div>
-                    <h2>{t('app.newSession')}</h2>
-                  </div>
-                  <button
-                    type="button"
-                    className="close-button"
-                    onClick={() => setCreating(false)}
-                    aria-label={t('app.closeDialog')}
-                  >
-                    <X size={16} />
-                  </button>
-                </div>
-                <SessionInputSource
-                  value={inputMode}
-                  setValue={setInputMode}
-                  targetId={selectedTarget}
-                  onOpenSettings={
-                    sections.tab
-                      ? (group) => {
-                          setCreating(false);
-                          setSettingsTarget(selectedTarget);
-                          openSettings(group);
-                        }
-                      : undefined
-                  }
-                />
-                <label>
-                  {t('app.target')}
-                  <select value={selectedTarget} onChange={(event) => setSelectedTarget(event.target.value)}>
-                    {targets.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  {t('app.mode')}
-                  <select
-                    aria-label={t('app.sessionPreset')}
-                    value={presetId}
-                    onChange={(event) => setChosenPreset(event.target.value)}
-                  >
-                    {(presets.length ? presets : [{ id: 'free_training', name: t('app.freeTraining') }]).map(
-                      (item) => (
-                        <option key={item.id} value={item.id}>
-                          {item.name}
-                        </option>
-                      ),
-                    )}
-                  </select>
-                </label>
-                <label>
-                  {t('app.sessionName')}
-                  <input
-                    value={title}
-                    data-autofocus
-                    onChange={(event) => setTitle(event.target.value)}
-                    required
-                    maxLength={80}
-                  />
-                </label>
-                <SessionMoreDetails
-                  setup={setup}
-                  setSetup={setSetup}
-                  metaText={metaText}
-                  setMetaText={setMetaText}
-                  onTarget={setSelectedTarget}
-                />
-                {error && (
-                  <div className="dialog-error" role="alert" ref={createErrorRef}>
-                    {error}
-                  </div>
-                )}
-                <div className="dialog-actions">
-                  <button
-                    type="button"
-                    className="button button-secondary"
-                    onClick={() => setCreating(false)}
-                  >
-                    {t('app.cancel')}
-                  </button>
-                  <button className="button button-primary" type="submit">
-                    <Plus size={16} /> {t('app.createSession')}
-                  </button>
-                </div>
-              </form>
-            </div>
+            <NewSessionDialog
+              form={newSession}
+              error={error}
+              onClose={() => setCreating(false)}
+              onOpenSettings={
+                sections.tab
+                  ? (group) => {
+                      setCreating(false);
+                      setSettingsTarget(newSession.selectedTarget);
+                      openSettings(group);
+                    }
+                  : undefined
+              }
+            />
           )}
         </ViewBoundary>
       )}

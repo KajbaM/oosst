@@ -197,6 +197,8 @@ Actions: **Start**, Cancel.
 
 *Changed 2026-12-28 (change `session-dialog-memory`, FR-SES-012):* the dialog starts with the session name, the target, the preset, the shooter and the discipline of the last session that this browser created (`oosst.v1.view.live.last_session`).
 
+*Added 2026-12-30 (change `new-session-once`, FR-SES-014):* "Create session" is disabled until the station answers. A double click asks for one session. Before, the second request got "End the active session before creating another", and the user saw this error although the session started.
+
 - The choices stay after a reload of the page and after a restart of the station.
 - A choice that does not exist any more, for example an archived shooter, has the usual start value.
 - A new value of `session.default_preset` takes the place of the last preset.
