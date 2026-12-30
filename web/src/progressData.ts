@@ -16,6 +16,8 @@ export interface ProgressEntry {
   discipline_id: string | null;
   preset_id: string | null;
   preset_name: string | null;
+  /** `camera` or `simulator`; an older station does not send it. */
+  input_mode?: string;
   fire_mode: string | null;
   shots: number;
   total_tenths: number;
@@ -36,6 +38,24 @@ export interface ProgressEntry {
  */
 export function localEntries(entries: ProgressEntry[]): ProgressEntry[] {
   return entries.map((entry) => ({ ...entry, date: localDay(entry.started_utc) }));
+}
+
+/** True for a session with the simulator: its shots are no training (FR-HIST-006). */
+export const isSimulated = (entry: { input_mode?: string }): boolean => entry.input_mode === 'simulator';
+
+/**
+ * The sessions that a personal best of `session` compares: the ones of its
+ * shooter. A simulated session is no best of real shots, and the reverse
+ * (FR-HIST-006).
+ */
+export function comparableSessions(
+  entries: ProgressEntry[],
+  session: { shooter_id?: string | null; input_mode?: string },
+): ProgressEntry[] {
+  return entries.filter(
+    (entry) =>
+      entry.shooter_id === (session.shooter_id ?? null) && isSimulated(entry) === isSimulated(session),
+  );
 }
 
 /** The value of `key` per session: `average`, `total`, `mean_radius` or a metric key. */

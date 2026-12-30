@@ -98,6 +98,8 @@ impl HistoryStore {
                 "started_utc": started,
                 "shooter_id": snapshot.shooter_id, "discipline_id": snapshot.discipline_id,
                 "preset_id": snapshot.preset_id, "preset_name": snapshot.preset_name,
+                // FR-HIST-006: a simulated session is no training.
+                "input_mode": snapshot.input_mode,
                 "fire_mode": snapshot.fire_mode.map(oosst_core::audio::SessionFireMode::as_str),
                 "dry_shots": dry_shots,
                 "shots": shots, "result_shots": analysis.shots, "total_tenths": analysis.total_tenths,

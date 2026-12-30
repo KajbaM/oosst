@@ -11,6 +11,8 @@ import { statisticsShotsJson } from '../GroupStatistics';
 import { t } from '../i18n';
 import { formatShotScore, formatTotal, type ScoreMode } from '../scoreMode';
 import type { SessionStatistics } from '../SessionStats';
+import { isSimulated } from '../progressData';
+import { inputText } from '../sessionWords';
 import { faceGroups, shotFace } from '../sessionFace';
 import { resultShots, seriesShots, seriesTitle, sessionStatistics, statisticsShots } from '../shotNumbers';
 import type { PrintTarget } from '../tools/print/drawing';
@@ -200,6 +202,10 @@ export async function reportInput({
       [t('report.date'), new Date(session.started_utc).toLocaleString()],
       [t('report.discipline'), session.disciplineName ?? snapshot.discipline_id ?? '--'],
       [t('report.mode'), snapshot.preset_name ?? snapshot.preset_id ?? '--'],
+      // The reader of the report cannot see that the shots are not real (FR-HIST-006).
+      ...(isSimulated(snapshot)
+        ? [[t('report.input'), inputText(snapshot.input_mode)] as [string, string]]
+        : []),
       [t('report.target'), faces.map((face) => face.target.name).join(' · ')],
       [t('report.shots'), String(statistics.shots)],
       [t('report.total'), totalText(valid, statistics, scoreMode)],

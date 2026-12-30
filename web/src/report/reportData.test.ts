@@ -1,0 +1,55 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { initSync } from '../../pkg/oosst_wasm';
+import type { ExportSessionInput } from '../exports';
+import type { Shot, Target } from '../types';
+import { reportInput } from './reportData';
+
+beforeAll(() => {
+  initSync({ module: readFileSync(resolve('pkg/oosst_wasm_bg.wasm')) });
+});
+afterEach(() => vi.unstubAllGlobals());
+
+const target = JSON.parse(
+  readFileSync(resolve('../data/targets/issf_10m_air_pistol.json'), 'utf8'),
+) as Target;
+
+const shot: Shot = {
+  number: 1,
+  t_us: 1_000_000,
+  x_mm: 1,
+  y_mm: 0,
+  score_int: 10,
+  score_tenths: 105,
+  counted_int: 10,
+  counted_tenths: 105,
+  inner_ten: true,
+  kind: 'match',
+  status: 'valid',
+};
+
+const report = (input_mode: string) =>
+  reportInput({
+    session: {
+      snapshot: { session_id: 's', title: 'Evening', input_mode, target_id: target.id, shots: [shot] },
+      started_utc: '2026-12-30T10:00:00Z',
+    } as unknown as ExportSessionInput,
+    target,
+    rows: [],
+    metricKeys: [],
+    minN: 5,
+    version: '0',
+    scoreMode: 'decimal',
+    trendWindow: 5,
+  });
+
+describe('FR-HIST-006 the report of a simulated session', () => {
+  it('fr_hist_006_the_report_names_the_simulator', async () => {
+    vi.stubGlobal('fetch', async () => Response.json([]));
+    const simulated = new Map((await report('simulator')).info);
+    expect(simulated.get('Input source')).toBe('simulator');
+    expect(simulated.get('Total')).toBe('10.5 (10)');
+    expect(new Map((await report('camera')).info).has('Input source')).toBe(false);
+  });
+});
