@@ -25,6 +25,10 @@ const en = {
   'hub.roundTrip': 'Round trip',
   'hub.rttMs': '{ms} ms',
   'hub.lastData': 'Connection lost. Last data at {time}.',
+  'hub.camera.lost': 'Camera lost. The lane tries to open it again.',
+  'hub.camera.missing': 'The camera of this lane is not connected.',
+  'hub.microphone.lost': 'Microphone lost. The lane cannot detect shots.',
+  'hub.microphone.missing': 'The microphone of this lane is not connected.',
   'hub.laneClockBehind':
     'The clock of this lane is {difference} behind the hub. Correct the clock that is wrong.',
   'hub.laneClockAhead':

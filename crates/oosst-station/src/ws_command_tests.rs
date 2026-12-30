@@ -172,11 +172,14 @@ async fn fr_net_005_station_perf_channel() {
             "lat_arrival_ms",
             "cpu_pct",
             "tracking",
+            "devices",
         ] {
             assert!(data.get(key).is_some(), "perf.{key} is missing: {message}");
         }
     }
     let last = &perf.last().expect("perf")["data"];
+    // The state of the devices for the lane tile of the hub (FR-HUB-024).
+    assert_eq!(last["devices"]["camera"], "ok", "{last}");
     // The test camera has pipeline counters, so the rates have a value.
     assert!(last["cap_fps"].as_f64().is_some(), "{last}");
     assert!(last["proc_fps"].as_f64().is_some(), "{last}");

@@ -4,6 +4,7 @@ use super::{
     capture::requested_buffer_us, config::AudioConfig, run::finite_or_null, snippets::SNIPPET_RING,
     AudioService,
 };
+use crate::device_link::DeviceCondition;
 use oosst_core::audio::{peak_dbfs, FireKind, PEAK_HOLD_WINDOW_US};
 use oosst_core::settings::Settings;
 use serde_json::{json, Value};
@@ -31,6 +32,15 @@ impl AudioService {
             return of_run;
         }
         settings.audio.device_id.as_deref().unwrap_or("auto")
+    }
+
+    /// The state of the microphone (FR-HUB-024). After "Stop capture" the
+    /// station does not use the microphone, so its state is not a problem.
+    pub fn condition(&self) -> DeviceCondition {
+        if self.stopped_by_user.load(Ordering::Relaxed) {
+            return DeviceCondition::Ok;
+        }
+        self.link.snapshot().condition()
     }
 
     pub fn status(&self) -> Value {

@@ -52,6 +52,17 @@ export interface LaneShot {
   target_id?: string;
 }
 
+/** A device of a lane that gives no data (FR-HUB-024). */
+export type DeviceProblem = 'lost' | 'missing';
+
+/** The problems of the devices of a lane, or null for a device without one. */
+export interface LaneDevices {
+  camera: DeviceProblem | null;
+  microphone: DeviceProblem | null;
+}
+
+const NO_PROBLEM: LaneDevices = { camera: null, microphone: null };
+
 /** The live state of one lane. */
 export interface LaneState {
   /** `break` is true for the first sample after lost samples. */
@@ -81,6 +92,9 @@ export interface LaneState {
   shooterName: string | null;
   disciplineId: string | null;
   presetName: string | null;
+  devices: LaneDevices;
+  /** The session uses the simulator and not the devices of the station. */
+  simulated: boolean;
 }
 
 /** The connection state of a tile. */
@@ -186,6 +200,8 @@ export function emptyLane(): LaneState {
     shooterName: null,
     disciplineId: null,
     presetName: null,
+    devices: NO_PROBLEM,
+    simulated: false,
   };
 }
 
@@ -232,11 +248,27 @@ function timerOf(value: unknown, nowMs: number): Pick<LaneState, 'phase' | 'time
   };
 }
 
+/** The device state of a `perf` message (docs/17 §3.8). */
+function devicesOf(value: unknown): LaneDevices {
+  const { camera, microphone } = isObject(value) ? value : {};
+  const problem = (state: unknown) => (state === 'lost' || state === 'missing' ? state : null);
+  return { camera: problem(camera), microphone: problem(microphone) };
+}
+
+/**
+ * The device problems that the tile shows (FR-HUB-024). An old state must
+ * not look current, and a simulated session does not use the devices.
+ */
+export function deviceProblems(lane: LaneState, state: TileState): LaneDevices {
+  return state === 'connected' && !lane.simulated ? lane.devices : NO_PROBLEM;
+}
+
 /**
  * The lane after `event` at client time `nowMs`. An `aim` sample goes into
  * the trace, a `shot` becomes the last shot, and a `state` gives the
  * session status, the phase, the target and the newest shot of the list.
  * A `timer` comes 4 times per second with the phase and the time left.
+ * A `perf` comes each second with the state of the devices.
  * A `gap` breaks the trace, and the end of the tracking clears it: the tile
  * draws no line across lost samples and no trace of a lowered gun (A6).
  */
@@ -256,6 +288,8 @@ export function applyLaneEvent(lane: LaneState, event: WireEvent, nowMs: number)
   } else if (event.type === 'shot' || event.type === 'shot.created') {
     const shot = shotOf(event.data);
     if (shot && (lane.lastShot === null || shot.number >= lane.lastShot.number)) next.lastShot = shot;
+  } else if (event.type === 'perf' && isObject(event.data)) {
+    next.devices = devicesOf(event.data.devices);
   } else if (event.type === 'timer') {
     Object.assign(next, timerOf(event.data, nowMs));
   } else if (event.type === 'state' && isObject(event.data)) {
@@ -265,6 +299,7 @@ export function applyLaneEvent(lane: LaneState, event: WireEvent, nowMs: number)
     Object.assign(next, timerOf(data.timer, nowMs));
     const text = (value: unknown) => (typeof value === 'string' && value ? value : null);
     next.sessionId = text(data.session_id);
+    next.simulated = data.input_mode === 'simulator';
     next.sighter = data.shot_kind === 'sighter';
     next.projectileMm = typeof data.projectile_mm === 'number' ? data.projectile_mm : null;
     if (next.sessionId !== lane.sessionId || next.targetId !== lane.targetId) next.trace = [];

@@ -18,6 +18,7 @@ import {
 import type { Target } from '../types';
 import {
   applyLaneEvent,
+  deviceProblems,
   drawnShot,
   emptyLane,
   relayUrl,
@@ -241,6 +242,7 @@ export default function LaneTile({
   // The board needs the connection too: an old total must not look current.
   useEffect(() => onLane(station.station_id, { ...lane, state }), [station.station_id, lane, state, onLane]);
   const statusKey = lane.sessionStatus ? `hub.session.${lane.sessionStatus}` : '';
+  const devices = deviceProblems(lane, state);
   const phase = lane.phase ?? (hasMessage(statusKey) ? t(statusKey) : lane.sessionStatus);
   return (
     <article
@@ -319,6 +321,16 @@ export default function LaneTile({
               <dd>{status?.rttMs != null ? t('hub.rttMs', { ms: Math.round(status.rttMs) }) : '–'}</dd>
             </div>
           </dl>
+          {devices.camera !== null && (
+            <p className="hub-refusal" role="alert">
+              {t(`hub.camera.${devices.camera}`)}
+            </p>
+          )}
+          {devices.microphone !== null && (
+            <p className="hub-refusal" role="alert">
+              {t(`hub.microphone.${devices.microphone}`)}
+            </p>
+          )}
           {state === 'lost' && lane.lastDataMs !== null && (
             <p className="hub-lost">{t('hub.lastData', { time: wallTime(lane.lastDataMs) })}</p>
           )}

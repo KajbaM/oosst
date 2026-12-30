@@ -55,6 +55,28 @@ pub struct LinkState {
     lost_at: Option<Instant>,
 }
 
+/// The state of a device in one word for a client that shows no details, for
+/// example the lane tile of the hub (FR-HUB-024).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DeviceCondition {
+    Ok,
+    /// Capture is wanted, but the device gives no data.
+    Lost,
+    /// No capture runs, and the selected device is not connected.
+    Missing,
+}
+
+impl LinkState {
+    pub fn condition(&self) -> DeviceCondition {
+        match (self.status, self.present) {
+            (LinkStatus::Lost, _) => DeviceCondition::Lost,
+            (LinkStatus::Idle, Some(false)) => DeviceCondition::Missing,
+            _ => DeviceCondition::Ok,
+        }
+    }
+}
+
 /// The shared state of one device link.
 #[derive(Default)]
 pub struct DeviceLink {
@@ -191,5 +213,23 @@ mod tests {
         let json = serde_json::to_value(link.snapshot()).expect("json");
         assert_eq!(json["status"], "idle");
         assert!(json.get("lost_at").is_none());
+    }
+
+    #[test]
+    fn fr_hub_024_condition_of_a_device() {
+        let link = DeviceLink::default();
+        let condition = || link.snapshot().condition();
+        // Before the first check, the station does not know the device state.
+        assert_eq!(condition(), DeviceCondition::Ok);
+        link.set_present(Some("cam"), false);
+        assert_eq!(condition(), DeviceCondition::Missing);
+        link.connected("cam");
+        assert_eq!(condition(), DeviceCondition::Ok);
+        link.lost("cam", "Camera lost: no frame for 800 ms", None);
+        assert_eq!(condition(), DeviceCondition::Lost);
+        link.set_present(Some("cam"), false);
+        assert_eq!(condition(), DeviceCondition::Lost);
+        link.idle();
+        assert_eq!(condition(), DeviceCondition::Missing);
     }
 }

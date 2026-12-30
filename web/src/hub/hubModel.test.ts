@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyLaneEvent,
+  deviceProblems,
   drawnShot,
   duplicateStations,
   emptyLane,
@@ -163,6 +164,24 @@ describe('FR-HUB-004 hub grid model', () => {
     expect(lane).toMatchObject({ phase: 'Final', timer: { view: { remaining_us: 5_000_000 } } });
     lane = applyLaneEvent(lane, { type: 'state', data: { status: 'ended', timer: null } }, 600);
     expect(lane).toMatchObject({ phase: null, timer: { view: null } });
+  });
+
+  it('FR-HUB-024 tells that the camera or the microphone of a lane gives no data', () => {
+    const perf = (devices?: unknown) => ({ type: 'perf', data: { cap_fps: 60, devices } });
+    const none = { camera: null, microphone: null };
+    let lane = applyLaneEvent(emptyLane(), perf({ camera: 'lost', microphone: 'ok' }), 10);
+    expect(deviceProblems(lane, 'connected')).toEqual({ camera: 'lost', microphone: null });
+    // The connection line tells the state of a lane without a connection.
+    expect(deviceProblems(lane, 'lost')).toEqual(none);
+    lane = applyLaneEvent(lane, perf({ camera: 'ok', microphone: 'missing' }), 20);
+    expect(deviceProblems(lane, 'connected')).toEqual({ camera: null, microphone: 'missing' });
+    // A session with the simulator does not use the devices.
+    const session = (input_mode: string) => ({ type: 'state', data: { status: 'running', input_mode } });
+    expect(deviceProblems(applyLaneEvent(lane, session('simulator'), 30), 'connected')).toEqual(none);
+    lane = applyLaneEvent(lane, session('camera'), 30);
+    expect(deviceProblems(lane, 'connected').microphone).toBe('missing');
+    // A station of an older version does not send the states.
+    expect(deviceProblems(applyLaneEvent(lane, perf(), 40), 'connected')).toEqual(none);
   });
 
   it('FR-HUB-004 breaks the trace at lost samples and clears it when the tracking ends', () => {

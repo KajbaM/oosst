@@ -10,7 +10,7 @@
 //! the last 60 s and sends window values, with the windows of docs/13 §2:
 //! rates over 5 s, drops over 60 s and tracking quality over 10 s.
 
-use crate::{AppState, ServerEvent};
+use crate::{device_link::DeviceCondition, AppState, ServerEvent};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::{
@@ -384,6 +384,21 @@ pub fn process_cpu_time() -> Option<Duration> {
     None
 }
 
+/// The state of the camera and the microphone (FR-HUB-024).
+fn devices(state: &AppState) -> Value {
+    let camera = if state
+        .camera_settings
+        .snapshot()
+        .selected_device_id
+        .is_some()
+    {
+        state.camera_settings.link.snapshot().condition()
+    } else {
+        DeviceCondition::Missing
+    };
+    json!({"camera": camera, "microphone": state.audio.condition()})
+}
+
 /// Sends one `perf` message every `period` until the station stops.
 pub async fn run(state: AppState, period: Duration) {
     let mut ticker = tokio::time::interval(period);
@@ -401,7 +416,8 @@ pub async fn run(state: AppState, period: Duration) {
             .snapshot()
             .selected_device_id
             .and_then(|id| state.camera_settings.performance_for(&id));
-        let data = window.message(now, performance.as_ref(), process_cpu_time(), latency);
+        let mut data = window.message(now, performance.as_ref(), process_cpu_time(), latency);
+        data["devices"] = devices(&state);
         // The session stores the record as `sys.perf.v1` (FR-DATA-003).
         let record = crate::session_actor::Command::Perf {
             at: now,
