@@ -246,12 +246,6 @@ pub(super) fn open_native(
     alsa_read::end_after_loss(&mut context);
     let mut config = DeviceConfig::new(DeviceType::Capture);
     let resolved = input::resolve(&context, &run.config.device_id, camera)?;
-    tracing::info!(
-        selection = run.config.device_id,
-        input = resolved.name,
-        reason = ?resolved.reason,
-        "Audio input selected"
-    );
     *run.input
         .write()
         .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(resolved.to_json());
@@ -306,7 +300,14 @@ pub(super) fn open_native(
     let device = Device::new(Some(context), &config)
         .map_err(|error| input::open_error(error, std::env::consts::OS))?;
     run.observe_source(source::current(&device));
-    run.name_default_input(&resolved.listed);
+    run.name_default_input(&resolved.listed)?;
+    // After the open: a lost input is tried each second.
+    tracing::info!(
+        selection = run.config.device_id,
+        input = resolved.name,
+        reason = ?resolved.reason,
+        "Audio input selected"
+    );
     Ok(device)
 }
 

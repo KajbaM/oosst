@@ -187,8 +187,8 @@ pub fn camera_display_name(name: &str) -> &str {
 }
 
 /// A PulseAudio or PipeWire monitor source records an output, not a
-/// microphone.
-fn is_monitor(name: &str) -> bool {
+/// microphone (FR-CAP-015).
+pub fn is_monitor(name: &str) -> bool {
     name.trim_start().to_lowercase().starts_with("monitor of")
 }
 
@@ -284,7 +284,9 @@ pub enum MicChoice {
 
 /// Applies the microphone preference and fallback rules (FR-CAP-009,
 /// docs/09 §2, docs/21 Q-AUD-1). With no input at all, every selection is
-/// missing: the system default has no input to open.
+/// missing: the system default has no input to open. When all inputs are
+/// monitors, the system default is one of them, so it is missing too
+/// (FR-CAP-015).
 pub fn choose_microphone(
     selection: MicSelection<'_>,
     ids: &[String],
@@ -294,7 +296,9 @@ pub fn choose_microphone(
     if ids.is_empty() {
         return MicChoice::Missing;
     }
+    let only_monitors = inputs.iter().all(|input| is_monitor(&input.name));
     match selection {
+        MicSelection::SystemDefault if only_monitors => MicChoice::Missing,
         MicSelection::SystemDefault => MicChoice::SystemDefault(MicReason::SystemDefault),
         MicSelection::Input(id) => ids
             .iter()
@@ -305,7 +309,11 @@ pub fn choose_microphone(
         MicSelection::Auto => camera
             .and_then(|camera| camera_microphone(camera, inputs))
             .map_or(
-                MicChoice::SystemDefault(MicReason::NoCameraMicrophone),
+                if only_monitors {
+                    MicChoice::Missing
+                } else {
+                    MicChoice::SystemDefault(MicReason::NoCameraMicrophone)
+                },
                 |index| MicChoice::Input(index, MicReason::CameraMicrophone),
             ),
     }
@@ -511,6 +519,25 @@ mod tests {
                 MicChoice::Missing
             );
         }
+    }
+
+    /// A computer with speakers and without a microphone: the system default
+    /// is the monitor of the speakers.
+    #[test]
+    fn fr_cap_015_only_monitors_are_no_microphone() {
+        let list = &inputs()[..1];
+        let ids = audio_input_ids(&["Monitor of WN Camera"]);
+        for selection in [MicSelection::Auto, MicSelection::SystemDefault] {
+            assert_eq!(
+                choose_microphone(selection, &ids, list, None),
+                MicChoice::Missing
+            );
+        }
+        // The user can select a monitor, for example for a recorded sound.
+        assert_eq!(
+            choose_microphone(MicSelection::Input(&ids[0]), &ids, list, None),
+            MicChoice::Input(0, MicReason::Selected)
+        );
     }
 
     #[test]
