@@ -1,24 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LiveTrace, kind_centers_json } from '../pkg/oosst_wasm';
-import {
-  Activity,
-  CircleDot,
-  Crosshair,
-  Ellipsis,
-  History,
-  Keyboard,
-  LayoutGrid,
-  Monitor,
-  MousePointerClick,
-  Move,
-  Plus,
-  Settings2,
-  Wifi,
-  Wrench,
-  WifiOff,
-} from 'lucide-react';
+import { CircleDot, Ellipsis, Monitor, MousePointerClick, Move, Plus } from 'lucide-react';
 import { accessOf, allows, controls, settingsSections } from './access';
-import LanguageSelect from './LanguageSelect';
 import ReadinessIndicator from './ReadinessIndicator';
 import {
   READINESS_BANNER_ID,
@@ -63,20 +46,18 @@ import { perfWindow, stationBanners, useStationStatus, type StationPerf } from '
 import StatusFooter from './StatusFooter';
 import './LiveChrome.css';
 import { boolCodec, useViewSetting } from './viewSettings';
-import ThemeSelect from './ThemeSelect';
-import HelpLink from './HelpLink';
 import HoleDetection from './HoleDetection';
 import LiveGraphs from './LiveGraphs';
 import LivePanel from './LivePanel';
 import { pushAim, retractAim } from './liveAim';
 import { t } from './i18n';
-import { statusText } from './sessionWords';
+import { sessionClock, statusText } from './sessionWords';
 import { MAIN_CONTENT_ID, tabListKeyDown } from './keyboard';
 import { announcePairingEvent, isPairingEvent, pairingToast } from './pairing';
 import { defaultAt } from './settingsSchema';
 import { isNoteEvent, notesByShot, useSessionNotes } from './notes';
 import { LiveShots } from './liveShots';
-import { StationStream, laneLabel, stationSocketUrl } from './stream';
+import { StationStream, stationSocketUrl } from './stream';
 import type { StreamStatus } from './stream';
 import { missingForCamera } from './SessionInputSource';
 import StartGuide, { DemoNotice, useGuideHidden } from './StartGuide';
@@ -93,6 +74,7 @@ import { DiscardToast, RejectedShots, SessionSummaryDialog, headlineTotals } fro
 import LiveTargetView, { type LiveTargetProps } from './LiveTargetView';
 import { liveView } from './liveView';
 import { styledTrace } from './traceSegments';
+import TopBar from './TopBar';
 import TimerBar from './TimerBar';
 import TargetSwapDialog from './TargetSwapDialog';
 import SignalOutput, { useSignalChoice } from './SignalOutput';
@@ -162,11 +144,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isShot(value: unknown): value is Shot {
   return typeof value === 'object' && value !== null && 'score_tenths' in value;
-}
-
-function clock(elapsedUs: number): string {
-  const totalSeconds = Math.floor(elapsedUs / 1_000_000);
-  return `${String(Math.floor(totalSeconds / 60)).padStart(2, '0')}:${String(totalSeconds % 60).padStart(2, '0')}`;
 }
 
 export default function App() {
@@ -894,6 +871,11 @@ export default function App() {
       setView('history');
     },
   };
+  /** A command of a Coach panel. It fails when the station is not connected. */
+  const sendCommand = (name: string, args: Record<string, unknown>) =>
+    streamRef.current
+      ? streamRef.current.command(name, args)
+      : Promise.reject(new Error(t('app.stationNotConnected')));
   const cameraId = status.doc?.camera.selected_device_id ?? null;
   const liveGraphsProps: CoachPanelContext['liveGraphs'] = { controlMs: analysisPreferences.control_ms };
   const sessionControls = (
@@ -953,147 +935,24 @@ export default function App() {
     <main
       className={`app-shell${view === 'live' ? ' live-mode' : ''}${view === 'live' && distanceMode ? ' distance-mode' : ''}`}
     >
-      <header className="topbar">
-        <a
-          className="skip-link"
-          href={`#${MAIN_CONTENT_ID}`}
-          onClick={(event) => {
-            // The link moves the focus only: the hash selects the Settings group and the tool.
-            event.preventDefault();
-            document.getElementById(MAIN_CONTENT_ID)?.focus();
-          }}
-        >
-          {t('app.skipToContent')}
-        </a>
-        <a className="wordmark" href="/" aria-label={t('app.oosstLiveTraining')}>
-          <span className="wordmark-mark">
-            <Crosshair size={19} strokeWidth={2.2} />
-          </span>
-          <span>
-            {t('app.oosst')}
-            <span className="wordmark-sub">{t('app.rangeStation')}</span>
-          </span>
-        </a>
-        <div className="topbar-right">
-          <div
-            className="view-switch"
-            role="tablist"
-            aria-label={t('app.stationViews')}
-            onKeyDown={tabListKeyDown}
-          >
-            <button
-              role="tab"
-              aria-selected={view === 'live'}
-              className={view === 'live' ? 'view-tab active' : 'view-tab'}
-              onClick={() => setView('live')}
-            >
-              <Crosshair size={14} /> {t('app.live')}
-            </button>
-            <button
-              role="tab"
-              aria-selected={view === 'coach'}
-              className={view === 'coach' ? 'view-tab active' : 'view-tab'}
-              onClick={() => setView('coach')}
-            >
-              <LayoutGrid size={14} /> {t('coach.tab')}
-            </button>
-            {sections.tab && (
-              <button
-                role="tab"
-                aria-selected={view === 'settings'}
-                className={view === 'settings' ? 'view-tab active' : 'view-tab'}
-                onClick={() => setView('settings')}
-              >
-                <Settings2 size={14} /> {t('app.settings')}
-              </button>
-            )}
-            <button
-              role="tab"
-              aria-selected={view === 'history'}
-              className={view === 'history' ? 'view-tab active' : 'view-tab'}
-              onClick={() => setView('history')}
-            >
-              <History size={14} /> {t('app.history')}
-            </button>
-            <button
-              role="tab"
-              aria-selected={view === 'tools'}
-              className={view === 'tools' ? 'view-tab active' : 'view-tab'}
-              onClick={() => setView('tools')}
-            >
-              <Wrench size={14} /> {t('app.tools')}
-            </button>
-            <button
-              role="tab"
-              aria-selected={view === 'diagnostics'}
-              className={view === 'diagnostics' ? 'view-tab active' : 'view-tab'}
-              onClick={() => setView('diagnostics')}
-            >
-              <Activity size={14} /> {t('app.diagnostics')}
-            </button>
-          </div>
-          <span className="topbar-divider" />
-          <HelpLink page={view} label={t('help.short')} />
-          <ThemeSelect />
-          <LanguageSelect />
-          {streamStatus?.station && (
-            <span
-              className="lane-badge"
-              aria-label={t('app.lane')}
-              title={`${t('app.laneNameNumber')}: ${laneLabel({ name: streamStatus.station.name, number: streamStatus.station.lane_number })}`}
-            >
-              {laneLabel({ name: streamStatus.station.name, number: streamStatus.station.lane_number })}
-            </span>
-          )}
-          {access.role && (
-            <span className="role-badge" aria-label={t('role.label')} data-role={access.role}>
-              {t(`role.${access.role}`)}
-            </span>
-          )}
-          <span
-            className={`connection ${connected ? 'is-online' : ''}`}
-            data-stream-state={streamStatus?.state ?? 'connecting'}
-            data-stream-protocol={streamStatus?.protocol ?? ''}
-            data-stream-gaps={streamStatus?.gaps ?? 0}
-            data-stream-reconnects={streamStatus?.reconnects ?? 0}
-            data-aim-first-seq={streamStatus?.aimFirstSeq ?? ''}
-            data-aim-last-seq={streamStatus?.aimLastSeq ?? ''}
-            data-aim-received={streamStatus?.aimReceived ?? 0}
-            title={connected ? t('app.stationConnected') : undefined}
-          >
-            {connected ? <Wifi size={15} /> : <WifiOff size={15} />}
-            <span className="connection-text">
-              {connected ? t('app.stationConnected') : t('app.waitingStation')}
-            </span>
-          </span>
-          <span className="topbar-divider" />
-          <ReadinessIndicator
-            key={readinessIndicator.kind}
-            indicator={readinessIndicator}
-            readiness={readiness.readiness}
-            error={readiness.error}
-            onOpenSettings={sections.tab ? openSettings : undefined}
-          />
-          {view !== 'live' && snapshot.session_id && (
-            <span className={`topbar-session status-${snapshot.status}`} aria-label={t('app.sessionStatus')}>
-              {t('app.sessionStatusLine', {
-                status: statusText(snapshot.status),
-                clock: clock(snapshot.elapsed_us),
-                shots: activeShots.length,
-              })}
-            </span>
-          )}
-          <button
-            type="button"
-            className="topbar-help"
-            aria-label={t('app.keyboardShortcuts')}
-            title={t('app.keyboardShortcutsTitle')}
-            onClick={() => setHelpOpen(true)}
-          >
-            <Keyboard size={15} />
-          </button>
-        </div>
-      </header>
+      <TopBar
+        view={view}
+        onView={setView}
+        settings={sections.tab}
+        streamStatus={streamStatus}
+        role={access.role}
+        snapshot={snapshot}
+        shots={activeShots.length}
+        onHelp={() => setHelpOpen(true)}
+      >
+        <ReadinessIndicator
+          key={readinessIndicator.kind}
+          indicator={readinessIndicator}
+          readiness={readiness.readiness}
+          error={readiness.error}
+          onOpenSettings={sections.tab ? openSettings : undefined}
+        />
+      </TopBar>
       <div id={MAIN_CONTENT_ID} className="main-content-start" tabIndex={-1} />
       <BannerStack banners={banners} unknown={hiddenBanners(view)} />
 
@@ -1136,7 +995,7 @@ export default function App() {
           <CoachView
             context={{
               snapshot,
-              clock: clock(snapshot.elapsed_us),
+              clock: sessionClock(snapshot.elapsed_us),
               target,
               countedShots,
               targetView: targetProps,
@@ -1158,10 +1017,7 @@ export default function App() {
                 edit: can('annotation.edit'),
                 delete: can('annotation.delete'),
               },
-              onNoteCommand: (name, args) =>
-                streamRef.current
-                  ? streamRef.current.command(name, args)
-                  : Promise.reject(new Error(t('app.stationNotConnected'))),
+              onNoteCommand: sendCommand,
               soundEvents: soundLog.log.events,
               soundSnippets: {
                 capped: snapshot.snippets_capped ?? 0,
@@ -1172,19 +1028,13 @@ export default function App() {
                 reject: can('shot.delete'),
                 restore: can('shot.restore'),
               },
-              onSoundCommand: (name, args) =>
-                streamRef.current
-                  ? streamRef.current.command(name, args)
-                  : Promise.reject(new Error(t('app.stationNotConnected'))),
+              onSoundCommand: sendCommand,
               shotAccess: {
                 delete: can('shot.delete'),
                 restore: can('shot.restore'),
                 setKind: can('shot.set_kind'),
               },
-              onShotCommand: (name, args) =>
-                streamRef.current
-                  ? streamRef.current.command(name, args)
-                  : Promise.reject(new Error(t('app.stationNotConnected'))),
+              onShotCommand: sendCommand,
               // The nudge and the last-shot correction use the REST routes of the
               // Live view. These routes have the role class of their commands.
               calibrationAccess: {
@@ -1192,10 +1042,7 @@ export default function App() {
                 lastShot: can('calib.last_shot'),
                 mpiZero: can('calib.mpi_zero'),
               },
-              onCalibrationCommand: (name, args) =>
-                streamRef.current
-                  ? streamRef.current.command(name, args)
-                  : Promise.reject(new Error(t('app.stationNotConnected'))),
+              onCalibrationCommand: sendCommand,
               onSnapshot: (next) => snapshotHandler.current?.(next),
               // `POST /api/v1/audio/what-if` and `PATCH /api/v1/settings/app` are
               // `coach` routes, like `audio.set` (docs/17 §2).
@@ -1237,7 +1084,7 @@ export default function App() {
             <dl className="session-summary" aria-label={t('app.sessionSummary')}>
               <div>
                 <dt>{t('app.time')}</dt>
-                <dd className="summary-clock">{clock(snapshot.elapsed_us)}</dd>
+                <dd className="summary-clock">{sessionClock(snapshot.elapsed_us)}</dd>
               </div>
               <div>
                 <dt>{t('app.shots')}</dt>

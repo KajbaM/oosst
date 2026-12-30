@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { applyNoteEvent, noteAuthor, notesByShot, noteTime, type Annotation } from './notes';
+import { applyNoteEvent, noteAuthor, notesByShot, type Annotation } from './notes';
+import { sessionClock } from './sessionWords';
 
 const note = (id: string, shot_number: number | null, text: string, session_id = 's1'): Annotation => ({
   id,
@@ -31,8 +32,8 @@ describe('FR-COACH-005 notes', () => {
   it('fr_coach_005_notes_by_shot_and_time', () => {
     const byShot = notesByShot([note('a', 2, 'flinch'), note('b', null, 'late'), note('c', 2, 'trigger')]);
     expect([...byShot]).toEqual([[2, ['flinch', 'trigger']]]);
-    expect(noteTime(7_900_000)).toBe('00:07');
-    expect(noteTime(75_000_000)).toBe('01:15');
+    expect(sessionClock(7_900_000)).toBe('00:07');
+    expect(sessionClock(75_000_000)).toBe('01:15');
   });
 
   it('fr_coach_005_author_role_comes_from_the_catalogue', () => {

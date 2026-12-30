@@ -3,6 +3,7 @@ import { shot_direction_json } from '../pkg/oosst_wasm';
 import { formatMetricValue, type MetricCollection } from './analysisPreferences';
 import { formatShotScore, formatTotal, type ScoreMode } from './scoreMode';
 import type { SessionStatistics } from './SessionStats';
+import { sessionClock } from './sessionWords';
 import { t } from './i18n';
 import {
   endsElimination,
@@ -193,7 +194,6 @@ export function DistancePanel({ shots, mode, elapsedUs }: DistanceProps) {
   const { stats, title, series } = useMemo(() => currentSeries(shots), [shots]);
   const last = shots.at(-1);
   const direction = last ? shotDirection(last) : null;
-  const seconds = Math.floor(elapsedUs / 1_000_000);
   return (
     <section className="distance-panel" aria-label={t('shot.distanceView')}>
       <div className="distance-score" data-score={last ? formatShotScore(last, mode) : ''}>
@@ -215,9 +215,7 @@ export function DistancePanel({ shots, mode, elapsedUs }: DistanceProps) {
         </div>
         <div>
           <dt>{t('shot.time')}</dt>
-          <dd>
-            {String(Math.floor(seconds / 60)).padStart(2, '0')}:{String(seconds % 60).padStart(2, '0')}
-          </dd>
+          <dd>{sessionClock(elapsedUs)}</dd>
         </div>
       </dl>
     </section>

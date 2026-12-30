@@ -3,7 +3,8 @@ import { Check, Pencil, Trash2, X } from 'lucide-react';
 import { errorMessage } from '../api';
 import { useAppSetting } from '../appSettings';
 import { t } from '../i18n';
-import { noteAuthor, noteTime, type Annotation } from '../notes';
+import { noteAuthor, type Annotation } from '../notes';
+import { sessionClock } from '../sessionWords';
 import { recordLabel } from '../shotNumbers';
 import { useDraft } from '../useDraft';
 import type { CoachPanelProps, NoteCommand } from './panels';
@@ -59,7 +60,7 @@ function SessionNotes({ context, selection }: CoachPanelProps) {
     note.shot_number !== null
       ? t('coach.notes.shot', { shot: shotText(note.shot_number) })
       : note.t_us !== null
-        ? noteTime(note.t_us)
+        ? sessionClock(note.t_us)
         : '';
 
   return (
