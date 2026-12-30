@@ -301,7 +301,9 @@ pub fn check_file(path: &Path) -> Result<String, String> {
         .map_err(error)?;
     match ids.as_slice() {
         [id] => match super::stored::read(&connection, id) {
-            Ok(Some(snapshot)) => file_values::check_faces(&snapshot).map(|()| id.clone()),
+            Ok(Some(snapshot)) => file_values::check_faces(&snapshot)
+                .and_then(|()| file_values::check_frame(&connection, id))
+                .map(|()| id.clone()),
             Ok(None) => Err(refused("the file has no session")),
             Err(problem) => Err(refused(&problem)),
         },

@@ -10,6 +10,75 @@ use super::{aim, archive::quoted, archive::refused, error};
 use crate::Snapshot;
 use rusqlite::types::ValueRef;
 use rusqlite::Connection;
+use serde::de::{Deserialize, Deserializer, Error, MapAccess, SeqAccess, Visitor};
+
+/// The largest number of a session file, 2^53. A browser reads each integer
+/// up to it exactly. As a time in µs, it is 285 years, and the station can
+/// add two such times without an overflow.
+const MAX_NUMBER: i64 = 1 << 53;
+
+fn is_small(value: i64) -> bool {
+    (-MAX_NUMBER..=MAX_NUMBER).contains(&value)
+}
+
+fn is_small_real(value: f64) -> bool {
+    value.abs() <= MAX_NUMBER as f64
+}
+
+/// A JSON text in which no number is larger than [`MAX_NUMBER`].
+struct SmallNumbers;
+
+impl<'de> Deserialize<'de> for SmallNumbers {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_any(Self)
+    }
+}
+
+impl<'de> Visitor<'de> for SmallNumbers {
+    type Value = Self;
+
+    fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "a JSON value with numbers up to {MAX_NUMBER}")
+    }
+
+    fn visit_unit<E: Error>(self) -> Result<Self, E> {
+        Ok(self)
+    }
+
+    fn visit_bool<E: Error>(self, _: bool) -> Result<Self, E> {
+        Ok(self)
+    }
+
+    fn visit_str<E: Error>(self, _: &str) -> Result<Self, E> {
+        Ok(self)
+    }
+
+    fn visit_i64<E: Error>(self, value: i64) -> Result<Self, E> {
+        is_small(value)
+            .then_some(self)
+            .ok_or_else(|| E::custom("a number is too large"))
+    }
+
+    fn visit_u64<E: Error>(self, value: u64) -> Result<Self, E> {
+        self.visit_i64(i64::try_from(value).unwrap_or(i64::MAX))
+    }
+
+    fn visit_f64<E: Error>(self, value: f64) -> Result<Self, E> {
+        is_small_real(value)
+            .then_some(self)
+            .ok_or_else(|| E::custom("a number is too large"))
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, mut items: A) -> Result<Self, A::Error> {
+        while items.next_element::<Self>()?.is_some() {}
+        Ok(self)
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut fields: A) -> Result<Self, A::Error> {
+        while fields.next_entry::<Self, Self>()?.is_some() {}
+        Ok(self)
+    }
+}
 
 struct Column {
     name: String,
@@ -18,15 +87,15 @@ struct Column {
     required: bool,
 }
 
-/// True when a column with the declared type `kind` can have `value`.
+/// True when a column with the declared type `kind` can have `value`. A
+/// number must not be larger than [`MAX_NUMBER`].
 /// SQLite stores a real number without a fraction as an integer. A column
 /// of another type can have each value.
 fn has_type(kind: &str, value: ValueRef<'_>) -> bool {
     match (kind, value) {
-        (_, ValueRef::Null)
-        | ("INTEGER", ValueRef::Integer(_))
-        | ("REAL", ValueRef::Real(_) | ValueRef::Integer(_))
-        | ("BLOB", ValueRef::Blob(_)) => true,
+        (_, ValueRef::Null) | ("BLOB", ValueRef::Blob(_)) => true,
+        ("INTEGER" | "REAL", ValueRef::Integer(value)) => is_small(value),
+        ("REAL", ValueRef::Real(value)) => is_small_real(value),
         (_, ValueRef::Text(bytes)) if std::str::from_utf8(bytes).is_err() => false,
         ("TEXT", ValueRef::Text(_)) => true,
         ("INTEGER" | "REAL" | "BLOB" | "TEXT", _) => false,
@@ -39,8 +108,8 @@ fn is_json(name: &str) -> bool {
     name == "json" || name.ends_with("_json")
 }
 
-/// True when `value` of the column `column` of `table` is not JSON, or not
-/// a valid target definition.
+/// True when `value` of the column `column` of `table` is not JSON, has a
+/// number that is too large, or is not a valid target definition.
 fn wrong_json(table: &str, column: &str, value: ValueRef<'_>) -> bool {
     let ValueRef::Text(bytes) = value else {
         return false;
@@ -49,7 +118,7 @@ fn wrong_json(table: &str, column: &str, value: ValueRef<'_>) -> bool {
         ("session", "target_json") | ("target_definition", "json") => {
             !std::str::from_utf8(bytes).is_ok_and(|text| oosst_core::Target::load(text).is_ok())
         }
-        _ if is_json(column) => serde_json::from_slice::<serde::de::IgnoredAny>(bytes).is_err(),
+        _ if is_json(column) => serde_json::from_slice::<SmallNumbers>(bytes).is_err(),
         _ => false,
     }
 }
@@ -101,7 +170,8 @@ fn wrong_column(connection: &Connection, table: &str) -> rusqlite::Result<Option
 
 /// Refuses a file with a damaged page or index, and a file with a value
 /// that its column cannot have: a wrong type, a text that is not UTF-8 or
-/// not JSON, a wrong target definition, or no value in a required column.
+/// not JSON, a number that is too large, a wrong target definition, or no
+/// value in a required column.
 pub(super) fn check_values(connection: &Connection) -> Result<(), String> {
     let unreadable = |problem| refused(&error(problem));
     let integrity: String = connection
@@ -123,6 +193,19 @@ pub(super) fn check_values(connection: &Connection) -> Result<(), String> {
     Ok(())
 }
 
+/// Refuses a session with a frame size of its samples that the recompute
+/// cannot read.
+pub(super) fn check_frame(connection: &Connection, id: &str) -> Result<(), String> {
+    aim::raw_frame(connection, id)
+        .map(|_| ())
+        .map_err(|problem| {
+            refused(&format!(
+                "the file is damaged: stream.meta_json has a wrong frame size ({problem}). \
+            Export the session again from History"
+            ))
+        })
+}
+
 /// Refuses a session with a wrong target definition of a target swap. The
 /// recompute after the import scores the shots with each definition.
 pub(super) fn check_faces(snapshot: &Snapshot) -> Result<(), String> {
@@ -138,8 +221,8 @@ pub(super) fn check_faces(snapshot: &Snapshot) -> Result<(), String> {
     Ok(())
 }
 
-/// Refuses a file with a stream chunk that does not decode. The file has
-/// the current schema.
+/// Refuses a file with a stream chunk that does not decode or that has a
+/// time that is too large. The file has the current schema.
 pub(super) fn check_chunks(connection: &Connection) -> Result<(), String> {
     let unreadable = |problem| refused(&error(problem));
     let mut statement = connection
@@ -153,7 +236,12 @@ pub(super) fn check_chunks(connection: &Connection) -> Result<(), String> {
         let kind: String = row.get(0).map_err(unreadable)?;
         let rate_hz: Option<f64> = row.get(1).map_err(unreadable)?;
         let data: Vec<u8> = row.get(2).map_err(unreadable)?;
-        aim::check_chunk(&kind, rate_hz, &data).map_err(|problem| {
+        let checked = aim::check_chunk(&kind, rate_hz, &data).and_then(|(first_us, last_us)| {
+            (is_small(first_us) && is_small(last_us))
+                .then_some(())
+                .ok_or_else(|| "a time is too large".to_owned())
+        });
+        checked.map_err(|problem| {
             refused(&format!(
                 "the file is damaged: a part of the stream {kind} does not decode ({problem}). \
                 Export the session again from History"

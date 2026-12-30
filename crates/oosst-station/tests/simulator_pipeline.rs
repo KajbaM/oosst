@@ -106,6 +106,20 @@ async fn fr_cap_011_simulated_devices_give_ground_truth_shots_through_the_pipeli
     let origin = truth["session_origin_us"]
         .as_i64()
         .expect("session clock runs");
+    for (window, answer) in [
+        ("from_ms=0&to_ms=1000&step_ms=10", 200),
+        (
+            "from_ms=-2147483648&to_ms=2147483647&step_ms=2147483647",
+            200,
+        ),
+        ("from_ms=9223372036854775807&step_ms=1", 400),
+        ("to_ms=-9223372036854775808&step_ms=1", 400),
+        ("step_ms=9223372036854775807", 400),
+    ] {
+        let path = format!("/api/v1/simulator/truth?{window}");
+        let (status, document) = json_request(port, "GET", &path, None).await;
+        assert_eq!(status, answer, "{window}: {}", document["error"]);
+    }
     let planned: Vec<&Value> = truth["shots"]
         .as_array()
         .expect("shots")
