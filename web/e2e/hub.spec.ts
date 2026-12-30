@@ -420,6 +420,12 @@ test('FR-HUB-004 FR-HUB-003 FR-HUB-005 FR-HUB-006 FR-HUB-007 FR-HUB-008 FR-HUB-0
     await expect(tile(3).getByText(/^Connection lost\. Last data at /)).toBeVisible();
     await expect(tile(1).getByRole('status')).toHaveText('Connected');
     expect(ids).toHaveLength(4);
+    // The hub does not know if this lane did a command (FR-HUB-023).
+    await range.getByRole('button', { name: 'Clear selection' }).click();
+    await tile(3).getByRole('checkbox').check();
+    await range.getByRole('button', { name: 'Pause', exact: true }).click();
+    await expect(tile(3).getByRole('alert')).toHaveText(/^No answer: .+/, { timeout: 15_000 });
+    await expect(result).toHaveText('Pause: applied on 0 of 1 lanes.');
 
     // The user removes the stopped station (FR-HUB-002).
     await expect(tile(1).getByRole('button', { name: 'Remove from the list' })).toHaveCount(0);

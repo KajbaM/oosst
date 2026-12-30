@@ -135,6 +135,8 @@ const en = {
   'hub.range.waiting':
     '{command}: a lane did not answer yet. You can send the next command to the other lanes.',
   'hub.range.refused': 'Refused: {reason}',
+  'hub.range.notSent': 'Not sent: {reason}',
+  'hub.range.noAnswer': 'No answer: {reason}',
   'hub.range.badAnswer': 'The hub gave an answer that is not a range answer.',
   'shooters.title': 'Shooters',
   'shooters.new': 'New shooter',

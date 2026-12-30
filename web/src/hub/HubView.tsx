@@ -14,7 +14,7 @@ import { boardRow, type BoardLane } from './boardModel';
 import RangeBar from './RangeBar';
 import ResultsBoard from './ResultsBoard';
 import ResultsView from './ResultsView';
-import { keepSelection, refusals, type RangeResult } from './rangeModel';
+import { keepSelection, problems, type LaneProblem, type RangeResult } from './rangeModel';
 import LaneTile from './LaneTile';
 import './HubView.css';
 
@@ -77,7 +77,7 @@ const NO_LIST = { stations: [] as HubStation[], duplicates: [] as string[], hubC
 export default function HubView() {
   const [view, setView] = useState<'lanes' | 'results' | 'history' | 'settings'>('lanes');
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
-  const [refused, setRefused] = useState<Map<string, string>>(() => new Map());
+  const [failed, setFailed] = useState<Map<string, LaneProblem>>(() => new Map());
   const laneStates = useRef(new Map<string, BoardLane>());
   const [boardLanes, setBoardLanes] = useState<Map<string, BoardLane>>(() => new Map());
   // Without the list the board shows the preset name.
@@ -190,7 +190,7 @@ export default function HubView() {
           total={paired.length}
           onSelectAll={() => setSelected(new Set(paired.map((station) => station.station_id)))}
           onClear={() => setSelected(new Set())}
-          onResult={(result: RangeResult) => setRefused(refusals(result))}
+          onResult={(result: RangeResult) => setFailed(problems(result))}
         />
         {data && stations.length === 0 && <p className="hub-empty">{t('hub.empty')}</p>}
         <section className="hub-grid" aria-label={t('hub.gridLabel')}>
@@ -208,7 +208,7 @@ export default function HubView() {
                   return next;
                 })
               }
-              refusal={refused.get(station.station_id)}
+              problem={failed.get(station.station_id)}
               onLane={onLane}
             />
           ))}
