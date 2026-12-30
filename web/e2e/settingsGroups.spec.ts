@@ -90,12 +90,41 @@ test('FR-SET-013 the detector parameters are closed until the user opens them', 
 
 test('FR-SET-013 the phone layout shows the groups as a row without page scroll', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
+  // A device path of Windows has no space and is longer than the screen. The
+  // test has its own camera, because a computer of the CI has none.
+  const camera = {
+    id: 'cam-long-path',
+    name: 'Camera',
+    path: `//?/usb#vid_1234&pid_5678&mi_00#${'7&2f0a3b1c&0&0000'.repeat(5)}/global`,
+    bus: null,
+    driver: null,
+    available: false,
+    diagnostic: null,
+  };
+  await page.route('**/api/v1/devices/cameras', (route) => route.fulfill({ json: [camera] }));
+  await page.route('**/api/v1/settings', async (route) => {
+    const settings = (await (await route.fetch()).json()) as object;
+    await route.fulfill({ json: { ...settings, selected_device_id: camera.id } });
+  });
   await page.goto('/#settings/station');
   const list = page.getByRole('tablist', { name: 'Settings groups' });
   await expect(list).toBeVisible();
   const listBox = await list.boundingBox();
   const panelBox = await page.getByRole('tabpanel').boundingBox();
   expect(listBox && panelBox && listBox.y + listBox.height <= panelBox.y).toBe(true);
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-  expect(overflow).toBeLessThanOrEqual(0);
+  for (const [group, title] of [
+    ['camera', 'Camera'],
+    ['detection', 'Detection'],
+    ['calibration', 'Calibration'],
+    ['sound', 'Sound'],
+    ['display', 'Scoring and display'],
+    ['library', 'Library'],
+    ['station', 'Station'],
+  ]) {
+    await page.evaluate((hash) => (window.location.hash = hash), `#settings/${group}`);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
+    if (group === 'camera') await expect(page.getByLabel('Camera identity')).toBeVisible();
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow, group).toBeLessThanOrEqual(0);
+  }
 });
