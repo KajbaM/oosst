@@ -43,7 +43,7 @@ export default function ResultsView({
   const isDay = source === 'day';
   const day = (isDay && chosen) || today;
   const { data, error } = useLoad<DayResults>(isDay ? dayPath(day) : null, {
-    pollMs: (_, failure) => (day === today || failure !== null ? DAY_INTERVAL_MS : null),
+    pollMs: () => (day === today ? DAY_INTERVAL_MS : null),
   });
   const stored = data?.sessions ?? NO_SESSIONS;
   const all = isDay ? join(stored, day === today ? rows : [], disciplines) : rows;

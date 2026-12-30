@@ -8,7 +8,7 @@ import { rememberedPreset, useSessionMemory } from './sessionMemory';
 import { emptyMetaText, metaRequest, type SessionMetaText } from './sessionMeta';
 import { emptySetup, setupRequest, type SessionSetup } from './SessionSetupFields';
 import type { PresetSummary, Snapshot } from './types';
-import { untilLoaded, useLoad } from './useLoad';
+import { useLoad } from './useLoad';
 
 /** An entry of the target list. */
 export interface TargetName {
@@ -43,7 +43,7 @@ export function useNewSession({
   // target (FR-SCO-008), so each opened dialog reads the lists again. The
   // lists of the last read stay until the answer. A failed read starts again.
   const [opened, setOpened] = useState(0);
-  const lists = { revision: opened, pollMs: untilLoaded };
+  const lists = { revision: opened };
   const presetList = useLoad<PresetSummary[]>('/api/v1/presets', lists);
   const targetList = useLoad<TargetName[]>('/api/v1/targets', lists);
   const listError = presetList.error ?? targetList.error;

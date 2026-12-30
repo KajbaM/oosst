@@ -2,7 +2,7 @@ import { act, createElement, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { t } from './i18n';
-import { useLoad, type Loaded } from './useLoad';
+import { RETRY_MS, useLoad, type Loaded } from './useLoad';
 
 declare global {
   // React's act() environment flag for non-RTL tests.
@@ -87,6 +87,35 @@ describe('NFR-USA-009 useLoad', () => {
     expect(view.now().error).toBe('no disk');
     await last().answer('A');
     expect(view.now()).toMatchObject({ data: 'A', error: null });
+  });
+
+  it('nfr_usa_010_a_failed_read_starts_again_until_a_good_answer', async () => {
+    const view = mount();
+    // A poll that ends with the data does not end with an error.
+    view.show('/a', { pollMs: () => null });
+    await last().refuse('no disk');
+    const failed = requests.length;
+    act(() => void vi.advanceTimersByTime(RETRY_MS));
+    expect(requests.length).toBe(failed + 1);
+    expect(view.now().error).toBe('no disk');
+    await last().answer('A');
+    expect(view.now()).toMatchObject({ data: 'A', error: null });
+    act(() => void vi.advanceTimersByTime(10 * RETRY_MS));
+    expect(requests.length).toBe(failed + 1);
+  });
+
+  it('nfr_usa_010_a_change_of_a_part_after_a_failed_read_reads_the_data_again', async () => {
+    const view = mount();
+    view.show('/a', { subject: 's', revision: 1 });
+    await last().answer('A');
+    view.show('/a', { subject: 's', revision: 2 });
+    await last().refuse('no disk');
+    const failed = requests.length;
+    act(() => view.now().replace((shown) => `${shown}+`));
+    expect(view.now().data).toBe('A+');
+    expect(requests.length).toBe(failed + 1);
+    await last().answer('B');
+    expect(view.now()).toMatchObject({ data: 'B', error: null });
   });
 
   it('nfr_usa_009_no_render_shows_the_data_of_the_former_path', async () => {

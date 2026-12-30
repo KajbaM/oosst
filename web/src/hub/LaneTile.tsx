@@ -31,7 +31,7 @@ import {
   type TileState,
 } from './hubModel';
 import type { LaneProblem } from './rangeModel';
-import { untilLoaded, useLoad } from '../useLoad';
+import { useLoad } from '../useLoad';
 import type { BoardLane } from './boardModel';
 import TimeLeft from './TimeLeft';
 
@@ -203,7 +203,6 @@ export default function LaneTile({
   const [status, setStatus] = useState<StreamStatus | null>(null);
   const face = useLoad<Target>(lane.targetId ? targetPath(station.station_id, lane.targetId) : null, {
     revision: lane.sessionId ?? undefined,
-    pollMs: untilLoaded,
   });
   const target = face.error === null ? face.data : null;
 
