@@ -451,6 +451,27 @@ test('FR-UI-010 the start guide opens a demo with one click, and the next step o
   }
 });
 
+test('FR-UI-010 FR-PRO-003 a station with simulated devices is ready, and its guide has the demo only', async ({
+  page,
+  request,
+}) => {
+  const station = await startStation(request, (folder) =>
+    writeScenario(folder, readScenario('cal_scale_lock.json')),
+  );
+  try {
+    await page.goto(station.base);
+    const guide = page.getByRole('region', { name: 'Get started' });
+    await expect(guide.getByRole('button', { name: 'Try a demo' })).toBeVisible();
+    await expect(guide.getByRole('list', { name: 'Steps of the camera setup' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Open settings' })).toHaveCount(0);
+    await page.locator('[data-readiness-indicator]').click();
+    const item = page.locator('[data-readiness-item="calibration"]');
+    await expect(item).toContainText('The simulated camera needs no calibration.');
+  } finally {
+    await station.stop();
+  }
+});
+
 test('FR-UI-010 a hidden start guide stays hidden, and the readiness line comes back', async ({
   page,
   request,

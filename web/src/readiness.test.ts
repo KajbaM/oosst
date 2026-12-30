@@ -69,6 +69,16 @@ describe('FR-PRO-003 FR-CAL-016 readiness lines', () => {
     expect(changed.calibration).toContain('calibrated for another target');
   });
 
+  it('fr_pro_003 a simulated camera has the calibration of its scenario, without an age', () => {
+    const lines = readinessLines(
+      readiness({
+        calibration: { status: 'ok', warnings: [], age_days: null, max_age_days: 14, simulated: true },
+      }),
+      bytes,
+    );
+    expect(lines.calibration).toBe('Ready. The simulated camera needs no calibration.');
+  });
+
   it('fr_pro_003 shows lost devices, a low frame rate and low disk space', () => {
     const lines = readinessLines(
       readiness({

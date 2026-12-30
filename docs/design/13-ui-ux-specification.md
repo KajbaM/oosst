@@ -175,6 +175,8 @@ Each item links to its fix.
 
 The guide shows only to a client that can create a session and run the calibration wizard. It takes the place of the readiness line of §3. The button "Hide this guide" closes it for this browser.
 
+*Changed 2026-12-30 (FR-UI-010, FR-PRO-003, change `simulator-readiness`):* a station with simulated devices (`--simulate`) uses the calibration of its scenario, so its calibration item is ready. The guide of such a station has only the part "See how it works".
+
 During the demo, a notice in the same place tells what the trace, the shots and the replay show. Its button "End the demo and set up my camera" ends the session and opens Settings → Camera.
 
 *Refined 2026-12-25 (change `phone-target-first`):* at 760 px width and less, the start of the demo moves the page to the notice, so that the notice and the target show together. On each screen, the demo notice is above the target only (`live-demo-fits`). The shot table that it names then stays beside the target at 1366×768.

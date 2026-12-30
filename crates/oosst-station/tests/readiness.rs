@@ -108,7 +108,7 @@ async fn fr_cal_016_fr_pro_003_calibration_and_disk_items() {
 }
 
 #[tokio::test]
-async fn fr_pro_003_simulated_devices_are_ready_and_a_new_library_has_no_calibration() {
+async fn fr_pro_003_simulated_devices_are_ready_with_the_calibration_of_the_scenario() {
     let folder = folder("devices");
     let station = start(&folder, &["--simulate", SCENARIO]).await;
     // The simulated microphone connects within the start time (NFR-PERF-006).
@@ -125,6 +125,31 @@ async fn fr_pro_003_simulated_devices_are_ready_and_a_new_library_has_no_calibra
     assert_eq!(ready["camera"]["device_id"], "oosst-sim-camera");
     assert_eq!(ready["microphone"]["status"], "ok", "{ready}");
     assert_eq!(ready["microphone"]["device_id"], "oosst-sim-microphone");
+    assert_eq!(ready["calibration"]["status"], "ok", "{ready}");
+    assert_eq!(ready["calibration"]["warnings"], json!([]));
+    assert_eq!(ready["calibration"]["simulated"], true);
+
+    // The scenario has no scale for another target.
+    let other = readiness(station.port, "issf_10m_air_rifle").await;
+    assert_eq!(other["calibration"]["status"], "fail", "{other}");
+    assert_eq!(
+        other["calibration"]["warnings"],
+        json!([{"kind": "missing"}])
+    );
+}
+
+/// A scenario without a calibration (`camera.calibrated` = false) is a new
+/// camera for the user, so the checklist tells the next step.
+#[tokio::test]
+async fn fr_pro_003_a_simulated_camera_without_a_calibration_is_not_ready() {
+    let folder = folder("uncalibrated");
+    let text = std::fs::read_to_string(SCENARIO).expect("scenario");
+    let mut scenario: Value = serde_json::from_str(&text).expect("scenario JSON");
+    scenario["camera"]["calibrated"] = json!(false);
+    let path = folder.join("scenario.json");
+    std::fs::write(&path, scenario.to_string()).expect("scenario file");
+    let station = start(&folder, &["--simulate", path.to_str().expect("UTF-8 path")]).await;
+    let ready = readiness(station.port, TARGET).await;
     assert_eq!(ready["calibration"]["status"], "fail", "{ready}");
     assert_eq!(
         ready["calibration"]["warnings"],

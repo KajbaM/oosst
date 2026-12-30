@@ -50,6 +50,8 @@ export interface Readiness {
     }[];
     age_days: number | null;
     max_age_days: number;
+    /** The simulated camera uses the calibration of its scenario. */
+    simulated?: boolean;
   };
   disk: ReadinessItem & { free_bytes: number | null; min_free_bytes: number };
   /** The selected sensors (FR-SEN-006); missing without a selected sensor. */
@@ -112,7 +114,9 @@ export function readinessLines(
                 : t('readiness.microphone.ready');
   const calibrationLine =
     calibration.warnings.length === 0
-      ? t('readiness.calibration.ready', { days: calibration.age_days ?? 0 })
+      ? calibration.simulated
+        ? t('readiness.calibration.simulated')
+        : t('readiness.calibration.ready', { days: calibration.age_days ?? 0 })
       : calibration.warnings
           .map((warning) =>
             warning.kind === 'old'
