@@ -738,13 +738,14 @@ function TargetViewContent({
                 }
           }
           onPointerDown={(event) => {
+            // The other buttons open the menu of the browser or scroll (FR-PAR-003).
+            if (event.button !== 0) return;
             lastPointerType.current = event.pointerType;
             // Shift + drag with a mouse or a pen draws a rubber band (FR-PAR-003).
             if (
               !correction &&
               event.shiftKey &&
               event.pointerType !== 'touch' &&
-              event.button === 0 &&
               pointers.current.size === 0
             ) {
               const bounds = event.currentTarget.getBoundingClientRect();
