@@ -180,7 +180,11 @@ impl HistoryWriter {
 
     /// Runs the recompute job of one session (FR-DATA-007).
     pub async fn recompute(&self, id: String, control_ms: u32) -> Result<Value, String> {
-        self.send(Op::Recompute { id, control_ms }).await
+        self.send(Op::Recompute {
+            id,
+            control_ms: Some(control_ms),
+        })
+        .await
     }
 
     /// The metrics of the shots `numbers` of the stored session `id`, after

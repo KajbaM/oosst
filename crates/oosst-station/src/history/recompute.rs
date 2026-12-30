@@ -75,10 +75,43 @@ pub(super) fn core_shot(view: &ShotView, run: usize) -> Shot {
 
 /// Runs the job for session `id` with the control time `control_ms`.
 /// Returns the job result (`docs/17` §4 `POST …/recompute`).
-pub fn run(connection: &mut Connection, id: &str, control_ms: u32) -> Result<Value, String> {
+///
+/// `None` is the automatic job for a session of another core version
+/// (FR-SCO-009). Nobody asked for a change, so the session keeps its
+/// control time (FR-MET-002) and its `updated_utc`. The range hub compares
+/// `updated_utc`: with a new time, each session looks like a session that
+/// the user changed on the hub (FR-HUB-007).
+pub fn run(
+    connection: &mut Connection,
+    id: &str,
+    control_ms: Option<u32>,
+) -> Result<Value, String> {
     let transaction = connection.transaction().map_err(error)?;
+    let (control_ms, updated_utc) = match control_ms {
+        Some(control_ms) => (control_ms, None),
+        None => {
+            let snapshot = stored_snapshot(&transaction, id)?;
+            let updated: String = transaction
+                .query_row("SELECT updated_utc FROM session WHERE id=?1", [id], |row| {
+                    row.get(0)
+                })
+                .map_err(error)?;
+            (
+                super::correction::stored_control_ms(&snapshot),
+                Some(updated),
+            )
+        }
+    };
     let moved = rederive_positions(&transaction, id, None)?;
     let mut result = rederive(&transaction, id, control_ms)?;
+    if let Some(updated) = updated_utc {
+        transaction
+            .execute(
+                "UPDATE session SET updated_utc=?2 WHERE id=?1",
+                params![id, updated],
+            )
+            .map_err(error)?;
+    }
     result["from_raw"] = json!(moved.is_some());
     transaction.commit().map_err(error)?;
     Ok(result)

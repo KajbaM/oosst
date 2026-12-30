@@ -25,9 +25,11 @@ pub(super) enum Op {
     HistoryRestore(String),
     /// Delete the sessions whose History undo window has expired.
     PurgeExpired,
+    /// The recompute job of a stored session. Without a control time it is
+    /// the automatic job for a session of another core version.
     Recompute {
         id: String,
-        control_ms: u32,
+        control_ms: Option<u32>,
     },
     /// The metrics of the shots `numbers` of a stored session, computed as
     /// the recompute job does, without a write (FR-MET-002, the live
