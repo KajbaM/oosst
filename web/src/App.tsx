@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { LiveTrace, kind_centers_json } from '../pkg/oosst_wasm';
+import { kind_centers_json } from '../pkg/oosst_wasm';
 import { CircleDot, Ellipsis, Monitor, MousePointerClick, Move, Plus } from 'lucide-react';
 import { accessOf, allows, controls, settingsSections } from './access';
 import ReadinessIndicator from './ReadinessIndicator';
@@ -49,15 +49,18 @@ import { boolCodec, useViewSetting } from './viewSettings';
 import HoleDetection from './HoleDetection';
 import LiveGraphs from './LiveGraphs';
 import LivePanel from './LivePanel';
-import { pushAim, retractAim } from './liveAim';
 import { t } from './i18n';
 import { sessionClock, statusText } from './sessionWords';
 import { MAIN_CONTENT_ID, tabListKeyDown } from './keyboard';
-import { announcePairingEvent, isPairingEvent, pairingToast } from './pairing';
 import { defaultAt } from './settingsSchema';
-import { isNoteEvent, notesByShot, useSessionNotes } from './notes';
-import { LiveShots } from './liveShots';
-import { StationStream, stationSocketUrl } from './stream';
+import { notesByShot, useSessionNotes } from './notes';
+import {
+  startLiveStation,
+  type KindCenters,
+  type LiveStation,
+  type LiveStationHandlers,
+  type RejectedTrigger,
+} from './liveStation';
 import type { StreamStatus } from './stream';
 import { missingForCamera } from './SessionInputSource';
 import StartGuide, { DemoNotice, useGuideHidden } from './StartGuide';
@@ -72,42 +75,21 @@ import { useSoundLog } from './soundLog';
 import ShotCorrection from './ShotCorrection';
 import { DiscardToast, RejectedShots, SessionSummaryDialog, headlineTotals } from './SessionRuntime';
 import LiveTargetView, { type LiveTargetProps } from './LiveTargetView';
-import { liveView } from './liveView';
 import { styledTrace } from './traceSegments';
 import TopBar from './TopBar';
 import TimerBar from './TimerBar';
 import TargetSwapDialog from './TargetSwapDialog';
 import SignalOutput, { useSignalChoice } from './SignalOutput';
-import { signalOutput } from './cueOutput';
-import { isTimerView, liveTimer } from './timerCountdown';
-import { liveSensors } from './sensors/liveSensors';
 import SensorValues from './sensors/SensorValues';
 import { SENSOR_VALUES_VIEW } from './sensors/sensorView';
-import { createTraceRefresh, type TraceRefresh } from './traceRefresh';
-import type {
-  AimPoint,
-  CameraSettingsSnapshot,
-  LiveMetrics,
-  Snapshot,
-  Shot,
-  ShotKind,
-  Target,
-  TraceState,
-  TraceSettingsConfig,
-  WireEvent,
-} from './types';
+import type { AimPoint, CameraSettingsSnapshot, Snapshot, Shot, Target } from './types';
 
-/** The live 10a0 centre in mm of each shot kind (`kind_centers_json`). */
-type KindCenters = Partial<Record<ShotKind, [number, number]>>;
 import { withProjectile } from './targetFace';
 import { useLatest } from './useLatest';
 import { useNow } from './useNow';
-import { RETRY_MS, useLoad } from './useLoad';
+import { useLoad } from './useLoad';
 import { useStateOf } from './useStateOf';
 
-// The refresh interval of the live trace in a view that does not show it
-// (only the status footer reads it there, NFR-PERF-005).
-const HIDDEN_TRACE_REFRESH_MS = 1000;
 /** The banners that a view does not show, although their condition can exist (FR-UI-004). */
 const HIDDEN_OUTSIDE_LIVE = [READINESS_BANNER_ID];
 const HIDDEN_IN_SETTINGS = [READINESS_BANNER_ID, 'calibration'];
@@ -134,22 +116,9 @@ const defaultSnapshot: Snapshot = {
   shots: [],
 };
 
-function isSnapshot(value: unknown): value is Snapshot {
-  return typeof value === 'object' && value !== null && 'status' in value && 'shots' in value;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
-}
-
-function isShot(value: unknown): value is Shot {
-  return typeof value === 'object' && value !== null && 'score_tenths' in value;
-}
-
 export default function App() {
   const [analysisPreferences, setAnalysisPreferences] = useAnalysisPreferences();
   const notify = useNotify();
-  const notifyRef = useLatest(notify);
   const status = useStationStatus();
   const now = useNow();
   const [scoreMode, setScoreMode] = useScoreMode();
@@ -181,7 +150,6 @@ export default function App() {
   const [metricPatches, setMetricPatches] = useState(0);
   const [readPatches, setReadPatches] = useState(0);
   const [snapshot, setSnapshot] = useState(defaultSnapshot);
-  const sessionStatusRef = useLatest(snapshot.status);
   // The user can edit a custom target between two sessions: each session
   // reads its face again. Without a face the target and the trace are empty,
   // so a failed read starts again (NFR-USA-010).
@@ -193,27 +161,19 @@ export default function App() {
   // effective projectile of the session.
   const target = useMemo(() => withProjectile(face, snapshot.projectile_mm), [face, snapshot.projectile_mm]);
   const [sideTab, setSideTab] = useState<'shots' | 'stats' | 'graphs'>('shots');
-  const traceRef = useRef<LiveTrace | null>(null);
-  const refreshRef = useRef<() => void>(() => {});
-  const shotsRef = useRef<Shot[]>([]);
-  const centersRef = useRef<KindCenters>({});
-  const nextKindRef = useRef<ShotKind>('practice');
-  const snapshotHandler = useRef<((snapshot: Snapshot) => void) | null>(null);
+  const station = useRef<LiveStation | null>(null);
   const [streamStatus, setStreamStatus] = useState<StreamStatus | null>(null);
-  const streamRef = useRef<StationStream | null>(null);
   // FR-COACH-005: the notes of the session. A new connection reads them again.
   const sessionNotes = useSessionNotes(
     snapshot.session_id,
     streamStatus?.state === 'connected' ? streamStatus.reconnects : -1,
   );
-  const receiveNote = useLatest(sessionNotes.receive);
   const shotNotes = useMemo(() => notesByShot(sessionNotes.notes), [sessionNotes.notes]);
   // FR-COACH-006: the sound event log merges the state and the sound messages.
   const soundLog = useSoundLog(
     snapshot.session_id,
     streamStatus?.state === 'connected' ? streamStatus.reconnects : -1,
   );
-  const receiveSound = useLatest(soundLog.receive);
   const [stationPerf, setStationPerf] = useState<StationPerf | null>(null);
   const connected = streamStatus?.state === 'connected';
   // FR-NET-003: hide the controls that the role cannot use. The station checks each command.
@@ -247,15 +207,6 @@ export default function App() {
   // The target that the user selected in the Settings, or in the New session
   // dialog before "Calibrate"; `null` is the target in use (FR-SET-014).
   const [settingsTarget, setSettingsTarget] = useState<string | null>(null);
-  // Only the Live and Coach views show the live trace. The other views
-  // compute it at most once per second, for the status footer (NFR-PERF-005).
-  const liveTraceShown = view === 'live' || view === 'coach';
-  const liveTraceShownRef = useRef(liveTraceShown);
-  const traceRefreshRef = useRef<TraceRefresh | null>(null);
-  useEffect(() => {
-    liveTraceShownRef.current = liveTraceShown;
-    traceRefreshRef.current?.setVisible(liveTraceShown);
-  }, [liveTraceShown]);
   const [historySelection, setHistorySelection] = useState<{ id: string | null; shot: number | null }>({
     id: null,
     shot: null,
@@ -271,7 +222,7 @@ export default function App() {
     showForm,
   } = useNewSession({
     setError,
-    onCreated: (created) => snapshotHandler.current?.(created),
+    onCreated: (created) => station.current?.accept(created),
   });
   const openNewSession = () => {
     // The dialog is part of the Live view.
@@ -281,251 +232,51 @@ export default function App() {
   const [showDeleted, setShowDeleted] = useState(false);
   const [summaryOpen, setSummaryOpen] = useState(false);
   // The latest rejected audio trigger, shown briefly in the live view.
-  const [triggerNotice, setTriggerNotice] = useState<{ reason: string; level?: number; id: number } | null>(
-    null,
-  );
+  const [triggerNotice, setTriggerNotice] = useState<RejectedTrigger | null>(null);
 
+  // The page connects once. The handlers always are those of the last render.
+  const handlers = useLatest<LiveStationHandlers>({
+    onStatus: setStreamStatus,
+    onSnapshot: setSnapshot,
+    onShots: (shots) => setSnapshot((current) => ({ ...current, shots })),
+    onSessionChange: (targetId) => {
+      setSettingsTarget(null);
+      // Without a last session of this browser, the dialog starts with the
+      // target of the station. Later messages keep the choice of the user.
+      followStation(targetId);
+    },
+    onSessionEnd: () => setSummaryOpen(true),
+    onMetricsPatch: () => setMetricPatches((count) => count + 1),
+    onNote: sessionNotes.receive,
+    onSound: soundLog.receive,
+    onRejectedTrigger: setTriggerNotice,
+    onPerf: setStationPerf,
+    onUnavailable: () => setError(t('app.stationUnavailableStartOosst')),
+    notify,
+  });
   useEffect(() => {
-    let active = true;
-    const liveTrace = new LiveTrace();
-    traceRef.current = liveTrace;
-    const computeView = () => {
-      if (!active) return;
-      const render = JSON.parse(liveTrace.state_json()) as TraceState;
-      const shot =
-        render.shot_t_us === null
-          ? undefined
-          : shotsRef.current.find((candidate) => candidate.t_us === render.shot_t_us);
-      const [centerX, centerY] = centersRef.current[shot?.kind ?? nextKindRef.current] ?? [0, 0];
-      const live = JSON.parse(
-        liveTrace.live_metrics_json(centerX, centerY, shot?.x_mm ?? Number.NaN, shot?.y_mm ?? Number.NaN),
-      ) as LiveMetrics | null;
-      liveView.set({ trace: render, live, graph: liveTrace.live_graph() });
-    };
-    // Coalesce refreshes to one per animation frame (aim events can arrive
-    // faster than the display refresh), or to one per second in a view
-    // without the live trace.
-    const traceRefresh = createTraceRefresh({
-      compute: computeView,
-      visible: liveTraceShownRef.current,
-      backgroundMs: HIDDEN_TRACE_REFRESH_MS,
-    });
-    traceRefreshRef.current = traceRefresh;
-    const refreshTrace = () => traceRefresh.request();
-    refreshRef.current = refreshTrace;
-    let sessionId: string | null | undefined;
-    let targetId: string | undefined;
-    let status: Snapshot['status'] | undefined;
-    let lastShotNumber = 0;
-    let receivedTraceSettings = false;
-    const acceptTraceSettings = (settings: TraceSettingsConfig, at = 0) => {
-      liveTrace.advance(at);
-      liveTrace.set_outside_hold_ms(settings.outside_hold_ms);
-      refreshTrace();
-    };
-    const later = (retry: () => void) =>
-      window.setTimeout(() => {
-        if (active) retry();
-      }, RETRY_MS);
-    // FR-NET-010: `state` has only the last shots; this keeps the full list.
-    const liveShots = new LiveShots({
-      load: () => requestJson<Snapshot>('/api/v1/session'),
-      loaded: (loaded) => {
-        if (active) acceptSnapshot(loaded);
-      },
-      // The missing shots come with a later try, also without a new message.
-      failed: () => later(() => liveShots.gap(undefined)),
-    });
-    // Each event gives its own toast, also with the same text (FR-UI-004, A10).
-    const announceStationError = (text: string) =>
-      notifyRef.current({ tone: 'error', label: t('app.stationMessage'), key: 'station-error', text });
-    const showLiveShots = () => setSnapshot((current) => ({ ...current, shots: liveShots.shots }));
-    const acceptSnapshot = (received: Snapshot) => {
-      const next: Snapshot = { ...received, shots: liveShots.accept(received) };
-      if (next.session_id !== sessionId || next.target_id !== targetId) {
-        liveTrace.reset();
-        lastShotNumber = 0;
-        setSettingsTarget(null);
-        // Without a last session of this browser, the dialog starts with the
-        // target of the station. Later messages keep the choice of the user.
-        followStation(next.target_id);
-      } else if (status === 'running' && (next.status === 'paused' || next.status === 'ended')) {
-        liveTrace.end_episode();
-      }
-      // FR-SES-004: show the summary when this session ends.
-      if (
-        next.session_id === sessionId &&
-        (status === 'running' || status === 'paused') &&
-        next.status === 'ended'
-      )
-        setSummaryOpen(true);
-      // The cues of the former session have another session clock (FR-MOD-004).
-      if (sessionId && next.session_id !== sessionId) signalOutput.sessionChanged();
-      sessionId = next.session_id;
-      targetId = next.target_id;
-      status = next.status;
-      // Trace samples use the session clock (pauses included).
-      liveTrace.advance(next.now_us ?? next.elapsed_us);
-      for (const shot of next.shots) {
-        if (shot.number > lastShotNumber) liveTrace.observe_shot(shot.t_us);
-        lastShotNumber = Math.max(lastShotNumber, shot.number);
-      }
-      setSnapshot(next);
-      receiveSound.current({ snapshot: next });
-      liveTimer.set(next.timer);
-      refreshTrace();
-    };
-    snapshotHandler.current = acceptSnapshot;
-    refreshTrace();
-    // The stream gives both values too. The first answer counts, and a failed
-    // read does not stop the other one (NFR-USA-010).
-    const readSession = () =>
-      requestJson<Snapshot>('/api/v1/session')
-        .then((data) => {
-          if (active && sessionId === undefined) acceptSnapshot(data);
-        })
-        .catch(() => {
-          if (!active || sessionId !== undefined) return;
-          setError(t('app.stationUnavailableStartOosst'));
-          later(readSession);
-        });
-    const readTraceSettings = () =>
-      requestJson<TraceSettingsConfig>('/api/v1/settings/trace')
-        .then((data) => {
-          if (active && !receivedTraceSettings) acceptTraceSettings(data);
-        })
-        .catch(() => {
-          if (!receivedTraceSettings) later(readTraceSettings);
-        });
-    void readSession();
-    void readTraceSettings();
-
-    // oosst.v1 client (FR-NET-002, FR-NET-005): handshake, resume after a
-    // reconnect, explicit gaps, clock sync and 1 Hz client.perf.
-    const stream = new StationStream({
-      url: stationSocketUrl(),
-      sensors: liveSensors,
-      spikeDelay: spikeDelayRef.current,
-      onStatus: setStreamStatus,
-      // FR-MOD-004: a new clock sample can move the time of a scheduled cue.
-      onClock: () => signalOutput.clockChanged(),
-      onEvent: (event: WireEvent) => {
-        if (!active) return;
-        if (event.type === 'aim.retract') {
-          // FR-DET-009: the station marked a provisional sample as a spike. Remove it.
-          if (retractAim(liveTrace, event)) refreshTrace();
-        } else if (event.type === 'aim') {
-          // FR-DET-010: the flags mark an interpolated join (dashed).
-          if (pushAim(liveTrace, event)) refreshTrace();
-        } else if (event.type === 'state' && isSnapshot(event.data)) {
-          acceptSnapshot(event.data);
-        } else if (event.type === 'timer' && isTimerView(event.data)) {
-          // FR-LIVE-005: the core timer view, 4 times per second. Only the
-          // timer bar reads it, so the live view does not render again.
-          liveTimer.set(event.data);
-        } else if (isNoteEvent(event)) {
-          // FR-COACH-005: a note was created, edited or deleted.
-          receiveNote.current(event);
-        } else if (event.type === 'sound' || event.type === 'sound.updated') {
-          // FR-SHOT-010: a decision with its envelope, or a later change of it.
-          receiveSound.current({ message: event.data });
-        } else if (event.type === 'signal.cue') {
-          // FR-MOD-004: schedule the cue at its time on the client clock.
-          signalOutput.receive(event.data);
-        } else if (event.type === 'shot.updated' || event.type === 'shot.metrics_patch') {
-          // Edits, renumbering, follow-through and MPI metrics (FR-NET-010).
-          if (liveShots.applyShotMessage(event.type, event.data)) showLiveShots();
-          if (event.type === 'shot.metrics_patch') setMetricPatches((count) => count + 1);
-        } else if ((event.type === 'shot.created' || event.type === 'shot') && isShot(event.data)) {
-          const shot = event.data;
-          // FR-TRK-006: in a rapid-fire window the trace takes the next shot.
-          const until = (event.data as { more_shots_until_us?: number }).more_shots_until_us;
-          liveTrace.observe_shot_in_window(event.t_us ?? shot.t_us, until ?? Number.NaN);
-          lastShotNumber = Math.max(lastShotNumber, shot.number);
-          refreshTrace();
-          if (liveShots.applyShotMessage(event.type, event.data)) showLiveShots();
-        } else if (event.type === 'trace_settings' && typeof event.data === 'object' && event.data !== null) {
-          receivedTraceSettings = true;
-          acceptTraceSettings(event.data as TraceSettingsConfig, event.t_us ?? 0);
-        } else if (event.type === 'correction' && typeof event.data === 'object' && event.data !== null) {
-          // FR-CAL-014: the station moved stored samples in scope; move ours too.
-          const plan = event.data as { dx_mm: number; dy_mm: number; from_us: number | null };
-          liveTrace.translate_from(plan.dx_mm, plan.dy_mm, plan.from_us ?? Number.NaN);
-          refreshTrace();
-        } else if (event.type === 'trigger' && typeof event.data === 'object' && event.data !== null) {
-          const decision = event.data as {
-            accepted: boolean;
-            reason: string;
-            reason_code?: string | null;
-            level_dbfs?: number;
-          };
-          // Without a session, no sound can be a shot, and the microphone
-          // settings still show the sound (A10). A session that waits for
-          // Start has the same reason code: there the user can miss a shot.
-          const waitsForStart = sessionStatusRef.current === 'created';
-          if (!decision.accepted && (decision.reason_code !== 'no_session' || waitsForStart))
-            setTriggerNotice({
-              reason: decision.reason,
-              level: decision.level_dbfs,
-              id: event.seq ?? Date.now(),
-            });
-        } else if (event.type === 'perf' && typeof event.data === 'object' && event.data !== null) {
-          // FR-NET-005: the station perf channel feeds the footer (1 Hz).
-          setStationPerf({ ...(event.data as Omit<StationPerf, 'received_ms'>), received_ms: Date.now() });
-        } else if (event.type === 'tracking_lost') {
-          liveTrace.observe_absence(event.t_us ?? 0);
-          refreshTrace();
-        } else if (isPairingEvent(event.type)) {
-          // FR-UI-004: only owner connections receive pairing events (docs/17 §4.8).
-          const pairing = { type: event.type, data: isRecord(event.data) ? event.data : {} };
-          announcePairingEvent(pairing);
-          notifyRef.current(pairingToast(pairing, event.seq));
-        } else if (event.type === 'error') {
-          announceStationError((event.data as { message?: string })?.message ?? t('app.stationError'));
-        } else if (event.type === 'gap') {
-          // A missed `shot` or `state` message: load the shot list again.
-          liveShots.gap(event.ch);
-          liveTrace.break_path();
-          refreshTrace();
-          announceStationError(t('app.liveStreamGapWas'));
-        }
-      },
-    });
-    signalOutput.attach(stream);
-    streamRef.current = stream;
-    stream.start();
+    const live = startLiveStation(handlers, spikeDelayRef.current);
+    station.current = live;
     return () => {
-      active = false;
-      streamRef.current = null;
-      signalOutput.attach(null);
-      traceRefresh.dispose();
-      traceRefreshRef.current = null;
-      stream.stop();
-      traceRef.current = null;
-      snapshotHandler.current = null;
-      liveView.set(null);
-      liveTrace.free();
+      station.current = null;
+      live.stop();
     };
-  }, [followStation, notifyRef, receiveNote, receiveSound, sessionStatusRef, spikeDelayRef]);
-
+  }, [handlers, spikeDelayRef]);
+  // Only the Live and Coach views show the live trace. The other views
+  // compute it at most once per second, for the status footer (NFR-PERF-005).
+  const liveTraceShown = view === 'live' || view === 'coach';
+  useEffect(() => station.current?.setVisible(liveTraceShown), [liveTraceShown]);
   // A change of the spike delay connects the stream again with the new value.
   useEffect(() => {
-    streamRef.current?.setSpikeDelay(spikeDelay);
+    station.current?.stream.setSpikeDelay(spikeDelay);
   }, [spikeDelay]);
 
   useEffect(() => {
-    if (!face) return;
-    traceRef.current?.configure_target_json(JSON.stringify(face));
-    refreshRef.current();
+    if (face) station.current?.setTarget(face);
   }, [face]);
 
   useEffect(() => {
-    try {
-      traceRef.current?.set_control_ms(analysisPreferences.control_ms);
-    } catch {
-      // Stored preferences are validated against the same schema range.
-    }
-    refreshRef.current();
+    station.current?.setControlMs(analysisPreferences.control_ms);
   }, [analysisPreferences.control_ms]);
 
   // FR-MET-002: the live metrics use the metric settings of the session, as
@@ -533,9 +284,7 @@ export default function App() {
   const stationSettings = useAppSettings();
   const metricSettings = JSON.stringify(snapshot.metric_settings ?? stationSettings);
   useEffect(() => {
-    if (metricSettings === 'null') return;
-    traceRef.current?.set_metric_settings_json(metricSettings);
-    refreshRef.current();
+    if (metricSettings !== 'null') station.current?.setMetricSettings(metricSettings);
   }, [metricSettings]);
 
   // Deleted shots keep their row but leave the target and statistics.
@@ -553,10 +302,7 @@ export default function App() {
   );
   const nextKind = snapshot.shot_kind ?? 'practice';
   useEffect(() => {
-    shotsRef.current = activeShots;
-    centersRef.current = kindCenters;
-    nextKindRef.current = nextKind;
-    refreshRef.current();
+    station.current?.setShots({ shots: activeShots, centers: kindCenters, nextKind });
   }, [activeShots, kindCenters, nextKind]);
 
   async function command(name: string, args: Record<string, unknown> = {}) {
@@ -566,7 +312,7 @@ export default function App() {
         method: 'POST',
         body: JSON.stringify({ name, args }),
       });
-      snapshotHandler.current?.(sessionData);
+      station.current?.accept(sessionData);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : t('app.stationCommandFailed'));
     }
@@ -606,7 +352,7 @@ export default function App() {
         method: 'POST',
         body: JSON.stringify({}),
       });
-      snapshotHandler.current?.(sessionData);
+      station.current?.accept(sessionData);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : t('app.cameraShotCaptureFailed'));
     }
@@ -653,8 +399,9 @@ export default function App() {
   // Tracking quality of the live trace (FR-TRK-005) for simulator sessions.
   useEffect(() => {
     const timer = window.setInterval(() => {
-      const quality = traceRef.current
-        ? (JSON.parse(traceRef.current.tracking_quality_json(10_000)) as { pct: number } | null)
+      const trace = station.current?.trace;
+      const quality = trace
+        ? (JSON.parse(trace.tracking_quality_json(10_000)) as { pct: number } | null)
         : null;
       setTraceTrackingPct(quality?.pct ?? null);
     }, 1000);
@@ -706,11 +453,11 @@ export default function App() {
   );
   const renderStyled = useCallback<LiveTargetProps['renderStyled']>(
     (settings, at, x, y) =>
-      traceRef.current && target ? styledTrace(traceRef.current, target, settings, at, x, y) : null,
+      station.current && target ? styledTrace(station.current.trace, target, settings, at, x, y) : null,
     [target],
   );
   const sampleTimes = useCallback(
-    () => (traceRef.current ? (JSON.parse(traceRef.current.sample_times_json()) as number[]) : []),
+    () => (station.current ? (JSON.parse(station.current.trace.sample_times_json()) as number[]) : []),
     [],
   );
   const openHistory = useCallback(
@@ -873,8 +620,8 @@ export default function App() {
   };
   /** A command of a Coach panel. It fails when the station is not connected. */
   const sendCommand = (name: string, args: Record<string, unknown>) =>
-    streamRef.current
-      ? streamRef.current.command(name, args)
+    station.current
+      ? station.current.stream.command(name, args)
       : Promise.reject(new Error(t('app.stationNotConnected')));
   const cameraId = status.doc?.camera.selected_device_id ?? null;
   const liveGraphsProps: CoachPanelContext['liveGraphs'] = { controlMs: analysisPreferences.control_ms };
@@ -1043,7 +790,7 @@ export default function App() {
                 mpiZero: can('calib.mpi_zero'),
               },
               onCalibrationCommand: sendCommand,
-              onSnapshot: (next) => snapshotHandler.current?.(next),
+              onSnapshot: (next) => station.current?.accept(next),
               // `POST /api/v1/audio/what-if` and `PATCH /api/v1/settings/app` are
               // `coach` routes, like `audio.set` (docs/17 §2).
               whatIfAccess: can('audio.set'),
@@ -1167,7 +914,7 @@ export default function App() {
             <StartGuide
               readiness={guide}
               targetId={snapshot.target_id}
-              onSnapshot={(next) => snapshotHandler.current?.(next)}
+              onSnapshot={(next) => station.current?.accept(next)}
               onOpenSettings={openSettings}
             />
           )}
@@ -1182,7 +929,7 @@ export default function App() {
                 <NudgePad
                   snapshot={snapshot}
                   onClose={() => setNudgeOpen(false)}
-                  onApplied={(next) => snapshotHandler.current?.(next)}
+                  onApplied={(next) => station.current?.accept(next)}
                 />
               )}
               {correctionPoint && correctedShot && target && (
@@ -1195,7 +942,7 @@ export default function App() {
                   onCancel={() => setCorrectionPoint(null)}
                   onApplied={(next) => {
                     setCorrectionPoint(null);
-                    snapshotHandler.current?.(next);
+                    station.current?.accept(next);
                   }}
                 />
               )}
