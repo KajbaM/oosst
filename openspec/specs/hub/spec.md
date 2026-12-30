@@ -256,3 +256,37 @@ Priority: S (Should) · Milestone: - · Ref: 13 §5.4, 17 §4.9
 #### Scenario: Lane that stopped
 - **WHEN** the program of a lane stops and the user sends a command to it (`web/e2e/hub.spec.ts`)
 - **THEN** the tile shows "No answer:" and the reason
+
+### Requirement: FR-HUB-024 Lost camera or microphone of a lane
+The tile of a connected lane SHALL tell within 3 s after the station of the lane detects it that the camera or the microphone of the lane is lost or is not connected. The text SHALL go away when the device gives data again. A session that uses the simulator SHALL show no such text.
+
+Priority: S (Should) · Milestone: - · Ref: 13 §5.4, 17 §3.8
+
+#### Scenario: Camera disconnects during a session
+- **WHEN** the camera of one of 4 lanes disconnects for 4 s (`web/e2e/hub.spec.ts`)
+- **THEN** only the tile of this lane shows "Camera lost", and the text goes away after the camera is back
+
+#### Scenario: State of a device
+- **WHEN** no capture runs and the selected device is not connected (`fr_hub_024_condition_of_a_device`)
+- **THEN** the state is `missing`; it is `lost` when the station wants data from the device and gets none
+
+#### Scenario: Old state
+- **WHEN** the hub has no connection to the lane (`web/src/hub/hubModel.test.ts`)
+- **THEN** the tile shows the connection state and no device text
+
+### Requirement: FR-HUB-025 Overview of many lanes
+The hub SHALL show the tiles of 20 lanes in a browser window of 1920×950 px without a scroll. Above the range commands, the hub SHALL list each lane that lost its connection, its camera or its microphone since the start of the page, and a click on the lane SHALL show its tile.
+
+Priority: S (Should) · Milestone: - · Ref: 13 §5.4
+
+#### Scenario: 20 lanes
+- **WHEN** 20 lanes are connected and the window has 1920×950 px (`web/e2e/hub.spec.ts`)
+- **THEN** the complete last tile is in the window
+
+#### Scenario: Lane below the edge of the screen
+- **WHEN** the camera of lane 17 is lost and its tile is not in the window (`web/e2e/hub.spec.ts`)
+- **THEN** the list has "Lane 17: camera lost", a click shows the tile, and the list goes away when the camera is back
+
+#### Scenario: Lane that is off
+- **WHEN** a lane was not connected since the start of the page (`web/src/hub/hubModel.test.ts`)
+- **THEN** the list does not have this lane
