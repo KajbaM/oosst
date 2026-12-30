@@ -303,13 +303,19 @@ impl<'p> Vision<'p> {
             self.detector.request_debug(request);
         }
         // A full-frame search of a large frame uses a reduced
-        // image first (FR-DET-015).
+        // image first (FR-DET-015). The debug view needs the detector run
+        // of each frame.
+        let search = if debug_request.is_some() {
+            self.search.with(&self.detector)
+        } else {
+            self.search.in_stream(&self.detector)
+        };
         let released = self.tracker.process(
             &luma_frame,
             time.t_us,
             sequence,
             &self.detector,
-            Some(&self.search.with(&self.detector)),
+            Some(&search),
         );
         self.measure_quality(&luma_frame, &released, &frame, &time, sequence);
         if debug_request.is_some() {
