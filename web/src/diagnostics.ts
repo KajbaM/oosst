@@ -181,6 +181,8 @@ export interface OpenedInput {
   reason: string;
   /** The microphone that the system uses for its default input (FR-CAP-014). */
   device?: { id: string; name: string } | null;
+  /** The microphone at the start of the capture, when the system uses another one now. */
+  moved_from?: { id: string; name: string } | null;
 }
 
 export interface AudioDiagnostics {

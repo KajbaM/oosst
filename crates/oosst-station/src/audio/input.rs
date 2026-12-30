@@ -355,10 +355,18 @@ mod tests {
         };
         let default = run(MicReason::SystemDefault, json!({"id": "default"}));
         assert_eq!(used(&default, None), Value::Null);
+        let moved_from = |run: &AudioRun| {
+            run.input.read().expect("input").as_ref().expect("input")["moved_from"]["name"].clone()
+        };
         assert_eq!(used(&default, Some("a")), "mic:A");
+        assert_eq!(moved_from(&default), Value::Null);
         assert_eq!(used(&default, Some("b")), "mic:B");
+        assert_eq!(moved_from(&default), "A");
         // The stream has no input for a short time during a move.
         assert_eq!(used(&default, None), "mic:B");
+        assert_eq!(moved_from(&default), "A");
+        assert_eq!(used(&default, Some("a")), "mic:A");
+        assert_eq!(moved_from(&default), Value::Null);
         let selected = run(MicReason::Selected, json!({"id": "mic:A"}));
         assert_eq!(used(&selected, Some("b")), Value::Null);
     }

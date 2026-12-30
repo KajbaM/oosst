@@ -7,7 +7,7 @@ use oosst_core::devices::identity::MicReason;
 use oosst_core::settings::Settings;
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU64, Ordering};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, OnceLock, RwLock};
 use std::time::Instant;
 
 pub(super) struct AudioRun {
@@ -53,6 +53,9 @@ pub(super) struct AudioRun {
     pub(super) input_reason: RwLock<Option<MicReason>>,
     /// The server id of the input that gives the sound (FR-CAP-014).
     pub(super) source: RwLock<Option<String>>,
+    /// The first microphone `{id, name}` that the system used. A run after a
+    /// loss takes it from the run before the loss.
+    pub(super) first_used: OnceLock<Value>,
     /// The selected camera at the open, for `auto` (FR-CAP-009).
     pub(super) camera: Option<Arc<oosst_core::devices::identity::DeviceIdentity>>,
     /// True after the input opened and capture started.
@@ -101,6 +104,7 @@ impl AudioRun {
             input: RwLock::new(None),
             input_reason: RwLock::new(None),
             source: RwLock::new(None),
+            first_used: OnceLock::new(),
             camera: None,
             opened: AtomicBool::new(false),
             last_data_us: AtomicI64::new(i64::MIN),
@@ -156,6 +160,15 @@ impl AudioRun {
             return;
         }
         tracing::info!(former = %input["device"], used = %used, "Microphone of the system default input");
+        // The microphone at the start of the capture stays the reference, so
+        // a move back ends the banner of the UI.
+        let moved_from = if used.is_null() {
+            None
+        } else {
+            let first = self.first_used.get_or_init(|| used.clone());
+            (first["id"] != used["id"]).then(|| first.clone())
+        };
+        input["moved_from"] = moved_from.unwrap_or(Value::Null);
         input["device"] = used;
     }
 }
