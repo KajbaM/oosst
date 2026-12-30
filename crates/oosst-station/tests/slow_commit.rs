@@ -159,13 +159,21 @@ async fn nfr_lat_001_slow_commit_does_not_delay_aim() {
         .collect();
     next(&mut client, "shot.created").await;
 
-    // Lock 1 ends 200 ms before shot 2 (the aim is on the target for more
-    // than 1.6 s). Lock 2 starts 700 ms before shot 3.
-    let starts = [
-        shots[1] - hold - Duration::from_millis(200),
-        shots[2] - Duration::from_millis(700),
+    // Lock 1 ends 200 ms before a shot (the aim is on the target for more
+    // than 1.6 s). Lock 2 starts 700 ms before a later shot. On a computer
+    // with a high load the station can refuse a shot after a gap in the
+    // frames, so each lock takes the next shot that is still ahead.
+    let leads = [
+        hold + Duration::from_millis(200),
+        Duration::from_millis(700),
     ];
-    for (index, start) in starts.into_iter().enumerate() {
+    for (index, lead) in leads.into_iter().enumerate() {
+        let now = Instant::now();
+        let start = shots
+            .iter()
+            .map(|shot| *shot - lead)
+            .find(|start| *start > now)
+            .expect("a later shot");
         time::sleep_until(start.into()).await;
         arrived(&mut client);
         let held = lock(&folder);
