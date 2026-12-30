@@ -2,6 +2,7 @@
 //! Q-DATA-12).
 
 use super::*;
+use oosst_core::stream::{AimRecord, TimedCodec};
 
 /// The version-1 library of the first station release (NFR-DATA-001).
 const V1_FIXTURE: &[u8] = include_bytes!("../../../../testdata/storage/history-v1.db");
@@ -244,6 +245,14 @@ fn fr_data_005_a_file_with_a_wrong_value_is_refused() {
         VALUES('s','{id}','{kind}','{}','irregular','{}','{}','2026-12-25T00:00:00Z');
         INSERT INTO stream_chunk(stream_id,chunk_index,t0_us,t1_us,n,codec,data)
         VALUES('s',0,0,1,1,'raw',x'4F534331');";
+    let chunk = |t0_us| {
+        let data = AimRecord::encode_chunk(t0_us, &[]).expect("chunk");
+        let data: String = data.iter().map(|byte| format!("{byte:02X}")).collect();
+        stream
+            .replace("{id}", id)
+            .replace("{kind}", "aim.v1")
+            .replace("4F534331", &data)
+    };
     for (damage, problem) in [
         (
             "UPDATE session SET summary_json='{'".to_owned(),
@@ -261,7 +270,7 @@ fn fr_data_005_a_file_with_a_wrong_value_is_refused() {
         (
             "UPDATE session SET snapshot_json=json_set(snapshot_json,'$.faces',json_array(
                 json_object('target_id','second','projectile_mm',4.5,
-                'target',json_set(target_json,'$.rings[0].diameter_mm',1e300))))"
+                'target',json_set(target_json,'$.rings[0].diameter_mm',1e9))))"
                 .to_owned(),
             "the target second",
         ),
@@ -278,6 +287,21 @@ fn fr_data_005_a_file_with_a_wrong_value_is_refused() {
             "shot.t_shot_us",
         ),
         (
+            "UPDATE shot SET t_shot_us=9007199254740993 WHERE rowid=(SELECT min(rowid) FROM shot)"
+                .to_owned(),
+            "shot.t_shot_us",
+        ),
+        (
+            "UPDATE shot SET x_mm=-1e300 WHERE rowid=(SELECT min(rowid) FROM shot)".to_owned(),
+            "shot.x_mm",
+        ),
+        (
+            "UPDATE shot SET snapshot_json=json_set(snapshot_json,'$.t_us',9223372036854775807)
+            WHERE rowid=(SELECT min(rowid) FROM shot)"
+                .to_owned(),
+            "shot.snapshot_json",
+        ),
+        (
             "UPDATE shot SET id=NULL WHERE rowid=(SELECT max(rowid) FROM shot)".to_owned(),
             "shot.id",
         ),
@@ -292,6 +316,11 @@ fn fr_data_005_a_file_with_a_wrong_value_is_refused() {
         (
             stream.replace("{id}", id).replace("{kind}", "audio.env.v1"),
             "audio.env.v1",
+        ),
+        (chunk(1 << 60), "a time is too large"),
+        (
+            chunk(0) + "UPDATE stream SET meta_json='{\"raw_frame\":{\"width_px\":-1}}'",
+            "a wrong frame size",
         ),
     ] {
         std::fs::write(&file, &good).expect("file");

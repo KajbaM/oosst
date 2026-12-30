@@ -69,11 +69,12 @@ pub async fn status(State(state): State<AppState>) -> Json<Value> {
     Json(status)
 }
 
+/// The times have 32 bits (24 days), so that the time in µs has no overflow.
 #[derive(Deserialize)]
 pub struct TruthQuery {
-    from_ms: Option<i64>,
-    to_ms: Option<i64>,
-    step_ms: Option<i64>,
+    from_ms: Option<i32>,
+    to_ms: Option<i32>,
+    step_ms: Option<i32>,
 }
 
 pub async fn truth(
@@ -83,11 +84,12 @@ pub async fn truth(
     let simulator = simulator(&state)?;
     let path = match query.step_ms {
         Some(step_ms) if step_ms >= 1 => Some((
-            query.from_ms.unwrap_or(0) * 1000,
-            query
-                .to_ms
-                .map_or_else(|| simulator.scenario.duration_us(), |ms| ms * 1000),
-            step_ms * 1000,
+            i64::from(query.from_ms.unwrap_or(0)) * 1000,
+            query.to_ms.map_or_else(
+                || simulator.scenario.duration_us(),
+                |ms| i64::from(ms) * 1000,
+            ),
+            i64::from(step_ms) * 1000,
         )),
         Some(_) => {
             return Err((

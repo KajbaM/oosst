@@ -190,20 +190,31 @@ fn decode(data: &[u8]) -> Result<Vec<Timed<AimRecord>>, String> {
     AimRecord::decode_chunk(&unpack(data)?).map_err(|e| format!("Corrupt aim.v1 chunk: {e:?}"))
 }
 
-/// Checks that a stored chunk of the stream `kind` decodes (FR-DATA-005).
-/// The views read the records of `aim.v1` and `audio.env.v1`. For the other
-/// kinds, a check of the header and the compression is sufficient.
-pub(super) fn check_chunk(kind: &str, rate_hz: Option<f64>, data: &[u8]) -> Result<(), String> {
-    if kind == StreamKind::Aim.id() {
-        decode(data).map(|_| ())
+/// Checks that a stored chunk of the stream `kind` decodes (FR-DATA-005) and
+/// returns the time of its first and of its last record. The views read the
+/// records of `aim.v1` and `audio.env.v1`. For the other kinds, a check of
+/// the header and the compression is sufficient; the two times are then the
+/// start of the chunk.
+pub(super) fn check_chunk(
+    kind: &str,
+    rate_hz: Option<f64>,
+    data: &[u8],
+) -> Result<(i64, i64), String> {
+    let data = unpack(data)?;
+    let (header, _) = ChunkHeader::parse(&data).map_err(|e| format!("{e:?}"))?;
+    let last_us = if kind == StreamKind::Aim.id() {
+        let records =
+            AimRecord::decode_chunk(&data).map_err(|e| format!("Corrupt aim.v1 chunk: {e:?}"))?;
+        records.iter().map(|record| record.t_us).max()
     } else if kind == StreamKind::AudioEnv.id() {
         let rate_hz = rate_hz.ok_or("no rate")?;
-        decode_uniform_chunk::<AudioEnvRecord>(&unpack(data)?, rate_hz)
-            .map(|_| ())
-            .map_err(|problem| problem.to_string())
+        let records = decode_uniform_chunk::<AudioEnvRecord>(&data, rate_hz)
+            .map_err(|problem| problem.to_string())?;
+        records.last().map(|record| record.t_us)
     } else {
-        unpack(data).map(|_| ())
-    }
+        None
+    };
+    Ok((header.t0_us, last_us.unwrap_or(header.t0_us)))
 }
 
 pub(super) fn write_chunk(
