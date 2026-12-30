@@ -581,7 +581,7 @@ impl Outbox {
     }
 
     /// Discards the staged messages, then sends `error` and the state.
-    pub(super) fn refuse(&mut self, actor: &mut Actor, error: &str) {
+    fn refuse(&mut self, actor: &mut Actor, error: &str) {
         self.stage();
         self.staged.events.clear();
         self.send(ServerEvent {

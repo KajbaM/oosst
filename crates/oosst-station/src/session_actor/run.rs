@@ -349,12 +349,12 @@ async fn run_command(
             }
             let mut result = outbox.commit(actor).await;
             if result.is_ok() {
+                // A refused session changes nothing. Only the client that
+                // asked for it gets the reason (FR-UI-004).
                 result = actor.new_session(spec);
-                if result.is_ok() {
-                    result = outbox.commit(actor).await;
-                } else {
-                    outbox.refuse(actor, "History write failed; session stopped");
-                }
+            }
+            if result.is_ok() {
+                result = outbox.commit(actor).await;
             }
             let _ = reply.send(result);
         }

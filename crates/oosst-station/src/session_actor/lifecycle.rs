@@ -93,6 +93,10 @@ impl Actor {
         let target_id = engine.current_target_id.clone();
         let target = load_target(&target_id)?;
         let plan_targets = plan_targets(&engine)?;
+        let mut trace_gate = oosst_core::trace::LiveTrace::default();
+        trace_gate.set_gap_break_us(self.gap_break_us);
+        trace_gate.set_settings(self.trace_settings)?;
+        // From here on, no step fails: a refused session changes nothing.
         // The new session replaces this one. A pending discard commits now,
         // and a session that never started is cancelled (docs/12 §2).
         if matches!(self.snapshot.status.as_str(), "discarded" | "created") {
@@ -107,9 +111,7 @@ impl Actor {
         };
         let projectile_mm = oosst_core::targets::effective_projectile_mm(&target, sources);
         self.projectile_sources = sources;
-        self.trace_gate = oosst_core::trace::LiveTrace::default();
-        self.trace_gate.set_gap_break_us(self.gap_break_us);
-        self.trace_gate.set_settings(self.trace_settings)?;
+        self.trace_gate = trace_gate;
         self.trace_gate
             .set_trace_gap_us(Some(i64::from(self.settings.trace.trace_gap_ms) * 1_000));
         self.trace_gate.configure_target(&target);
