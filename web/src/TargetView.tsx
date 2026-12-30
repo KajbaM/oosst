@@ -1,4 +1,4 @@
-import { layerCanvas, useCanvasRevision } from './canvasRestore';
+import { useCanvasRevision } from './canvasRestore';
 import {
   useEffect,
   useImperativeHandle,
@@ -22,27 +22,12 @@ import {
 import ReplayTransport, { REPLAY_SPEEDS, type LoopWindow } from './ReplayTransport';
 import { playheadAt } from './replayClock';
 import { t } from './i18n';
-import { formatShotScore, useScoreMode } from './scoreMode';
+import { useScoreMode } from './scoreMode';
 import { defaultAt } from './settingsSchema';
 import { useShortcutAction, type ShortcutAction } from './shortcuts';
 import { seriesShots, seriesTitle, sessionStatistics, shotLabel, statisticsShots } from './shotNumbers';
-import {
-  LOGICAL_SIZE,
-  appendStart,
-  drawCentre,
-  drawCross,
-  drawGroupOverlay,
-  drawSegments,
-  drawShots,
-  drawSighterMark,
-  drawTargetFace,
-  drawTenGlow,
-  prepareCanvas,
-  recordFrame,
-  toCanvas,
-  type GroupGeometry,
-  type ViewGeometry,
-} from './targetRenderer';
+import { LOGICAL_SIZE, type GroupGeometry, type ViewGeometry } from './targetRenderer';
+import { TargetScene, type Correction, type SceneTrace } from './targetScene';
 import {
   OVERLAYS,
   useAutoReplay,
@@ -54,10 +39,12 @@ import {
   useSmoothZoom,
 } from './targetSettings';
 import { SEGMENT_STRIDE, TraceSegments } from './traceSegments';
-import type { AimPoint, GradientLegend, LiveMetrics, Shot, Target, TraceRender, TraceState } from './types';
+import type { AimPoint, LiveMetrics, Shot, Target, TraceRender } from './types';
 import { boolCodec, enumCodec, jsonCodec, numberCodec, useViewSetting } from './viewSettings';
 import { TARGET_VIEW_SETTING_KEYS, targetViewSettings } from './targetViewSettings';
 import { HiddenSettingsGroup, useHiddenSettings } from './uiMode';
+import TraceLegend from './TraceLegend';
+import { useSmoothView } from './smoothView';
 import { useLatest } from './useLatest';
 import { useStateOf } from './useStateOf';
 import {
@@ -68,10 +55,8 @@ import {
   autoZoom,
   DOUBLE_TAP_MS,
   TAP_SLOP_PX,
-  SMOOTH_ZOOM_MS,
   clampZoom,
   fitZoom,
-  interpolateView,
   isDoubleTap,
   nextFitMode,
   panAbout,
@@ -83,7 +68,6 @@ import {
   type FitMode,
   type Tap,
   type ViewPoint,
-  type ZoomView,
 } from './zoom';
 
 /** Stops the replay at a time (µs), for a click in another view. */
@@ -95,7 +79,7 @@ interface Props {
    * The state of the trace. A new object tells that the trace changed. A
    * recorded trace has its segments too, for the ghost and the brush.
    */
-  trace: (TraceState & Partial<Pick<TraceRender, 'segments'>>) | null;
+  trace: SceneTrace | null;
   shots: Shot[];
   recorded?: boolean;
   /** The next shot is a sighter, or the selected shot was one (FR-LIVE-010). */
@@ -117,8 +101,8 @@ interface Props {
   brush?: { from_us: number; to_us: number } | null;
   /** Control-window metrics: draws the average aiming point (AAP) cross. */
   live?: LiveMetrics | null;
-  /** Shot placement correction mode: clicks and drags move `point`. */
-  correction?: { shotNumber: number; point: AimPoint; onPoint: (point: AimPoint) => void } | null;
+  /** Shot placement correction mode. */
+  correction?: Correction | null;
   /** Sample times of the trace (µs) for the ±1 sample replay steps. */
   sampleTimes?: () => number[];
   /** Controls next to the replay transport (History shot navigation). */
@@ -150,89 +134,12 @@ const FIT_LABELS: Record<FitMode, string> = {
   auto: t('target.autoFollowTrace'),
 };
 
-function GradientBar({ gradient }: { gradient: GradientLegend }) {
-  const background = `linear-gradient(90deg, ${gradient.stops
-    .map((stop) => `${stop.color} ${(stop.offset * 100).toFixed(1)}%`)
-    .join(', ')})`;
-  return (
-    <span
-      className="gradient-legend"
-      aria-label={t('target.gradientLabel', {
-        title: gradient.title,
-        max: gradient.max.toFixed(1),
-        unit: gradient.unit,
-      })}
-    >
-      <span className="gradient-title">
-        {gradient.title} ({gradient.unit})
-      </span>
-      <span className="gradient-scale">
-        <span className="gradient-bar" style={{ background }} />
-        {gradient.ticks.map((tick) => (
-          <span key={tick.label} className="gradient-tick" style={{ left: `${tick.offset * 100}%` }}>
-            {tick.label}
-          </span>
-        ))}
-      </span>
-      <span className="gradient-max">
-        {t('target.gradientMax', { max: gradient.max.toFixed(gradient.max < 10 ? 1 : 0) })}
-      </span>
-    </span>
-  );
-}
-
 /** A client position in logical canvas units from the canvas centre. */
 function toLogical(bounds: DOMRect, clientX: number, clientY: number): ViewPoint {
   return {
     x: ((clientX - bounds.left) * LOGICAL_SIZE) / bounds.width - LOGICAL_SIZE / 2,
     y: ((clientY - bounds.top) * LOGICAL_SIZE) / bounds.height - LOGICAL_SIZE / 2,
   };
-}
-
-const sameView = (a: ZoomView, b: ZoomView) =>
-  a.zoom === b.zoom && a.pan.x === b.pan.x && a.pan.y === b.pan.y;
-
-/**
- * The view to draw (FR-PAR-003 smooth zoom). When `wanted` changes and
- * `animate` is true, the shown view moves to `wanted` in `SMOOTH_ZOOM_MS`.
- * Otherwise the shown view is `wanted` at once.
- */
-function useSmoothView(wanted: ZoomView, animate: boolean): ZoomView {
-  const [target, setTarget] = useState(wanted);
-  // `start` and `at` are times of animation frames; null before the first one.
-  const [motion, setMotion] = useState<{
-    from: ZoomView;
-    start: number | null;
-    at: number | null;
-  } | null>(null);
-  const viewOf = (moving: NonNullable<typeof motion>, to: ZoomView) =>
-    interpolateView(moving.from, to, ((moving.at ?? 0) - (moving.start ?? 0)) / SMOOTH_ZOOM_MS);
-  let current = motion;
-  if (!sameView(target, wanted)) {
-    // The new movement starts at the shown view. It keeps the frame time, so
-    // a target that moves with each frame does not stop the movement.
-    current = animate
-      ? { from: motion ? viewOf(motion, target) : target, start: motion?.at ?? null, at: motion?.at ?? null }
-      : null;
-    setTarget(wanted);
-    setMotion(current);
-  }
-  const moving = current !== null;
-  useEffect(() => {
-    if (!moving) return;
-    let frame = 0;
-    const step = (time: number) => {
-      setMotion((last) => {
-        if (!last) return null;
-        const start = last.start ?? time;
-        return time - start >= SMOOTH_ZOOM_MS ? null : { ...last, start, at: time };
-      });
-      frame = requestAnimationFrame(step);
-    };
-    frame = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(frame);
-  }, [moving]);
-  return current ? viewOf(current, wanted) : wanted;
 }
 
 /** Largest distance from the centre of the newest trace part (auto zoom). */
@@ -289,14 +196,9 @@ function TargetViewContent({
   const [chosenShot, setPickedShot] = useState(0);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const revision = useCanvasRevision();
-  // Cached layers (docs/13 §10.1): static target face and the trace.
   // The definition, not only the id: an edited custom target keeps its id.
   const faceDefinition = useMemo(() => JSON.stringify(target), [target]);
-  const faceLayer = useRef<{ canvas: HTMLCanvasElement; key: string } | null>(null);
-  const traceLayer = useRef<{ canvas: HTMLCanvasElement; key: string; drawn: TraceSegments } | null>(null);
-  const shotLayer = useRef<{ canvas: HTMLCanvasElement; key: string; drawn: readonly unknown[] } | null>(
-    null,
-  );
+  const scene = useRef<TargetScene | null>(null);
   const [scoreMode] = useScoreMode();
   const [showGhost, setShowGhost] = useGhostTrace();
   const [autoReplay, setAutoReplay] = useAutoReplay();
@@ -396,7 +298,6 @@ function TargetViewContent({
     () => (trace ? renderStyled(styleSettings, playhead, groupX, groupY) : null),
     [trace, renderStyled, styleSettings, playhead, groupX, groupY],
   );
-  const legendTrace = displayTrace ?? trace;
   // The brushed window of a recorded trace (FR-MET-010).
   const brushed = useMemo(
     () => (brush && trace?.segments?.startingIn(brush.from_us, brush.to_us)) || null,
@@ -617,222 +518,36 @@ function TargetViewContent({
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || !target) return;
-    const started = performance.now();
-    const pixels = Math.max(200, Math.round(canvasSize * (window.devicePixelRatio || 1)));
-    const center = LOGICAL_SIZE / 2;
-    const centerX = center + shown.pan.x;
-    const centerY = center + shown.pan.y;
-    const outerDiameter = Math.max(...target.rings.map((ring) => ring.diameter_mm));
-    const halfWidth = trace?.canvas_half_width_mm ?? 0;
-    const scale = (halfWidth > 0 ? 400 / halfWidth : 520 / outerDiameter) * shown.zoom;
-    const view: ViewGeometry = { centerX, centerY, scale };
-    geometry.current = view;
-    const geometryKey = `${revision}|${pixels}|${centerX}|${centerY}|${scale}`;
-
-    // Static layer: redrawn only when the view or the target changes.
-    const faceKey = `${geometryKey}|${faceDefinition}|${display.paper_color}|${display.show_rings}|${display.show_inner_ten}|${display.show_ring_numbers}|${sighter}`;
-    if (!faceLayer.current || faceLayer.current.key !== faceKey) {
-      const layer = faceLayer.current?.canvas ?? layerCanvas();
-      const context = prepareCanvas(layer, pixels);
-      if (context) {
-        drawTargetFace(context, target, view, {
-          paper: display.paper_color,
-          showRings: display.show_rings,
-          showInnerTen: display.show_inner_ten,
-          showNumbers: display.show_ring_numbers,
-        });
-        if (sighter) drawSighterMark(context);
-      }
-      faceLayer.current = { canvas: layer, key: faceKey };
-    }
-
-    // Trace layer: appends new segments; redraws only when the drawn trace
-    // is not a prefix of the new one (recolouring at the shot, clipping).
-    const ghostSegments = recorded && playhead !== null ? trace?.segments : displayTrace?.ghost_segments;
-    const segments = displayTrace?.segments ?? TraceSegments.EMPTY;
-    const ghost = (showGhost && ghostSegments) || TraceSegments.EMPTY;
-    const ghostKey = ghost.length ? `${ghost.fromUs(0)}|${ghost.color(ghost.length - 1)}` : '';
-    const traceKey = `${geometryKey}|${display.line_width}|${display.fade_colors}|${interpolated}|${ghost.length}|${ghostKey}`;
-    const options = { lineWidth: display.line_width, fade: display.fade_colors, interpolated };
-    let layer = traceLayer.current;
-    const start = layer && layer.key === traceKey ? appendStart(layer.drawn, segments) : -1;
-    const incremental = start >= 0 && layer !== null;
-    if (!incremental || !layer) {
-      const canvasLayer = layer?.canvas ?? layerCanvas();
-      const context = prepareCanvas(canvasLayer, pixels);
-      if (context) {
-        if (ghost.length) {
-          context.save();
-          context.globalAlpha = 0.3;
-          drawSegments(context, view, ghost, options);
-          context.restore();
-        }
-        drawSegments(context, view, segments, options);
-      }
-      layer = { canvas: canvasLayer, key: traceKey, drawn: segments };
-    } else {
-      const context = layer.canvas.getContext('2d');
-      if (context && start < segments.length) drawSegments(context, view, segments.slice(start), options);
-      layer = { ...layer, drawn: segments };
-    }
-    traceLayer.current = layer;
-
-    if (canvas.width !== pixels) canvas.width = pixels;
-    if (canvas.height !== pixels) canvas.height = pixels;
-    const context = canvas.getContext('2d');
-    if (!context) return;
-    context.setTransform(1, 0, 0, 1, 0, 0);
-    context.drawImage(faceLayer.current.canvas, 0, 0);
-    // The glow goes under the trace, so that it does not hide the trace.
-    if (displayTrace?.on_target) {
-      context.setTransform(pixels / LOGICAL_SIZE, 0, 0, pixels / LOGICAL_SIZE, 0, 0);
-      drawTenGlow(context, view, target);
-      context.setTransform(1, 0, 0, 1, 0, 0);
-    }
-    if (!traceOverlays) context.drawImage(layer.canvas, 0, 0);
-    context.setTransform(pixels / LOGICAL_SIZE, 0, 0, pixels / LOGICAL_SIZE, 0, 0);
-    // Trace heading (FR-SET-006): the newest part of the live trace at double width.
-    const latestUs = segments.endUs;
-    if (
-      display.trace_heading_ms > 0 &&
-      !recorded &&
-      playhead === null &&
-      !traceOverlays &&
-      latestUs !== null
-    ) {
-      const fromUs = latestUs - display.trace_heading_ms * 1000;
-      const heading = segments.endingAfter(fromUs);
-      if (heading.length)
-        drawSegments(context, view, heading, { ...options, lineWidth: display.line_width * 2 });
-    }
-    // Overlay traces: one polyline per shot in its colour, a dot at its shot.
-    for (const overlay of traceOverlays ?? []) {
-      context.save();
-      context.strokeStyle = overlay.color;
-      context.fillStyle = overlay.color;
-      context.lineWidth = display.line_width;
-      context.lineJoin = 'round';
-      context.beginPath();
-      overlay.points.forEach((point, index) => {
-        const at = toCanvas(view, point);
-        if (index === 0 || point.break_before) context.moveTo(at.x, at.y);
-        else context.lineTo(at.x, at.y);
-      });
-      context.stroke();
-      const shotAt = toCanvas(view, overlay.shot);
-      context.beginPath();
-      context.arc(shotAt.x, shotAt.y, 3, 0, Math.PI * 2);
-      context.fill();
-      context.restore();
-    }
-    // The brushed window: a wide white stroke under the trace colours.
-    if (brushed?.length && !traceOverlays) {
-      context.save();
-      context.globalAlpha = 0.55;
-      drawSegments(context, view, brushed.inColor('#ffffff'), {
-        ...options,
-        lineWidth: display.line_width + 3,
-      });
-      context.restore();
-      drawSegments(context, view, brushed, options);
-    }
-
-    const visibleShots =
-      playhead === null ? scopedShots : scopedShots.filter((shot) => shot.t_us <= playhead);
-    // Shot layer: a session can have many shots, and a frame of a trace or of
-    // a replay changes them only when it passes the time of a shot. The count
-    // is sufficient for that: a later playhead only adds shots.
-    if (visibleShots.length || groupOn) {
-      const shotKey = `${geometryKey}|${visibleShots.length}|${target.default_projectile_diameter_mm}|${display.show_scores && scoreMode}|${display.shot_marker}|${groupOn}`;
-      const drawn = [scopedShots, group, groupShots, overlaySet];
-      let shotsDrawn = shotLayer.current;
-      if (shotsDrawn?.key !== shotKey || shotsDrawn.drawn.some((value, index) => value !== drawn[index])) {
-        const layer = shotsDrawn?.canvas ?? layerCanvas();
-        const context = prepareCanvas(layer, pixels);
-        if (context) {
-          if (groupOn) drawGroupOverlay(context, view, group, groupShots, overlaySet);
-          drawShots(context, view, target, visibleShots, {
-            highlight: visibleShots.at(-1)?.number,
-            label: display.show_scores ? (shot) => formatShotScore(shot, scoreMode) : undefined,
-            marker: display.shot_marker,
-          });
-        }
-        shotsDrawn = { canvas: layer, key: shotKey, drawn };
-        shotLayer.current = shotsDrawn;
-      }
-      context.setTransform(1, 0, 0, 1, 0, 0);
-      context.drawImage(shotsDrawn.canvas, 0, 0);
-      context.setTransform(pixels / LOGICAL_SIZE, 0, 0, pixels / LOGICAL_SIZE, 0, 0);
-    }
-    if (displayTrace?.head) {
-      const point = toCanvas(view, displayTrace.head);
-      context.beginPath();
-      context.arc(point.x, point.y, 3.5, 0, Math.PI * 2);
-      context.fillStyle = displayTrace.head_color;
-      context.fill();
-    }
-    if (display.show_mpi && sessionGroup.mpi_x_mm !== null && sessionGroup.mpi_y_mm !== null) {
-      drawCross(
-        context,
-        toCanvas(view, { x_mm: sessionGroup.mpi_x_mm, y_mm: sessionGroup.mpi_y_mm }),
-        '#ffd23f',
-        11,
-      );
-    }
-    const aapVisible =
-      display.show_aap &&
-      live?.aap_x_mm != null &&
-      live.aap_y_mm != null &&
-      (playhead === null || playhead >= live.reference_t_us);
-    if (aapVisible && live?.aap_x_mm != null && live.aap_y_mm != null) {
-      const aap = toCanvas(view, { x_mm: live.aap_x_mm, y_mm: live.aap_y_mm });
-      if (live.at_shot && live.shot_x_mm !== null && live.shot_y_mm !== null) {
-        const shot = toCanvas(view, { x_mm: live.shot_x_mm, y_mm: live.shot_y_mm });
-        context.save();
-        context.setLineDash([5, 4]);
-        context.strokeStyle = '#19c3e6';
-        context.lineWidth = 1.6;
-        context.beginPath();
-        context.moveTo(aap.x, aap.y);
-        context.lineTo(shot.x, shot.y);
-        context.stroke();
-        context.restore();
-      }
-      drawCross(context, aap, '#19c3e6', 8, true);
-    }
-    if (correction) {
-      const original = shots.find((shot) => shot.number === correction.shotNumber);
-      const radius = Math.max(5, (target.default_projectile_diameter_mm * scale) / 2);
-      const to = toCanvas(view, correction.point);
-      context.save();
-      if (original) {
-        const from = toCanvas(view, original);
-        context.setLineDash([4, 3]);
-        context.strokeStyle = '#7b8580';
-        context.lineWidth = 1.5;
-        context.beginPath();
-        context.arc(from.x, from.y, radius, 0, Math.PI * 2);
-        context.stroke();
-        context.setLineDash([]);
-        context.strokeStyle = '#19c3e6';
-        context.lineWidth = 2;
-        context.beginPath();
-        context.moveTo(from.x, from.y);
-        context.lineTo(to.x, to.y);
-        context.stroke();
-      }
-      context.beginPath();
-      context.arc(to.x, to.y, radius, 0, Math.PI * 2);
-      context.fillStyle = 'rgba(25, 195, 230, 0.55)';
-      context.fill();
-      context.strokeStyle = '#ffffff';
-      context.lineWidth = 2;
-      context.stroke();
-      context.restore();
-      drawCross(context, to, '#19c3e6', radius + 7);
-    }
-    drawCentre(context, view);
-    recordFrame(performance.now() - started, incremental);
+    scene.current ??= new TargetScene();
+    geometry.current = scene.current.draw(canvas, {
+      target,
+      faceDefinition,
+      revision,
+      canvasSize,
+      zoom: shown.zoom,
+      panX: shown.pan.x,
+      panY: shown.pan.y,
+      display,
+      scoreMode,
+      interpolated,
+      sighter,
+      recorded,
+      showGhost,
+      playhead,
+      trace,
+      displayTrace,
+      traceOverlays,
+      brushed,
+      shots,
+      scopedShots,
+      groupOn,
+      group,
+      groupShots,
+      sessionGroup,
+      overlaySet,
+      live,
+      correction,
+    });
   }, [
     canvasSize,
     scoreMode,
@@ -1002,36 +717,7 @@ function TargetViewContent({
         </label>
         <DisplayOptions />
       </div>
-      <div className="legend trace-legend" aria-label={t('target.traceColorLegend')}>
-        {legendTrace?.gradient ? (
-          <GradientBar gradient={legendTrace.gradient} />
-        ) : (
-          legendTrace?.legend.map((entry) => (
-            <span key={entry.label}>
-              <i style={{ backgroundColor: entry.color }} />
-              {entry.label}
-            </span>
-          ))
-        )}
-        <span className="target-trace-status" role="status" aria-label={t('target.traceState')}>
-          {recorded
-            ? trace
-              ? t('target.recordedTrace')
-              : t('target.shotGroup')
-            : trace?.phase === 'outside_dwell'
-              ? t('target.outsideCanvas', {
-                  elapsed: (trace.outside_elapsed_us / 1_000_000).toFixed(1),
-                  required: (trace.outside_required_us / 1_000_000).toFixed(1),
-                })
-              : trace?.phase === 'waiting_for_exit'
-                ? t('target.waitingCanvasExit')
-                : trace?.phase === 'waiting_for_return'
-                  ? t('target.waitingReturn')
-                  : trace?.finished
-                    ? t('target.traceHeld')
-                    : t('target.liveTrace')}
-        </span>
-      </div>
+      <TraceLegend trace={trace} styled={displayTrace} recorded={recorded} />
       <div className="target-stage" aria-label={t('target.liveTargetAimTrace')}>
         <canvas
           ref={canvasRef}
