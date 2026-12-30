@@ -1,7 +1,7 @@
 import { useEffect, type Dispatch, type SetStateAction } from 'react';
 import { t } from './i18n';
 import type { Discipline, EquipmentProfile, Shooter } from './types';
-import { untilLoaded, useLoad } from './useLoad';
+import { useLoad } from './useLoad';
 
 /**
  * "Who and what" choices of the New session dialog (docs/13 §4, FR-SES-001).
@@ -49,12 +49,10 @@ interface Props {
 export default function SessionSetupFields({ value, setValue, onTarget, onError }: Props) {
   // The lists load each time the dialog opens. Archived shooters are not in
   // the default list. A failed read starts again (NFR-USA-010).
-  const once = { pollMs: untilLoaded };
-  const shooterList = useLoad<{ shooters: Shooter[] }>('/api/v1/shooters', once);
-  const disciplineList = useLoad<{ disciplines: Discipline[] }>('/api/v1/disciplines', once);
+  const shooterList = useLoad<{ shooters: Shooter[] }>('/api/v1/shooters');
+  const disciplineList = useLoad<{ disciplines: Discipline[] }>('/api/v1/disciplines');
   const equipmentList = useLoad<{ equipment: EquipmentProfile[]; current_id: string | null }>(
     '/api/v1/equipment',
-    once,
   );
   const shooters = shooterList.data?.shooters ?? [];
   const disciplines = disciplineList.data?.disciplines ?? [];

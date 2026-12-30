@@ -1,9 +1,8 @@
-import { useCallback, useEffect } from 'react';
-import { errorMessage, requestJson } from './api';
+import { useCallback } from 'react';
+import { requestJson } from './api';
 import { hasMessage, t } from './i18n';
 import type { WireEvent } from './types';
-import { useLatest } from './useLatest';
-import { useStateOf } from './useStateOf';
+import { useLoad } from './useLoad';
 
 /**
  * Annotations: notes and quick tags on a shot or at a session time
@@ -88,6 +87,13 @@ export function noteTime(tUs: number): string {
   return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
+const NO_NOTES: Annotation[] = [];
+
+async function readNotes(path: string, signal: AbortSignal): Promise<Annotation[]> {
+  const rows = await requestJson<unknown>(path, { signal });
+  return Array.isArray(rows) ? rows.filter(isAnnotation) : [];
+}
+
 /**
  * The notes of session `sessionId`. The hook reads the stored notes over
  * REST at the start, for a new session and after each new connection
@@ -96,29 +102,13 @@ export function noteTime(tUs: number): string {
 export function useSessionNotes(sessionId: string | null, connection: number) {
   // The notes of another session go at once. A reconnection keeps the
   // notes until the stored rows replace them.
-  const [notes, setNotes] = useStateOf<Annotation[]>(sessionId, []);
-  const [error, setError] = useStateOf<string | null>(`${sessionId} ${connection}`, null);
-  const latest = useLatest({ sessionId, setNotes });
-  useEffect(() => {
-    if (!sessionId || connection < 0) return;
-    let active = true;
-    requestJson<unknown>(`/api/v1/sessions/${encodeURIComponent(sessionId)}/annotations`)
-      .then((rows) => {
-        if (active && Array.isArray(rows)) setNotes(rows.filter(isAnnotation));
-      })
-      .catch((reason: unknown) => {
-        if (active) setError(errorMessage(reason));
-      });
-    return () => {
-      active = false;
-    };
-  }, [sessionId, connection, setNotes, setError]);
+  const path =
+    sessionId && connection >= 0 ? `/api/v1/sessions/${encodeURIComponent(sessionId)}/annotations` : null;
+  const { data, error, replace } = useLoad<Annotation[]>(path, { read: readNotes, revision: connection });
+  // A message before the first answer starts the read again.
   const receive = useCallback(
-    (event: WireEvent) => {
-      const { sessionId, setNotes } = latest.current;
-      setNotes((current) => applyNoteEvent(current, event, sessionId));
-    },
-    [latest],
+    (event: WireEvent) => replace((notes) => applyNoteEvent(notes, event, sessionId)),
+    [replace, sessionId],
   );
-  return { notes, error, receive };
+  return { notes: data ?? NO_NOTES, error, receive };
 }

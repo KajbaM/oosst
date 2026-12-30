@@ -3,7 +3,7 @@ import { type JSX, useEffect, useState } from 'react';
 import { useAppSettings } from '../appSettings';
 import { t } from '../i18n';
 import { AdvancedChangedNotice, HiddenSettingsGroup, UiModeSwitch } from '../uiMode';
-import { untilLoaded, useLoad } from '../useLoad';
+import { useLoad } from '../useLoad';
 import LatencyTool from './LatencyTool';
 import LensTool from './LensTool';
 import TargetPrintTool from './print/TargetPrintTool';
@@ -55,12 +55,12 @@ export default function ToolsView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const list = useLoad<{ disciplines: ToolDiscipline[] }>('/api/v1/disciplines', { pollMs: untilLoaded });
+  const list = useLoad<{ disciplines: ToolDiscipline[] }>('/api/v1/disciplines');
   const disciplines = list.data?.disciplines ?? [];
   const settings = useAppSettings() as AppSettings | null;
   // The Camera page keeps the mode of the selected camera in the camera store
   // of the equipment profile, not in `camera.width` and `camera.height`.
-  const cameras = useLoad<Partial<CameraSettingsSnapshot>>('/api/v1/settings', { pollMs: untilLoaded }).data;
+  const cameras = useLoad<Partial<CameraSettingsSnapshot>>('/api/v1/settings').data;
   const cameraMode = cameras?.modes?.[cameras.selected_device_id ?? ''];
   const equipment: EquipmentLens = {
     pixel_pitch_mm: settings?.lens?.pixel_pitch_mm ?? null,
@@ -70,9 +70,7 @@ export default function ToolsView({
   };
 
   const discipline = disciplines.find((item) => item.id === disciplineId) ?? disciplines[0] ?? null;
-  const loaded = useLoad<ToolTarget>(discipline && `/api/v1/targets/${discipline.target_id}`, {
-    pollMs: untilLoaded,
-  });
+  const loaded = useLoad<ToolTarget>(discipline && `/api/v1/targets/${discipline.target_id}`);
   const target = loaded.data;
   const loadError = list.error ?? loaded.error;
 

@@ -120,7 +120,7 @@ type KindCenters = Partial<Record<ShotKind, [number, number]>>;
 import { withProjectile } from './targetFace';
 import { useLatest } from './useLatest';
 import { useNow } from './useNow';
-import { RETRY_MS, untilLoaded, useLoad } from './useLoad';
+import { RETRY_MS, useLoad } from './useLoad';
 import { useStateOf } from './useStateOf';
 
 // The refresh interval of the live trace in a view that does not show it
@@ -210,7 +210,7 @@ export default function App() {
   // so a failed read starts again (NFR-USA-010).
   const { data: face, error: faceError } = useLoad<Target>(
     `/api/v1/targets/${encodeURIComponent(snapshot.target_id)}`,
-    { revision: snapshot.session_id ?? '', pollMs: untilLoaded },
+    { revision: snapshot.session_id ?? '' },
   );
   // FR-SCO-006: the shots, the correction and the trace colours use the
   // effective projectile of the session.

@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { errorMessage, requestJson } from '../api';
 import { t, type MessageKey } from '../i18n';
 import type { PresetSummary, Shooter } from '../types';
-import { untilLoaded, useLoad } from '../useLoad';
+import { useLoad } from '../useLoad';
 import LaneShooters from './LaneShooters';
 import {
   parseRangeAnswer,
@@ -37,7 +37,7 @@ export default function RangeBar({
   onClear: () => void;
   onResult: (result: RangeResult) => void;
 }) {
-  const list = useLoad<PresetSummary[]>('/api/v1/presets', { pollMs: untilLoaded });
+  const list = useLoad<PresetSummary[]>('/api/v1/presets');
   // Only the built-in presets are on each station.
   const presets = useMemo(
     () => (list.data ?? []).filter((preset) => preset.source === 'builtin'),

@@ -2,7 +2,7 @@ import { Server } from 'lucide-react';
 import { t } from './i18n';
 import SettingsForm from './SettingsForm';
 import type { PresetSummary } from './types';
-import { untilLoaded, useLoad } from './useLoad';
+import { useLoad } from './useLoad';
 
 /**
  * Settings → Station (FR-SET-001, docs/13 §7.4): the session defaults, the
@@ -12,7 +12,7 @@ import { untilLoaded, useLoad } from './useLoad';
  */
 export default function StationSettings({ owner = true }: { owner?: boolean }) {
   // Without the list, the preset field is a text input.
-  const { data } = useLoad<PresetSummary[]>('/api/v1/presets', { pollMs: untilLoaded });
+  const { data } = useLoad<PresetSummary[]>('/api/v1/presets');
   const presets = (data ?? []).map((preset) => ({ value: preset.id, label: preset.name }));
 
   return (

@@ -20,8 +20,9 @@ interface Options<T> {
   revision?: string | number;
   /**
    * The time from an answer to the next read, also after a failed read. A
-   * function gets the shown data and the error of the last read; `null`
-   * stops the reads.
+   * function gets the shown data and the error of the last read. `null`, the
+   * default, stops the reads after a good answer. A failed read then starts
+   * again after `RETRY_MS`.
    */
   pollMs?: number | ((data: T | null, error: string | null) => number | null);
 }
@@ -40,8 +41,8 @@ export interface Loaded<T> {
   /**
    * Shows newer data, for example the answer of a command. A running read
    * is older, so its answer does not count. Data of a former subject does
-   * not count either. A function changes a part of the shown data; a running
-   * read then starts again, because the other parts can be new.
+   * not count either. A function changes a part of the shown data; a read
+   * that runs or failed then starts again, because the other parts can be new.
    */
   replace: (data: Change<T>) => void;
 }
@@ -54,11 +55,6 @@ const ANSWER_LIMIT_MS = 30_000;
 
 /** The time from a failed read to the next try (NFR-USA-010). */
 export const RETRY_MS = 3000;
-/**
- * `pollMs` of data that the page needs and reads one time: a failed read
- * starts again, and a good answer ends the reads (NFR-USA-010).
- */
-export const untilLoaded = (_: unknown, error: string | null) => (error === null ? null : RETRY_MS);
 
 type Change<T> = T | ((shown: T) => T);
 
@@ -79,7 +75,8 @@ interface Reader<T> {
 /**
  * Loads the data of a view over REST (NFR-USA-009). One read runs at a time:
  * a new path, a reload and the end of the view abort the read before it, so
- * a late answer never shows. A `null` path reads nothing and gives no data.
+ * a late answer never shows. A failed read starts again after `RETRY_MS`. A
+ * `null` path reads nothing and gives no data.
  */
 export function useLoad<T>(path: string | null, options: Options<T> = {}): Loaded<T> {
   const { subject = path, revision } = options;
@@ -106,7 +103,8 @@ export function useLoad<T>(path: string | null, options: Options<T> = {}): Loade
       last.current = { subject, request, data, error };
       setAnswer(last.current);
       const { pollMs } = latest.current;
-      const delay = typeof pollMs === 'function' ? pollMs(data, error) : pollMs;
+      const delay =
+        (typeof pollMs === 'function' ? pollMs(data, error) : pollMs) ?? (error === null ? null : RETRY_MS);
       if (delay != null) timer = window.setTimeout(() => void read(), delay);
     };
     const read = () => {
@@ -130,8 +128,9 @@ export function useLoad<T>(path: string | null, options: Options<T> = {}): Loade
       subject,
       read,
       replace: (next) => {
-        const again = next instanceof Function && running !== null;
         const old = shown();
+        // After a failed read the shown data can be old, also in this part.
+        const again = next instanceof Function && (running !== null || Boolean(last.current?.error));
         if (!(next instanceof Function)) {
           stop();
           show(next, null);
