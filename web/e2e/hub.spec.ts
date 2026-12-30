@@ -386,6 +386,10 @@ test('FR-HUB-004 FR-HUB-003 FR-HUB-005 FR-HUB-006 FR-HUB-007 FR-HUB-008 FR-HUB-0
         await touch.getByRole('button', { name: view, exact: true }).click();
         await expect.poll(() => smallTargets(touch, 'main'), { message: view }).toEqual([]);
         expect(await noHorizontalScroll(touch, viewport.width), `${view} ${viewport.width}`).toBe(true);
+        // The most important column does not scroll out of the screen (FR-HUB-027).
+        if (view === 'Results')
+          for (const total of await touch.locator('.hub-ranking-total').all())
+            await expect(total).toBeInViewport({ ratio: 1 });
       }
       await context.close();
     }

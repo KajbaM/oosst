@@ -88,7 +88,8 @@ export function boardRow(
     shooter: lane?.shooterName ?? null,
     mode: lane?.presetName ?? null,
     discipline: (disciplineId && disciplines.get(disciplineId)) || lane?.presetName || null,
-    simulated: lane?.simulated ?? false,
+    // A lane without a session has the simulator as its input.
+    simulated: Boolean(lane?.sessionId && lane.simulated),
     ...headline(lane?.summary),
     oldSinceMs: lane && lane.state !== 'connected' ? lane.lastDataMs : null,
     shots: lane?.shots ?? [],

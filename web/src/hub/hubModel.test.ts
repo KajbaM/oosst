@@ -10,6 +10,7 @@ import {
   parseStations,
   relayUrl,
   stationUrl,
+  tileHalfWidthMm,
   tileState,
   TRACE_SAMPLES,
   type HubStation,
@@ -256,6 +257,20 @@ describe('FR-HUB-004 hub grid model', () => {
     expect(duplicateStations({ discovery: { duplicate_stations } })).toEqual(['Lane 2 (192.168.1.22)']);
     expect(duplicateStations({ discovery: {} })).toEqual([]);
     expect(duplicateStations(null)).toEqual([]);
+  });
+
+  it('FR-HUB-027 the tile frames the black area, and a shot outside of it', () => {
+    const target = { black: { diameter_mm: 59.5 }, card: { width_mm: 170, height_mm: 170 } };
+    const half = (x_mm: number, y_mm: number) => tileHalfWidthMm(target, { x_mm, y_mm }, 4.5);
+    const black = tileHalfWidthMm(target, null, 4.5);
+    expect(black).toBeGreaterThan(59.5 / 2);
+    expect(black).toBeLessThan(170 / 2);
+    // A shot in the black area does not change the view.
+    expect(half(3, 4)).toBe(black);
+    // The complete mark of a shot is in the tile, also on the edge of the card.
+    for (const x of [50, 82]) expect(half(x, 0)).toBeGreaterThanOrEqual(x + 4.5 / 2);
+    // A shot beside the card does not make the target small.
+    expect(half(500, 0)).toBeLessThan(170 / 2 / 0.8);
   });
 
   it('FR-HUB-004 tile state: not paired, offline, connecting, connected and lost', () => {
