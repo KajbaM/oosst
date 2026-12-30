@@ -7,6 +7,8 @@ import { statisticsShotsJson } from './GroupStatistics';
 import { statisticsShots } from './shotNumbers';
 import { shotsOnFace } from './sessionFace';
 import { t } from './i18n';
+import SessionOptions from './SessionOptions';
+import type { SessionChoice } from './sessionOption';
 import { tabListKeyDown } from './keyboard';
 import { useScoreMode } from './scoreMode';
 import { coordinationRange, intervalBars, scopeTraceInput } from './scopeGraphData';
@@ -89,7 +91,7 @@ export default function ScopeGraphs({
 }: {
   sessionId: string;
   /** The other saved sessions: each one can be the model. */
-  sessions: { id: string; title: string }[];
+  sessions: SessionChoice[];
   /** The shots of the statistics scope on the face `target`. */
   shots: Shot[];
   rows: MetricRows;
@@ -275,11 +277,7 @@ export default function ScopeGraphs({
           {t('scopeGraphs.model')}
           <select value={modelId} onChange={(event) => onModelId(event.target.value)}>
             <option value="">{t('scopeGraphs.noModel')}</option>
-            {sessions.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.title}
-              </option>
-            ))}
+            <SessionOptions sessions={sessions} />
           </select>
         </label>
         <div role="tablist" aria-label={t('scopeGraphs.title')} onKeyDown={tabListKeyDown}>

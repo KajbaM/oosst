@@ -167,7 +167,7 @@ test('FR-PAR-006 FR-PAR-014 model overlay and shot delay', async ({ page }) => {
   await expect(graphs).toHaveAttribute('data-points', '251');
   await expect(graphs).toHaveAttribute('data-series', '3');
   // The model adds a dashed series to Distance, Coordination, Shift and Speed.
-  await graphs.getByLabel('Model').selectOption({ label: 'Best qualification' });
+  await graphs.getByLabel('Model').selectOption('best-session');
   await expect(graphs).toHaveAttribute('data-model', 'loaded');
   await expect(graphs).toHaveAttribute('data-series', '4');
   const tab = (name: string) => graphs.getByRole('tab', { name, exact: true });

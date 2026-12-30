@@ -2128,6 +2128,7 @@ const en = {
   'session.status.unreadable': 'cannot be read',
   'session.input.camera': 'camera',
   'session.input.simulator': 'simulator',
+  'history.sessionOption': '{title} · {started}',
   'history.sessionLineOne': '{shots} shot · {score} · {status}',
   'history.sessionLine': '{shots} shots · {score} · {status}',
   'history.sessionAnalysis': 'Session analysis',

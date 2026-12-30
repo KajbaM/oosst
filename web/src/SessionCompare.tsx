@@ -5,6 +5,8 @@ import { useAnalysisPreferences, type MetricCollection } from './analysisPrefere
 import { compareRows } from './compareRows';
 import { statisticsShotsJson } from './GroupStatistics';
 import { t } from './i18n';
+import SessionOptions from './SessionOptions';
+import type { SessionChoice } from './sessionOption';
 import type { SessionStatistics } from './SessionStats';
 import { useScoreMode, type ScoreMode } from './scoreMode';
 import { resultShots } from './shotNumbers';
@@ -54,7 +56,7 @@ export default function SessionCompare({
   onUseAsModel,
 }: {
   /** The other saved sessions. */
-  sessions: { id: string; title: string }[];
+  sessions: SessionChoice[];
   shots: Shot[];
   rows: MetricCollection['rows'];
   onUseAsModel: (id: string) => void;
@@ -85,11 +87,7 @@ export default function SessionCompare({
           {t('compare.with')}
           <select value={otherId} onChange={(event) => setChosenId(event.target.value)}>
             <option value="">{t('compare.none')}</option>
-            {sessions.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.title}
-              </option>
-            ))}
+            <SessionOptions sessions={sessions} />
           </select>
         </label>
         {otherId && (

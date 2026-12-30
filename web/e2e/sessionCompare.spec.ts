@@ -162,9 +162,9 @@ test('FR-HIST-005 History compares two sessions and uses one as the model', asyn
   // The open session is not offered as the other session.
   await expect(compare.getByLabel('Compare with').locator('option')).toHaveText([
     'No session',
-    'Compare fixture B',
+    /^Compare fixture B · .*\d/,
   ]);
-  await compare.getByLabel('Compare with').selectOption({ label: 'Compare fixture B' });
+  await compare.getByLabel('Compare with').selectOption('compare-b');
   const table = compare.getByRole('table', { name: 'Session comparison' });
   // Total of A: 101 … 105 tenths = 51.5. Total of B: 91 … 95 tenths = 46.5.
   // The deleted, the excluded and the sighter shot of B do not count.
