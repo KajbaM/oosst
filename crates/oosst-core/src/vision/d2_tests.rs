@@ -1,7 +1,11 @@
 //! D2 accuracy and behaviour tests (FR-DET-002; docs/08 §10, docs/19 §2.3).
 //! Each accuracy case runs ≥ 20 seeded random sub-pixel centres.
 
+use super::area::SAMPLE_BLOCK;
+use super::rays::outward_derivative;
+use super::robust::score;
 use super::*;
+use crate::vision::circle::Circle;
 use crate::vision::synth::{self, Hole, RingLine, SynthParams};
 use crate::vision::testutil::{self, ErrorStats, Image};
 
