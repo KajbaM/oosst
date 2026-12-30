@@ -2876,6 +2876,15 @@ td {
   padding: 0;
   list-style: none;
 }
+.rejected-shots summary {
+  margin-top: 2px;
+  color: var(--soft);
+  cursor: pointer;
+}
+.rejected-shots details ul {
+  max-height: 160px;
+  overflow-y: auto;
+}
 .hole-detection {
   margin: 4px 0 8px;
   padding: 6px 8px;
