@@ -1,5 +1,5 @@
 import { sessionClock } from './sessionWords';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { RotateCcw, Trash2, X } from 'lucide-react';
 import type { MetricCollection } from './analysisPreferences';
 import { reasonLabel } from './audioDetection';
@@ -232,48 +232,58 @@ interface RejectedShotsProps {
   onRestore?: (shotId: number) => void;
 }
 
-/** Recent rejected shot decisions with their reasons (A10), Promote and Restore. */
+/**
+ * The rejected shot decisions with their reasons (A10), Promote and Restore.
+ * The newest one shows. The others are behind their number, so that a phase
+ * without shots does not push the shot table off the screen (FR-LIVE-011).
+ */
 export function RejectedShots({ events, onPromote, onRestore }: RejectedShotsProps) {
-  const rejected = events.filter((event) => !event.accepted).slice(0, 5);
-  if (!rejected.length) return null;
+  const [olderShown, setOlderShown] = useState(false);
+  const [newest, ...older] = events.filter((event) => !event.accepted);
+  if (!newest) return null;
+  const row = (event: (typeof events)[number]) => {
+    // docs/09 §5.3: one rule gives the action of a logged event.
+    const action = soundEventAction(event);
+    return (
+      <li key={event.id} data-reason={event.reason ?? ''}>
+        <span className="reason">{reasonLabel(event.reason)}</span> <span>{event.message}</span>{' '}
+        {event.promoted ? (
+          <span className="promoted">{t('session.promoted')}</span>
+        ) : action === 'restore' && onRestore && event.shot_id !== null ? (
+          <button
+            type="button"
+            className="text-action"
+            aria-label={t('rejected.restoreLabel', { id: event.id })}
+            onClick={() => event.shot_id !== null && onRestore(event.shot_id)}
+          >
+            {t('coach.sound.restore')}
+          </button>
+        ) : (
+          action === 'promote' &&
+          onPromote && (
+            <button
+              type="button"
+              className="text-action"
+              aria-label={t('session.promoteRejectedShot', { id: event.id })}
+              onClick={() => onPromote(event.id)}
+            >
+              {t('session.promote')}
+            </button>
+          )
+        )}
+      </li>
+    );
+  };
   return (
     <section className="rejected-shots" aria-label={t('session.rejectedShots')}>
       <h3>{t('session.rejectedShots')}</h3>
-      <ul>
-        {rejected.map((event) => {
-          // docs/09 §5.3: one rule gives the action of a logged event.
-          const action = soundEventAction(event);
-          return (
-            <li key={event.id} data-reason={event.reason ?? ''}>
-              <span className="reason">{reasonLabel(event.reason)}</span> <span>{event.message}</span>{' '}
-              {event.promoted ? (
-                <span className="promoted">{t('session.promoted')}</span>
-              ) : action === 'restore' && onRestore && event.shot_id !== null ? (
-                <button
-                  type="button"
-                  className="text-action"
-                  aria-label={t('rejected.restoreLabel', { id: event.id })}
-                  onClick={() => event.shot_id !== null && onRestore(event.shot_id)}
-                >
-                  {t('coach.sound.restore')}
-                </button>
-              ) : (
-                action === 'promote' &&
-                onPromote && (
-                  <button
-                    type="button"
-                    className="text-action"
-                    aria-label={t('session.promoteRejectedShot', { id: event.id })}
-                    onClick={() => onPromote(event.id)}
-                  >
-                    {t('session.promote')}
-                  </button>
-                )
-              )}
-            </li>
-          );
-        })}
-      </ul>
+      <ul>{row(newest)}</ul>
+      {older.length > 0 && (
+        <details onToggle={(event) => setOlderShown(event.currentTarget.open)}>
+          <summary>{t('session.olderRejectedShots', { n: older.length })}</summary>
+          {olderShown && <ul>{older.map(row)}</ul>}
+        </details>
+      )}
     </section>
   );
 }

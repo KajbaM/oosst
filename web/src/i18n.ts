@@ -2113,6 +2113,7 @@ const en = {
   'session.sessionDiscarded': 'Session discarded',
   'session.undoDiscard': 'Undo discard',
   'session.rejectedShots': 'Rejected shots',
+  'session.olderRejectedShots': 'Older ({n})',
   'session.promoted': 'promoted',
   'session.promote': 'Promote',
   'session.promoteRejectedShot': 'Promote rejected shot {id}',
