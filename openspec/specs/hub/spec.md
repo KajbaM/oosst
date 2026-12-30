@@ -195,3 +195,51 @@ Priority: C (Could) · Milestone: - · Ref: 13 §5.4, 13 §6.5 · Origin: change
 #### Scenario: More than one event
 - **WHEN** the view has more than one event
 - **THEN** the user selects the event of the image
+
+### Requirement: FR-HUB-019 Range hub on a tablet and a phone
+On a touch screen (`pointer: coarse`), each interactive control of the hub SHALL have a hit target of 44 px or more in width and height. The page SHALL have no horizontal scroll from a width of 390 px.
+
+Priority: S (Should) · Milestone: - · Ref: 13 §5.4, 13 §11 · Origin: change `hub-touch`, 2026-12-29
+
+#### Scenario: Tablet and phone
+- **WHEN** the user opens the views Lanes, Results, History and Settings on a touch screen of 820×1180 px and of 390×844 px (`web/e2e/hub.spec.ts`)
+- **THEN** each visible control is at least 44 × 44 px (a check box counts its label), and the page has no horizontal scroll
+
+### Requirement: FR-HUB-020 Setup of a new session only when the lanes can get one
+The hub SHALL show the preset, the start list and the command New session in one part of the range bar. This part SHALL be open while at least one lane is selected and no selected lane has a running or paused session, and else closed. The user SHALL be able to open and close it; this choice SHALL stay until the condition changes.
+
+Priority: S (Should) · Milestone: - · Ref: 13 §5.4 · Origin: change `hub-setup-fold`, 2026-12-29
+
+#### Scenario: Start of a relay
+- **WHEN** the user opens a new session on 4 lanes and clicks "Start" (`web/e2e/hub.spec.ts`)
+- **THEN** the part with the preset and the names is open before the start and closed after it, and the bar still has the commands Start, Next phase, Pause, Resume and End
+
+#### Scenario: Choice of the user
+- **WHEN** a selected lane runs a session and the user opens the part (`web/src/hub/RangeBar.test.tsx`)
+- **THEN** the part stays open while the selected lanes run
+
+### Requirement: FR-HUB-021 A silent lane does not hold the other lanes
+A lane that does not answer a range command SHALL lock the commands of the hub for at most 1 s. The hub SHALL then tell that a lane did not answer, and SHALL send the next command to the other lanes. The hub SHALL send a lane no command while the lane still owes the answer of an earlier one, and SHALL show this lane with the reason.
+
+Priority: M (Must) · Milestone: - · Ref: 13 §5.4, 17 §4.9 · Origin: change `hub-silent-lane`, 2026-12-29
+
+#### Scenario: Lane without an answer
+- **WHEN** a range command goes to a good lane and to a lane that accepts the connection and never answers, and the next command goes to both before the time-out (`crates/oosst-station/src/hub_range_tests.rs`)
+- **THEN** the good lane applies both commands, and the silent lane gets only the first one and has the reason `lane_busy`
+
+#### Scenario: Buttons of the range bar
+- **WHEN** the answer of the hub takes longer than 1 s and the user sends the next command (`web/src/hub/RangeBar.test.tsx`)
+- **THEN** the bar tells that a lane did not answer yet, takes the next command, and shows only the result of the newest command
+
+### Requirement: FR-HUB-022 A lane without power does not hold the results
+When the computer of a lane does not answer for 15 s, the hub SHALL end each connection to it. A download of a session that stops in this way SHALL NOT hold the collection of the other lanes for longer than that, and the hub SHALL try it again when the lane is back.
+
+Priority: S (Should) · Milestone: - · Ref: 17 §4.9 · Origin: change `hub-lane-gone`, 2026-12-29
+
+#### Scenario: Limit of a connection
+- **WHEN** the hub opens a connection to a lane (`crates/oosst-station/src/connections.rs`)
+- **THEN** the system ends the connection after 15 s without an answer
+
+#### Scenario: Power loss during the download
+- **WHEN** lane 1 loses its power while the hub downloads its session, and lane 2 ends its session (manual test with two network name spaces)
+- **THEN** the hub has the session of lane 2 not later than 30 s after the power loss
