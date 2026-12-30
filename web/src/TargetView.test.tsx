@@ -219,6 +219,40 @@ describe('FR-PAR-003 the view of the target', () => {
     expect(Number(canvas().dataset.panX)).toBeLessThan(-10);
   });
 
+  it('fr_par_003_only_the_main_button_moves_the_target_or_the_shot', () => {
+    const element = () =>
+      Object.assign(canvas(), { setPointerCapture: vi.fn(), releasePointerCapture: vi.fn() });
+    const drag = (button: number) =>
+      act(() => {
+        const at = (type: string, clientX: number) =>
+          element().dispatchEvent(
+            new PointerEvent(type, {
+              bubbles: true,
+              pointerId: 1,
+              pointerType: 'mouse',
+              button,
+              clientX,
+              clientY: 400,
+            }),
+          );
+        at('pointerdown', 400);
+        at('pointermove', 460);
+        at('pointerup', 460);
+      });
+    show({});
+    drag(2);
+    drag(1);
+    expect(canvas().dataset.panX).toBe('0');
+    drag(0);
+    expect(canvas().dataset.panX).toBe('60');
+    const onPoint = vi.fn();
+    show({ correction: { shotNumber: 1, point: { x_mm: 0, y_mm: 0 }, onPoint } });
+    drag(2);
+    expect(onPoint).not.toHaveBeenCalled();
+    drag(0);
+    expect(onPoint).toHaveBeenCalled();
+  });
+
   it('fr_par_003_the_auto_zoom_is_in_the_first_picture_of_a_wide_trace', () => {
     localStorage.setItem('oosst.v1.view.live.zoom_mode', 'auto');
     const trace = episode(0);
