@@ -1,13 +1,5 @@
 import { useCanvasRevision } from './canvasRestore';
-import {
-  useEffect,
-  useImperativeHandle,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-  type RefObject,
-} from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { OverlayTrace } from './traceOverlay';
 import DisplayOptions from './DisplayOptions';
 import { Maximize, ZoomIn, ZoomOut } from 'lucide-react';
@@ -19,59 +11,24 @@ import {
   type ColorChoice,
   type DisplayPreferences,
 } from './displayPreferences';
-import ReplayTransport, { REPLAY_SPEEDS, type LoopWindow } from './ReplayTransport';
-import { playheadAt } from './replayClock';
+import ReplayTransport from './ReplayTransport';
 import { t } from './i18n';
 import { useScoreMode } from './scoreMode';
 import { defaultAt } from './settingsSchema';
 import { useShortcutAction, type ShortcutAction } from './shortcuts';
 import { seriesShots, seriesTitle, sessionStatistics, shotLabel, statisticsShots } from './shotNumbers';
-import { LOGICAL_SIZE, type GroupGeometry, type ViewGeometry } from './targetRenderer';
+import { type GroupGeometry, type ViewGeometry } from './targetRenderer';
 import { TargetScene, type Correction, type SceneTrace } from './targetScene';
-import {
-  OVERLAYS,
-  useAutoReplay,
-  useAutoReplayPause,
-  useAutoReplaySpeed,
-  useGhostTrace,
-  useGroupOverlays,
-  useInterpolatedStyle,
-  useSmoothZoom,
-} from './targetSettings';
-import { SEGMENT_STRIDE, TraceSegments } from './traceSegments';
-import type { AimPoint, LiveMetrics, Shot, Target, TraceRender } from './types';
-import { boolCodec, enumCodec, jsonCodec, numberCodec, useViewSetting } from './viewSettings';
+import { OVERLAYS, useGhostTrace, useGroupOverlays, useInterpolatedStyle } from './targetSettings';
+import type { LiveMetrics, Shot, Target, TraceRender } from './types';
+import { boolCodec, useViewSetting } from './viewSettings';
 import { TARGET_VIEW_SETTING_KEYS, targetViewSettings } from './targetViewSettings';
 import { HiddenSettingsGroup, useHiddenSettings } from './uiMode';
 import TraceLegend from './TraceLegend';
-import { useSmoothView } from './smoothView';
-import { useLatest } from './useLatest';
-import { useStateOf } from './useStateOf';
-import {
-  FIT_MODES,
-  ZOOM_MAX,
-  ZOOM_MIN,
-  AUTO_WINDOW_US,
-  autoZoom,
-  DOUBLE_TAP_MS,
-  TAP_SLOP_PX,
-  clampZoom,
-  fitZoom,
-  isDoubleTap,
-  nextFitMode,
-  panAbout,
-  pinchStep,
-  prefersReducedMotion,
-  ringAt,
-  ringZoom,
-  zoomToRect,
-  type FitMode,
-  type Tap,
-  type ViewPoint,
-} from './zoom';
-
-/** Stops the replay at a time (µs), for a click in another view. */
-export type SeekRef = RefObject<((at_us: number) => void) | null>;
+import { useTargetPointer } from './useTargetPointer';
+import { FIT_LABELS, useTargetZoom } from './useTargetZoom';
+import { useTraceReplay, type SeekRef } from './useTraceReplay';
+import { FIT_MODES, nextFitMode, ZOOM_MAX, ZOOM_MIN, type FitMode } from './zoom';
 
 interface Props {
   target: Target | null;
@@ -116,44 +73,8 @@ interface Props {
 const groupGeometry = (shots: Shot[]) =>
   JSON.parse(group_summary_json(JSON.stringify(shots))) as GroupGeometry;
 
-const fitModeCodec = enumCodec<FitMode>(FIT_MODES);
-const loopCodec = jsonCodec(
-  (value): value is LoopWindow =>
-    typeof value === 'object' &&
-    value !== null &&
-    typeof (value as LoopWindow).before_ms === 'number' &&
-    typeof (value as LoopWindow).after_ms === 'number',
-);
 // Control time C (`metrics.control_time_ms`) for a trace that has none yet.
 const controlDefaultUs = defaultAt<number>('metrics.control_time_ms') * 1000;
-const FIT_LABELS: Record<FitMode, string> = {
-  fit_card: t('target.fitCard'),
-  fit_scoring: t('target.fitScoringArea'),
-  fit_black: t('target.fitBlack'),
-  fit_9: t('target.fit9Ring'),
-  auto: t('target.autoFollowTrace'),
-};
-
-/** A client position in logical canvas units from the canvas centre. */
-function toLogical(bounds: DOMRect, clientX: number, clientY: number): ViewPoint {
-  return {
-    x: ((clientX - bounds.left) * LOGICAL_SIZE) / bounds.width - LOGICAL_SIZE / 2,
-    y: ((clientY - bounds.top) * LOGICAL_SIZE) / bounds.height - LOGICAL_SIZE / 2,
-  };
-}
-
-/** Largest distance from the centre of the newest trace part (auto zoom). */
-function traceRadius(segments: TraceSegments): number | null {
-  const { endUs, numbers } = segments;
-  if (endUs === null) return null;
-  let radius = 0;
-  for (let index = segments.length - 1; index >= 0; index--) {
-    if (segments.toUs(index) < endUs - AUTO_WINDOW_US) break;
-    const at = index * SEGMENT_STRIDE;
-    radius = Math.max(radius, Math.hypot(numbers[at + 3], numbers[at + 4]));
-  }
-  return radius;
-}
 
 /**
  * The target view with its toolbars. The group counts the hidden settings
@@ -188,7 +109,6 @@ function TargetViewContent({
 }: Props) {
   // Drawing transform of the last frame, for canvas → target mm conversion.
   const geometry = useRef<ViewGeometry>({ centerX: 400, centerY: 400, scale: 1 });
-  const correcting = useRef(false);
   const [display, setDisplay] = useDisplayPreferences();
   const [palette, setPalette] = useTracePalette();
   const [canvasSize, setCanvasSize] = useState(520);
@@ -201,62 +121,19 @@ function TargetViewContent({
   const scene = useRef<TargetScene | null>(null);
   const [scoreMode] = useScoreMode();
   const [showGhost, setShowGhost] = useGhostTrace();
-  const [autoReplay, setAutoReplay] = useAutoReplay();
-  const [autoPauseMs] = useAutoReplayPause();
-  const [autoSpeedPct] = useAutoReplaySpeed();
-  const [smoothZoom] = useSmoothZoom();
   const [interpolated] = useInterpolatedStyle();
   const [overlays] = useGroupOverlays();
-  const [fitMode, setFitMode] = useViewSetting(
-    'live',
-    'zoom_mode',
-    fitModeCodec,
-    defaultAt<FitMode>('display.zoom'),
-  );
-  const [manual, setManual] = useViewSetting('live', 'zoom_manual', boolCodec, false);
-  const [storedZoom, setStoredZoom] = useViewSetting('live', 'zoom', numberCodec(ZOOM_MIN, ZOOM_MAX), 1);
   const [groupOn, setGroupOn] = useViewSetting('live', 'group_overlay_on', boolCodec, false);
-  const [speed, setSpeed] = useViewSetting('live', 'replay_speed', numberCodec(0.1, 4, REPLAY_SPEEDS), 1);
-  const [loop, setLoop] = useViewSetting('live', 'replay_loop_on', boolCodec, false);
-  const [loopWindow, setLoopWindow] = useViewSetting('live', 'replay_loop', loopCodec, {
-    before_ms: defaultAt<number>('live.replay_loop.before_ms'),
-    after_ms: defaultAt<number>('live.replay_loop.after_ms'),
+  const replay = useTraceReplay({
+    trace,
+    targetId: target?.id,
+    autoPlay,
+    sampleTimes,
+    seekRef,
+    onPlayheadChange,
+    onPlayingChange,
   });
-  const [autoZoomValue, setAutoZoomValue] = useState<number | null>(null);
-  const [pan, setPan] = useStateOf(target?.id, { x: 0, y: 0 });
-  const pointers = useRef(new Map<number, { x: number; y: number }>());
-  // Rubber-band zoom (FR-PAR-003): the start of a Shift + drag (CSS px from the
-  // canvas corner) and the rectangle to show (CSS px in the target stage).
-  const bandStart = useRef<{ id: number; x: number; y: number } | null>(null);
-  const [band, setBand] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
-  // A direct change (wheel, slider, pinch, pan) shows the new view at once.
-  const jump = useRef(false);
-  // Touch gestures (FR-UI-007): the open tap, the last tap and the type of the last pointer.
-  const tapStart = useRef<(Tap & { id: number }) | null>(null);
-  const lastTap = useRef<Tap | null>(null);
-  const lastPointerType = useRef('mouse');
-  const first = trace?.first_t_us ?? 0;
-  const last = trace?.last_t_us ?? first;
-  const shotUs = trace?.shot_t_us ?? null;
-  const canReplay = Boolean(trace?.finished && trace.points > 1 && last > first);
-  const bounded = (at: number) => Math.max(first, Math.min(last, at));
-  const loopActive = loop && shotUs !== null;
-  const loopStart = loopActive ? bounded(shotUs - loopWindow.before_ms * 1000) : first;
-  const loopEnd = loopActive ? bounded(shotUs + loopWindow.after_ms * 1000) : last;
-  // A replay belongs to one episode, so a new episode ends it at once
-  // (E2E-16). History keeps a playing replay on the previous or next shot:
-  // it starts with the trace of that shot (FR-REP-002).
-  const episode = `${trace?.first_t_us} ${target?.id}`;
-  const resumes = autoPlay && canReplay;
-  const [playhead, setPlayhead] = useStateOf<number | null>(episode, resumes ? loopStart : null);
-  const [playing, setPlaying] = useStateOf(episode, resumes);
-  // Auto-replay plays at `live.auto_replay.speed_pct`; manual replay at `speed`.
-  const [autoPlaying, setAutoPlaying] = useStateOf(episode, false);
-  const autoReplayTimer = useRef<number | undefined>(undefined);
-  const playheadListener = useLatest(onPlayheadChange);
-  useEffect(() => {
-    playheadListener.current?.(playhead);
-  }, [playhead, playheadListener]);
+  const { playhead, playing, first, last, shotUs, seek } = replay;
   // An undo can remove the selected shot or series: then the newest one shows again.
   const pickedShot = shots.some((shot) => shot.number === chosenShot) ? chosenShot : 0;
   const selectedNumber = pickedShot || selectedShotNumber || shots.at(-1)?.number || 1;
@@ -303,6 +180,8 @@ function TargetViewContent({
     () => (brush && trace?.segments?.startingIn(brush.from_us, brush.to_us)) || null,
     [brush, trace],
   );
+  const view = useTargetZoom({ target, canvasRef, segments: displayTrace?.segments });
+  const { zoom, shown, pan, manual, fitMode, changeZoom, fitTarget, chooseFit, zoomToRing } = view;
   const colorChoice: ColorChoice = display.color_mode === 'time' ? palette : display.color_mode;
   const overlaySet = useMemo(() => new Set(overlays), [overlays]);
   // FR-UI-008: the simple mode shows the basic settings only. A hidden
@@ -315,119 +194,24 @@ function TargetViewContent({
       ghost: showGhost,
       interpolated,
       overlays: OVERLAYS.filter((overlay) => overlaySet.has(overlay)),
-      smoothZoom,
-      autoPauseMs,
-      autoSpeedPct,
-      loopWindow,
+      smoothZoom: view.smoothZoom,
+      autoPauseMs: replay.autoPauseMs,
+      autoSpeedPct: replay.autoSpeedPct,
+      loopWindow: replay.loopWindow,
     }),
   );
-
-  // Zoom: a fit mode (or auto) unless the user zoomed by hand.
-  const autoActive = !manual && fitMode === 'auto';
-  const autoRadius = autoActive ? traceRadius(displayTrace?.segments ?? TraceSegments.EMPTY) : null;
-  let zoom = manual ? storedZoom : target ? fitZoom(target, fitMode) : 1;
-  if (autoActive && target) {
-    zoom = autoZoom(target, autoZoomValue ?? zoom, autoRadius);
-    if (zoom !== autoZoomValue) setAutoZoomValue(zoom);
-  }
-  const zoomRef = useLatest(zoom);
-  // The flag applies to the render of the change only, so it is not a state.
-  // eslint-disable-next-line react-hooks/refs
-  const shown = useSmoothView({ zoom, pan }, smoothZoom && !jump.current && !prefersReducedMotion());
-  useEffect(() => {
-    jump.current = false;
-  });
-
-  /**
-   * Zoom about `anchor`, and move the point below the anchor to `to` (logical
-   * units from the centre). A `direct` change does not animate.
-   */
-  function changeZoom(
-    next: number,
-    anchor: ViewPoint = { x: 0, y: 0 },
-    to: ViewPoint = anchor,
-    direct = false,
-  ) {
-    const bounded = clampZoom(next);
-    const ratio = bounded / zoomRef.current;
-    jump.current = direct;
-    zoomRef.current = bounded;
-    setManual(true);
-    setStoredZoom(bounded);
-    setPan((pan) => panAbout(pan, ratio, anchor, to));
-  }
-  function fitTarget() {
-    setManual(false);
-    setPan({ x: 0, y: 0 });
-  }
-  function chooseFit(mode: FitMode) {
-    setFitMode(mode);
-    setAutoZoomValue(null);
-    fitTarget();
-  }
-  /** Zoom to the rubber-band rectangle with the corners `a` and `b` (CSS px from the canvas corner). */
-  function zoomToBand(bounds: DOMRect, a: ViewPoint, b: ViewPoint) {
-    const next = zoomToRect(
-      shown,
-      toLogical(bounds, bounds.left + a.x, bounds.top + a.y),
-      toLogical(bounds, bounds.left + b.x, bounds.top + b.y),
-    );
-    if (!next) return;
-    jump.current = false;
-    zoomRef.current = next.zoom;
-    setManual(true);
-    setStoredZoom(next.zoom);
-    setPan(next.pan);
-  }
-  function zoomToRing(score: number) {
-    if (!target) return;
-    const next = ringZoom(target, score);
-    if (next === null) return;
-    setPan({ x: 0, y: 0 });
-    zoomRef.current = next;
-    setManual(true);
-    setStoredZoom(next);
-  }
-  function cancelAutoReplay() {
-    window.clearTimeout(autoReplayTimer.current);
-    autoReplayTimer.current = undefined;
-  }
-  /** Stops the replay at a time, or with the complete trace (`null`). */
-  function stopAt(at: number | null) {
-    cancelAutoReplay();
-    setPlaying(false);
-    setPlayhead(at);
-  }
-  useImperativeHandle(seekRef, () => stopAt);
-  const seek = (at: number) => stopAt(bounded(at));
-  function stepSample(direction: -1 | 1) {
-    const times = sampleTimes?.() ?? [];
-    const now = playhead ?? last;
-    const next =
-      direction > 0 ? times.find((time) => time > now) : [...times].reverse().find((time) => time < now);
-    seek(next ?? (direction > 0 ? last : first));
-  }
-  function togglePlay() {
-    cancelAutoReplay();
-    setAutoPlaying(false);
-    if (playing) setPlaying(false);
-    else if (canReplay) {
-      if (playhead === null || playhead >= loopEnd) setPlayhead(loopStart);
-      setPlaying(true);
-    }
-  }
 
   useShortcutAction((action: ShortcutAction) => {
     if (action.startsWith('zoom_ring_')) zoomToRing(Number(action.slice('zoom_ring_'.length)));
     else if (action === 'zoom_cycle') chooseFit(nextFitMode(fitMode));
     else if (action === 'fit') fitTarget();
-    else if (action === 'replay') togglePlay();
-    else if (action === 'step_back') stepSample(-1);
-    else if (action === 'step_forward') stepSample(1);
+    else if (action === 'replay') replay.togglePlay();
+    else if (action === 'step_back') replay.stepSample(-1);
+    else if (action === 'step_forward') replay.stepSample(1);
     else if (action === 'back_100') seek((playhead ?? last) - 100_000);
     else if (action === 'forward_100') seek((playhead ?? last) + 100_000);
     else if (action === 'jump_shot' && shotUs !== null) seek(shotUs);
-    else if (action === 'loop_toggle') setLoop(!loop);
+    else if (action === 'loop_toggle') replay.setLoop(!replay.loop);
     else if (action === 'group_toggle') setGroupOn(!groupOn);
     else if (action === 'scope_toggle')
       setDisplay({ shot_scope: display.shot_scope === 'series' ? 'session' : 'series' });
@@ -440,19 +224,6 @@ function TargetViewContent({
     }
   });
 
-  const latestZoom = useLatest(changeZoom);
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const wheel = (event: WheelEvent) => {
-      event.preventDefault();
-      const anchor = toLogical(canvas.getBoundingClientRect(), event.clientX, event.clientY);
-      latestZoom.current(zoomRef.current * Math.exp(-event.deltaY * 0.001), anchor, anchor, true);
-    };
-    canvas.addEventListener('wheel', wheel, { passive: false });
-    return () => canvas.removeEventListener('wheel', wheel);
-  }, [latestZoom, zoomRef]);
-
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || typeof ResizeObserver === 'undefined') return;
@@ -463,57 +234,6 @@ function TargetViewContent({
     observer.observe(canvas);
     return () => observer.disconnect();
   }, []);
-
-  // Auto-replay (FR-PAR-001): after the post-shot window and the pause.
-  const startAutoReplay = useLatest(() => {
-    setPlayhead(first);
-    setAutoPlaying(true);
-    setPlaying(true);
-  });
-  useEffect(() => {
-    if (!autoReplay || !canReplay || shotUs == null || autoPlay) return;
-    autoReplayTimer.current = window.setTimeout(() => startAutoReplay.current(), autoPauseMs);
-    return cancelAutoReplay;
-  }, [autoReplay, canReplay, first, shotUs, autoPauseMs, autoPlay, startAutoReplay]);
-
-  // The replay mode stays while the next shot loads.
-  const replays = playing || (autoPlay && !canReplay);
-  useEffect(() => onPlayingChange?.(replays), [replays, onPlayingChange]);
-
-  const playSpeed = autoPlaying ? autoSpeedPct / 100 : speed;
-  useEffect(() => {
-    if (!playing) return;
-    const start = autoPlaying ? first : loopStart;
-    const end = autoPlaying ? last : loopEnd;
-    let origin = Math.max(start, Math.min(end, playhead ?? start));
-    // The replay reads performance.now() in each frame. It does not use the
-    // time stamp of the animation frame (see replayClock.ts).
-    let started = performance.now();
-    let frame = 0;
-    const step = () => {
-      const now = performance.now();
-      let at = playheadAt(origin, started, now, playSpeed);
-      if (at >= end) {
-        if (loopActive && !autoPlaying) {
-          origin = start;
-          started = now;
-          at = start;
-        } else {
-          setPlayhead(end);
-          setPlaying(false);
-          setAutoPlaying(false);
-          return;
-        }
-      }
-      setPlayhead(at);
-      frame = requestAnimationFrame(step);
-    };
-    frame = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(frame);
-    // Playback starts from the playhead at the moment Play is pressed; the
-    // animation itself advances the playhead, so it must not restart the loop.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playing, episode, last, playSpeed, loopActive, loopStart, loopEnd]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -578,16 +298,7 @@ function TargetViewContent({
     revision,
   ]);
 
-  /** Pointer position in nominal target millimetres. */
-  function toTarget(
-    event: React.PointerEvent<HTMLCanvasElement> | React.MouseEvent<HTMLCanvasElement>,
-  ): AimPoint {
-    const bounds = event.currentTarget.getBoundingClientRect();
-    const { centerX, centerY, scale } = geometry.current;
-    const x = ((event.clientX - bounds.left) * LOGICAL_SIZE) / bounds.width;
-    const y = ((event.clientY - bounds.top) * LOGICAL_SIZE) / bounds.height;
-    return { x_mm: (x - centerX) / scale, y_mm: -(y - centerY) / scale };
-  }
+  const pointer = useTargetPointer({ view, target, correction, geometry });
   const interpolatedCount = displayTrace?.segments.interpolatedCount ?? 0;
   return (
     <div className="target-view">
@@ -686,8 +397,8 @@ function TargetViewContent({
             <input
               type="checkbox"
               data-setting-key="live.auto_replay.enabled"
-              checked={autoReplay}
-              onChange={(event) => setAutoReplay(event.target.checked)}
+              checked={replay.autoReplay}
+              onChange={(event) => replay.setAutoReplay(event.target.checked)}
             />
             {t('target.autoReplay')}
           </label>
@@ -724,132 +435,7 @@ function TargetViewContent({
           className={correction ? 'target-canvas correcting' : 'target-canvas'}
           aria-label={t(sighter ? 'target.targetLiveAimingTraceSighter' : 'target.targetLiveAimingTrace')}
           data-sighter={sighter}
-          onDoubleClick={
-            correction
-              ? undefined
-              : (event) => {
-                  // A double tap resets the zoom (FR-UI-007): ignore the double click of a touch.
-                  if (lastPointerType.current === 'touch') return;
-                  // FR-PAR-003: double-click a ring zooms to it; the background resets.
-                  const point = toTarget(event);
-                  const ring = target ? ringAt(target, Math.hypot(point.x_mm, point.y_mm)) : null;
-                  if (ring === null) fitTarget();
-                  else zoomToRing(ring);
-                }
-          }
-          onPointerDown={(event) => {
-            // The other buttons open the menu of the browser or scroll (FR-PAR-003).
-            if (event.button !== 0) return;
-            lastPointerType.current = event.pointerType;
-            // Shift + drag with a mouse or a pen draws a rubber band (FR-PAR-003).
-            if (
-              !correction &&
-              event.shiftKey &&
-              event.pointerType !== 'touch' &&
-              pointers.current.size === 0
-            ) {
-              const bounds = event.currentTarget.getBoundingClientRect();
-              bandStart.current = {
-                id: event.pointerId,
-                x: event.clientX - bounds.left,
-                y: event.clientY - bounds.top,
-              };
-              event.currentTarget.setPointerCapture(event.pointerId);
-              return;
-            }
-            // A tap has one touch pointer only. A second pointer starts a pinch.
-            tapStart.current =
-              event.pointerType === 'touch' && pointers.current.size === 0
-                ? { id: event.pointerId, t_ms: event.timeStamp, x: event.clientX, y: event.clientY }
-                : null;
-            pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
-            event.currentTarget.setPointerCapture(event.pointerId);
-            correcting.current = Boolean(correction) && pointers.current.size === 1;
-            if (correcting.current) correction?.onPoint(toTarget(event));
-          }}
-          onPointerMove={(event) => {
-            const start = bandStart.current;
-            if (start?.id === event.pointerId) {
-              const canvas = event.currentTarget;
-              const bounds = canvas.getBoundingClientRect();
-              const x = event.clientX - bounds.left;
-              const y = event.clientY - bounds.top;
-              setBand({
-                left: canvas.offsetLeft + Math.min(start.x, x),
-                top: canvas.offsetTop + Math.min(start.y, y),
-                width: Math.abs(x - start.x),
-                height: Math.abs(y - start.y),
-              });
-              return;
-            }
-            const previous = pointers.current.get(event.pointerId);
-            if (!previous) return;
-            const tap = tapStart.current;
-            if (
-              tap?.id === event.pointerId &&
-              Math.hypot(event.clientX - tap.x, event.clientY - tap.y) > TAP_SLOP_PX
-            )
-              tapStart.current = null;
-            if (correcting.current && pointers.current.size === 1) {
-              correction?.onPoint(toTarget(event));
-              return;
-            }
-            correcting.current = false;
-            const bounds = event.currentTarget.getBoundingClientRect();
-            const other = [...pointers.current.entries()].find(([id]) => id !== event.pointerId)?.[1];
-            if (other) {
-              // Pinch (FR-UI-007): zoom about the midpoint, and pan with the midpoint.
-              const step = pinchStep(
-                toLogical(bounds, previous.x, previous.y),
-                toLogical(bounds, event.clientX, event.clientY),
-                toLogical(bounds, other.x, other.y),
-              );
-              if (step) changeZoom(zoomRef.current * step.ratio, step.from, step.to, true);
-            } else {
-              jump.current = true;
-              setPan((pan) => ({
-                x: pan.x + ((event.clientX - previous.x) * LOGICAL_SIZE) / bounds.width,
-                y: pan.y + ((event.clientY - previous.y) * LOGICAL_SIZE) / bounds.height,
-              }));
-            }
-            pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
-          }}
-          onPointerUp={(event) => {
-            const band = bandStart.current;
-            if (band?.id === event.pointerId) {
-              bandStart.current = null;
-              setBand(null);
-              event.currentTarget.releasePointerCapture(event.pointerId);
-              const bounds = event.currentTarget.getBoundingClientRect();
-              zoomToBand(bounds, band, { x: event.clientX - bounds.left, y: event.clientY - bounds.top });
-              return;
-            }
-            correcting.current = false;
-            pointers.current.delete(event.pointerId);
-            event.currentTarget.releasePointerCapture(event.pointerId);
-            // A double tap resets the zoom and the pan (FR-UI-007).
-            const start = tapStart.current;
-            tapStart.current = null;
-            if (start?.id !== event.pointerId || correction) return;
-            // A long press is not a tap.
-            if (event.timeStamp - start.t_ms > DOUBLE_TAP_MS) {
-              lastTap.current = null;
-              return;
-            }
-            const tap = { t_ms: event.timeStamp, x: event.clientX, y: event.clientY };
-            if (isDoubleTap(lastTap.current, tap)) {
-              lastTap.current = null;
-              fitTarget();
-            } else lastTap.current = tap;
-          }}
-          onPointerCancel={(event) => {
-            if (bandStart.current?.id === event.pointerId) {
-              bandStart.current = null;
-              setBand(null);
-            }
-            pointers.current.delete(event.pointerId);
-            tapStart.current = null;
-          }}
+          {...pointer.handlers}
           data-target-id={target?.id ?? ''}
           data-trace-points={trace?.points ?? 0}
           data-overlay-traces={traceOverlays?.length ?? 0}
@@ -894,9 +480,9 @@ function TargetViewContent({
           data-outside-elapsed-us={trace?.outside_elapsed_us ?? 0}
           data-replay-us={playhead ?? ''}
           data-replay-active={playing}
-          data-replay-auto={autoPlaying}
-          data-replay-speed={playSpeed}
-          data-replay-loop={loopActive}
+          data-replay-auto={replay.autoPlaying}
+          data-replay-speed={replay.playSpeed}
+          data-replay-loop={replay.loopActive}
           data-zoom={Number(zoom.toFixed(4))}
           data-zoom-shown={Number(shown.zoom.toFixed(4))}
           data-zoom-mode={manual ? 'manual' : fitMode}
@@ -908,37 +494,31 @@ function TargetViewContent({
           data-interpolated-style={interpolated}
           data-trace-colors={displayTrace?.segments.usedColors.join(',') ?? ''}
         />
-        {band && (
-          <div
-            className="rubber-band"
-            aria-hidden="true"
-            style={{ left: band.left, top: band.top, width: band.width, height: band.height }}
-          />
-        )}
+        {pointer.band && <div className="rubber-band" aria-hidden="true" style={pointer.band} />}
         <div className="target-axis target-axis-x">{t('target.nominalXMm')}</div>
         <div className="target-axis target-axis-y">{t('target.nominalYMm')}</div>
       </div>
       <div className="target-tools target-tools-bottom" aria-label={t('target.replayZoomControls')}>
         <ReplayTransport
-          canReplay={canReplay}
+          canReplay={replay.canReplay}
           playing={playing}
           playhead={playhead}
           first={first}
           last={last}
           shotUs={shotUs}
-          speed={speed}
-          loop={loop}
-          loopWindow={loopWindow}
+          speed={replay.speed}
+          loop={replay.loop}
+          loopWindow={replay.loopWindow}
           loopWindowShown={shows('live.replay_loop.before_ms') || shows('live.replay_loop.after_ms')}
-          onPlayPause={togglePlay}
-          onShowComplete={() => stopAt(null)}
+          onPlayPause={replay.togglePlay}
+          onShowComplete={() => replay.stopAt(null)}
           onSeek={seek}
-          onStepSample={stepSample}
+          onStepSample={replay.stepSample}
           onStepTime={(delta) => seek((playhead ?? last) + delta)}
           onJumpShot={() => shotUs !== null && seek(shotUs)}
-          onSpeed={setSpeed}
-          onLoop={setLoop}
-          onLoopWindow={setLoopWindow}
+          onSpeed={replay.setSpeed}
+          onLoop={replay.setLoop}
+          onLoopWindow={replay.setLoopWindow}
         />
         {replayNavigation}
         <span className="tool-spacer" />
@@ -966,7 +546,7 @@ function TargetViewContent({
           title={t('target.zoomOut')}
           aria-label={t('target.zoomOut')}
           disabled={zoom <= ZOOM_MIN}
-          onClick={() => changeZoom(zoomRef.current / 1.25)}
+          onClick={() => view.stepZoom(1 / 1.25)}
         >
           <ZoomOut size={15} />
         </button>
@@ -986,7 +566,7 @@ function TargetViewContent({
           title={t('target.zoom')}
           aria-label={t('target.zoom')}
           disabled={zoom >= ZOOM_MAX}
-          onClick={() => changeZoom(zoomRef.current * 1.25)}
+          onClick={() => view.stepZoom(1.25)}
         >
           <ZoomIn size={15} />
         </button>
