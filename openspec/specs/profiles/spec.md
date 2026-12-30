@@ -82,7 +82,11 @@ Priority: S (Should) · Milestone: M6 · Ref: 13 §3 · Origin: `docs/archive/04
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** a station with the simulated camera and microphone and a new library answers `GET /api/v1/readiness?target_id=issf_10m_air_pistol` (`crates/oosst-station/tests/readiness.rs`)
-- **THEN** the camera and the microphone are `ok` with the simulated device ids, and the calibration is `fail` with the warning `missing`
+- **THEN** the camera and the microphone are `ok` with the simulated device ids, and the calibration is `ok` with `simulated` true
+
+#### Scenario: Calibration of a simulated camera
+- **WHEN** the scenario has no calibration (`camera.calibrated` false), or the check asks for a target that is not the target of the scenario (`crates/oosst-station/tests/readiness.rs`)
+- **THEN** the calibration is `fail` with the warning `missing`
 
 #### Scenario: Disk space
 - **WHEN** the free space of the library folder is compared with `storage.min_free_mb` (default 1024), and the limit is then set above the free space
