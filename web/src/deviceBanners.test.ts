@@ -70,6 +70,25 @@ describe('FR-CAP-013 damaged frames', () => {
   });
 });
 
+describe('FR-CAP-016 a computer that is too slow', () => {
+  const overload = { frames: 500, dropped: 195, pct: 39, warn: true };
+
+  it('fr_cap_016_the_banner_tells_the_part_and_what_helps', () => {
+    const value = doc();
+    value.camera.performance = { ...performance, overload };
+    expect(deviceBanners(value, false, false)).toEqual([
+      {
+        id: 'camera-overload',
+        tone: 'warn',
+        text: 'This computer is too slow for the camera mode: it does not process 39 % of the frames. Select a lower frame rate or a smaller image on the Camera page of Settings, or close other programs.',
+      },
+    ]);
+    expect(deviceBanners(value, false, true)).toEqual([]);
+    value.camera.performance = { ...performance, overload: { ...overload, pct: 1, warn: false } };
+    expect(deviceBanners(value, false, false)).toEqual([]);
+  });
+});
+
 describe('FR-CAP-008 device loss banners', () => {
   it('shows no banner while both devices deliver data', () => {
     expect(deviceBanners(doc(), false, false)).toEqual([]);

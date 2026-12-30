@@ -1,4 +1,4 @@
-import type { CameraDamage, CameraRate, DeviceLinkState } from './types';
+import type { CameraDamage, CameraOverload, CameraRate, DeviceLinkState } from './types';
 import { t } from './i18n';
 import { statusText } from './sessionWords';
 
@@ -163,6 +163,8 @@ export interface CameraPerformance {
   decode_errors: number;
   /** The damaged frames of the last 5 s (FR-CAP-013). */
   damage?: CameraDamage | null;
+  /** The frames that this computer did not process in the last 5 s (FR-CAP-016). */
+  overload?: CameraOverload | null;
   /** Frames timed by the arrival time: no usable driver timestamp (FR-CAP-003). */
   timestamp_fallbacks?: number;
   /** Frames timed without the mid-exposure correction: exposure not known (FR-CAP-003). */

@@ -160,6 +160,53 @@ fn fr_cap_003_each_frame_is_processed_or_counted_as_a_pipeline_drop() {
     assert_eq!(count(&doc, "driver_gaps"), 0);
 }
 
+/// FR-CAP-016 "A slow computer": the diagnostics tell the part of the frames
+/// that the vision thread did not process, and the warning ends when the
+/// capture ends.
+#[test]
+fn fr_cap_016_the_diagnostics_tell_that_the_computer_is_too_slow() {
+    let counters = super::PipelineCounters::default();
+    let overload = || counters.snapshot(95.0)["overload"].clone();
+    let mut meter = super::read_loop::Overload::new(ID);
+    let scale = |calibrated: bool| {
+        let hints = oosst_core::vision::ScaleHints {
+            px_per_mm: calibrated.then_some(2.0),
+            ..Default::default()
+        };
+        counters
+            .tracker_scale
+            .store(Some(std::sync::Arc::new(hints)));
+    };
+    // The search without a calibrated scale needs more time than a session.
+    scale(false);
+    for i in -1_000..0 {
+        meter.push(&counters, i * 10_000, i % 2 == 0);
+    }
+    assert!(overload().is_null(), "no measurement without a scale");
+    scale(true);
+    // 100 fps, and the queue is full for 4 of 10 frames.
+    for i in 0..500 {
+        meter.push(&counters, i * 10_000, i % 10 < 4);
+    }
+    assert!(overload().is_null(), "the measurement needs 5 s");
+    meter.push(&counters, 5_000_000, false);
+    let warning = serde_json::json!({"frames": 500, "dropped": 200, "pct": 40.0, "warn": true});
+    assert_eq!(overload(), warning);
+    // A lower rate: the computer processes each frame.
+    for i in 501..=1_000 {
+        meter.push(&counters, i * 10_000, false);
+    }
+    assert_eq!(overload()["warn"], false);
+    counters.elapsed_us.store(1, Ordering::Release);
+    assert!(overload().is_null());
+    // The user starts a new calibration.
+    counters.elapsed_us.store(0, Ordering::Release);
+    assert!(!overload().is_null());
+    scale(false);
+    meter.push(&counters, 10_010_000, false);
+    assert!(overload().is_null());
+}
+
 /// FR-CAP-004 "Damaged frames", A10: a frame that the driver marks as
 /// damaged is counted and not processed.
 #[test]

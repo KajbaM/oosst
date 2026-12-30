@@ -5,6 +5,9 @@
 //! USB cable, on a full USB link, or in the camera itself. The station does
 //! not track such a frame. When many frames are damaged, the trace breaks,
 //! and only a change of the cable, the port or the camera mode helps.
+//!
+//! The station uses the same meter for the frames that a slow computer
+//! does not process (FR-CAP-016).
 
 use serde::Serialize;
 

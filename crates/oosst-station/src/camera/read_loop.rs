@@ -2,9 +2,10 @@
 //! gives them to the vision thread (docs/08 §1, FR-CAP-003).
 
 use super::pipeline::{push_latest, session_us, Pipeline, PIPELINE_FAULT};
-use super::FrameSource;
+use super::{FrameSource, PipelineCounters};
+use oosst_core::devices::damage::DamageMeter;
 use std::{
-    sync::atomic::Ordering,
+    sync::{atomic::Ordering, Arc},
     thread::Thread,
     time::{Duration, Instant},
 };
@@ -93,6 +94,7 @@ pub(super) fn run(
     let counters = &*pipeline.counters;
     let mut numbers = FrameNumbers::default();
     let mut rate = oosst_core::devices::rate::RateMeter::default();
+    let mut overload = Overload::new(pipeline.id);
     let mut last_arrival: Option<Instant> = None;
     let mut last_read: Option<Instant> = None;
     let unused = || frames.is_closed() && !counters.session_capture.load(Ordering::Acquire);
@@ -153,14 +155,71 @@ pub(super) fn run(
         counters.captured.fetch_add(1, Ordering::Relaxed);
         let stop = || pipeline.fault.load(Ordering::Acquire) || unused();
         let captured = (read_done, number, frame);
-        if hand_over(&pipeline.captured, captured, pipeline.lossless, stop) {
+        let dropped = hand_over(&pipeline.captured, captured, pipeline.lossless, stop);
+        if dropped {
             counters.pipeline_drops.fetch_add(1, Ordering::Relaxed);
         }
+        overload.push(
+            counters,
+            session_us(pipeline.started_at, read_done),
+            dropped,
+        );
         vision.unpark();
     };
     ReadEnd {
         result,
         last_arrival,
+    }
+}
+
+/// Tells that this computer is too slow for the camera mode (FR-CAP-016).
+pub(super) struct Overload<'a> {
+    camera: &'a str,
+    /// The meter of the damaged frames: the same span and the same limits.
+    meter: DamageMeter,
+    warn: bool,
+}
+
+impl<'a> Overload<'a> {
+    pub fn new(camera: &'a str) -> Self {
+        Self {
+            camera,
+            meter: DamageMeter::default(),
+            warn: false,
+        }
+    }
+
+    /// Counts one frame. Without a calibrated scale it does not count: the
+    /// search for a disc of any size then needs much more time than the
+    /// tracking in a session, so the result would be wrong for a session.
+    pub fn push(&mut self, counters: &PipelineCounters, t_us: i64, dropped: bool) {
+        let scale = counters.tracker_scale.load();
+        if !scale
+            .as_ref()
+            .is_some_and(|scale| scale.px_per_mm.is_some())
+        {
+            self.meter = DamageMeter::default();
+            self.warn = false;
+            if counters.overload.load().is_some() {
+                counters.overload.store(None);
+            }
+            return;
+        }
+        let Some(check) = self.meter.push(t_us, dropped) else {
+            return;
+        };
+        counters.overload.store(Some(Arc::new(check)));
+        // One log line for each change of the warning.
+        if check.warn != self.warn {
+            self.warn = check.warn;
+            tracing::warn!(
+                camera = self.camera,
+                frames = check.frames,
+                dropped = check.damaged,
+                too_slow = check.warn,
+                "Frames that this computer did not process"
+            );
+        }
     }
 }
 

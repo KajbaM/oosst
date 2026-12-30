@@ -421,6 +421,8 @@ export interface CameraPerformance {
   decode_errors: number;
   /** The damaged frames of the last 5 s (FR-CAP-013); absent in older stations. */
   damage?: CameraDamage | null;
+  /** The frames that this computer did not process in the last 5 s (FR-CAP-016); absent in older stations. */
+  overload?: CameraOverload | null;
   /** Requested and delivered rate (FR-CAP-012); absent in older stations. */
   rate?: CameraRate;
   /** Light modulation of the last 2 s (FR-PAR-011); null before 1 s of frames. */
@@ -454,6 +456,15 @@ export interface CameraDamage {
   reason: string | null;
   /** The damaged frames of this capture that the driver marked. */
   driver_marked: number;
+}
+
+/** The part of the camera frames that the computer was too slow for (FR-CAP-016). */
+export interface CameraOverload {
+  frames: number;
+  dropped: number;
+  pct: number;
+  /** The computer is too slow for the camera mode. */
+  warn: boolean;
 }
 
 /** Delivered frame rate against the mode rate (FR-CAP-012). */

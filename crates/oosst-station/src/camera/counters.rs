@@ -2,6 +2,7 @@
 //! The vision thread writes them without a lock (A4).
 
 use super::{damage_log, debug, frame_time, radius_tail, LatestLumaFrame, SourceFormat};
+use oosst_core::devices::damage::DamageCheck;
 use serde_json::Value;
 use std::{
     sync::{
@@ -86,6 +87,9 @@ pub(super) struct PipelineCounters {
     /// The damaged frames of the last measurement, and why the station
     /// refused the last one (FR-CAP-013).
     pub(super) damage: arc_swap::ArcSwapOption<damage_log::DamageReport>,
+    /// The part of the camera frames that the pipeline dropped in the last
+    /// measurement (FR-CAP-016).
+    pub(super) overload: arc_swap::ArcSwapOption<DamageCheck>,
     pub(super) preview_superseded: AtomicU64,
     pub(super) preview_sent: AtomicU64,
     /// Preview frames that a client of the running capture did not get,
@@ -176,6 +180,7 @@ impl Default for PipelineCounters {
             run: 0,
             decode_errors: AtomicU64::new(0),
             damage: arc_swap::ArcSwapOption::empty(),
+            overload: arc_swap::ArcSwapOption::empty(),
             preview_superseded: AtomicU64::new(0),
             preview_sent: AtomicU64::new(0),
             preview_skipped: AtomicU64::new(0),
@@ -411,7 +416,7 @@ impl PipelineCounters {
         .max(0.000001);
         let captured = self.captured.load(Ordering::Relaxed);
         let processed = self.processed.load(Ordering::Relaxed);
-        serde_json::json!({
+        let mut snapshot = serde_json::json!({
             // The number of this capture: a new value means a new start.
             "run": self.run,
             "running": ended_us == 0, "elapsed_s": seconds,
@@ -457,7 +462,19 @@ impl PipelineCounters {
             "image_quality": self.image_quality.load_full().filter(|_| ended_us == 0)
                 .map(|quality| serde_json::json!(*quality)),
             "error": self.error.load_full().map(|error| (*error).clone()),
-        })
+        });
+        // Not in the macro above: it is at its recursion limit. A capture
+        // that ended has no current value.
+        let overload = self.overload.load_full().filter(|_| ended_us == 0);
+        snapshot["overload"] = overload.map_or(Value::Null, |check| {
+            serde_json::json!({
+                "frames": check.frames,
+                "dropped": check.damaged,
+                "pct": check.pct,
+                "warn": check.warn,
+            })
+        });
+        snapshot
     }
 }
 
