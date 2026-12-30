@@ -147,6 +147,14 @@ async fn fr_data_001_migration_to_version_13_keeps_the_shots() {
         }
     }
     assert!(sizes > 0, "shots with the series size of their preset");
+    // The session list has the name of the target since FR-REP-013.
+    for session in read["sessions"].as_array_mut().expect("sessions") {
+        let name = session.as_object_mut().expect("session");
+        assert_eq!(
+            name.remove("target_name"),
+            Some(json!("10 m Air Pistol (ISSF)"))
+        );
+    }
     assert_eq!(
         first_difference(&read, &expected, "$"),
         None,

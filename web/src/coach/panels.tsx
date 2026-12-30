@@ -2,6 +2,7 @@ import type { ComponentProps, ReactNode } from 'react';
 import { Plus } from 'lucide-react';
 import CompositeView from '../CompositeView';
 import { t } from '../i18n';
+import { statusText } from '../sessionWords';
 import { shotsOnFace } from '../sessionFace';
 import SensorValues from '../sensors/SensorValues';
 import SessionStats from '../SessionStats';
@@ -103,7 +104,9 @@ function SessionPanel({ context }: CoachPanelProps) {
     <div className="coach-session">
       <p className="coach-session-line">
         <strong>{snapshot.session_id ? snapshot.title : t('coach.noSession')}</strong>
-        <span className={`status-dot status-${snapshot.status}`}>{snapshot.status.toUpperCase()}</span>
+        <span className={`status-dot status-${snapshot.status}`}>
+          {statusText(snapshot.status).toUpperCase()}
+        </span>
         <span className="summary-clock">{context.clock}</span>
       </p>
       <div className="session-actions">

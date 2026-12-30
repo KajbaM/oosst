@@ -22,6 +22,7 @@ import './DiagnosticsView.css';
 import { storageAvailable } from './browserStorage';
 import { copyText } from './clipboard';
 import { t } from './i18n';
+import { inputText, statusText } from './sessionWords';
 import { UiModeSwitch, useUiMode } from './uiMode';
 import { useLoad } from './useLoad';
 
@@ -185,8 +186,8 @@ export default function DiagnosticsView({
           <Section title={t('diagnostics.session')} assessment={sessionHealth(doc)} technical>
             {session?.available ? (
               <>
-                <Row label={t('diagnostics.status')} value={session.status} />
-                <Row label={t('diagnostics.input')} value={session.input_mode} />
+                <Row label={t('diagnostics.status')} value={statusText(session.status)} />
+                <Row label={t('diagnostics.input')} value={inputText(session.input_mode)} />
                 <Row label={t('diagnostics.shots')} value={session.shots} />
                 <Row label={t('diagnostics.aimEvents')} value={session.aim_events} />
                 <Row label={t('diagnostics.tracePointsPending')} value={session.trace_points_pending} />

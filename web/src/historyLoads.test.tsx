@@ -305,4 +305,28 @@ describe('NFR-USA-009 the loads of the History view', () => {
     expect(container.querySelector<HTMLElement>('#history-panel-sessions')?.hidden).toBe(false);
     expect(container.querySelector('.history-session-heading h2')?.textContent).toBe('Session b');
   });
+
+  it('fr_rep_013_the_list_shows_and_finds_the_name_of_the_target', async () => {
+    const list = [
+      { ...session('a'), target_id: 'custom_0193a', target_name: 'Club 25 m' },
+      { ...session('b'), target_name: null, status: 'recovered' },
+    ];
+    await open((path) => (path === '/api/v1/history/sessions' ? list : library(path)));
+    const text = () => container.querySelector('.history-library')?.textContent ?? '';
+    expect(text()).toContain('Club 25 m · camera');
+    expect(text()).not.toContain('custom');
+    expect(text()).toContain('issf 10m air pistol · camera');
+    expect(text()).toContain('recovered');
+    const search = container.querySelector<HTMLInputElement>('input[type="search"]')!;
+    const enter = (value: string) => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, value);
+      act(() => void search.dispatchEvent(new Event('input', { bubbles: true })));
+    };
+    enter('club 25');
+    expect(text()).toContain('Session a');
+    expect(text()).not.toContain('Session b');
+    enter('air pistol');
+    expect(text()).toContain('Session b');
+    expect(text()).not.toContain('Session a');
+  });
 });

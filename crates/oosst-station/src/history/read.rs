@@ -26,8 +26,12 @@ impl HistoryStore {
             let started: String = row.get("started_utc").map_err(error)?;
             let updated: String = row.get("updated_utc").map_err(error)?;
             let lane: Option<String> = row.get("lane").map_err(error)?;
+            // The stored copy of the target has the name, also after a delete
+            // of the target (FR-REP-013). A damaged copy does not hide the session.
+            let target_name: Option<String> = row.get("target_name").ok().flatten();
             let analysis = result_analysis(&snapshot, true);
             sessions.push(json!({"id":snapshot.session_id,"title":snapshot.title,"target_id":snapshot.target_id,
+                "target_name":target_name,
                 "input_mode":snapshot.input_mode,"status":snapshot.status,"elapsed_us":snapshot.elapsed_us,
                 "started_utc":started,"updated_utc":updated,"analysis":analysis,"lane":lane_value(lane),
                 "notes":snapshot.notes,"tags":snapshot.tags,"conditions":snapshot.conditions,
@@ -215,7 +219,10 @@ pub(super) fn listed_sessions(
 ) -> Result<(), String> {
     let mut statement = connection
         .prepare(&format!(
-            "SELECT id,snapshot_json,started_utc,updated_utc,{LANE_SQL} AS lane FROM session
+            "SELECT id,snapshot_json,started_utc,updated_utc,{LANE_SQL} AS lane,
+            CASE WHEN json_valid(target_json) THEN json_extract(target_json,'$.name') END
+                AS target_name
+            FROM session
             WHERE status!='discarded' AND (?1 IS NULL OR started_utc>=?1)
             AND (?2 IS NULL OR started_utc<?2) ORDER BY started_utc DESC,id DESC"
         ))
