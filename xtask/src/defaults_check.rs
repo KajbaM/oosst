@@ -60,7 +60,7 @@ const ALLOWED: [(&str, &str, &str); 4] = [
         "not a duplicate: the docs/08 §10 synthetic test image size, not a camera mode",
     ),
     (
-        "web/src/TargetView.tsx",
+        "web/src/useTargetZoom.ts",
         "zoom",
         "not a duplicate: live.zoom is the manual zoom factor, not the display.zoom fit mode",
     ),
