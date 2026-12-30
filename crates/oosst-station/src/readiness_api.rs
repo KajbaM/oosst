@@ -187,6 +187,27 @@ fn warning_json(warnings: &[CalibrationWarning]) -> Value {
     json!(warnings)
 }
 
+/// The calibration item of a station with simulated devices (FR-PRO-003).
+/// The simulated camera uses the calibration of the scenario, and the station
+/// stores no version of it (`calibration_sync`). `None` with a real camera,
+/// with a version of the wizard, and without a scale for the target: then the
+/// versions of the library decide.
+fn simulated_calibration(state: &AppState, target_id: &str, max_age_days: u32) -> Option<Value> {
+    let settings = &state.camera_settings;
+    settings.simulator()?;
+    if settings.calibration_version(target_id).is_some() || !settings.has_scale(target_id) {
+        return None;
+    }
+    Some(json!({
+        "status": "ok",
+        "warnings": [],
+        "age_days": null,
+        "version_id": null,
+        "max_age_days": max_age_days,
+        "simulated": true,
+    }))
+}
+
 /// `GET /api/v1/readiness?target_id=…`.
 pub async fn readiness(
     State(state): State<AppState>,
@@ -214,12 +235,15 @@ pub async fn readiness(
     let black_radius_mm = crate::target_data(&target_id)
         .and_then(|json| serde_json::from_str::<oosst_core::Target>(&json).ok())
         .map(|target| target.black.diameter_mm / 2.0);
+    let simulated = simulated_calibration(&state, &target_id, max_age_days);
     let history = state.history.clone();
     let now_s = unix_now_s();
     let (calibration, disk) = blocking(move || {
         let Some(history) = history else {
             return Ok((
-                json!({"status": "fail", "warnings": [{"kind": "missing"}], "age_days": null}),
+                simulated.unwrap_or_else(
+                    || json!({"status": "fail", "warnings": [{"kind": "missing"}], "age_days": null}),
+                ),
                 json!({"status": "fail", "free_bytes": null, "min_free_bytes": u64::from(min_free_mb) * 1024 * 1024}),
             ));
         };
@@ -269,6 +293,7 @@ pub async fn readiness(
             "version_id": version.as_ref().map(|version| version["id"].clone()),
             "max_age_days": max_age_days,
         });
+        let calibration = simulated.unwrap_or(calibration);
         // SQLite uses the pages of deleted sessions again (NFR-REL-014).
         let room = history.room_bytes();
         let free = room.map(|(free, reusable)| free.saturating_add(reusable));

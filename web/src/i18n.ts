@@ -2569,6 +2569,7 @@ const en = {
   'readiness.calibration.target_size':
     'The black of the target has another diameter than at the scale lock. Lock the scale again.',
   'readiness.calibration.ready': 'Calibrated {days} days ago',
+  'readiness.calibration.simulated': 'Ready. The simulated camera needs no calibration.',
   'readiness.disk.free': '{free} free',
   'readiness.disk.low':
     'Only {free} free (minimum {min}). Free some space or export and delete old sessions.',

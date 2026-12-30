@@ -14,7 +14,8 @@ import './StartGuide.css';
  * The start guide of the Live view (FR-UI-010, docs/13 §3.1) for a station
  * whose camera setup is not complete. It has two choices: a demo with the
  * simulated shooter, and the next step of the camera setup. The guide
- * closes when the setup is complete or when the user hides it.
+ * closes when the setup is complete or when the user hides it. A station
+ * with simulated devices has a complete setup, and its guide has the demo only.
  */
 export default function StartGuide({
   readiness,
@@ -71,33 +72,31 @@ export default function StartGuide({
           <Play size={15} aria-hidden="true" /> {t('guide.tryButton')}
         </button>
       </div>
-      <div className="start-guide-choice">
-        <h2>{t('guide.setupHeading')}</h2>
-        <ol aria-label={t('guide.steps')}>
-          {CAMERA_SESSION_ITEMS.map((key) => {
-            const done = !missing.includes(key);
-            return (
-              <li key={key} data-done={done} aria-current={key === next ? 'step' : undefined}>
-                {done ? <Check size={14} aria-hidden="true" /> : <Circle size={14} aria-hidden="true" />}
-                {t(`readiness.${key}`)}
-                <span className="start-guide-state">{t(done ? 'guide.stepDone' : 'guide.stepOpen')}</span>
-              </li>
-            );
-          })}
-        </ol>
-        {next && (
-          <>
-            <p>{lines[next]}</p>
-            <button
-              type="button"
-              className="button button-secondary"
-              onClick={() => onOpenSettings(readinessGroup(next))}
-            >
-              <Camera size={15} aria-hidden="true" /> {t(`session.fix.${next}`)}
-            </button>
-          </>
-        )}
-      </div>
+      {next && (
+        <div className="start-guide-choice">
+          <h2>{t('guide.setupHeading')}</h2>
+          <ol aria-label={t('guide.steps')}>
+            {CAMERA_SESSION_ITEMS.map((key) => {
+              const done = !missing.includes(key);
+              return (
+                <li key={key} data-done={done} aria-current={key === next ? 'step' : undefined}>
+                  {done ? <Check size={14} aria-hidden="true" /> : <Circle size={14} aria-hidden="true" />}
+                  {t(`readiness.${key}`)}
+                  <span className="start-guide-state">{t(done ? 'guide.stepDone' : 'guide.stepOpen')}</span>
+                </li>
+              );
+            })}
+          </ol>
+          <p>{lines[next]}</p>
+          <button
+            type="button"
+            className="button button-secondary"
+            onClick={() => onOpenSettings(readinessGroup(next))}
+          >
+            <Camera size={15} aria-hidden="true" /> {t(`session.fix.${next}`)}
+          </button>
+        </div>
+      )}
       <button
         type="button"
         className="button button-secondary icon-button start-guide-hide"

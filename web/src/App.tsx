@@ -817,19 +817,23 @@ export default function App() {
   });
   // FR-UI-010: before the first session, a station without a complete camera
   // setup shows the start guide. It tells the next step, so there is no line.
+  // A station with simulated devices is ready, and its guide offers the demo.
   const [guideHidden] = useGuideHidden();
+  const missing = readiness.readiness ? missingForCamera(readiness.readiness).length : 0;
   const guide =
     !guideHidden &&
     !snapshot.session_id &&
     can('session.new') &&
     controlAccess.calibrationWizard &&
     readiness.readiness !== null &&
-    missingForCamera(readiness.readiness).length > 0
+    (missing > 0 || readiness.readiness.calibration.simulated)
       ? readiness.readiness
       : null;
   // FR-PRO-003: a failed item gives one Live banner line with one "Open settings".
   const line =
-    view === 'live' && !guide && readiness.readiness ? readinessLine(readiness.readiness, formatBytes) : null;
+    view === 'live' && (!guide || missing === 0) && readiness.readiness
+      ? readinessLine(readiness.readiness, formatBytes)
+      : null;
   const banners: Banner[] = withReadinessLine(
     stationBanners({
       doc: status.doc,
