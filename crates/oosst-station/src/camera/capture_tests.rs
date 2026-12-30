@@ -27,6 +27,8 @@ struct Scripted {
     fault: Option<u32>,
     /// The end of the script is a panic of the source.
     panics: bool,
+    /// The source waits for the pipeline, as the dataset camera.
+    lossless: bool,
     /// The bytes of each frame.
     image: Vec<u8>,
     /// The name of the thread that read the last frame.
@@ -49,6 +51,7 @@ impl Scripted {
             damaged: Vec::new(),
             fault: None,
             panics: false,
+            lossless: false,
             image: vec![128; (width * height) as usize],
             reader: std::sync::Arc::default(),
         })
@@ -87,6 +90,10 @@ impl FrameSource for Scripted {
 
     fn driver_origin_us(&self, _origin: Instant) -> Option<i64> {
         None
+    }
+
+    fn lossless(&self) -> bool {
+        self.lossless
     }
 }
 
@@ -592,4 +599,50 @@ fn count_captured(settings: &CameraSettingsStore) -> u64 {
         &settings.performance_for(ID).expect("performance"),
         "captured",
     )
+}
+
+/// FR-DATA-009 "Replay with a slow input loop": the input loop of a replay
+/// can wait longer than the history ring holds, for example for a slow
+/// disk. The vision thread then waits, and the session gets each sample.
+#[test]
+fn fr_data_009_a_replay_waits_for_the_input_loop() {
+    const FRAMES: u32 = 1_500;
+    let settings = CameraSettingsStore::with_test_frames(&[]);
+    settings.finish_test_capture(ID);
+    let settings = std::sync::Arc::new(settings);
+    let mut source = Scripted::new(32, 32, (0..FRAMES).collect(), Duration::ZERO);
+    source.lossless = true;
+    settings.set_test_source(source);
+    super::ensure_session_capture(ID.to_owned(), std::sync::Arc::clone(&settings))
+        .expect("the capture starts");
+    let counters = std::sync::Arc::clone(&settings.performance.read().expect("performance")[ID]);
+    let released = || counters.released_end.load(Ordering::Acquire);
+    let (mut last, mut numbers) = (None, Vec::new());
+    let started = Instant::now();
+    while numbers.len() < FRAMES as usize && started.elapsed() < Duration::from_secs(30) {
+        // The input loop reads only when the vision thread stands still.
+        let mut end = 0;
+        while end == 0 || end != released() {
+            end = released();
+            std::thread::sleep(Duration::from_millis(30));
+        }
+        let aims = settings.live_aims_since(ID, "issf_10m_air_pistol", last, None);
+        last = aims.latest;
+        numbers.extend(aims.samples.iter().map(|sample| sample.sample.seq));
+    }
+    assert_eq!(counters.forward_overruns.load(Ordering::Relaxed), 0);
+    assert_eq!(numbers, (0..u64::from(FRAMES)).collect::<Vec<_>>());
+}
+
+/// FR-DATA-009: when the session ends, nobody reads the samples, and a
+/// preview of the same capture goes on.
+#[test]
+fn fr_data_009_only_a_session_makes_the_vision_thread_wait() {
+    let counters = super::PipelineCounters::default();
+    counters.released_end.store(256, Ordering::Release);
+    assert!(!counters.reader_is_late());
+    counters.session_capture.store(true, Ordering::Release);
+    assert!(counters.reader_is_late());
+    counters.forwarded_end.store(1, Ordering::Release);
+    assert!(!counters.reader_is_late());
 }

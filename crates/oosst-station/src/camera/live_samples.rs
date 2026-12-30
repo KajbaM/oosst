@@ -169,6 +169,9 @@ impl CameraSettingsStore {
         counters
             .forward_overruns
             .fetch_add(released.overwritten, Ordering::Relaxed);
+        if let Some(newest) = released.newest {
+            counters.forwarded_end.store(newest + 1, Ordering::Release);
+        }
         let newest = counters.newest_released();
         result.last_sample_at = newest.as_ref().map(|sample| sample.at);
         result.last_release_at = newest.map(|sample| sample.vision_end);

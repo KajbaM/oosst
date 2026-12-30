@@ -131,6 +131,8 @@ pub(super) struct PipelineCounters {
     /// Samples that the vision thread overwrote in the history ring before
     /// the input loop forwarded them to the session actor (A10).
     pub(super) forward_overruns: AtomicU64,
+    /// The end of the samples that the input loop has read.
+    pub(super) forwarded_end: AtomicU64,
     /// Time from the device open to the first frame, µs (0 before it).
     pub(super) first_frame_us: AtomicU64,
     /// Time from the device open to the newest frame read, µs (0 before the
@@ -194,6 +196,7 @@ impl Default for PipelineCounters {
             delivered_fps_bits: AtomicU64::new(f64::NAN.to_bits()),
             error: arc_swap::ArcSwapOption::empty(),
             forward_overruns: AtomicU64::new(0),
+            forwarded_end: AtomicU64::new(0),
             first_frame_us: AtomicU64::new(0),
             last_read_us: AtomicU64::new(0),
             max_read_gap_us: AtomicU64::new(0),
@@ -281,6 +284,18 @@ impl PipelineCounters {
     pub(super) fn newest_released(&self) -> Option<Arc<TimedDetection>> {
         let newest = self.released_end.load(Ordering::Acquire).checked_sub(1)?;
         self.slot(newest).load_full()
+    }
+
+    /// True when a session reads the samples and half of the history ring
+    /// waits for the input loop. The vision thread of a lossless source then
+    /// waits (FR-DATA-009): the other half holds the samples that the
+    /// tracker releases as one group.
+    pub(super) fn reader_is_late(&self) -> bool {
+        let waiting = self
+            .released_end
+            .load(Ordering::Acquire)
+            .saturating_sub(self.forwarded_end.load(Ordering::Acquire));
+        waiting >= self.history.len() as u64 / 2 && self.session_capture.load(Ordering::Acquire)
     }
 
     /// The released samples after the number `after`, or all samples in the
