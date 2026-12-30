@@ -754,6 +754,29 @@ fn fr_trk_002_tracker_emits_episode_boundaries_with_trace_gap() {
     assert!(run.out[0].segment_start && !run.out[1].segment_start);
 }
 
+/// Lost frames while the gun is on the target lower the tracking quality.
+/// The time with the gun away from the target does not.
+#[test]
+fn fr_trk_005_only_lost_frames_in_the_aim_count() {
+    let trace_gap = i64::from(Settings::default().trace.trace_gap_ms) * 1_000;
+    let away = trace_gap / PERIOD;
+    for (lost, counted) in [(0, 0), (1, 1), (20, 20), (away - 1, away - 1), (away, 0)] {
+        let mut run = Run::new(config(LOCKED, true));
+        let mut frames = |count: i64, found: bool| {
+            for _ in 0..count {
+                let disc = found.then(|| cand(300.0, 200.0, 20.0, 0.9));
+                run.frame(disc.into_iter().collect());
+            }
+            run.tracker.counters().lost_in_aim
+        };
+        // The gun is not on the target yet.
+        frames(30, false);
+        frames(10, true);
+        assert_eq!(frames(lost, false), 0, "the loss did not end");
+        assert_eq!(frames(10, true), counted as u64, "{lost} lost frames");
+    }
+}
+
 #[test]
 fn fr_trk_002_end_episode_flushes_the_held_sample_first() {
     let mut run = Run::new(config(LOCKED, true));

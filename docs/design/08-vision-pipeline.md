@@ -215,6 +215,7 @@ This adds exactly one frame of latency (10 ms at 100 fps). The live view may dra
 - `interp_max_ms` (default `2.5 × frame_period`): gaps up to this length are filled by linear interpolation for **metric** computations only. Filled samples are flagged `interpolated`. The shot metrics count a short gap as covered time with their own limit, 2.5 × the median sample period of the shot (`11` §1). The live and replay views draw them dashed (`display.show_interpolated`, default dashed).
 - The tracker marks a released valid sample with `interpolated_join` when it joins the previous valid sample across a gap of at most `interp_max_ms`. The views draw that join dashed. `gaps::metric_samples` fills the same gap for metrics.
 - Every gap is counted. The status footer shows `tracking quality = valid_samples / expected_samples` over the last 10 s.
+  *Revised 2026-12-30 (`tracking-quality-aim`, FR-TRK-005):* a frame without a valid sample is an expected sample only when valid samples come before and after it, at most `trace.trace_gap_ms` apart (counter `lost_in_aim`). Before, each processed frame was an expected sample. The time with the gun down between two shots then gave a value of 40 % to 60 % at the level `error`, although the tracking had no fault. Without a target for 10 s, the footer shows "--".
 
 ### 6.4 Prediction filter
 A 2D constant-velocity Kalman filter in **pixel space** predicts the next centre, for ROI placement and the jump gate.

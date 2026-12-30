@@ -307,8 +307,9 @@ pub struct TrackingQuality {
     pub pct: f64,
 }
 
-/// `valid / expected` in percent (camera: valid tracker samples over
-/// processed frames in the window); `None` without expected samples.
+/// `valid / expected` in percent (camera: valid tracker samples over these
+/// samples plus the lost ones while the gun is on the target, in the
+/// window); `None` without expected samples.
 pub fn tracking_quality(valid: u64, expected: u64) -> Option<TrackingQuality> {
     (expected > 0).then(|| TrackingQuality {
         valid: valid.min(expected),

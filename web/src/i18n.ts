@@ -1650,7 +1650,7 @@ const en = {
   'status.droppedMissingFramesOver': 'Dropped or missing frames over the last 60 s',
   'status.track': 'track',
   'status.trackingQualityValidSamples':
-    'Tracking quality: valid samples / processed frames over the last 10 s',
+    'Tracking quality: frames with a valid sample while the gun is on the target, over the last 10 s',
   'status.trackingQualityReceivedSamples':
     'Tracking quality: received samples / expected samples of the live trace over the last 10 s',
   'status.lat': 'lat',

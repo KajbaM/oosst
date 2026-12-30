@@ -105,7 +105,7 @@ function counters(doc: StationDiagnostics): Counters | null {
     processed: performance.processed,
     drops: cameraDrops(performance) + (tracker.dropped_frames ?? 0),
     valid: tracker.valid ?? 0,
-    tracked: tracker.processed ?? 0,
+    tracked: (tracker.valid ?? 0) + (tracker.lost_in_aim ?? 0),
   };
 }
 

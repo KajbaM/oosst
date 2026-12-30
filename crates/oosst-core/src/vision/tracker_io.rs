@@ -123,6 +123,11 @@ pub struct TrackerCounters {
     /// Samples that failed a gate or had no candidate.
     pub rejected: u64,
     pub spikes: u64,
+    /// Samples that are not valid between two valid samples at most
+    /// `trace.trace_gap_ms` apart: the part of `rejected` and `spikes` while
+    /// the gun is on the target (FR-TRK-005).
+    #[serde(default)]
+    pub lost_in_aim: u64,
     /// Per-reason counts (a sample may fail several gates).
     pub rej_confidence: u64,
     /// The part of `rej_confidence` with a confidence below
