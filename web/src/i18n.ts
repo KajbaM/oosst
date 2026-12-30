@@ -2530,6 +2530,7 @@ const en = {
   'readiness.microphone.selected': 'Selected. It opens when a session starts.',
   'readiness.microphone.stopped': 'The sound capture is stopped. Start it in Settings.',
   'readiness.microphone.ready': 'Running',
+  'readiness.microphone.running': 'Running: {name}',
   'readiness.calibration.missing': 'No calibration for this target. Run the calibration wizard.',
   'readiness.calibration.target_changed':
     'The camera is calibrated for another target. Run the calibration wizard for this target.',
