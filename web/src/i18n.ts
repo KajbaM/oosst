@@ -1832,6 +1832,7 @@ const en = {
   'target.mpiCross': 'MPI cross',
   'target.enclosingCircle': 'Enclosing circle',
   'target.extremeSpread': 'Extreme spread',
+  'target.r50Circle': 'R50 circle',
   'target.fitCard': 'Fit card',
   'target.fitScoringArea': 'Fit scoring area',
   'target.fitBlack': 'Fit black',

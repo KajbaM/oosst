@@ -6,6 +6,8 @@ import { act, useLayoutEffect, type ComponentProps } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { initSync } from '../pkg/oosst_wasm';
+import DraftNumber from './DraftNumber';
+import { t } from './i18n';
 import TargetView from './TargetView';
 import { TraceSegments } from './traceSegments';
 import { drawShots } from './targetRenderer';
@@ -16,6 +18,12 @@ import type { Shot, Target, TraceRender, TraceState } from './types';
 vi.mock('./targetRenderer', async (original) => {
   const actual = await original<typeof import('./targetRenderer')>();
   return { ...actual, drawShots: vi.fn(actual.drawShots) };
+});
+
+// Counts how often the panel "Display options" draws its number fields.
+vi.mock('./DraftNumber', async (original) => {
+  const actual = await original<typeof import('./DraftNumber')>();
+  return { ...actual, default: vi.fn(actual.default) };
 });
 
 declare global {
@@ -304,5 +312,31 @@ describe('NFR-PERF-015 the shot markers in a replay', () => {
     frame(100);
     frame(20);
     expect(counts()).toEqual([...start, 1, 2]);
+  });
+});
+
+describe('NFR-PERF-015 the panel "Display options"', () => {
+  it('nfr_perf_015_a_new_trace_frame_does_not_draw_the_panel_again', () => {
+    localStorage.setItem('oosst.v1.view.ui_mode', 'advanced');
+    const drawn = vi.mocked(DraftNumber);
+    drawn.mockClear();
+    show({ trace: episode(0) });
+    const panelDraws = () =>
+      drawn.mock.calls.filter(([props]) => props['aria-label'] === t('target.maxTraceLengthS')).length;
+    expect(panelDraws()).toBe(1);
+    for (let index = 1; index <= 5; index += 1) show({ trace: episode(index) });
+    expect(canvas().dataset.traceFirstUs).toBe('5');
+    expect(panelDraws()).toBe(1);
+  });
+
+  it('fr_set_006_a_choice_in_the_panel_changes_the_target_view', () => {
+    localStorage.setItem('oosst.v1.view.ui_mode', 'advanced');
+    show({ trace: episode(0) });
+    const rings = () =>
+      container.querySelector<HTMLInputElement>('.display-options [data-setting-key="display.show_rings"]')!;
+    const before = canvas().dataset.showRings;
+    act(() => rings().click());
+    expect(rings().checked).toBe(false);
+    expect(canvas().dataset.showRings).not.toBe(before);
   });
 });

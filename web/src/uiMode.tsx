@@ -118,6 +118,12 @@ function useReport(changed: readonly string[]): void {
   useEffect(() => () => registry?.forget(id), [registry, id]);
 }
 
+/** Returns whether the mode of this browser shows a settings key. */
+export function useShowsSetting(): (path: string) => boolean {
+  const [mode] = useUiMode();
+  return (path) => showsSetting(mode, path);
+}
+
 /**
  * Reports the settings of `paths` that the mode hides and that are not the
  * default, to the nearest `HiddenSettingsGroup`. Returns whether the mode
