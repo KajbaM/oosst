@@ -198,7 +198,8 @@ struct Counters {
     processed: u64,
     /// Frames lost in the driver, the pipeline or the tracker.
     drops: u64,
-    /// Valid tracker samples and processed tracker frames.
+    /// Valid tracker samples, and these samples plus the lost ones while the
+    /// gun is on the target (FR-TRK-005).
     valid: u64,
     tracked: u64,
     /// The cumulative arrival latency histogram (FR-CAP-003).
@@ -226,7 +227,7 @@ impl Counters {
             .sum::<u64>()
                 + count(tracker, "dropped_frames"),
             valid: count(tracker, "valid"),
-            tracked: count(tracker, "processed"),
+            tracked: count(tracker, "valid") + count(tracker, "lost_in_aim"),
             arrival: {
                 let mut bins = [0; crate::camera::ARRIVAL_BINS];
                 for (bin, value) in bins.iter_mut().zip(
@@ -453,7 +454,9 @@ mod tests {
     fn performance(captured: u64, drops: u64, valid: u64, tracked: u64) -> Value {
         json!({"captured": captured, "processed": captured, "pipeline_drops": drops,
             "decode_errors": 0, "driver_gaps": 0, "backpressure_drops": 0, "preview_errors": 0,
-            "tracker": {"valid": valid, "processed": tracked, "dropped_frames": 0}})
+            // The tracker also processes the frames without a target.
+            "tracker": {"valid": valid, "lost_in_aim": tracked - valid,
+                "processed": 2 * tracked, "dropped_frames": 0}})
     }
 
     #[test]

@@ -598,6 +598,12 @@ impl Tracker {
         }
         let interpolated_join = self.joins(&sample, observation.segment_start);
         if sample.is_valid() {
+            // After a longer time, the gun was away from the target.
+            let trace_gap_us = self.config.aiming.trace_gap_us;
+            let in_aim = |last: i64| sample.t_us.saturating_sub(last) <= trace_gap_us;
+            if self.last_released_valid_us.is_some_and(in_aim) {
+                self.counters.lost_in_aim += u64::from(self.not_valid_since);
+            }
             self.last_released_valid_us = Some(sample.t_us);
             self.not_valid_since = 0;
         } else {

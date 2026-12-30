@@ -133,7 +133,8 @@ test('FR-UI-001 FR-TRK-005 footer shows station health with warning levels', asy
   await page.route('**/api/v1/diagnostics', async (route) => {
     const real = (await (await route.fetch()).json()) as Record<string, unknown>;
     polls += 1;
-    // Tracker: 1000 processed frames per poll, 900 valid (90 % < 98 %).
+    // Tracker: 900 valid samples and 100 lost ones in the aim per poll (90 % < 98 %).
+    // The other frames have no target.
     real.camera = {
       selected_device_id: 'cam-a',
       performance: {
@@ -146,7 +147,12 @@ test('FR-UI-001 FR-TRK-005 footer shows station health with warning levels', asy
         preview_fps: 0,
         processing_mean_us: 80_000,
         detections: polls * 200,
-        tracker: { processed: polls * 1000, valid: polls * 900, dropped_frames: polls },
+        tracker: {
+          processed: polls * 3000,
+          valid: polls * 900,
+          lost_in_aim: polls * 100,
+          dropped_frames: polls,
+        },
         driver_gaps: 0,
         pipeline_drops: 0,
         decode_errors: 0,
