@@ -78,6 +78,43 @@ fn fr_shot_009_a_snippet_without_a_decision_is_counted_and_published() {
     assert!(actor.publish_pending);
 }
 
+/// FR-SHOT-009 "Sound that belongs to no session", FR-DATA-005: a sound
+/// after the end, or in a simulator session, changes no session. The
+/// station does not write the ended session again.
+#[test]
+fn fr_shot_009_a_sound_that_belongs_to_no_session_changes_no_session() {
+    let mut ended = camera_actor();
+    ended.action("session.end", &Value::Null).expect("ended");
+    let (events, _) = broadcast::channel(4096);
+    let mut simulated = Actor::new(events);
+    simulated
+        .new_session(spec("sim", &default_target(), "simulator"))
+        .expect("session");
+    for mut actor in [ended, simulated] {
+        actor.dirty = false;
+        actor.publish_pending = false;
+        for id in 0..40 {
+            actor.audio_snippet(id, 48_000, Arc::new(vec![0; 8]));
+        }
+        assert_eq!(actor.snapshot.snippets_dropped, 0);
+        assert!(!actor.dirty, "{}", actor.snapshot.status);
+        assert!(!actor.publish_pending, "{}", actor.snapshot.status);
+    }
+}
+
+/// FR-SHOT-009: the decision of a sound just before the end comes after the
+/// end. The session still gets its snippet.
+#[test]
+fn fr_shot_009_a_snippet_of_the_last_sound_is_stored_after_the_end() {
+    let mut actor = camera_actor();
+    actor.action("session.end", &Value::Null).expect("ended");
+    actor.audio_snippet(1, 48_000, Arc::new(vec![0; 8]));
+    assert!(actor.pending_snippets.is_empty());
+    actor.record_audio_rejection(Instant::now(), meta(1), "level".into(), "quiet".into());
+    assert_eq!(actor.pending_snippets.len(), 1);
+    assert_eq!(actor.snapshot.snippets_stored, 1);
+}
+
 /// A10, docs/12 §8: the station gates and the engine refuse shots with the
 /// same reason. Each decision counts.
 #[test]

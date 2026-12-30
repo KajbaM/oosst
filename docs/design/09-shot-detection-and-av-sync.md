@@ -288,6 +288,7 @@ Measured on 478 recorded shots of an air pistol at 83 fps: the correction would 
 ## 8. Audio snippets (diagnostics and learning)
 - With `audio.save_snippets` = `accepted+rejected` (default; options `off`, `accepted`), a snippet of [t_onset − 200 ms, t_onset + 400 ms] is stored as 16-bit PCM for each candidate.
 - Rejected snippets are capped at 300 per session.
+- *Added 2026-12-30 (`quiet-ended-session`).* The microphone can stay on after a session, for example with `--simulate` or on the Sound page. A sound at that time belongs to no session: its snippet does not change `snippets_dropped`, and the station does not write the ended session again.
 - Snippets are used for the event-log waveform view, fingerprint training, the threshold what-if replay, and golden-dataset creation.
 
 ## 9. Live audio indicators (UI)
