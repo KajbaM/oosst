@@ -180,6 +180,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 12 §4 · Origin: `docs/archive/04-f
 - **WHEN** a history job derives a shot whose target the station does not know
 - **THEN** the shot keeps its stored score and metrics
 
+#### Scenario: An automatic recompute is not a change of the user
+- **WHEN** the station starts with an ended session that has another `computed_with` and metrics with the control time 700 ms, or imports such a session (`crates/oosst-station/src/history/tests_import.rs`)
+- **THEN** the metrics keep the control time 700 ms, and after the start `updated_utc` stays the same, so the range hub sees no change; a recompute that the user starts sets `updated_utc`
+
 ### Requirement: FR-SCO-010 Both integer and decimal values stored for every shot
 The station SHALL store the integer and the decimal score (tenths) of every shot. Each browser SHALL select its score display, decimal or integer (`oosst.v1.view.live.score_mode`), with a switch in Live, Coach, History, the hub and Settings. The scores, totals, averages and bests SHALL follow it. In the integer mode the core SHALL compute them from whole points.
 

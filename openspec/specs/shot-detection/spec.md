@@ -126,7 +126,7 @@ Priority: M (Must) · Milestone: M3/M4 · Ref: 09 §5 · Origin: `docs/archive/0
 - **THEN** the first sound is rejected with `relative_level`, the second with `refractory`, the three shots are accepted (G5 `skipped` for the first), and the last sound is rejected with `relative_level`
 
 ### Requirement: FR-SHOT-006 Decision timing within NFR-LAT-004
-The station SHALL decide a candidate when an aim sample with `t ≥ t_shot` arrives (with G7 on: `t ≥ t_shot + shot.confirm_window_ms`), or at the timeout `t_shot + max(interp_max, confirm_window if G7) + 50 ms`. It SHALL send `shot.created` at the decision and `shot.updated` after the post-shot window.
+The station SHALL decide a candidate when an aim sample with `t ≥ t_shot` arrives (with G7 on: `t ≥ t_shot + shot.confirm_window_ms`), or at the timeout `t_shot + max(interp_max, confirm_window if G7) + 50 ms`. When the camera already gave such a frame, the timeout SHALL be 500 ms later. The station SHALL send `shot.created` at the decision and `shot.updated` after the post-shot window.
 
 Priority: M (Must) · Milestone: M4 · Ref: 09 §5.2 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -153,6 +153,10 @@ Priority: M (Must) · Milestone: M4 · Ref: 09 §5.2 · Origin: `docs/archive/04
 #### Scenario: The decision waits for the frame after the shot time
 - **WHEN** a sound comes at a frame time, the A/V offset is +14 ms, the camera gives 100 fps and the trace moves with at most 25 mm/s (AT-SHOT-11, `crates/oosst-station/src/shot_decision.rs`)
 - **THEN** the frame 10 ms after the sound does not decide, the frame 20 ms after the sound decides with `timing` `aim_sample` and `pos_approx` false, and the position error is at most 0.05 mm
+
+#### Scenario: Late sample of a slow pipeline
+- **WHEN** 250 ms after the shot the camera gave frames after the shot, but the newest aim sample is 20 ms before the shot (`crates/oosst-station/src/shot_decision.rs`)
+- **THEN** the decider waits, and the first aim sample after the shot decides with `timing` `aim_sample` and `pos_approx` false; without a sample the timeout is 500 ms later
 
 ### Requirement: FR-SHOT-007 Shot time = onset + A/V offset + per-fire-kind delay
 The station SHALL compute the shot time as `t_shot = t_onset + av_offset_us + shot.delay_us[fire_kind]` with the core function `shot_time_us`, where the fire kind (`dry` or `live`) is the label of the candidate (FR-SHOT-015). The A/V offset SHALL be the same for all targets of the equipment profile and camera, in their calibration versions and in the app setting.
@@ -193,7 +197,7 @@ Priority: M (Must) · Milestone: M4 · Ref: 09 §7 · Origin: `docs/archive/04-f
 - **THEN** a shot at 120 ms is `Approx` at the sample of 100 ms (`pos_approx`), and a shot at 150 ms is `Unscored`
 
 #### Scenario: Properties
-- **WHEN** a shot time is equal to a sample time, or is between two samples within `gap_break`
+- **WHEN** a shot time is equal to a sample time, or is between two samples within `gap_break` without the recoil correction (FR-SHOT-016)
 - **THEN** the position is that sample with weight 0, or a point on the segment between the samples with a weight in [0, 1]
 
 #### Scenario: Camera history
@@ -240,6 +244,10 @@ Priority: S (Should) · Milestone: M4 · Ref: 09 §8 · Origin: `docs/archive/04
 #### Scenario: Rejection counts of gates and engine
 - **WHEN** the sound gates refuse 5 sounds with `preview` and the engine then refuses a manual camera shot with `preview`
 - **THEN** the session has 6 sound events and the count 6 for `preview`
+
+#### Scenario: Sound that belongs to no session
+- **WHEN** 40 snippets come after the end of a camera session, or during a simulator session (`crates/oosst-station/src/session_actor/tests_storage.rs`)
+- **THEN** `snippets_dropped` stays 0, the station does not write the session again, and `updated_utc` does not change
 
 ### Requirement: FR-SHOT-013 Live audio meter
 The Settings view SHALL show a live audio meter with the level, the noise floor, the effective trigger level, a peak hold of 1.5 s with a reset button, and a dot for each recent decision coloured by decision with the reason in the tooltip. Under the meter it SHALL show a 5 s scrolling envelope plot.
@@ -444,3 +452,40 @@ Priority: M (Must) · Milestone: M9 · Ref: 09 §5
 #### Scenario: Limits
 - **WHEN** a gap without frames is longer than `trace.trace_gap_ms`, or the time with a visible target before and after the gap is less than `shot.min_tracking_before_ms` (`crates/oosst-core/src/audio/context.rs`)
 - **THEN** G4 fails
+
+### Requirement: FR-SHOT-016 Optional recoil correction of the shot position
+With `trace.recoil_correction` on (default off), a live shot SHALL take its position from the path of the samples before the shot when the next valid sample is more than 6 × the usual distance of the last 400 ms from this path, and more than 1 nominal mm. A dry shot, or fewer than 8 usual distances, SHALL use FR-SHOT-008 without change.
+
+Priority: S (Should) · Milestone: M4 · Ref: 09 §7
+
+#### Scenario: The correction is off
+- **WHEN** the setting has its default value, a shot is 5 ms after the last frame, and the next frame is 60 mm higher
+- **THEN** the position is the linear interpolation between the two frames with the weight 0.5
+
+#### Scenario: Muzzle flip in the next frame
+- **WHEN** the setting is on, the aim moves 0.1 mm for each frame of 10 ms, a shot is 5 ms after the last frame, and the next frame is 60 mm higher
+- **THEN** the position is on the path of the frames before the shot, and the record has these frames with the weight 1.25
+
+#### Scenario: Dry shot
+- **WHEN** the setting is on and the station labels the shot dry
+- **THEN** the position is the linear interpolation, also with a sudden movement in the next frame
+
+#### Scenario: Normal motion
+- **WHEN** the setting is on and the next frame is less than 1 mm from the path
+- **THEN** the position is the linear interpolation between the two frames with the weight 0.5
+
+#### Scenario: Restless hold
+- **WHEN** the setting is on, the aim moves some millimetres between the frames of the hold, and the next frame is 8 mm from the path
+- **THEN** the position is the linear interpolation
+
+#### Scenario: Simulated recoil
+- **WHEN** the simulator gives 200 shots with a muzzle flip at 60, 100 and 200 fps
+- **THEN** the median position error with the correction is at most 0.3, 0.15 and 0.1 mm, and the same shots without the flip keep the interpolated position
+
+#### Scenario: Change of the shot delay
+- **WHEN** the user changes the shot delay of a stored session with the setting on, and the first frame after the new time of a live shot shows the recoil
+- **THEN** the new position is on the path of the frames before the new shot time
+
+#### Scenario: Series through the devices
+- **WHEN** the setting is on and five live shots 0.7 s apart have a flip of 40 mm each
+- **THEN** the session has five shots, each within 0.5 ms and 1 mm of the ground truth, and the median position error is at most 0.2 mm

@@ -23,21 +23,30 @@ Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-re
 - **THEN** it gets the role of its token (`coach` or `viewer`), and only a loopback client gets the role `owner`
 
 ### Requirement: NFR-SEC-002 No outbound network traffic
-The product SHALL open no outbound network connection. It SHALL send no telemetry and SHALL have no update check. The only packets that the station sends without a request are the mDNS advertisements while LAN access and mDNS are on.
+The product SHALL open no connection to the internet, SHALL send no telemetry and SHALL have no update check. A station SHALL open no outbound network connection. A hub (`--hub`, FR-HUB-001) SHALL connect only to stations that it found with mDNS or that the user added, on a loopback, private or link-local address.
 
-Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`; hub: ADR-023
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** the station runs
-- **THEN** it only answers requests on its listening socket, the workspace links no HTTP client crate, and the UI sends each request to a relative path of the station
+- **WHEN** the station runs without `--hub`
+- **THEN** it only answers requests on its listening socket, it opens no client connection, and the UI sends each request to a relative path of the station
 
 #### Scenario: mDNS only when enabled
 - **WHEN** `network.lan_enabled` is false or `network.mdns` is false
 - **THEN** the station does not open the mDNS responder and sends no mDNS packets
+- **AND** when both are true, the mDNS advertisements are the only packets that the station sends without a request
 
 #### Scenario: Help works offline
 - **WHEN** the user selects a Help link
 - **THEN** the station serves the user guide from the binary at `/help/`, and the links of the guide work without a network connection
+
+#### Scenario: Hub connects only to local stations
+- **WHEN** the user adds the station address `http://203.0.113.5:8080/` on the hub
+- **THEN** the hub refuses the address with `invalid_args`, opens no connection to it, and counts and logs the refusal
+
+#### Scenario: Hub client code only in hub mode
+- **WHEN** the station runs without `--hub`
+- **THEN** the station starts no hub discovery and no hub connection task, and the hub client code opens no socket
 
 ### Requirement: NFR-SEC-003 All API inputs are validated (schemas)
 The station SHALL validate each API input and refuse an invalid input with 400 `invalid_args` and no change. An API input SHALL not name a file path on the station. A request body above 2 MiB SHALL get 413 `too_large` before the station reads it; only the session file import has a larger limit. Each answer SHALL have a strict Content-Security-Policy (see the scenarios).

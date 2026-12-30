@@ -117,6 +117,10 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §2 · Origin: `docs/archive/04-f
 - **WHEN** a page stays open during an update of the station, and the user clicks "Load the page again" on the version banner (`web/e2e/ui.spec.ts`)
 - **THEN** the browser loads the page again, and the banner goes away
 
+#### Scenario: Refused new session
+- **WHEN** a session runs and a client asks for a new session (`crates/oosst-station/src/ws_command_tests.rs`)
+- **THEN** only this client gets the reason of the refusal, no client gets an `error` message, and the session continues
+
 ### Requirement: FR-UI-005 Complete i18n catalogue for English
 The UI SHALL take each user-visible string from the `en` catalogue in `web/src/i18n.ts`, with no hard-coded string in the components. NFR-I18N-001 gives the full catalogue rules.
 
@@ -170,6 +174,22 @@ Priority: M (Must) · Milestone: M7 · Ref: 13 §11 · Origin: `docs/archive/04-
 #### Scenario: Actions of a long dialog
 - **WHEN** the user opens the New session dialog at 1366×768 or at 390×844 (`web/e2e/responsive.spec.ts`)
 - **THEN** "Create session" is in view without a scroll, the actions do not cover the field that has the focus, and an error of the request is in view
+
+#### Scenario: Pull-down on a tablet
+- **WHEN** the user pulls the page down at its top, or swipes at its edge, during a session (`web/e2e/responsive.spec.ts`)
+- **THEN** the browser does not load the page again and does not open another page
+
+#### Scenario: Low laptop screen
+- **WHEN** the Live view opens at 1366×640, 1280×600 or 1280×560, the page size of a laptop screen without the bars of the browser and the desktop (`web/e2e/responsive.spec.ts`)
+- **THEN** the complete target and its replay controls are in view above the footer, and the target is at least 200 px high
+
+#### Scenario: Main controls on a phone
+- **WHEN** the owner opens the Live view of a running session at 390×844 (`web/e2e/responsive.spec.ts`)
+- **THEN** the sighter switch, "Next phase", Pause, End and the complete target are in view without a scroll, and "More controls" shows the other session controls
+
+#### Scenario: Phone in landscape
+- **WHEN** the Live view opens at 844×390 or 667×375 and the user scrolls to the target (`web/e2e/responsive.spec.ts`)
+- **THEN** the complete target is in view
 
 ### Requirement: FR-UI-006 Dark and light themes
 The UI SHALL have a dark theme and a light theme with the same semantics, with every colour of the style sheets defined once as a design token, with no text smaller than 11 px, and SHALL keep the colour-vision-safe trace palette.
@@ -242,7 +262,7 @@ Priority: S (Should) · Milestone: M9 · Ref: 13 §12
 - **THEN** each label in Charts, Scope graphs and Compare sessions has the font size of its select box and a space of 6 px or more before it
 
 ### Requirement: FR-UI-008 Simple and advanced mode
-The UI SHALL have a simple and an advanced mode, chosen per browser (`oosst.v1.view.ui_mode`, default `simple`). The simple mode SHALL hide the settings that the schema marks `advanced`, on every page, and the technical views. A hidden setting SHALL still apply, and its group SHALL show how many hidden settings are not the default.
+The UI SHALL have a simple and an advanced mode, chosen per browser (`oosst.v1.view.ui_mode`, default `simple`). The simple mode SHALL hide the settings that the schema marks `advanced`, on every page, and the technical views. A Settings group without visible content SHALL have no tab. A hidden setting SHALL still apply, and its group SHALL show how many hidden settings are not the default.
 
 Priority: S (Should) · Milestone: M9 · Ref: 13 §1
 
@@ -251,7 +271,7 @@ Priority: S (Should) · Milestone: M9 · Ref: 13 §1
 - **THEN** the UI hides the advanced settings, the driver details of the camera controls, the debug view, the detection method statistics, the simulator controls and the technical cards of Diagnostics
 
 #### Scenario: Default is simple
-- **WHEN** a browser with no stored mode opens Settings → Detection (`web/e2e/uiMode.spec.ts`)
+- **WHEN** a browser with no stored mode opens Settings → Calibration (`web/e2e/uiMode.spec.ts`)
 - **THEN** the page shows the basic settings and no Kalman, D2 or D3 parameter, and `oosst.v1.view.ui_mode` is `simple` after the first change of the mode switch back and forth
 
 #### Scenario: Advanced mode shows everything
@@ -260,7 +280,7 @@ Priority: S (Should) · Milestone: M9 · Ref: 13 §1
 
 #### Scenario: Hidden changed settings are visible as a count
 - **WHEN** `kf.q` is not its default and the browser is in the simple mode
-- **THEN** the group shows "Advanced settings changed: 1" with a link that turns on the advanced mode, and the tracker uses the stored `kf.q`
+- **THEN** each group of the Settings view shows "Advanced settings changed: 1" (the Detection group has no tab in the simple mode) with a link that turns on the advanced mode, and the tracker uses the stored `kf.q`
 
 #### Scenario: Live display options and Tools
 - **WHEN** the browser is in the simple mode and opens the Live "Display options" panel and the Tools page, then turns on the advanced mode (`web/e2e/uiMode.spec.ts`)
@@ -269,6 +289,10 @@ Priority: S (Should) · Milestone: M9 · Ref: 13 §1
 #### Scenario: Every setting has a level
 - **WHEN** the settings coverage test runs
 - **THEN** it fails for a key of the served settings schema without `x-oosst-level` `basic` or `advanced`
+
+#### Scenario: No empty tab in the simple mode
+- **WHEN** the browser is in the simple mode and opens Settings, and then `/#settings/detection` (`web/e2e/uiMode.spec.ts`, `web/src/settingsGroups.test.ts`)
+- **THEN** the tabs are Camera, Calibration, Sound, Library and Station, each with content, and the link shows Calibration, which has the same target tools; the advanced mode shows all seven tabs
 
 #### Scenario: Hub settings
 - **WHEN** the browser is in the simple mode and opens the Settings of the hub page, then turns on the advanced mode there (`web/e2e/hub.spec.ts`)

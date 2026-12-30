@@ -249,7 +249,7 @@ Priority: M (Must) · Milestone: M8 · Ref: 16 §7 · Origin: `docs/archive/04-f
 - **THEN** the import adds the calibration versions of the file to the profile of the library and keeps the calibration events of both faces, the current version of that profile does not change, and a second import of the file is `identical`
 
 #### Scenario: File with a wrong value
-- **WHEN** a session file has a damaged page or index, a value of a type that its column does not have, a text that is not UTF-8, a `*_json` column without JSON, no value in a required column, a target definition that the target editor refuses, also one of a target swap, or a part of a stream that does not decode (`crates/oosst-station/src/history/archive_tests.rs`)
+- **WHEN** a session file has a damaged page or index, a value of a type that its column does not have, a text that is not UTF-8, a `*_json` column without JSON, a number above 2^53 (also in JSON or as a time in a stream), a wrong frame size, no value in a required column, a target definition that the target editor refuses, also one of a target swap, or a part of a stream that does not decode (`crates/oosst-station/src/history/archive_tests.rs`)
 - **THEN** the station answers 400 with the name of the column, the target or the stream, and the library does not change, so that the session list and the other sessions stay readable
 
 ### Requirement: FR-DATA-004 Session export formats
@@ -420,3 +420,28 @@ Priority: C (Could) · Milestone: M9 · Ref: 19 §3.2 · Origin: change `check-i
 #### Scenario: Settings of the recording
 - **WHEN** the dataset has `diagnostics.json` with other detector settings and no locked scale
 - **THEN** the check uses these settings and does not expect a radius
+
+### Requirement: FR-DATA-011 Camera images for a problem report
+The owner SHALL record the camera images for 10 s while the station tracks, and SHALL download them as one file that `replay` can play after it is unpacked. The recording SHALL not delay the camera pipeline, SHALL end at 256 MB of images, and SHALL show lost frames. The file SHALL have no sound. The station SHALL delete the file on request and at its next start.
+
+Priority: S (Should) · Milestone: M9 · Ref: 19 §3.2 · Origin: change `camera-images`
+
+#### Scenario: Record and replay
+- **WHEN** the owner starts a recording in a camera session and downloads the file (`crates/oosst-station/tests/camera_images.rs`)
+- **THEN** `tar` unpacks a complete dataset with each frame of the 10 s and `diagnostics.json`, and `replay` plays the folder without an error
+
+#### Scenario: Size limit
+- **WHEN** the frames of a recording have more bytes than the limit (`crates/oosst-station/src/recording/images_tests.rs`)
+- **THEN** the recording ends before the first frame that does not fit, has each frame before it, and has `size_limit` true
+
+#### Scenario: Refused recording
+- **WHEN** the camera does not run, or a recording runs, and the owner starts a recording
+- **THEN** the station answers 409, and the Diagnostics view shows the reason
+
+#### Scenario: Deleted images
+- **WHEN** the owner clicks "Delete the images" (`web/e2e/simulator.spec.ts`), or the station starts again
+- **THEN** the station has no camera images
+
+#### Scenario: Other roles
+- **WHEN** a coach or a viewer requests a route of the camera images
+- **THEN** the station answers 403

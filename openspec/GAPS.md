@@ -25,6 +25,41 @@ Do these items on real devices or on the reference laptop. The simulator and the
 - NFR-REL-020: the user closes the lid of a real laptop with a real camera during a session and opens it again, on Linux and on Windows. On 2026-12-26, debug builds with a simulator session passed a real suspend to RAM in the Ubuntu 22.04 VM and a real hibernate in the Windows 11 VM: the session was paused, and its active time did not include the sleep. On Windows, the session clock went from 5 s to 3657 s during the sleep, and the active time was 7.8 s.
 - NFR-LAT-002: a coach device over Wi-Fi (120 ms). The e2e check measures the local browser on loopback, at the arrival of each sample.
 
+## Tests of the project owner
+
+The code and the automatic tests of these items are complete, and their changes are archived. Only a test with real devices is open. This list replaces the open task in each change (2026-12-30). The project owner reports the result of a row. Then remove the row, or start a change for the defect. An item is not tested before that report.
+
+### At home: camera and target, dry fire
+
+| Test | Passes when | Requirements |
+|---|---|---|
+| Aim with 1920×1080 at 120 fps for some minutes, and fire dry shots. | The trace has no breaks, and no shot has the mark for an approximate position. | FR-TRK-007, FR-SHOT-006 |
+| In dim light, lift the gun from a bright place to the target, some times. | The trace starts at once, also when the edge of the disc is soft. | FR-DET-015, FR-DET-019, FR-DET-020, FR-DET-021 |
+| Lift the gun past a dark round object or a second target. Then aim at the target. | The trace is on the target in less than 1 s. | FR-TRK-008, FR-DET-018 |
+| In Settings → Detection, set limits for the disc radius, with other dark objects in the room. | The station ignores an object outside the limits. | FR-DET-017 |
+| In dim light, set the noise filter to `auto`, `off` and `strong`. | `auto` is as good as the better one of the two others. | FR-DET-016 |
+| Click **Record camera images** in Diagnostics and download the file. | The file downloads. If the detection failed, send the file. | FR-DATA-011 |
+| Use a camera that gives damaged frames. | The banner tells the reason. | FR-CAP-013 |
+| In the wizard, do the Roll step with the gun in the hand. | The step gives a result, and a manual roll angle applies. | FR-CAL-005, FR-CAL-015 |
+| Use the default detection settings with the own camera and target. | The station finds the target and keeps it, without a change of a setting. | FR-DET-001, FR-DET-002, FR-DET-005 |
+| On an Android tablet and on an iPad, pull the page down during a session. | The page does not load again. | FR-UI-007 |
+
+### At the range: real shots
+
+| Test | Passes when | Requirements |
+|---|---|---|
+| Do the wizard with the gun, and accept the step of the trigger. | The step accepts the sound of a real shot. | FR-CAL-017 |
+| Fire a rapid-fire series. | Each shot counts and has its own trace. | FR-TRK-006 |
+| Fire a .22 pistol with `trace.recoil_correction` off and then on. Compare the shots with the holes in the target. | The report tells which setting is nearer to the holes (Q-SHOT-15). | FR-SHOT-016, FR-SHOT-008 |
+| Turn on the hole detection and fire live shots. | Record the contrast of the holes, the frames after the recoil and the confidence. They decide the limit. | FR-CAL-013 |
+
+### With Raspberry Pi stations
+
+| Test | Passes when | Requirements |
+|---|---|---|
+| Run a Raspberry Pi 4 at 640×480 and 100 fps without a target in the image. | 0 dropped frames. | FR-DET-018 |
+| Run a range hub with 3 Raspberry Pi stations with cameras. On 2026-12-24, 1 hub, 2 simulated lanes and 1 simulated lane on a Raspberry Pi 4 passed: the spread of the start was 22 ms (limit 100 ms), and a lost lane came back by itself. | Each lane shows live values, a range command starts all lanes, and the hub collects each session. | FR-HUB-001 to FR-HUB-007 |
+
 ## Gaps found during implementation
 
 These items have no change yet.
