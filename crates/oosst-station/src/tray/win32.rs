@@ -49,7 +49,7 @@ const CLOSE_WAIT: Duration = Duration::from_millis(500);
 /// Windows can end the process when the window procedure returns from
 /// `WM_ENDSESSION`. The window waits this long for the end of the station:
 /// the limit of the shutdown. Windows itself waits about 5 s.
-const END_SESSION_WAIT: Duration = crate::SHUTDOWN_TIMEOUT;
+const END_SESSION_WAIT: Duration = crate::start::SHUTDOWN_TIMEOUT;
 /// The states in the order of their index.
 const STATES: [TrayState; 4] = [
     TrayState::Ready,
