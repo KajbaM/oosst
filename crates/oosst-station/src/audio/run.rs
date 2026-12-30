@@ -1,0 +1,128 @@
+//! The shared state of one capture run: the threads of the capture write it
+//! with atomics, and the HTTP side reads it (A4).
+
+use super::config::AudioConfig;
+use oosst_core::audio::{clock::ClockStats, onset::DetectorStats};
+use oosst_core::settings::Settings;
+use serde_json::{json, Value};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU64, Ordering};
+use std::sync::{Arc, RwLock};
+use std::time::Instant;
+
+pub(super) struct AudioRun {
+    pub(super) config: AudioConfig,
+    /// Station clock zero of `onset_us` (shared by all runs).
+    pub(super) epoch: Instant,
+    pub(super) settings: Arc<arc_swap::ArcSwap<Settings>>,
+    pub(super) running: AtomicBool,
+    pub(super) sample_rate: AtomicU32,
+    pub(super) captured: AtomicU64,
+    pub(super) dropped: AtomicU64,
+    /// Samples that the DSP worker handled (the end of `replay`,
+    /// FR-DATA-009).
+    pub(super) processed: AtomicU64,
+    pub(super) period_drops: AtomicU64,
+    pub(super) candidates: AtomicU64,
+    pub(super) event_overruns: AtomicU64,
+    pub(super) snippet_drops: AtomicU64,
+    /// Envelope records lost in a full queue (A10).
+    pub(super) envelope_drops: AtomicU64,
+    pub(super) peak: AtomicU32,
+    pub(super) last_trigger: AtomicU32,
+    /// Largest |sample| within `PEAK_HOLD_WINDOW_US` (f32 bits).
+    pub(super) peak_hold: AtomicU32,
+    /// Largest |sample| since capture start or the last reset (f32 bits).
+    /// Non-negative f32 bit patterns order like their values, so
+    /// `fetch_max` on the bits is a lock-free float maximum.
+    pub(super) max_peak: AtomicU32,
+    /// Incremented by a reset request; the worker clears its hold window
+    /// when it sees a new value.
+    pub(super) peak_resets: AtomicU64,
+    /// Noise floor and effective trigger level, dBFS (f64 bits; NaN =
+    /// unknown).
+    pub(super) noise_floor: AtomicU64,
+    pub(super) trigger_level: AtomicU64,
+    /// Latest clock and detector diagnostics (copied once per block).
+    pub(super) clock: arc_swap::ArcSwap<ClockStats>,
+    pub(super) detector: arc_swap::ArcSwap<DetectorStats>,
+    pub(super) error: RwLock<Option<String>>,
+    /// The input that was opened and why (FR-CAP-009).
+    pub(super) input: RwLock<Option<Value>>,
+    /// Why the native input was opened; `None` for the simulator.
+    pub(super) input_reason: RwLock<Option<oosst_core::devices::identity::MicReason>>,
+    /// The selected camera at the open, for `auto` (FR-CAP-009).
+    pub(super) camera: Option<Arc<oosst_core::devices::identity::DeviceIdentity>>,
+    /// True after the input opened and capture started.
+    pub(super) opened: AtomicBool,
+    /// µs after `epoch` of the newest audio (for the detection time).
+    pub(super) last_data_us: AtomicI64,
+    /// Channels of the opened input and the channel that `audio.channel_mode`
+    /// `max` uses (docs/09 §2). The simulated microphone has 1 channel.
+    pub(super) input_channels: AtomicU32,
+    pub(super) selected_channel: AtomicU32,
+    /// A test sets it to stop the worker with a panic.
+    #[cfg(test)]
+    pub(super) fault: AtomicBool,
+}
+
+impl AudioRun {
+    pub(super) fn new(
+        config: AudioConfig,
+        epoch: Instant,
+        settings: Arc<arc_swap::ArcSwap<Settings>>,
+    ) -> Self {
+        Self {
+            config,
+            epoch,
+            settings,
+            running: AtomicBool::new(true),
+            sample_rate: AtomicU32::new(0),
+            captured: AtomicU64::new(0),
+            dropped: AtomicU64::new(0),
+            processed: AtomicU64::new(0),
+            period_drops: AtomicU64::new(0),
+            candidates: AtomicU64::new(0),
+            event_overruns: AtomicU64::new(0),
+            snippet_drops: AtomicU64::new(0),
+            envelope_drops: AtomicU64::new(0),
+            peak: AtomicU32::new(0),
+            last_trigger: AtomicU32::new(0),
+            peak_hold: AtomicU32::new(0),
+            max_peak: AtomicU32::new(0),
+            peak_resets: AtomicU64::new(0),
+            noise_floor: AtomicU64::new(f64::NAN.to_bits()),
+            trigger_level: AtomicU64::new(f64::NAN.to_bits()),
+            clock: arc_swap::ArcSwap::from_pointee(ClockStats::default()),
+            detector: arc_swap::ArcSwap::from_pointee(DetectorStats::default()),
+            error: RwLock::new(None),
+            input: RwLock::new(None),
+            input_reason: RwLock::new(None),
+            camera: None,
+            opened: AtomicBool::new(false),
+            last_data_us: AtomicI64::new(i64::MIN),
+            input_channels: AtomicU32::new(1),
+            selected_channel: AtomicU32::new(0),
+            #[cfg(test)]
+            fault: AtomicBool::new(false),
+        }
+    }
+}
+
+pub(super) fn finite_or_null(bits: &AtomicU64) -> Value {
+    let value = f64::from_bits(bits.load(Ordering::Relaxed));
+    if value.is_finite() {
+        json!(value)
+    } else {
+        Value::Null
+    }
+}
+
+/// Stops a run because its device stopped, and keeps the reason. A stop
+/// that the station requested (running is already false) keeps no error.
+pub(super) fn device_stopped(run: &AudioRun, reason: &str) {
+    if run.running.swap(false, Ordering::AcqRel) {
+        *run.error
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(reason.to_owned());
+    }
+}

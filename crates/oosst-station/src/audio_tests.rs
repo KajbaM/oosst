@@ -1,6 +1,16 @@
 //! Tests of the station audio service and its DSP worker.
 
+use super::capture::{
+    end_capture, requested_buffer_us, AudioSample, PeriodSink, Worker, WorkerQueues, CAPTURE_RATE,
+    PERIODS, PERIOD_FRAMES, WORKER_FAULT,
+};
+use super::lifecycle::Opener;
+use super::processor::SampleProcessor;
+use super::run::device_stopped;
+use super::snippets::SNIPPET_RING;
+use super::teach::TEACH_SAMPLES;
 use super::*;
+use oosst_core::audio::peak_dbfs;
 
 fn run_with(settings: Settings) -> Arc<AudioRun> {
     Arc::new(AudioRun::new(
@@ -306,12 +316,9 @@ fn fr_shot_013_taken_envelope_records_reach_the_live_tail() {
 /// queue at once.
 #[test]
 fn nfr_lat_003_requested_audio_buffer_is_at_most_20_ms() {
-    assert_eq!(
-        (super::CAPTURE_RATE, super::PERIOD_FRAMES, super::PERIODS),
-        (48_000, 256, 3)
-    );
-    assert_eq!(super::requested_buffer_us(), 16_000);
-    assert!(super::requested_buffer_us() <= 20_000);
+    assert_eq!((CAPTURE_RATE, PERIOD_FRAMES, PERIODS), (48_000, 256, 3));
+    assert_eq!(requested_buffer_us(), 16_000);
+    assert!(requested_buffer_us() <= 20_000);
 }
 
 /// FR-EXT-002: the presence check finds the selected microphone without
