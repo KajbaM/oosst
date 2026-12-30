@@ -234,8 +234,17 @@ impl Actor {
     }
 
     /// Counts a snippet that found no decision in time, visible to each
-    /// client (A10).
+    /// client (A10). Only a camera session that runs or is paused logs the
+    /// decisions of all sounds. At another time the sound belongs to no
+    /// session, so the session loses no snippet. The actor thus does not
+    /// write an ended session again for each sound in the room, and the hub
+    /// does not get that session again.
     fn count_dropped_snippet(&mut self) {
+        let logs_sounds = self.snapshot.input_mode == "camera"
+            && matches!(self.snapshot.status.as_str(), "running" | "paused");
+        if !logs_sounds {
+            return;
+        }
         self.snapshot.snippets_dropped += 1;
         self.mark_changed();
     }
