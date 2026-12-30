@@ -170,8 +170,15 @@ fn microphone_facts(audio: &Value) -> Value {
     } else {
         input
     };
+    // The microphone that gives the sound (FR-CAP-014).
+    let used = &audio["input"]["device"]["name"];
+    let name = if used.is_null() {
+        &audio["input"]["name"]
+    } else {
+        used
+    };
     json!({
-        "status": status, "device_id": device_id, "link": link["status"], "running": running,
+        "status": status, "device_id": device_id, "name": name, "link": link["status"], "running": running,
         "present": link["present"], "stopped_by_user": stopped, "error": error,
     })
 }
@@ -354,6 +361,23 @@ mod tests {
         assert_eq!(idle(json!(false), false)["status"], "fail");
         // Before the first presence check.
         assert_eq!(idle(Value::Null, false)["status"], "warn");
+    }
+
+    /// FR-CAP-014: the checklist names the microphone that gives the sound.
+    #[test]
+    fn fr_cap_014_the_checklist_has_the_name_of_the_microphone() {
+        let name = |input: Value| {
+            microphone_facts(
+                &json!({"running": true, "link": {"status": "connected"}, "input": input}),
+            )["name"]
+                .clone()
+        };
+        let default = json!({"id": "default", "name": "System default input"});
+        assert_eq!(name(default.clone()), "System default input");
+        let mut used = default;
+        used["device"] = json!({"id": "mic:Headset", "name": "Headset"});
+        assert_eq!(name(used), "Headset");
+        assert_eq!(name(Value::Null), Value::Null);
     }
 
     /// An unplugged device has no cause text: the user connects it again.

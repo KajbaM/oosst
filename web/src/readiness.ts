@@ -35,6 +35,8 @@ export interface Readiness {
   microphone: ReadinessItem & {
     device_id: string | null;
     link: string | null;
+    /** The microphone that gives the sound, or null before the first capture (FR-CAP-014). */
+    name?: string | null;
     /** Sound arrives. Without it, a camera session opens the microphone. */
     running?: boolean;
     present?: boolean | null;
@@ -105,7 +107,9 @@ export function readinessLines(
             ? t('readiness.microphone.idle')
             : microphone.running === false
               ? t('readiness.microphone.selected')
-              : t('readiness.microphone.ready');
+              : microphone.name
+                ? t('readiness.microphone.running', { name: microphone.name })
+                : t('readiness.microphone.ready');
   const calibrationLine =
     calibration.warnings.length === 0
       ? t('readiness.calibration.ready', { days: calibration.age_days ?? 0 })

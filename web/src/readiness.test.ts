@@ -295,6 +295,14 @@ describe('FR-PRO-003 readiness banner line', () => {
     );
   });
 
+  it('fr_cap_014 the line names the microphone that gives the sound', () => {
+    const microphone = { status: 'ok' as const, device_id: 'default', link: 'connected', running: true };
+    const line = (name: string | null) =>
+      readinessLines(readiness({ microphone: { ...microphone, name } }), bytes).microphone;
+    expect(line('Headset')).toBe('Running: Headset');
+    expect(line(null)).toBe('Running');
+  });
+
   it('fr_pro_003 one banner line for a failed item', () => {
     expect(readinessLine(readiness({ microphone: failedMicrophone }), bytes)).toEqual({
       item: 'microphone',

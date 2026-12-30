@@ -7,6 +7,7 @@ Without a camera microphone, OOSST opens the default input of the system. The So
 ## What Changes
 
 - The audio status and the Sound page name the microphone that the system uses for its default input.
+- The microphone line of the readiness checklist has the name too, so the user sees it before a session starts.
 - When the system moves the capture to another microphone, the name changes, the log has the former and the new microphone, and the check "Not much quieter than my shots" starts again.
 
 ## Capabilities

@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: FR-CAP-014 Name of the microphone that the system uses
-When a capture runs on the system default input, the audio status and the Sound page SHALL name the microphone that gives the sound, when the system tells it. When the system moves the capture to another microphone, the name SHALL change within 6 s, the log SHALL have both microphones, and the relative level gate G5 SHALL start again.
+When a capture runs on the system default input, the audio status, the Sound page and the readiness checklist SHALL name the microphone that gives the sound, when the system tells it. When the system moves the capture to another microphone, the name SHALL change within 6 s, the log SHALL have both microphones, and the relative level gate G5 SHALL start again.
 
 Priority: S (Should) · Milestone: M9 · Ref: 09 §2
 
@@ -18,6 +18,10 @@ Priority: S (Should) · Milestone: M9 · Ref: 09 §2
 #### Scenario: Name on the Sound page
 - **WHEN** the status has the default input without a microphone name, then with the microphone "Headset" (`web/src/AudioSettings.test.tsx`)
 - **THEN** the line is "Input System default input · system default", then "Input Headset · system default"
+
+#### Scenario: Name in the readiness checklist
+- **WHEN** the microphone "Headset" gives the sound (`crates/oosst-station/src/readiness_api.rs`, `web/src/readiness.test.ts`)
+- **THEN** the microphone line of the checklist is "Running: Headset"
 
 #### Scenario: Audio library without a sound server
 - **WHEN** the audio library does not use PulseAudio (`crates/oosst-station/src/audio/source.rs`)
