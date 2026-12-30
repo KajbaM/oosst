@@ -44,6 +44,8 @@ pub struct StationStats {
     rejected_hub_address: AtomicU64,
     /// Connections above a limit (NFR-REL-016).
     refused_connections: AtomicU64,
+    /// Background tasks that started again after a defect (NFR-REL-021).
+    pub(crate) task_restarts: AtomicU64,
     /// The first-start file of a `--headless` station (NFR-INST-010).
     first_boot: Option<crate::headless::FirstBoot>,
 }
@@ -66,6 +68,7 @@ impl StationStats {
             owner_claims_refused: AtomicU64::new(0),
             rejected_hub_address: AtomicU64::new(0),
             refused_connections: AtomicU64::new(0),
+            task_restarts: AtomicU64::new(0),
             first_boot: None,
         }
     }
@@ -347,6 +350,9 @@ pub fn build(state: &AppState, actor: Result<ActorDiagnostics, String>) -> Value
             "runtime_workers": tokio::runtime::Handle::try_current()
                 .ok()
                 .map(|runtime| runtime.metrics().num_workers()),
+            // Background tasks that started again after a defect
+            // (NFR-REL-021).
+            "task_restarts": stats.task_restarts.load(Ordering::Relaxed),
             // The active log level (`station.log_level`, FR-SET-010).
             "log_level": crate::logging::current().map(|level| level.to_string().to_lowercase()),
             // The log files (FR-DATA-010).

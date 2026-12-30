@@ -715,3 +715,25 @@ fn fr_net_008_live_range_has_only_decided_samples() {
     assert_eq!(decided[0].2.len(), 3);
     assert!(decided[0].2[1].is_nan(), "{decided:?}");
 }
+
+/// The next run of the pump goes on with the receiver of the run that
+/// stopped, so the events between the two runs reach the clients.
+#[tokio::test]
+async fn nfr_rel_021_the_live_stream_goes_on_after_a_defect() {
+    let hub = hub(HubConfig::default());
+    let client = connect(&hub, &[ALL], true);
+    let (sender, receiver) = broadcast::channel(16);
+    let receiver = Arc::new(tokio::sync::Mutex::new(receiver));
+    let first = tokio::spawn(hub.clone().pump(Arc::clone(&receiver)));
+    tokio::task::yield_now().await;
+    // An abort ends the task in the same way as a panic.
+    first.abort();
+    assert!(first.await.is_err_and(|error| error.is_cancelled()));
+
+    let shot = event("shot", "shot", 20, json!({"number": 1}));
+    assert!(sender.send(shot).is_ok());
+    // The second run ends when the producers end.
+    drop(sender);
+    hub.clone().pump(receiver).await;
+    assert_eq!(seqs(&drain(&hub, &client), "shot"), [1]);
+}

@@ -89,6 +89,7 @@ mod stop_request;
 mod stored_file;
 mod target_registry;
 mod targets_api;
+mod task_guard;
 mod thread_priority;
 mod tray;
 mod web_assets;
@@ -386,7 +387,8 @@ async fn station_main(scratch: Option<&locations::Scratch>) -> anyhow::Result<()
     // The hub subscribes before any producer runs, so it sees every event.
     let stats = Arc::new(diagnostics::StationStats::with_first_boot(first_boot));
     let hub = hub::Hub::new(hub::HubConfig::from_settings(&defaults), Arc::clone(&stats));
-    hub.spawn_pump(events.subscribe());
+    let guard = task_guard::TaskGuard::new(commands.clone(), events.clone(), Arc::clone(&stats));
+    hub.start_pump(&guard, events.subscribe());
     let (history_store, history_writer) = history::HistoryStore::open(history::default_path())
         .map_err(|reason| history::repair::start_error(&history::default_path(), &reason))?;
     // Custom targets resolve like built-ins (FR-SCO-008); a read error is
@@ -398,7 +400,7 @@ async fn station_main(scratch: Option<&locations::Scratch>) -> anyhow::Result<()
         Ok(count) => tracing::info!(count, "custom targets loaded"),
         Err(error) => tracing::error!(%error, "custom targets not loaded"),
     }
-    tokio::spawn(session_actor::run_actor_with_history(
+    let actor = tokio::spawn(session_actor::run_actor_with_history(
         command_rx,
         events.clone(),
         Some(history_writer),
@@ -521,7 +523,7 @@ async fn station_main(scratch: Option<&locations::Scratch>) -> anyhow::Result<()
     );
     if let Some(discovery) = &stations {
         hub_stations_api::restore(discovery);
-        hub_identity::watch(Arc::clone(discovery));
+        hub_identity::watch(&guard, discovery);
     }
     let state = AppState {
         sensors: Arc::new(sensors::Sensors::new(sim::sensors::adapters(
@@ -542,7 +544,7 @@ async fn station_main(scratch: Option<&locations::Scratch>) -> anyhow::Result<()
     };
     if let Some(discovery) = &state.stations {
         // The hub copies the finished sessions of its stations (FR-HUB-007).
-        hub_collect::watch(state.clone(), Arc::clone(discovery));
+        hub_collect::watch(&guard, &state, discovery);
     }
     // Only a `--headless` station accepts an owner token (FR-NET-003).
     if options.headless {
@@ -591,7 +593,8 @@ async fn station_main(scratch: Option<&locations::Scratch>) -> anyhow::Result<()
     // The camera images of a problem report do not stay (FR-DATA-011).
     recording::images::clean(&state);
     // The daily backup keeps `storage.backups_keep` automatic backups.
-    drop(tokio::spawn(data_api::run_daily(state.clone())));
+    let of = state.clone();
+    guard.run("daily backup", move || data_api::run_daily(of.clone()));
     // The hub starts no capture task (FR-HUB-001).
     for task in state.mode.tasks() {
         match task {
@@ -602,15 +605,25 @@ async fn station_main(scratch: Option<&locations::Scratch>) -> anyhow::Result<()
                 if simulator.is_none() {
                     realtime_kit::start();
                 }
-                drop(tokio::spawn(run_inputs(state.clone())));
+                let of = state.clone();
+                guard.run_always("camera and sound input", move || run_inputs(of.clone()));
             }
-            hub_mode::Task::DeviceWatch => drop(tokio::spawn(device_watch::run(state.clone()))),
-            hub_mode::Task::Perf => drop(tokio::spawn(perf::run(state.clone(), perf::PERIOD))),
-            hub_mode::Task::HoleWatch => drop(tokio::spawn(hole_watch::run(state.clone()))),
+            hub_mode::Task::DeviceWatch => device_watch::start(&guard, &state),
+            hub_mode::Task::Perf => {
+                let of = state.clone();
+                guard.run("performance values", move || {
+                    perf::run(of.clone(), perf::PERIOD)
+                });
+            }
+            hub_mode::Task::HoleWatch => {
+                let of = state.clone();
+                guard.run("hole detection", move || hole_watch::run(of.clone()));
+            }
             // With simulated devices nobody shoots, so the computer can go
             // to sleep.
             hub_mode::Task::KeepAwake if simulator.is_none() => {
-                drop(tokio::spawn(keep_awake::run(state.hub.clone())));
+                let hub = state.hub.clone();
+                guard.run("keep awake", move || keep_awake::run(hub.clone()));
             }
             hub_mode::Task::KeepAwake => {}
         }
@@ -716,6 +729,10 @@ async fn station_main(scratch: Option<&locations::Scratch>) -> anyhow::Result<()
             return result.context("serving station");
         }
         reason = stop_request::wait(&quit) => reason,
+        error = task_guard::actor_end(actor) => {
+            stop_advertisement(&advertisement).await;
+            return Err(error);
+        }
     };
     stop_request::announce(reason);
     stop_advertisement(&advertisement).await;

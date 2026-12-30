@@ -27,7 +27,7 @@
 use crate::history::{archive::OnConflict, collected::Entry, HistoryStore};
 use crate::hub_client::{self, Call, Failure, Limits};
 use crate::hub_discovery::{self, Discovery};
-use crate::AppState;
+use crate::{task_guard::TaskGuard, AppState};
 use futures_util::stream::{self, StreamExt as _};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -516,14 +516,18 @@ async fn collect_session(
     }
 }
 
-/// Runs a collection pass every [`INTERVAL`] in a task.
-pub fn watch(state: AppState, discovery: Arc<Discovery>) {
-    tokio::spawn(async move {
-        let mut ticks = tokio::time::interval(INTERVAL);
-        ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-        loop {
-            ticks.tick().await;
-            collect_once(&state, &discovery).await;
+/// Runs a collection pass every [`INTERVAL`] in a task (NFR-REL-021).
+pub fn watch(guard: &TaskGuard, state: &AppState, discovery: &Arc<Discovery>) {
+    let (state, discovery) = (state.clone(), Arc::clone(discovery));
+    guard.run("collection of the sessions", move || {
+        let (state, discovery) = (state.clone(), Arc::clone(&discovery));
+        async move {
+            let mut ticks = tokio::time::interval(INTERVAL);
+            ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+            loop {
+                ticks.tick().await;
+                collect_once(&state, &discovery).await;
+            }
         }
     });
 }
