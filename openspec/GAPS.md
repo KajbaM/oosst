@@ -12,7 +12,6 @@ Do these items on real devices or on the reference laptop. The simulator and the
 - FR-CAP-002: MJPEG bandwidth estimate and the ENOSPC path on a real camera. On 2026-12-25, the camera `32e6:9221` on USB 2.0 started YUYV 640×480 at 100 fps without ENOSPC and delivered 29.6 fps (now `low-rate-usb`). MJPEG 640×480 delivered 100 fps with 0.02 bytes per pixel, but the room was dark, so this value does not replace the estimate of 0.5.
 - FR-CAP-008, NFR-REL-003: the WN camera and its microphone (`32e6:9221`) return on a Raspberry Pi 4 without a sound server after 0.3 s, 1 s, 3 s and 8 s without the USB device (2026-12-24, change `usb-device-return`; the test removed the device with `authorized`, not with the hand). Camera back after 0.9 to 1.4 s, microphone after 0.2 to 0.9 s. Open: a Linux computer with a sound server (Q-CAP-3, Q-CAP-4).
 - NFR-REL-003: on 2026-12-22 the USB controller of the Raspberry Pi 4 stopped after the camera was unplugged. The firmware did not answer, and the kernel logged "HC died". Then no USB device works until a restart of the Raspberry Pi. OOSST shows the camera as disconnected and cannot correct this.
-- FR-CAP-009: detect a stream that PipeWire moves to another source.
 - FR-CAP-010: 5 ms audio clock residual on hardware.
 - FR-DET-001, FR-DET-005: validation on real frames and MJPEG, and on a recorded real-camera dataset.
 - FR-SHOT-006: NFR-LAT-004 latency measurement.

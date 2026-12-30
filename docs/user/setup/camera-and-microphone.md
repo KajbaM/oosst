@@ -29,6 +29,7 @@ To see if OOSST finds the target, click the group **Calibration**, then **Find t
 1. In Settings, click the group **Sound**.
 2. In **Input device**, select the microphone. The camera microphone has the mark "camera microphone".
 3. Click **Start capture**. The level meter moves when there is sound.
+   The line below shows the microphone that OOSST uses. If you see another microphone there, for example a headset, select your microphone in **Input device**.
 4. Fire a shot. The sound must go above the threshold line, and the noise between shots must stay below it.
 5. If the shot does not reach the line, lower **Threshold (dBFS)**. If noise goes above the line, raise the threshold.
 6. Keep **Refractory (ms)** at 500 ms. Increase it when one shot gives two sound candidates, for example from an echo.

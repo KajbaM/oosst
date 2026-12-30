@@ -1,8 +1,9 @@
 //! The shared state of one capture run: the threads of the capture write it
 //! with atomics, and the HTTP side reads it (A4).
 
-use super::config::AudioConfig;
+use super::{config::AudioConfig, input::Listed};
 use oosst_core::audio::{clock::ClockStats, onset::DetectorStats};
+use oosst_core::devices::identity::MicReason;
 use oosst_core::settings::Settings;
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU64, Ordering};
@@ -49,7 +50,9 @@ pub(super) struct AudioRun {
     /// The input that was opened and why (FR-CAP-009).
     pub(super) input: RwLock<Option<Value>>,
     /// Why the native input was opened; `None` for the simulator.
-    pub(super) input_reason: RwLock<Option<oosst_core::devices::identity::MicReason>>,
+    pub(super) input_reason: RwLock<Option<MicReason>>,
+    /// The server id of the input that gives the sound (FR-CAP-014).
+    pub(super) source: RwLock<Option<String>>,
     /// The selected camera at the open, for `auto` (FR-CAP-009).
     pub(super) camera: Option<Arc<oosst_core::devices::identity::DeviceIdentity>>,
     /// True after the input opened and capture started.
@@ -97,6 +100,7 @@ impl AudioRun {
             error: RwLock::new(None),
             input: RwLock::new(None),
             input_reason: RwLock::new(None),
+            source: RwLock::new(None),
             camera: None,
             opened: AtomicBool::new(false),
             last_data_us: AtomicI64::new(i64::MIN),
@@ -105,6 +109,54 @@ impl AudioRun {
             #[cfg(test)]
             fault: AtomicBool::new(false),
         }
+    }
+}
+
+impl AudioRun {
+    /// Keeps the server id of the input that gives the sound (FR-CAP-014).
+    pub(super) fn observe_source(&self, source: Option<String>) {
+        let mut last = self
+            .source
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        // The stream has no input for a short time during a move.
+        if source.is_some() {
+            *last = source;
+        }
+    }
+
+    pub(super) fn source(&self) -> Option<String> {
+        self.source
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
+    /// Puts the microphone that the system uses for its default input into
+    /// the status (FR-CAP-014). A selected input and the camera microphone
+    /// have their own name, and the sound server does not move them.
+    pub(super) fn name_default_input(&self, listed: &Listed) {
+        let reason = *self
+            .input_reason
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if !matches!(
+            reason,
+            Some(MicReason::SystemDefault | MicReason::NoCameraMicrophone)
+        ) {
+            return;
+        }
+        let used = listed.used(self.source().as_deref());
+        let mut input = self
+            .input
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let Some(input) = input.as_mut() else { return };
+        if input["device"] == used {
+            return;
+        }
+        tracing::info!(former = %input["device"], used = %used, "Microphone of the system default input");
+        input["device"] = used;
     }
 }
 

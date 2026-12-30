@@ -8,7 +8,7 @@ use super::{
     processor::SampleProcessor,
     run::{device_stopped, AudioRun},
     snippets::SnippetData,
-    EnvelopeRecord, SoundCandidate,
+    source, EnvelopeRecord, SoundCandidate,
 };
 use crossbeam_queue::ArrayQueue;
 use miniaudio::{Context, Device, DeviceConfig, DeviceType, Format};
@@ -25,6 +25,10 @@ pub const WATCHDOG: Duration = Duration::from_millis(500);
 
 /// The longest wait for the first audio after an open.
 pub(super) const FIRST_AUDIO_TIMEOUT: Duration = Duration::from_millis(1500);
+
+/// The time between two questions for the input that gives the sound
+/// (FR-CAP-014).
+const SOURCE_INTERVAL: Duration = Duration::from_secs(1);
 
 /// The error of a capture that ended with a panic of the DSP worker.
 pub(super) const WORKER_FAULT: &str =
@@ -254,8 +258,8 @@ pub(super) fn open_native(
     *run.input_reason
         .write()
         .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(resolved.reason);
-    if let Some(device) = resolved.device {
-        config.capture_mut().set_device_id(Some(device));
+    if let Some(device) = &resolved.device {
+        config.capture_mut().set_device_id(Some(device.clone()));
     }
     config.capture_mut().set_format(Format::F32);
     // Two channels: a stereo input gives both, and miniaudio copies a mono
@@ -299,8 +303,19 @@ pub(super) fn open_native(
         // A stop that the station did not request: the device is gone.
         device_stopped(&stop_run, "Microphone lost: the audio input stopped");
     });
-    Device::new(Some(context), &config)
-        .map_err(|error| input::open_error(error, std::env::consts::OS))
+    let device = Device::new(Some(context), &config)
+        .map_err(|error| input::open_error(error, std::env::consts::OS))?;
+    run.observe_source(source::current(&device));
+    run.name_default_input(&resolved.listed);
+    Ok(device)
+}
+
+/// The open input of a capture for [`watch`].
+pub(super) struct OpenInput<'a> {
+    /// `None` for a simulated microphone.
+    native: Option<&'a Device>,
+    /// The loss of the audio ends the capture (NFR-REL-003).
+    watchdog: bool,
 }
 
 pub(super) fn capture(
@@ -391,8 +406,12 @@ pub(super) fn capture(
     };
     run.opened.store(true, Ordering::Release);
     let _ = ready.send(Ok(()));
+    let input = OpenInput {
+        native: native.as_ref(),
+        watchdog,
+    };
     let result =
-        without_panic(|| watch(run, queues, link, &samples, &periods, &mut worker, watchdog));
+        without_panic(|| watch(run, queues, link, &samples, &periods, &mut worker, &input));
     end_capture(run, link, result, move || {
         drop(simulated_input);
         drop(native);
@@ -439,9 +458,10 @@ pub(super) fn watch(
     samples: &ArrayQueue<AudioSample>,
     periods: &ArrayQueue<(u64, i64)>,
     worker: &mut Worker,
-    watchdog: bool,
+    input: &OpenInput<'_>,
 ) -> Result<(), String> {
     let opened_at = Instant::now();
+    let mut source_at = opened_at;
     let mut seen = run.captured.load(Ordering::Relaxed);
     let mut last_data_at: Option<Instant> = None;
     while run.running.load(Ordering::Acquire) {
@@ -466,11 +486,17 @@ pub(super) fn watch(
                 Some(at) => (at, WATCHDOG),
                 None => (opened_at, FIRST_AUDIO_TIMEOUT),
             };
-            if watchdog && now.saturating_duration_since(since) > limit {
+            if input.watchdog && now.saturating_duration_since(since) > limit {
                 return Err(format!(
                     "Microphone lost: no audio for {} ms",
                     limit.as_millis()
                 ));
+            }
+        }
+        if let Some(device) = input.native {
+            if now.saturating_duration_since(source_at) >= SOURCE_INTERVAL {
+                source_at = now;
+                run.observe_source(source::current(device));
             }
         }
         while let Some((first, host_us)) = periods.pop() {

@@ -52,8 +52,11 @@ impl AudioService {
             None => {
                 self.follow_selection(&selected);
                 let camera = self.camera.load();
-                let key = presence::sound_cards()
-                    .map(|cards| format!("{selected}\n{:?}\n{cards}", camera.as_deref()));
+                let run = self.active_run().ok();
+                let source = run.as_ref().and_then(|run| run.source());
+                let key = presence::sound_cards().map(|cards| {
+                    format!("{selected}\n{:?}\n{source:?}\n{cards}", camera.as_deref())
+                });
                 let due = self
                     .presence_pace
                     .lock()
@@ -62,7 +65,10 @@ impl AudioService {
                 if !due {
                     return;
                 }
-                input::choice(&selected, camera.as_deref()).map(|choice| {
+                input::choice(&selected, camera.as_deref()).map(|(choice, listed)| {
+                    if let Some(run) = &run {
+                        run.name_default_input(&listed);
+                    }
                     self.reopen_for_camera_microphone(&selected, &choice);
                     (selected, choice != MicChoice::Missing)
                 })

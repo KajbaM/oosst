@@ -40,6 +40,8 @@ let running = false;
 let commands: string[] = [];
 /** Holds the next answer to `GET /api/v1/audio` until the test calls it. */
 let hold: { release?: () => void } | null = null;
+/** The opened input of the status (FR-CAP-009). */
+let input: Record<string, unknown> | null = null;
 let config = { device_id: 'mic-a', threshold_dbfs: -30, refractory_ms: 500, av_offset_ms: 0 };
 
 function answer(url: string, init?: RequestInit): Response {
@@ -57,7 +59,7 @@ function answer(url: string, init?: RequestInit): Response {
     commands.push('stop');
     running = false;
   }
-  if (url.startsWith('/api/v1/audio')) return Response.json({ running, config });
+  if (url.startsWith('/api/v1/audio')) return Response.json({ running, config, input });
   if (url === '/api/v1/settings/app' && init?.method === 'PATCH') {
     const patch = JSON.parse(String(init.body)) as Patch;
     patches.push(patch);
@@ -86,6 +88,7 @@ describe('FR-SHOT-013 sound settings without a running capture', () => {
     refuse = false;
     running = false;
     commands = [];
+    input = null;
     hold = null;
     // The simple mode hides the A/V offset (FR-UI-008).
     localStorage.setItem('oosst.v1.view.ui_mode', 'advanced');
@@ -163,6 +166,17 @@ describe('FR-SHOT-013 sound settings without a running capture', () => {
     config = { ...config, device_id: 'auto' };
     await act(() => pause(700));
     expect(select.options).toHaveLength(3);
+  });
+
+  it('fr_cap_014_the_line_names_the_microphone_of_the_system_default', async () => {
+    const line = () => container.querySelector('.audio-input-state')?.textContent;
+    const poll = () => act(() => pause(1_200));
+    input = { id: 'default', name: 'System default input', reason: 'system_default' };
+    await poll();
+    expect(line()).toBe('Input System default input · system default');
+    input = { ...input, device: { id: 'mic:Headset', name: 'Headset' } };
+    await poll();
+    expect(line()).toBe('Input Headset · system default');
   });
 
   it('fr_shot_013_an_old_answer_does_not_undo_a_stored_change', async () => {

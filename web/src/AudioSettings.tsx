@@ -23,6 +23,7 @@ import DraftNumber from './DraftNumber';
 import EnvelopePlot from './EnvelopePlot';
 import './AudioSettings.css';
 import { EquipmentNote } from './EquipmentProfiles';
+import type { OpenedInput } from './diagnostics';
 import { t } from './i18n';
 import SettingsForm from './SettingsForm';
 import { boundsAt } from './settingsSchema';
@@ -77,7 +78,7 @@ interface AudioStatus {
   /** The active teach run (FR-SHOT-005). */
   teach?: TeachRun | null;
   /** The opened input and why (FR-CAP-009). */
-  input?: { id: string; name: string; reason: string } | null;
+  input?: OpenedInput | null;
   /** Connection state (FR-CAP-008). */
   link?: { status: 'idle' | 'connected' | 'lost'; retries: number; last_error: string | null };
 }
@@ -349,7 +350,7 @@ export default function AudioSettings({ canTeach = true }: { canTeach?: boolean 
             status?.input && (
               <span>
                 {t('audio.input', {
-                  name: status.input.name,
+                  name: status.input.device?.name ?? status.input.name,
                   reason: INPUT_REASONS[status.input.reason] ?? status.input.reason,
                 })}
               </span>

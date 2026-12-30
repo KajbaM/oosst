@@ -21,6 +21,7 @@ pub struct Resolved {
     pub id: String,
     pub name: String,
     pub reason: MicReason,
+    pub listed: Listed,
 }
 
 impl Resolved {
@@ -29,17 +30,54 @@ impl Resolved {
     }
 }
 
-struct Listed {
+/// The inputs of the system at one time.
+pub struct Listed {
     ids: Vec<String>,
     infos: Vec<AudioInputInfo>,
     devices: Vec<DeviceId>,
+    /// The index of the default input, when the system tells it.
+    default: Option<usize>,
 }
+
+impl Listed {
+    /// `{id, name}` of the input that the system uses for its default input
+    /// (FR-CAP-014). `source` is the server id of the input of the running
+    /// stream ([`super::source`]). On Windows, the audio library follows the
+    /// default input, so the default input of the list is the used one.
+    /// Null: the system does not tell the input. ALSA without a sound server
+    /// has only the name "default".
+    pub fn used(&self, source: Option<&str>) -> Value {
+        let index = match source {
+            Some(source) => self.devices.iter().position(|id| is_server_id(id, source)),
+            None if cfg!(windows) => self.default,
+            None => None,
+        };
+        index.map_or(
+            Value::Null,
+            |index| json!({"id": self.ids[index], "name": self.infos[index].name}),
+        )
+    }
+}
+
+/// True when `id` is the input `source` of the sound server.
+fn is_server_id(id: &DeviceId, source: &str) -> bool {
+    // SAFETY: `DeviceId` is `repr(transparent)` over `ma_device_id`, a union
+    // of plain values. miniaudio sets the complete union to zero before it
+    // writes the id, so each byte is initialised, and the array has the
+    // size of the union.
+    let bytes: [u8; 256] = unsafe { std::ptr::from_ref(id).cast::<[u8; 256]>().read() };
+    let end = bytes.iter().position(|byte| *byte == 0);
+    end.is_some_and(|end| &bytes[..end] == source.as_bytes())
+}
+
+/// The names, the ids and the default index of the capture devices.
+type CaptureDevices = (Vec<String>, Vec<DeviceId>, Option<usize>);
 
 /// The names and ids of the capture devices. `Context::with_capture_devices`
 /// makes a slice from a null pointer when the system has no audio device at
 /// all, which is undefined behaviour and aborts a debug build. This function
 /// checks the pointer first.
-fn capture_devices(context: &Context) -> Result<(Vec<String>, Vec<DeviceId>), String> {
+fn capture_devices(context: &Context) -> Result<CaptureDevices, String> {
     let raw: &RawContext = context;
     let mut infos: *mut miniaudio_sys::ma_device_info = std::ptr::null_mut();
     let mut count: miniaudio_sys::ma_uint32 = 0;
@@ -61,19 +99,30 @@ fn capture_devices(context: &Context) -> Result<(Vec<String>, Vec<DeviceId>), St
         ));
     }
     if infos.is_null() || count == 0 {
-        return Ok((Vec::new(), Vec::new()));
+        return Ok((Vec::new(), Vec::new(), None));
     }
     // SAFETY: miniaudio returned `count` initialised device infos at `infos`.
     // They stay valid until the next device list of this context, and this
     // function copies them first. `DeviceIdAndName` is `repr(transparent)`
     // over `ma_device_info`.
-    let inputs =
-        unsafe { std::slice::from_raw_parts(infos.cast::<DeviceIdAndName>(), count as usize) };
-    Ok(inputs
-        .iter()
-        .filter(|input| !(cfg!(target_os = "linux") && is_alsa_null(input.id())))
-        .map(|input| (input.name().to_owned(), input.id().clone()))
-        .unzip())
+    let (inputs, raw) = unsafe {
+        (
+            std::slice::from_raw_parts(infos.cast::<DeviceIdAndName>(), count as usize),
+            std::slice::from_raw_parts(infos, count as usize),
+        )
+    };
+    let (mut names, mut ids, mut default) = (Vec::new(), Vec::new(), None);
+    for (input, info) in inputs.iter().zip(raw) {
+        if cfg!(target_os = "linux") && is_alsa_null(input.id()) {
+            continue;
+        }
+        if info.isDefault != 0 {
+            default = Some(names.len());
+        }
+        names.push(input.name().to_owned());
+        ids.push(input.id().clone());
+    }
+    Ok((names, ids, default))
 }
 
 /// True for the ALSA device `null`. It is not a microphone: it gives only
@@ -90,7 +139,7 @@ fn is_alsa_null(id: &DeviceId) -> bool {
 }
 
 fn list(context: &Context) -> Result<Listed, String> {
-    let (names, devices) = capture_devices(context)?;
+    let (names, devices, default) = capture_devices(context)?;
     let borrowed: Vec<&str> = names.iter().map(String::as_str).collect();
     let ids = audio_input_ids(&borrowed);
     #[cfg(target_os = "linux")]
@@ -119,6 +168,7 @@ fn list(context: &Context) -> Result<Listed, String> {
         ids,
         infos,
         devices,
+        default,
     })
 }
 
@@ -145,17 +195,21 @@ pub fn devices_json(camera: Option<&DeviceIdentity>) -> Result<Value, String> {
 }
 
 /// The input that the preference rules choose for `device_id` now
-/// (FR-EXT-002, FR-CAP-009). The input is not opened. `Missing` means
-/// that the input is not connected.
-pub fn choice(device_id: &str, camera: Option<&DeviceIdentity>) -> Result<MicChoice, String> {
+/// (FR-EXT-002, FR-CAP-009), and the inputs of the system. The input is not
+/// opened. `Missing` means that the input is not connected.
+pub fn choice(
+    device_id: &str,
+    camera: Option<&DeviceIdentity>,
+) -> Result<(MicChoice, Listed), String> {
     let context = Context::new(&[], None).map_err(|error| error.to_string())?;
     let listed = list(&context)?;
-    Ok(choose_microphone(
+    let choice = choose_microphone(
         MicSelection::parse(Some(device_id)),
         &listed.ids,
         &listed.infos,
         camera,
-    ))
+    );
+    Ok((choice, listed))
 }
 
 /// The loss reason of a missing input (FR-CAP-008, FR-CAP-009). `auto`
@@ -209,12 +263,14 @@ pub fn resolve(
             id: listed.ids[index].clone(),
             name: listed.infos[index].name.clone(),
             reason,
+            listed,
         }),
         MicChoice::SystemDefault(reason) => Ok(Resolved {
             device: None,
             id: "default".to_owned(),
             name: "System default input".to_owned(),
             reason,
+            listed,
         }),
         MicChoice::Missing => Err(missing_reason(device_id)),
     }
@@ -222,25 +278,94 @@ pub fn resolve(
 
 #[cfg(test)]
 mod tests {
-    use super::{is_alsa_null, missing_reason, open_error};
+    use super::super::{config::AudioConfig, run::AudioRun};
+    use super::*;
+
+    /// The id of an input with the text `name`.
+    fn id(name: &str) -> DeviceId {
+        // SAFETY: `DeviceId` is `repr(transparent)` over a union of plain
+        // values, for which zero is a valid content.
+        let mut id: DeviceId = unsafe { std::mem::zeroed() };
+        // SAFETY: the union is longer than each name of these tests.
+        unsafe {
+            std::ptr::copy_nonoverlapping(
+                name.as_ptr(),
+                std::ptr::from_mut(&mut id).cast::<u8>(),
+                name.len(),
+            );
+        }
+        id
+    }
+
+    /// FR-CAP-014: the server id of the stream gives the microphone. Without
+    /// it, only Windows takes the default input of the list.
+    #[test]
+    fn fr_cap_014_the_used_input_comes_from_the_server_id() {
+        let info = |name: &str| AudioInputInfo {
+            name: name.to_owned(),
+            usb: None,
+        };
+        let listed = Listed {
+            ids: vec!["mic:Mic".to_owned(), "mic:Mic#2".to_owned()],
+            infos: vec![info("Mic"), info("Mic")],
+            devices: vec![id("alsa_input.a"), id("alsa_input.ab")],
+            default: Some(0),
+        };
+        let second = json!({"id": "mic:Mic#2", "name": "Mic"});
+        assert_eq!(listed.used(Some("alsa_input.ab")), second);
+        assert_eq!(listed.used(Some("alsa_input.gone")), Value::Null);
+        let default = listed.used(None);
+        if cfg!(windows) {
+            assert_eq!(default, json!({"id": "mic:Mic", "name": "Mic"}));
+        } else {
+            assert_eq!(default, Value::Null);
+        }
+    }
+
+    /// FR-CAP-014: a move of the default stream changes the microphone of
+    /// the status and the input id of the next sounds. A selected input
+    /// keeps its id.
+    #[test]
+    fn fr_cap_014_a_moved_default_stream_changes_the_microphone() {
+        let listed = Listed {
+            ids: vec!["mic:A".to_owned(), "mic:B".to_owned()],
+            infos: ["A", "B"]
+                .map(|name| AudioInputInfo {
+                    name: name.to_owned(),
+                    usb: None,
+                })
+                .to_vec(),
+            devices: vec![id("a"), id("b")],
+            default: None,
+        };
+        let run = |reason, input: Value| {
+            let run = AudioRun::new(
+                AudioConfig::default(),
+                std::time::Instant::now(),
+                std::sync::Arc::default(),
+            );
+            *run.input.write().expect("input") = Some(input);
+            *run.input_reason.write().expect("reason") = Some(reason);
+            run
+        };
+        let used = |run: &AudioRun, source: Option<&str>| {
+            run.observe_source(source.map(str::to_owned));
+            run.name_default_input(&listed);
+            run.input.read().expect("input").as_ref().expect("input")["device"]["id"].clone()
+        };
+        let default = run(MicReason::SystemDefault, json!({"id": "default"}));
+        assert_eq!(used(&default, None), Value::Null);
+        assert_eq!(used(&default, Some("a")), "mic:A");
+        assert_eq!(used(&default, Some("b")), "mic:B");
+        // The stream has no input for a short time during a move.
+        assert_eq!(used(&default, None), "mic:B");
+        let selected = run(MicReason::Selected, json!({"id": "mic:A"}));
+        assert_eq!(used(&selected, Some("b")), Value::Null);
+    }
 
     /// FR-CAP-009: the ALSA device `null` is not a microphone.
     #[test]
     fn fr_cap_009_the_alsa_null_device_is_not_an_input() {
-        let id = |name: &str| {
-            // SAFETY: `DeviceId` is `repr(transparent)` over a union of
-            // plain values, for which zero is a valid content.
-            let mut id: miniaudio::DeviceId = unsafe { std::mem::zeroed() };
-            // SAFETY: the union is longer than each name of this test.
-            unsafe {
-                std::ptr::copy_nonoverlapping(
-                    name.as_ptr(),
-                    std::ptr::from_mut(&mut id).cast::<u8>(),
-                    name.len(),
-                );
-            }
-            id
-        };
         assert!(is_alsa_null(&id("null")));
         for name in ["", ":3,0", "hw:CARD=VGA,DEV=0", "nullo", "default"] {
             assert!(!is_alsa_null(&id(name)), "{name}");
