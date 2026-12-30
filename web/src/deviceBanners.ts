@@ -104,6 +104,14 @@ export function deviceBanners(
       tone: 'warn',
       text: t('banners.microphoneNotCapturingShots'),
     });
+  } else if (doc.audio.running && doc.audio.input?.device && doc.audio.input.moved_from) {
+    // The user did not select this microphone (FR-CAP-014).
+    const { device, moved_from: former } = doc.audio.input;
+    banners.push({
+      id: 'microphone-moved',
+      tone: 'warn',
+      text: t('banners.microphoneMoved', { name: device.name, former: former.name }),
+    });
   }
   return banners;
 }

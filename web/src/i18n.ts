@@ -1559,6 +1559,8 @@ const en = {
   'banners.microphoneLostNoShots':
     'Microphone lost: {reason}. {reconnecting} The station cannot detect shots.',
   'banners.microphoneLost': 'Microphone lost: {lossReason}.',
+  'banners.microphoneMoved':
+    'The computer uses another microphone now: {name}. Before, it used {former}. If {name} is not your microphone, select yours in Settings, Sound.',
   'banners.microphoneNotCapturingShots':
     'The sound capture is stopped, so OOSST cannot detect shots. Click Start capture in Settings, Sound.',
   'diagnostics.eventsLostActor': '{internal_lagged_events} events lost in the actor',

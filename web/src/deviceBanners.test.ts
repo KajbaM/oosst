@@ -152,6 +152,22 @@ describe('FR-CAP-008 device loss banners', () => {
     ]);
   });
 
+  it('fr_cap_014 tells that the computer uses another microphone', () => {
+    const value = doc();
+    const input = { id: 'default', name: 'System default input', reason: 'system_default' };
+    const device = { id: 'mic:Headset', name: 'Headset' };
+    value.audio.input = { ...input, device, moved_from: null };
+    expect(deviceBanners(value, false, false)).toEqual([]);
+    value.audio.input = { ...input, device, moved_from: { id: 'mic:USB', name: 'USB microphone' } };
+    expect(deviceBanners(value, false, false)).toEqual([
+      {
+        id: 'microphone-moved',
+        tone: 'warn',
+        text: 'The computer uses another microphone now: Headset. Before, it used USB microphone. If Headset is not your microphone, select yours in Settings, Sound.',
+      },
+    ]);
+  });
+
   it('fr_cap_012 shows no frame rate warning while the session is paused', () => {
     const value = doc();
     value.camera.performance = {

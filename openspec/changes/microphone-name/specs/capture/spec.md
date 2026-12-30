@@ -3,13 +3,17 @@
 ## ADDED Requirements
 
 ### Requirement: FR-CAP-014 Name of the microphone that the system uses
-When a capture runs on the system default input, the audio status, the Sound page and the readiness checklist SHALL name the microphone that gives the sound, when the system tells it. When the system moves the capture to another microphone, the name SHALL change within 6 s, the log SHALL have both microphones, and the relative level gate G5 SHALL start again.
+When a capture runs on the system default input, the audio status, the Sound page and the readiness checklist SHALL name the microphone that gives the sound, when the system tells it. When the system moves the capture to another microphone, the name SHALL change within 6 s, the UI SHALL show a banner and the log a line with both microphones, and the relative level gate G5 SHALL start again.
 
 Priority: S (Should) · Milestone: M9 · Ref: 09 §2
 
 #### Scenario: The system moves the capture
 - **WHEN** a capture runs on the default input, and the sound server connects its stream to the input `a`, then to no input, then to `b` (`crates/oosst-station/src/audio/input.rs`)
 - **THEN** the status has the microphone `mic:A`, then still `mic:A`, then `mic:B`, and the next sounds have the input id `mic:B`
+
+#### Scenario: Banner after a move
+- **WHEN** the system used "USB microphone" at the start of the capture and uses "Headset" now (`crates/oosst-station/src/audio/input.rs`, `web/src/deviceBanners.test.ts`)
+- **THEN** a banner of the running session names both microphones and the setting to correct it, and the banner ends when the system uses the first microphone again
 
 #### Scenario: Selected microphone
 - **WHEN** a capture runs on the selected input `mic:A` (`crates/oosst-station/src/audio/input.rs`)

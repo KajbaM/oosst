@@ -362,8 +362,21 @@ impl AudioService {
                 .clear();
         }
         let camera = self.camera.load_full();
+        // The microphone that comes after a loss can be another one
+        // (FR-CAP-014).
+        let first_used = match opener {
+            Opener::Retry => self
+                .current
+                .read()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .as_ref()
+                .map(|run| run.first_used.clone())
+                .unwrap_or_default(),
+            Opener::User | Opener::Replace => std::sync::OnceLock::new(),
+        };
         let run = Arc::new(AudioRun {
             camera: camera.clone(),
+            first_used,
             ..AudioRun::new(config, self.epoch, Arc::clone(&self.settings))
         });
         *self
