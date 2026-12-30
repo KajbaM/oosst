@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { reasonLabel } from '../audioDetection';
 import { formatDbfs } from '../audioMeter';
 import { t } from '../i18n';
-import { noteTime } from '../notes';
+import { sessionClock } from '../sessionWords';
 import {
   envelopePath,
   fireKindText,
@@ -115,7 +115,7 @@ export default function SoundLogPanel({ context }: CoachPanelProps) {
                     data-reason={event.reason ?? ''}
                     data-fire-kind={event.fire_kind ?? ''}
                   >
-                    <td>{noteTime(event.t_us)}</td>
+                    <td>{sessionClock(event.t_us)}</td>
                     <td className={`decision-${event.decision}`}>
                       {t(event.decision === 'accepted' ? 'coach.sound.accepted' : 'coach.sound.rejected')}
                     </td>

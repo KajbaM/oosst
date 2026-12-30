@@ -81,12 +81,6 @@ export function noteAuthor(note: Pick<Annotation, 'author_role' | 'client_name'>
   return t('coach.notes.author', { role, client: note.client_name });
 }
 
-/** The session time of a note as `mm:ss`. */
-export function noteTime(tUs: number): string {
-  const seconds = Math.floor(tUs / 1_000_000);
-  return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
-}
-
 const NO_NOTES: Annotation[] = [];
 
 async function readNotes(path: string, signal: AbortSignal): Promise<Annotation[]> {

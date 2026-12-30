@@ -4,7 +4,7 @@ import { publishAppSettings, useAppSettings } from '../appSettings';
 import { parseField, reasonLabel } from '../audioDetection';
 import { formatDbfs } from '../audioMeter';
 import { t } from '../i18n';
-import { noteTime } from '../notes';
+import { sessionClock } from '../sessionWords';
 import {
   decisionChanged,
   parseWhatIf,
@@ -189,7 +189,7 @@ export default function WhatIfPanel({ context }: CoachPanelProps) {
                       data-new-reason={row.new?.reason ?? ''}
                       data-changed={String(decisionChanged(row))}
                     >
-                      <td>{noteTime(row.t_us)}</td>
+                      <td>{sessionClock(row.t_us)}</td>
                       <td>
                         {row.level_dbfs === null
                           ? t('coach.sound.none')

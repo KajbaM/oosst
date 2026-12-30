@@ -1,3 +1,4 @@
+import { sessionClock } from './sessionWords';
 import { useEffect, useRef } from 'react';
 import { RotateCcw, Trash2, X } from 'lucide-react';
 import type { MetricCollection } from './analysisPreferences';
@@ -77,11 +78,6 @@ function TotalsRows({ summary }: { summary: SessionSummary }) {
   );
 }
 
-function clockText(us: number): string {
-  const seconds = Math.floor(us / 1_000_000);
-  return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
-}
-
 interface SummaryDialogProps {
   snapshot: Snapshot;
   /** The target list (`/api/v1/targets`) for the target names of the warnings. */
@@ -137,11 +133,11 @@ export function SessionSummaryDialog({
             <dl className="summary-counts">
               <div>
                 <dt>{t('session.activeTime')}</dt>
-                <dd>{clockText(summary.active_us)}</dd>
+                <dd>{sessionClock(summary.active_us)}</dd>
               </div>
               <div>
                 <dt>{t('session.paused')}</dt>
-                <dd>{clockText(summary.paused_us)}</dd>
+                <dd>{sessionClock(summary.paused_us)}</dd>
               </div>
               <div>
                 <dt>{t('session.deletedShots')}</dt>
