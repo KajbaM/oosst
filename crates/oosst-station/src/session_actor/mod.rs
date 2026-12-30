@@ -8,6 +8,7 @@
 //! (station runtime), FR-TRK-001..004, FR-SHOT-006, FR-PAR-008, FR-CAL-011.
 
 mod command;
+mod correction;
 mod drift;
 mod episodes;
 pub mod hole;
@@ -19,6 +20,7 @@ mod outbox;
 mod patch_job;
 mod run;
 mod sensors;
+mod shot_metrics;
 mod shots;
 mod simulator;
 mod sound;
