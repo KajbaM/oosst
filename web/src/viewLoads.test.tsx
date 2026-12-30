@@ -4,6 +4,7 @@ import { act, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { initSync } from '../pkg/oosst_wasm';
+import { resetAppSettings } from './appSettings';
 import AudioSettings from './AudioSettings';
 import CalibrationSettings from './CalibrationSettings';
 import CalibrationWizard from './CalibrationWizard';
@@ -314,6 +315,7 @@ describe('NFR-USA-009 the loads of the Tools and of the hub', () => {
   });
 
   it('fr_tool_002_a_typed_value_stays_when_the_equipment_arrives_later', async () => {
+    resetAppSettings();
     window.history.replaceState(null, '', '/#tools/lens');
     let end: (value: unknown) => void = () => undefined;
     await show(<ToolsView />, (url) => {

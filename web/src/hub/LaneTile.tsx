@@ -31,7 +31,7 @@ import {
   type TileState,
 } from './hubModel';
 import type { LaneProblem } from './rangeModel';
-import { useLoad } from '../useLoad';
+import { untilLoaded, useLoad } from '../useLoad';
 import type { BoardLane } from './boardModel';
 import TimeLeft from './TimeLeft';
 
@@ -39,9 +39,6 @@ import TimeLeft from './TimeLeft';
 const PAINT_INTERVAL_MS = 100;
 /** The device pixels of a tile canvas. */
 const CANVAS_PIXELS = 320;
-
-/** The time before the next try to read a target that the lane did not give. */
-const TARGET_RETRY_MS = 5000;
 
 /**
  * The route of the target definition `id` of a lane, read from its station: a custom
@@ -206,7 +203,7 @@ export default function LaneTile({
   const [status, setStatus] = useState<StreamStatus | null>(null);
   const face = useLoad<Target>(lane.targetId ? targetPath(station.station_id, lane.targetId) : null, {
     revision: lane.sessionId ?? undefined,
-    pollMs: (_, error) => (error === null ? null : TARGET_RETRY_MS),
+    pollMs: untilLoaded,
   });
   const target = face.error === null ? face.data : null;
 

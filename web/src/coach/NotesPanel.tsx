@@ -1,26 +1,12 @@
 import { useState, type FormEvent } from 'react';
 import { Check, Pencil, Trash2, X } from 'lucide-react';
 import { errorMessage } from '../api';
+import { useAppSetting } from '../appSettings';
 import { t } from '../i18n';
 import { noteAuthor, noteTime, type Annotation } from '../notes';
-import { defaultAt } from '../settingsSchema';
 import { recordLabel } from '../shotNumbers';
 import { useDraft } from '../useDraft';
-import { useLoad } from '../useLoad';
 import type { CoachPanelProps, NoteCommand } from './panels';
-
-interface AppSettingsDoc {
-  settings: { coach?: { quick_tags?: unknown } };
-}
-
-/** The quick tags of `coach.quick_tags`: the station value, else the schema default (A3). */
-function useQuickTags(): string[] {
-  // The default tags stay after a failed read. The station checks each note again.
-  const tags = useLoad<AppSettingsDoc>('/api/v1/settings/app').data?.settings.coach?.quick_tags;
-  return Array.isArray(tags) && tags.every((tag) => typeof tag === 'string')
-    ? tags
-    : defaultAt<string[]>('coach.quick_tags');
-}
 
 /**
  * The notes panel (FR-COACH-005, docs/13 §5.2). A quick tag or a free-text
@@ -38,7 +24,7 @@ export default function NotesPanel(props: CoachPanelProps) {
 
 function SessionNotes({ context, selection }: CoachPanelProps) {
   const { snapshot, notes, noteAccess, onNoteCommand } = context;
-  const quickTags = useQuickTags();
+  const quickTags = useAppSetting<string[]>('coach.quick_tags');
   const draft = `notes.${snapshot.session_id}`;
   const [text, setText] = useDraft(`${draft}.text`, '');
   const [editing, setEditing] = useDraft<{ id: string; text: string } | null>(`${draft}.edit`, null);

@@ -1,8 +1,9 @@
 import { Calculator, Camera, Crosshair, Printer, Ruler, Timer } from 'lucide-react';
 import { type JSX, useEffect, useState } from 'react';
+import { useAppSettings } from '../appSettings';
 import { t } from '../i18n';
 import { AdvancedChangedNotice, HiddenSettingsGroup, UiModeSwitch } from '../uiMode';
-import { useLoad } from '../useLoad';
+import { untilLoaded, useLoad } from '../useLoad';
 import LatencyTool from './LatencyTool';
 import LensTool from './LensTool';
 import TargetPrintTool from './print/TargetPrintTool';
@@ -13,10 +14,6 @@ import { toolFromHash, type ToolDiscipline, type ToolId, type ToolTarget } from 
 import type { CameraSettingsSnapshot } from '../types';
 import './Tools.css';
 
-/** The time before the next try of a read that failed; a good answer ends the reads. */
-const RETRY_MS = 5000;
-const retry = (_: unknown, error: string | null) => (error === null ? null : RETRY_MS);
-
 /** The equipment values that the lens calculator starts from. */
 export interface EquipmentLens {
   pixel_pitch_mm: number | null;
@@ -26,10 +23,8 @@ export interface EquipmentLens {
 }
 
 interface AppSettings {
-  settings?: {
-    lens?: { pixel_pitch_mm?: number | null; focal_mm?: number | null };
-    camera?: { width?: number | null; height?: number | null };
-  };
+  lens?: { pixel_pitch_mm?: number | null; focal_mm?: number | null };
+  camera?: { width?: number | null; height?: number | null };
 }
 
 /**
@@ -60,12 +55,12 @@ export default function ToolsView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const list = useLoad<{ disciplines: ToolDiscipline[] }>('/api/v1/disciplines', { pollMs: retry });
+  const list = useLoad<{ disciplines: ToolDiscipline[] }>('/api/v1/disciplines', { pollMs: untilLoaded });
   const disciplines = list.data?.disciplines ?? [];
-  const settings = useLoad<AppSettings>('/api/v1/settings/app').data?.settings;
+  const settings = useAppSettings() as AppSettings | null;
   // The Camera page keeps the mode of the selected camera in the camera store
   // of the equipment profile, not in `camera.width` and `camera.height`.
-  const cameras = useLoad<Partial<CameraSettingsSnapshot>>('/api/v1/settings').data;
+  const cameras = useLoad<Partial<CameraSettingsSnapshot>>('/api/v1/settings', { pollMs: untilLoaded }).data;
   const cameraMode = cameras?.modes?.[cameras.selected_device_id ?? ''];
   const equipment: EquipmentLens = {
     pixel_pitch_mm: settings?.lens?.pixel_pitch_mm ?? null,
@@ -76,7 +71,7 @@ export default function ToolsView({
 
   const discipline = disciplines.find((item) => item.id === disciplineId) ?? disciplines[0] ?? null;
   const loaded = useLoad<ToolTarget>(discipline && `/api/v1/targets/${discipline.target_id}`, {
-    pollMs: retry,
+    pollMs: untilLoaded,
   });
   const target = loaded.data;
   const loadError = list.error ?? loaded.error;

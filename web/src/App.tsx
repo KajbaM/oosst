@@ -106,7 +106,6 @@ import type {
   AimPoint,
   CameraSettingsSnapshot,
   LiveMetrics,
-  PresetSummary,
   Snapshot,
   Shot,
   ShotKind,
@@ -121,7 +120,7 @@ type KindCenters = Partial<Record<ShotKind, [number, number]>>;
 import { withProjectile } from './targetFace';
 import { useLatest } from './useLatest';
 import { useNow } from './useNow';
-import { useLoad } from './useLoad';
+import { RETRY_MS, untilLoaded, useLoad } from './useLoad';
 import { useStateOf } from './useStateOf';
 
 // The refresh interval of the live trace in a view that does not show it
@@ -206,7 +205,13 @@ export default function App() {
   const [readPatches, setReadPatches] = useState(0);
   const [snapshot, setSnapshot] = useState(defaultSnapshot);
   const sessionStatusRef = useLatest(snapshot.status);
-  const [face, setFace] = useState<Target | null>(null);
+  // The user can edit a custom target between two sessions: each session
+  // reads its face again. Without a face the target and the trace are empty,
+  // so a failed read starts again (NFR-USA-010).
+  const { data: face, error: faceError } = useLoad<Target>(
+    `/api/v1/targets/${encodeURIComponent(snapshot.target_id)}`,
+    { revision: snapshot.session_id ?? '', pollMs: untilLoaded },
+  );
   // FR-SCO-006: the shots, the correction and the trace colours use the
   // effective projectile of the session.
   const target = useMemo(() => withProjectile(face, snapshot.projectile_mm), [face, snapshot.projectile_mm]);
@@ -285,7 +290,6 @@ export default function App() {
     setCreating,
     targets,
     memory,
-    receiveLists,
     followStation,
     showForm,
   } = useNewSession({
@@ -342,12 +346,18 @@ export default function App() {
       liveTrace.set_outside_hold_ms(settings.outside_hold_ms);
       refreshTrace();
     };
+    const later = (retry: () => void) =>
+      window.setTimeout(() => {
+        if (active) retry();
+      }, RETRY_MS);
     // FR-NET-010: `state` has only the last shots; this keeps the full list.
     const liveShots = new LiveShots({
       load: () => requestJson<Snapshot>('/api/v1/session'),
       loaded: (loaded) => {
         if (active) acceptSnapshot(loaded);
       },
+      // The missing shots come with a later try, also without a new message.
+      failed: () => later(() => liveShots.gap(undefined)),
     });
     // Each event gives its own toast, also with the same text (FR-UI-004, A10).
     const announceStationError = (text: string) =>
@@ -390,20 +400,28 @@ export default function App() {
     };
     snapshotHandler.current = acceptSnapshot;
     refreshTrace();
-    void Promise.all([
-      requestJson<Snapshot>('/api/v1/session'),
-      requestJson<{ id: string; name: string }[]>('/api/v1/targets'),
-      requestJson<CameraSettingsSnapshot>('/api/v1/settings'),
-      requestJson<TraceSettingsConfig>('/api/v1/settings/trace'),
-      requestJson<PresetSummary[]>('/api/v1/presets'),
-    ])
-      .then(([sessionData, targetData, , traceSettings, presetData]) => {
-        if (!active) return;
-        receiveLists(presetData, targetData);
-        if (sessionId === undefined) acceptSnapshot(sessionData);
-        if (!receivedTraceSettings) acceptTraceSettings(traceSettings);
-      })
-      .catch(() => setError(t('app.stationUnavailableStartOosst')));
+    // The stream gives both values too. The first answer counts, and a failed
+    // read does not stop the other one (NFR-USA-010).
+    const readSession = () =>
+      requestJson<Snapshot>('/api/v1/session')
+        .then((data) => {
+          if (active && sessionId === undefined) acceptSnapshot(data);
+        })
+        .catch(() => {
+          if (!active || sessionId !== undefined) return;
+          setError(t('app.stationUnavailableStartOosst'));
+          later(readSession);
+        });
+    const readTraceSettings = () =>
+      requestJson<TraceSettingsConfig>('/api/v1/settings/trace')
+        .then((data) => {
+          if (active && !receivedTraceSettings) acceptTraceSettings(data);
+        })
+        .catch(() => {
+          if (!receivedTraceSettings) later(readTraceSettings);
+        });
+    void readSession();
+    void readTraceSettings();
 
     // oosst.v1 client (FR-NET-002, FR-NET-005): handshake, resume after a
     // reconnect, explicit gaps, clock sync and 1 Hz client.perf.
@@ -511,7 +529,7 @@ export default function App() {
       liveView.set(null);
       liveTrace.free();
     };
-  }, [followStation, receiveLists, notifyRef, receiveNote, receiveSound, sessionStatusRef, spikeDelayRef]);
+  }, [followStation, notifyRef, receiveNote, receiveSound, sessionStatusRef, spikeDelayRef]);
 
   // A change of the spike delay connects the stream again with the new value.
   useEffect(() => {
@@ -519,24 +537,10 @@ export default function App() {
   }, [spikeDelay]);
 
   useEffect(() => {
-    let active = true;
-    void requestJson<Target>(`/api/v1/targets/${snapshot.target_id}`)
-      .then((data) => {
-        if (active) {
-          setFace(data);
-          traceRef.current?.configure_target_json(JSON.stringify(data));
-          refreshRef.current();
-        }
-      })
-      .catch(() => {
-        if (active) setFace(null);
-      });
-    return () => {
-      active = false;
-    };
-    // The user can edit a custom target between two sessions: each session
-    // reads its face again.
-  }, [snapshot.session_id, snapshot.target_id]);
+    if (!face) return;
+    traceRef.current?.configure_target_json(JSON.stringify(face));
+    refreshRef.current();
+  }, [face]);
 
   useEffect(() => {
     try {
@@ -660,6 +664,15 @@ export default function App() {
     if (error && !creating)
       notify({ tone: 'error', label: t('app.stationMessage'), key: 'station-error', text: error });
   }, [error, creating, notify]);
+  useEffect(() => {
+    if (faceError !== null)
+      notify({
+        tone: 'error',
+        label: t('app.stationMessage'),
+        key: 'target-face',
+        text: t('app.targetNotLoaded', { message: faceError }),
+      });
+  }, [faceError, notify]);
   // Tracking quality of the live trace (FR-TRK-005) for simulator sessions.
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -706,8 +719,9 @@ export default function App() {
   const points = scoreMode === 'integer' ? total.total_int : totalTenths / 10;
   const average = totals?.shots ? (points / totals.shots).toFixed(1) : '—';
   const actions = snapshot.actions;
+  // Before the first answer there is no name: another name would be wrong.
   const targetName =
-    targets.find((item) => item.id === snapshot.target_id)?.name ?? t('app.defaultTargetName');
+    targets.find((item) => item.id === snapshot.target_id)?.name ?? face?.name ?? snapshot.target_id;
   // After a target swap, the target shows only the shots on this face.
   const faceShots = useMemo(
     () => shotsOnFace(activeShots, snapshot.faces, snapshot.target_id),

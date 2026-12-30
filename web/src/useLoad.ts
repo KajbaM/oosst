@@ -52,6 +52,14 @@ export interface Loaded<T> {
  */
 const ANSWER_LIMIT_MS = 30_000;
 
+/** The time from a failed read to the next try (NFR-USA-010). */
+export const RETRY_MS = 3000;
+/**
+ * `pollMs` of data that the page needs and reads one time: a failed read
+ * starts again, and a good answer ends the reads (NFR-USA-010).
+ */
+export const untilLoaded = (_: unknown, error: string | null) => (error === null ? null : RETRY_MS);
+
 type Change<T> = T | ((shown: T) => T);
 
 interface Answer<T> {

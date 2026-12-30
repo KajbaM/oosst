@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { errorMessage, requestJson } from '../api';
 import { t, type MessageKey } from '../i18n';
 import type { PresetSummary, Shooter } from '../types';
-import { useLoad } from '../useLoad';
+import { untilLoaded, useLoad } from '../useLoad';
 import LaneShooters from './LaneShooters';
 import {
   parseRangeAnswer,
@@ -15,8 +15,6 @@ import {
   type TypedName,
 } from './rangeModel';
 
-/** The time before the next read of the presets after a failed read. */
-const PRESETS_RETRY_MS = 5_000;
 /** The longest time that a command without an answer of each lane locks the buttons. */
 const LOCK_MS = 1_000;
 
@@ -39,9 +37,7 @@ export default function RangeBar({
   onClear: () => void;
   onResult: (result: RangeResult) => void;
 }) {
-  const list = useLoad<PresetSummary[]>('/api/v1/presets', {
-    pollMs: (_, error) => (error === null ? null : PRESETS_RETRY_MS),
-  });
+  const list = useLoad<PresetSummary[]>('/api/v1/presets', { pollMs: untilLoaded });
   // Only the built-in presets are on each station.
   const presets = useMemo(
     () => (list.data ?? []).filter((preset) => preset.source === 'builtin'),
