@@ -67,6 +67,7 @@ const live = (sessionId: string, active: boolean): BoardRow => ({
   shooter: 'Bor',
   mode: 'Qualification',
   discipline: '10 m Air Pistol',
+  simulated: false,
   totals: null,
   series: [],
   oldSinceMs: null,
@@ -143,6 +144,13 @@ describe('FR-HUB-011 results of one day', () => {
       [],
       DISCIPLINES,
     );
+    const [real, simulated] = createDayJoiner()(
+      [stored('real'), stored('simulated', { input_mode: 'simulator', shots: shots(109) })],
+      [],
+      DISCIPLINES,
+    );
+    // FR-HUB-026: the simulator is another event, so it does not hide the real result.
+    expect(ids(bestRows([real, simulated], 'decimal')).sort()).toEqual(['real', 'simulated']);
     // Two sessions without a shooter can belong to two persons.
     expect(ids(bestRows(rows, 'decimal')).sort()).toEqual(['final', 'guest 1', 'guest 2', 'second']);
   });

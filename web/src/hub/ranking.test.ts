@@ -36,6 +36,7 @@ const row = (id: string, discipline: string | null, list: Shot[]): BoardRow => (
   shooter: null,
   mode: null,
   discipline,
+  simulated: false,
   totals: null,
   series: [],
   oldSinceMs: null,
@@ -45,6 +46,20 @@ const row = (id: string, discipline: string | null, list: Shot[]): BoardRow => (
 });
 
 describe('FR-HUB-009 ranking of the lanes', () => {
+  it('fr_hub_026_a_simulated_session_takes_no_place_from_real_shots', () => {
+    const rows = [
+      row('real', 'Pistol', shots(100)),
+      { ...row('simulated', 'Pistol', shots(109)), simulated: true },
+      { ...row('no discipline', null, shots(90)), simulated: true },
+    ];
+    const lines = resultLines(rows, 'decimal');
+    expect(lines.map((line) => [line.event, line.place])).toEqual([
+      ['Pistol', 1],
+      ['Pistol · simulator', 1],
+      ['simulator', 1],
+    ]);
+  });
+
   it('FR-HUB-009 ranks each discipline with the core rule and puts lanes without shots last', () => {
     const rows = [
       row('a', 'Pistol', []),

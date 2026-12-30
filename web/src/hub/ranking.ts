@@ -3,7 +3,7 @@ import type { ResultLine } from '../exports';
 import { t } from '../i18n';
 import { formatTotal, type ScoreMode } from '../scoreMode';
 import type { Shot, ShotKind, Totals } from '../types';
-import type { BoardRow } from './boardModel';
+import { eventText, type BoardRow } from './boardModel';
 
 /**
  * The ranking of the lanes (FR-HUB-009, docs/12 §7a, docs/13 §5.4). The
@@ -31,7 +31,7 @@ export interface RankedRow {
   place: Place | null;
 }
 
-/** The lanes with one discipline. */
+/** The lanes with one discipline; the simulated sessions are a group of their own. */
 export interface RankedGroup {
   discipline: string | null;
   rows: RankedRow[];
@@ -66,7 +66,10 @@ export function rankEntries(entries: RankEntry[], by: ScoreMode): Place[] {
  */
 export function rankRows(rows: BoardRow[], by: ScoreMode, rank = rankEntries): RankedGroup[] {
   const groups = new Map<string | null, BoardRow[]>();
-  for (const row of rows) groups.set(row.discipline, [...(groups.get(row.discipline) ?? []), row]);
+  for (const row of rows) {
+    const event = eventText(row);
+    groups.set(event, [...(groups.get(event) ?? []), row]);
+  }
   return [...groups].map(([discipline, members]) => {
     const entries = members.flatMap(({ id, kind, shots }) => (kind ? [{ id, kind, shots }] : []));
     const ranked = (entries.length ? rank(entries, by) : []).flatMap((place) => {

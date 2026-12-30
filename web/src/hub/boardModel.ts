@@ -1,4 +1,5 @@
 import { headlineKind } from '../SessionRuntime';
+import { inputText } from '../sessionWords';
 import type { SessionSummary, Shot, ShotKind, Totals } from '../types';
 import type { HubStation, LaneState, TileState } from './hubModel';
 
@@ -26,6 +27,8 @@ export interface BoardRow {
   /** The name of the session mode (preset). */
   mode: string | null;
   discipline: string | null;
+  /** The session uses the simulator: its shots are not real (FR-HUB-026). */
+  simulated: boolean;
   /** The totals of the headline shot kind, or null without shots. */
   totals: Totals | null;
   /** The totals of each series of the headline shot kind, in order. */
@@ -42,6 +45,13 @@ export interface BoardRow {
   /** The start time (Unix ms) of a stored session. */
   startedMs: number | null;
 }
+
+/**
+ * The event of a row. A simulated session is in its own event, so it does
+ * not take a place from real shots (FR-HUB-026).
+ */
+export const eventText = ({ discipline, simulated }: BoardRow): string | null =>
+  [discipline, simulated && inputText('simulator')].filter(Boolean).join(' · ') || null;
 
 /** The headline kind of `summary` with its totals and series. */
 export function headline(
@@ -78,6 +88,7 @@ export function boardRow(
     shooter: lane?.shooterName ?? null,
     mode: lane?.presetName ?? null,
     discipline: (disciplineId && disciplines.get(disciplineId)) || lane?.presetName || null,
+    simulated: lane?.simulated ?? false,
     ...headline(lane?.summary),
     oldSinceMs: lane && lane.state !== 'connected' ? lane.lastDataMs : null,
     shots: lane?.shots ?? [],
