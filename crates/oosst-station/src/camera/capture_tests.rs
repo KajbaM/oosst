@@ -22,7 +22,8 @@ struct Scripted {
     group: u32,
     /// The numbers of the frames that the driver marks as damaged.
     damaged: Vec<u32>,
-    /// The number of the frame that stops the vision thread with a panic.
+    /// Each frame from this number on stops its thread with a panic. On a
+    /// computer with a high load, the pipeline can drop some of them.
     fault: Option<u32>,
     /// The end of the script is a panic of the source.
     panics: bool,
@@ -69,7 +70,7 @@ impl FrameSource for Scripted {
         let sequence = self.sequences.next();
         assert!(sequence.is_some() || !self.panics, "a fault of the source");
         let sequence = sequence.ok_or("end of the script")?;
-        let bytes = if self.fault == Some(sequence) {
+        let bytes = if self.fault.is_some_and(|first| sequence >= first) {
             super::pipeline::FAULT_FRAME.to_vec()
         } else {
             self.image.clone()
