@@ -213,3 +213,73 @@ async fn fr_sco_009_fr_data_006_a_restored_library_is_rescored() {
     drop((store, writer));
     let _ = std::fs::remove_dir_all(folder);
 }
+
+/// The control time of the stored metrics of shot 1 of session `id`.
+fn control_ms(store: &HistoryStore, id: &str) -> Value {
+    let detail = store.session(id).expect("read").expect("session");
+    detail["snapshot"]["shots"][0]["metrics"]["control_ms"].clone()
+}
+
+/// FR-SCO-009 "An automatic recompute is not a change of the user",
+/// FR-MET-002, FR-HUB-007: after an update of the software, a session keeps
+/// its change time and its control time. An import keeps the control time.
+#[tokio::test]
+async fn fr_sco_009_an_automatic_recompute_keeps_the_change_time_and_the_control_time() {
+    const CHANGED: &str = "2026-11-02T10:11:12.345Z";
+    let folder = folder("automatic-recompute");
+    let source = folder.join("source.db");
+    old_file(&source, V12_FIXTURE, V12_ENDED, 12);
+    {
+        let (store, writer) = HistoryStore::open(source.clone()).expect("library");
+        writer
+            .recompute(V12_ENDED.to_owned(), 700)
+            .await
+            .expect("recompute of the user");
+        assert_eq!(control_ms(&store, V12_ENDED), 700);
+        writer.close().await.expect("closed");
+    }
+    Connection::open(&source)
+        .expect("library")
+        .execute(
+            "UPDATE session SET computed_with='0.0.0-older',updated_utc=?1",
+            [CHANGED],
+        )
+        .expect("older core");
+    let file = folder.join("session.oosst");
+    let bytes = archive::export(&source, V12_ENDED, false).expect("export");
+    std::fs::write(&file, bytes).expect("file");
+
+    // The first start after the update.
+    let (store, writer) = HistoryStore::open(source.clone()).expect("library");
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while !computed_here(&source, V12_ENDED) && Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(computed_here(&source, V12_ENDED), "automatic recompute");
+    let (_, updated) = store
+        .stored_version(V12_ENDED)
+        .expect("read")
+        .expect("session");
+    assert_eq!(updated, CHANGED);
+    assert_eq!(control_ms(&store, V12_ENDED), 700);
+    // A recompute that the user starts is a change.
+    writer
+        .recompute(V12_ENDED.to_owned(), 700)
+        .await
+        .expect("recompute of the user");
+    let (_, updated) = store
+        .stored_version(V12_ENDED)
+        .expect("read")
+        .expect("session");
+    assert_ne!(updated, CHANGED);
+    drop((store, writer));
+
+    let (store, writer) = HistoryStore::open(folder.join("oosst.db")).expect("library");
+    writer
+        .import_session(file, V12_ENDED.to_owned(), archive::OnConflict::Ask)
+        .await
+        .expect("import");
+    assert_eq!(control_ms(&store, V12_ENDED), 700);
+    drop((store, writer));
+    let _ = std::fs::remove_dir_all(folder);
+}

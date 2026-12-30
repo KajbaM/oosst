@@ -257,10 +257,9 @@ impl HistoryStore {
                             stale.pop()
                         };
                         if let Some(id) = next {
-                            let control_ms = oosst_core::metrics::default_control_ms();
                             let op = Op::Recompute {
                                 id: id.clone(),
-                                control_ms,
+                                control_ms: None,
                             };
                             let started = Instant::now();
                             let result = writer.run(&op);

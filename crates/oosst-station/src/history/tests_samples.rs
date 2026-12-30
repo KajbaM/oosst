@@ -296,7 +296,7 @@ async fn nfr_perf_017_the_work_grows_with_the_length_of_the_session() {
             assert!(rows.iter().all(|row| row["metrics"]["l_mm"].is_number()));
         });
         let recompute = operations(&mut c, |c| {
-            let answer = recompute::run(c, ID, 1000).expect("recompute");
+            let answer = recompute::run(c, ID, Some(1000)).expect("recompute");
             assert_eq!(answer["shots"], shots);
         });
         let delay = operations(&mut c, |c| {

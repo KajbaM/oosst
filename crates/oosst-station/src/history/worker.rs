@@ -257,7 +257,7 @@ impl Writer {
             }
             self.handle(&Op::Recompute {
                 id: id.clone(),
-                control_ms: oosst_core::metrics::default_control_ms(),
+                control_ms: None,
             })
         });
         if let Err(message) = result {
