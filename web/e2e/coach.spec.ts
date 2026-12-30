@@ -169,6 +169,28 @@ test('FR-COACH-001 coach layout presets and per-client layout', async ({ page, b
   expect(await panelOrder(page)).toEqual(['session', 'target', 'shots', 'stats']);
 });
 
+test('FR-COACH-001 the target fills its panel on each screen, without an empty band', async ({ page }) => {
+  for (const [width, height] of [
+    [390, 844],
+    [820, 1180],
+    [1366, 768],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await page.goto('/coach');
+    const canvas = page.locator('[data-panel="target"] canvas.target-canvas');
+    await expect(canvas).toBeVisible();
+    // The stage has a padding of 6 px at each side.
+    await expect
+      .poll(
+        async () =>
+          (await page.locator('[data-panel="target"] .target-stage').boundingBox())!.height -
+          (await canvas.boundingBox())!.height,
+        { message: `${width}x${height}` },
+      )
+      .toBeLessThanOrEqual(20);
+  }
+});
+
 test('FR-COACH-001 viewer sees the Coach view without session controls', async ({ page }) => {
   await mockStation(page, 'viewer', []);
   await openCoach(page);
