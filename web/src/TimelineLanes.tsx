@@ -9,6 +9,7 @@ import { canvasColor, chartColors, useShownTheme } from './theme';
 import type { Playhead } from './playhead';
 import { useLatest } from './useLatest';
 import { useStateOf } from './useStateOf';
+import { TAP_SLOP_PX } from './zoom';
 
 /** One zoom step of the buttons and the wheel. */
 const ZOOM_STEP = 0.8;
@@ -57,6 +58,45 @@ function drawOverlay(plot: uPlot, lane: Lane, brush: Range | null) {
     context.fillText(marker.label, x + 3 * ratio, top + 12 * ratio);
   }
   context.restore();
+}
+
+const NO_SELECTION = { left: 0, top: 0, width: 0, height: 0 };
+
+/**
+ * A drag with one finger selects a window (FR-MET-010), and a tap calls
+ * `onTap` with its position (px). The chart library uses mouse events only.
+ * A browser sends no mouse events for a drag with a finger, and Chromium
+ * also sends none for the first tap after such a drag. The browser keeps a
+ * vertical drag for the scroll of the page and cancels the pointer.
+ */
+function listenToFinger(plot: uPlot, onTap: (x: number) => void) {
+  const { over } = plot;
+  let start: { id: number; x: number } | null = null;
+  const selectionTo = (event: PointerEvent, from: number) => {
+    const x = event.clientX - over.getBoundingClientRect().left;
+    const to = Math.max(0, Math.min(over.clientWidth, x));
+    return { left: Math.min(from, to), top: 0, width: Math.abs(to - from), height: over.clientHeight };
+  };
+  over.addEventListener('pointerdown', (event) => {
+    if (event.pointerType !== 'touch' || !event.isPrimary) return;
+    start = { id: event.pointerId, x: event.clientX - over.getBoundingClientRect().left };
+  });
+  over.addEventListener('pointermove', (event) => {
+    if (start?.id === event.pointerId) plot.setSelect(selectionTo(event, start.x), false);
+  });
+  over.addEventListener('pointerup', (event) => {
+    if (start?.id !== event.pointerId) return;
+    const { x } = start;
+    const selection = selectionTo(event, x);
+    const drag = selection.width > TAP_SLOP_PX;
+    start = null;
+    plot.setSelect(drag ? selection : NO_SELECTION, drag);
+    if (!drag) onTap(x);
+  });
+  over.addEventListener('pointercancel', () => {
+    if (start) plot.setSelect(NO_SELECTION, false);
+    start = null;
+  });
 }
 
 /** One lane: a uPlot instance on the shared range (FR-EXT-004). */
@@ -135,7 +175,7 @@ function LanePlot({
               const { left, width } = plot.select;
               if (width < CLICK_PX) return;
               live.current.callbacks.onBrush([plot.posToVal(left, 'x'), plot.posToVal(left + width, 'x')]);
-              plot.setSelect({ left: 0, top: 0, width: 0, height: 0 }, false);
+              plot.setSelect(NO_SELECTION, false);
             },
           ],
         },
@@ -147,12 +187,13 @@ function LanePlot({
     const over = plot.over;
     over.append(line);
     const unsubscribe = playhead.subscribe(() => movePlayhead(plot));
+    const seek = (x: number) => live.current.callbacks.onSeek(plot.posToVal(x, 'x'));
+    listenToFinger(plot, seek);
     const down = (event: MouseEvent) => {
-      dragStart = event.offsetX;
+      dragStart = event.button === 0 ? event.offsetX : null;
     };
     const up = (event: MouseEvent) => {
-      if (dragStart !== null && Math.abs(event.offsetX - dragStart) < CLICK_PX)
-        live.current.callbacks.onSeek(plot.posToVal(event.offsetX, 'x'));
+      if (dragStart !== null && Math.abs(event.offsetX - dragStart) < CLICK_PX) seek(event.offsetX);
       dragStart = null;
     };
     const wheel = (event: WheelEvent) => {
