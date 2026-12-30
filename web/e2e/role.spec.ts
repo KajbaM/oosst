@@ -85,6 +85,9 @@ test('FR-UI-001 top bar shows the role badge', async ({ page }) => {
 
 test('FR-NET-003 a loopback client never goes to the pairing page', async ({ page }) => {
   // A 401 on loopback is not a missing pairing: the owner page stays.
+  // The stream also gives the session. When it is first, the page shows no
+  // message for the failed read, so this stream gives nothing.
+  await page.routeWebSocket('**/api/v1/ws', () => {});
   await page.route('**/api/v1/session', (route) =>
     route.fulfill({ status: 401, json: { error: { code: 'unauthorized', message: 'pair first' } } }),
   );
