@@ -204,6 +204,75 @@ fn fr_det_015_a_small_frame_without_a_find_uses_the_detector() {
     }
 }
 
+/// A camera stream without a disc: the detector runs on each third full
+/// frame. When it finds a disc, it runs on each frame until the next miss.
+#[test]
+fn fr_det_015_an_empty_camera_stream_needs_fewer_direct_searches() {
+    /// Finds a disc in the frames that `finds` names, and counts its runs.
+    struct Scripted {
+        frame: core::cell::Cell<usize>,
+        finds: core::ops::Range<usize>,
+        runs: Cell<Vec<usize>>,
+    }
+    impl Detector for Scripted {
+        fn method(&self) -> Method {
+            Method::D3
+        }
+        fn detect(&self, _: &LumaFrame<'_>, _: &Roi, _: &Hints) -> Vec<Candidate> {
+            let frame = self.frame.get();
+            self.runs.borrow_mut().push(frame);
+            let disc = Candidate {
+                u: 320.0,
+                v: 240.0,
+                r: 50.0,
+                confidence: 1.0,
+                method: Method::D3,
+                quality: Default::default(),
+            };
+            Vec::from_iter(self.finds.contains(&frame).then_some(disc))
+        }
+    }
+    let settings = Settings::default();
+    let data = vec![120; 640 * 480];
+    let frame = LumaFrame::packed(640, 480, &data).unwrap();
+    let search = FrameSearch::from_settings(&settings);
+    let runs = |stream: bool, purpose: Purpose| {
+        search.misses.set(0);
+        let detector = Scripted {
+            frame: core::cell::Cell::new(0),
+            finds: 8..12,
+            runs: Cell::default(),
+        };
+        let hints = Hints {
+            purpose,
+            ..locked(50.0)
+        };
+        let mut found = Vec::new();
+        for k in 0..18 {
+            detector.frame.set(k);
+            let with = if stream {
+                search.in_stream(&detector)
+            } else {
+                search.with(&detector)
+            };
+            if !with.detect(&frame, &frame.full_roi(), &hints).is_empty() {
+                found.push(k);
+            }
+        }
+        (detector.runs.into_inner(), found)
+    };
+    let stream = runs(true, Purpose::Find);
+    // The disc comes in frame 8, and the search finds it in frame 9.
+    assert_eq!(stream.0, [0, 3, 6, 9, 10, 11, 12, 15]);
+    assert_eq!(stream.1, [9, 10, 11]);
+    // Single images, and the survey for a wrong object, search each frame.
+    let all: Vec<usize> = (0..18).collect();
+    let images = runs(false, Purpose::Find);
+    assert_eq!(images, (all.clone(), vec![8, 9, 10, 11]));
+    let survey = runs(true, Purpose::Survey);
+    assert_eq!(survey, (all, vec![8, 9, 10, 11]));
+}
+
 #[test]
 fn fr_det_015_finds_the_disc_in_a_dim_room_with_noise() {
     let settings = Settings::default();

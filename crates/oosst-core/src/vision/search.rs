@@ -15,7 +15,7 @@ use super::denoise::{noise_level, Denoise};
 use super::select::{disc_look, selection_score};
 use super::types::{Candidate, Detector, Hints, LumaFrame, Method, Purpose, Roi, ThresholdState};
 use crate::settings::{D1Settings, GateSettings, NoiseFilter, Settings, ThresholdMode};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 /// The smallest disc radius in the reduced image, px. A smaller disc has
 /// too few pixels for D1.
@@ -28,6 +28,9 @@ const REDUCTION_MAX: u32 = 8;
 /// In a frame with a smaller width, px, the detector searches the full frame
 /// when the two steps find nothing.
 const DIRECT_WIDTH: u32 = 960;
+/// After a miss, a search of a camera stream runs the detector on each third
+/// full frame only (FR-DET-015).
+const DIRECT_EVERY: u32 = 3;
 /// The number of possible discs that the detector confirms.
 const CONFIRM_MAX: usize = 4;
 /// Two finds nearer than this part of the radius are the same disc.
@@ -60,6 +63,8 @@ pub struct FrameSearch {
     noise_filter: NoiseFilter,
     local: D1,
     global: D1,
+    /// The full frames since the detector last found a disc in one.
+    misses: Cell<u32>,
     scratch: RefCell<Scratch>,
 }
 
@@ -88,8 +93,29 @@ impl FrameSearch {
             noise_filter: settings.detector.noise_filter,
             local: d1(ThresholdMode::Adaptive),
             global: d1(ThresholdMode::Otsu),
+            misses: Cell::new(0),
             scratch: RefCell::default(),
         }
+    }
+
+    /// Runs the detector on the full frame. In a camera stream it skips two
+    /// of three frames after a miss. A disc that only this run finds thus
+    /// comes at most two frames later, and then each frame has its run.
+    fn direct(
+        &self,
+        stream: bool,
+        hints: &Hints,
+        run: impl FnOnce() -> Vec<Candidate>,
+    ) -> Vec<Candidate> {
+        let misses = self.misses.get();
+        if stream && hints.purpose != Purpose::Survey && !misses.is_multiple_of(DIRECT_EVERY) {
+            self.misses.set(misses.wrapping_add(1));
+            return Vec::new();
+        }
+        let found = run();
+        let accepted = found.iter().any(|c| self.passes_gate(c, hints));
+        self.misses.set(if accepted { 0 } else { 1 });
+        found
     }
 
     /// The reduction for a frame `width` px wide: the largest power of two
@@ -111,6 +137,16 @@ impl FrameSearch {
         SearchDetector {
             search: self,
             detector,
+            stream: false,
+        }
+    }
+
+    /// The search for the frames of one camera, in their order. While the
+    /// camera sees no disc, this search needs less time (FR-DET-015).
+    pub fn in_stream<'a>(&'a self, detector: &'a dyn Detector) -> SearchDetector<'a> {
+        SearchDetector {
+            stream: true,
+            ..self.with(detector)
         }
     }
 
@@ -253,6 +289,8 @@ fn reduce(frame: &LumaFrame<'_>, f: u32, sums: &mut Vec<u16>, out: &mut Vec<u8>)
 pub struct SearchDetector<'a> {
     search: &'a FrameSearch,
     detector: &'a dyn Detector,
+    /// The frames come from one camera, in their order.
+    stream: bool,
 }
 
 impl Detector for SearchDetector<'_> {
@@ -296,15 +334,14 @@ impl Detector for SearchDetector<'_> {
         // D1 found nothing. In a small frame there is time for the other
         // methods of the detector, for example D3.
         if confirmed.is_empty() && frame.width < DIRECT_WIDTH {
-            return self.detector.detect(
-                frame,
-                roi,
-                &Hints {
-                    purpose,
-                    threshold: ThresholdState::default(),
-                    ..*hints
-                },
-            );
+            let hints = Hints {
+                purpose,
+                threshold: ThresholdState::default(),
+                ..*hints
+            };
+            return self.search.direct(self.stream, &hints, || {
+                self.detector.detect(frame, roi, &hints)
+            });
         }
         confirmed.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.total_cmp(&a.1)));
         confirmed.into_iter().map(|(_, _, disc)| disc).collect()
