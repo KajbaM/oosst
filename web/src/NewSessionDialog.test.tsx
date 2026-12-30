@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import NewSessionDialog from './NewSessionDialog';
 import { useNewSession } from './useNewSession';
 import type { Snapshot } from './types';
+import { RETRY_MS } from './useLoad';
 
 declare global {
   // React's act() environment flag for non-RTL tests.
@@ -54,6 +55,11 @@ describe('FR-SES-014 one session for each use of the New session dialog', () => 
         if (path === '/api/v1/targets')
           return Promise.resolve(Response.json([{ id: 'issf_10m_air_pistol', name: 'Air pistol' }]));
         if (path === '/api/v1/presets') return Promise.resolve(Response.json([]));
+        if (path === '/api/v1/shooters')
+          return Promise.resolve(Response.json({ shooters: [{ id: 'ana', name: 'Ana' }] }));
+        if (path === '/api/v1/disciplines') return Promise.resolve(Response.json({ disciplines: [] }));
+        if (path === '/api/v1/equipment')
+          return Promise.resolve(Response.json({ equipment: [], current_id: null }));
         return Promise.resolve(Response.json({ message: 'not in this test' }, { status: 503 }));
       }),
     );
@@ -83,6 +89,29 @@ describe('FR-SES-014 one session for each use of the New session dialog', () => 
     // The next session is possible.
     await act(async () => container.querySelector('button')!.click());
     expect(createButton().disabled).toBe(false);
+  });
+
+  it('nfr_usa_010_failed_lists_show_the_error_and_come_with_a_later_read', async () => {
+    const targetList = () => container.querySelectorAll<HTMLSelectElement>('select');
+    const listError = () => container.querySelector('[data-testid="list-error"]');
+    expect(listError()).toBeNull();
+    await act(async () => root.unmount());
+    vi.useFakeTimers();
+    const good = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(() =>
+      Promise.resolve(Response.json({ message: 'no answer from the station' }, { status: 503 })),
+    );
+    root = createRoot(container);
+    await act(async () => root.render(<Host />));
+    await act(async () => container.querySelector('button')!.click());
+    expect(listError()?.textContent).toContain('no answer from the station');
+    expect(container.querySelectorAll('.dialog-error')).toHaveLength(2);
+    vi.mocked(fetch).mockImplementation(good);
+    await act(async () => vi.advanceTimersByTimeAsync(RETRY_MS));
+    expect(container.querySelectorAll('.dialog-error')).toHaveLength(0);
+    expect([...targetList()].some((list) => list.textContent?.includes('Ana'))).toBe(true);
+    expect([...targetList()].some((list) => list.textContent === 'Air pistol')).toBe(true);
+    vi.useRealTimers();
   });
 
   it('after a refused session, the user can try again with the same values', async () => {

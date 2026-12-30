@@ -27,7 +27,10 @@ if (window.location.pathname === '/pair') {
   void initWasm()
     .then(() => {
       document.documentElement.dataset.coreVersion = core_version();
-      return stationMode();
+      return stationMode(() => {
+        const root = document.getElementById('root');
+        if (root) root.textContent = t('station.waiting');
+      });
     })
     .then((mode) => {
       // The camera preview in its own window (FR-SET-013).

@@ -105,6 +105,11 @@ export default function NewSessionDialog({
           setMetaText={form.setMetaText}
           onTarget={form.setSelectedTarget}
         />
+        {form.listError !== null && (
+          <div className="dialog-error" role="alert" data-testid="list-error">
+            {t('app.listsNotLoaded', { message: form.listError })}
+          </div>
+        )}
         {error && (
           <div className="dialog-error" role="alert" ref={errorRef}>
             {error}

@@ -77,7 +77,7 @@ import {
 } from './HistoryLibrary';
 import { usePlayhead } from './playhead';
 import { useLatest } from './useLatest';
-import { useLoad } from './useLoad';
+import { untilLoaded, useLoad } from './useLoad';
 import { readTraces } from './traceRead';
 import { useStateOf } from './useStateOf';
 
@@ -256,7 +256,8 @@ export default function HistoryView({
   const shooters = useLoad<{ shooters: Named[] }>('/api/v1/shooters?include_archived=true', {
     revision: reload,
   }).data?.shooters;
-  const disciplines = useLoad<{ disciplines: Named[] }>('/api/v1/disciplines').data?.disciplines;
+  const disciplines = useLoad<{ disciplines: Named[] }>('/api/v1/disciplines', { pollMs: untilLoaded }).data
+    ?.disciplines;
   const shooterNames = useMemo(() => nameMap(shooters), [shooters]);
   const disciplineNames = useMemo(() => nameMap(disciplines), [disciplines]);
   const exportSession = (session: SessionDetail) => ({

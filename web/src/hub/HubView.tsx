@@ -17,7 +17,7 @@ import HistoryView from '../HistoryView';
 import NetworkSettings from '../NetworkSettings';
 import ShooterProfiles from '../ShooterProfiles';
 import { AdvancedChangedNotice, HiddenSettingsGroup, UiModeSwitch } from '../uiMode';
-import { useLoad } from '../useLoad';
+import { untilLoaded, useLoad } from '../useLoad';
 import { boardRow, type BoardLane } from './boardModel';
 import RangeBar from './RangeBar';
 import ResultsBoard from './ResultsBoard';
@@ -90,10 +90,9 @@ export default function HubView() {
   const [boardLanes, setBoardLanes] = useState<Map<string, BoardLane>>(() => new Map());
   // Without the list the board shows the preset name.
   const disciplines = new Map(
-    useLoad<{ disciplines?: Discipline[] }>('/api/v1/disciplines').data?.disciplines?.map((item) => [
-      item.id,
-      item.name,
-    ]),
+    useLoad<{ disciplines?: Discipline[] }>('/api/v1/disciplines', {
+      pollMs: untilLoaded,
+    }).data?.disciplines?.map((item) => [item.id, item.name]),
   );
   const {
     data,

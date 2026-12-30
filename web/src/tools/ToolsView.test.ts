@@ -1,4 +1,5 @@
 /// <reference types="node" />
+import { resetAppSettings } from '../appSettings';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -78,6 +79,7 @@ describe('FR-TOOL-002 FR-TOOL-003 FR-TOOL-004 Tools view', () => {
   let root: Root;
 
   beforeEach(() => {
+    resetAppSettings();
     globalThis.IS_REACT_ACT_ENVIRONMENT = true;
     localStorage.clear();
     // These tests use advanced settings: start in the advanced mode (FR-UI-008).

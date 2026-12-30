@@ -8,6 +8,7 @@ import { rememberedPreset, useSessionMemory } from './sessionMemory';
 import { emptyMetaText, metaRequest, type SessionMetaText } from './sessionMeta';
 import { emptySetup, setupRequest, type SessionSetup } from './SessionSetupFields';
 import type { PresetSummary, Snapshot } from './types';
+import { untilLoaded, useLoad } from './useLoad';
 
 /** An entry of the target list. */
 export interface TargetName {
@@ -17,6 +18,9 @@ export interface TargetName {
 
 /** The target of the dialog before the station gives one. */
 export const DEFAULT_TARGET_ID = 'issf_10m_air_pistol';
+
+const NO_PRESETS: PresetSummary[] = [];
+const NO_TARGETS: TargetName[] = [];
 
 /** The values of the New session dialog and their changes. */
 export type NewSessionForm = ReturnType<typeof useNewSession>['form'];
@@ -35,8 +39,16 @@ export function useNewSession({
   onCreated: (snapshot: Snapshot) => void;
 }) {
   const [creating, setCreating] = useState(false);
-  const [presets, setPresets] = useState<PresetSummary[]>([]);
-  const [targets, setTargets] = useState<TargetName[]>([]);
+  // Settings can add or delete a custom preset (FR-MOD-005) and a custom
+  // target (FR-SCO-008), so each opened dialog reads the lists again. The
+  // lists of the last read stay until the answer. A failed read starts again.
+  const [opened, setOpened] = useState(0);
+  const lists = { revision: opened, pollMs: untilLoaded };
+  const presetList = useLoad<PresetSummary[]>('/api/v1/presets', lists);
+  const targetList = useLoad<TargetName[]>('/api/v1/targets', lists);
+  const listError = presetList.error ?? targetList.error;
+  const presets = presetList.data ?? NO_PRESETS;
+  const targets = targetList.data ?? NO_TARGETS;
   // The choice of the user in the dialog; `null` uses the station setting.
   const [chosenPreset, setChosenPreset] = useState<string | null>(null);
   // The dialog starts with the choices of the last session (FR-SES-012).
@@ -55,7 +67,12 @@ export function useNewSession({
   const [title, setTitle] = useState(memory?.title ?? t('app.practiceSession'));
   const [metaText, setMetaText] = useState<SessionMetaText>(emptyMetaText);
   const [inputMode, setInputMode] = useState<InputMode>('camera');
-  const [selectedTarget, setSelectedTarget] = useState(memory?.targetId ?? DEFAULT_TARGET_ID);
+  const [chosenTarget, setSelectedTarget] = useState(memory?.targetId ?? DEFAULT_TARGET_ID);
+  // The target of the last session can be a deleted custom target.
+  const selectedTarget =
+    targetList.data === null || targets.some((item) => item.id === chosenTarget)
+      ? chosenTarget
+      : DEFAULT_TARGET_ID;
   // Each failed "Create session" scrolls to its error, also when the same
   // error is still there. An error of the stream does not scroll the form.
   const [failures, setFailures] = useState(0);
@@ -63,37 +80,6 @@ export function useNewSession({
   useEffect(() => {
     memoryRef.current = memory;
   }, [memory]);
-  // Read the presets again when the New session dialog opens: Settings →
-  // Presets can add or delete a custom preset (FR-MOD-005).
-  useEffect(() => {
-    if (!creating) return;
-    let active = true;
-    requestJson<PresetSummary[]>('/api/v1/presets')
-      .then((items) => {
-        if (!active) return;
-        setPresets(items);
-      })
-      // The list of the last read stays; the station checks the id at session.new.
-      .catch(() => undefined);
-    // Settings → Targets can add or delete a custom target (FR-SCO-008).
-    requestJson<TargetName[]>('/api/v1/targets')
-      .then((items) => {
-        if (!active) return;
-        setTargets(items);
-        // The target of the last session can be a deleted custom target.
-        setSelectedTarget((id) => (items.some((item) => item.id === id) ? id : DEFAULT_TARGET_ID));
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, [creating]);
-
-  /** The lists of the first read of the page. */
-  const receiveLists = useCallback((presetList: PresetSummary[], targetList: TargetName[]) => {
-    setPresets(presetList);
-    setTargets(targetList);
-  }, []);
   /** Without a last session of this browser, the dialog starts with the target of the station. */
   const followStation = useCallback((targetId: string) => {
     if (!memoryRef.current) setSelectedTarget(targetId);
@@ -103,6 +89,7 @@ export function useNewSession({
   const showForm = () => {
     setError('');
     setInputMode('camera');
+    setOpened((count) => count + 1);
     setCreating(true);
   };
 
@@ -157,12 +144,12 @@ export function useNewSession({
     setCreating,
     targets,
     memory,
-    receiveLists,
     followStation,
     showForm,
     form: {
       presets,
       targets,
+      listError,
       presetId,
       setPreset: setChosenPreset,
       setup,

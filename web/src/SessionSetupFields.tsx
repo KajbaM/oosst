@@ -1,7 +1,7 @@
-import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
-import { errorMessage, requestJson } from './api';
+import { useEffect, type Dispatch, type SetStateAction } from 'react';
 import { t } from './i18n';
 import type { Discipline, EquipmentProfile, Shooter } from './types';
+import { untilLoaded, useLoad } from './useLoad';
 
 /**
  * "Who and what" choices of the New session dialog (docs/13 §4, FR-SES-001).
@@ -42,56 +42,50 @@ interface Props {
   setValue: Dispatch<SetStateAction<SessionSetup>>;
   /** Sets the session target to the target of the selected discipline. */
   onTarget: (targetId: string) => void;
-  /** Tells why a list did not load. */
+  /** Tells why a list did not load; an empty text after a good read. */
   onError: (message: string) => void;
 }
 
 export default function SessionSetupFields({ value, setValue, onTarget, onError }: Props) {
-  const [shooters, setShooters] = useState<Shooter[]>([]);
-  const [equipment, setEquipment] = useState<EquipmentProfile[]>([]);
-  const [disciplines, setDisciplines] = useState<Discipline[]>([]);
-
-  // The lists load each time the dialog opens. Archived shooters are not in the default list.
+  // The lists load each time the dialog opens. Archived shooters are not in
+  // the default list. A failed read starts again (NFR-USA-010).
+  const once = { pollMs: untilLoaded };
+  const shooterList = useLoad<{ shooters: Shooter[] }>('/api/v1/shooters', once);
+  const disciplineList = useLoad<{ disciplines: Discipline[] }>('/api/v1/disciplines', once);
+  const equipmentList = useLoad<{ equipment: EquipmentProfile[]; current_id: string | null }>(
+    '/api/v1/equipment',
+    once,
+  );
+  const shooters = shooterList.data?.shooters ?? [];
+  const disciplines = disciplineList.data?.disciplines ?? [];
+  const equipment = equipmentList.data?.equipment ?? [];
+  const error = shooterList.error ?? disciplineList.error ?? equipmentList.error;
+  useEffect(
+    () => onError(error === null ? '' : t('session.setupLoadError', { message: error })),
+    [error, onError],
+  );
+  // Another client can archive the shooter of the last dialog.
   useEffect(() => {
-    let active = true;
-    const fail = (reason: unknown) => {
-      if (active) onError(t('session.setupLoadError', { message: errorMessage(reason) }));
-    };
-    requestJson<{ shooters: Shooter[] }>('/api/v1/shooters')
-      .then((body) => {
-        if (!active) return;
-        setShooters(body.shooters);
-        // Another client can archive the shooter of the last dialog.
-        setValue((setup) =>
-          body.shooters.some((shooter) => shooter.id === setup.shooterId)
-            ? setup
-            : { ...setup, shooterId: '' },
-        );
-      })
-      .catch(fail);
-    requestJson<{ disciplines: Discipline[] }>('/api/v1/disciplines')
-      .then((body) => {
-        if (!active) return;
-        setDisciplines(body.disciplines);
-        setValue((setup) =>
-          body.disciplines.some((discipline) => discipline.id === setup.disciplineId)
-            ? setup
-            : { ...setup, disciplineId: '' },
-        );
-      })
-      .catch(fail);
-    requestJson<{ equipment: EquipmentProfile[]; current_id: string | null }>('/api/v1/equipment')
-      .then((body) => {
-        if (!active) return;
-        setEquipment(body.equipment);
-        const current = body.current_id ?? '';
-        setValue((setup) => ({ ...setup, equipmentId: current, currentEquipmentId: current }));
-      })
-      .catch(fail);
-    return () => {
-      active = false;
-    };
-  }, [setValue, onError]);
+    const list = shooterList.data?.shooters;
+    if (list)
+      setValue((setup) =>
+        list.some((shooter) => shooter.id === setup.shooterId) ? setup : { ...setup, shooterId: '' },
+      );
+  }, [shooterList.data, setValue]);
+  useEffect(() => {
+    const list = disciplineList.data?.disciplines;
+    if (list)
+      setValue((setup) =>
+        list.some((discipline) => discipline.id === setup.disciplineId)
+          ? setup
+          : { ...setup, disciplineId: '' },
+      );
+  }, [disciplineList.data, setValue]);
+  useEffect(() => {
+    if (!equipmentList.data) return;
+    const current = equipmentList.data.current_id ?? '';
+    setValue((setup) => ({ ...setup, equipmentId: current, currentEquipmentId: current }));
+  }, [equipmentList.data, setValue]);
 
   return (
     <>

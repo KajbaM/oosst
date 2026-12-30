@@ -73,6 +73,7 @@ A view reads its data with one hook, `web/src/useLoad.ts` (NFR-USA-009).
 - The data belongs to its path, or to the `subject` of the view, for example the session id. The data of another subject never shows. A new path of the same subject keeps the shown data until its answer.
 - A failed read keeps the shown data and gives the error. The next good answer removes the error.
 - A poll starts the next read after the answer, not on a fixed timer.
+- Data that the page needs and reads one time uses `pollMs: untilLoaded`: a failed read starts again after 3 s, until there is an answer (NFR-USA-010). This applies to the target face, the lists of the New session dialog, and the same data on the range hub. The live stream reads the session, the trace settings and the full shot list with the same time.
 - `replace` shows the answer of a command. An older read that still runs does not count. A function changes one part of the shown data, and a running read starts again.
 
 A state of the view that belongs to one session, shot or camera uses `web/src/useStateOf.ts`: another subject starts with the initial value in the same render. The ESLint rule `react-hooks/set-state-in-effect` refuses a state change at the start of an effect.
