@@ -34,7 +34,9 @@ pub struct ScopeCurves {
 }
 
 /// The values of one timeline at `t_us`: linear between two samples of one
-/// run, none across a break or a gap.
+/// run, none across a break or a gap. The first and the last sample are also
+/// valid for `gap` outside of the timeline: a trace starts and ends up to one
+/// frame inside of the window, and must stay in the mean there (FR-PAR-005).
 fn at(line: &[TimelinePoint], gap: i64, t_us: i64) -> Option<[Option<f64>; 4]> {
     let right = line.partition_point(|p| p.t_us < t_us);
     let values = |p: &TimelinePoint| {
@@ -48,7 +50,16 @@ fn at(line: &[TimelinePoint], gap: i64, t_us: i64) -> Option<[Option<f64>; 4]> {
     if let Some(p) = line.get(right).filter(|p| p.t_us == t_us) {
         return Some(values(p));
     }
-    let (a, b) = (line.get(right.checked_sub(1)?)?, line.get(right)?);
+    let (a, b) = match (
+        right.checked_sub(1).and_then(|i| line.get(i)),
+        line.get(right),
+    ) {
+        (Some(a), Some(b)) => (a, b),
+        (Some(end), None) | (None, Some(end)) => {
+            return ((end.t_us - t_us).abs() <= gap).then(|| values(end));
+        }
+        (None, None) => return None,
+    };
     let span = b.t_us - a.t_us;
     if b.break_before || span <= 0 || span > gap {
         return None;
@@ -60,6 +71,14 @@ fn at(line: &[TimelinePoint], gap: i64, t_us: i64) -> Option<[Option<f64>; 4]> {
         out[i] = va[i].zip(vb[i]).map(|(x, y)| x + (y - x) * f);
     }
     Some(out)
+}
+
+/// The smallest number of values for a mean: half of the shots that have a
+/// value at the best offset. The traces of the shots do not start and end at
+/// the same time. A mean of the one or two shots that are left jumps, and no
+/// shot has this movement (FR-PAR-005).
+fn min_count(n: &[usize]) -> usize {
+    n.iter().max().map_or(1, |most| most.div_ceil(2)).max(1)
 }
 
 /// The mean R, X, Y and speed curves of the scope (FR-PAR-005).
@@ -91,10 +110,11 @@ pub fn scope_curves(traces: &[ScopeTrace], target: &Target) -> ScopeCurves {
             }
         }
     }
+    let least = min_count(&n);
     let mean = |k: usize| -> Vec<Option<f64>> {
         sums.iter()
             .zip(&counts)
-            .map(|(s, c)| (c[k] > 0).then(|| s[k] / c[k] as f64))
+            .map(|(s, c)| (c[k] >= least).then(|| s[k] / c[k] as f64))
             .collect()
     };
     ScopeCurves {
@@ -125,17 +145,20 @@ pub fn mean_shift(traces: &[ScopeTrace], target: &Target) -> MeanShift {
         .first()
         .map(|curve| curve.iter().map(|p| p.offset_ms).collect())
         .unwrap_or_default();
-    let mut mean_tenths = Vec::with_capacity(offsets.len());
-    let mut n = Vec::with_capacity(offsets.len());
-    for i in 0..offsets.len() {
-        let scores: Vec<f64> = curves
-            .iter()
-            .filter_map(|curve| curve.get(i).and_then(|p| p.score_tenths).map(f64::from))
-            .collect();
-        n.push(scores.len());
-        mean_tenths
-            .push((!scores.is_empty()).then(|| scores.iter().sum::<f64>() / scores.len() as f64));
-    }
+    let scores: Vec<Vec<f64>> = (0..offsets.len())
+        .map(|i| {
+            curves
+                .iter()
+                .filter_map(|curve| curve.get(i).and_then(|p| p.score_tenths).map(f64::from))
+                .collect()
+        })
+        .collect();
+    let n: Vec<usize> = scores.iter().map(Vec::len).collect();
+    let least = min_count(&n);
+    let mean_tenths = scores
+        .iter()
+        .map(|s| (s.len() >= least).then(|| s.iter().sum::<f64>() / s.len() as f64))
+        .collect();
     MeanShift {
         offsets_ms: offsets,
         mean_tenths,
@@ -275,6 +298,65 @@ mod tests {
         assert_eq!(curves.n[at(-1000)], 1);
         assert!((curves.r_mm[at(-1000)].expect("r") - 1.0).abs() < 1e-9);
         assert_eq!(curves.n[at(-100)], 2);
+    }
+
+    /// One of three shots has samples at −1000 ms, so the curve does not show
+    /// it as the mean of the scope.
+    #[test]
+    fn fr_par_005_no_mean_of_fewer_than_half_of_the_shots() {
+        let traces = [
+            stationary(1.0, 2.5),
+            stationary(3.0, 0.8),
+            stationary(5.0, 0.8),
+        ];
+        let curves = scope_curves(&traces, &target());
+        let at = |ms: i64| {
+            curves
+                .offsets_ms
+                .iter()
+                .position(|o| *o == ms)
+                .expect("offset")
+        };
+        assert_eq!(curves.n[at(-1000)], 1);
+        assert_eq!(curves.r_mm[at(-1000)], None);
+        assert_eq!(curves.speed_mm_s[at(-1000)], None);
+        assert_eq!(curves.n[at(-500)], 3);
+        assert!((curves.r_mm[at(-500)].expect("r") - 3.0).abs() < 1e-9);
+
+        let shift = mean_shift(&traces, &target());
+        let index = |ms: i64| {
+            shift
+                .offsets_ms
+                .iter()
+                .position(|o| *o == ms)
+                .expect("offset")
+        };
+        assert_eq!(shift.n[index(-1000)], 1);
+        assert_eq!(shift.mean_tenths[index(-1000)], None);
+        assert!(shift.mean_tenths[index(-500)].is_some());
+    }
+
+    /// The last samples of the shots are at 500, 490 and 480 ms. The mean
+    /// stays the mean of all three up to the end of the window.
+    #[test]
+    fn fr_par_005_the_mean_does_not_jump_where_a_trace_ends_one_frame_early() {
+        let mut traces = [
+            stationary(1.0, 2.5),
+            stationary(3.0, 2.5),
+            stationary(8.0, 2.5),
+        ];
+        traces[1].points.truncate(traces[1].points.len() - 1);
+        traces[2].points.truncate(traces[2].points.len() - 2);
+        let curves = scope_curves(&traces, &target());
+        for (i, offset) in curves.offsets_ms.iter().enumerate() {
+            assert_eq!(curves.n[i], 3, "{offset}");
+            assert!((curves.r_mm[i].expect("r") - 4.0).abs() < 1e-9, "{offset}");
+        }
+        // More than one gap (25 ms) after its end, a trace gives no value.
+        let len = traces[2].points.len();
+        traces[2].points.truncate(len - 1);
+        let curves = scope_curves(&traces, &target());
+        assert_eq!(curves.n.last(), Some(&2));
     }
 
     #[test]
