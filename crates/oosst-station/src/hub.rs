@@ -24,7 +24,7 @@
 use crate::access::{Class, Role};
 use crate::diagnostics::StationStats;
 use crate::protocol::{channel_exists_for, AimRecord};
-use crate::ServerEvent;
+use crate::{task_guard::TaskGuard, ServerEvent};
 use axum::{body::Bytes, extract::ws::Utf8Bytes};
 use oosst_core::vision::flags;
 use serde_json::{json, Value};
@@ -467,26 +467,29 @@ impl Hub {
         i64::try_from(at.saturating_duration_since(self.0.started).as_micros()).unwrap_or(i64::MAX)
     }
 
-    /// Consumes the producer broadcast; the hub's only input.
-    pub fn spawn_pump(
-        &self,
-        mut events: broadcast::Receiver<ServerEvent>,
-    ) -> tokio::task::JoinHandle<()> {
+    /// Consumes the producer broadcast; the hub's only input. After a
+    /// defect, the next run goes on with the same receiver, so it loses only
+    /// the event of the defect (NFR-REL-021).
+    pub fn start_pump(&self, guard: &TaskGuard, events: broadcast::Receiver<ServerEvent>) {
         let hub = self.clone();
-        tokio::spawn(async move {
-            let mut tick = tokio::time::interval(Duration::from_millis(25));
-            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-            loop {
-                tokio::select! {
-                    event = events.recv() => match event {
-                        Ok(event) => hub.ingest(event, Instant::now()),
-                        Err(broadcast::error::RecvError::Lagged(count)) => hub.lagged(count),
-                        Err(broadcast::error::RecvError::Closed) => break,
-                    },
-                    _ = tick.tick() => hub.tick(Instant::now()),
-                }
+        let events = Arc::new(tokio::sync::Mutex::new(events));
+        guard.run("live stream", move || hub.clone().pump(Arc::clone(&events)));
+    }
+
+    async fn pump(self, events: Arc<tokio::sync::Mutex<broadcast::Receiver<ServerEvent>>>) {
+        let mut events = events.lock().await;
+        let mut tick = tokio::time::interval(Duration::from_millis(25));
+        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        loop {
+            tokio::select! {
+                event = events.recv() => match event {
+                    Ok(event) => self.ingest(event, Instant::now()),
+                    Err(broadcast::error::RecvError::Lagged(count)) => self.lagged(count),
+                    Err(broadcast::error::RecvError::Closed) => break,
+                },
+                _ = tick.tick() => self.tick(Instant::now()),
             }
-        })
+        }
     }
 
     /// Sequences one producer event and fans it out.

@@ -9,6 +9,7 @@ use crate::{
     protocol::{decode_aim_batch, PROTOCOL},
     security,
     session_actor::{run_actor_with_history, NewSessionSpec},
+    task_guard::TaskGuard,
     AppState, Command,
 };
 use futures_util::{SinkExt, StreamExt};
@@ -129,7 +130,8 @@ async fn station_build(
     let (events, _) = broadcast::channel(2048);
     let stats = Arc::new(StationStats::new());
     let hub = Hub::new(config, Arc::clone(&stats));
-    hub.spawn_pump(events.subscribe());
+    let guard = TaskGuard::new(commands.clone(), events.clone(), Arc::clone(&stats));
+    hub.start_pump(&guard, events.subscribe());
     let (store, writer) = history.unzip();
     tokio::spawn(run_actor_with_history(receiver, events.clone(), writer));
     if let Some(input_mode) = input_mode {

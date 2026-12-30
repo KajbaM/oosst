@@ -12,6 +12,7 @@ use crate::{
     hub_discovery::{self, Discovery, Event, Sighting},
     hub_stations_api::api_error,
     shooters_api::ApiError,
+    task_guard::TaskGuard,
 };
 use axum::http::StatusCode;
 use serde_json::json;
@@ -200,14 +201,18 @@ pub async fn check_all(discovery: &Arc<Discovery>) {
     while checks.join_next().await.is_some() {}
 }
 
-/// Checks the stations every [`CHECK_INTERVAL`] in a task.
-pub fn watch(discovery: Arc<Discovery>) {
-    tokio::spawn(async move {
-        let mut interval = tokio::time::interval(CHECK_INTERVAL);
-        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-        loop {
-            interval.tick().await;
-            check_all(&discovery).await;
+/// Checks the stations every [`CHECK_INTERVAL`] in a task (NFR-REL-021).
+pub fn watch(guard: &TaskGuard, discovery: &Arc<Discovery>) {
+    let discovery = Arc::clone(discovery);
+    guard.run("check of the lanes", move || {
+        let discovery = Arc::clone(&discovery);
+        async move {
+            let mut interval = tokio::time::interval(CHECK_INTERVAL);
+            interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+            loop {
+                interval.tick().await;
+                check_all(&discovery).await;
+            }
         }
     });
 }

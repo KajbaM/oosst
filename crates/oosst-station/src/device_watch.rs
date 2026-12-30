@@ -14,7 +14,7 @@
 //! The camera capture itself is opened again by the input loop
 //! (`run_inputs`) while a camera session runs.
 
-use crate::AppState;
+use crate::{task_guard::TaskGuard, AppState};
 use std::{sync::Arc, time::Duration};
 use tokio::time::{self, MissedTickBehavior};
 
@@ -25,38 +25,46 @@ pub const MICROPHONE_POLL: Duration = Duration::from_millis(250);
 /// Interval of the microphone presence check.
 pub const MICROPHONE_PRESENCE_POLL: Duration = Duration::from_secs(1);
 
-/// Runs the camera and microphone watchers until the station stops.
-pub async fn run(state: AppState) {
+/// Starts the camera and microphone watchers. They run until the station
+/// stops (NFR-REL-021).
+pub fn start(guard: &TaskGuard, state: &AppState) {
     let audio = Arc::clone(&state.audio);
-    tokio::spawn(async move {
-        let mut ticker = time::interval(MICROPHONE_POLL);
-        ticker.set_missed_tick_behavior(MissedTickBehavior::Skip);
-        loop {
-            ticker.tick().await;
-            if !audio.needs_restart() {
-                continue;
+    guard.run("microphone recovery", move || {
+        let audio = Arc::clone(&audio);
+        every(MICROPHONE_POLL, move || {
+            if audio.needs_restart() {
+                audio.supervise();
             }
-            let audio = Arc::clone(&audio);
-            let _ = tokio::task::spawn_blocking(move || audio.supervise()).await;
-        }
+        })
     });
-    let presence = Arc::clone(&state.audio);
-    tokio::spawn(async move {
-        let mut ticker = time::interval(MICROPHONE_PRESENCE_POLL);
-        ticker.set_missed_tick_behavior(MissedTickBehavior::Skip);
-        loop {
-            ticker.tick().await;
-            let audio = Arc::clone(&presence);
-            let _ = tokio::task::spawn_blocking(move || audio.check_presence()).await;
-        }
+    let audio = Arc::clone(&state.audio);
+    guard.run("microphone check", move || {
+        let audio = Arc::clone(&audio);
+        every(MICROPHONE_PRESENCE_POLL, move || audio.check_presence())
     });
-    let mut ticker = time::interval(CAMERA_POLL);
+    let (settings, audio) = (Arc::clone(&state.camera_settings), Arc::clone(&state.audio));
+    guard.run("camera check", move || {
+        let (settings, audio) = (Arc::clone(&settings), Arc::clone(&audio));
+        every(CAMERA_POLL, move || check_camera(&settings, &audio))
+    });
+}
+
+/// Calls `check` on a blocking thread, again and again. A panic of the
+/// check goes to the guard.
+async fn every(period: Duration, check: impl Fn() + Send + Sync + 'static) {
+    let check = Arc::new(check);
+    let mut ticker = time::interval(period);
     ticker.set_missed_tick_behavior(MissedTickBehavior::Skip);
     loop {
         ticker.tick().await;
-        let settings = Arc::clone(&state.camera_settings);
-        let audio = Arc::clone(&state.audio);
-        let _ = tokio::task::spawn_blocking(move || check_camera(&settings, &audio)).await;
+        let check = Arc::clone(&check);
+        if let Err(error) = tokio::task::spawn_blocking(move || check()).await {
+            match error.try_into_panic() {
+                Ok(panic) => std::panic::resume_unwind(panic),
+                // The runtime ends.
+                Err(_) => return,
+            }
+        }
     }
 }
 
