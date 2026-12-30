@@ -61,7 +61,7 @@ const analysis = {
   series_tenths: [],
 };
 
-async function mock(page: Page, options: { disciplines?: boolean } = {}) {
+async function mock(page: Page, options: { disciplines?: boolean; simulated?: string } = {}) {
   await page.route(/\/api\/v1\/shooters/, (route) =>
     route.fulfill({
       json: {
@@ -83,6 +83,7 @@ async function mock(page: Page, options: { disciplines?: boolean } = {}) {
         discipline_id: options.disciplines ? disciplineOf(index) : 'issf_10m_air_pistol',
         preset_id: 'issf_ap_qual',
         preset_name: 'ISSF AP qualification',
+        input_mode: session.id === options.simulated ? 'simulator' : 'camera',
         fire_mode: session.fire,
         shots: 60,
         total_tenths: session.total,
@@ -165,6 +166,34 @@ test('FR-HIST-001 FR-HIST-002 FR-HIST-003 FR-HIST-004 History shooter filter, pr
   await page.reload();
   await expect(progress.getByLabel('Value')).toHaveValue('mean_radius');
   await expect(progress.getByLabel('Group by')).toHaveValue('month');
+});
+
+test('FR-HIST-006 Sessions with the simulator count only on request', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await mock(page, { simulated: 's2' });
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'History' }).click();
+  await page.getByRole('tab', { name: 'Progress', exact: true }).click();
+  const progress = page.getByRole('region', { name: 'Progress' });
+  const total = progress.getByRole('table', { name: 'Personal bests' }).locator('tbody td').nth(2);
+  const calendarDay = progress.locator(`[data-date="${day(2)}"]`);
+  const include = progress.getByRole('checkbox', { name: 'Include 1 session with the simulator' });
+  await expect(include).not.toBeChecked();
+  await expect(progress).toHaveAttribute('data-points', '2');
+  await expect(total).toHaveText(/^570\.4 .*Ana one$/);
+  await expect(calendarDay).toHaveAttribute('data-shots', '60');
+
+  await include.check();
+  await expect(progress).toHaveAttribute('data-points', '3');
+  await expect(total).toHaveText(/^575\.1 .*Ana two$/);
+  await expect(calendarDay).toHaveAttribute('data-shots', '120');
+  await page.reload();
+  await expect(include).toBeChecked();
+
+  // Bor has no session with the simulator, so there is no choice.
+  await page.getByLabel('Shooter', { exact: true }).selectOption({ label: 'Bor' });
+  await expect(progress).toHaveAttribute('data-points', '1');
+  await expect(include).toHaveCount(0);
 });
 
 test('FR-HIST-002 Sub-tabs: Sessions first, Progress after a reload, one sidebar', async ({ page }) => {

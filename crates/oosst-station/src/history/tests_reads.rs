@@ -65,6 +65,8 @@ async fn nfr_perf_013_the_list_has_the_values_of_the_session() {
     assert_eq!(list[0]["notes"], "Wind");
     let progress = store.progress().expect("progress");
     assert_eq!(progress[0]["shots"], 2);
+    // FR-HIST-006
+    assert_eq!(progress[0]["input_mode"], "simulator");
     assert_eq!(progress[0]["metrics"]["hold_mm"], 3.5);
     writer.close().await.expect("closed");
     drop((store, writer));

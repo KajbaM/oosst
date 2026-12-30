@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { initSync, progress_json } from '../pkg/oosst_wasm';
 import {
+  comparableSessions,
   groupTimes,
   localEntries,
   progressPoints,
@@ -123,5 +124,27 @@ describe('FR-HIST-004 local days', () => {
     expect(localEntries([late])[0].date).toBe('2026-11-02');
     const early = { ...late, started_utc: '2026-11-03T02:00:00.000Z' };
     expect(localEntries([early])[0].date).toBe('2026-11-02');
+  });
+});
+
+describe('FR-HIST-006 the sessions of a personal best', () => {
+  it('fr_hist_006_the_image_compares_sessions_of_the_same_source', () => {
+    const session = (id: string, shooter_id: string | null, input_mode?: string): ProgressEntry => ({
+      ...entry(id, '2026-11-02', 98, {}),
+      shooter_id,
+      ...(input_mode ? { input_mode } : {}),
+    });
+    const all = [
+      session('real', 'ana', 'camera'),
+      session('simulated', 'ana', 'simulator'),
+      session('older station', 'ana'),
+      session('other', 'bor', 'camera'),
+      session('nobody', null, 'camera'),
+    ];
+    const ids = (shown: Parameters<typeof comparableSessions>[1]) =>
+      comparableSessions(all, shown).map((item) => item.id);
+    expect(ids({ shooter_id: 'ana', input_mode: 'camera' })).toEqual(['real', 'older station']);
+    expect(ids({ shooter_id: 'ana', input_mode: 'simulator' })).toEqual(['simulated']);
+    expect(ids({ input_mode: 'camera' })).toEqual(['nobody']);
   });
 });

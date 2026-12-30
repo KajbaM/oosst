@@ -6,6 +6,7 @@ import { localDay } from './historyScope';
 import { t } from './i18n';
 import {
   groupTimes,
+  isSimulated,
   localEntries,
   progressPoints,
   type ProgressEntry,
@@ -14,6 +15,7 @@ import {
 import { formatTenths, useScoreMode } from './scoreMode';
 import { useLoad } from './useLoad';
 import { useChartChoice, useChartValue } from './chartChoices';
+import { boolCodec, useViewSetting } from './viewSettings';
 
 /** The training calendar covers this many weeks (FR-HIST-004). */
 const WEEKS = 26;
@@ -84,13 +86,23 @@ export default function ProgressPanel({
 }) {
   // An empty view looks like a library without sessions, so an error shows (A10).
   const { data, error } = useLoad<ProgressEntry[]>('/api/v1/history/progress', { revision });
-  const entries = useMemo(() => (Array.isArray(data) ? localEntries(data) : []), [data]);
+  const all = useMemo(() => (Array.isArray(data) ? localEntries(data) : []), [data]);
+  // A simulated session is no training, so it counts only on request (FR-HIST-006).
+  const [withSimulator, setWithSimulator] = useViewSetting('history', 'progress_simulator', boolCodec, false);
+  const entries = useMemo(
+    () => (withSimulator ? all : all.filter((entry) => !isSimulated(entry))),
+    [all, withSimulator],
+  );
   const [value, setValue] = useChartValue('progress_value', ['average', 'total', 'mean_radius'], 'average');
   const [scoreMode] = useScoreMode();
   const [grouping, setGrouping] = useChartChoice('progress_grouping', GROUPINGS, 'session');
   // The view gives a new set on each render; the groups change only with its ids.
   const allowedKey = [...allowed].sort().join('\n');
   const ids = useMemo(() => new Set(allowedKey.split('\n')), [allowedKey]);
+  const simulated = useMemo(
+    () => all.filter((entry) => isSimulated(entry) && ids.has(entry.id)).length,
+    [all, ids],
+  );
   const filtered = useMemo(() => entries.filter((entry) => ids.has(entry.id)), [entries, ids]);
   const groups = useMemo(
     () =>
@@ -165,6 +177,16 @@ export default function ProgressPanel({
               <option value="month">{t('progress.byMonth')}</option>
             </select>
           </label>
+          {simulated > 0 && (
+            <label>
+              <input
+                type="checkbox"
+                checked={withSimulator}
+                onChange={(event) => setWithSimulator(event.target.checked)}
+              />
+              {t(simulated === 1 ? 'progress.simulatorOne' : 'progress.simulator', { sessions: simulated })}
+            </label>
+          )}
         </div>
         <DatePlot
           label={t('progress.title')}

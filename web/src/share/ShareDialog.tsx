@@ -6,7 +6,7 @@ import type { DisplayPreferences } from '../displayPreferences';
 import { exportFileName, type ExportSessionInput } from '../exports';
 import { t } from '../i18n';
 import { useDialogFocus } from '../keyboard';
-import type { ProgressEntry } from '../progressData';
+import { comparableSessions, type ProgressEntry } from '../progressData';
 import type { ShotDetail } from '../recordedShot';
 import { formatShotScore, useScoreMode } from '../scoreMode';
 import { shotFace, shotsOnFace } from '../sessionFace';
@@ -103,11 +103,9 @@ export default function ShareDialog({
   const settled = progress.data !== null || progress.error !== null;
   const found = useMemo(() => {
     if (!settled) return null;
-    const history = (progress.data ?? []).filter(
-      (entry) => entry.shooter_id === (snapshot.shooter_id ?? null),
-    );
+    const history = comparableSessions(progress.data ?? [], snapshot);
     return sessionHighlights(sessionId, shots, rows, history, scores === 'integer' ? 'integer' : 'decimal');
-  }, [settled, progress.data, snapshot.shooter_id, sessionId, shots, rows, scores]);
+  }, [settled, progress.data, snapshot, sessionId, shots, rows, scores]);
   const shown = useMemo(() => {
     if (!found) return null;
     const { headline: first, facts: others } = shareFacts(found.highlights, { headline, facts });
