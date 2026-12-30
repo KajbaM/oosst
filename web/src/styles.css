@@ -2688,13 +2688,6 @@ td {
   padding: 6px 8px;
   vertical-align: bottom;
 }
-.live-side th small {
-  display: block;
-  margin-top: 2px;
-  color: var(--n-57);
-  font-size: 11px;
-  text-transform: none;
-}
 .live-side .score-pill + .x-mark {
   margin-left: 5px;
 }
