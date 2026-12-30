@@ -447,3 +447,76 @@ test('FR-HUB-004 FR-HUB-003 FR-HUB-005 FR-HUB-006 FR-HUB-007 FR-HUB-008 FR-HUB-0
     for (const started of processes) await stop(started);
   }
 });
+
+test('FR-HUB-025 20 lanes fit the screen, and the hub lists the lanes with a problem', async ({
+  page,
+  request,
+}) => {
+  const hub = await startProcess(request, ['--hub'], { network: { mdns: false } });
+  try {
+    // The answers of 20 lanes: 20 station processes are too much for a CI runner.
+    const stations = Array.from({ length: 20 }, (_, index) => ({
+      station_id: `lane-${index + 1}`,
+      name: `Range ${index + 1}`,
+      lane: index + 1,
+      address: '127.0.0.1',
+      port: 9,
+      state: 'online',
+      last_seen_unix_ms: Date.now(),
+      source: 'manual',
+      paired: true,
+      collect: { failed: 0, conflicts: 0, error: null },
+      clock_difference_ms: 0,
+    }));
+    await page.route('**/api/v1/hub/stations', (route) =>
+      route.fulfill({ json: { stations, time_unix_ms: Date.now() } }),
+    );
+    const target = 'issf_10m_air_pistol';
+    const face: unknown = await (await request.get(`${hub.base}/api/v1/targets/${target}`)).json();
+    await page.route('**/api/v1/hub/stations/*/targets/*', (route) => route.fulfill({ json: face }));
+    let camera = 'lost';
+    await page.routeWebSocket('**/api/v1/hub/stations/*/ws', (socket) => {
+      const send = (message: unknown) => socket.send(JSON.stringify(message));
+      const devices = () => ({
+        camera: socket.url().includes('/lane-17/') ? camera : 'ok',
+        microphone: 'ok',
+      });
+      socket.onMessage((message) => {
+        const { type } = JSON.parse(String(message)) as { type: string };
+        // The page sends a ping each few seconds.
+        if (type === 'hello') {
+          send({ type: 'welcome', data: { epoch: 'many', channels: {}, role: 'coach', permissions: [] } });
+          const timer = { kind: 'free', label: 'Match', remaining_us: 60_000_000, timer_running: false };
+          send({
+            type: 'state',
+            data: { status: 'running', input_mode: 'camera', target_id: target, timer },
+          });
+        }
+        send({ type: 'perf', data: { devices: devices() } });
+      });
+    });
+    // The page area of a browser on a screen of 1920×1080 px.
+    await page.setViewportSize({ width: 1920, height: 950 });
+    await page.goto(`${hub.base}/`);
+    const tiles = page.getByRole('region', { name: 'Lanes' }).getByRole('article');
+    await expect(tiles).toHaveCount(20);
+    await expect(tiles.getByRole('status').filter({ hasText: /^Connected$/ })).toHaveCount(20);
+    await expect(tiles.last().getByText('Match')).toBeVisible();
+    const troubles = page.getByRole('navigation', { name: 'Lanes with a problem' });
+    await expect(troubles.getByRole('button')).toHaveText(['Lane 17: camera lost']);
+    const last = await tiles.last().boundingBox();
+    expect(last!.y + last!.height).toBeLessThanOrEqual(950);
+
+    // On a tablet, the button shows the tile.
+    await page.setViewportSize({ width: 820, height: 600 });
+    const lane17 = page.getByRole('article', { name: 'Lane 17: Range 17' });
+    await expect(lane17).not.toBeInViewport();
+    await troubles.getByRole('button', { name: 'Lane 17: camera lost' }).click();
+    await expect(lane17).toBeInViewport();
+    expect(await noHorizontalScroll(page, 820)).toBe(true);
+    camera = 'ok';
+    await expect(troubles).toHaveCount(0, { timeout: 15_000 });
+  } finally {
+    await stop(hub);
+  }
+});

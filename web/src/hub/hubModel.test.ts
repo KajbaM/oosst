@@ -6,12 +6,14 @@ import {
   duplicateStations,
   emptyLane,
   hubClockDifference,
+  laneTroubles,
   parseStations,
   relayUrl,
   stationUrl,
   tileState,
   TRACE_SAMPLES,
   type HubStation,
+  type TileState,
 } from './hubModel';
 
 const station = (overrides: Partial<HubStation> = {}): HubStation => ({
@@ -182,6 +184,19 @@ describe('FR-HUB-004 hub grid model', () => {
     expect(deviceProblems(lane, 'connected').microphone).toBe('missing');
     // A station of an older version does not send the states.
     expect(deviceProblems(applyLaneEvent(lane, perf(), 40), 'connected')).toEqual(none);
+  });
+
+  it('FR-HUB-025 lists the troubles of a lane that worked before', () => {
+    const lane = (data: object, state: TileState) => ({
+      ...applyLaneEvent(emptyLane(), { type: 'perf', data: { devices: data } }, 10),
+      state,
+    });
+    const both = { camera: 'lost', microphone: 'missing' };
+    expect(laneTroubles(lane(both, 'connected'))).toEqual(['cameraLost', 'microphoneMissing']);
+    expect(laneTroubles(lane(both, 'lost'))).toEqual(['connectionLost']);
+    // A lane that is off all day is not a trouble.
+    expect(laneTroubles(lane({}, 'offline'))).toEqual([]);
+    expect(laneTroubles(lane({ camera: 'ok', microphone: 'ok' }, 'connected'))).toEqual([]);
   });
 
   it('FR-HUB-004 breaks the trace at lost samples and clears it when the tracking ends', () => {

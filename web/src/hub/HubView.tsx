@@ -4,7 +4,15 @@ import { t } from '../i18n';
 import ScoreModeSwitch from '../ScoreModeSwitch';
 import { clockDiffers, differenceText } from '../stationClock';
 import type { Discipline } from '../types';
-import { duplicateStations, hubClockDifference, parseStations, type HubStation } from './hubModel';
+import {
+  duplicateStations,
+  hubClockDifference,
+  laneTroubles,
+  MANY_LANES,
+  parseStations,
+  tileId,
+  type HubStation,
+} from './hubModel';
 import HistoryView from '../HistoryView';
 import NetworkSettings from '../NetworkSettings';
 import ShooterProfiles from '../ShooterProfiles';
@@ -115,6 +123,12 @@ export default function HubView() {
     return () => window.clearInterval(timer);
   }, []);
   const paired = stations.filter((station) => station.paired);
+  const troubled = paired
+    .map((station) => {
+      const lane = boardLanes.get(station.station_id);
+      return { station, troubles: lane ? laneTroubles(lane) : [] };
+    })
+    .filter(({ troubles }) => troubles.length > 0);
   const rows = paired.map((station) => boardRow(station, boardLanes.get(station.station_id), disciplines));
   return (
     <main className="hub-view">
@@ -173,6 +187,26 @@ export default function HubView() {
             {t('hub.duplicates', { stations: duplicates.join(', ') })}
           </p>
         )}
+        {/* A tile below the edge of the screen must not hide its trouble (FR-HUB-025). */}
+        {troubled.length > 0 && (
+          <nav className="hub-troubles" aria-label={t('hub.troubles')}>
+            <span>{t('hub.troubles')}</span>
+            {troubled.map(({ station, troubles }) => (
+              <button
+                key={station.station_id}
+                type="button"
+                onClick={() =>
+                  document.getElementById(tileId(station.station_id))?.scrollIntoView({ block: 'center' })
+                }
+              >
+                {t('hub.trouble', {
+                  lane: station.lane,
+                  troubles: troubles.map((trouble) => t(`hub.trouble.${trouble}`)).join(', '),
+                })}
+              </button>
+            ))}
+          </nav>
+        )}
         <RangeBar
           selected={stations
             .filter((station) => selected.has(station.station_id))
@@ -193,7 +227,10 @@ export default function HubView() {
           onResult={(result: RangeResult) => setFailed(problems(result))}
         />
         {data && stations.length === 0 && <p className="hub-empty">{t('hub.empty')}</p>}
-        <section className="hub-grid" aria-label={t('hub.gridLabel')}>
+        <section
+          className={`hub-grid${stations.length > MANY_LANES ? ' hub-grid-many' : ''}`}
+          aria-label={t('hub.gridLabel')}
+        >
           {stations.map((station) => (
             <LaneTile
               key={station.station_id}
