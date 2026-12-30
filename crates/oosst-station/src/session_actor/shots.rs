@@ -1,6 +1,5 @@
 //! Shot decisions through the core engine (FR-SES-003/005/006, FR-PAR-008,
-//! FR-SHOT-006, FR-TRK-004, FR-SCO-006) and shot placement correction
-//! (FR-CAL-011/014).
+//! FR-SHOT-006, FR-TRK-004, FR-SCO-006).
 //!
 //! Every decision (simulator, camera, audio) runs the same order:
 //! 1. the engine's session gate (G1 and the out-of-window policy) on a copy
@@ -16,15 +15,12 @@
 
 use super::view::{ShotInterp, ShotView, SoundEventView, SoundSource};
 use super::{Actor, PendingShot, SOUND_EVENT_LIMIT};
-use crate::{camera, history};
-use oosst_core::analysis::AnalysisShot;
-use oosst_core::audio::FireMode;
-use oosst_core::metrics::{shot_centers, shot_metrics, CenterShot, MetricParams, ShotCenters};
+use crate::camera;
 use oosst_core::session::{
     Command as EngineCommand, Effect, RejectReason, SessionEvent, Shot, ShotInput, ShotScore,
 };
-use oosst_core::trace::{post_shot_us, KeptSamples, TracePoint};
-use serde_json::{json, Value};
+use oosst_core::trace::{post_shot_us, TracePoint};
+use serde_json::json;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -82,7 +78,7 @@ impl Actor {
     /// The series (run, kind, `series_index`) that the engine gives a shot
     /// now, from a trial shot on a copy of the engine (docs/12 §4). `None`
     /// when the engine refuses a shot now.
-    fn next_shot_series(&self) -> Option<oosst_core::session_stats::SeriesKey> {
+    pub(super) fn next_shot_series(&self) -> Option<oosst_core::session_stats::SeriesKey> {
         let probe = SessionEvent::new(
             self.clock_us,
             EngineCommand::Shot(ShotInput {
@@ -322,7 +318,7 @@ impl Actor {
 
     /// The face of a shot at `t_us`: the target of the phase at that time,
     /// also when a target change came before the decision (docs/12 §3.4).
-    fn face_at(&self, t_us: i64) -> Option<&Arc<oosst_core::Target>> {
+    pub(super) fn face_at(&self, t_us: i64) -> Option<&Arc<oosst_core::Target>> {
         self.engine
             .as_ref()
             .and_then(|engine| engine.target_at(t_us))
@@ -475,7 +471,7 @@ impl Actor {
     /// `to_us`: from the live trace when it is that run, else from the point
     /// ring (FR-TRK-002). The aiming time reads the whole run, not only the
     /// control time (FR-MET-001, docs/11 §2.1).
-    fn run_samples(&self, start_us: i64, to_us: i64) -> Vec<TracePoint> {
+    pub(super) fn run_samples(&self, start_us: i64, to_us: i64) -> Vec<TracePoint> {
         let in_range = |p: &TracePoint| p.t_us >= start_us && p.t_us <= to_us;
         if self.trace_gate.episode_start_us() == Some(start_us) {
             return self
@@ -560,195 +556,8 @@ impl Actor {
         self.emit_shot_record("shot.updated", t_us, index);
     }
 
-    fn previous_shot_us(&self, t_us: i64) -> Option<i64> {
+    pub(super) fn previous_shot_us(&self, t_us: i64) -> Option<i64> {
         super::view::previous_shot_us(&self.snapshot.shots, t_us)
-    }
-
-    /// The 10a0 centre and the group MPI of shot `id` (FR-MET-002, docs/11
-    /// §2.2), from the core. A shot that is not in the snapshot yet gets
-    /// provisional centres in the match/practice group of the last series;
-    /// `patch_mpi_metrics` corrects them when the engine has set its kind.
-    fn centers_for(&self, id: u32, x_mm: f64, y_mm: f64) -> ShotCenters {
-        let mut shots = super::view::center_shots(&self.snapshot.shots);
-        let index = match self.snapshot.shots.iter().position(|shot| shot.id == id) {
-            Some(index) => index,
-            None => {
-                shots.push(CenterShot {
-                    x_mm,
-                    y_mm,
-                    kind: oosst_core::session::ShotKind::Practice,
-                    series: shots.last().map_or(0, |last| last.series),
-                    valid: true,
-                });
-                shots.len() - 1
-            }
-        };
-        let params = self.metric_params();
-        shot_centers(&shots, params.ten_a_center)[index]
-    }
-
-    /// The metric parameters of the session (FR-MET-002): the settings at
-    /// its creation, as History and the recompute job use them.
-    pub(super) fn metric_params(&self) -> MetricParams {
-        match &self.snapshot.metric_settings {
-            Some(settings) => settings.params(),
-            None => MetricParams::from_settings(&self.settings.metrics, &self.settings.trace),
-        }
-    }
-
-    /// Gives a test session `settings`, as if it had them at its creation.
-    #[cfg(test)]
-    pub(super) fn set_session_settings(&mut self, settings: oosst_core::settings::Settings) {
-        let metric_settings = oosst_core::metrics::MetricSettings::from_settings(&settings);
-        self.snapshot.metric_settings = Some(metric_settings);
-        self.settings = Arc::new(settings);
-    }
-
-    /// Core shot metrics from all samples of the live trace.
-    fn compute_metrics(
-        &self,
-        id: u32,
-        t_us: i64,
-        (x_mm, y_mm): (f64, f64),
-        score: &oosst_core::Score,
-        previous_us: Option<i64>,
-        fire_mode: Option<FireMode>,
-    ) -> Option<Value> {
-        let points = self.trace_gate.points();
-        self.metrics_for(
-            id,
-            &points,
-            t_us,
-            x_mm,
-            y_mm,
-            score.score_int,
-            score.score_tenths,
-            score.inner_ten,
-            previous_us,
-            fire_mode,
-        )
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn metrics_for(
-        &self,
-        id: u32,
-        points: &[TracePoint],
-        t_us: i64,
-        x_mm: f64,
-        y_mm: f64,
-        score_int: u8,
-        score_tenths: u16,
-        inner_ten: bool,
-        previous_us: Option<i64>,
-        fire_mode: Option<FireMode>,
-    ) -> Option<Value> {
-        let centers = self.centers_for(id, x_mm, y_mm);
-        self.metrics_with_centers(
-            points,
-            t_us,
-            AnalysisShot {
-                x_mm,
-                y_mm,
-                score_int,
-                score_tenths,
-                inner_ten,
-                counted_int: None,
-                counted_tenths: None,
-            },
-            previous_us,
-            centers,
-            fire_mode,
-        )
-    }
-
-    /// Core shot metrics with centres that the caller computed.
-    fn metrics_with_centers(
-        &self,
-        points: &[TracePoint],
-        t_us: i64,
-        shot: AnalysisShot,
-        previous_us: Option<i64>,
-        centers: ShotCenters,
-        fire_mode: Option<FireMode>,
-    ) -> Option<Value> {
-        let target = self.face_at(t_us)?;
-        let metrics = shot_metrics(
-            points,
-            target,
-            &shot,
-            t_us,
-            previous_us,
-            centers,
-            &self.metric_params().for_fire_mode(fire_mode),
-        );
-        serde_json::to_value(metrics).ok()
-    }
-
-    /// `shot.updated` after the post-shot window (FR-SHOT-006, FR-TRK-004):
-    /// the follow-through is recorded and its metrics are added.
-    pub(crate) fn complete_followthrough(&mut self) {
-        self.complete_followthrough_of(false);
-    }
-
-    /// Completes every open follow-through with the samples that it has.
-    /// Tracking stops when the session ends, so no sample can arrive later,
-    /// and the stored ended session does not change after the end.
-    pub(crate) fn complete_followthrough_at_end(&mut self) {
-        self.complete_followthrough_of(true);
-    }
-
-    fn complete_followthrough_of(&mut self, all: bool) {
-        let window = post_shot_us();
-        let due: Vec<usize> = self
-            .snapshot
-            .shots
-            .iter()
-            .enumerate()
-            .filter(|(_, shot)| !shot.followthrough_complete)
-            .filter(|(_, shot)| {
-                all || self.last_aim_us >= shot.t_us + window
-                    || self.clock_us >= shot.t_us + window + 1_000_000
-            })
-            .map(|(index, _)| index)
-            .collect();
-        for index in due {
-            let shot = self.snapshot.shots[index].clone();
-            let points = self.run_samples(shot.episode_start_us, shot.t_us + window);
-            self.observe_drift(&shot, &points);
-            let previous_us = self.previous_shot_us(shot.t_us);
-            let metrics = if points.iter().any(|p| p.t_us <= shot.t_us) {
-                self.metrics_for(
-                    shot.id,
-                    &points,
-                    shot.t_us,
-                    shot.x_mm,
-                    shot.y_mm,
-                    shot.score_int,
-                    shot.score_tenths,
-                    shot.inner_ten,
-                    previous_us,
-                    self.snapshot.shot_fire_mode(&shot),
-                )
-            } else {
-                shot.metrics.clone()
-            };
-            // `patch_mpi_metrics` reads only W[-C, 0] (`center_metrics`).
-            let from_us =
-                shot.t_us - i64::from(self.metric_params().control_ms) * 1000 - PATCH_MARGIN_US;
-            // Compact samples in a new allocation of the exact size: an
-            // in-place `collect` keeps the allocation of the whole episode
-            // for each shot, and a 2 h session then grows by tens of MB
-            // (NFR-REL-002, `shot-work-flat` D7).
-            let kept = KeptSamples::keep(&points, from_us, shot.t_us);
-            self.shot_points.insert(shot.id, Arc::new(kept));
-            self.forget_patch_key(shot.id);
-            let view = Arc::make_mut(&mut self.snapshot.shots[index]);
-            view.followthrough_complete = true;
-            view.metrics = metrics;
-            self.emit_shot_record("shot.updated", shot.t_us, index);
-            self.mark_changed();
-        }
     }
 
     /// `shot.promote` (docs/09 §5.3): a rejected decision becomes a shot at
@@ -887,274 +696,5 @@ impl Actor {
         };
         self.decide_shot(t_us, SoundSource::Simulator, aim, false)
             .map(|_| ())
-    }
-
-    /// Refuses a correction of `shot_number` when another shot is the last
-    /// one that counts (FR-CAL-011): a new shot came, or a shot was excluded
-    /// or deleted, after the user started the correction.
-    pub(crate) fn expect_last_shot(&self, shot_number: Option<usize>) -> Result<(), String> {
-        let last = self
-            .snapshot
-            .shots
-            .iter()
-            .rfind(|shot| shot.counts_in_statistics())
-            .map(|shot| shot.number);
-        match (shot_number, last) {
-            (Some(expected), Some(last)) if expected != last => {
-                Err("Another shot is the last shot now. Start the correction again.".to_owned())
-            }
-            _ => Ok(()),
-        }
-    }
-
-    /// Moves the last shot to the clicked position and applies the zero
-    /// change Δ to the shots and samples in `scope` and to all future
-    /// simulated aims (FR-CAL-011, FR-CAL-014, docs/10 §6.6–6.7).
-    /// `zero_old` is Z of a camera session, which is in the camera
-    /// calibration; `None` uses Z of the session.
-    pub(crate) fn correct_last_shot(
-        &mut self,
-        zero_old: Option<oosst_core::AimPosition>,
-        x_mm: f64,
-        y_mm: f64,
-        scope: oosst_core::correction::CorrectionScope,
-    ) -> Result<oosst_core::correction::CorrectionPlan, String> {
-        use oosst_core::correction::plan_last_shot_correction;
-        if self.snapshot.session_id.is_none() {
-            return Err("No session is active".to_owned());
-        }
-        self.expect_no_zeroing()?;
-        self.refresh_clock();
-        let target = self
-            .target
-            .as_ref()
-            .ok_or_else(|| "No target is selected".to_owned())?;
-        // Deleted shots are not corrected (they keep their recorded place).
-        let shots: Vec<_> = self
-            .snapshot
-            .shots
-            .iter()
-            .filter(|shot| shot.counts_in_statistics())
-            .map(|shot| shot.correction_shot())
-            .collect();
-        let plan = plan_last_shot_correction(
-            target,
-            zero_old.unwrap_or(oosst_core::AimPosition {
-                x_mm: self.snapshot.zero_x_mm,
-                y_mm: self.snapshot.zero_y_mm,
-            }),
-            &shots,
-            oosst_core::AimPosition { x_mm, y_mm },
-            scope,
-        )
-        .map_err(|error| match error {
-            oosst_core::correction::CorrectionError::NoShot => "No shot to correct".to_owned(),
-            other => format!("Invalid correction: {other:?}"),
-        })?;
-        self.apply_correction_plan(&plan)?;
-        Ok(plan)
-    }
-
-    /// Plans and applies a manual zero change (FR-CAL-012) with a
-    /// calibration scope (FR-CAL-014). The core plans it
-    /// (`plan_zero_change`); the actor applies it through the same path as
-    /// a last-shot correction.
-    pub(crate) fn change_zero(
-        &mut self,
-        zero_old: oosst_core::AimPosition,
-        zero_new: oosst_core::AimPosition,
-        scope: oosst_core::correction::CorrectionScope,
-    ) -> Result<oosst_core::correction::CorrectionPlan, String> {
-        use oosst_core::correction::plan_zero_change;
-        if self.snapshot.session_id.is_none() {
-            return Err("No session is active".to_owned());
-        }
-        self.expect_no_zeroing()?;
-        self.refresh_clock();
-        let target = self
-            .target
-            .as_ref()
-            .ok_or_else(|| "No target is selected".to_owned())?;
-        let shots: Vec<_> = self
-            .snapshot
-            .shots
-            .iter()
-            .filter(|shot| shot.counts_in_statistics())
-            .map(|shot| shot.correction_shot())
-            .collect();
-        let plan = plan_zero_change(
-            target,
-            zero_old,
-            zero_new,
-            &shots,
-            scope,
-            self.next_shot_series(),
-            self.clock_us,
-        )
-        .map_err(|error| format!("Invalid zero change: {error:?}"))?;
-        self.apply_correction_plan(&plan)?;
-        Ok(plan)
-    }
-
-    /// Moves the samples in memory from `from_us` (all when `None`) by Δ.
-    fn move_samples(&mut self, dx_mm: f64, dy_mm: f64, from_us: Option<i64>) {
-        let moves = |t_us: i64| from_us.is_none_or(|from| t_us >= from);
-        self.trace_gate.translate_from(dx_mm, dy_mm, from_us);
-        for recorded in self.recorded_points.iter_mut().chain(&mut self.run_points) {
-            if moves(recorded.point.t_us) {
-                recorded.point.x_mm += dx_mm;
-                recorded.point.y_mm += dy_mm;
-            }
-        }
-        for frame in &mut self.recorded_frames {
-            if moves(frame.t_us) {
-                if let Some((x, y)) = &mut frame.aim_mm {
-                    *x += dx_mm;
-                    *y += dy_mm;
-                }
-            }
-        }
-        // The moved samples change the patch inputs of all shots.
-        self.patch_keys.clear();
-        for kept in self.shot_points.values_mut() {
-            let kept = Arc::make_mut(kept);
-            let shot_us = kept.shot_us;
-            for point in kept
-                .points
-                .iter_mut()
-                .filter(|p| moves(shot_us + i64::from(p.dt_us)))
-            {
-                point.x_mm += dx_mm;
-                point.y_mm += dy_mm;
-            }
-        }
-    }
-
-    /// Takes back the corrections that a failed write did not store: the
-    /// samples in memory move back, and no later write moves the stored
-    /// samples (NFR-REL-001, FR-CAL-014). The rollback of the snapshot
-    /// takes back the shots, the scores and the zero.
-    pub(super) fn take_back_shifts(&mut self) {
-        for shift in std::mem::take(&mut self.pending_shifts).into_iter().rev() {
-            self.move_samples(-shift.dx_mm, -shift.dy_mm, shift.from_us);
-            // A camera sample after the correction still has the old zero:
-            // the station stores the new zero after the commit.
-            if let Some(applied_us) = shift.applied_us {
-                if self.snapshot.input_mode == "camera" {
-                    self.move_samples(shift.dx_mm, shift.dy_mm, Some(applied_us + 1));
-                }
-            }
-        }
-    }
-
-    /// The one application path of a planned zero change (last-shot
-    /// correction or manual zero change): shots in scope move by Δ and are
-    /// re-scored, samples in scope move, the zero and the audit entry are
-    /// stored, and a `correction` event goes to the clients.
-    fn apply_correction_plan(
-        &mut self,
-        plan: &oosst_core::correction::CorrectionPlan,
-    ) -> Result<(), String> {
-        use oosst_core::correction::rescore;
-        let mut moved = Vec::new();
-        for shot in self
-            .snapshot
-            .shots
-            .iter()
-            .filter(|shot| shot.moved_by(plan))
-        {
-            let position = plan.apply(oosst_core::AimPosition {
-                x_mm: shot.x_mm,
-                y_mm: shot.y_mm,
-            });
-            let target = self
-                .face_of(shot)
-                .ok_or_else(|| "No target is selected".to_owned())?;
-            let score = rescore(target, position)
-                .map_err(|error| format!("Could not score corrected shot: {error:?}"))?;
-            moved.push((shot.id, position, score));
-        }
-        // The moved shots get their metrics from the stored samples after
-        // the next full write (`live-metrics-consistency` D1).
-        for (id, _, _) in &moved {
-            self.metrics_stale.insert(*id);
-        }
-        // A refused rescore sends no `shot.updated`; the station sends it
-        // for the moved shot (FR-NET-010, design D3).
-        let mut unsent = Vec::new();
-        for (id, position, score) in moved {
-            if let Some(shot) = self
-                .snapshot
-                .shots
-                .iter_mut()
-                .map(Arc::make_mut)
-                .find(|shot| shot.id == id)
-            {
-                shot.x_mm = position.x_mm;
-                shot.y_mm = position.y_mm;
-                shot.score_int = score.score_int;
-                shot.score_tenths = score.score_tenths;
-                shot.inner_ten = score.inner_ten;
-            }
-            // Rescoring is an engine input: totals come from the core.
-            let rescore = EngineCommand::Rescore {
-                shot_id: oosst_core::session::ShotId(id),
-                input: ShotInput {
-                    score: Some(ShotScore::from(&score)),
-                    position_mm: Some([position.x_mm, position.y_mm]),
-                },
-            };
-            // An accepted rescore sends `shot.updated` for the shot with
-            // its new place and score (`on_shot_updated`).
-            if let Err(error) = self.apply_command(rescore) {
-                tracing::warn!(id, %error, "rescore after correction refused");
-                unsent.push(id);
-            }
-        }
-        let t_us = self.clock_us;
-        for id in unsent {
-            if let Some(index) = self.snapshot.shots.iter().position(|shot| shot.id == id) {
-                self.emit_shot_record("shot.updated", t_us, index);
-            }
-        }
-        self.move_samples(plan.dx_mm, plan.dy_mm, plan.from_us);
-        self.snapshot.move_sound_events(plan);
-        self.pending_shifts.push(history::SampleShift {
-            from_us: plan.from_us,
-            dx_mm: plan.dx_mm,
-            dy_mm: plan.dy_mm,
-            applied_us: Some(self.clock_us),
-        });
-        // A version event of this session that follows the correction
-        // comes after it, so the writer does not copy that version.
-        if let Some(last_us) = self.calibration_event_us.as_mut() {
-            *last_us = (*last_us).max(self.clock_us);
-        }
-        if self.snapshot.input_mode != "camera" {
-            self.snapshot.zero_x_mm = plan.zero_x_mm;
-            self.snapshot.zero_y_mm = plan.zero_y_mm;
-        }
-        self.snapshot
-            .corrections
-            .push(super::view::CorrectionRecord {
-                shot_number: plan.shot_number,
-                scope: plan.scope,
-                dx_mm: plan.dx_mm,
-                dy_mm: plan.dy_mm,
-                from_us: plan.from_us,
-                first_shot: plan.first_shot,
-                applied_us: self.clock_us,
-                applied_unix_ms: super::view::unix_ms(),
-            });
-        let t_us = self.clock_us;
-        self.emit(
-            "correction",
-            "shot",
-            t_us,
-            serde_json::to_value(*plan).unwrap_or(Value::Null),
-        );
-        self.mark_changed();
-        self.want_metrics_patch();
-        Ok(())
     }
 }
