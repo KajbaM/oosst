@@ -37,6 +37,14 @@
   gap: 6px;
   white-space: nowrap;
 }
+/* The unit is on its own line below the name of the column in each view. */
+th .column-unit {
+  display: block;
+  margin-top: 2px;
+  color: var(--n-57);
+  font-size: 11px;
+  text-transform: none;
+}
 .direction-cell {
   font-size: 14px;
 }

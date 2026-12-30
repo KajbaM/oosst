@@ -241,7 +241,7 @@ const ShotTable = memo(function ShotTable({
             {columns.map((column) => (
               <th key={column.key} title={column.title} data-column={column.key}>
                 {column.label}
-                {column.unit && <small>{column.unit}</small>}
+                {column.unit && <small className="column-unit">{column.unit}</small>}
               </th>
             ))}
             <th key="actions" className="row-actions">

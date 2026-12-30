@@ -99,6 +99,9 @@ test('FR-COACH-001 coach layout presets and per-client layout', async ({ page, b
     .allTextContents();
   expect(coachRows).toHaveLength(3);
   expect(coachRows.join(' ')).toContain('10.8');
+  // The unit is below the name of its column, not joined to it (FR-REP-009).
+  const units = page.locator('[data-panel="shots"] th .column-unit');
+  await expect(units.first()).toHaveCSS('display', 'block');
   await expect(page.locator('[data-panel="target"] canvas.target-canvas')).toBeVisible();
   await expect(
     page.locator('[data-panel="stats"]').getByRole('figure', { name: 'Score trend' }),
