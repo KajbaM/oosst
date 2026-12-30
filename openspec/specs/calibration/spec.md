@@ -181,10 +181,16 @@ Priority: S (Should) · Milestone: M6 · Ref: 10 §6.4 · Origin: `docs/archive/
 #### Scenario: Vertical verification
 - **WHEN** the vertical sweep principal axis is outside 90 plus or minus 5 degrees
 - **THEN** the wizard rejects the result and asks the user to repeat
+- **AND** a later correct vertical sweep replaces the rejected one without a retry
 
 #### Scenario: Station roll step
 - **WHEN** the station runs the roll step on the simulated 7° sweeps and the user accepts (`crates/oosst-station/tests/calibration_wizard.rs`)
 - **THEN** the roll is 7° ± 0.5°, `vertical_ok` is true with the axis within 90° ± 5°, and a `wizard` version stores that roll
+
+#### Scenario: Gun in a free hand
+- **WHEN** the two sweeps have the sway of a free hand, which moves the target centre by more than 4.5 px in each 0.5 s (`crates/oosst-core/src/wizard/tests.rs`)
+- **THEN** the step gives a roll within 3° of the camera roll and accepts the vertical sweep
+- **AND** a hold with this sway, or one move of the gun without a return, gives no roll
 
 ### Requirement: FR-CAL-006 A/V tap-test wizard (median/MAD, acceptance criteria)
 The video onset of a tap SHALL be the start of the first motion, 50 ms before to 200 ms after the sound, that is faster than the still aim by max(6σ, 0.3 px per frame). A sound without an onset, or with lost frames at the shake, SHALL NOT be a tap. The step SHALL store av_offset_us = median(t_video − t_audio), report the MAD, and accept only N ≥ 5 and MAD ≤ 3 ms.
@@ -553,6 +559,15 @@ Priority: M (Must) · Milestone: M6 · Ref: 10 §8–9 · Origin: `docs/archive/
 - **WHEN** the user makes an earlier version with the zero (0, 0) current again (`web/e2e/calibrationProfiles.spec.ts`)
 - **THEN** the field "Zero X (mm)" of the camera preview shows 0
 
+#### Scenario: Manual change during a session
+- **WHEN** the user changes the roll in Settings while a session is running (`crates/oosst-station/src/ws_calibration_tests.rs`, `web/e2e/orientation.spec.ts`)
+- **THEN** the station stores a `manual` version that applies from now, and only the roll changes
+- **AND** the page shows the reason of a refused change directly below the fields
+
+#### Scenario: Version of another camera
+- **WHEN** the user selects another camera and then makes a version of the first camera current again (`crates/oosst-station/src/ws_calibration_tests.rs`)
+- **THEN** the station refuses it with 409 and stores no version
+
 ### Requirement: FR-CAL-016 Warnings for calibration age, target change and scale lock
 The readiness check SHALL warn when the current calibration version is older than `ui.footer.calibration_age_warn_days` (default 14), when the equipment is calibrated for another target but not for this one, when no version exists, when the camera has no scale for the target at its image size, when the black of the target changed after the scale lock, or when the scale is not locked.
 
@@ -573,3 +588,65 @@ Priority: S (Should) · Milestone: M6 · Ref: 13 §3 · Origin: `docs/archive/04
 #### Scenario: No scale for the image size, or another target size
 - **WHEN** the camera has no scale for the target at its image size, or the black diameter of the target changes from 59.5 mm to 30 mm after the scale lock (`crates/oosst-core/src/readiness.rs`)
 - **THEN** the calibration item is `fail` with `scale_missing` or `target_size`, and the New session dialog shows it before the user creates the session
+
+### Requirement: FR-CAL-017 Trigger as the accept action of a wizard step
+In the wizard steps orientation, image quality, scale lock and roll, a shot sound SHALL accept the active step when its result is good. The scale lock SHALL then use only detections before the sound. The target SHALL be in view before the sound. When a trigger accepts nothing, the wizard SHALL show the reason. The sound SHALL NOT become a shot of the session. The user SHALL still be able to accept a step with a click.
+
+Priority: S (Should) · Milestone: M8 · Ref: 10 §6, 13 §7.5
+
+#### Scenario: Snapshot of the scale lock
+- **WHEN** the scale lock has a result from a position near the target, and the user then holds the aim from the firing line for 3 s and dry fires
+- **THEN** the station accepts and stores the scale of the firing line without a click
+
+#### Scenario: Target not in view
+- **WHEN** a shot sound comes while the gun is down
+- **THEN** the step stays active, its earlier result stays, and the wizard tells that the target was not in view
+
+#### Scenario: Result with advice
+- **WHEN** a shot sound comes and the spread of the radius is more than 2 %, or a check of the image quality failed
+- **THEN** the wizard does not accept the step and tells the user to follow the advice or to click Accept
+
+#### Scenario: Noise after the trigger
+- **WHEN** a second sound comes less than 1.5 s after a trigger that accepted a step
+- **THEN** the wizard does not accept the next step, the sound is no tap of a tap test, and it is no calibration shot when the accepted step was the last one
+
+### Requirement: FR-CAL-013 Live-fire hole detection with automatic zero updates
+With `calibration.hole_detection.enabled` (off by default), the station SHALL find the new hole of each live shot in steady frames before and after the shot. After K holes with a high confidence it SHALL set `Z_new = Z_old + λ·median(Δ)`, Δ = hole − recorded shot, for future samples only, as a calibration version with the reason `hole`. The session SHALL show each result and each new zero.
+
+Priority: C (Could) · Milestone: M10 · Ref: 10 §6.6a · Origin: `docs/archive/04-functional-requirements.md`
+
+#### Scenario: New hole
+- **WHEN** a 4.5 mm hole is new in the black, on the paper or on the edge of the black, and the light, the disc centre (0.3 px) and the cant (0.7°) changed at the shot
+- **THEN** the hole position is within 0.35 mm and the confidence is high
+
+#### Scenario: No clear hole
+- **WHEN** no hole is new, or two holes are new, or a shadow is new
+- **THEN** the result is "no change" or has a low confidence, and the zero does not change
+
+#### Scenario: Zero step
+- **WHEN** λ is 0.5, K is 3 and the last three Δ are (2, −4), (30, 59) and (3, −5) mm
+- **THEN** the first two shots do not change the zero, and the third shot moves it by (1.5, −2) mm
+
+#### Scenario: Zero error of a live session
+- **WHEN** a simulated session with live shots has a zero error of (6, −4) mm and hole detection is on
+- **THEN** the zero goes to the correct value without a step past it, the stored shots do not move, and the session shows the last hole and the last step
+
+#### Scenario: Zero change between a shot and its result
+- **WHEN** the zero changes after a shot, before or after its decision, and before the detector has the result
+- **THEN** the zero rule uses the zero that is in the recorded position
+
+#### Scenario: New session before the result
+- **WHEN** a new session starts before the result of a shot of the last session
+- **THEN** the result does not change the zero, and the new session does not show it
+
+#### Scenario: Detection stops before the result
+- **WHEN** the session ends, or the camera, the target or the calibration changes, before the frames after the shot are complete
+- **THEN** the session shows the shot with the reason `not_watched`
+
+#### Scenario: Off by default
+- **WHEN** the user does not change the settings
+- **THEN** the station does not compare frames and does not change the zero
+
+#### Scenario: Large error
+- **WHEN** a hole is more than the ring-8 radius from the recorded shot
+- **THEN** the hole does not change the zero, and the session shows it as not used

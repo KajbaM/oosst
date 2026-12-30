@@ -28,10 +28,10 @@ Priority: M (Must) · Milestone: M2 · Ref: 08 §4.1 · Origin: `docs/archive/04
 
 #### Scenario: Closing kernel and radius limits follow the settings
 - **WHEN** D1 computes `k_close` and the radius limits (`crates/oosst-core/src/vision/d1/tests.rs`)
-- **THEN** without a ring-line ratio `k_close` is 5, the ratio 0.03 gives 5 at r 50 px and 31 at r 1000 px, `d1.k_close` 7 gives 7, r_expected 40 px gives the limits 30 to 50 px, and without a scale the limits are `d1.r_min_pct` and `d1.r_max_pct` of the frame width (10.24 px and 320 px at 1280 px with the defaults 0.8 and 25, half of them at 640 px)
+- **THEN** without a ring-line ratio `k_close` is 5, the ratio 0.03 gives 5 at r 50 px and 31 at r 1000 px, `d1.k_close` 7 gives 7, r_expected 40 px gives the limits 30 to 50 px, and without a scale the limits are `d1.r_min_pct` and `d1.r_max_pct` of the frame width (10.24 px and 576 px at 1280 px with the defaults 0.8 and 45, half of them at 640 px)
 
 ### Requirement: FR-DET-002 D2 radial edge circle fit
-D2 SHALL cast `d2.rays` rays from an initial estimate, take the strongest dark-to-light edge on each ray, reject weak, out-of-frame and ambiguous rays, and fit a circle with RANSAC, a Taubin fit and Gauss-Newton steps. With a locked scale it SHALL fit only the centre. A partial disc with a free radius SHALL not give a valid result.
+D2 SHALL cast `d2.rays` rays from an initial estimate, take the strongest dark-to-light edge on each ray, reject weak, out-of-frame and ambiguous rays, and fit a circle with RANSAC, a Taubin fit and Gauss-Newton steps. With a locked scale, it SHALL hold the locked radius only when it cannot measure the radius. A partial disc with a free radius SHALL not give a valid result.
 
 Priority: M (Must) · Milestone: M2 · Ref: 08 §4.2 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -45,11 +45,19 @@ Priority: M (Must) · Milestone: M2 · Ref: 08 §4.2 · Origin: `docs/archive/04
 
 #### Scenario: Rays, quality and inputs
 - **WHEN** D2 runs on a full disc, a blank frame and without an estimate (`crates/oosst-core/src/vision/d2_tests.rs`)
-- **THEN** it casts 90 rays, finds at least 85 inliers, a coverage above 0.99, a residual below 0.2 px, a contrast of 175 ± 15 and a radius within 0.1 px, the confidence is the inlier fraction × (1 − residual/1.5), a blank frame gives no valid fit with each ray weak, out of frame or ambiguous, and a prediction gives a result only together with r_expected
+- **THEN** it casts 90 rays, finds at least 85 inliers, a coverage above 0.99, a residual below 0.2 px, a contrast of 175 ± 15 and a radius within 0.1 px, the confidence is the inlier fraction × (1 − residual / (1.5 px + 0.06·r)), a blank frame gives no valid fit with each ray weak, out of frame or ambiguous, and a prediction gives a result only together with r_expected
 
 #### Scenario: Outliers and determinism
 - **WHEN** D2 meets an extra dark disc on the edge band, a 0.15R pellet hole near the edge, a track ROI that cuts the disc, and the same input two times (`crates/oosst-core/src/vision/d2_tests.rs`)
 - **THEN** the extra disc gives an RMS of at most 0.05 px, the large hole gives a bias of at most 0.05 px, the cut ROI gives `border_touch` and an error below 0.2 px, and the two results are equal
+
+#### Scenario: Measured or held radius
+- **WHEN** the scale is locked, `d2.fixed_radius` is `auto`, and D2 sees a disc with a coverage of at least 0.75, then a disc with a lower coverage
+- **THEN** D2 measures the radius of the first disc and holds the locked radius for the second one, and the inlier tolerance is `d2.inlier_tol_pct` of the frame width plus 5 % of the radius
+
+#### Scenario: Locked radius that is not exact
+- **WHEN** the scale is locked and the locked radius is 0.84 to 1.1 times the real radius of a full disc of r 30, 50, 79.3 and 169.5 px (`crates/oosst-core/src/vision/robustness_tests.rs`)
+- **THEN** the cascade gives the real radius within 0.2 px, a centre error of at most 0.05 px and a confidence of at least 0.9
 
 #### Scenario: Coverage limit with a held and a free radius
 - **WHEN** D2 refines a noise-free disc with fewer than 36 rays, so that each ray covers its own 10° of the circle (`crates/oosst-core/src/vision/d2_tests.rs`)
@@ -97,6 +105,18 @@ Priority: M (Must) · Milestone: M2 · Ref: 08 §5 · Origin: `docs/archive/04-f
 - **WHEN** the user changes the Detection methods panel in Settings (`web/e2e/live.spec.ts`)
 - **THEN** the station stores `cascade_refine` false, `cascade_fallback` false, `single` with primary D3, and `consensus` with the set D1, D3 and then D3, the last voter cannot be removed, D4 is not offered, and "Reset to defaults" restores the cascade with D1 and the set D1, D2, D3
 
+#### Scenario: Tilted camera
+- **WHEN** the camera is 5° to 30° from the target normal, so the disc is an ellipse, with r 30, 50, 150 and 210 px (`crates/oosst-core/src/vision/robustness_tests.rs`)
+- **THEN** the centre error is at most 0.05 px and the confidence is at least 0.6; the cascade keeps the D1 centre when D2 is less confident than a full D1 disc and moves the centre by more than max(1 px, 0.01·r)
+
+#### Scenario: Dark, unsharp and noisy images
+- **WHEN** the paper and black levels are 120/60 to 50/30, the noise σ is 8 to 20 levels, or the blur σ is 2 to 8 px (`crates/oosst-core/src/vision/robustness_tests.rs`)
+- **THEN** the confidence is at least 0.8, 0.8 and 0.7, and the centre error is at most 0.1 px, 0.05 px and 0.4 px
+
+#### Scenario: Distance change after the scale lock
+- **WHEN** the tracker with the default settings has the locked radius 66.8 px and the disc has a radius of 79.3 px in 12 frames (`crates/oosst-core/src/vision/robustness_tests.rs`)
+- **THEN** all 12 samples are valid
+
 ### Requirement: FR-DET-006 Candidate scoring when several blobs qualify
 When several candidates qualify, the detector SHALL select the highest score 0.4·confidence + 0.3·size_score + 0.3·proximity_score. The proximity score SHALL be 0.5 without a prediction and SHALL use the candidate radius as the scale without `r_expected`. Equal scores SHALL keep the detector order.
 
@@ -104,7 +124,7 @@ Priority: M (Must) · Milestone: M2 · Ref: 08 §5 · Origin: `docs/archive/04-f
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the score parts are computed (`crates/oosst-core/src/vision/select.rs`)
-- **THEN** the size score is 1 for r 50 px of 50 px or without r_expected, 0.5 for 56.25 px and 0 for 70 px, the proximity score is 0.5 without a prediction, 1 − 10/80 for 10 px with r_expected 40 px, 0.9 with the candidate radius 50 px, and 0 at 300 px, and a centred candidate of confidence 0.8 scores 0.4 × 0.8 + 0.3 + 0.3
+- **THEN** the size score is 1 for r 50 px of 50 px or without r_expected, 1 up to a radius error of 10 %, 0.5 for 60 px and 0 for 70 px, the proximity score is 0.5 without a prediction, 1 − 10/80 for 10 px with r_expected 40 px, 0.9 with the candidate radius 50 px, and 0 at 300 px, and a centred candidate of confidence 0.8 scores 0.4 × 0.8 + 0.3 + 0.3
 
 #### Scenario: Ranking and ties
 - **WHEN** a number blob (confidence 0.95, r 45 px) and the disc (confidence 0.9, r 50.5 px) near the prediction are ranked (`crates/oosst-core/src/vision/select.rs`, `crates/oosst-core/src/vision/fusion_tests.rs`)
@@ -133,7 +153,7 @@ A fused detection SHALL be valid only when its confidence is at least `gate.min_
 Priority: M (Must) · Milestone: M2 · Ref: 08 §6.1 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** a tracker with a locked scale (r_expected 20 px, 2 px/mm, 40 px jump per 10 ms frame) gets confidence 0.3, radius 24 px, a 45 px jump, no candidate, and radius 30 px with confidence 0.1 (`crates/oosst-core/src/vision/tracker_tests.rs`)
+- **WHEN** a tracker with a locked scale (r_expected 20 px, 2 px/mm, 40 px jump per 10 ms frame) gets confidence 0.3, radius 25 px, a 45 px jump, no candidate, and radius 30 px with confidence 0.1 (`crates/oosst-core/src/vision/tracker_tests.rs`)
 - **THEN** the samples have `REJECTED` with `REJ_CONFIDENCE`, `REJ_RADIUS`, `REJ_JUMP`, `REJ_NO_CANDIDATE` and both `REJ_CONFIDENCE` and `REJ_RADIUS`, no x and y, the raw 345 px of the jump, and the counters show 5 rejected, 10 valid and the reasons 2, 2, 1 and 1
 
 #### Scenario: Jump allowance needs the scale
@@ -149,12 +169,12 @@ Priority: M (Must) · Milestone: M2 · Ref: 08 §6.1 · Origin: `docs/archive/04
 - **THEN** only valid samples and `INTERPOLATED` fills come out, and each has a finite position
 
 #### Scenario: Jump tolerance relative to the image width
-- **WHEN** `gate.jump_pct` is 0.5 and the scale is not locked, and the frames are 1280 px wide, then 640 px wide (`crates/oosst-core/src/vision/tracker_tests.rs`)
-- **THEN** the jump limit is 6.4 px at 1280 px and 3.2 px at 640 px
+- **WHEN** `gate.jump_pct` is 3 (the default) and the scale is not locked, and the frames are 1280 px wide, then 640 px wide (`crates/oosst-core/src/vision/tracker_tests.rs`)
+- **THEN** the jump limit is 38.4 px at 1280 px and 19.2 px at 640 px
 
 #### Scenario: Stored pixel values are converted
 - **WHEN** a stored settings file has `gate.jump_px` 6 (the former default), or `gate.jump_px` 12 with a saved camera mode 640 px wide, or `gate.jump_px` 12 with no saved mode (`crates/oosst-core/src/settings/tests.rs`, `crates/oosst-station/src/app_settings.rs`)
-- **THEN** `gate.jump_pct` is 0.5, 1.875 and 0.9375, the file loads with its other values, and the station logs each converted key with the old and the new value; `d1.r_min_px`, `d1.r_max_px` and `d2.inlier_tol_px` convert in the same way
+- **THEN** `gate.jump_pct` is 3, 1.875 and 0.9375, the file loads with its other values, and the station logs each converted key with the old and the new value; `d1.r_min_px`, `d1.r_max_px` and `d2.inlier_tol_px` convert in the same way
 
 ### Requirement: FR-DET-009 Spike suppression with one-frame look-ahead
 With `gate.spike_filter` on, the tracker SHALL hold each valid sample one frame. It SHALL mark the sample a spike when it lies more than J from the midpoint of its neighbours and the neighbours are closer than J, with J = max(3 px, 4 × median step). The station SHALL give each client the delayed sample or a provisional sample plus `aim.retract`.
@@ -321,3 +341,139 @@ Priority: S (Should) · Milestone: M6 · Ref: 13 §7.3 · Origin: `docs/archive/
 #### Scenario: Image without a target
 - **WHEN** the cascade runs on blank paper with a light gradient of 0 to 80 levels, and on a black disc with a contrast of 10 levels, and the tracker gets discs with the confidences 0, 0.02, 0.08, 0.4 and 0.9 (`crates/oosst-core/src/vision/robustness_tests.rs`, `crates/oosst-core/src/vision/tracker_tests.rs`), and then all frames of the performance data have only a faint disc (`web/e2e/live.spec.ts`)
 - **THEN** the paper gives a confidence below 0.025 and the disc above 0.075, the tracker counts 4 confidence rejections of which 2 are faint, and the page shows "No target in view" and no confidence warning
+
+### Requirement: FR-DET-020 Detection in very dim light
+When the noise level is at least 1/8 of the median grey level of the search area, `detector.noise_filter = auto` SHALL use at least the light filter. When a D2 result is weak and the disc contrast is at least 3.5 noise levels, D2 SHALL fit again with a minimum edge gradient of 0.1 of the contrast per px, if this is less than `d2.min_gradient`, and SHALL use the better result.
+
+Priority: M (Must) · Milestone: - · Ref: 08 §4.2, §4.4
+
+#### Scenario: Very dim target
+- **WHEN** a 640×360 frame shows a disc with the paper level 20 or 28 and the black level 8 or 11, with noise σ 2 to 8, and the edge is sharp or has a blur of 1.5 px (`crates/oosst-core/src/vision/dim_light_tests.rs`)
+- **THEN** track mode and the full-frame search accept the disc within 1.5 px in each frame, without a calibration
+
+#### Scenario: Noise near the limit
+- **WHEN** 40 frames show a disc with the paper level 20, and the noise has σ 4 and the grain of a camera that smooths its image
+- **THEN** track mode accepts the disc in each frame
+- **AND** with the paper level 18 and σ 4.5 it accepts the disc in at least 28 of 40 frames
+
+#### Scenario: Dim wall without a target
+- **WHEN** a frame shows only a wall with the level 15 to 50 and noise
+- **THEN** no detection is accepted
+
+#### Scenario: Automatic noise filter
+- **WHEN** the noise σ is 6 levels, and the paper level is 110 or 35
+- **THEN** `auto` uses no filter for the first image and the light filter for the second one
+
+### Requirement: FR-DET-015 Full-frame search in two steps
+A full-frame search SHALL find possible discs in an image that is reduced by block means, and SHALL confirm at most 4 of them with the configured detector in areas of the full-resolution frame. The reduction SHALL keep the smallest permitted disc and an image width of at least 320 px. In a frame below 960 px in width, the detector SHALL search the full frame when these steps find nothing. The scale lock SHALL use the same search.
+
+Priority: M (Must) · Milestone: - · Ref: 08 §3
+
+#### Scenario: Dim room with noise
+- **WHEN** a 1920×1080 frame shows a disc of 85 px or 40 px on a card in a dim room with dark and light objects and noise σ 15, with and without a locked scale (`crates/oosst-core/src/vision/search_tests.rs`)
+- **THEN** the search finds the disc within 0.6 px with a confidence of at least 0.7, and the detector searches at most 4 areas
+
+#### Scenario: Disc at the frame edge and no disc
+- **WHEN** 30 % of the disc is outside the frame, and then the room has no disc
+- **THEN** the search finds the disc within 1 px with `border_touch`, and gives no candidate above `gate.min_confidence` for the room without a disc
+
+#### Scenario: Small frame
+- **WHEN** a 640×480 frame shows the disc, and then a blank 640×480 frame follows
+- **THEN** the centre of the disc has the accuracy of the detector on the full frame, and the detector searches the full blank frame
+
+### Requirement: FR-DET-016 Noise filter in front of the detectors
+The fused detector SHALL filter the search area with a symmetric kernel before all methods, as `detector.noise_filter` selects: `off`, `light`, `strong` or `auto` (default). `auto` SHALL measure the noise in the search area and SHALL leave an image with a noise σ of 4 levels unchanged. The filter SHALL use one frame only. The preview, the image quality and a recording SHALL use the frame without the filter.
+
+Priority: M (Must) · Milestone: - · Ref: 08 §4.4
+
+#### Scenario: Dim light
+- **WHEN** 24 frames show a disc of 85 px with paper 110, black 30 and noise σ 25, or paper 70, black 30 and σ 15 (`crates/oosst-core/src/vision/denoise_tests.rs`)
+- **THEN** `auto` gives an accepted detection in each frame with the Otsu and the adaptive threshold, with an RMS error below 0.3 px or 0.4 px, and without the filter the adaptive threshold accepts fewer than 12 of 24 frames of the second case
+
+#### Scenario: Automatic selection
+- **WHEN** the noise σ is 4, 11 and 25 levels
+- **THEN** `auto` uses no filter, the light filter and the strong filter
+
+#### Scenario: Setting on the Detection page
+- **WHEN** the user opens Settings → Detection in the advanced mode and selects a noise filter (`web/src/settingsField.test.tsx`)
+- **THEN** the form "Target search" sends `detector.noise_filter` to the station at once
+
+### Requirement: FR-DET-017 Radius limits of the user
+With `d1.radius_limits` = `manual`, all searches SHALL accept only discs with a radius from `d1.r_min_pct` to `d1.r_max_pct`, also with a locked scale. With `auto` (default), a locked scale SHALL give the limits. A calibrated radius outside the manual limits SHALL not be used by the tracker, and the Detection page SHALL show a note. The user SHALL be able to enter the limits in px or in % of the image width.
+
+Priority: M (Must) · Milestone: - · Ref: 08 §4.1
+
+#### Scenario: Two dark discs
+- **WHEN** a 1920×1080 frame has a disc of 60 px and a disc of 150 px with more contrast, and the manual limits are 2.6 % and 3.6 % of the image width (`crates/oosst-core/src/vision/search_tests.rs`)
+- **THEN** the search finds the disc of 60 px and not the disc of 150 px
+
+#### Scenario: Wrong calibration
+- **WHEN** the calibrated radius is 85 px and the manual limits exclude it
+- **THEN** the tracker uses no expected radius, its samples get `SCALE_UNLOCKED`, and the Detection page shows the calibrated radius and the limits in a note
+
+#### Scenario: Input in px
+- **WHEN** the user clicks "Use px" with a camera mode of 1920 px width and enters 60 (`web/src/frameWidth.test.tsx`)
+- **THEN** the station gets 3.125 % of the image width
+
+#### Scenario: Circles on the preview
+- **WHEN** the mode is `manual` and the camera preview of the Detection page is on (`web/src/radiusLimits.test.tsx`)
+- **THEN** the preview shows two circles with the minimum and the maximum radius
+
+### Requirement: FR-DET-019 Threshold of a searched area
+In a full-frame search, D1 SHALL start in each area with the threshold that found the possible disc, and SHALL NOT store the result. Track mode SHALL start with the threshold of the accepted disc. A search for an unknown disc SHALL stop at the first disc that the tracker gates accept. The search SHALL NOT use a threshold that only divides noise.
+
+Priority: M (Must) · Milestone: - · Ref: 08 §3
+
+#### Scenario: Change of the light
+- **WHEN** the tracker follows a target in bright light, then sees a bright wall for 300 ms, and then a target in dim light (`crates/oosst-core/src/vision/search_threshold_tests.rs`)
+- **THEN** the first frame with the dim target has a valid sample, and each sample is within 0.3 px without a second search in track mode
+
+#### Scenario: Search during track mode
+- **WHEN** a search for a better disc (FR-TRK-008) measures areas with other light
+- **THEN** the threshold of the tracked disc does not change
+
+#### Scenario: Three equal targets
+- **WHEN** a frame shows three equal targets
+- **THEN** the search for an unknown disc measures one of them, and the search for a better disc measures all three
+
+#### Scenario: Noise in blank paper
+- **WHEN** a frame shows only paper with noise σ 30
+- **THEN** the search has no possible disc
+
+### Requirement: FR-DET-021 Large disc with a soft edge
+When a D2 result is weak, the disc radius is at least 56 px and the edge is not sharp, D2 SHALL fit again on an image in which each pixel is the mean of a block of pixels and the radius is at least 28 px. D2 SHALL use the better result. It SHALL use the second result only when its RMS residual is at most 2.5 % of the radius.
+
+Priority: M (Must) · Milestone: - · Ref: 08 §4.2
+
+#### Scenario: More pixels
+- **WHEN** a frame shows a disc with the paper level 60, the black level 18, noise σ 4 and an edge blur of 5 % of the radius, and the radius is 40, 80, 120 or 170 px (`crates/oosst-core/src/vision/soft_edge_tests.rs`)
+- **THEN** track mode accepts the disc within 1 % of the radius, without a calibration
+
+#### Scenario: Camera out of focus
+- **WHEN** a disc with a radius of 170 px, the paper level 200 and the black level 40 has an edge blur of 18 % of the radius
+- **THEN** track mode accepts the disc within 1 % of the radius
+
+#### Scenario: Soft shadow
+- **WHEN** a dark ellipse has a soft edge and an axis ratio of 0.7 to 0.88
+- **THEN** track mode does not accept it
+
+### Requirement: FR-DET-018 Selection of the disc among other objects
+The full-frame search in two steps (FR-DET-015) SHALL order the possible discs by their shape and contrast, with more weight for the shape. It SHALL also search below a second threshold that divides the darker class. A result that the tracker gates refuse SHALL come after each result that they accept.
+
+Priority: M (Must) · Milestone: - · Ref: 08 §3
+
+#### Scenario: Round objects in the room
+- **WHEN** a 1920×1080 frame shows the disc on a card and 8 dark objects with an axis ratio of 0.75 to 0.92, on a wall that is as bright as the paper (`crates/oosst-core/src/vision/search_clutter_tests.rs`)
+- **THEN** the first result is the disc within 1 px, with and without a locked scale
+
+#### Scenario: Wall brighter than the paper
+- **WHEN** the wall has the level 160 and the paper has the level 110
+- **THEN** the first result is the disc, and not the card
+
+#### Scenario: Object that the gate refuses
+- **WHEN** the scale is locked, and a round object with the highest contrast has a radius that is 21.5 % too large
+- **THEN** the first result is the disc
+
+#### Scenario: Card and disc with the same centre
+- **WHEN** the wall has the level 200, the paper 58 and the black 22, so the card and its disc are one dark object below the first threshold (`crates/oosst-core/src/vision/search_threshold_tests.rs`)
+- **THEN** the first result has the radius of the disc within 0.5 px

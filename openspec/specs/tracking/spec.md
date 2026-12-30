@@ -105,3 +105,70 @@ Priority: M (Must) · Milestone: M5 · Ref: 08 §6.3 · Origin: `docs/archive/04
 #### Scenario: Gun down between two shots
 - **WHEN** the target is not in the image for longer than `trace.trace_gap_ms`, and no sample is lost while the gun is on the target
 - **THEN** the counter `lost_in_aim` stays the same, the footer item `track` shows "100.0%", and it shows "--" after 10 s without a target
+
+### Requirement: FR-TRK-007 Camera stall and late samples
+The station SHALL report a target loss for a camera stall when, for longer than `trace.gap_break_ms`, the camera gives no frame and the tracker releases no sample. It SHALL also report the loss when no sample comes for 1 s while the camera gives frames. A delay between a frame and its sample SHALL NOT give a loss or a break of the trace. In a replay, the check SHALL use the frame times on the data clock.
+
+Priority: M (Must) · Milestone: - · Ref: 08 §7
+
+#### Scenario: Late samples
+- **WHEN** a sample comes 192 ms after its frame, and the next group of samples comes 150 ms later while the camera gives frames (`crates/oosst-station/src/camera/platform/tests.rs`)
+- **THEN** the station reports no loss
+
+#### Scenario: Silent camera
+- **WHEN** the camera gives no frame for longer than the gap break
+- **THEN** the station reports the loss
+
+#### Scenario: Pipeline without samples
+- **WHEN** the camera gives frames, but the tracker releases no sample for more than 1 s
+- **THEN** the station reports the loss
+
+### Requirement: FR-TRK-008 Change from a wrong disc to the target
+While the aim point is more than 3 disc radii from the tracked disc, the tracker SHALL search the full frame every 100 ms, and again in the next frame when it finds another disc. It SHALL change to a disc that both searches find, that is nearer to the aim point, and that looks like the target at least 0.8 times as much. The trace SHALL break at the change. The tracker SHALL NOT do this search while the aim is nearer to the tracked disc.
+
+Priority: M (Must) · Milestone: - · Ref: 08 §3
+
+#### Scenario: Object in the image before the target
+- **WHEN** the tracker follows a dark object, and then the target comes to the aim point while the object stays in the image (`crates/oosst-core/src/vision/rival_tests.rs`)
+- **THEN** the samples come from the target after at most 0.2 s, and the first of them starts a new part of the trace
+
+#### Scenario: Target of the next lane
+- **WHEN** two targets with almost the same look are in the image, and the gun moves from one to the other
+- **THEN** the tracker changes one time to the target at the aim point
+
+#### Scenario: Aim on the target
+- **WHEN** the aim moves up to 2.9 radii from the disc for 3 s, and an object with a better look is in the image
+- **THEN** the tracker does no full-frame search and all samples are valid
+
+### Requirement: FR-TRK-006 Several shots in one trace in a rapid-fire window
+In a rapid-fire window with shots left, the station SHALL accept the next shot without a target exit, in the same trace and episode, and the refractory time SHALL be at most 500 ms. A rapid-fire window has 2 or more shots and at most `trace.rapid_fire_shot_s` (default 10, 0 = off) for each shot. The metrics of a shot SHALL use only the samples after the previous counted shot.
+
+Priority: M (Must) · Milestone: M8 · Ref: 08 §7, 11 §2.1 · Origin: `rapid-fire-series`
+
+#### Scenario: Five shots in 4 s
+- **WHEN** a window of 4 s takes 5 shots, and the user fires 5 shots with the aim always on the target
+- **THEN** the station accepts the 5 shots with the numbers 1 to 5, they have one episode, each shot has its follow-through, and the aiming time of the shots 2 to 5 starts after the previous shot
+
+#### Scenario: Slow shots in a rapid-fire window
+- **WHEN** the shots of a window of 20 s for 5 shots come each 4 s, later than the post-shot window of the previous shot
+- **THEN** the station accepts them in one episode, which ends with the window when shots are missing
+
+#### Scenario: End of the series
+- **WHEN** the last shot of the window is accepted, and a sound comes 3 s later with the aim still on the target
+- **THEN** the station rejects the sound with `not_aiming`
+
+#### Scenario: Target exit in the window
+- **WHEN** the aim is off the target for 2 s in a rapid-fire window with shots left and then comes back
+- **THEN** a new trace starts, and it takes the next shot
+
+#### Scenario: Other windows
+- **WHEN** a window has 5 shots in 51 s, or one shot, or `trace.rapid_fire_shot_s` is 0
+- **THEN** the station rejects a second shot without a target exit with `not_aiming`
+
+#### Scenario: Sound preset for cartridge guns
+- **WHEN** the sound preset is `live_cartridge` (refractory time 800 ms), and five shots come 0.7 s apart in a rapid-fire window
+- **THEN** the station accepts the five shots, and in each other window it rejects a sound 700 ms after a shot with `refractory`
+
+#### Scenario: Live view
+- **WHEN** the station accepts a shot in a rapid-fire window with shots left
+- **THEN** `shot.created` has `more_shots_until_us`, and the live target continues the trace without the text about a target exit

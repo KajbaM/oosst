@@ -89,6 +89,10 @@ Priority: M (Must) · Milestone: M5 · Ref: 12 §2 · Origin: `docs/design/03-an
 - **WHEN** the preview is on from 2 s to 6 s, and the decisions of a shot at 1 s and of a shot at 4 s come after these changes, or the user promotes the sound of 4 s after 6 s
 - **THEN** the shot at 1 s counts, and the engine refuses the shot at 4 s with `preview`
 
+#### Scenario: Preview in a paused and in an ended session
+- **WHEN** the user pauses a session with preview mode on, resumes it, and ends it (E2E-15)
+- **THEN** the paused session shows the PREVIEW sign without the button, and the ended session shows neither the sign nor the button
+
 ### Requirement: FR-PAR-011 Expose the camera's power-line-frequency control
 The camera settings SHALL expose the power-line-frequency control of the camera. The station SHALL detect a brightness modulation of the frame means at 100 Hz or 120 Hz and SHALL warn when its amplitude is at least `ui.footer.flicker_warn_pct` (default 2 %) of the mean brightness.
 

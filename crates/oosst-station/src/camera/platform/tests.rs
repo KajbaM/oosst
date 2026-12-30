@@ -329,11 +329,11 @@ fn fr_trk_001_camera_samples_are_forwarded_at_250_fps_and_overruns_counted() {
     assert_eq!(counters.forward_overruns.load(Ordering::Relaxed), 600 - 512);
 }
 
-/// FR-TRK-001 "Late samples": large frames need 60 ms for their decode,
+/// FR-TRK-007 "Late samples": large frames need 60 ms for their decode,
 /// and three decode threads release their samples in groups. The camera
 /// gives each frame, so the target is not lost.
 #[test]
-fn fr_trk_001_late_samples_are_no_stall_and_a_silent_camera_is_one() {
+fn fr_trk_007_late_samples_are_no_stall_and_a_silent_camera_is_one() {
     let store = super::super::CameraSettingsStore::with_test_frames(&[]);
     let (id, target) = ("synthetic-audio-camera", "issf_10m_air_pistol");
     let counters = store.performance.read().expect("performance")[id].clone();
