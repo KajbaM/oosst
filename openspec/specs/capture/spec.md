@@ -520,3 +520,45 @@ Priority: M (Must) · Milestone: M6 · Ref: 10 §6.2 · Origin: `docs/archive/04
 #### Scenario: Mode above the USB budget
 - **WHEN** a camera opens in YUYV 640×480 at 100 fps on a 480 Mbit/s link, delivers 30 fps, and also has MJPG 640×480 at 100 fps (`crates/oosst-station/src/camera/bandwidth.rs`, `web/src/readiness.test.ts`, `web/src/deviceBanners.test.ts`)
 - **THEN** the readiness line is "Only 30 of 100 fps. The USB link is too slow for YUYV 640×480 at 100 fps. Select MJPG 640×480 at 100 fps on the Camera page of Settings.", and the banner and the wizard give the same advice; a camera without a mode that fits gets the advice to select MJPG or a lower frame rate
+
+### Requirement: FR-CAP-014 Name of the microphone that the system uses
+When a capture runs on the system default input, the audio status, the Sound page and the readiness checklist SHALL name the microphone that gives the sound, when the system tells it. When the system moves the capture to another microphone, the name SHALL change within 6 s, the UI SHALL show a banner and the log a line with both microphones, and the relative level gate G5 SHALL start again.
+
+Priority: S (Should) · Milestone: M9 · Ref: 09 §2
+
+#### Scenario: The system moves the capture
+- **WHEN** a capture runs on the default input, and the sound server connects its stream to the input `a`, then to no input, then to `b` (`crates/oosst-station/src/audio/input.rs`)
+- **THEN** the status has the microphone `mic:A`, then still `mic:A`, then `mic:B`, and the next sounds have the input id `mic:B`
+
+#### Scenario: Banner after a move
+- **WHEN** the system used "USB microphone" at the start of the capture and uses "Headset" now (`crates/oosst-station/src/audio/input.rs`, `web/src/deviceBanners.test.ts`)
+- **THEN** a banner of the running session names both microphones and the setting to correct it, and the banner ends when the system uses the first microphone again
+
+#### Scenario: Selected microphone
+- **WHEN** a capture runs on the selected input `mic:A` (`crates/oosst-station/src/audio/input.rs`)
+- **THEN** the status has no other microphone, and the rules of FR-CAP-009 apply
+
+#### Scenario: Name on the Sound page
+- **WHEN** the status has the default input without a microphone name, then with the microphone "Headset" (`web/src/AudioSettings.test.tsx`)
+- **THEN** the line is "Input System default input · system default", then "Input Headset · system default"
+
+#### Scenario: Name in the readiness checklist
+- **WHEN** the microphone "Headset" gives the sound (`crates/oosst-station/src/readiness_api.rs`, `web/src/readiness.test.ts`)
+- **THEN** the microphone line of the checklist is "Running: Headset"
+
+#### Scenario: Audio library without a sound server
+- **WHEN** the audio library does not use PulseAudio (`crates/oosst-station/src/audio/source.rs`)
+- **THEN** the stream has no server id; on Windows the default input of the input list gives the name, and else the status has no name
+
+### Requirement: FR-CAP-015 The sound of the speakers is not a microphone
+The station SHALL NOT use the monitor source of an output for the selections `auto` and `default`. When the system uses such a source as its default input, the station SHALL report the microphone as lost with the reason, and SHALL open the input again when the system has a microphone. The user SHALL still be able to select a monitor source by its name.
+
+Priority: M (Must) · Milestone: M9 · Ref: 09 §2
+
+#### Scenario: Computer without a microphone
+- **WHEN** the only input is "Monitor of WN Camera" (`crates/oosst-core/src/devices/identity.rs`)
+- **THEN** `auto` and `default` are `Missing`, and the selection of this input by its name opens it
+
+#### Scenario: The microphone goes away
+- **WHEN** a capture runs on the system default, and the sound server connects its stream to "Monitor of Speaker" (`crates/oosst-station/src/audio/input.rs`)
+- **THEN** the capture ends with the reason "Microphone lost: the computer has no default microphone and uses the sound of its speakers. Connect or select a microphone"
