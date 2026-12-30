@@ -135,33 +135,74 @@ pub fn adaptive_mask(
     let stride = w + 1;
     integral.clear();
     integral.resize(stride * (h + 1), 0);
-    for y in 0..h {
+    let pixels_of = |y: usize| {
         let start = (roi.y0 as usize + y) * frame.stride as usize + roi.x0 as usize;
+        &frame.data[start..start + w]
+    };
+    for y in 0..h {
+        let (above, below) = integral[y * stride..].split_at_mut(stride);
         let mut row_sum = 0u32;
-        for x in 0..w {
-            row_sum += u32::from(frame.data[start + x]);
-            integral[(y + 1) * stride + x + 1] = integral[y * stride + x + 1] + row_sum;
+        for ((below, above), &p) in below[1..].iter_mut().zip(&above[1..]).zip(pixels_of(y)) {
+            row_sum += u32::from(p);
+            *below = above.wrapping_add(row_sum);
         }
     }
     mask.reset(w, h);
-    let c = i64::from(c);
+    // One byte for each pixel first, as in `global_mask`.
+    let mut dark = vec![0u8; w.next_multiple_of(64)];
+    let side = 2 * half + 1;
     for y in 0..h {
         let (ya, yb) = (y.saturating_sub(half), (y + half + 1).min(h));
-        let start = (roi.y0 as usize + y) * frame.stride as usize + roi.x0 as usize;
-        for x in 0..w {
+        let (top, bottom) = (
+            &integral[ya * stride..][..stride],
+            &integral[yb * stride..][..stride],
+        );
+        let pixels = pixels_of(y);
+        // I < sum/n − c  ⇔  (I + c)·n < sum (exact integer test).
+        let at = |x: usize| {
             let (xa, xb) = (x.saturating_sub(half), (x + half + 1).min(w));
-            let sum = i64::from(integral[yb * stride + xb])
-                - i64::from(integral[ya * stride + xb])
-                - i64::from(integral[yb * stride + xa])
-                + i64::from(integral[ya * stride + xa]);
-            let n = ((yb - ya) * (xb - xa)) as i64;
-            let value = i64::from(frame.data[start + x]);
-            // I < sum/n − c  ⇔  I·n < sum − c·n (exact integer test).
-            if value * n < sum - c * n {
-                mask.set(x, y);
+            let sum = box_sum(top[xa], top[xb], bottom[xa], bottom[xb]);
+            let n = ((yb - ya) * (xb - xa)) as u64;
+            u8::from((u64::from(pixels[x]) + u64::from(c)) * n < u64::from(sum))
+        };
+        // The box is inside the ROI for the pixels `from..to`. The number of
+        // pixels in it is then constant, and the compiler makes vector code.
+        // The test uses 32 bits, so a very large box takes the other way.
+        let n = (yb - ya) * side;
+        let fits = n as u64 * (255 + u64::from(c)) <= u64::from(u32::MAX);
+        let (from, to) = if fits && w >= side {
+            (half, w - half)
+        } else {
+            (w, w)
+        };
+        for x in (0..from).chain(to..w) {
+            dark[x] = at(x);
+        }
+        if from < to {
+            let count = to - from;
+            let (left, right) = (&top[..count], &top[side..][..count]);
+            let (low_left, low_right) = (&bottom[..count], &bottom[side..][..count]);
+            let (inside, n) = (&pixels[from..to], n as u32);
+            for (i, dark) in dark[from..to].iter_mut().enumerate() {
+                let sum = box_sum(left[i], right[i], low_left[i], low_right[i]);
+                *dark = u8::from((u32::from(inside[i]) + c) * n < sum);
             }
         }
+        for (word, bytes) in mask.row_mut(y).iter_mut().zip(dark.as_chunks().0) {
+            *word = pack_bits(bytes);
+        }
     }
+}
+
+/// The sum of the grey levels in a box from the integral image at its four
+/// corners. The integral image of a very large ROI can wrap; the difference
+/// is still correct.
+#[inline]
+fn box_sum(top_left: u32, top_right: u32, low_left: u32, low_right: u32) -> u32 {
+    low_right
+        .wrapping_sub(top_right)
+        .wrapping_sub(low_left)
+        .wrapping_add(top_left)
 }
 
 #[cfg(test)]
@@ -258,6 +299,55 @@ mod tests {
             state = otsu_hysteresis(state, 150);
         }
         assert!((147..=150).contains(&state.level.unwrap()));
+    }
+
+    /// The mask agrees with the definition for each pixel, for boxes that are
+    /// smaller and larger than the ROI and for widths around the group size 64.
+    #[test]
+    fn fr_det_001_adaptive_mask_equals_the_definition_per_pixel() {
+        let (w, h, stride) = (150u32, 23u32, 157u32);
+        let data: Vec<u8> = (0..stride * h)
+            .map(|i| (i.wrapping_mul(2_654_435_761) >> 24) as u8)
+            .collect();
+        let frame = LumaFrame {
+            width: w,
+            height: h,
+            stride,
+            data: &data,
+        };
+        let (mut integral, mut mask) = (Vec::new(), BitMask::default());
+        for (x0, x1) in [(0, 150), (2, 66), (3, 68), (5, 6), (11, 140)] {
+            let roi = Roi {
+                x0,
+                y0: 1,
+                x1,
+                y1: 22,
+            };
+            for (half, c) in [(1, 0), (4, 7), (10, 20), (31, 7), (80, 0)] {
+                adaptive_mask(&frame, &roi, half, c, &mut integral, &mut mask);
+                let mut dark = 0;
+                for y in roi.y0..roi.y1 {
+                    for x in x0..x1 {
+                        let near = |v: u32, from: u32, to: u32| {
+                            v.saturating_sub(half as u32).max(from)..(v + half as u32 + 1).min(to)
+                        };
+                        let (mut sum, mut n) = (0i64, 0i64);
+                        for by in near(y, roi.y0, roi.y1) {
+                            for bx in near(x, x0, x1) {
+                                sum += i64::from(frame.at(bx, by));
+                                n += 1;
+                            }
+                        }
+                        let expected = i64::from(frame.at(x, y)) * n < sum - i64::from(c) * n;
+                        dark += u64::from(expected);
+                        let got = mask.get((x - x0) as usize, (y - roi.y0) as usize);
+                        assert_eq!(got, expected, "{x0}..{x1}, half {half}, pixel {x}, {y}");
+                    }
+                }
+                // No bit is set beyond the ROI width.
+                assert_eq!(mask.count_ones(), dark, "{x0}..{x1}, half {half}");
+            }
+        }
     }
 
     #[test]
