@@ -1058,6 +1058,39 @@ mod tests {
         assert_eq!(events[1]["reason_code"], "refractory", "{}", events[1]);
     }
 
+    /// FR-SHOT-017 in the station: 400 ms without camera frames shortly
+    /// before the click. The same time with frames without the target
+    /// rejects the click.
+    #[tokio::test]
+    async fn fr_shot_017_a_shot_after_missing_frames_counts() {
+        let at = Instant::now();
+        // Longer than the gap break of the test frames (3.5 frame periods).
+        let hole = |ms: i64| (-600..-200).contains(&ms);
+        let arrival = |ms: i64| {
+            let offset = Duration::from_millis(ms.unsigned_abs());
+            if ms < 0 {
+                at - offset
+            } else {
+                at + offset
+            }
+        };
+        let missing: Vec<_> = (-120..=30)
+            .map(|k| k * 10)
+            .filter(|ms| !hole(*ms))
+            .map(|ms| (arrival(ms), 48.0, 48.0, true))
+            .collect();
+        let missing = camera::CameraSettingsStore::with_test_frames(&missing);
+        let no_target = store(at, -1200, 300, |ms| (48.0, 48.0, !hole(ms)));
+        for (camera, accepted) in [(missing, true), (no_target, false)] {
+            let h = harness(camera, json!({}));
+            let mut decider = ShotDecider::default();
+            h.state.audio.inject_candidate(-10.0, at);
+            h.poll(&mut decider).await;
+            let events = h.events();
+            assert_eq!(events[0]["accepted"], accepted, "{}", events[0]);
+        }
+    }
+
     /// AT-SHOT-03 in the station: a click while the target is not tracked.
     #[tokio::test]
     async fn fr_shot_004_at_shot_03_not_aiming_from_camera_history() {

@@ -587,10 +587,9 @@ const SHOTS: &str = concat!(
 /// scenario of the wizard e2e tests. The simulated camera renders each
 /// frame in real time. At 100 fps and 640×480 px a frame takes up to 23 ms
 /// to render while the aim moves fast, so the camera skips frames. Under
-/// CPU load it also skips frames during the hold. A skip is a gap longer
-/// than `trace.gap_break_ms`, so G4 can reject a shot with "Need 300 ms of
-/// continuous tracking before trigger" (docs/09 §5). With this scenario
-/// the camera stays on time.
+/// CPU load it also skips frames during the hold. The time of a skip does
+/// not count as tracking (FR-SHOT-017), so after a long skip G4 can still
+/// reject a shot (docs/09 §5). With this scenario the camera stays on time.
 fn light_shots_scenario(folder: &Path) -> String {
     let mut scenario: Value =
         serde_json::from_str(&std::fs::read_to_string(SHOTS).expect("scenario")).expect("json");

@@ -77,29 +77,70 @@ pub enum AimingFailure {
     ShortTracking,
 }
 
+/// The time limits of [`aiming_context`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AimingLimits {
+    /// Tracking time that the shot needs (`shot.min_tracking_before_ms`).
+    pub required_us: i64,
+    /// Longest gap between valid samples (`trace.gap_break_ms`).
+    pub gap_break_us: i64,
+    /// Longest gap without any frame (`trace.trace_gap_ms`, the gap that
+    /// ends an aiming episode).
+    pub stall_max_us: i64,
+}
+
 /// G4 aiming context (docs/09 §5): valid samples cover `required_us` before
 /// `t_shot` without a gap longer than `gap_break_us`. `valid` holds only
 /// valid samples. Visibility at `t_shot` (± `interp_max`) is the shot
 /// position's `unscored` case (`geometry::shot_position`).
+///
+/// `frames_us` holds the time of each frame, with or without a target. A
+/// gap without frames does not show that the gun left the target, so it
+/// does not end the tracking. Its time does not count as tracking
+/// (FR-SHOT-017).
 pub fn aiming_context(
     valid: &[TimedSample],
+    frames_us: &[i64],
     t_shot_us: i64,
-    required_us: i64,
-    gap_break_us: i64,
+    limits: AimingLimits,
 ) -> Result<(), AimingFailure> {
     let last_before = valid
         .iter()
         .rposition(|sample| sample.t_us <= t_shot_us)
         .ok_or(AimingFailure::NotVisibleBefore)?;
+    let mut stalled_us = 0;
     for index in (0..=last_before).rev() {
-        if valid[index].t_us <= t_shot_us - required_us {
+        let to = valid[index].t_us;
+        if t_shot_us - to - stalled_us >= limits.required_us {
             return Ok(());
         }
-        if index == 0 || valid[index].t_us - valid[index - 1].t_us > gap_break_us {
+        let Some(from) = index.checked_sub(1).map(|previous| valid[previous].t_us) else {
             break;
+        };
+        if to - from > limits.gap_break_us {
+            let stall_us = stall_time(frames_us, from, to, limits.gap_break_us);
+            if to - from - stall_us > limits.gap_break_us || stall_us > limits.stall_max_us {
+                break;
+            }
+            stalled_us += stall_us;
         }
     }
     Err(AimingFailure::ShortTracking)
+}
+
+/// The time between two valid samples in which no frame came: the sum of
+/// the frame intervals longer than `gap_break_us`.
+fn stall_time(frames_us: &[i64], from: i64, to: i64, gap_break_us: i64) -> i64 {
+    let mut previous = from;
+    let mut stall_us = 0;
+    let between = frames_us.iter().copied().filter(|t| (from..to).contains(t));
+    for t in between.chain([to]) {
+        if t - previous > gap_break_us {
+            stall_us += t - previous;
+        }
+        previous = t;
+    }
+    stall_us
 }
 
 /// One processed camera frame for G7.
@@ -301,6 +342,15 @@ mod tests {
         );
     }
 
+    /// The default limits at 100 fps with `required_ms` of tracking.
+    fn aiming_limits(required_ms: i64) -> AimingLimits {
+        AimingLimits {
+            required_us: required_ms * 1000,
+            gap_break_us: 40_000,
+            stall_max_us: 1_500_000,
+        }
+    }
+
     fn valid(times: &[i64]) -> Vec<TimedSample> {
         times
             .iter()
@@ -318,26 +368,66 @@ mod tests {
     fn fr_shot_004_g4_requires_continuous_tracking_before_the_shot() {
         let times: Vec<i64> = (0..=40).map(|k| k * PERIOD).collect();
         let samples = valid(&times);
-        assert_eq!(aiming_context(&samples, 305_000, 300_000, 40_000), Ok(()));
         assert_eq!(
-            aiming_context(&samples, 250_000, 300_000, 40_000),
+            aiming_context(&samples, &times, 305_000, aiming_limits(300)),
+            Ok(())
+        );
+        assert_eq!(
+            aiming_context(&samples, &times, 250_000, aiming_limits(300)),
             Err(AimingFailure::ShortTracking)
         );
-        // A 60 ms hole 100 ms before the shot breaks the context.
+        // 60 ms of frames without the target, 100 ms before the shot,
+        // break the context.
         let holed: Vec<i64> = times
             .iter()
             .copied()
             .filter(|t| !(200_000..260_000).contains(t))
             .collect();
         assert_eq!(
-            aiming_context(&valid(&holed), 305_000, 300_000, 40_000),
+            aiming_context(&valid(&holed), &times, 305_000, aiming_limits(300)),
             Err(AimingFailure::ShortTracking)
         );
         assert_eq!(
-            aiming_context(&valid(&times[20..]), 100_000, 0, 40_000),
+            aiming_context(&valid(&times[20..]), &times, 100_000, aiming_limits(0)),
             Err(AimingFailure::NotVisibleBefore)
         );
-        assert_eq!(aiming_context(&samples, 305_000, 0, 40_000), Ok(()));
+        assert_eq!(
+            aiming_context(&samples, &times, 305_000, aiming_limits(0)),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn fr_shot_017_missing_frames_do_not_end_the_tracking() {
+        let result = |frames: &[i64], target: &dyn Fn(i64) -> bool, t_shot: i64| {
+            let seen: Vec<i64> = frames.iter().copied().filter(|t| target(*t)).collect();
+            aiming_context(&valid(&seen), frames, t_shot, aiming_limits(300))
+        };
+        let short = Err(AimingFailure::ShortTracking);
+        let all = |_: i64| true;
+        let times: Vec<i64> = (0..=300).map(|k| k * PERIOD).collect();
+        let without = |from: i64, to: i64| -> Vec<i64> {
+            let kept = times.iter().copied().filter(|t| !(from..to).contains(t));
+            kept.collect()
+        };
+        // No frames from 200 ms to 260 ms: the time of the stall (70 ms,
+        // from frame to frame) does not count.
+        let stall = without(200_000, 260_000);
+        assert_eq!(result(&stall, &all, 365_000), short);
+        assert_eq!(result(&stall, &all, 375_000), Ok(()));
+        // The limit of a stall is the gap that ends an aiming episode.
+        assert_eq!(
+            result(&without(500_000, 1_990_000), &all, 2_100_000),
+            Ok(())
+        );
+        assert_eq!(result(&without(500_000, 2_010_000), &all, 2_100_000), short);
+        // Frames without the target in the same gap: the gun left it.
+        let away = |t: i64| !(150_000..260_000).contains(&t);
+        assert_eq!(result(&stall, &away, 500_000), short);
+        // The gun left the target before a stall: only the time after counts.
+        let raised = |t: i64| t >= 260_000;
+        assert_eq!(result(&stall, &raised, 500_000), short);
+        assert_eq!(result(&stall, &raised, 565_000), Ok(()));
     }
 
     /// AT-SHOT-09: a bang without recoil motion (neighbour) → no_recoil.
