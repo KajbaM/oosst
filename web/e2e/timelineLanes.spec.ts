@@ -210,6 +210,55 @@ test('FR-REP-003 FR-MET-010 History lanes zoom together, follow the playhead and
   await expect(page.locator('canvas.target-canvas')).toHaveAttribute('data-brush-segments', '0');
 });
 
+// A tablet sends no mouse events for a drag with a finger.
+test('FR-MET-010 a drag with a finger selects a window, and a tap moves the replay', async ({ browser }) => {
+  const context = await browser.newContext({ hasTouch: true });
+  const page = await context.newPage();
+  try {
+    await openShot(page);
+    const lane = page.getByRole('group', { name: 'Timeline lanes' }).locator('[data-lane-id="distance"]');
+    await expect.poll(async () => Number(await lane.getAttribute('data-graph-points'))).toBeGreaterThan(100);
+    const plot = lane.locator('.u-over');
+    await plot.scrollIntoViewIfNeeded();
+    const cdp = await context.newCDPSession(page);
+    const box = (await plot.boundingBox())!;
+    const touch = (type: string, x?: number) =>
+      cdp.send('Input.dispatchTouchEvent', {
+        type,
+        touchPoints: x === undefined ? [] : [{ x: box.x + box.width * x, y: box.y + box.height / 2, id: 0 }],
+      });
+    const panel = page.getByRole('region', { name: 'Selected window' });
+
+    await touch('touchStart', 0.2);
+    for (const x of [0.25, 0.35, 0.5, 0.6]) await touch('touchMove', x);
+    await touch('touchEnd');
+    await expect(panel).toBeVisible();
+    await expect(panel.getByText('Mean distance')).toBeVisible();
+    await expect(lane.locator('.u-select')).toHaveCSS('width', '0px');
+    await panel.getByRole('button', { name: 'Clear selection' }).click();
+
+    await expect(panel).toBeHidden();
+    await plot.tap({ position: { x: box.width / 2, y: box.height / 2 } });
+    await expect(lane).toHaveAttribute('data-playhead', /\d/);
+    await expect(panel).toBeHidden();
+  } finally {
+    await context.close();
+  }
+});
+
+test('FR-REP-003 only the main mouse button moves the replay from a lane', async ({ page }) => {
+  await openShot(page);
+  const lane = page.getByRole('group', { name: 'Timeline lanes' }).locator('[data-lane-id="distance"]');
+  await expect.poll(async () => Number(await lane.getAttribute('data-graph-points'))).toBeGreaterThan(100);
+  const plot = lane.locator('.u-over');
+  // Not the middle button: on Windows it starts the scroll mode of the browser,
+  // and the next click only ends this mode.
+  await plot.click({ button: 'right', position: { x: 60, y: 40 } });
+  await expect(lane).toHaveAttribute('data-playhead', '');
+  await plot.click({ position: { x: 60, y: 40 } });
+  await expect(lane).toHaveAttribute('data-playhead', /\d/);
+});
+
 // History reads an open session again each second.
 test('FR-REP-003 the zoom of the lanes stays while the session runs', async ({ page }) => {
   let reads = 0;

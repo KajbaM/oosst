@@ -1115,6 +1115,10 @@ body {
 .timeline-lane {
   padding: 8px 0;
 }
+/* A horizontal drag with a finger selects a window, a vertical one scrolls the page. */
+.timeline-lane .u-over {
+  touch-action: pan-y pinch-zoom;
+}
 /* The replay moves it with a transform, so the chart does not draw again. */
 .lane-playhead {
   position: absolute;
