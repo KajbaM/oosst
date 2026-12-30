@@ -107,7 +107,7 @@ async function pin(request: APIRequestContext, station: Process): Promise<string
 
 test.describe.configure({ mode: 'serial' });
 
-test('FR-HUB-004 FR-HUB-003 FR-HUB-005 FR-HUB-006 FR-HUB-007 FR-HUB-008 FR-HUB-009 hub grid of 4 lanes: live target, phase, round trip, pairing, results board, range commands, start list, ranking, collection and connection lost', async ({
+test('FR-HUB-004 FR-HUB-003 FR-HUB-005 FR-HUB-006 FR-HUB-007 FR-HUB-008 FR-HUB-009 FR-HUB-024 hub grid of 4 lanes: live target, phase, round trip, pairing, results board, range commands, start list, ranking, collection, camera lost and connection lost', async ({
   page,
   request,
 }) => {
@@ -203,6 +203,16 @@ test('FR-HUB-004 FR-HUB-003 FR-HUB-005 FR-HUB-006 FR-HUB-007 FR-HUB-008 FR-HUB-0
     ).toBeVisible();
     await scoreMode.getByRole('button', { name: 'Decimal scores' }).click();
     await expect(board.locator('tbody tr').first().locator('td').nth(0)).toHaveText('–');
+
+    // The tile of a lane tells that its camera gives no data (FR-HUB-024).
+    const injected = await request.post(`${stations[2].base}/api/v1/simulator/events`, {
+      data: { type: 'camera_disconnect', t_s: 0.2, duration_s: 4 },
+    });
+    expect(injected.ok(), await injected.text()).toBe(true);
+    const cameraLost = tiles.getByRole('alert').filter({ hasText: 'Camera lost.' });
+    await expect(cameraLost).toHaveCount(1, { timeout: 10_000 });
+    await expect(tile(3).getByRole('alert')).toHaveText(/^Camera lost\./);
+    await expect(cameraLost).toHaveCount(0, { timeout: 30_000 });
 
     // Range commands (FR-HUB-005): end the sessions, a new match and a
     // synchronised start on the 4 lanes.
