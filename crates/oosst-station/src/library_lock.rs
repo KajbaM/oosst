@@ -14,7 +14,7 @@ use tokio::time::Instant;
 
 /// A second start waits this long for a station that starts or stops now:
 /// the limit of the shutdown and some reserve.
-const WAIT: Duration = crate::SHUTDOWN_TIMEOUT.saturating_add(Duration::from_secs(5));
+const WAIT: Duration = crate::start::SHUTDOWN_TIMEOUT.saturating_add(Duration::from_secs(5));
 
 /// The time between two tries.
 const RETRY: Duration = Duration::from_millis(200);
