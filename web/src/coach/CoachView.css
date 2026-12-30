@@ -79,14 +79,18 @@
   padding: 8px 12px;
   overflow: auto;
 }
-/* The target needs a fixed height: the canvas fills its parent. The panel fits the viewport height (FR-UI-007). */
+/* The panel fits the viewport height (FR-UI-007). */
 .coach-panel[data-panel='target'] .coach-panel-body {
-  height: min(760px, calc(100vh - 70px));
+  max-height: min(760px, calc(100vh - 70px));
   padding: 0;
   display: flex;
   flex-direction: column;
 }
+/* A square of the panel width. It is lower only when the screen is low, so no
+   empty band shows above and below the target. */
 .coach-panel[data-panel='target'] .target-stage {
+  flex: 0 1 auto;
+  aspect-ratio: 1;
   min-height: 240px;
 }
 .coach-panel[data-panel='shots'] .coach-panel-body {
