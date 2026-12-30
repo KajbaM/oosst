@@ -70,6 +70,7 @@ import LiveGraphs from './LiveGraphs';
 import LivePanel from './LivePanel';
 import { pushAim, retractAim } from './liveAim';
 import { t } from './i18n';
+import { statusText } from './sessionWords';
 import { MAIN_CONTENT_ID, tabListKeyDown } from './keyboard';
 import { announcePairingEvent, isPairingEvent, pairingToast } from './pairing';
 import { defaultAt } from './settingsSchema';
@@ -1058,7 +1059,7 @@ export default function App() {
           {view !== 'live' && snapshot.session_id && (
             <span className={`topbar-session status-${snapshot.status}`} aria-label={t('app.sessionStatus')}>
               {t('app.sessionStatusLine', {
-                status: snapshot.status,
+                status: statusText(snapshot.status),
                 clock: clock(snapshot.elapsed_us),
                 shots: activeShots.length,
               })}
@@ -1200,7 +1201,7 @@ export default function App() {
                   <CircleDot size={13} /> {targetName}
                 </span>
                 <span className={`status-dot status-${snapshot.status}`}>
-                  {snapshot.status.toUpperCase()}
+                  {statusText(snapshot.status).toUpperCase()}
                 </span>
                 {snapshot.preset_name && <span data-testid="preset-name">{snapshot.preset_name}</span>}
                 <TimerBar />

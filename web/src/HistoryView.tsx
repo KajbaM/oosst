@@ -30,6 +30,7 @@ import type { CorrectionScope } from './ShotCorrection';
 import Recalibrate from './Recalibrate';
 import type { Control } from './access';
 import { t } from './i18n';
+import { inputText, statusText } from './sessionWords';
 import { conditionLines } from './sessionMeta';
 import AnalysisOptions from './AnalysisOptions';
 import AnalysisGraphs from './AnalysisGraphs';
@@ -92,6 +93,8 @@ interface SessionSummary {
   id: string;
   title: string;
   target_id: string;
+  /** The name of the stored target (FR-REP-013); null when its data cannot be read. */
+  target_name?: string | null;
   input_mode: string;
   status: string;
   elapsed_us: number;
@@ -497,8 +500,9 @@ export default function HistoryView({
       matchesSearch(filter, [
         session.title,
         session.target_id,
-        session.input_mode,
-        session.status,
+        session.target_name,
+        inputText(session.input_mode),
+        statusText(session.status),
         session.notes,
         ...(session.tags ?? []),
         session.lane && laneLabel(session.lane),
@@ -822,11 +826,12 @@ export default function HistoryView({
                     {t(session.analysis.shots === 1 ? 'history.sessionLineOne' : 'history.sessionLine', {
                       shots: session.analysis.shots,
                       score: formatTotal(session.analysis, scoreMode),
-                      status: session.status,
+                      status: statusText(session.status),
                     })}
                   </span>
                   <small>
-                    {session.target_id.split('_').join(' ')} · {session.input_mode}
+                    {session.target_name ?? session.target_id.split('_').join(' ')} ·{' '}
+                    {inputText(session.input_mode)}
                     {session.lane && <> · {laneLabel(session.lane)}</>}
                   </small>
                   {session.tags?.length ? (
@@ -888,7 +893,8 @@ export default function HistoryView({
                   <header className="history-session-heading">
                     <div>
                       <span className="eyebrow">
-                        {detail.snapshot.input_mode.toUpperCase()} · {detail.snapshot.status.toUpperCase()}
+                        {inputText(detail.snapshot.input_mode).toUpperCase()} ·{' '}
+                        {statusText(detail.snapshot.status).toUpperCase()}
                       </span>
                       <div className="history-session-title">
                         <h2>{detail.snapshot.title}</h2>

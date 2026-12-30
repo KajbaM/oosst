@@ -1,5 +1,6 @@
 import type { CameraDamage, CameraRate, DeviceLinkState } from './types';
 import { t } from './i18n';
+import { statusText } from './sessionWords';
 
 /** `GET /api/v1/diagnostics` document (`oosst.diagnostics.v1`). */
 export interface StationDiagnostics {
@@ -225,7 +226,7 @@ export function sessionHealth(doc: StationDiagnostics): Assessment {
       note: t('diagnostics.eventsLostActor', { internal_lagged_events: session.internal_lagged_events }),
     };
   }
-  return ok(session.status.toUpperCase());
+  return ok(statusText(session.status).toUpperCase());
 }
 
 export function streamHealth(doc: StationDiagnostics): Assessment {

@@ -71,6 +71,34 @@ async fn nfr_perf_013_the_list_has_the_values_of_the_session() {
     let _ = std::fs::remove_dir_all(path.parent().expect("folder"));
 }
 
+/// FR-REP-013: the list has the name of the stored target. A damaged copy of
+/// the target gives no name, and the list keeps the session.
+#[tokio::test]
+async fn fr_rep_013_the_list_has_the_name_of_the_target() {
+    let (path, store, writer) = library("list-target-name");
+    writer
+        .save(snapshot("one", "ended", Vec::new()), Vec::new())
+        .await
+        .expect("saved");
+    let c = Connection::open(&path).expect("library");
+    let name = || store.sessions().expect("list")[0]["target_name"].clone();
+    assert_eq!(name(), "10 m Air Pistol (ISSF)");
+    for (stored, expected) in [
+        (r#"{"name":"Club Žiga 25 m"}"#, json!("Club Žiga 25 m")),
+        (r#"{"name":5}"#, json!(null)),
+        ("7", json!(null)),
+        ("{damaged", json!(null)),
+    ] {
+        c.execute("UPDATE session SET target_json=?1", [stored])
+            .expect("changed");
+        assert_eq!(name(), expected, "{stored}");
+        assert_eq!(store.sessions().expect("list")[0]["id"], "one", "{stored}");
+    }
+    writer.close().await.expect("closed");
+    drop((store, writer, c));
+    let _ = std::fs::remove_dir_all(path.parent().expect("folder"));
+}
+
 /// FR-NET-008 "Text filter": `%`, `_` and `\` in the filter `q` stand for
 /// themselves.
 #[tokio::test]
