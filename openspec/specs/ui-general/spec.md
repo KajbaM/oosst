@@ -275,7 +275,7 @@ Priority: S (Should) · Milestone: M9 · Ref: 13 §1
 - **THEN** the page first hides the mDNS setting, and it shows the mDNS setting after the switch
 
 ### Requirement: FR-UI-010 Start guide for a new station
-Before the first session since the station start, the Live view SHALL show a start guide while the camera, the microphone or the calibration is `fail`. The guide SHALL start a demo session with the simulator with one click. It SHALL show the state of each setup step, and one button for the next step. The user SHALL be able to hide it for this browser. A client that cannot create a session or run the wizard SHALL not see it.
+Before the first session since the station start, the Live view SHALL show a start guide while the camera, the microphone or the calibration is `fail`, or while the devices are simulated. It SHALL start a simulator demo with one click. With an open setup step, it SHALL show each step and one button for the next step. The user SHALL be able to hide it. A client that cannot create a session or run the wizard SHALL not see it.
 
 Priority: S (Should) · Milestone: M9 · Ref: 13 §3.1
 
@@ -304,8 +304,12 @@ Priority: S (Should) · Milestone: M9 · Ref: 13 §3.1
 - **THEN** the guide does not show, and the readiness line of FR-PRO-003 shows
 
 #### Scenario: Complete setup
-- **WHEN** the camera, the microphone and the calibration are `ok` or `warn`
+- **WHEN** the camera, the microphone and the calibration of a real camera are `ok` or `warn`
 - **THEN** the Live view shows no guide
+
+#### Scenario: Station with simulated devices
+- **WHEN** a station starts with `--simulate` and a scenario with a calibration (`web/e2e/wizard.spec.ts`)
+- **THEN** the guide shows "Try a demo" and no setup steps, and the calibration item of the readiness tells that the simulated camera needs no calibration
 
 ### Requirement: FR-UI-011 The Back button and a reload keep the user in the app
 Each change of the view SHALL add one step to the browser history, so the Back button of the browser returns to the view before. The address of the page SHALL name the view, so a reload and a copied link show the same view. The selection of a tool or of a settings group SHALL add no step.

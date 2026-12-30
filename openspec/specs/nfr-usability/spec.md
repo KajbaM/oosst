@@ -199,7 +199,7 @@ Priority: S (Should) · Milestone: M9 · Ref: 13 §1.2
 - **THEN** the view shows the answer of the command, and the older answer of the poll does not replace it
 
 ### Requirement: NFR-USA-010 A failed first read starts again
-The page SHALL read data that it needs for its work again after a failed read, until it gets an answer. This applies to the mode of the station (hub or lane), the session, the target face, the shot list, and the lists of the New session dialog. A failed read SHALL NOT stop another read. The page SHALL show the error, and SHALL NOT show the name of another target in place of missing data.
+The page SHALL read the data of a view again within 5 s after a failed read, until it gets an answer or the view closes. This applies to each view, and to the mode of the station (hub or lane), the session and the shot list. A failed read SHALL NOT stop another read. The page SHALL show the error, and SHALL NOT show the name of another target in place of missing data.
 
 Priority: S (Should) · Milestone: M9 · Ref: 13 §1.2
 
@@ -218,3 +218,7 @@ Priority: S (Should) · Milestone: M9 · Ref: 13 §1.2
 #### Scenario: Name of the target
 - **WHEN** the list of the targets is not available and a session with an air rifle target runs (`web/e2e/firstReads.spec.ts`)
 - **THEN** the page shows the name of the air rifle target
+
+#### Scenario: Any view
+- **WHEN** a read of a view fails, also when the view reads its data only one time (`web/src/useLoad.test.ts`)
+- **THEN** the view shows the error, it reads again, and a good answer removes the error and ends the reads
