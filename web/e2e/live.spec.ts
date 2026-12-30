@@ -2228,7 +2228,25 @@ test('E2E-15 FR-PAR-008 preview mode tracks the aim but rejects shots with reaso
   expect(session.rejections.preview).toBeGreaterThanOrEqual(1);
   await page.getByRole('button', { name: 'Preview on' }).click();
   await expect(page.getByRole('button', { name: 'Preview off' })).toBeVisible();
+
+  // The station changes the preview only in a session that runs.
+  const button = page.getByRole('button', { name: /^Preview (on|off)$/ });
+  const flag = page.getByText('PREVIEW', { exact: true });
+  const refused: string[] = [];
+  page.on('response', (response) => {
+    if (response.url().endsWith('/session/action') && !response.ok()) refused.push(response.url());
+  });
+  await button.click();
+  await page.getByRole('button', { name: 'Pause session' }).click();
+  await expect(button).toHaveCount(0);
+  await expect(flag).toBeVisible();
+  await page.keyboard.press('v');
+  await page.getByRole('button', { name: 'Resume' }).click();
+  await expect(button).toHaveText('Preview on');
   expect((await request.post('/api/v1/session/action', { data: { name: 'session.end' } })).ok()).toBe(true);
+  await expect(flag).toHaveCount(0);
+  await expect(button).toHaveCount(0);
+  expect(refused).toEqual([]);
 });
 
 // Protocol tests (FR-NET-002, FR-NET-009; E2E-02, E2E-03). They are in this

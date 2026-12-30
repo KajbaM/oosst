@@ -511,7 +511,7 @@ export default function App() {
     } else if (action === 'undo' && actions?.undo && live && can('shot.undo')) void command('shot.undo');
     else if (action === 'next_phase' && actions?.next_phase && can('session.phase.next'))
       void command('session.phase.next');
-    else if (action === 'preview' && (actions?.preview || snapshot.preview) && can('session.preview'))
+    else if (action === 'preview' && actions?.preview && can('session.preview'))
       void command('session.preview', { on: !snapshot.preview });
     else if (
       action === 'adjust_last_shot' &&
@@ -824,7 +824,9 @@ export default function App() {
                     Boolean(snapshot.session_id) && ['created', 'running', 'paused'].includes(snapshot.status)
                   }
                 />
-                {snapshot.preview && <span className="mode-flag">{t('app.preview')}</span>}
+                {snapshot.preview && sessionRuns(snapshot) && (
+                  <span className="mode-flag">{t('app.preview')}</span>
+                )}
                 {snapshot.shot_kind === 'sighter' && <span className="mode-flag">{t('app.sighters')}</span>}
               </div>
             </div>

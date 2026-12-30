@@ -71,7 +71,7 @@ export default function SessionControls({
           {snapshot.sighter ? t('session.sightersOn') : t('session.sightersOff')}
         </button>
       )}
-      {(actions?.preview || snapshot.preview) && can('session.preview') && (
+      {actions?.preview && can('session.preview') && (
         <button
           className="button button-secondary secondary-action"
           aria-pressed={Boolean(snapshot.preview)}
