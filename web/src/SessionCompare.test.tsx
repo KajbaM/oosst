@@ -7,6 +7,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { initSync } from '../pkg/oosst_wasm';
 import SessionCompare from './SessionCompare';
+import { sessionOption, type SessionChoice } from './sessionOption';
 
 declare global {
   // React's act() environment flag for non-RTL tests.
@@ -29,9 +30,9 @@ const shot = {
   series_index: 1,
   run: 0,
 };
-const A = { id: 'a', title: 'Session A' };
-const B = { id: 'b', title: 'Session B' };
-const C = { id: 'c', title: 'Session C' };
+const A = { id: 'a', title: 'Session A', started_utc: '2026-12-30T10:00:00Z' };
+const B = { id: 'b', title: 'Session B', started_utc: '2026-12-30T10:00:00Z' };
+const C = { id: 'c', title: 'Session C', started_utc: '2026-12-30T10:00:00Z' };
 
 let container: HTMLDivElement;
 let root: Root;
@@ -56,7 +57,7 @@ afterEach(() => {
 });
 
 const wait = () => act(() => new Promise<void>((done) => setTimeout(done, 20)));
-const show = async (sessions: { id: string; title: string }[]) => {
+const show = async (sessions: SessionChoice[]) => {
   act(() =>
     root.render(<SessionCompare sessions={sessions} shots={[shot]} rows={[]} onUseAsModel={() => {}} />),
   );
@@ -85,4 +86,16 @@ it('FR-HIST-005: the open session has no comparison with itself', async () => {
   expect(select().value).toBe('');
   expect(table()).toBeNull();
   expect(container.querySelector('button')).toBeNull();
+});
+
+it('fr_hist_007_sessions_with_one_title_have_different_texts', async () => {
+  const later = { ...B, id: 'later', started_utc: '2026-12-30T12:30:00Z' };
+  await show([B, later]);
+  const texts = [...select().options].slice(1).map((option) => option.textContent);
+  expect(new Set(texts).size).toBe(2);
+  for (const text of texts) expect(text?.startsWith(`${B.title} · `), String(text)).toBe(true);
+  // The text has the local time of the start.
+  const time = new Date(later.started_utc).toLocaleTimeString([], { timeStyle: 'short' });
+  expect(texts[1]).toContain(time);
+  expect(sessionOption({ ...B, started_utc: 'damaged' })).toBe(B.title);
 });
