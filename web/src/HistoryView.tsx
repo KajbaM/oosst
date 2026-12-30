@@ -66,58 +66,21 @@ import ShotKindSelect from './ShotKindSelect';
 import { scrollRowIntoArea } from './scrollRow';
 import { enumCodec, useViewSetting } from './viewSettings';
 import { tabListKeyDown } from './keyboard';
-import { EMPTY_SCOPE, matchesScope, matchesSearch, scopeCodec, scopeOptions } from './historyScope';
+import { EMPTY_SCOPE, scopeCodec } from './historyScope';
+import {
+  SessionList,
+  SessionScope,
+  shownSessions,
+  type GroupAnalysis,
+  type SessionLane,
+  type SessionListItem,
+} from './HistoryLibrary';
 import { usePlayhead } from './playhead';
+import { useLatest } from './useLatest';
 import { useLoad } from './useLoad';
 import { readTraces } from './traceRead';
 import { useStateOf } from './useStateOf';
 
-interface GroupAnalysis {
-  r50_mm: number | null;
-  sd_x_mm: number | null;
-  sd_y_mm: number | null;
-  sd_radial_mm: number | null;
-  score_sd_tenths: number | null;
-  shots: number;
-  total_int: number;
-  total_tenths: number;
-  average_tenths: number | null;
-  inner_tens: number;
-  mpi_x_mm: number | null;
-  mpi_y_mm: number | null;
-  extreme_spread_mm: number | null;
-  mean_radius_mm: number | null;
-  series_tenths: number[];
-}
-interface SessionSummary {
-  id: string;
-  title: string;
-  target_id: string;
-  /** The name of the stored target (FR-REP-013); null when its data cannot be read. */
-  target_name?: string | null;
-  input_mode: string;
-  status: string;
-  elapsed_us: number;
-  started_utc: string;
-  updated_utc: string;
-  analysis: GroupAnalysis;
-  /** The lane of the session start (FR-PAR-019); null without a settings snapshot. */
-  lane?: SessionLane | null;
-  /** Session metadata (FR-SES-008). */
-  notes?: string;
-  tags?: string[];
-  conditions?: Record<string, string>;
-  /** Shooter, discipline and session mode of the scope filters (FR-REP-001, FR-HIST-001). */
-  shooter_id?: string | null;
-  discipline_id?: string | null;
-  preset_id?: string | null;
-  preset_name?: string | null;
-}
-/** The lane name and number of a stored session (docs/16 §4.3). */
-interface SessionLane {
-  name: string | null;
-  number: number | null;
-}
 /** The metric rows before the answer of the station. */
 const NO_ROWS: MetricCollection['rows'] = [];
 
@@ -142,7 +105,7 @@ interface SessionDetail {
     intervals_s: number[];
   };
 }
-const NO_SESSIONS: SessionSummary[] = [];
+const NO_SESSIONS: SessionListItem[] = [];
 const NO_TRACES: TraceAnswer[] = [];
 
 /** One item of a list with ids and names, for example a shooter. */
@@ -329,10 +292,10 @@ export default function HistoryView({
   const clearDeleted = useCallback(() => setDeleted(null), []);
 
   // A new running session must be in the list, so the view can lock to it.
-  const list = useLoad<SessionSummary[]>('/api/v1/history/sessions', {
+  const list = useLoad<SessionListItem[]>('/api/v1/history/sessions', {
     revision: `${reload}:${runningSessionId}`,
     read: async (path, signal) => {
-      const answer = await requestJson<SessionSummary[]>(path, { signal });
+      const answer = await requestJson<SessionListItem[]>(path, { signal });
       setSessionId((id) => id ?? answer[0]?.id ?? null);
       return answer;
     },
@@ -494,28 +457,11 @@ export default function HistoryView({
     setReload((value) => value + 1);
   }
 
-  const shown = sessions.filter(
-    (session) =>
-      matchesScope(session, scope) &&
-      matchesSearch(filter, [
-        session.title,
-        session.target_id,
-        session.target_name,
-        inputText(session.input_mode),
-        statusText(session.status),
-        session.notes,
-        ...(session.tags ?? []),
-        session.lane && laneLabel(session.lane),
-        session.shooter_id && shooterNames.get(session.shooter_id),
-        session.discipline_id && disciplineNames.get(session.discipline_id),
-        session.preset_name,
-      ]),
+  const shown = useMemo(
+    () => shownSessions(sessions, scope, filter, shooterNames, disciplineNames),
+    [sessions, scope, filter, shooterNames, disciplineNames],
   );
   const shownIds = useMemo(() => new Set(shown.map((session) => session.id)), [shown]);
-  const options = useMemo(
-    () => scopeOptions(sessions, disciplineNames, shooterNames, scope),
-    [sessions, disciplineNames, shooterNames, scope],
-  );
   const analysis = detail?.analysis;
   const columns = metricDefinitions().filter((metric) => preferences.visible_metrics.includes(metric.key));
   // Deleted shots keep their table row but leave the target, graphs and statistics.
@@ -577,6 +523,16 @@ export default function HistoryView({
     // The same session has no new read, so this one selects its last shot.
     if (id === sessionId) readAgain();
   }
+  const openLatest = useLatest(openSession);
+  /** The same function for each render, so the list does not draw again without a change. */
+  const openFromList = useCallback(
+    (id: string) => {
+      openLatest.current(id);
+      // The selected session shows on the Sessions sub-tab.
+      setTab('sessions');
+    },
+    [openLatest, setTab],
+  );
   /** The session leaves the list at once and its detail closes. */
   function sessionDeleted(session: DeletedSession) {
     setConfirmDelete(false);
@@ -727,75 +683,14 @@ export default function HistoryView({
               </label>
             </div>
           )}
-          <fieldset className="history-scope">
-            <legend>{t('history.scope.title')}</legend>
-            <label>
-              {t('history.scope.shooter')}
-              <select
-                aria-label={t('history.scope.shooter')}
-                value={scope.shooter ?? ''}
-                onChange={(event) => setScope({ ...scope, shooter: event.target.value })}
-              >
-                <option value="">{t('history.scope.allShooters')}</option>
-                {options.shooters.map((option) => (
-                  <option key={option.id} value={option.id}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              {t('history.scope.discipline')}
-              <select
-                aria-label={t('history.scope.discipline')}
-                value={scope.discipline}
-                onChange={(event) => setScope({ ...scope, discipline: event.target.value })}
-              >
-                <option value="">{t('history.scope.allDisciplines')}</option>
-                {options.disciplines.map((option) => (
-                  <option key={option.id} value={option.id}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              {t('history.scope.mode')}
-              <select
-                aria-label={t('history.scope.mode')}
-                value={scope.mode}
-                onChange={(event) => setScope({ ...scope, mode: event.target.value })}
-              >
-                <option value="">{t('history.scope.allModes')}</option>
-                {options.modes.map((option) => (
-                  <option key={option.id} value={option.id}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              {t('history.scope.from')}
-              <input
-                type="date"
-                value={scope.from}
-                max={scope.to || undefined}
-                onChange={(event) => setScope({ ...scope, from: event.target.value })}
-              />
-            </label>
-            <label>
-              {t('history.scope.to')}
-              <input
-                type="date"
-                value={scope.to}
-                min={scope.from || undefined}
-                onChange={(event) => setScope({ ...scope, to: event.target.value })}
-              />
-            </label>
-            <small className="history-scope-count">
-              {t('history.scope.count', { shown: shown.length, total: sessions.length })}
-            </small>
-          </fieldset>
+          <SessionScope
+            sessions={sessions}
+            shown={shown.length}
+            scope={scope}
+            onScope={setScope}
+            shooterNames={shooterNames}
+            disciplineNames={disciplineNames}
+          />
           <label className="history-filter">
             {t('history.filterSessions')}
             <input type="search" value={filter} onChange={(event) => setFilter(event.target.value)} />
@@ -805,42 +700,13 @@ export default function HistoryView({
               {sessions.length ? t('history.noMatchingSessions') : t('history.noSavedSessionsYet')}
             </p>
           )}
-          <ul>
-            {shown.map((session) => (
-              <li key={session.id}>
-                <button
-                  className={session.id === sessionId ? 'history-session selected' : 'history-session'}
-                  aria-pressed={session.id === sessionId}
-                  onClick={() => {
-                    openSession(session.id);
-                    // The selected session shows on the Sessions sub-tab.
-                    setTab('sessions');
-                  }}
-                >
-                  <strong>{session.title}</strong>
-                  {session.shooter_id && shooterNames.has(session.shooter_id) && (
-                    <span>{shooterNames.get(session.shooter_id)}</span>
-                  )}
-                  <time>{new Date(session.started_utc).toLocaleString()}</time>
-                  <span>
-                    {t(session.analysis.shots === 1 ? 'history.sessionLineOne' : 'history.sessionLine', {
-                      shots: session.analysis.shots,
-                      score: formatTotal(session.analysis, scoreMode),
-                      status: statusText(session.status),
-                    })}
-                  </span>
-                  <small>
-                    {session.target_name ?? session.target_id.split('_').join(' ')} ·{' '}
-                    {inputText(session.input_mode)}
-                    {session.lane && <> · {laneLabel(session.lane)}</>}
-                  </small>
-                  {session.tags?.length ? (
-                    <small className="history-tags">{session.tags.join(', ')}</small>
-                  ) : null}
-                </button>
-              </li>
-            ))}
-          </ul>
+          <SessionList
+            sessions={shown}
+            selectedId={sessionId}
+            shooterNames={shooterNames}
+            scoreMode={scoreMode}
+            onOpen={openFromList}
+          />
         </aside>
         <div className="history-main">
           <div className="history-bar">
