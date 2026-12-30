@@ -46,7 +46,9 @@ export default function ResultsView({
     pollMs: () => (day === today ? DAY_INTERVAL_MS : null),
   });
   const stored = data?.sessions ?? NO_SESSIONS;
-  const all = isDay ? join(stored, day === today ? rows : [], disciplines) : rows;
+  // A lane without a session has no result (FR-HUB-027).
+  const active = rows.filter((row) => row.sessionId !== null);
+  const all = isDay ? join(stored, day === today ? active : [], disciplines) : active;
   const events = [...new Set(all.map((row) => eventText(row) ?? ''))].sort();
   // An event that is not in the list any more does not hide the results.
   const selected = events.includes(event) ? event : '';
@@ -71,7 +73,9 @@ export default function ResultsView({
     shown.length > 0 ? (
       <RankingBoard rows={shown} start={isDay} />
     ) : (
-      (!isDay || data) && <p className="hub-empty">{t(isDay ? 'hub.results.none' : 'hub.empty')}</p>
+      (!isDay || data) && (
+        <p className="hub-empty">{t(isDay ? 'hub.results.none' : 'hub.results.noSession')}</p>
+      )
     );
   return (
     <>

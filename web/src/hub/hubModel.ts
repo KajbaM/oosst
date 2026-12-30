@@ -3,7 +3,7 @@ import { clockDifference } from '../stationClock';
 import { t } from '../i18n';
 import { isLoopbackHost } from '../pairing';
 import { isTimerView, type ReceivedTimer } from '../timerCountdown';
-import type { SessionSummary, Shot, Snapshot, WireEvent } from '../types';
+import type { SessionSummary, Shot, Snapshot, Target, WireEvent } from '../types';
 
 /**
  * The model of the hub grid (FR-HUB-004, `multi-station-hub` task 3.1):
@@ -236,6 +236,23 @@ function shotOf(value: unknown): LaneShot | null {
 export function drawnShot(lane: LaneState): LaneShot | null {
   const shot = lane.lastShot;
   return shot && (shot.target_id ?? lane.targetId) === lane.targetId ? shot : null;
+}
+
+/**
+ * Half the width of the target in the tile, mm (FR-HUB-027). The black area
+ * has the same size as with "Fit black" in the Live view. A shot outside of
+ * it shows more of the card. The view does not follow the trace, because
+ * many tiles that change their zoom all the time distract.
+ */
+export function tileHalfWidthMm(
+  target: Pick<Target, 'black' | 'card'>,
+  shot: Pick<LaneShot, 'x_mm' | 'y_mm'> | null,
+  projectileMm: number,
+): number {
+  const card = Math.min(target.card.width_mm, target.card.height_mm) / 2 / 0.85;
+  const black = target.black.diameter_mm / 2 / 0.65;
+  const reach = shot ? Math.hypot(shot.x_mm, shot.y_mm) + projectileMm : 0;
+  return Math.min(card, Math.max(black, reach));
 }
 
 /** The phase and its timer from the timer view of a message. */

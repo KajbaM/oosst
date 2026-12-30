@@ -23,6 +23,7 @@ import {
   emptyLane,
   relayUrl,
   stationUrl,
+  tileHalfWidthMm,
   tileId,
   tileState,
   wallTime,
@@ -56,11 +57,12 @@ function cssToken(name: string): string {
 function drawLane(canvas: HTMLCanvasElement, target: Target | null, lane: LaneState): void {
   const context = prepareCanvas(canvas, CANVAS_PIXELS);
   if (!context || !target) return;
-  const card = Math.min(target.card.width_mm, target.card.height_mm);
+  const shot = drawnShot(lane);
+  const projectileMm = lane.projectileMm ?? target.default_projectile_diameter_mm;
   const geometry: ViewGeometry = {
     centerX: LOGICAL_SIZE / 2,
     centerY: LOGICAL_SIZE / 2,
-    scale: (LOGICAL_SIZE * 0.85) / card,
+    scale: LOGICAL_SIZE / 2 / tileHalfWidthMm(target, shot, projectileMm),
   };
   drawTargetFace(context, target, geometry, {
     paper: defaultAt<string>('display.paper_color'),
@@ -81,12 +83,10 @@ function drawLane(canvas: HTMLCanvasElement, target: Target | null, lane: LaneSt
     });
     context.stroke();
   }
-  const shot = drawnShot(lane);
   if (shot) {
     const { x, y } = toCanvas(geometry, shot);
     context.fillStyle = cssToken('--orange');
     context.beginPath();
-    const projectileMm = lane.projectileMm ?? target.default_projectile_diameter_mm;
     context.arc(x, y, (projectileMm * geometry.scale) / 2, 0, Math.PI * 2);
     context.fill();
   }

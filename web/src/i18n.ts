@@ -105,6 +105,7 @@ const en = {
   'hub.image.more': 'and {count} more',
   'hub.wall.label': 'Wall display',
   'hub.wall.close': 'Close the wall display',
+  'hub.results.noSession': 'No lane has a session.',
   'hub.results.none': 'No session with a scored shot on this day.',
   'hub.results.failed': 'Could not read the results: {reason}',
   'hub.results.unreadable': '{count} sessions of this day cannot be read. They are not in the ranking.',

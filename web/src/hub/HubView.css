@@ -386,6 +386,14 @@
 .hub-ranking-rule {
   margin: 0;
 }
+/* A phone scrolls the table to the side: the total stays on the screen (FR-HUB-027). */
+@media screen {
+  .hub-ranking tr > :last-child {
+    position: sticky;
+    right: 0;
+    background: var(--surface);
+  }
+}
 
 /* The results without controls on a wall screen (FR-HUB-016). */
 .hub-wall {
@@ -428,6 +436,9 @@
 }
 .hub-wall .hub-ranking {
   overflow: visible;
+}
+.hub-wall .hub-ranking tbody tr > :last-child {
+  background: inherit;
 }
 .hub-wall .hub-ranking thead th {
   position: sticky;
