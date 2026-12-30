@@ -51,6 +51,11 @@
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   gap: 12px;
 }
+/* Many lanes (FR-HUB-025): 20 tiles fit a screen of 1920×1080 px. */
+.hub-grid-many {
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: 8px;
+}
 .hub-tile {
   display: flex;
   flex-direction: column;
@@ -130,6 +135,46 @@
   display: block;
   font-size: 13px;
   white-space: nowrap;
+}
+.hub-grid-many .hub-tile {
+  gap: 4px;
+  padding: 8px;
+}
+.hub-grid-many .hub-tile-header {
+  flex-wrap: wrap;
+}
+/* Only a screen reader gets the usual state; each other state has its own line. */
+.hub-grid-many .hub-state-connected {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.hub-grid-many .hub-state {
+  order: 1;
+  flex-basis: 100%;
+}
+.hub-grid-many .hub-name svg {
+  display: none;
+}
+.hub-grid-many .hub-facts {
+  gap: 2px 6px;
+}
+/* The round trip is on the page of the station. */
+.hub-grid-many .hub-facts > .hub-fact-rtt {
+  display: none;
+}
+.hub-grid-many .hub-score,
+.hub-grid-many .hub-time {
+  font-size: 16px;
+}
+.hub-troubles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--orange);
 }
 .hub-lost,
 .hub-empty {

@@ -29,6 +29,13 @@ const en = {
   'hub.camera.missing': 'The camera of this lane is not connected.',
   'hub.microphone.lost': 'Microphone lost. The lane cannot detect shots.',
   'hub.microphone.missing': 'The microphone of this lane is not connected.',
+  'hub.troubles': 'Lanes with a problem',
+  'hub.trouble': 'Lane {lane}: {troubles}',
+  'hub.trouble.connectionLost': 'connection lost',
+  'hub.trouble.cameraLost': 'camera lost',
+  'hub.trouble.cameraMissing': 'no camera',
+  'hub.trouble.microphoneLost': 'microphone lost',
+  'hub.trouble.microphoneMissing': 'no microphone',
   'hub.laneClockBehind':
     'The clock of this lane is {difference} behind the hub. Correct the clock that is wrong.',
   'hub.laneClockAhead':

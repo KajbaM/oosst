@@ -23,6 +23,7 @@ import {
   emptyLane,
   relayUrl,
   stationUrl,
+  tileId,
   tileState,
   wallTime,
   type HubStation,
@@ -246,6 +247,7 @@ export default function LaneTile({
   const phase = lane.phase ?? (hasMessage(statusKey) ? t(statusKey) : lane.sessionStatus);
   return (
     <article
+      id={tileId(station.station_id)}
       className={`hub-tile hub-tile-${state}`}
       aria-label={t('hub.laneLabel', { lane: station.lane, name: station.name })}
     >
@@ -316,7 +318,7 @@ export default function LaneTile({
                 )}
               </dd>
             </div>
-            <div>
+            <div className="hub-fact-rtt">
               <dt>{t('hub.roundTrip')}</dt>
               <dd>{status?.rttMs != null ? t('hub.rttMs', { ms: Math.round(status.rttMs) }) : '–'}</dd>
             </div>

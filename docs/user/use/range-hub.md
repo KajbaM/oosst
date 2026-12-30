@@ -60,6 +60,8 @@ When a lane stops, its tile shows **Connection lost** and the time of the last d
 
 When a lane gets no data from its camera or its microphone, its tile tells this, for example **Camera lost**. The lane tries to open the device again. If the text stays, check the USB cable of the lane. For the reason, click the name of the station.
 
+When a lane has one of these problems, the line **Lanes with a problem** above the range bar names it. Click the lane to go to its tile. With more than 12 lanes, the tiles are smaller, so that you see more lanes at the same time.
+
 When the clock of a lane is wrong, its tile tells how much it is behind or ahead of the hub. The sessions of this lane then get a wrong date. A Raspberry Pi without internet can have a wrong clock: see [If the clock is wrong](../install/raspberry-pi.md#if-the-clock-is-wrong).
 
 To remove a station that you do not use any more, click **Remove from the list** on its tile, then **Remove** with the name of the station. The tile of a lane that works does not have this button. The hub deletes the address and the pairing of the station. The collected sessions stay in the History of the hub.

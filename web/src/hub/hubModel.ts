@@ -329,6 +329,29 @@ export function tileState(station: HubStation, connection: ConnectionState | nul
   return 'connecting';
 }
 
+/** With more lanes than this, the tiles are small (FR-HUB-025). */
+export const MANY_LANES = 12;
+
+/** The element id of the tile of a station. */
+export const tileId = (stationId: string) => `hub-tile-${stationId}`;
+
+/** Why a lane of the hub needs help (FR-HUB-025). */
+export type LaneTrouble = 'connectionLost' | `${keyof LaneDevices}${Capitalize<DeviceProblem>}`;
+
+/**
+ * The troubles of a lane that worked since the start of the page: a lost
+ * connection, or a device that gives no data. A lane that is off all day is
+ * not a trouble.
+ */
+export function laneTroubles(lane: LaneState & { state: TileState }): LaneTrouble[] {
+  if (lane.state === 'lost') return ['connectionLost'];
+  const { camera, microphone } = deviceProblems(lane, lane.state);
+  const troubles: LaneTrouble[] = [];
+  if (camera) troubles.push(camera === 'lost' ? 'cameraLost' : 'cameraMissing');
+  if (microphone) troubles.push(microphone === 'lost' ? 'microphoneLost' : 'microphoneMissing');
+  return troubles;
+}
+
 /** The time of `ms` (client clock) as a wall-clock time. */
 export function wallTime(ms: number): string {
   return new Date(Date.now() - (performance.now() - ms)).toLocaleTimeString();
