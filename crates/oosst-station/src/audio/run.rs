@@ -3,12 +3,16 @@
 
 use super::{config::AudioConfig, input::Listed};
 use oosst_core::audio::{clock::ClockStats, onset::DetectorStats};
-use oosst_core::devices::identity::MicReason;
+use oosst_core::devices::identity::{is_monitor, MicReason};
 use oosst_core::settings::Settings;
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock, RwLock};
 use std::time::Instant;
+
+/// The loss reason when the default input records an output (FR-CAP-015).
+pub(super) const MONITOR_IS_DEFAULT: &str = "Microphone lost: the computer has no default \
+    microphone and uses the sound of its speakers. Connect or select a microphone";
 
 pub(super) struct AudioRun {
     pub(super) config: AudioConfig,
@@ -139,7 +143,11 @@ impl AudioRun {
     /// Puts the microphone that the system uses for its default input into
     /// the status (FR-CAP-014). A selected input and the camera microphone
     /// have their own name, and the sound server does not move them.
-    pub(super) fn name_default_input(&self, listed: &Listed) {
+    ///
+    /// # Errors
+    /// The loss reason, when the system uses the sound of an output as its
+    /// default input (FR-CAP-015).
+    pub(super) fn name_default_input(&self, listed: &Listed) -> Result<(), &'static str> {
         let reason = *self
             .input_reason
             .read()
@@ -148,16 +156,21 @@ impl AudioRun {
             reason,
             Some(MicReason::SystemDefault | MicReason::NoCameraMicrophone)
         ) {
-            return;
+            return Ok(());
         }
         let used = listed.used(self.source().as_deref());
+        if used["name"].as_str().is_some_and(is_monitor) {
+            return Err(MONITOR_IS_DEFAULT);
+        }
         let mut input = self
             .input
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let Some(input) = input.as_mut() else { return };
+        let Some(input) = input.as_mut() else {
+            return Ok(());
+        };
         if input["device"] == used {
-            return;
+            return Ok(());
         }
         tracing::info!(former = %input["device"], used = %used, "Microphone of the system default input");
         // The microphone at the start of the capture stays the reference, so
@@ -170,6 +183,7 @@ impl AudioRun {
         };
         input["moved_from"] = moved_from.unwrap_or(Value::Null);
         input["device"] = used;
+        Ok(())
     }
 }
 

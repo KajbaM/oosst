@@ -4,7 +4,7 @@ use super::{
     capture::{capture, without_panic, WorkerQueues},
     config::AudioConfig,
     input, presence,
-    run::AudioRun,
+    run::{device_stopped, AudioRun},
     AudioService,
 };
 use oosst_core::devices::identity::{match_identity, IdentityMatch, MicChoice, MicSelection};
@@ -67,7 +67,9 @@ impl AudioService {
                 }
                 input::choice(&selected, camera.as_deref()).map(|(choice, listed)| {
                     if let Some(run) = &run {
-                        run.name_default_input(&listed);
+                        if let Err(reason) = run.name_default_input(&listed) {
+                            device_stopped(run, reason);
+                        }
                     }
                     self.reopen_for_camera_microphone(&selected, &choice);
                     (selected, choice != MicChoice::Missing)

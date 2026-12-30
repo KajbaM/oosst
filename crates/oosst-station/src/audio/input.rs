@@ -278,7 +278,10 @@ pub fn resolve(
 
 #[cfg(test)]
 mod tests {
-    use super::super::{config::AudioConfig, run::AudioRun};
+    use super::super::{
+        config::AudioConfig,
+        run::{AudioRun, MONITOR_IS_DEFAULT},
+    };
     use super::*;
 
     /// The id of an input with the text `name`.
@@ -350,7 +353,7 @@ mod tests {
         };
         let used = |run: &AudioRun, source: Option<&str>| {
             run.observe_source(source.map(str::to_owned));
-            run.name_default_input(&listed);
+            run.name_default_input(&listed).expect("a microphone");
             run.input.read().expect("input").as_ref().expect("input")["device"]["id"].clone()
         };
         let default = run(MicReason::SystemDefault, json!({"id": "default"}));
@@ -369,6 +372,36 @@ mod tests {
         assert_eq!(moved_from(&default), Value::Null);
         let selected = run(MicReason::Selected, json!({"id": "mic:A"}));
         assert_eq!(used(&selected, Some("b")), Value::Null);
+    }
+
+    /// FR-CAP-015: the monitor of the speakers never replaces the microphone,
+    /// but the user can select it.
+    #[test]
+    fn fr_cap_015_a_monitor_is_not_the_default_microphone() {
+        let listed = Listed {
+            ids: vec!["mic:Monitor of Speaker".to_owned()],
+            infos: vec![AudioInputInfo {
+                name: "Monitor of Speaker".to_owned(),
+                usb: None,
+            }],
+            devices: vec![id("speaker.monitor")],
+            default: None,
+        };
+        let result = |reason| {
+            let run = AudioRun::new(
+                AudioConfig::default(),
+                std::time::Instant::now(),
+                std::sync::Arc::default(),
+            );
+            *run.input.write().expect("input") = Some(json!({}));
+            *run.input_reason.write().expect("reason") = Some(reason);
+            run.observe_source(Some("speaker.monitor".to_owned()));
+            run.name_default_input(&listed)
+        };
+        for reason in [MicReason::SystemDefault, MicReason::NoCameraMicrophone] {
+            assert_eq!(result(reason), Err(MONITOR_IS_DEFAULT));
+        }
+        assert_eq!(result(MicReason::Selected), Ok(()));
     }
 
     /// FR-CAP-009: the ALSA device `null` is not a microphone.
