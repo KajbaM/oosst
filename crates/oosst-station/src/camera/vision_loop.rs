@@ -260,6 +260,16 @@ impl<'p> Vision<'p> {
             if delay_us > 0 {
                 std::thread::sleep(Duration::from_micros(delay_us));
             }
+            // The input loop can wait for a slow disk. The vision thread
+            // then waits too, so it overwrites no sample that the input
+            // loop did not read (FR-DATA-009). A live source never waits
+            // (A4).
+            while counters.reader_is_late()
+                && pipeline.running.load(Ordering::Acquire)
+                && !pipeline.fault.load(Ordering::Acquire)
+            {
+                std::thread::sleep(Duration::from_millis(1));
+            }
         }
         let processing_started_at = Instant::now();
         self.follow_settings();
