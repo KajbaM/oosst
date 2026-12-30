@@ -60,6 +60,12 @@ export function deviceBanners(
       tone: 'warn',
       text: t('banners.cameraFramesDamaged', { pct: performance.damage.pct.toFixed(0) }),
     });
+  } else if (performance.overload?.warn) {
+    banners.push({
+      id: 'camera-overload',
+      tone: 'warn',
+      text: t('banners.computerTooSlow', { pct: performance.overload.pct.toFixed(0) }),
+    });
   } else if (performance.rate?.low && performance.rate.delivered_fps !== null) {
     const rate = performance.rate;
     banners.push({

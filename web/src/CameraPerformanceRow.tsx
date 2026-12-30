@@ -33,6 +33,11 @@ export default function CameraPerformanceRow({ performance }: { performance: Cam
           {t('banners.cameraFramesDamaged', { pct: performance.damage.pct.toFixed(0) })}
         </span>
       )}
+      {performance.overload?.warn && (
+        <span className="rate-low" data-overload-warning="">
+          {t('banners.computerTooSlow', { pct: performance.overload.pct.toFixed(0) })}
+        </span>
+      )}
       {performance.flicker?.warn && (
         <span className="rate-low" data-flicker-warning="">
           {t('readiness.camera.flicker', {
