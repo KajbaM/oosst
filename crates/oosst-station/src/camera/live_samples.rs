@@ -393,7 +393,8 @@ impl CameraSettingsStore {
     /// - `aiming`: G4. Valid samples must cover
     ///   `shot.min_tracking_before_ms` before the shot without a gap longer
     ///   than `trace.gap_break_ms`. Single rejected frames are gaps like
-    ///   dropped frames, not failures.
+    ///   dropped frames, not failures. Missing frames do not end the
+    ///   tracking (FR-SHOT-017).
     /// - `motion`: G7 evidence in the confirmation window, when `motion`
     ///   gives `(window_us, speed_mm_s)`.
     ///
@@ -459,9 +460,14 @@ impl CameraSettingsStore {
         let limits =
             oosst_core::geometry::InterpolationLimits::resolve(&settings.trace, frame_period_us)
                 .map_err(|error| format!("Invalid interpolation limits: {error:?}"))?;
-        let required_us = i64::from(settings.shot.min_tracking_before_ms) * 1000;
+        let frames_us: Vec<i64> = history.iter().map(|sample| relative_us(sample)).collect();
+        let aiming_limits = oosst_core::audio::context::AimingLimits {
+            required_us: i64::from(settings.shot.min_tracking_before_ms) * 1000,
+            gap_break_us: limits.gap_break_us,
+            stall_max_us: i64::from(settings.trace.trace_gap_ms) * 1000,
+        };
         let aiming =
-            oosst_core::audio::context::aiming_context(&valid, 0, required_us, limits.gap_break_us)
+            oosst_core::audio::context::aiming_context(&valid, &frames_us, 0, aiming_limits)
                 .map_err(|failure| match failure {
                     oosst_core::audio::context::AimingFailure::NotVisibleBefore => {
                         "Target not visible before trigger".to_owned()
