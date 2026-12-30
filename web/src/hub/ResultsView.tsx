@@ -6,7 +6,7 @@ import { t } from '../i18n';
 import { useScoreMode } from '../scoreMode';
 import { useLoad } from '../useLoad';
 import { boolCodec, enumCodec, useViewSetting } from '../viewSettings';
-import type { BoardRow } from './boardModel';
+import { eventText, type BoardRow } from './boardModel';
 import { bestRows, createDayJoiner, dayOf, dayPath, type DayResults } from './dayModel';
 import RankingBoard from './RankingBoard';
 import { createRanker, rankRows, resultLines } from './ranking';
@@ -47,10 +47,10 @@ export default function ResultsView({
   });
   const stored = data?.sessions ?? NO_SESSIONS;
   const all = isDay ? join(stored, day === today ? rows : [], disciplines) : rows;
-  const events = [...new Set(all.map((row) => row.discipline ?? ''))].sort();
+  const events = [...new Set(all.map((row) => eventText(row) ?? ''))].sort();
   // An event that is not in the list any more does not hide the results.
   const selected = events.includes(event) ? event : '';
-  const inEvent = selected ? all.filter((row) => row.discipline === selected) : all;
+  const inEvent = selected ? all.filter((row) => eventText(row) === selected) : all;
   const shown = isDay && best ? bestRows(inEvent, mode, rank) : inEvent;
   const dayText = new Date(`${day}T12:00`).toLocaleDateString();
   const title = t('hub.results.printTitle', { day: dayText });

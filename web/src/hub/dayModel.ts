@@ -1,6 +1,6 @@
 import type { ScoreMode } from '../scoreMode';
 import type { SessionSummary, Shot } from '../types';
-import { headline, type BoardRow } from './boardModel';
+import { eventText, headline, type BoardRow } from './boardModel';
 import { rankRows, type rankEntries } from './ranking';
 
 /**
@@ -19,6 +19,8 @@ export interface StoredResult {
   shooter_name: string | null;
   discipline_id: string | null;
   preset_name: string | null;
+  /** `camera` or `simulator` (FR-HUB-026). */
+  input_mode?: string;
   summary: SessionSummary | null;
   /** Only the fields that the ranking reads. */
   shots: Shot[];
@@ -58,6 +60,7 @@ function storedRow(session: StoredResult, disciplines: ReadonlyMap<string, strin
     shooter: session.shooter_name,
     mode: session.preset_name,
     discipline: (session.discipline_id && disciplines.get(session.discipline_id)) || null,
+    simulated: session.input_mode === 'simulator',
     ...headline(session.summary),
     oldSinceMs: null,
     shots: session.shots,
@@ -99,8 +102,9 @@ export function bestRows(rows: BoardRow[], by: ScoreMode, rank?: typeof rankEntr
   const seen = new Set<string>();
   return rankRows(rows, by, rank)
     .flatMap((group) => group.rows.map(({ row }) => row))
-    .filter(({ discipline, shooterId }) => {
-      const key = JSON.stringify([discipline, shooterId]);
+    .filter((row) => {
+      const { shooterId } = row;
+      const key = JSON.stringify([eventText(row), shooterId]);
       if (!shooterId || !seen.has(key)) {
         seen.add(key);
         return true;

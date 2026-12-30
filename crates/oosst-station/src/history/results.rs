@@ -58,7 +58,7 @@ impl HistoryStore {
                 "shooter_id": snapshot.shooter_id,
                 "shooter_name": name.or(snapshot.shooter_name),
                 "discipline_id": snapshot.discipline_id, "preset_name": snapshot.preset_name,
-                "summary": snapshot.summary, "shots": shots}));
+                "input_mode": snapshot.input_mode, "summary": snapshot.summary, "shots": shots}));
             Ok(())
         })?;
         Ok(json!({"sessions": sessions, "unreadable": unreadable}))

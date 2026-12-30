@@ -66,6 +66,7 @@ describe('FR-HUB-006 results board model', () => {
       shooter: 'Ana',
       mode: 'ISSF 10 m Air Pistol – Qualification',
       discipline: '10 m Air Pistol',
+      simulated: false,
       totals: totals(12, 115, 1201),
       series: [totals(10, 96, 1002), totals(2, 19, 199)],
       oldSinceMs: null,

@@ -1,6 +1,6 @@
 import { t } from '../i18n';
 import { formatTotal, useScoreMode } from '../scoreMode';
-import type { BoardRow } from './boardModel';
+import { eventText, type BoardRow } from './boardModel';
 import { wallTime } from './hubModel';
 
 /**
@@ -40,7 +40,7 @@ export default function ResultsBoard({ rows }: { rows: BoardRow[] }) {
                 )}
               </th>
               <td>{row.shooter ?? '–'}</td>
-              <td>{row.discipline ?? '–'}</td>
+              <td>{eventText(row) ?? '–'}</td>
               <td className="hub-board-shots">{row.totals?.shots ?? '–'}</td>
               <td className="hub-board-total">
                 {row.totals

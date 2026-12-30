@@ -2,6 +2,7 @@
 
 use super::{
     query::SessionFilter,
+    results::ResultRange,
     tests::{legacy_shot, snapshot},
     tests_backup::library,
 };
@@ -96,6 +97,50 @@ async fn fr_rep_013_the_list_has_the_name_of_the_target() {
         assert_eq!(name(), expected, "{stored}");
         assert_eq!(store.sessions().expect("list")[0]["id"], "one", "{stored}");
     }
+    writer.close().await.expect("closed");
+    drop((store, writer, c));
+    let _ = std::fs::remove_dir_all(path.parent().expect("folder"));
+}
+
+/// FR-HUB-011, FR-HUB-026: the results have the sessions that started in the
+/// range (with `from`, without `to`), and each one has its input source.
+#[tokio::test]
+async fn fr_hub_026_the_results_have_the_input_source() {
+    let (path, store, writer) = library("results-source");
+    let c = Connection::open(&path).expect("library");
+    for (id, input, started) in [
+        ("before", "camera", "2026-12-28T22:59:59.999Z"),
+        ("first", "camera", "2026-12-28T23:00:00.000Z"),
+        ("last", "simulator", "2026-12-29T22:59:59.999Z"),
+        ("after", "camera", "2026-12-29T23:00:00.000Z"),
+    ] {
+        let mut session = snapshot(id, "ended", vec![legacy_shot(1, 1_000_000, 1.0, 95)]);
+        session.input_mode = input.into();
+        writer.save(session, Vec::new()).await.expect("saved");
+        c.execute(
+            "UPDATE session SET started_utc=?1 WHERE id=?2",
+            [started, id],
+        )
+        .expect("time");
+    }
+    let day = ResultRange {
+        from: "2026-12-28T23:00:00.000Z".into(),
+        to: "2026-12-29T23:00:00.000Z".into(),
+    };
+    let results = store.results(&day).expect("results");
+    let sessions = results["sessions"].as_array().expect("sessions");
+    let found: Vec<_> = sessions
+        .iter()
+        .map(|session| (&session["id"], &session["input_mode"]))
+        .collect();
+    assert_eq!(
+        found,
+        [
+            (&json!("last"), &json!("simulator")),
+            (&json!("first"), &json!("camera"))
+        ]
+    );
+    assert_eq!(results["unreadable"], 0);
     writer.close().await.expect("closed");
     drop((store, writer, c));
     let _ = std::fs::remove_dir_all(path.parent().expect("folder"));
