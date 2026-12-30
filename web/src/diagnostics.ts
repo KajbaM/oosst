@@ -174,6 +174,15 @@ export interface CameraPerformance {
   error?: string | null;
 }
 
+/** The opened audio input and why the station chose it (FR-CAP-009). */
+export interface OpenedInput {
+  id: string;
+  name: string;
+  reason: string;
+  /** The microphone that the system uses for its default input (FR-CAP-014). */
+  device?: { id: string; name: string } | null;
+}
+
 export interface AudioDiagnostics {
   running: boolean;
   /** The user stopped the capture, so a session does not open it (FR-CAP-009). */
@@ -191,7 +200,7 @@ export interface AudioDiagnostics {
   /** Connection state (FR-CAP-008); absent in older station builds. */
   link?: DeviceLinkState;
   /** The opened input and why it was chosen (FR-CAP-009). */
-  input?: { id: string; name: string; reason: string } | null;
+  input?: OpenedInput | null;
   /** The audio clock model (FR-CAP-010). */
   clock?: { resyncs: number; outliers: number; pairs: number } | null;
 }

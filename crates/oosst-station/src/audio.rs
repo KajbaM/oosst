@@ -31,6 +31,7 @@ mod presence;
 mod processor;
 mod run;
 mod snippets;
+mod source;
 mod status;
 mod teach;
 #[cfg(windows)]
@@ -74,14 +75,18 @@ impl SoundCandidate {
     }
 
     /// The id of the input that gave this sound. After a reconnect, the
-    /// same microphone has the same id (FR-CAP-009).
+    /// same microphone has the same id (FR-CAP-009). For the system default
+    /// input it is the id of the microphone that the system uses, when it is
+    /// known (FR-CAP-014).
     pub fn input_id(&self) -> Option<String> {
         let input = self
             .run
             .input
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        input.as_ref()?["id"].as_str().map(str::to_owned)
+        let input = input.as_ref()?;
+        let used = input["device"]["id"].as_str();
+        used.or(input["id"].as_str()).map(str::to_owned)
     }
 }
 
