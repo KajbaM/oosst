@@ -88,6 +88,35 @@ async fn fr_net_002_cmd_error_of_the_handler_is_acknowledged() {
     assert_eq!(session_status(&station.commands).await, "running");
 }
 
+/// FR-UI-004: the station refuses a new session while a session runs. Only
+/// the client that asked for it gets the reason. The other clients get no
+/// error, and the session continues.
+#[tokio::test]
+async fn fr_ui_004_a_refused_new_session_sends_no_error_to_other_clients() {
+    let station = station(HubConfig::default(), true).await;
+    let mut other = Client::connect(&station, None).await;
+    let mut client = Client::connect(&station, None).await;
+    let ack = client
+        .request(
+            json!({"type": "cmd", "id": "n", "data": {"name": "session.new",
+            "args": {"title": "Second"}}}),
+        )
+        .await;
+    assert_eq!(ack["data"]["ok"], false, "{ack}");
+    let reason = ack["data"]["error"]["message"].as_str().unwrap_or_default();
+    assert!(reason.contains("End the active session"), "{ack}");
+    // The answer of this command comes after each message of the refusal.
+    let ack = other
+        .request(json!({"type": "cmd", "id": "p", "data": {"name": "session.pause"}}))
+        .await;
+    assert_eq!(ack["data"]["ok"], true, "{ack}");
+    for client in [&other, &client] {
+        let error = client.others.iter().find(|m| m["type"] == "error");
+        assert_eq!(error, None);
+    }
+    assert_eq!(session_status(&station.commands).await, "paused");
+}
+
 #[tokio::test]
 async fn fr_ses_005_cmd_excludes_and_includes_a_shot() {
     let station = station(HubConfig::default(), true).await;
