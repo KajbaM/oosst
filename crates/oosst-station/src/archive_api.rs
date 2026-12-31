@@ -16,7 +16,7 @@ use crate::session_upload::{receive, refused, ImportFolder};
 use crate::shooters_api::{blocking, store, ApiError};
 use crate::AppState;
 use axum::{
-    body::{Body, Bytes},
+    body::Body,
     extract::{Path, Query, State},
     http::{header, StatusCode},
     response::{IntoResponse, Response},
@@ -124,30 +124,20 @@ pub async fn import(
             ))
         }
     };
-    let folder = ImportFolder::new()?;
-    receive(body, &folder.file(), archive::MAX_FILE_BYTES).await?;
+    let folder = ImportFolder::new(store(&state)?.path())?;
+    let parts = body.into_data_stream();
+    receive(parts, &folder.file(), archive::MAX_FILE_BYTES).await?;
     // The import also ends when the client goes away now (`change_task`).
     import_file(&state, &folder, None, on_conflict)
         .await
         .map(Json)
 }
 
-/// Imports the `.oosst` file `body` into the library (FR-DATA-005). The
+/// Imports the `.oosst` file in `folder` into the library (FR-DATA-005). The
 /// hub collects the finished sessions of its stations with it (FR-HUB-007).
 /// With `expected`, a file of another session is refused: it could replace a
 /// session that the caller did not ask for.
-pub(crate) async fn import_bytes(
-    state: &AppState,
-    body: Bytes,
-    expected: Option<&str>,
-    on_conflict: archive::OnConflict,
-) -> Result<Value, ApiError> {
-    let folder = ImportFolder::new()?;
-    receive(body.into(), &folder.file(), archive::MAX_FILE_BYTES).await?;
-    import_file(state, &folder, expected, on_conflict).await
-}
-
-async fn import_file(
+pub(crate) async fn import_file(
     state: &AppState,
     folder: &ImportFolder,
     expected: Option<&str>,

@@ -269,8 +269,36 @@ async fn call_once(
     call: Call<'_>,
     limits: Limits,
 ) -> Result<(u16, Option<Bytes>), Failure> {
+    let Answer {
+        status,
+        body,
+        _connection,
+    } = open(address, authority, call, limits.connect).await?;
+    match Limited::new(body, limits.body_bytes).collect().await {
+        Ok(body) => Ok((status, Some(body.to_bytes()))),
+        Err(error) if error.is::<http_body_util::LengthLimitError>() => Ok((status, None)),
+        Err(error) => Err(Failure::Unreachable(error.to_string())),
+    }
+}
+
+/// The start of an answer. The connection ends with this value.
+pub struct Answer {
+    pub status: u16,
+    pub body: hyper::body::Incoming,
+    _connection: AbortOnDrop,
+}
+
+/// Sends `call` and gives the answer before its body arrives, for a file
+/// that does not go into the memory. The caller limits the total time and
+/// the size.
+pub async fn open(
+    address: SocketAddr,
+    authority: &str,
+    call: Call<'_>,
+    connect: Duration,
+) -> Result<Answer, Failure> {
     let unreachable = |error: &dyn std::fmt::Display| Failure::Unreachable(error.to_string());
-    let stream = tokio::time::timeout(limits.connect, crate::connections::connect_lane(address))
+    let stream = tokio::time::timeout(connect, crate::connections::connect_lane(address))
         .await
         .map_err(|_| Failure::Timeout)?
         .map_err(|error| unreachable(&error))?;
@@ -278,7 +306,7 @@ async fn call_once(
         hyper::client::conn::http1::handshake(hyper_util::rt::TokioIo::new(stream))
             .await
             .map_err(|error| unreachable(&error))?;
-    let _connection = AbortOnDrop(tokio::spawn(async move {
+    let connection = AbortOnDrop(tokio::spawn(async move {
         if let Err(error) = connection.await {
             tracing::debug!(%error, "hub client connection ended with an error");
         }
@@ -309,14 +337,11 @@ async fn call_once(
     if status.is_redirection() {
         return Err(Failure::Answer("redirect"));
     }
-    match Limited::new(response.into_body(), limits.body_bytes)
-        .collect()
-        .await
-    {
-        Ok(body) => Ok((status.as_u16(), Some(body.to_bytes()))),
-        Err(error) if error.is::<http_body_util::LengthLimitError>() => Ok((status.as_u16(), None)),
-        Err(error) => Err(unreachable(&error)),
-    }
+    Ok(Answer {
+        status: status.as_u16(),
+        body: response.into_body(),
+        _connection: connection,
+    })
 }
 
 /// The station values of a `GET /api/v1/info` answer (docs/17 §4.1).

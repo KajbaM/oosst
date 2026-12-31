@@ -24,11 +24,15 @@
 //! slowly does not hold the others. After a failure, a session waits longer
 //! before each next try, so it does not hold the other sessions.
 
-use crate::history::{archive::OnConflict, collected::Entry, HistoryStore};
+use crate::history::archive::{OnConflict, MAX_FILE_BYTES};
+use crate::history::{collected::Entry, HistoryStore};
 use crate::hub_client::{self, Call, Failure, Limits};
 use crate::hub_discovery::{self, Discovery};
+use crate::session_upload::{receive, ImportFolder};
+use crate::shooters_api::ApiError;
 use crate::{task_guard::TaskGuard, AppState};
-use futures_util::stream::{self, StreamExt as _};
+use futures_util::stream::{self, StreamExt as _, TryStreamExt as _};
+use http_body_util::BodyStream;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::future::Future;
@@ -47,7 +51,7 @@ pub const PER_PASS: usize = 4;
 /// The most stations that the hub collects from at the same time.
 const LANES: usize = 8;
 
-/// The most session files that the hub holds in its memory at the same
+/// The most session files that the hub downloads and imports at the same
 /// time. A hub can be a small computer.
 const FILES: usize = 2;
 
@@ -60,6 +64,15 @@ const PAGE: usize = 100;
 /// The time limit of one page of the session list. A small computer with a
 /// long history needs more time than for the other requests of the hub.
 const LIST_TIME: Duration = Duration::from_secs(30);
+
+/// The time limit of the connection for a session file.
+const CONNECT_TIME: Duration = Duration::from_secs(3);
+
+/// The time limit of the download of one session file.
+const FILE_TIME: Duration = Duration::from_secs(300);
+
+/// The error of a session file that needs more time.
+const LATE: &str = "the station did not send the file in time";
 
 /// The longest time between two tries of a session that fails.
 const MAX_WAIT: Duration = Duration::from_secs(600);
@@ -115,7 +128,7 @@ impl Lane {
 /// The collection counters of `GET /api/v1/hub/stations` (A10).
 #[derive(Debug)]
 pub struct CollectStats {
-    /// A permit for each session file in memory ([`FILES`]).
+    /// A permit for each session file that arrives ([`FILES`]).
     files: Semaphore,
     /// Sessions that the hub imported or replaced.
     imported: AtomicU64,
@@ -491,25 +504,33 @@ async fn collect_session(
         bearer: Some(token),
         ..Call::get(&path)
     };
-    let limits = Limits {
-        connect: Duration::from_secs(3),
-        total: Duration::from_secs(300),
-        body_bytes: crate::history::archive::MAX_FILE_BYTES,
+    let message = |error: ApiError| error.message().to_owned();
+    let library = state.history.as_ref().ok_or("History unavailable")?.path();
+    let folder = ImportFolder::new(library).map_err(message)?;
+    let download = async {
+        let answer = hub_client::open(address, authority, call, CONNECT_TIME)
+            .await
+            .map_err(|failure| match failure {
+                Failure::Timeout => LATE.to_owned(),
+                other => format!("{other:?}"),
+            })?;
+        if answer.status != 200 {
+            let status = answer.status;
+            return Err(format!("the station answered {status} to the export"));
+        }
+        let parts = BodyStream::new(answer.body)
+            .try_filter_map(|frame| std::future::ready(Ok(frame.into_data().ok())));
+        receive(parts, &folder.file(), MAX_FILE_BYTES)
+            .await
+            .map_err(message)
     };
-    let (status, body) = hub_client::call_raw(address, authority, call, limits)
+    tokio::time::timeout(FILE_TIME, download)
         .await
-        .map_err(|failure| match failure {
-            Failure::Timeout => "the station did not send the file in time".to_owned(),
-            other => format!("{other:?}"),
-        })?;
-    if status != 200 {
-        return Err(format!("the station answered {status} to the export"));
-    }
-    let body = body.ok_or("the session file is larger than 1 GiB")?;
-    match crate::archive_api::import_bytes(state, body, Some(id), on_conflict).await {
+        .map_err(|_| LATE.to_owned())??;
+    match crate::archive_api::import_file(state, &folder, Some(id), on_conflict).await {
         Ok(answer) => Ok(answer["status"].as_str().unwrap_or("imported").to_owned()),
         Err(error) if error.code() == "conflict" => Ok("conflict".to_owned()),
-        Err(error) => Err(error.message().to_owned()),
+        Err(error) => Err(message(error)),
     }
 }
 
