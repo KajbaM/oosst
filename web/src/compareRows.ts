@@ -1,6 +1,6 @@
 import { metricDefinitions } from './analysisPreferences';
 import { t } from './i18n';
-import type { SessionStatistics } from './SessionStats';
+import type { SessionStatistics } from './sessionStatistics';
 
 /** One row of the session comparison (FR-HIST-005). */
 export interface CompareRow {

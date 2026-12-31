@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { initSync } from '../pkg/oosst_wasm';
 import { compareRows } from './compareRows';
-import type { SessionStatistics } from './SessionStats';
+import type { SessionStatistics } from './sessionStatistics';
 
 const stats = (total: number, aiming: number | null): SessionStatistics =>
   ({
