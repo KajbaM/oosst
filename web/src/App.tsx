@@ -1,6 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { kind_centers_json } from '../pkg/oosst_wasm';
-import { CircleDot, Ellipsis, Monitor, MousePointerClick, Move, Plus } from 'lucide-react';
 import { accessOf, allows, controls, settingsSections } from './access';
 import ReadinessIndicator from './ReadinessIndicator';
 import {
@@ -22,14 +21,11 @@ import HistoryView from './HistoryView';
 import ToolsView from './tools/ToolsView';
 import { bannerGroup, settingsHash, type SettingsGroup } from './settingsGroups';
 import { useViewAddress } from './viewAddress';
-import AnalysisOptions from './AnalysisOptions';
-import AnalysisGraphs from './AnalysisGraphs';
 import { useAnalysisPreferences } from './analysisPreferences';
 import type { MetricCollection } from './analysisPreferences';
 import { BannerStack, useNotify, type Banner } from './Notifications';
 import NudgePad from './NudgePad';
-import { formatTotal, useScoreMode } from './scoreMode';
-import ScoreModeSwitch from './ScoreModeSwitch';
+import { useScoreMode } from './scoreMode';
 import ShortcutHelp from './ShortcutHelp';
 import {
   useGlobalShortcuts,
@@ -39,7 +35,6 @@ import {
   toggleFullscreen,
 } from './shortcuts';
 import ShotSummary, { DistancePanel } from './ShotSummary';
-import ShotTable from './ShotTable';
 import { shotsOnFace } from './sessionFace';
 import { statisticsShots } from './shotNumbers';
 import ViewBoundary from './ViewBoundary';
@@ -47,12 +42,13 @@ import { perfWindow, stationBanners, useStationStatus, type StationPerf } from '
 import StatusFooter from './StatusFooter';
 import './LiveChrome.css';
 import { boolCodec, useViewSetting } from './viewSettings';
-import HoleDetection from './HoleDetection';
 import LiveGraphs from './LiveGraphs';
 import LivePanel from './LivePanel';
+import LiveSessionBar from './LiveSessionBar';
+import LiveShotsSection, { type ShotsTab } from './LiveShotsSection';
 import { t } from './i18n';
-import { sessionClock, statusText } from './sessionWords';
-import { MAIN_CONTENT_ID, tabListKeyDown } from './keyboard';
+import { sessionClock } from './sessionWords';
+import { MAIN_CONTENT_ID } from './keyboard';
 import { defaultAt } from './settingsSchema';
 import { notesByShot, useSessionNotes } from './notes';
 import {
@@ -67,20 +63,17 @@ import { missingForCamera } from './SessionInputSource';
 import StartGuide, { DemoNotice, useGuideHidden } from './StartGuide';
 import NewSessionDialog from './NewSessionDialog';
 import { useNewSession } from './useNewSession';
-import SessionStats from './SessionStats';
 import SessionControls from './SessionControls';
+import SessionNotices from './SessionNotices';
 import CoachView from './coach/CoachView';
 import { frameSizeOf } from './previewOrientation';
 import type { CoachPanelContext } from './coach/panels';
 import { useSoundLog } from './soundLog';
 import ShotCorrection from './ShotCorrection';
-import { DiscardToast, RejectedShots, SessionSummaryDialog, headlineTotals } from './SessionRuntime';
 import LiveTargetView, { type LiveTargetProps } from './LiveTargetView';
 import { styledTrace } from './traceSegments';
 import TopBar from './TopBar';
-import TimerBar from './TimerBar';
-import TargetSwapDialog from './TargetSwapDialog';
-import SignalOutput, { useSignalChoice } from './SignalOutput';
+import { useSignalChoice } from './SignalOutput';
 import SensorValues from './sensors/SensorValues';
 import { SENSOR_VALUES_VIEW } from './sensors/sensorView';
 import type { AimPoint, CameraSettingsSnapshot, Snapshot, Shot, Target } from './types';
@@ -161,7 +154,7 @@ export default function App() {
   // FR-SCO-006: the shots, the correction and the trace colours use the
   // effective projectile of the session.
   const target = useMemo(() => withProjectile(face, snapshot.projectile_mm), [face, snapshot.projectile_mm]);
-  const [sideTab, setSideTab] = useState<'shots' | 'stats' | 'graphs'>('shots');
+  const [sideTab, setSideTab] = useState<ShotsTab>('shots');
   const station = useRef<LiveStation | null>(null);
   const [streamStatus, setStreamStatus] = useState<StreamStatus | null>(null);
   // FR-COACH-005: the notes of the session. A new connection reads them again.
@@ -230,6 +223,12 @@ export default function App() {
     setView('live');
     showForm();
   };
+  /** Absent when the role or the session state does not allow a new session. */
+  const startSession =
+    can('session.new') &&
+    (!snapshot.session_id || snapshot.status === 'ended' || snapshot.status === 'recovered')
+      ? openNewSession
+      : undefined;
   const [showDeleted, setShowDeleted] = useState(false);
   const [summaryOpen, setSummaryOpen] = useState(false);
   // The latest rejected audio trigger, shown briefly in the live view.
@@ -437,12 +436,6 @@ export default function App() {
   );
   const liveMetricsError = recordedMetrics.error;
   const liveMetrics = liveMetricsError === null ? recordedMetrics.data : null;
-  // Totals come from the core (FR-SCO-005); the UI only formats them.
-  const totals = headlineTotals(snapshot.summary);
-  const totalTenths = totals?.total_tenths ?? 0;
-  const total = { total_tenths: totalTenths, total_int: totals?.total_int ?? 0 };
-  const points = scoreMode === 'integer' ? total.total_int : totalTenths / 10;
-  const average = totals?.shots ? (points / totals.shots).toFixed(1) : '—';
   const actions = snapshot.actions;
   // Before the first answer there is no name: another name would be wrong.
   const targetName =
@@ -498,12 +491,8 @@ export default function App() {
     } else if (action === 'distance_mode') setDistanceMode(!distanceMode);
     else if (action === 'score_mode') setScoreMode(scoreMode === 'decimal' ? 'integer' : 'decimal');
     else if (action === 'open_session') setView('history');
-    else if (
-      action === 'new_session' &&
-      can('session.new') &&
-      (!snapshot.session_id || snapshot.status === 'ended' || snapshot.status === 'recovered')
-    ) {
-      openNewSession();
+    else if (action === 'new_session' && startSession) {
+      startSession();
     } else if (action === 'pause_resume') {
       if (running && can('session.pause')) void command('session.pause');
       else if (snapshot.status === 'paused' && can('session.resume')) void command('session.resume');
@@ -640,46 +629,16 @@ export default function App() {
     />
   );
   const sessionNotices = (
-    <>
-      {snapshot.status === 'discarded' && (
-        <DiscardToast
-          snapshot={snapshot}
-          onUndo={can('session.discard.undo') ? () => void command('session.discard.undo') : undefined}
-        />
-      )}
-      {snapshot.target_swap && ['running', 'paused'].includes(snapshot.status) && (
-        <TargetSwapDialog
-          key={`${snapshot.session_id ?? ''}|${snapshot.target_swap.to}`}
-          swap={snapshot.target_swap}
-          snapshot={snapshot}
-          targetName={
-            targets.find((item) => item.id === snapshot.target_swap?.to)?.name ?? snapshot.target_swap.to
-          }
-          canRelock={can('calib.wizard.start')}
-          onConfirm={can('target.confirm') ? () => void command('target.confirm') : undefined}
-          onSkip={can('timer.skip') ? () => void command('timer.skip') : undefined}
-        />
-      )}
-      {summaryOpen && snapshot.status === 'ended' && (
-        <SessionSummaryDialog
-          snapshot={snapshot}
-          targets={targets}
-          shots={countedShots}
-          metrics={liveMetrics}
-          onClose={() => setSummaryOpen(false)}
-          onDiscard={
-            can('session.discard')
-              ? () => {
-                  if (window.confirm(t('app.deleteSessionPermanentlyYou'))) {
-                    setSummaryOpen(false);
-                    void command('session.discard', { confirm: true });
-                  }
-                }
-              : undefined
-          }
-        />
-      )}
-    </>
+    <SessionNotices
+      snapshot={snapshot}
+      targets={targets}
+      shots={countedShots}
+      metrics={liveMetrics}
+      can={can}
+      onCommand={(name, args) => void command(name, args)}
+      summaryOpen={summaryOpen}
+      onCloseSummary={() => setSummaryOpen(false)}
+    />
   );
 
   return (
@@ -799,121 +758,34 @@ export default function App() {
               // `coach` routes, like `audio.set` (docs/17 §2).
               whatIfAccess: can('audio.set'),
               // The New session dialog is part of the Live view.
-              onNewSession:
-                can('session.new') &&
-                (!snapshot.session_id || snapshot.status === 'ended' || snapshot.status === 'recovered')
-                  ? openNewSession
-                  : undefined,
+              onNewSession: startSession,
             }}
           />
         </ViewBoundary>
       ) : (
         <ViewBoundary key="live">
-          <section className="session-bar">
-            <div className="session-identity">
-              <h1>{snapshot.session_id ? snapshot.title : t('app.readyWhenYou')}</h1>
-              <div className="session-meta">
-                <span>
-                  <CircleDot size={13} /> {targetName}
-                </span>
-                <span className={`status-dot status-${snapshot.status}`}>
-                  {statusText(snapshot.status).toUpperCase()}
-                </span>
-                {snapshot.preset_name && <span data-testid="preset-name">{snapshot.preset_name}</span>}
-                <TimerBar />
-                <SignalOutput
-                  choice={signalChoice}
-                  onChoice={setSignalChoice}
-                  active={
-                    Boolean(snapshot.session_id) && ['created', 'running', 'paused'].includes(snapshot.status)
-                  }
-                />
-                {snapshot.preview && sessionRuns(snapshot) && (
-                  <span className="mode-flag">{t('app.preview')}</span>
-                )}
-                {snapshot.shot_kind === 'sighter' && <span className="mode-flag">{t('app.sighters')}</span>}
-              </div>
-            </div>
-            <dl className="session-summary" aria-label={t('app.sessionSummary')}>
-              <div>
-                <dt>{t('app.time')}</dt>
-                <dd className="summary-clock">{sessionClock(snapshot.elapsed_us)}</dd>
-              </div>
-              <div>
-                <dt>{t('app.shots')}</dt>
-                <dd data-testid="summary-shots">{totals?.shots ?? 0}</dd>
-              </div>
-              <div>
-                <dt>{t('app.total')}</dt>
-                <dd data-testid="summary-total" data-total-tenths={totalTenths}>
-                  {formatTotal(total, scoreMode)}
-                  <small> / {formatTotal(total, scoreMode === 'integer' ? 'decimal' : 'integer')}</small>
-                </dd>
-              </div>
-              <div>
-                <dt>{t('app.average')}</dt>
-                <dd className="summary-average">{average}</dd>
-              </div>
-            </dl>
-            <div className="session-actions" data-more={moreActions}>
-              {/* A phone shows only the main controls until the user opens the others. */}
-              <button
-                className="button button-secondary icon-button more-actions"
-                aria-label={t('app.moreControls')}
-                aria-expanded={moreActions}
-                title={t('app.moreControls')}
-                onClick={() => setMoreActions(!moreActions)}
-              >
-                <Ellipsis size={17} />
-              </button>
-              {can('session.new') &&
-              (!snapshot.session_id || snapshot.status === 'ended' || snapshot.status === 'recovered') ? (
-                <button className="button button-primary" onClick={openNewSession}>
-                  <Plus size={16} /> {t('app.newSession')}
-                </button>
-              ) : null}
-              {shotEdits && correctedShot && !correctionPoint && can('calib.last_shot') && (
-                <button
-                  className="button button-secondary secondary-action"
-                  title={t('app.moveLastShotWhere')}
-                  onClick={() => setCorrectionPoint({ x_mm: correctedShot.x_mm, y_mm: correctedShot.y_mm })}
-                >
-                  <MousePointerClick size={16} /> {t('app.adjustLastShot')}
-                </button>
-              )}
-              {nudgeAvailable && (
-                <button
-                  className={
-                    nudgeOpen
-                      ? 'button button-secondary icon-button secondary-action active'
-                      : 'button button-secondary icon-button secondary-action'
-                  }
-                  aria-label={t('app.calibrationNudgePad')}
-                  aria-pressed={nudgeOpen}
-                  title={t('app.nudgeZeroK')}
-                  onClick={() => setNudgeOpen(!nudgeOpen)}
-                >
-                  <Move size={16} />
-                </button>
-              )}
-              <button
-                className={
-                  distanceMode
-                    ? 'button button-secondary icon-button secondary-action active'
-                    : 'button button-secondary icon-button secondary-action'
-                }
-                aria-label={t('app.distanceMode')}
-                data-setting-key="display.distance_mode"
-                aria-pressed={distanceMode}
-                title={t('app.distanceModeLargePrint')}
-                onClick={() => setDistanceMode(!distanceMode)}
-              >
-                <Monitor size={16} />
-              </button>
-              <ScoreModeSwitch />
-              {sessionControls}
-            </div>
-          </section>
+          <LiveSessionBar
+            snapshot={snapshot}
+            targetName={targetName}
+            scoreMode={scoreMode}
+            signalChoice={signalChoice}
+            onSignalChoice={setSignalChoice}
+            moreActions={moreActions}
+            onMoreActions={setMoreActions}
+            onNewSession={startSession}
+            onAdjustLastShot={
+              shotEdits && correctedShot && !correctionPoint && can('calib.last_shot')
+                ? () => setCorrectionPoint({ x_mm: correctedShot.x_mm, y_mm: correctedShot.y_mm })
+                : undefined
+            }
+            nudgeAvailable={nudgeAvailable}
+            nudgeOpen={nudgeOpen}
+            onNudgeOpen={setNudgeOpen}
+            distanceMode={distanceMode}
+            onDistanceMode={setDistanceMode}
+          >
+            {sessionControls}
+          </LiveSessionBar>
 
           {sessionNotices}
           {guide && (
@@ -994,82 +866,21 @@ export default function App() {
                   <ViewBoundary>
                     <LiveGraphs {...liveGraphsProps} />
                   </ViewBoundary>
-                  <section className="shots-section">
-                    <div
-                      className="side-tabs"
-                      role="tablist"
-                      aria-label={t('app.sessionPanels')}
-                      onKeyDown={tabListKeyDown}
-                    >
-                      <button
-                        role="tab"
-                        aria-selected={sideTab === 'shots'}
-                        className={sideTab === 'shots' ? 'side-tab active' : 'side-tab'}
-                        onClick={() => setSideTab('shots')}
-                      >
-                        {t('app.shots')} <span>{activeShots.length}</span>
-                      </button>
-                      <button
-                        role="tab"
-                        aria-selected={sideTab === 'stats'}
-                        className={sideTab === 'stats' ? 'side-tab active' : 'side-tab'}
-                        onClick={() => setSideTab('stats')}
-                      >
-                        {t('app.statistics')}
-                      </button>
-                      <button
-                        role="tab"
-                        aria-selected={sideTab === 'graphs'}
-                        className={sideTab === 'graphs' ? 'side-tab active' : 'side-tab'}
-                        onClick={() => setSideTab('graphs')}
-                      >
-                        {t('app.sessionGraphs')}
-                      </button>
-                    </div>
-                    {liveMetricsError && (
-                      <div className="calibration-warning" role="status">
-                        {t('app.metricsUnavailable', { liveMetricsError })}
-                      </div>
-                    )}
-                    <ViewBoundary key={sideTab}>
-                      <div className="side-tab-body">
-                        {sideTab === 'shots' ? (
-                          <>
-                            <label className="show-deleted">
-                              <input
-                                type="checkbox"
-                                checked={showDeleted}
-                                onChange={(event) => setShowDeleted(event.target.checked)}
-                              />{' '}
-                              {t('app.showDeleted')}
-                            </label>
-                            <HoleDetection view={snapshot.hole_detection} shots={snapshot.shots} />
-                            <RejectedShots
-                              events={soundLog.log.events}
-                              onPromote={
-                                can('shot.promote')
-                                  ? (id) => void command('shot.promote', { sound_event_id: id })
-                                  : undefined
-                              }
-                              onRestore={
-                                shotEdits && can('shot.restore')
-                                  ? (shotId) => editShot('shot.restore', shotId)
-                                  : undefined
-                              }
-                            />
-                            <ShotTable {...shotTableProps} />
-                          </>
-                        ) : sideTab === 'stats' ? (
-                          <SessionStats {...statsProps} />
-                        ) : (
-                          <>
-                            <AnalysisOptions />
-                            <AnalysisGraphs shots={countedShots} />
-                          </>
-                        )}
-                      </div>
-                    </ViewBoundary>
-                  </section>
+                  <LiveShotsSection
+                    tab={sideTab}
+                    onTab={setSideTab}
+                    snapshot={snapshot}
+                    shotCount={activeShots.length}
+                    metricsError={liveMetricsError}
+                    showDeleted={showDeleted}
+                    onShowDeleted={setShowDeleted}
+                    soundEvents={soundLog.log.events}
+                    shotEdits={shotEdits}
+                    can={can}
+                    onCommand={(name, args) => void command(name, args)}
+                    shotTable={shotTableProps}
+                    stats={statsProps}
+                  />
                 </>
               )}
             </aside>
