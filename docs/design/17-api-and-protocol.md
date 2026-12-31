@@ -598,6 +598,7 @@ Equipment profiles, implementation status (FR-PRO-002, FR-CAP-007):
 
 Calibration profiles, implementation status (FR-CAL-015):
 - The endpoints are read-only, except `PATCH …/current` and `PATCH …/{id}`. Calibration changes create versions in the station.
+- *Changed 2026-12-31 (FR-CAL-012):* when an active session uses the camera and the target, `PUT /api/v1/devices/cameras/{id}/calibration/zero` applies the zero to the session as `POST /api/v1/session/zero` does with `set` and `from_now`. A change that the session refuses gives 409.
 - These calls create a version of the current equipment profile and the target, when the selected camera changes: `POST /api/v1/devices/cameras/{id}/calibration/scale` (reason `wizard`), `PUT …/calibration/zero` (`manual`), `POST /api/v1/session/zero` (`nudge` or `manual`) and `POST /api/v1/session/correct-shot` (`last_shot`). A call that does not change the values creates no version. A failed version write returns 500. Simulator mode creates no versions, except the calibration wizard in a library that is not the default library (see below).
 - `session.new` creates the empty profile of the equipment and the target when none exists.
 - `GET /api/v1/calibration-profiles?equipment_id=&target_id=` returns `{profiles}`, ordered by equipment and target. Both filters are optional.

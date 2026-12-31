@@ -367,6 +367,23 @@ pub(crate) async fn camera_set_zero(
     crate::wizard_api::expect_no_zeroing(&state)
         .await
         .map_err(|error| (StatusCode::CONFLICT, error))?;
+    let zero = oosst_core::AimPosition {
+        x_mm: request.zero_x_mm,
+        y_mm: request.zero_y_mm,
+    };
+    // A session with this camera and target gets the change as a zero change
+    // from now on, so its later corrections know it (docs/10 §6.6).
+    let _turn = match crate::zero::set_in_session(&state, &id, &request.target_id, zero).await? {
+        crate::zero::TypedZero::Applied => {
+            let stored = state
+                .camera_settings
+                .calibration_for(&id, &request.target_id);
+            return serde_json::to_value(stored)
+                .map(Json)
+                .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()));
+        }
+        crate::zero::TypedZero::NoSession(turn) => turn,
+    };
     let (camera_id, target_id) = (id.clone(), request.target_id.clone());
     let calibration = camera_call(&state, move |settings| {
         camera::set_zero(
