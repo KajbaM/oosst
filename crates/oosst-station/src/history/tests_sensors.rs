@@ -228,3 +228,40 @@ async fn fr_sen_004_a_session_file_has_the_stream_of_each_kind() {
     drop((store, writer));
     let _ = std::fs::remove_dir_all(path.parent().expect("folder"));
 }
+
+/// FR-DATA-005, NFR-SEC-006: a normal session file has no heart rate. An
+/// import of it into the library of the session keeps the stored one.
+#[tokio::test]
+async fn fr_data_005_an_import_keeps_the_stored_physiology_streams() {
+    use super::archive::{export, OnConflict};
+    let (path, store, writer) = library("sensor-replace");
+    save_each_kind(&writer, "s").await;
+    let stored = content(&store, "s");
+    let file = path.with_file_name("s.oosst");
+    let write = |change: &str| {
+        std::fs::write(&file, export(&path, "s", false).expect("export")).expect("file");
+        rusqlite::Connection::open(&file)
+            .and_then(|connection| connection.execute_batch(change))
+            .expect("change");
+    };
+    for (change, choice, status) in [
+        ("", OnConflict::Ask, "identical"),
+        ("UPDATE session SET title='x'", OnConflict::Ask, "conflict"),
+        (
+            "UPDATE session SET title='x'",
+            OnConflict::Replace,
+            "replaced",
+        ),
+    ] {
+        write(change);
+        let result = writer.import_session(file.clone(), "s".into(), choice);
+        assert_eq!(result.await.expect("import")["status"], status, "{change}");
+        // "Replace" can change the order of the streams.
+        let read = content(&store, "s");
+        assert_eq!(read.len(), stored.len(), "{status}");
+        assert!(read.iter().all(|row| stored.contains(row)), "{status}");
+    }
+    writer.close().await.expect("closed");
+    drop((store, writer));
+    let _ = std::fs::remove_dir_all(path.parent().expect("folder"));
+}

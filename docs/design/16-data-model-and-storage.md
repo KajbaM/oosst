@@ -424,7 +424,7 @@ A **recompute job** re-derives all caches for a session (`POST /api/v1/sessions/
 | **Settings JSON** | Global settings + equipment profiles (optional) + presets | Settings import/export |
 
 Import:
-- `.oosst` files are merged into the library. A UUID conflict with an identical session is a no-op; a conflict with a different session prompts the user.
+- `.oosst` files are merged into the library. A UUID conflict with an identical session is a no-op; a conflict with a different session prompts the user. A file without physiology streams keeps the ones of the stored session (*2026-12-31*, `import-keeps-heart-rate`), because a normal export leaves them out.
 - Settings JSON is validated against the schema before it is applied.
 
 *Sessions with a target swap (2026-12-23, FR-DATA-004, FR-MOD-008, `export-target-faces`):* each drawing shows a shot only on the face that it was shot on (`12` §3.4). The SVG has the faces side by side, 10 mm apart, each at true size. The PDF report has one target per face, with the group values of that face, and each series uses its own face. The PNG is the target of the History view: the face of the selected shot with its shots.

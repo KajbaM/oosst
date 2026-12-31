@@ -247,21 +247,14 @@ pub fn export(library: &Path, id: &str, include_physiology: bool) -> Result<Vec<
         .execute("UPDATE main.session SET discard_after_utc=NULL", [])
         .map_err(error)?;
     if !include_physiology {
-        for kind in oosst_core::stream::StreamKind::ALL
-            .into_iter()
-            .filter(|kind| kind.is_physiology())
-        {
-            transaction
-                .execute(
-                    "DELETE FROM main.stream_chunk WHERE stream_id IN
-                     (SELECT id FROM main.stream WHERE kind=?1)",
-                    [kind.id()],
-                )
-                .map_err(error)?;
-            transaction
-                .execute("DELETE FROM main.stream WHERE kind=?1", [kind.id()])
-                .map_err(error)?;
-        }
+        let kinds = physiology_kinds();
+        transaction
+            .execute_batch(&format!(
+                "DELETE FROM main.stream_chunk WHERE stream_id IN
+                 (SELECT id FROM main.stream WHERE kind IN ({kinds}));
+                 DELETE FROM main.stream WHERE kind IN ({kinds});"
+            ))
+            .map_err(error)?;
     }
     transaction.commit().map_err(error)?;
     connection
@@ -500,6 +493,39 @@ fn adopt_profiles(connection: &mut Connection) -> Result<(), String> {
     transaction.commit().map_err(error)
 }
 
+/// The SQL list of the physiology kinds, for example `'hr.bpm.v1','resp.v1'`.
+fn physiology_kinds() -> String {
+    oosst_core::stream::StreamKind::ALL
+        .into_iter()
+        .filter(|kind| kind.is_physiology())
+        .map(|kind| format!("'{}'", kind.id()))
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+/// Adds the physiology streams of the stored session `id` to a file that
+/// has none. A normal export leaves them out (NFR-SEC-006), so their
+/// absence is no change of the session, and "Replace" must not delete them.
+/// The file is a temporary copy.
+fn keep_physiology(connection: &mut Connection, id: &str) -> Result<(), String> {
+    let streams = format!("session_id=?1 AND kind IN ({})", physiology_kinds());
+    let transaction = connection.transaction().map_err(error)?;
+    let in_file: bool = transaction
+        .query_row(
+            &format!("SELECT EXISTS(SELECT 1 FROM src.stream WHERE {streams})"),
+            [id],
+            |row| row.get(0),
+        )
+        .map_err(error)?;
+    if in_file {
+        return Ok(());
+    }
+    copy(&transaction, "main", "src", "stream", &streams, id)?;
+    let chunks = format!("stream_id IN (SELECT id FROM {{s}}.stream WHERE {streams})");
+    copy(&transaction, "main", "src", "stream_chunk", &chunks, id)?;
+    transaction.commit().map_err(error)
+}
+
 fn import_attached(
     connection: &mut Connection,
     id: &str,
@@ -512,6 +538,7 @@ fn import_attached(
         .map_err(error)?
         .is_some();
     if exists {
+        keep_physiology(connection, id)?;
         if digest(connection, "main", id)? == digest(connection, "src", id)? {
             return Ok(json!({"status": "identical", "id": id}));
         }
