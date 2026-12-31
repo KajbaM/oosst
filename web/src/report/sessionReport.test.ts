@@ -34,6 +34,7 @@ function input(count: number): ReportInput {
       page: 'Page',
       info: 'General information',
       target: 'All shots',
+      outside: 'Shots outside this picture',
       series: 'Series',
       graphs: 'Graphs',
       trend: 'Score trend',
@@ -90,9 +91,31 @@ describe('FR-PAR-015 PDF session report', () => {
     const pages = reportPages({ ...report, faces: [report.faces[0], second] }, new Set(['target']));
     // A shot is a grey circle with a thin black line.
     const marks = (page: PrintPage) =>
-      page.primitives.filter((item) => item.kind === 'circle' && item.width === 0.15).length;
+      page.primitives
+        .flatMap((item) => (item.kind === 'clip' ? item.children : [item]))
+        .filter((item) => item.kind === 'circle' && item.width === 0.15).length;
     expect(pages.reduce((sum, page) => sum + marks(page), 0)).toBe(4);
     expect(texts(pages)).toContain('Other face · MPI and extreme spread');
+  });
+
+  it('fr_par_015_shots_outside_the_card_do_not_cover_the_text', () => {
+    const report = input(3);
+    const shots = [...report.faces[0].shots, { ...shot(3), y_mm: 400 }];
+    const pages = reportPages(
+      {
+        ...report,
+        faces: [{ ...report.faces[0], shots, group: { ...report.faces[0].group, spread: [0, 3] } }],
+        series: [{ ...report.series[0], shots }],
+      },
+      new Set<ReportSection>(['target', 'series']),
+    );
+    // Each mark is in the area of its picture. The heading has the only other lines.
+    const items = pages.flatMap((page) => page.primitives);
+    expect(items.filter((item) => item.kind === 'circle')).toEqual([]);
+    expect(items.filter((item) => item.kind === 'clip')).toHaveLength(2);
+    expect(texts(pages).filter((text) => text === 'Shots outside this picture: 1')).toHaveLength(2);
+    // Without such a shot, the report has no such line.
+    expect(texts(reportPages(report, new Set<ReportSection>(['target']))).join()).not.toContain('outside');
   });
 
   it('fr_par_015_long_tables_break_pages_with_a_footer', () => {

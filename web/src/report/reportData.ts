@@ -189,6 +189,7 @@ export async function reportInput({
       page: t('report.page'),
       info: t('report.section.info'),
       target: t('report.section.target'),
+      outside: t('report.outside'),
       series: t('report.section.series'),
       graphs: t('report.section.graphs'),
       trend: t('report.trend'),
