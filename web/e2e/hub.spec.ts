@@ -6,7 +6,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type APIRequestContext } from '@playwright/test';
-import { noHorizontalScroll, smallTargets } from './layoutChecks';
+import { controlFindings, noHorizontalScroll, smallTargets } from './layoutChecks';
 import { removeFolder, stopProcess } from './stationProcess';
 
 /**
@@ -521,6 +521,57 @@ test('FR-HUB-025 20 lanes fit the screen, and the hub lists the lanes with a pro
     camera = 'ok';
     await expect(troubles).toHaveCount(0, { timeout: 15_000 });
   } finally {
+    await stop(hub);
+  }
+});
+
+test('FR-UI-009 FR-UI-013 the hub has the one control style, and long names fit on a phone', async ({
+  page,
+  request,
+}) => {
+  const hub = await startProcess(request, ['--hub'], { network: { mdns: false } });
+  try {
+    const name = 'W'.repeat(40);
+    const stations = ['a', 'b'].map((id) => ({
+      station_id: id,
+      name: `${id}${name.slice(1)}`,
+      lane: 1,
+      address: '127.0.0.1',
+      port: 9,
+      state: 'online',
+      last_seen_unix_ms: Date.now(),
+      source: 'manual',
+      paired: id === 'b',
+      collect: { failed: 0, conflicts: 0, error: null },
+      clock_difference_ms: 0,
+    }));
+    await page.route('**/api/v1/hub/stations', (route) =>
+      route.fulfill({ json: { stations, time_unix_ms: Date.now() } }),
+    );
+    await page.goto(`${hub.base}/`);
+    // One tile has the PIN form, one is a paired lane without a connection.
+    await expect(page.getByRole('button', { name: 'Pair', exact: true })).toBeVisible();
+    await expect(page.getByRole('alert').filter({ hasText: name.slice(1) })).toBeVisible();
+    for (const view of ['Lanes', 'Results', 'Settings']) {
+      await page.getByRole('button', { name: view, exact: true }).click();
+      expect(await controlFindings(page), view).toEqual([]);
+      // A button without the style has the look of the browser.
+      const plain = await page
+        .locator('.hub-view button:visible:not([role="tab"])')
+        .evaluateAll((buttons) =>
+          buttons.filter((b) => getComputedStyle(b).borderStyle === 'outset').map((b) => b.textContent),
+        );
+      expect(plain, view).toEqual([]);
+      for (const width of [1280, 820, 390]) {
+        await page.setViewportSize({ width, height: 800 });
+        await expect
+          .poll(() => noHorizontalScroll(page, width), { message: `${view} at ${width} px` })
+          .toBe(true);
+      }
+      await page.setViewportSize({ width: 1280, height: 800 });
+    }
+  } finally {
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
     await stop(hub);
   }
 });

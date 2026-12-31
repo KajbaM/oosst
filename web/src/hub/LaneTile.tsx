@@ -111,15 +111,20 @@ function RemoveStation({ station, onRemoved }: { station: HubStation; onRemoved:
       {asking ? (
         <>
           <p>{t('hub.removeHelp')}</p>
-          <button type="button" disabled={busy} onClick={remove}>
+          <button type="button" className="button button-danger" disabled={busy} onClick={remove}>
             {t('hub.removeConfirm', { name: station.name })}
           </button>
-          <button type="button" disabled={busy} onClick={() => setAsking(false)}>
+          <button
+            type="button"
+            className="button button-secondary"
+            disabled={busy}
+            onClick={() => setAsking(false)}
+          >
             {t('hub.removeCancel')}
           </button>
         </>
       ) : (
-        <button type="button" onClick={() => setAsking(true)}>
+        <button type="button" className="button button-secondary" onClick={() => setAsking(true)}>
           {t('hub.remove')}
         </button>
       )}

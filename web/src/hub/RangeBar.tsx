@@ -109,6 +109,7 @@ export default function RangeBar({
     <button
       key={name}
       type="button"
+      className={`button button-${name === 'session.end' ? 'danger' : 'secondary'}`}
       disabled={locked || selected.length === 0 || (name === 'session.new' && !presetId)}
       onClick={() => (name === 'session.end' ? setEnding(true) : send(name))}
     >
@@ -119,10 +120,20 @@ export default function RangeBar({
     <section className="hub-range" aria-label={t('hub.range.label')}>
       <div className="hub-range-row">
         <span className="hub-range-count">{t('hub.range.selected', { count: selected.length, total })}</span>
-        <button type="button" onClick={onSelectAll} disabled={total === 0}>
+        <button
+          type="button"
+          className="button button-secondary"
+          onClick={onSelectAll}
+          disabled={total === 0}
+        >
           {t('hub.range.selectAll')}
         </button>
-        <button type="button" onClick={onClear} disabled={selected.length === 0}>
+        <button
+          type="button"
+          className="button button-secondary"
+          onClick={onClear}
+          disabled={selected.length === 0}
+        >
           {t('hub.range.clear')}
         </button>
       </div>
@@ -163,10 +174,15 @@ export default function RangeBar({
       {ending && selected.length > 0 && (
         <div className="hub-range-row" role="group" aria-label={t('hub.range.endQuestion')}>
           <span>{t('hub.range.endHelp')}</span>
-          <button type="button" disabled={locked} onClick={() => send('session.end')}>
+          <button
+            type="button"
+            className="button button-danger"
+            disabled={locked}
+            onClick={() => send('session.end')}
+          >
             {t('hub.range.endConfirm', { count: selected.length })}
           </button>
-          <button type="button" onClick={() => setEnding(false)}>
+          <button type="button" className="button button-secondary" onClick={() => setEnding(false)}>
             {t('hub.range.endCancel')}
           </button>
         </div>

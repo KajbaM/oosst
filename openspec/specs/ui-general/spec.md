@@ -245,6 +245,10 @@ Priority: S (Should) · Milestone: M9 · Ref: 13 §12
 - **WHEN** the control test opens Live, Coach, each Settings page, History and Tools at 1280×800 (`web/e2e/controlStyle.spec.ts`)
 - **THEN** each visible button, input and select has the height of `--control-height` ± 1 px and the font family and size of the control tokens, and no select uses the browser font
 
+#### Scenario: Controls of the range hub
+- **WHEN** the control test opens Lanes, Results and Settings of a hub with a paired and an unpaired station (`web/e2e/hub.spec.ts`)
+- **THEN** each visible button, input and select has the height and the font of the control tokens, and no button has the look of the browser
+
 #### Scenario: History action row
 - **WHEN** the user opens a saved session in History (`web/e2e/controlStyle.spec.ts`)
 - **THEN** Shot group, the shot delay input with the unit µs, Apply delay, Export and Delete session are in one row, have the same height, and their top edges are within 1 px
@@ -386,6 +390,7 @@ Priority: S (Should) · Milestone: M9 · Ref: 13 §12
 - **WHEN** a session, a shooter and an equipment profile have such a name, and the user opens Live, Coach, History and Settings → Library in a window of 1280 px, 820 px and 390 px (`web/e2e/longNames.spec.ts`)
 - **THEN** no page is wider than its window, also when a select has the name as an option, and the name in a library row does not cover the buttons
 - **AND** the same is true for a History session with a lane name of 40 characters without a space, and the Coach view on a phone shows the complete title
+- **AND** the hub is not wider than a window of 390 px when two stations with such a lane name have the same lane number (`web/e2e/hub.spec.ts`)
 
 ### Requirement: FR-UI-014 Browser without site data or HTTPS
 When the browser refuses to store a view setting, the change SHALL apply until the page loads again, and the Diagnostics view SHALL show a warning. The pairing page SHALL then tell the reason and SHALL send no pairing and no claim request, because the browser cannot keep the key. "Copy diagnostics" SHALL also work on a page without HTTPS.

@@ -45,7 +45,7 @@ export default function PairForm({ station, onPaired }: { station: HubStation; o
           aria-label={t('hub.pinFor', { name: station.name })}
         />
       </label>
-      <button type="submit" disabled={busy || !pin.trim()}>
+      <button type="submit" className="button button-secondary" disabled={busy || !pin.trim()}>
         {t('hub.pair')}
       </button>
       {error && (
