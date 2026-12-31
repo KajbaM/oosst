@@ -603,6 +603,8 @@ export interface CameraModes {
   usb?: { speed_mbps: number | null; budget_mb_s: number | null };
   /** The mode in use when the camera does not have its saved mode now (FR-CAP-002). */
   fallback_mode?: CameraModeSetting | null;
+  /** The mode that the camera uses or opens in; `null` without a mode (FR-CAP-002). */
+  start_mode?: CameraModeSetting | null;
 }
 
 export interface CameraSettingsSnapshot {

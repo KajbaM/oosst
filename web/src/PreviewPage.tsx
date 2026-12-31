@@ -42,7 +42,7 @@ async function loadSource(wanted: string | null): Promise<Source> {
   const modes = await requestJson<CameraModes>(
     `/api/v1/devices/cameras/${encodeURIComponent(deviceId)}/modes`,
   );
-  return { deviceId, frameSize: modes.fallback_mode ?? settings.modes[deviceId] ?? null };
+  return { deviceId, frameSize: modes.start_mode ?? settings.modes[deviceId] ?? null };
 }
 
 /**

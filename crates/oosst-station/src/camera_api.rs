@@ -93,10 +93,7 @@ pub(crate) async fn camera_modes(
     Path(id): Path<String>,
 ) -> Result<Json<Value>, (StatusCode, String)> {
     camera_call(&state, move |settings| {
-        let mut modes = camera::modes(&id, settings)?;
-        // The mode in use when the camera lost its saved mode.
-        modes["fallback_mode"] = json!(settings.fallback_mode(&id));
-        Ok(Json(modes))
+        camera::modes(&id, settings).map(Json)
     })
     .await?
     .map_err(|error: String| (StatusCode::SERVICE_UNAVAILABLE, error))
