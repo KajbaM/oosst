@@ -7,6 +7,8 @@ import { expect, test, type Page } from '@playwright/test';
  */
 
 const TITLE = 'Scope fixture';
+/** A session without a shot. */
+const EMPTY_TITLE = 'Empty fixture';
 /** Five records; record 3 is deleted. */
 const shots = [1, 2, 3, 4, 5, 6, 7].map((number) => ({
   id: number - 1,
@@ -61,27 +63,29 @@ async function mockHistory(page: Page, requested: string[]) {
   await page.route(/\/api\/v1\/history\/sessions/, (route) => {
     const url = new URL(route.request().url());
     const path = url.pathname;
+    const empty = path.includes('/empty-fixture');
     if (path.endsWith('/history/sessions'))
       return route.fulfill({
         json: [
-          {
-            id: 'scope-fixture',
-            title: TITLE,
-            target_id: 'issf_10m_air_pistol',
-            input_mode: 'simulator',
-            status: 'ended',
-            elapsed_us: 30_000_000,
-            started_utc: '2026-11-20T10:00:00Z',
-            updated_utc: '2026-11-20T10:00:30Z',
-            analysis,
-          },
-        ],
+          ['scope-fixture', TITLE],
+          ['empty-fixture', EMPTY_TITLE],
+        ].map(([id, title]) => ({
+          id,
+          title,
+          target_id: 'issf_10m_air_pistol',
+          input_mode: 'simulator',
+          status: 'ended',
+          elapsed_us: 30_000_000,
+          started_utc: '2026-11-20T10:00:00Z',
+          updated_utc: '2026-11-20T10:00:30Z',
+          analysis,
+        })),
       });
     if (path.endsWith('/metrics'))
-      return route.fulfill({ json: { control_ms: 1000, definitions: [], rows: metricRows } });
+      return route.fulfill({ json: { control_ms: 1000, definitions: [], rows: empty ? [] : metricRows } });
     if (path.endsWith('/traces')) {
       const numbers = (url.searchParams.get('shots') ?? '').split(',').map(Number);
-      requested.push(url.searchParams.get('shots') ?? '');
+      requested.push(`${empty ? EMPTY_TITLE : TITLE}: ${url.searchParams.get('shots')}`);
       const before = Number(url.searchParams.get('before_ms'));
       const after = Number(url.searchParams.get('after_ms'));
       return route.fulfill({ json: { traces: numbers.map((number) => trace(number, before, after)) } });
@@ -114,13 +118,13 @@ async function mockHistory(page: Page, requested: string[]) {
     return route.fulfill({
       json: {
         snapshot: {
-          session_id: 'scope-fixture',
+          session_id: empty ? 'empty-fixture' : 'scope-fixture',
           status: 'ended',
-          title: TITLE,
+          title: empty ? EMPTY_TITLE : TITLE,
           target_id: 'issf_10m_air_pistol',
           input_mode: 'simulator',
           elapsed_us: 30_000_000,
-          shots,
+          shots: empty ? [] : shots,
         },
         target,
         analysis,
@@ -168,6 +172,20 @@ test('FR-PAR-005 scope graphs show scope-averaged curves', async ({ page }) => {
   await tab('Probability').click();
   await expect(graphs.locator('.analysis-charts-caption')).toContainText('Expected total');
   await expect.poll(async () => Number(await graphs.getAttribute('data-points'))).toBeGreaterThan(0);
+});
+
+test('NFR-USA-009 the charts of another session do not use the former shots', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const requested: string[] = [];
+  await mockHistory(page, requested);
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'History' }).click();
+  await page.getByRole('button', { name: new RegExp(TITLE) }).click();
+  const graphs = page.getByRole('region', { name: 'Scope graphs' });
+  await expect(graphs).toHaveAttribute('data-points', '251');
+  await page.getByRole('button', { name: new RegExp(EMPTY_TITLE) }).click();
+  await expect(graphs).toHaveAttribute('data-points', '0');
+  expect(requested.filter((request) => request.startsWith(EMPTY_TITLE))).toEqual([]);
 });
 
 test('NFR-REL-018 the History pictures come back after a loss of the canvas', async ({ page }) => {
