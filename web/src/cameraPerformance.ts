@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { requestJson } from './api';
 import type { CameraPerformance } from './types';
 import { useLoad } from './useLoad';
 
@@ -24,4 +25,31 @@ export function useCaptureRun(performance: CameraPerformance | null): number | u
   const [run, setRun] = useState<number>();
   if (performance && performance.run !== run) setRun(performance.run);
   return run;
+}
+
+/** A performance document and the rates since the document before it. */
+export interface PerformanceRead {
+  last: CameraPerformance;
+  shown: CameraPerformance;
+}
+
+export async function readPerformance(
+  path: string,
+  signal: AbortSignal,
+  before: PerformanceRead | null,
+): Promise<PerformanceRead | null> {
+  const last = await requestJson<CameraPerformance | null>(path, { signal });
+  if (!last?.running) return null;
+  const interval = before ? last.elapsed_s - before.last.elapsed_s : 0;
+  if (!before || interval <= 0) return { last, shown: last };
+  const rate = (key: 'captured' | 'processed' | 'preview_sent') => (last[key] - before.last[key]) / interval;
+  return {
+    last,
+    shown: {
+      ...last,
+      capture_fps: rate('captured'),
+      processing_fps: rate('processed'),
+      preview_fps: rate('preview_sent'),
+    },
+  };
 }

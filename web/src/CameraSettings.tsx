@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Camera, Crosshair, Maximize, Minimize, RefreshCw } from 'lucide-react';
 import AudioSettings from './AudioSettings';
 import CameraControls from './CameraControls';
+import CameraDeviceBand from './CameraDeviceBand';
 import CameraModePicker from './CameraModePicker';
 import DetectionSettings from './DetectionSettings';
 import SettingsForm from './SettingsForm';
@@ -10,8 +11,8 @@ import { useFullscreen } from './fullscreen';
 import { useLatest } from './useLatest';
 import { useLoad } from './useLoad';
 import { useStateOf } from './useStateOf';
+import { useD1Threshold, type D1Threshold } from './useD1Threshold';
 import { PreviewWindowLink } from './PreviewPage';
-import ThresholdEditor from './ThresholdEditor';
 import ScoreDisplaySettings from './ScoreDisplaySettings';
 import TraceSettings from './TraceSettings';
 import TrackingSettings from './TrackingSettings';
@@ -24,6 +25,7 @@ import SettingsTransfer from './SettingsTransfer';
 import DataSettings from './DataSettings';
 import ScoringMetricsSettings from './ScoringMetricsSettings';
 import TargetLibrary from './TargetLibrary';
+import TargetTools from './TargetTools';
 import CameraPreview from './CameraPreview';
 import { PREVIEW_LIMIT_KEYS, PreviewLimitFields } from './previewLimits';
 import { type DebugView } from './PreviewDebugOverlay';
@@ -36,81 +38,22 @@ import { settingsOfHiddenGroups } from './settingsGroups';
 import { RadiusLimitsNote, useRadiusLimits } from './radiusLimits';
 import { type PreviewOrientation } from './previewOrientation';
 import { useEquipment } from './equipment';
-import { changeSettings, errorMessage, requestJson } from './api';
-import { performancePath } from './cameraPerformance';
+import { errorMessage, requestJson } from './api';
+import { performancePath, readPerformance, type PerformanceRead } from './cameraPerformance';
 import type {
   CameraCalibration,
   CameraDevice,
-  CameraDetection,
   CameraModes,
   CameraModeSetting,
-  CameraPerformance,
   CameraSettingsSnapshot,
 } from './types';
 import LiveFocusMeter from './FocusMeter';
 import CameraPerformanceRow from './CameraPerformanceRow';
 import { t } from './i18n';
-import {
-  AdvancedChangedNotice,
-  showsSetting,
-  UiModeSwitch,
-  useHiddenSettings,
-  useShowsAny,
-  useUiMode,
-} from './uiMode';
-import { cameraBackendLabel, noCamerasText, parsePlatform } from './platform';
-
-/** Enter applies a zero field, as the loss of the focus does. */
-function blurOnEnter(event: KeyboardEvent<HTMLInputElement>) {
-  if (event.key === 'Enter') event.currentTarget.blur();
-}
-
-type ThresholdMode = 'otsu' | 'adaptive' | 'fixed';
-interface D1Settings {
-  threshold: number;
-  threshold_mode: ThresholdMode;
-}
+import { AdvancedChangedNotice, UiModeSwitch, useHiddenSettings, useShowsAny, useUiMode } from './uiMode';
+import { parsePlatform } from './platform';
 
 const NO_DEVICES: CameraDevice[] = [];
-
-/** A performance document and the rates since the document before it. */
-interface PerformanceRead {
-  last: CameraPerformance;
-  shown: CameraPerformance;
-}
-
-async function readPerformance(
-  path: string,
-  signal: AbortSignal,
-  before: PerformanceRead | null,
-): Promise<PerformanceRead | null> {
-  const last = await requestJson<CameraPerformance | null>(path, { signal });
-  if (!last?.running) return null;
-  const interval = before ? last.elapsed_s - before.last.elapsed_s : 0;
-  if (!before || interval <= 0) return { last, shown: last };
-  const rate = (key: 'captured' | 'processed' | 'preview_sent') => (last[key] - before.last[key]) / interval;
-  return {
-    last,
-    shown: {
-      ...last,
-      capture_fps: rate('captured'),
-      processing_fps: rate('processed'),
-      preview_fps: rate('preview_sent'),
-    },
-  };
-}
-
-/** USB id, serial, port and link speed of a camera (FR-CAP-001). */
-function identityText(device: CameraDevice): string[] {
-  const identity = device.identity;
-  const items: string[] = [];
-  if (identity?.vendor_id && identity.product_id)
-    items.push(t('camera.usb', { vendor_id: identity.vendor_id, product_id: identity.product_id }));
-  if (identity?.serial) items.push(t('camera.serial', { serial: identity.serial }));
-  if (identity?.usb_port) items.push(t('camera.port', { usb_port: identity.usb_port }));
-  if (device.usb_speed_mbps) items.push(t('camera.usbSpeed', { usb_speed_mbps: device.usb_speed_mbps }));
-  return items;
-}
 
 /** The Settings parts that the role can use (FR-NET-003); the station checks each request. */
 interface Props {
@@ -191,14 +134,10 @@ export default function CameraSettings({
   const [debugView, setDebugView] = useState<DebugView>('raw');
   // D1 threshold settings live in the station settings document (A3). A
   // group without a tab in this mode still counts its changed settings (A10).
-  const app = useLoad<{ settings: { d1: D1Settings } }>('/api/v1/settings/app', {
+  const app = useLoad<{ settings: { d1: D1Threshold } }>('/api/v1/settings/app', {
     revision: `${generation}:${group}:${uiMode}`,
   });
-  const [d1Edit, setD1Edit] = useStateOf<Partial<D1Settings>>(generation, {});
-  const d1 = app.data && { ...app.data.settings.d1, ...d1Edit };
-  const thresholdTimer = useRef<number | undefined>(undefined);
-  const [detection, setDetection] = useStateOf<CameraDetection | null>(`${revision}:${deviceId}`, null);
-  const [detecting, setDetecting] = useState(false);
+  const [d1, changeD1] = useD1Threshold(app.data?.settings.d1 ?? null, generation, setError);
   // The orientation that Settings → Calibration loaded, with its target. For
   // another target, or before the Calibration group opens, the preview reads
   // the current calibration itself.
@@ -209,8 +148,6 @@ export default function CameraSettings({
   const [wizardVersions, setWizardVersions] = useState(0);
   const [wizardRuns, setWizardRuns] = useState(false);
   const selectedDevice = devices.find((device) => device.id === deviceId) ?? null;
-  /** The saved camera is not in the list of the connected cameras. */
-  const disconnected = deviceId !== '' && !loading && !selectedDevice;
   // The modes of another camera never show.
   const modeList = useLoad<CameraModes>(
     selectedDevice?.available
@@ -232,10 +169,6 @@ export default function CameraSettings({
   const modeChoice = nextChoice ?? activeMode ?? modes?.start_mode ?? null;
   // A saved camera that is not connected keeps its scale lock.
   const calibration = savedSettings?.calibrations[`${deviceId}|${targetId}`] ?? null;
-  const zeros = [calibration?.zero_x_mm ?? 0, calibration?.zero_y_mm ?? 0].map(String);
-  const zeroKey = [deviceId, targetId, ...zeros].join('|');
-  const [zeroX, setZeroX] = useStateOf(zeroKey, zeros[0]);
-  const [zeroY, setZeroY] = useStateOf(zeroKey, zeros[1]);
   const performance = useLoad<PerformanceRead | null>(
     previewing && deviceId ? performancePath(deviceId) : null,
     { read: readPerformance, pollMs: 1000 },
@@ -254,23 +187,14 @@ export default function CameraSettings({
       app.error ??
       modeList.error ??
       performance.error);
-  function rescan() {
-    setError('');
-    setScans((count) => count + 1);
-  }
-
   /** Shows a calibration that the station stored for a camera and a target. */
   function showCalibration(key: string, value: CameraCalibration) {
     stored.replace((shown) => ({ ...shown, calibrations: { ...shown.calibrations, [key]: value } }));
   }
 
-  function saveD1(patch: Partial<D1Settings>) {
-    void changeSettings('/api/v1/settings/app', {
-      method: 'PATCH',
-      body: JSON.stringify({ d1: patch }),
-    }).catch((reason: unknown) =>
-      setError(reason instanceof Error ? reason.message : t('camera.detectionSettingsCouldNot')),
-    );
+  function rescan() {
+    setError('');
+    setScans((count) => count + 1);
   }
 
   /** Selects a camera. The page keeps the former one when the station refuses the choice. */
@@ -328,79 +252,12 @@ export default function CameraSettings({
     if (page.current.deviceId === deviceId && !nextMode.current) page.current.setNextChoice(null);
   }
 
-  async function checkTarget() {
-    if (!selectedDevice) return;
-    setDetecting(true);
-    setError('');
-    try {
-      const result = await requestJson<CameraDetection>(
-        `/api/v1/devices/cameras/${encodeURIComponent(selectedDevice.id)}/detection`,
-      );
-      setDetection(result);
-      setPreviewing(true);
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : t('camera.cameraTargetDetectionFailed'));
-    } finally {
-      setDetecting(false);
-    }
-  }
-
-  async function lockScale() {
-    if (!selectedDevice) return;
-    setDetecting(true);
-    setError('');
-    try {
-      const result = await requestJson<CameraCalibration>(
-        `/api/v1/devices/cameras/${encodeURIComponent(selectedDevice.id)}/calibration/scale`,
-        { method: 'POST', body: JSON.stringify({ target_id: targetId }) },
-      );
-      // The page shows the calibration of its camera and target from here.
-      showCalibration(`${selectedDevice.id}|${targetId}`, result);
-      setPreviewing(true);
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : t('camera.scaleLockFailed'));
-    } finally {
-      setDetecting(false);
-    }
-  }
-
-  /** Applies the zero when a zero field loses the focus; an unchanged zero is not sent. */
-  async function saveZero() {
-    if (!selectedDevice || !calibration) return;
-    const zeroXmm = Number(zeroX);
-    const zeroYmm = Number(zeroY);
-    if (
-      zeroX.trim() === '' ||
-      zeroY.trim() === '' ||
-      !Number.isFinite(zeroXmm) ||
-      !Number.isFinite(zeroYmm)
-    ) {
-      setError(t('camera.zeroOffsetsMustValid'));
-      return;
-    }
-    if (zeroXmm === (calibration.zero_x_mm ?? 0) && zeroYmm === (calibration.zero_y_mm ?? 0)) return;
-    try {
-      const updated = await requestJson<CameraCalibration>(
-        `/api/v1/devices/cameras/${encodeURIComponent(selectedDevice.id)}/calibration/zero`,
-        {
-          method: 'PUT',
-          body: JSON.stringify({ target_id: targetId, zero_x_mm: zeroXmm, zero_y_mm: zeroYmm }),
-        },
-      );
-      showCalibration(`${selectedDevice.id}|${targetId}`, updated);
-      setError('');
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : t('camera.couldNotSaveZero'));
-    }
-  }
-
   // The camera, detection and calibration groups share the preview band.
   const vision = group === 'camera' || group === 'detection' || group === 'calibration';
   // FR-SET-001: the Camera page shows only the preview of the band. The target
   // detection, the scale lock and the zero are on the Detection page and on
   // the Calibration page.
   const noTargetTools = group === 'camera';
-  const thresholdShown = showsSetting(uiMode, 'd1.threshold_mode');
   // The running wizard has its own preview, and it does the work of the manual tools.
   const wizardShown = group === 'calibration' && wizardRuns;
   const previewShown = previewing && vision && !wizardShown && Boolean(selectedDevice?.available);
@@ -444,63 +301,13 @@ export default function CameraSettings({
         {/* The preview stays in view beside or above the settings (docs/13 §7.1). */}
         <div className={vision && !wizardShown ? 'settings-columns' : ''}>
           {group === 'camera' && sections.cameraDevice && (
-            <section className="settings-band">
-              <div className="settings-section-heading">
-                <span className="settings-section-icon">
-                  <Camera size={17} />
-                </span>
-                <div>
-                  <span className="eyebrow" data-testid="camera-backend">
-                    {cameraBackendLabel(platform?.camera_backend).toUpperCase()}
-                  </span>
-                  <h2>{t('camera.cameraDevice')}</h2>
-                </div>
-              </div>
-              <div className="device-picker-row">
-                <label className="settings-label" htmlFor="camera-device">
-                  {t('camera.device')}
-                </label>
-                <select
-                  id="camera-device"
-                  value={deviceId}
-                  onChange={(event) => void selectDevice(event.target.value)}
-                  disabled={loading || devices.length === 0}
-                >
-                  {disconnected && (
-                    <option value={deviceId}>{t('camera.notConnectedOption', { id: deviceId })}</option>
-                  )}
-                  {devices.length === 0 && !disconnected && (
-                    <option value="">
-                      {loading ? t('camera.loadingCameras') : noCamerasText(platform?.camera_backend)}
-                    </option>
-                  )}
-                  {devices.map((device) => (
-                    <option key={device.id} value={device.id} disabled={!device.available}>
-                      {device.name}
-                      {devices.some((other) => other !== device && other.name === device.name) &&
-                        ` · ${device.id}`}
-                      {device.available ? '' : t('camera.unavailable')}
-                    </option>
-                  ))}
-                </select>
-                {disconnected && <span className="device-state">{t('camera.notConnected')}</span>}
-                {selectedDevice && (
-                  <span className={`device-state ${selectedDevice.available ? 'device-state-ready' : ''}`}>
-                    {selectedDevice.available ? t('camera.ready') : t('camera.accessRequired')}
-                  </span>
-                )}
-              </div>
-              {selectedDevice && (
-                <div className="device-detail-row" aria-label={t('camera.cameraIdentity')}>
-                  <span>{selectedDevice.path}</span>
-                  <span>{selectedDevice.driver ?? cameraBackendLabel(platform?.camera_backend)}</span>
-                  <span>{selectedDevice.bus ?? t('camera.busDetailsUnavailable')}</span>
-                  {identityText(selectedDevice).map((item) => (
-                    <span key={item}>{item}</span>
-                  ))}
-                </div>
-              )}
-            </section>
+            <CameraDeviceBand
+              devices={devices}
+              deviceId={deviceId}
+              loading={loading}
+              backend={platform?.camera_backend}
+              onSelect={(id) => void selectDevice(id)}
+            />
           )}
 
           {/* Hidden, not removed: the band keeps its state in the other groups. */}
@@ -596,137 +403,23 @@ export default function CameraSettings({
                   </div>
                 </div>
               )}
-              <div className="preview-tools-row" hidden={noTargetTools}>
-                <label className="detection-threshold" hidden={noTargetTools || !thresholdShown}>
-                  {t('camera.threshold')}
-                  <select
-                    className="settings-control"
-                    data-setting-key="d1.threshold_mode"
-                    aria-label={t('camera.thresholdMode')}
-                    value={d1?.threshold_mode ?? ''}
-                    disabled={!d1}
-                    onChange={(event) => {
-                      const mode = event.target.value as ThresholdMode;
-                      setD1Edit((edit) => ({ ...edit, threshold_mode: mode }));
-                      saveD1({ threshold_mode: mode });
-                    }}
-                  >
-                    <option value="otsu">{t('camera.automatic')}</option>
-                    <option value="adaptive">{t('camera.adaptiveUnevenLight')}</option>
-                    <option value="fixed">{t('camera.fixed')}</option>
-                  </select>
-                  {d1?.threshold_mode === 'fixed' ? (
-                    <ThresholdEditor
-                      value={d1.threshold}
-                      onChange={(value) => {
-                        setD1Edit((edit) => ({ ...edit, threshold: value }));
-                        window.clearTimeout(thresholdTimer.current);
-                        thresholdTimer.current = window.setTimeout(() => saveD1({ threshold: value }), 250);
-                      }}
-                    />
-                  ) : (
-                    <output>{t('camera.auto')}</output>
-                  )}
-                </label>
-                <button
-                  className="button button-secondary"
-                  hidden={noTargetTools}
-                  onClick={() => void checkTarget()}
-                  disabled={!selectedDevice?.available || detecting}
-                >
-                  <Crosshair size={15} /> {detecting ? t('camera.checking') : t('camera.findTarget')}
-                </button>
+              {/* Hidden, not removed: the tools keep their state on the Camera page. */}
+              <div hidden={noTargetTools}>
+                <TargetTools
+                  device={selectedDevice}
+                  deviceId={deviceId}
+                  targetId={targetId}
+                  targets={targets}
+                  onTarget={onTarget}
+                  calibration={calibration}
+                  revision={revision}
+                  threshold={d1}
+                  onThreshold={changeD1}
+                  onCalibration={showCalibration}
+                  onPreview={() => setPreviewing(true)}
+                  onError={setError}
+                />
               </div>
-              <div
-                className={`detection-result ${detection?.found ? 'detection-found' : ''}`}
-                role="status"
-                hidden={noTargetTools}
-              >
-                {!detection
-                  ? t('camera.targetDetectionHasNot')
-                  : detection.found
-                    ? t('camera.darkCircleCenterPx', {
-                        center_x_px: detection.center_x_px.toFixed(1),
-                        center_y_px: detection.center_y_px.toFixed(1),
-                        diameter: (detection.radius_px * 2).toFixed(0),
-                        confidence: (detection.confidence * 100).toFixed(0),
-                        warning:
-                          detection.quality === 'low_confidence'
-                            ? t('camera.belowTrackingGate')
-                            : detection.quality === 'too_small'
-                              ? t('camera.belowRecommendedSize')
-                              : '',
-                      })
-                    : t('camera.noRoundDarkTarget')}
-              </div>
-              <div className="scale-lock-row" hidden={noTargetTools}>
-                <label htmlFor="scale-target">{t('camera.issfTarget')}</label>
-                <select
-                  id="scale-target"
-                  className="settings-control"
-                  value={targetId}
-                  onChange={(event) => onTarget(event.target.value)}
-                >
-                  {targets.map((targetOption) => (
-                    <option key={targetOption.id} value={targetOption.id}>
-                      {targetOption.name}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  className="button button-secondary"
-                  onClick={() => void lockScale()}
-                  disabled={!selectedDevice?.available || detecting}
-                >
-                  <Crosshair size={15} /> {t('camera.lockScale')}
-                </button>
-                <span className="scale-lock-value">
-                  {calibration
-                    ? t('camera.pxMm', {
-                        px_per_nominal_mm: calibration.px_per_nominal_mm.toFixed(3),
-                        image_width: calibration.image_width,
-                        image_height: calibration.image_height,
-                      })
-                    : deviceId && t('camera.scaleNotLocked')}
-                </span>
-              </div>
-              {selectedDevice && calibration && (
-                <div className="zero-offset-row" hidden={noTargetTools}>
-                  <label>
-                    {t('camera.zeroXMm')}
-                    <input
-                      className="settings-control"
-                      type="number"
-                      min="-500"
-                      max="500"
-                      step="0.1"
-                      value={zeroX}
-                      onChange={(event) => setZeroX(event.target.value)}
-                      onBlur={() => void saveZero()}
-                      onKeyDown={blurOnEnter}
-                    />
-                  </label>
-                  <label>
-                    {t('camera.zeroYMm')}
-                    <input
-                      className="settings-control"
-                      type="number"
-                      min="-500"
-                      max="500"
-                      step="0.1"
-                      value={zeroY}
-                      onChange={(event) => setZeroY(event.target.value)}
-                      onBlur={() => void saveZero()}
-                      onKeyDown={blurOnEnter}
-                    />
-                  </label>
-                </div>
-              )}
-              {calibration?.quality_warning && (
-                <div className="calibration-warning" hidden={noTargetTools}>
-                  <AlertTriangle size={14} /> {calibration.quality_warning}
-                </div>
-              )}
               <PreviewLimitFields />
               {pipelinePerformance && <CameraPerformanceRow performance={pipelinePerformance} />}
             </section>
