@@ -5,6 +5,7 @@ import {
   drawnShot,
   duplicateStations,
   emptyLane,
+  equalLanes,
   hubClockDifference,
   laneTroubles,
   parseStations,
@@ -257,6 +258,18 @@ describe('FR-HUB-004 hub grid model', () => {
     expect(duplicateStations({ discovery: { duplicate_stations } })).toEqual(['Lane 2 (192.168.1.22)']);
     expect(duplicateStations({ discovery: {} })).toEqual([]);
     expect(duplicateStations(null)).toEqual([]);
+  });
+
+  it('FR-HUB-028 finds the lane numbers that more than one station has', () => {
+    const stations = [
+      station({ station_id: 'a', name: 'pi' }),
+      station({ station_id: 'b', name: 'pi', address: '192.168.1.22' }),
+      station({ station_id: 'c', lane: 2 }),
+      station({ station_id: 'd', lane: 2, state: 'offline' }),
+      station({ station_id: 'e', lane: 3 }),
+    ];
+    expect(equalLanes(stations)).toEqual([{ lane: 1, stations: ['pi (192.168.1.21)', 'pi (192.168.1.22)'] }]);
+    expect(equalLanes(stations.slice(1))).toEqual([]);
   });
 
   it('FR-HUB-027 the tile frames the black area, and a shot outside of it', () => {

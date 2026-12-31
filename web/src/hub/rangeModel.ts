@@ -61,7 +61,8 @@ const WHOLE_NUMBER = /^\d+$/;
 /**
  * Reads a list that the user pasted into the name field of the lane `from`
  * (FR-HUB-017): the rows of a spreadsheet or the lines of a text. When each
- * row starts with a number, the number is the lane. Else the first row goes
+ * row starts with a number, the number is the lane. A name whose number
+ * two lanes have is without a lane. Else the first row goes
  * to `from` and each next row to the next selected lane; an empty row
  * leaves its lane empty. A text of one line is not a list: null.
  */
@@ -81,11 +82,11 @@ export function pastedNames(text: string, lanes: RangeLane[], from: RangeLane): 
     else if (name) rest.push(name);
   };
   if (numbered) {
-    for (const cells of filled)
-      give(
-        lanes.find((lane) => lane.lane === Number(cells[0])),
-        nameOf(cells),
-      );
+    for (const cells of filled) {
+      // With two lanes of this number, the name could go to the wrong one (FR-HUB-028).
+      const [lane, ...others] = lanes.filter((item) => item.lane === Number(cells[0]));
+      give(others.length === 0 ? lane : undefined, nameOf(cells));
+    }
   } else {
     const first = lanes.indexOf(from);
     rows.forEach((cells, index) => give(lanes[first + index], nameOf(cells)));

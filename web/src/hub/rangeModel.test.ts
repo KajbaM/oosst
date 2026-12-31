@@ -100,6 +100,9 @@ describe('FR-HUB-005 range command model', () => {
       ],
       rest: ['ZUPAN Eva'],
     });
+    // Two lanes with the number 2: the name could go to the wrong lane (FR-HUB-028).
+    lanes[2] = { ...lanes[2], lane: 2 };
+    expect(read('1\tAna\n2\tBor')).toEqual({ names: [[1, 'Ana']], rest: ['Bor'] });
     // A comma is a part of the name.
     expect(read('Novak, Ana\nKranjc, Bor')?.names[0]).toEqual([1, 'Novak, Ana']);
   });

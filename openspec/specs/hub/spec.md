@@ -325,6 +325,19 @@ Priority: S (Should) · Milestone: - · Ref: 13 §5.4 · Origin: change `hub-rea
 - **WHEN** the view Results shows at a width of 390 px (`web/e2e/hub.spec.ts`)
 - **THEN** the complete total of each row is on the screen, and the other columns scroll to the side below it
 
+### Requirement: FR-HUB-028 Lanes with the same number
+When two or more online stations have the same lane number, the view Lanes SHALL name these stations with their addresses, and SHALL tell where to change the number. A name of a pasted start list SHALL NOT go to a lane whose number another selected lane has.
+
+Priority: S (Should) · Milestone: - · Ref: 13 §5.4 · Origin: change `hub-equal-lanes`, 2026-12-31
+
+#### Scenario: New stations
+- **WHEN** two online stations have the default lane number 1, and an offline station has the number of a third station (`web/src/hub/hubModel.test.ts`)
+- **THEN** the view Lanes names the two stations of lane 1 and tells nothing about the third station, and the text goes away when one of them gets another number
+
+#### Scenario: Start list for equal numbers
+- **WHEN** two selected lanes have the number 2, and the user pastes a list with a row for lane 2 (`web/src/hub/rangeModel.test.ts`)
+- **THEN** the page shows the name of this row as a name without a lane
+
 ### Requirement: FR-HUB-001 Hub mode
 `oosst-station --hub` SHALL start the station without camera and audio capture, SHALL own no shooting session, and SHALL serve the hub UI. The hub SHALL keep its settings, pairings and collected sessions in its own data directory.
 

@@ -165,6 +165,23 @@ export function duplicateStations(answer: unknown): string[] {
     );
 }
 
+/**
+ * The lane numbers that more than one online station has, with the name and
+ * the address of each of these stations (FR-HUB-028). A station that is off
+ * can be an old one, so it does not count.
+ */
+export function equalLanes(stations: HubStation[]): { lane: number; stations: string[] }[] {
+  const byLane = new Map<number, string[]>();
+  for (const station of stations) {
+    if (station.state !== 'online') continue;
+    const names = byLane.get(station.lane) ?? [];
+    byLane.set(station.lane, [...names, `${station.name} (${station.address})`]);
+  }
+  return [...byLane]
+    .filter(([, names]) => names.length > 1)
+    .map(([lane, names]) => ({ lane, stations: names }));
+}
+
 /** The relay URL of `stationId` on the hub that served the page. */
 export function relayUrl(stationId: string, location: { protocol: string; host: string }): string {
   const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
