@@ -153,6 +153,9 @@ test('FR-TOOL-002 FR-TOOL-003 FR-TOOL-004 tools tab calculators', async ({ page 
   await page.getByRole('link', { name: 'Sight adjustment' }).click();
   const sight = page.getByRole('region', { name: 'Sight adjustment' });
   await sight.getByLabel('One click moves the impact by (mm)').fill('1.5');
+  // The decimal keypad of an iPhone has no minus key.
+  for (const name of ['Group centre, right is + (mm)', 'Group centre, up is + (mm)'])
+    await expect(sight.getByLabel(name)).not.toHaveAttribute('inputmode');
   await sight.getByLabel('Group centre, right is + (mm)').fill('-8');
   await sight.getByLabel('Group centre, up is + (mm)').fill('5');
   await expect(sight.locator('[data-output="clicks_x"]')).toHaveText('5 clicks to the right');
