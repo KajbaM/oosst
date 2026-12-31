@@ -117,6 +117,20 @@ fn count(messages: &[(Instant, Value)], kind: &str) -> usize {
     messages.iter().filter(|(_, m)| m["type"] == kind).count()
 }
 
+/// The longest time between two messages of `kind`.
+fn longest_pause(messages: &[(Instant, Value)], kind: &str) -> Duration {
+    let times: Vec<Instant> = messages
+        .iter()
+        .filter(|(_, m)| m["type"] == kind)
+        .map(|(at, _)| *at)
+        .collect();
+    times
+        .windows(2)
+        .map(|pair| pair[1].saturating_duration_since(pair[0]))
+        .max()
+        .unwrap_or_default()
+}
+
 /// Waits for the next message of `kind` and returns it.
 async fn next(client: &mut mpsc::UnboundedReceiver<(Instant, Value)>, kind: &str) -> Value {
     time::timeout(Duration::from_secs(20), async {
@@ -181,7 +195,26 @@ async fn nfr_lat_001_slow_commit_does_not_delay_aim() {
         let during = arrived(&mut client);
         drop(held);
         let aims = count(&during, "aim");
-        assert!(aims > fps as usize, "lock {index}: {aims} aim messages");
+        // The counters tell where samples were lost: the simulated camera was
+        // late (`driver_gaps`), the pipeline was slow, or the client waited.
+        if aims <= fps as usize {
+            let camera = diagnostics(port).await["camera"]["performance"].take();
+            let counters: Vec<String> = [
+                "captured",
+                "processed",
+                "pipeline_drops",
+                "driver_gaps",
+                "forward_overruns",
+            ]
+            .iter()
+            .map(|name| format!("{name} {}", camera[name]))
+            .collect();
+            panic!(
+                "lock {index}: {aims} aim messages, longest pause {} ms, camera: {}",
+                longest_pause(&during, "aim").as_millis(),
+                counters.join(", ")
+            );
+        }
         assert_eq!(count(&during, "shot.created"), 0, "lock {index}");
         next(&mut client, "shot.created").await;
         // The 5 s window of the latency has the time of the lock.
