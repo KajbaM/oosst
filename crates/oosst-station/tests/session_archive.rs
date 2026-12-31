@@ -773,6 +773,32 @@ async fn fr_data_005_invalid_conflict_choice() {
     let _ = std::fs::remove_dir_all(&case.folder);
 }
 
+/// FR-DATA-005 "File of a deleted session": the rows of a deleted session
+/// stay until the end of the undo time (FR-REP-008). An import in this time
+/// gives the session back without a question, and the timer of the delete
+/// does not remove it.
+#[tokio::test]
+async fn fr_data_005_fr_rep_008_import_in_the_undo_time_of_a_delete() {
+    let _serial = SERIAL.lock().await;
+    let case = copy_case("archive-after-delete").await;
+    let port = case.station.port;
+    let shots = shot_count(port, &case.id).await;
+    let path = format!("/api/v1/history/sessions/{}", case.id);
+    let (status, deleted) = json_request(port, "DELETE", &path, None).await;
+    assert_eq!(status, 200, "{deleted}");
+    let undo = Duration::from_millis(deleted["undo_ms"].as_u64().expect("undo time"));
+    let (status, answer) = import(port, &case.file, "").await;
+    assert_eq!(status, 200, "{answer}");
+    assert_eq!(answer["id"], case.id.as_str());
+    assert_eq!(shot_count(port, &case.id).await, shots);
+    tokio::time::sleep(undo + Duration::from_secs(1)).await;
+    let (_, sessions) = json_request(port, "GET", "/api/v1/history/sessions", None).await;
+    let listed = sessions.as_array().expect("sessions");
+    assert!(listed.iter().any(|row| row["id"] == case.id.as_str()));
+    drop(case.station);
+    let _ = std::fs::remove_dir_all(&case.folder);
+}
+
 /// FR-DATA-005, A5: a Replace import of the session that runs in Live is
 /// refused with 409 `invalid_state`. The session continues.
 #[tokio::test]

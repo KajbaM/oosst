@@ -546,6 +546,7 @@ fn import_attached(
             return Ok(json!({
                 "status": "conflict",
                 "id": id,
+                "deleted": super::removal::can_restore(connection, id)?,
                 "stored": heading(connection, "main", id)?,
                 "file": heading(connection, "src", id)?,
             }));
