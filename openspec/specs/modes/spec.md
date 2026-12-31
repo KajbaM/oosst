@@ -140,6 +140,10 @@ Priority: S (Should) · Milestone: M7 · Ref: 12 §7 · Origin: `docs/archive/04
 - **WHEN** the user pauses a timed match phase and ends the session
 - **THEN** the end summary and the History summary show "not ISSF-conform" with the reason "paused"
 
+#### Scenario: Session without a pause
+- **WHEN** a session ends without a pause and without a change of the timing, for example free training or a match with extra shots (`web/e2e/history.spec.ts`)
+- **THEN** the summaries show nothing about the ISSF rules, because the station checks only the timing
+
 #### Scenario: Extended time is not conform
 - **WHEN** the user runs `timer.extend` in a match phase
 - **THEN** the summaries show "not ISSF-conform" with the reason for the modified timing

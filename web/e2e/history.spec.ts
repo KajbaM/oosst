@@ -417,14 +417,13 @@ test('FR-PAR-007 the History session page shows the totals in one place', async 
   expect(shown).toBe(1);
   await expect(panel.locator('.stats-tiles')).toHaveCount(0);
   await expect(analysis.getByRole('definition').filter({ hasText: FIXTURE_TOTAL_TEXT })).toHaveCount(1);
-  // The header: the title, the date, the discipline and the ISSF conformity.
+  // The header: the title, the date and the discipline. It does not claim that a session conforms
+  // to the ISSF rules (FR-MOD-007).
   const header = analysis.locator('.history-session-heading');
   await expect(header.getByRole('heading', { name: FIXTURE_TITLE, exact: true })).toBeVisible();
   await expect(header).toContainText(new Date('2026-11-11T10:00:00Z').toLocaleString('en-US'));
   await expect(header).toContainText('10 m Air Pistol');
-  await expect(header.getByRole('region', { name: 'ISSF conformity' })).toContainText(
-    'Conforms to ISSF rules',
-  );
+  await expect(header).not.toContainText('ISSF rules');
   await expect(analysis.getByRole('definition').filter({ hasText: /^127$/ })).toHaveCount(1);
   // The values of the former tile row are in the info panel.
   await expect(info.locator('[data-info="best"] dd')).toHaveText(/^10\.6 #\d+$/);

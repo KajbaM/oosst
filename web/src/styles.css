@@ -2943,7 +2943,7 @@ td {
   margin: 8px 0 0;
   font-size: 12px;
 }
-.conformity[data-conform='false'] strong {
+.conformity strong {
   color: var(--orange);
 }
 .conformity ul {
