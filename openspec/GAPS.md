@@ -42,6 +42,7 @@ The code and the automatic tests of these items are complete, and their changes 
 | Use a camera that gives damaged frames. | The banner tells the reason. | FR-CAP-013 |
 | In the wizard, do the Roll step with the gun in the hand. | The step gives a result, and a manual roll angle applies. | FR-CAL-005, FR-CAL-015 |
 | Use the default detection settings with the own camera and target. | The station finds the target and keeps it, without a change of a setting. | FR-DET-001, FR-DET-002, FR-DET-005 |
+| On a slow computer, use a camera with more than one frame rate, for example 60 and 30 fps, at its highest rate. | When the computer is too slow, the banner names a slower mode of the same size, and the warning ends in this mode. | FR-CAP-016 |
 | On an Android tablet and on an iPad, pull the page down during a session. | The page does not load again. | FR-UI-007 |
 
 ### At the range: real shots
