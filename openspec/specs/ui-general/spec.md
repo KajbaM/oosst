@@ -159,6 +159,10 @@ Priority: M (Must) · Milestone: M7 · Ref: 13 §11 · Origin: `docs/archive/04-
 - **WHEN** the UI opens at a phone width of 390 px
 - **THEN** it shows the live target, the last shot and the shot table in one column, and the display controls of the target are below the target
 
+#### Scenario: Tap on a field on a phone
+- **WHEN** the user opens the New session dialog, each Settings group, Tools and a session of History on a touch screen of 390 px (`web/e2e/responsive.spec.ts`)
+- **THEN** each text field and each select has a font of 16 px or more, so the browser of the phone does not zoom the page, and no page has a horizontal scroll
+
 #### Scenario: Camera controls on a phone
 - **WHEN** Settings → Camera opens at 390 px in the advanced mode (`web/e2e/settingsGroups.spec.ts`)
 - **THEN** the slider of a control is wider than 150 px, and no text covers its reset button

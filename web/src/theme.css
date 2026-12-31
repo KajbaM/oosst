@@ -410,7 +410,8 @@
   --control-padding-x: 8px;
   --control-border-width: 1px;
   --control-radius: 4px;
-  /* The text input of the pairing page (FR-NET-003). A phone browser
-     zooms the page when a focused input has a font smaller than 16 px. */
+  /* The text input of the pairing page (FR-NET-003) and each field on a
+     touch screen (FR-UI-007). A phone browser zooms the page when a
+     focused input has a font smaller than 16 px. */
   --control-font-size-entry: 16px;
 }

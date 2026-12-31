@@ -49,6 +49,19 @@ export async function smallTargets(page: Page, root: string) {
   });
 }
 
+/** Each visible text field or select with a font below 16 px. Safari on a phone zooms the page for such a field. */
+export async function zoomingFields(page: Page) {
+  return page
+    .locator(
+      'select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])',
+    )
+    .evaluateAll((fields) =>
+      fields
+        .filter((field) => field.checkVisibility() && parseFloat(getComputedStyle(field).fontSize) < 16)
+        .map((field) => `${field.tagName} ${field.getAttribute('aria-label') ?? field.className}`),
+    );
+}
+
 /**
  * The controls that FR-UI-009 does not cover, with the reason. The style
  * check of the web tests (`controlStyle.test.ts`) has the same list.
