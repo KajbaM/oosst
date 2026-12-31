@@ -332,6 +332,43 @@ test('FR-REP-002 Previous and Next shot follow the valid shots in History @viewi
   await expect(help.locator('tr[data-action="next_shot"] kbd')).toHaveText('PageDown');
 });
 
+test('FR-REP-002 the buttons next to the transport do not move when a replay starts', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('oosst.v1.view.live.auto_replay', 'false'));
+  await openHistory(page);
+  const tools = page.locator('.target-tools-bottom');
+  // The places in the toolbar, not on the page: the page can scroll.
+  const places = () =>
+    tools.evaluate((element) => {
+      const origin = element.getBoundingClientRect();
+      const texts = [...element.querySelectorAll('button, select, input')]
+        .filter((control) => control.checkVisibility())
+        .map((control) => {
+          const box = control.getBoundingClientRect();
+          const x = Math.round(box.x - origin.x);
+          return `${control.getAttribute('aria-label')} ${x} ${Math.round(box.y - origin.y)}`;
+        });
+      return [...texts, `height ${Math.round(origin.height)}`];
+    });
+  for (const [width, height] of [
+    [1440, 900],
+    [1366, 768],
+    [820, 1180],
+    [390, 844],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await page.getByRole('button', { name: 'Replay shot 1', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Shot 1 replay', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Show complete trace', exact: true })).toBeDisabled();
+    const row = async (name: string) =>
+      (await tools.getByRole('button', { name, exact: true }).boundingBox())!.y;
+    expect.soft(await row('Zoom in'), `zoom buttons, ${width}×${height}`).toBe(await row('Zoom out'));
+    const before = await places();
+    await page.getByRole('button', { name: 'Back 100 ms', exact: true }).click();
+    await expect(tools.locator('output small')).toHaveText(/ s\)$/);
+    expect.soft(await places(), `${width}×${height}`).toEqual(before);
+  }
+});
+
 test('FR-REP-002 NFR-PORT-002 a History replay does not build the score trend chart again @viewing', async ({
   page,
 }) => {

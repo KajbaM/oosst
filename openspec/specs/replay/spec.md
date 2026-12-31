@@ -77,6 +77,10 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §6.1 · Origin: `docs/archive/04
 - **WHEN** the next shot's row is below the visible part of the shot table scroll area
 - **THEN** the list area scrolls until the row is fully visible in it, and the header row stays visible
 
+#### Scenario: Start of a replay under the pointer
+- **WHEN** the user starts a replay or a step in History at a page width of 390 to 1440 px, and the time from the shot appears in the transport (`web/e2e/history.spec.ts`)
+- **THEN** no button, list or slider next to it moves, and the zoom buttons are on one row
+
 #### Scenario: Previous shot at the start
 - **WHEN** the first valid shot is selected
 - **THEN** Previous shot is disabled and the key does nothing

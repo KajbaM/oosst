@@ -68,6 +68,16 @@
   color: var(--n-90);
   background: var(--n-10);
 }
+/* The time from the shot is below the replay time, and the height is always
+   two lines. So the row has the same size with and without it, and the
+   buttons after it do not move. "60.0 / 60.0 s" fits in the minimum width. */
+.replay-transport output {
+  display: inline-grid;
+  align-content: center;
+  min-width: 11ch;
+  min-height: 2.4em;
+  line-height: 1.2;
+}
 .replay-transport output small {
   color: var(--n-58);
 }

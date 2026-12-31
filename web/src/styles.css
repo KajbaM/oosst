@@ -577,6 +577,15 @@ body {
   width: 110px;
   min-width: 70px;
 }
+/* The zoom controls stay together when the row is too narrow. */
+.zoom-buttons {
+  display: inline-flex;
+  align-items: center;
+  gap: inherit;
+}
+.zoom-buttons output {
+  text-align: center;
+}
 .target-tools .target-zoom {
   width: 80px;
 }
