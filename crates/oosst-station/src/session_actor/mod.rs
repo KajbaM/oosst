@@ -64,6 +64,8 @@ mod tests_sleep;
 mod tests_sound;
 #[cfg(test)]
 mod tests_storage;
+#[cfg(test)]
+mod tests_zero;
 pub mod view;
 mod what_if;
 pub mod wizard;

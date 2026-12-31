@@ -17,6 +17,9 @@ use crate::{
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+mod lag;
+pub use lag::{add, group_zero, subtract, zero_lag, AppliedCorrection, GroupZero};
+
 /// Which recorded shots a last-shot correction repositions. Every scope
 /// also applies the new zero to all future samples.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

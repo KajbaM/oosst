@@ -832,6 +832,21 @@ pub struct CorrectionRecord {
     pub applied_unix_ms: u128,
 }
 
+impl CorrectionRecord {
+    /// The record as the core uses it for the zero of a shot.
+    pub fn applied(&self) -> oosst_core::correction::AppliedCorrection {
+        oosst_core::correction::AppliedCorrection {
+            delta: oosst_core::AimPosition {
+                x_mm: self.dx_mm,
+                y_mm: self.dy_mm,
+            },
+            from_us: self.from_us,
+            first_shot: self.first_shot,
+            applied_us: self.applied_us,
+        }
+    }
+}
+
 impl Default for Snapshot {
     fn default() -> Self {
         Self {

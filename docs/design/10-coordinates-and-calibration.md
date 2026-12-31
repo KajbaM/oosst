@@ -227,6 +227,14 @@ Zeroing sets **Z**. Four methods are available:
 | **Manual nudge** (FR-CAL-012) | Arrow buttons or keys in steps of `calibration.nudge_step_mm` (default 0.5; options 0.1, 0.25, 0.5, 1, 2), plus direct numeric entry of Zx and Zy. | `Z += step·dir`. Up = (0,+step), Right = (+step,0). |
 | **Live-fire hole detection** (FR-CAL-013, *optional, off by default*) | After a live shot, the system compares steady frames before and after the shot within the target area and detects the new hole. The hole position in nominal mm is computed from the detected circle at the same moment. The difference (hole − recorded shot) is accumulated. | `Z_new = Z_old + λ·median(Δ over last K shots)`, with λ = 0.5 and K = 3. Applied only if the hole detection confidence is high (§6.6a). Every update is shown to the user. |
 
+**Z_old is the zero of the shots** (*2026-12-31*, `oosst_core::correction::zero_lag`). A zero change moves only the shots in its scope (§6.7). A shot from before a change "from now" keeps its position, which comes from an older zero. The lag of a shot is the sum of the zero changes of the session that did not move the shot: `Z_shot = Z_now − lag`. A last-shot correction and a group zero start from the zero of the shots, so no change counts twice:
+
+- **Last-shot correction:** `Z_new = Z_now − lag + (p_click − p_last)`. The shots in the scope move by `p_click − p_last`.
+- **Group zero "from now":** each shot counts at `p + lag`, the place where the current zero shows it. A second group zero of the same shots thus gives no change.
+- **Group zero of the series or the session:** the zero of the last selected shot is Z_old, so the moved group has its MPI at P_aim.
+
+When the lag is not zero and shots move, the station stores a second change "from now" with −lag. The samples from now on then have Z_new.
+
 Zeroing changes always create a new **calibration version** (§8).
 
 Each new zero must be in the range of `calibration.zero_mm` (±500 mm). The core refuses a last-shot correction, a group zero or a manual change outside this range (*2026-12-25*, `core-edge-values`). In a camera session, the check uses Z of the camera calibration. A correction in History tests each version in its scope.
