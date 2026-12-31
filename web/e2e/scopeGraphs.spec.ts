@@ -196,6 +196,9 @@ test('NFR-REL-018 the History pictures come back after a loss of the canvas', as
   await page.getByRole('tab', { name: 'History' }).click();
   await page.getByRole('button', { name: new RegExp(TITLE) }).click();
   await expect(page.getByRole('region', { name: 'Scope graphs' })).toHaveAttribute('data-points', '251');
+  // The trace of the shot comes after the graphs and changes the target.
+  const target = page.locator('canvas.target-canvas').first();
+  await expect(target).not.toHaveAttribute('data-trace-shot-us', '');
   const pictures = () =>
     page
       .locator('canvas')
