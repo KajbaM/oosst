@@ -247,6 +247,10 @@ Priority: M (Must) · Milestone: M8 · Ref: 13 §6.3 · Origin: `docs/archive/04
 - **WHEN** the user opens the Charts panel of a session with 10 valid shots that have metrics
 - **THEN** the scatter shows aiming time against score with a regression line, and the caption shows r, p and n = 10 from the core
 
+#### Scenario: Browser with a decimal comma
+- **WHEN** the browser has German texts, and the user opens the Charts panel (`web/e2e/analysisCharts.spec.ts`)
+- **THEN** the axes and the legend have a decimal point and no separator of the thousands, as all other numbers of the page
+
 #### Scenario: Too few shots for a correlation
 - **WHEN** the scope has fewer valid shots than `analysis.min_n_correlation`
 - **THEN** the scatter shows the points without a regression line, and the caption says that at least that number of shots is needed

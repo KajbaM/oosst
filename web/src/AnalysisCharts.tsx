@@ -10,6 +10,7 @@ import { useAppSetting } from './appSettings';
 import type { Shot } from './types';
 import { canvasColor, chartColors, useShownTheme } from './theme';
 import { useChartChoice, useChartValue } from './chartChoices';
+import { axisNumbers, legendNumber } from './chartNumbers';
 
 const CHART_KINDS = ['correlation', 'histogram', 'buckets', 'intervals'] as const;
 type ChartKind = (typeof CHART_KINDS)[number];
@@ -53,9 +54,10 @@ export function Plot({
         scales: { x: { time: false } },
         legend: { show: true },
         series: [
-          {},
+          { value: legendNumber },
           ...series.map((item) => ({
             label: item.label,
+            value: legendNumber,
             stroke: canvasColor(item.color),
             fill: bars ? canvasColor(item.color) : undefined,
             width: item.line ? 1.5 : bars ? 1 : 0,
@@ -64,7 +66,10 @@ export function Plot({
             paths: bars && !item.line ? uPlot.paths.bars?.({ size: [0.8, 60] }) : undefined,
           })),
         ],
-        axes: [{ stroke: colors.axis }, { stroke: colors.axis, grid: { stroke: colors.grid, width: 1 } }],
+        axes: [
+          { stroke: colors.axis, values: axisNumbers },
+          { stroke: colors.axis, values: axisNumbers, grid: { stroke: colors.grid, width: 1 } },
+        ],
       },
       [x, ...series.map((item) => item.values)],
       element,
@@ -163,7 +168,7 @@ export function DatePlot({
                 locale,
               ),
           },
-          { stroke: colors.axis, grid: { stroke: colors.grid, width: 1 } },
+          { stroke: colors.axis, values: axisNumbers, grid: { stroke: colors.grid, width: 1 } },
         ],
         hooks: {
           setCursor: [(u: uPlot) => setHover(u.cursor.idx ?? null)],
@@ -189,7 +194,7 @@ export function DatePlot({
     day: '2-digit',
     ...(withTime ? { hour: '2-digit', minute: '2-digit' } : {}),
   }).format(times[index]);
-  const value = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(values[index]);
+  const value = String(Number(values[index].toFixed(2)));
   return (
     <figure className="date-plot">
       <div ref={host} className="plot-host" role="img" aria-label={t('analysis.plottedData', { label })} />

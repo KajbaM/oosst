@@ -13,6 +13,7 @@ import { historyLanes, type Lane, type Range, type ShotAudio } from './laneData'
 import { canvasColor, chartColors, useShownTheme } from './theme';
 import type { Playhead } from './playhead';
 import { useLatest } from './useLatest';
+import { legendNumber } from './chartNumbers';
 
 interface PlotData {
   x: number[];
@@ -67,7 +68,7 @@ function Chart({
           },
         ],
         series: [
-          {},
+          { value: legendNumber },
           ...data.series.map((series) => ({
             label: series.label,
             stroke: canvasColor(series.color),
