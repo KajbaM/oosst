@@ -167,6 +167,10 @@ Priority: M (Must) · Milestone: M4 · Ref: 12 §4 · Origin: `docs/archive/04-f
 - **WHEN** a free-training session has 12 shots, the user deletes shot 3, presses Undo and then restores shot 3
 - **THEN** the delete writes a `delete` audit entry, shot 3 has no number and shot 4 becomes number 3, Undo deletes shot 12, a second delete of shot 12 and a restore of a shot that is not deleted are refused, and after the restore shot 11 is number 11 again
 
+#### Scenario: Changes of a discarded session
+- **WHEN** a session is discarded, its undo window is open, and a client deletes, excludes or corrects a shot (`crates/oosst-station/src/session_actor/tests_runtime.rs`, `web/e2e/live.spec.ts`)
+- **THEN** the station refuses the change with 409 and changes nothing, the Live view shows no control that changes a shot, and after the undo of the discard the totals agree with the shots
+
 #### Scenario: Undo renumbers the next shot
 - **WHEN** a session has practice shots 1, 2 and 3, the user presses Undo, and the shooter fires one more shot
 - **THEN** every view shows the new shot as number 3, and no view shows the number 4

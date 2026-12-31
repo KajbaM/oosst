@@ -6,6 +6,7 @@ import ReadinessIndicator from './ReadinessIndicator';
 import {
   READINESS_BANNER_ID,
   readinessLine,
+  acceptsShotEdits,
   sessionRuns,
   topBarIndicator,
   withReadinessLine,
@@ -469,7 +470,9 @@ export default function App() {
   );
 
   const nudgeAvailable =
-    Boolean(snapshot.session_id) && !['ended', 'recovered'].includes(snapshot.status) && can('calib.nudge');
+    Boolean(snapshot.session_id) &&
+    !['ended', 'recovered', 'discarded'].includes(snapshot.status) &&
+    can('calib.nudge');
 
   // FR-UI-003: one key listener. App, the target and the nudge pad handle the actions.
   useGlobalShortcuts(bindings, capturingKey, view);
@@ -599,10 +602,11 @@ export default function App() {
     sampleTimes,
     sighter: snapshot.shot_kind === 'sighter',
   };
+  const shotEdits = acceptsShotEdits(snapshot);
   const shotTableProps: CoachPanelContext['shotTable'] = {
     shots: showDeleted ? snapshot.shots : activeShots,
-    onEdit: snapshot.session_id && can('shot.delete') ? editShot : undefined,
-    onExclude: snapshot.session_id && can('shot.exclude') ? excludeShot : undefined,
+    onEdit: shotEdits && can('shot.delete') ? editShot : undefined,
+    onExclude: shotEdits && can('shot.exclude') ? excludeShot : undefined,
     metrics: liveMetrics,
     running: snapshot.status === 'running',
     mode: scoreMode,
@@ -868,7 +872,7 @@ export default function App() {
                   <Plus size={16} /> {t('app.newSession')}
                 </button>
               ) : null}
-              {snapshot.session_id && correctedShot && !correctionPoint && can('calib.last_shot') && (
+              {shotEdits && correctedShot && !correctionPoint && can('calib.last_shot') && (
                 <button
                   className="button button-secondary secondary-action"
                   title={t('app.moveLastShotWhere')}
@@ -1048,7 +1052,9 @@ export default function App() {
                                   : undefined
                               }
                               onRestore={
-                                can('shot.restore') ? (shotId) => editShot('shot.restore', shotId) : undefined
+                                shotEdits && can('shot.restore')
+                                  ? (shotId) => editShot('shot.restore', shotId)
+                                  : undefined
                               }
                             />
                             <ShotTable {...shotTableProps} />

@@ -4,6 +4,7 @@ import { t, type MessageKey } from '../i18n';
 import NudgePad, { type ZeroScope } from '../NudgePad';
 import ShotCorrection, { type CorrectionScope } from '../ShotCorrection';
 import { useAppSetting } from '../appSettings';
+import { acceptsShotEdits, sessionRuns } from '../readiness';
 import { settingAt } from '../settingsSchema';
 import { shotsOnFace } from '../sessionFace';
 import LiveTargetView from '../LiveTargetView';
@@ -66,10 +67,10 @@ export default function CalibrationPanel({ context }: CoachPanelProps) {
   const lastShot = shotsOnFace(shots.slice(-1), snapshot.faces, snapshot.target_id).at(0);
   // Another last shot (or session): the point was for the former shot.
   const [point, setPoint] = useStateOf<AimPoint | null>(`${snapshot.session_id} ${lastShot?.number}`, null);
-  const live = Boolean(snapshot.session_id) && snapshot.status !== 'ended' && snapshot.status !== 'recovered';
+  const live = sessionRuns(snapshot) && snapshot.status !== 'discarded';
   const nudge = access.nudge && live;
   const mpiZero = access.mpiZero && live;
-  const lastShotCorrection = access.lastShot && Boolean(snapshot.session_id) && lastShot && target;
+  const lastShotCorrection = access.lastShot && acceptsShotEdits(snapshot) && lastShot && target;
 
   async function runMpiZero(event: FormEvent) {
     event.preventDefault();

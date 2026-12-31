@@ -25,7 +25,7 @@ impl SessionState {
     /// `Ok` when the command is allowed. The commands with a shot id get
     /// only the status check here; `edit_shot` checks the shot.
     pub(crate) fn check(&self, t: i64, command: &Command) -> Result<(), SessionError> {
-        use SessionStatus::{Created, Discarded, Ended, Paused, Recovered, Running};
+        use SessionStatus::{Created, Discarded, Ended, Paused, Running};
         match command {
             Command::Start => self.require(&[Created], "start"),
             Command::Cancel => self.require(&[Created], "cancel"),
@@ -113,7 +113,7 @@ impl SessionState {
                 }
             }
             Command::Undo => {
-                self.require(&[Running, Paused, Ended, Recovered], "shot edit")?;
+                self.check_shot_edit()?;
                 self.last_valid_shot()
                     .map(|_| ())
                     .ok_or(SessionError::NothingToUndo)
@@ -123,11 +123,16 @@ impl SessionState {
             | Command::Exclude { .. }
             | Command::Include { .. }
             | Command::ChangeKind { .. }
-            | Command::Rescore { .. } => {
-                self.require(&[Running, Paused, Ended, Recovered], "shot edit")
-            }
+            | Command::Rescore { .. } => self.check_shot_edit(),
             Command::Shot(_) => Ok(()),
         }
+    }
+
+    /// The states in which a shot can change: delete, restore, exclude,
+    /// include, change of the kind and a new score (FR-SES-006, FR-CAL-011).
+    pub fn check_shot_edit(&self) -> Result<(), SessionError> {
+        use SessionStatus::{Ended, Paused, Recovered, Running};
+        self.require(&[Running, Paused, Ended, Recovered], "shot edit")
     }
 
     /// True when `command` at `now_us` would succeed: the same result as

@@ -1794,8 +1794,12 @@ test('E2E-01 FR-SCO-005 ten simulated shots give the shot list, scores and core 
   await summary.getByRole('button', { name: 'Discard session' }).click();
   const toast = page.getByRole('status', { name: 'Session discarded' });
   await expect(toast).toBeVisible();
+  // FR-SES-006: a discarded session has no controls that change a shot.
+  const edits = page.getByRole('button', { name: /^(Exclude|Delete) shot 1\b|^Adjust last shot$/ });
+  await expect(edits).toHaveCount(0);
   await toast.getByRole('button', { name: 'Undo discard' }).click();
   await expect(page.getByText('ENDED', { exact: true })).toBeVisible();
+  await expect(edits).toHaveCount(3);
   expect((await runtimeSnapshot(request)).status).toBe('ended');
 });
 

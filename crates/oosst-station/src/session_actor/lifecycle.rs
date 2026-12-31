@@ -866,6 +866,7 @@ pub(super) fn available_actions(engine: &SessionState) -> SessionActions {
         skip: can(EngineCommand::Skip),
         target_confirm: can(EngineCommand::ConfirmTargetSwap),
         undo: can(EngineCommand::Undo),
+        shot_edit: Some(engine.check_shot_edit().is_ok()),
         discard: can(EngineCommand::Discard { confirm: true }),
         discard_undo: can(EngineCommand::UndoDiscard),
     }

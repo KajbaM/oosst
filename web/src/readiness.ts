@@ -179,6 +179,11 @@ export function sessionRuns(snapshot: Pick<Snapshot, 'session_id' | 'status'>): 
   return Boolean(snapshot.session_id) && snapshot.status !== 'ended' && snapshot.status !== 'recovered';
 }
 
+/** Whether the station accepts a change of a shot now: not in a discarded session (FR-SES-006). */
+export function acceptsShotEdits({ session_id, actions }: Pick<Snapshot, 'session_id' | 'actions'>): boolean {
+  return Boolean(session_id) && actions?.shot_edit !== false;
+}
+
 /** The level of the indicator, as the footer levels (FR-UI-001). */
 export type IndicatorLevel = 'ok' | 'warn' | 'error' | 'unknown';
 
