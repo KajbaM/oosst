@@ -31,3 +31,21 @@ export function acceptDecimalComma(page: Document): void {
   page.addEventListener('beforeinput', (event) => put(event, event.data), true);
   page.addEventListener('paste', (event) => put(event, event.clipboardData?.getData('text')), true);
 }
+
+/**
+ * Lets the wheel scroll the page also over the number field that has the
+ * focus (NFR-USA-012). Chromium changes the value of such a field and does
+ * not scroll, so a user who wants to scroll changes a setting. The field
+ * loses the focus, and the typed value applies as with the Tab key.
+ */
+export function keepValueOnWheel(page: Document): void {
+  page.addEventListener(
+    'wheel',
+    (event) => {
+      const field = event.target;
+      if (field instanceof HTMLInputElement && field.type === 'number' && field === page.activeElement)
+        field.blur();
+    },
+    { capture: true, passive: true },
+  );
+}

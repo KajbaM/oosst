@@ -235,3 +235,12 @@ Priority: M (Must) · Milestone: M9 · Ref: 13 §1
 #### Scenario: Comma in a longer text
 - **WHEN** the keyboard of a phone or a paste gives `7,25` in one step (`web/e2e/tools.spec.ts`)
 - **THEN** the field has the value 7.25
+
+### Requirement: NFR-USA-012 The mouse wheel does not change a value
+The mouse wheel SHALL scroll the page when the pointer is on a number field, also when the field has the focus. The wheel SHALL NOT change the value of the field.
+
+Priority: M (Must) · Milestone: M9 · Ref: 13 §1
+
+#### Scenario: Wheel over the selected field
+- **WHEN** a number field has the focus, the pointer is on it, and the user turns the wheel (`web/e2e/tools.spec.ts`)
+- **THEN** the page scrolls, and the field keeps its value

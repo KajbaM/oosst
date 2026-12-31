@@ -70,6 +70,21 @@ test('nfr_usa_011: a number field takes a decimal comma', async ({ page }) => {
   await expect(field).toHaveValue('7.25');
 });
 
+/** Chromium changed the value of the field and did not scroll. */
+test('nfr_usa_012: the wheel does not change a number field', async ({ page }) => {
+  await page.setViewportSize({ width: 820, height: 420 });
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'Tools' }).click();
+  const field = page.getByLabel('Practice distance (m)').first();
+  await field.fill('5');
+  await field.hover();
+  const top = async () => (await field.boundingBox())?.y ?? 0;
+  const start = await top();
+  await page.mouse.wheel(0, 60);
+  await expect.poll(top).toBeLessThan(start);
+  await expect(field).toHaveValue('5');
+});
+
 test('FR-TOOL-002 FR-TOOL-003 FR-TOOL-004 tools tab calculators', async ({ page }) => {
   await page.goto('/');
   await page.evaluate(() => {
