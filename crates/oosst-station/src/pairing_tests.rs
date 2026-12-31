@@ -709,8 +709,17 @@ async fn fr_hub_003_hub_pairs_by_pin_keeps_the_token_and_sees_a_revoke() {
     assert_eq!(body["error"]["details"]["remaining"], 4);
     let (status, body, _) = post(hub, "/api/v1/hub/stations/s-9/pair", &json!({"pin": pin})).await;
     assert_eq!((status, error_code(&body)), (404, "not_found"), "{body}");
-    let (status, body, _) = post(hub, pair, &json!({"pin": ""})).await;
-    assert_eq!((status, error_code(&body)), (400, "invalid_args"), "{body}");
+
+    // A text that is not a PIN never gets to the station: the attempt after
+    // it in the same second would get 429, and 4 attempts still remain.
+    rig.clock.advance(Duration::from_secs(1));
+    for text in ["", "12345", "1234567", "12a456", "123 456", "１２３４５６"] {
+        let (status, body, _) = post(hub, pair, &json!({"pin": text})).await;
+        assert_eq!((status, error_code(&body)), (400, "invalid_args"), "{body}");
+    }
+    let (status, body, _) = post(hub, pair, &json!({"pin": wrong(&pin)})).await;
+    assert_eq!(status, 409, "{body}");
+    assert_eq!(body["error"]["details"]["remaining"], 3);
 
     // The right PIN: the hub is a coach client of the station.
     rig.clock.advance(Duration::from_secs(1));

@@ -44,7 +44,7 @@ pub const TOKENS_SCHEMA: &str = "oosst.hub_tokens.v1";
 const FALLBACK_CLIENT_ID: &str = "oosst-hub";
 /// The client name of the hub on the station.
 const CLIENT_NAME: &str = "OOSST hub";
-/// The longest PIN and token that the hub accepts.
+/// The longest token that the hub accepts.
 const MAX_SECRET: usize = 512;
 
 /// The token of one station.
@@ -212,11 +212,12 @@ pub async fn pair(
 ) -> Result<Json<Value>, ApiError> {
     let discovery = Arc::clone(discovery(&state)?);
     let pin = body.pin.trim();
-    if pin.is_empty() || pin.len() > MAX_SECRET {
+    // A typing error must not cost one of the few attempts at the station.
+    if !crate::pairing::is_pin(pin) {
         return Err(ApiError::new(
             StatusCode::BAD_REQUEST,
             "invalid_args",
-            "type the PIN of the station",
+            "type the 6-digit PIN of the station",
         )
         .with_details(json!({"field": "pin"})));
     }

@@ -386,6 +386,10 @@ Priority: S (Should) · Milestone: - · Ref: 17 §2 · Origin: project owner req
 - **WHEN** the user selects a station on the hub and types the PIN that the station shows
 - **THEN** the hub stores the token for that station id, and connects to the station after a restart of the hub without a new PIN
 
+#### Scenario: Text that is not a PIN
+- **WHEN** the user types `12a4` or pastes `123 456` in the PIN field of a lane (`web/src/hub/PairForm.test.ts`), or a client sends `12345` to the pair route of the hub (`crates/oosst-station/src/pairing_tests.rs`)
+- **THEN** the field shows "Enter the 6-digit PIN." for `12a4` and sends `123456` for `123 456`, the route answers 400 `invalid_args`, and the station counts no attempt for `12a4` and `12345`
+
 #### Scenario: Token revoked on the station
 - **WHEN** the owner of the station revokes the hub client (FR-NET-006)
 - **THEN** the hub shows the lane as "Not paired" and sends no more commands to it

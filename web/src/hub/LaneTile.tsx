@@ -1,5 +1,5 @@
 import { ExternalLink } from 'lucide-react';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { errorMessage, requestJson } from '../api';
 import { useCanvasRevision } from '../canvasRestore';
 import { hasMessage, t, type MessageKey } from '../i18n';
@@ -34,6 +34,7 @@ import {
 import type { LaneProblem } from './rangeModel';
 import { useLoad } from '../useLoad';
 import type { BoardLane } from './boardModel';
+import PairForm from './PairForm';
 import TimeLeft from './TimeLeft';
 
 /** The repaint interval of a tile. */
@@ -90,49 +91,6 @@ function drawLane(canvas: HTMLCanvasElement, target: Target | null, lane: LaneSt
     context.arc(x, y, (projectileMm * geometry.scale) / 2, 0, Math.PI * 2);
     context.fill();
   }
-}
-
-function PairForm({ station, onPaired }: { station: HubStation; onPaired: () => void }) {
-  const [pin, setPin] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    setBusy(true);
-    setError(null);
-    requestJson(`/api/v1/hub/stations/${encodeURIComponent(station.station_id)}/pair`, {
-      method: 'POST',
-      body: JSON.stringify({ pin: pin.trim() }),
-    })
-      .then(() => {
-        setPin('');
-        onPaired();
-      })
-      .catch((reason: unknown) => setError(errorMessage(reason)))
-      .finally(() => setBusy(false));
-  };
-  return (
-    <form className="hub-pair" onSubmit={submit}>
-      <label>
-        {t('hub.pinLabel')}
-        <input
-          inputMode="numeric"
-          autoComplete="off"
-          value={pin}
-          onChange={(event) => setPin(event.target.value)}
-          aria-label={t('hub.pinFor', { name: station.name })}
-        />
-      </label>
-      <button type="submit" disabled={busy || !pin.trim()}>
-        {t('hub.pair')}
-      </button>
-      {error && (
-        <p className="hub-error" role="alert">
-          {error}
-        </p>
-      )}
-    </form>
-  );
 }
 
 /** Removes a station that is not connected from the list of the hub. */

@@ -1,7 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Crosshair, Link2 } from 'lucide-react';
 import { t } from './i18n';
-import { PIN_PATTERN, completePairing, oneTimeToken, storedClientName, type PairedRole } from './pairing';
+import {
+  PIN_PATTERN,
+  completePairing,
+  oneTimeToken,
+  pinDigits,
+  storedClientName,
+  type PairedRole,
+} from './pairing';
 import './NetworkSettings.css';
 
 /**
@@ -67,9 +74,8 @@ export default function PairPage() {
                   aria-label={t('pair.pin')}
                   inputMode="numeric"
                   autoComplete="one-time-code"
-                  maxLength={6}
                   value={pin}
-                  onChange={(event) => setPin(event.target.value.trim())}
+                  onChange={(event) => setPin(pinDigits(event.target.value))}
                 />
               </label>
             )}

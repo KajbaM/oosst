@@ -49,6 +49,13 @@ pub const ATTEMPT_INTERVAL: Duration = Duration::from_secs(1);
 pub const MAX_TRACKED_IPS: usize = 256;
 /// A one-time token and a client token have 128 random bits.
 const TOKEN_BYTES: usize = 16;
+/// The number of digits of a PIN.
+const PIN_DIGITS: usize = 6;
+
+/// True when `text` has the form of a PIN: exactly 6 digits.
+pub fn is_pin(text: &str) -> bool {
+    text.len() == PIN_DIGITS && text.bytes().all(|byte| byte.is_ascii_digit())
+}
 
 /// The time source of the pairing module.
 pub trait Clock: Send + Sync {
