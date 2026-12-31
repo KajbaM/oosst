@@ -109,7 +109,7 @@ Priority: S (Should) · Milestone: M6 · Ref: 10 §6.2 · Origin: `docs/archive/
 - **THEN** each frame with 1.2 % is sharp, and no frame with 2.5 % is sharp
 
 ### Requirement: FR-CAL-004 Scale modes locked/auto/manual
-The scale modes `locked` and `manual` SHALL use `s_locked`, for its image size only. `auto` SHALL use the running estimate, or refuse a transform without one. The lock step SHALL set s_locked = median(r) / R_ref (R_ref: the black radius) from the first window of ≥ 100 valid detections over ≥ 1 s, and report the radius spread. "Lock scale" SHALL refuse a disc below the tracking gate.
+The scale modes `locked` and `manual` SHALL use `s_locked`, for its image size only. `auto` SHALL use the running estimate, or refuse a transform without one. The lock step SHALL set s_locked = median(r) / R_ref (the black radius) from ≥ 100 valid detections over ≥ 1 s, report the spread, and repeat this until the spread is ≤ 2 %. "Lock scale" SHALL refuse a disc below the gate.
 
 Priority: M (Must) · Milestone: M6 · Ref: 10 §4.2, §6.3 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -132,6 +132,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 10 §4.2, §6.3 · Origin: `docs/arc
 #### Scenario: Spread limit
 - **WHEN** the radii spread evenly by ±1.5 %, and then by ±3 %
 - **THEN** the first spread is below 2 % and stable without a warning, the second spread is between 2 % and 4 % with a warning that contains "lighting" and "focus", and the warning does not block the result
+
+#### Scenario: A gun that comes up during the measurement
+- **WHEN** the radius changes during the first window, so that its spread is above 2 %, and the user then holds still (`crates/oosst-core/src/wizard/scale.rs`)
+- **THEN** a later window with a smaller spread replaces the result without an action of the user, the warning goes away, and a stable result does not change after that
 
 #### Scenario: Station scale lock and radius gate
 - **WHEN** the station runs the scale-lock step on a simulated camera at 2.0 px/mm and the user accepts (`crates/oosst-station/tests/calibration_wizard.rs`)
