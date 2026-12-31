@@ -221,6 +221,17 @@ impl PreviewFraming {
     }
 }
 
+/// The parts of a picture for the HTTP server. The server takes up to 16
+/// parts before the connection has room for them. A picture in 16 parts thus
+/// holds the next one back, so a client with a weak Wi-Fi signal does not
+/// get pictures that are seconds old (NFR-LAT-002).
+fn picture_parts(picture: Vec<u8>) -> impl Iterator<Item = bytes::Bytes> {
+    const PARTS: usize = 16;
+    let mut rest = bytes::Bytes::from(picture);
+    let size = rest.len().div_ceil(PARTS).max(1);
+    std::iter::from_fn(move || (!rest.is_empty()).then(|| rest.split_to(size.min(rest.len()))))
+}
+
 pub(crate) async fn camera_preview(
     State(state): State<AppState>,
     Path(id): Path<String>,
@@ -242,7 +253,7 @@ pub(crate) async fn camera_preview(
         )
             .into_response();
     };
-    let (frames, mut receiver) = mpsc::channel::<Result<Vec<u8>, String>>(2);
+    let (frames, mut receiver) = mpsc::channel::<Result<Vec<u8>, String>>(1);
     let settings = Arc::clone(&state.camera_settings);
     tokio::task::spawn_blocking(move || {
         let _slot = slot;
@@ -279,7 +290,9 @@ pub(crate) async fn camera_preview(
                 Ok(frame) => {
                     let (before, after) = framing.around(frame.len());
                     yield Ok::<bytes::Bytes, std::io::Error>(before);
-                    yield Ok(bytes::Bytes::from(frame));
+                    for part in picture_parts(frame) {
+                        yield Ok(part);
+                    }
                     if !after.is_empty() {
                         yield Ok(bytes::Bytes::from_static(after));
                     }
@@ -408,4 +421,21 @@ pub(crate) async fn camera_set_zero(
     serde_json::to_value(calibration)
         .map(Json)
         .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::picture_parts;
+
+    /// NFR-LAT-002: a picture has at most 16 parts, and no byte is lost.
+    #[test]
+    fn nfr_lat_002_the_parts_of_a_picture_are_the_picture() {
+        for size in [0_usize, 1, 15, 16, 17, 4095, 40_001] {
+            let picture: Vec<u8> = (0..size).map(|index| (index % 251) as u8).collect();
+            let parts: Vec<_> = picture_parts(picture.clone()).collect();
+            assert!(parts.len() <= 16, "{size} bytes: {} parts", parts.len());
+            assert!(parts.iter().all(|part| !part.is_empty()));
+            assert_eq!(parts.concat(), picture);
+        }
+    }
 }
