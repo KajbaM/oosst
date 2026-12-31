@@ -441,6 +441,10 @@ Priority: M (Must) · Milestone: M5 · Ref: 10 §6.6 · Origin: `docs/archive/04
 - **WHEN** the user enters the zero (1, −1) mm in a camera session (`crates/oosst-station/src/ws_calibration_tests.rs`)
 - **THEN** a version with reason `manual` and zero (1, −1) mm becomes current
 
+#### Scenario: Zero entry in Settings during a session
+- **WHEN** the user moves the zero by −1 mm in Settings while a session uses the camera and the target, and then moves the last shot to (0, 0) mm (`crates/oosst-station/tests/mpi_zero.rs`)
+- **THEN** the session has the first change with the scope `from_now`, no shot moves with it, and the new zero is the zero of the last shot minus its position
+
 #### Scenario: Zero change scope
 - **WHEN** a nudge up of 0.5 mm has scope `from_now`, and then a zero change moves the shot at (3, −1) mm with scope `session` (`crates/oosst-station/src/session_actor/tests.rs`)
 - **THEN** the recorded shot keeps its position after the nudge and later aims move by 0.5 mm, and after the session change the shot is at (0, 0) mm with 109 tenths

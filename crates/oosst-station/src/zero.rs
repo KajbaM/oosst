@@ -52,7 +52,7 @@ static CHANGE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 /// zero change. The next zero change waits until this value is dropped, so
 /// keep it until the new Z is stored.
 pub(crate) struct ZeroBase {
-    _turn: tokio::sync::MutexGuard<'static, ()>,
+    _turn: Turn,
     session_id: String,
     target_id: String,
     /// The selected camera of a camera session. Z is in its calibration.
@@ -64,7 +64,13 @@ pub(crate) struct ZeroBase {
 /// current calibration version, else of the camera calibration.
 /// Simulator sessions start from the session zero.
 pub(crate) async fn zero_base(state: &AppState) -> Result<ZeroBase, ApiError> {
-    let turn = CHANGE.lock().await;
+    zero_base_in(state, CHANGE.lock().await).await
+}
+
+/// The turn of one zero change. The next change waits for it.
+type Turn = tokio::sync::MutexGuard<'static, ()>;
+
+async fn zero_base_in(state: &AppState, turn: Turn) -> Result<ZeroBase, ApiError> {
     let current = snapshot(state).await?;
     let Some(session_id) = current.session_id.clone() else {
         return Err((StatusCode::CONFLICT, "No session is active".to_owned()));
@@ -165,14 +171,28 @@ pub async fn change_zero(
 ) -> Result<Json<Value>, ApiError> {
     let scope = request.scope.unwrap_or_else(|| default_scope(&state));
     let base = zero_base(&state).await?;
+    let (plan, camera_zero) = change_from(&state, &base, request.change, scope).await?;
+    let session = snapshot(&state).await?;
+    Ok(Json(
+        json!({"correction": plan, "camera_zero": camera_zero, "session": session}),
+    ))
+}
+
+/// Changes the zero of the session of `base` and stores the new zero.
+async fn change_from(
+    state: &AppState,
+    base: &ZeroBase,
+    change: ZeroChange,
+    scope: CorrectionScope,
+) -> Result<(CorrectionPlan, Value), ApiError> {
     let zero_old = base.zero_old;
-    let zero_new = zero_after_change(zero_old, request.change).map_err(|error| {
+    let zero_new = zero_after_change(zero_old, change).map_err(|error| {
         (
             StatusCode::BAD_REQUEST,
             format!("Invalid zero change: {error:?}"),
         )
     })?;
-    let plan = ask(&state, |reply| Command::ChangeZero {
+    let plan = ask(state, |reply| Command::ChangeZero {
         zero_old,
         zero_new,
         scope,
@@ -180,15 +200,54 @@ pub async fn change_zero(
     })
     .await?
     .map_err(|message| (StatusCode::CONFLICT, message))?;
-    let reason = match request.change {
+    let reason = match change {
         ZeroChange::Nudge { .. } => VersionReason::Nudge,
         ZeroChange::Set { .. } => VersionReason::Manual,
     };
-    let camera_zero = store_zero(&state, &base, &plan, reason).await?;
-    let session = snapshot(&state).await?;
-    Ok(Json(
-        json!({"correction": plan, "camera_zero": camera_zero, "session": session}),
-    ))
+    let camera_zero = store_zero(state, base, &plan, reason).await?;
+    Ok((plan, camera_zero))
+}
+
+/// The result of [`set_in_session`].
+pub(crate) enum TypedZero {
+    /// The session and the calibration have the zero.
+    Applied,
+    /// No active session uses the camera and the target. The caller stores
+    /// the zero and keeps the turn until then.
+    NoSession(Turn),
+}
+
+/// Applies a zero that the user typed in Settings as a change from now on,
+/// when an active session uses the camera `device` and the target. Thus a
+/// later MPI zero or last-shot correction starts from the zero of its shots
+/// (FR-CAL-010, FR-CAL-011, FR-CAL-012).
+pub(crate) async fn set_in_session(
+    state: &AppState,
+    device: &str,
+    target_id: &str,
+    zero: AimPosition,
+) -> Result<TypedZero, ApiError> {
+    let turn = CHANGE.lock().await;
+    let session = snapshot(state).await?;
+    let selected = state.camera_settings.snapshot().selected_device_id;
+    let active = matches!(session.status.as_str(), "created" | "running" | "paused");
+    let uses = session.input_mode == "camera"
+        && session.target_id == target_id
+        && selected.as_deref() == Some(device)
+        && state
+            .camera_settings
+            .calibration_for(device, target_id)
+            .is_some();
+    if !(active && uses) {
+        return Ok(TypedZero::NoSession(turn));
+    }
+    let base = zero_base_in(state, turn).await?;
+    let change = ZeroChange::Set {
+        x_mm: zero.x_mm,
+        y_mm: zero.y_mm,
+    };
+    change_from(state, &base, change, CorrectionScope::FromNow).await?;
+    Ok(TypedZero::Applied)
 }
 
 /// The zero of the session `session_id`, for the hole detection. None when

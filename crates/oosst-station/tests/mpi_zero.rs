@@ -175,3 +175,49 @@ async fn fr_coach_008_mpi_zero_command_stores_an_mpi_version() {
     drop(station);
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+/// FR-CAL-011, FR-CAL-012: a zero that the user types in Settings during a
+/// session does not count twice in a later last-shot correction.
+#[tokio::test]
+async fn fr_cal_011_a_correction_after_a_typed_zero_starts_from_the_zero_of_the_shot() {
+    let folder = folder("typed");
+    let scenario = scenario(&folder);
+    let station = start(&folder, &["--simulate", &scenario]).await;
+    let port = station.port;
+    let body = json!({"title": "Typed zero", "target_id": TARGET, "input_mode": "camera"});
+    request(port, "POST", "/api/v1/session", Some(body)).await;
+    let before = wait_for_shots(port, 3).await;
+    let zero_old = current_zero(port).await;
+
+    let body =
+        json!({"target_id": TARGET, "zero_x_mm": zero_old[0] - 1.0, "zero_y_mm": zero_old[1]});
+    let path = "/api/v1/devices/cameras/oosst-sim-camera/calibration/zero";
+    let typed = request(port, "PUT", path, Some(body)).await;
+    assert!(
+        (number(&typed["zero_x_mm"]) - (zero_old[0] - 1.0)).abs() < 1e-9,
+        "{typed}"
+    );
+    // The session knows the change, and no shot moves.
+    let session = request(port, "GET", "/api/v1/session", None).await;
+    let correction = &session["corrections"][0];
+    assert_eq!(correction["scope"], "from_now", "{session}");
+    assert_eq!(number(&correction["dx_mm"]), -1.0, "{correction}");
+    let shots = session["shots"].as_array().expect("shots");
+    for (old, new) in before.iter().zip(shots) {
+        assert_eq!(old["x_mm"], new["x_mm"]);
+    }
+
+    let last = shots.last().expect("shot");
+    let body = json!({"x_mm": 0, "y_mm": 0, "scope": "from_shot"});
+    request(port, "POST", "/api/v1/session/correct-shot", Some(body)).await;
+    let zero = current_zero(port).await;
+    for (axis, old, new) in [
+        ("x_mm", zero_old[0], zero[0]),
+        ("y_mm", zero_old[1], zero[1]),
+    ] {
+        let want = old - number(&last[axis]);
+        assert!((new - want).abs() < 1e-9, "{axis}: {new}, want {want}");
+    }
+    drop(station);
+    let _ = std::fs::remove_dir_all(&folder);
+}
