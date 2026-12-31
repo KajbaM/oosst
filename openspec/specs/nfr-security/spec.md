@@ -71,7 +71,7 @@ Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-re
 
 #### Scenario: Memory of a session file import
 - **WHEN** a client sends a large file to the session file import (`crates/oosst-station/src/session_upload.rs`)
-- **THEN** the station writes it part by part to a temporary folder that only its user can read; it keeps nothing of a file without the header of a SQLite database and answers 400 `invalid_args`; a file above 1 GiB gets 413 `too_large`; the folder is gone after the import and when the client goes away
+- **THEN** the station writes it part by part to a folder next to the library that only its user can read (the temporary folder of the OS can be in the memory); it keeps nothing of a file without the header of a SQLite database and answers 400 `invalid_args`; a file above 1 GiB gets 413 `too_large`; the folder is gone after the import and when the client goes away, and the next start deletes the folder of an import that a power cut stopped
 
 #### Scenario: Wrong file in an import of the page
 - **WHEN** the user selects a file above 2 MiB for an import of presets, targets, settings or comparison results, a file that is not a SQLite database for the session import, or a file that the browser cannot read (`web/src/importFile.test.ts`, `web/e2e/settingsFile.spec.ts`)

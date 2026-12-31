@@ -55,7 +55,7 @@ pub enum Start {
 }
 
 /// `<library><suffix>`, for example `oosst.db.lock`.
-fn beside(library: &Path, suffix: &str) -> PathBuf {
+pub(crate) fn beside(library: &Path, suffix: &str) -> PathBuf {
     let mut name = library.as_os_str().to_owned();
     name.push(suffix);
     PathBuf::from(name)
@@ -73,8 +73,9 @@ async fn acquire_within(library: &Path, wait: Duration) -> Start {
     loop {
         match try_lock(&beside(library, ".lock")) {
             Ok(Some(file)) => {
-                // The file of a station that crashed.
+                // The files of a station that crashed.
                 let _ = std::fs::remove_file(&port_file);
+                crate::session_upload::remove_leftovers(library);
                 return Start::Free(LibraryLock {
                     _file: Some(file),
                     port_file,
