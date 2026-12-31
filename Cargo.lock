@@ -1306,6 +1306,7 @@ dependencies = [
  "oosst-codec",
  "oosst-core",
  "qrcode",
+ "rand_chacha 0.10.1",
  "rusqlite",
  "rust-embed",
  "schemars",
