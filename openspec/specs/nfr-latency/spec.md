@@ -43,6 +43,10 @@ Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-re
 - **WHEN** a client connects to the station (`crates/oosst-station/src/network.rs`)
 - **THEN** the connection has `TCP_NODELAY`, so an `aim` message does not wait until the client confirms the message before it
 
+#### Scenario: Preview on a slow network
+- **WHEN** a client of a Linux station opens the camera preview and does not read it for 3 s (`crates/oosst-station/tests/preview_limits.rs`)
+- **THEN** at most 8 pictures wait for the client, the station leaves out the others and counts them, so the client then gets a new picture and not pictures that are seconds old
+
 ### Requirement: NFR-LAT-003 Audio input buffering (device and adapter) ≤ 20 ms
 The station SHALL request an audio input buffer of at most 20 ms (device periods) and SHALL add no buffer in the adapter: each period goes to the worker queue in the device callback. The audio status SHALL report the requested buffer.
 

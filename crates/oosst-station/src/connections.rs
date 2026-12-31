@@ -46,6 +46,10 @@ pub const GONE_AFTER: Duration = Duration::from_secs(60);
 /// hub waits for the file of a lane, and the other lanes wait for the hub.
 pub const LANE_GONE_AFTER: Duration = Duration::from_secs(15);
 
+/// The most data of a connection that waits in the system (NFR-LAT-002).
+#[cfg(target_os = "linux")]
+const UNSENT_BYTES: u32 = 16 * 1024;
+
 /// The number of open connections of each LAN address.
 pub type Open = Arc<Mutex<BTreeMap<IpAddr, usize>>>;
 
@@ -84,6 +88,7 @@ impl Listener for Connections {
             };
             crate::network::no_send_delay(&stream);
             end_when_gone(&stream, GONE_AFTER);
+            keep_send_queue_short(&stream);
             return (
                 Connection {
                     stream,
@@ -97,6 +102,20 @@ impl Listener for Connections {
     fn local_addr(&self) -> io::Result<SocketAddr> {
         self.listener.local_addr()
     }
+}
+
+/// Limits the data that the system takes and has not sent yet. Without the
+/// limit, it takes some 100 kB for a device with a weak Wi-Fi signal, and
+/// the preview is then seconds old. With the limit, the frames wait in the
+/// station, which leaves out the old ones. Windows has no such option. A
+/// failure is logged (A10): the connection works.
+fn keep_send_queue_short(stream: &TcpStream) {
+    #[cfg(target_os = "linux")]
+    if let Err(error) = SockRef::from(stream).set_tcp_notsent_lowat(UNSENT_BYTES) {
+        tracing::warn!(%error, "could not limit the send queue of a connection");
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = stream;
 }
 
 /// Lets the system end the connection when the peer does not answer for
@@ -274,6 +293,15 @@ mod tests {
     async fn nfr_lat_002_an_accepted_connection_sends_at_once() {
         let (accepted, _client) = accepted().await;
         assert!(accepted.stream.nodelay().expect("option"));
+    }
+
+    /// NFR-LAT-002: old data does not wait in the system.
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn nfr_lat_002_an_accepted_connection_has_a_short_send_queue() {
+        let (accepted, _client) = accepted().await;
+        let socket = SockRef::from(&accepted.stream);
+        assert_eq!(socket.tcp_notsent_lowat().expect("option"), UNSENT_BYTES);
     }
 
     /// NFR-REL-016: the system ends the connection of a device that is
