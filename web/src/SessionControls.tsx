@@ -16,9 +16,11 @@ interface Props {
 /**
  * The session controls of the Live view and of the Coach view (docs/13
  * §5.1, §5.2). Each button sends a session command. A button is hidden
- * when the session state or the role does not allow its command. The
- * view puts its own controls before these controls. A `secondary-action` is
- * behind "More controls" on a phone (FR-UI-007).
+ * when the session state or the role does not allow its command. "Undo
+ * shot" stays in its place without a shot, so the first shot does not move
+ * the other buttons away from the pointer (FR-LIVE-006). The view puts its
+ * own controls before these controls. A `secondary-action` is behind "More
+ * controls" on a phone (FR-UI-007).
  */
 export default function SessionControls({
   snapshot,
@@ -51,17 +53,16 @@ export default function SessionControls({
           {t('session.cancelSession')}
         </button>
       )}
-      {actions?.undo &&
-        (snapshot.status === 'running' || snapshot.status === 'paused') &&
-        can('shot.undo') && (
-          <button
-            className="button button-secondary secondary-action"
-            title={t('session.deleteLastValidShot')}
-            onClick={() => onCommand('shot.undo')}
-          >
-            <Undo2 size={16} /> {t('session.undoShot')}
-          </button>
-        )}
+      {(snapshot.status === 'running' || snapshot.status === 'paused') && can('shot.undo') && (
+        <button
+          className="button button-secondary secondary-action"
+          disabled={!actions?.undo}
+          title={t('session.deleteLastValidShot')}
+          onClick={() => onCommand('shot.undo')}
+        >
+          <Undo2 size={16} /> {t('session.undoShot')}
+        </button>
+      )}
       {actions?.sighter && can('session.sighter') && (
         <button
           className="button button-secondary"

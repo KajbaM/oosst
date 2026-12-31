@@ -106,9 +106,13 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §5.1 · Origin: `docs/archive/04
 - **THEN** the "Distance view" region shows "10.5" with a font size of 72 px or more and "01:05", the target canvas is at least 60 % of the screen width, the page does not scroll, and the Distance mode button closes the view
 
 ### Requirement: FR-LIVE-006 Session controls in the Live view
-The Live view SHALL show the session controls that the session state allows: Start and Cancel in CREATED, Undo shot, Sighters on/off, Preview, Next phase, Pause session or Resume, and End session.
+The Live view SHALL show the session controls that the session state allows: Start and Cancel in CREATED, Undo shot, Sighters on/off, Preview, Next phase, Pause session or Resume, and End session. A control that waits for the first shot SHALL show as disabled, so the shot does not move the other controls.
 
 Priority: M (Must) · Milestone: M5 · Ref: 13 §5.1 · Origin: `docs/archive/04-functional-requirements.md`
+
+#### Scenario: The first shot moves no control
+- **WHEN** a session runs without a shot, and then the first shot comes
+- **THEN** "Undo shot" and "Adjust last shot" show as disabled before the shot and as enabled after it, and "End session" keeps its position
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the user selects Pause session, Resume and End session in a running free-training session

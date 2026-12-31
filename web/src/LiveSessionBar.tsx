@@ -40,8 +40,12 @@ export default function LiveSessionBar({
   onMoreActions: (open: boolean) => void;
   /** Absent when the role or the session state does not allow a new session. */
   onNewSession?: () => void;
-  /** Absent when there is no shot to correct, or the correction shows already. */
-  onAdjustLastShot?: () => void;
+  /**
+   * Absent when the role or the session does not allow a correction. Null
+   * when there is no shot to correct yet, or the correction shows already:
+   * the button is then disabled and keeps its place (FR-LIVE-006).
+   */
+  onAdjustLastShot?: (() => void) | null;
   nudgeAvailable: boolean;
   nudgeOpen: boolean;
   onNudgeOpen: (open: boolean) => void;
@@ -117,11 +121,12 @@ export default function LiveSessionBar({
             <Plus size={16} /> {t('app.newSession')}
           </button>
         )}
-        {onAdjustLastShot && (
+        {onAdjustLastShot !== undefined && (
           <button
             className="button button-secondary secondary-action"
             title={t('app.moveLastShotWhere')}
-            onClick={onAdjustLastShot}
+            disabled={onAdjustLastShot === null}
+            onClick={onAdjustLastShot ?? undefined}
           >
             <MousePointerClick size={16} /> {t('app.adjustLastShot')}
           </button>
