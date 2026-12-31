@@ -2,6 +2,11 @@
 //! one channel. With `max`, the selector takes the channel with the higher
 //! RMS over the last 2 s. With `mix`, it takes the mean of the channels.
 //!
+//! The RMS is the one of the changes between two samples. An input without a
+//! microphone can have a constant offset or mains hum that is larger than the
+//! sound of the other input. The changes have no offset, and 50 Hz is 43 dB
+//! weaker in them than 8 kHz. The detector does not use such low frequencies.
+//!
 //! The selector runs in the audio callback: it does not allocate and it has
 //! a fixed state (A4).
 
@@ -18,9 +23,11 @@ pub struct ChannelSelector {
     block_frames: u64,
     /// Frames in the current block.
     filled: u64,
-    /// Sum of squares per channel of the current block.
+    /// The last sample of each channel. `None` before the first frame.
+    last: Option<[f64; MAX_CHANNELS]>,
+    /// Sum of the squared changes per channel of the current block.
     current: [f64; MAX_CHANNELS],
-    /// Sum of squares per channel of the last [`BLOCKS`] complete blocks.
+    /// Sum of the squared changes per channel of the last [`BLOCKS`] complete blocks.
     blocks: [[f64; MAX_CHANNELS]; BLOCKS],
     next_block: usize,
     /// The channel that `max` uses. It changes only at a block end.
@@ -33,6 +40,7 @@ impl ChannelSelector {
         Self {
             block_frames: u64::from(rate / 10).max(1),
             filled: 0,
+            last: None,
             current: [0.0; MAX_CHANNELS],
             blocks: [[0.0; MAX_CHANNELS]; BLOCKS],
             next_block: 0,
@@ -59,12 +67,17 @@ impl ChannelSelector {
         let used = channels.min(MAX_CHANNELS);
         let mut written = 0;
         for (frame, slot) in interleaved.chunks_exact(channels).zip(out.iter_mut()) {
-            for (index, value) in frame.iter().take(used).enumerate() {
+            let mut now = self.last.unwrap_or_default();
+            for (slot, value) in now.iter_mut().zip(&frame[..used]) {
                 if value.is_finite() {
-                    let value = f64::from(*value);
-                    self.current[index] += value * value;
+                    *slot = f64::from(*value);
                 }
             }
+            for (index, last) in self.last.iter().flatten().enumerate() {
+                let change = now[index] - last;
+                self.current[index] += change * change;
+            }
+            self.last = Some(now);
             *slot = match mode {
                 ChannelMode::Max => frame[self.selected.min(used - 1)],
                 ChannelMode::Mix => frame.iter().take(used).sum::<f32>() / used as f32,
@@ -141,6 +154,25 @@ mod tests {
         // After 2 s more, only right-loud blocks are in the window.
         selector.mono_into(&stereo(0.1, 0.6, 1500), 2, ChannelMode::Max, &mut out);
         assert_eq!(selector.selected(), 1);
+    }
+
+    /// The left input has no microphone, but a constant offset or mains hum.
+    /// The right one has the quiet sound of the range.
+    #[test]
+    fn fr_cap_010_max_ignores_an_offset_and_mains_hum() {
+        let hum = |i: usize| 0.2 * libm::sinf(std::f32::consts::TAU * 50.0 * i as f32 / 48_000.0);
+        let offset = |_: usize| 0.2;
+        let inputs: [&dyn Fn(usize) -> f32; 2] = [&offset, &hum];
+        for left in inputs {
+            let mut selector = ChannelSelector::new(48_000);
+            let input: Vec<f32> = (0..9600)
+                .flat_map(|i| [left(i), if i % 2 == 0 { 0.01 } else { -0.01 }])
+                .collect();
+            let mut out = vec![0.0; 9600];
+            selector.mono_into(&input, 2, ChannelMode::Max, &mut out);
+            assert_eq!(selector.selected(), 1);
+            assert!((out[9599].abs() - 0.01).abs() < 1e-6, "{}", out[9599]);
+        }
     }
 
     #[test]
