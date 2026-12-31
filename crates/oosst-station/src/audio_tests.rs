@@ -414,6 +414,34 @@ fn fr_data_009_dataset_microphone_waits_for_a_slow_worker() {
     sink.wait_for_space(PERIOD);
 }
 
+/// FR-CAP-008 "Loss while the worker ends": the worker that sees the end of
+/// the run also sees its reason. Without the reason it reports no loss.
+#[test]
+fn fr_cap_008_the_reason_of_a_loss_is_there_before_the_run_ends() {
+    let run = run_with(Settings::default());
+    // The stop callback cannot write the reason while another thread reads it.
+    let reader = run.error.read().expect("error");
+    let callback = {
+        let run = Arc::clone(&run);
+        std::thread::Builder::new()
+            .name("stop-callback".to_owned())
+            .spawn(move || device_stopped(&run, "Microphone lost"))
+            .expect("thread")
+    };
+    std::thread::sleep(Duration::from_millis(50));
+    assert!(
+        run.running.load(Ordering::Acquire),
+        "ended without a reason"
+    );
+    drop(reader);
+    callback.join().expect("callback");
+    assert!(!run.running.load(Ordering::Acquire));
+    assert_eq!(
+        run.error.read().expect("error").as_deref(),
+        Some("Microphone lost")
+    );
+}
+
 /// FR-CAP-008: the device link shows the loss before the input closes.
 /// In the Windows 10 and Windows 11 VMs (2026-12-09) the close of a
 /// removed USB microphone blocked for about 2 s, and the loss came 2.0 s to

@@ -199,9 +199,13 @@ pub(super) fn finite_or_null(bits: &AtomicU64) -> Value {
 /// Stops a run because its device stopped, and keeps the reason. A stop
 /// that the station requested (running is already false) keeps no error.
 pub(super) fn device_stopped(run: &AudioRun, reason: &str) {
+    // The worker ends when `running` is false, and then it reads the reason:
+    // without one it reports no loss (FR-CAP-008). So the lock comes first.
+    let mut error = run
+        .error
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     if run.running.swap(false, Ordering::AcqRel) {
-        *run.error
-            .write()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(reason.to_owned());
+        *error = Some(reason.to_owned());
     }
 }
