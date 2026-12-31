@@ -44,6 +44,32 @@ test.afterEach(async ({ page }) => {
   await page.goto('about:blank');
 });
 
+/** A browser with English texts drops the comma: `4,5` gave 45. */
+test('nfr_usa_011: a number field takes a decimal comma', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'Tools' }).click();
+  const field = page.getByLabel('Practice distance (m)').first();
+  for (const [text, value] of [
+    ['4,5', '4.5'],
+    ['4.5', '4.5'],
+    ['-1,25', '-1.25'],
+    ['12', '12'],
+  ]) {
+    await field.fill('');
+    await field.pressSequentially(text);
+    await expect(field, text).toHaveValue(value);
+  }
+  // The keyboard of a phone and a paste give more than one character.
+  await field.fill('');
+  await page.keyboard.insertText('7,25');
+  await expect(field).toHaveValue('7.25');
+  await field.press('ControlOrMeta+a');
+  await field.press('ControlOrMeta+c');
+  await field.fill('');
+  await field.press('ControlOrMeta+v');
+  await expect(field).toHaveValue('7.25');
+});
+
 test('FR-TOOL-002 FR-TOOL-003 FR-TOOL-004 tools tab calculators', async ({ page }) => {
   await page.goto('/');
   await page.evaluate(() => {
