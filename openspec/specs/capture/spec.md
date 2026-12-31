@@ -169,7 +169,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 08 §1 · Origin: `docs/archive/04-f
 - **THEN** the capture thread reads all 400 frames, `pipeline_drops` is above 0, and the processed frames plus `pipeline_drops` are 400
 
 #### Scenario: Exposure read rate
-- **WHEN** a V4L2 camera runs (`crates/oosst-station/src/camera/v4l2.rs`)
+- **WHEN** a V4L2 camera runs (`crates/oosst-station/src/camera/v4l2/exposure.rs`)
 - **THEN** a separate thread reads the exposure time at most one time per second, a frame gets the last value without a wait, and a failed read gives an unknown exposure
 
 #### Scenario: Frame numbers of the station
