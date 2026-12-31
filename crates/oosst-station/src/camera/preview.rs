@@ -109,29 +109,61 @@ impl PreviewLimits {
 /// A `factor` × `factor` box mean of an 8-bit frame. The result is
 /// `width / factor` × `height / factor` (at least 1 × 1); the columns and
 /// rows of an incomplete box at the right and bottom edges are left out.
+///
+/// It first adds the rows of a box, because the compiler does that for many
+/// columns at the same time.
 pub fn downscale_luma(luma: &[u8], width: u32, height: u32, factor: u32) -> (Vec<u8>, u32, u32) {
     let factor = factor.max(1);
     if factor == 1 {
         return (luma.to_vec(), width, height);
     }
     let (out_w, out_h) = ((width / factor).max(1), (height / factor).max(1));
-    let (k, w) = (factor as usize, width as usize);
-    let area = u32::try_from(k * k).unwrap_or(u32::MAX);
-    let mut out = Vec::with_capacity(out_w as usize * out_h as usize);
-    for oy in 0..out_h as usize {
-        for ox in 0..out_w as usize {
-            let mut sum = 0u32;
-            for y in oy * k..(oy * k + k).min(height as usize) {
-                let row = y * w;
-                for x in ox * k..(ox * k + k).min(w) {
-                    sum += u32::from(luma.get(row + x).copied().unwrap_or(0));
-                }
+    let (k, w) = (factor as usize, (width as usize).max(1));
+    let size = out_w as usize * out_h as usize;
+    let mut out = Vec::with_capacity(size);
+    // 257 rows of the value 255 fit. No camera is wide enough for a larger
+    // factor: `preview.max_width` is at least 160.
+    let mut columns = vec![0_u16; w];
+    for rows in luma.chunks(w * k).take(out_h as usize) {
+        columns.fill(0);
+        for row in rows.chunks(w) {
+            for (sum, value) in columns.iter_mut().zip(row) {
+                *sum += u16::from(*value);
             }
-            // Round to the nearest value; the mean of u8 values fits a u8.
-            out.push(u8::try_from((sum + area / 2) / area).unwrap_or(u8::MAX));
+        }
+        match k {
+            2 if w >= 2 => box_means::<2>(&columns, &mut out),
+            3 if w >= 3 => box_means::<3>(&columns, &mut out),
+            4 if w >= 4 => box_means::<4>(&columns, &mut out),
+            _ => {
+                let area = factor * factor;
+                out.extend(columns.chunks(k).take(out_w as usize).map(|cells| {
+                    let sum: u32 = cells.iter().map(|sum| u32::from(*sum)).sum();
+                    rounded_mean(sum, area)
+                }));
+            }
         }
     }
+    out.resize(size, 0);
     (out, out_w, out_h)
+}
+
+/// Writes the mean of each box of `K` columns, whose `K` rows are added. The
+/// constant size makes it several times faster for the usual cameras.
+fn box_means<const K: usize>(columns: &[u16], out: &mut Vec<u8>) {
+    let area = (K * K) as u16;
+    let (boxes, _) = columns.as_chunks::<K>();
+    out.extend(boxes.iter().map(|cells| {
+        let sum: u16 = cells.iter().sum();
+        // The mean of u8 values fits a u8.
+        ((sum + area / 2) / area) as u8
+    }));
+}
+
+/// `sum / area`, rounded to the nearest value. The mean of u8 values fits a
+/// u8.
+fn rounded_mean(sum: u32, area: u32) -> u8 {
+    u8::try_from((sum + area / 2) / area).unwrap_or(u8::MAX)
 }
 
 #[cfg(test)]
@@ -189,5 +221,35 @@ mod tests {
         assert_eq!(downscale_luma(&luma, 4, 2, 1).0, luma.to_vec());
         let (out, w, h) = downscale_luma(&[1, 2, 3, 4, 5, 6], 3, 2, 2);
         assert_eq!((out, w, h), (vec![3], 1, 1));
+    }
+
+    /// The fast code gives the same image as the plain formula, for each
+    /// factor and for sizes that are not a multiple of it.
+    #[test]
+    fn fr_set_001_preview_box_filter_equals_the_plain_formula() {
+        for factor in 1..=9_u32 {
+            for (width, height) in [(1, 1), (2, 9), (7, 3), (16, 12), (37, 23), (64, 40)] {
+                let luma: Vec<u8> = (0..width * height)
+                    .map(|i: u32| (i.wrapping_mul(2_654_435_761) >> 24) as u8)
+                    .collect();
+                let (out, out_w, out_h) = downscale_luma(&luma, width, height, factor);
+                assert_eq!(out_w, (width / factor).max(1));
+                assert_eq!(out_h, (height / factor).max(1));
+                let expected: Vec<u8> = (0..out_w * out_h)
+                    .map(|i| {
+                        let (left, top) = (i % out_w * factor, i / out_w * factor);
+                        let sum: u32 = (top..(top + factor).min(height))
+                            .flat_map(|y| (left..(left + factor).min(width)).map(move |x| (x, y)))
+                            .map(|(x, y)| u32::from(luma[(y * width + x) as usize]))
+                            .sum();
+                        rounded_mean(sum, factor * factor)
+                    })
+                    .collect();
+                assert_eq!(out, expected, "{width}x{height} / {factor}");
+            }
+        }
+        // The brightest image does not overflow.
+        let (out, ..) = downscale_luma(&[255; 64 * 64], 64, 64, 32);
+        assert_eq!(out, vec![255; 4]);
     }
 }
