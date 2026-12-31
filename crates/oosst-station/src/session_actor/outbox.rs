@@ -12,7 +12,7 @@
 //! all other messages and the command answers until the write that contains
 //! them is committed (NFR-REL-001).
 
-use super::{lifecycle, swap, Actor, Command};
+use super::{derived, swap, Actor, Command};
 use crate::{diagnostics, history, session_actor::Snapshot, ServerEvent};
 use oosst_core::session::SessionState;
 use serde_json::json;
@@ -263,7 +263,7 @@ pub(super) fn light_write_allowed(actor: &Actor, saved: &Saved) -> bool {
     let status = actor
         .engine
         .as_ref()
-        .map(|engine| lifecycle::status_name(engine.status));
+        .map(|engine| derived::status_name(engine.status));
     !actor.dirty
         && !actor.patch_unsaved
         && saved.light_writes + 1 < FULL_WRITE_EVERY

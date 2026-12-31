@@ -775,7 +775,7 @@ fn part_ms<T>(mut part: impl FnMut() -> T) -> f64 {
 fn step_parts(actor: &mut Actor, path: &Path, count: usize) -> String {
     let engine = actor.engine.clone().expect("engine");
     let summary = part_ms(|| oosst_core::session::summary(&engine));
-    let actions = part_ms(|| lifecycle::available_actions(&engine));
+    let actions = part_ms(|| derived::available_actions(&engine));
     let sync = part_ms(|| actor.sync_snapshot());
     // The patch of all shots (`ten_a_center` = `mpi_session` changes the
     // centres of all shots): the input in the actor, the compute in the

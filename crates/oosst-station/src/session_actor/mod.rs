@@ -9,8 +9,10 @@
 
 mod command;
 mod correction;
+mod derived;
 mod drift;
 mod episodes;
+mod faces;
 pub mod hole;
 mod lifecycle;
 mod metrics_job;
@@ -18,6 +20,7 @@ pub mod mpi;
 pub mod notes;
 mod outbox;
 mod patch_job;
+mod restore;
 mod run;
 mod sensors;
 mod shot_metrics;
