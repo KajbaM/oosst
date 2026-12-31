@@ -6,6 +6,7 @@ import { clockDiffers, differenceText } from '../stationClock';
 import type { Discipline } from '../types';
 import {
   duplicateStations,
+  equalLanes,
   hubClockDifference,
   laneTroubles,
   MANY_LANES,
@@ -187,6 +188,11 @@ export default function HubView() {
             {t('hub.duplicates', { stations: duplicates.join(', ') })}
           </p>
         )}
+        {equalLanes(stations).map(({ lane, stations: equal }) => (
+          <p key={lane} className="settings-warning" role="alert">
+            {t('hub.equalLanes', { lane, stations: equal.join(', ') })}
+          </p>
+        ))}
         {/* A tile below the edge of the screen must not hide its trouble (FR-HUB-025). */}
         {troubled.length > 0 && (
           <nav className="hub-troubles" aria-label={t('hub.troubles')}>
