@@ -3,6 +3,7 @@ import { Copy, Download, ListChecks, Pencil, Save, Trash2, Upload } from 'lucide
 import { errorProblems, RequestError, requestJson, stationFetch } from './api';
 import { downloadFromStation } from './download';
 import { t, type MessageKey } from './i18n';
+import { documentText } from './importFile';
 import PresetEditor from './PresetEditor';
 import { mergePatch, type JsonObject } from './presetForm';
 import type { PresetSummary } from './types';
@@ -110,10 +111,9 @@ export default function PresetLibrary() {
   async function importFile(input: HTMLInputElement) {
     const file = input.files?.[0];
     if (!file) return;
-    const text = await file.text();
     input.value = '';
     await run('presets.importError', async () => {
-      await requestJson('/api/v1/presets/import', { method: 'POST', body: text });
+      await requestJson('/api/v1/presets/import', { method: 'POST', body: await documentText(file) });
     });
   }
 

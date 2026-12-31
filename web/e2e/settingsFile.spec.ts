@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
-import { openSettings } from './settingsNav';
+import { openSettings, selectSettingsGroup } from './settingsNav';
 
 /**
  * Settings file section (FR-SET-011). The import routes are mocked, so the
@@ -91,4 +91,31 @@ test('FR-SET-011 settings file export, refused import and confirmed import', asy
   await band.getByRole('dialog').getByRole('button', { name: 'Import' }).click();
   await expect(band.getByRole('status')).toHaveText('The settings file is imported.');
   expect(imports).toEqual(['true:bad', 'true:good', 'true:good', 'apply:good']);
+});
+
+/** The page tells the reason and sends no request (NFR-SEC-003). */
+test('NFR-SEC-003 a wrong file in an import gives the reason', async ({ page }) => {
+  const sent: string[] = [];
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && request.url().includes('/import')) sent.push(request.url());
+  });
+  const photo = { name: 'photo.json', mimeType: 'application/json', buffer: Buffer.alloc(3_000_000, 1) };
+  await page.goto('/');
+  await openSettings(page, 'Library');
+  for (const [region, label] of [
+    ['.target-library', 'Import target'],
+    ['.preset-library', 'Import preset'],
+  ]) {
+    const band = page.locator(region);
+    await band.getByLabel(label).setInputFiles(photo);
+    await expect(band.getByRole('alert')).toContainText('The file has more than 2 MB');
+  }
+  await selectSettingsGroup(page, 'Station');
+  const settings = page.getByRole('region', { name: 'Settings file' });
+  await settings.getByLabel('Import settings').setInputFiles(photo);
+  await expect(settings.getByRole('alert')).toContainText('The file has more than 2 MB');
+  await page.getByRole('tab', { name: 'History' }).click();
+  await page.getByLabel('Import session file').setInputFiles(photo);
+  await expect(page.getByRole('alert')).toContainText('The file is not an OOSST session file');
+  expect(sent).toEqual([]);
 });

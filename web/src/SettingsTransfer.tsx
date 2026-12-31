@@ -6,6 +6,7 @@ import './Library.css';
 import { downloadFromStation } from './download';
 import { settingsReplaced } from './equipment';
 import { t } from './i18n';
+import { documentText } from './importFile';
 import { DialogFocus } from './keyboard';
 import { importProblems, isImportPlan, planLines, type ImportPlan } from './importPlan';
 
@@ -40,7 +41,13 @@ export default function SettingsTransfer() {
     setProblems([]);
     setStatus('');
     setPending(null);
-    const text = await file.text();
+    let text: string;
+    try {
+      text = await documentText(file);
+    } catch (reason) {
+      setProblems([errorMessage(reason)]);
+      return;
+    }
     try {
       JSON.parse(text);
     } catch {

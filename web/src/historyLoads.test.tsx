@@ -299,7 +299,7 @@ describe('NFR-USA-009 the loads of the History view', () => {
       return path.endsWith('/history/progress') ? [] : library(path);
     });
     const input = container.querySelector<HTMLInputElement>('.session-import input')!;
-    Object.defineProperty(input, 'files', { value: [new File(['x'], 'b.oosst')] });
+    Object.defineProperty(input, 'files', { value: [new File(['SQLite format 3\0'], 'b.oosst')] });
     act(() => void input.dispatchEvent(new Event('change', { bubbles: true })));
     await wait();
     expect(container.querySelector<HTMLElement>('#history-panel-sessions')?.hidden).toBe(false);

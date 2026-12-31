@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Trash2, Upload } from 'lucide-react';
 import { errorProblems, requestDelete, requestJson } from '../api';
 import { t } from '../i18n';
+import { documentText } from '../importFile';
 import type { ImportedResults } from './comparison';
 
 /** The newest results of the project, for a download by the user (A14: no request of the page). */
@@ -59,7 +60,7 @@ export default function ComparisonFile({
                 event.currentTarget.value = '';
                 if (file)
                   void run(async () =>
-                    requestJson('/api/v1/comparisons', { method: 'PUT', body: await file.text() }),
+                    requestJson('/api/v1/comparisons', { method: 'PUT', body: await documentText(file) }),
                   );
               }}
             />
