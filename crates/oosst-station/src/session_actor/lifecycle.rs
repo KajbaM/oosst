@@ -1,10 +1,12 @@
 //! Session lifecycle in the actor: `session.new` with a preset, commands
 //! applied to the core engine, engine effects mapped onto the snapshot and
-//! the `timer`/`state` channels, and the snapshot's derived views
-//! (FR-SES-001/002/003/010, FR-SCO-005, FR-MOD-001, docs/17 §3.5, §3.7).
+//! the `timer`/`state` channels (FR-SES-001/002/003/010, FR-SCO-005,
+//! FR-MOD-001, docs/17 §3.5, §3.7).
 
+use super::derived::status_name;
 use super::episodes::{EpisodeChange, EpisodeConfig, EpisodeTracker};
-use super::view::{unix_ms, AuditRecord, PhaseInfo, SessionActions, Snapshot};
+use super::faces::{load_target, plan_targets};
+use super::view::{unix_ms, AuditRecord, PhaseInfo, Snapshot};
 use super::{Actor, CommandError, NewSessionSpec};
 use crate::presets;
 use oosst_core::geometry::InterpolationLimits;
@@ -15,26 +17,12 @@ use oosst_core::session::{
 use oosst_core::vision::{AimingConfig, EpisodeEndReason};
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::sync::Arc;
 use std::time::Instant;
 
 /// `signal.cue` messages go out at least this far ahead (docs/17 §3.5).
 const CUE_LEAD_US: i64 = 300_000;
 /// `timer` channel rate (docs/17 §3.5: 4 Hz).
 const TIMER_PERIOD_US: i64 = 250_000;
-
-pub(crate) fn status_name(status: SessionStatus) -> &'static str {
-    match status {
-        SessionStatus::Created => "created",
-        SessionStatus::Running => "running",
-        SessionStatus::Paused => "paused",
-        SessionStatus::Ended => "ended",
-        SessionStatus::Recovered => "recovered",
-        SessionStatus::Cancelled => "cancelled",
-        SessionStatus::Discarded => "discarded",
-        SessionStatus::Deleted => "deleted",
-    }
-}
 
 fn bool_arg(args: &Value, key: &str) -> Result<bool, String> {
     args.get(key)
@@ -582,146 +570,6 @@ impl Actor {
         self.patch_keys.clear();
     }
 
-    /// Target swap between phases (docs/12 §3.4): later shots score on the
-    /// new face; each shot keeps its own `target_id`.
-    pub(super) fn switch_target(&mut self, target_id: String) {
-        match load_target(&target_id) {
-            Ok(target) => {
-                self.trace_gate.configure_target(&target);
-                let projectile_mm =
-                    oosst_core::targets::effective_projectile_mm(&target, self.projectile_sources);
-                if self.snapshot.faces.is_empty() {
-                    self.record_face(&self.snapshot.target_id.clone());
-                }
-                self.snapshot.projectile_mm = Some(projectile_mm);
-                self.set_face(target.with_projectile(Some(projectile_mm)));
-                self.record_face(&target_id);
-                self.snapshot.target_id = target_id;
-            }
-            Err(error) => tracing::warn!(%target_id, %error, "target swap without target data"),
-        }
-    }
-
-    /// Makes `target`, with the effective projectile, the current face, and
-    /// keeps it for the later corrections of its shots.
-    fn set_face(&mut self, target: oosst_core::Target) {
-        let target = Arc::new(target);
-        self.faces.insert(target.id.clone(), Arc::clone(&target));
-        self.target = Some(target);
-    }
-
-    /// Adds the face `target_id` to the snapshot, one time. The History
-    /// jobs score each shot on its own face (docs/16 §6).
-    fn record_face(&mut self, target_id: &str) {
-        if self.snapshot.faces.iter().any(|f| f.target_id == target_id) {
-            return;
-        }
-        let Some(face) = self.faces.get(target_id) else {
-            return;
-        };
-        let document = crate::target_data(target_id)
-            .and_then(|json| serde_json::from_str::<serde_json::Value>(&json).ok());
-        if let Some(target) = document {
-            self.snapshot.faces.push(super::view::SessionFace {
-                target_id: target_id.to_owned(),
-                projectile_mm: face.default_projectile_diameter_mm,
-                target,
-            });
-        }
-    }
-
-    /// The face of `shot`: after a target swap, an earlier shot keeps the
-    /// face that it was shot on (docs/12 §3.4).
-    pub(super) fn face_of(&self, shot: &super::ShotView) -> Option<&Arc<oosst_core::Target>> {
-        self.faces.get(&shot.target_id).or(self.target.as_ref())
-    }
-
-    /// Takes the shot positions, scores, metrics, sound events, shot delays,
-    /// corrections and zero of the stored session after a History job
-    /// changed it (FR-CAL-011, FR-CAL-014, FR-PAR-014). The engine gets the stored scores, so the totals match.
-    pub(crate) fn reload_stored(&mut self, stored: Snapshot) {
-        if let Some(engine) = self.engine.as_mut() {
-            for view in &stored.shots {
-                if let Some(shot) = engine.shots.get_mut(view.id as usize) {
-                    shot.position_mm = Some([view.x_mm, view.y_mm]);
-                    if shot.score.is_some() {
-                        shot.score = Some(session::ShotScore {
-                            score_int: view.score_int,
-                            score_tenths: view.score_tenths,
-                            inner_ten: view.inner_ten,
-                        });
-                        shot.counted_int = view.counted_int;
-                        shot.counted_tenths = view.counted_tenths;
-                    }
-                }
-            }
-        }
-        // One `shot.updated` for each changed shot (FR-NET-010). A History
-        // job changes shots in place; when the shot ids differ, the list is
-        // replaced and the revision moves by one without a message, so the
-        // clients load the full list (design D4).
-        let same_ids = stored.shots.len() == self.snapshot.shots.len()
-            && stored
-                .shots
-                .iter()
-                .zip(&self.snapshot.shots)
-                .all(|(new, old)| new.id == old.id);
-        if same_ids {
-            let t_us = self.clock_us;
-            for (index, shot) in stored.shots.into_iter().enumerate() {
-                let changed = serde_json::to_value(&shot).ok()
-                    != serde_json::to_value(&self.snapshot.shots[index]).ok();
-                if changed {
-                    self.snapshot.shots[index] = shot;
-                    self.emit_shot_record("shot.updated", t_us, index);
-                }
-            }
-        } else {
-            self.snapshot.shots = stored.shots;
-            self.snapshot.shots_revision += 1;
-        }
-        self.snapshot.corrections = stored.corrections;
-        self.snapshot.zero_x_mm = stored.zero_x_mm;
-        self.snapshot.zero_y_mm = stored.zero_y_mm;
-        // A correction moves the aims of the sounds: a promoted sound becomes
-        // a shot at its aim. A shot delay is a value of the session.
-        self.snapshot.sound_events = stored.sound_events;
-        self.snapshot.shot_delays_us = stored.shot_delays_us;
-        // The in-memory samples are the old ones.
-        self.shot_points.clear();
-        self.patch_keys.clear();
-        self.publish_pending = true;
-        self.derived_stale = true;
-    }
-
-    /// Restores the last committed state after a failed write and pauses a
-    /// running session (NFR-REL-001: nothing uncommitted is published).
-    pub(crate) fn rollback(&mut self, snapshot: Snapshot, engine: Option<SessionState>) {
-        // The revision never goes back: a client with the newer list sees a
-        // higher revision and loads the list again (FR-NET-010).
-        let revision = self.snapshot.shots_revision.max(snapshot.shots_revision) + 1;
-        self.take_back_shifts();
-        self.snapshot = snapshot;
-        self.snapshot.shots_revision = revision;
-        // The earlier snapshot has earlier episodes: copy all at the next sync.
-        if let Some(tracker) = self.episodes.as_mut() {
-            tracker.resync_all();
-        }
-        self.engine = engine;
-        self.pending_shot = None;
-        // The stored metrics are older than the patch keys.
-        self.patch_keys.clear();
-        self.patch_unsaved = false;
-        self.want_metrics_patch();
-        if self.engine.as_ref().map(|e| e.status) == Some(SessionStatus::Running) {
-            self.refresh_clock();
-            if let Err(error) = self.apply_command(EngineCommand::Pause) {
-                tracing::warn!(%error, "pause after a failed write refused");
-            }
-        }
-        self.mark_changed();
-    }
-
     /// Pauses a running session, because the disk has no room to record
     /// (NFR-REL-014). The clients get `problem` with the paused state.
     pub(crate) fn pause_without_room(&mut self, problem: &str) {
@@ -754,120 +602,5 @@ impl Actor {
         let message = "The computer went to sleep, so the session is paused. \
                        Continue when you are ready.";
         self.emit("error", "state", t_us, json!({ "message": message }));
-    }
-
-    /// Refreshes the clock-driven views (cheap; for frequent reads).
-    pub(crate) fn sync_clock_views(&mut self) {
-        self.snapshot.now_us = self.clock_us;
-        if let Some(engine) = self.engine.as_ref() {
-            self.snapshot.elapsed_us = session::active_and_paused_us(engine).0;
-            self.snapshot.timer = Some(session::timer_view(engine));
-        }
-    }
-
-    /// Derives the session fire mode from the fire modes of its shots that
-    /// are not deleted (FR-SHOT-015). A shot without a fire mode (another
-    /// source, or a session stored before it existed) has no effect: when
-    /// no shot has a fire mode and such shots exist, the stored session
-    /// fire mode stays.
-    fn derive_fire_mode(&mut self) {
-        let shots = || {
-            self.snapshot
-                .shots
-                .iter()
-                .filter(|shot| shot.status != oosst_core::session::ShotStatus::Deleted)
-        };
-        let derived =
-            oosst_core::audio::SessionFireMode::of_shots(shots().filter_map(|shot| shot.fire_mode));
-        if derived.is_some() || shots().all(|shot| shot.fire_mode.is_some()) {
-            self.snapshot.fire_mode = derived;
-        }
-    }
-
-    /// Refreshes the snapshot's derived views from the engine.
-    pub(crate) fn sync_snapshot(&mut self) {
-        self.derived_stale = false;
-        self.snapshot.now_us = self.clock_us;
-        self.derive_fire_mode();
-        if let Some(tracker) = self.episodes.as_mut() {
-            // Only the changed episodes (FR-NET-011, design D3).
-            tracker.sync_into(&mut self.snapshot.episodes);
-            self.snapshot.episodes_discarded = tracker.discarded;
-            self.snapshot.aiming_state = Some(tracker.state());
-            self.snapshot.current_episode_id = tracker.current();
-        }
-        let Some(engine) = self.engine.as_ref() else {
-            return;
-        };
-        self.snapshot.status = status_name(engine.status).to_owned();
-        let summary = session::summary(engine);
-        self.snapshot.elapsed_us = summary.active_us;
-        self.snapshot.timer = Some(session::timer_view(engine));
-        self.snapshot.preview = engine.preview;
-        self.snapshot.sighter = engine.sighter;
-        self.snapshot.shot_kind = engine.current_shot_kind();
-        self.snapshot.discard_at_us = engine.discard_at_us;
-        self.snapshot.summary = Some(summary);
-        self.snapshot.elimination_points = session::elimination_points(engine);
-        self.snapshot.actions = available_actions(engine);
-        self.snapshot.phase_accepts_shots = Some(engine.current_step.is_some_and(|step| {
-            engine
-                .step_phase(step)
-                .is_some_and(|(_, phase)| phase.accept_shots && phase.shot_kind.is_some())
-        }));
-        self.sync_swap();
-    }
-}
-
-/// The targets of all phases of the plan. A missing target is an error
-/// before the session starts (FR-MOD-008): at the target change it is too
-/// late, the shots would score on the face of the phase before.
-fn plan_targets(engine: &SessionState) -> Result<Vec<String>, String> {
-    let mut targets: Vec<String> = Vec::new();
-    for step in &engine.plan {
-        let oosst_core::session::PlanStep::Phase { target_id, .. } = step else {
-            continue;
-        };
-        if targets.contains(target_id) {
-            continue;
-        }
-        load_target(target_id).map_err(|error| {
-            format!("The preset uses the target \"{target_id}\", which the station cannot load: {error}")
-        })?;
-        targets.push(target_id.clone());
-    }
-    Ok(targets)
-}
-
-fn load_target(target_id: &str) -> Result<oosst_core::Target, String> {
-    let json = crate::target_data(target_id).ok_or_else(|| "Unknown target id".to_owned())?;
-    serde_json::from_str(&json).map_err(|error| error.to_string())
-}
-
-/// Dry-runs each command on a copy of the engine (A2: the UI shows what the
-/// core allows instead of re-implementing the lifecycle).
-pub(super) fn available_actions(engine: &SessionState) -> SessionActions {
-    // The core check of each command, without a copy of the engine
-    // (`shot-work-flat` D3, NFR-REL-002).
-    let can = |command: EngineCommand| engine.allows(&command);
-    SessionActions {
-        start: can(EngineCommand::Start),
-        cancel: can(EngineCommand::Cancel),
-        pause: can(EngineCommand::Pause),
-        resume: can(EngineCommand::Resume),
-        end: can(EngineCommand::End),
-        preview: can(EngineCommand::SetPreview {
-            on: !engine.preview,
-        }),
-        sighter: can(EngineCommand::SetSighter {
-            on: !engine.sighter,
-        }),
-        next_phase: can(EngineCommand::NextPhase),
-        skip: can(EngineCommand::Skip),
-        target_confirm: can(EngineCommand::ConfirmTargetSwap),
-        undo: can(EngineCommand::Undo),
-        shot_edit: Some(engine.check_shot_edit().is_ok()),
-        discard: can(EngineCommand::Discard { confirm: true }),
-        discard_undo: can(EngineCommand::UndoDiscard),
     }
 }
