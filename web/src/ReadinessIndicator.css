@@ -97,3 +97,16 @@
     grid-column: 2 / -1;
   }
 }
+/* The indicator can be at each place of a row of the top bar, so the popover takes the width of the bar. */
+@media (max-width: 760px) {
+  .topbar-right {
+    position: relative;
+  }
+  .readiness-anchor {
+    position: static;
+  }
+  .readiness-popover {
+    left: 0;
+    width: auto;
+  }
+}

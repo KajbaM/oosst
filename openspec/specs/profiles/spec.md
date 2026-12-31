@@ -84,6 +84,10 @@ Priority: S (Should) · Milestone: M6 · Ref: 13 §3 · Origin: `docs/archive/04
 - **WHEN** a station with the simulated camera and microphone and a new library answers `GET /api/v1/readiness?target_id=issf_10m_air_pistol` (`crates/oosst-station/tests/readiness.rs`)
 - **THEN** the camera and the microphone are `ok` with the simulated device ids, and the calibration is `ok` with `simulated` true
 
+#### Scenario: Checklist on a phone
+- **WHEN** the user opens the checklist at 390 px, in the Live view and in History with an ended session (`web/e2e/readiness.spec.ts`)
+- **THEN** the complete popover is on the screen
+
 #### Scenario: Calibration of a simulated camera
 - **WHEN** the scenario has no calibration (`camera.calibrated` false), or the check asks for a target that is not the target of the scenario (`crates/oosst-station/tests/readiness.rs`)
 - **THEN** the calibration is `fail` with the warning `missing`
