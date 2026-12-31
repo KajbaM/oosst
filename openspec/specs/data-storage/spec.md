@@ -187,6 +187,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 19 §3 · Origin: `docs/archive/04-f
 - **WHEN** a replay is not complete at its safety limit
 - **THEN** the error gives the time of the frames and of the audio that are left, and the number of sounds without a decision
 
+#### Scenario: Replay with a slow input loop
+- **WHEN** the input loop of a replay waits longer than the frame history holds, for example because each sync of the disk needs 3 s (`crates/oosst-station/src/camera/capture_tests.rs`)
+- **THEN** the vision thread waits for the input loop, the session gets each sample, and the replay reports 0 cursor jumps
+
 ### Requirement: FR-DATA-005 Import .oosst with conflict handling (transactional)
 The station SHALL import a `.oosst` session file in one transaction: a new session is added with its missing dependencies, an identical session changes nothing, and for a different session with the same id the user selects Replace, Copy or Cancel (`21` Q-DATA-12).
 
