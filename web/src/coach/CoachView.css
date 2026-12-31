@@ -109,6 +109,7 @@
   align-items: center;
   gap: 12px;
   margin: 0;
+  overflow-wrap: anywhere;
 }
 /* A narrow screen has one column; each panel uses the full width. */
 @media (max-width: 720px) {

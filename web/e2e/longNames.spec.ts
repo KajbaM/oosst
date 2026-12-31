@@ -5,7 +5,8 @@ import { openSettings } from './settingsNav';
 /**
  * FR-UI-013: a name of 80 characters without a space does not make a view
  * wider than the window, on a computer, a tablet and a phone. The test makes
- * its own shooter, equipment profile and sessions, and deletes them.
+ * its own shooter, equipment profile and sessions, and deletes them. The
+ * lane name comes from a changed answer: other tests use the same station.
  */
 
 const WIDTHS = [1280, 820, 390];
@@ -57,6 +58,11 @@ test('FR-UI-013 a long name does not make a view wider than the window', async (
           await expect(page.getByText(long).first()).toBeVisible();
           await expectNoOverflow(page, view);
         }
+        // The Coach view shows the complete title.
+        await page.setViewportSize({ width: 390, height: 800 });
+        const title = (await page.locator('.coach-session strong').boundingBox())!;
+        const panel = (await page.locator('.coach-session').boundingBox())!;
+        expect(title.x + title.width).toBeLessThanOrEqual(panel.x + panel.width);
       }
       await expect
         .poll(async () => {
@@ -66,6 +72,12 @@ test('FR-UI-013 a long name does not make a view wider than the window', async (
         .toBeGreaterThan(0);
       await act('session.end');
     }
+    const lane = 'W'.repeat(40);
+    await page.route(/\/history\/sessions\/[^/?]+$/, async (route) => {
+      const answer = await route.fetch();
+      const detail = (await answer.json()) as Record<string, unknown>;
+      await route.fulfill({ response: answer, json: { ...detail, lane: { name: lane, number: 1 } } });
+    });
     await page.goto('/#history');
     const rows = page.locator('.history-session');
     await rows.filter({ hasText: `Short ${long.slice(-8)}` }).click();
@@ -75,6 +87,7 @@ test('FR-UI-013 a long name does not make a view wider than the window', async (
     // The two rows have the long name of the shooter.
     await rows.filter({ has: page.locator('strong', { hasText: long }) }).click();
     await expect(page.getByRole('heading', { name: long })).toBeVisible();
+    await expect(page.locator('.history-session-heading p').filter({ hasText: lane })).toBeVisible();
     await expectNoOverflow(page, 'History, long name');
     await openSettings(page, 'Library');
     await expect(page.locator('.shooter-identity strong').filter({ hasText: long })).toHaveCount(2);

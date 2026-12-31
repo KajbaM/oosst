@@ -378,13 +378,14 @@ Priority: S (Should) · Milestone: M9 · Ref: 13 §12
 - **THEN** the root element has `data-theme="light"`, then `dark`, the Theme select is disabled during the mode, and after it the stored theme shows and the select is enabled
 
 ### Requirement: FR-UI-013 Long names fit in each view
-A session, shooter or equipment name of the maximum length SHALL not make a view wider than the window, on a computer, a tablet and a phone, also when the name has no space. A name SHALL not cover the controls of its row.
+A session, shooter, equipment or lane name of the maximum length SHALL not make a view wider than the window, on a computer, a tablet and a phone, also when the name has no space. A name SHALL not cover the controls of its row.
 
 Priority: S (Should) · Milestone: M9 · Ref: 13 §12
 
 #### Scenario: Name of 80 characters without a space
 - **WHEN** a session, a shooter and an equipment profile have such a name, and the user opens Live, Coach, History and Settings → Library in a window of 1280 px, 820 px and 390 px (`web/e2e/longNames.spec.ts`)
 - **THEN** no page is wider than its window, also when a select has the name as an option, and the name in a library row does not cover the buttons
+- **AND** the same is true for a History session with a lane name of 40 characters without a space, and the Coach view on a phone shows the complete title
 
 ### Requirement: FR-UI-014 Browser without site data or HTTPS
 When the browser refuses to store a view setting, the change SHALL apply until the page loads again, and the Diagnostics view SHALL show a warning. The pairing page SHALL then tell the reason and SHALL send no pairing and no claim request, because the browser cannot keep the key. "Copy diagnostics" SHALL also work on a page without HTTPS.
