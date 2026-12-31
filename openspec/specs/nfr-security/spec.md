@@ -69,6 +69,10 @@ Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-re
 - **WHEN** a client sends a JSON body of 2 MiB + 1 byte to the preset create and the preset import (`crates/oosst-station/src/presets_api_tests.rs`)
 - **THEN** each request gets 413 with the error body of docs/17 and the code `too_large`, no preset changes, a small invalid body still gets 400 `invalid_args`, and the session file import reads a body above 2 MiB
 
+#### Scenario: Memory of a session file import
+- **WHEN** a client sends a large file to the session file import (`crates/oosst-station/src/session_upload.rs`)
+- **THEN** the station writes it part by part to a temporary folder that only its user can read; it keeps nothing of a file without the header of a SQLite database and answers 400 `invalid_args`; a file above 1 GiB gets 413 `too_large`; the folder is gone after the import and when the client goes away
+
 #### Scenario: Wrong file in an import of the page
 - **WHEN** the user selects a file above 2 MiB for an import of presets, targets, settings or comparison results, a file that is not a SQLite database for the session import, or a file that the browser cannot read (`web/src/importFile.test.ts`, `web/e2e/settingsFile.spec.ts`)
 - **THEN** the page tells the reason and sends no request, because Firefox and Safari show only a connection error for a refused large body
