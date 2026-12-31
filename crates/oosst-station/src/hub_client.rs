@@ -18,6 +18,7 @@ use bytes::Bytes;
 use http_body_util::{BodyExt, Full, Limited};
 use serde_json::Value;
 use std::{
+    future::Future,
     net::{IpAddr, SocketAddr},
     time::Duration,
 };
@@ -160,6 +161,25 @@ fn host_name(host: &str) -> Option<String> {
     valid.then(|| host.to_ascii_lowercase())
 }
 
+/// The time limit for the address of a host name. The OS can need much more
+/// time when no name server answers, and the check of all lanes waits.
+const NAME_TIME: Duration = Duration::from_secs(5);
+
+/// The addresses of the host `name` from the `answer` of the OS.
+async fn resolved<T: Iterator<Item = SocketAddr>>(
+    name: &str,
+    limit: Duration,
+    answer: impl Future<Output = std::io::Result<T>>,
+) -> Result<Vec<SocketAddr>, Failure> {
+    let none =
+        |reason: String| Failure::Unreachable(format!("the name {name} has no address: {reason}"));
+    match tokio::time::timeout(limit, answer).await {
+        Ok(Ok(found)) => Ok(found.collect()),
+        Ok(Err(error)) => Err(none(error.to_string())),
+        Err(_) => Err(none("no answer in time".to_owned())),
+    }
+}
+
 /// The socket addresses of `url`. A host name is resolved once. Each
 /// address must pass `check`, else the result is [`Failure::NotLocal`]
 /// with the first refused address.
@@ -169,12 +189,10 @@ pub async fn addresses(
 ) -> Result<Vec<SocketAddr>, Failure> {
     let mut found: Vec<SocketAddr> = match &url.host {
         Host::Ip(ip) => vec![SocketAddr::new(*ip, url.port)],
-        Host::Name(name) => tokio::net::lookup_host((name.as_str(), url.port))
-            .await
-            .map_err(|error| {
-                Failure::Unreachable(format!("the name {name} has no address: {error}"))
-            })?
-            .collect(),
+        Host::Name(name) => {
+            let answer = tokio::net::lookup_host((name.as_str(), url.port));
+            resolved(name, NAME_TIME, answer).await?
+        }
     };
     found.sort_unstable();
     found.dedup();
@@ -389,6 +407,16 @@ pub fn station_info(info: &Value) -> Result<StationInfo, Failure> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    /// A lane with a host name does not hold the check of the other lanes.
+    #[tokio::test]
+    async fn fr_hub_002_a_name_server_without_an_answer_does_not_hold_the_hub() {
+        let silent = std::future::pending::<std::io::Result<std::vec::IntoIter<SocketAddr>>>();
+        let found = resolved("lane-3.local", Duration::from_millis(5), silent);
+        let found = tokio::time::timeout(Duration::from_secs(20), found).await;
+        let reason = "the name lane-3.local has no address: no answer in time";
+        assert_eq!(found, Ok(Err(Failure::Unreachable(reason.to_owned()))));
+    }
 
     #[test]
     fn fr_hub_002_station_url_is_parsed_strictly() {

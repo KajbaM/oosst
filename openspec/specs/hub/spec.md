@@ -380,6 +380,10 @@ Priority: S (Should) · Milestone: - · Ref: 17 §1 · Origin: project owner req
 - **WHEN** the stored address of a manual station is old and its lane number changed (`crates/oosst-station/src/hub_stations_tests.rs`)
 - **THEN** the next check finds the station at the added URL and shows it online with the new lane number
 
+#### Scenario: Name server without an answer
+- **WHEN** the user added a lane by its host name and no name server answers (`crates/oosst-station/src/hub_client.rs`)
+- **THEN** the hub ends the search for the address after 5 s, and the check of the other lanes goes on
+
 #### Scenario: Two stations with one station id
 - **WHEN** the user adds a second running station with the station id of a listed station
 - **THEN** the hub answers 409 `duplicate_station_id` with the address of the listed station, and the list does not change
