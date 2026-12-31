@@ -196,11 +196,12 @@ export default function ReplayTransport(props: Props) {
         onChange={(event) => props.onSeek(first + Number(event.target.value))}
       />
       <output aria-label={t('replay.replayTime')}>
-        {(Math.max(0, position) / 1_000_000).toFixed(1)} / {((last - first) / 1_000_000).toFixed(1)}{' '}
-        {t('unit.s')}
+        <span>
+          {(Math.max(0, position) / 1_000_000).toFixed(1)} / {((last - first) / 1_000_000).toFixed(1)}{' '}
+          {t('unit.s')}
+        </span>
         {shotUs !== null && playhead !== null && (
           <small>
-            {' '}
             {t('replay.offsetFromShot', { seconds: ((playhead - shotUs) / 1_000_000).toFixed(2) })}
           </small>
         )}

@@ -541,43 +541,45 @@ function TargetViewContent({
             ))}
           </select>
         )}
-        <button
-          className="button button-secondary icon-button"
-          title={t('target.zoomOut')}
-          aria-label={t('target.zoomOut')}
-          disabled={zoom <= ZOOM_MIN}
-          onClick={() => view.stepZoom(1 / 1.25)}
-        >
-          <ZoomOut size={15} />
-        </button>
-        <input
-          aria-label={t('target.targetZoom')}
-          className="target-zoom"
-          type="range"
-          min={ZOOM_MIN}
-          max={ZOOM_MAX}
-          step="0.25"
-          value={zoom}
-          onChange={(event) => changeZoom(Number(event.target.value), undefined, undefined, true)}
-        />
-        <output>{Math.round(zoom * 100)}%</output>
-        <button
-          className="button button-secondary icon-button"
-          title={t('target.zoom')}
-          aria-label={t('target.zoom')}
-          disabled={zoom >= ZOOM_MAX}
-          onClick={() => view.stepZoom(1.25)}
-        >
-          <ZoomIn size={15} />
-        </button>
-        <button
-          className="button button-secondary icon-button"
-          title={t('target.fitTarget')}
-          aria-label={t('target.fitTarget')}
-          onClick={fitTarget}
-        >
-          <Maximize size={15} />
-        </button>
+        <span className="zoom-buttons">
+          <button
+            className="button button-secondary icon-button"
+            title={t('target.zoomOut')}
+            aria-label={t('target.zoomOut')}
+            disabled={zoom <= ZOOM_MIN}
+            onClick={() => view.stepZoom(1 / 1.25)}
+          >
+            <ZoomOut size={15} />
+          </button>
+          <input
+            aria-label={t('target.targetZoom')}
+            className="target-zoom"
+            type="range"
+            min={ZOOM_MIN}
+            max={ZOOM_MAX}
+            step="0.25"
+            value={zoom}
+            onChange={(event) => changeZoom(Number(event.target.value), undefined, undefined, true)}
+          />
+          <output>{Math.round(zoom * 100)}%</output>
+          <button
+            className="button button-secondary icon-button"
+            title={t('target.zoom')}
+            aria-label={t('target.zoom')}
+            disabled={zoom >= ZOOM_MAX}
+            onClick={() => view.stepZoom(1.25)}
+          >
+            <ZoomIn size={15} />
+          </button>
+          <button
+            className="button button-secondary icon-button"
+            title={t('target.fitTarget')}
+            aria-label={t('target.fitTarget')}
+            onClick={fitTarget}
+          >
+            <Maximize size={15} />
+          </button>
+        </span>
       </div>
     </div>
   );
