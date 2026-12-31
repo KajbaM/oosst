@@ -106,9 +106,6 @@ impl Default for DisplaySettings {
     }
 }
 
-/// Upper bound of `max_trace_s`.
-pub const MAX_TRACE_S_LIMIT: f64 = 120.0;
-
 impl DisplaySettings {
     /// Reads a stored settings object (docs/13 §1.1). A field that is not
     /// valid gives its schema default. The other fields stay as stored.
@@ -383,20 +380,10 @@ const SPEED_MODE: &str = "speed";
 
 struct ColorContext<'a> {
     shot: Option<i64>,
-    // Only the test helper `color` reads the control time.
-    // `style_trace_with` uses its time colour model instead.
-    #[cfg_attr(not(test), allow(dead_code))]
-    control_us: i64,
     settings: &'a DisplaySettings,
     target: &'a Target,
     center: (f64, f64),
     speed_max: f64,
-}
-
-#[cfg(test)]
-fn color(point: TracePoint, speed: f64, context: &ColorContext<'_>) -> String {
-    let model = context.settings.time_colors(context.control_us);
-    color_with(point, speed, context, &model)
 }
 
 fn color_with(
@@ -578,7 +565,6 @@ pub fn style_trace_with(
     };
     let context = ColorContext {
         shot: render.shot_t_us,
-        control_us: render.control_us,
         settings,
         target,
         center,
@@ -795,7 +781,7 @@ mod tests {
         assert_eq!(render.segments.last().expect("segment").to.t_us, 1_000_000);
         let unlimited = styled(&hold_then_move(), &DisplaySettings::default());
         assert_eq!(unlimited.segments[0].from.t_us, 0);
-        for invalid in [-1.0, MAX_TRACE_S_LIMIT + 1.0, f64::NAN] {
+        for invalid in [-1.0, 121.0, f64::NAN] {
             assert!(DisplaySettings {
                 max_trace_s: invalid,
                 ..Default::default()
@@ -852,17 +838,17 @@ mod tests {
             break_before: false,
             interpolated_join: false,
         };
-        let faded = color(
+        let faded = color_with(
             point,
             0.0,
             &ColorContext {
                 shot: Some(2_000_000),
-                control_us: 1_000_000,
                 settings: &fade,
                 target: &target(),
                 center: (0.0, 0.0),
                 speed_max: 1.0,
             },
+            &fade.time_colors(1_000_000),
         );
         assert_ne!(faded, "#29a34a");
         assert_ne!(faded, "#f2c230");

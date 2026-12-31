@@ -3,10 +3,6 @@
 //! `oosst_core::dataset`; this module does the file work only, never on a
 //! capture or audio thread (A4).
 
-// `record-raw` and `replay` (m6-golden-datasets slices 2 and 3) call these
-// functions; until then only the tests use them.
-#![cfg_attr(not(test), allow(dead_code))]
-
 use flacenc::component::BitRepr;
 use flacenc::error::Verify;
 use std::path::Path;
@@ -61,19 +57,6 @@ pub fn read_flac(path: &Path) -> Result<(Vec<f32>, u32), String> {
     Ok((samples, info.sample_rate))
 }
 
-/// Writes the frame records as one zstd stream.
-pub fn write_frames(
-    path: &Path,
-    records: &[oosst_core::dataset::FrameRecord],
-) -> Result<(), String> {
-    let mut raw = Vec::new();
-    for record in records {
-        oosst_core::dataset::encode(record, &mut raw);
-    }
-    let packed = zstd::bulk::compress(&raw, 3).map_err(|error| format!("zstd: {error}"))?;
-    std::fs::write(path, packed).map_err(|error| format!("{}: {error}", path.display()))
-}
-
 /// Reads every frame record of a zstd stream.
 pub fn read_frames(path: &Path) -> Result<Vec<oosst_core::dataset::FrameRecord>, String> {
     let file = std::fs::File::open(path).map_err(|error| format!("{}: {error}", path.display()))?;
@@ -92,6 +75,16 @@ mod tests {
             std::env::temp_dir().join(format!("oosst-dataset-io-{}", uuid::Uuid::now_v7()));
         std::fs::create_dir_all(&folder).expect("folder");
         folder
+    }
+
+    /// Writes the frame records as one zstd stream.
+    fn write_frames(path: &Path, records: &[FrameRecord]) -> Result<(), String> {
+        let mut raw = Vec::new();
+        for record in records {
+            oosst_core::dataset::encode(record, &mut raw);
+        }
+        let packed = zstd::bulk::compress(&raw, 3).map_err(|error| format!("zstd: {error}"))?;
+        std::fs::write(path, packed).map_err(|error| format!("{}: {error}", path.display()))
     }
 
     #[test]

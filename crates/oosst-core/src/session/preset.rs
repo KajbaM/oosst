@@ -213,16 +213,6 @@ pub enum DurationSpec {
     Random { random: [f64; 2] },
 }
 
-impl DurationSpec {
-    /// Smallest value this duration can take, in seconds.
-    pub fn min_s(&self) -> f64 {
-        match self {
-            Self::Fixed(s) => *s,
-            Self::Random { random } => random[0],
-        }
-    }
-}
-
 /// Window definitions (docs/12 §3.2, FR-MOD-003).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
