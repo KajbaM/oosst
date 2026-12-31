@@ -4,14 +4,28 @@
 use super::vision_loop::build_detector;
 use super::{CameraCalibration, CameraCircleObservation, CameraSettingsStore, LatestLumaFrame};
 
-/// One JPEG frame: the simulator frame in simulator mode, else a frame of
-/// the platform adapter.
-fn preview_frame(id: &str, settings: &CameraSettingsStore) -> Result<Vec<u8>, String> {
+/// One frame of a camera without a pipeline: the scene of the simulator in
+/// simulator mode, else the first complete frame of the camera.
+fn single_frame(id: &str, settings: &CameraSettingsStore) -> Result<LatestLumaFrame, String> {
     if let Some(simulator) = super::simulator_for(settings, id)? {
         simulator.wait_for_answer();
-        return crate::sim::camera::preview_jpeg(simulator);
+        let (luma, [width, height]) = crate::sim::camera::scene(simulator)?;
+        let now = std::time::Instant::now();
+        return Ok(LatestLumaFrame {
+            luma,
+            mjpeg: None,
+            width,
+            height,
+            arrived_at: now,
+            at: now,
+            disc: None,
+        });
     }
-    super::native::preview_frame(id, settings)
+    super::single_frame::read(
+        id,
+        &mut *super::platform::open_source(id, settings)?,
+        settings,
+    )
 }
 
 /// Full-frame search with the configured detector cascade (the same
@@ -23,21 +37,7 @@ pub fn detect_target(
 ) -> Result<Option<CameraCircleObservation>, String> {
     let frame = match settings.active_frame_for(id)? {
         Some(frame) => frame,
-        None => {
-            let jpeg = preview_frame(id, settings)?;
-            let luma = image::load_from_memory(&jpeg)
-                .map_err(|error| format!("Could not decode camera frame: {error}"))?
-                .into_luma8();
-            std::sync::Arc::new(LatestLumaFrame {
-                width: luma.width(),
-                height: luma.height(),
-                luma: luma.into_raw(),
-                mjpeg: None,
-                arrived_at: std::time::Instant::now(),
-                at: std::time::Instant::now(),
-                disc: None,
-            })
-        }
+        None => std::sync::Arc::new(single_frame(id, settings)?),
     };
     let luma = oosst_core::vision::LumaFrame::packed(frame.width, frame.height, &frame.luma)
         .ok_or("Camera frame has an unexpected size")?;

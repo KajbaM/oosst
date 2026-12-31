@@ -151,9 +151,9 @@ pub fn open(
     }))
 }
 
-/// One JPEG of the current scene for the setup preview and Find target
-/// when no pipeline runs.
-pub fn preview_jpeg(simulator: &Arc<SimDevices>) -> Result<Vec<u8>, String> {
+/// The luma plane of the current scene and its size, for Find target when no
+/// pipeline runs.
+pub fn scene(simulator: &Arc<SimDevices>) -> Result<(Vec<u8>, [u32; 2]), String> {
     if !simulator.camera_connected() {
         return Err("Simulated camera is disconnected (scenario fault)".to_owned());
     }
@@ -162,8 +162,7 @@ pub fn preview_jpeg(simulator: &Arc<SimDevices>) -> Result<Vec<u8>, String> {
     let luma = simulator
         .renderer
         .render(&simulator.trajectory(), t_us, index);
-    let [width, height] = simulator.scenario.resolution;
-    encode_jpeg(&luma, width, height, simulator.scenario.mjpeg_quality)
+    Ok((luma, simulator.scenario.resolution))
 }
 
 thread_local! {

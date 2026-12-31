@@ -38,25 +38,6 @@ pub(super) fn encode_limited_jpeg(
     encode_luma_jpeg(&small, small_w, small_h, quality)
 }
 
-/// The preview JPEG of one raw frame: an MJPEG frame as it is, else the
-/// luma plane encoded as JPEG.
-#[cfg_attr(not(any(target_os = "linux", windows)), allow(dead_code))]
-pub(super) fn encode_preview_jpeg(
-    frame: &[u8],
-    geometry: &super::luma::FrameGeometry<'_>,
-    quality: u8,
-) -> Result<Vec<u8>, String> {
-    if geometry.fourcc == "MJPG" {
-        // The setup view and the scale lock use this frame, so a frame with
-        // lost data is refused here too (FR-CAP-004).
-        return super::luma::decode_luma(frame, geometry)
-            .map(|_| frame.to_vec())
-            .map_err(|error| format!("Camera returned an incomplete frame: {error}"));
-    }
-    let luma = super::luma::decode_luma(frame, geometry)?;
-    encode_luma_jpeg(&luma, geometry.width, geometry.height, quality)
-}
-
 pub(super) fn encode_luma_jpeg(
     luma: &[u8],
     width: u32,

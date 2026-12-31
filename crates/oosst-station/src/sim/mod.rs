@@ -810,10 +810,9 @@ mod tests {
     }
 
     #[test]
-    fn fr_cap_011_simulated_preview_is_a_jpeg_of_the_scene() {
+    fn fr_cap_011_the_scene_has_the_size_of_the_scenario() {
         let simulator = devices();
-        let jpeg = camera::preview_jpeg(&simulator).expect("preview");
-        let image = image::load_from_memory(&jpeg).expect("jpeg").into_luma8();
-        assert_eq!((image.width(), image.height()), (640, 480));
+        let (luma, size) = camera::scene(&simulator).expect("scene");
+        assert_eq!((luma.len(), size), (640 * 480, [640, 480]));
     }
 }

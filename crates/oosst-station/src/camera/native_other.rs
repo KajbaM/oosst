@@ -28,10 +28,6 @@ pub fn set_mode(
     Err("Camera mode selection is not implemented for this platform yet".to_owned())
 }
 
-pub fn preview_frame(_id: &str, _settings: &CameraSettingsStore) -> Result<Vec<u8>, String> {
-    Err("Camera preview is not implemented for this platform yet".to_owned())
-}
-
 pub(super) fn open_source(
     _id: &str,
     _settings: &CameraSettingsStore,

@@ -1,6 +1,6 @@
 //! The Windows camera adapter (Media Foundation, ADR-019, windows-support
-//! design 2 to 5): device enumeration, modes, KS controls, the
-//! single-frame preview and the capture stream. The camera pipeline in
+//! design 2 to 5): device enumeration, modes, KS controls and the
+//! capture stream. The camera pipeline in
 //! `platform.rs` uses this adapter, as it uses `v4l2.rs` on Linux.
 //!
 //! The pure mappings are in `mf_model.rs` and `mf_stream.rs`; the Linux
@@ -17,8 +17,6 @@ mod ks;
 mod reader;
 
 use super::adapter::{reapply_on_open, start_mode};
-use super::jpeg::{encode_preview_jpeg, preview_quality};
-use super::luma::FrameGeometry;
 use super::mf_stream::modes_report;
 use super::{CameraControl, CameraDevice, CameraModeSetting, CameraSettingsStore, FrameSource};
 use com::Session;
@@ -140,38 +138,6 @@ fn open(id: &str, settings: &CameraSettingsStore) -> Result<capture::MfSource, S
     );
     settings.note_open_mode(id, &mode)?;
     Ok(source)
-}
-
-/// One JPEG frame of the camera for the setup view.
-pub fn preview_frame(id: &str, settings: &CameraSettingsStore) -> Result<Vec<u8>, String> {
-    let mut source = open(id, settings)?;
-    let format = source.format().clone();
-    for attempt in 1..=8 {
-        let frame = source.next_frame()?;
-        if frame.bytes.is_empty() || frame.damaged {
-            tracing::warn!(
-                camera = id,
-                attempt,
-                "Retrying empty or damaged camera frame"
-            );
-            continue;
-        }
-        let geometry = FrameGeometry {
-            width: format.width,
-            height: format.height,
-            stride: format.stride,
-            fourcc: &format.fourcc,
-            y16_bits: settings.tracking.app.load().camera.y16_bits,
-        };
-        match encode_preview_jpeg(&frame.bytes, &geometry, preview_quality(settings)) {
-            Ok(jpeg) => return Ok(jpeg),
-            Err(error) if error.starts_with("Camera returned an incomplete") => {
-                tracing::warn!(camera = id, attempt, %error, "Retrying incomplete camera frame");
-            }
-            Err(error) => return Err(error),
-        }
-    }
-    Err("Camera did not return a complete frame after eight captures".to_owned())
 }
 
 /// Opens the capture stream of the camera (windows-support design 3).

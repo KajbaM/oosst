@@ -1,14 +1,12 @@
 //! The Linux camera adapter (V4L2, docs/14 §8.1): device enumeration,
-//! modes, controls, the single-frame preview and the capture stream. The
-//! camera pipeline in `platform.rs` uses this adapter.
+//! modes, controls and the capture stream. The camera pipeline in
+//! `platform.rs` uses this adapter.
 
 use super::adapter::{
     buffer_count, lost_timeout, nominal_period_us, reapply_on_open, start_mode, FIRST_FRAME_TIMEOUT,
 };
 use super::controls::{ControlInput, ControlKind, ControlSpec};
 use super::frame_time::v4l2_stamp;
-use super::jpeg::{encode_preview_jpeg, preview_quality};
-use super::luma::FrameGeometry;
 use super::pipeline::session_us;
 use super::v4l2_mode::{apply_mode, same_interval};
 use super::{
@@ -345,74 +343,6 @@ fn check_mode(
         interval_denominator: applied.interval.denominator,
     };
     Ok(actual)
-}
-
-pub fn preview_frame(id: &str, settings: &CameraSettingsStore) -> Result<Vec<u8>, String> {
-    let selected_mode = start_mode(id, settings)?;
-    let selected_mode = check_mode(id, &selected_mode, settings)?;
-    settings.note_open_mode(id, &selected_mode)?;
-    let path = node_path(id, settings)?;
-    let device = Device::with_path(&path).map_err(|error| open_error(&path, error))?;
-    let fourcc_bytes: [u8; 4] = selected_mode
-        .fourcc
-        .as_bytes()
-        .try_into()
-        .map_err(|_| "Saved pixel format is invalid".to_owned())?;
-    let format = apply_mode(
-        &device,
-        selected_mode.width,
-        selected_mode.height,
-        FourCC::new(&fourcc_bytes),
-        Fraction::new(
-            selected_mode.interval_numerator,
-            selected_mode.interval_denominator,
-        ),
-    )
-    .map_err(|error| format!("Could not select the saved camera mode: {error}"))?
-    .format;
-    if format.fourcc.str().unwrap_or("") != selected_mode.fourcc {
-        return Err(format!(
-            "Driver selected {} instead of the saved {} mode",
-            format.fourcc.str().unwrap_or("unknown format"),
-            selected_mode.fourcc
-        ));
-    }
-    let mut stream = MmapStream::with_buffers(&device, BufferType::VideoCapture, 2)
-        .map_err(|error| format!("Could not start camera stream: {error}"))?;
-    stream.set_timeout(Duration::from_secs(2));
-    for attempt in 1..=8 {
-        let (buffer, metadata) = stream
-            .next()
-            .map_err(|error| format!("Could not capture a camera frame: {error}"))?;
-        let bytes_used = (metadata.bytesused as usize).min(buffer.len());
-        if bytes_used == 0 || metadata.flags.contains(v4l::buffer::Flags::ERROR) {
-            tracing::warn!(
-                camera = id,
-                attempt,
-                "Retrying empty or damaged camera frame"
-            );
-            continue;
-        }
-        match encode_preview_jpeg(
-            &buffer[..bytes_used],
-            &FrameGeometry {
-                width: format.width,
-                height: format.height,
-                stride: format.stride,
-                fourcc: &selected_mode.fourcc,
-                y16_bits: settings.tracking.app.load().camera.y16_bits,
-            },
-            preview_quality(settings),
-        ) {
-            Ok(frame) => return Ok(frame),
-            Err(error) if error.starts_with("Camera returned an incomplete") => {
-                tracing::warn!(camera = id, attempt, %error, "Retrying incomplete camera frame");
-                continue;
-            }
-            Err(error) => return Err(error),
-        }
-    }
-    Err("Camera did not return a complete frame after eight captures".to_owned())
 }
 
 /// The V4L2 capture stream of one device (memory-mapped buffers).
