@@ -136,4 +136,29 @@ describe('NFR-USA-003 keyboard helpers', () => {
     expect(document.querySelector('[role="dialog"]')).not.toBeNull();
     act(() => root.unmount());
   });
+
+  it('nfr_usa_003_fr_mod_008_the_start_focus_of_the_target_change_is_never_skip', () => {
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+    document.body.innerHTML = '<div id="host"></div>';
+    const focusOf = (scale: boolean) => {
+      const root = createRoot(document.getElementById('host') as HTMLElement);
+      // A coach cannot do the scale lock, so the button for it does not show.
+      const snapshot = {
+        status: 'paused',
+        input_mode: 'camera',
+        shots: [],
+        actions: { skip: true, target_confirm: scale },
+      } as unknown as Snapshot;
+      const swap = { from: 'a', to: 'b', profile_id: null, scale };
+      const props = { swap, snapshot, targetName: 'B', canRelock: false };
+      act(() =>
+        root.render(createElement(TargetSwapDialog, { ...props, onConfirm: () => {}, onSkip: () => {} })),
+      );
+      const text = document.activeElement?.textContent;
+      act(() => root.unmount());
+      return text;
+    };
+    expect(focusOf(true)).toBe('Confirm');
+    expect(focusOf(false)).toBe('Target change');
+  });
 });
