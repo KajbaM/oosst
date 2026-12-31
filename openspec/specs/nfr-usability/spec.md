@@ -68,6 +68,10 @@ Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-re
 - **WHEN** the Target change dialog of a session shows and the user presses Escape (`web/src/keyboard.test.ts`)
 - **THEN** the dialog stays open with the focus in it, because the session waits for the shooter to confirm the new target or to skip
 
+#### Scenario: Start focus of the Target change dialog
+- **WHEN** the Target change dialog opens and it has no button for the scale lock, for example for a coach (`web/src/keyboard.test.ts`)
+- **THEN** the focus is on "Confirm", or on the title while "Confirm" is not available, and never on "Skip", because the station cannot score shots without a scale
+
 #### Scenario: A confirmation in the page takes the focus
 - **WHEN** the user presses Enter on "Delete all sessions" in Settings → Station and then presses Escape (`web/e2e/keyboard.spec.ts`)
 - **THEN** the confirmation text field has the focus, Escape closes the confirmation without a delete, and the button has the focus again

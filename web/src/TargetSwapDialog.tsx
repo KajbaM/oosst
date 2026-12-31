@@ -83,6 +83,10 @@ export default function TargetSwapDialog({
   // NFR-USA-003: the dialog takes and keeps the focus. It has no Escape:
   // the session waits for the shooter to confirm the new target or to skip.
   useDialogFocus(dialog);
+  // Enter must not skip by accident: without a scale, the station cannot
+  // score the next shots. The first control is Skip when the scale button
+  // does not show.
+  const start = relockAllowed ? null : onConfirm && snapshot.actions?.target_confirm ? 'confirm' : 'title';
   return (
     <div className="dialog-backdrop" role="presentation">
       <section
@@ -92,7 +96,9 @@ export default function TargetSwapDialog({
         aria-label={t('swap.title')}
       >
         <div className="dialog-heading">
-          <h2>{t('swap.title')}</h2>
+          <h2 tabIndex={-1} data-autofocus={start === 'title' || undefined}>
+            {t('swap.title')}
+          </h2>
         </div>
         <p>{t('swap.instruction', { target: targetName })}</p>
         {!camera && <p className="dialog-hint">{t('swap.simulator')}</p>}
@@ -158,6 +164,7 @@ export default function TargetSwapDialog({
             <button
               type="button"
               className="button button-primary"
+              data-autofocus={start === 'confirm' || undefined}
               disabled={!snapshot.actions?.target_confirm}
               onClick={onConfirm}
             >
