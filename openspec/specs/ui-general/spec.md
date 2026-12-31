@@ -109,6 +109,10 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §2 · Origin: `docs/archive/04-f
 - **WHEN** the user hides a banner, its condition ends and comes back after 9 s, and later ends again and comes back after 10 s (`web/src/Notifications.test.tsx`)
 - **THEN** the banner stays hidden the first time and shows the second time; a view that does not show the banner does not count as the end of its condition
 
+#### Scenario: Banners of a viewer
+- **WHEN** a `viewer` client is connected and the camera is lost, or the calibration is old (`web/src/pageBanners.test.ts`)
+- **THEN** the UI shows the banner without "Open settings", because the role has no Settings view
+
 #### Scenario: Two errors with the same text
 - **WHEN** the station sends an error, the user dismisses the toast, and the station sends an error with the same text (`web/e2e/ui.spec.ts`)
 - **THEN** the UI shows a toast again

@@ -29,22 +29,20 @@ export function pageBanners({
   openSettings: (group: SettingsGroup) => void;
 }): Banner[] {
   const hidden = hiddenBanners(view) ?? [];
-  const settingsAction = (group: SettingsGroup) => ({
-    label: t('app.openSettings'),
-    onClick: () => openSettings(group),
-  });
+  const withSettings = (banner: Omit<Banner, 'action'>, group: SettingsGroup | null | undefined): Banner =>
+    group && settingsTab
+      ? { ...banner, action: { label: t('app.openSettings'), onClick: () => openSettings(group) } }
+      : banner;
   return withReadinessLine(station, line)
     .filter((banner) => !hidden.includes(banner.id))
     .map((banner) => {
-      if (banner.id === READINESS_BANNER_ID)
-        return line && settingsTab ? { ...banner, action: settingsAction(line.group) } : banner;
+      if (banner.id === READINESS_BANNER_ID) return withSettings(banner, line?.group);
       // A tablet in full screen has no reload control of its own.
       if (banner.id === 'version')
         return {
           ...banner,
           action: { label: t('viewError.reload'), onClick: () => window.location.reload() },
         };
-      const group = bannerGroup(banner.id);
-      return group ? { ...banner, action: settingsAction(group) } : banner;
+      return withSettings(banner, bannerGroup(banner.id));
     });
 }

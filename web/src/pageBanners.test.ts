@@ -30,9 +30,12 @@ describe('banners of the page', () => {
     expect(open).toHaveBeenLastCalledWith('calibration');
   });
 
-  it('fr_net_003 a role without settings gets the readiness line without an action', () => {
-    const shown = banners('live', false).find((banner) => banner.id === READINESS_BANNER_ID);
-    expect(shown).toBeDefined();
-    expect(shown?.action).toBeUndefined();
+  it('fr_ui_004 a role without the Settings view gets no "Open settings"', () => {
+    const live = banners('live', false);
+    expect(live.map((banner) => banner.id)).toEqual(['camera', 'version', READINESS_BANNER_ID]);
+    // The reload of the page needs no role.
+    expect(live.filter((banner) => banner.action).map((banner) => banner.id)).toEqual(['version']);
+    const history = banners('history', false);
+    expect(history.find((banner) => banner.id === 'calibration')?.action).toBeUndefined();
   });
 });
