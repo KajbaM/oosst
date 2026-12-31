@@ -11,6 +11,7 @@ beforeAll(() => {
 });
 
 const DISCIPLINES = new Map([['ap', '10 m Air Pistol']]);
+const DAY = '2026-12-29';
 
 const shots = (...tenths: number[]): Shot[] =>
   tenths.map((value, index) => ({
@@ -109,6 +110,7 @@ describe('FR-HUB-011 results of one day', () => {
       ],
       [],
       DISCIPLINES,
+      DAY,
     );
     expect(rows.map((row) => [row.id, row.discipline])).toEqual([
       ['a', '10 m Air Pistol · Qualification'],
@@ -126,10 +128,19 @@ describe('FR-HUB-011 results of one day', () => {
   it('keeps an ended session of a lane until the hub has its copy', () => {
     const join = createDayJoiner();
     // The lane still shows its session of the day before: not a result of this day.
-    expect(ids(join([], [live('old', false)], DISCIPLINES))).toEqual([]);
-    expect(ids(join([], [live('new', true)], DISCIPLINES))).toEqual(['s-1']);
-    expect(ids(join([], [live('new', false)], DISCIPLINES))).toEqual(['s-1']);
-    expect(ids(join([stored('new')], [live('new', false)], DISCIPLINES))).toEqual(['new']);
+    expect(ids(join([], [live('old', false)], DISCIPLINES, DAY))).toEqual([]);
+    expect(ids(join([], [live('new', true)], DISCIPLINES, DAY))).toEqual(['s-1']);
+    expect(ids(join([], [live('new', false)], DISCIPLINES, DAY))).toEqual(['s-1']);
+    expect(ids(join([stored('new')], [live('new', false)], DISCIPLINES, DAY))).toEqual(['new']);
+  });
+
+  it('leaves out the sessions of the day before after midnight', () => {
+    const join = createDayJoiner();
+    expect(ids(join([], [live('evening', true)], DISCIPLINES, '2026-12-31'))).toEqual(['s-1']);
+    // The page stays open. The lane still has its session, active or ended.
+    expect(ids(join([], [live('evening', true)], DISCIPLINES, '2027-01-01'))).toEqual([]);
+    expect(ids(join([], [live('evening', false)], DISCIPLINES, '2027-01-01'))).toEqual([]);
+    expect(ids(join([], [live('morning', true)], DISCIPLINES, '2027-01-01'))).toEqual(['s-1']);
   });
 
   it('gives the best result of each shooter in each event', () => {
@@ -143,11 +154,13 @@ describe('FR-HUB-011 results of one day', () => {
       ],
       [],
       DISCIPLINES,
+      DAY,
     );
     const [real, simulated] = createDayJoiner()(
       [stored('real'), stored('simulated', { input_mode: 'simulator', shots: shots(109) })],
       [],
       DISCIPLINES,
+      DAY,
     );
     // FR-HUB-026: the simulator is another event, so it does not hide the real result.
     expect(ids(bestRows([real, simulated], 'decimal')).sort()).toEqual(['real', 'simulated']);

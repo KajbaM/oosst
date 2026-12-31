@@ -75,21 +75,24 @@ const eventOf = ({ discipline, mode }: BoardRow): string | null =>
 /**
  * Joins the stored sessions with the present sessions of the lanes. The hub
  * copies a session some seconds after its end, so the joiner keeps an ended
- * session of a lane that it saw before the end. A session without a scored
- * shot has no row.
+ * session of a lane that it saw before the end. A session belongs to the day
+ * on which the joiner saw it first: after midnight, a lane still shows its
+ * last session of the day before. A session without a scored shot has no row.
  */
 export function createDayJoiner() {
-  const seen = new Set<string>();
+  /** The day of each session of a lane that the joiner saw before the end. */
+  const seen = new Map<string, string>();
   return (
     stored: StoredResult[],
     lanes: BoardRow[],
     disciplines: ReadonlyMap<string, string>,
+    day: string,
   ): BoardRow[] => {
     const known = new Set(stored.map((session) => session.id));
     const live = lanes.filter(({ sessionId, active }) => {
       if (!sessionId || known.has(sessionId)) return false;
-      if (active) seen.add(sessionId);
-      return seen.has(sessionId);
+      if (active && !seen.has(sessionId)) seen.set(sessionId, day);
+      return seen.get(sessionId) === day;
     });
     return [...live, ...stored.map((session) => storedRow(session, disciplines))]
       .filter((row) => row.kind)

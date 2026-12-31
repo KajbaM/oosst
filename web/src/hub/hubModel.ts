@@ -385,7 +385,9 @@ export function laneTroubles(lane: LaneState & { state: TileState }): LaneTroubl
   return troubles;
 }
 
-/** The time of `ms` (client clock) as a wall-clock time. */
+/** The time of `ms` (client clock) as a wall-clock time, with the date when it was not today. */
 export function wallTime(ms: number): string {
-  return new Date(Date.now() - (performance.now() - ms)).toLocaleTimeString();
+  const time = new Date(Date.now() - (performance.now() - ms));
+  const today = time.toDateString() === new Date().toDateString();
+  return today ? time.toLocaleTimeString() : time.toLocaleString();
 }
