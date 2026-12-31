@@ -304,13 +304,18 @@ export function reportPages(input: ReportInput, sections: ReadonlySet<ReportSect
   layout.y += 2;
   if (sections.has('info')) {
     layout.heading(L.info);
+    // The names of the series of a match with stages are long.
+    const keys = Math.max(...input.info.map(([key]) => textWidth(key, TEXT))) + COLUMN_GAP;
+    const x = MARGIN + Math.min(Math.max(keys, 45), WIDTH / 2);
     for (const [key, value] of input.info) {
-      layout.need(LINE);
-      layout.add({ kind: 'text', x: MARGIN, y: layout.y + 2.4, size: TEXT, text: key, fill: 'grey' });
-      const x = MARGIN + 45;
-      for (const line of wrapText(value, TEXT, MARGIN + WIDTH - x)) {
+      const left = wrapText(key, TEXT, x - MARGIN - COLUMN_GAP);
+      const right = wrapText(value, TEXT, MARGIN + WIDTH - x);
+      for (let line = 0; line < Math.max(left.length, right.length); line += 1) {
         layout.need(LINE);
-        layout.add({ kind: 'text', x, y: layout.y + 2.4, size: TEXT, text: line, fill: 'black' });
+        const y = layout.y + 2.4;
+        if (left[line])
+          layout.add({ kind: 'text', x: MARGIN, y, size: TEXT, text: left[line], fill: 'grey' });
+        if (right[line]) layout.add({ kind: 'text', x, y, size: TEXT, text: right[line], fill: 'black' });
         layout.y += LINE;
       }
     }

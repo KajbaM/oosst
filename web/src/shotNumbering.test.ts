@@ -178,6 +178,13 @@ describe('FR-SES-006 FR-LIVE-003 display numbers in the live views', () => {
     };
     expect(titles(shots)).toEqual(['Phase 3, Match series 1', 'Phase 4, Match series 1']);
     expect(titles(shots.slice(0, 2))).toEqual(['Series 1']);
+    // The end summary and the report know the names of the phases.
+    const phases = [{ run: 2, phase_index: 2, label: 'Precision stage', by_kind: {} }];
+    const { series } = sessionStatistics(shots);
+    expect(series.map((item) => seriesTitle(item, series, phases))).toEqual([
+      'Phase 3 (Precision stage), Match series 1',
+      'Phase 4, Match series 1',
+    ]);
   });
 
   it('fr_ses_005_the_shot_list_marks_a_shot_outside_its_window', () => {

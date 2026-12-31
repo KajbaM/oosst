@@ -105,6 +105,10 @@ Priority: M (Must) · Milestone: M5 · Ref: 12 §7 · Origin: `docs/archive/04-f
 - **WHEN** the user ends a session
 - **THEN** the summary shows metric averages and group statistics per series and for the session
 
+#### Scenario: Names of the stages
+- **WHEN** a match with a precision stage and a rapid stage ends (`web/src/shotNumbering.test.ts`)
+- **THEN** the summary and the report name each series with its stage, for example "Phase 3 (Precision stage), Match series 1"
+
 #### Scenario: Countdown of the discard
 - **WHEN** the user discards a session and the station sends no state message for 4 s (`web/src/Notifications.test.tsx`)
 - **THEN** the toast counts from 10 s to 6 s, and the next state message sets the time of the station

@@ -156,7 +156,9 @@ export function SessionSummaryDialog({
                 <dd>{snapshot.episodes_discarded ?? 0}</dd>
               </div>
             </dl>
-            {shots.length > 0 && <SummaryStatistics shots={shots} metrics={metrics} />}
+            {shots.length > 0 && (
+              <SummaryStatistics shots={shots} metrics={metrics} phases={summary.phases} />
+            )}
             <ConformityFlag summary={summary} />
             {Boolean(snapshot.warnings?.length) && (
               <ul className="dialog-hint" aria-label={t('warnings.label')}>

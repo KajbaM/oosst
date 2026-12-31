@@ -1,6 +1,6 @@
 import { t } from './i18n';
-import { resultShots, statisticsShots } from './shotNumbers';
-import type { SessionSummary, Shot } from './types';
+import { phaseText, resultShots, statisticsShots, type Phases } from './shotNumbers';
+import type { Shot } from './types';
 
 /**
  * The scope of the History session info panel (FR-PAR-007, docs/11 §4):
@@ -15,18 +15,6 @@ export interface ScopeOption {
 }
 
 const seriesKey = (shot: Shot) => `${shot.run ?? 0}|${shot.kind ?? 'practice'}|${shot.series_index ?? 1}`;
-
-type Phases = SessionSummary['phases'];
-
-/**
- * The number and the name of the phase of the engine run `run`, for example
- * "2 (Match)". Two phases of a session can have the same name. A session
- * without a summary has only the number.
- */
-export function phaseText(run: number, phases: Phases): string {
-  const label = phases.find((phase) => phase.run === run)?.label;
-  return label ? t('stats.phaseName', { phase: run + 1, label }) : String(run + 1);
-}
 
 /** The scopes of the valid shots, in shot order. */
 export function scopeOptions(shots: Shot[], hasTicked: boolean, phases: Phases = []): ScopeOption[] {

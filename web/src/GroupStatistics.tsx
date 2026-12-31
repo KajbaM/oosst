@@ -3,7 +3,7 @@ import { group_summary_json, session_statistics_json } from '../pkg/oosst_wasm';
 import { formatMetric, metricDefinitions, type MetricCollection } from './analysisPreferences';
 import { t } from './i18n';
 import type { SessionStatistics, TraceGroupStatistics } from './sessionStatistics';
-import { resultShots, seriesShots, seriesTitle } from './shotNumbers';
+import { resultShots, seriesShots, seriesTitle, type Phases } from './shotNumbers';
 import type { Shot } from './types';
 
 type GroupValues = SessionStatistics['group'];
@@ -167,7 +167,15 @@ function GroupRow({
  * (A2): the session from `session_statistics_json`, each series from
  * `group_summary_json` over the shots of that core series.
  */
-export function SummaryStatistics({ shots, metrics }: { shots: Shot[]; metrics: MetricCollection | null }) {
+export function SummaryStatistics({
+  shots,
+  metrics,
+  phases,
+}: {
+  shots: Shot[];
+  metrics: MetricCollection | null;
+  phases: Phases;
+}) {
   const shotsJson = statisticsShotsJson(shots);
   // The session row has the result shots, as the totals (FR-SCO-005).
   const resultJson = statisticsShotsJson(resultShots(shots));
@@ -177,11 +185,10 @@ export function SummaryStatistics({ shots, metrics }: { shots: Shot[]; metrics: 
       const all = JSON.parse(session_statistics_json(shotsJson, rowsJson)) as SessionStatistics;
       const statistics = JSON.parse(session_statistics_json(resultJson, rowsJson)) as SessionStatistics;
       const scoped = JSON.parse(shotsJson) as Shot[];
-      const series = seriesShots(scoped, all).map((members, index) => ({
-        label: seriesTitle(all.series[index], all.series),
-        group: JSON.parse(group_summary_json(JSON.stringify(members))) as GroupValues,
-      }));
-      return { statistics, series };
+      const series = seriesShots(scoped, all).map(
+        (members) => JSON.parse(group_summary_json(JSON.stringify(members))) as GroupValues,
+      );
+      return { statistics, all: all.series, series };
     } catch (error) {
       return { error: error instanceof Error ? error.message : String(error) };
     }
@@ -209,8 +216,13 @@ export function SummaryStatistics({ shots, metrics }: { shots: Shot[]; metrics: 
             </tr>
           </thead>
           <tbody>
-            {result.series.map((series, index) => (
-              <GroupRow key={index} scope="series" label={series.label} group={series.group} />
+            {result.series.map((group, index) => (
+              <GroupRow
+                key={index}
+                scope="series"
+                label={seriesTitle(result.all[index], result.all, phases)}
+                group={group}
+              />
             ))}
             <GroupRow scope="session" label={t('summary.groups.session')} group={result.statistics.group} />
           </tbody>

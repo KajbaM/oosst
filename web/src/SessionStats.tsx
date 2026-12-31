@@ -8,8 +8,8 @@ import { formatTenths, formatTotal, useScoreMode, type ScoreMode } from './score
 import { formatMetric, metricDefinitions, useAnalysisPreferences } from './analysisPreferences';
 import type { MetricCollection } from './analysisPreferences';
 import { useAppSetting } from './appSettings';
-import { phaseText, scopeOptions, scopedShots } from './statsScope';
-import { namesPhase, recordLabel } from './shotNumbers';
+import { scopeOptions, scopedShots } from './statsScope';
+import { namesPhase, phaseText, recordLabel } from './shotNumbers';
 import { average, type MetricAggregate, type SessionStatistics } from './sessionStatistics';
 import StatsTrend, { type TrendData } from './StatsTrend';
 import type { SessionSummary, Shot } from './types';
