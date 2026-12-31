@@ -593,6 +593,7 @@ export default function HistoryView({
                       onShot={selectShot}
                       ticked={overlay.ticked}
                       onScopeShots={setChartShots}
+                      phases={detail.snapshot.summary?.phases}
                     />
                     <AnalysisCharts shots={chartShots} rows={metricRows?.rows ?? []} />
                     {sessionId && (

@@ -8,16 +8,17 @@ import { formatTenths, formatTotal, useScoreMode, type ScoreMode } from './score
 import { formatMetric, metricDefinitions, useAnalysisPreferences } from './analysisPreferences';
 import type { MetricCollection } from './analysisPreferences';
 import { useAppSetting } from './appSettings';
-import { scopeOptions, scopedShots } from './statsScope';
+import { phaseText, scopeOptions, scopedShots } from './statsScope';
 import { namesPhase, recordLabel } from './shotNumbers';
 import { average, type MetricAggregate, type SessionStatistics } from './sessionStatistics';
 import StatsTrend, { type TrendData } from './StatsTrend';
-import type { Shot } from './types';
+import type { SessionSummary, Shot } from './types';
 import { t } from './i18n';
 import { useLatest } from './useLatest';
 import { useChartValue } from './chartChoices';
 
 const NO_TICKS: readonly number[] = [];
+const NO_PHASES: SessionSummary['phases'] = [];
 const mm = (value: number | null | undefined) => (value == null ? '--' : value.toFixed(1));
 const ringsText = (rings: { score: number; count: number }[]) =>
   rings
@@ -78,6 +79,7 @@ export default function SessionStats({
   ticked = NO_TICKS,
   onScopeShots,
   tiles = true,
+  phases = NO_PHASES,
 }: {
   shots: Shot[];
   metrics: MetricCollection | null;
@@ -91,13 +93,15 @@ export default function SessionStats({
    * shows each value only in the info panel (FR-PAR-007).
    */
   tiles?: boolean;
+  /** The phases of the session summary, for their names. */
+  phases?: SessionSummary['phases'];
 }) {
   // The info panel scope (FR-PAR-007): every value uses these shots.
   // The first scope is the result, else the session (FR-SCO-005).
   const [scope, setScope] = useState('');
   const [trendMetric, setTrendMetric] = useChartValue('trend_metric', ['score'], 'score');
   const [preferences] = useAnalysisPreferences();
-  const options = scopeOptions(allShots, ticked.length > 0);
+  const options = scopeOptions(allShots, ticked.length > 0, phases);
   const scopeValue = options.some((option) => option.value === scope) ? scope : options[0].value;
   const shots = scopedShots(allShots, scopeValue, ticked);
   const scopeListener = useLatest(onScopeShots);
@@ -494,7 +498,7 @@ export default function SessionStats({
             <tbody>
               {statistics.phases.map((phase) => (
                 <tr key={phase.run} data-run={phase.run}>
-                  <td>{phase.run + 1}</td>
+                  <td>{phaseText(phase.run, phases)}</td>
                   <td>{phase.shots}</td>
                   <td>{formatTotal(phase, scoreMode)}</td>
                   <td>{average(phase.average_tenths)}</td>

@@ -517,6 +517,7 @@ export default function App() {
   const statsProps: CoachPanelContext['stats'] = {
     shots: countedShots,
     metrics: liveMetrics,
+    phases: snapshot.summary?.phases,
     onShot: (number) => {
       setHistorySelection({ id: snapshot.session_id, shot: number });
       setView('history');
