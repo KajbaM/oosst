@@ -23,8 +23,11 @@ pub use super::native::{controls, enumerate, modes, presence, set_control, set_m
 const START_LIMIT: Duration = Duration::from_secs(5);
 
 /// Opens the device in its saved mode: the simulator camera in
-/// simulator mode, else the V4L2 node.
-fn open_source(id: &str, settings: &CameraSettingsStore) -> Result<Box<dyn FrameSource>, String> {
+/// simulator mode, else the camera of the platform adapter.
+pub(super) fn open_source(
+    id: &str,
+    settings: &CameraSettingsStore,
+) -> Result<Box<dyn FrameSource>, String> {
     #[cfg(test)]
     if let Some(source) = settings.take_test_source() {
         return Ok(source);

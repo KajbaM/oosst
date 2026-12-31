@@ -26,6 +26,7 @@ mod jpeg;
 mod live_mode;
 mod live_samples;
 mod luma;
+mod single_frame;
 // Only the V4L2 and the Media Foundation adapters open a camera without a
 // saved mode.
 #[cfg_attr(not(any(target_os = "linux", windows)), allow(dead_code))]

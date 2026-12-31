@@ -78,9 +78,6 @@ pub(super) fn decode_luma_into(
 }
 
 /// Like [`decode_luma_into`], with a new buffer. For one-shot frames only.
-// Only the single-frame preview of the native adapters decodes one-shot
-// frames.
-#[cfg_attr(not(any(target_os = "linux", windows)), allow(dead_code))]
 pub(super) fn decode_luma(bytes: &[u8], geometry: &FrameGeometry<'_>) -> Result<Vec<u8>, String> {
     let mut out = Vec::new();
     decode_luma_into(bytes, geometry, &mut out)?;
@@ -270,11 +267,6 @@ pub(super) mod tests {
             cut.resize(jpeg.len(), 0);
             assert!(decode_luma(&cut, &size).is_err(), "zeros from {percent} %");
         }
-        // The single frame of the setup view and the scale lock too.
-        let single = |frame: &[u8]| super::super::jpeg::encode_preview_jpeg(frame, &size, 85);
-        let error = single(&jpeg[..jpeg.len() / 2]).expect_err("cut");
-        assert!(error.starts_with("Camera returned an incomplete frame"));
-        assert_eq!(single(&jpeg).expect("frame"), jpeg);
         let without_end = jpeg[..jpeg.len() - 2].to_vec();
         let padded = [jpeg.as_slice(), &[0; 700]].concat();
         let header_zeros = [&jpeg[..2], &[0; 8], &jpeg[2..]].concat();
