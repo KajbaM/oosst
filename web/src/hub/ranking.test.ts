@@ -86,6 +86,25 @@ describe('FR-HUB-009 ranking of the lanes', () => {
     expect(rankRows(rows, 'decimal')[0].rows[1].place).toEqual({ id: 'b', rank: 2, decided_by: 'total' });
   });
 
+  it('fr_hub_009_a_lane_with_missing_shots_has_no_place', () => {
+    const totals = { shots: 3, total_int: 28, total_tenths: 290, inner_tens: 0, out_of_window: 0 };
+    const rows = [
+      // The page has 1 of the 3 shots: a place from it would be wrong.
+      { ...row('a', 'Pistol', shots(100)), totals },
+      { ...row('b', 'Pistol', shots(90, 91, 92)), totals },
+    ];
+    const places = (list: BoardRow[]) =>
+      rankRows(list, 'decimal')[0].rows.map((item) => [item.row.id, item.place?.rank ?? null]);
+    expect(places(rows)).toEqual([
+      ['b', 1],
+      ['a', null],
+    ]);
+    expect(places([{ ...rows[0], shots: shots(100, 95, 95) }, rows[1]])).toEqual([
+      ['a', 1],
+      ['b', 2],
+    ]);
+  });
+
   it('FR-HUB-009 asks the core again only after a change of the shots or of the mode', () => {
     const rank = createRanker();
     const first: RankEntry[] = [

@@ -794,6 +794,7 @@ Presets, implementation status (FR-MOD-002, FR-MOD-005; added 2026-11-17):
   - *Added 2026-12-23.* The hub does not forward `error` with the code `revoked` or `unauthorized`: it is about the station token of the hub, not about the browser. The hub deletes the station token and closes the browser socket with 1013. The list then gives `paired` false.
   - Errors before the upgrade: 404 `not_found` for a station that the hub does not list, 409 `not_paired` without a station token, 502 `station_unreachable` when the station does not answer (*2026-12-23*: the hub connects to the station before the upgrade, so an open browser socket means a connected lane), the 400 error of the add route for an address that is not local, and 409 `not_supported_in_station_mode` on a station.
 - `GET /api/v1/hub/stations/{station_id}/targets/{target_id}` (read) gives the target definition from the station of the lane, as `GET /api/v1/targets/{id}` of that station (FR-HUB-004, FR-SCO-008). *Added 2026-12-23.*
+- `GET /api/v1/hub/stations/{station_id}/session` (read) gives the session of the lane with all its shots, as `GET /api/v1/session` of that station (at most 16 MiB). The `state` messages of the relay have only the last 20 shots (§3.4), and the ranking needs all of them (FR-HUB-009). *Added 2026-12-31 (`hub-ranking-full-list`).*
   - The hub does the identity check, then it sends the station token in the `Bearer` header, with the limits of the add route.
   - Errors: 400 `invalid_args` for a target id with other characters than `a` to `z`, `0` to `9` and `_`; 409 `not_paired` without a station token; 404 `not_found` when the station does not have the target or the hub does not list the station; the 409 error of the identity check; and the 400, 502 and 504 errors of the add route.
 - **Identity check** (FR-HUB-002). *Added 2026-12-23.* An address can move from one lane to another lane, for example after a restart of the router. The hub reads `GET /api/v1/info` at the address and compares `station_id` before it sends a PIN, a token or a command.
@@ -896,6 +897,7 @@ Presets, implementation status (FR-MOD-002, FR-MOD-005; added 2026-11-17):
 | `/api/v1/hub/stations` | `GET` read, `POST` owner |
 | `/api/v1/hub/stations/{station_id}` | `DELETE` owner |
 | `/api/v1/hub/stations/{station_id}/pair` | `POST` owner |
+| `/api/v1/hub/stations/{station_id}/session` | `GET` read |
 | `/api/v1/hub/stations/{station_id}/targets/{target_id}` | `GET` read |
 | `/api/v1/hub/stations/{station_id}/ws` | `GET` read |
 | `/api/v1/info` | `GET` public |

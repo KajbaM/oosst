@@ -15,9 +15,8 @@ import {
   toCanvas,
   type ViewGeometry,
 } from '../targetRenderer';
-import type { Target } from '../types';
+import type { Snapshot, Target } from '../types';
 import {
-  applyLaneEvent,
   deviceProblems,
   drawnShot,
   emptyLane,
@@ -31,6 +30,7 @@ import {
   type LaneState,
   type TileState,
 } from './hubModel';
+import { LaneFeed } from './laneFeed';
 import type { LaneProblem } from './rangeModel';
 import { useLoad } from '../useLoad';
 import type { BoardLane } from './boardModel';
@@ -50,6 +50,9 @@ const CANVAS_PIXELS = 320;
  */
 const targetPath = (stationId: string, id: string) =>
   `/api/v1/hub/stations/${encodeURIComponent(stationId)}/targets/${encodeURIComponent(id)}`;
+
+/** The route of the session of a lane with all its shots (FR-HUB-009). */
+const sessionPath = (stationId: string) => `/api/v1/hub/stations/${encodeURIComponent(stationId)}/session`;
 
 function cssToken(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -160,8 +163,6 @@ export default function LaneTile({
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const revision = useCanvasRevision();
-  const live = useRef<LaneState>(emptyLane());
-  const dirty = useRef(false);
   const [lane, setLane] = useState<LaneState>(emptyLane);
   const [status, setStatus] = useState<StreamStatus | null>(null);
   const face = useLoad<Target>(lane.targetId ? targetPath(station.station_id, lane.targetId) : null, {
@@ -171,23 +172,27 @@ export default function LaneTile({
 
   useEffect(() => {
     if (!station.paired) return undefined;
-    live.current = emptyLane();
+    let dirty = false;
+    const feed = new LaneFeed({
+      load: () => requestJson<Snapshot>(sessionPath(station.station_id)),
+      changed: () => {
+        dirty = true;
+      },
+    });
     const stream = new StationStream({
       url: relayUrl(station.station_id, window.location),
       onStatus: setStatus,
-      onEvent: (event) => {
-        live.current = applyLaneEvent(live.current, event, performance.now());
-        dirty.current = true;
-      },
+      onEvent: (event) => feed.accept(event),
     });
     stream.start();
     const paint = window.setInterval(() => {
-      if (!dirty.current) return;
-      dirty.current = false;
-      setLane(live.current);
+      if (!dirty) return;
+      dirty = false;
+      setLane(feed.state);
     }, PAINT_INTERVAL_MS);
     return () => {
       window.clearInterval(paint);
+      feed.stop();
       stream.stop();
       setStatus(null);
     };

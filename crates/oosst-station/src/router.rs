@@ -499,6 +499,10 @@ pub(crate) fn router(state: AppState, policy: security::SharedPolicy) -> Router 
             get(hub_stations_api::target),
         )
         .route(
+            "/api/v1/hub/stations/{station_id}/session",
+            get(hub_stations_api::session),
+        )
+        .route(
             "/api/v1/hub/stations/{station_id}/ws",
             get(hub_relay::handler),
         )

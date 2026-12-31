@@ -27,7 +27,7 @@ export interface Place {
 
 export interface RankedRow {
   row: BoardRow;
-  /** `null` for a lane without a shot. */
+  /** `null` for a lane without a shot, and while the page does not have all its shots. */
   place: Place | null;
 }
 
@@ -60,9 +60,13 @@ export function rankEntries(entries: RankEntry[], by: ScoreMode): Place[] {
   return JSON.parse(rank_sessions_json(JSON.stringify({ by, entries: shots }))) as Place[];
 }
 
+/** The page has at least the shots of the shown total: else the place would be wrong. */
+const complete = ({ kind, shots, totals }: BoardRow) =>
+  shots.filter((shot) => shot.kind === kind).length >= (totals?.shots ?? 0);
+
 /**
  * The rows for the ranking: one group for each discipline in the order of
- * the lanes, the best result first, and the lanes without a shot last.
+ * the lanes, the best result first, and the lanes without a place last.
  */
 export function rankRows(rows: BoardRow[], by: ScoreMode, rank = rankEntries): RankedGroup[] {
   const groups = new Map<string | null, BoardRow[]>();
@@ -71,12 +75,14 @@ export function rankRows(rows: BoardRow[], by: ScoreMode, rank = rankEntries): R
     groups.set(event, [...(groups.get(event) ?? []), row]);
   }
   return [...groups].map(([discipline, members]) => {
-    const entries = members.flatMap(({ id, kind, shots }) => (kind ? [{ id, kind, shots }] : []));
+    const entries = members.flatMap((row) =>
+      row.kind && complete(row) ? [{ id: row.id, kind: row.kind, shots: row.shots }] : [],
+    );
     const ranked = (entries.length ? rank(entries, by) : []).flatMap((place) => {
       const row = members.find((member) => member.id === place.id);
       return row ? [{ row, place }] : [];
     });
-    const without = members.filter((row) => !row.kind).map((row) => ({ row, place: null }));
+    const without = members.filter((row) => !row.kind || !complete(row)).map((row) => ({ row, place: null }));
     return { discipline, rows: [...ranked, ...without] };
   });
 }
