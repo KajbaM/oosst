@@ -48,6 +48,7 @@ pub use migrate::{
 };
 pub use migrate_defaults::{drop_former_defaults, DroppedDefault};
 pub use migrate_units::{migrate_units, UnitContext, UnitKeyChange, REFERENCE_WIDTH_PX};
+pub use recover::UsablePatch;
 pub use sensors::*;
 pub use shot::*;
 pub use tools::*;

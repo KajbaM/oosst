@@ -13,7 +13,7 @@
 //! mode, control and calibration state still live in `camera::CameraSettings`
 //! at `/api/v1/settings`; this store is exposed at `/api/v1/settings/app`.
 
-use arc_swap::ArcSwap;
+use arc_swap::{ArcSwap, ArcSwapOption};
 use oosst_core::audio::FireMode;
 use oosst_core::settings::{MigrateContext, Settings, SettingsError, ShotKeyChange, UnitContext};
 use serde::{Deserialize, Serialize};
@@ -63,6 +63,8 @@ pub struct AppSettingsStore {
     write: Mutex<()>,
     /// Why the saved file could not be used, shown to the user (A10).
     load_error: Option<String>,
+    /// The refused values of the current equipment profile (NFR-REL-022).
+    refused_layer: ArcSwapOption<String>,
     /// The file is damaged and still at its path (NFR-REL-009).
     damaged: crate::stored_file::Damaged,
     /// The settings of a version 1 file, until [`Self::convert_v1`]
@@ -77,9 +79,8 @@ pub struct AppSettingsStore {
 
 /// A parsed settings file.
 enum Parsed {
-    /// The settings, and a text when the station refused a value
-    /// (NFR-REL-022).
-    Current(Box<Settings>, Option<String>),
+    /// The settings, and one text for each refused value (NFR-REL-022).
+    Current(Box<Settings>, Vec<String>),
     /// A version 1 file: its settings document, after the removal of the
     /// retired keys.
     V1(Value),
@@ -141,19 +142,21 @@ impl AppSettingsStore {
             Ok(text) => match parse(&text, image_width) {
                 Ok(Parsed::Current(settings, refused)) => (
                     *settings,
-                    refused.map(|refused| format!("{}: {refused}", source.display())),
+                    refused_text("settings file", &refused)
+                        .map(|text| format!("{}: {text}", source.display())),
                 ),
                 Ok(Parsed::V1(document)) => {
                     let mut first = document.clone();
                     oosst_core::settings::migrate_shot(&mut first, PROVISIONAL);
-                    let (settings, refused) = usable("settings file", &first);
+                    let (settings, refused) = Settings::recover(&first);
                     v1_settings = Some(document);
                     if source == path {
                         v1_copy = Some(path.with_extension("v1.json"));
                     }
                     (
                         settings,
-                        refused.map(|refused| format!("{}: {refused}", source.display())),
+                        refused_text("settings file", &refused)
+                            .map(|text| format!("{}: {text}", source.display())),
                     )
                 }
                 Err(error) => {
@@ -174,6 +177,7 @@ impl AppSettingsStore {
             current: ArcSwap::from_pointee(settings),
             write: Mutex::new(()),
             load_error,
+            refused_layer: ArcSwapOption::empty(),
             v1_settings: Mutex::new(v1_settings),
             v1_copy: Mutex::new(v1_copy),
             first_start,
@@ -227,8 +231,16 @@ impl AppSettingsStore {
         self.base.load_full()
     }
 
-    pub fn load_error(&self) -> Option<&str> {
-        self.load_error.as_deref()
+    /// What the station did not use of the file and of the current equipment
+    /// profile.
+    pub fn load_error(&self) -> Option<String> {
+        let layer = self.refused_layer.load_full();
+        let parts = [
+            self.load_error.as_deref(),
+            layer.as_ref().map(|text| text.as_str()),
+        ];
+        let text = parts.into_iter().flatten().collect::<Vec<_>>().join(" ");
+        (!text.is_empty()).then_some(text)
     }
 
     /// The equipment layer.
@@ -262,6 +274,10 @@ impl AppSettingsStore {
         write_atomically(&self.path, &base)
             .map_err(|error| SettingsError(vec![format!("saving settings: {error}")]))?;
         self.base.store(Arc::new(base));
+        if *layer != **self.equipment.load() {
+            // The profile gets the new layer, without a refused value.
+            self.refused_layer.store(None);
+        }
         self.equipment.store(layer);
         self.current.store(Arc::clone(&next));
         Ok(next)
@@ -282,23 +298,47 @@ impl AppSettingsStore {
         Ok(())
     }
 
-    /// Replaces the equipment layer (FR-PRO-002). The former shot keys of
-    /// the layer are converted with `context` and logged (design decision
-    /// 6). The former px detection settings convert with `image_width`,
-    /// the width of the camera mode of the profile (FR-DET-008). Returns
-    /// the effective settings. Nothing changes when the layer is not
-    /// valid.
+    /// Replaces the equipment layer (FR-PRO-002). Returns the effective
+    /// settings. Nothing changes when the layer is not valid.
     pub fn set_equipment_layer(
         &self,
         layer: Value,
         context: MigrateContext,
         image_width: Option<u32>,
     ) -> Result<Arc<Settings>, SettingsError> {
+        self.replace_layer(layer, context, image_width, false)
+            .map_err(SettingsError)
+    }
+
+    /// Uses the layer of a stored equipment profile (FR-PRO-002). A value
+    /// that is not valid does not change the other values (NFR-REL-022):
+    /// [`Self::load_error`] and the log name it.
+    pub fn use_stored_layer(
+        &self,
+        layer: Value,
+        context: MigrateContext,
+        image_width: Option<u32>,
+    ) -> Arc<Settings> {
+        self.replace_layer(layer, context, image_width, true)
+            .unwrap_or_else(|_| self.current())
+    }
+
+    /// The former shot keys of the layer are converted with `context` and
+    /// logged (design decision 6). The former px detection settings convert
+    /// with `image_width`, the width of the camera mode of the profile
+    /// (FR-DET-008). With `partly`, the refused values do not stop the use of
+    /// the other values.
+    fn replace_layer(
+        &self,
+        mut layer: Value,
+        context: MigrateContext,
+        image_width: Option<u32>,
+        partly: bool,
+    ) -> Result<Arc<Settings>, Vec<String>> {
         let _guard = self
             .write
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let mut layer = layer;
         migrate_shot_logged("equipment layer", &mut layer, context);
         migrate_units_logged(
             "equipment layer",
@@ -309,8 +349,15 @@ impl AppSettingsStore {
             },
         );
         log_retired("equipment layer", &mut layer);
-        let next = Arc::new(self.base.load().apply_patch(&layer)?);
-        self.equipment.store(Arc::new(layer));
+        let usable = self.base.load().usable_patch(&layer);
+        let refused = refused_text("equipment layer", &usable.refused);
+        if refused.is_some() && !partly {
+            return Err(usable.refused);
+        }
+        self.refused_layer
+            .store(refused.map(|text| Arc::new(format!("Equipment profile: {text}"))));
+        let next = Arc::new(usable.settings);
+        self.equipment.store(Arc::new(usable.patch));
         self.current.store(Arc::clone(&next));
         Ok(next)
     }
@@ -452,15 +499,13 @@ fn log_migrated_values(source: &str, document: &Value) {
     }
 }
 
-/// The usable values of a stored settings document (NFR-REL-022). Logs
-/// each refused value (A10) and returns them as one text.
-fn usable(source: &str, document: &Value) -> (Settings, Option<String>) {
-    let (settings, refused) = Settings::recover(document);
-    for reason in &refused {
-        tracing::warn!(source, %reason, "refused a stored setting; its default applies");
+/// Logs each refused value of a stored document (A10) and gives them as one
+/// text (NFR-REL-022).
+fn refused_text(source: &str, refused: &[String]) -> Option<String> {
+    for reason in refused {
+        tracing::warn!(source, %reason, "refused a stored setting");
     }
-    let refused = (!refused.is_empty()).then(|| SettingsError(refused).to_string());
-    (settings, refused)
+    (!refused.is_empty()).then(|| refused.join("; "))
 }
 
 fn parse(text: &str, image_width: Option<u32>) -> Result<Parsed, String> {
@@ -482,7 +527,7 @@ fn parse(text: &str, image_width: Option<u32>) -> Result<Parsed, String> {
         // a newer schema version get their defaults (forward-compatible
         // reads).
         FILE_SCHEMA => {
-            let (settings, refused) = usable("settings file", &file.settings);
+            let (settings, refused) = Settings::recover(&file.settings);
             Ok(Parsed::Current(Box::new(settings), refused))
         }
         FILE_SCHEMA_V1 => Ok(Parsed::V1(file.settings)),
@@ -862,6 +907,24 @@ mod tests {
     }
 
     #[test]
+    fn nfr_rel_022_a_stored_layer_keeps_its_good_values() {
+        let store = AppSettingsStore::load_from(temp_path("settings.v2.json"));
+        let layer = json!({"d1": {"threshold": 70, "future": 1}});
+        store.use_stored_layer(layer, PROVISIONAL, None);
+        let good = json!({"d1": {"threshold": 70}});
+        assert_eq!(*store.equipment_layer(), good);
+        assert_eq!(store.current().d1.threshold, 70);
+        let error = store.load_error().expect("a reason");
+        assert!(error.contains("future"), "{error}");
+        // A change that does not store the profile keeps the message.
+        store.apply(&json!({}), None).unwrap();
+        assert!(store.load_error().is_some());
+        // Another profile without a bad value removes it.
+        store.use_stored_layer(good, PROVISIONAL, None);
+        assert_eq!(store.load_error(), None);
+    }
+
+    #[test]
     fn fr_set_001_invalid_patch_changes_nothing() {
         let path = temp_path("settings.v1.json");
         let store = AppSettingsStore::load_from(path.clone());
@@ -919,7 +982,7 @@ mod tests {
             store.convert_v1(PROVISIONAL);
             assert_eq!(store.current().station.lane_number, 3, "{schema}");
             assert_eq!(store.current().kf.q, Settings::default().kf.q);
-            let error = store.load_error().expect("a reason").to_owned();
+            let error = store.load_error().expect("a reason");
             for key in ["future", "kf.q"] {
                 assert!(error.contains(key), "{error}");
                 assert!(log.contains(key), "{log}");

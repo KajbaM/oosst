@@ -1701,7 +1701,7 @@ const en = {
   'status.storageUnavailableSessionsNot': 'Storage is not available. The station does not save sessions.',
   'status.storageError': 'Storage error: {value}',
   'status.settingsCouldNotLoaded':
-    'OOSST could not read all values of a settings file, so the default values apply for them. The next save keeps the former file. {settingsError}',
+    'OOSST could not read all saved settings, so the default values apply for them. {settingsError}',
   'status.requestFailed': 'request failed',
   'station.stationNotConnected': 'The station is not connected.',
   'station.stationCommandFailed': 'Station command failed.',

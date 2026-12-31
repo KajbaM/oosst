@@ -463,7 +463,7 @@ Priority: M (Must) · Milestone: M9 · Ref: 14 §10
 - **THEN** the station stops with an error that tells the user to start OOSST again
 
 ### Requirement: NFR-REL-022 One bad value does not reset the settings
-When the station refuses a value of the app settings file at the start, it SHALL use the other values of the file and the default of the refused setting. It SHALL show the name of the setting and the reason, and SHALL write them to the log. The next save SHALL keep the former file as `<name>.damaged.json`.
+When the station refuses a value of the app settings file or of the current equipment profile, it SHALL use the other values and the default of the refused setting. It SHALL show the name of the setting and the reason, and SHALL write them to the log. The next save SHALL keep the former file as `<name>.damaged.json`.
 
 Priority: S (Should) · Milestone: M9 · Ref: 14 §10
 
@@ -474,3 +474,7 @@ Priority: S (Should) · Milestone: M9 · Ref: 14 §10
 #### Scenario: Two values with a common limit
 - **WHEN** the file has a refused value, and the smallest and the largest disc size are valid only together (`crates/oosst-core/src/settings/recover.rs`)
 - **THEN** the two disc sizes apply
+
+#### Scenario: A value of the equipment profile
+- **WHEN** the current equipment profile has an unknown setting, a threshold and control values of the camera, and the station starts (`crates/oosst-station/tests/equipment_api.rs`)
+- **THEN** the profile is current, its threshold applies, and the message names the unknown setting until the next change of the profile

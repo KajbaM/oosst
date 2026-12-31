@@ -340,8 +340,7 @@ async fn activate_row(state: &AppState, row: &Value) -> Result<(), String> {
         .or_else(|| state.camera_settings.saved_mode_width());
     let settings = state
         .app_settings
-        .set_equipment_layer(layer, context, image_width)
-        .map_err(|error| format!("Equipment profile {id}: {error}"))?;
+        .use_stored_layer(layer, context, image_width);
     publish(state, settings).await;
     // The profile is current in memory also when the settings file save
     // fails, so its fingerprints apply in both cases.
