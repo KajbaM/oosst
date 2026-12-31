@@ -2,9 +2,18 @@
 
 use super::Actor;
 use crate::history;
+use oosst_core::correction::{
+    add, subtract, zero_lag, CorrectionPlan, CorrectionScope, CorrectionShot,
+};
 use oosst_core::session::{Command as EngineCommand, ShotInput, ShotScore};
+use oosst_core::AimPosition;
 use serde_json::Value;
 use std::sync::Arc;
+
+const NO_LAG: AimPosition = AimPosition {
+    x_mm: 0.0,
+    y_mm: 0.0,
+};
 
 impl Actor {
     /// Refuses a correction of `shot_number` when another shot is the last
@@ -55,12 +64,15 @@ impl Actor {
             .filter(|shot| shot.counts_in_statistics())
             .map(|shot| shot.correction_shot())
             .collect();
+        let zero_now = zero_old.unwrap_or(oosst_core::AimPosition {
+            x_mm: self.snapshot.zero_x_mm,
+            y_mm: self.snapshot.zero_y_mm,
+        });
+        // The click is for the zero of the last shot, not for a later zero.
+        let lag = shots.last().map_or(NO_LAG, |shot| self.zero_lag(shot));
         let plan = plan_last_shot_correction(
             target,
-            zero_old.unwrap_or(oosst_core::AimPosition {
-                x_mm: self.snapshot.zero_x_mm,
-                y_mm: self.snapshot.zero_y_mm,
-            }),
+            subtract(zero_now, lag),
             &shots,
             oosst_core::AimPosition { x_mm, y_mm },
             scope,
@@ -69,8 +81,44 @@ impl Actor {
             oosst_core::correction::CorrectionError::NoShot => "No shot to correct".to_owned(),
             other => format!("Invalid correction: {other:?}"),
         })?;
-        self.apply_correction_plan(&plan)?;
+        self.apply_with_lag(&plan, lag)?;
         Ok(plan)
+    }
+
+    /// The zero changes of this session that `shot` does not have
+    /// (FR-CAL-010, FR-CAL-011, docs/10 §6.6).
+    pub(super) fn zero_lag(&self, shot: &CorrectionShot) -> AimPosition {
+        let applied: Vec<_> = self
+            .snapshot
+            .corrections
+            .iter()
+            .map(super::view::CorrectionRecord::applied)
+            .collect();
+        let shots = &self.snapshot.shots;
+        zero_lag(shot.t_us, shot.number, &applied, |number| {
+            let found = shots.iter().find(|shot| shot.number == number);
+            found.map(|shot| shot.t_us)
+        })
+    }
+
+    /// Applies a plan that starts from `Z_now − lag`. The shots in its scope
+    /// move by Δ of the plan. The later samples move by Δ − lag: they already
+    /// have the zero changes of `lag`. A second change from now does this.
+    pub(super) fn apply_with_lag(
+        &mut self,
+        plan: &CorrectionPlan,
+        lag: AimPosition,
+    ) -> Result<(), String> {
+        self.apply_correction_plan(plan)?;
+        if lag == NO_LAG {
+            return Ok(());
+        }
+        let zero = AimPosition {
+            x_mm: plan.zero_x_mm,
+            y_mm: plan.zero_y_mm,
+        };
+        self.change_zero(add(zero, lag), zero, CorrectionScope::FromNow)
+            .map(|_| ())
     }
 
     /// Plans and applies a manual zero change (FR-CAL-012) with a
@@ -79,10 +127,22 @@ impl Actor {
     /// a last-shot correction.
     pub(crate) fn change_zero(
         &mut self,
-        zero_old: oosst_core::AimPosition,
-        zero_new: oosst_core::AimPosition,
-        scope: oosst_core::correction::CorrectionScope,
-    ) -> Result<oosst_core::correction::CorrectionPlan, String> {
+        zero_old: AimPosition,
+        zero_new: AimPosition,
+        scope: CorrectionScope,
+    ) -> Result<CorrectionPlan, String> {
+        let plan = self.plan_zero(zero_old, zero_new, scope)?;
+        self.apply_correction_plan(&plan)?;
+        Ok(plan)
+    }
+
+    /// Plans a zero change and changes nothing.
+    pub(super) fn plan_zero(
+        &mut self,
+        zero_old: AimPosition,
+        zero_new: AimPosition,
+        scope: CorrectionScope,
+    ) -> Result<CorrectionPlan, String> {
         use oosst_core::correction::plan_zero_change;
         if self.snapshot.session_id.is_none() {
             return Err("No session is active".to_owned());
@@ -100,7 +160,7 @@ impl Actor {
             .filter(|shot| shot.counts_in_statistics())
             .map(|shot| shot.correction_shot())
             .collect();
-        let plan = plan_zero_change(
+        plan_zero_change(
             target,
             zero_old,
             zero_new,
@@ -109,9 +169,7 @@ impl Actor {
             self.next_shot_series(),
             self.clock_us,
         )
-        .map_err(|error| format!("Invalid zero change: {error:?}"))?;
-        self.apply_correction_plan(&plan)?;
-        Ok(plan)
+        .map_err(|error| format!("Invalid zero change: {error:?}"))
     }
 
     /// Moves the samples in memory from `from_us` (all when `None`) by Δ.

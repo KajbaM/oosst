@@ -6,7 +6,9 @@
 //! with the calibration scope of the command (FR-CAL-014).
 
 use super::{Actor, CommandError};
-use oosst_core::correction::{CorrectionPlan, CorrectionScope};
+use oosst_core::correction::{
+    add, group_zero, subtract, CorrectionPlan, CorrectionScope, GroupZero,
+};
 use oosst_core::geometry::{mean_point_of_impact, mpi_zero_delta};
 use oosst_core::AimPosition;
 use serde::Serialize;
@@ -24,7 +26,9 @@ pub enum MpiSelection {
 #[derive(Clone, Copy, Debug, Serialize)]
 pub struct MpiZero {
     pub correction: CorrectionPlan,
-    /// The MPI of the selected shots, nominal mm.
+    /// The MPI of the selected shots, nominal mm. For `from_now`, the shots
+    /// are where the current zero shows them, also a shot from before a
+    /// zero change.
     pub mpi_mm: [f64; 2],
     /// The number of selected shots.
     pub shots: usize,
@@ -42,49 +46,46 @@ impl Actor {
         if self.snapshot.session_id.is_none() {
             return Err(CommandError::state("No session is active"));
         }
-        let valid = self
+        let valid: Vec<_> = self
             .snapshot
             .shots
             .iter()
-            .filter(|shot| shot.counts_in_statistics());
-        let positions: Vec<AimPosition> = match selection {
+            .filter(|shot| shot.counts_in_statistics())
+            .collect();
+        let selected = match selection {
             MpiSelection::LastN(count) => {
-                let shots: Vec<_> = valid.collect();
-                if shots.len() < *count {
+                if valid.len() < *count {
                     return Err(CommandError::state(format!(
                         "The MPI zero needs {count} valid shots. The session has {}.",
-                        shots.len()
+                        valid.len()
                     )));
                 }
-                shots[shots.len() - count..]
-                    .iter()
-                    .map(|shot| AimPosition {
-                        x_mm: shot.x_mm,
-                        y_mm: shot.y_mm,
-                    })
-                    .collect()
+                valid[valid.len() - count..].to_vec()
             }
             MpiSelection::ShotIds(ids) => {
-                let shots: Vec<_> = valid.collect();
-                ids.iter()
-                    .map(|id| {
-                        shots
-                            .iter()
-                            .find(|shot| shot.id == *id)
-                            .map(|shot| AimPosition {
-                                x_mm: shot.x_mm,
-                                y_mm: shot.y_mm,
-                            })
-                            .ok_or_else(|| {
-                                CommandError::new(
-                                    "not_found",
-                                    format!("The session has no valid shot with the id {id}"),
-                                )
-                            })
-                    })
-                    .collect::<Result<_, _>>()?
+                if let Some(id) = ids.iter().find(|id| !valid.iter().any(|s| s.id == **id)) {
+                    return Err(CommandError::new(
+                        "not_found",
+                        format!("The session has no valid shot with the id {id}"),
+                    ));
+                }
+                let mut shots = valid.clone();
+                shots.retain(|shot| ids.contains(&shot.id));
+                shots
             }
         };
+        // A shot from before a zero change shows the old zero.
+        let shots: Vec<_> = selected
+            .iter()
+            .map(|shot| {
+                let position = AimPosition {
+                    x_mm: shot.x_mm,
+                    y_mm: shot.y_mm,
+                };
+                (position, self.zero_lag(&shot.correction_shot()))
+            })
+            .collect();
+        let GroupZero { positions, lag } = group_zero(&shots, scope);
         let centre = AimPosition {
             x_mm: 0.0,
             y_mm: 0.0,
@@ -92,12 +93,10 @@ impl Actor {
         let (mpi, delta) = mean_point_of_impact(&positions)
             .and_then(|mpi| Ok((mpi, mpi_zero_delta(&positions, centre)?)))
             .map_err(|error| CommandError::args(format!("No MPI zero: {error:?}")))?;
-        let zero_new = AimPosition {
-            x_mm: zero_old.x_mm + delta.x_mm,
-            y_mm: zero_old.y_mm + delta.y_mm,
-        };
+        let zero_old = subtract(zero_old, lag);
         let correction = self
-            .change_zero(zero_old, zero_new, scope)
+            .plan_zero(zero_old, add(zero_old, delta), scope)
+            .and_then(|plan| self.apply_with_lag(&plan, lag).map(|()| plan))
             .map_err(CommandError::state)?;
         Ok(MpiZero {
             correction,

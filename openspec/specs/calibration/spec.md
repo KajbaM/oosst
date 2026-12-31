@@ -335,7 +335,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 13 §7.5 · Origin: `docs/archive/04
 - **THEN** the session continues in the free phase and the wizard ends
 
 ### Requirement: FR-CAL-010 MPI zeroing with N calibration shots (excluded from results)
-The MPI zero step SHALL collect `calibration.mpi_shots` calibration shots (default 5, range 3 to 20) and SHALL set Z_new = Z_old + (P_aim − MPI). Accept SHALL store a version with reason `mpi`. A zero change above the ring-8 radius SHALL give a warning. Calibration shots SHALL have kind `calibration` and SHALL not count in totals, series, statistics or metrics.
+The MPI zero step SHALL collect `calibration.mpi_shots` calibration shots (default 5, 3 to 20) and SHALL set Z_new = Z_old + (P_aim − MPI), with Z_old = the zero of the shots. Accept SHALL store a version with reason `mpi`. A zero change above the ring-8 radius SHALL give a warning. Calibration shots SHALL have kind `calibration` and SHALL not count in totals, series, statistics or metrics.
 
 Priority: M (Must) · Milestone: M6 · Ref: 10 §6.6 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -359,12 +359,22 @@ Priority: M (Must) · Milestone: M6 · Ref: 10 §6.6 · Origin: `docs/archive/04
 - **WHEN** the station runs the zeroing step on the simulated shots of `cal_shots.json` (`crates/oosst-station/tests/calibration_wizard.rs`)
 - **THEN** the shot positions and the change (−2, −2) mm are within 0.1 mm, the `mpi` version zero is the old zero plus the change, the session summary has no series, and the History analysis has 0 shots
 
+#### Scenario: Second MPI zero of the same shots
+- **WHEN** 3 shots are at x = 3 mm, and the user runs the MPI zero of the last 3 shots two times with the scope "from now" (`crates/oosst-station/src/session_actor/tests_zero.rs`)
+- **THEN** the first one changes the zero by −3 mm, the second one by 0 mm, and the shots keep their places
+- **AND WHEN** the user then runs it with the scope "whole session"
+- **THEN** the shots move to 0 mm, and the zero stays −3 mm
+
+#### Scenario: MPI zero with shots from before a zero change
+- **WHEN** 2 shots at 3 mm come before a zero change of −2 mm "from now", and a shot with the same aim comes after it at 1 mm (`crates/oosst-station/src/session_actor/tests_zero.rs`)
+- **THEN** the MPI zero of the 3 shots changes the zero by −1 mm
+
 #### Scenario: Zero entry during the wizard
 - **WHEN** the zeroing step of the wizard is active or comes later, and a client enters a zero in Settings (`crates/oosst-station/tests/calibration_wizard.rs`)
 - **THEN** the station refuses the entry with 409, because the result of the step would replace it
 
 ### Requirement: FR-CAL-011 Last-shot correction by clicking the true or desired position
-A last-shot correction SHALL set Z_new = Z_old + (p_click − p_last), move the shots in its scope (`from_shot` default, `series`, `session`) by Δ and rescore them. In History, the correction of an ended session SHALL store a `last_shot` version for each version in scope, recompute the scores, write an audit entry and keep the live calibration.
+A last-shot correction SHALL set Z_new = Z_old + (p_click − p_last), with Z_old = the zero of the last shot, move the shots in its scope (`from_shot` default, `series`, `session`) by Δ and rescore them. In History, the correction of an ended session SHALL store a `last_shot` version for each version in scope, recompute the scores, write an audit entry and keep the live calibration.
 
 Priority: M (Must) · Milestone: M5 · Ref: 10 §6.6 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -395,6 +405,10 @@ Priority: M (Must) · Milestone: M5 · Ref: 10 §6.6 · Origin: `docs/archive/04
 #### Scenario: Uncounted shots of a stored session
 - **WHEN** the user corrects shot 4 of an ended session, and shot 5 is excluded and shot 6 is deleted (`crates/oosst-station/src/history/correction.rs`)
 - **THEN** the shots 5 and 6 move by the same distance and keep their status
+
+#### Scenario: Correction after a zero change from now on
+- **WHEN** the last shot is at 3 mm, the user moves the zero by −2 mm "from now", and then moves the last shot to 0 mm (`crates/oosst-station/src/session_actor/tests_zero.rs`)
+- **THEN** the last shot moves by −3 mm and the new zero is −3 mm, not −5 mm
 
 #### Scenario: The correction is for the shot that the user sees
 - **WHEN** the last shot is excluded and the user selects "Adjust last shot" (`web/e2e/calibrationPanel.spec.ts`)
