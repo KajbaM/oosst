@@ -14,6 +14,7 @@ import {
   type RangeResult,
   type TypedName,
 } from './rangeModel';
+import { byName } from '../nameOrder';
 
 /** The longest time that a command without an answer of each lane locks the buttons. */
 const LOCK_MS = 1_000;
@@ -45,7 +46,7 @@ export default function RangeBar({
   );
   const shooters = useLoad<{ shooters: Shooter[] }>('/api/v1/shooters');
   const known = useMemo(
-    () => [...new Set((shooters.data?.shooters ?? []).map((shooter) => shooter.name))],
+    () => [...new Set(byName(shooters.data?.shooters ?? []).map((shooter) => shooter.name))],
     [shooters.data],
   );
   const [typed, setTyped] = useState<ReadonlyMap<string, TypedName>>(new Map());

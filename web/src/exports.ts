@@ -52,9 +52,12 @@ const SUFFIX: Record<SessionFile, string> = {
   share_png: 'share.png',
 };
 
-/** `<title>-<format>.<ext>`; characters outside A–Z a–z 0–9 - _ become `_`. */
+/**
+ * `<title>-<format>.<ext>`. The letters and digits of each language stay in
+ * the name; each other character, except `-` and `_`, becomes `_`.
+ */
 export function exportFileName(title: string, format: SessionFile): string {
-  const base = title.trim().replace(/[^A-Za-z0-9_-]/g, '_') || 'session';
+  const base = title.trim().replace(/[^\p{L}\p{M}\p{N}_-]/gu, '_') || 'session';
   return `${base}-${SUFFIX[format]}`;
 }
 

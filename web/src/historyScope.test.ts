@@ -41,7 +41,17 @@ describe('FR-REP-001 History scope filters', () => {
   it('fr_rep_001_the_search_finds_the_shown_text', () => {
     const texts = ['Morning', 'issf_10m_air_pistol', 'camera', undefined, null, 'Lane 3', 'Žiga'];
     // The list shows the target id with spaces.
-    for (const search of ['', ' ', 'issf 10m air pistol', 'issf_10m', 'PISTOL morning', 'lane 3', 'žiga'])
+    for (const search of [
+      '',
+      ' ',
+      'issf 10m air pistol',
+      'issf_10m',
+      'PISTOL morning',
+      'lane 3',
+      'žiga',
+      'ziga',
+      'ŽIGA',
+    ])
       expect(matchesSearch(search, texts), search).toBe(true);
     for (const search of ['rifle', 'morning rifle', 'undefined', 'null'])
       expect(matchesSearch(search, texts), search).toBe(false);

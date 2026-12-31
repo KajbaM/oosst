@@ -269,6 +269,10 @@ The system SHALL export a session as a `.oosst` session file, CSV of the shots a
 
 Priority: M (Must) · Milestone: M8 · Ref: 16 §7 · Origin: `docs/archive/04-functional-requirements.md`
 
+#### Scenario: File name with letters outside ASCII
+- **WHEN** the title of the session is "Škofja Loka: 1/2", and the user exports the shots CSV (`web/src/exports.test.ts`)
+- **THEN** the name of the file is `Škofja_Loka__1_2-shots.csv`
+
 #### Scenario: Shots CSV has one row per shot with the docs/16 columns
 - **WHEN** the user exports the shots CSV of a saved session with 5 shots, one of them deleted
 - **THEN** the file has a header row and 5 shot rows, the columns `session_id` to `out_of_window` of docs/16 §7 and one column per metric key, and the deleted shot has the status `deleted` and an empty number

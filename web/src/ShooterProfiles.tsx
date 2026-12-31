@@ -6,6 +6,7 @@ import { t } from './i18n';
 import type { Shooter, ShooterSide } from './types';
 import { useDraft } from './useDraft';
 import { useLoad } from './useLoad';
+import { byName } from './nameOrder';
 import './ShooterProfiles.css';
 
 /** Form values of a new or edited shooter. */
@@ -105,7 +106,7 @@ export default function ShooterProfiles() {
     void send(`/api/v1/shooters/${encodeURIComponent(shooter.id)}`, 'PATCH', { archived });
   }
 
-  const visible = (shooters ?? []).filter((shooter) => showArchived || !shooter.archived);
+  const visible = byName(shooters ?? []).filter((shooter) => showArchived || !shooter.archived);
 
   return (
     <section className="settings-band shooter-profiles">

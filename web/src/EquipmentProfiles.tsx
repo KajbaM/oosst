@@ -16,6 +16,7 @@ import { useDraft } from './useDraft';
 import { useLoad } from './useLoad';
 import { live_fire_mode } from '../pkg/oosst_wasm';
 import type { EquipmentProfile, GunType } from './types';
+import { byName } from './nameOrder';
 import './ShooterProfiles.css';
 import './EquipmentProfiles.css';
 
@@ -61,7 +62,7 @@ async function readEquipment(path: string, signal: AbortSignal): Promise<Equipme
   const list = await requestJson<EquipmentList>(path, { signal });
   const current = list.equipment.find((profile) => profile.id === list.current_id);
   setCurrentEquipment(current ? { id: current.id, name: current.name } : null);
-  return list;
+  return { ...list, equipment: byName(list.equipment) };
 }
 
 /**
