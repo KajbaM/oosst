@@ -111,13 +111,14 @@ export default function HistoryView({
   // shot is already selected and its replay stands before the shot (FR-REP-002).
   const [selection, setSelection] = useState(0);
   const playhead = usePlayhead();
-  const [chartShots, setChartShots] = useState<Shot[]>([]);
   const [sessionId, setSessionId] = useState<string | null>(initialSessionId);
   const [shotNumber, setShotNumber] = useState<number | null>(initialShotNumber);
   // These states belong to the open session or to its selected shot.
   const shotKey = `${sessionId}:${shotNumber}`;
   const seekRef: SeekRef = useRef(null);
   const [brush, setBrush] = useStateOf<BrushWindow | null>(shotKey, null);
+  // The shots of the statistics scope: the charts and the scope graphs use them.
+  const [chartShots, setChartShots] = useStateOf<Shot[]>(sessionId, []);
   const [modelId, setModelId] = useStateOf(sessionId, '');
   // A replayed non-shot episode (FR-REP-005); it clears the shot.
   const [episodeNumber, setEpisodeNumber] = useStateOf<number | null>(sessionId, null);
