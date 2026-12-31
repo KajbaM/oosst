@@ -2,6 +2,7 @@ import { useEffect, type Dispatch, type SetStateAction } from 'react';
 import { t } from './i18n';
 import type { Discipline, EquipmentProfile, Shooter } from './types';
 import { useLoad } from './useLoad';
+import { byName } from './nameOrder';
 
 /**
  * "Who and what" choices of the New session dialog (docs/13 §4, FR-SES-001).
@@ -54,9 +55,9 @@ export default function SessionSetupFields({ value, setValue, onTarget, onError 
   const equipmentList = useLoad<{ equipment: EquipmentProfile[]; current_id: string | null }>(
     '/api/v1/equipment',
   );
-  const shooters = shooterList.data?.shooters ?? [];
+  const shooters = byName(shooterList.data?.shooters ?? []);
   const disciplines = disciplineList.data?.disciplines ?? [];
-  const equipment = equipmentList.data?.equipment ?? [];
+  const equipment = byName(equipmentList.data?.equipment ?? []);
   const error = shooterList.error ?? disciplineList.error ?? equipmentList.error;
   useEffect(
     () => onError(error === null ? '' : t('session.setupLoadError', { message: error })),

@@ -71,6 +71,7 @@ interface Allowed {
 const ALLOWED: Allowed[] = [
   { file: 'api.ts', match: /^Bearer \{\}$/, reason: 'HTTP Authorization header value, not UI text.' },
   { file: '*', match: /^(GET|POST|PUT|PATCH|DELETE)$/, reason: 'HTTP method names, not UI text.' },
+  { file: 'historyScope.ts', match: /^NFD$/, reason: 'Name of a Unicode form, not UI text.' },
   {
     file: '*',
     match:

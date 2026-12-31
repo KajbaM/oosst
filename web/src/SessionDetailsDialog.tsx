@@ -6,6 +6,7 @@ import { useDialogFocus } from './keyboard';
 import { conditionLines, metaRequest } from './sessionMeta';
 import type { Shooter, Snapshot } from './types';
 import { useLoad } from './useLoad';
+import { byName } from './nameOrder';
 
 type Changes = Record<string, unknown>;
 
@@ -43,7 +44,7 @@ export default function SessionDetailsDialog({
   useDialogFocus(dialog, { onEscape: onCancel });
   const shooters = useLoad<{ shooters: Shooter[] }>('/api/v1/shooters?include_archived=true');
   // An archived shooter shows only when the session has it.
-  const known = (shooters.data?.shooters ?? []).filter(
+  const known = byName(shooters.data?.shooters ?? []).filter(
     (shooter) => !shooter.archived || shooter.id === snapshot.shooter_id,
   );
 

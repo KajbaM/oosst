@@ -59,6 +59,7 @@ beforeAll(() => {
 describe('FR-DATA-004 FR-REP-007 History exports', () => {
   it('fr_data_004_file_names_replace_unsafe_characters', () => {
     expect(exportFileName('Evening, 10 m', 'shots_csv')).toBe('Evening__10_m-shots.csv');
+    expect(exportFileName('Škofja Loka: 1/2', 'shots_csv')).toBe('Škofja_Loka__1_2-shots.csv');
     expect(exportFileName('  ', 'target_svg')).toBe('session-target.svg');
   });
 

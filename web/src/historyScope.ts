@@ -1,4 +1,5 @@
 import { jsonCodec } from './viewSettings';
+import { compareNames } from './nameOrder';
 
 /**
  * Scope filters of the History session list (FR-REP-001, FR-HIST-001,
@@ -67,20 +68,20 @@ export function matchesScope(session: ScopedSession, scope: HistoryScope): boole
 
 /**
  * True when each word of `search` is in one of the `texts` of a session,
- * in capital or small letters. An id also matches with spaces in place of
- * `_`, as the list shows it.
+ * in capital or small letters, and with or without the marks of a letter:
+ * `ziga` finds `Žiga`. An id also matches with spaces in place of `_`, as
+ * the list shows it.
  */
 export function matchesSearch(search: string, texts: readonly (string | null | undefined)[]): boolean {
-  const all = texts
-    .filter((text) => text)
-    .join(' ')
-    .toLowerCase();
+  const all = plain(texts.filter((text) => text).join(' '));
   const text = `${all} ${all.replace(/_/g, ' ')}`;
-  return search
-    .toLowerCase()
+  return plain(search)
     .split(/\s+/)
     .every((word) => text.includes(word));
 }
+
+/** The small letters of a text without their marks. */
+const plain = (text: string) => text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
 
 export interface ScopeOption {
   id: string;
@@ -117,6 +118,6 @@ export function scopeOptions(
     disciplines.set(selected.discipline, names.get(selected.discipline) ?? selected.discipline);
   if (selected.mode && !modes.has(selected.mode)) modes.set(selected.mode, selected.mode);
   const sorted = (values: Map<string, string>) =>
-    [...values].map(([id, label]) => ({ id, label })).sort((a, b) => a.label.localeCompare(b.label));
+    [...values].map(([id, label]) => ({ id, label })).sort((a, b) => compareNames(a.label, b.label));
   return { disciplines: sorted(disciplines), modes: sorted(modes), shooters: sorted(shooters) };
 }

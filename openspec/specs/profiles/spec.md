@@ -30,6 +30,10 @@ Priority: M (Must) · Milestone: M5 · Ref: 16 §4.1 · Origin: `docs/archive/04
 - **WHEN** the user selects Delete and then "Delete shooter" for a shooter that an equipment profile uses, and again after the equipment profile is deleted (`web/e2e/profileDelete.spec.ts`)
 - **THEN** the section first shows the reason of the station and keeps the row, and then removes the row
 
+#### Scenario: Names with letters outside ASCII
+- **WHEN** the shooters are Tina, Črt and Ana, and a page shows a list of them (`web/src/nameOrder.test.ts`)
+- **THEN** the list has Ana, Črt and Tina in this sequence, in Settings, in the New session dialog, in the session details, in the filters of History and in the start list of the hub
+
 ### Requirement: FR-PRO-002 Equipment profiles
 The station SHALL store equipment profiles with the gun type, the camera, detection and audio settings, the fingerprints and the projectile override, and SHALL apply the current profile to each new session. The gun type SHALL give the fire mode of live shots. The station SHALL delete a profile only when it is not the current profile, and no session and no calibration version uses it.
 
