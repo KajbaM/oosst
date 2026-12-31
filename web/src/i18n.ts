@@ -2716,6 +2716,7 @@ const en = {
   'stats.info.offsetValue': '{offset} mm, {direction}°',
   'stats.info.seconds': '{value} s',
   'stats.phase': 'Phase',
+  'stats.phaseName': '{phase} ({label})',
   'stats.phaseStatistics': 'Phase statistics',
   'episodes.title': 'Non-shot episodes',
   'episodes.loadError': 'The list of the episodes did not load: {message}',

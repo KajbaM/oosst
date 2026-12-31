@@ -230,6 +230,10 @@ Priority: M (Must) · Milestone: M8 · Ref: 11 §4 · Origin: `docs/design/03-an
 - **WHEN** the user selects the scope "Series 2"
 - **THEN** every value of the panel uses only the valid shots of series 2
 
+#### Scenario: Names of the phases
+- **WHEN** a session of a mode with the phases "Preparation & sighting" and "Match" has shots in both phases (`web/src/statsScope.test.ts`)
+- **THEN** the scope list has "Phase 2 (Match)" and "Phase 2 (Match), Match series 1", and the phase table shows "2 (Match)"; a session without these names shows only the numbers
+
 #### Scenario: Ticked shots scope
 - **WHEN** the user ticks shots 1, 3 and 5 and selects the scope "Ticked shots"
 - **THEN** the panel shows n = 3 and the values of those three shots

@@ -50,6 +50,28 @@ describe('FR-PAR-007 statistics scope', () => {
     expect(scopeOptions(shots, false).map((option) => option.value)).not.toContain('ticked');
   });
 
+  it('fr_par_007 gives the name of a phase, also when two phases have the same name', () => {
+    const phase = (run: number, label: string) => ({ run, phase_index: run, label, by_kind: {} });
+    const labels = (names: string[]) =>
+      scopeOptions(
+        shots,
+        false,
+        names.map((name, run) => phase(run, name)),
+      )
+        .slice(2)
+        .map((option) => option.label);
+    expect(labels(['Sighting', 'Match'])).toEqual([
+      'Phase 1 (Sighting), Sighter series 1',
+      'Phase 2 (Match), Match series 1',
+      'Phase 2 (Match), Match series 2',
+      'Phase 1 (Sighting)',
+      'Phase 2 (Match)',
+    ]);
+    expect(labels(['Series', 'Series']).slice(-2)).toEqual(['Phase 1 (Series)', 'Phase 2 (Series)']);
+    // An older session has no summary.
+    expect(labels([]).at(-1)).toBe('Phase 2');
+  });
+
   it('fr_sco_005 has the result scope only when the session has other shots', () => {
     const match = shots.filter((item) => item.kind === 'match');
     expect(scopeOptions(match, false)[0].value).toBe('session');
