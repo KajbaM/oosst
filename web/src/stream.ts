@@ -533,12 +533,14 @@ export class StationStream {
 
   /**
    * A browser hides the HTTP status of a refused upgrade. After a socket
-   * closes before it opens, a remote client asks a read route: a 401 there
-   * sends it to `/pair` (`requestJson`). A loopback client does not ask.
+   * closes before it opens, a remote client asks for its pairing: a 401
+   * there sends it to `/pair` (`requestJson`). The answer for a valid token
+   * sets the token cookie again, which the next upgrade needs (FR-NET-015).
+   * A loopback client does not ask.
    */
   private probeAccess(): void {
     if (isLoopbackHost(browser.hostname())) return;
-    requestJson('/api/v1/session').catch(() => {});
+    requestJson(storedClientToken() ? '/api/v1/pairing/me' : '/api/v1/session').catch(() => {});
   }
 
   /** Passes a message to the app. A `station` message on the `state` channel changes the lane (FR-PAR-019). */

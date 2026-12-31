@@ -403,6 +403,10 @@ Priority: M (Must) · Milestone: - · Ref: 17 §2 · Origin: change `pairing-coo
 - **WHEN** a request has only the token cookie of another port
 - **THEN** the station answers 401 `unauthorized`
 
+#### Scenario: Paired for more than one year
+- **WHEN** a paired tablet has its token, but the browser deleted the token cookie at the end of its life of one year (`crates/oosst-station/src/pairing_tests.rs`, `web/src/unauthorized.test.ts`)
+- **THEN** the station refuses the WebSocket, the page asks `GET /api/v1/pairing/me` with the token, the answer sets the cookie again, and the next WebSocket opens without a new pairing
+
 #### Scenario: Update of the station
 - **WHEN** a client sends the cookie `oosst_token` of an earlier version with a valid token
 - **THEN** the station accepts the client with its stored role

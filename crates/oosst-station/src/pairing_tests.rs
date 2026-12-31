@@ -628,6 +628,22 @@ async fn fr_hub_003_pairing_me_checks_the_bearer_token_for_each_peer() {
         assert_eq!(body["role"], "viewer");
         assert!(body.get("client_token").is_none(), "{body}");
     }
+    // FR-NET-015: a browser that lost its cookie gets it again.
+    let refused = tokens::socket(rig.remote, &[("authorization", "Bearer wrong".to_owned())]).await;
+    assert!(refused.is_err());
+    let (_, _, head) = request_with(rig.remote, "GET", me, &bearer, "").await;
+    let cookie = head
+        .lines()
+        .find_map(|line| line.strip_prefix("set-cookie: "))
+        .expect("cookie");
+    // `request_with` gives the head in lower case.
+    assert!(cookie.contains("httponly"), "{cookie}");
+    assert!(cookie.contains("max-age=31536000"), "{cookie}");
+    let (name, value) = cookie.split_once('=').expect("value");
+    assert_eq!(value.split(';').next(), Some(&*token.to_lowercase()));
+    let cookie = format!("{name}={token}");
+    let opened = tokens::socket(rig.remote, &[("cookie", cookie)]).await;
+    assert!(opened.is_ok());
     let (status, _, _) = request(rig.owner, "DELETE", "/api/v1/pairing/clients/v-1", "").await;
     assert_eq!(status, 200);
     let (status, body, _) = request_with(rig.owner, "GET", me, &bearer, "").await;

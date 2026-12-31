@@ -108,6 +108,28 @@ describe('FR-NET-003 a remote client without a valid token goes to the pairing p
     second.stop();
   });
 
+  it('fr_net_015_a_page_without_the_cookie_asks_for_it_with_its_token', async () => {
+    localStorage.setItem(CLIENT_TOKEN_KEY, 'kept');
+    const fetched = vi.fn((_path: string, _init?: RequestInit) =>
+      Promise.resolve(new Response(JSON.stringify({ role: 'viewer' }), { status: 200 })),
+    );
+    vi.stubGlobal('fetch', fetched);
+    const refusedSocket = new FakeSocket();
+    const stream = new StationStream({
+      url: 'ws://x/api/v1/ws',
+      onEvent: () => {},
+      createSocket: () => refusedSocket,
+    });
+    stream.start();
+    refusedSocket.close();
+    await vi.waitFor(() => expect(fetched).toHaveBeenCalled());
+    expect(fetched.mock.calls[0][0]).toBe('/api/v1/pairing/me');
+    expect(new Headers(fetched.mock.calls[0][1]?.headers).get('authorization')).toBe('Bearer kept');
+    expect(assign).not.toHaveBeenCalled();
+    expect(storedClientToken()).toBe('kept');
+    stream.stop();
+  });
+
   it('fr_net_003_pair_page_says_why_it_opened', async () => {
     globalThis.IS_REACT_ACT_ENVIRONMENT = true;
     window.history.replaceState(null, '', '/pair?reason=revoked');

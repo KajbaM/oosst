@@ -317,17 +317,26 @@ fn peer_ip(request: &Request) -> IpAddr {
 /// the `Authorization: Bearer` token, for each peer, also a loopback
 /// peer, whose token the permission check does not read. A hub uses it
 /// to find a revoked token. A missing, unknown or revoked token gets 401
-/// `unauthorized`. The cookie is not read.
-pub async fn me(State(state): State<AppState>, headers: HeaderMap) -> Response {
-    let client = crate::access::bearer(&headers)
+/// `unauthorized`. The cookie is not read. The answer sets the token cookie
+/// again: a browser with a token but without the cookie cannot open the
+/// stream (FR-NET-015).
+pub async fn me(State(state): State<AppState>, request: Request) -> Response {
+    let token = crate::access::bearer(request.headers());
+    let client = token
         .and_then(|token| state.pairing.clients().authenticate(token))
         .filter(|client| client.role != Role::Owner || state.pairing.clients().owner_allowed());
-    match client {
-        Some(client) => secret(json!({
-            "client_id": client.client_id,
-            "client_name": client.client_name,
-            "role": client.role.name(),
-        })),
+    match token.zip(client) {
+        Some((token, client)) => {
+            let mut response = secret(json!({
+                "client_id": client.client_id,
+                "client_name": client.client_name,
+                "role": client.role.name(),
+            }));
+            if let Ok(cookie) = token_cookie(&crate::access::token_cookie(&request), token) {
+                response.headers_mut().insert(header::SET_COOKIE, cookie);
+            }
+            response
+        }
         None => {
             let mut response = ApiError::new(
                 StatusCode::UNAUTHORIZED,
@@ -420,6 +429,13 @@ async fn claim_inner(state: &AppState, request: Request) -> Result<Response, Api
     Ok(response)
 }
 
+/// The `Set-Cookie` header of the cookie `name` with `token` (docs/17 §2).
+fn token_cookie(name: &str, token: &str) -> Result<HeaderValue, header::InvalidHeaderValue> {
+    HeaderValue::from_str(&format!(
+        "{name}={token}; HttpOnly; SameSite=Strict; Path=/api/v1; Max-Age={COOKIE_MAX_AGE_S}"
+    ))
+}
+
 /// Stores the client of `granted` in the library and in memory, sends
 /// `pairing.paired` and gives the token response with the cookie.
 async fn store_client(
@@ -473,11 +489,8 @@ async fn store_client(
         %ip,
         "client paired"
     );
-    let cookie = HeaderValue::from_str(&format!(
-        "{cookie_name}={}; HttpOnly; SameSite=Strict; Path=/api/v1; Max-Age={COOKIE_MAX_AGE_S}",
-        granted.client_token
-    ))
-    .map_err(|_| ApiError::internal("cookie not made"))?;
+    let cookie = token_cookie(cookie_name, &granted.client_token)
+        .map_err(|_| ApiError::internal("cookie not made"))?;
     let mut response = secret(json!({
         "client_token": granted.client_token,
         "role": granted.role,
