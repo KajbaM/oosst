@@ -337,6 +337,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 14 §10 · Origin: `docs/archive/04-
 - **WHEN** the simulated camera is away for 3 s during a session (`crates/oosst-station/tests/device_recovery.rs`)
 - **THEN** the station tries to open it again one time each second until it is back
 
+#### Scenario: Loss while the worker ends
+- **WHEN** the microphone stops, and the audio worker ends at the same moment (`crates/oosst-station/src/audio_tests.rs`)
+- **THEN** the worker has the reason, and the diagnostics count the loss with its detection time, also when the microphone is back at the next open
+
 #### Scenario: Fault of the camera pipeline
 - **WHEN** the vision thread stops with a panic at frame 3, and in another run the capture thread stops with a panic (`crates/oosst-station/src/camera/capture_tests.rs`)
 - **THEN** each capture ends with the error "The camera pipeline stopped after an internal error", the camera link is `lost`, and the next start of the capture processes its frames
