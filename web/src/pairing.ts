@@ -18,6 +18,11 @@ export const CLIENT_NAME_KEY = 'oosst.v1.client_name';
 export const DEFAULT_CLIENT_NAME = t('pair.webClient');
 export const PIN_PATTERN = /^\d{6}$/;
 
+/** The typed or pasted PIN without spaces, for example of `123 456`. */
+export function pinDigits(text: string): string {
+  return text.replace(/\s/g, '');
+}
+
 export type PairedRole = 'coach' | 'viewer';
 
 export interface PairResult {

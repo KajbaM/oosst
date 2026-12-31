@@ -100,6 +100,13 @@ describe('FR-NET-003 pairing page form', () => {
     expect(storedClientToken()).toBeNull();
   });
 
+  it('fr_net_003_pair_page_accepts_a_pin_with_spaces', async () => {
+    await render('/pair');
+    await act(async () => type(input('PIN')!, ' 123 456 '));
+    await submit();
+    expect(body()).toMatchObject({ pin: '123456' });
+  });
+
   it('fr_net_003_pair_page_shows_the_station_refusal', async () => {
     fetchMock.mockImplementationOnce(() =>
       json({ error: { code: 'unauthorized', message: 'wrong PIN', details: { remaining: 3 } } }, 401),
