@@ -130,7 +130,10 @@ class Layout {
   }
 }
 
-/** A target with shots, scaled to a square of `size` mm at (x, y). */
+/**
+ * A target with shots, scaled to a square of `size` mm at (x, y). A shot far
+ * from the card is not in the square; `outside` is the number of these shots.
+ */
 function targetBlock(
   { target, projectile_mm }: ReportFace,
   shots: ReportShot[],
@@ -138,7 +141,7 @@ function targetBlock(
   y: number,
   size: number,
   group?: ReportInput['faces'][number]['group'],
-): Primitive[] {
+): { items: Primitive[]; outside: number } {
   const card = Math.max(target.card.width_mm, target.card.height_mm);
   const scale = size / card;
   const face = cardPrimitives(target, { style: 'full', outerRings: true, scale });
@@ -146,19 +149,12 @@ function targetBlock(
     x + (target.card.width_mm * scale) / 2 + mx * scale,
     y + (target.card.height_mm * scale) / 2 - my * scale,
   ];
-  const out: Primitive[] = [
-    {
-      kind: 'clip',
-      x,
-      y,
-      w: size,
-      h: size,
-      children: face.map((item) => shiftPrimitive(item, x, y)),
-    },
-  ];
+  const out = face.map((item) => shiftPrimitive(item, x, y));
+  let outside = 0;
   const r = Math.max((projectile_mm * scale) / 2, 0.6);
   for (const shot of shots) {
     const [cx, cy] = at(shot.x_mm, shot.y_mm);
+    if (cx < x || cx > x + size || cy < y || cy > y + size) outside += 1;
     out.push({ kind: 'circle', cx, cy, r, fill: 'grey', stroke: 'black', width: 0.15 });
   }
   if (group?.spread) {
@@ -174,7 +170,7 @@ function targetBlock(
     out.push({ kind: 'line', x1: cx - 2, y1: cy, x2: cx + 2, y2: cy, stroke: 'black', width: 0.3 });
     out.push({ kind: 'line', x1: cx, y1: cy - 2, x2: cx, y2: cy + 2, stroke: 'black', width: 0.3 });
   }
-  return out;
+  return { items: [{ kind: 'clip', x, y, w: size, h: size, children: out }], outside };
 }
 
 /** The space between two table columns. */
@@ -324,22 +320,26 @@ export function reportPages(input: ReportInput, sections: ReadonlySet<ReportSect
     layout.heading(L.target);
     const size = 120;
     for (const face of input.faces) {
-      layout.need(size + LINE * 2);
+      layout.need(size + LINE * 3);
       const x = MARGIN + (WIDTH - size) / 2;
-      for (const item of targetBlock(face, face.shots, x, layout.y, size, face.group)) layout.add(item);
+      const block = targetBlock(face, face.shots, x, layout.y, size, face.group);
+      block.items.forEach((item) => layout.add(item));
       layout.y += size + 2;
       const name = input.faces.length > 1 ? `${face.target.name} · ` : '';
       layout.text(`${name}${face.group.caption}`, MARGIN, 2.8, 'grey');
+      if (block.outside) layout.text(`${L.outside}: ${block.outside}`, MARGIN, 2.8, 'grey');
     }
   }
   if (sections.has('series')) {
     layout.heading(L.series);
     for (const series of input.series) {
       const size = 45;
-      layout.need(size + LINE * 4);
+      layout.need(size + LINE * 5);
       layout.text(`${series.title} · ${series.total}`, MARGIN, 3.4);
-      for (const item of targetBlock(series.face, series.shots, MARGIN, layout.y, size)) layout.add(item);
+      const block = targetBlock(series.face, series.shots, MARGIN, layout.y, size);
+      block.items.forEach((item) => layout.add(item));
       layout.y += size + 2;
+      if (block.outside) layout.text(`${L.outside}: ${block.outside}`, MARGIN, 2.8, 'grey');
       table(
         layout,
         input.columns,

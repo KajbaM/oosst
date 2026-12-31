@@ -2595,6 +2595,7 @@ const en = {
   'report.shotNumber': 'Shot',
   'report.score': 'Score',
   'report.noNotes': 'No notes.',
+  'report.outside': 'Shots outside this picture',
   'report.notesUnavailable': 'The notes are not available.',
   'report.shooter': 'Shooter',
   'report.date': 'Date',

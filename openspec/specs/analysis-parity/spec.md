@@ -362,6 +362,10 @@ Priority: S (Should) · Milestone: M8 · Ref: 13 §8 · Origin: `docs/design/03-
 - **WHEN** the user selects "Report (PDF)" in the Export menu, clears "Graphs" and downloads
 - **THEN** the PDF has the general information, all shots on one target, the series with shot details and the coach notes, and no graphs
 
+#### Scenario: Shots outside the target card
+- **WHEN** a session has a shot 400 mm above the centre of the target (`web/src/report/sessionReport.test.ts`)
+- **THEN** the report draws nothing outside the area of the target picture, and a line below the picture has the number of the shots outside it
+
 #### Scenario: Numbers from the core
 - **WHEN** the report shows totals, series scores, the MPI, the extreme spread, the moving average and the correlation
 - **THEN** each value comes from the core (`session_statistics_json`, `group_summary_json`, `correlation_json`) and scores are formatted from tenths
