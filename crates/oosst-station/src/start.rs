@@ -46,6 +46,16 @@ pub(crate) async fn station_main(scratch: Option<&locations::Scratch>) -> anyhow
     let Some((options, job)) = offline::command(defaults.station.open_browser)? else {
         return Ok(());
     };
+    // Not for `--version` and the other commands without a station: a script
+    // reads their output.
+    let found = locations::current();
+    tracing::info!(
+        config = %found.config_dir.display(),
+        library = %found.data_dir.display(),
+        portable = found.portable,
+        source = ?found.library_source,
+        "storage locations"
+    );
     // Only a station with clients opens the browser.
     let open_browser = options.open_browser && matches!(job, Job::Serve);
     // From here, a user without a terminal sees an error in the browser
@@ -202,13 +212,6 @@ fn load_settings(scratch: Option<&locations::Scratch>) -> Arc<AppSettingsStore> 
     let app_settings = Arc::new(AppSettingsStore::load_in(&config_dir));
     let defaults = app_settings.current();
     let resolved = temporary.unwrap_or_else(|| locations::resolve(&inputs, &defaults.station));
-    tracing::info!(
-        config = %resolved.config_dir.display(),
-        library = %resolved.data_dir.display(),
-        portable = resolved.portable,
-        source = ?resolved.library_source,
-        "storage locations"
-    );
     locations::init(resolved);
     app_settings
 }

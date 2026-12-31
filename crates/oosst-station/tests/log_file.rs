@@ -55,6 +55,24 @@ async fn fr_data_010_fr_data_008_the_log_is_in_a_file_and_in_the_bundle() {
     let _ = std::fs::remove_dir_all(&folder);
 }
 
+/// A script reads the version: the output has no log line.
+#[test]
+fn the_version_command_prints_only_the_version() {
+    let folder = temporary_folder("version");
+    let output = Command::new(env!("CARGO_BIN_EXE_oosst-station"))
+        .arg("--version")
+        .env("HOME", &folder)
+        .env("OOSST_APP_SETTINGS_PATH", folder.join("app.json"))
+        .output()
+        .expect("version");
+    assert!(output.status.success());
+    let text = String::from_utf8(output.stdout).expect("text");
+    assert!(text.starts_with("oosst-station "), "{text}");
+    assert_eq!(text.lines().count(), 1, "{text}");
+    assert!(output.stderr.is_empty());
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
 /// The log file has the reason of a failed start, also when no browser shows
 /// it (NFR-INST-011).
 #[test]
