@@ -210,10 +210,7 @@ export default function NudgePad({ snapshot, onClose, onApplied, scope: parentSc
             className="nudge-entry"
             onSubmit={(event) => {
               event.preventDefault();
-              const x = Number(entry.x);
-              const y = Number(entry.y);
-              if (entry.x === '' || entry.y === '' || !Number.isFinite(x) || !Number.isFinite(y)) return;
-              void apply({ kind: 'set', x_mm: x, y_mm: y });
+              void apply({ kind: 'set', x_mm: Number(entry.x), y_mm: Number(entry.y) });
             }}
           >
             <label>
@@ -222,6 +219,7 @@ export default function NudgePad({ snapshot, onClose, onApplied, scope: parentSc
                 data-setting-key="calibration.zero_mm"
                 aria-label={t('nudge.zeroXMm')}
                 type="number"
+                required
                 step="0.01"
                 min={zeroBounds.min}
                 max={zeroBounds.max}
@@ -235,6 +233,7 @@ export default function NudgePad({ snapshot, onClose, onApplied, scope: parentSc
                 data-setting-key="calibration.zero_mm"
                 aria-label={t('nudge.zeroYMm')}
                 type="number"
+                required
                 step="0.01"
                 min={zeroBounds.min}
                 max={zeroBounds.max}
