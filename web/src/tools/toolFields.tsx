@@ -147,6 +147,7 @@ export function PageNumber({
   value,
   step,
   invalid,
+  signed,
   onChange,
 }: {
   id: string;
@@ -155,6 +156,8 @@ export function PageNumber({
   value: string;
   step: string;
   invalid?: boolean;
+  /** The value can be negative: the decimal keypad of an iPhone has no minus. */
+  signed?: boolean;
   onChange: (value: string) => void;
 }) {
   return (
@@ -164,7 +167,7 @@ export function PageNumber({
         id={id}
         name={name}
         type="number"
-        inputMode="decimal"
+        inputMode={signed ? undefined : 'decimal'}
         step={step}
         value={value}
         aria-invalid={invalid ? true : undefined}

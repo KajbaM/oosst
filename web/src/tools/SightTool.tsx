@@ -97,6 +97,7 @@ export default function SightTool({ disciplines, discipline, setDisciplineId }: 
           label={t('tools.sight.mpiX')}
           step="0.1"
           value={x}
+          signed
           invalid={(x !== '' && xMm === null) || (answer?.ok === false && answer.field === 'mpi_x_mm')}
           onChange={setX}
         />
@@ -105,6 +106,7 @@ export default function SightTool({ disciplines, discipline, setDisciplineId }: 
           label={t('tools.sight.mpiY')}
           step="0.1"
           value={y}
+          signed
           invalid={(y !== '' && yMm === null) || (answer?.ok === false && answer.field === 'mpi_y_mm')}
           onChange={setY}
         />
