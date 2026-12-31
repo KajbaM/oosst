@@ -275,9 +275,7 @@ pub fn check_file(path: &Path) -> Result<String, String> {
         .pragma_query_value(None, "application_id", |row| row.get(0))
         .map_err(error)?;
     if version == 0 || application != schema::APPLICATION_ID {
-        return Err(refused(
-            "not an OOSST session file. Select a .oosst file that the History Export menu made",
-        ));
+        return Err(not_a_session_file());
     }
     file_values::check_values(&connection)?;
     schema::migrate_copy(&mut connection, version)?;
@@ -305,6 +303,11 @@ pub fn check_file(path: &Path) -> Result<String, String> {
             ids.len()
         ))),
     }
+}
+
+/// The refusal of a file of another kind.
+pub fn not_a_session_file() -> String {
+    refused("not an OOSST session file. Select a .oosst file that the History Export menu made")
 }
 
 /// Refuses the checked file of the session `id` when the caller asked for
@@ -350,6 +353,10 @@ fn check_objects(connection: &Connection) -> Result<(), String> {
         None => Ok(()),
     }
 }
+
+/// The most bytes of a session file. The file holds the streams; 1 GiB covers
+/// long sessions.
+pub const MAX_FILE_BYTES: usize = 1 << 30;
 
 /// The prefix of a refused file; the handler answers 400.
 pub const REFUSED: &str = "Refused session file: ";

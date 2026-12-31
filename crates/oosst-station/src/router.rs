@@ -336,9 +336,8 @@ pub(crate) fn router(state: AppState, policy: security::SharedPolicy) -> Router 
         )
         .route(
             "/api/v1/history/import",
-            axum::routing::post(archive_api::import)
-                // A session file holds the streams; 1 GiB covers long sessions.
-                .layer(axum::extract::DefaultBodyLimit::max(1 << 30)),
+            // It reads the body part by part, with a limit of its own.
+            axum::routing::post(archive_api::import),
         )
         .route(
             "/api/v1/history/sessions/{id}/episodes/{number}",

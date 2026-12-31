@@ -12,10 +12,11 @@
 
 use crate::access::Role;
 use crate::history::archive;
+use crate::session_upload::{receive, refused, ImportFolder};
 use crate::shooters_api::{blocking, store, ApiError};
 use crate::AppState;
 use axum::{
-    body::Bytes,
+    body::{Body, Bytes},
     extract::{Path, Query, State},
     http::{header, StatusCode},
     response::{IntoResponse, Response},
@@ -23,15 +24,6 @@ use axum::{
 };
 use serde::Deserialize;
 use serde_json::Value;
-use std::path::PathBuf;
-
-/// A folder of its own for one job; the migration of a file writes a
-/// `backups` folder next to it.
-fn job_folder(kind: &str) -> Result<PathBuf, ApiError> {
-    let folder = std::env::temp_dir().join(format!("oosst-{kind}-{}", uuid::Uuid::now_v7()));
-    std::fs::create_dir_all(&folder).map_err(|error| ApiError::internal(error.to_string()))?;
-    Ok(folder)
-}
 
 /// The file name of a session title: characters outside `A–Z a–z 0–9 - _`
 /// become `_`.
@@ -118,7 +110,7 @@ pub struct ImportQuery {
 pub async fn import(
     State(state): State<AppState>,
     Query(query): Query<ImportQuery>,
-    body: Bytes,
+    body: Body,
 ) -> Result<Json<Value>, ApiError> {
     let on_conflict = match query.on_conflict.as_deref() {
         None => archive::OnConflict::Ask,
@@ -132,16 +124,12 @@ pub async fn import(
             ))
         }
     };
-    let answer = import_bytes(&state, body.clone(), None, on_conflict).await;
-    // The rows of a deleted session stay until the end of the undo time. The
-    // user does not see that session, so there is no conflict to decide.
-    let deleted = matches!(&answer, Err(error) if error.details["deleted"] == true);
-    if deleted {
-        return import_bytes(&state, body, None, archive::OnConflict::Replace)
-            .await
-            .map(Json);
-    }
-    answer.map(Json)
+    let folder = ImportFolder::new()?;
+    receive(body, &folder.file(), archive::MAX_FILE_BYTES).await?;
+    // The import also ends when the client goes away now (`change_task`).
+    import_file(&state, &folder, None, on_conflict)
+        .await
+        .map(Json)
 }
 
 /// Imports the `.oosst` file `body` into the library (FR-DATA-005). The
@@ -154,40 +142,42 @@ pub(crate) async fn import_bytes(
     expected: Option<&str>,
     on_conflict: archive::OnConflict,
 ) -> Result<Value, ApiError> {
+    let folder = ImportFolder::new()?;
+    receive(body.into(), &folder.file(), archive::MAX_FILE_BYTES).await?;
+    import_file(state, &folder, expected, on_conflict).await
+}
+
+async fn import_file(
+    state: &AppState,
+    folder: &ImportFolder,
+    expected: Option<&str>,
+    on_conflict: archive::OnConflict,
+) -> Result<Value, ApiError> {
     let history = store(state)?;
-    let folder = job_folder("import")?;
-    let path = folder.join("session.oosst");
+    let path = folder.file();
     let checked = {
         let path = path.clone();
-        tokio::task::spawn_blocking(move || {
-            std::fs::write(&path, &body).map_err(|error| error.to_string())?;
-            archive::check_file(&path)
-        })
-        .await
-        .map_err(|error| ApiError::internal(error.to_string()))?
+        tokio::task::spawn_blocking(move || archive::check_file(&path))
+            .await
+            .map_err(|error| ApiError::internal(error.to_string()))?
     };
-    let checked = checked.and_then(|id| archive::expect_session(id, expected));
-    let result = match checked {
-        // Through the session actor: it may hold this session (A5).
-        Ok(id) => {
-            let job = crate::session_actor::StoredJob::Import { path, on_conflict };
-            crate::sessions_api::run_stored_job(state, &history, id, job).await
-        }
-        Err(message) => Err(message),
+    let id = checked
+        .and_then(|id| archive::expect_session(id, expected))
+        .map_err(import_error)?;
+    // Through the session actor: it may hold this session (A5).
+    let import = |on_conflict| {
+        let path = path.clone();
+        let job = crate::session_actor::StoredJob::Import { path, on_conflict };
+        crate::sessions_api::run_stored_job(state, &history, id.clone(), job)
     };
-    let _ = std::fs::remove_dir_all(&folder);
-    let answer = result.map_err(|message| {
-        if message == archive::ACTIVE {
-            ApiError::new(StatusCode::CONFLICT, "invalid_state", message)
-        } else if message.starts_with(archive::REFUSED) {
-            let mut refused =
-                ApiError::new(StatusCode::BAD_REQUEST, "invalid_args", message.clone());
-            refused.details = serde_json::json!({ "problems": [message] });
-            refused
-        } else {
-            ApiError::internal(message)
-        }
-    })?;
+    let mut answer = import(on_conflict).await.map_err(import_error)?;
+    // The rows of a deleted session stay until the end of the undo time. The
+    // user does not see that session, so there is no conflict to decide.
+    if expected.is_none() && answer["status"] == "conflict" && answer["deleted"] == true {
+        answer = import(archive::OnConflict::Replace)
+            .await
+            .map_err(import_error)?;
+    }
     if answer["status"] == "conflict" {
         let mut conflict = ApiError::new(
             StatusCode::CONFLICT,
@@ -201,4 +191,14 @@ pub(crate) async fn import_bytes(
     let reload = history.clone();
     blocking(move || crate::targets_api::load_registry(&reload)).await?;
     Ok(answer)
+}
+
+fn import_error(message: String) -> ApiError {
+    if message == archive::ACTIVE {
+        ApiError::new(StatusCode::CONFLICT, "invalid_state", message)
+    } else if message.starts_with(archive::REFUSED) {
+        refused(message)
+    } else {
+        ApiError::internal(message)
+    }
 }

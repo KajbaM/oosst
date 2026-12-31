@@ -51,9 +51,6 @@ const LANES: usize = 8;
 /// time. A hub can be a small computer.
 const FILES: usize = 2;
 
-/// The most bytes of a session file. The import route has the same limit.
-pub const MAX_FILE_BYTES: usize = 1024 * 1024 * 1024;
-
 /// The most bytes of one page of the session list of a station.
 const MAX_LIST_BYTES: usize = 16 * 1024 * 1024;
 
@@ -497,7 +494,7 @@ async fn collect_session(
     let limits = Limits {
         connect: Duration::from_secs(3),
         total: Duration::from_secs(300),
-        body_bytes: MAX_FILE_BYTES,
+        body_bytes: crate::history::archive::MAX_FILE_BYTES,
     };
     let (status, body) = hub_client::call_raw(address, authority, call, limits)
         .await

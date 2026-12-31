@@ -496,7 +496,7 @@ All endpoints require the bearer token for non-localhost clients. Errors use the
 
 The settings routes with a list of problems (`{"errors": […]}`, §4.2) keep their body.
 
-*Added 2026-12-11 (NFR-SEC-003, `api-body-limit`).* A request body may have at most 2 MiB (`API_BODY_LIMIT`). A larger body gets 413 with the code `too_large` before a handler reads it, and nothing changes. Only `POST /api/v1/history/import` (a session file) has a larger limit, 1 GiB.
+*Added 2026-12-11 (NFR-SEC-003, `api-body-limit`).* A request body may have at most 2 MiB (`API_BODY_LIMIT`). A larger body gets 413 with the code `too_large` before a handler reads it, and nothing changes. Only `POST /api/v1/history/import` (a session file) has a larger limit, 1 GiB. *2026-12-31 (`session-import-memory`):* the station writes this file to a temporary folder part by part, so an import needs only a few MB of memory. It keeps nothing of a file without the header of a SQLite database, but reads it to its end, because a browser shows the answer only after it sent the complete file.
 
 *Added 2026-12-26 (NFR-SEC-003, `typed-request-bodies`).* A request with a JSON body must have the content type `application/json`. Without it, the station answers 400 `invalid_args` and does not read the body. Two routes have only optional fields and accept a request without a body: `POST /api/v1/sessions/{id}/recompute` and `POST /api/v1/calibration/wizard`. `POST /api/v1/pairing/complete` and `/claim` do not check the content type.
 
