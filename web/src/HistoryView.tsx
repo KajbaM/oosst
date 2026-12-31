@@ -1,21 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { MousePointerClick, RefreshCw, RotateCw, SkipBack, SkipForward } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { errorMessage, requestJson } from './api';
 import type { FireKind } from './audioDetection';
 import ShareDialog from './share/ShareDialog';
 import { DeleteSessionDialog, DeletedSessionToast } from './HistoryDelete';
 import SessionDetailsDialog from './SessionDetailsDialog';
 import type { DeletedSession } from './HistoryDelete';
-import { adjacentShot, recordLabel, shotLabel, statisticsShots } from './shotNumbers';
+import { adjacentShot, statisticsShots } from './shotNumbers';
 import ShotTable from './ShotTable';
-import { formatTotal, useScoreMode } from './scoreMode';
+import { useScoreMode } from './scoreMode';
 import ScoreModeSwitch from './ScoreModeSwitch';
 import { useShortcutAction } from './shortcuts';
-import TargetView from './TargetView';
 import type { SeekRef } from './useTraceReplay';
-import ShotCorrection from './ShotCorrection';
 import type { CorrectionScope } from './ShotCorrection';
-import Recalibrate from './Recalibrate';
 import type { Control } from './access';
 import { t } from './i18n';
 import AnalysisOptions from './AnalysisOptions';
@@ -26,7 +23,8 @@ import EpisodeList from './EpisodeList';
 import { useRecordedEpisode } from './recordedEpisode';
 import HistoryHeading, { type SessionDetail } from './HistoryHeading';
 import { BrushMetrics, ShotMetrics, TraceQuality } from './HistoryMetrics';
-import OverlayControls from './OverlayControls';
+import HistoryReplay from './HistoryReplay';
+import HistorySidebar from './HistorySidebar';
 import { MAX_COMPARE } from './traceOverlay';
 import { useTraceOverlays } from './useTraceOverlays';
 import SessionStats from './SessionStats';
@@ -41,12 +39,11 @@ import type { MetricCollection } from './analysisPreferences';
 import type { AimPoint, Shot, ShotKind } from './types';
 import { shotFace, shotsOnFace } from './sessionFace';
 import { useRecordedRenderers, useRecordedShot } from './recordedShot';
-import ShotKindSelect from './ShotKindSelect';
 import { scrollRowIntoArea } from './scrollRow';
 import { enumCodec, useViewSetting } from './viewSettings';
 import { tabListKeyDown } from './keyboard';
 import { EMPTY_SCOPE, scopeCodec } from './historyScope';
-import { SessionList, SessionScope, shownSessions, type SessionListItem } from './HistoryLibrary';
+import { shownSessions, type SessionListItem } from './HistoryLibrary';
 import { usePlayhead } from './playhead';
 import { useLatest } from './useLatest';
 import { useLoad } from './useLoad';
@@ -160,12 +157,6 @@ export default function HistoryView({
   const [resumeReplay, setResumeReplay] = useStateOf(sessionId, false);
   const [scrollTarget, setScrollTarget] = useState<{ number: number } | null>(null);
   const shotList = useRef<HTMLDivElement>(null);
-  // Shot correction of an ended session (FR-CAL-011): the true position.
-  const [correctionPoint, setCorrectionPoint] = useStateOf<AimPoint | null>(shotKey, null);
-  // Recalibration of an ended session (FR-CAL-014): the open panel and the
-  // number of shots that the last recalibration moved.
-  const [recalibrating, setRecalibrating] = useStateOf(sessionId, false);
-  const [recalibrated, setRecalibrated] = useStateOf<number | null>(sessionId, null);
   /** The shots of the last delay change (FR-PAR-014, A10). */
   const [delayed, setDelayed] = useStateOf<{ moved: number; skipped: number } | null>(sessionId, null);
   // Delete of a saved session (FR-REP-008): the open confirmation, which
@@ -420,9 +411,8 @@ export default function HistoryView({
       setError(errorMessage(reason));
     }
   }
-  async function submitCorrection(point: AimPoint, scope: CorrectionScope) {
+  async function correctShot(point: AimPoint, scope: CorrectionScope) {
     await change('correct-shot', { shot_number: shotNumber, x_mm: point.x_mm, y_mm: point.y_mm, scope });
-    setCorrectionPoint(null);
   }
   /** Excludes a stored shot from statistics or includes it again (FR-SES-005). */
   const excludeShot = (target: Shot, excluded: boolean) =>
@@ -500,50 +490,23 @@ export default function HistoryView({
         />
       )}
       <div className="history-layout">
-        <aside className="history-library" aria-label={t('history.savedSessions')}>
-          {lockable && (
-            <div className="history-lock">
-              {locked && (
-                <p className="history-locked" role="status">
-                  {t('history.locked')}
-                </p>
-              )}
-              <label className="history-browse">
-                <input
-                  type="checkbox"
-                  role="switch"
-                  checked={browse}
-                  onChange={(event) => changeBrowse(event.target.checked)}
-                />
-                {t('history.browse')}
-              </label>
-            </div>
-          )}
-          <SessionScope
-            sessions={sessions}
-            shown={shown.length}
-            scope={scope}
-            onScope={setScope}
-            shooterNames={shooterNames}
-            disciplineNames={disciplineNames}
-          />
-          <label className="history-filter">
-            {t('history.filterSessions')}
-            <input type="search" value={filter} onChange={(event) => setFilter(event.target.value)} />
-          </label>
-          {shown.length === 0 && (
-            <p className="history-empty">
-              {sessions.length ? t('history.noMatchingSessions') : t('history.noSavedSessionsYet')}
-            </p>
-          )}
-          <SessionList
-            sessions={shown}
-            selectedId={sessionId}
-            shooterNames={shooterNames}
-            scoreMode={scoreMode}
-            onOpen={openFromList}
-          />
-        </aside>
+        <HistorySidebar
+          lockable={lockable}
+          locked={locked}
+          browse={browse}
+          onBrowse={changeBrowse}
+          sessions={sessions}
+          shown={shown}
+          selectedId={sessionId}
+          scope={scope}
+          onScope={setScope}
+          filter={filter}
+          onFilter={setFilter}
+          shooterNames={shooterNames}
+          disciplineNames={disciplineNames}
+          scoreMode={scoreMode}
+          onOpen={openFromList}
+        />
         <div className="history-main">
           <div className="history-bar">
             <div
@@ -652,153 +615,49 @@ export default function HistoryView({
                       onUseAsModel={setModelId}
                     />
                   </details>
-                  <div className="history-target-band">
-                    <div className="history-replay-heading">
-                      <h3>
-                        {shotNumber
-                          ? t('history.shotReplay', {
-                              recordLabel: recordLabel(detail.snapshot.shots, shotNumber, false),
-                            })
-                          : t('history.sessionShotGroup')}
-                      </h3>
-                      {correctable && !correctionPoint && (
-                        <button
-                          className="button button-secondary"
-                          title={t('history.adjustShotHelp')}
-                          onClick={() =>
-                            setCorrectionPoint({ x_mm: selectedShot.x_mm, y_mm: selectedShot.y_mm })
-                          }
-                        >
-                          <MousePointerClick size={15} /> {t('history.adjustShot')}
-                        </button>
-                      )}
-                      {selectedShot && stored && canSetKind && (
-                        <ShotKindSelect
-                          value={selectedShot.kind ?? 'practice'}
-                          onChange={(kind) => void setKind(selectedShot, kind)}
-                        />
-                      )}
-                      {stored && !recalibrating && controls.historyRecalibrate && (
-                        <button
-                          className="button button-secondary"
-                          title={t('history.recalibrateHelp')}
-                          onClick={() => {
-                            setRecalibrated(null);
-                            setRecalibrating(true);
-                          }}
-                        >
-                          <RotateCw size={15} /> {t('history.recalibrate')}
-                        </button>
-                      )}
-                      <span>
-                        {shot?.shot.timing_approx
-                          ? t('history.approximateVTiming')
-                          : shot && !shot.complete
-                            ? t('history.recordingFollowThrough')
-                            : t('history.recordedData')}
-                      </span>
-                    </div>
-                    {delayed && (
-                      <div className="calibration-warning" role="status">
-                        {t('history.shotDelay.applied', delayed)}
-                      </div>
-                    )}
-                    {recalibrated !== null && (
-                      <div className="calibration-warning" role="status">
-                        {t('recalibrate.applied', {
-                          moved: recalibrated,
-                          total: formatTotal(analysis, scoreMode),
-                        })}
-                      </div>
-                    )}
-                    {recalibrating && sessionId && (
-                      <Recalibrate
-                        sessionId={sessionId}
-                        shotNumber={correctable ? selectedShot.number : null}
-                        shotLabel={correctable ? shotLabel(selectedShot, false) : null}
-                        profileId={detail.calibration_profile_id ?? null}
-                        rawDetections={detail.raw_detections ?? false}
-                        onCancel={() => setRecalibrating(false)}
-                        onApplied={(result) => {
-                          setRecalibrating(false);
-                          setRecalibrated(result.moved_shots.length);
-                          readAgain();
-                        }}
-                      />
-                    )}
-                    {shot && shot.points.length === 0 && (
-                      <div className="history-empty">{t('history.noRecordedTraceAvailable')}</div>
-                    )}
-                    {correctionPoint && selectedShot && (
-                      <ShotCorrection
-                        target={shownTarget ?? detail.target}
-                        shots={counted.slice(0, counted.indexOf(selectedShot) + 1)}
-                        inputMode={detail.snapshot.input_mode}
-                        point={correctionPoint}
-                        onPoint={setCorrectionPoint}
-                        onCancel={() => setCorrectionPoint(null)}
-                        stored={{
-                          laterShots: counted.length - counted.indexOf(selectedShot) - 1,
-                          submit: submitCorrection,
-                        }}
-                      />
-                    )}
-                    <OverlayControls overlay={overlay} shots={detail.snapshot.shots} />
-                    <TargetView
-                      key={`${sessionId}:${episodeNumber === null ? (shotNumber ?? 'group') : `episode-${episodeNumber}`}:${selection}`}
-                      correction={
-                        correctionPoint && selectedShot
-                          ? {
-                              shotNumber: selectedShot.number,
-                              point: correctionPoint,
-                              onPoint: setCorrectionPoint,
-                            }
-                          : null
-                      }
-                      target={replayFace}
-                      trace={episodeNumber === null ? trace : recordedEpisode.trace}
-                      recorded
-                      live={episodeNumber === null && shot ? recordedLive : null}
-                      sighter={episodeNumber === null && selectedShot?.kind === 'sighter'}
-                      selectedShotNumber={shotNumber}
-                      shots={episodeNumber === null ? shownShots : []}
-                      seekRef={seekRef}
-                      onPlayheadChange={playhead.set}
-                      brush={brush}
-                      traceOverlays={overlay.traces}
-                      {...renderers}
-                      autoPlay={resumeReplay}
-                      onPlayingChange={(playing) => {
-                        replaying.current = playing;
+                  {sessionId && (
+                    <HistoryReplay
+                      sessionId={sessionId}
+                      detail={detail}
+                      target={shownTarget ?? detail.target}
+                      shotNumber={shotNumber}
+                      selectedShot={selectedShot}
+                      shot={shot}
+                      counted={counted}
+                      stored={stored}
+                      correctable={correctable}
+                      canSetKind={canSetKind}
+                      canRecalibrate={controls.historyRecalibrate}
+                      scoreMode={scoreMode}
+                      delayed={delayed}
+                      overlay={overlay}
+                      viewKey={`${sessionId}:${episodeNumber === null ? (shotNumber ?? 'group') : `episode-${episodeNumber}`}:${selection}`}
+                      view={{
+                        target: replayFace,
+                        trace: episodeNumber === null ? trace : recordedEpisode.trace,
+                        recorded: true,
+                        live: episodeNumber === null && shot ? recordedLive : null,
+                        sighter: episodeNumber === null && selectedShot?.kind === 'sighter',
+                        selectedShotNumber: shotNumber,
+                        shots: episodeNumber === null ? shownShots : [],
+                        seekRef,
+                        onPlayheadChange: playhead.set,
+                        brush,
+                        traceOverlays: overlay.traces,
+                        ...renderers,
+                        autoPlay: resumeReplay,
+                        onPlayingChange: (playing) => {
+                          replaying.current = playing;
+                        },
                       }}
-                      replayNavigation={
-                        <span
-                          className="shot-navigation"
-                          role="group"
-                          aria-label={t('history.shotNavigation')}
-                        >
-                          <button
-                            className="button button-secondary icon-button"
-                            aria-label={t('history.previousShot')}
-                            title={t('history.previousShotHelp')}
-                            disabled={previousShot === null}
-                            onClick={() => goToShot(previousShot)}
-                          >
-                            <SkipBack size={15} />
-                          </button>
-                          <button
-                            className="button button-secondary icon-button"
-                            aria-label={t('history.nextShot')}
-                            title={t('history.nextShotHelp')}
-                            disabled={nextShot === null}
-                            onClick={() => goToShot(nextShot)}
-                          >
-                            <SkipForward size={15} />
-                          </button>
-                        </span>
-                      }
+                      previousShot={previousShot}
+                      nextShot={nextShot}
+                      goToShot={goToShot}
+                      onKind={(target, kind) => void setKind(target, kind)}
+                      onCorrect={correctShot}
+                      onRecalibrated={readAgain}
                     />
-                  </div>
+                  )}
                   {shot && <ShotMetrics metrics={shot.metrics} visible={preferences.visible_metrics} />}
                   {sensors.error && (
                     <div className="calibration-warning" role="status">
