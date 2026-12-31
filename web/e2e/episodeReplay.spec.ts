@@ -333,7 +333,7 @@ test('FR-DATA-005 an imported session opens with its own last shot', async ({ pa
     .setInputFiles({
       name: 'session.oosst',
       mimeType: 'application/octet-stream',
-      buffer: Buffer.from('fixture'),
+      buffer: Buffer.from('SQLite format 3\0fixture'),
     });
   await expect(page.getByRole('heading', { name: 'Imported fixture', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Shot 2 replay', exact: true })).toBeVisible();

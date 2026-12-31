@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { Upload } from 'lucide-react';
 import { errorProblems, RequestError, stationFetch } from './api';
 import { t } from './i18n';
+import { checkSessionFile } from './importFile';
 import { DialogFocus } from './keyboard';
 
 interface Conflict {
@@ -54,6 +55,7 @@ export default function SessionImport({ onImported }: { onImported: (id: string)
     setError('');
     setMessage('');
     try {
+      await checkSessionFile(file);
       const response = await stationFetch(`/api/v1/history/import${choice ? `?on_conflict=${choice}` : ''}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/octet-stream' },

@@ -73,6 +73,11 @@ const ALLOWED: Allowed[] = [
   { file: '*', match: /^(GET|POST|PUT|PATCH|DELETE)$/, reason: 'HTTP method names, not UI text.' },
   { file: 'historyScope.ts', match: /^NFD$/, reason: 'Name of a Unicode form, not UI text.' },
   {
+    file: 'importFile.ts',
+    match: /^SQLite format 3/,
+    reason: 'The first bytes of a session file, not UI text.',
+  },
+  {
     file: '*',
     match:
       /^(linear-gradient\(|rotate\(|\((prefers-reduced-motion|prefers-color-scheme|forced-colors): |button, summary, input$)/,

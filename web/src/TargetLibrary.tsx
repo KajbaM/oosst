@@ -4,6 +4,7 @@ import { Copy, Download, Pencil, Target as TargetIcon, Trash2, Upload } from 'lu
 import { errorProblems, RequestError, requestJson, stationFetch } from './api';
 import { downloadFromStation } from './download';
 import { t } from './i18n';
+import { documentText } from './importFile';
 import { mergePatch, type JsonObject } from './presetForm';
 import TargetEditor from './TargetEditor';
 import type { TargetDocument } from './targetForm';
@@ -133,10 +134,9 @@ export default function TargetLibrary() {
   async function importFile(input: HTMLInputElement) {
     const file = input.files?.[0];
     if (!file) return;
-    const text = await file.text();
     input.value = '';
     await run(async () => {
-      await requestJson('/api/v1/targets/import', { method: 'POST', body: text });
+      await requestJson('/api/v1/targets/import', { method: 'POST', body: await documentText(file) });
     }, 'targets.importError');
   }
 

@@ -69,6 +69,10 @@ Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-re
 - **WHEN** a client sends a JSON body of 2 MiB + 1 byte to the preset create and the preset import (`crates/oosst-station/src/presets_api_tests.rs`)
 - **THEN** each request gets 413 with the error body of docs/17 and the code `too_large`, no preset changes, a small invalid body still gets 400 `invalid_args`, and the session file import reads a body above 2 MiB
 
+#### Scenario: Wrong file in an import of the page
+- **WHEN** the user selects a file above 2 MiB for an import of presets, targets, settings or comparison results, a file that is not a SQLite database for the session import, or a file that the browser cannot read (`web/src/importFile.test.ts`, `web/e2e/settingsFile.spec.ts`)
+- **THEN** the page tells the reason and sends no request, because Firefox and Safari show only a connection error for a refused large body
+
 #### Scenario: A body of the wrong shape gets invalid_args
 - **WHEN** a client sends a session action with an unknown field or with a number as the action name, or any request body type of the station gets an unknown field (`crates/oosst-station/src/presets_api_tests.rs`, `crates/oosst-station/src/main.rs`, `crates/oosst-station/src/sessions_api.rs`)
 - **THEN** the station answers 400 with the JSON error body of docs/17 and the code `invalid_args`, the message names the unknown field, and the station does not answer 422 with plain text
