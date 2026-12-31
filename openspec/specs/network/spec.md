@@ -203,6 +203,10 @@ Priority: M (Must) · Milestone: M7 · Ref: 17 §2 · Origin: `docs/archive/04-f
 - **WHEN** a `viewer` client sends `cmd` `session.pause`, or `POST /api/v1/session/action`
 - **THEN** the station answers `ack` with `ok` false and `error.code` `not_allowed`, or 403 `not_allowed`, and the session does not change
 
+#### Scenario: Role not known yet
+- **WHEN** a page on another computer has no `welcome` from the station yet, for example while the stream connects (`web/src/access.test.ts`)
+- **THEN** the page shows no control that needs a role, and shows the controls of its role after the `welcome`; a page on the station computer shows the controls of the owner at once
+
 #### Scenario: Coach limits
 - **WHEN** a `coach` client sends `session.discard` or changes a Network or Data setting
 - **THEN** the station refuses it with `not_allowed`, and the coach can still run session control, nudges, notes and undo
