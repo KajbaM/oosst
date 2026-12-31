@@ -106,6 +106,10 @@ Priority: S (Should) · Milestone: M5 · Ref: 16 §4.3, §4.6 · Origin: OpenSpe
 - **WHEN** the user deletes a saved session and confirms
 - **THEN** the session leaves the History list, a toast offers undo for 10 s, and after 10 s the library has no rows of that session
 
+#### Scenario: Another session starts while the dialog is open
+- **WHEN** the delete confirmation of a session is open, and another device starts a session, so History moves to the running session (FR-REP-001)
+- **THEN** the confirmation closes, and no session is deleted
+
 #### Scenario: Undo restores the session
 - **WHEN** the user presses Undo within 10 s
 - **THEN** the session is back in the list with all shots and traces

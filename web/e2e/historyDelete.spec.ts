@@ -137,3 +137,26 @@ test('FR-REP-008 History deletes a saved session with confirmation and undo', as
   await expect(savedSession(page, 'Running fixture')).toHaveCount(1);
   await request.post(`${base}/api/v1/session/action`, { data: { name: 'session.end' } });
 });
+
+// Another device starts a session while the dialog is open. The view then
+// moves to the running session, and the dialog must not name that session.
+test('FR-REP-008 the delete dialog closes when History moves to another session', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(120_000);
+  await startedSession(request, 'Finished fixture');
+  await request.post(`${base}/api/v1/session/action`, { data: { name: 'session.end' } });
+  await page.goto(`${base}/`);
+  await page.getByRole('tab', { name: 'History' }).click();
+  await expect(page.getByRole('heading', { name: 'Finished fixture', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Delete session', exact: true }).click();
+  const dialog = page.getByRole('form', { name: 'Delete session' });
+  await expect(dialog).toContainText('Finished fixture');
+
+  await startedSession(request, 'Next fixture');
+  await expect(page.getByRole('heading', { name: 'Next fixture', exact: true })).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  await expect(savedSession(page, 'Finished fixture')).toHaveCount(1);
+  await request.post(`${base}/api/v1/session/action`, { data: { name: 'session.end' } });
+});

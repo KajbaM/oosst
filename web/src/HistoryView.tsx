@@ -168,9 +168,10 @@ export default function HistoryView({
   const [recalibrated, setRecalibrated] = useStateOf<number | null>(sessionId, null);
   /** The shots of the last delay change (FR-PAR-014, A10). */
   const [delayed, setDelayed] = useStateOf<{ moved: number; skipped: number } | null>(sessionId, null);
-  // Delete of a saved session (FR-REP-008): the open confirmation and the
-  // deleted session while its undo window is open.
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  // Delete of a saved session (FR-REP-008): the open confirmation, which
+  // closes when the view moves to another session, and the deleted session
+  // while its undo window is open.
+  const [confirmDelete, setConfirmDelete] = useStateOf(sessionId, false);
   // The share image of the open session (FR-REP-010).
   const [sharing, setSharing] = useStateOf(sessionId, false);
   const [editing, setEditing] = useStateOf(sessionId, false);
