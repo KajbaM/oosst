@@ -123,6 +123,14 @@ Priority: M (Must) · Milestone: M6 · Ref: 19 §3 · Origin: `docs/archive/04-f
 - **WHEN** `record-raw --simulate <scenario> --duration 3 --out <dir>` runs (`crates/oosst-station/tests/record_raw.rs`)
 - **THEN** the folder has `manifest.json` with `schema` `oosst.dataset.v1` and `complete` true, `frames.raw.zst` with 250 to 320 records in time order at 100 fps, and 2.5 s to 3.3 s of audio
 
+#### Scenario: Recording of an input that loses samples
+- **WHEN** the audio input loses 60 samples during a recording (`crates/oosst-station/src/recording/writer_tests.rs`)
+- **THEN** the audio has silence in their place, so each later sound keeps its time, and the manifest has the 60 lost samples and `complete` false
+
+#### Scenario: Recording of an input that comes back
+- **WHEN** the camera or the microphone is lost during a recording and opens again
+- **THEN** the later frames of the camera keep the clock of the dataset, and the audio ends at the loss of the microphone. The manifest then counts the later samples as lost and has `complete` false
+
 #### Scenario: Recording into a folder that has a dataset
 - **WHEN** `record-raw --out <dir>` runs and `<dir>` has a file of a dataset (`crates/oosst-station/tests/record_raw.rs`)
 - **THEN** `record-raw` exits with an error that names the file, and the files of the first recording do not change

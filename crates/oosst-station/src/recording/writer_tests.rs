@@ -89,7 +89,8 @@ fn fr_data_009_lossless_tap_with_a_slow_writer_loses_no_data() {
         while let Some(frame) = tap.frames.pop() {
             seqs.push(frame.seq);
         }
-        while let Some(value) = tap.samples.pop() {
+        while let Some((position, value)) = tap.samples.pop() {
+            assert_eq!(position, values.len() as u64);
             values.push(value);
         }
         std::thread::sleep(Duration::from_millis(5));
@@ -201,8 +202,7 @@ fn fr_data_009_lossless_writer_stops_on_the_data_or_the_safety_limit() {
         i64::try_from(at.saturating_duration_since(base).as_micros()).unwrap_or(i64::MAX)
     };
     let run = |frames: u64, limit: Duration| {
-        let folder =
-            std::env::temp_dir().join(format!("oosst-record-{}", uuid::Uuid::now_v7()));
+        let folder = std::env::temp_dir().join(format!("oosst-record-{}", uuid::Uuid::now_v7()));
         let tap = RecorderTap::lossless(Window {
             start: base,
             audio_start_us: 0,
@@ -274,9 +274,7 @@ fn fr_data_009_writer_stops_at_the_duration_while_frames_keep_coming() {
                     .collect();
                 let started = Instant::now();
                 let mut seq = 0;
-                while !stop.load(Ordering::Relaxed)
-                    && started.elapsed() < Duration::from_secs(6)
-                {
+                while !stop.load(Ordering::Relaxed) && started.elapsed() < Duration::from_secs(6) {
                     let mut frame = record(seq);
                     frame.bytes.clone_from(&bytes);
                     tap.push_frame(started, frame);
@@ -313,8 +311,9 @@ fn fr_data_009_writer_stops_at_the_duration_while_frames_keep_coming() {
 fn fr_data_009_writer_makes_the_dataset_folder() {
     let folder = std::env::temp_dir().join(format!("oosst-record-{}", uuid::Uuid::now_v7()));
     let tap = RecorderTap::default();
+    let origin = Instant::now();
     for seq in 0..10 {
-        tap.push_frame(Instant::now(), record(seq));
+        tap.push_frame(origin, record(seq));
     }
     for n in 0..4800 {
         tap.push_sample((n as f32 / 4800.0) - 0.5, n, 48_000, |_| -2_000);
@@ -337,13 +336,11 @@ fn fr_data_009_writer_makes_the_dataset_folder() {
     assert!(manifest.complete);
     // The audio clock maps to the session clock.
     assert_eq!(manifest.audio_start_us, -1_995);
-    let frames =
-        crate::dataset_io::read_frames(&folder.join("frames.raw.zst")).expect("frames");
+    let frames = crate::dataset_io::read_frames(&folder.join("frames.raw.zst")).expect("frames");
     assert_eq!(frames.len(), 10);
     // The frame times move to the session clock.
     assert_eq!(frames[9].t_us, record(9).t_us + 1_000);
-    let (audio, rate) =
-        crate::dataset_io::read_flac(&folder.join("audio.flac")).expect("audio");
+    let (audio, rate) = crate::dataset_io::read_flac(&folder.join("audio.flac")).expect("audio");
     assert_eq!((audio.len(), rate), (4800, 48_000));
     let read: Manifest = serde_json::from_str(
         &std::fs::read_to_string(folder.join("manifest.json")).expect("manifest"),
@@ -351,4 +348,90 @@ fn fr_data_009_writer_makes_the_dataset_folder() {
     .expect("parse");
     assert_eq!(read, manifest);
     let _ = std::fs::remove_dir_all(&folder);
+}
+
+/// Writes the content of `tap` into a dataset and reads its audio.
+fn written(tap: &RecorderTap) -> (Manifest, Vec<f32>, Vec<FrameRecord>) {
+    let folder = std::env::temp_dir().join(format!("oosst-record-{}", uuid::Uuid::now_v7()));
+    let info = RecordingInfo::default();
+    let manifest = write_dataset(tap, &folder, Duration::ZERO, &info, |us| us, |_| 0);
+    let audio = crate::dataset_io::read_flac(&folder.join("audio.flac"));
+    let frames = crate::dataset_io::read_frames(&folder.join("frames.raw.zst"));
+    let _ = std::fs::remove_dir_all(&folder);
+    let frames = frames.expect("frames");
+    (manifest.expect("dataset"), audio.expect("audio").0, frames)
+}
+
+/// FR-DATA-009 "Recording of an input that loses samples": the later
+/// samples keep their places, and the dataset is not complete.
+#[test]
+fn fr_data_009_lost_samples_are_silence_and_the_later_sounds_keep_their_times() {
+    let tap = RecorderTap::default();
+    tap.push_frame(Instant::now(), record(0));
+    for index in (100..200).chain(260..300) {
+        tap.push_sample(0.5, index, 48_000, |index| index as i64);
+    }
+    let (manifest, audio, _) = written(&tap);
+    assert_eq!(audio.len(), 200);
+    assert!(audio[..100].iter().all(|&value| value > 0.4));
+    assert!(audio[100..160].iter().all(|&value| value == 0.0));
+    assert!(audio[160..].iter().all(|&value| value > 0.4));
+    assert_eq!(
+        (manifest.audio_start_us, manifest.dropped_audio_periods),
+        (100, 60)
+    );
+    assert!(!manifest.complete);
+}
+
+/// FR-DATA-009: samples that the full queue lost are also silence.
+#[test]
+fn fr_data_009_samples_of_a_full_queue_do_not_move_the_audio() {
+    let tap = RecorderTap::default();
+    tap.push_frame(Instant::now(), record(0));
+    for index in 0..(SAMPLE_QUEUE as u64 + 10) {
+        tap.push_sample(0.5, index, 48_000, |index| index as i64);
+    }
+    let (manifest, audio, _) = written(&tap);
+    assert_eq!(audio.len(), SAMPLE_QUEUE + 10);
+    assert!(audio[..10].iter().all(|&value| value == 0.0));
+    assert!(audio[10] > 0.4);
+    assert_eq!(
+        (manifest.audio_start_us, manifest.dropped_audio_periods),
+        (0, 10)
+    );
+}
+
+/// FR-DATA-009 "Recording of an input that comes back": the sample indexes
+/// start at 0 again and have no place in the first stream.
+#[test]
+fn fr_data_009_an_audio_input_that_opens_again_does_not_change_the_audio() {
+    let tap = RecorderTap::default();
+    tap.push_frame(Instant::now(), record(0));
+    for index in 50..4_850 {
+        tap.push_sample(0.5, index, 48_000, |index| index as i64);
+    }
+    for index in 0..9_000 {
+        tap.push_sample(-0.5, index, 48_000, |index| index as i64 + 1_000_000);
+    }
+    let (manifest, audio, _) = written(&tap);
+    assert_eq!(audio.len(), 4_800);
+    assert!(audio.iter().all(|&value| value > 0.4));
+    assert_eq!(
+        (manifest.audio_start_us, manifest.dropped_audio_periods),
+        (50, 9_000)
+    );
+    assert!(!manifest.complete);
+}
+
+/// FR-DATA-009 "Recording of an input that comes back": the frame times
+/// count from the new start of the camera, and the dataset has one clock.
+#[test]
+fn fr_data_009_a_camera_that_opens_again_keeps_the_clock_of_the_dataset() {
+    let tap = RecorderTap::default();
+    let origin = Instant::now();
+    tap.push_frame(origin, record(1));
+    tap.push_frame(origin + Duration::from_millis(500), record(2));
+    let (_, _, frames) = written(&tap);
+    let times: Vec<_> = frames.iter().map(|frame| frame.t_us).collect();
+    assert_eq!(times, [10_000, 520_000]);
 }
