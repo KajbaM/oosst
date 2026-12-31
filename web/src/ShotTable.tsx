@@ -147,11 +147,15 @@ const ShotTable = memo(function ShotTable({
         const summary = details.querySelector('summary')?.getBoundingClientRect();
         const panel = details.querySelector<HTMLElement>('.column-picker-panel');
         if (!summary || !panel) return;
-        const below = window.innerHeight - summary.bottom > 240;
+        // On a wide screen, the footer stays at the end of the window and
+        // covers what is behind it.
+        const footer = document.querySelector('.status-footer')?.getBoundingClientRect();
+        const end = Math.min(window.innerHeight, footer?.top ?? Infinity);
+        const below = end - summary.bottom > 240;
         panel.style.right = `${Math.max(4, window.innerWidth - summary.right)}px`;
         panel.style.top = below ? `${summary.bottom + 4}px` : '';
         panel.style.bottom = below ? '' : `${window.innerHeight - summary.top + 4}px`;
-        panel.style.maxHeight = `${Math.max(120, below ? window.innerHeight - summary.bottom - 12 : summary.top - 12)}px`;
+        panel.style.maxHeight = `${Math.max(120, below ? end - summary.bottom - 12 : summary.top - 12)}px`;
       }}
     >
       <summary aria-label={t('shotTable.shotTableColumns')} title={t('shotTable.shotTableColumns')}>
