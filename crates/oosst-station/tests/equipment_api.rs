@@ -196,6 +196,44 @@ async fn fr_cap_007_per_device_values_become_the_default_profile() {
     let _ = std::fs::remove_dir_all(folder);
 }
 
+/// NFR-REL-022: a value that this version does not know stops neither the
+/// other values nor the camera controls of the current profile.
+#[tokio::test]
+async fn nfr_rel_022_one_bad_value_does_not_stop_the_equipment_profile() {
+    let folder = folder("equipment-bad-value");
+    let station = start(&folder, &["--simulate", SCENARIO]).await;
+    let id = get(station.port, "/api/v1/equipment").await["current_id"].clone();
+    drop(station);
+    let camera = json!({"device_id": CAMERA, "controls": {AUTO_EXPOSURE: 1, EXPOSURE: 20}});
+    let detection = json!({"d1": {"threshold": 70, "future": 1}});
+    rusqlite::Connection::open(folder.join("oosst.db"))
+        .expect("library")
+        .execute(
+            "UPDATE equipment_profile SET camera_json=?1,detection_json=?2",
+            [camera.to_string(), detection.to_string()],
+        )
+        .expect("bad value");
+    let station = start(&folder, &["--simulate", SCENARIO]).await;
+    let port = station.port;
+    assert_eq!(get(port, "/api/v1/equipment").await["current_id"], id);
+    let app = get(port, "/api/v1/settings/app").await;
+    assert_eq!(app["settings"]["d1"]["threshold"], 70);
+    let reason = app["load_error"].as_str().expect("a reason");
+    assert!(reason.contains("Equipment profile"), "{reason}");
+    assert!(reason.contains("future"), "{reason}");
+    // The next change of the profile stores it without the bad value.
+    let patch = json!({"d1": {"threshold": 80}});
+    let (status, body) =
+        json_request(port, "PATCH", "/api/v1/settings/app", Some(patch.clone())).await;
+    assert_eq!(status, 200, "{body}");
+    let app = get(port, "/api/v1/settings/app").await;
+    assert_eq!(app["load_error"], Value::Null);
+    let list = get(port, "/api/v1/equipment").await;
+    assert_eq!(list["equipment"][0]["detection"], patch);
+    drop(station);
+    let _ = std::fs::remove_dir_all(folder);
+}
+
 /// FR-PRO-002 "Delete an equipment profile that nothing uses": the current
 /// profile and a profile with a session stay. An unused profile goes.
 #[tokio::test]

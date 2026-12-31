@@ -1,42 +1,67 @@
 //! The usable part of a stored settings document (NFR-REL-022).
 
-use super::{SettingLeaf, Settings};
+use super::{merge_patch, SettingLeaf, Settings};
 use serde_json::{json, Map, Value};
+
+/// The usable part of a stored patch.
+pub struct UsablePatch {
+    /// The patch without the refused values.
+    pub patch: Value,
+    /// The settings with this patch.
+    pub settings: Settings,
+    /// One text for each refused value.
+    pub refused: Vec<String>,
+}
 
 impl Settings {
     /// Reads a stored settings document: a patch over the defaults. A value
     /// that is not valid does not change the other values: its setting has
     /// the default. Also returns one text for each value that was refused.
     pub fn recover(document: &Value) -> (Settings, Vec<String>) {
-        let defaults = Settings::default();
-        let all = match defaults.apply_patch(document) {
-            Ok(settings) => return (settings, Vec::new()),
-            Err(error) => error.0,
+        let usable = Settings::default().usable_patch(document);
+        (usable.settings, usable.refused)
+    }
+
+    /// Applies the values of the stored `patch` that are valid. A refused
+    /// value does not change the other values.
+    pub fn usable_patch(&self, patch: &Value) -> UsablePatch {
+        let mut usable = UsablePatch {
+            patch: Value::Object(Map::new()),
+            settings: self.clone(),
+            refused: Vec::new(),
         };
-        let Value::Object(groups) = document else {
-            return (defaults, all);
+        match self.apply_patch(patch) {
+            Ok(settings) => {
+                usable.settings = settings;
+                usable.patch = patch.clone();
+                return usable;
+            }
+            Err(error) => usable.refused = error.0,
+        }
+        let Value::Object(groups) = patch else {
+            return usable;
         };
         let mut rest = Vec::new();
         single_values(&Settings::leaves(), &[], groups, &mut rest);
-        let mut settings = defaults;
         // A limit between two settings can refuse a value until the other
         // value is there, so a refused value gets a new try after each run
         // that accepted a value.
         loop {
             let before = rest.len();
-            let mut refused = Vec::new();
-            rest.retain(|patch| match settings.apply_patch(patch) {
+            usable.refused.clear();
+            rest.retain(|single| match usable.settings.apply_patch(single) {
                 Ok(next) => {
-                    settings = next;
+                    usable.settings = next;
+                    merge_patch(&mut usable.patch, single);
                     false
                 }
                 Err(error) => {
-                    refused.extend(error.0);
+                    usable.refused.extend(error.0);
                     true
                 }
             });
             if rest.is_empty() || rest.len() == before {
-                return (settings, refused);
+                return usable;
             }
         }
     }
@@ -70,7 +95,6 @@ fn single_values(
 
 #[cfg(test)]
 mod tests {
-    use super::super::merge_patch;
     use super::*;
 
     /// The document that has only the values of `patch`.
@@ -109,6 +133,20 @@ mod tests {
         let (settings, refused) = Settings::recover(&document);
         assert_eq!(settings, with(&pair));
         assert_eq!(refused.len(), 1, "{refused:?}");
+    }
+
+    /// The layer of an equipment profile: the result has the good values and
+    /// keeps the settings below it.
+    #[test]
+    fn nfr_rel_022_a_patch_keeps_its_good_values() {
+        let app = with(&json!({"station": {"lane_number": 3}}));
+        let good = json!({"d1": {"threshold": 70}});
+        let mut layer = good.clone();
+        merge_patch(&mut layer, &json!({"d1": {"future": 1}}));
+        let usable = app.usable_patch(&layer);
+        assert_eq!(usable.patch, good);
+        assert_eq!(usable.settings, app.apply_patch(&good).expect("valid"));
+        assert_eq!(usable.refused.len(), 1, "{:?}", usable.refused);
     }
 
     #[test]
