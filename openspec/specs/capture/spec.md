@@ -463,6 +463,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 09 §2.1 · Origin: `docs/archive/04
 - **WHEN** the capture thread is late, and ALSA reports an overrun of the sound card (`crates/oosst-station/src/audio/alsa_read.rs`, `web/src/diagnostics.test.ts`)
 - **THEN** `input_overruns` of the audio status counts it and the diagnostics show a warning; a removed microphone is no overrun; without ALSA the value is null
 
+#### Scenario: Lost sound with a sound server
+- **WHEN** sound is lost before the station gets it, for example 160 ms, and the system does not tell it (`crates/oosst-core/src/audio/clock.rs`, `web/src/DiagnosticsView.test.ts`)
+- **THEN** the fit restarts one time within 0.15 s, and the diagnostics show the count of the restarts without a warning, because a computer that slept has one too
+
 #### Scenario: Stereo input to one channel
 - **WHEN** a stereo input has a louder right channel, and `audio.channel_mode` is `max` or `mix` (`crates/oosst-core/src/audio/channels.rs`, `RELEASING.md`)
 - **THEN** `max` uses the right channel after the first 0.1 s block and follows the higher RMS of the last 2 s; `mix` uses the mean; a mono input passes unchanged; the audio status shows the input channels, the mode and the selected channel

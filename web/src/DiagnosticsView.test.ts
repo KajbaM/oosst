@@ -212,6 +212,38 @@ describe('FR-SET-010 diagnostics view', () => {
     expect(camera?.textContent).toContain('Exposure unknown2');
   });
 
+  it('fr_cap_010 shows the sound that did not reach the station', async () => {
+    const audio = {
+      running: true,
+      dropped_samples: 0,
+      event_overruns: 0,
+      input_overruns: null,
+      clock: { resyncs: 2, outliers: 0, pairs: 1875 },
+    };
+    const show = async (values: object) => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(() =>
+          Promise.resolve(
+            new Response(JSON.stringify({ ...doc, audio: { ...audio, ...values } }), { status: 200 }),
+          ),
+        ),
+      );
+      await act(async () => {
+        root.render(createElement(DiagnosticsView, { key: JSON.stringify(values) }));
+      });
+      return container.querySelector('[aria-label="Audio diagnostics"]');
+    };
+    // The clock also restarts after the sleep of the computer: no warning.
+    const server = await show({});
+    expect(server?.textContent).toContain('Sound losses of the sound card--');
+    expect(server?.textContent).toContain('Restarts of the sound clock2');
+    expect(server?.querySelector('.diag-badge')?.textContent).toBe('OK');
+    const alsa = await show({ input_overruns: 3 });
+    expect(alsa?.textContent).toContain('Sound losses of the sound card3');
+    expect(alsa?.querySelector('.diag-badge')?.textContent).toBe('WARN');
+  });
+
   it('fr_set_010 the Station card has only label and value pairs in its list and no version', async () => {
     const hint = 'Give the user access to /dev/video0.';
     const withHint = {
