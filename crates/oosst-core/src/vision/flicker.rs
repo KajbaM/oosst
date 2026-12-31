@@ -6,8 +6,14 @@
 //! the aliased amplitude without a separate alias computation. A frame rate
 //! that divides the light frequency sees a constant phase: the modulation
 //! is then not visible in the frame means.
+//!
+//! The camera is on the gun, so each lift and each movement also changes the
+//! frame mean. This change is slow: its level falls with the frequency. Thus
+//! the detector subtracts the level at a neighbour frequency nearer to 0 Hz,
+//! and gives no amplitude for a light with an alias near 0 Hz.
 
-use libm::{cos, hypot, sin};
+use core::f64::consts::PI;
+use libm::{copysign, cos, hypot, round, sin};
 use serde::Serialize;
 use std::collections::VecDeque;
 
@@ -18,6 +24,9 @@ pub const WINDOW_US: i64 = 2_000_000;
 /// The fewest frames and the shortest span for a result.
 pub const MIN_FRAMES: usize = 32;
 pub const MIN_SPAN_US: i64 = 1_000_000;
+/// The distance to the neighbour frequency in periods per window: 1.5 Hz with
+/// a full window. The window function has no level of the light there.
+const NEIGHBOUR_PERIODS: f64 = 3.0;
 
 /// The strongest light modulation in the window.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
@@ -26,7 +35,8 @@ pub struct FlickerReport {
     pub light_hz: f64,
     /// The frequency at which the frame means oscillate, Hz.
     pub alias_hz: f64,
-    /// Modulation amplitude in percent of the mean brightness.
+    /// Modulation amplitude in percent of the mean brightness, above the
+    /// level of the movement. 0 when the alias is too near to 0 Hz.
     pub amplitude_pct: f64,
     /// True when `amplitude_pct` is at least the warning limit.
     pub warn: bool,
@@ -87,27 +97,57 @@ impl FlickerDetector {
             .collect();
         intervals.sort_unstable();
         let rate_hz = 1e6 / intervals[intervals.len() / 2] as f64;
+        let neighbour_hz = NEIGHBOUR_PERIODS * 1e6 / (last - first) as f64;
         LIGHT_HZ
             .iter()
             .map(|&light_hz| {
-                let (mut re, mut im) = (0.0, 0.0);
-                for &(t_us, value) in &self.samples {
-                    let phase =
-                        2.0 * core::f64::consts::PI * light_hz * (t_us - first) as f64 / 1e6;
-                    re += (value - mean) * cos(phase);
-                    im -= (value - mean) * sin(phase);
-                }
-                let amplitude_pct = 2.0 * hypot(re, im) / n as f64 / mean * 100.0;
-                let k = libm::round(light_hz / rate_hz);
-                let alias_hz = (light_hz - k * rate_hz).abs();
+                let alias_hz = light_hz - round(light_hz / rate_hz) * rate_hz;
+                // Below this alias, the neighbour is no longer nearer to 0 Hz
+                // than the light by a sufficient distance.
+                let amplitude_pct = if alias_hz.abs() < 2.0 * neighbour_hz {
+                    0.0
+                } else {
+                    let neighbour = light_hz - copysign(neighbour_hz, alias_hz);
+                    (self.amplitude_pct(light_hz) - self.amplitude_pct(neighbour)).max(0.0)
+                };
                 FlickerReport {
                     light_hz,
-                    alias_hz,
+                    alias_hz: alias_hz.abs(),
                     amplitude_pct,
                     warn: amplitude_pct >= warn_pct,
                 }
             })
             .max_by(|a, b| a.amplitude_pct.total_cmp(&b.amplitude_pct))
+    }
+
+    /// The amplitude at `hz` in percent of the mean brightness, with a Hann
+    /// window over the time of the samples.
+    fn amplitude_pct(&self, hz: f64) -> f64 {
+        let (Some(&(first, _)), Some(&(last, _))) = (self.samples.front(), self.samples.back())
+        else {
+            return 0.0;
+        };
+        let span = (last - first).max(1) as f64;
+        // Sums of the weights, and of the weighted values and phases.
+        let (mut weights, mut sum) = (0.0, 0.0);
+        let (mut re, mut im, mut cos_sum, mut sin_sum) = (0.0, 0.0, 0.0, 0.0);
+        for &(t_us, value) in &self.samples {
+            let since = (t_us - first) as f64;
+            let weight = 1.0 - cos(2.0 * PI * since / span);
+            let phase = 2.0 * PI * hz * since / 1e6;
+            let (c, s) = (weight * cos(phase), weight * sin(phase));
+            weights += weight;
+            sum += weight * value;
+            re += c * value;
+            im += s * value;
+            cos_sum += c;
+            sin_sum += s;
+        }
+        if weights <= 0.0 || sum <= 0.0 {
+            return 0.0;
+        }
+        let mean = sum / weights;
+        2.0 * hypot(re - mean * cos_sum, im - mean * sin_sum) / sum * 100.0
     }
 }
 
@@ -139,10 +179,9 @@ mod tests {
         let mut detector = FlickerDetector::default();
         let frames = (fps * seconds) as i64;
         for index in 0..frames {
-            let t_us = libm::round(index as f64 * 1e6 / fps) as i64;
+            let t_us = round(index as f64 * 1e6 / fps) as i64;
             let t = t_us as f64 / 1e6;
-            let mean =
-                150.0 * (1.0 + amplitude * sin(2.0 * core::f64::consts::PI * light_hz * t + 0.3));
+            let mean = 150.0 * (1.0 + amplitude * sin(2.0 * PI * light_hz * t + 0.3));
             detector.push(t_us, mean);
         }
         detector
@@ -189,6 +228,47 @@ mod tests {
         // A small modulation stays below the limit.
         let small = run(90.0, 2.0, 100.0, 0.01).report(2.0).expect("report");
         assert!(!small.warn, "{small:?}");
+    }
+
+    /// The frame mean of a gun that comes up from a dark floor to the lit
+    /// target in `lift_s`, 1 s after the start.
+    fn lifted(t: f64, lift_s: f64) -> f64 {
+        let u = ((t - 1.0) / lift_s).clamp(0.0, 1.0);
+        60.0 + 90.0 * u * u * (3.0 - 2.0 * u)
+    }
+
+    #[test]
+    fn fr_par_011_a_movement_of_the_gun_is_not_a_flicker() {
+        // Real cameras are near a nominal rate, not on it.
+        for fps in [
+            29.97, 30.1, 50.2, 59.94, 60.2, 94.6, 99.8, 100.3, 119.7, 120.2, 200.5, 240.3,
+        ] {
+            for lift_s in [0.2, 0.5, 1.0] {
+                let mut detector = FlickerDetector::default();
+                for index in 0..(4.0 * fps) as i64 {
+                    let t = index as f64 / fps;
+                    detector.push(round(t * 1e6) as i64, lifted(t, lift_s));
+                    if let Some(report) = detector.report(2.0) {
+                        assert!(!report.warn, "{fps} fps, {lift_s} s, {t:.2} s: {report:?}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn fr_par_011_flicker_shows_during_a_movement() {
+        for (fps, light_hz) in [(60.2, 100.0), (99.8, 120.0), (120.2, 100.0), (200.5, 120.0)] {
+            let mut detector = FlickerDetector::default();
+            for index in 0..(2.0 * fps) as i64 {
+                let t = index as f64 / fps;
+                let light = 1.0 + 0.05 * sin(2.0 * PI * light_hz * t + 0.3);
+                detector.push(round(t * 1e6) as i64, lifted(t, 0.5) * light);
+            }
+            let report = detector.report(2.0).expect("report");
+            assert!(report.warn && report.light_hz == light_hz, "{report:?}");
+            assert!((report.amplitude_pct - 5.0).abs() < 0.5, "{report:?}");
+        }
     }
 
     #[test]

@@ -94,7 +94,7 @@ Priority: M (Must) · Milestone: M5 · Ref: 12 §2 · Origin: `docs/design/03-an
 - **THEN** the paused session shows the PREVIEW sign without the button, and the ended session shows neither the sign nor the button
 
 ### Requirement: FR-PAR-011 Expose the camera's power-line-frequency control
-The camera settings SHALL expose the power-line-frequency control of the camera. The station SHALL detect a brightness modulation of the frame means at 100 Hz or 120 Hz and SHALL warn when its amplitude is at least `ui.footer.flicker_warn_pct` (default 2 %) of the mean brightness.
+The camera settings SHALL expose the power-line-frequency control of the camera. The station SHALL detect a brightness modulation of the frame means at 100 Hz or 120 Hz and SHALL warn when its amplitude is at least `ui.footer.flicker_warn_pct` (default 2 %) of the mean brightness. A movement of the camera under a steady light SHALL NOT give this warning.
 
 Priority: S (Should) · Milestone: M6 · Ref: 06 §5.3 · Origin: `docs/design/03-analysis-feature-set.md`
 
@@ -105,6 +105,10 @@ Priority: S (Should) · Milestone: M6 · Ref: 06 §5.3 · Origin: `docs/design/0
 #### Scenario: Aliases and hidden flicker
 - **WHEN** the core detector gets 2 s of frame means (`crates/oosst-core/src/vision/flicker.rs`)
 - **THEN** 5 % at 100 Hz seen at 90 fps gives the alias 10 Hz and 5.0 % ± 0.2 %, 3 % at 120 Hz at 250 fps gives 3.0 % ± 0.2 %, 100 Hz at 100 fps is not visible and does not warn, and less than 1 s or 32 frames gives no report
+
+#### Scenario: The gun moves under a steady light
+- **WHEN** the frame mean goes from 60 to 150 in 0.2 s to 1 s, because the gun comes up, at real rates such as 29.97, 60.2, 99.8 or 120.2 fps (`crates/oosst-core/src/vision/flicker.rs`)
+- **THEN** no report has `warn` true; a light that modulates by 5 % during the same lift gives `warn` true and 5 % ± 0.5 %
 
 #### Scenario: Warning text
 - **WHEN** the camera performance has a flicker warning (`web/e2e/live.spec.ts`, `web/src/readiness.test.ts`)
