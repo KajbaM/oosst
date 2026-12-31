@@ -51,13 +51,19 @@ pub fn start() {
 /// Asks for the priority of the current thread. False when no task takes the
 /// request.
 pub fn ask(raised: impl FnOnce() + Send + 'static) -> bool {
+    // SAFETY: the call has no parameter and always succeeds.
+    let thread = unsafe { libc::gettid() };
+    ask_for(thread, std::thread::current().name().unwrap_or(""), raised)
+}
+
+/// As [`ask`], for the thread with the id `thread` of this program.
+pub fn ask_for(thread: libc::pid_t, name: &str, raised: impl FnOnce() + Send + 'static) -> bool {
     let Some(requests) = REQUESTS.get() else {
         return false;
     };
     let request = Request {
-        // SAFETY: the call has no parameter and always succeeds.
-        thread: unsafe { libc::gettid() },
-        name: std::thread::current().name().unwrap_or("").to_owned(),
+        thread,
+        name: name.to_owned(),
         raised: Box::new(raised),
     };
     requests.try_send(request).is_ok()

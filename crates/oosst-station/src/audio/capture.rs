@@ -270,6 +270,7 @@ pub(super) fn open_native(
     let mut mono = vec![0.0_f32; MONO_CHUNK];
     let channel_run = Arc::clone(run);
     config.set_data_callback(move |device, _output, input| {
+        channel_run.callback_thread.tell();
         let values = input.as_samples::<f32>();
         let channels = (device.capture().channels() as usize).max(1);
         let rate = u64::from(device.sample_rate().max(1));
@@ -495,6 +496,7 @@ pub(super) fn watch(
             }
         }
         if let Some(device) = input.native {
+            run.callback_thread.raise_new();
             if now.saturating_duration_since(source_at) >= SOURCE_INTERVAL {
                 source_at = now;
                 run.observe_source(source::current(device));

@@ -120,6 +120,7 @@ The investigation of 2026-12-08 to 2026-12-24 is closed: the memory growth, the 
 | Nightly Windows, 100 fps, 2026-12-26 (run 51921631983) | 0 | 5 of 725781 | 1.66 → 1.92 ms (7.69) | 47636 → 74392 kB |
 | Raspberry Pi 4, YUYV 100 fps, 30 min, 2026-12-25 | 0 | 0 of 185639 | 3.91 → 4.09 ms (4.55) | 128756 → 142656 kB |
 | Raspberry Pi 4, MJPEG 60 fps, fixed clock, 30 min, 2026-12-25 | 0 | 0 of 111391 | 4.42 → 4.49 ms (5.66) | 69972 → 80848 kB |
+| Raspberry Pi 4, YUYV 100 fps, fixed clock, 2 h, 2026-12-31 | 0 | 0 of 725780 | 5.17 → 3.14 ms (5.20) | 147696 → 182344 kB |
 
 ### Open
 

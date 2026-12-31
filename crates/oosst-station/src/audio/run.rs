@@ -1,7 +1,7 @@
 //! The shared state of one capture run: the threads of the capture write it
 //! with atomics, and the HTTP side reads it (A4).
 
-use super::{config::AudioConfig, input::Listed};
+use super::{callback_thread::CallbackThread, config::AudioConfig, input::Listed};
 use oosst_core::audio::{clock::ClockStats, onset::DetectorStats};
 use oosst_core::devices::identity::{is_monitor, MicReason};
 use oosst_core::settings::Settings;
@@ -70,6 +70,8 @@ pub(super) struct AudioRun {
     /// `max` uses (docs/09 §2). The simulated microphone has 1 channel.
     pub(super) input_channels: AtomicU32,
     pub(super) selected_channel: AtomicU32,
+    /// The thread of the audio callback of a real microphone (NFR-PERF-011).
+    pub(super) callback_thread: CallbackThread,
     /// A test sets it to stop the worker with a panic.
     #[cfg(test)]
     pub(super) fault: AtomicBool,
@@ -114,6 +116,7 @@ impl AudioRun {
             last_data_us: AtomicI64::new(i64::MIN),
             input_channels: AtomicU32::new(1),
             selected_channel: AtomicU32::new(0),
+            callback_thread: CallbackThread::default(),
             #[cfg(test)]
             fault: AtomicBool::new(false),
         }

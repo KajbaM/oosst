@@ -20,6 +20,7 @@
 
 #[cfg(target_os = "linux")]
 mod alsa_read;
+mod callback_thread;
 mod capture;
 mod config;
 #[cfg(any(windows, test))]

@@ -139,7 +139,7 @@ Priority: S (Should) · Milestone: M9 · Ref: 14 §3, 15 ADR-020 · Origin: Open
 - **THEN** it prints one line for each thread name, with a trailing number removed (`sim-render-0` to `sim-render-3` give `sim-render`), with the CPU seconds and the share of one core, and the number of threads
 
 ### Requirement: NFR-PERF-011 Priority of the real-time threads
-Each camera capture thread, the vision thread and the audio DSP thread SHALL run at a raised priority, so that other programs at the normal priority do not delay them. On a Linux desktop, the station SHALL ask RealtimeKit when the user has no right. After a refusal, the station SHALL log a warning, SHALL continue at the normal priority, and SHALL show the refusal of the vision thread in the diagnostics.
+Each camera capture thread, the vision thread, the audio callback thread and the audio DSP thread SHALL run at a raised priority, so that other programs do not delay them. On a Linux desktop, the station SHALL ask RealtimeKit when the user has no right. After a refusal, the station SHALL log a warning, continue at the normal priority, and show the refusal of the vision thread in the diagnostics.
 
 Priority: M (Must) · Milestone: M9 · Ref: 14 §3 · Origin: OpenSpec change thread-priority
 
@@ -174,6 +174,10 @@ Priority: M (Must) · Milestone: M9 · Ref: 14 §3 · Origin: OpenSpec change th
 #### Scenario: Requests for other programs
 - **WHEN** the camera is lost, and its threads start again each second (`crates/oosst-station/src/realtime_kit.rs`)
 - **THEN** the station sends at most 10 requests in 20 s to RealtimeKit, and none for a thread that ended
+
+#### Scenario: The audio callback on Linux
+- **WHEN** the audio library calls the station on its own thread for the first time (`crates/oosst-station/src/audio/callback_thread.rs`)
+- **THEN** the callback only tells its thread id, and the audio worker raises the priority of that thread and not of another thread
 
 ### Requirement: NFR-PERF-012 Size of a UI load
 The station SHALL send the scripts, the styles and the WASM core with gzip to a client that reads gzip. The first load of the UI SHALL move at most 1.2 MB, and a reload at most 100 kB. After an update of the station, the next load SHALL show the new UI.
