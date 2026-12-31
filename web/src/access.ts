@@ -1,3 +1,5 @@
+import { browser, isLoopbackHost } from './pairing';
+
 /**
  * The role of this client in the UI (FR-NET-003, FR-UI-001, docs/17 §2,
  * §3.2). The station sends `role` and `permissions` in the `welcome`. The
@@ -10,17 +12,23 @@ export type Role = 'owner' | 'coach' | 'viewer';
 export interface Access {
   /** Null before the welcome and for a server without a role. */
   role: Role | null;
-  /** The allowed command names; null hides nothing (no welcome yet). */
+  /** The allowed command names; null hides nothing (no welcome yet, on the station computer). */
   permissions: readonly string[] | null;
 }
 
+const NO_PERMISSIONS: readonly string[] = [];
 const ROLES: readonly string[] = ['owner', 'coach', 'viewer'];
 
-/** The access of the latest `welcome` in the stream status. */
+/**
+ * The access of the latest `welcome` in the stream status. Before the
+ * welcome, a page on the station computer is the page of the owner. A page
+ * on another computer has no rights until the station tells its role.
+ */
 export function accessOf(
   status: { role?: Role | null; permissions?: readonly string[] | null } | null,
 ): Access {
-  return { role: status?.role ?? null, permissions: status?.permissions ?? null };
+  const unknown = isLoopbackHost(browser.hostname()) ? null : NO_PERMISSIONS;
+  return { role: status?.role ?? null, permissions: status?.permissions ?? unknown };
 }
 
 /** `role` and `permissions` of `welcome.data`. A value that is not valid gives no rights. */

@@ -10,7 +10,7 @@ import {
   controls,
   settingsSections,
 } from './access';
-import { CLIENT_TOKEN_KEY, storedClientToken } from './pairing';
+import { CLIENT_TOKEN_KEY, browser, storedClientToken } from './pairing';
 import { defaultAt, enumAt } from './settingsSchema';
 import { defaultSignalChoice, signalChoice } from './signalChoice';
 import { StationStream, type StreamStatus } from './stream';
@@ -174,6 +174,26 @@ describe('FR-NET-003 role in the UI', () => {
       data: { epoch: 'e2', channels: {}, role: 'admin', permissions: 'all' },
     });
     expect(accessOf(status())).toEqual({ role: null, permissions: [] });
+  });
+
+  it('fr_net_003_remote_page_shows_no_controls_before_its_role_is_known', () => {
+    const { hostname } = browser;
+    try {
+      browser.hostname = () => '192.0.2.5';
+      const unknown = accessOf(null);
+      expect(unknown).toEqual({ role: null, permissions: [] });
+      expect(settingsSections(unknown)).toEqual({ tab: false, cameraDevice: false, network: false });
+      expect(Object.values(controls(unknown))).not.toContain(true);
+      const { stream, socket, status } = connect();
+      stop = () => stream.stop();
+      socket.receive({
+        type: 'welcome',
+        data: { epoch: 'e3', channels: {}, role: 'coach', permissions: COACH },
+      });
+      expect(allows(accessOf(status()), 'session.pause')).toBe(true);
+    } finally {
+      browser.hostname = hostname;
+    }
   });
 
   it('fr_net_003_paired_client_sends_its_token_and_forgets_it_after_revoke', () => {
