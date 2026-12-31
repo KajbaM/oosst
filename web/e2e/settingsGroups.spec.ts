@@ -128,3 +128,43 @@ test('FR-SET-013 the phone layout shows the groups as a row without page scroll'
     expect(overflow, group).toBeLessThanOrEqual(0);
   }
 });
+
+/** On a phone, the text with the range of a control was above its reset button. */
+test('FR-UI-007 the camera controls on a phone have a wide slider and a free reset button', async ({
+  page,
+}) => {
+  const camera = { id: 'cam-phone', name: 'Camera', path: 'cam', bus: null, driver: null, available: true };
+  const control = {
+    id: '9963776',
+    name: 'Brightness',
+    kind: 'int',
+    minimum: 0,
+    maximum: 255,
+    step: 1,
+    default: 128,
+    current: 128,
+    read_only: false,
+    inactive: false,
+    grabbed: false,
+    menu: null,
+    saved_value: null,
+    reapply_error: null,
+  };
+  await page.addInitScript(() => {
+    if (window.location.protocol !== 'about:') localStorage.setItem('oosst.v1.view.ui_mode', 'advanced');
+  });
+  await page.route('**/api/v1/devices/cameras', (route) =>
+    route.fulfill({ json: [{ ...camera, diagnostic: null }] }),
+  );
+  await page.route('**/api/v1/devices/cameras/*/controls', (route) => route.fulfill({ json: [control] }));
+  await page.route('**/api/v1/settings', async (route) => {
+    const settings = (await (await route.fetch()).json()) as object;
+    await route.fulfill({ json: { ...settings, selected_device_id: camera.id } });
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/#settings/camera');
+  const row = page.locator('.control-row');
+  await row.getByRole('button', { name: 'Reset Brightness' }).click({ trial: true });
+  expect((await row.getByRole('slider').boundingBox())!.width).toBeGreaterThan(150);
+  await expect(row).toContainText('0 to 255 · default 128');
+});

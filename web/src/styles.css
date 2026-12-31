@@ -2426,23 +2426,19 @@ td {
     margin-left: 0;
   }
   .control-row {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr);
     gap: 8px;
     padding: 13px 0;
   }
-  .control-name {
-    grid-column: 1 / -1;
-  }
-  .control-editor {
-    grid-column: 1;
-  }
   .control-range {
-    grid-column: 2;
-    grid-row: 2;
+    text-align: left;
+  }
+  .control-range:empty {
+    display: none;
   }
   .range-editor {
-    grid-template-columns: minmax(40px, 1fr) 90px 42px;
-    gap: 5px;
+    grid-template-columns: minmax(60px, 1fr) 90px auto;
+    gap: 8px;
   }
   .numeric-control {
     width: 90px;
