@@ -20,8 +20,8 @@
 //!
 //! The hub collects at most [`PER_PASS`] sessions of one station in one
 //! pass, so a station with a long history does not hold the others. It asks
-//! up to [`LANES`] stations at the same time, so a station that answers
-//! slowly does not hold the others. After a failure, a session waits longer
+//! up to [`LANES`] stations at the same time and does not wait for a station
+//! that is still busy, so a slow station does not hold the others. After a failure, a session waits longer
 //! before each next try, so it does not hold the other sessions.
 
 use crate::history::archive::{OnConflict, MAX_FILE_BYTES};
@@ -31,10 +31,10 @@ use crate::hub_discovery::{self, Discovery};
 use crate::session_upload::{receive, ImportFolder};
 use crate::shooters_api::ApiError;
 use crate::{task_guard::TaskGuard, AppState};
-use futures_util::stream::{self, StreamExt as _, TryStreamExt as _};
+use futures_util::stream::{FuturesUnordered, StreamExt as _, TryStreamExt as _};
 use http_body_util::BodyStream;
 use serde_json::{json, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -303,27 +303,35 @@ async fn copy_of(history: &Arc<HistoryStore>, id: &str) -> Result<Copy, String> 
     })
 }
 
-/// One collection pass over the paired stations. Returns the number of
-/// imported sessions.
-pub async fn collect_once(state: &AppState, discovery: &Discovery) -> usize {
-    let stations = discovery.tokens.paired_ids();
-    each_lane(stations, |station_id| async move {
-        collect_station(state, discovery, &station_id).await
-    })
-    .await
-}
-
-/// Runs `work` for each station, for up to [`LANES`] stations at the same
-/// time. Returns the sum of the results.
-async fn each_lane<F: Future<Output = usize>>(
-    stations: Vec<String>,
+/// Runs `work` for each station of `paired` at each tick, for up to
+/// [`LANES`] stations at the same time. A station whose last `work` still
+/// runs waits for a later tick, so a slow station holds only itself.
+async fn each_lane<F: Future<Output = ()>>(
+    mut ticks: tokio::time::Interval,
+    paired: impl Fn() -> Vec<String>,
     work: impl Fn(String) -> F,
-) -> usize {
-    stream::iter(stations)
-        .map(work)
-        .buffer_unordered(LANES)
-        .fold(0, |sum, imported| async move { sum + imported })
-        .await
+) {
+    let free = Semaphore::new(LANES);
+    let mut busy = BTreeSet::new();
+    let mut running = FuturesUnordered::new();
+    loop {
+        tokio::select! {
+            _ = ticks.tick() => {
+                for id in paired() {
+                    if busy.insert(id.clone()) {
+                        running.push(async {
+                            let _lane = free.acquire().await;
+                            work(id.clone()).await;
+                            id
+                        });
+                    }
+                }
+            }
+            Some(id) = running.next() => {
+                busy.remove(&id);
+            }
+        }
+    }
 }
 
 /// The newest page of the session list and one older page. The pages take
@@ -368,22 +376,22 @@ async fn listed(
     Ok(sessions)
 }
 
-async fn collect_station(state: &AppState, discovery: &Discovery, station_id: &str) -> usize {
+async fn collect_station(state: &AppState, discovery: &Discovery, station_id: &str) {
     let stats = &discovery.collect;
     let Some((address, authority, token)) = station(discovery, station_id).await else {
-        return 0;
+        return;
     };
     let station = (address, authority.as_str(), token.as_str());
     let Some(history) = state.history.clone() else {
         stats.list_failed(station_id, "the hub has no library".to_owned());
-        return 0;
+        return;
     };
     let connect = discovery.limits.connect;
     let sessions = match listed(stats, station_id, station, connect).await {
         Ok(sessions) => sessions,
         Err(error) => {
             stats.list_failed(station_id, error);
-            return 0;
+            return;
         }
     };
     let id = station_id.to_owned();
@@ -394,11 +402,10 @@ async fn collect_station(state: &AppState, discovery: &Discovery, station_id: &s
                 station_id,
                 format!("the hub cannot read its library: {error}"),
             );
-            return 0;
+            return;
         }
     };
     stats.lane(station_id, |lane| lane.list_error = None);
-    let mut imported = 0;
     let mut tried = 0;
     for (id, updated) in sessions {
         if tried == PER_PASS {
@@ -421,7 +428,6 @@ async fn collect_station(state: &AppState, discovery: &Discovery, station_id: &s
                 } else {
                     let new = matches!(status.as_str(), "imported" | "replaced");
                     stats.imported.fetch_add(u64::from(new), Ordering::Relaxed);
-                    imported += usize::from(new);
                     tracing::info!(%station_id, session_id = %id, %status, "hub collected a session");
                 }
                 let stored = history
@@ -450,7 +456,6 @@ async fn collect_station(state: &AppState, discovery: &Discovery, station_id: &s
         lane.conflicts = conflicts;
         lane.forget_gone(Instant::now());
     });
-    imported
 }
 
 /// Does the step of one listed session. Returns the new journal entry and
@@ -534,7 +539,8 @@ async fn collect_session(
     }
 }
 
-/// Runs a collection pass every [`INTERVAL`] in a task (NFR-REL-021).
+/// Collects from each paired station every [`INTERVAL`] in a task
+/// (NFR-REL-021).
 pub fn watch(guard: &TaskGuard, state: &AppState, discovery: &Arc<Discovery>) {
     let (state, discovery) = (state.clone(), Arc::clone(discovery));
     guard.run("collection of the sessions", move || {
@@ -542,10 +548,13 @@ pub fn watch(guard: &TaskGuard, state: &AppState, discovery: &Arc<Discovery>) {
         async move {
             let mut ticks = tokio::time::interval(INTERVAL);
             ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-            loop {
-                ticks.tick().await;
-                collect_once(&state, &discovery).await;
-            }
+            let (state, discovery) = (&state, &discovery);
+            each_lane(
+                ticks,
+                || discovery.tokens.paired_ids(),
+                |id| async move { collect_station(state, discovery, &id).await },
+            )
+            .await;
         }
     });
 }
@@ -554,25 +563,34 @@ pub fn watch(guard: &TaskGuard, state: &AppState, discovery: &Arc<Discovery>) {
 mod tests {
     use super::*;
 
-    /// The first station answers only after the second one. One after the
-    /// other, the pass does not end.
+    /// The slow station never ends its work, and the other one gets its
+    /// next rounds.
     #[tokio::test]
     async fn fr_hub_007_a_slow_station_does_not_hold_the_others() {
-        let second = tokio::sync::Notify::new();
-        let pass = each_lane(vec!["slow".to_owned(), "fast".to_owned()], |id| {
-            let second = &second;
-            async move {
+        let (slow, fast) = (AtomicU64::new(0), AtomicU64::new(0));
+        let enough = tokio::sync::Notify::new();
+        let (slow, fast, enough) = (&slow, &fast, &enough);
+        let lanes = each_lane(
+            tokio::time::interval(Duration::from_millis(5)),
+            || vec!["slow".to_owned(), "fast".to_owned()],
+            |id| async move {
                 if id == "slow" {
-                    second.notified().await;
-                    1
-                } else {
-                    second.notify_one();
-                    2
+                    slow.fetch_add(1, Ordering::Relaxed);
+                    std::future::pending::<()>().await;
+                } else if fast.fetch_add(1, Ordering::Relaxed) == 2 {
+                    enough.notify_one();
                 }
+            },
+        );
+        let rounds = async {
+            tokio::select! {
+                () = lanes => {}
+                () = enough.notified() => {}
             }
-        });
-        let imported = tokio::time::timeout(Duration::from_secs(20), pass).await;
-        assert_eq!(imported, Ok(3));
+        };
+        let end = tokio::time::timeout(Duration::from_secs(20), rounds).await;
+        assert!(end.is_ok(), "the slow station holds the other one");
+        assert_eq!(slow.load(Ordering::Relaxed), 1);
     }
 
     #[test]

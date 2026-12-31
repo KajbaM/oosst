@@ -551,4 +551,4 @@ Priority: C (Could) · Milestone: - · Ref: 16 §7 · Origin: project owner requ
 
 #### Scenario: Lane that answers slowly
 - **WHEN** one lane needs a long time for its answer (`crates/oosst-station/src/hub_collect.rs`)
-- **THEN** the hub collects the sessions of the other lanes in the same time, and it downloads at most 2 session files at the same time, each to a folder next to the library
+- **THEN** the hub collects the sessions of the other lanes in the same time, also the sessions that they finish later, and it downloads at most 2 session files at the same time, each to a folder next to the library
