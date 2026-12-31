@@ -2,7 +2,7 @@ import { Fragment, memo, useMemo } from 'react';
 import { shot_direction_json } from '../pkg/oosst_wasm';
 import { formatMetricValue, type MetricCollection } from './analysisPreferences';
 import { formatShotScore, formatTotal, type ScoreMode } from './scoreMode';
-import type { SessionStatistics } from './SessionStats';
+import type { SessionStatistics } from './sessionStatistics';
 import { sessionClock } from './sessionWords';
 import { t } from './i18n';
 import {

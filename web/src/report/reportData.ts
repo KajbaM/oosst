@@ -10,7 +10,7 @@ import type { ExportSessionInput } from '../exports';
 import { statisticsShotsJson } from '../GroupStatistics';
 import { t } from '../i18n';
 import { formatShotScore, formatTotal, type ScoreMode } from '../scoreMode';
-import type { SessionStatistics } from '../SessionStats';
+import type { SessionStatistics } from '../sessionStatistics';
 import { isSimulated } from '../progressData';
 import { inputText } from '../sessionWords';
 import { faceGroups, shotFace } from '../sessionFace';

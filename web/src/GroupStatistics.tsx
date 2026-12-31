@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { group_summary_json, session_statistics_json } from '../pkg/oosst_wasm';
 import { formatMetric, metricDefinitions, type MetricCollection } from './analysisPreferences';
 import { t } from './i18n';
-import type { SessionStatistics, TraceGroupStatistics } from './SessionStats';
+import type { SessionStatistics, TraceGroupStatistics } from './sessionStatistics';
 import { resultShots, seriesShots, seriesTitle } from './shotNumbers';
 import type { Shot } from './types';
 

@@ -5,7 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { initSync, session_statistics_json } from '../pkg/oosst_wasm';
 import { TraceGroupTiles } from './GroupStatistics';
-import type { SessionStatistics } from './SessionStats';
+import type { SessionStatistics } from './sessionStatistics';
 
 declare global {
   // React's act() environment flag for non-RTL tests.

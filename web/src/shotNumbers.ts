@@ -5,7 +5,7 @@
  */
 import { result_shot_kind, session_statistics_json, shot_counts_in_statistics } from '../pkg/oosst_wasm';
 import { t } from './i18n';
-import type { SessionStatistics } from './SessionStats';
+import type { SessionStatistics } from './sessionStatistics';
 import type { Shot } from './types';
 
 export type SeriesStatistics = SessionStatistics['series'][number];

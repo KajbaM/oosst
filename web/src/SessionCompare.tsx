@@ -7,7 +7,7 @@ import { statisticsShotsJson } from './GroupStatistics';
 import { t } from './i18n';
 import SessionOptions from './SessionOptions';
 import type { SessionChoice } from './sessionOption';
-import type { SessionStatistics } from './SessionStats';
+import type { SessionStatistics } from './sessionStatistics';
 import { useScoreMode, type ScoreMode } from './scoreMode';
 import { resultShots } from './shotNumbers';
 import type { Shot } from './types';
