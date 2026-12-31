@@ -516,6 +516,34 @@ mod tests {
         assert_eq!(clock.stats().resyncs, 1);
     }
 
+    /// Lost sound (a busy computer): the sample index goes on without a hole,
+    /// and the stamps are later by the lost time.
+    #[test]
+    fn fr_cap_010_the_clock_model_restarts_soon_after_lost_sound() {
+        let mut clock = AudioClock::new(48_000).expect("clock");
+        // 256 samples of 48 kHz, in µs.
+        let time = |period: u64| (period * 256 * 1_000_000 / 48_000) as i64;
+        for period in 0..2_000 {
+            clock.observe(period * 256, time(period));
+        }
+        assert_eq!(clock.stats().resyncs, 0);
+        const LOST_US: i64 = 160_000;
+        let mut restarted = None;
+        for period in 2_000..4_000 {
+            clock.observe(period * 256, time(period) + LOST_US);
+            if clock.stats().resyncs == 1 && restarted.is_none() {
+                restarted = Some(time(period) - time(2_000));
+            }
+        }
+        assert!(
+            restarted.is_some_and(|after| after < 150_000),
+            "{restarted:?}"
+        );
+        assert_eq!(clock.stats().resyncs, 1);
+        let error = clock.t_us(4_000 * 256).expect("fit") - time(4_000) - LOST_US;
+        assert!(error.abs() <= 2, "{error}");
+    }
+
     /// The intercepts of the fit after a full sort of the window: the
     /// reference for the order that the clock keeps from fit to fit.
     fn sorted_from_scratch(clock: &AudioClock) -> Vec<f64> {

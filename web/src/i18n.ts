@@ -3178,6 +3178,7 @@ const en = {
   'diagnostics.sampleRate': 'Sample rate',
   'diagnostics.droppedSamples': 'Dropped samples',
   'diagnostics.inputOverruns': 'Sound losses of the sound card',
+  'diagnostics.clockRestarts': 'Restarts of the sound clock',
   'diagnostics.candidates': 'Candidates',
   'diagnostics.eventOverruns': 'Event overruns',
   'diagnostics.lastDecision': 'Last decision',
