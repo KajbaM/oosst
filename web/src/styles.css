@@ -873,6 +873,7 @@ body {
 .history-session-heading p {
   color: var(--n-60);
   font-size: 11px;
+  overflow-wrap: anywhere;
 }
 .analysis-stats {
   display: grid;
