@@ -11,6 +11,8 @@
 //!   station and its token.
 //! - `GET /api/v1/hub/stations/{station_id}/targets/{target_id}` (`read`)
 //!   gives a target definition from the library of the lane (FR-HUB-004).
+//! - `GET /api/v1/hub/stations/{station_id}/session` (`read`) gives the
+//!   session of the lane with all its shots (FR-HUB-009).
 //! - In station mode all routes give 409 `not_supported_in_station_mode`
 //!   and open no connection (NFR-SEC-002).
 
@@ -282,23 +284,8 @@ pub async fn target(
             "a target id has only the characters a to z, 0 to 9 and _",
         ));
     }
-    let token = discovery.tokens.token(&station_id).ok_or_else(|| {
-        ApiError::new(
-            StatusCode::CONFLICT,
-            "not_paired",
-            "the hub is not paired with this station",
-        )
-    })?;
-    let (address, authority) = crate::hub_identity::address(&discovery, &station_id).await?;
     let path = format!("/api/v1/targets/{target_id}");
-    let call = Call {
-        bearer: Some(&token),
-        ..Call::get(&path)
-    };
-    match hub_client::call(address, &authority, call, discovery.limits)
-        .await
-        .map_err(api_error)?
-    {
+    match lane_json(&discovery, &station_id, &path, discovery.limits).await? {
         (200, target) if target.is_object() => Ok(Json(target)),
         (404, _) => Err(ApiError::new(
             StatusCode::NOT_FOUND,
@@ -307,6 +294,51 @@ pub async fn target(
         )),
         _ => Err(api_error(Failure::Answer("status"))),
     }
+}
+
+/// The most bytes of a session with all its shots.
+const MAX_SESSION_BYTES: usize = 16 * 1024 * 1024;
+
+/// `GET /api/v1/hub/stations/{station_id}/session`: the session of the lane
+/// with all its shots. A `state` message has only the last shots
+/// (FR-NET-010), and the ranking needs all (FR-HUB-009).
+pub async fn session(
+    State(state): State<AppState>,
+    Path(station_id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    let discovery = Arc::clone(discovery(&state)?);
+    let limits = hub_client::Limits {
+        body_bytes: MAX_SESSION_BYTES,
+        ..discovery.limits
+    };
+    match lane_json(&discovery, &station_id, "/api/v1/session", limits).await? {
+        (200, session) if session.is_object() => Ok(Json(session)),
+        _ => Err(api_error(Failure::Answer("status"))),
+    }
+}
+
+/// Reads `path` from a paired station.
+async fn lane_json(
+    discovery: &Discovery,
+    station_id: &str,
+    path: &str,
+    limits: hub_client::Limits,
+) -> Result<(u16, Value), ApiError> {
+    let token = discovery.tokens.token(station_id).ok_or_else(|| {
+        ApiError::new(
+            StatusCode::CONFLICT,
+            "not_paired",
+            "the hub is not paired with this station",
+        )
+    })?;
+    let (address, authority) = crate::hub_identity::address(discovery, station_id).await?;
+    let call = Call {
+        bearer: Some(&token),
+        ..Call::get(path)
+    };
+    hub_client::call(address, &authority, call, limits)
+        .await
+        .map_err(api_error)
 }
 
 /// Writes the manual stations to the file of `discovery`.

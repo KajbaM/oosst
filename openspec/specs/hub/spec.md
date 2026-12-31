@@ -43,6 +43,10 @@ Priority: S (Should) · Milestone: - · Ref: 12 §7a, 13 §5.4 · Origin: projec
 - **WHEN** two lanes with place 2 are equal in all steps of the rule
 - **THEN** both have place 2, and the next lane has place 4
 
+#### Scenario: More than 20 shots
+- **WHEN** the lanes have more than 20 shots, and a `state` message has only the last 20 (`web/src/hub/laneFeed.test.ts`, `web/src/hub/ranking.test.ts`, `crates/oosst-station/src/hub_relay_tests.rs`)
+- **THEN** the page reads the full session of each lane from `GET /api/v1/hub/stations/{station_id}/session`, adds each new shot, and the places follow the shown totals, also after a reload of the page and after lost messages; a lane has no place while the page does not have all its shots
+
 #### Scenario: Two disciplines
 - **WHEN** 3 lanes shoot air pistol and 1 lane shoots air rifle, and one air pistol lane has no shot
 - **THEN** each discipline has its own ranking, and the lane without a shot has no place and is last

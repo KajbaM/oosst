@@ -317,6 +317,27 @@ async fn fr_hub_004_the_target_of_a_lane_comes_from_its_station() {
     );
 }
 
+/// The state messages have only the last shots, so the ranking of the hub
+/// page reads the session of the lane.
+#[tokio::test]
+async fn fr_hub_009_the_session_of_a_lane_comes_from_its_station() {
+    let station = station_named("s-1", true).await;
+    let (address, discovery) = hub(station.addr, true).await;
+    let path = "/api/v1/hub/stations/s-1/session";
+    let session = get_json(address, path).await;
+    let own = get_json(station.addr, "/api/v1/session").await;
+    assert!(session["session_id"].is_string(), "{session}");
+    assert_eq!(session["session_id"], own["session_id"]);
+    assert_eq!(session["shots_offset"], 0);
+    assert!(session["shots"].is_array(), "{session}");
+    crate::hub_pairing::forget(&discovery, "s-1", "station-token");
+    assert_eq!(get_json(address, path).await["error"]["code"], "not_paired");
+    assert_eq!(
+        get_json(address, "/api/v1/hub/stations/s-9/session").await["error"]["code"],
+        "not_paired"
+    );
+}
+
 /// `GET /api/v1/hub/stations` of the hub.
 async fn stations(hub: SocketAddr) -> Value {
     get_json(hub, "/api/v1/hub/stations").await

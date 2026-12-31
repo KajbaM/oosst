@@ -309,6 +309,7 @@ pub const ROUTES: &[(&str, &str, Class)] = &[
         "/api/v1/hub/stations/{station_id}/targets/{target_id}",
         R,
     ),
+    ("GET", "/api/v1/hub/stations/{station_id}/session", R),
     ("POST", "/api/v1/hub/range/command", C),
 ];
 
