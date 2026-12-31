@@ -463,6 +463,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 09 §2.1 · Origin: `docs/archive/04
 - **WHEN** a stereo input has a louder right channel, and `audio.channel_mode` is `max` or `mix` (`crates/oosst-core/src/audio/channels.rs`, `RELEASING.md`)
 - **THEN** `max` uses the right channel after the first 0.1 s block and follows the higher RMS of the last 2 s; `mix` uses the mean; a mono input passes unchanged; the audio status shows the input channels, the mode and the selected channel
 
+#### Scenario: Input without a microphone
+- **WHEN** the left input has no microphone and a constant offset of 0.2 or 50 Hz hum with the amplitude 0.2, the right input has a sound with the amplitude 0.01, and `audio.channel_mode` is `max` (`crates/oosst-core/src/audio/channels.rs`)
+- **THEN** the station uses the right input
+
 #### Scenario: Residual limit
 - **WHEN** the host times of the audio periods have a uniform jitter of ±0.4 ms, ±0.8 ms and ±1 ms (`crates/oosst-core/src/audio/clock.rs`)
 - **THEN** the residual is the RMS value of the jitter within 5 % (231, 462 and 577 µs), so the first two are within the 0.5 ms limit of docs/09 §2.1 and the third is not
