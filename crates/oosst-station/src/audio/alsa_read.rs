@@ -14,10 +14,13 @@
 //! [`end_after_loss`] puts [`read`] in the place of `snd_pcm_readi`. `read`
 //! reports a lost device as an overrun. miniaudio then recovers the stream.
 //! For a removed device the recovery fails, and the loop ends.
+//!
+//! miniaudio does not tell a real overrun either: the sound card had to drop
+//! sound, because the capture thread was late. `read` counts it (A10).
 
 use libc::{c_long, c_ulong, c_void};
 use miniaudio::{Context, RawContext};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
 /// `snd_pcm_readi` of alsa-lib.
 type ReadProc = unsafe extern "C" fn(*mut c_void, *mut c_void, c_ulong) -> c_long;
@@ -25,6 +28,14 @@ type ReadProc = unsafe extern "C" fn(*mut c_void, *mut c_void, c_ulong) -> c_lon
 /// The address of `snd_pcm_readi`. Each context loads alsa-lib, and all
 /// contexts that are open at the same time have the same library.
 static REAL: AtomicUsize = AtomicUsize::new(0);
+
+/// The overruns of all ALSA inputs since the start of the station.
+static OVERRUNS: AtomicU64 = AtomicU64::new(0);
+
+/// How often a sound card dropped sound since the start of the station.
+pub(super) fn overruns() -> u64 {
+    OVERRUNS.load(Ordering::Relaxed)
+}
 
 /// The result that miniaudio gets for the ALSA result `result`. miniaudio
 /// handles `-EAGAIN` and `-EPIPE`, and `-EINTR` needs only a new read.
@@ -50,6 +61,9 @@ unsafe extern "C" fn read(pcm: *mut c_void, buffer: *mut c_void, frames: c_ulong
         let real: ReadProc = std::mem::transmute(address);
         real(pcm, buffer, frames)
     };
+    if result == -(libc::EPIPE as c_long) {
+        OVERRUNS.fetch_add(1, Ordering::Relaxed);
+    }
     result_for_miniaudio(result)
 }
 
@@ -96,6 +110,10 @@ mod tests {
         -c_long::from(libc::ENODEV)
     }
 
+    unsafe extern "C" fn late(_: *mut c_void, _: *mut c_void, _: c_ulong) -> c_long {
+        -c_long::from(libc::EPIPE)
+    }
+
     /// Needs alsa-lib, but no sound card.
     #[test]
     fn fr_cap_008_the_alsa_context_calls_the_replacement() {
@@ -115,10 +133,19 @@ mod tests {
         };
         assert_eq!(slot.expect("pointer") as usize, read as *const () as usize);
         // The device goes away: miniaudio gets an overrun.
+        let before = overruns();
         REAL.store(removed as *const () as usize, Ordering::Release);
         // SAFETY: `removed` uses no argument.
         let result = unsafe { read(std::ptr::null_mut(), std::ptr::null_mut(), 0) };
         assert_eq!(result, -c_long::from(libc::EPIPE));
+        // A removed device is no overrun of the sound card.
+        assert_eq!(overruns(), before);
+        // FR-CAP-010: the sound card had to drop sound.
+        REAL.store(late as *const () as usize, Ordering::Release);
+        // SAFETY: `late` uses no argument.
+        let result = unsafe { read(std::ptr::null_mut(), std::ptr::null_mut(), 0) };
+        assert_eq!(result, -c_long::from(libc::EPIPE));
+        assert_eq!(overruns(), before + 1);
     }
 
     #[test]

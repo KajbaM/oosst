@@ -195,6 +195,8 @@ export interface AudioDiagnostics {
   sample_rate?: number;
   captured_samples?: number;
   dropped_samples?: number;
+  /** How often the sound card dropped sound; null when the system does not tell it. */
+  input_overruns?: number | null;
   candidates?: number;
   event_overruns?: number;
   level_dbfs?: number;
@@ -288,6 +290,8 @@ export function audioHealth(doc: StationDiagnostics): Assessment {
   if (audio.error) return { health: 'error', note: audio.error };
   const dropped = (audio.dropped_samples ?? 0) + (audio.event_overruns ?? 0);
   if (dropped > 0) return { health: 'warn', note: t('diagnostics.samplesEventsDropped', { dropped }) };
+  const overruns = audio.input_overruns ?? 0;
+  if (overruns > 0) return { health: 'warn', note: t('diagnostics.soundCardLostSound', { overruns }) };
   return audio.running
     ? ok(t('diagnostics.capturingCaps'))
     : { health: 'idle', note: t('diagnostics.notCapturing') };

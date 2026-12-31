@@ -459,6 +459,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 09 §2.1 · Origin: `docs/archive/04
 - **WHEN** the audio worker gets periods stamped 2 ms late with ±0.3 ms jitter (`crates/oosst-station/src/audio_tests.rs`)
 - **THEN** sample 48 000 maps to 1 002 000 µs within 50 µs, and the published residual is below 400 µs
 
+#### Scenario: The sound card drops sound
+- **WHEN** the capture thread is late, and ALSA reports an overrun of the sound card (`crates/oosst-station/src/audio/alsa_read.rs`, `web/src/diagnostics.test.ts`)
+- **THEN** `input_overruns` of the audio status counts it and the diagnostics show a warning; a removed microphone is no overrun; without ALSA the value is null
+
 #### Scenario: Stereo input to one channel
 - **WHEN** a stereo input has a louder right channel, and `audio.channel_mode` is `max` or `mix` (`crates/oosst-core/src/audio/channels.rs`, `RELEASING.md`)
 - **THEN** `max` uses the right channel after the first 0.1 s block and follows the higher RMS of the last 2 s; `mix` uses the mean; a mono input passes unchanged; the audio status shows the input channels, the mode and the selected channel
