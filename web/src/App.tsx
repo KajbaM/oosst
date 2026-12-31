@@ -685,9 +685,11 @@ export default function App() {
             onMoreActions={setMoreActions}
             onNewSession={startSession}
             onAdjustLastShot={
-              shotEdits && correctedShot && !correctionPoint && can('calib.last_shot')
-                ? () => setCorrectionPoint({ x_mm: correctedShot.x_mm, y_mm: correctedShot.y_mm })
-                : undefined
+              !shotEdits || !can('calib.last_shot') || (noSession && !correctedShot)
+                ? undefined
+                : correctedShot && !correctionPoint
+                  ? () => setCorrectionPoint({ x_mm: correctedShot.x_mm, y_mm: correctedShot.y_mm })
+                  : null
             }
             nudgeAvailable={nudgeAvailable}
             nudgeOpen={nudgeOpen}

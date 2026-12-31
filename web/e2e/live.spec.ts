@@ -57,8 +57,17 @@ test('FR-LIVE-001 FR-LIVE-006 creates a session and receives a scored simulated 
   await page.getByRole('button', { name: 'Create session' }).click();
   // Free training starts when it is created (preset `start: auto`).
   await expect(page.getByText('RUNNING')).toBeVisible();
+  // The first shot enables these buttons and moves no session control.
+  const waiting = ['Undo shot', 'Adjust last shot'].map((name) =>
+    page.getByRole('button', { name, exact: true }),
+  );
+  for (const button of waiting) await expect(button).toBeDisabled();
+  const end = page.getByRole('button', { name: 'End session' });
+  const before = await end.boundingBox();
   await page.getByRole('button', { name: 'Simulate shot' }).click();
   await expect(page.getByText('Shots 1')).toBeVisible();
+  for (const button of waiting) await expect(button).toBeEnabled();
+  expect((await end.boundingBox())?.x).toBe(before?.x);
   await expect.poll(() => shotMatchesTrace).toBe(true);
   await expect(page.locator('.shots-section .table-scroll tbody tr')).toHaveCount(1);
   await expect(page.getByText('STREAMING')).toBeVisible();

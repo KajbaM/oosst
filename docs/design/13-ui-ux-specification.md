@@ -219,7 +219,7 @@ Actions: **Start**, Cancel.
 2. **Series strip:** series total, shots n/N as dots coloured by score, session total, average, X count.
 3. **Shot table:** compact, last 10 rows, Classic columns (§5.3). A shot outside its window has the mark "Outside", with the effect on the total in its tooltip (*2026-12-27*, FR-SES-005).
 4. **Mini composite:** current series or session, with the group overlay. *Changed 2026-12-16 (FR-COACH-003, change `live-readiness-popover`):* the Live view has no composite. The Group toggle and the G key show the group overlay on the live target, and the Composite panel of the Coach view (§5.2) shows the composite.
-5. **Controls:** Pause/Resume, Undo, End, next phase (for example "Start match"), Preview-mode toggle, sighter toggle (free training), and a calibration nudge pad (collapsible).
+5. **Controls:** Pause/Resume, Undo, End, next phase (for example "Start match"), Preview-mode toggle, sighter toggle (free training), and a calibration nudge pad (collapsible). "Undo shot" and "Adjust last shot" show as disabled until the first shot, so a shot does not move the other controls (*2026-12-31*, FR-LIVE-006).
 
 **Portrait or narrow screens:** the target goes on top and the cards below.
 
