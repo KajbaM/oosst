@@ -115,20 +115,14 @@ pub fn set_mode(
 fn open(id: &str, settings: &CameraSettingsStore) -> Result<capture::MfSource, String> {
     let mode = start_mode(id, settings)?;
     let session = Session::start()?;
-    let (device, ks) = {
+    let (device, ks, speed_mbps) = {
         let camera = devices::find(id, settings)?;
         if let Err(error) = settings.refresh_identity(id, &camera.identity) {
             tracing::warn!(camera = id, %error, "Could not store the camera identity");
         }
-        // The mode list needs a second open of the device, so the limit has
-        // no suggested mode here.
-        settings.note_usb_limit(
-            id,
-            super::bandwidth::usb_limit(&mode, &Value::Null, camera.speed_mbps),
-        );
         let device = camera.open()?;
         let ks = KsDevice::of(&device.source);
-        (device, ks)
+        (device, ks, camera.speed_mbps)
     };
     if reapply_on_open(settings) {
         let errors = ks::reapply(&ks, &settings.saved_controls(id));
@@ -139,7 +133,11 @@ fn open(id: &str, settings: &CameraSettingsStore) -> Result<capture::MfSource, S
     }
     // `session` moves into the source last, so each COM object of this
     // function is released before COM stops.
-    let source = capture::open(session, device, ks, &mode)?;
+    let (source, types) = capture::open(session, device, ks, &mode)?;
+    settings.note_mode_limits(
+        id,
+        super::bandwidth::OpenMode::new(&mode, &modes_report(id, &types), speed_mbps),
+    );
     settings.note_open_mode(id, &mode)?;
     Ok(source)
 }

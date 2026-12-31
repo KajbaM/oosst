@@ -87,6 +87,15 @@ describe('FR-CAP-016 a computer that is too slow', () => {
     value.camera.performance = { ...performance, overload: { ...overload, pct: 1, warn: false } };
     expect(deviceBanners(value, false, false)).toEqual([]);
   });
+
+  it('fr_cap_016_the_banner_names_a_mode_that_fits', () => {
+    const value = doc();
+    const suggested = 'MJPG 640×480 at 50 fps';
+    value.camera.performance = { ...performance, overload: { ...overload, suggested } };
+    expect(deviceBanners(value, false, false)[0].text).toBe(
+      'This computer is too slow for the camera mode: it does not process 39 % of the frames. Select MJPG 640×480 at 50 fps on the Camera page of Settings, or close other programs.',
+    );
+  });
 });
 
 describe('FR-CAP-008 device loss banners', () => {

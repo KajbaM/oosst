@@ -2,7 +2,9 @@
 //! docs/13 §7.1). The rules are in `oosst_core::devices::bandwidth`.
 
 use super::CameraModeSetting;
-use oosst_core::devices::bandwidth::{check, suggest_lower_mode, BandwidthLevel, ModeOption};
+use oosst_core::devices::bandwidth::{
+    check, suggest_lower_mode, suggest_slower_mode, BandwidthLevel, ModeOption,
+};
 use serde::Serialize;
 use serde_json::{json, Value};
 
@@ -116,6 +118,36 @@ pub fn usb_limit(
         mode: describe(mode),
         suggested: suggestion(mode, modes, speed_mbps).map(|lower| describe(&lower)),
     })
+}
+
+/// The mode in use of a camera and its other modes, for the advice of the
+/// camera warnings (FR-CAP-012, FR-CAP-016).
+#[derive(Clone, Debug)]
+pub struct OpenMode {
+    mode: CameraModeSetting,
+    others: Vec<CameraModeSetting>,
+    /// The mode needs more than the USB link gives.
+    pub usb_limit: Option<UsbLimit>,
+}
+
+impl OpenMode {
+    pub fn new(mode: &CameraModeSetting, modes: &Value, speed_mbps: Option<u32>) -> Self {
+        Self {
+            mode: mode.clone(),
+            others: mode_list(modes),
+            usb_limit: usb_limit(mode, modes, speed_mbps),
+        }
+    }
+
+    /// The mode for a computer that drops `dropped_pct` percent of the
+    /// frames. `delivered_fps` is the measured rate of the camera, if known.
+    pub fn slower(&self, delivered_fps: Option<f64>, dropped_pct: f64) -> Option<String> {
+        let delivered = delivered_fps.unwrap_or_else(|| mode_fps(&self.mode));
+        let processed = delivered * (1.0 - dropped_pct / 100.0);
+        let options: Vec<ModeOption> = self.others.iter().map(option).collect();
+        suggest_slower_mode(&option(&self.mode), &options, processed)
+            .map(|index| describe(&self.others[index]))
+    }
 }
 
 fn mb_s(bytes_per_s: Option<f64>) -> Value {
@@ -285,5 +317,36 @@ mod tests {
         );
         let without = insufficient_message(&grey(100), &modes(), None);
         assert!(without.ends_with("connect the camera to its own USB port."));
+    }
+
+    /// FR-CAP-016 "A mode that fits": the performance document names the
+    /// highest rate of the same format and size that the computer processes.
+    #[test]
+    fn fr_cap_016_the_warning_names_a_mode_that_the_computer_can_process() {
+        let store = super::super::CameraSettingsStore::with_settings(Default::default());
+        let counters = store.start_performance("cam");
+        let overload = |pct: f64, warn: bool| {
+            let check = oosst_core::devices::damage::DamageCheck {
+                frames: 500,
+                damaged: 200,
+                pct,
+                warn,
+            };
+            counters.overload.store(Some(std::sync::Arc::new(check)));
+            store.performance_for("cam").expect("performance")["overload"].clone()
+        };
+        assert!(overload(40.0, true)["suggested"].is_null(), "no mode list");
+        store.note_mode_limits("cam", OpenMode::new(&grey(100), &modes(), Some(5000)));
+        assert_eq!(overload(40.0, true)["suggested"], "GREY 640×480 at 50 fps");
+        assert!(overload(60.0, true)["suggested"].is_null(), "no rate fits");
+        assert!(overload(1.0, false)["suggested"].is_null(), "no warning");
+        counters.overload.store(None);
+        let performance = store.performance_for("cam").expect("performance");
+        assert!(performance["overload"].is_null());
+
+        // The camera delivers fewer frames than its mode tells.
+        let open = OpenMode::new(&grey(100), &modes(), None);
+        assert_eq!(open.slower(Some(60.0), 10.0), None);
+        assert!(open.slower(Some(100.0), 10.0).is_some());
     }
 }

@@ -622,9 +622,9 @@ pub(super) fn open_source(
     let modes = modes(id, settings).unwrap_or(Value::Null);
     let bandwidth_message =
         super::bandwidth::insufficient_message(&selected_mode, &modes, node.speed_mbps);
-    settings.note_usb_limit(
+    settings.note_mode_limits(
         id,
-        super::bandwidth::usb_limit(&selected_mode, &modes, node.speed_mbps),
+        super::bandwidth::OpenMode::new(&selected_mode, &modes, node.speed_mbps),
     );
     let path = node.path;
     let device = Device::with_path(&path).map_err(|error| open_error(&path, error))?;

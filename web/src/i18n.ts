@@ -1562,6 +1562,8 @@ const en = {
     '{pct} % of the camera frames arrive damaged, so the trace has gaps. Use a different USB cable or a USB port on the computer without a hub, or select a lower frame rate on the Camera page of Settings.',
   'banners.computerTooSlow':
     'This computer is too slow for the camera mode: it does not process {pct} % of the frames. Select a lower frame rate or a smaller image on the Camera page of Settings, or close other programs.',
+  'banners.computerTooSlowMode':
+    'This computer is too slow for the camera mode: it does not process {pct} % of the frames. Select {suggested} on the Camera page of Settings, or close other programs.',
   'banners.cameraUsbLimit':
     'Camera delivers {delivered_fps} fps of the requested {requested_fps} fps. {advice}',
   'camera.usbLimit':

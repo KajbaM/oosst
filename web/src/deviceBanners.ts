@@ -1,6 +1,7 @@
 import type { StationDiagnostics } from './diagnostics';
 import type { Banner } from './Notifications';
 import { t } from './i18n';
+import { overloadText } from './overload';
 import { usbLimitAdvice } from './usbLimit';
 
 /**
@@ -64,7 +65,7 @@ export function deviceBanners(
     banners.push({
       id: 'camera-overload',
       tone: 'warn',
-      text: t('banners.computerTooSlow', { pct: performance.overload.pct.toFixed(0) }),
+      text: overloadText(performance.overload),
     });
   } else if (performance.rate?.low && performance.rate.delivered_fps !== null) {
     const rate = performance.rate;

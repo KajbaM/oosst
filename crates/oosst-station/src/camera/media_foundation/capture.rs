@@ -13,7 +13,7 @@ use super::ks::{read_exposure_us, KsDevice};
 use super::reader::{capture_reader, event_error, native_types, select, Delivery, VIDEO_STREAM};
 use crate::camera::adapter::{lost_timeout, FIRST_FRAME_TIMEOUT};
 use crate::camera::mf_model::mf_stamp;
-use crate::camera::mf_stream::FrameIntervals;
+use crate::camera::mf_stream::{FrameIntervals, NativeType};
 use crate::camera::pipeline::session_us;
 use crate::camera::{CameraModeSetting, FrameSource, RawFrame, SourceFormat};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
@@ -140,7 +140,7 @@ unsafe impl Send for MfSource {}
 
 /// Opens the device in a mode and starts the exposure thread. The stream
 /// starts at the first `next_frame`. Implements FR-CAP-002, FR-CAP-003
-/// (windows-support design 3).
+/// (windows-support design 3). Also gives the native types of the camera.
 ///
 /// The parameters drop in the reverse order on an error: the control
 /// interfaces and the device are released before COM stops.
@@ -149,12 +149,12 @@ pub fn open(
     device: Device,
     ks: KsDevice,
     mode: &CameraModeSetting,
-) -> Result<MfSource, String> {
+) -> Result<(MfSource, Vec<NativeType>), String> {
     let (reader, deliveries, undelivered) = capture_reader(&device)?;
     let types = native_types(&reader)?;
     let format = select(&reader, &types, mode)?;
     let exposure = ExposurePoller::start(ks.exposure_us(), ks.camera_control());
-    Ok(MfSource {
+    let source = MfSource {
         exposure,
         reader,
         deliveries,
@@ -169,7 +169,9 @@ pub fn open(
         sequence: 0,
         last_time_us: None,
         intervals: FrameIntervals::default(),
-    })
+    };
+    let natives = types.into_iter().map(|(native, _)| native).collect();
+    Ok((source, natives))
 }
 
 /// The bytes of a sample in one contiguous buffer.

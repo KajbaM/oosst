@@ -125,9 +125,9 @@ pub struct CameraSettingsStore {
     /// The errors of the last re-apply of the stored control values, by
     /// camera id and control id (FR-CAP-007). They are not saved.
     reapply_errors: RwLock<BTreeMap<String, BTreeMap<String, String>>>,
-    /// The open modes that need more than the USB link gives, by camera id
-    /// (FR-CAP-012). They are not saved.
-    usb_limits: RwLock<BTreeMap<String, bandwidth::UsbLimit>>,
+    /// The open modes, by camera id, for the advice of the warnings
+    /// (FR-CAP-012, FR-CAP-016). They are not saved.
+    open_modes: RwLock<BTreeMap<String, bandwidth::OpenMode>>,
     /// The current equipment profile id and its camera part. When it is
     /// set, it holds the control values and the mode (FR-CAP-007).
     equipment: RwLock<Option<(String, EquipmentCamera)>>,
@@ -165,7 +165,7 @@ impl CameraSettingsStore {
             settings: RwLock::new(settings),
             fallback_modes: RwLock::default(),
             reapply_errors: RwLock::default(),
-            usb_limits: RwLock::default(),
+            open_modes: RwLock::default(),
             equipment: RwLock::new(None),
             versions: arc_swap::ArcSwap::default(),
             recorder: arc_swap::ArcSwapOption::empty(),
@@ -258,26 +258,31 @@ impl CameraSettingsStore {
             .map(|counters| {
                 counters.snapshot(f64::from(self.tracking.app.load().ui.footer.fps_warn_pct))
             })?;
-        performance["rate"]["usb_limit"] = serde_json::json!(self
-            .usb_limits
+        let open_modes = self
+            .open_modes
             .read()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .get(device_id));
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let open = open_modes.get(device_id);
+        performance["rate"]["usb_limit"] =
+            serde_json::json!(open.and_then(|open| open.usb_limit.as_ref()));
+        if performance["overload"]["warn"] == true {
+            let delivered_fps = performance["rate"]["delivered_fps"].as_f64();
+            let dropped_pct = performance["overload"]["pct"].as_f64();
+            performance["overload"]["suggested"] = serde_json::json!(open
+                .zip(dropped_pct)
+                .and_then(|(open, dropped_pct)| open.slower(delivered_fps, dropped_pct)));
+        }
         Some(performance)
     }
 
-    /// Notes the USB limit of the mode that opens, or that it has none
-    /// (FR-CAP-012).
+    /// Notes the mode that opens and the other modes of the camera, for the
+    /// advice of the warnings (FR-CAP-012, FR-CAP-016).
     #[cfg_attr(not(any(target_os = "linux", windows)), allow(dead_code))]
-    fn note_usb_limit(&self, device_id: &str, limit: Option<bandwidth::UsbLimit>) {
-        let mut limits = self
-            .usb_limits
+    fn note_mode_limits(&self, device_id: &str, open: bandwidth::OpenMode) {
+        self.open_modes
             .write()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        match limit {
-            Some(limit) => limits.insert(device_id.to_owned(), limit),
-            None => limits.remove(device_id),
-        };
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(device_id.to_owned(), open);
     }
 
     /// The delivered rate and the flicker of a camera for the device check
