@@ -6,7 +6,8 @@ import {
   type CDPSession,
   type Page,
 } from '@playwright/test';
-import { noHorizontalScroll, smallTargets } from './layoutChecks';
+import { openFixtureSession } from './historyFixture';
+import { noHorizontalScroll, smallTargets, zoomingFields } from './layoutChecks';
 
 /**
  * Responsive layouts (FR-UI-007, docs/13 §11). The session and the stream
@@ -629,5 +630,39 @@ test('FR-UI-007 a phone in landscape shows the complete target after a scroll', 
       await target.scrollIntoViewIfNeeded();
       await expect(target).toBeInViewport({ ratio: 0.99 });
     }).toPass();
+  }
+});
+
+test('FR-UI-007 a tap on a field does not zoom the page of a phone', async ({ browser }) => {
+  const { context, page } = await touchPage(browser, { width: 390, height: 844 });
+  try {
+    await page.addInitScript(() => {
+      if (location.protocol !== 'about:') localStorage.setItem('oosst.v1.view.ui_mode', 'advanced');
+    });
+    const check = async (view: string) => {
+      expect.soft(await zoomingFields(page), view).toEqual([]);
+      expect.soft(await noHorizontalScroll(page, 390), view).toBe(true);
+    };
+    const idle = { ...snapshot, session_id: null, status: 'idle', shots: [] };
+    await mockStation(page, 'owner', [...OWNER, 'session.new'], idle);
+    await page.goto('/');
+    await page.getByRole('button', { name: 'New session' }).first().click();
+    const dialog = page.getByRole('form', { name: 'New session' });
+    await dialog.getByText('More details').click();
+    await expect(dialog.getByRole('textbox', { name: 'Notes' })).toBeVisible();
+    await check('New session');
+    for (const group of ['camera', 'detection', 'calibration', 'sound', 'display', 'library', 'station']) {
+      await page.goto('about:blank');
+      await page.goto(`/#settings/${group}`);
+      await expect(page.locator('.settings-nav-tab.active')).toBeVisible();
+      await check(`Settings, ${group}`);
+    }
+    await page.goto('/#tools');
+    await expect(page.getByLabel('Practice distance (m)')).toBeVisible();
+    await check('Tools');
+    await openFixtureSession(page);
+    await check('History');
+  } finally {
+    await close(context, page);
   }
 });

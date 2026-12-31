@@ -3015,6 +3015,24 @@ td {
     min-width: var(--hit-min);
     min-height: var(--hit-min);
   }
+  /* Safari on a phone zooms the page when a field with a font below 16 px
+     gets the focus, and the page then stays zoomed. The token changes on
+     the field itself, so each component rule uses the larger font. */
+  :root
+    :is(
+      select,
+      textarea,
+      input:not(
+        [type='checkbox'],
+        [type='radio'],
+        [type='range'],
+        [type='color'],
+        [type='file'],
+        [type='hidden']
+      )
+    ) {
+    --control-font-size: var(--control-font-size-entry);
+  }
   /* A checkbox or a radio button has its label as the hit target. */
   :where(:root label:has(> input[type='checkbox'], > input[type='radio'])) {
     display: inline-flex;
