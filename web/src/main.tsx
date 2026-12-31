@@ -4,7 +4,7 @@ import initWasm, { core_version } from '../pkg/oosst_wasm';
 import App from './App';
 import { NotificationProvider } from './Notifications';
 import PairEntry from './ClaimPage';
-import { acceptDecimalComma } from './decimalComma';
+import { acceptDecimalComma, keepValueOnWheel } from './numberFields';
 import PreviewPage from './PreviewPage';
 import { PREVIEW_PATH } from './previewWindow';
 import HubView from './hub/HubView';
@@ -17,6 +17,7 @@ import { t } from './i18n';
 import ViewBoundary from './ViewBoundary';
 
 acceptDecimalComma(document);
+keepValueOnWheel(document);
 
 // The pairing page of a remote browser needs no core (FR-NET-003). On a
 // headless station with an open owner claim it is "Set up this station".
