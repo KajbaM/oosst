@@ -2,8 +2,8 @@
 //! FR-CAL-005).
 
 use super::{
-    DeviceInput, RollPhase, StepStatus, TaughtShots, Wizard, WizardError, WizardSample, WizardStep,
-    REPEAT_ADVICE, STEP_ORDER,
+    move_min_px, DeviceInput, OrientationPhase, OrientationStep, RollPhase, StepStatus,
+    TaughtShots, Wizard, WizardError, WizardSample, WizardStep, REPEAT_ADVICE, STEP_ORDER,
 };
 use crate::devices::rate::check_rate;
 use crate::geometry::CalibrationParams;
@@ -45,6 +45,9 @@ fn right_up_samples(orientation: Value) -> (Vec<WizardSample>, [u32; 2]) {
     (samples, scenario.resolution)
 }
 
+const HOLD: &str = include_str!("../../../../testdata/scenarios/basic_ap10.json");
+const FULL_HD: (u32, u32) = (1920, 1080);
+
 /// The black diameter of the 10 m air pistol target, mm.
 const BLACK_MM: f64 = 59.5;
 
@@ -59,6 +62,73 @@ fn run_orientation(wizard: &mut Wizard, samples: &[WizardSample]) {
     for sample in samples {
         wizard.feed(*sample);
     }
+}
+
+/// The raw centres of a shooter who lifts the gun, holds it (σ = 4 mm), and
+/// moves it by `move_mm` right after 5 s and up after 8 s. The camera sees
+/// `px_per_mm`, and gives a sample only for a disc in the image.
+fn hold_samples(seed: u64, px_per_mm: f64, move_mm: f64) -> Vec<WizardSample> {
+    let mut value: Value = serde_json::from_str(HOLD).expect("json");
+    value["seed"] = json!(seed);
+    value["events"] = json!([]);
+    value["shooter"]["hold_sigma_mm"] = json!(4.0);
+    value["shooter"]["aim_time_s"] = json!([20.0, 20.0]);
+    value["shooter"]["off_target_s"] = json!([1.0, 1.0]);
+    value["shooter"]["approach_s"] = json!([1.0, 1.0]);
+    let scenario = Scenario::from_json(&value.to_string()).expect("scenario");
+    let trajectory = Trajectory::new(&scenario, BLACK_MM);
+    let r_px = BLACK_MM / 2.0 * px_per_mm;
+    let (width, height) = (f64::from(FULL_HD.0), f64::from(FULL_HD.1));
+    let ramp = |t_us: i64, from_us: i64| ((t_us - from_us) as f64 / 400_000.0).clamp(0.0, 1.0);
+    (1_000_000..17_000_000)
+        .step_by(10_000)
+        .filter_map(|t_us| {
+            let aim = trajectory.aim_at(t_us);
+            let x_mm = aim.x_mm + move_mm * ramp(t_us, 7_000_000);
+            let y_mm = aim.y_mm + move_mm * ramp(t_us, 10_000_000);
+            let sample = WizardSample {
+                t_us,
+                raw_u_px: width / 2.0 - x_mm * px_per_mm,
+                raw_v_px: height / 2.0 + y_mm * px_per_mm,
+                r_px,
+            };
+            let inside = (r_px..width - r_px).contains(&sample.raw_u_px)
+                && (r_px..height - r_px).contains(&sample.raw_v_px);
+            inside.then_some(sample)
+        })
+        .collect()
+}
+
+/// The lift of the gun and the wobble of the hold were a "move right" at a
+/// high image resolution.
+#[test]
+fn fr_cal_002_a_lift_and_a_hold_are_not_a_move() {
+    let run = |samples: &[WizardSample]| {
+        let mut step = OrientationStep::default();
+        for sample in samples {
+            step.feed(*sample, &OrientationSettings::default(), 0.0, FULL_HD);
+        }
+        step
+    };
+    for seed in 0..20 {
+        for (px_per_mm, move_mm) in [(2.0, 60.0), (7.2, 35.0)] {
+            let step = run(&hold_samples(seed, px_per_mm, 0.0));
+            assert_eq!(step.phase(), OrientationPhase::Right, "seed {seed}");
+            let step = run(&hold_samples(seed, px_per_mm, move_mm));
+            let result = step.result().expect("two moves");
+            assert!(result.right_ok && result.up_ok, "seed {seed}: {result:?}");
+        }
+    }
+}
+
+/// One radius of the disc, but at most half of the room to the image edge.
+#[test]
+fn fr_cal_002_the_smallest_move_fits_the_image() {
+    assert_eq!(move_min_px(50.0, (640, 480)), 50.0);
+    assert_eq!(move_min_px(100.0, (640, 480)), 70.0);
+    assert_eq!(move_min_px(100.0, (480, 640)), 70.0);
+    // A disc that almost fills the image.
+    assert_eq!(move_min_px(200.0, (640, 480)), 60.0);
 }
 
 #[test]

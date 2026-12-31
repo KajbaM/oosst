@@ -155,7 +155,7 @@ test('FR-CAL-002 FR-CAL-007 wizard orientation step proposes the mirror and stor
     const wizard = await openWizard(page, station.base);
     await startStep(wizard, 'Orientation');
     const screen = wizard.getByRole('group', { name: 'Orientation' });
-    await expect(screen).toContainText('Move the muzzle to the right, then hold it still.');
+    await expect(screen).toContainText('Then move the muzzle to the right and hold it still.');
     await expect(wizard.getByRole('button', { name: 'Accept' })).toBeDisabled();
     await expect(screen.getByRole('listitem').filter({ hasText: 'Right move gives +x' })).toContainText(
       'Fail',

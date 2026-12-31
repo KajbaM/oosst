@@ -25,7 +25,8 @@ mod zeroing;
 
 pub use device::{DeviceCheck, DeviceInput, TaughtShots};
 pub use orientation::{
-    Move, OrientationPhase, OrientationResult, OrientationStep, MOVE_MIN_PX, STILL_FRACTION,
+    move_min_px, Move, OrientationPhase, OrientationResult, OrientationStep, MOVE_FLOOR_RADII,
+    MOVE_MIN_RADII, MOVE_ROOM_FRACTION, START_FOLLOW_US, START_STILL_FRACTION, STILL_FRACTION,
     STILL_US,
 };
 pub use roll::{

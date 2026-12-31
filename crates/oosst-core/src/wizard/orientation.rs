@@ -3,8 +3,10 @@
 //!
 //! The user moves the muzzle to the right, then up. The step finds each
 //! move in the raw detections: the target centre moves by at least
-//! [`MOVE_MIN_PX`] and then stays still for [`STILL_US`]. It maps each raw
-//! move through the current orientation and roll to the aim direction.
+//! [`move_min_px`] from the start point and then stays still for
+//! [`STILL_US`]. The start point comes only from a gun that is still, so the
+//! lift of the gun is not a move. It follows the slow drift of the hold, so
+//! the wobble of a shooter is not a move. The step maps each raw move through the current orientation and roll to the aim direction.
 //! The right move must give +x and the up move +y. If not, the step
 //! proposes the rotation and the mirror that give +x and +y.
 
@@ -14,8 +16,19 @@ use crate::settings::OrientationSettings;
 use serde::Serialize;
 use std::collections::VecDeque;
 
-/// Smallest move of the target centre that counts, raw px.
-pub const MOVE_MIN_PX: f64 = 30.0;
+/// Smallest move of the target centre that counts, in radii of the black
+/// disc.
+pub const MOVE_MIN_RADII: f64 = 1.0;
+/// The part of the room between the disc and the edge of the image that a
+/// move must use at most. It limits the smallest move for a large disc.
+pub const MOVE_ROOM_FRACTION: f64 = 0.5;
+/// The smallest move for a disc that fills the image, in radii.
+pub const MOVE_FLOOR_RADII: f64 = 0.3;
+/// The gun is still enough for the start point: largest spread of the
+/// samples of [`STILL_US`], as a fraction of the smallest move.
+pub const START_STILL_FRACTION: f64 = 0.25;
+/// Time constant with which the start point follows the hold, µs.
+pub const START_FOLLOW_US: f64 = 2_000_000.0;
 /// Time that the target centre must stay still after a move, µs.
 pub const STILL_US: i64 = 300_000;
 /// Largest spread of the still samples, as a fraction of the move length.
@@ -54,11 +67,23 @@ pub struct OrientationResult {
     pub proposal: Option<OrientationSettings>,
 }
 
+/// The smallest move of the target centre that counts, raw px, for a disc
+/// with the radius `r_px` in a frame of `width` × `height`.
+pub fn move_min_px(r_px: f64, (width, height): (u32, u32)) -> f64 {
+    let room = f64::from(width.min(height)) / 2.0 - r_px;
+    (MOVE_MIN_RADII * r_px)
+        .min(MOVE_ROOM_FRACTION * room)
+        .max(MOVE_FLOOR_RADII * r_px)
+}
+
 /// The state of the orientation step.
 #[derive(Clone, Debug)]
 pub struct OrientationStep {
     phase: OrientationPhase,
+    /// The start point of the move, raw px, from a gun that is still.
     start: Option<(f64, f64)>,
+    /// Time of the last sample, µs.
+    last_us: i64,
     recent: VecDeque<WizardSample>,
     moves: Vec<(f64, f64)>,
     result: Option<OrientationResult>,
@@ -69,6 +94,7 @@ impl Default for OrientationStep {
         Self {
             phase: OrientationPhase::Right,
             start: None,
+            last_us: 0,
             recent: VecDeque::new(),
             moves: Vec::new(),
             result: None,
@@ -129,7 +155,6 @@ impl OrientationStep {
             return false;
         }
         let point = (sample.raw_u_px, sample.raw_v_px);
-        let start = *self.start.get_or_insert(point);
         self.recent.push_back(sample);
         while self
             .recent
@@ -138,8 +163,8 @@ impl OrientationStep {
         {
             self.recent.pop_front();
         }
-        let moved = (point.0 - start.0, point.1 - start.1);
-        let length = libm::hypot(moved.0, moved.1);
+        let elapsed_us = (sample.t_us - self.last_us) as f64;
+        self.last_us = sample.t_us;
         let covered = self
             .recent
             .front()
@@ -149,7 +174,22 @@ impl OrientationStep {
             .iter()
             .map(|s| libm::hypot(s.raw_u_px - point.0, s.raw_v_px - point.1))
             .fold(0.0, f64::max);
-        if length < MOVE_MIN_PX || !covered || spread > STILL_FRACTION * length {
+        let least = move_min_px(sample.r_px, frame);
+        let still = covered && spread <= START_STILL_FRACTION * least;
+        let Some(start) = self.start else {
+            self.start = still.then_some(point);
+            return false;
+        };
+        let moved = (point.0 - start.0, point.1 - start.1);
+        let length = libm::hypot(moved.0, moved.1);
+        if length < least {
+            if still {
+                let share = (elapsed_us / START_FOLLOW_US).clamp(0.0, 1.0);
+                self.start = Some((start.0 + share * moved.0, start.1 + share * moved.1));
+            }
+            return false;
+        }
+        if !covered || spread > STILL_FRACTION * length {
             return false;
         }
         self.moves.push(moved);
