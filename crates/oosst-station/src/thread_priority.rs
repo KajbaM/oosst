@@ -46,6 +46,23 @@ pub fn raise_and_tell(class: Class, later: impl FnOnce() + Send + 'static) -> bo
     }
 }
 
+/// As [`raise`], for a thread of a library: `id` is its thread id. The
+/// thread must live during the call, because the system can give its id to a
+/// new thread after its end. `name` is for the log.
+#[cfg(target_os = "linux")]
+pub fn raise_other(id: libc::pid_t, name: &str, class: Class) {
+    match platform::raise_thread(id, class) {
+        Ok(policy) => {
+            tracing::debug!(thread = name, ?class, policy, "Raised the thread priority");
+        }
+        Err(error) => {
+            if !crate::realtime_kit::ask_for(id, name, || ()) {
+                refused(name, &error);
+            }
+        }
+    }
+}
+
 /// Logs that `thread` stays at the normal priority. The camera thread starts
 /// again each second while the camera is lost, so only the first refusal of
 /// each thread name warns.
@@ -143,33 +160,42 @@ mod platform {
 
     pub use crate::realtime_kit::ask as ask_desktop;
 
-    /// `SCHED_FIFO` if permitted, else nice −10 (docs/14 §3). With
-    /// `SCHED_RESET_ON_FORK`, a thread that this thread starts gets the
-    /// normal priority.
+    /// The id 0 is the calling thread, for each call of this module.
     pub fn raise(class: Class) -> Result<&'static str, String> {
+        raise_thread(0, class)
+    }
+
+    /// `SCHED_FIFO` if permitted, else nice −10 (docs/14 §3). With
+    /// `SCHED_RESET_ON_FORK`, a thread that the raised thread starts gets
+    /// the normal priority.
+    pub fn raise_thread(id: libc::pid_t, class: Class) -> Result<&'static str, String> {
         let priority = match class {
             Class::Critical => 20,
             Class::High => 10,
         };
-        if set_scheduler(libc::SCHED_FIFO, priority).is_ok() {
+        if set_scheduler(id, libc::SCHED_FIFO, priority).is_ok() {
             return Ok("SCHED_FIFO");
         }
-        set_scheduler(libc::SCHED_OTHER, 0).map_err(|error| error.to_string())?;
-        // SAFETY: on Linux, `PRIO_PROCESS` with id 0 is the calling thread.
-        if unsafe { libc::setpriority(libc::PRIO_PROCESS, 0, NICE) } == 0 {
+        set_scheduler(id, libc::SCHED_OTHER, 0).map_err(|error| error.to_string())?;
+        // SAFETY: on Linux, `PRIO_PROCESS` with a thread id is that thread.
+        // The call changes no memory of this process.
+        if unsafe { libc::setpriority(libc::PRIO_PROCESS, id.unsigned_abs(), NICE) } == 0 {
             return Ok("nice -10");
         }
         Err(std::io::Error::last_os_error().to_string())
     }
 
-    fn set_scheduler(policy: libc::c_int, priority: libc::c_int) -> std::io::Result<()> {
+    fn set_scheduler(
+        id: libc::pid_t,
+        policy: libc::c_int,
+        priority: libc::c_int,
+    ) -> std::io::Result<()> {
         let parameter = libc::sched_param {
             sched_priority: priority,
         };
-        // SAFETY: id 0 is the calling thread, and the parameter lives until
-        // the call returns.
+        // SAFETY: the parameter lives until the call returns.
         let result = unsafe {
-            libc::sched_setscheduler(0, policy | libc::SCHED_RESET_ON_FORK, &raw const parameter)
+            libc::sched_setscheduler(id, policy | libc::SCHED_RESET_ON_FORK, &raw const parameter)
         };
         if result == 0 {
             Ok(())
