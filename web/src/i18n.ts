@@ -1118,7 +1118,6 @@ const en = {
   'signals.voice.end_of_hold': 'End of hold',
   'elimination.marker': 'Elimination point after shot {number}',
   'conformity.label': 'ISSF conformity',
-  'conformity.conform': 'Conforms to ISSF rules',
   'conformity.notConform': 'Does not conform to ISSF rules',
   'conformity.reason.paused_timed_match': 'Paused in a timed match phase',
   'conformity.reason.time_extended': 'Time extended in a match phase',
