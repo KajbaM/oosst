@@ -82,7 +82,7 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §5.1, §5.3 · Origin: `docs/arc
 
 #### Scenario: Column choice per browser
 - **WHEN** the user adds the column X in "Shot table columns" and then selects "Classic columns"
-- **THEN** the X column shows and `oosst.v1.view.live.columns` contains `"x"`, and "Classic columns" removes the X column again
+- **THEN** the X column shows and `oosst.v1.view.live.columns` contains `"x"`, and "Classic columns" removes the X column again; on a screen of 1366 × 900, the footer does not cover the last column of the list
 
 #### Scenario: Last-shot card shows the display number
 - **WHEN** the newest valid shot has display_number 3 and record number 4

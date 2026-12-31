@@ -726,6 +726,16 @@ test('FR-LIVE-003 FR-SCO-010 last-shot card, series strip, Classic columns and s
     .getByRole('button', { name: 'Classic columns' })
     .click();
   await expect(page.locator('.shots-section thead th[data-column="x"]')).toHaveCount(0);
+  // The footer of a wide screen does not cover the last column of the menu.
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await page.goto('/coach');
+  await page.getByLabel('Shot table columns').first().click();
+  const columns = page.getByRole('group', { name: 'Visible columns' });
+  await columns.getByRole('checkbox').last().click({ trial: true });
+  const menu = (await columns.boundingBox())!;
+  const footer = (await page.locator('.status-footer').boundingBox())!;
+  expect(menu.y + menu.height).toBeLessThanOrEqual(footer.y);
+  await openLive(page);
   // D toggles integer scores.
   await page.locator('body').click({ position: { x: 5, y: 300 } });
   await page.keyboard.press('d');
