@@ -143,6 +143,10 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §5.1 · Origin: `docs/archive/04
 - **WHEN** the station answers a zero change with `large` true
 - **THEN** the "Zero changed" toast is a warning that tells the user to do the calibration again
 
+#### Scenario: Empty zero field
+- **WHEN** the user clears "Zero X" and selects "Set zero" (`web/e2e/ui.spec.ts`)
+- **THEN** the browser marks the empty field, and the station gets no request
+
 ### Requirement: FR-LIVE-008 On-target glow and running aiming-time counter
 The Live view SHALL show the on-target glow (option `display.on_target_glow`) while the aim point is inside the 10.0 zone, and the live control window SHALL show the running aiming time "Aiming T" from the core live metrics.
 

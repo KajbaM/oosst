@@ -837,6 +837,12 @@ test('FR-LIVE-007 FR-CAL-012 FR-PAR-012 nudge pad sends steps, scope and numeric
   await expect(pad.getByLabel('Current zero')).toHaveText('-1.25 / 3.00 mm');
   expect(requests[2].change).toEqual({ kind: 'set', x_mm: -1.25, y_mm: 3 });
   await expect(page.getByRole('status', { name: 'Zero changed' })).toContainText('-1.25');
+  // An empty field is no zero: the browser marks it, and nothing goes to the station.
+  await pad.getByLabel('Zero X (mm)').fill('');
+  await pad.getByRole('button', { name: 'Set zero' }).click();
+  await expect(pad.getByLabel('Zero X (mm)')).toBeFocused();
+  await expect(pad.getByLabel('Zero X (mm)')).toHaveJSProperty('validity.valueMissing', true);
+  expect(requests).toHaveLength(3);
   // FR-PAR-012: a change beyond the ring-8 radius warns that the mount can have moved.
   await pad.getByLabel('Zero X (mm)').fill('20');
   await pad.getByLabel('Zero Y (mm)').fill('3');
