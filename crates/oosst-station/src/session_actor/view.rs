@@ -367,6 +367,10 @@ pub struct SessionActions {
     pub skip: bool,
     pub target_confirm: bool,
     pub undo: bool,
+    /// Changes of a shot: delete, restore, exclude, include and correction.
+    /// Older snapshots have no value and keep their form (A12).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shot_edit: Option<bool>,
     pub discard: bool,
     pub discard_undo: bool,
 }

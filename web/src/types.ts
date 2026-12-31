@@ -124,6 +124,8 @@ export interface SessionActions {
   skip: boolean;
   target_confirm: boolean;
   undo: boolean;
+  /** Changes of a shot; absent in older stations. */
+  shot_edit?: boolean;
   discard: boolean;
   discard_undo: boolean;
 }

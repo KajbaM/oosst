@@ -613,6 +613,43 @@ fn fr_sco_009_a_correction_after_a_target_swap_uses_the_face_of_each_shot() {
     assert_eq!(after, [9, 10]);
 }
 
+/// FR-CAL-011, FR-SES-006 "Changes of a discarded session": no shot moves
+/// without its new score, so the totals agree with the shots after the undo.
+#[test]
+fn fr_cal_011_a_discarded_session_accepts_no_correction_of_its_shots() {
+    use oosst_core::{correction::CorrectionScope, AimPosition};
+    let (mut actor, _rx) = simulator_actor(&default_target());
+    camera_shot(&mut actor, 5_000_000, 12.0).expect("shot");
+    act(&mut actor, "session.end").expect("end");
+    actor.sync_snapshot();
+    assert_eq!(actor.snapshot.actions.shot_edit, Some(true));
+    let totals = |actor: &Actor| serde_json::to_value(&actor.snapshot.summary).expect("summary");
+    let places = |actor: &Actor| -> Vec<_> {
+        let shots = actor.snapshot.shots.iter();
+        shots.map(|s| (s.x_mm, s.y_mm, s.score_tenths)).collect()
+    };
+    let before = (places(&actor), totals(&actor));
+    actor
+        .action("session.discard", &json!({"confirm": true}))
+        .expect("discard");
+    actor.sync_snapshot();
+    assert_eq!(actor.snapshot.actions.shot_edit, Some(false));
+    let zero = |x_mm: f64| AimPosition { x_mm, y_mm: 0.0 };
+    for refused in [
+        actor.correct_last_shot(None, 2.0, 0.0, CorrectionScope::Session),
+        actor.change_zero(zero(0.0), zero(0.5), CorrectionScope::Session),
+    ] {
+        assert!(refused.expect_err("discarded").contains("shot edit"));
+    }
+    act(&mut actor, "session.discard.undo").expect("undo");
+    actor.sync_snapshot();
+    assert_eq!((places(&actor), totals(&actor)), before);
+    assert!(actor.snapshot.corrections.is_empty());
+    actor
+        .correct_last_shot(None, 2.0, 0.0, CorrectionScope::Session)
+        .expect("correction of the ended session");
+}
+
 /// FR-CAL-011, FR-SES-005: a correction also moves the deleted and the
 /// excluded shots and the rejected sounds in its scope, as their traces.
 /// The user can restore, include or promote them later.

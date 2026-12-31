@@ -192,6 +192,15 @@ impl Actor {
                 .map_err(|error| format!("Could not score corrected shot: {error:?}"))?;
             moved.push((shot.id, position, score));
         }
+        // Refused before the first change: a moved shot without its new score
+        // in the engine would not agree with the totals (FR-CAL-011).
+        if !moved.is_empty() {
+            if let Some(engine) = &self.engine {
+                engine
+                    .check_shot_edit()
+                    .map_err(|error| error.to_string())?;
+            }
+        }
         // The moved shots get their metrics from the stored samples after
         // the next full write (`live-metrics-consistency` D1).
         for (id, _, _) in &moved {
