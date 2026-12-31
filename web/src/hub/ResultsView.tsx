@@ -48,7 +48,7 @@ export default function ResultsView({
   const stored = data?.sessions ?? NO_SESSIONS;
   // A lane without a session has no result (FR-HUB-027).
   const active = rows.filter((row) => row.sessionId !== null);
-  const all = isDay ? join(stored, day === today ? active : [], disciplines) : active;
+  const all = isDay ? join(stored, day === today ? active : [], disciplines, day) : active;
   const events = [...new Set(all.map((row) => eventText(row) ?? ''))].sort();
   // An event that is not in the list any more does not hide the results.
   const selected = events.includes(event) ? event : '';

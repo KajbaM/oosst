@@ -77,6 +77,10 @@ Priority: S (Should) · Milestone: - · Ref: 13 §5.4, 17 §4.5 · Origin: chang
 - **WHEN** a session of a lane ends and the hub does not have its copy yet
 - **THEN** its result stays in the ranking, and the copy replaces it without a second row
 
+#### Scenario: New day
+- **WHEN** the results of the present day stay open over midnight, and a lane still shows its session of the evening (`web/src/hub/dayModel.test.ts`)
+- **THEN** the results of the new day do not have this session, and the results of the day before have it
+
 #### Scenario: Final and qualification
 - **WHEN** a shooter has a qualification and a final of one discipline on the same day
 - **THEN** each one is in its own ranking
@@ -438,7 +442,7 @@ Priority: S (Should) · Milestone: - · Ref: 13, 17 §3 · Origin: project owner
 
 #### Scenario: Lane connection lost
 - **WHEN** the connection between the hub and a station stops
-- **THEN** the hub closes the browser socket with code 1013 and the reason `station connection lost` and counts it in `relay.lost`, the tile shows "Connection lost" and the time of the last data, and after the reconnect the browser gets the missing data or an explicit `gap`
+- **THEN** the hub closes the browser socket with code 1013 and the reason `station connection lost` and counts it in `relay.lost`, the tile shows "Connection lost" and the time of the last data (with the date when it is not today), and after the reconnect the browser gets the missing data or an explicit `gap`
 
 #### Scenario: Lane computer is off
 - **WHEN** a browser client opens the relay of a listed and paired station that does not answer

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   applyLaneEvent,
   deviceProblems,
@@ -14,6 +14,7 @@ import {
   tileHalfWidthMm,
   tileState,
   TRACE_SAMPLES,
+  wallTime,
   type HubStation,
   type TileState,
 } from './hubModel';
@@ -32,6 +33,8 @@ const station = (overrides: Partial<HubStation> = {}): HubStation => ({
   clock_difference_ms: null,
   ...overrides,
 });
+
+afterEach(() => vi.useRealTimers());
 
 describe('FR-HUB-004 hub grid model', () => {
   it('FR-HUB-004 parses the station list sorted by lane and skips bad entries', () => {
@@ -284,6 +287,13 @@ describe('FR-HUB-004 hub grid model', () => {
     for (const x of [50, 82]) expect(half(x, 0)).toBeGreaterThanOrEqual(x + 4.5 / 2);
     // A shot beside the card does not make the target small.
     expect(half(500, 0)).toBeLessThan(170 / 2 / 0.8);
+  });
+
+  it('FR-HUB-004 the time of data from the day before has its date', () => {
+    vi.useFakeTimers({ now: new Date(2027, 0, 1, 0, 30) });
+    const at = performance.now();
+    expect(wallTime(at)).toBe(new Date(2027, 0, 1, 0, 30).toLocaleTimeString());
+    expect(wallTime(at - 3_600_000)).toBe(new Date(2026, 11, 31, 23, 30).toLocaleString());
   });
 
   it('FR-HUB-004 tile state: not paired, offline, connecting, connected and lost', () => {
