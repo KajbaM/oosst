@@ -78,7 +78,8 @@ impl Window {
 /// The queues between the real-time workers and the writer.
 pub struct RecorderTap {
     frames: ArrayQueue<FrameRecord>,
-    samples: ArrayQueue<f32>,
+    /// Each sample with its position after the first sample.
+    samples: ArrayQueue<(u64, f32)>,
     pub dropped_frames: AtomicU64,
     pub dropped_samples: AtomicU64,
     /// Sample index of the first sample and the sample rate.
@@ -87,6 +88,8 @@ pub struct RecorderTap {
     /// 0.1 s, so the value follows the converged audio clock model.
     audio_start_us: AtomicI64,
     audio_count: AtomicU64,
+    /// The index of the next sample when the input loses none.
+    audio_next: AtomicU64,
     /// The instant of time 0 of the camera pipeline clock; the frame times
     /// count from it.
     frames_origin: OnceLock<Instant>,
@@ -120,6 +123,7 @@ impl Default for RecorderTap {
             audio_first: OnceLock::new(),
             audio_start_us: AtomicI64::new(0),
             audio_count: AtomicU64::new(0),
+            audio_next: AtomicU64::new(0),
             frames_origin: OnceLock::new(),
             window: None,
             first_frame_us: OnceLock::new(),
@@ -214,7 +218,10 @@ impl RecorderTap {
 
     /// Called by the vision worker with the origin of its frame clock.
     /// Never blocks, except for a lossless tap.
-    pub fn push_frame(&self, origin: Instant, record: FrameRecord) {
+    ///
+    /// A camera that comes back has a new clock origin. The time of the
+    /// record then changes to the first origin.
+    pub fn push_frame(&self, origin: Instant, mut record: FrameRecord) {
         let t_us = record.t_us;
         if let Some(window) = &self.window {
             if self.frames_done.load(Ordering::Acquire) || window.before(origin, t_us) {
@@ -224,7 +231,8 @@ impl RecorderTap {
         if !self.take_bytes(record.bytes.len()) {
             return;
         }
-        self.frames_origin.get_or_init(|| origin);
+        let first = *self.frames_origin.get_or_init(|| origin);
+        record.t_us += super::us_after(first, origin);
         if self.put(&self.frames, record) {
             self.dropped_frames.fetch_add(1, Ordering::Relaxed);
         }
@@ -241,6 +249,11 @@ impl RecorderTap {
     /// with the current clock model; it runs for the first sample every
     /// 0.1 s, and for each sample before the start of the window.
     /// Never blocks, except for a lossless tap.
+    ///
+    /// Samples that the input lost make a hole in the indexes. The tap
+    /// counts them, and the writer puts silence there. An input that opens
+    /// again starts at index 0 with a new clock model. The tap does not take
+    /// its samples and counts them as lost.
     pub fn push_sample(&self, value: f32, index: u64, rate: u32, map: impl Fn(u64) -> i64) {
         if let Some(window) = &self.window {
             if self.audio_done.load(Ordering::Acquire)
@@ -250,11 +263,22 @@ impl RecorderTap {
             }
         }
         let (first, rate) = *self.audio_first.get_or_init(|| (index, rate));
+        let next = self.audio_next.load(Ordering::Relaxed);
+        if index < next {
+            self.audio_next.store(u64::MAX, Ordering::Relaxed);
+            self.dropped_samples.fetch_add(1, Ordering::Relaxed);
+            return;
+        }
+        if next > 0 {
+            self.dropped_samples
+                .fetch_add(index - next, Ordering::Relaxed);
+        }
+        self.audio_next.store(index + 1, Ordering::Relaxed);
         let count = self.audio_count.load(Ordering::Relaxed);
         if count.is_multiple_of(u64::from(rate / 10).max(1)) {
             self.audio_start_us.store(map(first), Ordering::Relaxed);
         }
-        if self.put(&self.samples, value) {
+        if self.put(&self.samples, (index - first, value)) {
             self.dropped_samples.fetch_add(1, Ordering::Relaxed);
         }
         self.audio_count.fetch_add(1, Ordering::Release);
@@ -392,9 +416,13 @@ fn write_dataset_until(
             frames.write(&record)?;
         }
         for _ in 0..tap.samples.len() {
-            let Some(sample) = tap.samples.pop() else {
+            let Some((position, sample)) = tap.samples.pop() else {
                 break;
             };
+            // Silence in place of lost samples: the later sounds keep their
+            // times.
+            let position = usize::try_from(position).unwrap_or(usize::MAX);
+            samples.resize(position.max(samples.len()), 0.0);
             samples.push(sample);
         }
         Ok(())
