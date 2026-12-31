@@ -97,6 +97,10 @@ Priority: M (Must) · Milestone: M3/M4 · Ref: 09 §5 · Origin: `docs/archive/0
 - **WHEN** the median `peak_db` of the last 5 accepted shots is −10.5 dBFS with the default gates
 - **THEN** a candidate 14.5 dB below the median is rejected with `relative_level`, a candidate 11 dB below is accepted (margin 12 dB), and with `shot.gates.relative_level` off the first candidate is accepted
 
+#### Scenario: Deleted loud sounds
+- **WHEN** two sounds of a neighbour at −2 dBFS and one own shot at −15 dBFS are accepted, the next own shot is rejected with `relative_level`, and the user deletes the first two shots and counts the rejected sound as a shot
+- **THEN** the next own shots at −15 dBFS are accepted, and a sound at −29 dBFS is rejected with `relative_level`
+
 #### Scenario: Motion confirmation G7
 - **WHEN** with the default gates a candidate labelled `live` with the fire mode `cartridge` has a steady aim (AT-SHOT-09), the target leaves the frame 8 ms after the shot (AT-SHOT-10), or a raw detection jumps faster than 300 mm/s in the confirmation window; and a `dry` candidate and a `live` candidate with the fire mode `air` have a steady aim
 - **THEN** the first is rejected with `no_recoil` and G7 `fail`, the next two are accepted with G7 `pass`, the dry and the air candidates are accepted with G7 `skipped`, and with `shot.gates.recoil` off the first is accepted with G7 `off`

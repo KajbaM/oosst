@@ -34,7 +34,7 @@ pub use features::Features;
 pub use fingerprint::Fingerprint;
 pub use gates::{
     evaluate, AcceptedHistory, AimingContext, FireMode, GateDecision, GateInputs, GateParams,
-    GateStatus, MotionEvidence, RejectReason, SessionGate,
+    GateStatus, MotionEvidence, RejectReason, SessionGate, SoundVerdict,
 };
 pub use onset::{
     snippet_store, Candidate, OnsetConfig, OnsetDetector, SnippetStatus, SnippetStore,
