@@ -70,6 +70,9 @@ pub(super) struct AudioRun {
     /// `max` uses (docs/09 §2). The simulated microphone has 1 channel.
     pub(super) input_channels: AtomicU32,
     pub(super) selected_channel: AtomicU32,
+    /// The overruns of the station before this run (`input_overruns`). Only
+    /// an ALSA input sets it.
+    pub(super) overruns_before: OnceLock<u64>,
     /// The thread of the audio callback of a real microphone (NFR-PERF-011).
     pub(super) callback_thread: CallbackThread,
     /// A test sets it to stop the worker with a panic.
@@ -116,6 +119,7 @@ impl AudioRun {
             last_data_us: AtomicI64::new(i64::MIN),
             input_channels: AtomicU32::new(1),
             selected_channel: AtomicU32::new(0),
+            overruns_before: OnceLock::new(),
             callback_thread: CallbackThread::default(),
             #[cfg(test)]
             fault: AtomicBool::new(false),
@@ -124,6 +128,21 @@ impl AudioRun {
 }
 
 impl AudioRun {
+    /// How often the sound card dropped sound in this run, because the
+    /// capture thread was late (A10). `None` when the audio library does not
+    /// tell it: a sound server, Windows, and the simulated microphone.
+    #[cfg(target_os = "linux")]
+    pub(super) fn input_overruns(&self) -> Option<u64> {
+        let before = self.overruns_before.get()?;
+        Some(super::alsa_read::overruns().saturating_sub(*before))
+    }
+
+    /// See the Linux variant.
+    #[cfg(not(target_os = "linux"))]
+    pub(super) fn input_overruns(&self) -> Option<u64> {
+        self.overruns_before.get().copied()
+    }
+
     /// Keeps the server id of the input that gives the sound (FR-CAP-014).
     pub(super) fn observe_source(&self, source: Option<String>) {
         let mut last = self

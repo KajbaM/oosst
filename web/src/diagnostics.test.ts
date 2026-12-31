@@ -112,6 +112,9 @@ describe('FR-SET-010 diagnostics status badges', () => {
     expect(streamHealth(doc)).toEqual({ health: 'warn', note: '4 events skipped by slow clients' });
     expect(cameraHealth(doc)).toEqual({ health: 'warn', note: '1 drops or errors' });
     expect(audioHealth(doc).health).toBe('warn');
+    doc.audio.dropped_samples = 0;
+    doc.audio.input_overruns = 2;
+    expect(audioHealth(doc)).toEqual({ health: 'warn', note: 'Sound losses of the sound card: 2' });
     expect(historyHealth(doc).health).toBe('warn');
     expect(stationHealth(doc, '0.2.0').health).toBe('warn');
   });

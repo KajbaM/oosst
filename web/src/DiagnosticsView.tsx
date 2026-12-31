@@ -290,6 +290,7 @@ export default function DiagnosticsView({
               value={audio?.sample_rate ? t('unit.hzValue', { value: audio.sample_rate }) : '--'}
             />
             <Row label={t('diagnostics.droppedSamples')} value={audio?.dropped_samples ?? 0} />
+            <Row label={t('diagnostics.inputOverruns')} value={audio?.input_overruns ?? '--'} />
             <Row label={t('diagnostics.candidates')} value={audio?.candidates ?? 0} />
             <Row label={t('diagnostics.eventOverruns')} value={audio?.event_overruns ?? 0} />
             <Row

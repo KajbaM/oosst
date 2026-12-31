@@ -243,7 +243,9 @@ pub(super) fn open_native(
     let mut context = Context::new(&[], None).map_err(|error| error.to_string())?;
     // A removed USB microphone must end the capture (FR-CAP-008).
     #[cfg(target_os = "linux")]
-    alsa_read::end_after_loss(&mut context);
+    if alsa_read::end_after_loss(&mut context) {
+        let _ = run.overruns_before.set(alsa_read::overruns());
+    }
     let mut config = DeviceConfig::new(DeviceType::Capture);
     let resolved = input::resolve(&context, &run.config.device_id, camera)?;
     *run.input

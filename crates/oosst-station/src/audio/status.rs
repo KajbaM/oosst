@@ -118,6 +118,7 @@ impl AudioService {
             "requested_buffer_us": requested_buffer_us(),
             "captured_samples":run.captured.load(Ordering::Relaxed),
             "dropped_samples":run.dropped.load(Ordering::Relaxed),
+            "input_overruns":run.input_overruns(),
             "candidates":run.candidates.load(Ordering::Relaxed),
             "event_overruns":run.event_overruns.load(Ordering::Relaxed),
             "envelope_drops":run.envelope_drops.load(Ordering::Relaxed),
