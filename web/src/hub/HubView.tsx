@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { core_version } from '../../pkg/oosst_wasm';
 import { errorMessage, requestJson } from '../api';
 import { t } from '../i18n';
 import ScoreModeSwitch from '../ScoreModeSwitch';
@@ -8,6 +9,7 @@ import {
   duplicateStations,
   equalLanes,
   hubClockDifference,
+  hubVersion,
   laneTroubles,
   MANY_LANES,
   parseStations,
@@ -81,7 +83,7 @@ function AddStation({ onAdded }: { onAdded: () => void }) {
   );
 }
 
-const NO_LIST = { stations: [] as HubStation[], duplicates: [] as string[], hubClock: null };
+const NO_LIST = { stations: [] as HubStation[], duplicates: [] as string[], hubClock: null, version: null };
 
 export default function HubView() {
   const [view, setView] = useState<'lanes' | 'results' | 'history' | 'settings'>('lanes');
@@ -112,10 +114,12 @@ export default function HubView() {
         stations,
         duplicates: duplicateStations(answer),
         hubClock: hubClockDifference(answer, sent, Date.now()),
+        version: hubVersion(answer),
       };
     },
   });
-  const { stations, duplicates, hubClock } = data ?? NO_LIST;
+  const { stations, duplicates, hubClock, version } = data ?? NO_LIST;
+  const pageVersion = core_version();
   const onLane = useCallback((stationId: string, lane: BoardLane) => {
     laneStates.current.set(stationId, lane);
   }, []);
@@ -172,6 +176,15 @@ export default function HubView() {
         <ScoreModeSwitch />
         {view === 'lanes' && <AddStation onAdded={refresh} />}
       </header>
+      {/* A screen on the range stays open during an update of the hub. */}
+      {version !== null && version !== pageVersion && (
+        <p className="settings-warning" role="alert">
+          {t('hub.otherVersion', { page: pageVersion, hub: version })}
+          <button type="button" className="button button-secondary" onClick={() => window.location.reload()}>
+            {t('viewError.reload')}
+          </button>
+        </p>
+      )}
       {/* The ranking for a screen on the range (FR-HUB-009, FR-HUB-011). */}
       {view === 'results' && <ResultsView rows={rows} disciplines={disciplines} />}
       {/* The collected sessions of the stations (FR-HUB-007). */}

@@ -470,6 +470,10 @@ Priority: S (Should) · Milestone: - · Ref: 13, 17 §3 · Origin: project owner
 - **WHEN** the clock of a lane is 3 days behind the clock of the hub, and the clock of the hub is 2 hours ahead of the browser (`web/e2e/hub.spec.ts`, `crates/oosst-station/src/hub_identity.rs`)
 - **THEN** the tile of the lane shows "3 days behind the hub", and the hub view shows a warning for the clock of the hub; a difference below 5 minutes shows no warning
 
+#### Scenario: Update of the hub
+- **WHEN** a hub page stays open while the hub gets another version (`web/src/viewLoads.test.tsx`)
+- **THEN** each view of the page shows the version of the page and of the hub, with a button that loads the page again
+
 #### Scenario: Lane writes the code with an escape
 - **WHEN** a lane sends `error` with the code `\u0072evoked` through the relay (`crates/oosst-station/src/hub_relay.rs`)
 - **THEN** the hub reads it as `revoked` for its own station token, and the browser client stays paired with the hub

@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { act, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { initSync } from '../pkg/oosst_wasm';
+import { core_version, initSync } from '../pkg/oosst_wasm';
 import { resetAppSettings } from './appSettings';
 import AudioSettings from './AudioSettings';
 import CalibrationSettings from './CalibrationSettings';
@@ -339,6 +339,19 @@ describe('NFR-USA-009 the loads of the Tools and of the hub', () => {
     await show(<HubView />, () => undefined);
     expect(alerts()).toContain('Could not read the station list: refused');
     expect(container.querySelector('.hub-empty')).toBeNull();
+  });
+
+  it('fr_hub_004_a_page_from_before_an_update_of_the_hub_tells_it', async () => {
+    let version = core_version();
+    const list = () => ({ stations: [], time_unix_ms: Date.now(), core_version: version });
+    await show(<HubView />, (url) => (url === '/api/v1/hub/stations' ? list() : undefined));
+    expect(alerts().join()).not.toContain('another version');
+    version = '99.0.0';
+    await wait(2_000);
+    expect(alerts().join()).toContain(`this page has ${core_version()}, and the hub runs 99.0.0.`);
+    // It shows in each view, also in the results.
+    click('Results');
+    expect(alerts().join()).toContain('the hub runs 99.0.0.');
   });
 
   it('nfr_usa_009_a_slow_hub_gets_one_read_of_the_list_at_a_time', async () => {

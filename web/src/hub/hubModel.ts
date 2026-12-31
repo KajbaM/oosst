@@ -150,6 +150,12 @@ export function hubClockDifference(answer: unknown, sent_ms: number, received_ms
   return typeof time === 'number' ? clockDifference(time, sent_ms, received_ms) : null;
 }
 
+/** The version of the hub, or null for an answer without a version. */
+export function hubVersion(answer: unknown): string | null {
+  const version = isObject(answer) ? answer.core_version : null;
+  return typeof version === 'string' ? version : null;
+}
+
 /**
  * The stations that the list leaves out, because another online station has
  * the same station id (FR-HUB-002): the name and the address of each one.

@@ -114,6 +114,8 @@ async fn fr_hub_002_hub_lists_its_stations() {
     let list = json_of(&body);
     assert_eq!(list["stations"], json!([]), "{list}");
     assert_eq!(list["discovery"]["state"], "off", "{list}");
+    // The page compares it with its own version (FR-HUB-004).
+    assert_eq!(list["core_version"], oosst_core::VERSION, "{list}");
 }
 
 #[tokio::test]
