@@ -132,6 +132,12 @@ The end-to-end tests must cover:
 - `cargo xtask ci` runs the check when `wasm-pack` and `node` are installed. Otherwise it prints that it skipped the check.
 - The check needs no stored golden digests, so a change of core behaviour does not need an approval step.
 
+### 2.9 Random commands (NFR-REL-001, FR-SES-005, FR-SES-009)
+- *Added 2026-12-31.* `crates/oosst-station/tests/random_commands.rs` sends random commands to a simulator station: shots, changes of shots, corrections, phases, discard and undo, and changes of an ended session. At some steps it kills the station and starts it again.
+- After the commands, the totals must agree with the shots, and the library with the live state. After a kill, the library must have each change that the station confirmed. A recompute and a refused command must change nothing.
+- `cargo test` runs one fixed seed for 10 s. The Nightly runs the ignored test for 5 min with a new seed each day.
+- A failure prints the seed and the last commands. The time of a shot depends on the clock, so the same seed gives nearly the same commands, not the same ones. To look for the failure again: `OOSST_RANDOM_SEED=<seed> OOSST_RANDOM_SECONDS=60 cargo test -p oosst-station --test random_commands -- --ignored --nocapture`.
+
 ## 3. Golden datasets
 
 ### 3.1 Format
