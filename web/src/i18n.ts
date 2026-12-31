@@ -1701,7 +1701,7 @@ const en = {
   'status.storageUnavailableSessionsNot': 'Storage is not available. The station does not save sessions.',
   'status.storageError': 'Storage error: {value}',
   'status.settingsCouldNotLoaded':
-    'OOSST could not read a settings file, so its default settings apply. The next save keeps the damaged file. {settingsError}',
+    'OOSST could not read all values of a settings file, so the default values apply for them. The next save keeps the former file. {settingsError}',
   'status.requestFailed': 'request failed',
   'station.stationNotConnected': 'The station is not connected.',
   'station.stationCommandFailed': 'Station command failed.',
@@ -2932,7 +2932,7 @@ const en = {
   'tracking.framesLock': 'Frames to lock on',
   'tracking.consecutiveValidFramesNeeded': 'Consecutive valid frames needed before an aiming episode starts.',
   'tracking.savedSettingsCouldNot':
-    'OOSST could not read the saved settings, so the default settings apply. {load_error}',
+    'OOSST could not read all saved settings, so the default values apply for them. {load_error}',
   'tracking.trackingSettingsUnavailable': 'Tracking settings unavailable',
   'tracking.couldNotSaveTracking': 'Could not save tracking settings',
   'tracking.trackingDetection': 'Tracking and detection',

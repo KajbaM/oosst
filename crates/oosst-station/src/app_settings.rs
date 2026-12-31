@@ -77,7 +77,9 @@ pub struct AppSettingsStore {
 
 /// A parsed settings file.
 enum Parsed {
-    Current(Box<Settings>),
+    /// The settings, and a text when the station refused a value
+    /// (NFR-REL-022).
+    Current(Box<Settings>, Option<String>),
     /// A version 1 file: its settings document, after the removal of the
     /// retired keys.
     V1(Value),
@@ -96,10 +98,11 @@ impl AppSettingsStore {
         Self::load_with_fallback(default_path(config_dir), fallback, image_width)
     }
 
-    /// Loads `path`. A missing file gives defaults; an unreadable or invalid
-    /// file gives defaults plus a visible `load_error`, and the file is left
-    /// untouched until the user saves a valid change. That save keeps the
-    /// damaged file as `settings.v2.damaged.json` (NFR-REL-009).
+    /// Loads `path`. A missing file gives defaults; an unreadable file gives
+    /// defaults plus a visible `load_error`. A file with a value that is not
+    /// valid gives its other values plus a `load_error` (NFR-REL-022). The
+    /// file is left untouched until the user saves a valid change. That save
+    /// keeps the former file as `settings.v2.damaged.json` (NFR-REL-009).
     #[cfg(test)]
     pub fn load_from(path: PathBuf) -> Self {
         Self::load_with_fallback(path, None, None)
@@ -136,26 +139,22 @@ impl AppSettingsStore {
                 Some(format!("{}: {error}", source.display())),
             ),
             Ok(text) => match parse(&text, image_width) {
-                Ok(Parsed::Current(settings)) => (*settings, None),
+                Ok(Parsed::Current(settings, refused)) => (
+                    *settings,
+                    refused.map(|refused| format!("{}: {refused}", source.display())),
+                ),
                 Ok(Parsed::V1(document)) => {
                     let mut first = document.clone();
                     oosst_core::settings::migrate_shot(&mut first, PROVISIONAL);
-                    match Settings::default().apply_patch(&first) {
-                        Ok(settings) => {
-                            v1_settings = Some(document);
-                            if source == path {
-                                v1_copy = Some(path.with_extension("v1.json"));
-                            }
-                            (settings, None)
-                        }
-                        Err(error) => {
-                            tracing::warn!(path = %source.display(), %error, "ignoring invalid settings file");
-                            (
-                                Settings::default(),
-                                Some(format!("{}: {error}", source.display())),
-                            )
-                        }
+                    let (settings, refused) = usable("settings file", &first);
+                    v1_settings = Some(document);
+                    if source == path {
+                        v1_copy = Some(path.with_extension("v1.json"));
                     }
+                    (
+                        settings,
+                        refused.map(|refused| format!("{}: {refused}", source.display())),
+                    )
                 }
                 Err(error) => {
                     tracing::warn!(path = %source.display(), %error, "ignoring invalid settings file");
@@ -206,12 +205,10 @@ impl AppSettingsStore {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         migrate_shot_logged("settings file", &mut document, context);
-        let converted = Settings::default().apply_patch(&document).and_then(|base| {
-            let current = base.apply_patch(&self.equipment.load())?;
-            Ok((base, current))
-        });
-        match converted {
-            Ok((base, current)) => {
+        // The load told the user about a refused value.
+        let (base, _) = Settings::recover(&document);
+        match base.apply_patch(&self.equipment.load()) {
+            Ok(current) => {
                 self.base.store(Arc::new(base));
                 self.current.store(Arc::new(current));
             }
@@ -455,6 +452,17 @@ fn log_migrated_values(source: &str, document: &Value) {
     }
 }
 
+/// The usable values of a stored settings document (NFR-REL-022). Logs
+/// each refused value (A10) and returns them as one text.
+fn usable(source: &str, document: &Value) -> (Settings, Option<String>) {
+    let (settings, refused) = Settings::recover(document);
+    for reason in &refused {
+        tracing::warn!(source, %reason, "refused a stored setting; its default applies");
+    }
+    let refused = (!refused.is_empty()).then(|| SettingsError(refused).to_string());
+    (settings, refused)
+}
+
 fn parse(text: &str, image_width: Option<u32>) -> Result<Parsed, String> {
     let mut file: SettingsFile = serde_json::from_str(text).map_err(|e| e.to_string())?;
     log_retired("settings file", &mut file.settings);
@@ -473,10 +481,10 @@ fn parse(text: &str, image_width: Option<u32>) -> Result<Parsed, String> {
         // A stored document is a patch over the defaults, so keys added in
         // a newer schema version get their defaults (forward-compatible
         // reads).
-        FILE_SCHEMA => Settings::default()
-            .apply_patch(&file.settings)
-            .map(|settings| Parsed::Current(Box::new(settings)))
-            .map_err(|e| e.to_string()),
+        FILE_SCHEMA => {
+            let (settings, refused) = usable("settings file", &file.settings);
+            Ok(Parsed::Current(Box::new(settings), refused))
+        }
         FILE_SCHEMA_V1 => Ok(Parsed::V1(file.settings)),
         other => Err(format!(
             "unsupported settings schema `{other}` (expected `{FILE_SCHEMA}`)"
@@ -891,6 +899,39 @@ mod tests {
         assert_eq!(restored.current().kf.q, 11.0);
         let copy = path.with_file_name("settings.v2.damaged.json");
         assert_eq!(std::fs::read_to_string(copy).unwrap(), "{not json");
+    }
+
+    /// A value of a different version must not reset the lane number.
+    #[test]
+    fn nfr_rel_022_a_refused_value_keeps_the_other_values_of_the_file() {
+        for (schema, name) in [
+            (FILE_SCHEMA, "settings.v2.json"),
+            (FILE_SCHEMA_V1, "settings.v1.json"),
+        ] {
+            let path = temp_path(name);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            let text = json!({"schema": schema, "changes_only": true, "settings":
+                {"station": {"lane_number": 3}, "d1": {"future": 1}, "kf": {"q": 0.0}}})
+            .to_string();
+            std::fs::write(&path, &text).unwrap();
+            let (store, capture) = with_log(|| AppSettingsStore::load_from(path.clone()));
+            let log = String::from_utf8(capture.0.lock().unwrap().clone()).unwrap();
+            store.convert_v1(PROVISIONAL);
+            assert_eq!(store.current().station.lane_number, 3, "{schema}");
+            assert_eq!(store.current().kf.q, Settings::default().kf.q);
+            let error = store.load_error().expect("a reason").to_owned();
+            for key in ["future", "kf.q"] {
+                assert!(error.contains(key), "{error}");
+                assert!(log.contains(key), "{log}");
+            }
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
+            store.patch(&json!({"d1": {"threshold": 70}})).unwrap();
+            let reopened = AppSettingsStore::load_from(path.clone());
+            assert_eq!(reopened.load_error(), None);
+            assert_eq!(reopened.current().station.lane_number, 3);
+            let copy = path.with_extension("damaged.json");
+            assert_eq!(std::fs::read_to_string(copy).unwrap(), text);
+        }
     }
 
     #[test]

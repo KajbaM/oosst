@@ -461,3 +461,16 @@ Priority: M (Must) · Milestone: M9 · Ref: 14 §10
 #### Scenario: The session actor has a defect
 - **WHEN** the session actor panics
 - **THEN** the station stops with an error that tells the user to start OOSST again
+
+### Requirement: NFR-REL-022 One bad value does not reset the settings
+When the station refuses a value of the app settings file at the start, it SHALL use the other values of the file and the default of the refused setting. It SHALL show the name of the setting and the reason, and SHALL write them to the log. The next save SHALL keep the former file as `<name>.damaged.json`.
+
+Priority: S (Should) · Milestone: M9 · Ref: 14 §10
+
+#### Scenario: A value of a different version
+- **WHEN** the file has a lane number, an unknown setting and a value outside its limits, and the station starts (`crates/oosst-station/src/app_settings.rs`)
+- **THEN** the lane number applies, the message names the two refused settings, and the next start after a save has no message
+
+#### Scenario: Two values with a common limit
+- **WHEN** the file has a refused value, and the smallest and the largest disc size are valid only together (`crates/oosst-core/src/settings/recover.rs`)
+- **THEN** the two disc sizes apply

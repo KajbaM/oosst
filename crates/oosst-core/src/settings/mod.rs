@@ -32,6 +32,7 @@ mod devices;
 mod migrate;
 mod migrate_defaults;
 mod migrate_units;
+mod recover;
 mod sensors;
 mod shot;
 mod sources;
