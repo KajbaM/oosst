@@ -185,58 +185,74 @@ impl GateParams {
     }
 }
 
-/// The peak levels of the last 5 accepted shots.
-#[derive(Clone, Debug, Default, PartialEq)]
-struct Peaks {
-    values: [f64; 5],
-    next: usize,
-    count: u64,
+/// The level of one accepted shot.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Level {
+    onset_us: i64,
+    kind: FireKind,
+    peak_db: f64,
 }
 
-impl Peaks {
-    fn push(&mut self, peak_db: f64) {
-        self.values[self.next] = peak_db;
-        self.next = (self.next + 1) % self.values.len();
-        self.count += 1;
-    }
-
-    /// The median, once [`AcceptedHistory::MIN_SHOTS`] shots exist.
-    fn median(&self) -> Option<f64> {
-        if self.count < AcceptedHistory::MIN_SHOTS {
-            return None;
-        }
-        let mut values = self.values;
-        let len = values.len().min(self.count as usize);
-        let values = &mut values[..len];
-        values.sort_unstable_by(f64::total_cmp);
-        let mid = values.len() / 2;
-        Some(if values.len() % 2 == 1 {
-            values[mid]
-        } else {
-            (values[mid - 1] + values[mid]) / 2.0
-        })
-    }
+/// What the user says about the sound of a decision: a deleted shot is not
+/// an own shot, and a rejected sound that the user counts as a shot is one.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SoundVerdict {
+    /// The onset of the sound, on the clock of [`GateInputs::onset_us`].
+    pub onset_us: i64,
+    pub kind: FireKind,
+    pub peak_db: f64,
+    /// The sound is a shot of the user.
+    pub own_shot: bool,
 }
 
 /// Accepted shots of the current session, for G3 and G5.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct AcceptedHistory {
     last_onset_us: Option<i64>,
-    all: Peaks,
-    dry: Peaks,
-    live: Peaks,
+    /// In onset order.
+    levels: Vec<Level>,
+    /// The first sound of the current microphone, when the microphone
+    /// changed in the session.
+    levels_from_us: Option<i64>,
 }
 
 impl AcceptedHistory {
     /// G5 needs this many accepted shots.
-    pub const MIN_SHOTS: u64 = 3;
+    pub const MIN_SHOTS: usize = 3;
+    /// G5 compares with this many shots at most.
+    const LAST_SHOTS: usize = 5;
 
     pub fn record(&mut self, onset_us: i64, kind: FireKind, peak_db: f64) {
         self.last_onset_us = Some(onset_us);
-        self.all.push(peak_db);
-        match kind {
-            FireKind::Dry => self.dry.push(peak_db),
-            FireKind::Live => self.live.push(peak_db),
+        self.add_level(Level {
+            onset_us,
+            kind,
+            peak_db,
+        });
+    }
+
+    fn add_level(&mut self, level: Level) {
+        let at = self
+            .levels
+            .partition_point(|other| other.onset_us <= level.onset_us);
+        self.levels.insert(at, level);
+    }
+
+    /// Applies a verdict of the user to the levels of G5. A verdict can come
+    /// two times. A sound of an earlier microphone does not come back. G3
+    /// keeps its last onset: the sound was there.
+    pub fn judge(&mut self, verdict: &SoundVerdict) {
+        self.levels
+            .retain(|level| level.onset_us != verdict.onset_us);
+        let this_microphone = self
+            .levels_from_us
+            .is_none_or(|from_us| verdict.onset_us >= from_us);
+        if verdict.own_shot && this_microphone {
+            self.add_level(Level {
+                onset_us: verdict.onset_us,
+                kind: verdict.kind,
+                peak_db: verdict.peak_db,
+            });
         }
     }
 
@@ -244,8 +260,19 @@ impl AcceptedHistory {
         self.last_onset_us
     }
 
-    pub fn count(&self) -> u64 {
-        self.all.count
+    /// The median of the last 5 levels of `levels`, once 3 exist.
+    fn median(levels: impl DoubleEndedIterator<Item = f64>) -> Option<f64> {
+        let mut values: Vec<f64> = levels.rev().take(Self::LAST_SHOTS).collect();
+        if values.len() < Self::MIN_SHOTS {
+            return None;
+        }
+        values.sort_unstable_by(f64::total_cmp);
+        let mid = values.len() / 2;
+        Some(if values.len() % 2 == 1 {
+            values[mid]
+        } else {
+            (values[mid - 1] + values[mid]) / 2.0
+        })
     }
 
     /// The median `peak_db` that G5 compares a candidate of the fire kind
@@ -258,21 +285,24 @@ impl AcceptedHistory {
     /// - else the last 5 accepted shots, once 3 exist. A quiet neighbour
     ///   shot can have the label of the other fire kind.
     pub fn reference_peak_db(&self, kind: FireKind, taught: bool) -> Option<f64> {
-        let own = match kind {
-            FireKind::Dry => &self.dry,
-            FireKind::Live => &self.live,
-        };
-        own.median()
-            .or_else(|| if taught { None } else { self.all.median() })
+        let own = self.levels.iter().filter(|level| level.kind == kind);
+        Self::median(own.map(|level| level.peak_db)).or_else(|| {
+            if taught {
+                return None;
+            }
+            Self::median(self.levels.iter().map(|level| level.peak_db))
+        })
     }
 
-    /// Forgets the levels of the accepted shots, because another microphone
-    /// gives other levels. G5 is `skipped` until 3 new shots are accepted.
-    /// The onset of the last shot stays for G3.
-    pub fn forget_levels(&mut self) {
+    /// Forgets the levels of the accepted shots, because the sound at
+    /// `from_us` came from another microphone, which gives other levels. G5
+    /// is `skipped` until 3 new shots are accepted. The onset of the last
+    /// shot stays for G3.
+    pub fn forget_levels(&mut self, from_us: i64) {
         *self = Self {
             last_onset_us: self.last_onset_us,
-            ..Self::default()
+            levels: Vec::new(),
+            levels_from_us: Some(from_us),
         };
     }
 
@@ -742,7 +772,6 @@ mod tests {
         }
         // Last five: -40, -9, -11, -10, -10.5 → median -10.5.
         assert_eq!(history.reference_peak_db(FireKind::Dry, false), Some(-10.5));
-        assert_eq!(history.count(), 6);
         let decision = evaluate(&params(FireMode::Dry), &inputs(&quiet, &history));
         assert_eq!(decision.reason, Some(RejectReason::RelativeLevel));
         assert!(
@@ -762,12 +791,52 @@ mod tests {
         );
         assert!(decision.accepted());
         // Another microphone: no reference level, but G3 still applies.
-        history.forget_levels();
+        history.forget_levels(6_000_000);
         let decision = evaluate(&params(FireMode::Dry), &inputs(&quiet, &history));
         assert_eq!(decision.statuses[4], GateStatus::Skipped);
         assert!(history.last_onset_us().is_some());
         history.reset();
         assert_eq!(history.last_onset_us(), None);
+    }
+
+    /// FR-SHOT-004 "Deleted loud sounds": two loud sounds of a neighbour
+    /// were accepted. After the user deletes them, they do not reject the
+    /// quieter own shots.
+    #[test]
+    fn fr_shot_004_the_verdict_of_the_user_changes_the_levels() {
+        let verdict = |onset_us, peak_db, own_shot| SoundVerdict {
+            onset_us,
+            kind: FireKind::Dry,
+            peak_db,
+            own_shot,
+        };
+        let median = |history: &AcceptedHistory| history.reference_peak_db(FireKind::Dry, false);
+        let mut history = AcceptedHistory::default();
+        for (onset_us, peak) in [(1, -5.0), (2, -6.0), (3, -22.0)] {
+            history.record(onset_us, FireKind::Dry, peak);
+        }
+        assert_eq!(median(&history), Some(-6.0));
+        for _ in 0..2 {
+            history.judge(&verdict(1, -5.0, false));
+            history.judge(&verdict(2, -6.0, false));
+        }
+        assert_eq!(median(&history), None);
+        assert_eq!(history.last_onset_us(), Some(3));
+        // Two rejected own shots count as shots now, each one time.
+        for _ in 0..2 {
+            history.judge(&verdict(4, -23.0, true));
+            history.judge(&verdict(5, -21.0, true));
+        }
+        assert_eq!(median(&history), Some(-22.0));
+        // The restore of a shot of an earlier microphone adds no level.
+        history.forget_levels(6);
+        for (onset_us, peak) in [(6, -30.0), (7, -31.0)] {
+            history.record(onset_us, FireKind::Dry, peak);
+        }
+        history.judge(&verdict(1, -5.0, true));
+        assert_eq!(median(&history), None);
+        history.record(8, FireKind::Dry, -32.0);
+        assert_eq!(median(&history), Some(-31.0));
     }
 
     /// FR-SHOT-004 "Dry clicks after live shots": a taught dry click is

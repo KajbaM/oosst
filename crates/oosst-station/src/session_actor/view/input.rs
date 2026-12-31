@@ -1,8 +1,10 @@
 //! The part of the session that the camera and the audio threads read.
 
 use super::Snapshot;
+use oosst_core::audio::SoundVerdict;
 use oosst_core::vision::EpisodeEndReason;
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
@@ -62,6 +64,9 @@ pub struct InputView {
     pub phase_accepts_shots: Option<bool>,
     /// The end of the newest rapid-fire window (FR-TRK-006).
     pub rapid_until: Option<Instant>,
+    /// What the user says about the sounds of the session (FR-SHOT-004).
+    /// The list changes only with a command of the user.
+    pub verdicts: Arc<Vec<SoundVerdict>>,
     pub now_us: i64,
 }
 
@@ -77,6 +82,7 @@ impl From<&Snapshot> for InputView {
             preview_from: None,
             phase_accepts_shots: snapshot.phase_accepts_shots,
             rapid_until: None,
+            verdicts: Arc::default(),
             now_us: snapshot.now_us,
         }
     }

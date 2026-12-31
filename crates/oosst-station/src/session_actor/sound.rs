@@ -13,9 +13,10 @@
 use super::view::{SoundEnvelope, SoundEventView};
 use super::Actor;
 use oosst_core::audio::event_record::ENVELOPE_HALF_WINDOW_US;
-use oosst_core::audio::RejectReason;
+use oosst_core::audio::{RejectReason, SoundVerdict};
 use oosst_core::session::{AuditAction, Command as EngineCommand, ShotId};
 use serde_json::{json, Value};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// The longest time that a `sound` message waits for its envelope.
@@ -133,6 +134,31 @@ impl Actor {
         self.mark_changed();
     }
 
+    /// Keeps the verdict of the user on a sound for the shot decider: G5
+    /// compares only with the own shots (FR-SHOT-004). An event of an
+    /// earlier station start has no gate input, and the decider does not
+    /// know its level.
+    pub(super) fn judge_sound(&mut self, id: u64, own_shot: bool) {
+        let Some(input) = self
+            .snapshot
+            .sound_events
+            .iter()
+            .find(|event| event.id == id)
+            .and_then(|event| event.gate_input.as_ref())
+        else {
+            return;
+        };
+        let verdict = SoundVerdict {
+            onset_us: input.onset_us,
+            kind: input.fire_mode.fire_kind(),
+            peak_db: input.candidate.features.peak_db,
+            own_shot,
+        };
+        let verdicts = Arc::make_mut(&mut self.verdicts);
+        verdicts.retain(|other| other.onset_us != verdict.onset_us);
+        verdicts.push(verdict);
+    }
+
     /// Reject is delete (docs/09 §5.3, FR-SHOT-011): an audit entry of the
     /// engine changes the decision of the sound event of the shot.
     pub(super) fn on_shot_audit(&mut self, action: AuditAction, shot_id: u32) {
@@ -148,6 +174,7 @@ impl Actor {
         let manual = RejectReason::ManualReject.as_str();
         match action {
             AuditAction::Undo | AuditAction::Delete => {
+                self.judge_sound(event_id, false);
                 self.change_sound_event(event_id, |event| {
                     if !event.accepted {
                         return false;
@@ -159,6 +186,7 @@ impl Actor {
                 });
             }
             AuditAction::Restore => {
+                self.judge_sound(event_id, true);
                 self.change_sound_event(event_id, |event| {
                     if event.reason.as_deref() != Some(manual) {
                         return false;

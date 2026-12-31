@@ -241,6 +241,46 @@ fn fr_shot_011_delete_sets_manual_reject_and_restore_clears_it() {
     );
 }
 
+/// The shot decider gets the verdicts of the user on the sounds of this
+/// session: a delete, a restore, and a rejected sound that counts as a shot.
+#[test]
+fn fr_shot_004_the_input_view_has_the_verdicts_of_the_user() {
+    let (mut actor, _rx) = super::tests::simulator_actor(&default_target());
+    camera_shot(&mut actor, 4_000_000, 1.0).expect("shot");
+    let verdicts = |actor: &mut Actor| -> Vec<(i64, bool)> {
+        let view = actor.input_view();
+        assert!(view.verdicts.iter().all(|verdict| verdict.peak_db == -25.5));
+        let own = view.verdicts.iter();
+        own.map(|verdict| (verdict.onset_us, verdict.own_shot))
+            .collect()
+    };
+    let delete = json!({"shot_id": 0});
+    // A shot without a sound of the microphone has no level.
+    actor.action("shot.delete", &delete).expect("delete");
+    actor.action("shot.restore", &delete).expect("restore");
+    assert_eq!(verdicts(&mut actor), []);
+    actor.snapshot.sound_events[0].gate_input = Some(gate_input(70));
+    actor.action("shot.delete", &delete).expect("delete");
+    assert_eq!(verdicts(&mut actor), [(70, false)]);
+    actor.action("shot.restore", &delete).expect("restore");
+    assert_eq!(verdicts(&mut actor), [(70, true)]);
+    // A sound that the re-arm rule refused.
+    actor.set_manual_clock(5_000_000);
+    camera_shot(&mut actor, 5_000_000, 0.5).expect_err("not re-armed");
+    let event = actor.snapshot.sound_events.last_mut().expect("event");
+    event.gate_input = Some(gate_input(80));
+    let id = event.id;
+    actor
+        .action("shot.promote", &json!({"sound_event_id": id}))
+        .expect("promote");
+    assert_eq!(verdicts(&mut actor), [(70, true), (80, true)]);
+    actor.action("session.end", &json!({})).expect("end");
+    actor
+        .new_session(spec("next", &default_target(), "camera"))
+        .expect("session");
+    assert_eq!(verdicts(&mut actor), []);
+}
+
 #[test]
 fn fr_shot_011_promote_a_gate_rejected_audio_event_at_its_aim() {
     // docs/09 §5.3: a gate-rejected audio event keeps the aim at its time,

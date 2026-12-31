@@ -609,6 +609,7 @@ impl Actor {
             stored.shot_id = Some(id);
             true
         });
+        self.judge_sound(sound_event_id, true);
         // The live trace no longer has the samples of a late shot, and the
         // next shot gets a new previous shot (`live-metrics-consistency`).
         self.mark_metrics_stale(id);

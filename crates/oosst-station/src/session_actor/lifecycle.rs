@@ -17,6 +17,7 @@ use oosst_core::session::{
 use oosst_core::vision::{AimingConfig, EpisodeEndReason};
 use serde::Deserialize;
 use serde_json::{json, Value};
+use std::sync::Arc;
 use std::time::Instant;
 
 /// `signal.cue` messages go out at least this far ahead (docs/17 §3.5).
@@ -142,6 +143,7 @@ impl Actor {
         let origin = Instant::now();
         self.clock_origin = Some(origin);
         self.last_rapid_until = None;
+        self.verdicts = Arc::default();
         // A scripted scenario runs on session time (docs/19 §4.5).
         if let Some(simulator) = &self.simulator {
             simulator.set_script_origin(origin);
@@ -561,6 +563,7 @@ impl Actor {
         };
         self.clock_origin = None;
         self.last_rapid_until = None;
+        self.verdicts = Arc::default();
         self.recorded_points.clear();
         self.recorded_frames.clear();
         self.runs.clear();

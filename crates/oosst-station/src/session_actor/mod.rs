@@ -76,7 +76,7 @@ pub mod wizard;
 use crate::{camera, diagnostics, history, ServerEvent};
 pub use command::{AudioMeta, Command, CommandError, LibraryJob, NewSessionSpec, StoredJob};
 use episodes::EpisodeTracker;
-use oosst_core::{session::SessionState, settings::Settings, Target};
+use oosst_core::{audio::SoundVerdict, session::SessionState, settings::Settings, Target};
 #[cfg(test)]
 use outbox::{commit_history, light_write_allowed, periodic_write, Saved};
 use outbox::{Outbox, HISTORY_WAIT_KINDS};
@@ -236,6 +236,9 @@ pub struct Actor {
     /// Audio sound events whose `sound` message waits for the envelope
     /// window (FR-SHOT-010): event id and the time of the decision.
     held_sounds: Vec<(u64, Instant)>,
+    /// The verdicts of the user on the sounds of this session since the
+    /// station start, for the shot decider (FR-SHOT-004).
+    verdicts: Arc<Vec<SoundVerdict>>,
     /// Snippets to store with the next commit (FR-SHOT-009).
     pub(crate) pending_snippets: Vec<history::SnippetAttachment>,
     /// Stream records to store with the next commit (FR-DATA-003).
@@ -338,6 +341,7 @@ impl Actor {
             pending_deletes: Vec::new(),
             pending_audio: None,
             held_sounds: Vec::new(),
+            verdicts: Arc::default(),
             pending_snippets: Vec::new(),
             pending_streams: history::StreamRecords::default(),
             perf_drops: storage::PerfDrops::default(),
@@ -579,6 +583,7 @@ impl Actor {
             closed: self.closed_phase(),
             preview_from: self.preview_from(),
             rapid_until: self.last_rapid_until,
+            verdicts: Arc::clone(&self.verdicts),
             ..InputView::from(&self.snapshot)
         }
     }

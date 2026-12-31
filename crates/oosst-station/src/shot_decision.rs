@@ -36,7 +36,7 @@ use oosst_core::audio::event_record::{
 use oosst_core::audio::{
     evaluate, AcceptedHistory, AimingContext, DecisionTiming, DecisionTrigger, FireMode,
     GateDecision, GateInputs, GateParams, GateStatus, Label, RecordedGateInput, RejectReason,
-    SessionGate,
+    SessionGate, SoundVerdict,
 };
 use oosst_core::settings::{SaveSnippets, Settings};
 use serde_json::{json, Value};
@@ -115,6 +115,8 @@ pub struct ShotDecider {
     /// with the levels of another microphone (G5, FR-SHOT-004).
     input_id: Option<String>,
     session_id: Option<String>,
+    /// The verdicts of the user that `history` has (FR-SHOT-004).
+    verdicts: Arc<Vec<SoundVerdict>>,
     trigger_seq: u64,
     synced: Option<Arc<Settings>>,
     /// The newest `audio.env.v1` records, oldest first.
@@ -250,6 +252,13 @@ impl ShotDecider {
         if snapshot.session_id != self.session_id {
             self.history.reset();
             self.session_id.clone_from(&snapshot.session_id);
+            self.verdicts = Arc::default();
+        }
+        if !Arc::ptr_eq(&self.verdicts, &snapshot.verdicts) {
+            self.verdicts = Arc::clone(&snapshot.verdicts);
+            for verdict in self.verdicts.iter() {
+                self.history.judge(verdict);
+            }
         }
         let settings = state.audio.settings();
         while let Some(sound) = state.audio.pop_candidate() {
@@ -398,7 +407,7 @@ impl ShotDecider {
         let sound = &pending.sound;
         let input_id = sound.input_id();
         if input_id != self.input_id {
-            self.history.forget_levels();
+            self.history.forget_levels(sound.onset_us);
             self.input_id = input_id;
         }
         let params = GateParams::from_settings(&settings, pending.fire_mode);
@@ -760,6 +769,7 @@ mod tests {
         metas: Arc<std::sync::Mutex<Vec<AudioMeta>>>,
         envelopes: Envelopes,
         snapshot: Snapshot,
+        verdicts: Arc<Vec<SoundVerdict>>,
     }
 
     fn harness(camera: camera::CameraSettingsStore, patch: Value) -> Harness {
@@ -829,6 +839,7 @@ mod tests {
             metas,
             envelopes,
             snapshot,
+            verdicts: Arc::default(),
         }
     }
 
@@ -848,7 +859,10 @@ mod tests {
         /// Ticks of the input loop until no shot waits for its answer.
         async fn poll_with(&self, decider: &mut ShotDecider, forwarded: Forwarded) {
             loop {
-                let view = InputView::from(&self.snapshot);
+                let view = InputView {
+                    verdicts: Arc::clone(&self.verdicts),
+                    ..InputView::from(&self.snapshot)
+                };
                 let alive = decider
                     .poll(&self.state, &view, true, Some(CAMERA), forwarded)
                     .await;
@@ -1342,6 +1356,48 @@ mod tests {
             .inject_candidate(-10.0, onset + Duration::from_millis(2_100));
         next.poll(&mut decider).await;
         assert_eq!(next.events()[6]["reason_code"], "paused");
+    }
+
+    /// Two loud sounds of a neighbour are accepted before the first own
+    /// shot. The own shots are 13 dB quieter. After the user deletes the two
+    /// shots and counts the rejected sound, G5 accepts the own shots.
+    #[tokio::test]
+    async fn fr_shot_004_deleted_and_counted_sounds_change_the_level_of_g5() {
+        let at = Instant::now();
+        let mut h = harness(store(at, -500, 4_500, steady), json!({}));
+        let mut decider = ShotDecider::default();
+        let shot = |h: &Harness, peak_db, ms| {
+            let onset = at + Duration::from_millis(ms);
+            h.state.audio.inject_candidate(peak_db, onset);
+        };
+        for (peak_db, ms) in [(-2.0, 0), (-2.0, 600), (-15.0, 1_200), (-15.0, 1_800)] {
+            shot(&h, peak_db, ms);
+        }
+        h.poll(&mut decider).await;
+        let events = h.events();
+        assert_eq!(events[2]["accepted"], true, "{}", events[2]);
+        assert_eq!(events[3]["reason_code"], "relative_level", "{}", events[3]);
+        let verdict = |event: usize, peak_db, own_shot| SoundVerdict {
+            onset_us: events[event]["onset_us"].as_i64().expect("onset"),
+            kind: oosst_core::audio::FireKind::Live,
+            peak_db,
+            own_shot,
+        };
+        h.verdicts = Arc::new(vec![
+            verdict(0, -2.0, false),
+            verdict(1, -2.0, false),
+            verdict(3, -15.0, true),
+        ]);
+        for ms in [2_400, 3_000] {
+            shot(&h, -15.0, ms);
+        }
+        shot(&h, -29.0, 3_600);
+        h.poll(&mut decider).await;
+        let events = h.events();
+        assert_eq!(events[4]["accepted"], true, "{}", events[4]);
+        assert_eq!(events[5]["accepted"], true, "{}", events[5]);
+        // The counted sound and the own shots are the new reference.
+        assert_eq!(events[6]["reason_code"], "relative_level", "{}", events[6]);
     }
 
     /// docs/09 §6: the A/V offset of the current calibration version of
