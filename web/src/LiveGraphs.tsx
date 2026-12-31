@@ -7,6 +7,7 @@ import { t } from './i18n';
 import { GRAPH_STRIDE, graphSeries, useLiveView } from './liveView';
 import { canvasColor, chartColors, useShownTheme } from './theme';
 import { useLatest } from './useLatest';
+import { axisNumbers } from './chartNumbers';
 
 interface Props {
   controlMs: number;
@@ -99,6 +100,7 @@ function makePlot(
           labelSize: 14,
           labelFont: '11px sans-serif',
           stroke: chartColors().axis,
+          values: axisNumbers,
           size: 40,
           font: '11px ui-monospace, monospace',
           grid: { stroke: chartColors().gridFaint, width: 1 },

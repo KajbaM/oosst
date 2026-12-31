@@ -250,3 +250,36 @@ test('FR-SET-006 metrics and analysis settings forms change the History charts',
   await expect(charts.locator('.analysis-charts-caption')).toContainText('n = 3');
   await expect(charts.locator('.analysis-charts-caption')).not.toContainText('at least');
 });
+
+test.describe('a browser with German texts', () => {
+  test.use({ locale: 'de-DE' });
+
+  /** `1.000` was one thousand on an axis, next to values such as `1.5`. */
+  test('fr_rep_006: the charts have a decimal point, as all other numbers', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.addInitScript(() => {
+      localStorage.setItem('oosst.v1.view.live.auto_replay', 'false');
+      const drawn = new Set<string>();
+      const fillText = CanvasRenderingContext2D.prototype.fillText;
+      CanvasRenderingContext2D.prototype.fillText = function (text, ...place) {
+        drawn.add(text);
+        fillText.call(this, text, ...(place as [number, number]));
+      };
+      Object.assign(window, { drawn });
+    });
+    await mockHistory(page, []);
+    await page.goto('/');
+    await page.getByRole('tab', { name: 'History' }).click();
+    await page.getByRole('button', { name: new RegExp(TITLE) }).click();
+    const charts = page.getByRole('region', { name: 'Charts' });
+    await expect(charts).toHaveAttribute('data-points', '5');
+    const drawn = () => page.evaluate(() => [...(window as unknown as { drawn: Set<string> }).drawn]);
+    await expect.poll(async () => (await drawn()).some((text) => /^10\.\d+$/.test(text))).toBe(true);
+    // The legend has the values of the point under the pointer.
+    await charts.locator('.u-over').hover();
+    const legend = charts.locator('.u-legend');
+    await expect(legend).toContainText(/\d/);
+    expect(await legend.textContent()).not.toMatch(/\d,\d/);
+    expect((await drawn()).filter((text) => /\d,\d/.test(text))).toEqual([]);
+  });
+});

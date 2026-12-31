@@ -13,7 +13,7 @@ The UI is a **web single-page application** (`oosst-web`). The station serves it
 5. **Timing honesty.** The trace is drawn from sample timestamps. Gaps are shown as gaps. Interpolated pieces are dashed. Latency is shown in the footer.
 6. **Distinct visual identity.** Avoid the generic AI dashboard look (§12).
 7. **Accessibility.** Keyboard operable; WCAG 2.1 AA contrast; a colour-blind-safe trace palette option; all icons have labels or tooltips.
-8. **i18n-ready.** All strings in a message catalogue (ICU MessageFormat). English is the default. Units are metric. Dates use the format of the browser. Numbers always use a decimal point. A number field also takes a decimal comma and shows it as a point (NFR-USA-011, 2026-12-31): a browser with English texts drops the comma, so `4,5` gave 45. The mouse wheel scrolls the page and does not change a number field (NFR-USA-012, 2026-12-31).
+8. **i18n-ready.** All strings in a message catalogue (ICU MessageFormat). English is the default. Units are metric. Dates use the format of the browser. Numbers always use a decimal point, also the axes and the legends of the charts (2026-12-31, `web/src/chartNumbers.ts`). A number field also takes a decimal comma and shows it as a point (NFR-USA-011, 2026-12-31): a browser with English texts drops the comma, so `4,5` gave 45. The mouse wheel scrolls the page and does not change a number field (NFR-USA-012, 2026-12-31).
 
 ### 1.1 Per-client view settings (implementation)
 
