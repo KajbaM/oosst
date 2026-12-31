@@ -159,6 +159,10 @@ Priority: M (Must) · Milestone: M7 · Ref: 13 §11 · Origin: `docs/archive/04-
 - **WHEN** the UI opens at a phone width of 390 px
 - **THEN** it shows the live target, the last shot and the shot table in one column, and the display controls of the target are below the target
 
+#### Scenario: Camera controls on a phone
+- **WHEN** Settings → Camera opens at 390 px in the advanced mode (`web/e2e/settingsGroups.spec.ts`)
+- **THEN** the slider of a control is wider than 150 px, and no text covers its reset button
+
 #### Scenario: Laptop
 - **WHEN** the Live view opens at 1366×768
 - **THEN** the target, the control metrics, the graphs, the shot log and the session controls fit the viewport without page scroll
