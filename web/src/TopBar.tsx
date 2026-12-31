@@ -49,7 +49,7 @@ export default function TopBar({
   streamStatus: StreamStatus | null;
   role: Access['role'];
   snapshot: Snapshot;
-  /** The number of shots that are not deleted. */
+  /** The number of shots of the result, as in the session bar. */
   shots: number;
   onHelp: () => void;
   /** The readiness indicator. */

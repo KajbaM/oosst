@@ -91,7 +91,10 @@ test('FR-SES-005 FR-LIVE-010 free training starts with sighters and the target s
 
   // History shows the mark for a sighter only.
   await page.getByRole('button', { name: 'Close summary' }).click();
+  // The top bar has the shot count of the session bar, without the sighters (FR-UI-007).
+  const count = await page.getByTestId('summary-shots').textContent();
   await page.getByRole('tab', { name: 'History' }).click();
+  await expect(page.getByLabel('Session status')).toHaveText(new RegExp(` · ${count} sh$`));
   await page
     .getByRole('button', { name: /Sighters first/ })
     .first()

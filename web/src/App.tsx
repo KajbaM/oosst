@@ -58,6 +58,7 @@ import NewSessionDialog from './NewSessionDialog';
 import { useNewSession } from './useNewSession';
 import SessionControls from './SessionControls';
 import SessionNotices from './SessionNotices';
+import { headlineTotals } from './SessionRuntime';
 import CoachView from './coach/CoachView';
 import { frameSizeOf } from './previewOrientation';
 import type { CoachPanelContext } from './coach/panels';
@@ -564,7 +565,7 @@ export default function App() {
         streamStatus={streamStatus}
         role={access.role}
         snapshot={snapshot}
-        shots={activeShots.length}
+        shots={headlineTotals(snapshot.summary)?.shots ?? 0}
         onHelp={() => setHelpOpen(true)}
       >
         <ReadinessIndicator

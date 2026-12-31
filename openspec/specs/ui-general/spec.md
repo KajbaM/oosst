@@ -175,6 +175,10 @@ Priority: M (Must) · Milestone: M7 · Ref: 13 §11 · Origin: `docs/archive/04-
 - **WHEN** a session runs and the user opens History at 1366×768 (`web/e2e/responsive.spec.ts`)
 - **THEN** the top bar shows the session status and keeps the height that it has in the Live view, and at 768 px, 1024 px and 1180 px width it needs two rows at most
 
+#### Scenario: Shot count in the top bar
+- **WHEN** a session has sighters and practice shots, and the user opens History (`web/e2e/sighters.spec.ts`)
+- **THEN** the top bar shows the shot count of the session bar, which does not include the sighters
+
 #### Scenario: Live view of the owner on each screen size
 - **WHEN** the owner opens the Live view of a running session at 1366×768, 1180×820, 1024×768, 768×1024 and 390×844 (`web/e2e/responsive.spec.ts`)
 - **THEN** the page has no horizontal scroll, each metric tile and each view tab shows its full text, and the series totals and the loop panel stay on the screen
