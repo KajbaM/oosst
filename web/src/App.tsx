@@ -2,14 +2,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { kind_centers_json } from '../pkg/oosst_wasm';
 import { accessOf, allows, controls, settingsSections } from './access';
 import ReadinessIndicator from './ReadinessIndicator';
-import {
-  READINESS_BANNER_ID,
-  readinessLine,
-  acceptsShotEdits,
-  sessionRuns,
-  topBarIndicator,
-  withReadinessLine,
-} from './readiness';
+import { readinessLine, acceptsShotEdits, sessionRuns, topBarIndicator } from './readiness';
 import { useReadiness } from './readinessPoll';
 import { errorMessage, requestJson } from './api';
 import { useAppSettings } from './appSettings';
@@ -19,11 +12,11 @@ import { formatBytes } from './diagnostics';
 import { HiddenSettingsGroup } from './uiMode';
 import HistoryView from './HistoryView';
 import ToolsView from './tools/ToolsView';
-import { bannerGroup, settingsHash, type SettingsGroup } from './settingsGroups';
+import { settingsHash, type SettingsGroup } from './settingsGroups';
 import { useViewAddress } from './viewAddress';
 import { useAnalysisPreferences } from './analysisPreferences';
-import type { MetricCollection } from './analysisPreferences';
-import { BannerStack, useNotify, type Banner } from './Notifications';
+import { BannerStack, useNotify } from './Notifications';
+import { hiddenBanners, pageBanners } from './pageBanners';
 import NudgePad from './NudgePad';
 import { useScoreMode } from './scoreMode';
 import ShortcutHelp from './ShortcutHelp';
@@ -80,17 +73,12 @@ import type { AimPoint, CameraSettingsSnapshot, Snapshot, Shot, Target } from '.
 
 import { withProjectile } from './targetFace';
 import { useLatest } from './useLatest';
+import { useLiveMetrics } from './useLiveMetrics';
+import { useLiveNotices } from './useLiveNotices';
+import { useTraceTracking } from './useTraceTracking';
 import { useNow } from './useNow';
 import { useLoad } from './useLoad';
 import { useStateOf } from './useStateOf';
-
-/** The banners that a view does not show, although their condition can exist (FR-UI-004). */
-const HIDDEN_OUTSIDE_LIVE = [READINESS_BANNER_ID];
-const HIDDEN_IN_SETTINGS = [READINESS_BANNER_ID, 'calibration'];
-const hiddenBanners = (view: string) =>
-  view === 'live' ? undefined : view === 'settings' ? HIDDEN_IN_SETTINGS : HIDDEN_OUTSIDE_LIVE;
-/** The time from a `shot.metrics_patch` to the read of the stored metrics. */
-const METRIC_PATCH_DELAY_MS = 400;
 
 // The live messages (timers, state, perf) re-render App several times per
 // second during a session. These views re-render only when their props
@@ -138,11 +126,9 @@ export default function App() {
   const [helpOpen, setHelpOpen] = useState(false);
   const [capturingKey, setCapturingKey] = useState(false);
   const [nudgeOpen, setNudgeOpen] = useState(false);
-  const [traceTrackingPct, setTraceTrackingPct] = useState<number | null>(null);
   // The count of the `shot.metrics_patch` messages: an exclusion, a deletion
   // or a kind change gives other shots new values (FR-SES-005).
   const [metricPatches, setMetricPatches] = useState(0);
-  const [readPatches, setReadPatches] = useState(0);
   const [snapshot, setSnapshot] = useState(defaultSnapshot);
   // The user can edit a custom target between two sessions: each session
   // reads its face again. Without a face the target and the trace are empty,
@@ -156,6 +142,7 @@ export default function App() {
   const target = useMemo(() => withProjectile(face, snapshot.projectile_mm), [face, snapshot.projectile_mm]);
   const [sideTab, setSideTab] = useState<ShotsTab>('shots');
   const station = useRef<LiveStation | null>(null);
+  const traceTrackingPct = useTraceTracking(station);
   const [streamStatus, setStreamStatus] = useState<StreamStatus | null>(null);
   // FR-COACH-005: the notes of the session. A new connection reads them again.
   const sessionNotes = useSessionNotes(
@@ -362,80 +349,19 @@ export default function App() {
   // The station corrects the last shot that counts, not an excluded one.
   // After a target swap, the first shot on the new face starts it again.
   const correctedShot = shotsOnFace(countedShots.slice(-1), snapshot.faces, snapshot.target_id).at(0);
-  const metricRevision = lastShot
-    ? Math.min(snapshot.now_us ?? snapshot.elapsed_us, lastShot.t_us + 1_500_001)
-    : 0;
-  const liveShotCount = snapshot.shots.length;
-  // Rejected triggers and station errors are toasts (FR-UI-004, A10).
-  useEffect(() => {
-    if (!triggerNotice) return;
-    notify({
-      tone: 'warn',
-      label: t('app.rejectedShotTrigger'),
-      key: 'trigger',
-      timeoutMs: 6000,
-      text:
-        typeof triggerNotice.level === 'number'
-          ? t('app.shotTriggerRejectedLevel', {
-              level: triggerNotice.level.toFixed(1),
-              reason: triggerNotice.reason,
-            })
-          : t('app.shotTriggerRejected', { reason: triggerNotice.reason }),
-    });
-  }, [triggerNotice, notify]);
-  useEffect(() => {
-    if (error && !creating)
-      notify({ tone: 'error', label: t('app.stationMessage'), key: 'station-error', text: error });
-  }, [error, creating, notify]);
-  useEffect(() => {
-    if (faceError !== null)
-      notify({
-        tone: 'error',
-        label: t('app.stationMessage'),
-        key: 'target-face',
-        text: t('app.targetNotLoaded', { message: faceError }),
-      });
-  }, [faceError, notify]);
-  // Tracking quality of the live trace (FR-TRK-005) for simulator sessions.
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      const trace = station.current?.trace;
-      const quality = trace
-        ? (JSON.parse(trace.tracking_quality_json(10_000)) as { pct: number } | null)
-        : null;
-      setTraceTrackingPct(quality?.pct ?? null);
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, []);
+  useLiveNotices({ trigger: triggerNotice, error: creating ? '' : error, faceError });
   // Shot placement correction: the corrected position of the last shot.
   // Another last shot (or session): leave the correction.
   const [correctionPoint, setCorrectionPoint] = useStateOf<AimPoint | null>(
     `${snapshot.session_id} ${correctedShot?.number}`,
     null,
   );
-  // The station stores the change of a patch first. Patches that follow each
-  // other give one read.
-  useEffect(() => {
-    const timer = window.setTimeout(() => setReadPatches(metricPatches), METRIC_PATCH_DELAY_MS);
-    return () => window.clearTimeout(timer);
-  }, [metricPatches]);
-  const recordedMetrics = useLoad<MetricCollection>(
-    snapshot.session_id && liveShotCount
-      ? `/api/v1/history/sessions/${encodeURIComponent(snapshot.session_id)}/metrics?control_ms=${analysisPreferences.control_ms}`
-      : null,
-    {
-      subject: snapshot.session_id ?? undefined,
-      revision: [
-        snapshot.status,
-        liveShotCount,
-        metricRevision,
-        readPatches,
-        snapshot.corrections?.length,
-      ].join(),
-    },
+  const { metrics: liveMetrics, error: liveMetricsError } = useLiveMetrics(
+    snapshot,
+    lastShot,
+    analysisPreferences.control_ms,
+    metricPatches,
   );
-  const liveMetricsError = recordedMetrics.error;
-  const liveMetrics = liveMetricsError === null ? recordedMetrics.data : null;
   const actions = snapshot.actions;
   // Before the first answer there is no name: another name would be wrong.
   const targetName =
@@ -550,8 +476,9 @@ export default function App() {
     view === 'live' && (!guide || missing === 0) && readiness.readiness
       ? readinessLine(readiness.readiness, formatBytes)
       : null;
-  const banners: Banner[] = withReadinessLine(
-    stationBanners({
+  const banners = pageBanners({
+    view,
+    station: stationBanners({
       doc: status.doc,
       pollError: status.pollError,
       settings: status.settings,
@@ -563,25 +490,9 @@ export default function App() {
       now_ms: now,
     }),
     line,
-  )
-    // The Settings view shows the missing scale and the wizard itself (FR-UI-004).
-    .filter((banner) => !(hiddenBanners(view) ?? []).includes(banner.id))
-    .map((banner) => {
-      if (banner.id === READINESS_BANNER_ID)
-        return line && sections.tab
-          ? { ...banner, action: { label: t('app.openSettings'), onClick: () => openSettings(line.group) } }
-          : banner;
-      // A tablet in full screen has no reload control of its own.
-      if (banner.id === 'version')
-        return {
-          ...banner,
-          action: { label: t('viewError.reload'), onClick: () => window.location.reload() },
-        };
-      const group = bannerGroup(banner.id);
-      return group
-        ? { ...banner, action: { label: t('app.openSettings'), onClick: () => openSettings(group) } }
-        : banner;
-    });
+    settingsTab: sections.tab,
+    openSettings,
+  });
 
   // The Live view and the Coach view use the same props (FR-COACH-001, A2).
   const targetProps: CoachPanelContext['targetView'] = {
