@@ -624,7 +624,7 @@ const en = {
   'wizard.scale.rangeAdvice':
     'Move the camera, or change the lens or the zoom, so that the black disc is 60 px wide or more. The lens calculator gives the focal length.',
   'wizard.scale.unstable':
-    'Unstable detection. The spread of the radius is more than 2 %. Improve the lighting or the focus, then do the step again.',
+    'Unstable detection. The spread of the radius is more than 2 %. Hold the gun still on the target, or improve the lighting or the focus. The wizard continues to measure.',
   'wizard.roll.horizontal':
     'Sweep the muzzle left and right along a horizontal line until the next instruction shows. Make each sweep at least as wide as the black disc.',
   'wizard.roll.vertical':
