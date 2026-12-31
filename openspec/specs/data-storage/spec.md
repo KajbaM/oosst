@@ -123,6 +123,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 19 §3 · Origin: `docs/archive/04-f
 - **WHEN** `record-raw --simulate <scenario> --duration 3 --out <dir>` runs (`crates/oosst-station/tests/record_raw.rs`)
 - **THEN** the folder has `manifest.json` with `schema` `oosst.dataset.v1` and `complete` true, `frames.raw.zst` with 250 to 320 records in time order at 100 fps, and 2.5 s to 3.3 s of audio
 
+#### Scenario: Recording into a folder that has a dataset
+- **WHEN** `record-raw --out <dir>` runs and `<dir>` has a file of a dataset (`crates/oosst-station/tests/record_raw.rs`)
+- **THEN** `record-raw` exits with an error that names the file, and the files of the first recording do not change
+
 #### Scenario: Replay emits the outputs
 - **WHEN** `replay <dir> --emit expected.json` plays a 15 s synthetic recording twice (`crates/oosst-station/tests/replay.rs`)
 - **THEN** each `expected.json` has the shots of the scenario ground truth (`truth.json`) within the docs/19 §3.3 tolerances, the sound decisions and the core version, and the two replays agree within the same tolerances

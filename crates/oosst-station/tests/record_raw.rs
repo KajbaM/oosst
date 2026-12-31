@@ -14,17 +14,20 @@ fn fr_data_009_record_raw_writes_a_complete_dataset() {
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).expect("temporary folder");
     let out = folder.join("dataset");
-    let status = Command::new(env!("CARGO_BIN_EXE_oosst-station"))
-        .args(["record-raw", "--out"])
-        .arg(&out)
-        .args(["--duration", "3", "--simulate", SCENARIO])
-        .env("OOSST_HISTORY_PATH", folder.join("oosst.db"))
-        .env("OOSST_SETTINGS_PATH", folder.join("station-settings.json"))
-        .env("OOSST_APP_SETTINGS_PATH", folder.join("app-settings.json"))
-        .env("OOSST_NO_TRAY", "1")
-        .status()
-        .expect("record-raw runs");
-    assert!(status.success(), "{status}");
+    let record = || {
+        Command::new(env!("CARGO_BIN_EXE_oosst-station"))
+            .args(["record-raw", "--out"])
+            .arg(&out)
+            .args(["--duration", "3", "--simulate", SCENARIO])
+            .env("OOSST_HISTORY_PATH", folder.join("oosst.db"))
+            .env("OOSST_SETTINGS_PATH", folder.join("station-settings.json"))
+            .env("OOSST_APP_SETTINGS_PATH", folder.join("app-settings.json"))
+            .env("OOSST_NO_TRAY", "1")
+            .output()
+            .expect("record-raw runs")
+    };
+    let first = record();
+    assert!(first.status.success(), "{first:?}");
 
     let manifest: serde_json::Value = serde_json::from_str(
         &std::fs::read_to_string(out.join("manifest.json")).expect("manifest"),
@@ -54,6 +57,23 @@ fn fr_data_009_record_raw_writes_a_complete_dataset() {
         .iter()
         .all(|record| record.width > 0 && !record.bytes.is_empty()));
     assert!(out.join("audio.flac").is_file());
+
+    // A second recording into the same folder must not replace the first.
+    let files = || {
+        [
+            "manifest.json",
+            "frames.raw.zst",
+            "audio.flac",
+            "truth.json",
+        ]
+        .map(|name| std::fs::read(out.join(name)).expect(name))
+    };
+    let before = files();
+    let second = record();
+    assert!(!second.status.success(), "{second:?}");
+    let error = String::from_utf8_lossy(&second.stderr).into_owned();
+    assert!(error.contains("Select a new folder"), "{error}");
+    assert!(files() == before, "the first recording changed");
     let _ = std::fs::remove_dir_all(&folder);
 }
 

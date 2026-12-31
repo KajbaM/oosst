@@ -117,6 +117,31 @@ fn us_after(origin: Instant, at: Instant) -> i64 {
     }
 }
 
+/// The files of a dataset folder (docs/19 §3.1).
+const DATASET_FILES: [&str; 5] = [
+    "manifest.json",
+    "frames.raw.zst",
+    "audio.flac",
+    "truth.json",
+    "expected.json",
+];
+
+/// An error when `folder` has a file of a dataset. A new recording would
+/// replace it, and nobody can record the same shots again (FR-DATA-009).
+fn refuse_dataset(folder: &Path) -> Result<(), String> {
+    match DATASET_FILES
+        .iter()
+        .map(|name| folder.join(name))
+        .find(|path| path.exists())
+    {
+        Some(path) => Err(format!(
+            "{} exists. Select a new folder for the recording.",
+            path.display()
+        )),
+        None => Ok(()),
+    }
+}
+
 /// `oosst-station record-raw` (FR-DATA-009): starts a camera session with
 /// the target, waits until the camera delivers frames, records for the
 /// duration through the taps, then ends the session. The station keeps
@@ -129,6 +154,7 @@ pub async fn record_raw(
     scenario: Option<&Path>,
 ) -> Result<Recorded, String> {
     use axum::response::IntoResponse;
+    refuse_dataset(&record.out)?;
     let simulator = state.camera_settings.simulator().cloned();
     let lossless = simulator
         .as_ref()
@@ -321,10 +347,6 @@ pub fn truth_of(
     }
 }
 
-/// `oosst-station replay <DIR> --emit <FILE>` (FR-DATA-009, docs/19 §3.2):
-/// plays the dataset through the simulated devices and the live pipeline,
-/// then writes the shots and the sound decisions. Times are on the dataset
-/// clock (the recorded frame times), so two replays compare directly.
 /// The test hook of `replay` and `record-raw --simulate` that delays the
 /// vision thread of a lossless source by this many µs per frame
 /// (FR-DATA-009, docs/19 §3.2).
@@ -416,6 +438,10 @@ impl ReplayCounts {
     }
 }
 
+/// `oosst-station replay <DIR> --emit <FILE>` (FR-DATA-009, docs/19 §3.2):
+/// plays the dataset through the simulated devices and the live pipeline,
+/// then writes the shots and the sound decisions. Times are on the dataset
+/// clock (the recorded frame times), so two replays compare directly.
 pub async fn replay(
     state: crate::AppState,
     simulator: std::sync::Arc<crate::sim::SimDevices>,
