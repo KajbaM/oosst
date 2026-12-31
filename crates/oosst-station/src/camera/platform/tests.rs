@@ -609,7 +609,7 @@ fn settings_with_frame(arrived_at: std::time::Instant) -> super::super::CameraSe
         replay_vision_delay_us: std::sync::atomic::AtomicU64::new(0),
         fallback_modes: std::sync::RwLock::default(),
         reapply_errors: std::sync::RwLock::default(),
-        usb_limits: std::sync::RwLock::default(),
+        open_modes: std::sync::RwLock::default(),
         test_source: std::sync::Mutex::new(None),
     };
     let mut luma = vec![220; 96 * 96];

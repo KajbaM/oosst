@@ -138,6 +138,34 @@ pub fn suggest_lower_mode(
         .map(|(index, _)| index)
 }
 
+/// The largest part of the processed frame rate that a suggested mode uses.
+/// The rest is for the moments with more work for each frame.
+const PROCESSED_SHARE: f64 = 0.9;
+
+/// The mode with the same format and size and the highest frame rate that a
+/// computer can process, when it processes only `processed_fps` of the
+/// `current` mode (FR-CAP-016). The calibration stays valid with this mode,
+/// and the time for one frame stays the same.
+pub fn suggest_slower_mode(
+    current: &ModeOption,
+    modes: &[ModeOption],
+    processed_fps: f64,
+) -> Option<usize> {
+    let limit = processed_fps * PROCESSED_SHARE;
+    modes
+        .iter()
+        .enumerate()
+        .filter(|(_, mode)| {
+            mode.fourcc == current.fourcc
+                && (mode.width, mode.height) == (current.width, current.height)
+                && mode.fps > 0.0
+                && mode.fps < current.fps
+                && mode.fps <= limit
+        })
+        .max_by(|(_, left), (_, right)| left.fps.total_cmp(&right.fps))
+        .map(|(index, _)| index)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -215,5 +243,26 @@ mod tests {
         assert_eq!(suggest_lower_mode(&modes[1], &modes, 0), None, "unknown");
         let nothing = [mode("YUYV", 640, 480, 30.0)];
         assert_eq!(suggest_lower_mode(&nothing[0], &nothing, 12), None);
+    }
+
+    #[test]
+    fn fr_cap_016_suggests_the_highest_rate_that_the_computer_can_process() {
+        let modes = [
+            mode("MJPG", 640, 480, 100.0),
+            mode("MJPG", 640, 480, 60.0),
+            mode("MJPG", 640, 480, 50.0),
+            mode("MJPG", 640, 480, 30.0),
+            mode("MJPG", 320, 240, 55.0),
+            mode("YUYV", 640, 480, 55.0),
+        ];
+        let suggest = |processed| suggest_slower_mode(&modes[0], &modes, processed);
+        // 61 of 100 frames: 60 fps has no reserve.
+        assert_eq!(suggest(61.0), Some(2));
+        assert_eq!(suggest(67.0), Some(1));
+        assert_eq!(suggest(95.0), Some(1), "never the mode in use");
+        assert_eq!(suggest(34.0), Some(3));
+        assert_eq!(suggest(33.0), None, "no rate fits");
+        assert_eq!(suggest(f64::NAN), None);
+        assert_eq!(suggest_slower_mode(&modes[0], &[], 61.0), None);
     }
 }

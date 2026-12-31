@@ -1,4 +1,5 @@
 import { t } from './i18n';
+import { overloadText } from './overload';
 import type { CameraPerformance } from './types';
 
 /** The rates, the vision time and the loss counters of a running camera (docs/13 §7.1, A10). */
@@ -35,7 +36,7 @@ export default function CameraPerformanceRow({ performance }: { performance: Cam
       )}
       {performance.overload?.warn && (
         <span className="rate-low" data-overload-warning="">
-          {t('banners.computerTooSlow', { pct: performance.overload.pct.toFixed(0) })}
+          {overloadText(performance.overload)}
         </span>
       )}
       {performance.flicker?.warn && (

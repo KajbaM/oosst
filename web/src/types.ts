@@ -465,6 +465,8 @@ export interface CameraOverload {
   pct: number;
   /** The computer is too slow for the camera mode. */
   warn: boolean;
+  /** With the warning: a mode that the computer can process, if the station knows one. */
+  suggested?: string | null;
 }
 
 /** Delivered frame rate against the mode rate (FR-CAP-012). */
