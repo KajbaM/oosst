@@ -112,6 +112,24 @@ test('FR-PRO-003 indicator shows the worst status', async ({ page }) => {
   await expect(button).toHaveAccessibleName('Readiness: Not ready');
 });
 
+test('FR-PRO-003 FR-UI-007 the complete popover is on the screen of a phone', async ({ page }) => {
+  await mockEnded(page);
+  await mockReadiness(page, () => readiness({ microphone: 'fail' }));
+  // With an ended session, the other views show its status after the indicator.
+  for (const width of [390, 640, 740, 820]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const path of ['/', '/#history']) {
+      await page.goto('about:blank');
+      await page.goto(path);
+      await page.getByRole('button', { name: /^Readiness: / }).click();
+      const box = (await popover(page).boundingBox())!;
+      expect(box.x, `${path} at ${width} px`).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width, `${path} at ${width} px`).toBeLessThanOrEqual(width);
+      await expect(popover(page).getByRole('listitem').first()).toBeInViewport({ ratio: 1 });
+    }
+  }
+});
+
 test('FR-PRO-003 while a session runs the indicator shows the input source and opens no popover', async ({
   page,
 }) => {
