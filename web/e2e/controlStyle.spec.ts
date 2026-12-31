@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { openFixtureSession } from './historyFixture';
+import { controlFindings, type Finding } from './layoutChecks';
 import { openSettings } from './settingsNav';
 
 /**
@@ -9,80 +10,6 @@ import { openSettings } from './settingsNav';
  */
 
 const SETTINGS_GROUPS = ['camera', 'detection', 'calibration', 'sound', 'display', 'library', 'station'];
-
-/**
- * The controls that FR-UI-009 does not cover, with the reason. The style
- * check of the web tests (`controlStyle.test.ts`) has the same list.
- */
-const EXEMPT = [
-  // A tab is navigation (docs/13 §2 and §7), not a control of a row.
-  '[role="tab"]',
-  // A session of the History list is a list row with several lines of text.
-  '.history-session',
-  // These buttons show as a link inside a line of text.
-  '.link-button',
-  '.text-action',
-  '.stats-link',
-  '.advanced-changed-show',
-].join(', ');
-
-interface Finding {
-  control: string;
-  height: number;
-  fontFamily: string;
-  fontSize: string;
-}
-
-/** The visible buttons, text and number inputs and selects that do not have the control tokens. */
-async function controlFindings(page: Page): Promise<Finding[]> {
-  return page.evaluate((exempt) => {
-    const root = getComputedStyle(document.documentElement);
-    const height = parseFloat(root.getPropertyValue('--control-height'));
-    const probe = document.createElement('span');
-    probe.style.fontFamily = 'var(--control-font-family)';
-    probe.style.fontSize = 'var(--control-font-size)';
-    document.body.append(probe);
-    const font = getComputedStyle(probe);
-    const [family, size] = [font.fontFamily, font.fontSize];
-    probe.remove();
-    const findings: Finding[] = [];
-    const controls = document.querySelectorAll<HTMLElement>(
-      'button, select, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])',
-    );
-    for (const control of controls) {
-      if (control.closest(exempt)) continue;
-      const box = control.getBoundingClientRect();
-      const style = getComputedStyle(control);
-      if (box.width === 0 || box.height === 0 || style.visibility === 'hidden') continue;
-      if (Math.abs(box.height - height) <= 1 && style.fontFamily === family && style.fontSize === size)
-        continue;
-      const name =
-        control.getAttribute('aria-label') ?? control.textContent?.trim().slice(0, 30) ?? control.className;
-      findings.push({
-        control: `${control.tagName.toLowerCase()}.${[...control.classList].join('.')} "${name}"`,
-        height: Math.round(box.height * 10) / 10,
-        fontFamily: style.fontFamily,
-        fontSize: style.fontSize,
-      });
-    }
-    // Each check box and radio button has the one accent colour.
-    probe.style.color = 'var(--lime)';
-    document.body.append(probe);
-    const accent = getComputedStyle(probe).color;
-    probe.remove();
-    for (const box of document.querySelectorAll<HTMLElement>('input:is([type="checkbox"], [type="radio"])')) {
-      const color = getComputedStyle(box).accentColor;
-      if (color !== accent)
-        findings.push({
-          control: `check box "${box.closest('label')?.textContent?.trim().slice(0, 30)}" ${color}`,
-          height: 0,
-          fontFamily: '',
-          fontSize: '',
-        });
-    }
-    return findings;
-  }, EXEMPT);
-}
 
 test.describe('FR-UI-009 one control style', () => {
   test.use({ viewport: { width: 1280, height: 800 } });

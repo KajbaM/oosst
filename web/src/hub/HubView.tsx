@@ -69,7 +69,7 @@ function AddStation({ onAdded }: { onAdded: () => void }) {
           onChange={(event) => setUrl(event.target.value)}
         />
       </label>
-      <button type="submit" disabled={busy || !url.trim()}>
+      <button type="submit" className="button button-secondary" disabled={busy || !url.trim()}>
         {t('hub.addStation')}
       </button>
       {error && (
@@ -136,16 +136,36 @@ export default function HubView() {
       <header className="hub-toolbar">
         <h1>{t('hub.title')}</h1>
         <nav className="hub-views" aria-label={t('hub.views')}>
-          <button type="button" aria-pressed={view === 'lanes'} onClick={() => setView('lanes')}>
+          <button
+            type="button"
+            className="button button-secondary"
+            aria-pressed={view === 'lanes'}
+            onClick={() => setView('lanes')}
+          >
             {t('hub.viewLanes')}
           </button>
-          <button type="button" aria-pressed={view === 'results'} onClick={() => setView('results')}>
+          <button
+            type="button"
+            className="button button-secondary"
+            aria-pressed={view === 'results'}
+            onClick={() => setView('results')}
+          >
             {t('hub.viewResults')}
           </button>
-          <button type="button" aria-pressed={view === 'history'} onClick={() => setView('history')}>
+          <button
+            type="button"
+            className="button button-secondary"
+            aria-pressed={view === 'history'}
+            onClick={() => setView('history')}
+          >
             {t('hub.viewHistory')}
           </button>
-          <button type="button" aria-pressed={view === 'settings'} onClick={() => setView('settings')}>
+          <button
+            type="button"
+            className="button button-secondary"
+            aria-pressed={view === 'settings'}
+            onClick={() => setView('settings')}
+          >
             {t('hub.viewSettings')}
           </button>
         </nav>
@@ -201,6 +221,7 @@ export default function HubView() {
               <button
                 key={station.station_id}
                 type="button"
+                className="button button-secondary"
                 onClick={() =>
                   document.getElementById(tileId(station.station_id))?.scrollIntoView({ block: 'center' })
                 }
