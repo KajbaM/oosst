@@ -97,6 +97,9 @@ pub async fn list(State(state): State<AppState>) -> Result<Json<Value>, ApiError
         "collect": discovery.collect.json(),
         // The UI compares it with the clock of the browser (FR-HUB-004).
         "time_unix_ms": hub_discovery::now_unix_ms(),
+        // A page that stays open during an update compares it with its own
+        // version (FR-HUB-004).
+        "core_version": oosst_core::VERSION,
     })))
 }
 

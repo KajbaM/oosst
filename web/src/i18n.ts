@@ -42,6 +42,7 @@ const en = {
     'The clock of this lane is {difference} behind the hub. Correct the clock that is wrong.',
   'hub.laneClockAhead':
     'The clock of this lane is {difference} ahead of the hub. Correct the clock that is wrong.',
+  'hub.otherVersion': 'The hub has another version now: this page has {page}, and the hub runs {hub}.',
   'hub.hubClockBehind':
     'The clock of the hub is {difference} behind the clock of this device. Correct the clock that is wrong.',
   'hub.hubClockAhead':
