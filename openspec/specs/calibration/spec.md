@@ -47,6 +47,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 10 §3 · Origin: `docs/archive/04-f
 - **WHEN** the simulated camera is rotated 90 degrees and the user moves the muzzle right, then up
 - **THEN** the wizard proposes rotate 90 and the next check passes with +x then +y
 
+#### Scenario: A lift and a hold are not a move
+- **WHEN** a simulated shooter lifts the gun and holds it for 15 s with a hold of σ = 4 mm, with 2 and 7.2 px/mm in a 1920×1080 image (`crates/oosst-core/src/wizard/tests.rs`)
+- **THEN** the orientation step finds no move; when the shooter also moves the muzzle right and up, by 60 mm and by 35 mm on the target, the step finds +x and +y
+
 #### Scenario: Station stores the orientation from now
 - **WHEN** the station runs the orientation step on a mirrored simulated camera and the user accepts (`crates/oosst-station/tests/calibration_wizard.rs`)
 - **THEN** the proposal is the scenario orientation with `up_ok` true and `right_ok` false, a version with reason `wizard` becomes current, and its version event has a time above 0

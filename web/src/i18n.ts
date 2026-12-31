@@ -574,8 +574,9 @@ const en = {
     'This step is optional. Teach the live shot or the dry shot, then click Accept. You can also skip this step.',
   'wizard.summary': 'Calibration summary',
   'wizard.summaryChanges': 'Changes since the start of the wizard',
-  'wizard.orientation.right': 'Move the muzzle to the right, then hold it still.',
-  'wizard.orientation.up': 'Now move the muzzle up, then hold it still.',
+  'wizard.orientation.right':
+    'Aim at the target and hold still. Then move the muzzle to the right and hold it still. The black disc must stay in the image.',
+  'wizard.orientation.up': 'Now move the muzzle up and hold it still. The black disc must stay in the image.',
   'wizard.orientation.rightMove': 'Right move gives +x',
   'wizard.orientation.upMove': 'Up move gives +y',
   'wizard.orientation.proposal':
