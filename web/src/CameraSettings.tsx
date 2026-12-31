@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { AlertTriangle, Camera, Crosshair, Maximize, Minimize, RefreshCw } from 'lucide-react';
 import AudioSettings from './AudioSettings';
 import CameraControls from './CameraControls';
+import CameraModePicker from './CameraModePicker';
 import DetectionSettings from './DetectionSettings';
 import SettingsForm from './SettingsForm';
 import { FrameWidthContext } from './frameWidth';
@@ -41,7 +42,6 @@ import type {
   CameraCalibration,
   CameraDevice,
   CameraDetection,
-  CameraFrameRate,
   CameraModes,
   CameraModeSetting,
   CameraPerformance,
@@ -63,36 +63,6 @@ import { cameraBackendLabel, noCamerasText, parsePlatform } from './platform';
 /** Enter applies a zero field, as the loss of the focus does. */
 function blurOnEnter(event: KeyboardEvent<HTMLInputElement>) {
   if (event.key === 'Enter') event.currentTarget.blur();
-}
-
-function preferredMode(modes: CameraModes): CameraModeSetting | null {
-  const rank = (fourcc: string) => {
-    if (fourcc === 'GREY' || fourcc === 'Y800') return 0;
-    if (fourcc === 'MJPG') return 1;
-    if (fourcc === 'YUYV') return 2;
-    return 3;
-  };
-  const formats = [...modes.formats].sort((left, right) => rank(left.fourcc) - rank(right.fourcc));
-  for (const format of formats) {
-    const sizes = [...format.sizes].sort((left, right) => {
-      const leftDefault = left.width === 640 && left.height === 480;
-      const rightDefault = right.width === 640 && right.height === 480;
-      if (leftDefault !== rightDefault) return leftDefault ? -1 : 1;
-      return right.width * right.height - left.width * left.height;
-    });
-    for (const size of sizes) {
-      const rate = [...size.frame_rates].sort((left, right) => right.fps - left.fps)[0];
-      if (rate)
-        return {
-          fourcc: format.fourcc,
-          width: size.width,
-          height: size.height,
-          interval_numerator: rate.interval_numerator,
-          interval_denominator: rate.interval_denominator,
-        };
-    }
-  }
-  return null;
 }
 
 type ThresholdMode = 'otsu' | 'adaptive' | 'fixed';
@@ -140,62 +110,6 @@ function identityText(device: CameraDevice): string[] {
   if (identity?.usb_port) items.push(t('camera.port', { usb_port: identity.usb_port }));
   if (device.usb_speed_mbps) items.push(t('camera.usbSpeed', { usb_speed_mbps: device.usb_speed_mbps }));
   return items;
-}
-
-function modeText(mode: CameraModeSetting): string {
-  const fps = mode.interval_denominator / Math.max(mode.interval_numerator, 1);
-  return t('camera.modeLabel', {
-    fourcc: mode.fourcc.trim(),
-    width: mode.width,
-    height: mode.height,
-    fps: fps.toFixed(fps % 1 === 0 ? 0 : 2),
-  });
-}
-
-/** Bandwidth estimate of the chosen mode and a lower mode when it does not fit (FR-CAP-002). */
-function BandwidthNote({
-  rate,
-  usb,
-  onUse,
-}: {
-  rate: CameraFrameRate | null;
-  usb: CameraModes['usb'];
-  onUse: (mode: CameraModeSetting) => void;
-}) {
-  const bandwidth = rate?.bandwidth;
-  if (!bandwidth || bandwidth.estimate_mb_s === null) return null;
-  const link = usb?.speed_mbps
-    ? t('camera.mbitSUsbLink', { speed_mbps: usb.speed_mbps })
-    : t('camera.usbLinkSpeedUnknown');
-  const budget =
-    bandwidth.budget_mb_s !== null
-      ? t('camera.budgetSuffix', { budget_mb_s: bandwidth.budget_mb_s.toFixed(1) })
-      : '';
-  const level =
-    bandwidth.level === 'insufficient'
-      ? t('camera.notEnoughUsbBandwidth')
-      : bandwidth.level === 'tight'
-        ? t('camera.usbBandwidthTightOther')
-        : '';
-  return (
-    <div
-      className={`bandwidth-note bandwidth-${bandwidth.level}`}
-      role="status"
-      aria-label={t('camera.usbBandwidth')}
-    >
-      {t('camera.bandwidthAbout')} {bandwidth.estimate_mb_s.toFixed(1)} {t('camera.mbPerS')}
-      {budget} ({link}){level}
-      {bandwidth.suggested && (
-        <button
-          type="button"
-          className="button button-secondary"
-          onClick={() => bandwidth.suggested && onUse(bandwidth.suggested)}
-        >
-          {t('camera.use', { modeText: modeText(bandwidth.suggested) })}
-        </button>
-      )}
-    </div>
-  );
 }
 
 /** The Settings parts that the role can use (FR-NET-003); the station checks each request. */
@@ -305,7 +219,9 @@ export default function CameraSettings({
     { revision },
   );
   const modes = modeList.data;
-  const activeMode = (modes?.fallback_mode ?? savedSettings?.modes[deviceId]) || null;
+  // Without a saved mode, no capture opened the camera before.
+  const savedMode = savedSettings?.modes[deviceId] ?? modes?.fallback_mode ?? null;
+  const activeMode = savedMode && (modes?.start_mode ?? savedMode);
   // The settings in % of the image width use the width of this mode.
   const frameWidth = selectedDevice?.available ? (activeMode?.width ?? null) : null;
   const radiusLimits = useRadiusLimits(frameWidth);
@@ -313,7 +229,7 @@ export default function CameraSettings({
   const [nextChoice, setNextChoice] = useStateOf<CameraModeSetting | null>(deviceId, null);
   // A camera can answer after seconds, when the page shows another one.
   const page = useLatest({ deviceId, setNextChoice, changeModes: modeList.replace });
-  const modeChoice = nextChoice ?? activeMode ?? (modes && preferredMode(modes));
+  const modeChoice = nextChoice ?? activeMode ?? modes?.start_mode ?? null;
   // A saved camera that is not connected keeps its scale lock.
   const calibration = savedSettings?.calibrations[`${deviceId}|${targetId}`] ?? null;
   const zeros = [calibration?.zero_x_mm ?? 0, calibration?.zero_y_mm ?? 0].map(String);
@@ -338,18 +254,6 @@ export default function CameraSettings({
       app.error ??
       modeList.error ??
       performance.error);
-  const selectedFormat = modes?.formats.find((format) => format.fourcc === modeChoice?.fourcc) ?? null;
-  const selectedSize =
-    selectedFormat?.sizes.find(
-      (size) => size.width === modeChoice?.width && size.height === modeChoice?.height,
-    ) ?? null;
-  const selectedRate =
-    selectedSize?.frame_rates.find(
-      (rate) =>
-        rate.interval_numerator === modeChoice?.interval_numerator &&
-        rate.interval_denominator === modeChoice?.interval_denominator,
-    ) ?? null;
-
   function rescan() {
     setError('');
     setScans((count) => count + 1);
@@ -413,7 +317,7 @@ export default function CameraSettings({
       );
       stored.replace((shown) => ({ ...shown, modes: { ...shown.modes, [deviceId]: actual } }));
       if (page.current.deviceId === deviceId) {
-        page.current.changeModes((shown) => ({ ...shown, fallback_mode: null }));
+        page.current.changeModes((shown) => ({ ...shown, fallback_mode: null, start_mode: actual }));
         setError('');
       }
       // A running preview continues: the station keeps its stream.
@@ -487,51 +391,6 @@ export default function CameraSettings({
       setError('');
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : t('camera.couldNotSaveZero'));
-    }
-  }
-
-  function chooseFormat(fourcc: string) {
-    const format = modes?.formats.find((candidate) => candidate.fourcc === fourcc);
-    const size =
-      format?.sizes.find((candidate) => candidate.width === 640 && candidate.height === 480) ??
-      format?.sizes[0];
-    const rate = size?.frame_rates[0];
-    if (!format || !size || !rate) return;
-    void applyMode({
-      fourcc,
-      width: size.width,
-      height: size.height,
-      interval_numerator: rate.interval_numerator,
-      interval_denominator: rate.interval_denominator,
-    });
-  }
-
-  function chooseSize(sizeKey: string) {
-    const [width, height] = sizeKey.split('x').map(Number);
-    const size = selectedFormat?.sizes.find(
-      (candidate) => candidate.width === width && candidate.height === height,
-    );
-    const rate = size?.frame_rates[0];
-    if (!size || !rate || !modeChoice) return;
-    void applyMode({
-      ...modeChoice,
-      width: size.width,
-      height: size.height,
-      interval_numerator: rate.interval_numerator,
-      interval_denominator: rate.interval_denominator,
-    });
-  }
-
-  function chooseFrameRate(rateKey: string) {
-    const rate = selectedSize?.frame_rates.find(
-      (candidate) => `${candidate.interval_numerator}/${candidate.interval_denominator}` === rateKey,
-    );
-    if (rate && modeChoice) {
-      void applyMode({
-        ...modeChoice,
-        interval_numerator: rate.interval_numerator,
-        interval_denominator: rate.interval_denominator,
-      });
     }
   }
 
@@ -927,89 +786,13 @@ export default function CameraSettings({
                 />
 
                 {sections.cameraDevice && (
-                  <section className="settings-band modes-band">
-                    <div className="settings-section-heading">
-                      <span className="settings-section-icon">
-                        <Camera size={17} />
-                      </span>
-                      <div>
-                        <h2>{t('camera.captureMode')}</h2>
-                      </div>
-                    </div>
-                    {!modes || !modeChoice ? (
-                      <div className="settings-empty">
-                        {t(modeList.error ? 'camera.couldNotReadModes' : 'camera.loadingCameraModes')}
-                      </div>
-                    ) : (
-                      <div className="mode-picker-grid">
-                        <label>
-                          {t('camera.pixelFormat')}
-                          <select
-                            value={modeChoice.fourcc}
-                            onChange={(event) => chooseFormat(event.target.value)}
-                          >
-                            {modes.formats.map((format) => (
-                              <option key={format.fourcc} value={format.fourcc}>
-                                {format.description} · {format.fourcc}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                        <label>
-                          {t('camera.resolution')}
-                          <select
-                            value={`${modeChoice.width}x${modeChoice.height}`}
-                            onChange={(event) => chooseSize(event.target.value)}
-                          >
-                            {(selectedFormat?.sizes ?? []).map((size) => (
-                              <option
-                                key={`${size.width}x${size.height}`}
-                                value={`${size.width}x${size.height}`}
-                              >
-                                {size.width} × {size.height}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                        <label>
-                          {t('camera.frameRate')}
-                          <select
-                            value={`${modeChoice.interval_numerator}/${modeChoice.interval_denominator}`}
-                            onChange={(event) => chooseFrameRate(event.target.value)}
-                          >
-                            {(selectedSize?.frame_rates ?? []).map((rate) => (
-                              <option
-                                key={`${rate.interval_numerator}/${rate.interval_denominator}`}
-                                value={`${rate.interval_numerator}/${rate.interval_denominator}`}
-                              >
-                                {t('camera.rateOption', {
-                                  fps: rate.fps.toFixed(rate.fps % 1 === 0 ? 0 : 2),
-                                  range: rate.range ? ` · ${rate.range}` : '',
-                                })}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                        <BandwidthNote
-                          rate={selectedRate}
-                          usb={modes.usb}
-                          onUse={(mode) => void applyMode(mode)}
-                        />
-                        <div className="active-mode-note">
-                          {activeMode
-                            ? t('camera.activeFps', {
-                                fourcc: activeMode.fourcc,
-                                width: activeMode.width,
-                                height: activeMode.height,
-                                value: (
-                                  activeMode.interval_denominator / activeMode.interval_numerator
-                                ).toFixed(1),
-                              })
-                            : t('camera.modeNotYetApplied')}
-                        </div>
-                      </div>
-                    )}
-                  </section>
+                  <CameraModePicker
+                    modes={modes}
+                    choice={modeChoice}
+                    active={activeMode}
+                    failed={Boolean(modeList.error)}
+                    onMode={(mode) => void applyMode(mode)}
+                  />
                 )}
               </>
             )}

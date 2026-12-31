@@ -5,7 +5,7 @@
 //! every call goes to the platform adapter (V4L2 on Linux).
 
 use super::{platform, CameraControl, CameraDevice, CameraModeSetting, CameraSettingsStore};
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::{collections::BTreeMap, sync::Arc};
 
 /// The simulator devices when `id` is the simulated camera; an error for
@@ -35,7 +35,7 @@ pub fn enumerate(settings: &CameraSettingsStore) -> Result<Vec<CameraDevice>, St
     }
 }
 
-pub fn modes(id: &str, settings: &CameraSettingsStore) -> Result<Value, String> {
+fn mode_report(id: &str, settings: &CameraSettingsStore) -> Result<Value, String> {
     match simulator_for(settings, id)? {
         Some(simulator) => {
             simulator.wait_for_answer();
@@ -43,6 +43,22 @@ pub fn modes(id: &str, settings: &CameraSettingsStore) -> Result<Value, String> 
         }
         None => platform::modes(id, settings).map(super::mode_choice::without_repeats),
     }
+}
+
+/// The modes for the clients (docs/17 §4.1): `start_mode` is the mode that
+/// the camera uses or opens in, and `fallback_mode` is the mode in use when
+/// the camera lost its saved mode. `start_mode` is `null` for a camera that
+/// reports no mode.
+pub fn modes(id: &str, settings: &CameraSettingsStore) -> Result<Value, String> {
+    let mut report = mode_report(id, settings)?;
+    let fallback = settings.fallback_mode(id);
+    let start = fallback.clone().or_else(|| {
+        let wanted = &settings.tracking.app.load().camera;
+        super::mode_choice::start(&report, &settings.saved_modes(id), wanted)
+    });
+    report["fallback_mode"] = json!(fallback);
+    report["start_mode"] = json!(start);
+    Ok(report)
 }
 
 /// Selects a camera mode. The simulated camera has the scenario rate
@@ -478,6 +494,44 @@ mod tests {
         assert_eq!(store.mode_fallback("a"), Some((fast, slow)));
         store.forget_fallback_mode("a");
         assert_eq!(store.mode_fallback("a"), None);
+    }
+
+    /// FR-CAP-002 "Mode that the Camera page shows": the station tells the
+    /// mode that the camera opens in, also before the first capture.
+    #[test]
+    fn fr_cap_002_the_mode_list_has_the_mode_that_the_camera_opens_in() {
+        let scenario =
+            oosst_core::simulator::scenario::Scenario::from_json(SCENARIO).expect("scenario");
+        let simulator =
+            crate::sim::SimDevices::new(scenario, "basic_ap10.json".into()).expect("devices");
+        let store = CameraSettingsStore::simulated(Arc::clone(&simulator));
+        let id = crate::sim::CAMERA_ID;
+        let start = || modes(id, &store).expect("modes")["start_mode"].clone();
+        let all = simulator.modes();
+        let fps = |mode: &CameraModeSetting| {
+            f64::from(mode.interval_denominator) / f64::from(mode.interval_numerator)
+        };
+        let fastest = all
+            .iter()
+            .max_by(|a, b| fps(a).total_cmp(&fps(b)))
+            .expect("mode");
+        let slowest = all
+            .iter()
+            .min_by(|a, b| fps(a).total_cmp(&fps(b)))
+            .expect("mode");
+        assert_eq!(start(), json!(fastest), "no saved mode");
+        store.save_mode(id, slowest.clone()).expect("saved mode");
+        assert_eq!(start(), json!(slowest), "the saved mode");
+        store.set_fallback_mode(id, Some(fastest.clone()));
+        assert_eq!(start(), json!(fastest), "the mode in use");
+        // Another camera had this mode.
+        store.set_fallback_mode(id, None);
+        let foreign = CameraModeSetting {
+            width: 1,
+            ..slowest.clone()
+        };
+        store.save_mode(id, foreign).expect("saved mode");
+        assert_eq!(start(), json!(fastest), "a mode that the camera lost");
     }
 
     /// FR-CAP-002: the user selects the mode in which the camera already

@@ -257,7 +257,7 @@ test('FR-SET-013 the preview window follows a new image size', async ({ page }) 
     const real = (await (await route.fetch()).json()) as object;
     const size = run === 1 ? { width: 640, height: 480 } : { width: 1280, height: 720 };
     const mode = { fourcc: 'MJPG', interval_numerator: 1, interval_denominator: 100, ...size };
-    await route.fulfill({ json: { ...real, fallback_mode: mode } });
+    await route.fulfill({ json: { ...real, start_mode: mode } });
   });
   await page.goto(`${base}/preview`);
   const frame = page.locator('[style*="--preview-aspect"]');
