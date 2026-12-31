@@ -212,6 +212,10 @@ Priority: M (Must) · Milestone: M8 · Ref: 16 §7 · Origin: `docs/archive/04-f
 - **WHEN** the user imports a file of a session that the library has with other content
 - **THEN** the station answers 409 `conflict` with both titles and start times, and the History view asks "Replace", "Copy" or "Cancel"; Replace imports again with `on_conflict=replace` and the stored session is replaced; Cancel changes nothing
 
+#### Scenario: File of a deleted session
+- **WHEN** the user deletes a session in History, and imports its file before the end of the undo time (`crates/oosst-station/tests/session_archive.rs`)
+- **THEN** the station imports the session without the conflict question, and the session stays in the History list after the undo time
+
 #### Scenario: File without the heart rate of the stored session
 - **WHEN** the stored session has physiology streams, and the user imports a normal export of it, which has none (NFR-SEC-006), first unchanged and then with another title and Replace (`crates/oosst-station/src/history/tests_sensors.rs`)
 - **THEN** the first import is `identical`, and after Replace the session has the new title and its stored physiology streams

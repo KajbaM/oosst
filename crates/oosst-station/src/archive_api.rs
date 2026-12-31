@@ -132,9 +132,16 @@ pub async fn import(
             ))
         }
     };
-    import_bytes(&state, body, None, on_conflict)
-        .await
-        .map(Json)
+    let answer = import_bytes(&state, body.clone(), None, on_conflict).await;
+    // The rows of a deleted session stay until the end of the undo time. The
+    // user does not see that session, so there is no conflict to decide.
+    let deleted = matches!(&answer, Err(error) if error.details["deleted"] == true);
+    if deleted {
+        return import_bytes(&state, body, None, archive::OnConflict::Replace)
+            .await
+            .map(Json);
+    }
+    answer.map(Json)
 }
 
 /// Imports the `.oosst` file `body` into the library (FR-DATA-005). The

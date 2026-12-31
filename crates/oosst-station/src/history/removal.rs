@@ -82,6 +82,21 @@ pub(super) fn restore(connection: &Connection, id: &str) -> Result<Value, String
     Ok(json!({"id": id, "status": status}))
 }
 
+/// True for a session deleted from History whose rows are still in the
+/// library. The user sees it in no list.
+pub(super) fn can_restore(connection: &Connection, id: &str) -> Result<bool, String> {
+    connection
+        .query_row(
+            &format!(
+                "SELECT status='discarded' AND {SNAPSHOT_STATUS} IN ('ended','recovered')
+                FROM session WHERE id=?1"
+            ),
+            [id],
+            |row| row.get(0),
+        )
+        .map_err(error)
+}
+
 /// The sessions deleted from History whose undo window has expired.
 pub(super) fn expired(connection: &Connection) -> Result<Vec<String>, String> {
     connection
