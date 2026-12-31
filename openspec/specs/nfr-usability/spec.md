@@ -222,3 +222,16 @@ Priority: S (Should) · Milestone: M9 · Ref: 13 §1.2
 #### Scenario: Any view
 - **WHEN** a read of a view fails, also when the view reads its data only one time (`web/src/useLoad.test.ts`)
 - **THEN** the view shows the error, it reads again, and a good answer removes the error and ends the reads
+
+### Requirement: NFR-USA-011 A number field takes a decimal comma
+Each number field SHALL accept a decimal comma that the user types or pastes, and SHALL show a decimal point in its place. The field SHALL NOT drop the comma without a message, because the value is then wrong by a factor of 10 or more. This SHALL NOT depend on the language of the browser.
+
+Priority: M (Must) · Milestone: M9 · Ref: 13 §1
+
+#### Scenario: Comma from a keyboard
+- **WHEN** the user types `4,5` and then `-1,25` in a number field of a browser with English texts (`web/e2e/tools.spec.ts`)
+- **THEN** the field has the values 4.5 and -1.25
+
+#### Scenario: Comma in a longer text
+- **WHEN** the keyboard of a phone or a paste gives `7,25` in one step (`web/e2e/tools.spec.ts`)
+- **THEN** the field has the value 7.25
