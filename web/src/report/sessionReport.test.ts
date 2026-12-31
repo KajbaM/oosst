@@ -162,6 +162,17 @@ describe('FR-PAR-015 PDF session report', () => {
     expect(all.filter((line) => line.startsWith('x')).join('')).toHaveLength(300);
   });
 
+  it('fr_ses_004_the_name_of_a_stage_does_not_cover_the_total', () => {
+    const names = ['Phase 3 (Precision stage), Match series 1', 'A name of a stage '.repeat(12)];
+    const info = names.map((name) => [name, '241.1'] as [string, string]);
+    const [page] = reportPages({ ...input(1), info }, new Set<ReportSection>(['info']));
+    const items = page.primitives.flatMap((item) => (item.kind === 'text' ? [item] : []));
+    const totals = items.filter((item) => item.text === '241.1');
+    expect(totals).toHaveLength(2);
+    for (const item of items.filter((text) => text.size === 3 && text.text !== '241.1'))
+      expect(item.x + textWidth(item.text, item.size)).toBeLessThan(totals[0].x);
+  });
+
   it('fr_par_015_long_info_values_break_in_their_column', () => {
     const report = { ...input(1), info: [['Notes', 'warm hall '.repeat(40)]] as [string, string][] };
     const pages = reportPages(report, new Set<ReportSection>(['info']));

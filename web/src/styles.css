@@ -3224,6 +3224,13 @@ td {
 .summary-statistics {
   margin: 14px 0;
 }
+/* On a phone, the long name of a stage gets more lines, so the first values stay visible. */
+@media (max-width: 520px) {
+  .summary-statistics tr[data-scope] td:first-child {
+    min-width: 130px;
+    white-space: normal;
+  }
+}
 
 /* Settings > Devices: one card per input (FR-EXT-006, docs/18 §7). */
 .device-cards {

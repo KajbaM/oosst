@@ -6,7 +6,7 @@
 import { result_shot_kind, session_statistics_json, shot_counts_in_statistics } from '../pkg/oosst_wasm';
 import { t } from './i18n';
 import type { SessionStatistics } from './sessionStatistics';
-import type { Shot } from './types';
+import type { SessionSummary, Shot } from './types';
 
 export type SeriesStatistics = SessionStatistics['series'][number];
 
@@ -114,16 +114,29 @@ export function namesPhase(series: SeriesStatistics, all: SeriesStatistics[]): b
   return all.some((other) => other.kind === series.kind && (other.run ?? 0) !== (series.run ?? 0));
 }
 
+export type Phases = SessionSummary['phases'];
+
+/**
+ * The number and the name of the phase of the engine run `run`, for example
+ * "2 (Match)". Two phases of a session can have the same name. A session
+ * without a summary has only the number.
+ */
+export function phaseText(run: number, phases: Phases): string {
+  const label = phases.find((phase) => phase.run === run)?.label;
+  return label ? t('stats.phaseName', { phase: run + 1, label }) : String(run + 1);
+}
+
 /**
  * The title of a series: "Series 2", or "Sighter series 1" for sighters.
  * With series of the same kind in more phases of `all`, the title has the
- * phase too: "Phase 3, Match series 1".
+ * phase too: "Phase 3, Match series 1". With the `phases` of the session
+ * summary, it has the name of the phase: "Phase 3 (Precision stage), Match series 1".
  */
-export function seriesTitle(series: SeriesStatistics, all: SeriesStatistics[]): string {
+export function seriesTitle(series: SeriesStatistics, all: SeriesStatistics[], phases: Phases = []): string {
   const index = series.series_index ?? series.number;
   if (namesPhase(series, all))
     return t('stats.scope.series', {
-      phase: (series.run ?? 0) + 1,
+      phase: phaseText(series.run ?? 0, phases),
       kind: t(`shot.kind.${series.kind ?? 'practice'}`),
       index,
     });
