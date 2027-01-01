@@ -74,7 +74,16 @@ export default function SettingsNav({
 }) {
   const [mode] = useUiMode();
   const groups = visibleGroups(mode);
+  const list = useRef<HTMLDivElement>(null);
   const tabs = useRef<Partial<Record<SettingsGroup, HTMLButtonElement | null>>>({});
+
+  // On a narrow screen the list is a row that scrolls. Only the row moves, not the page.
+  useEffect(() => {
+    const [row, tab] = [list.current, tabs.current[group]];
+    if (!row || !tab) return;
+    const [view, box] = [row.getBoundingClientRect(), tab.getBoundingClientRect()];
+    row.scrollLeft += (box.left + box.right - view.left - view.right) / 2;
+  }, [group]);
 
   function keyDown(event: KeyboardEvent<HTMLButtonElement>) {
     const next = groupForKey(groups, group, event.key);
@@ -86,6 +95,7 @@ export default function SettingsNav({
 
   return (
     <div
+      ref={list}
       className="settings-nav"
       role="tablist"
       aria-orientation="vertical"
