@@ -308,6 +308,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 16 §4.7 · Origin: `docs/archive/04
 - **WHEN** the station cannot write its settings file, and a client changes a control value, the mode or the selected camera (`crates/oosst-station/src/camera/devices.rs`)
 - **THEN** the client gets the error, and the current profile keeps its camera, mode and control values
 
+#### Scenario: Control change during a change of the profile
+- **WHEN** one client changes the name of the current equipment profile, and another client changes a camera control at the same time (`crates/oosst-station/src/ws_settings_race_tests.rs`)
+- **THEN** the profile has the new name and the new control value, in the library and for the next open of the camera
+
 #### Scenario: Read of the controls during a capture
 - **WHEN** a capture of the camera runs, and a client reads the control list or the device list (`crates/oosst-station/src/camera/devices.rs`)
 - **THEN** the station writes no value to the camera, and a control whose value was not applied at the last open still has its re-apply error

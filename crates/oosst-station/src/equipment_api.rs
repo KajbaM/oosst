@@ -89,6 +89,12 @@ pub async fn update(
     Json(patch): Json<EquipmentPatch>,
 ) -> Result<Json<Value>, ApiError> {
     let patch = patch.validate(false).map_err(ApiError::invalid)?;
+    // The row can be older than the camera part in memory: a client can
+    // change a camera control at the same time (FR-CAP-007).
+    let camera = match &patch.camera {
+        Some(_) => CameraPart::Stored,
+        None => CameraPart::Kept,
+    };
     // The lock keeps the stored profile and the equipment layer the same: a
     // settings patch between the two steps would lose one of the changes.
     let _layers = LAYERS.lock().await;
@@ -101,7 +107,7 @@ pub async fn update(
         return Err(not_found());
     }
     if current_id(&state).as_deref() == Some(id.as_str()) {
-        activate_row(&state, &row)
+        activate_row(&state, &row, camera)
             .await
             .map_err(ApiError::internal)?;
     }
@@ -295,9 +301,18 @@ pub async fn activate(state: &AppState, id: &str) -> Result<Option<Value>, Strin
         .await
         .map_err(|error| error.to_string())??;
     if let Some(row) = &row {
-        activate_row(state, row).await?;
+        activate_row(state, row, CameraPart::Stored).await?;
     }
     Ok(row)
+}
+
+/// The camera part that a profile gets in [`activate_row`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CameraPart {
+    /// The camera part of the stored row.
+    Stored,
+    /// The profile is current and keeps its camera part in memory.
+    Kept,
 }
 
 /// Makes the profile `row` current. The caller holds [`LAYERS`]. Its detection and audio
@@ -306,7 +321,7 @@ pub async fn activate(state: &AppState, id: &str) -> Result<Option<Value>, Strin
 /// another profile loads its shot fingerprints and forgets the accepted
 /// shots for training (FR-SHOT-005). A change of the current profile keeps
 /// the fingerprints in memory, because they are the stored values.
-async fn activate_row(state: &AppState, row: &Value) -> Result<(), String> {
+async fn activate_row(state: &AppState, row: &Value, part: CameraPart) -> Result<(), String> {
     let id = row["id"].as_str().unwrap_or_default();
     let former = current_id(state);
     let changed = former.as_deref() != Some(id);
@@ -349,7 +364,10 @@ async fn activate_row(state: &AppState, row: &Value) -> Result<(), String> {
     let turn = crate::calibration_sync::turn(state).await;
     // The profile is current in memory also when the settings file save
     // fails, so its fingerprints apply in both cases.
-    let selected = state.camera_settings.set_equipment(id, camera);
+    let selected = match part {
+        CameraPart::Kept if !changed => Ok(()),
+        _ => state.camera_settings.set_equipment(id, camera),
+    };
     // The gun type gives the fire mode of live shots (FR-PRO-002).
     state
         .audio
@@ -482,7 +500,7 @@ pub async fn start(state: &AppState) -> Result<(), String> {
         };
         row = history.writer().equipment_update(id, patch).await?;
     }
-    activate_row(state, &row).await
+    activate_row(state, &row, CameraPart::Stored).await
 }
 
 /// Applies the profiles and the calibration versions of a restored library
