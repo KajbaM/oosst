@@ -53,7 +53,7 @@ See `11-metrics-and-analytics.md` §2 for the formulas.
 | **DA** | Shot distance metric. Default: target centre → shot. Configurable to average aiming point → shot, or MPI → shot (trainer documentation differs; `11` §2.3). |
 | **AAP** | Average aiming point: mean aim position over the control interval |
 | **L** | Trace length (mm) within the control interval (L250 = trace length in the S2 window, 250 ms by default) |
-| **Control time / control interval** | The window before the shot used for 10.0, 10a0, L and AAP. S1 always uses the last 1.0 s (default 1.0 s) |
+| **Control time / control interval** | The window before the shot (default 1.0 s) used for 10.0, 10a0, L and AAP. S1 always uses the last 1.0 s. |
 | **Coordination curve** | Mean distance-from-centre R(t) across shots, aligned at the shot. A steep rise in the last 0.2 s means poor release timing. |
 | **Shift curve** | The score the shot would have had if released Δ ms earlier or later |
 | **Auto-replay** | Automatic replay of a shot's trace right after the shot (classic trainer behaviour) |
@@ -101,6 +101,8 @@ See `11-metrics-and-analytics.md` §2 for the formulas.
 |---|---|
 | **Station** | The native OOSST application. It owns devices, processing and storage, and serves the UI. |
 | **Client** | Any browser connected to the station: shooter display, coach, viewer. |
+| **Lane** | One firing point with its own station. The station has a lane name and a lane number (FR-PAR-019). |
+| **Hub** | OOSST in the mode `--hub`, without a camera. It shows the lanes of a range and controls them (`14` §7, ADR-023). |
 | **Owner / coach / viewer** | Client roles with different rights (`17` §2). |
 | **Pairing** | Authorising a LAN device with a PIN or QR code. |
 | **Core (`oosst-core`)** | The pure domain library, compiled to native code and to WASM. |

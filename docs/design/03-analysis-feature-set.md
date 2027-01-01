@@ -1,10 +1,8 @@
 # 03 — Analysis Feature Set
 
-> **Moved.** The FR-PAR requirements of §10 live in `openspec/specs/analysis-parity/spec.md` and in the milestone changes. The tables stay as parity analysis only.
-
 The user's requirement: cover the analysis functions that established optical shooting trainers provide. This document lists those functions, as described in public product documentation, in neutral terms. Each feature is mapped to OOSST requirements, with its status: **v1** (in release 1.0), **later** (post-1.0 milestone), **n/a** (not applicable to OOSST's hardware or scope), or **better** (OOSST intentionally goes further).
 
-Requirements marked `FR-PAR-*` are listed in §10 of this document. All requirement ids, `FR-PAR-*` included, are defined in `openspec/specs/`.
+All requirement ids are defined in `openspec/specs/`. §10 lists the `FR-PAR-*` requirements, which come from this analysis.
 
 ---
 
@@ -13,7 +11,7 @@ Requirements marked `FR-PAR-*` are listed in §10 of this document. All requirem
 | Conventional term | OOSST | Status |
 |---|---|---|
 | Optical sensor clamped to the barrel, tracking the aim point relative to the target; microphone in the sensor detects the click | Same principle with any UVC camera plus a mic (`06`) | v1 |
-| Camera models (MX-W2, Basic) read an ordinary evenly lit paper target (≥ 1000 lux recommended); older models use an IR target frame | Paper target only; IR flood optional (`06` §5.3) | v1 / IR frame n/a |
+| Camera models read an ordinary evenly lit paper target (≥ 1000 lux recommended); older models use an IR target frame | Paper target only; IR flood optional (`06` §5.3) | v1 / IR frame n/a |
 | Adjustable lens, real distance 2.5 m and up, simulated distance up to 1000 m | Any lens and FOV; scaled targets; nominal coordinates (`10` §5, §7) | v1 |
 | Live ammunition supported | Dry, air and .22 (centre fire with calibre override) | v1 |
 | Sampling rate unpublished (a forum claim says ~200 Hz) | 100–250 fps, documented, shown live | better |
@@ -32,7 +30,7 @@ Requirements marked `FR-PAR-*` are listed in §10 of this document. All requirem
 | Biathlon application (5 plates, series, standing/prone) | Out of scope (moving between plates); custom targets cover static biathlon practice | n/a |
 | Automatic **replay of the trace right after the shot** (pause 1 s, replay speed 100 %) | FR-PAR-001 | v1 |
 | **Preview mode** (view only, shots not registered) | FR-PAR-008 | v1 |
-| Multiple sensors / "Firing Point" number | Station lane id (FR-PAR-019); multi-station hub later (M9.2) | v1 / later |
+| Multiple sensors / "Firing Point" number | Station lane id (FR-PAR-019); multi-station hub (FR-HUB-001, M9.2; the test with real lanes is open) | v1 |
 
 ## 3. Shot table parameters
 
@@ -45,7 +43,7 @@ Requirements marked `FR-PAR-*` are listed in §10 of this document. All requirem
 | 10.0 | % of the control interval (default 1 s) inside the 10 | `p10_0` | v1 |
 | 10a0 | % inside a 10-sized circle around the average shot point (yellow cross) | `p10a0`, centre configurable (`11` §2.2) | v1 |
 | S1 / S2 | Aim-point speed in the last 1 s / 0.25 s | `s1_mm_s`, `s2_mm_s` | v1 |
-| DA | Expert: target centre to shot; Professional: average aiming point to shot | `da_mm` (mode configurable), `aap_dev_mm`, `aap_off_mm` (`11` §2.3) | v1 |
+| DA | One manual: target centre to shot; another manual: average aiming point to shot | `da_mm` (mode configurable), `aap_dev_mm`, `aap_off_mm` (`11` §2.3) | v1 |
 | Steadiness in 10.5 (centre and absolute) | — | `p10_5`, `p10a5` | v1 |
 | Trace length | — | `l_mm`, `l250_mm` | v1 |
 | Column selection in preferences | — | Per-client column choice from the metric registry (FR-LIVE-003, FR-MET-009) | v1 |
@@ -84,7 +82,7 @@ Requirements marked `FR-PAR-*` are listed in §10 of this document. All requirem
 |---|---|---|
 | "Make Correction": select the last hole, click where it should be; shifts subsequent shots | Last-shot correction, with scope *from now* / *series* / *session* (FR-CAL-011, FR-CAL-014) | v1 / better |
 | Advice: re-calibrate rather than correct if the group is outside ring 8 | Warning when the correction exceeds the ring-8 radius (FR-PAR-012) | v1 |
-| "Coincide grouping with the centre of the target" | Display toggle "Centre on MPI" (FR-REP-006) and MPI zeroing (FR-CAL-010) | v1 |
+| "Coincide grouping with the centre of the target" | Display option "Centre on MPI" of the composite (FR-COACH-003) and MPI zeroing (FR-CAL-010) | v1 |
 | Shot-moment time shift (what-if) | `shot.delay_us`, plus the Shift graph (FR-PAR-005) | v1 |
 | F coefficient (ballistic lead, default 12) | `shot.delay_us.<fire_mode>`: the click-to-exit time with the recorded trace (FR-PAR-014, Q-PAR-1) | v1 |
 | Bullet dispersion (what-if) | Probability graph σ_ammo (FR-PAR-005) | v1 (S) |
@@ -131,27 +129,29 @@ Requirements marked `FR-PAR-*` are listed in §10 of this document. All requirem
 | Number keys 1–9, 0 zoom to the ring | Same (FR-PAR-003) | v1 |
 | Ctrl+N / O / P / S (new, open, print, save) | **Alt+N** new session (browsers do not let pages intercept Ctrl+N), Ctrl+O open session (Replay), Ctrl+P print report. Ctrl+S is not needed (always saved). | v1 |
 
-## 10. Additional requirements derived from analysis feature set
+## 10. Requirements derived from this analysis
 
-| ID | Requirement | Prio | MS | Ref |
-|---|---|---|---|---|
-| FR-PAR-001 | **Auto-replay after shot:** after the post-shot window plus `live.auto_replay.pause_ms` (default 1000), replay the shot's trace in the Live target at `live.auto_replay.speed_pct` (default 100 %). It can be interrupted by a new aiming episode. On by default in the Live view. | M | M5 | 13 §5.1 |
-| FR-PAR-002 | **Colour-interval model:** before-shot colour, after-shot colour and an ordered list of intervals {begin_ms, end_ms, colour} relative to the shot. One preset, "OOSST default" (`21` Q-UX-2). Optional trace-heading highlight of the last `display.trace_heading_ms` (default 0 = off; classic style 100 ms). | M | M5 | 13 §10.2 |
-| FR-PAR-003 | Zoom shortcuts: number keys zoom to rings (1 → ring 1 … 9 → ring 9, 0 → ring 10). Double-click a ring to zoom to it. Rubber-band zoom. Reset with double-click on the background or Esc. "Smooth zoom" animation option. | S | M5 | 13 §5.1 |
-| FR-PAR-004 | **All traces** view: overlay the traces of all shots in a scope (series, phase, session, selection), each aligned at its own shot point or in absolute coordinates. | M | M8 | 13 §6.1 |
-| FR-PAR-005 | scope graphs: Distance (R, X, Y), Coordination, Shift, Speed, Intervals, Probability, with scope-averaged curves. | M (Probability S) | M8 | 11 §5 |
-| FR-PAR-006 | **Compare with model:** load another session as a model and overlay it on the Distance, Coordination, Shift and Speed graphs. | S | M8 | 11 §5 |
-| FR-PAR-007 | **Session info panel** with all fields of `11` §4 (session info equivalent), for any scope. | M | M8 | 11 §4 |
-| FR-PAR-008 | **Preview mode** (toggle): tracking and trace display run, but no shots are registered (sounds logged with reason `preview`). For setup and hold practice. | M | M5 | 12 §2 |
-| FR-PAR-009 | **"Ultra-sensitive" audio preset** for very quiet dry-fire clicks: lower thresholds; relies on the G4 aiming context and the fingerprint. | S | M7 | 09 §5 |
-| FR-PAR-010 | Target print option **"plain black disc"** (no ring lines or numbers inside the black area), recommended for detection robustness. Ring lines outside the black stay optional. | M | M8 | 13 §9 |
-| FR-PAR-011 | Expose the camera's power-line-frequency control. Detect brightness modulation (frame-to-frame mean-intensity oscillation at 100/120 Hz aliases) and warn about flickering light. | S | M6 | 06 §5.3 |
-| FR-PAR-012 | Warn when a correction moves shots by more than the ring-8 scoring radius: suggest re-running calibration instead. | S | M6 | 10 §6.6 |
-| FR-PAR-013 | *Removed 2026-11-27 (Q-PAR-1):* the ballistic lead is the click-to-exit time, which `shot.delay_us` models (FR-PAR-014). | — | — | 11 §3.3 |
-| FR-PAR-014 | Shift what-if per session: `shot.delay_us` adjustable after the fact, with recompute and audit. | S | M8 | 09 §6.1 |
-| FR-PAR-015 | PDF report with selectable sections: all shots on one target, general info, series with shot details, each graph. | S | M8 | 13 §8 |
-| FR-PAR-019 | Station **lane / firing-point** name and number, shown in the UI and stored with sessions (prepares for multi-station). | S | M7 | 14 §7 |
-| FR-PAR-020 | *Removed 2026-12-15 (docs/21 §12):* composite Hold / Aim / Trigger-control scores. | — | — | — |
+The texts are in `openspec/specs/analysis-parity/spec.md`.
+
+| ID | Topic | Narrative |
+|---|---|---|
+| FR-PAR-001 | Auto-replay after the shot | `13` §5.1 |
+| FR-PAR-002 | Colour-interval model | `13` §10.2 |
+| FR-PAR-003 | Zoom shortcuts | `13` §5.1 |
+| FR-PAR-004 | All traces view | `13` §6.1 |
+| FR-PAR-005 | Scope graphs | `11` §5 |
+| FR-PAR-006 | Compare with model | `11` §5 |
+| FR-PAR-007 | Session info panel | `11` §4 |
+| FR-PAR-008 | Preview mode | `12` §2 |
+| FR-PAR-009 | "Ultra-sensitive" audio preset | `09` §5 |
+| FR-PAR-010 | Target print option "plain black disc" | `13` §9 |
+| FR-PAR-011 | Power-line-frequency control and flicker warning | `06` §5.3 |
+| FR-PAR-012 | Warning for a large correction | `10` §6.6 |
+| FR-PAR-013 | *Removed 2026-11-27 (Q-PAR-1):* the ballistic lead is the click-to-exit time, which `shot.delay_us` models (FR-PAR-014) | `11` §3.3 |
+| FR-PAR-014 | Shift what-if per session | `09` §6.1 |
+| FR-PAR-015 | PDF report with selectable sections | `13` §8 |
+| FR-PAR-019 | Station lane name and number | `14` §7 |
+| FR-PAR-020 | *Removed 2026-12-15 (`21` §12):* composite Hold / Aim / Trigger-control scores | — |
 
 ## 11. Ideas adopted from comparable products
 

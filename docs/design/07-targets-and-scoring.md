@@ -104,11 +104,13 @@ Diameters are in mm. "Black" is the black aiming area, which is the **detection 
 ```
 
 Validation rules, enforced by the core and the custom-target editor:
-- Ring scores are strictly decreasing integers and diameters strictly increasing.
+- Ring scores are strictly decreasing integers from 10 to 1, and diameters are strictly increasing.
 - Each size is more than 0 mm and 10 000 mm or less (*2026-12-25*, `session-file-values`): the scoring calculates with integer micrometres (§4), and this limit keeps each product in the range of an `i64`.
-- `detection_reference.diameter_mm` > 0. `inner_ten.rule` ∈ {`none`, `touch`, `shot_out`, `decimal_threshold`}.
+- `detection_reference.feature` is `black_disk`.
+- `inner_ten.rule` ∈ {`none`, `touch`, `shot_out`, `decimal_threshold`}. `decimal_threshold` needs `threshold_tenths` from 10 to 109.
 - `gauging` ∈ {`outward`, `inward`}. Inward gauging is used by some non-ISSF national targets.
-- For `decimal.model = linear`, the ring radius step must be uniform within ±0.05 mm. Otherwise the model must be `per_band`.
+- `decimal.max_tenths` is from 10 to 109. Each decimal model needs two rings or more.
+- For `decimal.model` = `linear` or `equal_tenths_of_10band`, the ring radius step must be uniform within ±0.05 mm. Otherwise the model must be `per_band`.
 
 Custom targets (user-defined, for example national or club targets) use the same format and are fully supported.
 
@@ -174,7 +176,7 @@ Evaluated only when `score_int == 10`:
 - Only kind `match` (or `practice` in free training) counts towards the result. Sighters and calibration shots are summed separately.
 
 ### 4.6 Hit/miss evaluation (finals mode, 25 m)
-`hit = tenths ≥ hit_threshold_tenths`. The thresholds are 102 for 25 m Pistol finals and 97 for 25 m Rapid Fire finals (ISSF rules 6.17.5). They are used by the optional finals presets.
+`hit = tenths ≥ hit_threshold_tenths`. The thresholds are 102 for 25 m Pistol finals and 97 for 25 m Rapid Fire finals (ISSF rules 6.17.5). `data/disciplines.json` has them as `final_hit_threshold_tenths`. OOSST has no hit/miss mode yet (FR-SCO-007, change `could-requirements-backlog`).
 
 ## 5. Geometry helpers
 
