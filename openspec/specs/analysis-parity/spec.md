@@ -279,6 +279,10 @@ Priority: M (Must) · Milestone: M8 · Ref: 11 §5 · Origin: `docs/design/03-an
 - **WHEN** σ_ammo is 0 and the scope has shots that score 10, 10 and 9
 - **THEN** the expected total is 29.0, and the shares are 10: 66.7 % and 9: 33.3 %
 
+#### Scenario: Order of the shares
+- **WHEN** the user opens the Probability graph with the scores 10, 9 and 7 (`web/src/scopeGraphData.test.ts`, `web/e2e/scopeGraphs.spec.ts`)
+- **THEN** the bars go from 7 to 10, and the legend shows the score and the share below the pointer
+
 #### Scenario: Probability is deterministic
 - **WHEN** the probability is computed two times with σ_ammo = 2 mm and 10 000 samples per shot
 - **THEN** both results are the same (A15)

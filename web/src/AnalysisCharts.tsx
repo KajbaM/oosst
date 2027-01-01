@@ -10,7 +10,15 @@ import { useAppSetting } from './appSettings';
 import type { Shot } from './types';
 import { canvasColor, chartColors, useShownTheme } from './theme';
 import { useChartChoice, useChartValue } from './chartChoices';
-import { axisNumbers, legendNumber, noCorrelationText, pValueText, stepNumbers } from './chartNumbers';
+import {
+  axisNumbers,
+  barHeights,
+  barRange,
+  legendNumber,
+  noCorrelationText,
+  pValueText,
+  stepNumbers,
+} from './chartNumbers';
 import { fixed } from './decimalText';
 
 const CHART_KINDS = ['correlation', 'histogram', 'buckets', 'intervals'] as const;
@@ -40,6 +48,8 @@ export function Plot({
   yTitle,
   series,
   bars,
+  scoreBars = false,
+  xStep,
 }: {
   label: string;
   x: number[];
@@ -47,6 +57,10 @@ export function Plot({
   yTitle: string;
   series: { label: string; values: (number | null)[]; color: string; line?: boolean; dash?: number[] }[];
   bars: boolean;
+  /** The bars show scores: the axis starts at a full ring below them, not at 0. */
+  scoreBars?: boolean;
+  /** The smallest step of the x ticks, for example 1 for an axis of rings. */
+  xStep?: number;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const theme = useShownTheme();
@@ -60,7 +74,9 @@ export function Plot({
       {
         width: Math.max(240, element.clientWidth),
         height: PLOT_HEIGHT,
-        scales: { x: { time: false } },
+        scales: bars
+          ? { x: { time: false, range: barRange(x) }, y: { range: barHeights(series, scoreBars) } }
+          : { x: { time: false } },
         legend: { show: true },
         series: [
           { label: xTitle, value: legendNumber },
@@ -72,11 +88,16 @@ export function Plot({
             width: item.line ? 1.5 : bars ? 1 : 0,
             dash: item.dash,
             points: { show: !item.line && !bars, size: 6, fill: canvasColor(item.color) },
-            paths: bars && !item.line ? uPlot.paths.bars?.({ size: [0.8, 60] }) : undefined,
+            paths: bars && !item.line ? uPlot.paths.bars?.({ size: [0.8, 120] }) : undefined,
           })),
         ],
         axes: [
-          { ...title(xTitle), stroke: colors.axis, values: stepNumbers() },
+          {
+            ...title(xTitle),
+            stroke: colors.axis,
+            values: stepNumbers(),
+            ...(xStep ? { incrs: [1, 2, 5, 10, 20, 50, 100].map((factor) => factor * xStep) } : {}),
+          },
           {
             ...title(yTitle),
             stroke: colors.axis,
@@ -96,7 +117,7 @@ export function Plot({
       observer.disconnect();
       plot.destroy();
     };
-  }, [x, xTitle, yTitle, series, bars, theme, revision]);
+  }, [x, xTitle, yTitle, series, bars, scoreBars, xStep, theme, revision]);
   return x.length ? (
     <div ref={host} className="plot-host" role="img" aria-label={t('analysis.plottedData', { label })} />
   ) : (
@@ -281,6 +302,8 @@ export default function AnalysisCharts({ shots, rows }: { shots: Shot[]; rows: M
           },
         ],
         bars: true,
+        scoreBars: true,
+        xStep: bucket,
         points: buckets.length,
       };
     }
@@ -367,6 +390,8 @@ export default function AnalysisCharts({ shots, rows }: { shots: Shot[]; rows: M
         yTitle={view.yTitle}
         series={view.series}
         bars={view.bars}
+        scoreBars={view.scoreBars}
+        xStep={view.xStep}
       />
     </section>
   );

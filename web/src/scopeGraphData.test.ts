@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Shot } from './types';
-import { coordinationRange, intervalBars, scopeTraceInput } from './scopeGraphData';
+import { ascending, coordinationRange, intervalBars, scopeTraceInput } from './scopeGraphData';
 
 const shot = (number: number, tenths: number): Shot => ({
   number,
@@ -42,4 +42,10 @@ describe('FR-PAR-005 scope graph data', () => {
     expect(coordinationRange([-2000, -210, -200, -100, 0, 10])).toEqual([2, 4]);
     expect(coordinationRange([10, 20])).toBeNull();
   });
+});
+
+it('fr_par_005 the chart of the shares goes from the lowest to the highest score', () => {
+  const shares = [{ score: 10 }, { score: 9 }, { score: 7 }];
+  expect(ascending(shares).map((share) => share.score)).toEqual([7, 9, 10]);
+  expect(shares[0].score).toBe(10);
 });

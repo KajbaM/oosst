@@ -279,6 +279,10 @@ Priority: M (Must) · Milestone: M8 · Ref: 13 §6.3 · Origin: `docs/archive/04
 - **WHEN** the aiming times are 3, 3.5, 5 and 9 s with the scores 10.0, 9.0, 10.5 and 8.0 and the bucket is 2 s
 - **THEN** the buckets 2–4 s, 4–6 s and 8–10 s have the mean scores 9.5, 10.5 and 8.0
 
+#### Scenario: Bars of a chart
+- **WHEN** a chart with bars shows two mean scores of 9.90 and 9.91, or the counts of a histogram (`web/src/chartNumbers.test.ts`)
+- **THEN** each bar is completely in the chart, counts and shares start at 0, and scores start at a full ring at least 0.5 below the lowest bar, so that almost equal scores have almost equal bars
+
 #### Scenario: Interval against score
 - **WHEN** the user selects the chart "Time between shots"
 - **THEN** the scatter shows `interval_s` on the x axis and the score on the y axis, and the first shot of the session has no point

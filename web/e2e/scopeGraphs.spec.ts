@@ -172,6 +172,10 @@ test('FR-PAR-005 scope graphs show scope-averaged curves', async ({ page }) => {
   await tab('Probability').click();
   await expect(graphs.locator('.analysis-charts-caption')).toContainText('Expected total');
   await expect.poll(async () => Number(await graphs.getAttribute('data-points'))).toBeGreaterThan(0);
+  // The legend shows the bar below the pointer.
+  await graphs.locator('.u-over').hover();
+  await expect(graphs.locator('.u-legend .u-value').first()).toHaveText(/^\d+$/);
+  await expect(graphs.locator('.u-legend .u-value').nth(1)).toHaveText(/^\d/);
 });
 
 test('NFR-USA-009 the charts of another session do not use the former shots', async ({ page }) => {

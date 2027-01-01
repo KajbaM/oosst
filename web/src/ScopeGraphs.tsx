@@ -11,7 +11,7 @@ import SessionOptions from './SessionOptions';
 import type { SessionChoice } from './sessionOption';
 import { tabListKeyDown } from './keyboard';
 import { useScoreMode } from './scoreMode';
-import { coordinationRange, intervalBars, scopeTraceInput } from './scopeGraphData';
+import { ascending, coordinationRange, intervalBars, scopeTraceInput } from './scopeGraphData';
 import { useAppSetting } from './appSettings';
 import type { TraceAnswer } from './traceOverlay';
 import type { Shot, Snapshot, Target } from './types';
@@ -261,20 +261,23 @@ export default function ScopeGraphs({
         },
       ],
       bars: true,
+      scoreBars: true,
     };
   } else if (tab === 'probability' && chance) {
+    const shares = ascending(chance.shares);
     plot = {
-      x: chance.shares.map((share) => share.score),
+      x: shares.map((share) => share.score),
       xTitle: score,
       yTitle: t('scopeGraphs.share'),
       series: [
         {
           label: t('scopeGraphs.share'),
-          values: chance.shares.map((share) => share.share_pct),
+          values: shares.map((share) => share.share_pct),
           color: 'var(--series-green)',
         },
       ],
       bars: true,
+      xStep: 1,
     };
     caption = t('scopeGraphs.expectedTotal', { total: chance.expected_total.toFixed(1) });
   }
