@@ -281,6 +281,10 @@ Priority: S (Should) · Milestone: M9 · Ref: 13 §12
 - **WHEN** the user opens a session in History (`web/e2e/analysisCharts.spec.ts`)
 - **THEN** each label in Charts, Scope graphs and Compare sessions has the font size of its select box and a space of 6 px or more before it
 
+#### Scenario: Undo button of a notice
+- **WHEN** a session or a saved session is discarded, and the notice with the undo button shows at 1366 px and at 390 px (`web/e2e/ui.spec.ts`)
+- **THEN** the undo button has the border of a button, and its text is in one line inside the button
+
 ### Requirement: FR-UI-008 Simple and advanced mode
 The UI SHALL have a simple and an advanced mode, chosen per browser (`oosst.v1.view.ui_mode`, default `simple`). The simple mode SHALL hide the settings that the schema marks `advanced`, on every page, and the technical views. A Settings group without visible content SHALL have no tab. A hidden setting SHALL still apply, and its group SHALL show how many hidden settings are not the default.
 

@@ -442,7 +442,15 @@ body {
   border-left: 3px solid var(--c-orange-60);
   font-size: 12px;
 }
-.notice button,
+.discard-toast {
+  gap: 10px;
+}
+.discard-toast .button {
+  flex: none;
+  white-space: nowrap;
+}
+/* The icon button of a notice. A button with a text keeps its `.button` style. */
+.notice button:where(:not(.button)),
 .close-button {
   display: inline-grid;
   place-items: center;
