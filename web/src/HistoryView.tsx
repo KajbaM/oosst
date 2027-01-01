@@ -380,12 +380,16 @@ export default function HistoryView({
     },
     [openLatest, setTab],
   );
+  const shownId = useLatest(sessionId);
   /** The session leaves the list at once and its detail closes. */
   function sessionDeleted(session: DeletedSession) {
     setConfirmDelete(false);
-    list.replace(sessions.filter((item) => item.id !== session.id));
-    setSessionId(null);
-    setShotNumber(null);
+    list.replace((shown) => shown.filter((item) => item.id !== session.id));
+    // After Cancel, a late answer finds another open session.
+    if (shownId.current === session.id) {
+      setSessionId(null);
+      setShotNumber(null);
+    }
     setDeleted(session);
   }
   async function undoDelete(session: DeletedSession) {
