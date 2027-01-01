@@ -359,6 +359,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 10 §6.6 · Origin: `docs/archive/04
 - **WHEN** a session contains calibration shots
 - **THEN** the shots do not count in totals, series, statistics or metrics
 
+#### Scenario: Session bar after the zeroing
+- **WHEN** a "Quick zero" session has 5 calibration shots and the training phase starts (`web/src/SessionRuntime.test.ts`)
+- **THEN** the session bar shows 0 shots and the total 0.0
+
 #### Scenario: Large zero change
 - **WHEN** the step asks for 1 shot and gets 3 shots at (30, 0) mm on the 10 m air pistol target
 - **THEN** the step uses at least 3 shots, and the result is `large` with a warning, because the change is above the ring-8 radius of 24.0 mm

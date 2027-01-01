@@ -3,7 +3,7 @@ import { clockDifference } from '../stationClock';
 import { t } from '../i18n';
 import { isLoopbackHost } from '../pairing';
 import { isTimerView, type ReceivedTimer } from '../timerCountdown';
-import type { SessionSummary, Shot, Snapshot, Target, WireEvent } from '../types';
+import type { SessionSummary, Shot, ShotKind, Snapshot, Target, WireEvent } from '../types';
 
 /**
  * The model of the hub grid (FR-HUB-004, `multi-station-hub` task 3.1):
@@ -74,8 +74,8 @@ export interface LaneState {
   /** The effective projectile diameter of the session, mm (FR-SCO-006). */
   projectileMm: number | null;
   lastShot: LaneShot | null;
-  /** The next shot is a sighter (FR-LIVE-010). */
-  sighter: boolean;
+  /** The kind of the next shot, or null when the phase takes no shot (FR-LIVE-010). */
+  shotKind: ShotKind | null;
   sessionStatus: Snapshot['status'] | null;
   /** The label of the timer phase, for example "Match". */
   phase: string | null;
@@ -211,7 +211,7 @@ export function emptyLane(): LaneState {
     sessionId: null,
     projectileMm: null,
     lastShot: null,
-    sighter: false,
+    shotKind: null,
     sessionStatus: null,
     phase: null,
     timer: { view: null, receivedMs: 0 },
@@ -340,7 +340,7 @@ export function applyLaneEvent(lane: LaneState, event: WireEvent, nowMs: number)
     const text = (value: unknown) => (typeof value === 'string' && value ? value : null);
     next.sessionId = text(data.session_id);
     next.simulated = data.input_mode === 'simulator';
-    next.sighter = data.shot_kind === 'sighter';
+    next.shotKind = typeof data.shot_kind === 'string' ? (data.shot_kind as ShotKind) : null;
     next.projectileMm = typeof data.projectile_mm === 'number' ? data.projectile_mm : null;
     if (next.sessionId !== lane.sessionId || next.targetId !== lane.targetId) next.trace = [];
     next.summary = isObject(data.summary) ? (data.summary as unknown as SessionSummary) : null;

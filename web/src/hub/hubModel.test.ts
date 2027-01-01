@@ -233,9 +233,9 @@ describe('FR-HUB-004 hub grid model', () => {
   it('FR-LIVE-010 FR-HUB-004 the state tells if the next shot is a sighter', () => {
     const state = (shot_kind: string) => ({ type: 'state', data: { status: 'running', shot_kind } });
     const sighters = applyLaneEvent(emptyLane(), state('sighter'), 1);
-    expect(sighters.sighter).toBe(true);
-    expect(applyLaneEvent(sighters, { type: 'aim', data: { x_mm: 1, y_mm: 1 } }, 2).sighter).toBe(true);
-    expect(applyLaneEvent(sighters, state('match'), 3).sighter).toBe(false);
+    expect(sighters.shotKind).toBe('sighter');
+    expect(applyLaneEvent(sighters, { type: 'aim', data: { x_mm: 1, y_mm: 1 } }, 2).shotKind).toBe('sighter');
+    expect(applyLaneEvent(sighters, state('match'), 3).shotKind).toBe('match');
   });
 
   it('FR-HUB-004 a deleted shot is not the last shot of the tile', () => {

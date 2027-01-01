@@ -53,11 +53,12 @@ export interface BoardRow {
 export const eventText = ({ discipline, simulated }: BoardRow): string | null =>
   [discipline, simulated && inputText('simulator')].filter(Boolean).join(' · ') || null;
 
-/** The headline kind of `summary` with its totals and series. */
+/** The headline kind of `summary` with its totals and series; `next` is the kind of the next shot. */
 export function headline(
   summary: SessionSummary | null | undefined,
+  next?: ShotKind | null,
 ): Pick<BoardRow, 'kind' | 'totals' | 'series'> {
-  const kind = headlineKind(summary);
+  const kind = headlineKind(summary, next);
   if (!kind || !summary) return { kind: null, totals: null, series: [] };
   return {
     kind,
@@ -90,7 +91,7 @@ export function boardRow(
     discipline: (disciplineId && disciplines.get(disciplineId)) || lane?.presetName || null,
     // A lane without a session has the simulator as its input.
     simulated: Boolean(lane?.sessionId && lane.simulated),
-    ...headline(lane?.summary),
+    ...headline(lane?.summary, lane?.shotKind),
     oldSinceMs: lane && lane.state !== 'connected' ? lane.lastDataMs : null,
     shots: lane?.shots ?? [],
     startedMs: null,

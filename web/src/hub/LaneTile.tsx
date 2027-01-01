@@ -75,7 +75,7 @@ function drawLane(canvas: HTMLCanvasElement, target: Target | null, lane: LaneSt
     showNumbers: false,
   });
   // Before the trace, so the mark inverts only the face (FR-LIVE-010).
-  if (lane.sighter) drawSighterMark(context);
+  if (lane.shotKind === 'sighter') drawSighterMark(context);
   if (lane.trace.length > 1) {
     context.strokeStyle = cssToken('--lime');
     context.lineWidth = 4;
@@ -260,7 +260,9 @@ export default function LaneTile({
           <canvas
             ref={canvas}
             className="hub-target"
-            aria-label={t(lane.sighter ? 'hub.targetOfSighter' : 'hub.targetOf', { name: station.name })}
+            aria-label={t(lane.shotKind === 'sighter' ? 'hub.targetOfSighter' : 'hub.targetOf', {
+              name: station.name,
+            })}
           />
           <dl className="hub-facts">
             <div>
