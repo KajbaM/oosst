@@ -16,7 +16,7 @@ import type { SessionSummary, Shot } from './types';
 import { t } from './i18n';
 import { useLatest } from './useLatest';
 import { useChartValue } from './chartChoices';
-import { fixed } from './decimalText';
+import { directionText, fixed } from './decimalText';
 
 const NO_TICKS: readonly number[] = [];
 const NO_PHASES: SessionSummary['phases'] = [];
@@ -238,7 +238,7 @@ export default function SessionStats({
       t('stats.info.mpiOffset'),
       t('stats.info.offsetValue', {
         offset: mm(group.mpi_off_mm),
-        direction: group.mpi_dir_deg == null ? '--' : group.mpi_dir_deg.toFixed(0),
+        direction: group.mpi_dir_deg == null ? '--' : directionText(group.mpi_dir_deg),
       }),
     ],
     ['es', t('stats.info.es'), mm(group.extreme_spread_mm)],

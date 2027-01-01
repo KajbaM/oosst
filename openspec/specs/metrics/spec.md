@@ -260,6 +260,10 @@ Priority: M (Must) · Milestone: M8 · Ref: 11 §4 · Origin: `docs/archive/04-f
 - **WHEN** three shots have `dir_deg` 350, 20 and 5 (`crates/oosst-core/src/session_stats.rs`)
 - **THEN** the mean is 5, the SD is 15, and the range is 350 to 20: the sector of the values, clockwise; two shots with `rel_dir_deg` 0 and 180 have no mean direction, so the statistics have no value for it
 
+#### Scenario: Direction near 12 o'clock
+- **WHEN** the direction of the mean point of impact is 359.7° (`web/src/decimalText.test.ts`)
+- **THEN** the statistics show 0°, and not 360°
+
 #### Scenario: Ring counts per series
 - **WHEN** series 1 has the scores 10.4, 9.8 and 10.9
 - **THEN** its ring counts are 10: 2 and 9: 1
