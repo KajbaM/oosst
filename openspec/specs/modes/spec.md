@@ -189,6 +189,10 @@ Priority: M (Must) · Milestone: M7 · Ref: 12 §3.4 · Origin: `docs/archive/04
 - **WHEN** a session has a shot on the first face, and the next phase starts on another face (`web/e2e/modes.spec.ts`)
 - **THEN** the Live target does not show this shot on the new face, and the shot drawer of the Coach view shows it on the first face
 
+#### Scenario: One target in the view of the camera all the time
+- **WHEN** the camera sees a target also in the break, and the user confirms the target change and fires a shot (`crates/oosst-station/src/session_actor/tests_runtime.rs`)
+- **THEN** the episode of this shot starts after the break, and a correction of the series or from this shot does not move the shots on the former target
+
 #### Scenario: Refused scale re-lock
 - **WHEN** the station refuses "Accept" in the swap dialog (`web/e2e/wizard.spec.ts`)
 - **THEN** the dialog shows the error until the next command of the user

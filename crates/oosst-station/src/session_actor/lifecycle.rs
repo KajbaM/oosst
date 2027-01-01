@@ -449,12 +449,18 @@ impl Actor {
                     self.on_shot_audit(*action, shot_id.0);
                 }
                 Effect::PhaseStarted {
-                    target_id, kind, ..
+                    target_id,
+                    kind,
+                    t_us,
+                    ..
                 } => {
                     if *target_id != self.snapshot.target_id {
                         self.switch_target(target_id.clone());
                     }
                     if *kind != session::StepKind::TargetSwap {
+                        if self.snapshot.target_swap.is_some() {
+                            self.start_on_new_target(*t_us);
+                        }
                         self.end_swap();
                         // The wizard takes only calibration shots. After the
                         // command "next phase" it would wait without end.
@@ -518,6 +524,17 @@ impl Actor {
             SessionStatus::Created | SessionStatus::Discarded => {}
         }
         self.snapshot.status = status_name(to).to_owned();
+    }
+
+    /// The target-swap break ends. The aim on the new target is a new
+    /// episode with a new trace, also when the camera saw a target all the
+    /// time: a correction that starts at this episode must not reach the
+    /// shots on the former target (FR-MOD-008, FR-CAL-014). The former
+    /// trace is complete, because the break is longer than the post-shot
+    /// window or the recorded samples give the rest.
+    fn start_on_new_target(&mut self, t_us: i64) {
+        self.trace_gate.reset();
+        self.end_episode(t_us, EpisodeEndReason::TargetChange);
     }
 
     fn end_episode(&mut self, t_us: i64, reason: EpisodeEndReason) {
