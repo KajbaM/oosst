@@ -1510,6 +1510,7 @@ const en = {
   'stats.unit.mm': 'mm',
   'stats.traceGroup.label': 'Trace group statistics',
   'stats.traceGroup.shots': '{count} shots with a trace in the control time',
+  'stats.traceGroup.shotsOne': '{count} shot with a trace in the control time',
   'stats.traceGroup.ef': 'Elliptical factor (traces)',
   'stats.traceGroup.stability': 'Aim stability',
   'stats.traceGroup.accuracy': 'Aim accuracy',
@@ -2388,6 +2389,7 @@ const en = {
   'settingsFile.confirmText':
     'The import replaces the station settings and adds presets and equipment profiles:',
   'settingsFile.changedKeys': '{count} settings change: {keys}',
+  'settingsFile.changedKeysOne': '{count} setting changes: {keys}',
   'settingsFile.noChangedKeys': 'No setting changes.',
   'settingsFile.presetsPlan': 'Presets: {add} to add, {skip} already stored',
   'settingsFile.equipmentPlan': 'Equipment profiles: {add} to add, {skip} already stored',
@@ -2545,6 +2547,7 @@ const en = {
   'cameraImages.ready': 'The file is ready: {seconds} s, {frames} frames, {size}.',
   'cameraImages.sizeLimit': 'The recording ended early at the size limit.',
   'cameraImages.dropped': 'The disk was too slow, so {count} frames are missing.',
+  'cameraImages.droppedOne': 'The disk was too slow, so {count} frame is missing.',
   'cameraImages.download': 'Download the images',
   'cameraImages.delete': 'Delete the images',
   'tools.latency.title': 'Latency test',
@@ -2689,7 +2692,7 @@ const en = {
   'history.shotDelay.live': 'Shot delay of live shots (µs)',
   'history.shotDelay.dry': 'Shot delay of dry shots (µs)',
   'history.shotDelay.applied':
-    'Shot delay applied: {moved} shots moved, {skipped} shots not moved (no sound or no trace at the new time).',
+    'Shot delay applied. Shots moved: {moved}. Shots not moved: {skipped} (no sound or no trace at the new time).',
   'history.applyShotDelay': 'Apply delay',
   'scopeGraphs.tab.distance': 'Distance',
   'scopeGraphs.tab.coordination': 'Coordination',
@@ -2707,6 +2710,7 @@ const en = {
   'scopeGraphs.ten': '10',
   'scopeGraphs.share': 'Share (%)',
   'scopeGraphs.shots': 'Mean of {n} shots',
+  'scopeGraphs.shotsOne': 'Mean of {n} shot',
   'scopeGraphs.coordination': 'Coordination slope {mean} ± {sd} mm/s',
   'scopeGraphs.expectedTotal': 'Expected total {total}',
   'scopeGraphs.oneFace':
@@ -2727,6 +2731,7 @@ const en = {
   'charts.needShots': 'A correlation needs at least {min} shots ({n} now).',
   'charts.equalValues': 'All values of one axis are equal, so there is no correlation.',
   'charts.histogramCaption': '{n} values',
+  'charts.histogramCaptionOne': '{n} value',
   'charts.bucketCaption': 'Mean score per {width} s of aiming time',
   'charts.noValues': 'No values in this scope.',
   'stats.scope': 'Scope',

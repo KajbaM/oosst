@@ -5,7 +5,7 @@ import 'uplot/dist/uPlot.min.css';
 import { bucket_means_json, correlation_json, histogram_json } from '../pkg/oosst_wasm';
 import { metricDefinitions, metricTitle } from './analysisPreferences';
 import { chartPairs, chartValues, type MetricRows } from './chartData';
-import { t } from './i18n';
+import { t, tCount } from './i18n';
 import { useAppSetting } from './appSettings';
 import type { Shot } from './types';
 import { canvasColor, chartColors, useShownTheme } from './theme';
@@ -272,7 +272,7 @@ export default function AnalysisCharts({ shots, rows }: { shots: Shot[]; rows: M
           ),
         ) ?? [];
       return {
-        caption: t('charts.histogramCaption', { n: values.length }),
+        caption: tCount('charts.histogramCaption', values.length, { n: values.length }),
         x: bins.map((bin) => (bin.from + bin.to) / 2),
         xTitle: titleOf(histKey),
         yTitle: t('charts.count'),

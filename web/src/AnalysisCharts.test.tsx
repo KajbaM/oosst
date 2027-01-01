@@ -1,8 +1,12 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import type uPlot from 'uplot';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DatePlot, dateLabels, Plot } from './AnalysisCharts';
+import { initSync } from '../pkg/oosst_wasm';
+import AnalysisCharts, { DatePlot, dateLabels, Plot } from './AnalysisCharts';
+import type { Shot } from './types';
 
 /**
  * FR-HIST-002 (change `history-progress-tab`): the progress chart has a
@@ -19,6 +23,7 @@ declare global {
 const charts: uPlot.Options[] = [];
 vi.mock('uplot', () => ({
   default: class {
+    static paths = { bars: () => () => null };
     constructor(options: uPlot.Options) {
       charts.push(options);
     }
@@ -171,5 +176,24 @@ describe('FR-REP-006 the axes of a chart', () => {
     expect(shown[0].label).toBe('Aiming time (s)');
     const values = axes![0].values as (...args: unknown[]) => string[];
     expect(values({}, [2.9, 3, 3.1], 0, 0, 0.1)).toEqual(['2.9', '3.0', '3.1']);
+  });
+});
+
+describe('FR-REP-006 caption of the histogram', () => {
+  it('fr_rep_006_one_shot_is_one_value', () => {
+    initSync({ module: readFileSync(resolve('pkg/oosst_wasm_bg.wasm')) });
+    const shot = (number: number) => ({ number, t_us: number, score_int: 10, score_tenths: 104 }) as Shot;
+    const caption = (shots: Shot[]) => {
+      act(() => root.render(<AnalysisCharts shots={shots} rows={[]} />));
+      return host.querySelector('.analysis-charts-caption')?.textContent;
+    };
+    caption([]);
+    const kind = host.querySelector('select')!;
+    act(() => {
+      kind.value = 'histogram';
+      kind.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(caption([shot(1)])).toBe('1 value');
+    expect(caption([shot(1), shot(2)])).toBe('2 values');
   });
 });

@@ -80,7 +80,7 @@ test('FR-SET-011 settings file export, refused import and confirmed import', asy
   await band.getByLabel('Import settings').setInputFiles(good);
   const dialog = band.getByRole('dialog', { name: 'Confirm the settings import' });
   await expect(dialog.locator('li')).toHaveText([
-    '1 settings change: metrics.followthrough_ms',
+    '1 setting changes: metrics.followthrough_ms',
     'Presets: 1 to add, 0 already stored',
     'Equipment profiles: 0 to add, 1 already stored',
   ]);

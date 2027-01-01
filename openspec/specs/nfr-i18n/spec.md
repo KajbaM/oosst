@@ -22,6 +22,10 @@ Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-re
 - **WHEN** a message tells a number of things, for example shots, days or phases, and the number is 1 (`web/src/i18n.test.ts`)
 - **THEN** the message has the singular form, for example "1 phase" and "Calibrated 1 day ago"
 
+#### Scenario: One shot in the charts and the messages of History
+- **WHEN** a histogram or a scope graph has one shot, a shot delay moves one shot, or an import of the settings changes one setting (`web/src/AnalysisCharts.test.tsx`, `web/src/i18n.test.ts`, `web/src/historySession.test.tsx`, `web/src/importPlan.test.ts`)
+- **THEN** the texts are "1 value", "Mean of 1 shot", "Shots moved: 1" and "1 setting changes"
+
 #### Scenario: Named arguments
 - **WHEN** the UI formats a message with values for its `{name}` arguments
 - **THEN** each argument with a value is replaced, an argument without a value stays as `{name}`, and a key that is not in the catalogue shows the key

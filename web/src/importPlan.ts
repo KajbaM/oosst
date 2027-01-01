@@ -1,5 +1,5 @@
 import { errorBody, errorMessage } from './api';
-import { t } from './i18n';
+import { t, tCount } from './i18n';
 
 /**
  * Helpers of the settings file section (FR-SET-011, docs/16 §7). The station
@@ -28,7 +28,10 @@ export function isImportPlan(value: unknown): value is ImportPlan {
 export function planLines(plan: ImportPlan): string[] {
   return [
     plan.changed_keys.length
-      ? t('settingsFile.changedKeys', { count: plan.changed_keys.length, keys: plan.changed_keys.join(', ') })
+      ? tCount('settingsFile.changedKeys', plan.changed_keys.length, {
+          count: plan.changed_keys.length,
+          keys: plan.changed_keys.join(', '),
+        })
       : t('settingsFile.noChangedKeys'),
     t('settingsFile.presetsPlan', { add: plan.presets.add, skip: plan.presets.skip }),
     t('settingsFile.equipmentPlan', { add: plan.equipment.add, skip: plan.equipment.skip }),
