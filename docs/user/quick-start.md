@@ -14,7 +14,7 @@ In 4 steps, you see scored shots with their aiming traces. A simulated shooter f
 
    ![The start guide on the Live view](images/quick-start-guide.png)
 
-3. Watch the target. The simulated shooter lowers the gun onto the target, aims, and fires. The line shows the movement before the shot, and the shot appears with its score. Click a row of the shot table to replay a shot.
+3. Watch the target. The simulated shooter lowers the gun onto the target, aims, and fires. The line shows the movement before the shot, and the shot appears with its score. To replay a shot, click the play button (▶) of its row in the shot table.
 4. When you have some shots, click **End session** (the red button). The summary shows your totals.
 
 ![The Live view with a simulated session](images/quick-start-live.png)
