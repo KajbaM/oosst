@@ -116,7 +116,7 @@ Priority: M (Must) · Milestone: M8 · Ref: 13 §9, 06 §5.1 · Origin: `docs/ar
 
 #### Scenario: Footer
 - **WHEN** the user exports a PDF or an SVG
-- **THEN** each sheet has a footer with the target name, the discipline, D, e, k, the printer correction, the date and the OOSST version
+- **THEN** each sheet has a footer with the target name, the discipline, D, e, k, the printer correction, the date and the OOSST version; on a small sheet, the footer has more lines and stays on the sheet
 
 #### Scenario: Paper size and orientation
 - **WHEN** the user selects A4, A3, Letter, or a custom size from 100 × 100 mm to 1000 × 1500 mm

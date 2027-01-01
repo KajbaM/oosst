@@ -1,6 +1,7 @@
 import { print_layout_json } from '../../../pkg/oosst_wasm';
 import { t } from '../../i18n';
 import type { ToolAnswer } from '../toolsModel';
+import { wrapText } from './pdfText';
 
 /**
  * The drawing list of the target print tool (FR-TOOL-001, FR-PAR-010,
@@ -102,6 +103,8 @@ const EPS = 1e-6;
 const OUTLINE_MM = 0.1;
 const MARK_MM = 5;
 const CROSS_MM = 3;
+/** The text size of the footer. */
+const FOOTER_MM = 2.5;
 
 /** The page layout from the core. */
 export function layoutFor(target: PrintTarget, options: PrintOptions): ToolAnswer<PrintLayout> {
@@ -280,17 +283,19 @@ export function printPages(target: PrintTarget, options: PrintOptions, layout: P
         ...ruler(band.x_mm, band.y_mm + 11, layout.nominal_ruler_mm, t('print.nominalRuler')),
       );
     }
-    const lines = [footer, t('print.actualSize')];
+    const lines = [footer, t('print.actualSize')].flatMap((text) => wrapText(text, FOOTER_MM, band.width_mm));
     if (tiled)
       lines.unshift(
         t('print.tile', { row: sheet.row, column: sheet.column, rows: layout.rows, columns: layout.columns }),
       );
+    // More lines than three are smaller, so that they stay in the band.
+    const shrink = Math.min(1, 3 / lines.length);
     lines.forEach((text, index) =>
       primitives.push({
         kind: 'text',
         x: band.x_mm,
-        y: band.y_mm + 20 + index * 3.3,
-        size: 2.5,
+        y: band.y_mm + 20 + index * 3.3 * shrink,
+        size: FOOTER_MM * shrink,
         text,
         fill: 'black',
       }),
