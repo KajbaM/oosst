@@ -270,6 +270,24 @@ fn fr_tool_001_layout_single_sheet() {
 }
 
 #[test]
+fn fr_tool_001_a_narrow_paper_has_room_for_the_ruler() {
+    // Photo paper of 100 × 150 mm: portrait has 88 mm for the 100 mm ruler.
+    let paper = PrintPaper::Custom {
+        width_mm: 100.0,
+        height_mm: 150.0,
+    };
+    for copies in [Copies::One, Copies::Fill] {
+        let layout = print_layout(&layout_input(170.0, 0.3, paper, copies)).unwrap();
+        assert!(layout.landscape, "{copies:?}");
+        assert!(layout.true_ruler_mm < layout.band.width_mm);
+    }
+    // Fewer sheets and more copies have priority over the ruler.
+    let layout = print_layout(&layout_input(170.0, 0.5, paper, Copies::One)).unwrap();
+    assert!(!layout.landscape);
+    assert_eq!(layout.sheets.len(), 1);
+}
+
+#[test]
 fn fr_tool_001_layout_tiles_with_overlap() {
     // 25 m card at k = 1 on A4. Portrait needs 3 × 3 sheets; landscape
     // (area 285 × 168, step 275 × 158) needs 2 columns × 4 rows.
