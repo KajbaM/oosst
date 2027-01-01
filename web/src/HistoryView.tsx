@@ -213,8 +213,9 @@ export default function HistoryView({
         // The shot of the link belongs to the session of the link only.
         const linked = sessionId === initialSessionId ? initialShotNumber : null;
         const { shots } = answer.snapshot;
+        const last = shots.filter((shot) => shot.status !== 'deleted').at(-1);
         setShotNumber(
-          linked && shots.some((shot) => shot.number === linked) ? linked : (shots.at(-1)?.number ?? null),
+          linked && shots.some((shot) => shot.number === linked) ? linked : (last?.number ?? null),
         );
         setAutoSelect(false);
       }
