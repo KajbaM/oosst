@@ -303,4 +303,11 @@ describe('FR-HUB-004 hub grid model', () => {
     expect(tileState(station({ state: 'offline' }), null)).toBe('offline');
     expect(tileState(station(), 'connecting')).toBe('connecting');
   });
+
+  it('FR-HUB-025 a lane that gave no data since the start of the page has no lost connection', () => {
+    // The relay refuses a lane that is off, and the stream tries again.
+    expect(tileState(station({ state: 'offline' }), 'reconnecting', false)).toBe('offline');
+    expect(tileState(station(), 'reconnecting', false)).toBe('connecting');
+    expect(tileState(station({ state: 'offline' }), 'reconnecting', true)).toBe('lost');
+  });
 });

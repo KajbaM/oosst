@@ -359,11 +359,19 @@ export function applyLaneEvent(lane: LaneState, event: WireEvent, nowMs: number)
   return next;
 }
 
-/** The state of a tile from the station entry and the relay connection. */
-export function tileState(station: HubStation, connection: ConnectionState | null): TileState {
+/**
+ * The state of a tile from the station entry and the relay connection. The
+ * stream of a lane that is off also tries again. Without data from the lane
+ * (`hadData`) no connection is lost (FR-HUB-025).
+ */
+export function tileState(
+  station: HubStation,
+  connection: ConnectionState | null,
+  hadData = true,
+): TileState {
   if (!station.paired) return 'not_paired';
   if (connection === 'connected') return 'connected';
-  if (connection === 'reconnecting') return 'lost';
+  if (connection === 'reconnecting' && hadData) return 'lost';
   if (station.state === 'offline') return 'offline';
   return 'connecting';
 }
