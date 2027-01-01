@@ -48,6 +48,12 @@ const REFINE_BAND: f64 = 1.5;
 const REFINE_MAX_SHIFT: f64 = 2.0;
 /// Refinement rounds (each re-selects the band around the last circle).
 const REFINE_ROUNDS: usize = 3;
+/// The distance, downscaled px, past the largest radius at which an edge
+/// pixel can have an effect on one centre peak: the half bin of the radius,
+/// the moves of the centre and of the radius in the refinement, and its
+/// band (rounded up).
+const NEAR_MARGIN: f64 =
+    1.0 + REFINE_MAX_SHIFT * (1 + REFINE_ROUNDS) as f64 + 2.0 * REFINE_BAND + 1.0;
 /// Candidates whose centres are closer than this fraction of r merge.
 const DUPLICATE_FRAC: f64 = 0.5;
 /// Smallest radius D3 searches, in downscaled pixels.
@@ -190,7 +196,8 @@ impl D3 {
         // summed gradient magnitude.
         let mut hits = vec![[0u64; 2]; bins];
         let mut mass = vec![0.0f64; bins];
-        for e in edges {
+        let edges = near(edges, centre, r_hi + NEAR_MARGIN);
+        for e in &edges {
             let (dx, dy) = (e.x - centre.0, e.y - centre.1);
             if faces_inward(e, dx, dy) || compare_distance(dx, dy, r_hi + 1.5).is_gt() {
                 continue;
@@ -253,7 +260,7 @@ impl D3 {
             };
             let mut refined = rough;
             for _ in 0..REFINE_ROUNDS {
-                match refine(edges, refined) {
+                match refine(&edges, refined) {
                     Some(next)
                         if libm::hypot(next.u - rough.u, next.v - rough.v) <= REFINE_MAX_SHIFT =>
                     {
@@ -278,6 +285,19 @@ impl D3 {
             .max_by(|a, b| a.0.r.total_cmp(&b.0.r))
             .map(|(c, s, contrast, _)| (c, s, contrast))
     }
+}
+
+/// The edge pixels at most `reach` from a centre, in their order.
+fn near(edges: &[Edge], centre: (f64, f64), reach: f64) -> Vec<Edge> {
+    let limit = reach * reach;
+    edges
+        .iter()
+        .filter(|e| {
+            let (dx, dy) = (e.x - centre.0, e.y - centre.1);
+            dx * dx + dy * dy <= limit
+        })
+        .copied()
+        .collect()
 }
 
 /// True when the gradient of the edge pixel at (dx, dy) from a centre points
@@ -314,6 +334,7 @@ fn refine(edges: &[Edge], rough: Circle) -> Option<Circle> {
 
 /// An edge pixel: centre position (downscaled px), unit gradient towards
 /// the brighter side and magnitude.
+#[derive(Clone, Copy)]
 struct Edge {
     x: f64,
     y: f64,
@@ -478,23 +499,34 @@ fn median_level(histogram: &[u32; 256]) -> Option<u8> {
     None
 }
 
-/// Centre accumulator, 3×3 box-smoothed (§4.3).
+/// Bits of the fraction of a position in the vote loop. An `i64` then holds
+/// each position exactly enough: the sum of 1000 rounded steps differs by
+/// less than 1e-6 px.
+const FIXED_BITS: u32 = 32;
+const FIXED_ONE: f64 = (1u64 << FIXED_BITS) as f64;
+
+/// Centre accumulator, 3×3 box-smoothed (§4.3). It goes along the gradient
+/// in integer steps, which are faster than a calculation for each radius.
 fn vote(image: &Image, edges: &[Edge], r_lo: f64, r_hi: f64) -> Vec<u32> {
     let (w, h) = (image.w, image.h);
     let mut acc = vec![0u32; w * h];
-    let (wf, hf) = (w as f64, h as f64);
-    let first = libm::ceil(r_lo) as u32;
-    let last = libm::floor(r_hi) as u32;
+    let first = libm::ceil(r_lo);
+    let votes = (libm::floor(r_hi) - first + 1.0).max(0.0) as usize;
+    let fixed = |value: f64| libm::round(value * FIXED_ONE) as i64;
     for e in edges {
-        for r in first..=last {
-            let r = f64::from(r);
-            // Nearest accumulator cell (cell i is centred on i).
-            let cx = e.x - r * e.ux + 0.5;
-            let cy = e.y - r * e.uy + 0.5;
-            if cx < 0.0 || cy < 0.0 || cx >= wf || cy >= hf {
+        // Nearest accumulator cell (cell i is centred on i).
+        let mut x = fixed(e.x - first * e.ux + 0.5);
+        let mut y = fixed(e.y - first * e.uy + 0.5);
+        let (step_x, step_y) = (fixed(e.ux), fixed(e.uy));
+        for _ in 0..votes {
+            // A negative cell becomes a large unsigned number.
+            let (cx, cy) = ((x >> FIXED_BITS) as usize, (y >> FIXED_BITS) as usize);
+            if cx >= w || cy >= h {
                 break;
             }
-            acc[cy as usize * w + cx as usize] += 1;
+            acc[cy * w + cx] += 1;
+            x -= step_x;
+            y -= step_y;
         }
     }
     let mut smooth = vec![0u32; w * h];
