@@ -28,6 +28,22 @@ describe('FR-SES-006 session runtime helpers', () => {
     expect(headlineTotals(summary)?.shots).toBe(5);
     expect(headlineTotals(null)).toBeNull();
   });
+
+  it('FR-SCO-005 a match without a shot does not show the total of the sighters', () => {
+    const summary = { by_kind: { sighter: totals(28) } } as unknown as SessionSummary;
+    expect(headlineTotals(summary, 'sighter')?.shots).toBe(28);
+    expect(headlineTotals(summary, null)?.shots).toBe(28);
+    expect(headlineTotals(summary, 'match')).toBeNull();
+    expect(headlineTotals(summary, 'practice')).toBeNull();
+    const both = { by_kind: { sighter: totals(28), practice: totals(3) } } as unknown as SessionSummary;
+    expect(headlineTotals(both, 'sighter')?.shots).toBe(3);
+  });
+
+  it('FR-CAL-010 calibration shots have no headline total', () => {
+    const summary = { by_kind: { calibration: totals(5) } } as unknown as SessionSummary;
+    expect(headlineTotals(summary, 'calibration')).toBeNull();
+    expect(headlineTotals(summary, 'practice')).toBeNull();
+  });
 });
 
 describe('FR-MOD-008 session warnings', () => {

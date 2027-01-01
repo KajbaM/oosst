@@ -516,6 +516,10 @@ Priority: S (Should) · Milestone: - · Ref: 07, 12 · Origin: project owner req
 - **WHEN** a lane has a series with 96 points (99.8 decimal), and the user selects "Integer" in the toolbar of the hub (FR-SCO-010)
 - **THEN** the total of the row changes from "99.8 / 96" to "96 / 99.8", and the series changes from "99.8" to "96"
 
+#### Scenario: Lane that starts its match
+- **WHEN** a lane has 5 sighters and its match phase starts (`web/src/hub/boardModel.test.ts`)
+- **THEN** the row has no shots and no total until the first match shot, and the lane has no place in the ranking
+
 #### Scenario: Lane without a connection
 - **WHEN** the connection to a lane stops after 12 shots
 - **THEN** the row keeps the 12 shots and the total, and it shows the time of the last data

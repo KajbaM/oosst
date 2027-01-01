@@ -12,8 +12,11 @@ import { soundEventAction } from './soundLog';
 import { useStateOf } from './useStateOf';
 import type { SessionSummary, SessionWarning, Shot, ShotKind, Snapshot, SoundEvent, Totals } from './types';
 
-/** Kinds in the order a headline total prefers them. */
-const HEADLINE_KINDS: ShotKind[] = ['match', 'practice', 'sighter', 'calibration'];
+/** Kinds in the order a headline total prefers them. Calibration shots do not count (FR-CAL-010). */
+const HEADLINE_KINDS: ShotKind[] = ['match', 'practice', 'sighter'];
+
+/** Kinds in the order of the rows of the end summary. */
+const SUMMARY_KINDS: ShotKind[] = [...HEADLINE_KINDS, 'calibration'];
 
 const KIND_LABELS: Record<ShotKind, string> = {
   match: t('session.match'),
@@ -36,15 +39,26 @@ export function warningText(warning: SessionWarning, targets: { id: string; name
   return t(key, { target, delay: ((warning.delay_us ?? 0) / 1000).toFixed(1) });
 }
 
-/** The core totals of the main shot kind (match, else practice, …). */
-/** The first shot kind of the headline order that has totals. */
-export function headlineKind(summary: SessionSummary | null | undefined): ShotKind | null {
-  if (!summary) return null;
-  return HEADLINE_KINDS.find((kind) => summary.by_kind[kind]) ?? null;
+/**
+ * The first shot kind of the headline order that has totals. `next` is the
+ * kind of the next shot: after the sighters, a match or a practice without
+ * a shot has no headline, and not the total of the sighters.
+ */
+export function headlineKind(
+  summary: SessionSummary | null | undefined,
+  next?: ShotKind | null,
+): ShotKind | null {
+  const kind = summary && HEADLINE_KINDS.find((item) => summary.by_kind[item]);
+  if (!kind || (kind === 'sighter' && (next === 'match' || next === 'practice'))) return null;
+  return kind;
 }
 
-export function headlineTotals(summary: SessionSummary | null | undefined): Totals | null {
-  const kind = headlineKind(summary);
+/** The core totals of the headline kind, or null without one. */
+export function headlineTotals(
+  summary: SessionSummary | null | undefined,
+  next?: ShotKind | null,
+): Totals | null {
+  const kind = headlineKind(summary, next);
   return kind && summary ? (summary.by_kind[kind] ?? null) : null;
 }
 
@@ -61,7 +75,7 @@ function TotalsRows({ summary }: { summary: SessionSummary }) {
         </tr>
       </thead>
       <tbody>
-        {HEADLINE_KINDS.filter((kind) => summary.by_kind[kind]).map((kind) => {
+        {SUMMARY_KINDS.filter((kind) => summary.by_kind[kind]).map((kind) => {
           const totals = summary.by_kind[kind] as Totals;
           return (
             <tr key={kind} data-kind={kind}>

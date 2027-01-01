@@ -565,7 +565,7 @@ export default function App() {
         streamStatus={streamStatus}
         role={access.role}
         snapshot={snapshot}
-        shots={headlineTotals(snapshot.summary)?.shots ?? 0}
+        shots={headlineTotals(snapshot.summary, snapshot.shot_kind)?.shots ?? 0}
         onHelp={() => setHelpOpen(true)}
       >
         <ReadinessIndicator

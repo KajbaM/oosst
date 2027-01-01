@@ -85,6 +85,14 @@ describe('FR-HUB-006 results board model', () => {
     expect(boardRow(station, undefined, new Map()).shooter).toBeNull();
   });
 
+  it('FR-HUB-006 a lane that starts its match has no result from its sighters', () => {
+    const sighters = { ...summary, by_kind: { sighter: totals(5, 47, 498) } };
+    const lane = { ...emptyLane(), state: 'connected' as const, summary: sighters };
+    expect(boardRow(station, { ...lane, shotKind: 'sighter' }, new Map()).totals?.shots).toBe(5);
+    const match = boardRow(station, { ...lane, shotKind: 'match' }, new Map());
+    expect(match).toMatchObject({ kind: null, totals: null, series: [] });
+  });
+
   it('FR-HUB-006 keeps the values of a lost lane with the time of the last data', () => {
     const lane = { ...emptyLane(), summary, lastDataMs: 500 };
     expect(boardRow(station, { ...lane, state: 'connected' }, new Map()).oldSinceMs).toBeNull();

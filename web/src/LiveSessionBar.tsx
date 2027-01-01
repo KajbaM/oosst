@@ -55,7 +55,7 @@ export default function LiveSessionBar({
   children: ReactNode;
 }) {
   // Totals come from the core (FR-SCO-005); the UI only formats them.
-  const totals = headlineTotals(snapshot.summary);
+  const totals = headlineTotals(snapshot.summary, snapshot.shot_kind);
   const totalTenths = totals?.total_tenths ?? 0;
   const total = { total_tenths: totalTenths, total_int: totals?.total_int ?? 0 };
   const points = scoreMode === 'integer' ? total.total_int : totalTenths / 10;

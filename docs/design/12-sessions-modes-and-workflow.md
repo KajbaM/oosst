@@ -237,7 +237,7 @@ The scope is the shots that count in the statistics (FR-SES-005). The core compu
 | 3 | Each shot from the last one back; an inner ten is better than another ten | Each decimal score from the last shot back |
 | 4 | The decimal score of each shot from the last one back | – |
 
-- The shots of one kind count: match, else practice, else sighter. Deleted, unscored and excluded shots do not count.
+- The shots of one kind count: match, else practice, else sighter. Deleted, unscored and excluded shots do not count. *2027-01-01:* When the next shot is a match or practice shot, the sighters do not count any more, also before the first shot. The session bar uses the same rule. Calibration shots never count (FR-CAL-010).
 - The 10-shot series of step 2 do not depend on the series size of the preset.
 - Two results that are equal in all steps have the same rank. The next rank is then free (1, 2, 2, 4).
 - Two results with a different number of shots are compared in the same way. A missing shot counts as 0.

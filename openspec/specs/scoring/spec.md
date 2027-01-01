@@ -106,6 +106,10 @@ Priority: M (Must) · Milestone: M1 · Ref: 07 §4.5 · Origin: `docs/archive/04
 - **WHEN** a free-training session has 10 simulated shots (E2E-01)
 - **THEN** the practice totals in the snapshot are the sums of the valid shot scores, and the summary shows the same total in tenths
 
+#### Scenario: Start of the match after the sighters
+- **WHEN** a session has 28 sighters and the match phase starts (`web/src/SessionRuntime.test.ts`)
+- **THEN** the session bar shows 0 shots and the total 0.0 until the first match shot, and not the total of the sighters
+
 #### Scenario: Result of a session in History
 - **WHEN** a session has 3 sighters and 12 match shots, and 1 match shot counts as 0 because it is out of its window
 - **THEN** the session list, the progress values and the report have 12 shots and the total of the 11 other match shots, in the series of the session
