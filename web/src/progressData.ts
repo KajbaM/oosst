@@ -20,6 +20,8 @@ export interface ProgressEntry {
   input_mode?: string;
   fire_mode: string | null;
   shots: number;
+  /** The shots of the result, without the sighters; an older station does not send it. */
+  result_shots?: number;
   total_tenths: number;
   average_tenths: number | null;
   series_tenths: number[];
@@ -42,6 +44,10 @@ export function localEntries(entries: ProgressEntry[]): ProgressEntry[] {
 
 /** True for a session with the simulator: its shots are no training (FR-HIST-006). */
 export const isSimulated = (entry: { input_mode?: string }): boolean => entry.input_mode === 'simulator';
+
+/** True for a session with only sighters: it has no result, so it gives no value and no best. */
+export const hasNoResult = (entry: { shots: number; result_shots?: number }): boolean =>
+  entry.shots > 0 && entry.result_shots === 0;
 
 /**
  * The sessions that a personal best of `session` compares: the ones of its

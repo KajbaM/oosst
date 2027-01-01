@@ -61,7 +61,10 @@ const analysis = {
   series_tenths: [],
 };
 
-async function mock(page: Page, options: { disciplines?: boolean; simulated?: string } = {}) {
+async function mock(
+  page: Page,
+  options: { disciplines?: boolean; simulated?: string; sighters?: string[] } = {},
+) {
   await page.route(/\/api\/v1\/shooters/, (route) =>
     route.fulfill({
       json: {
@@ -95,6 +98,21 @@ async function mock(page: Page, options: { disciplines?: boolean; simulated?: st
         mean_radius_mm: 5,
         complete: true,
         metrics: { aiming_time_s: 5 },
+        // The answer of the station for a session with only sighters.
+        ...(options.sighters?.includes(session.id)
+          ? {
+              result_shots: 0,
+              total_tenths: 0,
+              average_tenths: null,
+              series_tenths: [],
+              total_int: 0,
+              average_int: null,
+              series_int: [],
+              mean_radius_mm: null,
+              complete: false,
+              metrics: {},
+            }
+          : { result_shots: 60 }),
       })),
     }),
   );
@@ -203,6 +221,24 @@ test('FR-HIST-006 Sessions with the simulator count only on request', async ({ p
   await page.getByLabel('Shooter', { exact: true }).selectOption({ label: 'Bor' });
   await expect(progress).toHaveAttribute('data-points', '1');
   await expect(include).toHaveCount(0);
+});
+
+test('FR-HIST-002 FR-HIST-003 Progress names the sessions with only sighters', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await mock(page, { sighters: ['s2', 's3'] });
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'History' }).click();
+  await page.getByRole('tab', { name: 'Progress', exact: true }).click();
+  const progress = page.getByRole('region', { name: 'Progress' });
+  await expect(progress).toHaveAttribute('data-points', '1');
+  await expect(progress).toContainText('2 sessions have only sighters. Sighters are not a result');
+  const bests = progress.getByRole('table', { name: 'Personal bests' }).locator('tbody tr');
+  await expect(bests).toHaveCount(1);
+
+  // Bor has only this session.
+  await page.getByLabel('Shooter', { exact: true }).selectOption({ label: 'Bor' });
+  await expect(progress).toContainText('1 session has only sighters.');
+  await expect(bests).toHaveText('No bests in this scope.');
 });
 
 test('FR-HIST-002 Sub-tabs: Sessions first, Progress after a reload, one sidebar', async ({ page }) => {

@@ -64,6 +64,10 @@ Priority: S (Should) · Milestone: M8 · Ref: 11 §6 · Origin: `docs/archive/04
 - **WHEN** the chart has points and no point is under the pointer, then the pointer is on the point of 2026-11-04 with the average 10.2
 - **THEN** the legend shows the value name and the value of the newest point, then "2026-11-04" and 10.2; it never shows "--" while the chart has points
 
+#### Scenario: Sessions with only sighters
+- **WHEN** two of three sessions in the scope have only sighters (`web/e2e/historyProgress.spec.ts`)
+- **THEN** the chart has one point, a text below it says that 2 sessions have only sighters and that sighters are not a result, and the table of the bests has no row without a best
+
 #### Scenario: Progress data does not load
 - **WHEN** the station answers the progress request with an error
 - **THEN** the Progress sub-tab shows the error and not an empty chart

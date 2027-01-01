@@ -1,11 +1,12 @@
 import { useMemo } from 'react';
 import { personal_bests_json, progress_json, training_volume_json } from '../pkg/oosst_wasm';
 import { DatePlot, dateLabels } from './AnalysisCharts';
-import { metricDefinitions } from './analysisPreferences';
+import { metricDefinitions, metricTitle } from './analysisPreferences';
 import { localDay } from './historyScope';
 import { t } from './i18n';
 import {
   groupTimes,
+  hasNoResult,
   isSimulated,
   localEntries,
   progressPoints,
@@ -104,6 +105,7 @@ export default function ProgressPanel({
     [all, ids],
   );
   const filtered = useMemo(() => entries.filter((entry) => ids.has(entry.id)), [entries, ids]);
+  const sightersOnly = filtered.filter(hasNoResult).length;
   const groups = useMemo(
     () =>
       parse<ProgressGroup[]>(
@@ -114,7 +116,10 @@ export default function ProgressPanel({
   const times = useMemo(() => groupTimes(groups), [groups]);
   const means = useMemo(() => groups.map((group) => group.mean), [groups]);
   const bests = useMemo(
-    () => parse<Bests[]>(personal_bests_json(JSON.stringify(filtered), scoreMode)) ?? [],
+    () =>
+      (parse<Bests[]>(personal_bests_json(JSON.stringify(filtered), scoreMode)) ?? []).filter(
+        (item) => item.best_total ?? item.best_series ?? item.best_average_10,
+      ),
     [filtered, scoreMode],
   );
   const volume = useMemo(
@@ -134,7 +139,7 @@ export default function ProgressPanel({
       total: t('progress.total'),
       mean_radius: t('progress.meanRadius'),
     }[value] ??
-    definitions.find((definition) => definition.key === value)?.label ??
+    metricTitle(value) ??
     value;
   const titleOf = (id: string) => entries.find((entry) => entry.id === id)?.title ?? id;
   const best = (item: Best | null, decimals = false) =>
@@ -199,6 +204,13 @@ export default function ProgressPanel({
           values={means}
           withTime={grouping === 'session'}
         />
+        {sightersOnly > 0 && (
+          <p className="analysis-charts-caption">
+            {t(sightersOnly === 1 ? 'progress.sightersOnlyOne' : 'progress.sightersOnly', {
+              sessions: sightersOnly,
+            })}
+          </p>
+        )}
       </div>
       <div className="progress-bests">
         <h3>{t('progress.bests')}</h3>
@@ -227,6 +239,11 @@ export default function ProgressPanel({
                   <td>{best(item.best_average_10, true)}</td>
                 </tr>
               ))}
+              {bests.length === 0 && (
+                <tr>
+                  <td colSpan={5}>{t('progress.noBests')}</td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
