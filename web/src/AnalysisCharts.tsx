@@ -3,14 +3,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import uPlot from 'uplot';
 import 'uplot/dist/uPlot.min.css';
 import { bucket_means_json, correlation_json, histogram_json } from '../pkg/oosst_wasm';
-import { metricDefinitions } from './analysisPreferences';
+import { metricDefinitions, metricTitle } from './analysisPreferences';
 import { chartPairs, chartValues, type MetricRows } from './chartData';
 import { t } from './i18n';
 import { useAppSetting } from './appSettings';
 import type { Shot } from './types';
 import { canvasColor, chartColors, useShownTheme } from './theme';
 import { useChartChoice, useChartValue } from './chartChoices';
-import { axisNumbers, legendNumber, noCorrelationText, pValueText } from './chartNumbers';
+import { axisNumbers, legendNumber, noCorrelationText, pValueText, stepNumbers } from './chartNumbers';
 import { fixed } from './decimalText';
 
 const CHART_KINDS = ['correlation', 'histogram', 'buckets', 'intervals'] as const;
@@ -29,15 +29,22 @@ function answer<T>(text: string): T | null {
   return parsed.ok ? parsed.result : null;
 }
 
-/** One uPlot chart: points (scatter) or bars, with an optional line. */
+/** The height of a chart with the titles of its axes (px). */
+const PLOT_HEIGHT = 250;
+
+/** One uPlot chart: points (scatter) or bars, with an optional line. The titles name the axes with their units. */
 export function Plot({
   label,
   x,
+  xTitle,
+  yTitle,
   series,
   bars,
 }: {
   label: string;
   x: number[];
+  xTitle: string;
+  yTitle: string;
   series: { label: string; values: (number | null)[]; color: string; line?: boolean; dash?: number[] }[];
   bars: boolean;
 }) {
@@ -48,14 +55,15 @@ export function Plot({
     const element = host.current;
     if (!element || x.length === 0) return;
     const colors = chartColors();
+    const title = (text: string) => ({ label: text, labelSize: 18, labelFont: '11px sans-serif' });
     const plot = new uPlot(
       {
         width: Math.max(240, element.clientWidth),
-        height: 220,
+        height: PLOT_HEIGHT,
         scales: { x: { time: false } },
         legend: { show: true },
         series: [
-          { value: legendNumber },
+          { label: xTitle, value: legendNumber },
           ...series.map((item) => ({
             label: item.label,
             value: legendNumber,
@@ -68,22 +76,27 @@ export function Plot({
           })),
         ],
         axes: [
-          { stroke: colors.axis, values: axisNumbers },
-          { stroke: colors.axis, values: axisNumbers, grid: { stroke: colors.grid, width: 1 } },
+          { ...title(xTitle), stroke: colors.axis, values: stepNumbers() },
+          {
+            ...title(yTitle),
+            stroke: colors.axis,
+            values: stepNumbers(),
+            grid: { stroke: colors.grid, width: 1 },
+          },
         ],
       },
       [x, ...series.map((item) => item.values)],
       element,
     );
     const observer = new ResizeObserver(() =>
-      plot.setSize({ width: Math.max(240, element.clientWidth), height: 220 }),
+      plot.setSize({ width: Math.max(240, element.clientWidth), height: PLOT_HEIGHT }),
     );
     observer.observe(element);
     return () => {
       observer.disconnect();
       plot.destroy();
     };
-  }, [x, series, bars, theme, revision]);
+  }, [x, xTitle, yTitle, series, bars, theme, revision]);
   return x.length ? (
     <div ref={host} className="plot-host" role="img" aria-label={t('analysis.plottedData', { label })} />
   ) : (
@@ -223,6 +236,7 @@ export default function AnalysisCharts({ shots, rows }: { shots: Shot[]; rows: M
     { key: 'score', label: t('stats.score') },
     ...definitions.map((d) => ({ key: d.key, label: d.label })),
   ];
+  const titleOf = (key: string) => metricTitle(key) ?? t('stats.score');
   const nameOf = (key: string) => keys.find((item) => item.key === key)?.label ?? key;
   const minN = useAppSetting<number>('analysis.min_n_correlation');
   const bucket = useAppSetting<number>('analysis.aiming_time_bucket_s');
@@ -239,6 +253,8 @@ export default function AnalysisCharts({ shots, rows }: { shots: Shot[]; rows: M
       return {
         caption: t('charts.histogramCaption', { n: values.length }),
         x: bins.map((bin) => (bin.from + bin.to) / 2),
+        xTitle: titleOf(histKey),
+        yTitle: t('charts.count'),
         series: [
           { label: t('charts.count'), values: bins.map((bin) => bin.count), color: 'var(--series-blue)' },
         ],
@@ -255,6 +271,8 @@ export default function AnalysisCharts({ shots, rows }: { shots: Shot[]; rows: M
       return {
         caption: t('charts.bucketCaption', { width: bucket }),
         x: buckets.map((item) => (item.from + item.to) / 2),
+        xTitle: titleOf('aiming_time_s'),
+        yTitle: t('charts.meanScore'),
         series: [
           {
             label: t('charts.meanScore'),
@@ -289,6 +307,8 @@ export default function AnalysisCharts({ shots, rows }: { shots: Shot[]; rows: M
             })
           : noCorrelationText(correlation?.n ?? pairs.length, minN),
       x: pairs.map((pair) => pair.x),
+      xTitle: titleOf(xk),
+      yTitle: titleOf(yk),
       series: [
         {
           label: `${nameOf(yk)} / ${nameOf(xk)}`,
@@ -340,7 +360,14 @@ export default function AnalysisCharts({ shots, rows }: { shots: Shot[]; rows: M
         {kind === 'histogram' && select(histKey, setHistKey, t('charts.value'))}
       </header>
       <p className="analysis-charts-caption">{view.caption}</p>
-      <Plot label={t(`charts.kind.${kind}`)} x={view.x} series={view.series} bars={view.bars} />
+      <Plot
+        label={t(`charts.kind.${kind}`)}
+        x={view.x}
+        xTitle={view.xTitle}
+        yTitle={view.yTitle}
+        series={view.series}
+        bars={view.bars}
+      />
     </section>
   );
 }
