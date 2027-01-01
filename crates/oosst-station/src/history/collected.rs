@@ -30,13 +30,20 @@ fn key(station_id: &str, session_id: &str) -> String {
     format!("{PREFIX}{station_id}/{session_id}")
 }
 
-/// Stores the journal row of `session_id` of `station_id`.
+/// Stores the journal row of `session_id` of `station_id`; `None` deletes it.
 pub(super) fn store(
     connection: &Connection,
     station_id: &str,
     session_id: &str,
-    entry: &Entry,
+    entry: Option<&Entry>,
 ) -> Result<Value, String> {
+    let key = key(station_id, session_id);
+    let Some(entry) = entry else {
+        return connection
+            .execute("DELETE FROM app_setting WHERE key=?1", [key])
+            .map(|_| Value::Null)
+            .map_err(error);
+    };
     let text = serde_json::to_string(entry).map_err(|error| error.to_string())?;
     connection
         .execute(
@@ -45,7 +52,7 @@ pub(super) fn store(
                 ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json,
                     updated_utc=excluded.updated_utc"
             ),
-            params![key(station_id, session_id), text],
+            params![key, text],
         )
         .map(|_| Value::Null)
         .map_err(error)
@@ -124,6 +131,10 @@ mod tests {
                 ("b".to_owned(), entry("t3", Some("t4"))),
             ]
         );
+        let forget = writer.forget_collected("s-1".to_owned(), "a".to_owned());
+        forget.await.expect("forget");
+        let left = store.collected("s-1").expect("journal");
+        assert_eq!(left.into_keys().collect::<Vec<_>>(), ["b"]);
         assert_eq!(store.stored_version("a").expect("version"), None);
         writer.close().await.expect("close");
         drop((store, writer));

@@ -4,8 +4,8 @@
 
 use super::*;
 use crate::history::{archive, collected::Entry, HistoryStore, HistoryWriter};
-use crate::hub_collect::{collect, CollectStats};
-use axum::{response::IntoResponse, routing::get, Router};
+use crate::hub_collect::{collect, end_conflicts, CollectStats};
+use axum::{http::StatusCode, response::IntoResponse, routing::get, Router};
 use oosst_core::session::SessionMetaPatch;
 use std::path::Path;
 
@@ -165,4 +165,62 @@ async fn fr_hub_007_a_copy_deleted_during_the_download_does_not_come_back() {
             assert_eq!(collected, None, "{during:?}, same {same}");
         }
     }
+}
+
+/// A conflict ends only when the lane answers that it does not have the
+/// session. Without an answer, and after an error, it stays open.
+#[tokio::test]
+async fn fr_hub_007_a_conflict_ends_when_the_lane_deletes_its_session() {
+    let folder = std::env::temp_dir().join(format!("oosst-collect-{}", uuid::Uuid::now_v7()));
+    let (store, writer) = HistoryStore::open(folder.join("oosst.db")).expect("library");
+    let conflict = Entry {
+        station_utc: LISTED.to_owned(),
+        hub_utc: None,
+    };
+    let taken = Entry {
+        hub_utc: Some(LISTED.to_owned()),
+        ..conflict.clone()
+    };
+    for (session, entry) in [
+        ("broken", &conflict),
+        ("deleted", &conflict),
+        ("listed", &conflict),
+        ("stored", &conflict),
+        ("taken", &taken),
+    ] {
+        let row = writer.collected("lane".to_owned(), session.to_owned(), entry.clone());
+        row.await.expect("row");
+    }
+    let lane = Router::new().route(
+        "/api/v1/sessions/{id}",
+        get(
+            |axum::extract::Path(id): axum::extract::Path<String>| async move {
+                match id.as_str() {
+                    "broken" => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+                    "stored" => axum::Json(json!({"id": id})).into_response(),
+                    _ => StatusCode::NOT_FOUND.into_response(),
+                }
+            },
+        ),
+    );
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    let address = listener.local_addr().expect("address");
+    let authority = address.to_string();
+    let stats = CollectStats::default();
+    let seen = ["listed".to_owned()].into();
+    let pass = || async {
+        let mut journal = store.collected("lane").expect("journal");
+        let lane = (address, authority.as_str(), "token");
+        end_conflicts(&store, &stats, "lane", lane, &seen, &mut journal).await;
+        assert_eq!(journal, store.collected("lane").expect("journal"));
+        journal.into_keys().collect::<Vec<_>>()
+    };
+    let server = tokio::spawn(async move { axum::serve(listener, lane).await });
+    let left = ["broken", "listed", "stored", "taken"];
+    assert_eq!(pass().await, left);
+    server.abort();
+    let _ = server.await;
+    assert_eq!(pass().await, left, "a lane without a connection");
+    drop((store, writer));
+    let _ = std::fs::remove_dir_all(folder);
 }
