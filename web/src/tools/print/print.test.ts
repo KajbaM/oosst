@@ -12,6 +12,7 @@ import {
   type PrintOptions,
   type PrintTarget,
 } from './drawing';
+import { textWidth } from './pdfText';
 import { pdfDocument } from './pdfWriter';
 import { svgDocument } from './svgWriter';
 
@@ -187,6 +188,23 @@ describe('FR-PAR-010 FR-TOOL-001 drawing list', () => {
       pages[index].primitives.some((p) => p.kind === 'text' && p.text.includes('row 2 / column 1'));
     expect(label(2)).toBe(true);
     expect(pages[1].primitives.filter((p) => p.kind === 'line' && p.ruler)).toEqual([]);
+  });
+
+  it('fr_tool_001 a long footer stays on a small sheet', () => {
+    const ap = target('issf_10m_air_pistol');
+    const small = options({ paper: { custom: { width_mm: 100, height_mm: 150 } } });
+    const layout = layoutFor(ap, small);
+    if (!layout.ok) throw new Error(layout.message);
+    const { band } = layout.result;
+    const [page] = printPages(ap, small, layout.result);
+    const lines = page.primitives.flatMap((p) => (p.kind === 'text' && p.y >= band.y_mm + 20 ? [p] : []));
+    expect(lines.length).toBeGreaterThan(2);
+    for (const line of lines) {
+      expect(textWidth(line.text, line.size)).toBeLessThanOrEqual(band.width_mm);
+      expect(line.y).toBeLessThanOrEqual(band.y_mm + band.height_mm);
+    }
+    expect(lines.map((line) => line.text).join(' ')).toContain('k = 0.5000');
+    expect(lines.map((line) => line.text).join(' ')).toContain('OOSST 0.1.0');
   });
 });
 
