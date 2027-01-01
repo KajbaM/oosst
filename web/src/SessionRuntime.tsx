@@ -4,6 +4,7 @@ import { RotateCcw, Trash2, X } from 'lucide-react';
 import type { MetricCollection } from './analysisPreferences';
 import { reasonLabel } from './audioDetection';
 import { ConformityFlag } from './Conformity';
+import EpisodeList from './EpisodeList';
 import { SummaryStatistics } from './GroupStatistics';
 import { hasMessage, t } from './i18n';
 import { useDialogFocus } from './keyboard';
@@ -143,7 +144,7 @@ export function SessionSummaryDialog({
         </div>
         {summary ? (
           <>
-            <TotalsRows summary={summary} />
+            {SUMMARY_KINDS.some((kind) => summary.by_kind[kind]) && <TotalsRows summary={summary} />}
             <dl className="summary-counts">
               <div>
                 <dt>{t('session.activeTime')}</dt>
@@ -173,6 +174,9 @@ export function SessionSummaryDialog({
             {shots.length > 0 && (
               <SummaryStatistics shots={shots} metrics={metrics} phases={summary.phases} />
             )}
+            {shots.length === 0 && Boolean(snapshot.session_id) && (
+              <EpisodeList sessionId={snapshot.session_id ?? ''} revision={snapshot.status} />
+            )}
             <ConformityFlag summary={summary} />
             {Boolean(snapshot.warnings?.length) && (
               <ul className="dialog-hint" aria-label={t('warnings.label')}>
@@ -186,7 +190,7 @@ export function SessionSummaryDialog({
             {rejected.length > 0 && (
               <p className="dialog-hint">
                 {t('session.rejectedSounds', {
-                  rejected: rejected.map(([reason, count]) => `${reason} ${count}`).join(', '),
+                  rejected: rejected.map(([reason, count]) => `${reasonLabel(reason)} ${count}`).join(', '),
                 })}
               </p>
             )}
