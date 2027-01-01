@@ -273,6 +273,85 @@ fn fr_det_015_an_empty_camera_stream_needs_fewer_direct_searches() {
     assert_eq!(survey, (all, vec![8, 9, 10, 11]));
 }
 
+/// Four round objects that are 21.5 % too large have a better contrast than
+/// the disc. Each of them is a possible disc, and the gate refuses it.
+#[test]
+fn fr_det_015_wrong_objects_in_a_camera_stream_take_turns() {
+    const R: f64 = 50.0;
+    let centres = [(90.0, 90.0), (540.0, 90.0), (90.0, 380.0), (540.0, 380.0)];
+    let draw = |disc: Option<usize>| -> Vec<u8> {
+        let object = |i: usize| match disc {
+            Some(place) if place == i => (R, 70),
+            _ => (1.215 * R, 20 + 5 * i as u8),
+        };
+        (0..640 * 480)
+            .map(|i| {
+                let (x, y) = (f64::from(i % 640), f64::from(i / 640));
+                (0..4)
+                    .find(|&i| libm::hypot(x - centres[i].0, y - centres[i].1) < object(i).0)
+                    .map_or(150, |i| object(i).1)
+            })
+            .collect()
+    };
+    let settings = Settings::default();
+    let detector = cascade(&settings);
+    // The areas that one frame confirms, and the accepted disc.
+    let run = |search: &FrameSearch, stream: bool, data: &[u8]| {
+        let recorder = Recorder {
+            inner: &detector,
+            areas: Cell::default(),
+        };
+        let frame = LumaFrame::packed(640, 480, data).unwrap();
+        let hints = locked(R);
+        let with = if stream {
+            search.in_stream(&recorder)
+        } else {
+            search.with(&recorder)
+        };
+        let found = with.detect(&frame, &frame.full_roi(), &hints);
+        let disc = found
+            .first()
+            .copied()
+            .filter(|c| search.passes_gate(c, &hints));
+        (recorder.areas.into_inner(), disc)
+    };
+    let empty = draw(None);
+    for (place, &(u, v)) in centres.iter().enumerate() {
+        for quiet in 1..8 {
+            let search = FrameSearch::from_settings(&settings);
+            let mut seen: Vec<Roi> = Vec::new();
+            for k in 0..quiet {
+                let (areas, disc) = run(&search, true, &empty);
+                assert_eq!((areas.len(), disc), (if k == 0 { 4 } else { 2 }, None));
+                if k > 0 {
+                    seen.extend(areas);
+                }
+            }
+            if quiet >= 4 {
+                // Three frames confirmed the best object and each other one.
+                seen.sort_by_key(|roi| (roi.x0, roi.y0));
+                seen.dedup();
+                assert_eq!(seen.len(), 4);
+            }
+            // The disc is in the image now.
+            let data = draw(Some(place));
+            let late = (0..3).find(|_| {
+                run(&search, true, &data)
+                    .1
+                    .is_some_and(|c| libm::hypot(c.u - u, c.v - v) < 1.0)
+            });
+            assert!(late.is_some(), "place {place} after {quiet} frames");
+            // The search after the next loss confirms all of them again.
+            assert_eq!(run(&search, true, &empty).0.len(), 4);
+        }
+    }
+    // A single image has no turns.
+    let search = FrameSearch::from_settings(&settings);
+    for _ in 0..3 {
+        assert_eq!(run(&search, false, &empty).0.len(), 4);
+    }
+}
+
 #[test]
 fn fr_det_015_finds_the_disc_in_a_dim_room_with_noise() {
     let settings = Settings::default();
