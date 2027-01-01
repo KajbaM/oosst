@@ -91,7 +91,7 @@ No requirement has the migration placeholder scenario ("the result satisfies the
 
 ### 5. TypeScript / React conventions
 - `strict: true`, no `any` (use `unknown` + narrowing), ESLint + Prettier.
-- Function components and hooks. Live state in a small store (for example Zustand). **Renderers** (target, trace, lanes) are framework-agnostic TS modules that draw on Canvas. React hosts them.
+- Function components and hooks. Live state in small own stores (`useSyncExternalStore`). **Renderers** (target, trace, lanes) are framework-agnostic TS modules that draw on Canvas. React hosts them.
 - Protocol and settings types are **generated** from the Rust definitions. Do not hand-write them.
 - All user-visible strings go through the i18n catalogue (`en` complete). Use no inline colours or sizes; use design tokens (CSS custom properties).
 - Per-client view settings go in localStorage under `oosst.v1.view.*` (`docs/design/13` §1).
