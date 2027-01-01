@@ -80,7 +80,7 @@ pub struct ExportShot {
     /// Number within the kind; `None` while the shot is deleted.
     #[serde(default)]
     pub display_number: Option<u32>,
-    /// Engine run (phase occurrence), from 0.
+    /// Position of the phase in the session, from 0. A target change is no phase.
     #[serde(default)]
     pub run: Option<u32>,
     #[serde(default)]

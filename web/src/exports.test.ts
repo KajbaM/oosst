@@ -85,6 +85,18 @@ describe('FR-DATA-004 FR-REP-007 History exports', () => {
     expect(summary.shots).toHaveLength(3);
   });
 
+  it('fr_mod_008_a_target_change_is_not_a_phase_in_the_files', () => {
+    const summary = { phases: [{ run: 0 }, { run: 2 }] } as Snapshot['summary'];
+    const shots = [shot(1), { ...shot(3), run: 2 }];
+    const session = { snapshot: { ...snapshot, shots, summary }, started_utc: '2026-11-20T18:00:00Z' };
+    const input = shotsExportInput(session, []);
+    const files = JSON.parse(summaryJson(input)) as { shots: { phase: number }[] };
+    expect(files.shots.map((item) => item.phase)).toEqual([1, 2]);
+    // A session without a summary has only the runs.
+    const older = shotsExportInput({ ...session, snapshot: { ...session.snapshot, summary: null } }, []);
+    expect(older.shots.map((item) => item.run)).toEqual([0, 2]);
+  });
+
   it('fr_data_004_csv_for_a_spreadsheet_with_a_decimal_comma', () => {
     const csv = shotsCsv(shotsExportInput({ snapshot, started_utc: '2026-11-20T18:00:00Z' }, []), true);
     expect(csv.startsWith('\ufeffsession_id;date;shooter;')).toBe(true);

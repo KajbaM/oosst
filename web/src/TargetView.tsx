@@ -16,7 +16,14 @@ import { t } from './i18n';
 import { useScoreMode } from './scoreMode';
 import { defaultAt } from './settingsSchema';
 import { useShortcutAction, type ShortcutAction } from './shortcuts';
-import { seriesShots, seriesTitle, sessionStatistics, shotLabel, statisticsShots } from './shotNumbers';
+import {
+  seriesShots,
+  seriesTitle,
+  sessionStatistics,
+  shotLabel,
+  statisticsShots,
+  type Phases,
+} from './shotNumbers';
 import { type GroupGeometry, type ViewGeometry } from './targetRenderer';
 import { TargetScene, type Correction, type SceneTrace } from './targetScene';
 import { OVERLAYS, useGhostTrace, useGroupOverlays, useInterpolatedStyle } from './targetSettings';
@@ -38,6 +45,8 @@ interface Props {
    */
   trace: SceneTrace | null;
   shots: Shot[];
+  /** The phases of the session summary, for the phase number of a series. */
+  phases?: Phases;
   recorded?: boolean;
   /** The next shot is a sighter, or the selected shot was one (FR-LIVE-010). */
   sighter?: boolean;
@@ -92,6 +101,7 @@ function TargetViewContent({
   target,
   trace,
   shots,
+  phases,
   recorded = false,
   sighter = false,
   selectedShotNumber,
@@ -363,7 +373,7 @@ function TargetViewContent({
             <option value="0">{t('target.currentSeries')}</option>
             {statistics.series.map((item) => (
               <option key={item.number} value={item.number}>
-                {seriesTitle(item, statistics.series)}
+                {seriesTitle(item, statistics.series, phases, false)}
               </option>
             ))}
           </select>

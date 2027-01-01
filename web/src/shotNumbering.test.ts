@@ -179,12 +179,29 @@ describe('FR-SES-006 FR-LIVE-003 display numbers in the live views', () => {
     expect(titles(shots)).toEqual(['Phase 3, Match series 1', 'Phase 4, Match series 1']);
     expect(titles(shots.slice(0, 2))).toEqual(['Series 1']);
     // The end summary and the report know the names of the phases.
-    const phases = [{ run: 2, phase_index: 2, label: 'Precision stage', by_kind: {} }];
+    const phases = ['Preparation', 'Sighting', 'Precision stage'].map((label, run) => ({ run, label }));
     const { series } = sessionStatistics(shots);
     expect(series.map((item) => seriesTitle(item, series, phases))).toEqual([
       'Phase 3 (Precision stage), Match series 1',
       'Phase 4, Match series 1',
     ]);
+  });
+
+  it('fr_mod_008_a_target_change_is_not_a_phase', () => {
+    // The engine runs: 0 precision stage, 1 target change, 2 rapid stage.
+    const shots: Shot[] = session()
+      .slice(3, 7)
+      .map((shot, index) => ({ ...shot, kind: 'match', series_index: 1, run: index < 2 ? 0 : 2 }));
+    const { series } = sessionStatistics(shots);
+    const phases = [
+      { run: 0, label: 'Precision stage' },
+      { run: 2, label: 'Rapid stage' },
+    ];
+    expect(series.map((item) => seriesTitle(item, series, phases))).toEqual([
+      'Phase 1 (Precision stage), Match series 1',
+      'Phase 2 (Rapid stage), Match series 1',
+    ]);
+    expect(seriesTitle(series[1], series, phases, false)).toBe('Phase 2, Match series 1');
   });
 
   it('fr_ses_005_the_shot_list_marks_a_shot_outside_its_window', () => {

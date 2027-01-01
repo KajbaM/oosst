@@ -3,7 +3,7 @@ import { useDisplayPreferences } from './displayPreferences';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { group_summary_json } from '../pkg/oosst_wasm';
 import { defaultAt, enumAt } from './settingsSchema';
-import { seriesShots, seriesTitle, sessionStatistics, shotLabel } from './shotNumbers';
+import { seriesShots, seriesTitle, sessionStatistics, shotLabel, type Phases } from './shotNumbers';
 import {
   OVERLAY_COLORS,
   drawCentre,
@@ -37,6 +37,8 @@ const LABELS: Record<GroupOverlayKind, string> = {
 
 interface Props {
   shots: Shot[];
+  /** The phases of the session summary, for the phase number of a series. */
+  phases?: Phases;
   target: Target | null;
 }
 
@@ -48,7 +50,7 @@ const mm = (value: number | null | undefined) => (typeof value === 'number' ? fi
  * (`group_summary_json`): MPI cross, minimum enclosing circle, extreme
  * spread line and R50 circle.
  */
-export default function CompositeView({ shots, target }: Props) {
+export default function CompositeView({ shots, phases, target }: Props) {
   const [scope, setScope] = useViewSetting<Scope>(
     'composite',
     'scope',
@@ -145,7 +147,7 @@ export default function CompositeView({ shots, target }: Props) {
             <option value={0}>{t('composite.currentSeries')}</option>
             {statistics.series.map((item) => (
               <option key={item.number} value={item.number}>
-                {seriesTitle(item, statistics.series)}
+                {seriesTitle(item, statistics.series, phases, false)}
               </option>
             ))}
           </select>

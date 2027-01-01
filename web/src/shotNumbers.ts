@@ -114,7 +114,19 @@ export function namesPhase(series: SeriesStatistics, all: SeriesStatistics[]): b
   return all.some((other) => other.kind === series.kind && (other.run ?? 0) !== (series.run ?? 0));
 }
 
-export type Phases = SessionSummary['phases'];
+/** The phases that the session started, in time order. A target change is not in the list. */
+export type Phases = Pick<SessionSummary['phases'][number], 'run' | 'label'>[];
+
+/**
+ * The number of the phase of the engine run `run`, from 1. The engine counts
+ * the break of a target change as a run, but it is not a phase of the
+ * preset. So the number is the position in `phases`. A session without a
+ * summary has only the run.
+ */
+export function phaseNumber(run: number, phases: Phases): number {
+  const index = phases.findIndex((phase) => phase.run === run);
+  return (index < 0 ? run : index) + 1;
+}
 
 /**
  * The number and the name of the phase of the engine run `run`, for example
@@ -123,7 +135,8 @@ export type Phases = SessionSummary['phases'];
  */
 export function phaseText(run: number, phases: Phases): string {
   const label = phases.find((phase) => phase.run === run)?.label;
-  return label ? t('stats.phaseName', { phase: run + 1, label }) : String(run + 1);
+  const number = phaseNumber(run, phases);
+  return label ? t('stats.phaseName', { phase: number, label }) : String(number);
 }
 
 /**
@@ -131,12 +144,18 @@ export function phaseText(run: number, phases: Phases): string {
  * With series of the same kind in more phases of `all`, the title has the
  * phase too: "Phase 3, Match series 1". With the `phases` of the session
  * summary, it has the name of the phase: "Phase 3 (Precision stage), Match series 1".
+ * `named` false leaves out the name, for a place with little space.
  */
-export function seriesTitle(series: SeriesStatistics, all: SeriesStatistics[], phases: Phases = []): string {
+export function seriesTitle(
+  series: SeriesStatistics,
+  all: SeriesStatistics[],
+  phases: Phases = [],
+  named = true,
+): string {
   const index = series.series_index ?? series.number;
   if (namesPhase(series, all))
     return t('stats.scope.series', {
-      phase: phaseText(series.run ?? 0, phases),
+      phase: named ? phaseText(series.run ?? 0, phases) : phaseNumber(series.run ?? 0, phases),
       kind: t(`shot.kind.${series.kind ?? 'practice'}`),
       index,
     });

@@ -167,6 +167,7 @@ export default function ShotDrawer({ context, selection }: CoachPanelProps) {
           sighter={shot.kind === 'sighter'}
           selectedShotNumber={shot.number}
           shots={shownShots}
+          phases={context.stats.phases}
           seekRef={seekRef}
           {...renderers}
         />
