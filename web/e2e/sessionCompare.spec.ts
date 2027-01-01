@@ -169,8 +169,8 @@ test('FR-HIST-005 History compares two sessions and uses one as the model', asyn
   // Total of A: 101 … 105 tenths = 51.5. Total of B: 91 … 95 tenths = 46.5.
   // The deleted, the excluded and the sighter shot of B do not count.
   const total = table.locator('tr[data-key="total"] td');
-  await expect(total).toHaveText([/./, '51.50', '46.50', '+5.00']);
-  await expect(table.locator('tr[data-key="n"] td').nth(3)).toHaveText('0.00');
+  await expect(total).toHaveText([/./, '51.5', '46.5', '+5.0']);
+  await expect(table.locator('tr[data-key="n"] td').nth(3)).toHaveText('0');
   // "Use as model" sets the model of the scope graphs.
   await compare.getByRole('button', { name: 'Use as model' }).click();
   const graphs = page.getByRole('region', { name: 'Scope graphs' });

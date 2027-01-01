@@ -2322,6 +2322,8 @@ const en = {
   'history.tabs': 'History views',
   'history.tab.sessions': 'Sessions',
   'history.tab.progress': 'Progress',
+  'compare.duration': 'Shooting time (s)',
+  'compare.intervalStability': 'Interval stability (%)',
   'compare.title': 'Compare sessions',
   'data.title': 'Data',
   'data.backupNow': 'Backup now',
