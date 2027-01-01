@@ -3,6 +3,7 @@ import { errorMessage, requestJson } from './api';
 import CalibrationDiffTable from './CalibrationDiffTable';
 import { calibrationVersionText } from './calibrationVersionText';
 import { t } from './i18n';
+import { distinctName } from './nameOrder';
 import type { EquipmentProfile } from './types';
 import { useLoad } from './useLoad';
 import { useStateOf } from './useStateOf';
@@ -59,7 +60,9 @@ export default function CalibrationProfiles({
     '/api/v1/equipment',
     { revision: generation },
   );
-  const names = Object.fromEntries(equipmentList.data?.equipment.map((item) => [item.id, item.name]) ?? []);
+  const names = Object.fromEntries(
+    equipmentList.data?.equipment.map((item, _, all) => [item.id, distinctName(item, all)]) ?? [],
+  );
   const profiles = list.data?.profiles ?? [];
   const profileId = chosen ?? selectedId ?? profiles[0]?.id ?? null;
   const profile = profiles.find((item) => item.id === profileId);

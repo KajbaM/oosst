@@ -16,7 +16,7 @@ import { useDraft } from './useDraft';
 import { useLoad } from './useLoad';
 import { live_fire_mode } from '../pkg/oosst_wasm';
 import type { EquipmentProfile, GunType } from './types';
-import { byName } from './nameOrder';
+import { byName, distinctName } from './nameOrder';
 import './ShooterProfiles.css';
 import './EquipmentProfiles.css';
 
@@ -259,10 +259,11 @@ export default function EquipmentProfiles() {
         <ul className="shooter-list" aria-label={t('equipment.listLabel')}>
           {profiles.map((profile) => {
             const current = profile.id === currentId;
+            const name = distinctName(profile, profiles);
             return (
               <li key={profile.id} className="shooter-row">
                 <div className="shooter-identity">
-                  <strong>{profile.name}</strong>
+                  <strong>{name}</strong>
                   {current && <span className="shooter-tag">{t('equipment.currentTag')}</span>}
                   <span className="shooter-meta">
                     {profile.projectile_mm === null
@@ -276,7 +277,7 @@ export default function EquipmentProfiles() {
                 </div>
                 {deleting === profile.id ? (
                   <DeleteConfirm
-                    question={t('equipment.deleteConfirm', { name: profile.name })}
+                    question={t('equipment.deleteConfirm', { name })}
                     cancelText={t('equipment.cancel')}
                     confirmText={t('equipment.deleteYes')}
                     busy={busy}
@@ -288,7 +289,7 @@ export default function EquipmentProfiles() {
                     <button
                       type="button"
                       className="button button-secondary"
-                      aria-label={t('equipment.editLabel', { name: profile.name })}
+                      aria-label={t('equipment.editLabel', { name })}
                       disabled={busy || form !== null}
                       onClick={() => edit(profile)}
                     >
@@ -297,7 +298,7 @@ export default function EquipmentProfiles() {
                     <button
                       type="button"
                       className="button button-secondary"
-                      aria-label={t('equipment.selectLabel', { name: profile.name })}
+                      aria-label={t('equipment.selectLabel', { name })}
                       disabled={busy || current}
                       onClick={() => void select(profile)}
                     >
@@ -306,7 +307,7 @@ export default function EquipmentProfiles() {
                     <button
                       type="button"
                       className="button button-secondary"
-                      aria-label={t('equipment.deleteLabel', { name: profile.name })}
+                      aria-label={t('equipment.deleteLabel', { name })}
                       disabled={busy || current || form !== null}
                       onClick={() => setDeleting(profile.id)}
                     >

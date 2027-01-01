@@ -2,7 +2,7 @@ import { useEffect, type Dispatch, type SetStateAction } from 'react';
 import { t } from './i18n';
 import type { Discipline, EquipmentProfile, Shooter } from './types';
 import { useLoad } from './useLoad';
-import { byName } from './nameOrder';
+import { byName, distinctName } from './nameOrder';
 
 /**
  * "Who and what" choices of the New session dialog (docs/13 §4, FR-SES-001).
@@ -97,7 +97,7 @@ export default function SessionSetupFields({ value, setValue, onTarget, onError 
           <option value="">{t('session.noShooter')}</option>
           {shooters.map((shooter) => (
             <option key={shooter.id} value={shooter.id}>
-              {shooter.name}
+              {distinctName(shooter, shooters)}
             </option>
           ))}
         </select>
@@ -110,7 +110,7 @@ export default function SessionSetupFields({ value, setValue, onTarget, onError 
         >
           {equipment.map((profile) => (
             <option key={profile.id} value={profile.id}>
-              {profile.name}
+              {distinctName(profile, equipment)}
             </option>
           ))}
         </select>

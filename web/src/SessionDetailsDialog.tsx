@@ -6,7 +6,7 @@ import { useDialogFocus } from './keyboard';
 import { conditionLines, metaRequest } from './sessionMeta';
 import type { Shooter, Snapshot } from './types';
 import { useLoad } from './useLoad';
-import { byName } from './nameOrder';
+import { byName, distinctName } from './nameOrder';
 
 type Changes = Record<string, unknown>;
 
@@ -109,7 +109,7 @@ export default function SessionDetailsDialog({
             )}
             {known.map((shooter) => (
               <option key={shooter.id} value={shooter.id}>
-                {shooter.name}
+                {distinctName(shooter, known)}
               </option>
             ))}
           </select>

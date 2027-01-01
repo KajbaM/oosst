@@ -67,6 +67,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 16 §4.1 · Origin: `docs/archive/04
 - **WHEN** the profile camera A has a mode and a gain, a client changes the mode and the gain of camera B, and the user then selects B, a new camera C, and A again
 - **THEN** the change on B does not change the profile, the selection of B brings the last mode and gain of B into the profile, the selection of C leaves both empty, and the selection of A brings the values of A back
 
+#### Scenario: Two profiles with the same name
+- **WHEN** an imported session brought the profile "Default" of its station, and the library has its own profile "Default" (`web/src/nameOrder.test.ts`)
+- **THEN** the lists of the profiles show the time of the creation after these two names, and the lists of the shooters do the same for two shooters with the same name
+
 #### Scenario: Delete an equipment profile that nothing uses
 - **WHEN** a client sends `DELETE /api/v1/equipment/{id}` for a profile without a session, for the current profile, for a profile with a session, and for a profile with a calibration version (`crates/oosst-station/tests/equipment_api.rs`, `crates/oosst-station/src/history/profile_delete.rs`)
 - **THEN** the station answers 204 for the first one and 409 `conflict` for each other one, and each other profile stays
