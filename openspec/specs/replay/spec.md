@@ -158,6 +158,10 @@ Priority: M (Must) · Milestone: M8 · Ref: 13 §6.2 · Origin: `docs/archive/04
 - **AND WHEN** the user selects "Reset lane zoom"
 - **THEN** every lane shows the full recorded window
 
+#### Scenario: Zoom buttons keep the shot in view
+- **WHEN** the shot is in the visible time range, and the user selects "Zoom lanes in" 10 times (`web/src/TimelineLanes.test.tsx`)
+- **THEN** the line of the shot stays at its place in each lane, and the lanes show the hold directly before the shot
+
 #### Scenario: Playhead on the lanes
 - **WHEN** the shot replay plays or the user steps it
 - **THEN** each lane shows a line at the playhead time
