@@ -112,6 +112,7 @@ const en = {
   'hub.results.none': 'No session with a scored shot on this day.',
   'hub.results.failed': 'Could not read the results: {reason}',
   'hub.results.unreadable': '{count} sessions of this day cannot be read. They are not in the ranking.',
+  'hub.results.unreadableOne': '{count} session of this day cannot be read. It is not in the ranking.',
   'hub.ranking.noDiscipline': 'No discipline',
   'hub.ranking.innerTens': '{total}-{inner}x',
   'hub.ranking.by.inner_tens': 'by inner tens',
@@ -645,6 +646,7 @@ const en = {
   'wizard.tap.problem.no_shake': 'Sound not used: no image shake found',
   'wizard.tap.more': 'Taps that are still necessary: {count}',
   'wizard.tap.ignored': '{count} sounds ignored',
+  'wizard.tap.ignoredOne': '{count} sound ignored',
   'wizard.tap.result': 'A/V offset {offset} ms · MAD {mad} ms · {taps} taps',
   'wizard.tap.rule': 'Accept rule: {min} or more taps and MAD {max} ms or less',
   'wizard.tap.repeat': 'The taps are not consistent. Do the step again.',
@@ -697,6 +699,7 @@ const en = {
   'correction.stored.series':
     'Shots from {first} to the end of the session move ({moved}). Earlier series keep their positions.',
   'correction.stored.session': 'All {moved} shots and their traces move by the same offset.',
+  'correction.stored.sessionOne': 'The shot and its trace move by the offset.',
   'correction.stored.note':
     'The station moves the stored shots and traces and calculates the scores again. The live calibration does not change.',
   'history.adjustShot': 'Adjust shot',
@@ -760,6 +763,7 @@ const en = {
   'recalibrate.cancel': 'Close',
   'recalibrate.error': 'Could not recalibrate: {message}',
   'recalibrate.applied': 'Recalibration applied: {moved} shots moved. Total: {total}.',
+  'recalibrate.appliedOne': 'Recalibration applied: {moved} shot moved. Total: {total}.',
   'pair.title': 'Pair this device',
   'pair.introPin': 'Enter the PIN that the station shows on the Network page of Settings.',
   'pair.introToken': 'The QR code has the pairing code. Give this device a name and pair it.',
@@ -776,6 +780,7 @@ const en = {
   'pair.open': 'Open the station',
   'pair.error.pin': 'Enter the 6-digit PIN.',
   'pair.error.wrong': 'Wrong PIN. {remaining} attempts remain.',
+  'pair.error.wrongOne': 'Wrong PIN. {remaining} attempt remains.',
   'pair.error.ended': 'Wrong PIN. The pairing has ended. Ask the owner for a new PIN.',
   'pair.error.rateLimited': 'Too many attempts. Wait 1 second and try again.',
   'pair.error.notOpen': 'No pairing is open. Ask the owner to press Add device.',
@@ -860,6 +865,7 @@ const en = {
   'presets.source.custom': 'CUSTOM',
   'presets.source.imported': 'IMPORTED',
   'presets.summary': '{phases} phases · {start} start',
+  'presets.summaryOne': '{phases} phase · {start} start',
   'presets.start.auto': 'Automatic',
   'presets.start.manual': 'Manual',
   'presets.copy': 'Copy',
@@ -1192,6 +1198,7 @@ const en = {
   'tools.sight.mpiY': 'Group centre, up is + (mm)',
   'tools.sight.takeSession': 'Use the group of the last session',
   'tools.sight.fromSession': '{count} shots of “{title}”',
+  'tools.sight.fromSessionOne': '{count} shot of “{title}”',
   'tools.sight.noShots': 'The last session has no shots.',
   'tools.sight.horizontal': 'Move the impact horizontally',
   'tools.sight.vertical': 'Move the impact vertically',
@@ -2065,6 +2072,8 @@ const en = {
   'correction.allShotsSessionReposition': 'All shots in this session (reposition)',
   'correction.allShotsTheirTraces':
     'All {moved_shots} shots and their traces move by the same offset, as if the calibration had been right from the start.',
+  'correction.allShotsTheirTracesOne':
+    'The shot and its trace move by the offset, as if the calibration had been right from the start.',
   'correction.correctionFailed': 'Correction failed',
   'correction.shotCorrection': 'Shot correction',
   'correction.correctShot': 'Correct shot {shotLabel}',
@@ -2309,8 +2318,11 @@ const en = {
   'sensor.forget': 'Forget',
   'sensor.rate': '{rate} Hz',
   'sensor.lost': '{count} samples lost',
+  'sensor.lostOne': '{count} sample lost',
   'sensor.refused': '{count} samples refused',
+  'sensor.refusedOne': '{count} sample refused',
   'sensor.losses': 'The connection was lost {count} times.',
+  'sensor.lossesOne': 'The connection was lost {count} time.',
   'sensor.firmware': 'firmware {version}',
   'sensor.clock.fine': 'Clock: fine (± {ms} ms).',
   'sensor.clock.medium': 'Clock: medium (± {ms} ms).',
@@ -2360,6 +2372,7 @@ const en = {
   'data.deleteConfirm': 'Type DELETE to delete every stored session. The station backs up the library first.',
   'data.deleteYes': 'Delete all sessions',
   'data.deleted': '{count} sessions are deleted.',
+  'data.deletedOne': '{count} session is deleted.',
   'data.transfers':
     'The Settings file section exports and imports the settings. History exports and imports single sessions as .oosst files.',
   'data.loadError': 'Could not read the data state: {message}',
@@ -2435,6 +2448,7 @@ const en = {
   'share.failed': 'This browser could not make the image.',
   'share.bestShot': 'Best shot {score}',
   'share.allShots': '{count} shots',
+  'share.allShotsOne': '{count} shot',
   'share.tagline': 'Free, open training system for sport shooting',
   'share.fire.dry': 'Dry fire',
   'share.fire.live': 'Live fire',
@@ -2598,6 +2612,8 @@ const en = {
   'readiness.calibration.target_size':
     'The black of the target has another diameter than at the scale lock. Lock the scale again.',
   'readiness.calibration.ready': 'Calibrated {days} days ago',
+  'readiness.calibration.readyOne': 'Calibrated {days} day ago',
+  'readiness.calibration.today': 'Calibrated today',
   'readiness.calibration.simulated': 'Ready. The simulated camera needs no calibration.',
   'readiness.disk.free': '{free} free',
   'readiness.disk.low':
@@ -3317,6 +3333,14 @@ export function t(key: MessageKey, values: Record<string, MessageValue> = {}): s
   return message.replace(/\{(\w+)\}/g, (match: string, name: string) =>
     name in values ? String(values[name]) : match,
   );
+}
+
+/** A message about a number of things. The message `<key>One` is for the number 1. */
+type CountKey = { [K in MessageKey]: `${K}One` extends MessageKey ? K : never }[MessageKey];
+
+/** Returns the message for `count` things, for example "1 shot" or "2 shots". */
+export function tCount(key: CountKey, count: number, values: Record<string, MessageValue>): string {
+  return t(count === 1 ? `${key}One` : key, values);
 }
 
 /** Whether the catalogue has a message for `key` (for keys made from data). */

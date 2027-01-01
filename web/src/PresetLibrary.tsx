@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Copy, Download, ListChecks, Pencil, Save, Trash2, Upload } from 'lucide-react';
 import { errorProblems, RequestError, requestJson, stationFetch } from './api';
 import { downloadFromStation } from './download';
-import { t, type MessageKey } from './i18n';
+import { t, tCount, type MessageKey } from './i18n';
 import { documentText } from './importFile';
 import PresetEditor from './PresetEditor';
 import { mergePatch, type JsonObject } from './presetForm';
@@ -178,7 +178,7 @@ export default function PresetLibrary() {
                 <strong>{preset.name}</strong>
                 <span className="library-tag">{t(sourceTag[preset.source])}</span>
                 <span className="library-meta">
-                  {t('presets.summary', {
+                  {tCount('presets.summary', preset.phases.length, {
                     phases: preset.phases.length,
                     start: t(preset.start === 'manual' ? 'presets.start.manual' : 'presets.start.auto'),
                   })}

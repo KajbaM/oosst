@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react';
 import { Image, Monitor, Printer } from 'lucide-react';
 import { download } from '../download';
 import { resultsCsv } from '../exports';
-import { t } from '../i18n';
+import { t, tCount } from '../i18n';
 import { useScoreMode } from '../scoreMode';
 import { useLoad } from '../useLoad';
 import { boolCodec, enumCodec, useViewSetting } from '../viewSettings';
@@ -156,7 +156,7 @@ export default function ResultsView({
       )}
       {isDay && !!data?.unreadable && (
         <p className="settings-warning" role="alert">
-          {t('hub.results.unreadable', { count: data.unreadable })}
+          {tCount('hub.results.unreadable', data.unreadable, { count: data.unreadable })}
         </p>
       )}
       {image && (

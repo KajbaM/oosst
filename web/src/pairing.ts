@@ -1,5 +1,5 @@
 import { readStored, writeStored } from './browserStorage';
-import { t } from './i18n';
+import { t, tCount } from './i18n';
 
 /**
  * Client side of the pairing (FR-NET-003, docs/17 §2, §4.8).
@@ -101,7 +101,7 @@ export function pairingError(status: number, body: unknown): string {
   const remaining = error?.details?.remaining;
   if (status === 429) return t('pair.error.rateLimited');
   if (status === 401 && typeof remaining === 'number')
-    return remaining > 0 ? t('pair.error.wrong', { remaining }) : t('pair.error.ended');
+    return remaining > 0 ? tCount('pair.error.wrong', remaining, { remaining }) : t('pair.error.ended');
   if (status === 404) return t('pair.error.notOpen');
   if (status === 409) return t('pair.error.isOwner');
   if (status === 503) return t('pair.error.unavailable');

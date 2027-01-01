@@ -3,7 +3,7 @@ import { personal_bests_json, progress_json, training_volume_json } from '../pkg
 import { DatePlot, dateLabels } from './AnalysisCharts';
 import { metricDefinitions, metricTitle } from './analysisPreferences';
 import { localDay } from './historyScope';
-import { t } from './i18n';
+import { t, tCount } from './i18n';
 import {
   groupTimes,
   hasNoResult,
@@ -194,7 +194,7 @@ export default function ProgressPanel({
                 checked={withSimulator}
                 onChange={(event) => setWithSimulator(event.target.checked)}
               />
-              {t(simulated === 1 ? 'progress.simulatorOne' : 'progress.simulator', { sessions: simulated })}
+              {tCount('progress.simulator', simulated, { sessions: simulated })}
             </label>
           )}
         </div>
@@ -207,7 +207,7 @@ export default function ProgressPanel({
         />
         {sightersOnly > 0 && (
           <p className="analysis-charts-caption">
-            {t(sightersOnly === 1 ? 'progress.sightersOnlyOne' : 'progress.sightersOnly', {
+            {tCount('progress.sightersOnly', sightersOnly, {
               sessions: sightersOnly,
             })}
           </p>
@@ -273,7 +273,7 @@ export default function ProgressPanel({
                   className="training-day"
                   data-date={day}
                   data-shots={shots}
-                  title={t(shots === 1 ? 'progress.dayShotsOne' : 'progress.dayShots', { date: text, shots })}
+                  title={tCount('progress.dayShots', shots, { date: text, shots })}
                   style={{ opacity: shots ? 0.25 + (0.75 * shots) / maxShots : 0.08 }}
                 />
               );

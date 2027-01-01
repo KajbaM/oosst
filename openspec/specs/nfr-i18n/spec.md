@@ -18,6 +18,10 @@ Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-re
 - **WHEN** the code asks for a literal catalogue key, or builds a key from data with a known prefix
 - **THEN** the English catalogue has a message for the key or at least one message for the prefix, and no message is empty
 
+#### Scenario: One thing
+- **WHEN** a message tells a number of things, for example shots, days or phases, and the number is 1 (`web/src/i18n.test.ts`)
+- **THEN** the message has the singular form, for example "1 phase" and "Calibrated 1 day ago"
+
 #### Scenario: Named arguments
 - **WHEN** the UI formats a message with values for its `{name}` arguments
 - **THEN** each argument with a value is replaced, an argument without a value stays as `{name}`, and a key that is not in the catalogue shows the key

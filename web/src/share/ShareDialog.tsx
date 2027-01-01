@@ -4,7 +4,7 @@ import type { MetricValues } from '../analysisPreferences';
 import { errorMessage, requestJson } from '../api';
 import type { DisplayPreferences } from '../displayPreferences';
 import { exportFileName, type ExportSessionInput } from '../exports';
-import { t } from '../i18n';
+import { t, tCount } from '../i18n';
 import { useDialogFocus } from '../keyboard';
 import { comparableSessions, type ProgressEntry } from '../progressData';
 import type { ShotDetail } from '../recordedShot';
@@ -186,7 +186,7 @@ export default function ShareDialog({
       caption:
         picture === 'trace'
           ? t('share.bestShot', { score: bestScore })
-          : t('share.allShots', { count: faceShots.length }),
+          : tCount('share.allShots', faceShots.length, { count: faceShots.length }),
       trace,
     };
     if (!drawShareImage(canvas.current, format, content)) setError(t('share.failed'));

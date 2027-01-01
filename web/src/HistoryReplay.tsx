@@ -1,7 +1,7 @@
 import type { ComponentProps } from 'react';
 import { MousePointerClick, RotateCw, SkipBack, SkipForward } from 'lucide-react';
 import type { SessionDetail } from './HistoryHeading';
-import { t } from './i18n';
+import { t, tCount } from './i18n';
 import OverlayControls from './OverlayControls';
 import Recalibrate from './Recalibrate';
 import type { ShotDetail } from './recordedShot';
@@ -134,7 +134,7 @@ export default function HistoryReplay({
       )}
       {recalibrated !== null && (
         <div className="calibration-warning" role="status">
-          {t('recalibrate.applied', {
+          {tCount('recalibrate.applied', recalibrated, {
             moved: recalibrated,
             total: formatTotal(detail.analysis, scoreMode),
           })}

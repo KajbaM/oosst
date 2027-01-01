@@ -225,7 +225,8 @@ function contextOf(node: ts.Node): Context {
     }
     if (ts.isCallExpression(parent) && parent.expression !== child) {
       const callee = calleeName(parent);
-      if (callee === 't' || callee === 'hasMessage' || callee.startsWith('console.')) return 'ignore';
+      if (callee === 't' || callee === 'tCount' || callee === 'hasMessage' || callee.startsWith('console.'))
+        return 'ignore';
     }
     return 'other';
   }
@@ -341,7 +342,7 @@ describe('FR-UI-005 catalogue keys', () => {
     const missing: string[] = [];
     for (const name of sourceModules()) {
       const source = readFileSync(join(here, name), 'utf8');
-      for (const match of source.matchAll(/\bt\(\s*'([^']+)'/g)) {
+      for (const match of source.matchAll(/\b(?:t|tCount)\(\s*'([^']+)'/g)) {
         if (!hasMessage(match[1])) missing.push(`${name}: ${match[1]}`);
       }
     }

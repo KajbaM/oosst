@@ -99,7 +99,7 @@ describe('FR-SEN-006 the card of a sensor', () => {
       'Shoe a',
       'Connected',
       'Battery 82 %',
-      'Trigger force · 999 Hz · 7 samples lost · 1 samples refused',
+      'Trigger force · 999 Hz · 7 samples lost · 1 sample refused',
       'Clock: fine (± 0.3 ms). The connection was lost 2 times.',
       'firmware 1.2',
     ])

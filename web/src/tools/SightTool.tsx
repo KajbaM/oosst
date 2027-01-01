@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { group_summary_json } from '../../pkg/oosst_wasm';
 import { errorMessage, requestJson } from '../api';
-import { t } from '../i18n';
+import { t, tCount } from '../i18n';
 import { resultShots } from '../shotNumbers';
 import type { Snapshot } from '../types';
 import type { ToolSetup } from './SetupFields';
@@ -65,7 +65,9 @@ export default function SightTool({ disciplines, discipline, setDisciplineId }: 
         setDisciplineId(session.discipline_id!);
       setX(fixed(group.mpi_x_mm, 1));
       setY(fixed(group.mpi_y_mm, 1));
-      setNotice(t('tools.sight.fromSession', { count: shots.length, title: session.title }));
+      setNotice(
+        tCount('tools.sight.fromSession', shots.length, { count: shots.length, title: session.title }),
+      );
     } catch (reason) {
       setNotice(errorMessage(reason));
     }

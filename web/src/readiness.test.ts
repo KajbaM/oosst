@@ -39,6 +39,15 @@ describe('FR-PRO-003 FR-CAL-016 readiness lines', () => {
     });
   });
 
+  it.each([
+    [0, 'Calibrated today'],
+    [1, 'Calibrated 1 day ago'],
+    [2, 'Calibrated 2 days ago'],
+  ])('fr_pro_003 tells the age of %i days in correct words', (age_days, text) => {
+    const calibration = { status: 'ok' as const, warnings: [], age_days, max_age_days: 14 };
+    expect(readinessLines(readiness({ calibration }), bytes).calibration).toBe(text);
+  });
+
   it('fr_cal_016 lists each calibration warning with its next step', () => {
     const lines = readinessLines(
       readiness({

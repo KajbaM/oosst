@@ -4,7 +4,7 @@ import { errorProblems, requestJson } from './api';
 import { reloadAppSettings } from './appSettings';
 import { formatBytes } from './diagnostics';
 import { settingsReplaced } from './equipment';
-import { t } from './i18n';
+import { t, tCount } from './i18n';
 import { DialogFocus } from './keyboard';
 import { useLoad } from './useLoad';
 import './Library.css';
@@ -248,7 +248,8 @@ export default function DataSettings() {
                   const answer = await post('/api/v1/data/delete-sessions', { confirm: confirmText });
                   setDeleting(false);
                   setConfirmText('');
-                  return t('data.deleted', { count: Number(answer.deleted ?? 0) });
+                  const count = Number(answer.deleted ?? 0);
+                  return tCount('data.deleted', count, { count });
                 })
               }
             >
