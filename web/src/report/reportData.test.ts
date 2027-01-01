@@ -29,10 +29,10 @@ const shot: Shot = {
   status: 'valid',
 };
 
-const report = (input_mode: string) =>
+const report = (input_mode: string, shots = [shot]) =>
   reportInput({
     session: {
-      snapshot: { session_id: 's', title: 'Evening', input_mode, target_id: target.id, shots: [shot] },
+      snapshot: { session_id: 's', title: 'Evening', input_mode, target_id: target.id, shots },
       started_utc: '2026-12-30T10:00:00Z',
     } as unknown as ExportSessionInput,
     target,
@@ -51,5 +51,20 @@ describe('FR-HIST-006 the report of a simulated session', () => {
     expect(simulated.get('Input source')).toBe('simulator');
     expect(simulated.get('Total')).toBe('10.5 (10)');
     expect(new Map((await report('camera')).info).has('Input source')).toBe(false);
+  });
+});
+
+describe('FR-PAR-015 the shot table of the report', () => {
+  it('fr_par_015_marks_a_shot_outside_its_time_window', async () => {
+    vi.stubGlobal('fetch', async () => Response.json([]));
+    const late = { ...shot, out_of_window: true };
+    const { series } = await report('camera', [
+      shot,
+      { ...late, number: 2 },
+      { ...late, number: 3, counted_int: 0, counted_tenths: 0 },
+    ]);
+    const rows = series.flatMap((item) => item.shots);
+    expect(rows.map((row) => row.score)).toEqual(['10.5', '10.5 *', '10.5 * (0)']);
+    expect(rows.map((row) => row.late)).toEqual([false, true, true]);
   });
 });

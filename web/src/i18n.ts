@@ -2596,6 +2596,7 @@ const en = {
   'report.score': 'Score',
   'report.noNotes': 'No notes.',
   'report.outside': 'Shots outside this picture',
+  'report.window': '* This shot is outside its time window. With (0), it counts as 0.',
   'report.notesUnavailable': 'The notes are not available.',
   'report.shooter': 'Shooter',
   'report.date': 'Date',

@@ -8,7 +8,7 @@ import {
 } from './analysisPreferences';
 import { formatShotScore, type ScoreMode } from './scoreMode';
 import { t } from './i18n';
-import { endsElimination, shotLabel, shotName } from './shotNumbers';
+import { countsAsZero, endsElimination, shotLabel, shotName } from './shotNumbers';
 import { shotDirection } from './ShotSummary';
 import type { Shot } from './types';
 import { jsonCodec, useViewSetting } from './viewSettings';
@@ -84,9 +84,6 @@ interface Props {
 }
 
 const NO_POINTS: number[] = [];
-
-/** The policy `zero` took the score of a shot out of the totals (docs/12 §3.1). */
-const countsAsZero = (shot: Shot) => shot.counted_tenths === 0 && shot.score_tenths > 0;
 
 /** The row tooltip with the notes of the shot, or none. */
 function noteTitle(texts: readonly string[] | undefined): string | undefined {

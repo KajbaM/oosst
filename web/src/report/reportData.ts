@@ -14,7 +14,14 @@ import type { SessionStatistics } from '../sessionStatistics';
 import { isSimulated } from '../progressData';
 import { inputText } from '../sessionWords';
 import { faceGroups, shotFace } from '../sessionFace';
-import { resultShots, seriesShots, seriesTitle, sessionStatistics, statisticsShots } from '../shotNumbers';
+import {
+  countsAsZero,
+  resultShots,
+  seriesShots,
+  seriesTitle,
+  sessionStatistics,
+  statisticsShots,
+} from '../shotNumbers';
 import type { PrintTarget } from '../tools/print/drawing';
 import type { Shot, Target } from '../types';
 import type { ReportFace, ReportInput, ReportShot } from './sessionReport';
@@ -68,6 +75,9 @@ export interface ReportArgs {
   trendWindow: number;
 }
 
+/** The mark of a shot outside its time window, with 0 when it counts as 0 (docs/12 §3.1). */
+const windowMark = (shot: Shot) => (shot.out_of_window ? ` *${countsAsZero(shot) ? ' (0)' : ''}` : '');
+
 export async function reportInput({
   session,
   target,
@@ -107,7 +117,8 @@ export async function reportInput({
     return {
       number: String(shot.display_number ?? shot.number),
       time: (shot.t_us / 1_000_000).toFixed(1),
-      score: formatShotScore(shot, scoreMode),
+      score: formatShotScore(shot, scoreMode) + windowMark(shot),
+      late: shot.out_of_window === true,
       direction: direction ? `${direction.clock}${t('unit.h')}` : '--',
       values: columns.map((column) => formatMetricValue(metrics[column.key], column.unit)),
       x_mm: shot.x_mm,
@@ -190,6 +201,7 @@ export async function reportInput({
       info: t('report.section.info'),
       target: t('report.section.target'),
       outside: t('report.outside'),
+      window: t('report.window'),
       series: t('report.section.series'),
       graphs: t('report.section.graphs'),
       trend: t('report.trend'),
