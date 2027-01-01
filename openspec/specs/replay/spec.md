@@ -118,6 +118,10 @@ Priority: S (Should) · Milestone: M5 · Ref: 16 §4.3, §4.6 · Origin: OpenSpe
 - **WHEN** the user presses Undo within 10 s
 - **THEN** the session is back in the list with all shots and traces
 
+#### Scenario: Undo fails one time
+- **WHEN** the user presses Undo and the request fails, for example because of a short network failure (`web/src/historyLoads.test.tsx`)
+- **THEN** the page shows the reason, and the toast offers undo again until the 10 s end
+
 #### Scenario: Cancel keeps the session
 - **WHEN** the user cancels the confirmation
 - **THEN** nothing changes
