@@ -310,6 +310,10 @@ Priority: M (Must) · Milestone: M9 · Ref: 17 §3.4, §3.6 · Origin: OpenSpec 
 - **WHEN** the UI has revision 8 and it receives a `state` or `shot.*` message with revision 10
 - **THEN** the UI loads `GET /api/v1/session` and shows its full shot list
 
+#### Scenario: State during the load of the list
+- **WHEN** a `state` message with the status `ended` or with another session arrives while the UI loads the shot list, and the answer has the former status or the former session (`web/src/liveStation.test.ts`)
+- **THEN** the UI keeps the status and the session of the `state` message, and takes only the shots of the same session from the answer
+
 #### Scenario: The stored session keeps all shots
 - **WHEN** a live session with 25 shots ends and the user opens it in History
 - **THEN** History shows the 25 shots
