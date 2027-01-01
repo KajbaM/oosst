@@ -314,6 +314,10 @@ Priority: M (Must) · Milestone: M9 · Ref: 17 §3.4, §3.6 · Origin: OpenSpec 
 - **WHEN** a `state` message with the status `ended` or with another session arrives while the UI loads the shot list, and the answer has the former status or the former session (`web/src/liveStation.test.ts`)
 - **THEN** the UI keeps the status and the session of the `state` message, and takes only the shots of the same session from the answer
 
+#### Scenario: Late answer of a command
+- **WHEN** the answer to Pause arrives after the answer to Resume, or the answer to a command for the former session arrives after the start of a new session (`web/src/liveStation.test.ts`)
+- **THEN** the UI keeps the newer status and the new session, because it ignores an answer with a lower `now_us` or `shots_revision` and an answer of the former session
+
 #### Scenario: The stored session keeps all shots
 - **WHEN** a live session with 25 shots ends and the user opens it in History
 - **THEN** History shows the 25 shots

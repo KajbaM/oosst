@@ -104,3 +104,28 @@ it('fr_net_010_a_read_after_a_gap_shows_a_new_session', async () => {
   await settle();
   expect([shown?.session_id, shown?.shots.length]).toEqual(['b', 22]);
 });
+
+it('fr_net_010_a_late_answer_of_a_command_does_not_bring_the_former_status_back', () => {
+  state(session('a', 'running', { now_us: 1000 }));
+  // Pause and then Resume: the answer to Pause comes after the one to Resume.
+  station.accept(session('a', 'running', { now_us: 3000 }));
+  station.accept(session('a', 'paused', { now_us: 2000 }));
+  expect(shown?.status).toBe('running');
+  // A change of the shots after the end has the same time.
+  state(session('a', 'ended', { now_us: 4000, shots: shots(1), shots_revision: 2 }));
+  station.accept(session('a', 'ended', { now_us: 4000, shots: shots(2), shots_revision: 1 }));
+  expect(shown?.shots).toHaveLength(1);
+  station.accept(session('a', 'ended', { now_us: 4000, shots: shots(3), shots_revision: 3 }));
+  expect(shown?.shots).toHaveLength(3);
+});
+
+it('fr_net_010_a_late_answer_of_a_command_does_not_bring_the_former_session_back', () => {
+  state(session('a', 'running', { now_us: 9000 }));
+  station.accept(session('b', 'created'));
+  expect(shown?.session_id).toBe('b');
+  station.accept(session('a', 'ended', { now_us: 9500 }));
+  expect(shown?.session_id).toBe('b');
+  // The stream gives the messages in the order of the station.
+  state(session('a', 'running', { now_us: 9900 }));
+  expect(shown?.session_id).toBe('a');
+});
