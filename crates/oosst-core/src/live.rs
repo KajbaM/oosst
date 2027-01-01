@@ -127,11 +127,15 @@ fn samples_of_run(points: &[TracePoint]) -> impl Iterator<Item = TimedSample> + 
 ///
 /// `shot` is the shot time and, when known, its scored position (the trace
 /// position at the shot time is used otherwise). `center` is the
-/// absolute-ten centre for 10a0 (docs/11 §2.2).
+/// absolute-ten centre for 10a0 (docs/11 §2.2). `counted_shots_us` has the
+/// times of the counted shots of the session: the metrics use only the
+/// samples after the last one before `shot` (FR-TRK-006), as
+/// [`shot_metrics`] of the station does.
 pub fn live_metrics(
     points: &[TracePoint],
     target: &Target,
     shot: Option<(i64, Option<(f64, f64)>)>,
+    counted_shots_us: &[i64],
     center: (f64, f64),
     params: &MetricParams,
 ) -> Option<LiveMetrics> {
@@ -158,7 +162,10 @@ pub fn live_metrics(
             counted_tenths: None,
         },
         reference,
-        None,
+        crate::metrics::previous_shot_us(
+            counted_shots_us.iter().map(|&t_us| (t_us, true)),
+            reference,
+        ),
         center,
         &basic,
     );
@@ -402,12 +409,51 @@ mod tests {
             .collect()
     }
 
+    /// FR-TRK-006: the second shot of a rapid-fire trace. The live metrics
+    /// are equal to the metrics that the station stores for the shot.
+    #[test]
+    fn fr_trk_006_live_metrics_start_after_the_previous_shot() {
+        let params = MetricParams::default();
+        // Far away up to the first shot at 1.6 s, then at the centre.
+        let mut points = line(201, 10_000, 0.0, (0.0, 0.0));
+        for point in &mut points[..=160] {
+            point.x_mm = 20.0;
+        }
+        let shot = Some((2_000_000, Some((0.0, 0.0))));
+        let live = |shots: &[i64]| {
+            live_metrics(&points, &target(), shot, shots, (0.0, 0.0), &params).expect("live")
+        };
+        let second = live(&[1_600_000, 2_000_000]);
+        assert!(second.aap_x_mm.expect("aap").abs() < 1e-9, "{second:?}");
+        let stored = shot_metrics(
+            &points,
+            &target(),
+            &AnalysisShot {
+                x_mm: 0.0,
+                y_mm: 0.0,
+                score_int: 10,
+                score_tenths: 109,
+                inner_ten: true,
+                counted_int: None,
+                counted_tenths: None,
+            },
+            2_000_000,
+            Some(1_600_000),
+            (0.0, 0.0),
+            &params,
+        );
+        assert_eq!(second.aiming_time_s, stored.number("aiming_time_s"));
+        assert_eq!(second.hold_mr_mm, stored.number("hold_mr_mm"));
+        // Without the time of the first shot, its trace is in the window.
+        assert!(live(&[]).aap_x_mm.expect("aap") > 5.0);
+    }
+
     #[test]
     fn fr_met_001_live_metrics_match_shot_metrics_before_and_at_the_shot() {
         let params = MetricParams::default();
         // Stationary at (3, 0) for 2 s at 100 Hz, absolute-ten centre (3, 0).
         let points = line(201, 10_000, 0.0, (3.0, 0.0));
-        let live = live_metrics(&points, &target(), None, (3.0, 0.0), &params).expect("live");
+        let live = live_metrics(&points, &target(), None, &[], (3.0, 0.0), &params).expect("live");
         assert_eq!(live.reference_t_us, 2_000_000);
         assert_eq!(live.window_start_us, 1_000_000);
         assert!(!live.at_shot);
@@ -421,6 +467,7 @@ mod tests {
             &points,
             &target(),
             Some((1_500_000, Some((5.0, 0.0)))),
+            &[],
             (0.0, 0.0),
             &params,
         )
@@ -435,12 +482,13 @@ mod tests {
             &points,
             &target(),
             Some((1_500_000, None)),
+            &[],
             (0.0, 0.0),
             &params,
         )
         .expect("live");
         assert!(live.aap_dev_mm.expect("dev").abs() < 1e-9);
-        assert!(live_metrics(&[], &target(), None, (0.0, 0.0), &params).is_none());
+        assert!(live_metrics(&[], &target(), None, &[], (0.0, 0.0), &params).is_none());
     }
 
     /// FR-MET-002 "Live trace metrics use the session settings" (MV19): the
@@ -453,7 +501,7 @@ mod tests {
         }
         let s2 = |json: &str| {
             let params = MetricParams::from_settings_json(json).expect("settings");
-            live_metrics(&points, &target(), None, (0.0, 0.0), &params)
+            live_metrics(&points, &target(), None, &[], (0.0, 0.0), &params)
                 .and_then(|live| live.s2_mm_s)
                 .expect("S2")
         };
@@ -477,7 +525,7 @@ mod tests {
             .expect("valid control");
         // Moves 1 mm per 10 ms: the AAP is the mean of the last 0.5 s.
         let points = line(101, 10_000, 1.0, (0.0, 0.0));
-        let live = live_metrics(&points, &target(), None, (0.0, 0.0), &params).expect("live");
+        let live = live_metrics(&points, &target(), None, &[], (0.0, 0.0), &params).expect("live");
         assert_eq!(live.window_start_us, 500_000);
         // Forward-hold weighting: samples 50..99 each hold 10 ms.
         assert!((live.aap_x_mm.expect("aap") - 74.5).abs() < 1e-9);

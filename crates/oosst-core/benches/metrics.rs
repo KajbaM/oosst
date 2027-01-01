@@ -99,7 +99,7 @@ fn long_traces(c: &mut Criterion) {
         counted_tenths: None,
     };
     c.bench_function("live_metrics_60s_100hz", |b| {
-        b.iter(|| live_metrics(black_box(&points), &target, None, (0.0, 0.0), &params))
+        b.iter(|| live_metrics(black_box(&points), &target, None, &[], (0.0, 0.0), &params))
     });
     c.bench_function("shot_metrics_60s_100hz", |b| {
         b.iter(|| {

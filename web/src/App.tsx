@@ -290,8 +290,9 @@ export default function App() {
   );
   const nextKind = snapshot.shot_kind ?? 'practice';
   useEffect(() => {
-    station.current?.setShots({ shots: activeShots, centers: kindCenters, nextKind });
-  }, [activeShots, kindCenters, nextKind]);
+    const countedUs = Float64Array.from(countedShots, (shot) => shot.t_us);
+    station.current?.setShots({ shots: activeShots, countedUs, centers: kindCenters, nextKind });
+  }, [activeShots, countedShots, kindCenters, nextKind]);
 
   // Before the first answer there is no name: another name would be wrong.
   const targetName =

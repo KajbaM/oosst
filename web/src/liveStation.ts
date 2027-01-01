@@ -83,8 +83,9 @@ export type LiveStation = ReturnType<typeof startLiveStation>;
 export function startLiveStation(on: { readonly current: LiveStationHandlers }, spikeDelay: boolean) {
   let active = true;
   const liveTrace = new LiveTrace();
-  let shown: { shots: Shot[]; centers: KindCenters; nextKind: ShotKind } = {
+  let shown: { shots: Shot[]; countedUs: Float64Array; centers: KindCenters; nextKind: ShotKind } = {
     shots: [],
+    countedUs: new Float64Array(),
     centers: {},
     nextKind: 'practice',
   };
@@ -97,7 +98,13 @@ export function startLiveStation(on: { readonly current: LiveStationHandlers }, 
         : shown.shots.find((candidate) => candidate.t_us === render.shot_t_us);
     const [centerX, centerY] = shown.centers[shot?.kind ?? shown.nextKind] ?? [0, 0];
     const live = JSON.parse(
-      liveTrace.live_metrics_json(centerX, centerY, shot?.x_mm ?? Number.NaN, shot?.y_mm ?? Number.NaN),
+      liveTrace.live_metrics_json(
+        centerX,
+        centerY,
+        shot?.x_mm ?? Number.NaN,
+        shot?.y_mm ?? Number.NaN,
+        shown.countedUs,
+      ),
     ) as LiveMetrics | null;
     liveView.set({ trace: render, live, graph: liveTrace.live_graph() });
   };

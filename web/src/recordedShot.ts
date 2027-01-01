@@ -51,6 +51,13 @@ interface ShotAnswer {
   live: LiveMetrics | null;
   error: string | null;
 }
+
+/** A number of the metrics that the station gives for the shot, else null. */
+function stored({ metrics }: ShotDetail, key: string): number | null {
+  const value = metrics[key];
+  return typeof value === 'number' ? value : null;
+}
+
 const EMPTY: ShotAnswer = { request: '', shot: null, trace: null, live: null, error: null };
 
 /**
@@ -85,10 +92,16 @@ export function useRecordedShot({ sessionId, shotNumber, target, controlMs, revi
           render.finished = false;
           render.phase = 'tracking';
         }
-        // The AAP of the shot's control window, for the AAP cross.
-        const live = JSON.parse(
-          loaded.live_metrics_json(0, 0, shot.shot.x_mm, shot.shot.y_mm),
+        // The AAP of the shot's control window, for the AAP cross. The
+        // station knows the previous shot of a rapid-fire trace (FR-TRK-006).
+        const metrics = JSON.parse(
+          loaded.live_metrics_json(0, 0, shot.shot.x_mm, shot.shot.y_mm, new Float64Array()),
         ) as LiveMetrics | null;
+        const live = metrics && {
+          ...metrics,
+          aap_x_mm: stored(shot, 'aap_x_mm') ?? metrics.aap_x_mm,
+          aap_y_mm: stored(shot, 'aap_y_mm') ?? metrics.aap_y_mm,
+        };
         setAnswer({ request, shot, trace: render, live, error: null });
       })
       .catch((reason: unknown) => {
