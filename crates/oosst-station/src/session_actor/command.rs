@@ -115,6 +115,10 @@ pub enum Command {
         aim: Result<camera::TriggerAim, String>,
         /// The audio candidate (stored with the sound event, docs/16).
         meta: Option<AudioMeta>,
+        /// The verdict of the actor, before the commit. The decider makes
+        /// the next decision after it (NFR-REL-023).
+        verdict: oneshot::Sender<Result<(), String>>,
+        /// The result after the commit (NFR-REL-001).
         reply: oneshot::Sender<Result<(), String>>,
     },
     /// An audio candidate that a gate rejected (docs/09 §5.3): logged as a

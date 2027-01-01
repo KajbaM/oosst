@@ -150,7 +150,8 @@ async fn next(client: &mut mpsc::UnboundedReceiver<(Instant, Value)>, kind: &str
 async fn nfr_lat_001_slow_commit_does_not_delay_aim() {
     let _one = ONE_STATION.lock().await;
     let fps = setting("OOSST_SLOW_COMMIT_FPS", 100);
-    // SQLite gives up a locked library after 5 s.
+    // A longer lock can end without an aim sample in the last 5 s, and then
+    // there is no latency to check.
     let hold = Duration::from_secs(setting("OOSST_SLOW_COMMIT_SECONDS", 2).min(4).into());
     // NFR-LAT-001: 25 ms plus one frame period.
     let limit_ms = 25.0 + 1000.0 / f64::from(fps);

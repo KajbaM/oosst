@@ -300,11 +300,36 @@ pub(super) async fn periodic_write(
 const FLUSH_MARGIN: Duration = Duration::from_millis(150);
 
 /// The actor takes no more input when a write takes longer than this time
-/// (design D7). SQLite gives up a locked library after 5 s.
-const WRITE_LIMIT: Duration = Duration::from_secs(10);
+/// (design D7). The limit keeps the memory small: the samples of 2 min at
+/// 250 fps take less than 10 MB. At the former limit of 10 s, a disk that
+/// did not answer for 30 s lost each shot after the limit, although the
+/// camera and the microphone worked (ADR-025, 2027-01-02).
+const WRITE_LIMIT: Duration = Duration::from_secs(120);
 
-/// The actor takes no more input when this number of commands waits.
+/// The actor takes no more input when this number of commands waits. A read
+/// of the session does not count: see [`refuses`].
 pub(super) const WAITING_LIMIT: usize = 64;
+
+/// The clients get a notice when a write takes longer than this time,
+/// because new shots do not show before its end (NFR-REL-001).
+pub(super) const SLOW_WRITE: Duration = Duration::from_secs(3);
+
+const SLOW_WRITE_TEXT: &str =
+    "The disk of the station is slow. The recording continues. New shots show when the disk answers";
+
+/// True when the actor refuses to hold `command` with `waiting` commands in
+/// front of it. Only a read of the session changes nothing, so only this
+/// command gets a refusal: its caller gets 503 and can ask again. Without
+/// this, pages that read the session at intervals stop the input.
+pub(super) fn refuses(command: &Command, waiting: usize) -> bool {
+    matches!(command, Command::Snapshot(_)) && waiting >= WAITING_LIMIT
+}
+
+/// The number of commands that count for [`WAITING_LIMIT`].
+pub(super) fn counted<'a>(waiting: impl IntoIterator<Item = &'a Command>) -> usize {
+    let counts = |command: &&Command| !matches!(command, Command::Snapshot(_));
+    waiting.into_iter().filter(counts).count()
+}
 
 /// The answer of a command. It gets the result of the write that contains
 /// the change of the command.
@@ -366,6 +391,8 @@ pub(super) struct Outbox {
     internal_lagged: u64,
     /// How often the outbox stopped the input of the actor (A10).
     limit_count: u64,
+    /// The clients know that the write in progress is slow.
+    slow_told: bool,
 }
 
 impl Outbox {
@@ -391,6 +418,7 @@ impl Outbox {
             events_broadcast: 0,
             internal_lagged: 0,
             limit_count: 0,
+            slow_told: false,
         }
     }
 
@@ -580,21 +608,25 @@ impl Outbox {
         self.refuse(actor, error);
     }
 
-    /// Discards the staged messages, then sends `error` and the state.
-    fn refuse(&mut self, actor: &mut Actor, error: &str) {
-        self.stage();
-        self.staged.events.clear();
+    fn send_error(&mut self, actor: &Actor, message: &str) {
         self.send(ServerEvent {
             kind: "error",
             ch: "state",
             seq: actor.state_seq,
             t_us: actor.clock_us,
-            data: json!({ "message": error }),
+            data: json!({ "message": message }),
             audience: crate::access::Class::Public,
             text: None,
             frame: None,
             session_id: None,
         });
+    }
+
+    /// Discards the staged messages, then sends `error` and the state.
+    fn refuse(&mut self, actor: &mut Actor, error: &str) {
+        self.stage();
+        self.staged.events.clear();
+        self.send_error(actor, error);
         actor.publish_state();
         while let Ok(event) = self.pending.try_recv() {
             self.send(event);
@@ -604,6 +636,21 @@ impl Outbox {
     /// The reason why no recording can start now (NFR-REL-014).
     pub(super) fn no_room(&self) -> Option<String> {
         self.writer.as_ref()?.no_room_now()
+    }
+
+    /// Tells the clients one time for each slow write that the disk does not
+    /// answer ([`SLOW_WRITE`]).
+    pub(super) fn tell_slow_write(&mut self, actor: &Actor) {
+        let elapsed = self
+            .in_flight
+            .as_ref()
+            .map_or(Duration::ZERO, |(write, _)| write.started.elapsed());
+        if elapsed < SLOW_WRITE {
+            self.slow_told = false;
+        } else if !std::mem::replace(&mut self.slow_told, true) {
+            tracing::warn!("a History write takes longer than 3 s");
+            self.send_error(actor, SLOW_WRITE_TEXT);
+        }
     }
 
     /// True when the actor must take no more input before the end of the
