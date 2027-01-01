@@ -361,6 +361,10 @@ Priority: M (Must) · Milestone: - · Ref: 17 §4
 - **WHEN** the handler of a change request panics (`crates/oosst-station/src/change_task_tests.rs`)
 - **THEN** the client gets 500 with the JSON error body of docs/17 and the code `internal`
 
+#### Scenario: Random input each night
+- **WHEN** the Nightly sends random requests, live messages, session files and clicks to a station and a hub, each kind for 5 minutes with a new seed (`tools/random/run.mjs`, `docs/design/19-testing-and-quality.md` §2.9)
+- **THEN** no station ends or has an internal error, each refusal has an error code, each page shows the state of its station, and the hub has the sessions of its lanes; else the job fails and keeps the seed, the actions and the logs
+
 ### Requirement: NFR-REL-016 One device cannot use up the station
 The station SHALL accept at most 64 open connections (160 on a hub) from one LAN address and 512 from all LAN addresses, SHALL count each connection that it closes for this reason, and SHALL have no limit for a loopback peer. It SHALL end the connection of a device that does not answer for 60 s. It SHALL run at most 32 camera previews, 24 of them for LAN addresses and 8 for one LAN address. A WebSocket message of a client SHALL have at most 256 KiB.
 

@@ -536,6 +536,36 @@ mod tests {
         );
     }
 
+    /// NFR-REL-015 "Random input each night": the Nightly runs each kind of
+    /// random test of `tools/random/run.mjs` and keeps the logs of a failure.
+    #[test]
+    fn nfr_rel_015_nightly_runs_each_kind_of_random_test() {
+        let root = crate::workspace_root();
+        let read = |path: &str| {
+            std::fs::read_to_string(root.join(path))
+                .unwrap_or_else(|error| panic!("{path}: {error}"))
+                .replace("\r\n", "\n")
+        };
+        let runner = read("tools/random/run.mjs");
+        let kinds: Vec<&str> = runner
+            .split_once("const KINDS = {\n")
+            .and_then(|(_, rest)| rest.split_once("\n};"))
+            .expect("KINDS")
+            .0
+            .lines()
+            .filter_map(|line| line.trim().split_once(": () => import("))
+            .map(|(kind, _)| kind.trim_matches('\''))
+            .collect();
+        assert!(kinds.len() >= 8, "{kinds:?}");
+        let nightly = read(".github/workflows/nightly.yml");
+        let job = nightly
+            .split_once("\n  random-tests:\n")
+            .expect("random-tests")
+            .1;
+        assert!(job.contains(&format!("        kind: [{}]\n", kinds.join(", "))));
+        assert!(job.contains("SEED: ${{ github.run_number }}\n      - if: failure()\n"));
+    }
+
     #[test]
     fn nfr_port_002_the_windows_ci_job_runs_the_playwright_suite_on_edge() {
         let root = crate::workspace_root();
