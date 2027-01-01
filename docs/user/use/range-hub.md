@@ -37,7 +37,7 @@ With LAN access on, a tablet can also open the hub. Pair the tablet with **Add d
 A new tile shows **Not paired**.
 
 1. On the lane station, open Settings → **Station** → **Network**.
-2. Select the **Role of the new device**: **Coach**. With **Viewer**, the hub can show the lane, but it cannot start sessions.
+2. In **Role of the new device**, select **Coach**. With **Viewer**, which is selected at first, the hub can show the lane, but it cannot start sessions.
 3. Click **Add device**. The station shows a PIN.
 4. On the hub, type the PIN in **PIN of the station** on the tile of that lane. Click **Pair**. The tile shows **Connected** and the live target of the lane.
 
@@ -73,9 +73,9 @@ The **Results** table below the tiles shows each lane with the shooter, the disc
 1. Select the lanes: use the check box on each tile, or click **Select all**. The bar shows how many lanes you selected.
 2. If a lane has a session, click **End**, then **End the selected lanes**. The lane ends its session and keeps the shots.
    The part **Set up a new session** opens when no selected lane runs a session. It closes when the lanes start, so you see more tiles. Click its title to open or close it.
-3. Select the **Preset of a new session**, for example **ISSF 10 m Air Pistol – Qualification**.
+3. Select the **Preset of a new session**, for example **ISSF 10 m Air Pistol – Qualification**. The list has only the built-in modes, because your own modes are not on all stations.
 4. In **Shooters of a new session**, type the name of the shooter on each lane. The field suggests the names that the hub knows, and it shows the last shooter of the lane. Check each name before you continue. Leave a field empty for a session without a shooter.
-   - To fill all lanes at the same time, copy the names from a spreadsheet and paste them into the first field. The names go to the lanes in order. If the first column has the lane numbers, copy it too: each name then goes to its lane.
+   - To fill all lanes at the same time, copy the names from a spreadsheet and paste them into the first field. The names go to the lanes in order. If the first column has the lane numbers, copy it too: each name then goes to its lane. When a name has no lane, the hub shows **No selected lane for:** and the name.
 5. Click **New session**. Each selected lane opens a session with this preset. The session is ready, but it does not start yet.
 6. Click **Start** when the range officer gives the start. All selected lanes start at the same time. The bar shows the time between the starts, for example "within 6 ms".
 7. Use **Next phase**, **Pause**, **Resume** and **End** in the same way.
@@ -99,7 +99,7 @@ Click **Results** at the top of the hub page. The hub shows the places of all la
 To rank all relays of a competition together:
 
 1. Set **Sessions** to **Of one day**. The ranking has all sessions of today, also the sessions that the lanes shoot now.
-2. If the day has more than one event, select the **Event**, for example the qualification.
+2. If the day has more than one event, select the **Event**, for example the qualification. Sessions with the simulator have their own event.
 3. If a shooter can start more than one time, select **Only the best result of each shooter**.
 4. To see an earlier day, change **Day**.
 
@@ -125,14 +125,14 @@ The hub copies each finished session of each paired lane. Each lane keeps its ow
 2. Click a session to see the shots, the scores and the replay. See [History and replay](history-and-replay.md).
 3. Click **Lanes** to go back to the tiles. The lanes stay connected.
 
+A finished session shows in the History of the hub some seconds after its end.
+
 The sessions of one shooter are together in the History, also when this person used different lanes: select the shooter in the filter.
 
 ## Correct the name of a shooter
 
 - **A name with a typing error:** click **Settings** at the top of the hub page. Under **Shooters**, click **Edit** and correct the name. The next session of this shooter has the new name on the results board.
 - **A session with the wrong shooter:** open the session in the **History** of the hub and click **Edit details**. Select the correct shooter. This changes only the copy on the hub. The lane keeps its session.
-
-A finished session shows in the History of the hub some seconds after its end.
 
 ## Check
 

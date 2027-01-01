@@ -2,9 +2,11 @@
 
 The Diagnostics view shows the health of the station: the camera, the microphone, the connections and the library. Use it when OOSST does not work as you expect, and when you report a problem.
 
-Click **Diagnostics** in the top bar. The values come from the station and refresh every second. OOSST never hides a dropped frame or an error.
+Click **Diagnostics** in the top bar. The values come from the station and refresh every second.
 
 ## The sections
+
+In the [simple mode](settings.md#simple-and-advanced-mode), the sections **Session**, **Live stream**, **Log** and **Browser** show only when they have a problem. To see all sections, turn on **Advanced mode** at the top right.
 
 Each section has a mark at the right. Put the mouse pointer on the mark to see the reason.
 
@@ -12,7 +14,7 @@ Each section has a mark at the right. Put the mouse pointer on the mark to see t
 |---|---|
 | **OK** | The part works. |
 | **IDLE** | The part is not in use, for example when you did not select a camera or the microphone does not capture. |
-| **WARN** | The part works, but something was lost or is missing, for example dropped frames. |
+| **WARN** | The part works, but something was lost or is missing, for example lost camera images. |
 | **ERROR** | The part does not work. |
 
 | Section | What it shows |
@@ -24,16 +26,16 @@ Each section has a mark at the right. Put the mouse pointer on the mark to see t
 | **Audio** | The microphone state, the **Sample rate**, the **Dropped samples**, the **Sound losses of the sound card**, the **Restarts of the sound clock**, the sound **Candidates** and the **Last decision** about a sound. When the losses or the restarts increase during a session, the computer is too busy, and OOSST can miss a shot. Close other programs. One restart after the sleep of the computer is normal. |
 | **History** | The folder (**Path**) and the **Size** of the library, and the writes to it (**Queued writes**, **Commits**, **Last commit**). |
 | **Settings** | Whether the settings files loaded. |
-| **Log** | The **File** with the messages of OOSST, its **Size**, and the **Lost lines**. This section shows in the advanced mode, and when OOSST cannot write the file. |
+| **Log** | The **File** with the messages of OOSST, its **Size**, and the **Lost lines**. |
 | **Browser** | The values of this browser: the version of the OOSST code in the browser, the screen size and the language. |
 | **About** | The **OOSST version**, the **Core** and **Library schema** versions, the **Licence**, the **Source code**, and the **Licences of the third-party components**. Only this section shows the versions. |
 
-When the station uses the simulator, the view also shows the **Simulator controls**.
+When the station started with a simulated camera and microphone, the advanced mode also shows the **Simulator controls**. With them, a developer tests how OOSST reacts to a fault, for example a lost camera.
 
 ## Copy the diagnostics or download the bundle
 
 - **Copy diagnostics** copies the values of the view to the clipboard. Paste them into a message or an issue.
-- **Download diagnostics bundle** saves the file `oosst-diagnostics.json`. It has the diagnostics, the versions, your settings and the last messages of OOSST (the log), but no shots and no traces. The log can have folder names, device names and network addresses. Only the station computer shows this button, not a paired tablet. Read the file before you give it to another person.
+- **Download diagnostics bundle** saves the file `oosst-diagnostics.json`. It has the diagnostics, the versions, your settings and the last messages of OOSST (the log), but no shots and no traces. The log can have folder names, device names and network addresses. Only the owner of the station sees this button. Read the file before you give it to another person.
 
 ## Record the camera images
 
