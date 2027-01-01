@@ -28,6 +28,7 @@ Do the hardware checklist of [docs/19 §8](docs/design/19-testing-and-quality.md
 
 | Check | How |
 |---|---|
+| Tests that need the retry | `tools/ci/retries.py 100` lists no test. If it lists one, its cause must be known and corrected (`openspec/GAPS.md`, "Flaky tests"). |
 | Install and first run | Follow `docs/user/install/linux.md` on a clean machine. The browser opens OOSST. |
 | Quick start | A person who has not used OOSST follows `docs/user/quick-start.md` without help. |
 | First setup (NFR-USA-001) | A person who has not used OOSST connects the camera and the microphone and completes the calibration wizard with the in-app texts only, without the user guide. Record the time: 20 minutes or less passes. Note each step where the person stops for more than 1 minute. |

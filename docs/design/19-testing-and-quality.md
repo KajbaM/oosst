@@ -63,6 +63,8 @@ These run Playwright against `oosst-station --simulate <scenario>` with a tempor
 
 *(2026-12-07, project owner)* The same rule applies to the Rust tests of `cargo xtask ci`: in CI (`CI` set), the failed tests run one more time, by exact name (`xtask/src/test_retry.rs`). `OOSST_TEST_RETRIES` sets another count; local runs do not retry. A test that passes only on the retry is "flaky": the run prints a warning, a GitHub annotation and a line in the job summary, and the test gets an entry in `openspec/GAPS.md`, "Flaky tests". There is no retry when more than 5 tests fail, when a doc test fails, or when the build fails. GitHub runners are slow and shared, so a test with real-time timing can miss its limit once. A retry never changes a limit of a test.
 
+*(2027-01-01, `release-1-0-plan`)* `tools/ci/retries.py [runs] [workflow]` lists the tests that passed only on the retry in the last completed CI runs. It reads the logs with the GitHub CLI. The exit code is 1 when a test needed the retry, and 2 when a log is missing.
+
 *(2026-12-11, `e2e-firefox-webkit`)* Browsers (NFR-PORT-002): the full suite runs on Chromium with the `Desktop Chrome` device (Ubuntu CI job) and on the installed Edge (`OOSST_E2E_CHANNEL=msedge`, Windows CI job). The viewing tests have the tag `@viewing` in their title: the Live view with a simulator session, the trace lifecycle, E2E-01, E2E-02, E2E-03, E2E-12, the Replay view, and the History shot navigation, overlays and trend chart. `OOSST_E2E_BROWSERS=firefox,webkit` replaces the Chromium projects with the projects `firefox-viewing` and `webkit-viewing`. They run only the `@viewing` tests, with the `Desktop Firefox` and `Desktop Safari` devices, one engine after the other. A CI job on Ubuntu runs them. Run them locally:
 
 ```
