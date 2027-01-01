@@ -67,6 +67,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 10 §3 · Origin: `docs/archive/04-f
 - **WHEN** Settings → Calibration opens, and the stored orientation (rotate 180, mirror_h) did not arrive yet (`web/src/viewLoads.test.tsx`)
 - **THEN** the orientation and roll fields take no input, and they show rotate 180 and take input after the answer
 
+#### Scenario: Roll while the station stores a rotation
+- **WHEN** the user selects rotate 180 in Settings → Calibration and types the roll 1.5° before the answer of the station (`web/src/zeroFields.test.tsx`)
+- **THEN** the roll field keeps 1.5 after the answer, and the station gets the roll 1.5° with rotate 180 when the field loses the focus
+
 ### Requirement: FR-CAL-003 Image-quality assistant
 The station SHALL measure the tracked circle: the 10–90 % edge width (target < 4 % of the radius, at least 2 px), the contrast (median background − median black) / 255 (target > 0.35) and the blur at 50 mm/s for the exposure (target ≤ 0.1 mm). The wizard SHALL show these checks and the frame rate, with advice. The wizard and the camera preview SHALL show a focus bar with the best value.
 
@@ -481,6 +485,10 @@ Priority: M (Must) · Milestone: M5 · Ref: 10 §6.6 · Origin: `docs/archive/04
 #### Scenario: Zero entry in Settings during a session
 - **WHEN** the user moves the zero by −1 mm in Settings while a session uses the camera and the target, and then moves the last shot to (0, 0) mm (`crates/oosst-station/tests/mpi_zero.rs`)
 - **THEN** the session has the first change with the scope `from_now`, no shot moves with it, and the new zero is the zero of the last shot minus its position
+
+#### Scenario: Zero Y while the station stores zero X
+- **WHEN** the user enters zero X 3 mm in Settings, goes to the field of zero Y and types −2 before the answer of the station (`web/src/zeroFields.test.tsx`)
+- **THEN** the field keeps −2 after the answer, and the station gets the zero (3, −2) mm when the field loses the focus
 
 #### Scenario: Zero change scope
 - **WHEN** a nudge up of 0.5 mm has scope `from_now`, and then a zero change moves the shot at (3, −1) mm with scope `session` (`crates/oosst-station/src/session_actor/tests.rs`)

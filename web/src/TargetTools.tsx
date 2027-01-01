@@ -55,9 +55,11 @@ export default function TargetTools({
   const [detection, setDetection] = useStateOf<CameraDetection | null>(`${revision}:${deviceId}`, null);
   const [detecting, setDetecting] = useState(false);
   const zeros = [calibration?.zero_x_mm ?? 0, calibration?.zero_y_mm ?? 0].map(String);
-  const zeroKey = [deviceId, targetId, ...zeros].join('|');
-  const [zeroX, setZeroX] = useStateOf(zeroKey, zeros[0]);
-  const [zeroY, setZeroY] = useStateOf(zeroKey, zeros[1]);
+  // Each field follows its own stored value: the answer for one field comes
+  // while the user types in the other one.
+  const zeroKey = `${deviceId}|${targetId}`;
+  const [zeroX, setZeroX] = useStateOf(`${zeroKey}|${zeros[0]}`, zeros[0]);
+  const [zeroY, setZeroY] = useStateOf(`${zeroKey}|${zeros[1]}`, zeros[1]);
 
   async function checkTarget() {
     if (!device) return;

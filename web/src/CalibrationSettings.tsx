@@ -67,10 +67,11 @@ export default function CalibrationSettings({
   // The orientation of the current version; an unchanged value is not sent again.
   const version = data?.current?.version ?? null;
   const stored = orientationOf(version);
-  // A new version or another target replaces the values of the fields.
-  const subject = `${targetId} ${version?.id}`;
-  const [draft, setDraft] = useStateOf<PreviewOrientation>(subject, stored);
-  const [roll, setRoll] = useStateOf(subject, String(stored.roll_deg));
+  // A new version or another target replaces the values of the fields. The
+  // roll stays when its stored value stays: the user can type it while the
+  // station stores a new rotation.
+  const [draft, setDraft] = useStateOf<PreviewOrientation>(`${targetId} ${version?.id}`, stored);
+  const [roll, setRoll] = useStateOf(`${targetId} ${stored.roll_deg}`, String(stored.roll_deg));
   const [busy, setBusy] = useState(false);
   const [saveError, setSaveError] = useStateOf(targetId, '');
   // The profile list keeps its values while the calibration of another target loads.
