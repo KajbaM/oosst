@@ -141,6 +141,56 @@ fn fr_trk_002_short_loss_keeps_trace_held() {
     assert_eq!(event.reason.as_deref(), Some("not_aiming"));
 }
 
+/// The live trace of a browser: it gets only the events of the station.
+fn client_trace(rig: &mut Rig) -> oosst_core::trace::LiveTrace {
+    let mut client = oosst_core::trace::LiveTrace::default();
+    client.configure_target(rig.actor.target.as_ref().expect("target"));
+    let mut seq = 0;
+    while let Ok(event) = rig.rx.try_recv() {
+        seq += 1;
+        match event.kind {
+            "aim" => {
+                let at = |key: &str| event.data[key].as_f64().expect("aim");
+                client.push(at("x_mm"), at("y_mm"), event.t_us, seq);
+            }
+            "tracking_lost" => client.observe_absence(event.t_us),
+            "shot.created" => client.shot(event.t_us),
+            _ => {}
+        }
+    }
+    client
+}
+
+/// Scenario "The view re-arms with the station": a target loss while the
+/// trace is held reaches the clients, so a browser starts the same trace.
+#[test]
+fn fr_trk_002_loss_of_held_trace_reaches_the_clients() {
+    let mut rig = Rig::new();
+    rig.frames(0, 3_000_000, true);
+    rig.shot(3_000_000).expect("first shot");
+    rig.frames(3_000_000, 4_600_000, true);
+    // The loss is only a little longer than `outside_hold_ms`.
+    rig.frames(4_600_000, 6_110_000, false);
+    rig.frames(6_110_000, 7_500_000, true);
+    assert_eq!(rig.actor.trace_gate.episode_start_us(), Some(6_110_000));
+    let client = client_trace(&mut rig);
+    assert_eq!(client.episode_start_us(), Some(6_110_000));
+}
+
+/// Scenario "A trace too short for an episode ends": one wrong detection,
+/// then no target for 10 s. The next aim does not continue this trace.
+#[test]
+fn fr_trk_002_trace_without_an_episode_ends_after_a_loss() {
+    let mut rig = Rig::new();
+    rig.frames(0, 10_000, true);
+    rig.frames(10_000, 10_000_000, false);
+    rig.frames(10_000_000, 12_000_000, true);
+    rig.shot(12_000_000).expect("shot");
+    assert_eq!(rig.actor.snapshot.shots[0].episode_start_us, 10_000_000);
+    let client = client_trace(&mut rig);
+    assert_eq!(client.episode_start_us(), Some(10_000_000));
+}
+
 /// Held samples reach the recording with their run start, in time order.
 /// A rejected frame breaks the path; a stall longer than `trace_gap_ms`
 /// starts a new run.
