@@ -256,6 +256,39 @@ describe('NFR-USA-009 the loads of the History view', () => {
     expect(count('/api/v1/history/progress')).toBe(2);
   });
 
+  it('fr_rep_008_a_failed_undo_keeps_the_undo_control', async () => {
+    let works = false;
+    let deleted = false;
+    await open((path) => {
+      if (path.endsWith('/sessions/a/restore')) {
+        deleted = !works;
+        return works ? {} : undefined;
+      }
+      if (path === '/api/v1/history/sessions' && deleted) return [session('b')];
+      return library(path);
+    });
+    // The `DELETE` request has the path of the session, and the answer needs `undo_ms`.
+    const read = globalThis.fetch;
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if (init?.method !== 'DELETE') return read(url, init);
+      deleted = true;
+      return Response.json({ id: 'a', undo_ms: 30_000 });
+    });
+    click('Delete');
+    const dialog = container.querySelector<HTMLFormElement>('form.session-dialog')!;
+    act(() => dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!.click());
+    await wait();
+    click('Undo');
+    await wait();
+    expect(alerts()).toEqual(['refused restore']);
+    works = true;
+    click('Undo');
+    await wait();
+    expect(alerts()).not.toContain('refused restore');
+    expect(container.querySelector('.discard-toast')).toBeNull();
+    expect(container.querySelector('.history-session-heading h2')?.textContent).toBe('Session a');
+  });
+
   it('fr_par_005_the_scope_graphs_use_the_shots_of_one_face', async () => {
     const face = (id: string) => ({
       target_id: id,

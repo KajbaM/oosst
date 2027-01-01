@@ -389,6 +389,7 @@ export default function HistoryView({
     setDeleted(session);
   }
   async function undoDelete(session: DeletedSession) {
+    setError('');
     setDeleted(null);
     try {
       await requestJson(`/api/v1/history/sessions/${encodeURIComponent(session.id)}/restore`, {
@@ -399,6 +400,8 @@ export default function HistoryView({
       readAgain();
     } catch (reason) {
       setError(errorMessage(reason));
+      // The user can try again until the undo window ends.
+      setDeleted((shown) => shown ?? session);
     }
   }
   /** Sends a change of the open session, and then reads the session again. */
