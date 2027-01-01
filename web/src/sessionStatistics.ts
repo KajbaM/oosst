@@ -116,3 +116,20 @@ export interface SessionStatistics {
 /** The mean of scores in tenths, with two decimals. */
 export const average = (tenths: number | null | undefined) =>
   tenths == null ? '--' : (tenths / 10).toFixed(2);
+
+/**
+ * The mark of a series in the series table (FR-MET-005). The core gives a
+ * tie to the earliest series. Thus one series that is the best and the
+ * worst means that there is no difference to show, and it has no mark.
+ */
+export const seriesMark = (
+  number: number,
+  {
+    series,
+    best_series,
+    worst_series,
+  }: Pick<SessionStatistics, 'best_series' | 'worst_series'> & { series: unknown[] },
+): 'best' | 'worst' | null => {
+  if (series.length < 2 || best_series === worst_series) return null;
+  return number === best_series ? 'best' : number === worst_series ? 'worst' : null;
+};

@@ -276,6 +276,10 @@ Priority: M (Must) · Milestone: M8 · Ref: 11 §4 · Origin: `docs/archive/04-f
 - **WHEN** the user opens the statistics of a stored session
 - **THEN** the series table shows the ring counts and the mean of each visible metric for each series
 
+#### Scenario: Marks of the best and the worst series
+- **WHEN** all series have the same total, or only one series is complete and it has the highest total (`web/src/sessionStatistics.test.ts`)
+- **THEN** no series has the mark "best" or "worst", because one series cannot be both
+
 #### Scenario: Recoil is not in the averages
 - **WHEN** three shots have `ft_speed_mm_s` 2, 90 and 4 and `aiming_time_s` 4, 6 and 8, and the row of the second shot has `recoil` = true
 - **THEN** the session has `ft_speed_mm_s` n = 2 and mean = 3, and `aiming_time_s` n = 3 and mean = 6

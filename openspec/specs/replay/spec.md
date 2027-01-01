@@ -259,6 +259,10 @@ Priority: M (Must) · Milestone: M8 · Ref: 13 §6.3 · Origin: `docs/archive/04
 - **WHEN** the scope has fewer valid shots than `analysis.min_n_correlation`
 - **THEN** the scatter shows the points without a regression line, and the caption says that at least that number of shots is needed
 
+#### Scenario: Equal values have no correlation
+- **WHEN** the scope has 60 shots that all have the score 0 (`web/src/chartNumbers.test.ts`, `web/src/report/reportData.test.ts`)
+- **THEN** the caption of the chart and of the report says that all values of one axis are equal, and it does not ask for more shots
+
 #### Scenario: Histogram
 - **WHEN** the user selects the histogram of `s1_mm_s`
 - **THEN** the chart shows the count of shots per bin from the core, and the bin counts add up to the number of shots with an `s1_mm_s` value

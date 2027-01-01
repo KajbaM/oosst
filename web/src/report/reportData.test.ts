@@ -15,6 +15,8 @@ const target = JSON.parse(
   readFileSync(resolve('../data/targets/issf_10m_air_pistol.json'), 'utf8'),
 ) as Target;
 
+type ReportRows = Parameters<typeof reportInput>[0]['rows'];
+
 const shot: Shot = {
   number: 1,
   t_us: 1_000_000,
@@ -29,14 +31,14 @@ const shot: Shot = {
   status: 'valid',
 };
 
-const report = (input_mode: string, shots = [shot]) =>
+const report = (input_mode: string, shots = [shot], rows: ReportRows = []) =>
   reportInput({
     session: {
       snapshot: { session_id: 's', title: 'Evening', input_mode, target_id: target.id, shots },
       started_utc: '2026-12-30T10:00:00Z',
     } as unknown as ExportSessionInput,
     target,
-    rows: [],
+    rows,
     metricKeys: [],
     minN: 5,
     version: '0',
@@ -66,5 +68,17 @@ describe('FR-PAR-015 the shot table of the report', () => {
     const rows = series.flatMap((item) => item.shots);
     expect(rows.map((row) => row.score)).toEqual(['10.5', '10.5 *', '10.5 * (0)']);
     expect(rows.map((row) => row.late)).toEqual([false, true, true]);
+  });
+});
+
+describe('FR-REP-006 the correlation of the report', () => {
+  it('fr_rep_006_equal_scores_are_the_reason_for_no_correlation', async () => {
+    vi.stubGlobal('fetch', async () => Response.json([]));
+    const shots = [1, 2, 3, 4, 5, 6].map((number) => ({ ...shot, number }));
+    const rows = shots.map(({ number }) => ({ number, metrics: { aiming_time_s: number } }));
+    const { correlation } = await report('camera', shots, rows);
+    expect(correlation.points).toHaveLength(6);
+    expect(correlation.line).toBeNull();
+    expect(correlation.caption).toBe('All values of one axis are equal, so there is no correlation.');
   });
 });

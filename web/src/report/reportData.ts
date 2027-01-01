@@ -25,6 +25,7 @@ import {
 import type { PrintTarget } from '../tools/print/drawing';
 import type { Shot, Target } from '../types';
 import type { ReportFace, ReportInput, ReportShot } from './sessionReport';
+import { noCorrelationText } from '../chartNumbers';
 import { fixed } from '../decimalText';
 
 /**
@@ -247,7 +248,7 @@ export async function reportInput({
       caption:
         correlation && correlation.r != null
           ? t('report.correlationCaption', { r: fixed(correlation.r, 3), n: correlation.n })
-          : t('report.correlationTooFew', { min: minN, n: pairs.length }),
+          : noCorrelationText(pairs.length, minN),
       x: t('report.aimingTime'),
       y: t('report.score'),
     },
