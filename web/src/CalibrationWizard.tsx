@@ -447,6 +447,7 @@ export default function CalibrationWizard({
     data: state,
     error: pollError,
     replace,
+    reload,
   } = useLoad<WizardState>(PATH, { pollMs: (shown) => (shown?.active ? POLL_MS : null) });
   const [choice, setChoice] = useState<'chain' | Step>('chain');
   const [busy, setBusy] = useState(false);
@@ -470,6 +471,8 @@ export default function CalibrationWizard({
       return true;
     } catch (reason) {
       setError(t('wizard.error', { message: errorMessage(reason) }));
+      // Another device can have started or stopped the wizard.
+      void reload();
       return false;
     } finally {
       setBusy(false);
