@@ -140,6 +140,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 08 §1 · Origin: `docs/archive/04-f
 - **WHEN** the tracker gets frames with the times and sequence numbers (0, 0), (10 000, 1), (5 000, 2), (20 000, 5), (40 000, 5) and (50 000, 6) µs (`crates/oosst-core/src/vision/tracker_tests.rs`)
 - **THEN** the sample times are 0, 10 000, 20 000, 30 000, 40 000 and 50 000 µs, the third and fourth samples have the flag `TS_REPAIRED`, and the counters are 2 repaired times, 2 dropped frames and 1 sequence anomaly
 
+#### Scenario: One late time does not delay the later samples
+- **WHEN** frames come each 10 ms and the time of the third frame is 25 ms too late (`fr_cap_003_one_late_time_does_not_delay_the_later_samples`)
+- **THEN** the sample times increase, the next six times are repaired, and each later sample has the time of its frame
+
 #### Scenario: Frame time is the mid-exposure driver time
 - **WHEN** a camera buffer carries a driver timestamp with an end-of-exposure source flag and the exposure time is 2 ms
 - **THEN** the frame time on the session clock is the driver timestamp minus 1 ms

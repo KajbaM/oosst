@@ -80,6 +80,10 @@ pub struct Tracker {
     machine: AimingMachine,
     counters: TrackerCounters,
     last_t_us: Option<i64>,
+    /// The last frame time before the repair.
+    last_frame_t_us: i64,
+    /// Repaired times one after the other.
+    repairs_in_row: u32,
     last_seq: Option<u64>,
     motion: Motion,
     /// Fix of the previous processed frame if it is (provisionally) valid.
@@ -111,6 +115,8 @@ impl Tracker {
             config,
             counters: TrackerCounters::default(),
             last_t_us: None,
+            last_frame_t_us: 0,
+            repairs_in_row: 0,
             last_seq: None,
             motion: Motion::default(),
             prev_fix: None,
@@ -326,15 +332,27 @@ impl Tracker {
     }
 
     /// docs/08 §1: a non-monotonic timestamp becomes prev + nominal period.
+    /// After two repairs in a row, frame times that increase show that an
+    /// earlier time was too late. Then the step is half a period, until the
+    /// sample times are the frame times again. With a full period, each
+    /// later sample would keep the delay.
     fn repair_time(&mut self, t_us: i64, sample_flags: &mut u16) -> i64 {
         let t = match self.last_t_us {
             Some(prev) if t_us <= prev => {
                 *sample_flags |= flags::TS_REPAIRED;
                 self.counters.ts_repaired += 1;
-                prev.saturating_add(self.config.frame_period_us.max(1))
+                self.repairs_in_row = self.repairs_in_row.saturating_add(1);
+                let period = self.config.frame_period_us.max(1);
+                let catch_up = self.repairs_in_row > 2 && t_us > self.last_frame_t_us;
+                let step = if catch_up { period / 2 } else { period };
+                prev.saturating_add(step.max(1))
             }
-            _ => t_us,
+            _ => {
+                self.repairs_in_row = 0;
+                t_us
+            }
         };
+        self.last_frame_t_us = t_us;
         self.last_t_us = Some(t);
         t
     }

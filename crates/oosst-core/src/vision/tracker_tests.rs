@@ -617,6 +617,26 @@ fn fr_cap_003_timestamps_are_repaired_and_dropped_frames_counted() {
     assert_eq!(c.rej_no_candidate, 6, "no target is still a sample (A10)");
 }
 
+/// One frame has a time that is 25 ms too late, for example its arrival time
+/// after a wrong driver time. The sample times come back to the frame times.
+#[test]
+fn fr_cap_003_one_late_time_does_not_delay_the_later_samples() {
+    let mut tracker = Tracker::new(config(LOCKED, false));
+    let det = Scripted::new();
+    let blank = vec![200; 64 * 64];
+    let frame = LumaFrame::packed(64, 64, &blank).unwrap();
+    let mut times = Vec::new();
+    for k in 0..20 {
+        let late = if k == 2 { 25_000 } else { 0 };
+        let released = tracker.process(&frame, k * 10_000 + late, k as u64, &det, None);
+        times.extend(released.iter().map(|s| s.sample.t_us));
+    }
+    assert!(times.windows(2).all(|pair| pair[0] < pair[1]), "{times:?}");
+    assert_eq!(times[2..6], [45_000, 55_000, 65_000, 70_000]);
+    assert_eq!(times[9..], (9..20).map(|k| k * 10_000).collect::<Vec<_>>());
+    assert_eq!(tracker.counters().ts_repaired, 6);
+}
+
 /// Renders the disk at (u, v), or blank paper when `u` is `None`.
 fn synth_frame(u: Option<(f64, f64)>, seed: u64) -> Vec<u8> {
     let params = SynthParams {
