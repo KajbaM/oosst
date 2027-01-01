@@ -359,6 +359,30 @@ fn fr_met_003_mv10_hold_ellipse_and_frequency() {
     near(&metrics, "hold_freq_hz", 4.0, 0.1);
 }
 
+/// A camera with 30 frames per second cannot show a sway above 15 Hz. The
+/// image of a slower sway above this limit is not the sway frequency.
+#[test]
+fn fr_met_003_sway_frequency_is_below_half_of_the_frame_rate() {
+    for (frame_us, hz) in [(33_000, 10.5), (33_333, 12.0), (40_000, 6.0), (40_000, 9.0)] {
+        let points: Vec<_> = (0..=60)
+            .map(|index| {
+                let t_us = index * frame_us;
+                let phase = std::f64::consts::TAU * hz * t_us as f64 / 1_000_000.0;
+                TracePoint {
+                    x_mm: 2.0 * libm::cos(phase),
+                    y_mm: libm::sin(phase),
+                    t_us,
+                    seq: index as u64,
+                    break_before: index == 0,
+                    interpolated_join: false,
+                }
+            })
+            .collect();
+        let metrics = metrics_at_end(&points, &MetricParams::default());
+        near(&metrics, "hold_freq_hz", hz, 0.2);
+    }
+}
+
 #[test]
 fn fr_met_003_mv10_short_control_zero_crossing() {
     let params = MetricParams::default().with_control_ms(500).expect("C");

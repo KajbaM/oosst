@@ -207,9 +207,14 @@ fn frequency(samples: &Samples<'_>, start: i64, end: i64) -> Option<f64> {
         )
     };
     // A 1 Hz search, then 0.1 Hz steps within ±1 Hz of its peak.
-    let (coarse, _) = peak(&mut (FREQ_MIN_DECI_HZ..=FREQ_MAX_DECI_HZ).step_by(10))?;
+    // Above half of the sample rate, the power is only the image of a lower
+    // frequency.
+    let highest = u32::try_from(5_000_000 / step)
+        .unwrap_or(FREQ_MAX_DECI_HZ)
+        .min(FREQ_MAX_DECI_HZ);
+    let (coarse, _) = peak(&mut (FREQ_MIN_DECI_HZ..=highest).step_by(10))?;
     let low = coarse.saturating_sub(10).max(FREQ_MIN_DECI_HZ);
-    let high = (coarse + 10).min(FREQ_MAX_DECI_HZ);
+    let high = (coarse + 10).min(highest);
     peak(&mut (low..=high))
         .filter(|(_, p)| *p > 0.0)
         .map(|(deci_hz, _)| f64::from(deci_hz) / 10.0)

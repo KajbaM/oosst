@@ -73,6 +73,10 @@ Priority: S (Should) · Milestone: M8 · Ref: 11 §3 · Origin: `docs/archive/04
 - **WHEN** the MV10 trace is analysed with C = 500 ms
 - **THEN** `hold_freq_hz` comes from the zero-crossing estimate and is 4.0 ± 0.5
 
+#### Scenario: Sway frequency with a low frame rate
+- **WHEN** the aim sways with 10.5 Hz at 30.3 fps, with 12 Hz at 30 fps, or with 6 Hz or 9 Hz at 25 fps
+- **THEN** `hold_freq_hz` is the frequency of the sway ± 0.2 Hz, and it is never above half of the frame rate
+
 #### Scenario: Settling (MV11)
 - **WHEN** the aim moves on a circle of radius 2 mm with a period of 1 s from −3000 ms to −1500 ms, then on a circle of radius 1 mm with a period of 1 s up to the shot
 - **THEN** `settling` = 2.00 ± 0.02 and `hold_ratio_pct` = 100
