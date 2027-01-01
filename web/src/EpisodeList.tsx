@@ -5,6 +5,9 @@ import { t } from './i18n';
 import { shotTime } from './shotNumbers';
 import { useLoad } from './useLoad';
 
+/** The time between two reads of the list while the session runs. */
+const RUNNING_POLL_MS = 5000;
+
 /**
  * The History Episodes panel (FR-REP-005, FR-MET-008): the stored
  * non-shot episodes with the hold metrics of their steadiest C ms and a
@@ -14,19 +17,22 @@ import { useLoad } from './useLoad';
 export default function EpisodeList({
   sessionId,
   revision,
+  running = false,
   selected = null,
   onReplay,
 }: {
   sessionId: string;
   /** A new value reads the list again. */
   revision: string | number;
+  /** The session runs, so a new episode can come at each time. */
+  running?: boolean;
   selected?: number | null;
   /** Absent: the list has no Replay buttons (the end summary). */
   onReplay?: (number: number) => void;
 }) {
   const { data, error } = useLoad<EpisodeRow[]>(
     `/api/v1/sessions/${encodeURIComponent(sessionId)}/episodes`,
-    { revision },
+    { revision, pollMs: running ? RUNNING_POLL_MS : undefined },
   );
   const rows = data && replayableEpisodes(data);
   // Units from the metric registry (FR-MET-009).

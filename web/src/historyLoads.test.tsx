@@ -239,6 +239,38 @@ describe('NFR-USA-009 the loads of the History view', () => {
     expect(container.querySelector('tr[data-number="2"]')).not.toBeNull();
   });
 
+  it('fr_rep_005_a_new_episode_of_a_running_session_shows', async () => {
+    let status = 'running';
+    const episode = (number: number) => ({
+      id: `e${number}`,
+      number,
+      kind: 'non_shot',
+      stored: true,
+      t_start_us: number * 1_000_000,
+      t_end_us: number * 1_000_000 + 500_000,
+      metrics: { duration_s: 0.5, control_ms: 1000, last: {}, steadiest: null, whole: {} },
+    });
+    let episodes = [episode(0)];
+    const rows = () => container.querySelectorAll('.episode-list tbody tr').length;
+    await open((path) => {
+      if (path.endsWith('/episodes')) return episodes;
+      // No shot is selected, so only the time and the status can read the list again.
+      const answer = detail('a');
+      if (path.endsWith('/sessions/a'))
+        return { ...answer, snapshot: { ...answer.snapshot, status, shots: [] } };
+      return library(path);
+    }, 'a');
+    expect(rows()).toBe(1);
+    episodes = [episode(0), episode(1)];
+    await wait(5300);
+    expect(rows()).toBe(2);
+    // The end of the session stores its last episode.
+    episodes = [episode(0), episode(1), episode(2)];
+    status = 'ended';
+    await wait(1300);
+    expect(rows()).toBe(3);
+  }, 15_000);
+
   it('fr_rep_001_a_refresh_reads_each_part_of_the_open_session', async () => {
     localStorage.setItem('oosst.v1.view.history.overlay_mode', 'all');
     await open(library);
