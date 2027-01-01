@@ -7,6 +7,7 @@ import { average } from './sessionStatistics';
 import { useShownTheme } from './theme';
 import { useLatest } from './useLatest';
 import { fixed } from './decimalText';
+import { stepNumbers } from './chartNumbers';
 
 /** One trend of the score or a metric versus the shot (FR-MET-007). */
 export interface TrendData {
@@ -73,7 +74,7 @@ export default function StatsTrend({
             stroke: token('--stats-axis'),
             grid: { stroke: token('--stats-grid'), width: 1 },
             size: 36,
-            values: (_plot, values) => values.map((value) => (score ? value / 10 : value).toFixed(1)),
+            values: stepNumbers(score ? 10 : 1, score ? 1 : 0),
           },
         ],
         series: [

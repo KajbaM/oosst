@@ -7,7 +7,7 @@ import { t } from './i18n';
 import { GRAPH_STRIDE, graphSeries, useLiveView } from './liveView';
 import { canvasColor, chartColors, useShownTheme } from './theme';
 import { useLatest } from './useLatest';
-import { axisNumbers } from './chartNumbers';
+import { axisNumbers, stepNumbers } from './chartNumbers';
 
 interface Props {
   controlMs: number;
@@ -90,10 +90,7 @@ function makePlot(
           gap: 4,
           size: 22,
           font: '11px ui-monospace, monospace',
-          values: (_plot, values, _axis, _space, increment) =>
-            values.map((value) =>
-              value.toFixed(Math.max(0, Math.min(3, -Math.floor(Math.log10(increment))))),
-            ),
+          values: stepNumbers(),
         },
         {
           label: `${label} (${unit})`,
