@@ -26,7 +26,7 @@ Every frame delivered by a camera adapter (`14-system-architecture.md`) has:
 
 Rules:
 - The adapter must **never block** the driver queue. The driver has `camera.buffer_count` buffers (default 4). The frame queue of the station has two places more, so a burst of all buffers loses no frame (FR-CAP-003). If processing falls behind, the **oldest unprocessed** frame is dropped and counted (`backpressure_drops`). Lag must never accumulate.
-- Timestamps must be monotonic. A non-monotonic timestamp is replaced by `prev + nominal_period`, and the frame is flagged `ts_repaired`.
+- Timestamps must be monotonic. A non-monotonic timestamp is replaced by `prev + nominal_period`, and the frame is flagged `ts_repaired`. After two repairs in a row, frame times that increase show that an earlier time was too late. Then the step is half a nominal period, until the sample times are the frame times again. Thus one wrong time does not delay all later samples.
 - The V4L2 adapter uses the buffer timestamp only when its clock flag is `V4L2_BUF_FLAG_TIMESTAMP_MONOTONIC` and it is at most 1 s before the arrival. The source flag (`TSTAMP_SRC_SOE` or `TSTAMP_SRC_EOF`) and the exposure read-back (`exposure_time_absolute`, read at most once per second) give the mid-exposure correction.
 - If the driver gives no usable timestamp, the frame time is `t_arrival_us`. The frame gets the timestamp-fallback flag, and the diagnostics count it (`timestamp_fallbacks`). If the exposure time is not known, the frame time is the uncorrected driver time, and the diagnostics count it (`exposure_unknown`).
 
