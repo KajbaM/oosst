@@ -1,6 +1,7 @@
 import { Fragment, memo, useMemo } from 'react';
 import { shot_direction_json } from '../pkg/oosst_wasm';
 import { formatMetricValue, type MetricCollection } from './analysisPreferences';
+import { directionText } from './decimalText';
 import { formatShotScore, formatTotal, type ScoreMode } from './scoreMode';
 import type { SessionStatistics } from './sessionStatistics';
 import { sessionClock } from './sessionWords';
@@ -103,7 +104,7 @@ const ShotSummary = memo(function ShotSummary({
             <span
               className="last-shot-direction"
               title={t('shot.directionOClock', {
-                direction_deg: direction.direction_deg.toFixed(0),
+                direction_deg: directionText(direction.direction_deg),
                 clock: direction.clock,
               })}
               data-arrow-index={direction.arrow_index}

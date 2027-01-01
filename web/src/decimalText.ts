@@ -14,3 +14,8 @@ export function fixed(value: number, digits: number): string {
   const text = value.toFixed(digits);
   return Number(text) === 0 ? text.replace('-', '') : text;
 }
+
+/** A direction in whole degrees, 0 to 359: 359.7 is at 12 o'clock, so it shows as 0. */
+export function directionText(degrees: number): string {
+  return String(Math.round(degrees) % 360);
+}
