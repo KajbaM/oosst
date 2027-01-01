@@ -2681,7 +2681,7 @@ const en = {
   'charts.count': 'Shots',
   'charts.meanScore': 'Mean score',
   'charts.regression': 'Regression line',
-  'charts.correlationCaption': 'r = {r}, p = {p}, n = {n}',
+  'charts.correlationCaption': 'r = {r}, p {p}, n = {n}',
   'charts.needShots': 'A correlation needs at least {min} shots ({n} now).',
   'charts.histogramCaption': '{n} values',
   'charts.bucketCaption': 'Mean score per {width} s of aiming time',

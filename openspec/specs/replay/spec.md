@@ -245,7 +245,7 @@ Priority: M (Must) · Milestone: M8 · Ref: 13 §6.3 · Origin: `docs/archive/04
 
 #### Scenario: Correlation scatter
 - **WHEN** the user opens the Charts panel of a session with 10 valid shots that have metrics
-- **THEN** the scatter shows aiming time against score with a regression line, and the caption shows r, p and n = 10 from the core
+- **THEN** the scatter shows aiming time against score with a regression line, and the caption shows r, p and n = 10 from the core; a p-value below 0.001 shows as `p < 0.001`
 
 #### Scenario: Browser with a decimal comma
 - **WHEN** the browser has German texts, and the user opens the Charts panel (`web/e2e/analysisCharts.spec.ts`)
