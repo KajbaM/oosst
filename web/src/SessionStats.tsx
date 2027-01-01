@@ -5,7 +5,7 @@ import { metric_trend_json, session_statistics_json } from '../pkg/oosst_wasm';
 import { MetricAveragesTable, statisticsShotsJson, TraceGroupTiles } from './GroupStatistics';
 import { formatScore } from './score';
 import { formatTenths, formatTotal, useScoreMode, type ScoreMode } from './scoreMode';
-import { formatMetric, metricDefinitions, useAnalysisPreferences } from './analysisPreferences';
+import { formatMetric, metricDefinitions, shownValue, useAnalysisPreferences } from './analysisPreferences';
 import type { MetricCollection } from './analysisPreferences';
 import { useAppSetting } from './appSettings';
 import { scopeOptions, scopedShots } from './statsScope';
@@ -209,18 +209,21 @@ export default function SessionStats({
   const meanOf = (aggregates: MetricAggregate[], key: string) =>
     formatMetric(aggregates.find((aggregate) => aggregate.key === key)?.mean, unitOf(key));
   const seriesOf = new Map(statistics.trend.points.map((point) => [point.number, point.series]));
+  // The chart shows no unit, so a metric in tenths must show as a score.
+  const trendUnit = unitOf(trendMetric);
+  const half = (mean: number | null) => (mean === null ? null : shownValue(mean, trendUnit));
   const trendData: TrendData = metricTrend
     ? {
         window: metricTrend.window,
         points: metricTrend.points.map((point) => ({
           number: point.number,
           series: seriesOf.get(point.number) ?? 0,
-          value: point.value,
-          moving: point.moving_avg,
-          cumulative: point.cumulative_avg,
+          value: shownValue(point.value, trendUnit),
+          moving: shownValue(point.moving_avg, trendUnit),
+          cumulative: shownValue(point.cumulative_avg, trendUnit),
         })),
-        first: metricTrend.first_half_mean,
-        second: metricTrend.second_half_mean,
+        first: half(metricTrend.first_half_mean),
+        second: half(metricTrend.second_half_mean),
         score: null,
         label: definitions.find((definition) => definition.key === trendMetric)?.label ?? trendMetric,
       }

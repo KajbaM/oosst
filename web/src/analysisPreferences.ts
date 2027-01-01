@@ -104,6 +104,9 @@ const SCORE_TENTHS = '0.1 ring';
 /** The unit of a metric as the page shows it. A score has no unit. */
 export const shownUnit = (unit: string) => (unit === SCORE_TENTHS ? '' : unit);
 
+/** A metric value as the number that the page shows: a score in tenths as a score. */
+export const shownValue = (value: number, unit: string) => (unit === SCORE_TENTHS ? value / 10 : value);
+
 /** The name of a metric with its unit, for the axis of a chart; `null` for a key that is no metric. */
 export function metricTitle(key: string): string | null {
   const metric = metricDefinitions().find((definition) => definition.key === key);
@@ -118,5 +121,5 @@ export function formatMetric(value: unknown, unit: string) {
 /** A metric value without its unit (the unit is shown in the column header). */
 export function formatMetricValue(value: unknown, unit: string) {
   if (typeof value !== 'number' || !Number.isFinite(value)) return '--';
-  return unit === SCORE_TENTHS ? fixed(value / 10, 1) : fixed(value, unit === '%' ? 1 : 2);
+  return fixed(shownValue(value, unit), unit === SCORE_TENTHS || unit === '%' ? 1 : 2);
 }
