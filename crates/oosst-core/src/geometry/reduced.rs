@@ -16,6 +16,8 @@ use std::fmt;
 pub const PRINT_MARGIN_MM: f64 = 6.0;
 /// Band at the bottom of a sheet for the rulers and the footer (docs/10 §7).
 pub const PRINT_BAND_MM: f64 = 30.0;
+/// Room for the label to the right of a ruler.
+const PRINT_RULER_LABEL_MM: f64 = 25.0;
 
 /// Smallest recommended black diameter in the image (docs/06 §3).
 pub const BLACK_PX_RECOMMENDED: f64 = 80.0;
@@ -585,14 +587,18 @@ pub fn print_layout(input: &PrintLayoutInput) -> Result<PrintLayout, ToolInputEr
         };
         options.push((landscape, width, height, columns, rows));
     }
-    let better =
-        |a: &(bool, f64, f64, usize, usize), b: &(bool, f64, f64, usize, usize)| match input.copies
-        {
-            // Fewer sheets; portrait wins a tie.
-            Copies::One => a.3 * a.4 < b.3 * b.4,
-            // More copies; portrait wins a tie.
-            Copies::Fill => a.3 * a.4 > b.3 * b.4,
+    let ruler_width = 100.0 * factor + PRINT_RULER_LABEL_MM;
+    let better = |a: &(bool, f64, f64, usize, usize), b: &(bool, f64, f64, usize, usize)| {
+        let order = match input.copies {
+            // Fewer sheets.
+            Copies::One => (b.3 * b.4).cmp(&(a.3 * a.4)),
+            // More copies.
+            Copies::Fill => (a.3 * a.4).cmp(&(b.3 * b.4)),
         };
+        // On a tie, the page with room for the true ruler wins, then portrait.
+        let has_ruler = |width: f64| usable_area_mm((width, width)).0 >= ruler_width;
+        order.then(has_ruler(a.1).cmp(&has_ruler(b.1))).is_gt()
+    };
     let mut chosen = *options.first().ok_or(ToolInputError { field: "paper" })?;
     for option in &options[1..] {
         if better(option, &chosen) {

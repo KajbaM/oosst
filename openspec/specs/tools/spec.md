@@ -122,6 +122,10 @@ Priority: M (Must) · Milestone: M8 · Ref: 13 §9, 06 §5.1 · Origin: `docs/ar
 - **WHEN** the user selects A4, A3, Letter, or a custom size from 100 × 100 mm to 1000 × 1500 mm
 - **THEN** each PDF page and the SVG have that size in mm, in the orientation that needs fewer sheets
 
+#### Scenario: Narrow paper
+- **WHEN** the paper is 100 × 150 mm, and the card needs one sheet in both orientations (`crates/oosst-core/src/geometry/reduced_tests.rs`)
+- **THEN** the page is in landscape, because it then has room for the complete 100 mm ruler
+
 #### Scenario: Tiling
 - **WHEN** the scaled card does not fit the printable area of one sheet
 - **THEN** the tool shows the sheet count before the export, and puts the card on the fewest sheets with an overlap of 10 mm, alignment marks in each overlap and the label "row r / column c" on each sheet
