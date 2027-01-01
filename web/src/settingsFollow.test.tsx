@@ -19,6 +19,7 @@ import { followDraft } from './settingFields';
 import { defaultAt } from './settingsSchema';
 import TraceSettings from './TraceSettings';
 import TrackingSettings from './TrackingSettings';
+import { ANSWER_LIMIT_MS } from './answerLimit';
 import { RETRY_MS } from './useLoad';
 
 // jsdom has no canvas.
@@ -56,6 +57,8 @@ let equipment: { equipment: { id: string; name: string }[]; current_id: string }
 let patches: unknown[];
 /** The station refuses each request. */
 let down: boolean;
+/** The station gives no answer. */
+let silent: boolean;
 let root: Root;
 let container: HTMLElement;
 
@@ -72,9 +75,14 @@ beforeEach(() => {
   equipment = { equipment: [{ id: 'a', name: 'Pistol A' }], current_id: 'a' };
   patches = [];
   down = false;
+  silent = false;
   vi.stubGlobal(
     'fetch',
     vi.fn((path: string, init?: RequestInit) => {
+      if (silent)
+        return new Promise<Response>((_answer, refuse) => {
+          init?.signal?.addEventListener('abort', () => refuse(new DOMException('aborted', 'AbortError')));
+        });
       if (down) return Promise.resolve(Response.json({ error: { message: 'refused' } }, { status: 503 }));
       if (path === '/api/v1/settings/trace')
         return Promise.resolve(Response.json({ outside_hold_ms: station.trace.outside_hold_ms }));
@@ -242,6 +250,20 @@ describe('NFR-USA-010 the settings sections read again after a failed read', () 
     expect(container.querySelector(field)).toBeNull();
     expect(alerts()).toContain('refused');
     down = false;
+    await act(() => vi.advanceTimersByTimeAsync(RETRY_MS));
+    expect(container.querySelector(field)).not.toBeNull();
+    expect(alerts()).toBe('');
+  });
+
+  // The reads and the changes of the app settings go one after the other: a
+  // read that never ends would stop each later change.
+  it.each(sections)('nfr_usa_009_%s_read_again_after_no_answer', async (_name, section, field) => {
+    vi.useFakeTimers();
+    silent = true;
+    await show(section);
+    await act(() => vi.advanceTimersByTimeAsync(ANSWER_LIMIT_MS));
+    expect(alerts()).not.toBe('');
+    silent = false;
     await act(() => vi.advanceTimersByTimeAsync(RETRY_MS));
     expect(container.querySelector(field)).not.toBeNull();
     expect(alerts()).toBe('');
