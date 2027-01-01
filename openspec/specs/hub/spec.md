@@ -553,6 +553,14 @@ Priority: C (Could) · Milestone: - · Ref: 16 §7 · Origin: project owner requ
 - **WHEN** the user deletes a collected session in the History of the hub
 - **THEN** the session does not come back, and the station keeps it
 
+#### Scenario: Copy changed during the download
+- **WHEN** the user corrects a collected session on the station, and changes the title of the copy on the hub while the hub downloads the session again (`crates/oosst-station/src/hub_collect_tests.rs`)
+- **THEN** the hub keeps its copy with the new title, and the session is a conflict
+
+#### Scenario: Copy deleted during the download
+- **WHEN** the user corrects a collected session on the station, and deletes the copy on the hub while the hub downloads the session again (`crates/oosst-station/src/hub_collect_tests.rs`)
+- **THEN** the session does not come back, also not after the undo time
+
 #### Scenario: Session that the hub cannot copy
 - **WHEN** 4 sessions of a station always fail and a fifth session is good
 - **THEN** the hub collects the fifth session, and the tile of the lane shows the number of failed sessions with the last error

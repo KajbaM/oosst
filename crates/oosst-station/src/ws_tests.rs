@@ -677,6 +677,9 @@ mod hub_relay;
 #[path = "hub_range_tests.rs"]
 mod hub_range;
 
+#[path = "hub_collect_tests.rs"]
+mod hub_collect;
+
 #[path = "presets_api_tests.rs"]
 mod presets_api;
 

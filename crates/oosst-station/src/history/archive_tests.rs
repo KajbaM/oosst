@@ -180,7 +180,7 @@ fn fr_data_005_fr_net_003_a_file_adds_no_paired_client() {
         };
         connection.execute_batch(sql).expect("library");
         assert_eq!(check_file(&out).expect("file"), V1_SESSION);
-        let answer = import(&mut connection, &out, V1_SESSION, choice).expect("import");
+        let answer = import(&mut connection, &out, V1_SESSION, choice.clone()).expect("import");
         assert_ne!(answer["status"], "identical", "{choice:?}");
         assert!(count(&connection, "SELECT count(*) FROM shot WHERE ?1!=''", "x") > 0);
         for (table, key) in [("paired_client", "client_id"), ("app_setting", "key")] {
