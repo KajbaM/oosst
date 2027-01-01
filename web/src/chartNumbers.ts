@@ -37,3 +37,6 @@ export const stepNumbers =
     const digits = Math.max(least, stepDecimals(step / divisor));
     return values.map((value) => (value === null ? '' : fixed(value / divisor, digits)));
   };
+
+/** A p-value with its sign, for example `= 0.012`. It is never zero, so a small one is `< 0.001`. */
+export const pValueText = (value: number): string => (value < 0.001 ? '< 0.001' : `= ${value.toFixed(3)}`);
