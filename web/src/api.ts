@@ -34,7 +34,7 @@ export async function requestJson<T>(path: string, init?: RequestInit): Promise<
   if (!response.ok) {
     const body = await response.text();
     // No valid client token: a remote browser pairs first (docs/17 §2).
-    if (response.status === 401 && errorCode(body) === 'unauthorized') routeToPairing('unauthorized');
+    if (response.status === 401) pairAgain(body);
     throw new RequestError(body || t('station.requestFailed', { status: response.status }));
   }
   return response.json() as Promise<T>;
@@ -64,20 +64,24 @@ export async function requestDelete(path: string): Promise<void> {
   const response = await stationFetch(path, { method: 'DELETE' });
   if (response.ok) return;
   const body = await response.text();
-  if (response.status === 401 && errorCode(body) === 'unauthorized') routeToPairing('unauthorized');
+  if (response.status === 401) pairAgain(body);
   throw new RequestError(body || t('station.requestFailed', { status: response.status }));
 }
 
-/** The `error.code` of a docs/17 §4 error body, else null. */
-function errorCode(text: string): string | null {
+/**
+ * A remote browser without a valid client token pairs first (docs/17 §2).
+ * The station gives the reason `revoked` for a token that its owner revoked:
+ * a request can get its answer before the live connection closes.
+ */
+function pairAgain(text: string): void {
   try {
-    const body: unknown = JSON.parse(text);
-    const error = typeof body === 'object' && body !== null && 'error' in body ? body.error : null;
-    return typeof error === 'object' && error !== null && 'code' in error && typeof error.code === 'string'
-      ? error.code
-      : null;
+    const { error } = JSON.parse(text) as {
+      error?: { code?: unknown; details?: { reason?: unknown } | null };
+    };
+    if (error?.code !== 'unauthorized') return;
+    routeToPairing(error.details?.reason === 'revoked' ? 'revoked' : 'unauthorized');
   } catch {
-    return null;
+    // Not an answer of the station.
   }
 }
 

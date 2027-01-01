@@ -265,6 +265,10 @@ Priority: M (Must) · Milestone: M7 · Ref: 17 §4.8 · Origin: `docs/archive/04
 - **WHEN** a paired browser keeps the cookie `oosst_token` (`Max-Age` 1 year) and the owner revokes the client
 - **THEN** the station refuses the next request with that cookie with 401
 
+#### Scenario: Reason after a revoke
+- **WHEN** the owner revokes a client, and a request of its browser gets the 401 before the live connection closes
+- **THEN** the 401 has `details.reason` = `revoked`, and the pairing page shows that the owner revoked the access
+
 #### Scenario: New pairing of the same client
 - **WHEN** a client pairs again with the same `client_id` while a socket of its old token is open or not yet registered
 - **THEN** the station closes that socket with `error` `revoked`, and only the new token works
