@@ -29,7 +29,6 @@ export default function ResultsImageDialog({
   const [mode] = useScoreMode();
   const [format, setFormat] = useState<ShareFormat>('portrait');
   const [title, setTitle] = useState('');
-  const [event, setEvent] = useState(0);
   const [error, setError] = useState('');
   const about = useLoad<{ repository: string | null }>('/api/v1/about');
   const address = about.data?.repository?.replace(/^https?:\/\//, '') ?? null;
@@ -39,7 +38,9 @@ export default function ResultsImageDialog({
   useDialogFocus(dialog, { onEscape: onClose });
 
   const nameOf = (group: RankedGroup) => group.discipline ?? t('hub.ranking.noDiscipline');
-  const group = groups[event] ?? groups[0];
+  // The name and not the index: a lane can add an event while the dialog is open.
+  const [event, setEvent] = useState(() => (groups.length > 0 ? nameOf(groups[0]) : ''));
+  const group = groups.find((item) => nameOf(item) === event) ?? groups[0];
   const rows = (group?.rows ?? []).flatMap(({ row, place }) =>
     place && row.totals
       ? [{ place: place.rank, name: row.shooter ?? '–', total: rankedTotal(row.totals, mode) }]
@@ -113,9 +114,9 @@ export default function ResultsImageDialog({
             {groups.length > 1 && (
               <label>
                 {t('hub.results.event')}
-                <select value={event} onChange={(change) => setEvent(Number(change.target.value))}>
-                  {groups.map((item, index) => (
-                    <option key={nameOf(item)} value={index}>
+                <select value={nameOf(group)} onChange={(change) => setEvent(change.target.value)}>
+                  {groups.map((item) => (
+                    <option key={nameOf(item)} value={nameOf(item)}>
                       {nameOf(item)}
                     </option>
                   ))}
