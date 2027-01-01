@@ -259,7 +259,10 @@ fn fr_cap_008_a_fault_of_the_pipeline_is_a_lost_camera_that_starts_again() {
         (error, doc)
     };
     let pause = Duration::from_millis(5);
-    let mut vision = Scripted::new(32, 32, (0..1_000).collect(), pause);
+    // The fault ends the capture after the report of the panic. A busy Windows
+    // computer needed 0.75 s for this report, so the frames are 20 ms apart.
+    let between = Duration::from_millis(20);
+    let mut vision = Scripted::new(32, 32, (0..1_000).collect(), between);
     vision.fault = Some(3);
     let mut capture = Scripted::new(32, 32, (0..5).collect(), pause);
     capture.panics = true;
