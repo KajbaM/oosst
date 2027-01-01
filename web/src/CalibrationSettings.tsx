@@ -2,13 +2,11 @@ import { useEffect, useState } from 'react';
 import { RotateCw } from 'lucide-react';
 import { errorMessage, requestJson } from './api';
 import CalibrationProfiles from './CalibrationProfiles';
-import { calibrationVersionText } from './calibrationVersionText';
 import { t } from './i18n';
 import {
   currentCalibrationPath,
   fetchCurrentCalibration,
   orientationOf,
-  type CalibrationVersion,
   type CurrentCalibration,
   type PreviewOrientation,
 } from './previewOrientation';
@@ -31,43 +29,38 @@ const ROTATION_CHOICES = enumAt<number>('orientation.rotate').map((degrees) => (
 const MIRROR_H = settingField('orientation.mirror_h');
 const MIRROR_V = settingField('orientation.mirror_v');
 
-/** The current calibration of a target, and its versions with the newest first. */
+/** The current calibration of a target, or `null` when it has none. */
 interface Calibration {
   current: CurrentCalibration | null;
-  versions: CalibrationVersion[];
-}
-
-async function readCalibration(targetId: string, signal: AbortSignal): Promise<Calibration> {
-  const current = await fetchCurrentCalibration(targetId, signal);
-  if (!current) return { current, versions: [] };
-  const { versions } = await requestJson<{ versions: CalibrationVersion[] }>(
-    `/api/v1/calibration-profiles/${encodeURIComponent(current.profile.id)}/versions`,
-    { signal },
-  );
-  return { current, versions: versions.reverse() };
 }
 
 /**
  * Settings → Calibration (docs/13 §7.4): manual orientation and roll of the
- * current equipment profile and the target, and the version history. Each
+ * current equipment profile and the target, and the profiles with their
+ * versions. Each
  * apply creates a calibration version (FR-CAL-002, FR-CAL-005, FR-CAL-015).
  * The calibration wizard is above this section (FR-CAL-007).
  */
 export default function CalibrationSettings({
   targetId,
+  targets,
   revision,
   onOrientation,
   onStored,
 }: {
   targetId: string;
+  /** The target list for the names of the profiles. */
+  targets: { id: string; name: string }[];
   /** A new value reads the calibration again: the wizard stored a version. */
   revision: number;
   onOrientation: (orientation: PreviewOrientation) => void;
   /** Called after a restored version changed the calibration. */
   onStored: () => void;
 }) {
-  const calibration = useLoad<Calibration>(currentCalibrationPath(targetId), {
-    read: (_, signal) => readCalibration(targetId, signal),
+  const calibration = useLoad(currentCalibrationPath(targetId), {
+    read: async (_, signal): Promise<Calibration> => ({
+      current: await fetchCurrentCalibration(targetId, signal),
+    }),
     revision,
   });
   const { data } = calibration;
@@ -188,19 +181,12 @@ export default function CalibrationSettings({
           {error}
         </div>
       )}
-      <ol className="calibration-versions" aria-label={t('calibration.versions')}>
-        {data?.versions.length === 0 && (
-          <li className="calibration-versions-empty">{t('calibration.noVersions')}</li>
-        )}
-        {data?.versions.map((version) => (
-          <li key={version.id}>{calibrationVersionText(version)}</li>
-        ))}
-      </ol>
       {(known || calibration.error) && (
         <CalibrationProfiles
           selectedId={known?.current?.profile.id ?? null}
           generation={known?.current?.version?.id ?? ''}
           onRestored={versionStored}
+          targets={targets}
         />
       )}
       <SettingsForm group="holes" />

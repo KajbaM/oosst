@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { calibrationVersionText } from './calibrationVersionText';
 
 test('FR-CAL-010 the summary of a calibration version has two decimals at most', () => {
-  const text = (roll_deg: number, zero_mm: number[]) =>
+  const text = (roll_deg: number, zero_mm: [number, number]) =>
     calibrationVersionText({
       created_utc: '2026-12-24T08:00:00Z',
       reason: 'import',

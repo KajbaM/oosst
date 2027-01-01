@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { errorMessage, requestJson } from './api';
 import CalibrationDiffTable from './CalibrationDiffTable';
+import { calibrationVersionText } from './calibrationVersionText';
 import { t } from './i18n';
 import type { EquipmentProfile } from './types';
 import { useLoad } from './useLoad';
@@ -37,12 +38,15 @@ interface Version {
 export default function CalibrationProfiles({
   selectedId,
   generation,
+  targets,
   onRestored,
 }: {
   /** The profile of the current equipment and target, selected first. */
   selectedId: string | null;
   /** Changes when a new version is stored, so the lists load again. */
   generation: string | number;
+  /** The target list: an unknown target shows its id. */
+  targets: { id: string; name: string }[];
   /** Called after an earlier version was made current again. */
   onRestored: () => void;
 }) {
@@ -100,7 +104,7 @@ export default function CalibrationProfiles({
   const label = (item: Profile) =>
     t('calibration.profileLabel', {
       equipment: names[item.equipment_id] ?? item.equipment_id,
-      target: item.target_id,
+      target: targets.find((target) => target.id === item.target_id)?.name ?? item.target_id,
     });
 
   return (
@@ -122,7 +126,7 @@ export default function CalibrationProfiles({
           ))}
         </select>
       </label>
-      {current ? (
+      {current && (
         <dl className="calibration-current" aria-label={t('calibration.currentValues')}>
           <div>
             <dt>{t('calibration.current.scale')}</dt>
@@ -159,10 +163,12 @@ export default function CalibrationProfiles({
             </dd>
           </div>
         </dl>
-      ) : (
-        listed.data && <p>{t('calibration.noVersions')}</p>
       )}
-      <ol className="calibration-history" aria-label={t('calibration.history')}>
+      <ol className="calibration-history" aria-label={t('calibration.versions')}>
+        {/* Without a profile, no version can exist. */}
+        {(profile ? listed.data : list.data) && versions.length === 0 && (
+          <li className="calibration-versions-empty">{t('calibration.noVersions')}</li>
+        )}
         {versions.map((version, index) => {
           const parent = (version.parent_id && byId.get(version.parent_id)) || versions[index + 1] || null;
           return (
@@ -173,10 +179,7 @@ export default function CalibrationProfiles({
                 aria-expanded={open === version.id}
                 onClick={() => setOpen(open === version.id ? null : version.id)}
               >
-                {t('calibration.historyItem', {
-                  time: new Date(version.created_utc).toLocaleString(),
-                  reason: version.reason,
-                })}
+                {calibrationVersionText(version)}
                 {version.id === profile?.current_version_id && ` · ${t('calibration.currentMark')}`}
               </button>
               {open === version.id && (

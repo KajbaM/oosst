@@ -454,6 +454,7 @@ export default function CameraSettings({
               <CalibrationSettings
                 key={`calibration-${generation}`}
                 targetId={targetId}
+                targets={targets}
                 revision={wizardVersions}
                 onOrientation={(value) => setOrientation({ targetId, value })}
                 onStored={() => void stored.reload()}

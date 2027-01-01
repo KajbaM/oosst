@@ -152,7 +152,11 @@ Priority: M (Must) · Milestone: M6 · Ref: 13 §7.4 · Origin: `docs/archive/04
 
 #### Scenario: Profile without a version
 - **WHEN** the user selects a profile without a version
-- **THEN** the history is empty and no current values show
+- **THEN** the version list tells that there are no versions yet, and no current values show
+
+#### Scenario: One list of the versions
+- **WHEN** the page shows a profile with versions
+- **THEN** each version is on the page one time, with its time, its reason, the rotation, the roll and the zero, and the current version has a mark
 
 #### Scenario: Manual edit and wizard
 - **WHEN** the user applies a manual orientation and roll, or runs a wizard step (`web/e2e/orientation.spec.ts`, `web/e2e/wizard.spec.ts`)

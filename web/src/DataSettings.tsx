@@ -26,8 +26,6 @@ interface DataState {
   keep_automatic: number;
 }
 
-const megabytes = (bytes: number) => (bytes / 1_048_576).toFixed(1);
-
 /**
  * Settings → Data (FR-SET-009, docs/13 §7.4, docs/16 §8): the library
  * location and size, the backups with Backup now and Restore, and Delete
@@ -93,7 +91,7 @@ export default function DataSettings() {
             <dt>{t('data.location')}</dt>
             <dd data-testid="library-path">{state.library_path}</dd>
             <dt>{t('data.size')}</dt>
-            <dd>{t('data.megabytes', { value: megabytes(state.size_bytes) })}</dd>
+            <dd>{formatBytes(state.size_bytes)}</dd>
             {state.free_bytes != null && (
               <>
                 <dt>{t('data.free')}</dt>
@@ -110,9 +108,7 @@ export default function DataSettings() {
                 <div className="library-identity">
                   <strong>{new Date(backup.utc).toLocaleString()}</strong>
                   <span className="library-tag">{t(`data.kind.${backup.kind}`)}</span>
-                  <span className="library-meta">
-                    {t('data.megabytes', { value: megabytes(backup.size_bytes) })}
-                  </span>
+                  <span className="library-meta">{formatBytes(backup.size_bytes)}</span>
                 </div>
                 <div className="library-actions">
                   <button

@@ -4,7 +4,8 @@ import { t } from './i18n';
 interface VersionSummary {
   created_utc: string;
   reason: string;
-  params: { orientation: { rotate: number }; roll_deg: number; zero_mm: number[] };
+  /** A version without a value has the value 0. */
+  params: { orientation?: { rotate?: number }; roll_deg?: number; zero_mm?: [number, number] };
 }
 
 /** At most two decimals: 5 stays "5". */
@@ -15,9 +16,9 @@ export function calibrationVersionText({ created_utc, reason, params }: VersionS
   return t('calibration.versionSummary', {
     time: new Date(created_utc).toLocaleString(),
     reason,
-    rotate: params.orientation.rotate,
-    roll: short(params.roll_deg),
-    x: short(params.zero_mm[0]),
-    y: short(params.zero_mm[1]),
+    rotate: params.orientation?.rotate ?? 0,
+    roll: short(params.roll_deg ?? 0),
+    x: short(params.zero_mm?.[0] ?? 0),
+    y: short(params.zero_mm?.[1] ?? 0),
   });
 }

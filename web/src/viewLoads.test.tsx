@@ -180,6 +180,7 @@ describe('NFR-USA-009 the loads of the calibration and of the sound', () => {
   const calibration = (
     <CalibrationSettings
       targetId="t"
+      targets={[]}
       revision={0}
       onOrientation={() => undefined}
       onStored={() => undefined}

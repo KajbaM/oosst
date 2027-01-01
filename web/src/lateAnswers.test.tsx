@@ -154,7 +154,7 @@ describe('FR-SET-005 the versions of a calibration profile', () => {
       if (url.endsWith('/b/versions')) return second.promise;
       return undefined;
     });
-    show(<CalibrationProfiles selectedId="a" generation={0} onRestored={() => undefined} />);
+    show(<CalibrationProfiles selectedId="a" generation={0} targets={[]} onRestored={() => undefined} />);
     await settle();
     const roll = () => container.querySelector('[data-field="roll"]')?.textContent ?? null;
     expect(roll()).toContain('1.50');

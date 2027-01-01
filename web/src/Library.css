@@ -32,7 +32,7 @@
   font-size: 11px;
 }
 .settings-band .library-tag {
-  color: var(--orange);
+  color: var(--soft);
   font:
     11px/1 ui-monospace,
     SFMono-Regular,

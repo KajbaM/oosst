@@ -144,15 +144,13 @@ export default function TargetTools({
             <option value="adaptive">{t('camera.adaptiveUnevenLight')}</option>
             <option value="fixed">{t('camera.fixed')}</option>
           </select>
-          {threshold?.threshold_mode === 'fixed' ? (
+          {threshold?.threshold_mode === 'fixed' && (
             <ThresholdEditor
               value={threshold.threshold}
               onChange={(value) => {
                 onThreshold({ threshold: value }, 250);
               }}
             />
-          ) : (
-            <output>{t('camera.auto')}</output>
           )}
         </label>
         <button
