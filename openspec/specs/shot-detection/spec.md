@@ -269,6 +269,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 09 §9 · Origin: `docs/archive/04-f
 #### Scenario: Live threshold
 - **WHEN** the user changes the threshold while the capture runs
 - **THEN** the station applies it without a restart of the capture, and refuses a value outside the schema range
+- **AND** when the station cannot store the threshold, the user gets the error, and the capture uses the former threshold (`crates/oosst-station/src/ws_settings_race_tests.rs`)
 
 #### Scenario: Scrolling envelope plot
 - **WHEN** the Microphone page is open
