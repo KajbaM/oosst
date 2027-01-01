@@ -54,6 +54,19 @@ describe('FR-HIST-002 progress data', () => {
       { date: '2026-11-04', started_utc: '2026-11-04T10:00:00.000Z', id: 'b', value: 10.2 },
     ]);
   });
+  it('fr_hist_002 gives no total for a session without a result', () => {
+    const empty = { total_tenths: 0, total_int: 0, average_tenths: null, average_int: null };
+    const sessions: ProgressEntry[] = [
+      { ...entries[0], total_int: 960, result_shots: 10 },
+      { ...entries[1], ...empty, id: 'sighters', shots: 5, result_shots: 0 },
+      { ...entries[1], ...empty, id: 'none', shots: 0, result_shots: 0 },
+    ];
+    const ids = new Set(sessions.map((session) => session.id));
+    const totals = (mode: 'decimal' | 'integer') =>
+      progressPoints(sessions, ids, 'total', mode).map((point) => [point.id, point.value]);
+    expect(totals('decimal')).toEqual([['a', 100]]);
+    expect(totals('integer')).toEqual([['a', 960]]);
+  });
   it('fr_hist_002 gives a metric and leaves out sessions without it', () => {
     const value = (key: string, ids: string[]) =>
       progressPoints(entries, new Set(ids), key).map((point) => [point.date, point.value]);
