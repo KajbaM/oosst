@@ -4,7 +4,7 @@ import uPlot from 'uplot';
 import 'uplot/dist/uPlot.min.css';
 import { ArrowLeft, ArrowRight, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react';
 import { t } from './i18n';
-import { fullRange, panRange, zoomRange, type Lane, type Range } from './laneData';
+import { buttonZoomCenter, fullRange, panRange, zoomRange, type Lane, type Range } from './laneData';
 import { canvasColor, chartColors, useShownTheme } from './theme';
 import type { Playhead } from './playhead';
 import { useLatest } from './useLatest';
@@ -303,7 +303,8 @@ export default function TimelineLanes({
     onBrush,
     onSeek,
   };
-  const middle = (range[0] + range[1]) / 2;
+  const zoom = (factor: number) =>
+    setRange((current) => zoomRange(current, factor, buttonZoomCenter(current), full));
   return (
     <div className="timeline-lanes" role="group" aria-label={t('lanes.group')}>
       <div className="timeline-lanes-toolbar">
@@ -311,7 +312,7 @@ export default function TimelineLanes({
           className="button button-secondary icon-button"
           aria-label={t('lanes.zoomIn')}
           title={t('lanes.zoomIn')}
-          onClick={() => callbacks.onZoom(ZOOM_STEP, middle)}
+          onClick={() => zoom(ZOOM_STEP)}
         >
           <ZoomIn size={14} />
         </button>
@@ -319,7 +320,7 @@ export default function TimelineLanes({
           className="button button-secondary icon-button"
           aria-label={t('lanes.zoomOut')}
           title={t('lanes.zoomOut')}
-          onClick={() => callbacks.onZoom(1 / ZOOM_STEP, middle)}
+          onClick={() => zoom(1 / ZOOM_STEP)}
         >
           <ZoomOut size={14} />
         </button>

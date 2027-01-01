@@ -160,6 +160,36 @@ describe('NFR-PERF-015 the playhead of a replay', () => {
   });
 });
 
+describe('FR-REP-003 the zoom buttons', () => {
+  const click = (name: string, times = 1) => {
+    for (let index = 0; index < times; index += 1)
+      act(() => container.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`)!.click());
+  };
+  const range = () => {
+    const { rangeMin, rangeMax } = container.querySelector<HTMLElement>('[data-lane-id="speed"]')!.dataset;
+    return [Number(rangeMin), Number(rangeMax)];
+  };
+
+  it('fr_rep_003_the_zoom_buttons_keep_the_shot_at_its_place', () => {
+    const props = { shotUs: SHOT_US, brush: null, onBrush: vi.fn(), onSeek: vi.fn() };
+    act(() => root.render(<TimelineLanes lanes={lanes} playhead={createPlayhead()} {...props} />));
+    expect(range()).toEqual([-2, 1]);
+    // The shot stays at two thirds of the width, also after many steps.
+    click('Zoom lanes in', 10);
+    expect(range()).toEqual([-0.215, 0.107]);
+    click('Zoom lanes out', 10);
+    expect(range()).toEqual([-2, 1]);
+
+    // Without the shot in view, the middle of the range stays at its place.
+    click('Zoom lanes in', 5);
+    click('Pan lanes left', 4);
+    const [from, to] = range();
+    expect(to).toBeLessThan(0);
+    click('Zoom lanes in');
+    expect((range()[0] + range()[1]) / 2).toBeCloseTo((from + to) / 2, 2);
+  });
+});
+
 describe('FR-REP-003 the labels of a lane', () => {
   it('fr_rep_003_a_label_starts_at_its_line_and_two_labels_do_not_touch', () => {
     const marked: Lane = {

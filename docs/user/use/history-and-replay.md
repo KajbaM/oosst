@@ -20,6 +20,7 @@ The header of a session shows its title with **Share image** ([Share a session](
 2. Click a shot in the shot table, or use **Previous shot** and **Next shot** (PageUp and PageDown).
 3. The target replays the trace with the transport: play and pause, one sample back or forward, 100 ms back or forward, jump to the shot, a loop window and speeds from 0.1× to 4×.
 4. The lanes under the target show distance, position, speed and sound over time. Drag on a lane to select a time window, with the mouse or a finger. The window values show, and the target highlights the window.
+5. To see the hold directly before the shot, click **Zoom lanes in** some times. The shot stays in view. **Reset lane zoom** shows the full trace again.
 
 ## Compare shots and sessions
 

@@ -161,6 +161,14 @@ export function zoomRange(range: Range, factor: number, center: number, full: Ra
   return clamp([center - span * ratio, center - span * ratio + span], full);
 }
 
+/**
+ * The centre of a zoom with the buttons: the shot (time 0) while it is in the
+ * range, else the middle. A zoom then keeps the shot and the hold in view.
+ */
+export function buttonZoomCenter([from, to]: Range): number {
+  return from <= 0 && to >= 0 ? 0 : (from + to) / 2;
+}
+
 /** Moves the range by `fraction` of its span (positive moves right). */
 export function panRange(range: Range, fraction: number, full: Range): Range {
   const offset = (range[1] - range[0]) * fraction;
