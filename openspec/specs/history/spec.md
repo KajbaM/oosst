@@ -98,6 +98,10 @@ Priority: S (Should) · Milestone: M8 · Ref: 11 §6 · Origin: `docs/archive/04
 - **WHEN** two sessions on 2026-11-02 have 40 and 20 shots and one session on 2026-11-04 has 30 shots
 - **THEN** the calendar shows 60 shots on 2026-11-02 and 30 on 2026-11-04
 
+#### Scenario: Text of a day
+- **WHEN** the pointer stays on 2026-11-02 in a browser with the locale `de-DE`
+- **THEN** the text is "02.11.2026: 60 shots", with the date format of the personal bests
+
 #### Scenario: Dry and live share
 - **WHEN** the sessions have 60 dry shots and 30 air (live) shots
 - **THEN** the panel shows dry 66.7 % and live 33.3 %
