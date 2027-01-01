@@ -50,9 +50,9 @@ export function reloadAppSettings(): Promise<void> {
  * it is different, and only when no apply gave newer settings after the start
  * of this read.
  */
-export async function pollAppSettings<T>(): Promise<T> {
+export async function pollAppSettings<T>(signal?: AbortSignal): Promise<T> {
   const before = published;
-  const answer = await requestJson<{ settings: T }>('/api/v1/settings/app');
+  const answer = await requestJson<{ settings: T }>('/api/v1/settings/app', { signal });
   if (published === before && JSON.stringify(answer.settings) !== JSON.stringify(settings)) {
     if (settings !== null) elsewhere += 1;
     publishAppSettings(answer.settings);

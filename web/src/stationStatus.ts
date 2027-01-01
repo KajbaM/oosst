@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { core_version, tracking_quality_json } from '../pkg/oosst_wasm';
+import { inTime } from './answerLimit';
 import { requestJson } from './api';
 import { pollAppSettings } from './appSettings';
 import { deviceBanners } from './deviceBanners';
@@ -516,7 +517,9 @@ export function useStationStatus(): StationStatus {
     const poll = async () => {
       const at = Date.now();
       try {
-        const doc = await requestJson<StationDiagnostics>('/api/v1/diagnostics');
+        const doc = await inTime((signal) =>
+          requestJson<StationDiagnostics>('/api/v1/diagnostics', { signal }),
+        );
         if (!active) return;
         const clockDifferenceMs = clockDifference(doc.generated_unix_ms, at, Date.now());
         samples.current = [...samples.current, { at_ms: at, doc }].filter(
@@ -540,10 +543,12 @@ export function useStationStatus(): StationStatus {
       }
       if (tick % 5 === 0) {
         try {
-          const [settings, app] = await Promise.all([
-            requestJson<CameraSettingsSnapshot>('/api/v1/settings'),
-            pollAppSettings<{ ui?: { footer?: Partial<FooterThresholds> } }>(),
-          ]);
+          const [settings, app] = await inTime((signal) =>
+            Promise.all([
+              requestJson<CameraSettingsSnapshot>('/api/v1/settings', { signal }),
+              pollAppSettings<{ ui?: { footer?: Partial<FooterThresholds> } }>(signal),
+            ]),
+          );
           if (active)
             setState((current) => ({
               ...current,
