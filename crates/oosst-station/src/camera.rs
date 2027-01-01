@@ -20,6 +20,7 @@ mod damage_log;
 pub(crate) mod debug;
 mod decode_ahead;
 mod devices;
+mod drop_log;
 mod find_target;
 pub(crate) mod frame_time;
 mod jpeg;

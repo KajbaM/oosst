@@ -1,6 +1,7 @@
 //! The loop of the capture thread: it reads the frames of the camera and
 //! gives them to the vision thread (docs/08 §1, FR-CAP-003).
 
+use super::drop_log::DropLog;
 use super::pipeline::{push_latest, session_us, Pipeline, PIPELINE_FAULT};
 use super::{FrameSource, PipelineCounters};
 use oosst_core::devices::damage::DamageMeter;
@@ -95,6 +96,7 @@ pub(super) fn run(
     let mut numbers = FrameNumbers::default();
     let mut rate = oosst_core::devices::rate::RateMeter::default();
     let mut overload = Overload::new(pipeline.id);
+    let mut drop_log = DropLog::default();
     let mut last_arrival: Option<Instant> = None;
     let mut last_read: Option<Instant> = None;
     let unused = || frames.is_closed() && !counters.session_capture.load(Ordering::Acquire);
@@ -159,11 +161,21 @@ pub(super) fn run(
         if dropped {
             counters.pipeline_drops.fetch_add(1, Ordering::Relaxed);
         }
-        overload.push(
-            counters,
-            session_us(pipeline.started_at, read_done),
-            dropped,
-        );
+        let t_us = session_us(pipeline.started_at, read_done);
+        overload.push(counters, t_us, dropped);
+        if let Some(report) = drop_log.push(counters, t_us, dropped) {
+            tracing::warn!(
+                camera = pipeline.id,
+                lost = report.lost,
+                lost_since_last_line = report.lost_since_last_line,
+                processed = report.processed,
+                with_target = report.with_target,
+                processing_mean_us = report.mean_us,
+                processing_max_us = report.max_us,
+                preview_images = report.preview_images,
+                "Camera frames lost: the image processing did not keep up"
+            );
+        }
         vision.unpark();
     };
     ReadEnd {

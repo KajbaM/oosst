@@ -323,6 +323,9 @@ impl<'p> Vision<'p> {
         }
         let used_us = decode_us + processing_started_at.elapsed().as_micros() as u64;
         counters.processing_us.fetch_add(used_us, Ordering::Relaxed);
+        counters
+            .processing_max_us
+            .fetch_max(used_us, Ordering::Relaxed);
         decoder.record(used_us, pipeline.captured.len());
         counters
             .decode_helpers

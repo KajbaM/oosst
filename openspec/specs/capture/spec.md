@@ -625,7 +625,7 @@ Priority: M (Must) · Milestone: - · Ref: 08 §2
 - **THEN** the banner is "27 % of the camera frames arrive damaged, so the trace has gaps. Use a different USB cable or a USB port on the computer without a hub, or select a lower frame rate on the Camera page of Settings."
 
 ### Requirement: FR-CAP-016 Warning for a computer that is too slow
-The station SHALL measure the part of the camera frames that it drops because the image processing is too slow, in each 5 s with a calibrated scale. The UI SHALL show a banner with this part and advice from 5 % until a result below 2 %. The log SHALL have one line for each change of the warning. The advice SHALL name the mode of the same format and size with the highest rate up to 90 % of the processed rate, if there is one.
+With a calibrated scale, the station SHALL measure the part of the camera frames that it drops in each 5 s. The UI SHALL show a banner with this part and advice from 5 % until a result below 2 %. The log SHALL have a line for each change of the warning and, at most one each minute, for a lost frame. The advice SHALL name the mode of the same format and size with the highest rate up to 90 % of the processed rate, if there is one.
 
 Priority: M (Must) · Milestone: - · Ref: 08 §1
 
@@ -641,6 +641,11 @@ Priority: M (Must) · Milestone: - · Ref: 08 §1
 - **WHEN** the diagnostics show 39 % dropped frames with the warning (`web/src/deviceBanners.test.ts`)
 - **THEN** the banner is "This computer is too slow for the camera mode: it does not process 39 % of the frames. Select a lower frame rate or a smaller image on the Camera page of Settings, or close other programs."
 - **AND** a paused session shows no such banner
+
+#### Scenario: Log line of a lost frame
+- **WHEN** a 100 fps camera loses 4 frames in one second, and the station processes the other 96 frames in 12 ms each, 48 of them with a target (`crates/oosst-station/src/camera/drop_log.rs`)
+- **THEN** the log has one line with 4 lost frames, 96 processed frames, 48 frames with a target, the mean and the longest processing time of 12 ms, and the number of preview images
+- **AND** a loss in each second of 2 minutes gives 3 lines, and each line has the number of lost frames since the line before
 
 #### Scenario: A mode that fits
 - **WHEN** a computer processes 61 frames per second of a camera at 640×480 and 100 fps, and the camera also has 60, 50 and 30 fps (`crates/oosst-core/src/devices/bandwidth.rs`)

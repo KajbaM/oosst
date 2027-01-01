@@ -99,6 +99,9 @@ pub(super) struct PipelineCounters {
     pub(super) preview_errors: AtomicU64,
     pub(super) backpressure_drops: AtomicU64,
     pub(super) processing_us: AtomicU64,
+    /// The longest processing time of a frame since the capture thread read
+    /// this value, µs. It is for the log line of a lost frame (FR-CAP-016).
+    pub(super) processing_max_us: AtomicU64,
     /// The helper threads that decode frames now (NFR-PERF-018).
     pub(super) decode_helpers: AtomicU64,
     pub(super) last_processed_sequence: AtomicU64,
@@ -187,6 +190,7 @@ impl Default for PipelineCounters {
             preview_errors: AtomicU64::new(0),
             backpressure_drops: AtomicU64::new(0),
             processing_us: AtomicU64::new(0),
+            processing_max_us: AtomicU64::new(0),
             decode_helpers: AtomicU64::new(0),
             last_processed_sequence: AtomicU64::new(0),
             last_driver_timestamp_us: AtomicI64::new(0),
