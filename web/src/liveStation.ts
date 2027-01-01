@@ -133,6 +133,8 @@ export function startLiveStation(on: { readonly current: LiveStationHandlers }, 
     }, RETRY_MS);
   // FR-NET-010: `state` has only the last shots; this keeps the full list.
   let newest: Snapshot | null = null;
+  /** The session before the session of `newest`. */
+  let formerId: string | null = null;
   /** `newest` at the start of the last read of the shot list. */
   let beforeLoad: Snapshot | null = null;
   const liveShots = new LiveShots({
@@ -175,7 +177,10 @@ export function startLiveStation(on: { readonly current: LiveStationHandlers }, 
     )
       on.current.onSessionEnd();
     // The cues of the former session have another session clock (FR-MOD-004).
-    if (sessionId && next.session_id !== sessionId) signalOutput.sessionChanged();
+    if (sessionId && next.session_id !== sessionId) {
+      signalOutput.sessionChanged();
+      formerId = sessionId;
+    }
     sessionId = next.session_id;
     targetId = next.target_id;
     status = next.status;
@@ -189,6 +194,18 @@ export function startLiveStation(on: { readonly current: LiveStationHandlers }, 
     on.current.onSound({ snapshot: next });
     liveTimer.set(next.timer);
     refreshTrace();
+  };
+  /**
+   * The answer of a command. Two answers can come in the other order, and an
+   * answer can come after a newer `state`. The stream gives each state in
+   * the order of the station, so an older answer has nothing new.
+   */
+  const acceptAnswer = (answer: Snapshot) => {
+    if (newest && answer.session_id === newest.session_id) {
+      const older = (key: 'now_us' | 'shots_revision') => (answer[key] ?? 0) < (newest?.[key] ?? 0);
+      if (older('now_us') || older('shots_revision')) return;
+    } else if (answer.session_id !== null && answer.session_id === formerId) return;
+    acceptSnapshot(answer);
   };
   refreshTrace();
   // The stream gives both values too. The first answer counts, and a failed
@@ -311,8 +328,8 @@ export function startLiveStation(on: { readonly current: LiveStationHandlers }, 
   return {
     trace: liveTrace,
     stream,
-    /** Takes the answer of a command as the new state. */
-    accept: acceptSnapshot,
+    /** Takes the answer of a command as the new state, when it is not older than the shown one. */
+    accept: acceptAnswer,
     /** Tells if a view shows the live trace. */
     setVisible: (visible: boolean) => traceRefresh.setVisible(visible),
     /** The shots and the centres that the live metrics use. */
