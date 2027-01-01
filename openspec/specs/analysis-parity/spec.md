@@ -386,6 +386,10 @@ Priority: S (Should) · Milestone: M8 · Ref: 13 §8 · Origin: `docs/design/03-
 - **WHEN** the report shows totals, series scores, the MPI, the extreme spread, the moving average and the correlation
 - **THEN** each value comes from the core (`session_statistics_json`, `group_summary_json`, `correlation_json`) and scores are formatted from tenths
 
+#### Scenario: Trend of two shots
+- **WHEN** a session has two shots, and the report has the section "Graphs" (`web/src/report/sessionReport.test.ts`)
+- **THEN** the score trend shows the two shots and the dashed line of the moving average between them
+
 #### Scenario: Long tables
 - **WHEN** a series table does not fit on the page
 - **THEN** it continues on the next page with its header again, and each page has a footer with the title, the page number and the OOSST version; a title that is too long for the line ends with `…`
