@@ -58,8 +58,7 @@
   .audio-meter-track > *,
   .audio-candidate,
   .audio-envelope-legend i,
-  .lane-playhead,
-  .score-progression button span {
+  .lane-playhead {
     forced-color-adjust: none;
   }
 
