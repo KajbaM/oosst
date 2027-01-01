@@ -30,6 +30,10 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §6 · Origin: `docs/archive/04-f
 - **WHEN** the user opens a shot from the Live view, a newer session ends, and the user opens History again (`web/e2e/live.spec.ts`)
 - **THEN** History opens the newer session, and a session of the list opens with its last shot
 
+#### Scenario: Last shot is deleted
+- **WHEN** the user opens a session, and the last record of this session is a deleted shot (`web/src/historySession.test.tsx`)
+- **THEN** History shows the last shot that is not deleted, and it shows the shot group when all shots are deleted
+
 #### Scenario: Reads of a stored session
 - **WHEN** the user opens History with a stored session (`web/src/historyLoads.test.tsx`)
 - **THEN** the browser reads the session list, the session and the shot metrics one time each
