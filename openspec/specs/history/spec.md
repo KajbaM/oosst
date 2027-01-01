@@ -27,6 +27,10 @@ Priority: M (Must) · Milestone: M8 · Ref: 13 §6 · Origin: `docs/archive/04-f
 - **WHEN** a History page is open, and the ended live session is discarded and then the discard is undone, on this page or in another browser (`web/src/historyLoads.test.tsx`, `web/e2e/live.spec.ts`)
 - **THEN** the session goes out of the list at the discard and is in the list again after the undo, without a reload of the page
 
+#### Scenario: Discard of the open session
+- **WHEN** a History page shows the live session, and another browser discards it (`web/src/historyLoads.test.tsx`)
+- **THEN** the page closes the discarded session and opens the newest session of the list
+
 #### Scenario: Unreadable session
 - **WHEN** the library has one good session, one ended session with damaged data and three open sessions with damaged data (no JSON, no UTF-8 text, a blob), and the station starts (`crates/oosst-station/src/history/tests_backup.rs`)
 - **THEN** the library opens, the list has the good session and four sessions with the status `unreadable`, the progress view has the good session only, and the detail of a damaged session gives an error that names it

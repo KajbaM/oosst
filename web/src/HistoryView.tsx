@@ -209,6 +209,15 @@ export default function HistoryView({
     setShotNumber(null);
   }
 
+  // The library has no discarded session. As after a deletion here, the view
+  // closes it, and the list opens the newest session.
+  if (sessionId !== null && sessionId === discardedSessionId) {
+    setError('');
+    setAutoSelect(true);
+    setSessionId(null);
+    setShotNumber(null);
+  }
+
   const sessionPath = sessionId && `/api/v1/history/sessions/${encodeURIComponent(sessionId)}`;
   const opened = useLoad<SessionDetail>(sessionPath, {
     // A session that waited for Start and runs now is read again.
