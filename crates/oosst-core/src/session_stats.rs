@@ -10,7 +10,8 @@ use crate::analysis::{
     group_analysis, trace_group_analysis, AnalysisShot, GroupAnalysis, ShotHold, TraceGroupAnalysis,
 };
 use crate::metrics::{
-    default_control_ms, definitions, is_follow_through, timing_analysis, TimingAnalysis, RECOIL,
+    angles, default_control_ms, definitions, is_follow_through, timing_analysis, TimingAnalysis,
+    RECOIL,
 };
 use crate::session::ShotKind;
 use crate::settings::ScoreMode;
@@ -219,26 +220,37 @@ pub struct MetricTrend {
 /// The trend of a metric: a trailing moving average over `window` values
 /// (fewer at the start), the cumulative average, and the means of the
 /// first and the last ⌊n/2⌋ values. Shots without a finite value are left
-/// out.
-pub fn metric_trend(points: &[(u32, Option<f64>)], window: usize) -> MetricTrend {
+/// out. `key` is the metric: the averages of a direction are mean
+/// directions (docs/11 §4).
+pub fn metric_trend(points: &[(u32, Option<f64>)], window: usize, key: &str) -> MetricTrend {
     let window = window.max(1);
+    let period = angles::period_deg(key);
+    let mean = |values: &[f64]| angles::mean(values, period);
     let values: Vec<(u32, f64)> = points
         .iter()
         .filter_map(|(number, value)| value.filter(|v| v.is_finite()).map(|v| (*number, v)))
         .collect();
     let only: Vec<f64> = values.iter().map(|(_, v)| *v).collect();
     let mut running = 0.0;
+    let mut running_direction = angles::AngleSum::default();
     let trend_points = values
         .iter()
         .enumerate()
         .map(|(index, (number, value))| {
             running += value;
+            let average = match period {
+                None => Some(running / (index + 1) as f64),
+                Some(period) => {
+                    running_direction.add(*value, 1.0, period);
+                    running_direction.mean(period)
+                }
+            };
             let start = (index + 1).saturating_sub(window);
             MetricTrendPoint {
                 number: *number,
                 value: *value,
                 moving_avg: mean(&only[start..=index]).unwrap_or(*value),
-                cumulative_avg: running / (index + 1) as f64,
+                cumulative_avg: average.unwrap_or(*value),
             }
         })
         .collect();
@@ -292,7 +304,8 @@ fn phase_stats(shots: &[SessionShot], rows: &RowsByShot<'_>) -> Vec<PhaseStats> 
         .collect()
 }
 
-/// `avg_<metric>` / `sd_<metric>` with the range (docs/11 §4).
+/// `avg_<metric>` / `sd_<metric>` with the range (docs/11 §4). For a
+/// direction, `min` and `max` are the ends of the sector of the values.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct MetricAggregate {
     pub key: String,
@@ -599,6 +612,28 @@ fn shot_holds(shots: &[SessionShot], rows: &RowsByShot<'_>) -> Vec<ShotHold> {
         .collect()
 }
 
+/// The aggregate of a direction (docs/11 §4): the SD is the one of the
+/// shortest turns from the mean direction, and the range is the sector of
+/// the values, clockwise from `min` to `max`. `None` when the directions
+/// cancel out, because then there is no mean direction.
+fn direction_aggregate(key: &str, samples: &[f64], period: f64) -> Option<MetricAggregate> {
+    let mean = angles::mean(samples, Some(period))?;
+    let turns: Vec<(f64, f64)> = samples
+        .iter()
+        .map(|value| (angles::turn(mean, *value, period), *value))
+        .collect();
+    let squares = turns.iter().map(|(turn, _)| turn * turn).sum::<f64>();
+    let by_turn = |a: &&(f64, f64), b: &&(f64, f64)| a.0.total_cmp(&b.0);
+    Some(MetricAggregate {
+        key: key.to_owned(),
+        n: samples.len(),
+        mean,
+        sd: (turns.len() > 1).then(|| libm::sqrt(squares / (turns.len() - 1) as f64)),
+        min: turns.iter().min_by(by_turn)?.1,
+        max: turns.iter().max_by(by_turn)?.1,
+    })
+}
+
 fn metric_aggregates(
     shots: &[impl Borrow<SessionShot>],
     rows: &RowsByShot<'_>,
@@ -630,6 +665,9 @@ fn metric_aggregates(
     keys.into_iter()
         .filter_map(|key| {
             let samples = values.get(key)?;
+            if let Some(period) = angles::period_deg(key) {
+                return direction_aggregate(key, samples, period);
+            }
             Some(MetricAggregate {
                 key: key.to_owned(),
                 n: samples.len(),
@@ -956,7 +994,7 @@ mod tests {
             .enumerate()
             .map(|(i, value)| (i as u32 + 1, Some(value)))
             .collect();
-        let trend = metric_trend(&points, 5);
+        let trend = metric_trend(&points, 5, "s1_mm_s");
         let averages: Vec<f64> = trend.points.iter().map(|p| p.moving_avg).collect();
         assert_eq!(averages, vec![10.0, 11.0, 12.0, 13.0, 14.0, 16.0]);
         assert!(close(trend.first_half_mean, 12.0));
@@ -972,7 +1010,7 @@ mod tests {
             (3, Some(4.0)),
             (4, Some(f64::NAN)),
         ];
-        let trend = metric_trend(&points, 5);
+        let trend = metric_trend(&points, 5, "s1_mm_s");
         assert_eq!(
             trend.points.iter().map(|p| p.number).collect::<Vec<_>>(),
             vec![1, 3]
@@ -1168,6 +1206,45 @@ mod tests {
         assert_eq!((da.n, da.mean, da.min, da.max), (2, 2.0, 1.0, 3.0));
         assert!(close(da.sd, libm::sqrt(2.0)));
         assert_eq!((stats.metrics[2].n, stats.metrics[2].sd), (1, None));
+    }
+
+    #[test]
+    fn fr_met_005_direction_aggregates() {
+        let rows: Vec<MetricRow> = serde_json::from_str(
+            r#"[
+              {"number":1,"metrics":{"dir_deg":350.0,"hold_ellipse_angle_deg":178.0,"rel_dir_deg":0.0}},
+              {"number":2,"metrics":{"dir_deg":20.0,"hold_ellipse_angle_deg":2.0,"rel_dir_deg":180.0}},
+              {"number":3,"metrics":{"dir_deg":5.0}}
+            ]"#,
+        )
+        .expect("rows");
+        let stats = session_statistics(&vector(), &rows, &options()).expect("stats");
+        // The opposite release directions have no mean direction.
+        let keys: Vec<_> = stats.metrics.iter().map(|m| m.key.as_str()).collect();
+        assert_eq!(keys, ["dir_deg", "hold_ellipse_angle_deg"]);
+        let direction = &stats.metrics[0];
+        assert!(close(Some(direction.mean), 5.0));
+        assert!(close(direction.sd, 15.0));
+        assert_eq!(
+            (direction.n, direction.min, direction.max),
+            (3, 350.0, 20.0)
+        );
+        let axis = &stats.metrics[1];
+        assert!(angles::turn(0.0, axis.mean, 180.0).abs() < 1e-9);
+        assert!(close(axis.sd, libm::sqrt(8.0)));
+        assert_eq!((axis.min, axis.max), (178.0, 2.0));
+    }
+
+    #[test]
+    fn fr_met_007_trend_of_a_direction() {
+        let points = [(1, Some(350.0)), (2, Some(20.0)), (3, Some(5.0))];
+        let trend = metric_trend(&points, 2, "dir_deg");
+        let averages: Vec<_> = trend
+            .points
+            .iter()
+            .map(|p| (libm::round(p.moving_avg), libm::round(p.cumulative_avg)))
+            .collect();
+        assert_eq!(averages, [(350.0, 350.0), (5.0, 5.0), (13.0, 5.0)]);
     }
 
     #[test]

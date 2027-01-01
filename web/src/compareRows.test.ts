@@ -57,6 +57,15 @@ describe('FR-HIST-005 session compare', () => {
     expect(rows.find((row) => row.key === 'mr')).toMatchObject({ a: 4, b: 4, diff: 0 });
   });
 
+  it('fr_hist_005 the difference of two directions is the shortest turn', () => {
+    const side = (mean: number): SessionStatistics => ({
+      ...stats(985, null),
+      metrics: [{ key: 'dir_deg', n: 10, mean, sd: null, min: mean, max: mean }],
+    });
+    const row = compareRows(side(10), side(350), ['dir_deg']).at(-1);
+    expect(row).toMatchObject({ a: 10, b: 350, diff: 20 });
+  });
+
   it('fr_hist_005 gives no difference when one side has no value', () => {
     const rows = compareRows(stats(985, 6), stats(950, null), ['aiming_time_s']);
     expect(rows.find((row) => row.key === 'aiming_time_s')).toMatchObject({ a: 6, b: null, diff: null });

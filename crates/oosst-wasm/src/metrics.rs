@@ -140,10 +140,10 @@ pub fn window_metrics_json(
 /// `analysis.moving_average_window`. Returns `{ok: true, result}` or
 /// `{ok: false, message}`.
 #[wasm_bindgen]
-pub fn metric_trend_json(points_json: &str, window: u32) -> String {
+pub fn metric_trend_json(points_json: &str, window: u32, key: &str) -> String {
     let points = read::<Vec<(u32, Option<f64>)>>(points_json);
     let window = window as usize;
-    answer(points.map(|points| oosst_core::session_stats::metric_trend(&points, window)))
+    answer(points.map(|points| oosst_core::session_stats::metric_trend(&points, window, key)))
 }
 
 /// Histogram bins of the finite values (FR-REP-006). `values_json` is a
@@ -265,4 +265,12 @@ pub fn tracking_quality_json(valid: f64, expected: f64) -> String {
         }
         _ => "null".into(),
     }
+}
+
+/// The difference of two values of the metric `key` (FR-HIST-005): `a - b`,
+/// and for a direction the shortest turn from `b` to `a`.
+#[wasm_bindgen]
+#[must_use]
+pub fn metric_difference(key: &str, a: f64, b: f64) -> f64 {
+    oosst_core::metrics::angles::difference(key, a, b)
 }

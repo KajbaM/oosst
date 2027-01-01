@@ -44,6 +44,10 @@ Priority: S (Should) · Milestone: M8 · Ref: 11 §6 · Origin: `docs/archive/04
 - **WHEN** the user selects the metric `aiming_time_s` and the grouping "Session"
 - **THEN** the chart shows the mean aiming time of each session versus its date
 
+#### Scenario: Average of a direction
+- **WHEN** the shots of a session have `dir_deg` 350 and 20, and the user selects this metric (`crates/oosst-station/src/history/tests.rs`)
+- **THEN** the value of the session is 5°, and the value of a week is the mean direction of its sessions
+
 #### Scenario: Sub-tabs
 - **WHEN** the user opens History, selects the Progress sub-tab and reloads the page (`web/e2e/historyProgress.spec.ts`)
 - **THEN** History opens on Sessions at first, the sidebar shows only the filters and the session list on both sub-tabs, the Progress sub-tab is selected after the reload (`oosst.v1.view.history.tab` is `progress`), and a filter change changes the progress points
@@ -126,6 +130,10 @@ Priority: S (Should) · Milestone: M8 · Ref: 11 §6 · Origin: `docs/archive/04
 #### Scenario: Metric means
 - **WHEN** the visible metric `aiming_time_s` has the means 6.0 s in A and 7.5 s in B
 - **THEN** the panel shows 6.0, 7.5 and −1.5 for `aiming_time_s`
+
+#### Scenario: Difference of directions
+- **WHEN** the metric `dir_deg` has the means 10° in A and 350° in B (`web/src/compareRows.test.ts`)
+- **THEN** the difference is +20°, the shortest turn from B to A
 
 #### Scenario: Use as model
 - **WHEN** the user selects "Use as model"

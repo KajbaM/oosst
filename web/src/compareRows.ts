@@ -1,3 +1,4 @@
+import { metric_difference } from '../pkg/oosst_wasm';
 import { metricDefinitions } from './analysisPreferences';
 import { t } from './i18n';
 import type { SessionStatistics } from './sessionStatistics';
@@ -8,7 +9,7 @@ export interface CompareRow {
   label: string;
   a: number | null;
   b: number | null;
-  /** a − b, or `null` when one side has no value. */
+  /** a − b (the shortest turn for a direction), or `null` when one side has no value. */
   diff: number | null;
 }
 
@@ -59,7 +60,13 @@ function row(
   b: number | null | undefined,
 ): CompareRow {
   const [left, right] = [finite(a), finite(b)];
-  return { key, label, a: left, b: right, diff: left === null || right === null ? null : left - right };
+  return {
+    key,
+    label,
+    a: left,
+    b: right,
+    diff: left === null || right === null ? null : metric_difference(key, left, right),
+  };
 }
 
 /** The comparison rows: the §4 values, then the mean of each visible metric. */

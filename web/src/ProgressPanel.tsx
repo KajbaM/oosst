@@ -107,7 +107,7 @@ export default function ProgressPanel({
   const groups = useMemo(
     () =>
       parse<ProgressGroup[]>(
-        progress_json(JSON.stringify(progressPoints(entries, ids, value, scoreMode)), grouping),
+        progress_json(JSON.stringify(progressPoints(entries, ids, value, scoreMode)), grouping, value),
       ) ?? [],
     [entries, ids, value, grouping, scoreMode],
   );

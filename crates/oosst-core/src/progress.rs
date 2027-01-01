@@ -1,6 +1,7 @@
 //! History and progress across sessions (FR-HIST-002…004, docs/11 §6):
 //! date grouping, personal bests and the training volume.
 
+use crate::metrics::angles;
 use crate::settings::ScoreMode;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -69,8 +70,10 @@ pub struct ProgressGroup {
 
 /// Groups the values per session, ISO week (Monday) or month
 /// (FR-HIST-002). The sessions are in the order of the day, the start time
-/// and the id. Points with a date that does not parse are left out.
-pub fn group(points: &[ProgressPoint], grouping: Grouping) -> Vec<ProgressGroup> {
+/// and the id. Points with a date that does not parse are left out. `key`
+/// is the value: the mean of a direction is a mean direction (docs/11 §4),
+/// and a group whose directions cancel out is left out.
+pub fn group(points: &[ProgressPoint], grouping: Grouping, key: &str) -> Vec<ProgressGroup> {
     let mut dated: Vec<(i64, &ProgressPoint)> = points
         .iter()
         .filter(|p| p.value.is_finite())
@@ -95,10 +98,9 @@ pub fn group(points: &[ProgressPoint], grouping: Grouping) -> Vec<ProgressGroup>
             })
             .collect();
     }
-    let mut groups: BTreeMap<i64, (usize, f64)> = BTreeMap::new();
+    let mut groups: BTreeMap<i64, Vec<f64>> = BTreeMap::new();
     for (d, p) in dated {
-        let value = p.value;
-        let key = match grouping {
+        let first_day = match grouping {
             // 1970-01-01 is a Thursday: Monday = (d + 3) mod 7 = 0.
             Grouping::Week => d - (d + 3).rem_euclid(7),
             _ => {
@@ -106,17 +108,17 @@ pub fn group(points: &[ProgressPoint], grouping: Grouping) -> Vec<ProgressGroup>
                 days(&format!("{}-01", &text[..7])).unwrap_or(d)
             }
         };
-        let entry = groups.entry(key).or_insert((0, 0.0));
-        entry.0 += 1;
-        entry.1 += value;
+        groups.entry(first_day).or_default().push(p.value);
     }
     groups
         .into_iter()
-        .map(|(key, (n, sum))| ProgressGroup {
-            start: date(key),
-            started_utc: None,
-            n,
-            mean: sum / n as f64,
+        .filter_map(|(first_day, values)| {
+            Some(ProgressGroup {
+                start: date(first_day),
+                started_utc: None,
+                n: values.len(),
+                mean: angles::mean(&values, angles::period_deg(key))?,
+            })
         })
         .collect()
 }
@@ -336,7 +338,7 @@ mod tests {
             session("b", "2026-11-04T09:00:00.000Z", 2.0),
             session("a", "2026-11-03T12:00:00.000Z", 1.0),
         ];
-        let groups = group(&points, Grouping::Session);
+        let groups = group(&points, Grouping::Session, "average");
         assert_eq!(
             groups
                 .iter()
@@ -353,15 +355,24 @@ mod tests {
             session("y", "2026-11-04T09:00:00.000Z", 2.0),
             session("x", "2026-11-04T09:00:00.000Z", 1.0),
         ];
-        let means: Vec<f64> = group(&tie, Grouping::Session)
+        let means: Vec<f64> = group(&tie, Grouping::Session, "average")
             .iter()
             .map(|g| g.mean)
             .collect();
         assert_eq!(means, vec![1.0, 2.0]);
         // A week or a month group has no start time.
-        assert!(group(&points, Grouping::Week)
+        assert!(group(&points, Grouping::Week, "average")
             .iter()
             .all(|g| g.started_utc.is_none()));
+    }
+
+    #[test]
+    fn fr_hist_002_mean_of_directions() {
+        let points = [point("2026-11-02", 350.0), point("2026-11-03", 20.0)];
+        let week = &group(&points, Grouping::Week, "dir_deg")[0];
+        assert!((week.mean - 5.0).abs() < 1e-9);
+        let opposite = [point("2026-11-02", 0.0), point("2026-11-03", 180.0)];
+        assert!(group(&opposite, Grouping::Week, "dir_deg").is_empty());
     }
 
     #[test]
@@ -371,7 +382,7 @@ mod tests {
             point("2026-11-02", 9.8),
             point("2026-11-09", 10.0),
         ];
-        let weeks = group(&points, Grouping::Week);
+        let weeks = group(&points, Grouping::Week, "average");
         let rows: Vec<(String, usize, f64)> = weeks
             .iter()
             .map(|g| (g.start.clone(), g.n, g.mean))
@@ -380,10 +391,10 @@ mod tests {
         assert_eq!((rows[0].0.as_str(), rows[0].1), ("2026-11-02", 2));
         assert!((rows[0].2 - 10.0).abs() < 1e-9);
         assert_eq!((rows[1].0.as_str(), rows[1].1), ("2026-11-09", 1));
-        let months = group(&points, Grouping::Month);
+        let months = group(&points, Grouping::Month, "average");
         assert_eq!(months.len(), 1);
         assert_eq!(months[0].start, "2026-11-01");
-        let sessions = group(&points, Grouping::Session);
+        let sessions = group(&points, Grouping::Session, "average");
         assert_eq!(
             sessions
                 .iter()
@@ -393,10 +404,10 @@ mod tests {
         );
         // A Sunday belongs to the week of the Monday before it.
         assert_eq!(
-            group(&[point("2026-11-08", 1.0)], Grouping::Week)[0].start,
+            group(&[point("2026-11-08", 1.0)], Grouping::Week, "average")[0].start,
             "2026-11-02"
         );
-        assert!(group(&[point("bad", 1.0)], Grouping::Week).is_empty());
+        assert!(group(&[point("bad", 1.0)], Grouping::Week, "average").is_empty());
     }
 
     fn entry(

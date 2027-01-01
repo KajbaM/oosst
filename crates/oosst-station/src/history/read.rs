@@ -6,6 +6,7 @@ use super::{
 };
 use crate::{ShotView, Snapshot};
 use oosst_core::analysis::{group_analysis, shot_trace_analysis, AnalysisShot};
+use oosst_core::metrics::angles;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Value};
 use std::{collections::BTreeMap, sync::Arc};
@@ -48,13 +49,20 @@ impl HistoryStore {
     /// shot metric of the valid shots.
     pub fn progress(&self) -> Result<Value, String> {
         let connection = self.reader()?;
+        // A direction has one row for each value: its mean is not the sum
+        // divided by the number (docs/11 §4).
+        let directions: Vec<String> = angles::DIRECTIONS
+            .iter()
+            .map(|(key, _)| format!("'{key}'"))
+            .collect();
         let mut means = connection
-            .prepare(
+            .prepare(&format!(
                 "SELECT m.key,coalesce(s.fire_mode,?3)='cartridge',sum(m.value),count(m.value)
                 FROM shot_metric m JOIN shot s ON s.id=m.shot_id
                 WHERE s.session_id=?1 AND s.status='valid' AND s.kind=?2
-                GROUP BY 1,2 ORDER BY 1,2",
-            )
+                GROUP BY 1,2,CASE WHEN m.key IN ({}) THEN m.value END ORDER BY 1,2,3",
+                directions.join(",")
+            ))
             .map_err(error)?;
         let mut entries = Vec::new();
         listed_sessions(&connection, None, |id, row, snapshot| {
@@ -399,18 +407,31 @@ pub(super) fn session_detail(connection: &Connection, id: &str) -> Result<Option
 pub(super) fn metric_means(
     sums: impl Iterator<Item = (String, Option<bool>, Option<f64>, i64)>,
 ) -> BTreeMap<String, f64> {
-    let mut totals: BTreeMap<String, (f64, i64)> = BTreeMap::new();
+    let mut totals: BTreeMap<String, (f64, f64)> = BTreeMap::new();
+    let mut directions: BTreeMap<String, (angles::AngleSum, f64)> = BTreeMap::new();
     for (key, recoil, sum, count) in sums {
         let left_out = recoil == Some(true) && oosst_core::metrics::is_follow_through(&key);
-        if let (Some(sum), false) = (sum, left_out || key == "control_ms") {
+        let (Some(sum), false) = (sum, left_out || key == "control_ms") else {
+            continue;
+        };
+        let count = count as f64;
+        if let Some(period) = angles::period_deg(&key) {
+            let (direction, _) = directions
+                .entry(key)
+                .or_insert_with(|| (<_>::default(), period));
+            direction.add(sum / count, count, period);
+        } else {
             let total = totals.entry(key).or_default();
             *total = (total.0 + sum, total.1 + count);
         }
     }
-    totals
+    let means = totals
         .into_iter()
-        .map(|(key, (sum, count))| (key, sum / count as f64))
-        .collect()
+        .map(|(key, (sum, count))| (key, sum / count));
+    let directions = directions
+        .into_iter()
+        .filter_map(|(key, (sum, period))| Some((key, sum.mean(period)?)));
+    means.chain(directions).collect()
 }
 
 /// The totals and the group values of the result of a session

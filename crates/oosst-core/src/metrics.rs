@@ -3,6 +3,7 @@
 //! (FR-MET-009). Also the timeline, shift curve and timing analysis.
 
 mod analyzers;
+pub mod angles;
 mod centers;
 mod hold;
 mod presets;

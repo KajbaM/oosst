@@ -139,7 +139,7 @@ export default function SessionStats({
         const value = row.metrics[trendMetric];
         return [row.number, typeof value === 'number' ? value : null];
       });
-    const answer = JSON.parse(metric_trend_json(JSON.stringify(points), movingWindow)) as
+    const answer = JSON.parse(metric_trend_json(JSON.stringify(points), movingWindow, trendMetric)) as
       | {
           ok: true;
           result: {
