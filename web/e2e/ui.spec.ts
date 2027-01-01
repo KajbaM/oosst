@@ -775,6 +775,35 @@ test('FR-LIVE-003 the series strip shows each dot of a long series inside the pa
   }
 });
 
+test('FR-SES-004 FR-UI-009 the undo button of a discarded session is a button with one line of text', async ({
+  page,
+}) => {
+  await mockLive(page, {
+    status: 'discarded',
+    now_us: 20_000_000,
+    discard_at_us: 30_000_000,
+    actions: { discard_undo: true },
+  });
+  for (const [width, height] of [
+    [1366, 768],
+    [390, 844],
+  ]) {
+    await openLive(page, { width, height });
+    const undo = page
+      .getByRole('status', { name: 'Session discarded' })
+      .getByRole('button', { name: 'Undo discard' });
+    await expect(undo).toHaveCSS('border-top-width', '1px');
+    const text = await undo.evaluate((button) => {
+      const range = document.createRange();
+      range.selectNodeContents(button);
+      const [box, label] = [button.getBoundingClientRect(), range.getBoundingClientRect()];
+      return { inside: label.left >= box.left && label.right <= box.right, height: label.height };
+    });
+    expect(text.inside, `${width} px`).toBe(true);
+    expect(text.height, `${width} px`).toBeLessThan(24);
+  }
+});
+
 test('FR-LIVE-004 NFR-USA-002 distance mode shows the large score, series total and timer', async ({
   page,
 }) => {
