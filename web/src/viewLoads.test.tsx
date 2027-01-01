@@ -4,16 +4,18 @@ import { act, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { core_version, initSync } from '../pkg/oosst_wasm';
-import { resetAppSettings } from './appSettings';
+import { pollAppSettings, resetAppSettings } from './appSettings';
 import AudioSettings from './AudioSettings';
 import CalibrationSettings from './CalibrationSettings';
 import CalibrationWizard from './CalibrationWizard';
 import CameraSettings from './CameraSettings';
 import DetectionSettings from './DetectionSettings';
 import DeviceManager from './DeviceManager';
+import schema from './generated/settings.schema.json';
 import HubView from './hub/HubView';
 import NetworkSettings from './NetworkSettings';
 import { useSessionNotes } from './notes';
+import { defaultAt } from './settingsSchema';
 import TargetSwapDialog from './TargetSwapDialog';
 import ToolsView from './tools/ToolsView';
 import type { Snapshot } from './types';
@@ -80,6 +82,7 @@ afterEach(() => {
   act(() => root.unmount());
   container.remove();
   localStorage.clear();
+  window.location.hash = '';
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -137,6 +140,31 @@ describe('NFR-USA-009 the loads of the Camera page', () => {
     expect(count('/api/v1/settings')).toBe(1);
     expect(count('/api/v1/settings/app')).toBe(1);
     expect(count('/api/v1/devices/cameras/a/modes')).toBe(1);
+  });
+
+  it('fr_set_012_the_threshold_shows_a_change_of_another_browser', async () => {
+    localStorage.setItem('oosst.v1.view.ui_mode', 'advanced');
+    window.location.hash = '#settings/detection';
+    resetAppSettings();
+    const settings = Object.fromEntries(
+      Object.keys(schema.properties).map((group) => [group, defaultAt<object>(group)]),
+    );
+    let threshold = 90;
+    await show(<CameraSettings target="issf_10m_air_pistol" onTarget={() => undefined} />, (url, method) =>
+      url.endsWith('/settings/app')
+        ? { settings: { ...settings, d1: { ...settings.d1, threshold, threshold_mode: 'fixed' } } }
+        : url.endsWith('/performance')
+          ? null
+          : camera(url, method),
+    );
+    const poll = () => act(async () => void (await pollAppSettings()));
+    await poll();
+    const field = () => container.querySelector<HTMLInputElement>('.detection-threshold input')?.value;
+    expect(field()).toBe('90');
+    threshold = 140;
+    await poll();
+    await wait(50);
+    expect(field()).toBe('140');
   });
 
   it('fr_cap_001_the_list_shows_the_id_only_for_two_equal_names', async () => {
