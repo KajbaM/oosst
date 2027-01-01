@@ -432,6 +432,30 @@ fn fr_trk_002_is_held_until_target_loss_rearms() {
     assert!(!LiveTrace::default().is_held());
 }
 
+/// Scenario "Late frames of a loss give its start": a stall is reported with
+/// the time of the report. The frames that come later show that the loss
+/// started before it, so the whole loss counts for the hold.
+#[test]
+fn fr_trk_002_late_frames_move_the_loss_back() {
+    // No target in the late frames, and then an aim outside the canvas.
+    for outside in [false, true] {
+        let mut trace = held_trace();
+        trace.observe_absence(2_500_000);
+        let mut seq = 2;
+        for t_us in (2_000_000..3_600_000).step_by(10_000) {
+            if outside {
+                trace.push(1_000.0, 0.0, t_us, seq);
+                seq += 1;
+            } else {
+                trace.observe_absence(t_us);
+            }
+        }
+        trace.push(0.0, 0.0, 3_600_000, seq);
+        assert!(!trace.is_held(), "1.6 s away, outside {outside}");
+        assert!(trace.can_shoot_at(3_600_000), "outside {outside}");
+    }
+}
+
 #[test]
 fn fr_trk_002_held_samples_form_runs() {
     let mut trace = held_trace();

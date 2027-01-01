@@ -269,11 +269,18 @@ impl LiveTrace {
 
     pub fn observe_absence(&mut self, t_us: i64) {
         if !self.points.is_empty() && self.shot_t_us.is_none_or(|shot| t_us >= shot) {
-            self.outside_since.get_or_insert(t_us);
+            self.note_outside(t_us);
             self.currently_outside = true;
         }
         self.advance(t_us);
         self.break_path();
+    }
+
+    /// Keeps the earliest time of the present loss. A stall is reported with
+    /// the time of the report. The delayed frames that come after the report
+    /// have earlier times, and they show when the loss started (FR-TRK-002).
+    fn note_outside(&mut self, t_us: i64) {
+        self.outside_since = Some(self.outside_since.map_or(t_us, |start| start.min(t_us)));
     }
 
     pub fn advance(&mut self, t_us: i64) {
@@ -453,7 +460,7 @@ impl LiveTrace {
         let outside = self.outside_canvas(x_mm, y_mm);
         self.currently_outside = outside;
         if !self.points.is_empty() && outside {
-            self.outside_since.get_or_insert(t_us);
+            self.note_outside(t_us);
         }
         self.advance(t_us);
         if !outside {

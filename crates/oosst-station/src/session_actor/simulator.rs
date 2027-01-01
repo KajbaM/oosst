@@ -347,7 +347,7 @@ impl Actor {
         self.report_tracking_lost(now);
     }
 
-    fn report_tracking_lost(&mut self, t_us: i64) {
+    pub(super) fn report_tracking_lost(&mut self, t_us: i64) {
         self.trace_gate.observe_absence(t_us);
         let seq = self.aim_seq;
         let _ = self.events.send(crate::ServerEvent {

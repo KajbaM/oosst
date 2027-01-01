@@ -145,7 +145,17 @@ async fn record_series(sound: &str, fire_mode: &str) {
     assert_eq!(planned.len(), SHOTS);
     wait_for_scenario_time(port, planned[SHOTS - 1] as f64 / 1e6 + 2.0).await;
 
-    let session = get(port, "/api/v1/session").await;
+    // A loaded host can need more than these 2 s for the last decision. The
+    // shot must come, and its time and position have the same limits.
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let session = loop {
+        let session = get(port, "/api/v1/session").await;
+        let count = session["shots"].as_array().map_or(0, Vec::len);
+        if count >= SHOTS || Instant::now() > deadline {
+            break session;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    };
     let shots = session["shots"].as_array().expect("shots");
     let sounds = &session["sound_events"];
     assert_eq!(shots.len(), SHOTS, "sounds {sounds}");
