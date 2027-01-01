@@ -294,12 +294,18 @@ fn split(
 ///   requirements on 2026-12-15 (docs/21 §12, change
 ///   `remove-could-requirements`). Lens correction, D4 and HTTPS are off,
 ///   which is the behaviour of the former defaults.
+/// - `calibration.scale_ema_alpha` and `calibration.reference_px`: removed on
+///   2027-01-01. No part of the station read the first key, and no control
+///   set the second one. A calibration version keeps its reference pixel
+///   (docs/10 §4.3).
 pub const RETIRED_KEYS: &[&str] = &[
     "shot.velocity_lead_ms",
     "lens.k1",
     "lens.focal_px",
     "d4.enabled",
     "network.https",
+    "calibration.scale_ema_alpha",
+    "calibration.reference_px",
 ];
 
 /// Settings groups that a former schema had (A12). [`strip_retired`]

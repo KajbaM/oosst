@@ -388,7 +388,7 @@ A generated test iterates over the schema to guarantee (1) and (2).
 *Implementation (2026-11-19, FR-SET-001):* the vitest `web/src/settingsCoverage.test.ts` guarantees (1).
 - Each control that changes a setting has the attribute `data-setting-key` with its dotted key. A template literal gives a pattern, for example `shot.delay_us.${kind}`.
 - A control made from a field list gives its keys through the list (`DYNAMIC_CONTROLS` in the test).
-- The exemptions are one list in the test, `SETTING_EXEMPTIONS`, not a schema annotation. Each exemption has a kind (`flow`, `gap` or `fixed`) and a reason.
+- The exemptions are one list in the test, `SETTING_EXEMPTIONS`, not a schema annotation. Each exemption has a kind (`flow` or `fixed`) and a reason. A key that no part of the product uses has no exemption: remove it from the schema (A10).
 - The test fails for a schema key without a control or an exemption. It also fails for an exemption of a key that has a control, and for an attribute that names no schema key.
 - The Playwright test `web/e2e/settings.spec.ts` checks that each `data-setting-key` of the Settings view names a key of the station settings.
 

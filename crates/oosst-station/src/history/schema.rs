@@ -612,9 +612,9 @@ fn to_v2(transaction: &Transaction<'_>) -> Result<(), String> {
 
 /// The calibration values that a session recorded before version 5 used:
 /// `orientation`, `calibration.scale_mode`, `calibration.scale_locked_px_per_mm`,
-/// `calibration.roll_deg`, `calibration.zero_mm`, `calibration.reference_px`,
-/// `lens` and `av_offset_us` of `session.settings_json`. Missing or invalid
-/// values take the settings defaults.
+/// `calibration.roll_deg`, `calibration.zero_mm`, `lens` and `av_offset_us`
+/// of `session.settings_json`. Missing or invalid values take the settings
+/// defaults. `calibration.reference_px` is a retired key: it goes to the log.
 fn stored_params(settings_json: Option<&str>) -> oosst_core::geometry::CalibrationParams {
     use oosst_core::{geometry::CalibrationParams, settings::Settings};
     let Some(stored) = settings_json.and_then(|text| serde_json::from_str::<Value>(text).ok())

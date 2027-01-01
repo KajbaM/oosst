@@ -65,7 +65,6 @@ The code and the automatic tests of these items are complete, and their changes 
 
 These items have no change yet.
 
-- FR-SET-001, A10: the settings coverage test (`web/src/settingsCoverage.test.ts`) exempts these keys with the kind `gap`, because no part of the product uses a changed value yet: `calibration.reference_px` and `calibration.scale_ema_alpha`. Each one waits for an owner decision or a later feature (checked 2026-12-10).
 - A3: the Camera page keeps the device, the mode and the driver controls in the camera store of the equipment profile, not in the `camera.*` schema keys. The coverage test exempts these keys with the kind `flow`.
 - FR-DATA-004: the CSV export does not change a text that starts with `=`, `+`, `-` or `@`, so a spreadsheet can read such a shooter name as a formula. A change of the text would not follow RFC 4180. The project owner decides.
 

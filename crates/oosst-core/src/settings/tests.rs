@@ -769,6 +769,27 @@ fn fr_set_001_fr_cal_008_fr_det_004_fr_net_007_removed_keys_are_stripped() {
     }
 }
 
+/// FR-SET-001, A12: a stored document with the two calibration keys that had
+/// no effect or no control (2027-01-01) loads, and the other values stay.
+#[test]
+fn fr_set_001_the_unused_calibration_keys_are_stripped() {
+    let mut document = json!({"calibration": {
+        "scale_ema_alpha": 0.1, "reference_px": [320.0, 240.0], "roll_deg": 2.0
+    }});
+    assert_eq!(
+        strip_retired(&mut document),
+        vec![
+            ("calibration.scale_ema_alpha".to_owned(), json!(0.1)),
+            ("calibration.reference_px".to_owned(), json!([320.0, 240.0])),
+        ]
+    );
+    let settings = Settings::default().apply_patch(&document).expect("valid");
+    assert_eq!(settings.calibration.roll_deg, 2.0);
+    for key in ["calibration.scale_ema_alpha", "calibration.reference_px"] {
+        assert!(Settings::leaf_schema(key).is_none(), "{key}");
+    }
+}
+
 /// FR-DET-004 is removed (docs/21 §12). A stored `detector.primary` of
 /// `D4` becomes the schema default of `detector.primary` (`D1`), and `D4`
 /// leaves `detector.consensus_set`; an empty set becomes the schema

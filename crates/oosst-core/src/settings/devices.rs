@@ -203,15 +203,11 @@ pub struct CalibrationSettings {
     pub scale_mode: ScaleMode,
     #[schemars(extend("x-oosst-level" = "basic", "exclusiveMinimum" = 0))]
     pub scale_locked_px_per_mm: Option<f64>,
-    #[schemars(range(min = 0.005, max = 0.5))]
-    pub scale_ema_alpha: f64,
     #[schemars(range(min = -45.0, max = 45.0), extend("x-oosst-level" = "basic"))]
     pub roll_deg: f64,
     /// Zero offset Z in nominal mm (docs/10 §4).
     #[schemars(inner(range(min = -500.0, max = 500.0)), extend("x-oosst-level" = "basic"))]
     pub zero_mm: [f64; 2],
-    /// Reference pixel (u0, v0); `null` uses the image centre.
-    pub reference_px: Option<[f64; 2]>,
     #[schemars(extend("x-scope" = "client", "enum" = [0.1, 0.25, 0.5, 1.0, 2.0]))]
     pub nudge_step_mm: f64,
     #[schemars(extend("x-scope" = "app"))]
@@ -226,10 +222,8 @@ impl Default for CalibrationSettings {
         Self {
             scale_mode: ScaleMode::Auto,
             scale_locked_px_per_mm: None,
-            scale_ema_alpha: 0.05,
             roll_deg: 0.0,
             zero_mm: [0.0, 0.0],
-            reference_px: None,
             nudge_step_mm: 0.5,
             default_scope: CalibrationScope::FromNow,
             mpi_shots: 5,

@@ -80,7 +80,7 @@ Scale modes (`calibration.scale_mode`):
 | Mode | Behaviour |
 |---|---|
 | `locked` (**default after calibration**) | Use `s_locked`, measured by the scale step of the calibration wizard: the median of r over ≥ 1 s of steady aiming. Per-frame r is used only as a **plausibility gate**: detections whose r deviates more than `gate.radius_pct` (default 8 %, `08` §6.1) from `R_ref·s_locked` are rejected. |
-| `auto` | `s` is a robust running estimate: the median of the last 31 valid radii, or an EMA with α = `scale_ema_alpha` (default 0.05). It updates only from detections whose circle is fully inside the frame with high quality. Useful while setting up. |
+| `auto` | `s` is a robust running estimate: the median of the last 31 valid radii. It updates only from detections whose circle is fully inside the frame with high quality. Useful while setting up. |
 | `manual` | The user enters *s* directly (diagnostics only). |
 
 A scale is valid for the raw image size of its lock only. A camera mode with another size can show another part of the scene, so the station does not convert the scale. For another size the camera has no scale for the target: the samples have no aim point, the station refuses a camera session, and the wizard measures the scale again (*2026-12-27*, `camera-frame-size`).
