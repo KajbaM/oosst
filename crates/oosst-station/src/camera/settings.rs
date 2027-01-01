@@ -78,7 +78,7 @@ pub struct CameraModeSetting {
     pub interval_denominator: u32,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub struct CameraCalibration {
     pub target_id: String,
     pub px_per_nominal_mm: f64,

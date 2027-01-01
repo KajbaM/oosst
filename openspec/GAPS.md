@@ -80,12 +80,17 @@ Found by the scenario batches (2026-11-24 to 2026-12-01) and updated since. Each
 
 CI runs a failed Playwright test once more (since 2026-12-03, `web/playwright.config.ts`, docs/19 §2.6), and `cargo xtask ci` in CI runs a failed Rust test once more (since 2026-12-07, `xtask/src/test_retry.rs`). A test that passes only on the retry shows as "flaky" in the run summary. Add each flaky test of a CI run to this section. Each Playwright worker has its own station (since 2026-12-25, `ci-parallel-jobs`). Note: use `--repeat-each` with `--workers 1` for a test that starts its own station, because the copies use the same port.
 
-Review on 2027-01-01: the logs of 197 CI runs from 2026-12-30 to 2027-01-01 were searched for tests that passed only on the retry. Ten older items had no such retry in these runs, or their cause is corrected. They were removed; their text is in git history: `git show 41241279:openspec/GAPS.md`. The same review found and corrected the causes of four tests:
+Review on 2027-01-01: the logs of 197 CI runs from 2026-12-30 to 2027-01-01 were searched for tests that passed only on the retry. Ten older items had no such retry in these runs, or their cause is corrected. They were removed; their text is in git history: `git show 41241279:openspec/GAPS.md`. The same review found and corrected the causes of these tests:
 
 - E2E-17 (15 retries): the test read the pixels of the target while the zoom still moved (`pixel-check-after-zoom`).
 - `FR-CAL-006 wizard tap test` (7 retries, Windows): a busy runner lost the camera frames of one tap, and the scenario had no spare tap (`steady-tests`).
 - E2E-11 (4 retries, Windows): a revoked device did not always get the reason from the station (`revoked-reason`). This was a defect of the product.
 - `fr_data_005_invalid_conflict_choice` (3 retries, Windows): the station closed the connection before the browser had sent the complete file (`import-answer-after-upload`). This was a defect of the product.
+- `fr_cal_007_the_wizard_calibrates_a_new_station` (1 retry, Ubuntu): after the first scale lock the tracker could stay without a scale (`first-scale-lock`). This was a defect of the product.
+- `fr_cap_008_a_fault_of_the_pipeline_is_a_lost_camera_that_starts_again` (1 retry, Windows): the report of the panic took 0.75 s, and the test gave it 0.5 s (`steady-tests-2`).
+- `web/e2e/hub.spec.ts` (1 retry): the test ran at midnight, so its sessions were in two days (`steady-tests-2`).
+- `web/e2e/sensors.spec.ts` (1 retry, Windows): a slow computer found the target late, and the trace had only one heart beat (`steady-tests-2`).
+- `web/e2e/role.spec.ts`, FR-NET-003 (4 retries, Windows): corrected on 2026-12-30 in `dda6589b`. None of the four runs had this commit.
 
 - Tests that run a live session with the simulated camera in real time: `fr_cap_011_simulated_devices_give_ground_truth_shots_through_the_pipeline` (`simulator_pipeline.rs`) and `fr_cal_010_at_cal_06_wizard_mpi_zero_through_the_station` (`calibration_wizard.rs`). Under CPU load the simulated camera skips frames. Before 2026-12-30, a gap longer than `trace.gap_break_ms` made G4 reject a shot (`not_aiming`). Since `shot-after-missing-frames` (FR-SHOT-017), missing frames do not reject a shot, but the shot still needs 300 ms of tracking in the frames that came. Measured on 2026-12-30 on the 22-core development host, debug build. With 10 runs at the same time, each test of this item, `e2e_14_…` and `fr_coach_008_…` passed 10 of 10. With 14 runs (load 60 to 95), `fr_cap_011` passed 4 of 14 (former rule: 3 of 14), and `fr_cal_010` 14 of 14 with both rules. In the failed runs the camera delivered only 22 % to 90 % of the frames.
 - NFR-LAT-002 (`web/e2e/wizard.spec.ts:612`): p95 55.8 ms and 58.5 ms where 50 ms is the limit, when stations of other tests run at the same time (2026-12-03). Serial runs: 1 failure in 8. Cause found on 2026-12-22 (`live-send-at-once`): the connection had no `TCP_NODELAY`, and the last sample before a tracking loss waited more than one frame. After the correction, the p95 on an idle host is 24 to 31 ms (before: up to 62 ms), and 25 of 25 runs on 4 processors pass (24.0 to 48.1 ms). With 2 processors the check can still fail. Watch it.
@@ -98,12 +103,6 @@ Review on 2027-01-01: the logs of 197 CI runs from 2026-12-30 to 2027-01-01 were
   - `fr_par_011_flickering_light_warns_and_steady_light_does_not`: the simulated camera gave 32.6 of 100 fps, so the test had too few frames.
   - `fr_cal_013_hole_detection_is_off_by_default`: two runs of the complete workspace failed. In one of them, 2 of 3 shots came before the time limit.
   - `fr_cal_002_wizard_orientation…`: failed once in a run of the complete workspace. The message was not kept.
-- Tests with one retry each in the 197 runs of the review on 2027-01-01. Their causes are not known. Remove a test from this list when it does not fail in CI until 2027-02.
-  - `fr_cap_008_a_fault_of_the_pipeline…` (Windows).
-  - `fr_cal_007_the_wizard_calibrates_a_new_station` (Ubuntu).
-  - `web/e2e/sensors.spec.ts` (Windows): the lane "Beat interval" had 1 point, and the test needs more than 1.
-  - `web/e2e/hub.spec.ts`: the ranking of the grid had 4 rows where 8 are expected, and one failure of the test of FR-HUB-025.
-- `web/e2e/role.spec.ts`, FR-NET-003 (Windows): 4 retries on 2026-12-30 and none later. Watch it.
 
 ## Soak
 
