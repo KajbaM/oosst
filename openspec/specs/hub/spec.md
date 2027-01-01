@@ -303,6 +303,10 @@ Priority: S (Should) · Milestone: - · Ref: 13 §5.4
 - **WHEN** a lane was not connected since the start of the page (`web/src/hub/hubModel.test.ts`)
 - **THEN** the list does not have this lane
 
+#### Scenario: Lane that is off, after the next try to connect
+- **WHEN** a paired lane is off, gave no data since the start of the page, and its tile tries to connect again (`web/src/hub/hubModel.test.ts`, `web/src/hub/LaneTile.test.tsx`)
+- **THEN** the tile shows "Offline" and not "Connection lost", and the list does not have this lane
+
 ### Requirement: FR-HUB-026 Simulated results in their own event
 The hub SHALL put each session with the simulator in its own event, and the text of this event SHALL contain the word "simulator". The results board, the ranking, the results CSV, the print and the results image SHALL use this event.
 

@@ -203,7 +203,7 @@ export default function LaneTile({
   }, [target, lane, revision]);
 
   const [scoreMode] = useScoreMode();
-  const state: TileState = tileState(station, status?.state ?? null);
+  const state: TileState = tileState(station, status?.state ?? null, lane.lastDataMs !== null);
   // The board needs the connection too: an old total must not look current.
   useEffect(() => onLane(station.station_id, { ...lane, state }), [station.station_id, lane, state, onLane]);
   const statusKey = lane.sessionStatus ? `hub.session.${lane.sessionStatus}` : '';
