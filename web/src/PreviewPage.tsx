@@ -8,6 +8,7 @@ import { useFullscreen } from './fullscreen';
 import { t } from './i18n';
 import { previewHref } from './previewWindow';
 import type { CameraModes, CameraSettingsSnapshot } from './types';
+import { useLoad } from './useLoad';
 import './PreviewPage.css';
 
 /** The link that opens the preview in its own window; without a popup it opens a tab. */
@@ -35,12 +36,13 @@ interface Source {
   frameSize: { width: number; height: number } | null;
 }
 
-async function loadSource(wanted: string | null): Promise<Source> {
-  const settings = await requestJson<CameraSettingsSnapshot>('/api/v1/settings');
+async function loadSource(path: string, signal: AbortSignal, wanted: string | null): Promise<Source> {
+  const settings = await requestJson<CameraSettingsSnapshot>(path, { signal });
   const deviceId = wanted ?? settings.selected_device_id;
   if (!deviceId) return { deviceId: null, frameSize: null };
   const modes = await requestJson<CameraModes>(
     `/api/v1/devices/cameras/${encodeURIComponent(deviceId)}/modes`,
+    { signal },
   );
   return { deviceId, frameSize: modes.start_mode ?? settings.modes[deviceId] ?? null };
 }
@@ -53,30 +55,23 @@ async function loadSource(wanted: string | null): Promise<Source> {
  */
 export default function PreviewPage() {
   const [query] = useState(() => new URLSearchParams(window.location.search));
-  const [source, setSource] = useState<Source | null>(null);
-  const [error, setError] = useState('');
-  const [attempt, setAttempt] = useState(0);
+  // The camera starts again for a new mode, which can have another size.
+  const [run, setRun] = useState<number>();
+  const load = useLoad('/api/v1/settings', {
+    revision: run,
+    read: (path, signal) => loadSource(path, signal, query.get('camera')),
+  });
+  const source = load.data;
+  const [previewError, setPreviewError] = useState('');
+  const error = load.error ?? previewError;
   const page = useRef<HTMLElement>(null);
   const fullscreen = useFullscreen(page);
   useEffect(() => {
     document.title = t('preview.windowTitle');
   }, []);
   const performance = useCameraPerformance(source ? source.deviceId : null, FOCUS_POLL_MS);
-  // The camera starts again for a new mode, which can have another size.
-  const run = useCaptureRun(performance);
-  useEffect(() => {
-    let active = true;
-    loadSource(query.get('camera'))
-      .then((loaded) => {
-        if (active) setSource(loaded);
-      })
-      .catch((reason: unknown) => {
-        if (active) setError(reason instanceof Error ? reason.message : t('preview.failed'));
-      });
-    return () => {
-      active = false;
-    };
-  }, [query, attempt, run]);
+  const newest = useCaptureRun(performance);
+  if (newest !== run) setRun(newest);
   return (
     <main className="preview-page" ref={page} aria-label={t('preview.windowTitle')}>
       {error !== '' ? (
@@ -86,9 +81,8 @@ export default function PreviewPage() {
             type="button"
             className="button button-secondary"
             onClick={() => {
-              setError('');
-              setSource(null);
-              setAttempt((current) => current + 1);
+              setPreviewError('');
+              void load.reload();
             }}
           >
             {t('preview.tryAgain')}
@@ -107,7 +101,7 @@ export default function PreviewPage() {
               alt={t('camera.liveFrameSelectedCamera')}
               frameSize={source.frameSize}
               onError={(error) =>
-                setError(error ? t('readiness.camera.error', { error }) : t('preview.failed'))
+                setPreviewError(error ? t('readiness.camera.error', { error }) : t('preview.failed'))
               }
             />
             <div className="preview-page-bar">

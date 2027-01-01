@@ -247,6 +247,10 @@ Priority: S (Should) · Milestone: M9 · Ref: 13 §1.2
 - **WHEN** the first read of a settings section fails, for example of the tracking or the trace settings (`web/src/settingsFollow.test.tsx`)
 - **THEN** the section shows the error, and shows its fields without the error after the next good read
 
+#### Scenario: Preview window
+- **WHEN** the first read of the preview window fails (`web/src/PreviewPage.test.tsx`)
+- **THEN** the window shows the error, and shows the camera image after the next good read without a press of "Try again"
+
 ### Requirement: NFR-USA-011 A number field takes a decimal comma
 Each number field SHALL accept a decimal comma that the user types or pastes, and SHALL show a decimal point in its place. The field SHALL NOT drop the comma without a message, because the value is then wrong by a factor of 10 or more. This SHALL NOT depend on the language of the browser.
 
