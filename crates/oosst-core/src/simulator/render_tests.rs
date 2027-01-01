@@ -230,3 +230,76 @@ fn fr_sim_001_a_spike_changes_one_frame() {
     let error = Scenario::from_json(&value.to_string()).expect_err("before the start");
     assert!(error.contains("camera.spikes.t_s"), "{error}");
 }
+
+/// The bytes of the simulated frames do not change: the golden datasets and
+/// the limits of the accuracy tests depend on them. The values come from
+/// the renderer of version 0.10.0, before the faster renderer. A change of
+/// this test is a change of `testdata/golden`.
+#[test]
+fn fr_sim_001_the_frames_are_the_frames_of_version_0_10_0() {
+    let flicker = json!({"flicker_hz": 120, "flicker_amplitude": 0.1, "blur_sigma": 2.3});
+    let mut changed = Vec::new();
+    for (name, patch, labels, expected) in [
+        ("base", json!({}), false, 0x324f_da28_454b_dec8),
+        (
+            "labels",
+            json!({"camera": {"roll_deg": 7.0}}),
+            true,
+            0x135e_4863_a448_64f2,
+        ),
+        (
+            "holes",
+            json!({"shots": {"count": 4, "fire_mode": "air", "holes": true},
+                   "orientation": {"rotate": 90, "mirror_v": true}}),
+            false,
+            0xc53e_8e1a_5d3e_d9bb,
+        ),
+        (
+            "flicker",
+            json!({"lighting": flicker}),
+            false,
+            0xf567_bf7e_db82_b902,
+        ),
+        (
+            "no blur, no noise",
+            json!({"lighting": {"blur_sigma": 0, "noise_sigma": 0}}),
+            false,
+            0x51c8_83a2_a0f0_67b3,
+        ),
+        (
+            "motion",
+            json!({"exposure_us": 9000}),
+            false,
+            0xcb2d_19d4_d32c_ad8c,
+        ),
+        (
+            "edge of a small image",
+            json!({"px_per_mm": 4.0, "resolution": [320, 240]}),
+            false,
+            0xc55c_cbfc_bc55_f6fa,
+        ),
+    ] {
+        let mut value: Value = serde_json::from_str(ACCURACY).expect("json");
+        for (key, field) in patch.as_object().expect("patch") {
+            value[key] = field.clone();
+        }
+        let scenario = Scenario::from_json(&value.to_string()).expect("scenario");
+        let ap = target(labels);
+        let path = Trajectory::new(&scenario, ap.black.diameter_mm);
+        let renderer = FrameRenderer::new(&scenario, &ap);
+        let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+        for cycle in &path.cycles()[..2] {
+            // The approach, the hold, and the time after the shot.
+            for offset_us in [-2_000_000, -1_700_000, -300_000, 400_000] {
+                let t_us = cycle.shot_us + offset_us;
+                for byte in renderer.render(&path, t_us, t_us as u64 / 10_000) {
+                    hash = (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
+                }
+            }
+        }
+        if hash != expected {
+            changed.push(format!("{name}: {hash:#018x}"));
+        }
+    }
+    assert!(changed.is_empty(), "changed frames: {changed:#?}");
+}
