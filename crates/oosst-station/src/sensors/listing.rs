@@ -299,6 +299,32 @@ pub async fn forget(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Selects the sensors of a restored library and forgets the others
+/// (FR-SET-009), as a start of the station does.
+pub async fn reload(state: &AppState) -> Result<(), String> {
+    // A hub has no sensors.
+    let Some(history) = state.history.clone().filter(|_| state.mode.has_devices()) else {
+        return Ok(());
+    };
+    let sensors = Arc::clone(&state.sensors);
+    let _change = sensors.change.lock().await;
+    let changing = Arc::clone(&sensors);
+    tokio::task::spawn_blocking(move || {
+        let stored = history.selected_sensors()?;
+        for device in changing.selected() {
+            if stored.get(&device.id) != Some(&device.selection) {
+                changing.forget(&device.id);
+            }
+        }
+        for (id, selection) in stored {
+            changing.select(&id, selection);
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
 fn not_found() -> ApiError {
     ApiError::new(StatusCode::NOT_FOUND, "not_found", "Sensor not found")
 }
