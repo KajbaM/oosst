@@ -18,11 +18,24 @@ interface Options {
 
 /** The charts that the lanes made. 100 px stand for 1 s, and 0 px for -2 s. */
 const plots = vi.hoisted(() => [] as { over: HTMLElement; draws: number; draw: () => void }[]);
+/** The labels that the lanes drew, with the alignment of each one. */
+const labels = vi.hoisted(() => [] as { text: string; x: number; y: number; align: string }[]);
+/** A canvas context with the state that the chart library leaves: the text ends at its position. */
+const leftContext = () => {
+  const state = {
+    textAlign: 'right',
+    fillText: (text: string, x: number, y: number) => labels.push({ text, x, y, align: state.textAlign }),
+    measureText: (text: string) => ({ width: 6 * text.length }),
+  };
+  return new Proxy(state, {
+    get: (target, key) => (key in target ? target[key as keyof typeof target] : () => undefined),
+  });
+};
 vi.mock('../pkg/oosst_wasm', () => ({}));
 vi.mock('uplot', () => ({
   default: class {
     over = document.createElement('div');
-    ctx = new Proxy({}, { get: () => () => undefined, set: () => true });
+    ctx = leftContext();
     bbox = { left: 0, top: 0, width: 300, height: 100 };
     draws = 0;
     options: Options;
@@ -144,5 +157,30 @@ describe('NFR-PERF-015 the playhead of a replay', () => {
     act(() => playhead.set(SHOT_US));
     expect(lines()).toHaveLength(1);
     expect(old.style.transform).toBe('');
+  });
+});
+
+describe('FR-REP-003 the labels of a lane', () => {
+  it('fr_rep_003_a_label_starts_at_its_line_and_two_labels_do_not_touch', () => {
+    const marked: Lane = {
+      ...lane('distance'),
+      // 100 px stand for 1 mm, so these lines are at 5, 11 and 80 px.
+      references: [
+        { value: -1.95, label: '9' },
+        { value: -1.89, label: '10' },
+        { value: -1.2, label: '8' },
+      ],
+      markers: [{ x: 0, label: 'Shot' }],
+    };
+    const props = { shotUs: SHOT_US, brush: null, onBrush: vi.fn(), onSeek: vi.fn() };
+    labels.length = 0;
+    act(() => root.render(<TimelineLanes lanes={[marked]} playhead={createPlayhead()} {...props} />));
+    const ratio = window.devicePixelRatio || 1;
+    expect(labels.slice(0, 4).map(({ text, x, align }) => [text, Math.round(x / ratio), align])).toEqual([
+      ['9', 4, 'left'],
+      ['10', 14, 'left'],
+      ['8', 4, 'left'],
+      ['Shot', 203, 'left'],
+    ]);
   });
 });

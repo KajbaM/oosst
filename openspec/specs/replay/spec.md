@@ -166,6 +166,10 @@ Priority: M (Must) · Milestone: M8 · Ref: 13 §6.2 · Origin: `docs/archive/04
 - **WHEN** the distance lane shows a shot on the 10 m Air Rifle target
 - **THEN** it has the ring reference lines of the live distance graph (the largest distance that still scores 10 and 9, from the core) with their score labels, and a marker at the shot time
 
+#### Scenario: Labels and height of a lane
+- **WHEN** two reference lines of a lane are less than one text height apart (`web/src/TimelineLanes.test.tsx`, `web/e2e/timelineLanes.spec.ts`)
+- **THEN** their labels are side by side, each label starts at its line, and a lane with one curve has no empty area below its time axis
+
 #### Scenario: Audio lane
 - **WHEN** the stored session has an audio envelope stream
 - **THEN** the audio lane shows the envelope level in dBFS over the shot window, with a marker at each sound onset and the decision (accepted or the rejection reason)

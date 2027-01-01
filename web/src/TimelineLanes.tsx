@@ -31,6 +31,9 @@ function drawOverlay(plot: uPlot, lane: Lane, brush: Range | null) {
   const ratio = devicePixelRatio || 1;
   context.save();
   context.font = `${11 * ratio}px sans-serif`;
+  // The chart library leaves the alignment of its axis labels.
+  context.textAlign = 'left';
+  context.textBaseline = 'alphabetic';
   if (brush) {
     const from = plot.valToPos(brush[0], 'x', true);
     const to = plot.valToPos(brush[1], 'x', true);
@@ -40,6 +43,9 @@ function drawOverlay(plot: uPlot, lane: Lane, brush: Range | null) {
   context.strokeStyle = canvasColor('var(--chart-mark)');
   context.fillStyle = chartColors().axis;
   context.setLineDash([4 * ratio, 4 * ratio]);
+  // The ring lines can be less than one text height apart. Then the next
+  // label goes to the right of the label before it.
+  let before: { y: number; right: number } | null = null;
   for (const reference of lane.references) {
     const y = plot.valToPos(reference.value, 'y', true);
     if (y < top || y > top + height) continue;
@@ -47,7 +53,9 @@ function drawOverlay(plot: uPlot, lane: Lane, brush: Range | null) {
     context.moveTo(left, y);
     context.lineTo(left + width, y);
     context.stroke();
-    context.fillText(reference.label, left + 4 * ratio, y - 3 * ratio);
+    const x: number = (before && Math.abs(before.y - y) < 12 * ratio ? before.right : left) + 4 * ratio;
+    context.fillText(reference.label, x, y - 3 * ratio);
+    before = { y, right: x + context.measureText(reference.label).width };
   }
   for (const marker of lane.markers) {
     const x = plot.valToPos(marker.x, 'x', true);
