@@ -108,7 +108,13 @@ pub fn aiming_context(
         .iter()
         .rposition(|sample| sample.t_us <= t_shot_us)
         .ok_or(AimingFailure::NotVisibleBefore)?;
-    let mut stalled_us = 0;
+    // The camera can also give no frame just before the shot.
+    let mut stalled_us = stall_time(
+        frames_us,
+        valid[last_before].t_us,
+        t_shot_us,
+        limits.gap_break_us,
+    );
     for index in (0..=last_before).rev() {
         let to = valid[index].t_us;
         if t_shot_us - to - stalled_us >= limits.required_us {
@@ -424,6 +430,11 @@ mod tests {
         // Frames without the target in the same gap: the gun left it.
         let away = |t: i64| !(150_000..260_000).contains(&t);
         assert_eq!(result(&stall, &away, 500_000), short);
+        // A stall that lasts until the shot does not count as tracking.
+        let until_shot: Vec<i64> = (0..=30).map(|k| k * PERIOD).collect();
+        assert_eq!(result(&until_shot, &all, 500_000), Ok(()));
+        let short_hold: Vec<i64> = (0..=29).map(|k| k * PERIOD).collect();
+        assert_eq!(result(&short_hold, &all, 500_000), short);
         // The gun left the target before a stall: only the time after counts.
         let raised = |t: i64| t >= 260_000;
         assert_eq!(result(&stall, &raised, 500_000), short);

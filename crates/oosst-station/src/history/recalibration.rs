@@ -755,4 +755,42 @@ mod tests {
         assert_eq!(stamp, oosst_core::VERSION);
         fixture.cleanup();
     }
+
+    /// A shot without a camera frame near its time has the last position
+    /// before it. A recompute uses the same sample, so a later change of
+    /// the calibration also moves this shot. An approximate position with
+    /// an older sample stays.
+    #[tokio::test]
+    async fn fr_shot_017_recompute_moves_a_shot_without_camera_frames() {
+        let fixture = session("no-frames", &[], "ended").await;
+        let stored = fixture.store.session(SESSION).expect("read");
+        let mut snapshot: Snapshot =
+            serde_json::from_value(stored.expect("session")["snapshot"].clone()).expect("snapshot");
+        // The last sample is at 12.9 s. Shot 11 has samples near it.
+        let shot = Arc::make_mut(snapshot.shots.last_mut().expect("shot 12"));
+        (shot.t_us, shot.pos_approx) = (12_950_000, true);
+        let request = SaveRequest::new(snapshot);
+        fixture.writer.commit(request).await.expect("saved");
+        let mut settings = oosst_core::settings::Settings::default();
+        settings.trace.interp_max_ms = oosst_core::settings::AutoOr::Value(20);
+        Connection::open(&fixture.path)
+            .expect("writer")
+            .execute(
+                "UPDATE session SET settings_json=?1",
+                [serde_json::to_string(&settings).expect("settings")],
+            )
+            .expect("settings of the session");
+        fixture
+            .recalibrate(json!({
+                "shot_number": 12, "scope": "session", "change": {"s_locked": 4.0}
+            }))
+            .await
+            .expect("recalibrated");
+        let shots = fixture.shots();
+        for (shot, pixels) in [(&shots[10], raw(11, 5)), (&shots[11], raw(12, 9))] {
+            let want = aim(&locked(4.0), pixels);
+            assert!(close((shot.0, shot.1), want), "{shot:?} {want:?}");
+        }
+        fixture.cleanup();
+    }
 }

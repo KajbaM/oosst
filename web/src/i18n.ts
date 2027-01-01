@@ -681,6 +681,9 @@ const en = {
   'shot.include': 'Include {shot} in statistics',
   'shot.excludedMark': 'Excluded',
   'shot.outsideMark': 'Outside',
+  'shot.approxMark': 'Approx.',
+  'shot.approxTitle':
+    'The position of this shot is approximate. The camera did not give the aim at the exact time of the shot, so the position is from the nearest image.',
   'shot.outsideTitle': 'This shot is outside its window. It counts with its score.',
   'shot.outsideZeroTitle': 'This shot is outside its window. It counts as 0.',
   'shot.excludedTitle': 'This shot is excluded from totals and statistics.',

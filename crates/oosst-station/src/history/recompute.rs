@@ -19,7 +19,10 @@ use super::{aim, analysis_shot, calibration, faces::Faces, read_points, rows, sc
 use crate::{session_actor::view::ShotInterp, ShotView, Snapshot};
 use oosst_core::{
     audio::FireKind,
-    geometry::{shot_position, AimTransform, InterpolationLimits, ShotPosition, TimedSample},
+    geometry::{
+        position_without_frames, shot_position, AimTransform, InterpolationLimits, ShotPosition,
+        TimedSample,
+    },
     metrics::{shot_metrics, MetricParams},
     session::{resummarize, Shot, ShotId, ShotScore},
 };
@@ -204,7 +207,15 @@ pub(super) fn rederive_positions(
             continue;
         };
         let recoil_scale = correct_recoil.then_some(px_per_mm);
-        let position = shot_position(&samples, shot.t_us, limits, recoil_scale);
+        let position = shot_position(&samples, shot.t_us, limits, recoil_scale).map(|position| {
+            // FR-SHOT-017: the live decision found no frame between the last
+            // sample and this shot, so the stored frames are not necessary.
+            let without_frames = position == ShotPosition::Unscored && shot.pos_approx;
+            without_frames
+                .then(|| position_without_frames(&samples, &[], shot.t_us))
+                .flatten()
+                .unwrap_or(position)
+        });
         // `aim.v1` keeps the low 16 bits of the frame seq: keep the high
         // bits of the stored record.
         let interp = position

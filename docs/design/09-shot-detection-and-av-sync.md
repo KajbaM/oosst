@@ -116,6 +116,8 @@ A candidate becomes an **accepted shot** only if it passes every **enabled** sta
 
 *Decided 2026-12-30 (project owner, FR-SHOT-017, `shot-after-missing-frames`).* G4 looks at the cause of a gap longer than `gap_break_ms`. Frames without the target show that the gun left it, so the tracking time starts again. Missing frames show nothing, for example when the computer is busy. A gap without frames of at most `trace.trace_gap_ms` thus does not start the time again, but its time does not count as tracking.
 
+*Added 2027-01-01 (FR-SHOT-017, `shot-in-missing-frames`).* The same rule applies when the camera gives no frame at the shot itself. Before, G4 passed, but the shot had no position within `interp_max_ms`, so the station rejected it with "Target not visible at trigger". Now the shot counts with the last position before it (§7 step 4). With G7 on, a cartridge shot still needs the recoil in the frames after the shot.
+
 *Decided 2026-12-16 (project owner, `21` Q-SHOT-8).* G4 and G5 stay on by default, so the default rejects handling noise and quieter neighbour shots. G6 is off by default, because the fingerprints now give the live or dry label (§5.1b). G7 keeps the former behaviour: it checks only cartridge shots.
 
 ### 5.1 Shot fingerprints and teach runs (FR-SHOT-005)
@@ -268,6 +270,7 @@ Each shot has its own old delay (*2026-12-23*, `history-delay-per-shot`): `t_sho
    **Recoil** (*added 2026-12-28, FR-SHOT-016*). With `trace.recoil_correction` on, a live shot can take its position from the path of the samples before the shot. See "Recoil between two frames" below.
 3. **Edge case**, a gap or only one side present: use the nearest valid sample within `interp_max_ms`. The shot gets the flag `pos_approx`.
 4. **No valid sample** within `interp_max_ms`: the shot is stored as `unscored` (normally prevented by G4). The UI prompts the user to delete it or place it manually.
+   **No camera frame at the shot** (*added 2027-01-01, FR-SHOT-017*). This case applies when the camera gave no frame between the last valid sample and t_shot. Then the position is this last sample, when it is at most 250 ms old (`MISSING_FRAMES_MAX_US`, `21` Q-SHOT-16). The shot gets the flag `pos_approx`. The sample after the gap is not used, because it can show the recoil. A recompute uses the same rule for a stored shot with `pos_approx`.
 5. The shot record stores t_shot, t_onset, av_offset_us, the bracketing sample sequence numbers and the interpolation weight. This makes the result reproducible.
 
 **Recoil between two frames** (*added 2026-12-28, FR-SHOT-016*). The shot leaves the gun before the muzzle flips. At 100 fps, the next frame is up to 10 ms after the shot, and the target can then be tens of millimetres away. An interpolation to this frame moves the shot in the direction of the recoil. The setting `trace.recoil_correction` corrects this:

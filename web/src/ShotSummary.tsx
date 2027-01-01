@@ -109,6 +109,11 @@ const ShotSummary = memo(function ShotSummary({
         <span className="last-shot-meta">
           <span className="last-shot-number">{last ? `#${shotLabel(last)}` : t('shot.noShot')}</span>
           {last?.inner_ten && <span className="x-badge">{t('shot.x')}</span>}
+          {last?.pos_approx && (
+            <span className="approx-mark" title={t('shot.approxTitle')}>
+              {t('shot.approxMark')}
+            </span>
+          )}
           {direction && (
             <span
               className="last-shot-direction"

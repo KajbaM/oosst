@@ -229,6 +229,33 @@ describe('FR-SES-006 FR-LIVE-003 display numbers in the live views', () => {
     expect(mark(4)).toBe('This shot is outside its window. It counts as 0.');
   });
 
+  it('fr_shot_017_an_approximate_position_has_a_mark', () => {
+    const [exact, approximate] = session();
+    const shots: Shot[] = [exact, { ...approximate, pos_approx: true }];
+    act(() => {
+      root.render(
+        createElement(
+          'div',
+          null,
+          createElement(ShotTable, {
+            shots,
+            metrics: null,
+            running: false,
+            mode: 'decimal',
+            onReplay: () => {},
+          }),
+          createElement(ShotSummary, { shots, phases: [], metrics: null, mode: 'decimal' }),
+        ),
+      );
+    });
+    const mark = (place: string) => host.querySelector<HTMLElement>(`${place} .approx-mark`);
+    expect(mark('tr[data-number="1"]')).toBeNull();
+    for (const place of ['tr[data-number="2"]', '.last-shot-card']) {
+      expect(mark(place)?.textContent).toBe('Approx.');
+      expect(mark(place)?.title).toContain('the position is from the nearest image');
+    }
+  });
+
   it('fr_met_009_a_column_in_tenths_of_a_ring_shows_a_score', () => {
     localStorage.setItem('oosst.v1.view.live.columns', JSON.stringify(['no', 'shift_best_tenths']));
     const [first] = session();

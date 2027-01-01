@@ -41,6 +41,10 @@ pub fn shot_time_us(t_onset_us: i64, av_offset_us: i64, shot_delay_us: i64) -> i
 /// Lower bound of the `auto` gap break, µs (appendix A `trace.gap_break_ms`).
 const GAP_BREAK_AUTO_MIN_US: i64 = 40_000;
 
+/// The largest age of the last valid sample that gives the position of a
+/// shot while the camera gives no frames, µs (FR-SHOT-017, Q-SHOT-16).
+pub const MISSING_FRAMES_MAX_US: i64 = 250_000;
+
 /// Errors of shot-position interpolation (FR-SHOT-008).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InterpolationError {
@@ -198,5 +202,32 @@ pub fn shot_position(
             }
         }
         _ => ShotPosition::Unscored,
+    })
+}
+
+/// The position of a shot that [`shot_position`] gives as `Unscored`, when
+/// the camera gave no frame at the shot (FR-SHOT-017, docs/09 §7).
+///
+/// The position is the last valid sample before the shot, at most
+/// [`MISSING_FRAMES_MAX_US`] old. The sample after the gap is not used,
+/// because it can show the recoil. `frames_us` has the times of all frames.
+/// A frame between the sample and the shot shows that the target was not
+/// visible: then there is no position. Both lists are sorted by time.
+pub fn position_without_frames(
+    samples: &[TimedSample],
+    frames_us: &[i64],
+    t_shot_us: i64,
+) -> Option<ShotPosition> {
+    let split = samples.partition_point(|s| s.t_us <= t_shot_us);
+    let last = samples[..split].last()?;
+    let seen = |t: &i64| *t > last.t_us && *t <= t_shot_us;
+    let age = i64::try_from(last.t_us.abs_diff(t_shot_us)).ok()?;
+    if age > MISSING_FRAMES_MAX_US || frames_us.iter().any(seen) {
+        return None;
+    }
+    Some(ShotPosition::Approx {
+        x: last.x,
+        y: last.y,
+        seq: last.seq,
     })
 }
