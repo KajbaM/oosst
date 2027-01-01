@@ -388,6 +388,8 @@ A **configurable grid** of panels. The layout is saved per client and includes t
 - A `viewer` sees the target and no calibration control.
 
 ### 5.3 Shot table columns
+*Added 2027-01-01 (`shot-in-missing-frames`, FR-SHOT-017).* A shot with `pos_approx` has the mark "Approx." after its number, and also in the last-shot card of the Live view. The tooltip tells the reason.
+
 Default visible columns, in classic style (definitions in `11-metrics-and-analytics.md` and `03-analysis-feature-set.md`):
 
 | Col | Content | Format |

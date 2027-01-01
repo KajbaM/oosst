@@ -188,7 +188,7 @@ Priority: M (Must) · Milestone: M3 · Ref: 09 §6.1 · Origin: `docs/archive/04
 - **THEN** both targets and the setting have 12 ms, then 5 ms, 0 and 9 ms, the other values of the versions stay, and a second start stores no version
 
 ### Requirement: FR-SHOT-008 Shot position by interpolation of raw detections at the shot time
-The station SHALL interpolate the shot position at `t_shot` linearly between the bracketing valid raw detections (u, v) when they are at most `gap_break` apart, and SHALL then transform it. With a gap or one side only, it SHALL use the nearest valid sample within `interp_max` with `pos_approx`. With no valid sample within `interp_max`, the core result SHALL be `Unscored`.
+The station SHALL interpolate the shot position at `t_shot` linearly between the bracketing valid raw detections (u, v) when they are at most `gap_break` apart, and SHALL then transform it. With a gap or one side only, it SHALL use the nearest valid sample within `interp_max` with `pos_approx`. With no valid sample within `interp_max`, the core result SHALL be `Unscored` (see also FR-SHOT-017).
 
 Priority: M (Must) · Milestone: M4 · Ref: 09 §7 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -450,7 +450,7 @@ Priority: C (Could) · Milestone: M10 · Ref: 09 §6.4 · Origin: `docs/archive/
 - **THEN** the monitor needs 10 new shots, and it can suggest again
 
 ### Requirement: FR-SHOT-017 Missing camera frames do not reject a shot
-The gate G4 SHALL NOT start the tracking time before a shot again for a gap in which the camera gave no frame, when the gap is not longer than `trace.trace_gap_ms`. The time of this gap SHALL NOT count as tracking. A gap longer than `trace.gap_break_ms` with frames that show no target SHALL start the tracking time again.
+A gap without camera frames of at most `trace.trace_gap_ms` SHALL NOT start the tracking time of G4 again, and its time SHALL NOT count as tracking. A gap longer than `trace.gap_break_ms` with frames that show no target SHALL start it again. A shot for which FR-SHOT-008 gives `Unscored` SHALL have the last valid sample before it with `pos_approx`, when this sample is at most 250 ms old and no frame came between them.
 
 Priority: M (Must) · Milestone: M9 · Ref: 09 §5
 
@@ -465,6 +465,18 @@ Priority: M (Must) · Milestone: M9 · Ref: 09 §5
 #### Scenario: Limits
 - **WHEN** a gap without frames is longer than `trace.trace_gap_ms`, or the time with a visible target before and after the gap is less than `shot.min_tracking_before_ms` (`crates/oosst-core/src/audio/context.rs`)
 - **THEN** G4 fails
+
+#### Scenario: No frame at the shot
+- **WHEN** the frames stop 200 ms before a sound and come again 120 ms after it, with the target at another place because of the recoil
+- **THEN** the station accepts the shot with the position of the last frame before it and `pos_approx` true, and the shot table and the last-shot card show the mark "Approx." (`web/src/shotNumbering.test.ts`)
+
+#### Scenario: No position at the shot
+- **WHEN** the last frame is 300 ms before the sound, or the frames in the gap show no target
+- **THEN** the station rejects the sound with `not_aiming`
+
+#### Scenario: A later calibration
+- **WHEN** the scale of a stored session changes from 2 to 4 px/mm, and its last shot has no frame near its time (`crates/oosst-station/src/history/recalibration.rs`)
+- **THEN** the shot has the position of the same frame with the new scale
 
 ### Requirement: FR-SHOT-016 Optional recoil correction of the shot position
 With `trace.recoil_correction` on (default off), a live shot SHALL take its position from the path of the samples before the shot when the next valid sample is more than 6 × the usual distance of the last 400 ms from this path, and more than 1 nominal mm. A dry shot, or fewer than 8 usual distances, SHALL use FR-SHOT-008 without change.

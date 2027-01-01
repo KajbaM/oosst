@@ -485,6 +485,14 @@ impl CameraSettingsStore {
             .then_some(calibration.transform.px_per_mm);
         let aim = oosst_core::geometry::shot_position(&valid, 0, limits, recoil_scale)
             .map_err(|error| format!("Interpolation failed: {error:?}"))
+            .map(|position| match position {
+                // The camera gave no frame at the shot (FR-SHOT-017).
+                oosst_core::geometry::ShotPosition::Unscored => {
+                    oosst_core::geometry::position_without_frames(&valid, &frames_us, 0)
+                        .unwrap_or(position)
+                }
+                position => position,
+            })
             .and_then(|position| {
                 let interp = crate::session_actor::view::ShotInterp::of(&position);
                 match position {

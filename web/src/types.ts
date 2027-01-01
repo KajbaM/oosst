@@ -25,6 +25,8 @@ export interface Shot {
   id?: number;
   episode_start_us?: number;
   timing_approx?: boolean;
+  /** The position is from the nearest sample, not from the exact time (docs/09 §7). */
+  pos_approx?: boolean;
   t_us: number;
   /** Stable record number (history key); see `display_number`. */
   number: number;

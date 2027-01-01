@@ -381,6 +381,33 @@ mod tests {
     }
 
     #[test]
+    fn fr_shot_017_no_frame_at_the_shot_gives_the_last_sample_before_it() {
+        // The camera gives no frame from 110 ms to 400 ms.
+        let s = samples(&[(100.0, 1.0, 2.0), (110.0, 3.0, 4.0), (400.0, 60.0, 9.0)]);
+        let frames: Vec<i64> = s.iter().map(|sample| sample.t_us).collect();
+        let last = Some(ShotPosition::Approx {
+            x: 3.0,
+            y: 4.0,
+            seq: 1,
+        });
+        // Also when the sample after the gap, in the recoil, is nearer.
+        for t_shot in [150_000, 360_000] {
+            assert_eq!(
+                shot_position(&s, t_shot, I_LIMITS, None).unwrap(),
+                ShotPosition::Unscored
+            );
+            assert_eq!(position_without_frames(&s, &frames, t_shot), last);
+        }
+        assert_eq!(position_without_frames(&s, &frames, 360_001), None);
+        assert_eq!(position_without_frames(&s, &frames, 99_000), None);
+        // A frame without the target before the shot: the gun left it.
+        let lost = [100_000, 110_000, 120_000, 400_000];
+        assert_eq!(position_without_frames(&s, &lost, 150_000), None);
+        // The same frame after the shot shows nothing about the shot.
+        assert_eq!(position_without_frames(&s, &lost, 115_000), last);
+    }
+
+    #[test]
     fn fr_shot_008_auto_limits_follow_appendix_a() {
         let auto = TraceSettings::default();
         // 100 fps: gap break max(40, 35) = 40 ms, interp max 25 ms (the I3 values).

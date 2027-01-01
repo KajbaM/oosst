@@ -1108,6 +1108,53 @@ mod tests {
         }
     }
 
+    /// The camera gives no frame at the shot, for example when the computer
+    /// is busy. The shot counts, with the position of the last frame before
+    /// it and the mark for an approximate position.
+    #[tokio::test]
+    async fn fr_shot_017_a_shot_while_the_camera_gives_no_frames_counts() {
+        let at = Instant::now();
+        // The frames stop at `last` ms and come again 120 ms after the shot.
+        let frames = |last: i64, target_in_gap: Option<bool>| {
+            let frames: Vec<_> = (-120..=30)
+                .map(|k| k * 10)
+                .filter(|&ms| target_in_gap.is_some() || ms <= last || ms >= 120)
+                .map(|ms: i64| {
+                    let offset = Duration::from_millis(ms.unsigned_abs());
+                    let arrival = if ms < 0 { at - offset } else { at + offset };
+                    let valid = ms <= last || ms >= 120 || target_in_gap == Some(true);
+                    // After the shot, the recoil moved the gun.
+                    let u = if ms > 0 { 90.0 } else { 48.0 };
+                    (arrival, u, 48.0, valid)
+                })
+                .collect();
+            camera::CameraSettingsStore::with_test_frames(&frames)
+        };
+        for (camera, accepted, text) in [
+            (frames(-200, None), true, "a gap of 320 ms"),
+            (frames(-300, None), false, "the last frame is too old"),
+            (
+                frames(-200, Some(false)),
+                false,
+                "frames without the target",
+            ),
+        ] {
+            let h = harness(camera, json!({}));
+            let mut decider = ShotDecider::default();
+            h.state.audio.inject_candidate(-10.0, at);
+            h.poll(&mut decider).await;
+            let events = h.events();
+            assert_eq!(events[0]["accepted"], accepted, "{text}: {}", events[0]);
+            if accepted {
+                assert_eq!(events[0]["pos_approx"], true, "{}", events[0]);
+                // The frame before the shot, not the frame in the recoil.
+                let metas = h.metas.lock().expect("metas");
+                let aim = metas[0].aim.expect("position").aim;
+                assert!(aim.x_mm.abs() < 1.0, "x {} mm", aim.x_mm);
+            }
+        }
+    }
+
     /// AT-SHOT-03 in the station: a click while the target is not tracked.
     #[tokio::test]
     async fn fr_shot_004_at_shot_03_not_aiming_from_camera_history() {

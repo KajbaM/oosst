@@ -2726,6 +2726,7 @@ td {
   font-style: italic;
 }
 .excluded-mark,
+.approx-mark,
 .window-mark {
   margin-left: 6px;
   padding: 0 4px;

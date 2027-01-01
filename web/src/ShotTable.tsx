@@ -211,6 +211,11 @@ const ShotTable = memo(function ShotTable({
               {t('shot.outsideMark')}
             </span>
           )}
+          {shot.pos_approx && (
+            <span className="approx-mark" title={t('shot.approxTitle')}>
+              {t('shot.approxMark')}
+            </span>
+          )}
         </>
       );
     if (key === 'd') return <span className="direction-cell">{shotDirection(shot)?.arrow ?? '·'}</span>;
