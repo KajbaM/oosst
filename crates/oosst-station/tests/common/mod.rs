@@ -65,6 +65,23 @@ pub async fn start_with_env(folder: &Path, args: &[&str], name: &str, value: &Pa
     spawn(command, folder, args).await
 }
 
+/// As [`start`], with each folder of the user in `folder`, so that the
+/// station cannot read the data of this computer. The library is
+/// `folder/oosst.db`, and the settings files are `folder/app-settings.json`
+/// and `folder/station-settings.json`.
+pub async fn start_isolated(folder: &Path, args: &[&str]) -> Station {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_oosst-station"));
+    command
+        .env("OOSST_HISTORY_PATH", folder.join("oosst.db"))
+        .env("OOSST_NO_TRAY", "1")
+        .env("HOME", folder)
+        .env("XDG_DATA_HOME", folder.join("data"))
+        .env("XDG_CONFIG_HOME", folder.join("config"))
+        .env("LOCALAPPDATA", folder.join("data"))
+        .env("APPDATA", folder.join("config"));
+    spawn(command, folder, args).await
+}
+
 /// The name of the station folder in the OS folders (docs/16 §2):
 /// `%LOCALAPPDATA%\OOSST` on Windows, `$XDG_DATA_HOME/oosst` else.
 #[allow(dead_code)]
@@ -126,16 +143,32 @@ pub async fn http(
     path: &str,
     body: Option<&Value>,
 ) -> Result<(u16, Vec<u8>), String> {
+    let body = body.map(Value::to_string).unwrap_or_default();
+    send(port, method, path, "application/json", body.as_bytes()).await
+}
+
+/// Sends the bytes of a file, for example to the import of a session file.
+pub async fn send_file(port: u16, path: &str, file: &[u8]) -> Result<(u16, Vec<u8>), String> {
+    send(port, "POST", path, "application/octet-stream", file).await
+}
+
+async fn send(
+    port: u16,
+    method: &str,
+    path: &str,
+    content_type: &str,
+    body: &[u8],
+) -> Result<(u16, Vec<u8>), String> {
     let mut stream = TcpStream::connect(("127.0.0.1", port))
         .await
         .map_err(|e| e.to_string())?;
-    let body = body.map(Value::to_string).unwrap_or_default();
-    let request = format!(
-        "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+    let head = format!(
+        "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\n\r\n",
         body.len()
     );
+    let request = [head.as_bytes(), body].concat();
     stream
-        .write_all(request.as_bytes())
+        .write_all(&request)
         .await
         .map_err(|e| e.to_string())?;
     // Read until the response is complete, not until the end of the

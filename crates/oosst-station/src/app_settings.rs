@@ -1001,6 +1001,28 @@ mod tests {
         }
     }
 
+    /// The settings file of each release has the name that the station looks
+    /// for, and each value is usable. `tests/release_upgrade.rs` compares
+    /// the values.
+    #[test]
+    fn nfr_data_002_settings_file_of_each_release_loads_by_its_name() {
+        let releases = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/releases");
+        let mut count = 0;
+        for entry in std::fs::read_dir(releases).unwrap() {
+            let folder = entry.unwrap().path();
+            let store = AppSettingsStore::load_with_fallback(
+                folder.join(FILE_NAME),
+                Some(folder.join(FILE_NAME_V1)),
+                None,
+            );
+            assert_eq!(store.load_error(), None, "{}", folder.display());
+            assert!(!store.first_start(), "{}", folder.display());
+            assert_eq!(store.current().station.lane_number, 7);
+            count += 1;
+        }
+        assert!(count >= 5, "{count} releases");
+    }
+
     #[test]
     fn fr_set_001_partial_file_is_completed_with_defaults() {
         let path = temp_path("settings.v1.json");
