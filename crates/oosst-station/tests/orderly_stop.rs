@@ -123,7 +123,17 @@ fn send_signal(station: &Running, signal: libc::c_int) {
 async fn nfr_rel_012_a_signal_closes_the_library() {
     for (name, signal) in [("term", libc::SIGTERM), ("hup", libc::SIGHUP)] {
         let folder = temporary_folder(name);
-        let command = Command::new(env!("CARGO_BIN_EXE_oosst-station"));
+        let mut command = Command::new(env!("CARGO_BIN_EXE_oosst-station"));
+        // A test run that `nohup` started ignores SIGHUP, and a child gets
+        // this from its parent.
+        // SAFETY: `signal` is async-signal-safe.
+        unsafe {
+            use std::os::unix::process::CommandExt as _;
+            command.pre_exec(|| {
+                libc::signal(libc::SIGHUP, libc::SIG_DFL);
+                Ok(())
+            });
+        }
         let (mut station, _) = station_with_session(command, &folder).await;
         assert!(folder.join("oosst.db-wal").exists());
         send_signal(&station, signal);

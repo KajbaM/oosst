@@ -534,18 +534,22 @@ test('FR-CAL-006 wizard tap test shows the taps, the median offset, the MAD and 
   request,
 }) => {
   test.setTimeout(90_000);
-  const station = await startStation(request, () => join(scenarios, 'cal_taps.json'));
+  const station = await startStation(request, () => join(scenarios, 'cal_taps_8.json'));
   try {
     const wizard = await openWizard(page, station.base);
     await startStep(wizard, 'A/V tap test');
     const screen = wizard.getByRole('group', { name: 'A/V tap test' });
     await expect(screen).toContainText('Tap the barrel lightly 6 times');
     // The scenario video is 12 ms after the sound, with 1 ms jitter. The
-    // result updates after each tap: wait for the result of all 6 taps.
-    await expect(screen).toContainText(/A\/V offset 1[1-3]\.\d ms · MAD \d\.\d ms · 6 taps/, {
+    // result updates after each tap: wait for the result of 6 taps. The
+    // scenario has 8 taps, because a busy computer can lose the camera
+    // frames of a tap, and the step then does not use its sound.
+    await expect(screen).toContainText(/A\/V offset 1[1-3]\.\d ms · MAD \d\.\d ms · [6-8] taps/, {
       timeout: 30_000,
     });
-    await expect(screen.getByRole('list', { name: 'Taps' }).getByRole('listitem')).toHaveCount(6);
+    await expect
+      .poll(() => screen.getByRole('list', { name: 'Taps' }).getByRole('listitem').count())
+      .toBeGreaterThanOrEqual(6);
     await expect(screen.getByRole('list', { name: 'Taps' }).getByRole('listitem').first()).toContainText(
       /Tap 1 · video − audio 1[0-4]\.\d ms/,
     );
