@@ -10,7 +10,10 @@ use rand_chacha::ChaCha8Rng;
 use rand_core::{Rng, SeedableRng};
 
 /// Supersampling factor per axis (docs/19 §2.3).
-const SUPERSAMPLE: u32 = 16;
+pub(crate) const SUPERSAMPLE: u32 = 16;
+
+/// Pixels farther than this from every edge need no supersampling, px.
+pub(crate) const EDGE_MARGIN_PX: f64 = 1.0;
 
 /// A white annulus drawn inside the black disk, centred on the disk.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -100,7 +103,7 @@ impl SynthParams {
     /// Distance from (x, y) to the nearest boundary of any shape; pixels
     /// farther than one pixel from every boundary need no supersampling.
     fn near_edge(&self, x: f64, y: f64) -> bool {
-        const MARGIN: f64 = 1.0;
+        const MARGIN: f64 = EDGE_MARGIN_PX;
         let dist = |cx: f64, cy: f64| libm::sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy));
         let d = dist(self.u, self.v);
         (d - self.r).abs() <= MARGIN
@@ -192,29 +195,36 @@ pub(crate) fn gaussian_blur_into(
         .collect();
     let norm: f64 = kernel.iter().sum();
     let kernel: Vec<f64> = kernel.into_iter().map(|k| k / norm).collect();
-    let clamp = |i: isize, n: usize| i.clamp(0, n as isize - 1) as usize;
-    tmp.clear();
-    tmp.resize(w * h, 0.0);
-    for y in 0..h {
-        for x in 0..w {
-            tmp[y * w + x] = kernel
-                .iter()
-                .enumerate()
-                .map(|(k, weight)| {
-                    weight * plane[y * w + clamp(x as isize + k as isize - radius, w)]
-                })
-                .sum();
-        }
-    }
     out.clear();
     out.resize(w * h, 0.0);
-    for y in 0..h {
-        for x in 0..w {
-            out[y * w + x] = kernel
-                .iter()
-                .enumerate()
-                .map(|(k, weight)| weight * tmp[clamp(y as isize + k as isize - radius, h) * w + x])
-                .sum();
+    tmp.clear();
+    if w == 0 || h == 0 {
+        return;
+    }
+    // Each pass adds one kernel weight to a complete row, so the compiler can
+    // use vector instructions. The order of the additions for one pixel is
+    // the order of the kernel: the result does not depend on the layout.
+    let add_row = |out: &mut [f64], weight: f64, row: &[f64]| {
+        for (sum, value) in out.iter_mut().zip(row) {
+            *sum += weight * value;
+        }
+    };
+    // The horizontal pass, and after it one input row with repeated edges.
+    let padding = kernel.len() / 2;
+    tmp.resize(w * h + w + 2 * padding, 0.0);
+    let (tmp, padded) = tmp.split_at_mut(w * h);
+    for (row, out) in plane.chunks_exact(w).zip(tmp.chunks_exact_mut(w)) {
+        padded[..padding].fill(row[0]);
+        padded[padding..padding + w].copy_from_slice(row);
+        padded[padding + w..].fill(row[w - 1]);
+        for (k, weight) in kernel.iter().enumerate() {
+            add_row(out, *weight, &padded[k..k + w]);
+        }
+    }
+    for (y, out) in out.chunks_exact_mut(w).enumerate() {
+        for (k, weight) in kernel.iter().enumerate() {
+            let y = (y + k).saturating_sub(padding).min(h - 1);
+            add_row(out, *weight, &tmp[y * w..(y + 1) * w]);
         }
     }
 }

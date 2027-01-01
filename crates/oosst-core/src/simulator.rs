@@ -275,6 +275,7 @@ pub fn simulator_aim(target: &Target, elapsed_us: i64) -> AimPosition {
     }
 }
 
+mod disk;
 pub mod render;
 pub mod scenario;
 pub mod script;

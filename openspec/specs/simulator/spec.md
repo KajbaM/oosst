@@ -42,6 +42,10 @@ Priority: M (Must) · Milestone: M4 · Ref: 19 §4 · Origin: `docs/archive/04-f
 - **WHEN** a scenario has a `camera.spikes` entry with the error (−12, 5) mm (`crates/oosst-core/src/simulator/render_tests.rs`)
 - **THEN** the target in the frame nearest to its time is at the place of the wrong aim, the two frames before and after it do not change, and a time outside the scenario is refused
 
+#### Scenario: The frames keep their bytes
+- **WHEN** the simulator renders frames of a scenario with ring lines, ring numbers, holes, motion blur, a flickering light or a quarter turn (`crates/oosst-core/src/simulator/render_tests.rs`, `crates/oosst-core/src/simulator/disk.rs`)
+- **THEN** each frame has the same bytes as the frame of version 0.10.0, so the golden datasets and the accuracy limits keep their meaning
+
 ### Requirement: FR-SIM-002 Ground-truth export for tests
 The station SHALL give the ground truth of the running scenario as an `oosst.sim.truth.v1` document at `GET /api/v1/simulator/truth`, with the planned shots, the sounds, the events, the A/V offset, the session origin and, on request, the sampled aim path.
 

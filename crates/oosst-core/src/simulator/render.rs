@@ -12,10 +12,11 @@
 //! seeded table. Motion blur is the mean coverage of several positions
 //! over the exposure time.
 
+use super::disk::{Disk, DiskScratch};
 use super::scenario::{seconds_to_us, ImageSpike, Scenario};
 use super::trajectory::Trajectory;
 use crate::geometry::{rotate, Orientation};
-use crate::vision::synth::{gaussian_blur_into, standard_normal, RingLine, SynthParams};
+use crate::vision::synth::{gaussian_blur_into, standard_normal, RingLine};
 use crate::{AimPosition, Target};
 use rand_chacha::ChaCha8Rng;
 use rand_core::SeedableRng;
@@ -116,7 +117,7 @@ struct HoleShape {
 /// the allocator (NFR-REL-002).
 #[derive(Clone, Debug, Default)]
 pub struct RenderScratch {
-    plane: Vec<f64>,
+    disk: DiskScratch,
     patch: Vec<f64>,
     blur_tmp: Vec<f64>,
     blurred: Vec<f64>,
@@ -138,7 +139,7 @@ pub struct FrameRenderer {
     numbers_extent_px: f64,
     px_per_mm: f64,
     radius_px: f64,
-    ring_lines: Vec<RingLine>,
+    disk: Disk,
     paper: f64,
     black: f64,
     blur_sigma: f64,
@@ -244,7 +245,7 @@ impl FrameRenderer {
             numbers_extent_px,
             px_per_mm: s,
             radius_px: black_mm / 2.0 * s,
-            ring_lines,
+            disk: Disk::new(black_mm / 2.0 * s, &ring_lines),
             paper: light.paper,
             black: light.black,
             blur_sigma: light.blur_sigma,
@@ -373,7 +374,6 @@ impl FrameRenderer {
         scratch: &mut RenderScratch,
         out: &mut Vec<u8>,
     ) {
-        let (w, h) = (self.width as usize, self.height as usize);
         let half = self.exposure_us / 2;
         let spike = self
             .spikes
@@ -402,31 +402,59 @@ impl FrameRenderer {
                 })
                 .collect()
         };
-        let mut plane = core::mem::take(&mut scratch.plane);
-        plane.clear();
-        plane.reserve(w * h);
-        for _ in 0..h {
-            plane.extend_from_slice(&self.background);
-        }
         let holes = self.holes_at(trajectory, t_mid_us);
-        self.draw_disk(&mut plane, &centres, &holes, scratch);
         let (flicker_hz, amplitude) = self.flicker;
-        if flicker_hz > 0.0 && amplitude != 0.0 {
+        let gain = (flicker_hz > 0.0 && amplitude != 0.0).then(|| {
             // The light level at mid-exposure scales the whole image.
             let phase = 2.0 * core::f64::consts::PI * flicker_hz * t_mid_us as f64 / 1e6;
-            let gain = 1.0 + amplitude * libm::sin(phase);
-            plane.iter_mut().for_each(|value| *value *= gain);
-        }
-        self.quantise_into(&plane, index, out);
-        scratch.plane = plane;
+            1.0 + amplitude * libm::sin(phase)
+        });
+        let light = Light {
+            gain,
+            noise_offset: (mix64(self.seed ^ mix64(index)) as usize) & (NOISE_LEN - 1),
+        };
+        self.draw_background(&light, out);
+        self.draw_disk(out, &light, &centres, &holes, scratch);
     }
 
-    /// Composites the motion-blurred, optically blurred disk coverage into
-    /// the bounding box of the disk and the numbers. `centres` are upright
+    /// Draws the frame without the disk into `out` (cleared first).
+    fn draw_background(&self, light: &Light, out: &mut Vec<u8>) {
+        let (w, h) = (self.width as usize, self.height as usize);
+        let row: Vec<f64> = self.background.iter().map(|v| light.scale(*v)).collect();
+        out.clear();
+        out.reserve(w * h);
+        if self.noise.is_empty() {
+            let row: Vec<u8> = row.iter().map(|value| quantise(*value)).collect();
+            for _ in 0..h {
+                out.extend_from_slice(&row);
+            }
+            return;
+        }
+        out.resize(w * h, 0);
+        let mut start = light.noise_offset;
+        for out in out.chunks_exact_mut(w) {
+            // The noise table is a ring: a row can have two parts.
+            let (mut out, mut row) = (out, row.as_slice());
+            while !out.is_empty() {
+                let noise = &self.noise[start..];
+                let part = out.len().min(noise.len());
+                let (first, rest) = out.split_at_mut(part);
+                for ((pixel, value), noise) in first.iter_mut().zip(row).zip(noise) {
+                    *pixel = quantise(*value + f64::from(*noise));
+                }
+                (out, row) = (rest, &row[part..]);
+                start = (start + part) & (NOISE_LEN - 1);
+            }
+        }
+    }
+
+    /// Draws the motion-blurred, optically blurred disk coverage into the
+    /// bounding box of the disk and the numbers. `centres` are upright
     /// positions; each upright pixel goes to its raw pixel.
     fn draw_disk(
         &self,
-        plane: &mut [f64],
+        out: &mut [u8],
+        light: &Light,
         centres: &[(f64, f64)],
         holes: &[AimPosition],
         scratch: &mut RenderScratch,
@@ -466,46 +494,21 @@ impl FrameRenderer {
             return;
         }
         let (pw, ph) = ((x1 - x0) as usize, (y1 - y0) as usize);
-        let shapes: Vec<SynthParams> = centres
-            .iter()
-            .map(|&(u, v)| SynthParams {
-                width: self.upright.0,
-                height: self.upright.1,
-                u,
-                v,
-                r: self.radius_px,
-                ring_lines: self.ring_lines.clone(),
-                ..SynthParams::default()
-            })
-            .collect();
-        let share = 1.0 / shapes.len() as f64;
         let mut patch = core::mem::take(&mut scratch.patch);
         patch.clear();
         patch.resize(pw * ph, 0.0);
-        for (row, y) in (y0..y1).enumerate() {
-            for (column, x) in (x0..x1).enumerate() {
-                patch[row * pw + column] = shapes
-                    .iter()
-                    .map(|shape| {
-                        let mut dark = shape.coverage(x as u32, y as u32);
-                        let (du, dv) = (x as f64 - shape.u, y as f64 - shape.v);
-                        // A number has the opposite colour of its background.
-                        if !self.numbers.is_empty() {
-                            let glyph = self.number_coverage(du, dv);
-                            dark = dark * (1.0 - glyph) + (1.0 - dark) * glyph;
-                        }
-                        // A hole is light in the black and dark on the paper.
-                        if !holes.is_empty() {
-                            let hole = Self::hole_coverage(&holes, hole_px, du, dv);
-                            let inside = libm::hypot(du, dv) <= self.radius_px;
-                            dark = dark * (1.0 - hole) + if inside { 0.0 } else { hole };
-                        }
-                        dark
-                    })
-                    .sum::<f64>()
-                    * share;
-            }
+        for &(u, v) in centres {
+            self.disk.add_coverage(
+                (x0, y0),
+                pw,
+                (u, v),
+                &mut scratch.disk,
+                &mut patch,
+                |y, row| self.draw_marks(row, x0, y, (u, v), &holes, hole_px),
+            );
         }
+        let share = 1.0 / centres.len() as f64;
+        patch.iter_mut().for_each(|dark| *dark *= share);
         if self.blur_sigma > 0.0 {
             gaussian_blur_into(
                 &patch,
@@ -519,35 +522,86 @@ impl FrameRenderer {
         }
         let contrast = self.black - self.paper;
         let stride = self.width as usize;
-        for (row, y) in (y0..y1).enumerate() {
-            for (column, x) in (x0..x1).enumerate() {
+        for (row, y) in patch.chunks_exact(pw).zip(y0..y1) {
+            for (dark, x) in row.iter().zip(x0..x1) {
                 // Quarter turns and mirrors map pixel centres to pixel centres.
                 let (u, v) = self
                     .orientation
                     .invert(x as f64, y as f64, self.width, self.height);
-                let index = libm::round(v) as usize * stride + libm::round(u) as usize;
-                plane[index] += contrast * patch[row * pw + column];
+                let (u, v) = (u as usize, v as usize);
+                let index = v * stride + u;
+                let value = light.scale(self.background[u] + contrast * dark);
+                let noise = self
+                    .noise
+                    .get((light.noise_offset + index) & (NOISE_LEN - 1))
+                    .map_or(0.0, |noise| f64::from(*noise));
+                out[index] = quantise(value + noise);
             }
         }
         scratch.patch = patch;
     }
 
-    fn quantise_into(&self, plane: &[f64], index: u64, out: &mut Vec<u8>) {
-        out.clear();
-        if self.noise.is_empty() {
-            out.extend(
-                plane
-                    .iter()
-                    .map(|value| libm::round(*value).clamp(0.0, 255.0) as u8),
-            );
+    /// Draws the ring numbers and the holes into one row of the coverage of
+    /// the disk with the centre (u, v). `holes` are offsets from the centre.
+    fn draw_marks(
+        &self,
+        row: &mut [f64],
+        x0: i64,
+        y: i64,
+        (u, v): (f64, f64),
+        holes: &[(f64, f64)],
+        hole_px: f64,
+    ) {
+        let dv = y as f64 - v;
+        // A number has the opposite colour of its background.
+        if !self.numbers.is_empty() {
+            for (dark, x) in row.iter_mut().zip(x0..) {
+                let glyph = self.number_coverage(x as f64 - u, dv);
+                *dark = *dark * (1.0 - glyph) + (1.0 - *dark) * glyph;
+            }
+        }
+        // A hole is light in the black and dark on the paper. Only the
+        // pixels near a hole change.
+        let reach = hole_px + 1.0;
+        if !holes.iter().any(|(_, hv)| libm::fabs(dv - hv) <= reach) {
             return;
         }
-        let offset = (mix64(self.seed ^ mix64(index)) as usize) & (NOISE_LEN - 1);
-        out.extend(plane.iter().enumerate().map(|(i, value)| {
-            let noise = f64::from(self.noise[(offset + i) & (NOISE_LEN - 1)]);
-            libm::round(*value + noise).clamp(0.0, 255.0) as u8
-        }));
+        for (dark, x) in row.iter_mut().zip(x0..) {
+            let du = x as f64 - u;
+            let is_near = |(hu, hv): &(f64, f64)| {
+                libm::fabs(du - hu) <= reach && libm::fabs(dv - hv) <= reach
+            };
+            if holes.iter().any(is_near) {
+                let hole = Self::hole_coverage(holes, hole_px, du, dv);
+                let inside = libm::hypot(du, dv) <= self.radius_px;
+                *dark = *dark * (1.0 - hole) + if inside { 0.0 } else { hole };
+            }
+        }
     }
+}
+
+/// The light and the noise of one frame.
+struct Light {
+    /// The light level of a flickering lamp (FR-PAR-011).
+    gain: Option<f64>,
+    /// The place of the first pixel in the noise table.
+    noise_offset: usize,
+}
+
+impl Light {
+    fn scale(&self, value: f64) -> f64 {
+        self.gain.map_or(value, |gain| value * gain)
+    }
+}
+
+/// The nearest grey level, as `libm::round(value).clamp(0.0, 255.0)`. This
+/// form has no branch and no overflow check, so the compiler can use vector
+/// instructions, also in the dev profile.
+#[inline(always)]
+fn quantise(value: f64) -> u8 {
+    let value = value.clamp(0.0, 255.0);
+    let whole = value as i32;
+    whole.wrapping_add(i32::from(value - f64::from(whole) >= 0.5)) as u8
 }
 
 /// Seed offset of the per-frame draws (A15).
@@ -561,4 +615,23 @@ pub fn frame_draws(seed: u64, index: u64) -> (f64, f64) {
     rng.set_stream(index);
     let uniform = crate::vision::synth::uniform(&mut rng, 0.0, 1.0);
     (uniform, standard_normal(&mut rng))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fr_sim_001_the_fast_rounding_gives_the_level_of_libm_round() {
+        let expected = |value: f64| libm::round(value).clamp(0.0, 255.0) as u8;
+        for level in -3..=258 {
+            let half = f64::from(level) + 0.5;
+            for value in [f64::from(level), half, half.next_down(), half.next_up()] {
+                assert_eq!(quantise(value), expected(value), "{value:e}");
+            }
+        }
+        for value in [-0.0, 1e300, -1e300, f64::INFINITY, f64::NEG_INFINITY] {
+            assert_eq!(quantise(value), expected(value), "{value:e}");
+        }
+    }
 }
