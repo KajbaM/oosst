@@ -7,14 +7,14 @@
 
 mod common;
 
-use common::{free_port, http, json_request, APP_FOLDER};
+use common::{free_port, http, json_request, Running, APP_FOLDER};
 use serde_json::json;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-fn station(exe: &Path, os: &Path, port: u16, args: &[&str]) -> Child {
-    Command::new(exe)
+fn station(exe: &Path, os: &Path, port: u16, args: &[&str]) -> Running {
+    let child = Command::new(exe)
         .args(["--no-tray", "--no-open", "--port", &port.to_string()])
         .args(args)
         .env_remove("OOSST_PORT")
@@ -30,7 +30,8 @@ fn station(exe: &Path, os: &Path, port: u16, args: &[&str]) -> Child {
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
-        .expect("station")
+        .expect("station");
+    Running(child)
 }
 
 async fn library_path(port: u16) -> PathBuf {
@@ -42,11 +43,6 @@ async fn library_path(port: u16) -> PathBuf {
     let (status, doc) = json_request(port, "GET", "/api/v1/data", None).await;
     assert_eq!(status, 200, "{doc}");
     PathBuf::from(doc["library_path"].as_str().expect("library path"))
-}
-
-fn stop(mut child: Child) {
-    let _ = child.kill();
-    let _ = child.wait();
 }
 
 #[tokio::test]
@@ -67,7 +63,7 @@ async fn nfr_inst_007_fr_set_001_portable_mode_and_data_dir() {
         library_path(port).await,
         os.join("data").join(APP_FOLDER).join("oosst.db")
     );
-    stop(child);
+    drop(child);
 
     // --portable: the settings and the library in data/ beside the binary.
     let port = free_port();
@@ -81,7 +77,7 @@ async fn nfr_inst_007_fr_set_001_portable_mode_and_data_dir() {
     )
     .await;
     assert_eq!(status, 200, "{body}");
-    stop(child);
+    drop(child);
     assert!(bin.join("data/settings.v2.json").is_file());
     assert!(!config.join("settings.v2.json").exists());
 
@@ -100,7 +96,7 @@ async fn nfr_inst_007_fr_set_001_portable_mode_and_data_dir() {
     let port = free_port();
     let child = station(&exe, &os, port, &[]);
     assert_eq!(library_path(port).await, chosen.join("oosst.db"));
-    stop(child);
+    drop(child);
 
     // station.portable moves only the library; the settings stay.
     std::fs::write(
@@ -112,7 +108,7 @@ async fn nfr_inst_007_fr_set_001_portable_mode_and_data_dir() {
     let port = free_port();
     let child = station(&exe, &os, port, &[]);
     assert_eq!(library_path(port).await, bin.join("data/oosst.db"));
-    stop(child);
+    drop(child);
     let _ = std::fs::remove_dir_all(&root);
 }
 

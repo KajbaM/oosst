@@ -27,6 +27,18 @@ impl Drop for Station {
     }
 }
 
+/// The child of a test that starts the station with its own command. A
+/// failed test does not leave it behind: such a station takes processor
+/// time from all later tests.
+pub struct Running(pub Child);
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
 /// The first port of the tests and the number of blocks. The ports are
 /// below the range that the OS uses for connections (from 32768 on Linux,
 /// from 49152 on Windows).

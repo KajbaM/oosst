@@ -5,7 +5,7 @@
 
 mod common;
 
-use common::{free_port, http, json_request};
+use common::{free_port, http, json_request, Running};
 use serde_json::json;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -25,7 +25,7 @@ async fn fr_set_001_stored_port_and_hub_settings_apply() {
         .to_string(),
     )
     .expect("settings file");
-    let mut child = Command::new(env!("CARGO_BIN_EXE_oosst-station"))
+    let child = Command::new(env!("CARGO_BIN_EXE_oosst-station"))
         .arg("--no-tray")
         .env_remove("OOSST_PORT")
         .env("OOSST_HISTORY_PATH", folder.join("oosst.db"))
@@ -35,6 +35,7 @@ async fn fr_set_001_stored_port_and_hub_settings_apply() {
         .stderr(Stdio::null())
         .spawn()
         .expect("station");
+    let child = Running(child);
     let deadline = Instant::now() + Duration::from_secs(30);
     while http(port, "GET", "/api/v1/info", None).await.is_err() {
         assert!(
@@ -61,7 +62,6 @@ async fn fr_set_001_stored_port_and_hub_settings_apply() {
     assert_eq!(status, 200, "{body}");
     let (_, doc) = json_request(port, "GET", "/api/v1/diagnostics", None).await;
     assert_eq!(doc["stream"]["hub"]["client_queue_bytes"], 2 << 20);
-    let _ = child.kill();
-    let _ = child.wait();
+    drop(child);
     let _ = std::fs::remove_dir_all(&folder);
 }
