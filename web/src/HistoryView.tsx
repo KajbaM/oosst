@@ -574,7 +574,7 @@ export default function HistoryView({
                     shooterNames={shooterNames}
                     controls={controls}
                     stored={stored}
-                    groupShown={shotNumber === null}
+                    groupShown={shotNumber === null && episodeNumber === null}
                     onShare={() => setSharing(true)}
                     onEdit={() => setEditing(true)}
                     onDelete={() => setConfirmDelete(true)}
@@ -636,6 +636,7 @@ export default function HistoryView({
                       detail={detail}
                       target={shownTarget ?? detail.target}
                       shotNumber={shotNumber}
+                      episodeShown={episodeNumber !== null}
                       selectedShot={selectedShot}
                       shot={shot}
                       counted={counted}

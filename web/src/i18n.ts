@@ -2172,6 +2172,7 @@ const en = {
   'history.statistics': 'Statistics',
   'history.shotReplay': 'Shot {recordLabel} replay',
   'history.sessionShotGroup': 'Session shot group',
+  'history.episodeReplay': 'Non-shot episode replay',
   'history.approximateVTiming': 'APPROXIMATE A/V TIMING',
   'history.recordingFollowThrough': 'RECORDING FOLLOW-THROUGH',
   'history.recordedData': 'RECORDED DATA',
