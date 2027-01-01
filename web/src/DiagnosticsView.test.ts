@@ -145,6 +145,20 @@ describe('FR-SET-010 diagnostics view', () => {
     expect(section('Browser')).not.toBeNull();
   });
 
+  it('fr_set_010_the_size_of_the_window_follows_a_turn_of_the_tablet', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('innerWidth', 820);
+    vi.stubGlobal('innerHeight', 1180);
+    await act(async () => root.render(createElement(DiagnosticsView)));
+    const browser = () => container.querySelector('[aria-label="Browser diagnostics"]')?.textContent;
+    expect(browser()).toContain('820×1180');
+    vi.stubGlobal('innerWidth', 1180);
+    vi.stubGlobal('innerHeight', 820);
+    await act(() => vi.advanceTimersByTimeAsync(1100));
+    expect(browser()).toContain('1180×820');
+    vi.useRealTimers();
+  });
+
   it('renders station sections with badges and copies the JSON', async () => {
     await act(async () => {
       root.render(createElement(DiagnosticsView));

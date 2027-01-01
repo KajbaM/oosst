@@ -41,9 +41,15 @@ function browserInfo() {
     storage_available: storageAvailable(),
     user_agent: navigator.userAgent,
     language: navigator.language,
+    wasm_core_version: wasmCoreVersion(),
+  };
+}
+
+/** The values that change while the page is open, for example after a turn of a tablet. */
+function windowInfo() {
+  return {
     device_pixel_ratio: window.devicePixelRatio,
     viewport: `${window.innerWidth}×${window.innerHeight}`,
-    wasm_core_version: wasmCoreVersion(),
   };
 }
 
@@ -115,7 +121,8 @@ export default function DiagnosticsView({
 }) {
   const { data: doc, error } = useLoad<StationDiagnostics>('/api/v1/diagnostics', { pollMs: POLL_MS });
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
-  const browser = useMemo(() => browserInfo(), []);
+  const fixedInfo = useMemo(() => browserInfo(), []);
+  const browser = { ...fixedInfo, ...windowInfo() };
   const [mode] = useUiMode();
 
   async function copy() {

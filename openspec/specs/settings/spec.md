@@ -409,6 +409,10 @@ Priority: S (Should) · Milestone: M9 · Ref: 14 §11 · Origin: `docs/archive/0
 - **WHEN** a client requests `GET /api/v1/about`, `/api/v1/about/license` and `/api/v1/about/third-party` (`crates/oosst-station/tests/about.rs`)
 - **THEN** the about data has the version, the core version, the library schema, the licence and the repository `https://github.com/KajbaM/oosst` (`21` A-REL-1), the licence text is the AGPL, and the third-party text answers 200 only when the installation has `THIRD_PARTY_LICENSES.txt`, else 404
 
+#### Scenario: Turn of the tablet
+- **WHEN** Diagnostics is open and the window changes from 820×1180 to 1180×820 (`web/src/DiagnosticsView.test.ts`)
+- **THEN** the Browser card and the copied diagnostics have the viewport 1180×820 after the next read
+
 #### Scenario: Log level applies at once
 - **WHEN** the owner changes `station.log_level` from `info` to `debug` in the Station settings form or with `PATCH /api/v1/settings/app` (`crates/oosst-station/tests/about.rs`)
 - **THEN** the station diagnostics show `log_level` `debug` at once, without a restart (apply `live`)
