@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Archive, ArchiveRestore, Pencil, Plus, Save, Trash2, Users } from 'lucide-react';
 import { errorMessage, requestDelete, requestJson } from './api';
+import { changedFields } from './changedFields';
 import DeleteConfirm from './DeleteConfirm';
 import { t } from './i18n';
 import type { Shooter, ShooterSide } from './types';
@@ -17,7 +18,11 @@ interface ShooterForm {
   dominant_eye: ShooterSide;
   birth_year: string;
   notes: string;
+  /** The stored values when the form opened; `null` for a new shooter. */
+  before: ShooterFields | null;
 }
+
+type ShooterFields = Pick<Shooter, 'name' | 'handedness' | 'dominant_eye' | 'birth_year' | 'notes'>;
 
 const emptyForm: ShooterForm = {
   id: null,
@@ -26,6 +31,7 @@ const emptyForm: ShooterForm = {
   dominant_eye: 'right',
   birth_year: '',
   notes: '',
+  before: null,
 };
 
 const sides: ShooterSide[] = ['right', 'left'];
@@ -78,7 +84,7 @@ export default function ShooterProfiles() {
     event.preventDefault();
     if (!form) return;
     const year = form.birth_year.trim();
-    const body = {
+    const fields: ShooterFields = {
       name: form.name,
       handedness: form.handedness,
       dominant_eye: form.dominant_eye,
@@ -86,19 +92,24 @@ export default function ShooterProfiles() {
       notes: form.notes,
     };
     const saved = form.id
-      ? await send(`/api/v1/shooters/${encodeURIComponent(form.id)}`, 'PATCH', body)
-      : await send('/api/v1/shooters', 'POST', body);
+      ? await send(
+          `/api/v1/shooters/${encodeURIComponent(form.id)}`,
+          'PATCH',
+          changedFields(form.before, fields),
+        )
+      : await send('/api/v1/shooters', 'POST', fields);
     if (saved) setForm(null);
   }
 
-  function edit(shooter: Shooter) {
+  function edit({ id, name, handedness, dominant_eye, birth_year, notes }: Shooter) {
     setForm({
-      id: shooter.id,
-      name: shooter.name,
-      handedness: shooter.handedness,
-      dominant_eye: shooter.dominant_eye,
-      birth_year: shooter.birth_year === null ? '' : String(shooter.birth_year),
-      notes: shooter.notes,
+      id,
+      name,
+      handedness,
+      dominant_eye,
+      birth_year: birth_year === null ? '' : String(birth_year),
+      notes,
+      before: { name, handedness, dominant_eye, birth_year, notes },
     });
   }
 

@@ -34,6 +34,10 @@ Priority: M (Must) · Milestone: M5 · Ref: 16 §4.1 · Origin: `docs/archive/04
 - **WHEN** the shooters are Tina, Črt and Ana, and a page shows a list of them (`web/src/nameOrder.test.ts`)
 - **THEN** the list has Ana, Črt and Tina in this sequence, in Settings, in the New session dialog, in the session details, in the filters of History and in the start list of the hub
 
+#### Scenario: Two browsers edit one profile
+- **WHEN** the form of a shooter or of an equipment profile is open, another browser changes the notes, and the user changes the name and saves (`web/src/profileSaves.test.tsx`)
+- **THEN** the page sends only the name, and the station keeps the notes of the other browser
+
 ### Requirement: FR-PRO-002 Equipment profiles
 The station SHALL store equipment profiles with the gun type, the camera, detection and audio settings, the fingerprints and the projectile override, and SHALL apply the current profile to each new session. The gun type SHALL give the fire mode of live shots. The station SHALL delete a profile only when it is not the current profile, and no session and no calibration version uses it.
 
