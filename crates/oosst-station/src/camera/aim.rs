@@ -64,6 +64,14 @@ impl CameraSettingsStore {
         });
     }
 
+    /// Makes the vision thread read the camera calibrations again. It looks
+    /// only for a new `Arc` of the versions (A4). Without this, a frame
+    /// between a new version and its camera calibration leaves the tracker
+    /// without a scale (FR-CAL-007 "New station").
+    pub(super) fn announce_calibrations(&self) {
+        self.versions.rcu(|versions| (**versions).clone());
+    }
+
     /// Writes the zero and a locked scale of a new current version to the
     /// camera calibration of the selected camera and the target, so the
     /// settings file agrees with the version (docs/10 §8). Does nothing
@@ -412,10 +420,19 @@ mod tests {
             .add_calibration("other", &params(4.0, None))
             .expect("add");
         assert!(store.calibration_for(camera, "other").is_none());
+        // The vision thread sees the new entry (FR-CAL-007).
+        let before = store.calibration_versions();
         store
             .add_calibration("other", &params(4.0, Some([1280, 720])))
             .expect("add");
         assert!(store.has_scale("other"));
+        let after = store.calibration_versions();
+        assert!(!Arc::ptr_eq(&before, &after));
+        // Another change of the settings does not build the tracker again.
+        store
+            .update(|settings| settings.selected_device_id = None)
+            .expect("update");
+        assert!(Arc::ptr_eq(&after, &store.calibration_versions()));
     }
 
     /// docs/10 §4.2: the locked scale of the current version gives the

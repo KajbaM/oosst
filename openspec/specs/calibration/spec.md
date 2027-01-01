@@ -331,6 +331,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 13 §7.5 · Origin: `docs/archive/04
 - **WHEN** the camera has no scale for the target, and the user starts the wizard with all steps (`crates/oosst-station/tests/calibration_wizard.rs`, `web/e2e/wizard.spec.ts`)
 - **THEN** the wizard starts a camera session, the steps up to the scale lock measure from the raw pixels, "Skip step" is not active at the scale lock, and after its accept the camera has a calibration and the session has aim points
 
+#### Scenario: Tracker scale after the first scale lock
+- **WHEN** a camera frame comes between the new calibration version and the new calibration of the camera (`crates/oosst-station/src/camera/aim.rs`)
+- **THEN** the tracker reads the calibration again at a later frame, and it uses the scale and the expected radius
+
 #### Scenario: Ready after the scale lock
 - **WHEN** the user of a new station accepts the scale lock in the wizard with all steps (`web/e2e/wizard.spec.ts`, `web/src/wizardAccept.test.ts`)
 - **THEN** the wizard says that the station is ready to measure shots and that the next steps are optional, "Stop wizard" becomes "Close wizard", and "Open the Live view" closes the wizard and shows the Live view

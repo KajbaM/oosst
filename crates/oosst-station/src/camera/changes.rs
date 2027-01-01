@@ -58,10 +58,14 @@ impl CameraSettingsStore {
                 })
                 .map_err(|error| format!("Could not persist camera settings: {error}"))?;
         }
+        let calibrated = settings.calibrations != former.calibrations;
         *self
             .settings
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = settings;
+        if calibrated {
+            self.announce_calibrations();
+        }
         saved();
         Ok(())
     }
