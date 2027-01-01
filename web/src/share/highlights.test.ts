@@ -52,6 +52,16 @@ describe('FR-REP-010 share image highlights', () => {
     expect(value('tens', 12)).toBe('12');
   });
 
+  it('fr_rep_010_one_thing_has_the_singular_word', () => {
+    const texts = [shot(1, 104)].flatMap((only) =>
+      sessionHighlights('s', [only], [], [], 'decimal')!.highlights.map((fact) => {
+        const { value, label } = highlightText(fact, 'decimal');
+        return `${value} ${label}`;
+      }),
+    );
+    expect(texts).toEqual(expect.arrayContaining(['1 ten', '1 inner ten', '1 shot']));
+  });
+
   it('fr_rep_010_decimal_integer_or_both_scores', () => {
     const shots = [101, 98, 107, 88].map((tenths, index) => shot(index + 1, tenths));
     const texts = (scores: 'decimal' | 'integer' | 'both') => {

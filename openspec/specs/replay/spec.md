@@ -345,6 +345,10 @@ Priority: S (Should) · Milestone: M8 · Ref: 11 §6.1, 13 §6.5
 - **WHEN** one session has the best average of the shooter, and another session has three shots of low score
 - **THEN** the first image has the headline "new personal best average", and the second one shows its best shot and its number of shots, without an average
 
+#### Scenario: One ten
+- **WHEN** a session has one shot, and this shot is an inner ten (`web/src/share/highlights.test.ts`)
+- **THEN** the facts are "1 ten", "1 inner ten" and "1 shot"
+
 #### Scenario: Decimal, integer or both scores
 - **WHEN** a session has the total 412.8 (396 points), and the user selects the headline "total" and then the scores "Decimal", "Integer" and "Decimal and integer"
 - **THEN** the headline is "412.8", "396" and "412.8 / 396"
