@@ -29,3 +29,7 @@ export function coordinationRange(offsetsMs: number[]): [number, number] | null 
   });
   return first >= 0 && last >= first ? [first, last] : null;
 }
+
+/** The shares from the lowest to the highest score: the chart library needs increasing x values. */
+export const ascending = <T extends { score: number }>(shares: T[]): T[] =>
+  [...shares].sort((a, b) => a.score - b.score);

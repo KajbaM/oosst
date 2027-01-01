@@ -45,3 +45,23 @@ export const pValueText = (value: number): string => (value < 0.001 ? '< 0.001' 
 /** Why `correlation_json` gave no r for `n` shots (FR-MET-006): too few shots, or equal values. */
 export const noCorrelationText = (n: number, min: number) =>
   n < min ? t('charts.needShots', { min, n }) : t('charts.equalValues');
+
+/** The x range of a bar chart with half a step at each end, so that the first and the last bar are complete. */
+export function barRange(x: number[]): [number, number] {
+  const steps = x.slice(1).map((value, index) => value - x[index]);
+  const half = Math.min(...steps.filter((step) => step > 0), Number.MAX_VALUE) / 2;
+  const space = half < Number.MAX_VALUE / 4 ? half : 0.5;
+  return [x[0] - space, x[x.length - 1] + space];
+}
+
+/**
+ * The y range of a bar chart. The length of a bar shows its value, so the
+ * axis starts at 0. Scores start at a full ring at least 0.5 below the
+ * lowest bar: from 0, the scores 9.1 and 9.9 would look equal.
+ */
+export function barHeights(series: { values: (number | null)[] }[], scores: boolean): [number, number] {
+  const values = series.flatMap((item) => item.values.filter((value) => value !== null));
+  const low = scores && values.length ? Math.max(0, Math.floor(Math.min(...values) - 0.5)) : 0;
+  const high = Math.max(...values, low);
+  return [low, high > low ? high + (high - low) * 0.05 : low + 1];
+}

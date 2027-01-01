@@ -1,6 +1,8 @@
 import { expect, it } from 'vitest';
 import {
   axisNumbers,
+  barHeights,
+  barRange,
   chartNumber,
   legendNumber,
   noCorrelationText,
@@ -49,4 +51,17 @@ it('fr_rep_006: a missing correlation has its true reason', () => {
   expect(noCorrelationText(4, 5)).toBe('A correlation needs at least 5 shots (4 now).');
   const equal = 'All values of one axis are equal, so there is no correlation.';
   expect([noCorrelationText(5, 5), noCorrelationText(60, 5)]).toEqual([equal, equal]);
+});
+
+it('fr_rep_006: a bar chart shows each bar completely and starts at a true base', () => {
+  expect(barRange([3, 5, 9])).toEqual([2, 10]);
+  expect(barRange([5])).toEqual([4.5, 5.5]);
+  // Counts and shares start at 0.
+  expect(barHeights([{ values: [7, null, 100] }], false)).toEqual([0, 105]);
+  expect(barHeights([{ values: [0, 0] }], false)).toEqual([0, 1]);
+  // Two almost equal mean scores are almost equal bars.
+  const [low, high] = barHeights([{ values: [9.9, null] }, { values: [null, 9.91] }], true);
+  expect(low).toBe(9);
+  expect(high).toBeCloseTo(9.9555, 6);
+  expect(barHeights([{ values: [0, 10.9] }], true)[0]).toBe(0);
 });
