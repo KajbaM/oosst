@@ -151,7 +151,8 @@ export default function HistoryView({
   const exportSession = (session: SessionDetail) => ({
     snapshot: session.snapshot,
     started_utc: session.started_utc,
-    shooterName: session.snapshot.shooter_id ? shooterNames.get(session.snapshot.shooter_id) : undefined,
+    shooterName:
+      shooterNames.get(session.snapshot.shooter_id ?? '') ?? session.snapshot.shooter_name ?? undefined,
     disciplineName: session.snapshot.discipline_id
       ? disciplineNames.get(session.snapshot.discipline_id)
       : undefined,

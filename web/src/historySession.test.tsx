@@ -174,3 +174,11 @@ it('fr_par_014_an_empty_shot_delay_is_not_0', async () => {
   type('0');
   expect(apply().disabled).toBe(false);
 });
+
+it('fr_data_004_the_files_have_the_shooter_name_of_the_session', async () => {
+  // The shooter of a session from another computer is not in the library.
+  seen.snapshot = { shots: [shot(1)], shooter_id: 'shooter-7', shooter_name: 'Ana' };
+  await open();
+  expect(host.querySelector('.history-meta')?.textContent).toContain('Ana');
+  expect((seen.exported as { shooterName?: string }).shooterName).toBe('Ana');
+});
