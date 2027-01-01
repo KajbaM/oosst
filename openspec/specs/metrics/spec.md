@@ -87,6 +87,10 @@ Priority: S (Should) · Milestone: M8 · Ref: 11 §3 · Origin: `docs/archive/04
 - **AND** `shift_best_ms` = −480 and `shift_best_tenths` = 109
 - **AND** `release_quality` = 64.9 ± 0.5 with the default weights
 
+#### Scenario: Shot between two frames
+- **WHEN** the aim follows the MV4 trace with frames at 100 fps, and the shot comes 0.1 ms, 2.5 ms, 5 ms or 9.9 ms after a frame
+- **THEN** `rel_v_mm_s` = 10.0 ± 0.2, `rel_a_mm_s2` = 0 ± 1, `rel_dir_deg` = 90.0 ± 0.5 and `release_quality` = 64.9 ± 0.5, as for a shot at the time of a frame
+
 #### Scenario: Time since the last velocity reversal (MV14)
 - **WHEN** the aim moves as x = 2 sin(2π·t) mm, y = 0 for 2 s before the shot
 - **THEN** `rel_since_reversal_ms` = 250 ± 10

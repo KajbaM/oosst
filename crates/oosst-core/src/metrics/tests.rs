@@ -431,6 +431,51 @@ fn fr_met_003_mv12_release_constant_speed() {
     near(&metrics, "release_quality", 64.9, 0.5);
 }
 
+/// The shot time is almost never the time of a frame. The metrics of a
+/// constant motion do not depend on the time between the last frame and the
+/// shot.
+#[test]
+fn fr_met_003_release_between_two_frames_at_constant_speed() {
+    let shot_us = 2_000_000_i64;
+    for after_frame_us in [100, 2_500, 5_000, 9_900] {
+        let points: Vec<_> = (-200_i64..=20)
+            .map(|index| {
+                let t_us = shot_us - after_frame_us + index * 10_000;
+                let (x_mm, y_mm) = mv4((t_us - shot_us) as f64 / 1_000_000.0);
+                TracePoint {
+                    x_mm,
+                    y_mm,
+                    t_us,
+                    seq: (index + 200) as u64,
+                    break_before: index == -200,
+                    interpolated_join: false,
+                }
+            })
+            .collect();
+        let metrics = shot_metrics(
+            &points,
+            &target(),
+            &AnalysisShot {
+                x_mm: 5.0,
+                y_mm: 0.0,
+                score_int: 0,
+                score_tenths: 0,
+                inner_ten: false,
+                counted_int: None,
+                counted_tenths: None,
+            },
+            shot_us,
+            None,
+            (0.0, 0.0),
+            &MetricParams::default(),
+        );
+        near(&metrics, "rel_v_mm_s", 10.0, 0.2);
+        near(&metrics, "rel_a_mm_s2", 0.0, 1.0);
+        near(&metrics, "rel_dir_deg", 90.0, 0.5);
+        near(&metrics, "release_quality", 64.9, 0.5);
+    }
+}
+
 #[test]
 fn fr_met_003_mv14_time_since_reversal() {
     let points = trace_before_shot(2, |t| (2.0 * libm::sin(std::f64::consts::TAU * t), 0.0));

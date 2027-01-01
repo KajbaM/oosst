@@ -21,40 +21,52 @@ struct Segment {
     t1: i64,
     p0: AimPosition,
     p1: AimPosition,
+    velocity: (f64, f64),
 }
 
 impl Segment {
     fn dt_s(&self) -> f64 {
         (self.t1 - self.t0) as f64 / 1_000_000.0
     }
-    fn velocity(&self) -> (f64, f64) {
-        let dt = self.dt_s();
-        (
-            (self.p1.x_mm - self.p0.x_mm) / dt,
-            (self.p1.y_mm - self.p0.y_mm) / dt,
-        )
-    }
     fn speed(&self) -> f64 {
-        let (vx, vy) = self.velocity();
-        libm::hypot(vx, vy)
+        libm::hypot(self.velocity.0, self.velocity.1)
     }
 }
 
-/// The segments of W[start, end] that do not cross a break or a gap.
+/// The segments of W[start, end] that do not cross a break or a gap. The
+/// velocity is the difference of the smoothed positions divided by the
+/// difference of the mean times of their samples (docs/11 §3.2). When the two
+/// averages have the same samples, the velocity uses the two samples.
 fn segments(samples: &Samples<'_>, start: i64, end: i64, smoothing_ms: u32) -> Vec<Segment> {
-    let (within, smoothed) = smoothed_within(samples, start, end, smoothing_ms);
+    let (within, smoothed, mean_times) = smoothed_within(samples, start, end, smoothing_ms);
     within
         .windows(2)
-        .zip(smoothed.windows(2))
+        .zip(smoothed.windows(2).zip(mean_times.windows(2)))
         .filter(|(pair, _)| {
             let dt = pair[1].t_us - pair[0].t_us;
             !pair[1].break_before && dt > 0 && dt <= samples.gap
         })
-        .map(|(pair, p)| Segment {
-            t0: pair[0].t_us,
-            t1: pair[1].t_us,
-            p0: p[0],
-            p1: p[1],
+        .map(|(pair, (p, mean))| {
+            let (dx, dy, dt_us) = if mean[1] > mean[0] {
+                (
+                    p[1].x_mm - p[0].x_mm,
+                    p[1].y_mm - p[0].y_mm,
+                    mean[1] - mean[0],
+                )
+            } else {
+                (
+                    pair[1].x_mm - pair[0].x_mm,
+                    pair[1].y_mm - pair[0].y_mm,
+                    (pair[1].t_us - pair[0].t_us) as f64,
+                )
+            };
+            Segment {
+                t0: pair[0].t_us,
+                t1: pair[1].t_us,
+                p0: p[0],
+                p1: p[1],
+                velocity: (dx / dt_us * 1_000_000.0, dy / dt_us * 1_000_000.0),
+            }
         })
         .collect()
 }
@@ -159,14 +171,14 @@ impl ShotAnalyzer for Release {
         out.number(
             "rel_dir_deg",
             final_segment
-                .map(Segment::velocity)
+                .map(|segment| segment.velocity)
                 .filter(|(vx, vy)| *vx != 0.0 || *vy != 0.0)
                 .map(|(vx, vy)| direction_deg(vx, vy)),
         );
         out.number("rel_inward", rel_inward);
         let reversal = [
-            last_reversal(&all, |s| s.velocity().0),
-            last_reversal(&all, |s| s.velocity().1),
+            last_reversal(&all, |s| s.velocity.0),
+            last_reversal(&all, |s| s.velocity.1),
         ]
         .into_iter()
         .flatten()

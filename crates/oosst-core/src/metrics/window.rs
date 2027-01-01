@@ -179,7 +179,7 @@ pub(super) fn window(
             result.p10a5 += duration;
         }
     });
-    let (within, smoothed) = smoothed_within(samples, start, end, smoothing_ms);
+    let (within, smoothed, _) = smoothed_within(samples, start, end, smoothing_ms);
     for (index, pair) in within.windows(2).enumerate() {
         let dt = pair[1].t_us - pair[0].t_us;
         if pair[1].break_before || dt <= 0 || dt > samples.gap {
@@ -195,13 +195,16 @@ pub(super) fn window(
 /// The samples of W[start, end], with interpolated samples at the window
 /// edges, and their positions after the centred moving average of
 /// `smoothing_ms` (docs/11 §1). The kernel shrinks symmetrically at the
-/// window edges and does not cross a break.
+/// window edges and does not cross a break. The last list has the mean time
+/// of the samples of each average, in µs from `start`. This time is not the
+/// time of the sample when the samples in the kernel are not symmetric, for
+/// example for the last frame before the shot.
 pub(super) fn smoothed_within(
     samples: &Samples<'_>,
     start: i64,
     end: i64,
     smoothing_ms: u32,
-) -> (Vec<TracePoint>, Vec<AimPosition>) {
+) -> (Vec<TracePoint>, Vec<AimPosition>, Vec<f64>) {
     let smoothing_half_us = i64::from(smoothing_ms) * 500;
     let points = samples.points;
     let mut within: Vec<_> = samples
@@ -243,7 +246,7 @@ pub(super) fn smoothed_within(
         }
     }
     within.sort_by_key(|point| point.t_us);
-    let smoothed: Vec<_> = within
+    let (smoothed, mean_times) = within
         .iter()
         .enumerate()
         .map(|(index, point)| {
@@ -265,7 +268,7 @@ pub(super) fn smoothed_within(
                 right += 1;
             }
             let count = (right - left + 1) as f64;
-            AimPosition {
+            let position = AimPosition {
                 x_mm: within[left..=right]
                     .iter()
                     .map(|point| point.x_mm)
@@ -276,10 +279,15 @@ pub(super) fn smoothed_within(
                     .map(|point| point.y_mm)
                     .sum::<f64>()
                     / count,
-            }
+            };
+            let time_us: i64 = within[left..=right]
+                .iter()
+                .map(|point| point.t_us - start)
+                .sum();
+            (position, time_us as f64 / count)
         })
-        .collect();
-    (within, smoothed)
+        .unzip();
+    (within, smoothed, mean_times)
 }
 
 #[cfg(test)]
