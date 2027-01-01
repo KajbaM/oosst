@@ -109,3 +109,23 @@ it('fr_pro_001_a_save_can_remove_a_value', async () => {
   await save();
   expect(sent.map(({ body }) => body)).toEqual([{ birth_year: null }]);
 });
+
+it.each(pages)('fr_pro_001_fr_pro_002_a_text_typed_during_a_slow_save_of_the_%s_stays', async (_, page) => {
+  act(() => root.render(page));
+  await settle();
+  await press(container.querySelector('.settings-section-heading button')!.textContent!.trim());
+  typeText(name()!, 'Eva');
+  let answer: () => void = () => undefined;
+  slow = new Promise((done) => (answer = done));
+  await save();
+  typeText(name()!, 'Eva B.');
+  answer();
+  await settle();
+  expect(name()?.value).toBe('Eva B.');
+  // The first save made the profile, so the next one changes it.
+  await save();
+  expect(sent.map(({ method }) => method)).toEqual(['POST', 'PATCH']);
+  expect(sent[1].url).toMatch(/\/[se]$/);
+  expect(sent[1].body).toEqual({ name: 'Eva B.' });
+  expect(name()).toBeNull();
+});

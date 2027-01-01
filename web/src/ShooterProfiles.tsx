@@ -50,16 +50,16 @@ export default function ShooterProfiles() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  async function send(path: string, method: 'POST' | 'PATCH', body: object): Promise<boolean> {
+  async function send(path: string, method: 'POST' | 'PATCH', body: object): Promise<Shooter | null> {
     setBusy(true);
     setError('');
     try {
-      await requestJson<Shooter>(path, { method, body: JSON.stringify(body) });
+      const saved = await requestJson<Shooter>(path, { method, body: JSON.stringify(body) });
       await list.reload();
-      return true;
+      return saved;
     } catch (reason) {
       setError(t('shooters.saveError', { message: errorMessage(reason) }));
-      return false;
+      return null;
     } finally {
       setBusy(false);
     }
@@ -98,7 +98,9 @@ export default function ShooterProfiles() {
           changedFields(form.before, fields),
         )
       : await send('/api/v1/shooters', 'POST', fields);
-    if (saved) setForm(null);
+    // A text that the user typed during the save stays for the next save.
+    if (saved)
+      setForm((now) => (now === null || now === form ? null : { ...now, id: saved.id, before: fields }));
   }
 
   function edit({ id, name, handedness, dominant_eye, birth_year, notes }: Shooter) {
