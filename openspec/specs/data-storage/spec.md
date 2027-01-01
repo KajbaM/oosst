@@ -301,6 +301,10 @@ Priority: M (Must) · Milestone: M8 · Ref: 16 §7 · Origin: `docs/archive/04-f
 - **WHEN** the session shooter name contains a comma or a double quote
 - **THEN** the field is in double quotes, a double quote in it is doubled, and the line ends are CRLF
 
+#### Scenario: Shooter that is not in the library
+- **WHEN** a session from another computer has the shooter name "Ana", and the library does not have this shooter (`web/src/historySession.test.tsx`)
+- **THEN** the files, the PDF report and the share dialog get the name "Ana", as the heading of the session shows it
+
 #### Scenario: Trace CSV marks the gaps
 - **WHEN** the user exports the trace CSV of a shot whose trace has a gap
 - **THEN** each sample is one row with `shot, t_s, rel_s, x_mm, y_mm, flags, kind`, the first sample after the gap has the flag `break`, and `kind` separates sighter 1 from match shot 1
