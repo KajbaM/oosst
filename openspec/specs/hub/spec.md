@@ -507,6 +507,10 @@ Priority: S (Should) · Milestone: - · Ref: 12, 17 §3.7 · Origin: project own
 - **WHEN** 4 lanes are selected and the user clicks "End" (`web/src/hub/RangeBar.test.tsx`)
 - **THEN** the hub sends no command and asks; it sends the command after "End the selected lanes (4)", and no command after "Cancel"
 
+#### Scenario: Question without a selected lane
+- **WHEN** the hub asks after "End" and the user clears the selection or the selected lane goes away, and then the user selects another lane (`web/src/hub/RangeBar.test.tsx`)
+- **THEN** the hub does not show the question for the other lane
+
 ### Requirement: FR-HUB-006 Results board
 The hub SHALL show a results board with one row for each lane: the shooter, the discipline, the number of shots, the total score and the series scores, from the shot lists of the stations.
 

@@ -118,6 +118,35 @@ describe('FR-HUB-005 presets of the range bar', () => {
     expect(container.textContent).not.toContain('An ended session cannot continue');
   });
 
+  it('fr_hub_005_the_question_of_end_goes_with_the_selection', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(Response.json([]))),
+    );
+    const nothing = () => undefined;
+    const show = (selected: RangeLane[]) =>
+      act(async () => {
+        root.render(
+          <RangeBar
+            selected={selected}
+            total={2}
+            onSelectAll={nothing}
+            onClear={nothing}
+            onResult={nothing}
+          />,
+        );
+        await vi.advanceTimersByTimeAsync(10);
+      });
+    const question = 'An ended session cannot continue';
+    await show([lane('a')]);
+    const end = [...container.querySelectorAll('button')].find((item) => item.textContent === 'End')!;
+    act(() => end.click());
+    expect(container.textContent).toContain(question);
+    await show([]);
+    await show([lane('b')]);
+    expect(container.textContent).not.toContain(question);
+  });
+
   it('fr_hub_021_a_silent_lane_locks_the_commands_for_1_s_only', async () => {
     const answers: { name: string; resolve: (response: Response) => void }[] = [];
     vi.stubGlobal(

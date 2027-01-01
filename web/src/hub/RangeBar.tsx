@@ -66,6 +66,8 @@ export default function RangeBar({
   const newest = useRef(0);
   // An ended session cannot continue, so End asks first.
   const [ending, setEnding] = useState(false);
+  // Without a lane, the question ends: a later selection is not its answer.
+  if (ending && selected.length === 0) setEnding(false);
   const [result, setResult] = useState<RangeResult | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -172,7 +174,7 @@ export default function RangeBar({
       <div className="hub-range-row">
         {RANGE_COMMANDS.filter((name) => name !== 'session.new').map(commandButton)}
       </div>
-      {ending && selected.length > 0 && (
+      {ending && (
         <div className="hub-range-row" role="group" aria-label={t('hub.range.endQuestion')}>
           <span>{t('hub.range.endHelp')}</span>
           <button
