@@ -622,6 +622,28 @@ fn fr_met_008_a_short_episode_or_a_gap_has_no_steadiest_window() {
     assert_eq!(metrics(&points, 6_000_000), None);
 }
 
+/// An imported session can have an episode of 285 years (2^53 µs). The search
+/// then had 10^11 windows, and the station gave no answer.
+#[test]
+fn fr_met_008_long_time_without_samples_does_not_change_the_steadiest_window() {
+    let mut points = trace_before_shot(6, raise_hold_lower);
+    let params = MetricParams::default();
+    let metrics = |points: &[TracePoint], start_us, end_us| {
+        episode_metrics(points, &target(), start_us, end_us, &params).steadiest
+    };
+    let steadiest = metrics(&points, 0, 6_000_000);
+    assert!(steadiest.is_some());
+    let (before, after) = (-9_007_199_254_700_000, 9_007_199_254_700_000);
+    assert_eq!(metrics(&points, before, after), steadiest);
+    // The same hold again after a long time: the first one wins.
+    let mut again = points.clone();
+    for point in &mut again {
+        point.t_us += 1_000_000_000_000_000;
+    }
+    points.extend(again);
+    assert_eq!(metrics(&points, before, after), steadiest);
+}
+
 fn mv16(t: f64) -> (f64, f64) {
     let x = if t < -10.0 {
         500.0

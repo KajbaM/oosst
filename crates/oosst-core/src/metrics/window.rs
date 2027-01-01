@@ -37,6 +37,16 @@ impl<'a> Samples<'a> {
             .unwrap_or_default()
     }
 
+    /// The time of the first sample at or after `t_us`.
+    pub fn next_time(&self, t_us: i64) -> Option<i64> {
+        if self.ordered {
+            let index = self.points.partition_point(|point| point.t_us < t_us);
+            return self.points.get(index).map(|point| point.t_us);
+        }
+        let times = self.points.iter().map(|point| point.t_us);
+        times.filter(|time| *time >= t_us).min()
+    }
+
     /// Calls `f` for each sample that has weight in W[start, end], with its
     /// forward-hold duration (docs/11 §1, the AAP weights). Returns the
     /// covered time.

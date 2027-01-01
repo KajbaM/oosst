@@ -136,6 +136,10 @@ Priority: S (Should) · Milestone: M8 · Ref: 11 §3.4 · Origin: `docs/archive/
 - **WHEN** an episode is shorter than C, or no window of C has samples for 90 % of its time
 - **THEN** `steadiest` is `null`, and History shows "--" for its values
 
+#### Scenario: Very long time without samples
+- **WHEN** an imported session has an episode with 31 years between two samples, or an episode that starts 285 years before its first sample
+- **THEN** the station gives the metrics at once, the steadiest window is the same as without this time, and `hold_freq_hz` of the whole duration is `null` when its grid has more than 1 000 000 points
+
 #### Scenario: Episodes API
 - **WHEN** a client calls `GET /api/v1/sessions/{id}/episodes` for a saved session with a stored non-shot episode
 - **THEN** that episode row has `metrics` with `duration_s`, `control_ms`, `last`, `steadiest` and `whole`, and the last three each hold the §3.1 hold metric keys
