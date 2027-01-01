@@ -132,10 +132,23 @@ export function startLiveStation(on: { readonly current: LiveStationHandlers }, 
       if (active) retry();
     }, RETRY_MS);
   // FR-NET-010: `state` has only the last shots; this keeps the full list.
+  let newest: Snapshot | null = null;
+  /** `newest` at the start of the last read of the shot list. */
+  let beforeLoad: Snapshot | null = null;
   const liveShots = new LiveShots({
-    load: () => requestJson<Snapshot>('/api/v1/session'),
+    load: () => {
+      beforeLoad = newest;
+      return requestJson<Snapshot>('/api/v1/session');
+    },
     loaded: (loaded) => {
-      if (active) acceptSnapshot(loaded);
+      if (!active) return;
+      if (newest === null || newest === beforeLoad) acceptSnapshot(loaded);
+      // A `state` came during the read. It is the newer one, so the answer
+      // gives only the shots, and nothing when it is of another session.
+      else if (loaded.session_id === newest.session_id) {
+        const { shots, shots_offset, shots_revision } = loaded;
+        acceptSnapshot({ ...newest, shots, shots_offset, shots_revision });
+      }
     },
     // The missing shots come with a later try, also without a new message.
     failed: () => later(() => liveShots.gap(undefined)),
@@ -145,6 +158,7 @@ export function startLiveStation(on: { readonly current: LiveStationHandlers }, 
     on.current.notify({ tone: 'error', label: t('app.stationMessage'), key: 'station-error', text });
   const showLiveShots = () => on.current.onShots(liveShots.shots);
   const acceptSnapshot = (received: Snapshot) => {
+    newest = received;
     const next: Snapshot = { ...received, shots: liveShots.accept(received) };
     if (next.session_id !== sessionId || next.target_id !== targetId) {
       liveTrace.reset();
