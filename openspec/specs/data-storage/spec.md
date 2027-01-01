@@ -425,7 +425,7 @@ Priority: S (Should) · Milestone: M9 · Ref: 14 §11 · Origin: `docs/archive/0
 - **THEN** its key `log` has the last lines of the log files, the oldest line first, and 512 KB at most
 
 ### Requirement: FR-DATA-010 Log files of the station
-The station SHALL write its log to files in the folder `logs` beside the library, also the lines from before it opens the library, an error that ends the start, and a panic. The files SHALL use 25 MB at most. A thread that logs SHALL NOT wait for the disk. The diagnostics SHALL show the lost lines and the last write error. The files SHALL NOT have the content of network messages.
+The station SHALL write its log to files in the folder `logs` beside the library, also the lines from before the library opens, a start error, and a panic. They SHALL use 25 MB at most. A thread that logs SHALL NOT wait for the disk or the standard output. The diagnostics SHALL show the lost lines and the last write error. The files SHALL NOT have the content of network messages.
 
 Priority: S (Should) · Milestone: M9 · Ref: 14 §11 · Origin: `docs/design/14` §11 (rotating files), 2026-12-24
 
@@ -452,6 +452,10 @@ Priority: S (Should) · Milestone: M9 · Ref: 14 §11 · Origin: `docs/design/14
 #### Scenario: Slow or full disk
 - **WHEN** the queue of the log is full, or the disk refuses a line
 - **THEN** the station continues, `station.log.lost_lines` of the diagnostics counts the line, and the Diagnostics view shows the section "Log" with a warning or the error also in the simple mode
+
+#### Scenario: Standard output that nobody reads
+- **WHEN** the reader of the standard output stops, for example a paused terminal or a log service, and the station logs more lines than the pipe takes (`crates/oosst-station/src/logging.rs`)
+- **THEN** no thread of the station waits; the log files have the lines, and the standard output has a line with the number of its lost lines when the reader continues
 
 #### Scenario: Content of network messages
 - **WHEN** the log level is `debug` or `trace` and a network library logs a message at this level

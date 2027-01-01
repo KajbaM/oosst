@@ -51,6 +51,7 @@ mod keep_awake;
 mod library_lock;
 mod locations;
 mod log_file;
+mod log_output;
 mod logging;
 mod mdns;
 mod network;

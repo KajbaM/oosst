@@ -86,6 +86,7 @@ Thread names (NFR-PERF-009). Each thread that the station starts has a name of a
 | `history-writer` | SQLite writer (T6) |
 | `sensor-N` | One selected external sensor (FR-SEN-001): open, read, new try after a loss. No thread runs while `sensors.enabled` is false |
 | `keep-awake` | Request to the operating system to stay awake (Windows, §10) |
+| `log-output` | Writer of the log on the standard output (§11) |
 | `log-writer` | Writer of the log files (§11) |
 | `mdns-events` | mDNS events |
 | `hub-mdns-browse` | Search for stations (hub) |
@@ -262,6 +263,7 @@ Client → WS cmd → server task (role check) → SessionInbox → T5 apply →
 - Structured logging (`tracing`) to the standard output and to log files (FR-DATA-010). `station.log_level` changes the level at runtime (FR-SET-010).
   - *Implementation (2026-12-24, `log_file.rs`):* the files are in `logs/` beside the library: `oosst.log` and the older files `oosst.1.log` (the newest) to `oosst.4.log`. A file gets the next age at 5 MB, so the files use 25 MB at most.
   - A thread that logs puts the line in a queue of 4096 lines and does not wait for the disk (A4). The thread `log-writer` writes the lines. It counts each line that the queue or the disk refuses; the diagnostics show the count and the last write error, and the log gets a line with the count (A10).
+  - *Added 2027-01-01.* The standard output has a queue of its own and the thread `log-output`. So a paused terminal, a slow log service or a busy disk does not stop a thread of the station. The output gets a line with the number of its lost lines; the log files have these lines.
   - The queue holds the lines from the start of the program. The writer starts when the station holds the lock of the library, so two stations never write the same file. The second start, and a dataset run (`replay`, `record-raw --simulate`), write no file.
   - An error that ends the start (for example a damaged library) and each panic are in the file. The end of the program waits up to 2 s for the writer.
   - The files have the levels `debug` and `trace` of the OOSST code only. A network library can log the content of a message at these levels, and a message can have the token of a client. The standard output has them.
