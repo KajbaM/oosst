@@ -158,6 +158,33 @@ fn changed_file(name: &str, change: &str) -> (std::path::PathBuf, Connection, st
 
 const V1_SESSION: &str = "01a1b256-0762-7213-94cc-9b31fb14ea9c";
 
+/// FR-DATA-005 "File from before an update": the automatic recompute is no
+/// change of the user, so the import has no question. A change of the user
+/// has a new `updated_utc`.
+#[test]
+fn fr_data_005_a_file_from_before_an_update_is_identical() {
+    let former = "UPDATE session SET computed_with='0.8.0', snapshot_json=
+        json_set(snapshot_json,'$.summary.total_tenths',1);";
+    let user = "UPDATE session SET updated_utc='2026-01-01T00:00:00.000Z';";
+    let other_content = "UPDATE session SET title='Other';";
+    for (change, expected) in [
+        (former.to_owned(), "identical"),
+        (format!("{former}{user}"), "conflict"),
+        (other_content.to_owned(), "conflict"),
+    ] {
+        let (path, mut connection, out) = changed_file("archive-update", &change);
+        let before = digest(&connection, "main", V1_SESSION).expect("digest");
+        let answer = import(&mut connection, &out, V1_SESSION, OnConflict::Ask).expect("import");
+        assert_eq!(answer["status"], expected, "{change}");
+        let after = digest(&connection, "main", V1_SESSION).expect("digest");
+        assert_eq!(before, after, "{change}");
+        drop(connection);
+        if let Some(folder) = path.parent() {
+            let _ = std::fs::remove_dir_all(folder);
+        }
+    }
+}
+
 /// FR-DATA-005 "Rows of other tables": a prepared file has a
 /// `paired_client` row and an `app_setting` row with a `session_id` column.
 /// The import adds the session, and no client and no setting.
