@@ -63,6 +63,11 @@ export function headlineTotals(
   return kind && summary ? (summary.by_kind[kind] ?? null) : null;
 }
 
+/** True when the session has sighters and no shot that is a result (FR-HIST-003). */
+function onlySighters(summary: SessionSummary): boolean {
+  return headlineKind(summary) === 'sighter' && Boolean(summary.by_kind.sighter?.shots);
+}
+
 function TotalsRows({ summary }: { summary: SessionSummary }) {
   return (
     <table className="summary-table">
@@ -145,6 +150,7 @@ export function SessionSummaryDialog({
         {summary ? (
           <>
             {SUMMARY_KINDS.some((kind) => summary.by_kind[kind]) && <TotalsRows summary={summary} />}
+            {onlySighters(summary) && <p className="dialog-hint">{t('session.onlySighters')}</p>}
             <dl className="summary-counts">
               <div>
                 <dt>{t('session.activeTime')}</dt>

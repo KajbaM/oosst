@@ -27,7 +27,7 @@ const hold = (number: number) => ({
   metrics: { duration_s: 8, control_ms: 1000, last: values, steadiest: values, whole: values },
 });
 
-describe('FR-SES-004 end summary of a session without shots', () => {
+describe('FR-SES-004 end summary of a session', () => {
   let host: HTMLDivElement;
   let root: Root;
   beforeEach(() => {
@@ -76,5 +76,37 @@ describe('FR-SES-004 end summary of a session without shots', () => {
     // The summary has no replay: the target is behind the dialog.
     expect(host.querySelector('.episode-list button')).toBeNull();
     expect(host.textContent).toContain('Rejected sounds: Phase closed 3');
+  });
+
+  it.each([
+    ['only sighters', { sighter: 10 }, true],
+    ['sighters and practice shots', { sighter: 5, practice: 10 }, false],
+    ['sighters and match shots', { sighter: 5, match: 10 }, false],
+    ['calibration shots', { calibration: 3 }, false],
+  ])('fr_ses_004 tells that sighters are no result: %s', async (_name, kinds, told) => {
+    const by_kind = Object.fromEntries(
+      Object.entries(kinds).map(([kind, shots]) => [
+        kind,
+        { shots, total_int: shots * 9, total_tenths: shots * 95, inner_tens: 0 },
+      ]),
+    );
+    const snapshot = {
+      session_id: 'free',
+      status: 'ended',
+      title: 'Free training',
+      summary: {
+        by_kind,
+        phases: [],
+        series: [],
+        deleted_shots: 0,
+        out_of_window_shots: 0,
+        active_us: 0,
+        paused_us: 0,
+      },
+    } as unknown as Snapshot;
+    await act(async () =>
+      root.render(<SessionSummaryDialog snapshot={snapshot} onClose={() => undefined} />),
+    );
+    expect(host.textContent?.includes('All shots are sighters.')).toBe(told);
   });
 });

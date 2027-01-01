@@ -113,6 +113,10 @@ Priority: M (Must) · Milestone: M5 · Ref: 12 §7 · Origin: `docs/archive/04-f
 - **WHEN** a session of the hold drill ends with 7 stored holds and no shot (`web/src/sessionSummary.test.tsx`)
 - **THEN** the summary has no empty table of totals, and it lists each hold with its duration, hold radius, hold ratio and sway frequency (FR-MET-008)
 
+#### Scenario: Session with only sighters
+- **WHEN** a free training ends with 10 sighters and no other shot (`web/src/sessionSummary.test.tsx`)
+- **THEN** the summary tells that sighters are not a result, and that the session has no value in Progress (FR-HIST-003)
+
 #### Scenario: Countdown of the discard
 - **WHEN** the user discards a session and the station sends no state message for 4 s (`web/src/Notifications.test.tsx`)
 - **THEN** the toast counts from 10 s to 6 s, and the next state message sets the time of the station
