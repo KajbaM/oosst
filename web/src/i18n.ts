@@ -2127,6 +2127,8 @@ const en = {
   'session.discardedEpisodes': 'Discarded episodes',
   'session.rejectedSounds': 'Rejected sounds: {rejected}',
   'session.noTotalsAvailable': 'No totals are available.',
+  'session.onlySighters':
+    'All shots are sighters. Sighters are not a result, so this session has no value in Progress.',
   'session.discardSession': 'Discard session',
   'session.keepSession': 'Keep session',
   'session.sessionDiscardedDeleted': 'Session discarded. The station deletes it in',

@@ -32,6 +32,6 @@ OOSST keeps the computer and its screen awake during the session, and for 10 min
 
 ## After the session
 
-The summary shows the totals per kind of shot. **Discard session** deletes the session after a confirmation. You can undo the discard for 10 s. Every saved session is in [History](history-and-replay.md).
+The summary shows the totals per kind of shot. When all shots are sighters, the summary tells you that the session has no value in **Progress**. **Discard session** deletes the session after a confirmation. You can undo the discard for 10 s. Every saved session is in [History](history-and-replay.md).
 
 If the computer or the station stops during a session, the session is in History as **recovered** with all saved shots.
