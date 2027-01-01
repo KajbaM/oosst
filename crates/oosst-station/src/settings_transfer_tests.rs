@@ -127,6 +127,35 @@ fn fr_set_011_a_second_import_of_a_renamed_profile_adds_nothing() {
     assert_eq!(name, Some(format!("{} (imported)", "P".repeat(69))));
 }
 
+/// The same preset or profile two times in a file is one new item. Before,
+/// each export and import of such a file made the library longer.
+#[test]
+fn fr_set_011_an_item_two_times_in_the_file_is_added_once() {
+    let profile = |notes: &str| {
+        json!({"name": "Pistol", "gun_type": "air_pistol", "projectile_mm": 4.5,
+        "notes": notes, "camera": {}, "detection": {}, "audio": {}})
+    };
+    let preset = |name: &str| {
+        let mut document = presets::document("free_training").expect("preset");
+        document["name"] = json!(name);
+        document
+    };
+    let file = json!({"schema": EXPORT_SCHEMA, "settings": {},
+        "presets": [preset("A"), preset("B"), preset("A")],
+        "equipment": [profile(""), profile("club"), profile(""), profile("club")]});
+    let plan = plan(
+        &file,
+        &Settings::default(),
+        &[],
+        &[profile("match")],
+        oosst_core::audio::FireMode::Air,
+        None,
+    )
+    .unwrap_or_else(|problems| panic!("{problems:?}"));
+    assert_eq!((plan.presets.len(), plan.preset_skip), (2, 1));
+    assert_eq!((plan.profiles.len(), plan.profile_skip), (2, 2));
+}
+
 /// A12: a profile of an older station imports with its other values. The
 /// row of the station that made the file still has the former keys.
 #[test]
