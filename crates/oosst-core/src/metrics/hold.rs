@@ -232,6 +232,37 @@ pub(super) fn window_hold(
     extended_hold(samples, target, start, end, center, out);
 }
 
+/// The start of the window of `length_us` in [start, end] with the smallest
+/// hold radius (docs/11 §3.4). The windows start at steps of 1/10 of the
+/// length. A window with samples for less than 90 % of its time does not
+/// count. The first one wins when two are equal. `None` when the time is
+/// shorter than the length, or when no window counts.
+pub(super) fn steadiest_start(
+    samples: &Samples<'_>,
+    start: i64,
+    end: i64,
+    length_us: i64,
+) -> Option<i64> {
+    let step = (length_us / 10).max(1);
+    let mut best: Option<(f64, i64)> = None;
+    let mut from = start;
+    while from + length_us <= end {
+        let to = from + length_us;
+        let covered = samples.for_each_weighted(from, to, |_, _| {});
+        let radius = (covered * 10 >= length_us * 9)
+            .then(|| weighted_mean_position(samples, from, to))
+            .flatten()
+            .and_then(|center| mean_radius(samples, from, to, center));
+        if let Some(radius) = radius {
+            if best.is_none_or(|(least, _)| radius < least) {
+                best = Some((radius, from));
+            }
+        }
+        from += step;
+    }
+    best.map(|(_, from)| from)
+}
+
 /// The time-weighted mean position over W[start, end] (the AAP rule of
 /// docs/11 §2.4).
 pub(super) fn weighted_mean_position(

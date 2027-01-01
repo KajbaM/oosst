@@ -1617,6 +1617,8 @@ async fn fr_met_008_episodes_api_returns_hold_metrics() {
     let mr = |part: &str| metrics[part]["hold_mr_mm"].as_f64().expect("hold_mr_mm");
     assert!((mr("last") - 1.0).abs() <= 0.01, "{}", mr("last"));
     assert!((mr("whole") - 1.667).abs() <= 0.01, "{}", mr("whole"));
+    assert!((mr("steadiest") - 1.0).abs() <= 0.01, "{metrics}");
+    assert_eq!(metrics["control_ms"], 1000);
     assert!(metrics["whole"]["hold_ellipse_area_mm2"].is_number());
     drop(writer);
     drop(store);

@@ -100,7 +100,7 @@ Priority: S (Should) · Milestone: M8 · Ref: 11 §3 · Origin: `docs/archive/04
 - **THEN** each new key has a name, a unit, a number of decimals, a help text and the analyzer `core.hold` or `core.release`, and none of them is a default visible column
 
 ### Requirement: FR-MET-008 Hold metrics for non-shot episodes
-The system SHALL compute, for each stored non-shot episode, the hold metrics of docs/11 §3.1 over its last C ms and over its whole duration, and its duration. C SHALL be the control time of the last recompute of the session, or the schema default when there is none. `GET /api/v1/sessions/{id}/episodes` SHALL return these values with each episode.
+The system SHALL compute, for each stored non-shot episode, its duration and the hold metrics of docs/11 §3.1 over its last C ms, its steadiest C ms and its whole duration. C SHALL be the control time of the last recompute of the session, else the schema default. `GET /api/v1/sessions/{id}/episodes` SHALL return these values. History SHALL show the values of the steadiest C ms.
 
 Priority: S (Should) · Milestone: M8 · Ref: 11 §3.4 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -108,9 +108,17 @@ Priority: S (Should) · Milestone: M8 · Ref: 11 §3.4 · Origin: `docs/archive/
 - **WHEN** a stored non-shot episode lasts 3 s, with the aim on a circle of radius 2 mm for 2 s and then on a circle of radius 1 mm for 1 s (period 1 s), and C = 1000 ms
 - **THEN** the episode has `duration_s` = 3.00, a last-C `hold_mr_mm` of 1.00 ± 0.01 and a whole-duration `hold_mr_mm` of 1.667 ± 0.01
 
+#### Scenario: Hold between the way onto the target and the way off it
+- **WHEN** an episode has 1.5 s of movement onto the target, 3 s on a circle of radius 1 mm and 1.5 s of movement off the target, and C = 1000 ms (`crates/oosst-core/src/metrics/tests.rs`)
+- **THEN** the steadiest `hold_mr_mm` is 1.00 ± 0.01, and the last-C value is above 20, because it has the movement off the target
+
+#### Scenario: Short episode or missing frames
+- **WHEN** an episode is shorter than C, or no window of C has samples for 90 % of its time
+- **THEN** `steadiest` is `null`, and History shows "--" for its values
+
 #### Scenario: Episodes API
 - **WHEN** a client calls `GET /api/v1/sessions/{id}/episodes` for a saved session with a stored non-shot episode
-- **THEN** that episode row has `metrics` with `duration_s`, `last` and `whole`, and `last` and `whole` each hold the §3.1 hold metric keys
+- **THEN** that episode row has `metrics` with `duration_s`, `control_ms`, `last`, `steadiest` and `whole`, and the last three each hold the §3.1 hold metric keys
 
 #### Scenario: Shot episodes and episodes without samples
 - **WHEN** an episode belongs to a shot, or the station did not store its samples

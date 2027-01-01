@@ -1252,6 +1252,11 @@ body {
   max-height: 620px;
   aspect-ratio: 1;
 }
+.episode-note {
+  margin: 0 0 8px;
+  color: var(--n-60);
+  font-size: 12px;
+}
 .history-empty {
   padding: 20px 0;
   color: var(--n-60);

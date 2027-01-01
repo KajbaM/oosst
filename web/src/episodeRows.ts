@@ -17,7 +17,11 @@ export interface EpisodeRow {
   /** FR-MET-008 hold metrics; `null` for shot episodes and unstored ones. */
   metrics: {
     duration_s: number;
+    /** C: the length of the windows `last` and `steadiest`. */
+    control_ms: number;
     last: Record<string, number | boolean | null>;
+    /** The C ms with the smallest hold radius; `null` for a short episode. */
+    steadiest: Record<string, number | boolean | null> | null;
     whole: Record<string, number | boolean | null>;
   } | null;
 }
