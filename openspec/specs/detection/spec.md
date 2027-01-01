@@ -365,7 +365,7 @@ Priority: M (Must) · Milestone: - · Ref: 08 §4.2, §4.4
 - **THEN** `auto` uses no filter for the first image and the light filter for the second one
 
 ### Requirement: FR-DET-015 Full-frame search in two steps
-A full-frame search SHALL find possible discs in an image reduced by block means, and SHALL confirm at most 4 of them with the configured detector in areas of the full frame. The reduction SHALL keep the smallest permitted disc and at least 320 px of width. When these steps find nothing in a frame below 960 px in width, the detector SHALL search the full frame, in a camera stream at least each third time. The scale lock SHALL use the same search.
+A full-frame search SHALL find possible discs in an image of block means, and confirm at most 4 with the configured detector in the full frame. The reduction SHALL keep the smallest permitted disc and 320 px of width. Below 960 px in width, a search that finds nothing SHALL search the full frame. A camera stream without an accepted disc SHALL do this, and confirm each possible disc, at least each third time. The scale lock SHALL use this search.
 
 Priority: M (Must) · Milestone: - · Ref: 08 §3
 
@@ -385,6 +385,10 @@ Priority: M (Must) · Milestone: - · Ref: 08 §3
 - **WHEN** a 640×480 camera stream shows no disc, and then a disc that only the direct search finds (`crates/oosst-core/src/vision/search_tests.rs`)
 - **THEN** the direct search runs on each third frame, it finds the disc at most two frames after its first frame, and it then runs on each frame until the next miss
 - **AND** with an open debug view, the direct search runs on each frame without a find (`crates/oosst-station/tests/debug_channel.rs`)
+
+#### Scenario: Camera stream with wrong objects
+- **WHEN** a 640×480 camera stream with a locked scale shows four round objects that the gate refuses, and then a disc with less contrast takes the place of one of them (`crates/oosst-core/src/vision/search_tests.rs`)
+- **THEN** the search confirms 4 areas in the first frame and 2 areas in each later frame, it finds the disc at most two frames after its first frame, and the first search after the next loss confirms 4 areas
 
 ### Requirement: FR-DET-016 Noise filter in front of the detectors
 The fused detector SHALL filter the search area with a symmetric kernel before all methods, as `detector.noise_filter` selects: `off`, `light`, `strong` or `auto` (default). `auto` SHALL measure the noise in the search area and SHALL leave an image with a noise σ of 4 levels unchanged. The filter SHALL use one frame only. The preview, the image quality and a recording SHALL use the frame without the filter.

@@ -65,6 +65,8 @@ pub struct FrameSearch {
     global: D1,
     /// The full frames since the detector last found a disc in one.
     misses: Cell<u32>,
+    /// The stream frames since a confirmation last gave an accepted disc.
+    refused: Cell<usize>,
     scratch: RefCell<Scratch>,
 }
 
@@ -94,6 +96,7 @@ impl FrameSearch {
             local: d1(ThresholdMode::Adaptive),
             global: d1(ThresholdMode::Otsu),
             misses: Cell::new(0),
+            refused: Cell::new(0),
             scratch: RefCell::default(),
         }
     }
@@ -116,6 +119,15 @@ impl FrameSearch {
         let accepted = found.iter().any(|c| self.passes_gate(c, hints));
         self.misses.set(if accepted { 0 } else { 1 });
         found
+    }
+
+    /// The possible disc that this frame confirms beside the best one, or
+    /// `None` for all of them. In a room without the target, each frame of
+    /// a camera stream has the same wrong objects. After a frame without an
+    /// accepted disc, the others thus take turns (FR-DET-015).
+    fn turn(&self, possible: usize) -> Option<usize> {
+        let frames = self.refused.get().checked_sub(1)?;
+        Some(1 + frames % possible.saturating_sub(1).max(1))
     }
 
     /// The reduction for a frame `width` px wide: the largest power of two
@@ -306,8 +318,13 @@ impl Detector for SearchDetector<'_> {
         };
         let mut scratch = self.search.scratch.borrow_mut();
         self.search.find(frame, f, hints, &mut scratch);
+        let quiet = self.stream && purpose == Purpose::Find;
+        let turn = quiet.then(|| self.search.turn(scratch.all.len())).flatten();
         let mut confirmed: Vec<(bool, f64, Candidate)> = Vec::with_capacity(CONFIRM_MAX);
-        for c in &scratch.all {
+        for (place, c) in scratch.all.iter().enumerate() {
+            if place > 0 && turn.is_some_and(|turn| turn != place) {
+                continue;
+            }
             let half = self.search.roi_factor * hints.r_expected.unwrap_or(c.r).max(c.r);
             let area = Roi::around(c.u, c.v, half, frame.width, frame.height);
             let near = Hints {
@@ -330,6 +347,11 @@ impl Detector for SearchDetector<'_> {
                     break;
                 }
             }
+        }
+        if quiet {
+            let accepted = confirmed.iter().any(|(accepted, ..)| *accepted);
+            let frames = self.search.refused.get().saturating_add(1);
+            self.search.refused.set(if accepted { 0 } else { frames });
         }
         // D1 found nothing. In a small frame there is time for the other
         // methods of the detector, for example D3.
