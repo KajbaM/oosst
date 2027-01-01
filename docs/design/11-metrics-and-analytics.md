@@ -210,6 +210,8 @@ C is the control time of the last recompute of the session, or the schema defaul
 | `decimal_buckets` | Shot counts in half-point decimal buckets 10.5+, 10.0–10.4, 9.5–9.9, 9.0–9.4 and one bucket below 9.0 | — |
 | `series[]` | Per series (the series of the session, else 10 shots). `complete`: the series has at least the shots of its window, or the `series_size` shots of its preset phase (`12` §3.1, §4), else of the options. Values: shots, integer and decimal total, average, best, worst, X count, MPI, MR, ES | Series results |
 
+**Two targets** *(2027-01-01, `target-group-statistics`, FR-MET-004)*. In a session with a target swap (`12` §3.4), the coordinates of a shot belong to its target. So the values from `mpi_x` to `aim_accuracy` of this table use the shots on one target only. The statistics panel uses the target of the last shot of the scope and names it. The comparison and the mean radius of Progress also use the target of the last result shot. The end summary shows these values for each target. The scores, the totals and the times use all shots of the scope.
+
 **Directions** *(2027-01-01, `direction-averages`, FR-MET-005)*. `dir_deg` and `rel_dir_deg` start again after 360°, and `hold_ellipse_angle_deg` after 180°. The sum of such values has no meaning: shots at 359° and 1° are both at 12 o'clock, but the sum gives 180°. For a metric with the period P (`metrics::angles`):
 
 - mean = atan2(Σ sin φᵢ, Σ cos φᵢ) · P / 2π in [0, P), with φᵢ = 2π · vᵢ / P. When the directions cancel out (the length of the sum is at most 10⁻⁹ · n), there is no mean, and the aggregate is left out.

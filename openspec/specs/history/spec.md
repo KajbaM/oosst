@@ -151,6 +151,10 @@ Priority: S (Should) · Milestone: M8 · Ref: 11 §6 · Origin: `docs/archive/04
 - **WHEN** session A has 10 valid shots with the total 98.5 and session B has 10 valid shots with the total 95.0, and the user selects B in the Compare panel of A
 - **THEN** the panel shows the totals 98.5 and 95.0 and the difference +3.5, and the other session info values of both sessions
 
+#### Scenario: Session with two targets
+- **WHEN** a compared session has shots on two targets (`web/src/SessionCompare.test.tsx`)
+- **THEN** its totals use all result shots, and its group and aim values use only the shots on the target of its last result shot (FR-MET-004)
+
 #### Scenario: Metric means
 - **WHEN** the visible metric `aiming_time_s` has the means 6.0 s in A and 7.5 s in B
 - **THEN** the panel shows 6.0, 7.5 and −1.5 for `aiming_time_s`

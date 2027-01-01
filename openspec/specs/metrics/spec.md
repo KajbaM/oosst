@@ -31,7 +31,7 @@ Priority: M (Must) · Milestone: M1/M8 · Ref: 11 §2 · Origin: `docs/archive/0
 - **THEN** `aiming_time_s` of the shot is 12.0 ± 0.1 at the decision and after the follow-through, and equals the value of a read of the stored session
 
 ### Requirement: FR-MET-004 Group statistics for any scope
-The core SHALL compute the group statistics (MPI, extreme spread, mean radius, R50, SD x and y, minimum enclosing circle) for any scope of valid shots.
+The core SHALL compute the group statistics (MPI, extreme spread, mean radius, R50, SD x and y, minimum enclosing circle) for any scope of valid shots. The UI SHALL NOT make one group of shots on different targets.
 
 Priority: M (Must) · Milestone: M1 · Ref: 11 §4 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -42,6 +42,10 @@ Priority: M (Must) · Milestone: M1 · Ref: 11 §4 · Origin: `docs/archive/04-f
 #### Scenario: Trace group values in the UI
 - **WHEN** the user opens session statistics
 - **THEN** the UI shows the trace group values from the core for the selected scope
+
+#### Scenario: Scope with two targets
+- **WHEN** a session with a target swap has 2 shots on the first target and 2 shots on the second target, and the user opens the session statistics (`web/src/GroupStatistics.test.ts`)
+- **THEN** the number of shots and the totals use the 4 shots, the group and aim values use only the 2 shots on the second target, and a text names this target
 
 ### Requirement: FR-MET-009 Metric registry for the UI
 The core SHALL describe each metric in one registry (key, name, short name, unit, decimals, help), and the UI SHALL build its metric columns, selectors and charts from that registry only.

@@ -58,7 +58,7 @@ The code and the automatic tests of these items are complete, and their changes 
 
 | Test | Passes when | Requirements |
 |---|---|---|
-| Run a Raspberry Pi 4 at 640×480 and 100 fps without a target in the image, in a lit room with dark objects. In a dark room, it passed on 2026-12-31: 0 dropped frames in 5 minutes with a real camera. | 0 dropped frames. | FR-DET-015, FR-DET-018 |
+| Run a Raspberry Pi 4 at 640×480 and 100 fps without a target in the image, in a lit room with dark objects. In a dark room, it passed on 2026-12-31: 0 dropped frames in 5 minutes with a real camera. On 2027-01-01, a first session with a real camera lost 26 frames, and a second session lost 0 of 179 827 frames. The cause is not proven. From the next release, the log tells the processing time when a frame is lost (FR-CAP-016). | 0 dropped frames. | FR-DET-015, FR-DET-018 |
 | Run a range hub with 3 Raspberry Pi stations with cameras. On 2026-12-24, 1 hub, 2 simulated lanes and 1 simulated lane on a Raspberry Pi 4 passed: the spread of the start was 22 ms (limit 100 ms), and a lost lane came back by itself. | Each lane shows live values, a range command starts all lanes, and the hub collects each session. | FR-HUB-001 to FR-HUB-007 |
 
 ## Gaps found during implementation

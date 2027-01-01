@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { shotFace, shotsOnFace } from './sessionFace';
+import { groupScope, shotFace, shotsOnFace } from './sessionFace';
 import type { Shot, Target } from './types';
 
 const target = (id: string) => ({ id, name: id, default_projectile_diameter_mm: 4.5 }) as unknown as Target;
@@ -32,5 +32,15 @@ describe('fr_mod_008 face of a stored shot', () => {
     expect(numbers('precision', faces)).toEqual([1, 2, 4]);
     expect(numbers('rapid', faces)).toEqual([3, 4]);
     expect(numbers('rapid')).toEqual([1, 2, 3, 4]);
+  });
+
+  it('fr_met_004 takes the group values from the target of the last shot', () => {
+    const shots = ['precision', 'precision', 'rapid'].map(
+      (target_id, index) => ({ number: index + 1, target_id }) as Shot,
+    );
+    expect(groupScope(shots, faces)).toEqual({ name: 'rapid', shots: [shots[2]] });
+    expect(groupScope(shots.slice(0, 2), faces)).toEqual({ name: null, shots: shots.slice(0, 2) });
+    expect(groupScope(shots, undefined)).toEqual({ name: null, shots });
+    expect(groupScope([], faces)).toEqual({ name: null, shots: [] });
   });
 });

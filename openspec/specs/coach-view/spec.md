@@ -175,6 +175,10 @@ Priority: M (Must) · Milestone: M7 · Ref: 13 §5.2 · Origin: `docs/archive/04
 - **WHEN** the user presses MPI zero with the last 5 shots and the scope "from now"
 - **THEN** the station runs `calib.mpi_zero`, stores a calibration version, and moves later samples by the MPI offset
 
+#### Scenario: MPI zero after a target swap
+- **WHEN** a session has 1 shot on the first target and, after a target swap, 1 shot on the second target, and a client asks for an MPI zero of the last 2 shots or of the first shot (`crates/oosst-station/src/session_actor/tests_zero.rs`)
+- **THEN** the station refuses both, because each target has its own zero, and an MPI zero of the last shot uses only the shot on the second target
+
 #### Scenario: MPI zero of the former session
 - **WHEN** the panel shows the result of an MPI zero, and another session starts (`web/src/coach/calibrationPanel.test.tsx`)
 - **THEN** the panel does not show the result in the new session, also when the answer of the station arrives after the start

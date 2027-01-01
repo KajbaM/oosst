@@ -64,6 +64,38 @@ fn fr_cal_010_a_second_mpi_zero_of_the_same_shots_changes_nothing() {
     assert_eq!(mpi_zero(&mut actor, Session), 0.0);
 }
 
+/// Each target has its own zero (docs/12 §3.4), so the shots on the former
+/// target do not move the zero of the target in use.
+#[test]
+fn fr_cal_010_an_mpi_zero_uses_only_the_shots_on_the_target_in_use() {
+    use super::tests_phase_end::{timed_phases, PRECISION, RAPID};
+    let (sender, _events) = tokio::sync::broadcast::channel(1024);
+    let mut actor = Actor::new(sender);
+    let mut swap = spec("swap", PRECISION, "simulator");
+    swap.preset = Some(Box::new(timed_phases(&[PRECISION, RAPID])));
+    actor.new_session(swap).expect("session");
+    actor.set_manual_clock(0);
+    camera_shot(&mut actor, 1_000_000, 40.0).expect("precision shot");
+    actor.set_manual_clock(4_000_000);
+    actor
+        .apply_command(oosst_core::session::Command::ConfirmTargetSwap)
+        .expect("target change");
+    camera_shot(&mut actor, 6_000_000, 4.0).expect("rapid shot");
+    let from = zero(&actor);
+    let other = actor.snapshot.shots[0].id;
+    for (selection, code) in [
+        (MpiSelection::LastN(2), "invalid_state"),
+        (MpiSelection::ShotIds(vec![other]), "not_found"),
+    ] {
+        let refused = actor.mpi_zero(&selection, from, FromNow);
+        assert_eq!(refused.expect_err("other target").code, code);
+    }
+    let result = actor
+        .mpi_zero(&MpiSelection::LastN(1), from, FromNow)
+        .expect("MPI zero");
+    assert_eq!(result.correction.dx_mm, -4.0);
+}
+
 #[test]
 fn fr_cal_010_an_mpi_zero_can_use_shots_of_two_zeros() {
     let mut actor = actor();

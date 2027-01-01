@@ -614,6 +614,7 @@ export default function HistoryView({
                       ticked={overlay.ticked}
                       onScopeShots={setChartShots}
                       phases={detail.snapshot.summary?.phases}
+                      faces={detail.snapshot.faces}
                     />
                     <AnalysisCharts shots={chartShots} rows={metricRows?.rows ?? []} />
                     {sessionId && (
@@ -633,6 +634,7 @@ export default function HistoryView({
                       sessions={otherSessions}
                       shots={detail.snapshot.shots}
                       rows={metricRows?.rows ?? []}
+                      faces={detail.snapshot.faces}
                       onUseAsModel={setModelId}
                     />
                   </details>

@@ -1532,6 +1532,7 @@ const en = {
   'summary.groups.r50': 'R50 mm',
   'summary.groups.sd': 'SD X/Y mm',
   'summary.groups.session': 'Session',
+  'summary.groups.sessionFace': 'Session, {target}',
   'station.waiting': 'The station does not answer. The page tries again.',
   'station.noAnswer': 'The station does not answer. Check its power and the network.',
   'station.requestFailed': 'Request failed ({status})',
@@ -2741,6 +2742,8 @@ const en = {
   'stats.scope.phase': 'Phase {phase}',
   'stats.scope.ticked': 'Ticked shots',
   'stats.scope.empty': 'This scope has no shots.',
+  'stats.scope.oneFace':
+    'This scope has shots on more than one target. The group and aim values use only the shots on “{target}”. Select a phase to see the values of another target.',
   'stats.info': 'Session info',
   'stats.info.n': 'Shots',
   'stats.info.best': 'Best shot',

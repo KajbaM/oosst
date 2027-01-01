@@ -745,6 +745,8 @@ test('E2E-09 match preset phases, time limits, flag and zero policies, 25 m targ
     await expect(phase).toHaveText('Sighting series (duel)', { timeout: 10_000 });
     const rapid = await fireUntil(request, (shot) => shot.id > before);
     expect(rapid.target_id).toBe('issf_25m_rapid_fire_pistol');
+    await expect(phase).toHaveText('Rapid (duel) stage', { timeout: 15_000 });
+    await fireUntil(request, (shot) => shot.id > before && shot.kind === 'match');
     await expect(summary).toBeVisible({ timeout: 30_000 });
     const ended = await e2eSnapshot(request);
     expect(ended.status).toBe('ended');
@@ -753,6 +755,11 @@ test('E2E-09 match preset phases, time limits, flag and zero policies, 25 m targ
         shot.id > before ? 'issf_25m_rapid_fire_pistol' : 'issf_25m_precision_pistol',
       );
     }
+    // Each target has its own group (FR-MET-004).
+    await expect(summary.locator('tr[data-scope="session"] td:first-child')).toHaveText([
+      'Session, 25 m Precision / 50 m Pistol target (ISSF)',
+      'Session, 25 m Rapid Fire Pistol (ISSF)',
+    ]);
     await summary.getByRole('button', { name: 'Keep session' }).click();
   });
 });

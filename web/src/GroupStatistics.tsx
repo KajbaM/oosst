@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { Fragment, useMemo } from 'react';
 import { group_summary_json, session_statistics_json } from '../pkg/oosst_wasm';
 import {
   formatMetric,
@@ -9,7 +9,8 @@ import {
 import { t, tCount } from './i18n';
 import type { SessionStatistics, TraceGroupStatistics } from './sessionStatistics';
 import { resultShots, seriesShots, seriesTitle, type Phases } from './shotNumbers';
-import type { Shot } from './types';
+import { shotsOnFace } from './sessionFace';
+import type { Shot, Snapshot } from './types';
 import { fixed } from './decimalText';
 
 type GroupValues = SessionStatistics['group'];
@@ -177,28 +178,47 @@ export function SummaryStatistics({
   shots,
   metrics,
   phases,
+  faces,
 }: {
   shots: Shot[];
   metrics: MetricCollection | null;
   phases: Phases;
+  /** The targets of a session with a target swap: each has its own group. */
+  faces?: Snapshot['faces'];
 }) {
   const shotsJson = statisticsShotsJson(shots);
   // The session row has the result shots, as the totals (FR-SCO-005).
-  const resultJson = statisticsShotsJson(resultShots(shots));
+  const counted = resultShots(shots);
+  const resultJson = statisticsShotsJson(counted);
+  const facesJson = JSON.stringify(
+    (faces ?? [])
+      .map((face) => ({
+        name: face.target.name,
+        shots: statisticsShotsJson(shotsOnFace(counted, faces, face.target_id)),
+      }))
+      .filter((face) => face.shots !== '[]'),
+  );
   const rowsJson = metrics ? JSON.stringify(metrics.rows) : '';
   const result = useMemo(() => {
     try {
       const all = JSON.parse(session_statistics_json(shotsJson, rowsJson)) as SessionStatistics;
-      const statistics = JSON.parse(session_statistics_json(resultJson, rowsJson)) as SessionStatistics;
+      const statisticsOf = (json: string) =>
+        JSON.parse(session_statistics_json(json, rowsJson)) as SessionStatistics;
+      const statistics = statisticsOf(resultJson);
+      const used = JSON.parse(facesJson) as { name: string; shots: string }[];
+      const groups =
+        used.length > 1
+          ? used.map((face) => ({ name: face.name, statistics: statisticsOf(face.shots) }))
+          : [{ name: null, statistics }];
       const scoped = JSON.parse(shotsJson) as Shot[];
       const series = seriesShots(scoped, all).map(
         (members) => JSON.parse(group_summary_json(JSON.stringify(members))) as GroupValues,
       );
-      return { statistics, all: all.series, series };
+      return { statistics, groups, all: all.series, series };
     } catch (error) {
       return { error: error instanceof Error ? error.message : String(error) };
     }
-  }, [shotsJson, resultJson, rowsJson]);
+  }, [shotsJson, resultJson, facesJson, rowsJson]);
   if (!('statistics' in result) || !result.statistics) {
     return (
       <div className="settings-warning" role="alert">
@@ -230,11 +250,27 @@ export function SummaryStatistics({
                 group={group}
               />
             ))}
-            <GroupRow scope="session" label={t('summary.groups.session')} group={result.statistics.group} />
+            {result.groups.map(({ name, statistics }) => (
+              <GroupRow
+                key={name}
+                scope="session"
+                label={
+                  name === null
+                    ? t('summary.groups.session')
+                    : t('summary.groups.sessionFace', { target: name })
+                }
+                group={statistics.group}
+              />
+            ))}
           </tbody>
         </table>
       </div>
-      <TraceGroupTiles group={result.statistics.trace_group} />
+      {result.groups.map(({ name, statistics }) => (
+        <Fragment key={name}>
+          {name !== null && <p className="stats-empty">{name}</p>}
+          <TraceGroupTiles group={statistics.trace_group} />
+        </Fragment>
+      ))}
       <MetricAveragesTable metrics={result.statistics.metrics} loading={!metrics} />
     </section>
   );

@@ -8,6 +8,7 @@ import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { initSync } from '../pkg/oosst_wasm';
 import SessionCompare from './SessionCompare';
 import { sessionOption, type SessionChoice } from './sessionOption';
+import type { Snapshot } from './types';
 
 declare global {
   // React's act() environment flag for non-RTL tests.
@@ -98,4 +99,32 @@ it('fr_hist_007_sessions_with_one_title_have_different_texts', async () => {
   const time = new Date(later.started_utc).toLocaleTimeString([], { timeStyle: 'short' });
   expect(texts[1]).toContain(time);
   expect(sessionOption({ ...B, started_utc: 'damaged' })).toBe(B.title);
+});
+
+it('fr_met_004_the_group_of_a_session_with_two_targets_uses_one_target', async () => {
+  const on = (target_id: string, number: number, x_mm: number) => ({
+    ...shot,
+    id: number,
+    number,
+    x_mm,
+    target_id,
+  });
+  const shots = [on('a', 1, 0), on('a', 2, 2), on('b', 3, 100), on('b', 4, 104)];
+  const face = (id: string) => ({ target_id: id, projectile_mm: 5.6, target: { id, name: id } });
+  const faces = [face('a'), face('b')] as unknown as NonNullable<Snapshot['faces']>;
+  act(() =>
+    root.render(
+      <SessionCompare sessions={[B]} shots={shots} rows={[]} faces={faces} onUseAsModel={() => {}} />,
+    ),
+  );
+  act(() => {
+    select().value = 'b';
+    select().dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await wait();
+  const cells = [...table()!.querySelectorAll('tbody tr')].map((row) =>
+    [...row.querySelectorAll('th, td')].map((cell) => cell.textContent),
+  );
+  expect(cells.find((row) => row[0] === 'Shots')?.[1]).toBe('4');
+  expect(cells.find((row) => row[0] === 'Extreme spread (mm)')?.[1]).toBe('4.0');
 });

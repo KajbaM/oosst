@@ -178,7 +178,12 @@ export function SessionSummaryDialog({
               </div>
             </dl>
             {shots.length > 0 && (
-              <SummaryStatistics shots={shots} metrics={metrics} phases={summary.phases} />
+              <SummaryStatistics
+                shots={shots}
+                metrics={metrics}
+                phases={summary.phases}
+                faces={snapshot.faces}
+              />
             )}
             {shots.length === 0 && Boolean(snapshot.session_id) && (
               <EpisodeList sessionId={snapshot.session_id ?? ''} revision={snapshot.status} />
