@@ -17,12 +17,14 @@
 | Fire kind | **Live** or **Dry**: the label that OOSST gives each shot from its sound. |
 | Follow-through | What the gun does after the shot. OOSST records it after each shot. |
 | Follow-through window | The time after the shot that the follow-through values use (default 500 ms). |
+| Hub | A computer that shows all lanes of a range on one screen. See [Run a range with the hub](use/range-hub.md). |
+| Lane | One shooting position of a range. Each lane has its own station. |
 | Live fire | Training with ammunition on a range. |
 | Metric | A value that OOSST calculates from your trace and your shot, for example the aiming time. See the [metrics reference](use/metrics-reference.md). |
 | MPI | Mean point of impact: the centre of a group of shots. |
 | Pre-shot window | A time window that stops at the shot. The control time is the main pre-shot window. |
 | Preset | A session mode, for example a match with sighting and timed series. |
-| Replay | OOSST plays a recorded trace again, at any speed. |
+| Replay | OOSST plays a recorded trace again, slower or faster if you want. |
 | Ring width | The distance between two ring lines of the target. On the decimal scale, one ring width is 1.0 point. |
 | Scale | How many pixels of the camera image are one millimetre on the target. |
 | Series | A group of shots that counts together, for example 10 shots. |
