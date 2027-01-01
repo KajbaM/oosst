@@ -70,6 +70,10 @@ Priority: M (Must) · Milestone: M5–M9 · Ref: 14 §6, 19 §6 · Origin: `docs
 - **WHEN** the user sets the minimum radius of the disc from 0.8 % to 0.1 % and at once the maximum to 0.5 %, and the station answers the first change late (`web/src/pendingEdits.test.tsx`)
 - **THEN** the browser sends the second change after the answer to the first one, the station accepts both, and a refused change does not stop the change after it
 
+#### Scenario: Two clients change settings
+- **WHEN** a tap test stores a new A/V offset, and another client changes the detection threshold before the camera, the sound input and the session have the offset (`crates/oosst-station/src/ws_settings_race_tests.rs`)
+- **THEN** the camera, the sound input and the session use both new values, as `GET /api/v1/settings/app` shows them
+
 #### Scenario: New default after an update
 - **WHEN** the station loads a settings file of 0.8.6 with each value, where `gate.radius_pct` is the former default 8 and `gate.jump_pct` is 0.9 (`crates/oosst-station/src/app_settings.rs`)
 - **THEN** `gate.radius_pct` has the new default, `gate.jump_pct` stays 0.9, and the log names each key that changed
