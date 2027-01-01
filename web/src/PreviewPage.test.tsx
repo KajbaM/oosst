@@ -16,6 +16,8 @@ let root: Root;
 /** The station refuses the reads of the page. */
 let down: boolean;
 let streams: number;
+/** The selected camera of the station. */
+let selected: string | null;
 
 const wait = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms));
 const image = () => container.querySelector('img');
@@ -26,6 +28,7 @@ beforeEach(async () => {
   vi.useFakeTimers();
   down = true;
   streams = 0;
+  selected = 'a';
   vi.stubGlobal('fetch', async (url: string) => {
     if (url.includes('/preview')) {
       streams += 1;
@@ -35,7 +38,7 @@ beforeEach(async () => {
         : new Promise<Response>(() => undefined);
     }
     if (down) return Response.json({ error: { message: 'refused' } }, { status: 503 });
-    if (url.endsWith('/settings')) return Response.json({ selected_device_id: 'a', modes: {} });
+    if (url.endsWith('/settings')) return Response.json({ selected_device_id: selected, modes: {} });
     return Response.json(url.endsWith('/modes') ? { formats: [] } : null);
   });
   container = document.createElement('div');
@@ -58,6 +61,17 @@ it('nfr_usa_010_the_preview_window_reads_again_after_a_failed_read', async () =>
   streams = 1;
   await wait(RETRY_MS);
   expect(alert()).toBeNull();
+  expect(image()).not.toBeNull();
+});
+
+it('fr_set_013_the_preview_window_shows_a_camera_that_the_user_selects_later', async () => {
+  down = false;
+  selected = null;
+  streams = 1;
+  await wait(RETRY_MS);
+  expect(container.textContent).toContain('No camera is selected');
+  selected = 'a';
+  await wait(RETRY_MS);
   expect(image()).not.toBeNull();
 });
 

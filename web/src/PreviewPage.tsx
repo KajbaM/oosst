@@ -8,7 +8,7 @@ import { useFullscreen } from './fullscreen';
 import { t } from './i18n';
 import { previewHref } from './previewWindow';
 import type { CameraModes, CameraSettingsSnapshot } from './types';
-import { useLoad } from './useLoad';
+import { RETRY_MS, useLoad } from './useLoad';
 import './PreviewPage.css';
 
 /** The link that opens the preview in its own window; without a popup it opens a tab. */
@@ -60,6 +60,8 @@ export default function PreviewPage() {
   const load = useLoad('/api/v1/settings', {
     revision: run,
     read: (path, signal) => loadSource(path, signal, query.get('camera')),
+    // The user can select the camera in the other window.
+    pollMs: (shown) => (shown && !shown.deviceId ? RETRY_MS : null),
   });
   const source = load.data;
   const [previewError, setPreviewError] = useState('');
