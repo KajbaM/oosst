@@ -541,6 +541,7 @@ export default function App() {
             runningSessionId={
               snapshot.status === 'running' || snapshot.status === 'paused' ? snapshot.session_id : null
             }
+            discardedSessionId={snapshot.status === 'discarded' ? snapshot.session_id : null}
           />
         </ViewBoundary>
       ) : view === 'coach' ? (

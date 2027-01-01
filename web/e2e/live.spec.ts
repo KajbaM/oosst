@@ -1812,6 +1812,24 @@ test('E2E-01 FR-SCO-005 ten simulated shots give the shot list, scores and core 
   expect((await runtimeSnapshot(request)).status).toBe('ended');
 });
 
+test('FR-HIST-001 FR-SES-004 an open History page follows a discard and its undo', async ({
+  page,
+  request,
+}) => {
+  const title = 'Discard with History open';
+  await freeTraining(request, title);
+  const action = async (name: string, args: object = {}) =>
+    expect((await request.post('/api/v1/session/action', { data: { name, args } })).ok(), name).toBe(true);
+  await action('session.end');
+  await page.goto('/#history');
+  const saved = page.locator('.history-library').getByRole('button', { name: new RegExp(title) });
+  await expect(saved).toHaveCount(1);
+  await action('session.discard', { confirm: true });
+  await expect(saved).toHaveCount(0);
+  await action('session.discard.undo');
+  await expect(saved).toHaveCount(1);
+});
+
 test('FR-SES-004 the end-of-session summary shows metric averages and group statistics', async ({
   page,
   request,
