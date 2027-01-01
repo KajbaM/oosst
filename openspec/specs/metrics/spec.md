@@ -248,6 +248,10 @@ Priority: M (Must) · Milestone: M8 · Ref: 11 §4 · Origin: `docs/archive/04-f
 - **WHEN** series 1 has shots with `aiming_time_s` 4, 6 and 8, and series 2 has shots with `aiming_time_s` 5 and 7
 - **THEN** series 1 has `aiming_time_s` n = 3, mean = 6 and SD = 2, series 2 has n = 2, mean = 6 and SD = 1.414 ± 0.001, and the session has n = 5 and mean = 6
 
+#### Scenario: Averages of directions
+- **WHEN** three shots have `dir_deg` 350, 20 and 5 (`crates/oosst-core/src/session_stats.rs`)
+- **THEN** the mean is 5, the SD is 15, and the range is 350 to 20: the sector of the values, clockwise; two shots with `rel_dir_deg` 0 and 180 have no mean direction, so the statistics have no value for it
+
 #### Scenario: Ring counts per series
 - **WHEN** series 1 has the scores 10.4, 9.8 and 10.9
 - **THEN** its ring counts are 10: 2 and 9: 1

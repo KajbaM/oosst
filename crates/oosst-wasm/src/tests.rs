@@ -25,6 +25,7 @@ fn fr_hist_002_wasm_progress_exports() {
     let groups: serde_json::Value = serde_json::from_str(&super::progress_json(
         r#"[{"date":"2026-11-02","value":9.8},{"date":"2026-11-04","value":10.2}]"#,
         "week",
+        "average",
     ))
     .expect("JSON");
     assert_eq!(groups["result"][0]["n"], 2);
@@ -37,7 +38,7 @@ fn fr_hist_002_wasm_progress_exports() {
             .expect("JSON");
     assert_eq!(volume["result"]["days"][0]["shots"], 60);
     let bad: serde_json::Value =
-        serde_json::from_str(&super::progress_json("[]", "year")).expect("JSON");
+        serde_json::from_str(&super::progress_json("[]", "year", "average")).expect("JSON");
     assert_eq!(bad["ok"], false);
 }
 #[test]
@@ -92,13 +93,14 @@ fn fr_met_007_wasm_metric_trend() {
     let answer: serde_json::Value = serde_json::from_str(&super::metric_trend_json(
         r#"[[1, 10], [2, null], [3, 14]]"#,
         5,
+        "s1_mm_s",
     ))
     .expect("JSON");
     assert_eq!(answer["ok"], true);
     assert_eq!(answer["result"]["points"].as_array().map(Vec::len), Some(2));
     assert_eq!(answer["result"]["points"][1]["moving_avg"], 12.0);
     let bad: serde_json::Value =
-        serde_json::from_str(&super::metric_trend_json("x", 5)).expect("JSON");
+        serde_json::from_str(&super::metric_trend_json("x", 5, "s1_mm_s")).expect("JSON");
     assert_eq!(bad["ok"], false);
 }
 #[test]

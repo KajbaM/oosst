@@ -112,6 +112,7 @@ The ring width is the distance between two ring lines. On the decimal scale, the
 - Distances are in millimetres (mm) on the full-size target. On a reduced target at a shorter distance, OOSST converts all values to the full-size target. Thus you can compare the values of different distances.
 - Speeds are in millimetres per second (mm/s) on the full-size target.
 - Directions are in degrees (deg), clockwise from 12 o'clock: 0 is up, 90 is right, 180 is down and 270 is left.
+- The average of directions is the mean direction: shots at 350 and 10 give 0, not 180. When the directions cancel out, for example 0 and 180, there is no average.
 - x is the horizontal position: positive to the right. y is the vertical position: positive up. The target centre is x = 0, y = 0.
 - A metric shows `--` when OOSST cannot calculate it, for example when the window has no camera samples. The other metrics of the shot keep their values.
 

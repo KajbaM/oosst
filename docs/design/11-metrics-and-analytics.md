@@ -207,6 +207,15 @@ C is the control time of the last recompute of the session, or the schema defaul
 | `decimal_buckets` | Shot counts in half-point decimal buckets 10.5+, 10.0–10.4, 9.5–9.9, 9.0–9.4 and one bucket below 9.0 | — |
 | `series[]` | Per series (the series of the session, else 10 shots). `complete`: the series has at least the shots of its window, or the `series_size` shots of its preset phase (`12` §3.1, §4), else of the options. Values: shots, integer and decimal total, average, best, worst, X count, MPI, MR, ES | Series results |
 
+**Directions** *(2027-01-01, `direction-averages`, FR-MET-005)*. `dir_deg` and `rel_dir_deg` start again after 360°, and `hold_ellipse_angle_deg` after 180°. The sum of such values has no meaning: shots at 359° and 1° are both at 12 o'clock, but the sum gives 180°. For a metric with the period P (`metrics::angles`):
+
+- mean = atan2(Σ sin φᵢ, Σ cos φᵢ) · P / 2π in [0, P), with φᵢ = 2π · vᵢ / P. When the directions cancel out (the length of the sum is at most 10⁻⁹ · n), there is no mean, and the aggregate is left out.
+- SD = √(Σ δᵢ² / (n − 1)). δᵢ is the shortest turn from the mean to vᵢ, in (−P/2, P/2].
+- Range: from the value with the smallest δ to the value with the largest δ, clockwise.
+- Difference of two values (session comparison): the shortest turn.
+
+The moving averages of a trend, the session values of the progress chart and the values of a week or a month use the same mean. Test vector: 350, 20 and 5 give the mean 5, the SD 15 and the range 350 to 20.
+
 The core computes all of these in one call (`session_stats::session_statistics`, WASM `session_statistics_json`). Each series and each phase (engine run) also has its ring counts and the n, mean and sample SD of every metric (FR-MET-005). `session_stats::metric_trend` (WASM `metric_trend_json`) gives the trend of any metric versus the shot number with the same rules as the score trend; shots without the value are left out (FR-MET-007). Metric aggregates include every finite numeric per-shot metric (booleans and nulls are skipped), in metric-registry order. The sequence/trend analysis (§5) uses a trailing moving average (fewer than 5 shots at the start), a cumulative average, and first-half vs second-half means over the first and last ⌊n/2⌋ shots.
 
 ## 5. Analyses and graphs

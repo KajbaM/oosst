@@ -65,7 +65,7 @@ describe('FR-HIST-002 progress data', () => {
 describe('FR-HIST-002 time order', () => {
   /** The core groups of the progress points (A2: the core sorts). */
   const groups = (points: { date: string; value: number }[], grouping: string) => {
-    const answer = JSON.parse(progress_json(JSON.stringify(points), grouping)) as {
+    const answer = JSON.parse(progress_json(JSON.stringify(points), grouping, 'average')) as {
       ok: boolean;
       result: ProgressGroup[];
     };

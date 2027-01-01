@@ -7,11 +7,11 @@ use wasm_bindgen::prelude::*;
 /// Progress groups (FR-HIST-002). `points_json` is `[{date, value}]`;
 /// `grouping` is `session`, `week` or `month`.
 #[wasm_bindgen]
-pub fn progress_json(points_json: &str, grouping: &str) -> String {
+pub fn progress_json(points_json: &str, grouping: &str, key: &str) -> String {
     let groups = || {
         let points: Vec<progress::ProgressPoint> = read(points_json)?;
         let grouping = serde_json::from_value(grouping.into()).map_err(text)?;
-        Ok(progress::group(&points, grouping))
+        Ok(progress::group(&points, grouping, key))
     };
     answer(groups())
 }

@@ -2165,8 +2165,11 @@ async fn fr_hist_002_progress_route_entries() {
             legacy_shot(1, 1_000_000, 0.0, 104),
             legacy_shot(2, 2_000_000, 1.0, 98),
         ];
-        for (shot, value) in shots.iter_mut().zip(values) {
-            shot.metrics = Some(json!({"aiming_time_s": value, "control_ms": 1000}));
+        for (index, (shot, value)) in shots.iter_mut().zip(values).enumerate() {
+            shot.metrics = Some(json!({
+                "aiming_time_s": value, "control_ms": 1000,
+                "dir_deg": ([350.0, 20.0][index]), "rel_dir_deg": ([0.0, 180.0][index]),
+            }));
         }
         let mut state = snapshot(id, "ended", shots);
         state.shooter_id = Some("ana".into());
@@ -2182,6 +2185,10 @@ async fn fr_hist_002_progress_route_entries() {
     assert_eq!(a["shooter_id"], "ana");
     assert_eq!(a["fire_mode"], "dry");
     assert_eq!(a["metrics"]["aiming_time_s"], 5.0);
+    // The mean direction; opposite directions have none (docs/11 §4).
+    let direction = a["metrics"]["dir_deg"].as_f64().expect("dir_deg");
+    assert!((direction - 5.0).abs() < 1e-9, "{direction}");
+    assert!(a["metrics"]["rel_dir_deg"].is_null(), "{}", a["metrics"]);
     assert!(a["date"].as_str().is_some_and(|d| d.len() == 10));
     // FR-HIST-004 "Progress route": the start time of the session.
     let started = a["started_utc"].as_str().expect("started_utc");
