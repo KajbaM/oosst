@@ -35,6 +35,14 @@ Priority: M (Must) · Milestone: M2 · Ref: 08 §7 · Origin: `docs/archive/04-f
 - **WHEN** the post-shot window of shot 1 has ended and the camera sees no target for 1000 ms with `trace.outside_hold_ms` = 1500
 - **THEN** the trace stays held, and a shot after the return is rejected with `not_aiming`
 
+#### Scenario: The live view re-arms with the station
+- **WHEN** the trace is held, the camera sees no target for 1510 ms with `trace.outside_hold_ms` = 1500, and the aim then comes back (`fr_trk_002_loss_of_held_trace_reaches_the_clients`)
+- **THEN** the station sends `tracking_lost` with the time of the first frame without a target, and the live trace of a client starts at the same sample as the trace of the station
+
+#### Scenario: A trace too short for an episode ends after a loss
+- **WHEN** the camera sees an aim in one frame, then no target for 10 s, and then the aim up to a shot (`fr_trk_002_trace_without_an_episode_ends_after_a_loss`)
+- **THEN** the trace of the shot starts at the return of the aim, not at the single frame
+
 #### Scenario: Promoted shot gets the held run
 - **WHEN** the trace is held, the camera sees the aim inside the canvas from 10.0 s to 14.0 s, a sound at 13.0 s is rejected with `not_aiming`, and the user promotes it
 - **THEN** the shot has the trace start 10.0 s, an episode that contains the shot, metrics from the samples of that run, and the History replay shows the samples from 10.0 s to the end of the post-shot window

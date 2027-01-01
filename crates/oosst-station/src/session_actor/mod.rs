@@ -180,6 +180,8 @@ pub struct Actor {
     /// The actor already reported the current tracking loss from rejected
     /// samples, so a stall report of the input loop does not repeat it.
     pub(crate) camera_loss_reported: bool,
+    /// Time of the first rejected camera sample after the last aim point.
+    pub(crate) camera_absent_since_us: Option<i64>,
     /// Frame seq of the provisional camera sample sent last (FR-DET-009).
     pub(crate) camera_provisional: Option<u64>,
     /// Frame seq of the newest sample that a client can wait for: it is
@@ -317,6 +319,7 @@ impl Actor {
             aim_latency: crate::perf::AimLatency::default(),
             history_wait: crate::write_timing::WindowMax::default(),
             camera_loss_reported: false,
+            camera_absent_since_us: None,
             camera_provisional: None,
             camera_confirmed: None,
             shot_seq: 0,

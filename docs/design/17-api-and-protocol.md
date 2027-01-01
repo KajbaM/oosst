@@ -379,7 +379,7 @@ S→C {"type":"ack","id":"r-18","data":{"ok":false,"error":{"code":"not_allowed"
 
 **Aim records.** The station builds the record from the producer `aim` data: `x_mm`, `y_mm` (`null` = not valid), optional `flags`, `conf` (0..1 or 0..255) and `methods`. Without `flags`, a valid sample has `VALID` and an invalid sample has `REJECTED`. Other fields of the producer data are not sent.
 - *Added 2026-11-09 (FR-DET-010).* Camera samples carry the tracker flags, confidence and methods. Flag bit 12 `INTERP_JOIN` (`08` §8.1) marks a valid sample that the tracker joined to the previous valid sample across a short gap. The client draws that join dashed (`display.show_interpolated`). The bit was reserved before, so older clients ignore it. The record size and the batch version do not change.
-- Rejected camera samples go to the session actor only (FR-TRK-001). They are not sent on `aim`. `tracking_lost` on `aim` reports the end of TRACKING.
+- Rejected camera samples go to the session actor only (FR-TRK-001). They are not sent on `aim`. `tracking_lost` on `aim` reports the end of TRACKING, and a target loss while the trace is held or too short for an episode (`08` §7).
 
 **Channel codes (FR-EXT-005).** `0x01` aim, `0x02` audio.level, `0x03` preview. `0x04`–`0x0F` are reserved for station channels. `0x10`–`0x16` are the sensor channels (§3.5.4), and `0x17`–`0xFF` are reserved for sensor streams. The station validates `sensor.announce`:
 - `stream_kind` is lower-case dotted names that end with a version, for example `hr.bpm.v1`.

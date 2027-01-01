@@ -112,6 +112,11 @@ impl EpisodeTracker {
         self.machine.state()
     }
 
+    /// The longest time without an aim point that is not a loss.
+    pub fn gap_break_us(&self) -> i64 {
+        self.config.aiming.gap_break_us
+    }
+
     /// The open episode's id (docs/17 §3.4 snapshot).
     pub fn current(&self) -> Option<u64> {
         self.open.as_ref().map(|open| open.id)

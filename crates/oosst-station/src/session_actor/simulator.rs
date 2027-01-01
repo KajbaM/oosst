@@ -256,6 +256,7 @@ impl Actor {
             return;
         };
         self.camera_loss_reported = false;
+        self.camera_absent_since_us = None;
         self.feed_wizard(t_us, sample.u_px, sample.v_px, sample.r_px);
         // The raw detection is stored with the sample (FR-DATA-007).
         self.raw_pixels = Some(raw_pixels(&sample));
@@ -305,6 +306,11 @@ impl Actor {
     /// tracking loss. While the trace is held, each such frame is a target
     /// loss for the re-arm rule (FR-TRK-002, docs/08 §7): the held trace
     /// already made the aiming state leave TRACKING.
+    ///
+    /// The clients have a live trace of their own. So a loss outside
+    /// TRACKING (a held trace, or a trace too short for an episode) is also
+    /// reported, one time, after the gap break. The report has the time of
+    /// the first frame of the loss, so the clients re-arm with the station.
     fn camera_rejected(&mut self, t_us: i64) {
         let trace_start = self.trace_gate.episode_start_us();
         let preview = self.engine.as_ref().is_some_and(|engine| engine.preview);
@@ -312,6 +318,8 @@ impl Actor {
         let Some(tracker) = self.episodes.as_mut() else {
             return;
         };
+        let since_us = *self.camera_absent_since_us.get_or_insert(t_us);
+        let lasts = t_us.saturating_sub(self.last_aim_us) > tracker.gap_break_us();
         let tracking = tracker.state() == AimingState::Tracking;
         let changes = tracker.observe(t_us, seq, false, trace_start, preview);
         let lost = tracking && tracker.state() != AimingState::Tracking;
@@ -319,8 +327,14 @@ impl Actor {
         if lost {
             self.report_tracking_lost(t_us);
             self.camera_loss_reported = true;
-        } else if self.trace_gate.is_held() {
+            return;
+        }
+        if self.trace_gate.is_held() {
             self.trace_gate.observe_absence(t_us);
+        }
+        if lasts && !self.camera_loss_reported && !self.trace_gate.is_empty() {
+            self.report_tracking_lost(since_us);
+            self.camera_loss_reported = true;
         }
     }
 
