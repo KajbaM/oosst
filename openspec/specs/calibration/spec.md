@@ -627,6 +627,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 10 §8–9 · Origin: `docs/archive/
 - **THEN** the station stores a `manual` version that applies from now, and only the roll changes
 - **AND** the page shows the reason of a refused change directly below the fields
 
+#### Scenario: Two changes at the same time
+- **WHEN** one client turns the image, types a zero or selects another equipment profile, and another client changes the roll at the same time (`crates/oosst-station/src/ws_calibration_race_tests.rs`)
+- **THEN** the second version starts from the first, so the current version has both values, and no value goes from the former equipment profile to the new one
+
 #### Scenario: Version of another camera
 - **WHEN** the user selects another camera and then makes a version of the first camera current again (`crates/oosst-station/src/ws_calibration_tests.rs`)
 - **THEN** the station refuses it with 409 and stores no version

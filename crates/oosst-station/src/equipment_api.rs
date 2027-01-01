@@ -342,6 +342,9 @@ async fn activate_row(state: &AppState, row: &Value) -> Result<(), String> {
         .app_settings
         .use_stored_layer(layer, context, image_width);
     publish(state, settings).await;
+    // No change of the calibration can start between the change of the
+    // profile and the load of its versions (FR-CAL-015).
+    let turn = crate::calibration_sync::turn(state).await;
     // The profile is current in memory also when the settings file save
     // fails, so its fingerprints apply in both cases.
     let selected = state.camera_settings.set_equipment(id, camera);
@@ -358,10 +361,12 @@ async fn activate_row(state: &AppState, row: &Value) -> Result<(), String> {
     }
     selected?;
     if changed && former.is_some() {
-        crate::calibration_sync::load_equipment(state).await
+        crate::calibration_sync::load_equipment(state, turn).await
     } else {
         // At startup the import follows, and it reads the settings file.
-        crate::calibration_sync::load(state).await.map(|_| ())
+        crate::calibration_sync::load(state, &turn)
+            .await
+            .map(|_| ())
     }
 }
 

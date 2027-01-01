@@ -700,9 +700,12 @@ async fn fr_cal_015_the_selection_of_another_camera_uses_the_values_of_that_came
     };
     let select = async |id: &str| {
         camera.select_test_camera(id, TARGET, 4.0);
-        crate::camera_api::apply_selected_camera(&state)
-            .await
-            .expect("selection");
+        crate::camera_api::apply_selected_camera(
+            &state,
+            crate::calibration_sync::turn(&state).await,
+        )
+        .await
+        .expect("selection");
     };
     let offset = || state.app_settings.current().av_offset_us;
     change(3.0, 1.0).await;
@@ -727,7 +730,7 @@ async fn fr_cal_015_the_selection_of_another_camera_uses_the_values_of_that_came
 
     // A camera without a calibration of the target has no version.
     camera.select_test_camera("third-camera", "another_target", 4.0);
-    crate::camera_api::apply_selected_camera(&state)
+    crate::camera_api::apply_selected_camera(&state, crate::calibration_sync::turn(&state).await)
         .await
         .expect("selection");
     assert!(camera.calibration_version(TARGET).is_none());
@@ -874,9 +877,12 @@ async fn fr_cal_015_an_equipment_change_keeps_the_values_of_each_profile_and_cam
     };
     let select_camera = async |id: &str| {
         camera.select_test_camera(id, TARGET, 4.0);
-        crate::camera_api::apply_selected_camera(&state)
-            .await
-            .expect("selection");
+        crate::camera_api::apply_selected_camera(
+            &state,
+            crate::calibration_sync::turn(&state).await,
+        )
+        .await
+        .expect("selection");
     };
     let file_zeros = || {
         let settings = camera.snapshot();
@@ -969,7 +975,7 @@ async fn fr_cal_015_a_version_without_a_camera_gets_the_selected_camera_at_the_s
     let id = import().await;
     assert_eq!(import().await, id, "one new version only");
     camera.select_test_camera("second-camera", TARGET, 4.0);
-    crate::camera_api::apply_selected_camera(&state)
+    crate::camera_api::apply_selected_camera(&state, crate::calibration_sync::turn(&state).await)
         .await
         .expect("selection");
     let version = camera.calibration_version(TARGET).expect("version");
@@ -1458,9 +1464,15 @@ async fn fr_cal_015_changes_after_the_wizard_keep_its_zero_and_scale() {
         ..ScaleParams::default()
     };
     wizard.zero_mm = [-2.0, -2.0];
-    crate::calibration_sync::store_wizard(&state, TARGET, wizard, VersionReason::Mpi)
-        .await
-        .expect("wizard version");
+    crate::calibration_sync::store_wizard(
+        &state,
+        &crate::calibration_sync::turn(&state).await,
+        TARGET,
+        wizard,
+        VersionReason::Mpi,
+    )
+    .await
+    .expect("wizard version");
     let current = || {
         let version = camera.calibration_version(TARGET).expect("version");
         (version.params.zero_mm, version.params.scale.clone())
@@ -1575,3 +1587,6 @@ fn former_jump_settings() -> oosst_core::settings::Settings {
     settings.gate.jump_pct = 6.0 * 100.0 / 96.0;
     settings
 }
+
+#[path = "ws_calibration_race_tests.rs"]
+mod races;

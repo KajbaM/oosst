@@ -137,6 +137,8 @@ pub struct CameraSettingsStore {
     /// The current calibration versions of the current equipment profile
     /// (FR-CAL-015). Swapped in whole, read without waiting (A4).
     versions: arc_swap::ArcSwap<CalibrationVersions>,
+    /// The turn of one change of the versions (`calibration_sync::turn`).
+    pub version_turn: tokio::sync::Mutex<()>,
     /// The `record-raw` tap of the vision worker (FR-DATA-009), or none.
     pub recorder: arc_swap::ArcSwapOption<crate::recording::RecorderTap>,
     /// The recording of camera images for a problem report (FR-DATA-011).
@@ -169,6 +171,7 @@ impl CameraSettingsStore {
             open_modes: RwLock::default(),
             equipment: RwLock::new(None),
             versions: arc_swap::ArcSwap::default(),
+            version_turn: tokio::sync::Mutex::default(),
             recorder: arc_swap::ArcSwapOption::empty(),
             images: Arc::default(),
             replay_vision_delay_us: AtomicU64::new(0),

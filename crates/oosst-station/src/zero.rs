@@ -129,6 +129,7 @@ pub(crate) async fn store_zero(
     let Some(device) = &base.camera else {
         return Ok(Value::Null);
     };
+    let turn = calibration_sync::turn(state).await;
     let updated = camera::set_zero(
         device,
         &base.target_id,
@@ -146,13 +147,14 @@ pub(crate) async fn store_zero(
             let (mut params, _, _) = calibration_sync::wizard_base(state, &base.target_id)
                 .map_err(|error| (StatusCode::CONFLICT, error))?;
             params.zero_mm = [plan.zero_x_mm, plan.zero_y_mm];
-            calibration_sync::store_wizard(state, &base.target_id, params, reason)
+            calibration_sync::store_wizard(state, &turn, &base.target_id, params, reason)
                 .await
                 .map_err(internal)?;
         }
     } else {
         calibration_sync::record(
             state,
+            &turn,
             device,
             &base.target_id,
             reason,
