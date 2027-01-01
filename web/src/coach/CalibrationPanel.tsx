@@ -61,8 +61,9 @@ export default function CalibrationPanel({ context }: CoachPanelProps) {
   const scope = chosenScope ?? defaultScope;
   const count = typedCount ?? String(defaultCount);
   const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<{ text: string; large: boolean } | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // The result and the error are for the session of the command.
+  const [result, setResult] = useStateOf<{ text: string; large: boolean } | null>(snapshot.session_id, null);
+  const [error, setError] = useStateOf<string | null>(snapshot.session_id, null);
   // The station corrects the last shot that counts, not an excluded one.
   const shots = context.countedShots;
   const lastShot = shotsOnFace(shots.slice(-1), snapshot.faces, snapshot.target_id).at(0);
