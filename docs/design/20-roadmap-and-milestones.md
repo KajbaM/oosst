@@ -142,6 +142,8 @@ Requirement area prefixes:
 
 **Acceptance:** all Must requirements are covered and passing. Release checklist (`19` §8) complete.
 
+*Plan (2027-01-01):* the tasks, the conditions for the release candidate and the decisions of the project owner are in the change `m9-hardening-release`, section 3.
+
 ---
 
 ## Post-1.0 milestones (designed for now, built later)
