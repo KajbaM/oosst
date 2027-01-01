@@ -73,7 +73,7 @@ Requirement area prefixes:
 **Acceptance:**
 - Protocol integration tests: two simulated clients receive identical aim sequences (the E2E-02 equivalent at protocol level); reconnect replay; gap handling.
 - Crash test: kill the station mid-session, restart. The session is `recovered`; all shots are present; ≤ 1 s of trace is lost.
-- Soak test (30 min in CI, 2 h nightly) passes.
+- Soak test (2 h in the Nightly; the default of a local run is 30 min) passes.
 
 ## M5 — Web UI v1 (against the simulator)
 **Scope:**

@@ -319,8 +319,8 @@ Priority: S (Should) · Milestone: M9 · Ref: 11 §2.6
 - **THEN** the default is the registry keys with `default_visible`, each preset key is a registry key, each preset has at least five keys, and `metric_presets_json` gives the same sets
 
 #### Scenario: Apply a preset
-- **WHEN** the user selects the preset "Shot release" in "Metrics and graphs" (`web/src/AnalysisOptions.test.tsx`)
-- **THEN** the visible metrics are the keys of that preset in registry order, the selected shot metrics and the metric averages change at once, and the graphs and the control window do not change
+- **WHEN** the user selects the preset "Shot release" in "Metrics & graphs" (`web/src/AnalysisOptions.test.tsx`)
+- **THEN** the visible metrics are the keys of that preset in registry order, the selected shot metrics and the compare panel change at once, and the graphs and the control window do not change
 
 #### Scenario: Custom selection
 - **WHEN** the user applies the preset "Aiming" and then clears one metric

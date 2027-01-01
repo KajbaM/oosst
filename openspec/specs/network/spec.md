@@ -163,7 +163,7 @@ Priority: M (Must) · Milestone: M7 · Ref: 17 §1 · Origin: `docs/archive/04-f
 - **THEN** `firewall` is `null` on Linux, and the page shows no firewall note
 
 ### Requirement: FR-NET-003 Pairing with PIN or QR code
-The owner SHALL pair a remote client with a 6-digit PIN or a QR code, and SHALL choose its role, `coach` or `viewer`. The station SHALL limit the PIN attempts and their rate, SHALL enforce the permission table of docs/17 §2, and SHALL never give the role `owner` to a remote client.
+The owner SHALL pair a remote client with a 6-digit PIN or a QR code, and SHALL choose its role, `coach` or `viewer`. The station SHALL limit the PIN attempts and their rate, SHALL enforce the permission table of docs/17 §2, and SHALL never give the role `owner` to a remote client, except for the one owner claim of a `--headless` station (docs/17 §2).
 
 Priority: M (Must) · Milestone: M7 · Ref: 17 §2 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -212,7 +212,7 @@ Priority: M (Must) · Milestone: M7 · Ref: 17 §2 · Origin: `docs/archive/04-f
 - **THEN** the station refuses it with `not_allowed`, and the coach can still run session control, nudges, notes and undo
 
 #### Scenario: Owner is never granted remotely
-- **WHEN** a client from a non-loopback address connects, with or without a token
+- **WHEN** a client from a non-loopback address connects to a station without `--headless`, with or without a token
 - **THEN** the station never gives it the role `owner`
 
 #### Scenario: Paired client receives cues

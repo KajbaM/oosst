@@ -248,7 +248,7 @@ Shared-core group analysis and explicitly raw/time-weighted per-shot measurement
 
 **Consequences:**
 - The UI hides controls from `welcome.data.permissions`. The station refuses the command also when a client sends it without the UI.
-- A downgrade of the library loses only the pairings.
+- An older OOSST refuses a library with a newer schema version (docs/16 §1). For a downgrade, the user restores the backup that the migration made.
 - Existing installations keep `network.lan_enabled` false. Nothing changes until the owner turns LAN access on.
 
 ## ADR-013 - mDNS, QR code and network-interface libraries

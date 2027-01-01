@@ -10,7 +10,7 @@ import AnalysisOptions, { presetLabel } from './AnalysisOptions';
 import { useAnalysisPreferences, type AnalysisPreferences, type MetricPreset } from './analysisPreferences';
 
 /**
- * FR-MET-011 (change `metric-presets`): the "Metrics and graphs" panel
+ * FR-MET-011 (change `metric-presets`): the "Metrics & graphs" panel
  * has a preset select and "Reset to default". The preset sets come from
  * the core through `oosst-wasm`; this test reads them from there too.
  */
@@ -32,7 +32,7 @@ const keysOf = (id: string) => presets().find((preset) => preset.id === id)?.key
 const defaults = () => JSON.parse(analysis_settings_json('')) as AnalysisPreferences;
 const stored = () => JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null') as AnalysisPreferences | null;
 
-/** Shows the visible metrics, as the selected shot metrics and the metric averages use them. */
+/** Shows the visible metrics, as the selected shot metrics and the compare panel use them. */
 function ShownMetrics() {
   const [settings] = useAnalysisPreferences();
   return <output data-testid="shown-metrics">{settings.visible_metrics.join(' ')}</output>;

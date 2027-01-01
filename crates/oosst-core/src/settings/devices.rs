@@ -113,7 +113,7 @@ pub struct CameraSettings {
     pub fps: Option<f64>,
     #[schemars(range(min = 2, max = 8))]
     pub buffer_count: u32,
-    /// Driver control values by control name (enumerated per device).
+    /// Driver control values by the numeric control id of the driver, as text.
     #[schemars(extend("x-apply" = "live"))]
     pub controls: BTreeMap<String, i64>,
     /// Re-apply `controls` whenever the device is (re)opened.

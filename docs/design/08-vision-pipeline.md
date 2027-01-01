@@ -95,7 +95,7 @@ Methods **D1** and **D2** are mandatory. **D3** is mandatory for acquisition. A 
 1. **Threshold value T** (`d1.threshold_mode`):
    - `fixed`: T = `d1.threshold` (0–255, default 80).
    - `otsu` (**default**): Otsu's method on the ROI histogram. The value is held with hysteresis: T updates only when the new Otsu value differs by > 3, and it is smoothed with EMA α = 0.2. Only track mode stores the value for the next frame (§3). If no candidate with confidence > 0 results, D1 retries once with Otsu of the darker class (pixels < T); this rescues full-frame acquisition under uneven light, where the disc is a tiny fraction of the histogram (Q-DET-6).
-   - `adaptive`: T(p) = local mean over a box of side `2·r_expected` − `d1.adaptive_c` (default 7). Without a known scale, `otsu` is used (Q-DET-4).
+   - `adaptive`: T(p) = local mean over a box of side `2·r_expected` − `d1.adaptive_c` (default 7). Without a known scale, `otsu` is used (Q-DET-4), except with manual radius limits: then the box has a side of 2·r_max (FR-DET-017, below).
 2. Binary mask M = (I < T). Dark pixels are 1.
 3. **Morphological close** with a disc of diameter `k_close`. This fills the white ring lines and numbers inside the black area.
    - `auto` (**default**): k_close = max(3, ceil(2.5 × ring_line_width_px)), where ring_line_width_px = ring line width in nominal mm (from the target definition) × s.

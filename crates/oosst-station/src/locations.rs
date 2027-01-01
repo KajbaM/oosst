@@ -15,7 +15,7 @@
 //!   and a hub on one computer do not share a library. A `station.data_dir`
 //!   in the settings of the hub is used as it is.
 //!
-//! - Dataset runs (`replay`, `record-raw --simulate`; FR-DATA-009): the
+//! - Dataset runs (`replay`, `check-images`, `record-raw --simulate`; FR-DATA-009): the
 //!   settings and the library go to a temporary folder. Such a run needs no
 //!   data of the user, and it must not change the library of the user.
 //!

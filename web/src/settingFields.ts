@@ -235,7 +235,7 @@ export function followDraft(
 
 /**
  * The groups of the generic forms in Settings. Each group is one form with
- * its own Apply and Reset (docs/13 §7.4).
+ * its own Reset. A change applies at once (docs/13 §7.4).
  */
 export const SETTINGS_FORM_GROUPS = [
   {

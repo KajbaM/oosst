@@ -1,6 +1,6 @@
 {
   "schema": "oosst.scoring-vectors.v1",
-  "note": "Generated from the formulas in docs/07-targets-and-scoring.md (integer micrometre arithmetic).",
+  "note": "Generated from the formulas in docs/design/07-targets-and-scoring.md (integer micrometre arithmetic).",
   "vectors": [
     {
       "target": "issf_10m_air_rifle",
