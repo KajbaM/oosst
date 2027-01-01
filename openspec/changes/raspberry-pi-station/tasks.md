@@ -32,8 +32,9 @@
   - Status (2026-12-20): the systemd unit (`packaging/linux/oosst.service`, in the `.deb`) and `--headless` are ready for the image. The image enables the unit. Not done: the `rpi-image-gen` configuration, `oosst-firstboot.toml` and the test on a Raspberry Pi 4.
   - Progress (2026-12-22): the station reads `oosst-firstboot.toml` (`--headless --firstboot`, docs/17 §2), and `oosst.service` names the file on the boot partition. Tests: `nfr_inst_010_first_boot_file_sets_the_lane_once`, `nfr_inst_010_first_boot_file_is_optional`, `nfr_inst_010_a_refused_first_boot_file_keeps_lan_access` and `nfr_inst_010_firstboot_needs_headless`. Not done: the `rpi-image-gen` configuration and the test on a Raspberry Pi 4.
   - Progress (2026-12-22): `packaging/rpi-image/` has the `rpi-image-gen` configuration, the content checks (`check.sh`) and a start test in QEMU (`boot-test.sh`). The start test found one fault: `rpi-preseed` writes the host name of Raspberry Pi Imager to `/etc/hostname` only, so `<host name>.local` did not answer at the first start. A drop-in of `rpi-preseed.service` now also sets the running name. Not done: the test on a Raspberry Pi 4 (Wi-Fi, camera, Raspberry Pi kernel, tablet).
-- [ ] 3.2 Build the image in `release.yml` and in Nightly. Verify: the release has `oosst-<version>-rpi-arm64.img.xz` with its `.sha256` file.
+- [x] 3.2 Build the image in `release.yml` and in Nightly. Verify: the release has `oosst-<version>-rpi-arm64.img.xz` with its `.sha256` file.
   - Progress (2026-12-22): `release.yml` has the job `build-rpi-image` and `nightly.yml` has the job `rpi-image`. Test: `nfr_inst_010_release_and_nightly_build_the_rpi_image`. Not done: the check of a release.
+  - Result (2027-01-01): the release 0.9.0 has `oosst-0.9.0-rpi-arm64.img.xz` and `oosst-0.9.0-rpi-arm64.img.xz.sha256`.
 
 ## 4. Documents
 
