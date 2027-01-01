@@ -289,6 +289,14 @@ Priority: M (Must) · Milestone: M8 · Ref: 16 §7 · Origin: `docs/archive/04-f
 - **WHEN** a session file has a damaged page or index, a value of a type that its column does not have, a text that is not UTF-8, a `*_json` column without JSON, a number above 2^53 (also in JSON or as a time in a stream), a wrong frame size, no value in a required column, a target definition that the target editor refuses, also one of a target swap, or a part of a stream that does not decode (`crates/oosst-station/src/history/archive_tests.rs`)
 - **THEN** the station answers 400 with the name of the column, the target or the stream, and the library does not change, so that the session list and the other sessions stay readable
 
+#### Scenario: File with a damaged header
+- **WHEN** the header of a session file has a wrong write version, a wrong text encoding, or a schema version that is not the last migration of the file (`fr_data_005_a_file_with_a_damaged_header_is_refused`)
+- **THEN** the station answers 400 with the name of this field, and the library does not change
+
+#### Scenario: File with a number that the statistics cannot read
+- **WHEN** a shot of a session file has a number above 32 bits or a control time outside its limits, or a phase has such an index
+- **THEN** the station answers 400 with the name of the column, and the library does not change
+
 ### Requirement: FR-DATA-004 Session export formats
 The system SHALL export a session as a `.oosst` session file, CSV of the shots and of the trace, a JSON summary, a PDF report and PNG or SVG images of the target. An export SHALL need no free space on the disk of the station.
 

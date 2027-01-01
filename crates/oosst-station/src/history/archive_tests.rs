@@ -255,6 +255,45 @@ fn fr_hub_007_a_file_of_another_session_is_refused() {
     assert!(refused.starts_with(REFUSED), "{refused}");
 }
 
+/// FR-DATA-005 "File with a damaged header": SQLite opens such a file, and
+/// its integrity check finds no problem. The import then failed with a
+/// server error.
+#[test]
+fn fr_data_005_a_file_with_a_damaged_header_is_refused() {
+    let (path, mut connection, file) = changed_file("archive-header", "");
+    let good = std::fs::read(&file).expect("file");
+    assert_eq!(good[63], schema::LATEST_VERSION as u8);
+    for (field, offset, values) in [
+        ("write version", 18, vec![3, 4, 255]),
+        ("text encoding", 59, vec![4, 8, 128]),
+        ("schema version", 63, (1..good[63]).collect()),
+    ] {
+        for value in values {
+            let mut bytes = good.clone();
+            bytes[offset] = value;
+            std::fs::write(&file, bytes).expect("file");
+            let answer = check_file(&file).expect_err(field);
+            assert!(answer.starts_with(REFUSED), "{field} {value}: {answer}");
+            assert!(answer.contains(field), "{field} {value}: {answer}");
+        }
+    }
+    // Each value of each header field gives a refusal or a correct import.
+    for offset in 16..100 {
+        for value in [0, 1, 2, 4, 128, 255] {
+            let mut bytes = good.clone();
+            bytes[offset] = value;
+            std::fs::write(&file, bytes).expect("file");
+            let imported = check_file(&file)
+                .and_then(|id| import(&mut connection, &file, &id, OnConflict::Copy).map(|_| ()));
+            if let Err(problem) = imported {
+                assert!(problem.starts_with(REFUSED), "{offset} {value}: {problem}");
+            }
+        }
+    }
+    drop(connection);
+    let _ = std::fs::remove_dir_all(path.parent().expect("folder"));
+}
+
 /// FR-DATA-005 "File with a wrong value": one session with such a
 /// value stopped the complete session list, so the import refuses the file.
 #[test]
@@ -327,6 +366,24 @@ fn fr_data_005_a_file_with_a_wrong_value_is_refused() {
             WHERE rowid=(SELECT min(rowid) FROM shot)"
                 .to_owned(),
             "shot.snapshot_json",
+        ),
+        (
+            "UPDATE shot SET snapshot_json=json_set(snapshot_json,'$.number',1000000000000000)
+            WHERE rowid=(SELECT min(rowid) FROM shot)"
+                .to_owned(),
+            "shot.snapshot_json",
+        ),
+        (
+            "UPDATE shot SET snapshot_json=json_set(snapshot_json,'$.metrics',
+                json_object('control_ms',7))"
+                .to_owned(),
+            "below the minimum",
+        ),
+        (
+            "INSERT INTO phase(id,session_id,kind,\"index\",t_start_us,params_json)
+            VALUES('p','{id}','match',-1,0,'{}')"
+                .replace("{id}", id),
+            "phase.index",
         ),
         (
             "UPDATE shot SET id=NULL WHERE rowid=(SELECT max(rowid) FROM shot)".to_owned(),
