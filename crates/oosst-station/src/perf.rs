@@ -196,7 +196,9 @@ struct Counters {
     at: Instant,
     captured: u64,
     processed: u64,
-    /// Frames lost in the driver, the pipeline or the tracker.
+    /// Frames lost in the driver or the pipeline, and damaged frames. The
+    /// tracker sees each of them as a gap of the frame numbers, so its
+    /// `dropped_frames` would count them again.
     drops: u64,
     /// Valid tracker samples, and these samples plus the lost ones while the
     /// gun is on the target (FR-TRK-005).
@@ -224,8 +226,7 @@ impl Counters {
             ]
             .iter()
             .map(|key| count(performance, key))
-            .sum::<u64>()
-                + count(tracker, "dropped_frames"),
+            .sum(),
             valid: count(tracker, "valid"),
             tracked: count(tracker, "valid") + count(tracker, "lost_in_aim"),
             arrival: {
@@ -522,6 +523,20 @@ mod tests {
         assert!(
             none["cap_fps"].is_null() && none["drops"].is_null(),
             "{none}"
+        );
+    }
+
+    /// The values of a session on a Raspberry Pi 4 on 2027-01-01. The first
+    /// 16 damaged frames came before the first frame of the tracker.
+    #[test]
+    fn fr_net_005_a_lost_frame_counts_one_time() {
+        let mut performance = performance(29_499, 26, 25_644, 27_724);
+        performance["decode_errors"] = json!(29);
+        performance["tracker"]["dropped_frames"] = json!(39);
+        let message = PerfWindow::default().message(Instant::now(), Some(&performance), None, None);
+        assert_eq!(
+            (&message["drops"], &message["drops_total"]),
+            (&json!(55), &json!(55))
         );
     }
 
