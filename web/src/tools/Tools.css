@@ -75,6 +75,19 @@
   color: var(--orange);
   font-size: 11px;
 }
+.tools-page .tool-steps {
+  margin: 0 0 12px;
+  padding-left: 20px;
+  color: var(--n-74);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.tools-page .tool-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
 .tools-page .tool-given {
   display: flex;
   flex-wrap: wrap;
