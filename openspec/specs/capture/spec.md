@@ -18,6 +18,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 14 §8 · Origin: `docs/archive/04-f
 - **WHEN** the node `video4` has no by-id alias (`crates/oosst-station/src/camera/nodes.rs`)
 - **THEN** its id is `usb-1bcf_2c99-SN_1-index0` with the serial "SN 1", `usb-1bcf_2c99-3-2.1-index1` without a serial on port 3-2.1, and `video4` without a USB identity, and the ids `../video0` and the empty id are refused
 
+#### Scenario: Alias with special characters
+- **WHEN** udev makes an alias with the characters `#+-.:=@_`, a hexadecimal code such as `\x2f`, or characters that are not ASCII (`crates/oosst-station/src/camera/nodes.rs`)
+- **THEN** the station accepts the id, and it refuses an id with a slash, a space, a quote, a percent sign or a control character
+
 #### Scenario: Stored camera is found again
 - **WHEN** the core matches a stored identity against the connected cameras (`crates/oosst-core/src/devices/identity.rs`)
 - **THEN** the serial `SN1` finds the camera on port 1-4 and not the `SN2` camera on port 3-1, another vendor:product never matches, upper-case ids match, without a serial the port 3-2 selects the camera, two equal cameras on new ports are `Ambiguous` and not selected, the metadata node (interface 1) is excluded, and a non-USB device matches by name
@@ -409,6 +413,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 09 §2 · Origin: `docs/archive/04-f
 #### Scenario: Camera microphone by USB identity
 - **WHEN** a sound card has the USB identity of the camera (`crates/oosst-core/src/devices/identity.rs`, `crates/oosst-station/src/camera/sysfs.rs`)
 - **THEN** its input wins over a name match, a card of the same model with the serial `SN9` is not this camera, an onboard card has no USB identity, and the short camera name "Cam" matches no input
+
+#### Scenario: Two cameras with similar names
+- **WHEN** the sound cards "WN Camera" and "WN Camera VGA" are connected, in each order (`crates/oosst-station/src/camera/sysfs.rs`)
+- **THEN** the input "WN Camera VGA Mono" has the identity of the card "WN Camera VGA", and the input "WN Camera Mono" has the identity of the card "WN Camera"
 
 #### Scenario: No input at all
 - **WHEN** no audio input is connected, for example after the unplug of the only USB microphone (`crates/oosst-core/src/devices/identity.rs`, `crates/oosst-station/src/audio/input.rs`)

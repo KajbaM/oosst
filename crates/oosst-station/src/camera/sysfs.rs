@@ -112,7 +112,10 @@ pub fn sound_cards(sys_root: &Path) -> Vec<DeviceIdentity> {
 }
 
 /// Adds the USB identity of its sound card to each input whose name
-/// contains the card's USB product string (at least 4 characters).
+/// contains the card's USB product string (at least 4 characters). The
+/// longest product string wins: the input "WN Camera VGA Mono" is of the
+/// card "WN Camera VGA" and not of the card "WN Camera". Of equal strings
+/// the first card wins.
 pub fn audio_inputs(names: &[&str], cards: &[DeviceIdentity]) -> Vec<AudioInputInfo> {
     names
         .iter()
@@ -120,12 +123,14 @@ pub fn audio_inputs(names: &[&str], cards: &[DeviceIdentity]) -> Vec<AudioInputI
             let lower = name.to_lowercase();
             let usb = cards
                 .iter()
-                .find(|card| {
-                    card.product.as_deref().is_some_and(|product| {
-                        product.trim().len() >= 4 && lower.contains(&product.trim().to_lowercase())
-                    })
+                .rev()
+                .filter_map(|card| {
+                    let product = card.product.as_deref()?.trim().to_lowercase();
+                    (product.len() >= 4 && lower.contains(&product))
+                        .then_some((product.len(), card))
                 })
-                .cloned();
+                .max_by_key(|(length, _)| *length)
+                .map(|(_, card)| card.clone());
             AudioInputInfo {
                 name: (*name).to_owned(),
                 usb,
@@ -237,5 +242,28 @@ pub(crate) mod tests {
             Some("1bcf:2c99")
         );
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn fr_cap_009_the_longest_product_name_gives_the_sound_card() {
+        let card = |product: &str, port: &str| DeviceIdentity {
+            product: Some(product.to_owned()),
+            usb_port: Some(port.to_owned()),
+            ..DeviceIdentity::default()
+        };
+        let port = |cards: &[DeviceIdentity], name: &str| {
+            audio_inputs(&[name], cards)
+                .remove(0)
+                .usb
+                .and_then(|usb| usb.usb_port)
+        };
+        let short = card("WN Camera", "1-1");
+        let long = card("WN Camera VGA", "1-2");
+        for cards in [[short.clone(), long.clone()], [long, short.clone()]] {
+            assert_eq!(port(&cards, "WN Camera VGA Mono").as_deref(), Some("1-2"));
+            assert_eq!(port(&cards, "WN Camera Mono").as_deref(), Some("1-1"));
+        }
+        let equal = [short, card("WN Camera", "1-3")];
+        assert_eq!(port(&equal, "WN Camera Mono").as_deref(), Some("1-1"));
     }
 }

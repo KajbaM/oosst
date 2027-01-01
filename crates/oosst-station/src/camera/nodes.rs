@@ -141,16 +141,17 @@ pub fn list(stored: &BTreeMap<String, DeviceIdentity>) -> Vec<Node> {
     nodes
 }
 
-/// Checks the characters of a camera id from a request.
+/// Checks the characters of a camera id from a request. It accepts each
+/// character that udev keeps in a by-id alias: ASCII letters and digits,
+/// `#+-.:=@_`, the backslash of `\x2f`, and the characters that are not
+/// ASCII, for example of a product name with a trademark sign.
 pub fn check_id(id: &str) -> Result<(), String> {
-    if id.is_empty()
-        || !id.chars().all(|character| {
-            character.is_ascii_alphanumeric()
-                || character == '-'
-                || character == '_'
-                || character == '.'
-        })
-    {
+    let accepted = |character: char| {
+        character.is_ascii_alphanumeric()
+            || "#+-.:=@_\\".contains(character)
+            || (!character.is_ascii() && !character.is_control())
+    };
+    if id.is_empty() || !id.chars().all(accepted) {
         return Err("Invalid camera identifier".to_owned());
     }
     Ok(())
@@ -195,6 +196,20 @@ mod tests {
         assert!(check_id("usb-1bcf_2c99-3-2.1-index1").is_ok());
         assert!(check_id("../video0").is_err());
         assert!(check_id("").is_err());
+    }
+
+    #[test]
+    fn fr_cap_001_each_alias_that_udev_can_make_is_a_valid_id() {
+        for id in [
+            "usb-Maker_Inc._Camera_2.0:_A+B_C#1=x@y-video-index0",
+            "usb-Caméra®_HD_0001-video-index0",
+            "usb-Maker_A\\x2fB-video-index0",
+        ] {
+            assert!(check_id(id).is_ok(), "{id}");
+        }
+        for id in ["a/b", "a b", "a\n", "a\u{85}", "a?b", "a%2fb", "a\"b"] {
+            assert!(check_id(id).is_err(), "{id:?}");
+        }
     }
 
     #[test]
