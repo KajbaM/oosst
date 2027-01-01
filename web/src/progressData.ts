@@ -66,6 +66,8 @@ export function comparableSessions(
 
 /** The value of `key` per session: `average`, `total`, `mean_radius` or a metric key. */
 function valueOf(entry: ProgressEntry, key: string, mode: ScoreMode): number | null {
+  // A sum of no shot is 0, and that is not a result.
+  if (key === 'total' && (entry.result_shots ?? entry.shots) === 0) return null;
   if (mode === 'integer' && key === 'average') return entry.average_int ?? null;
   if (mode === 'integer' && key === 'total') return entry.total_int ?? null;
   if (key === 'average') return entry.average_tenths == null ? null : entry.average_tenths / 10;

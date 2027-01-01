@@ -68,6 +68,10 @@ Priority: S (Should) · Milestone: M8 · Ref: 11 §6 · Origin: `docs/archive/04
 - **WHEN** two of three sessions in the scope have only sighters (`web/e2e/historyProgress.spec.ts`)
 - **THEN** the chart has one point, a text below it says that 2 sessions have only sighters and that sighters are not a result, and the table of the bests has no row without a best
 
+#### Scenario: Total of a session without a result
+- **WHEN** the value is the total, one session has the total 100.0, one session has only sighters, and one session has no shot (`web/src/progressData.test.ts`)
+- **THEN** the chart has one point with 100.0, with decimal and with integer scores, and it has no point with 0
+
 #### Scenario: Progress data does not load
 - **WHEN** the station answers the progress request with an error
 - **THEN** the Progress sub-tab shows the error and not an empty chart
