@@ -394,6 +394,12 @@ A generated test iterates over the schema to guarantee (1) and (2).
 
 *(2026-11-21, E2E-07)* The Playwright test `web/e2e/settingsEffect.spec.ts` generates part (2) for the generic settings forms: it changes each number, checkbox and select field of each form, applies it, checks the value of `GET /api/v1/settings/app`, and resets the form. The special panels (camera, detection, audio, display options) keep their own end-to-end tests; client keys are checked through `oosst.v1.view.*` in their tests.
 
+*(2027-01-01, E2E-07)* Two vitest files make part (2) complete for all pages. They run each control with the schema and the core validator, without a station:
+- `web/src/settingsEffect.test.tsx` renders each page with settings and changes each control that has `data-setting-key`. For a station key, it checks the route and the value of the request. For a client key, it checks the stored view setting, that no request goes to the station, and that a new start of the page shows the value.
+- `web/src/viewSettingsEffect.test.tsx` does the same for the view settings that are not in the schema. The list of keys is the table of [`13`](13-ui-ux-specification.md) §1.1. A view setting of the source that is not in this table also fails the test.
+- A key that another test proves is in the list `PROVED_ELSEWHERE` of these files, with the file and the name of its test. A new key without a test fails, and a name of a test that does not exist fails.
+- These tests do not prove part (3).
+
 ## 7. Latency measurement
 - **Pipeline latency** (station-internal): `t_emitted − t_capture_us` (capture latency) and `t_emitted − t_arrival_us` (arrival latency) per sample. Both are shown as p50/p95 in `perf`.
 - **End-to-end latency** (capture → render):

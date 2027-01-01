@@ -26,6 +26,10 @@ Priority: M (Must) · Milestone: M5–M9 · Ref: 14 §6, 19 §6 · Origin: `docs
 - **WHEN** the settings coverage test runs
 - **THEN** each key in the served settings schema has a UI control or a documented exemption, and the test fails for a key with neither
 
+#### Scenario: Every control has an effect
+- **WHEN** the test changes each control that names a setting, on each page with settings (`web/src/settingsEffect.test.tsx`, `web/src/viewSettingsEffect.test.tsx`)
+- **THEN** the new value of a station setting goes to the station, the new value of a setting of the browser stays in this browser and shows after a new start of the page, and the test fails for a setting without a control on these pages and without a named test
+
 #### Scenario: Stored start values and hub buffers
 - **WHEN** the stored app settings have `station.port`, `station.open_browser` false, `network.aim_replay_buffer_s` 60 and `network.client_queue_max_mb` 8, and the station starts without `--port` (`crates/oosst-station/tests/start_settings.rs`, `crates/oosst-station/src/hub_tests.rs`)
 - **THEN** the station answers on the stored port without opening a browser, the hub keeps 60 s of aim samples and 8 MB per client, and a later patch of `network.client_queue_max_mb` changes the client queue bound at once

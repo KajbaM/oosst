@@ -65,7 +65,10 @@ The code and the automatic tests of these items are complete, and their changes 
 
 These items have no change yet.
 
-- A3: the Camera page keeps the device, the mode and the driver controls in the camera store of the equipment profile, not in the `camera.*` schema keys. The coverage test exempts these keys with the kind `flow`.
+- A3: the Camera page keeps the device, the mode and the driver controls in the camera store of the equipment profile, not in the `camera.*` schema keys. The coverage test exempts these keys with the kind `flow`. Checked on 2027-01-01:
+  - The station reads `camera.format`, `camera.width`, `camera.height` and `camera.fps` only for the start mode of a camera without a saved mode (`camera/mode_choice.rs`).
+  - The station reads `camera.buffer_count`, `camera.reapply_on_open` and `camera.y16_bits` in each capture. These keys have a control in the form "Tracking filter and camera format".
+  - No station code reads `camera.device_id` and `camera.controls`. `PATCH /api/v1/settings/app` accepts them without an effect (A10). The project owner decides if they leave the schema (`RETIRED_KEYS`).
 - FR-DATA-004: the CSV export does not change a text that starts with `=`, `+`, `-` or `@`, so a spreadsheet can read such a shooter name as a formula. A change of the text would not follow RFC 4180. The project owner decides.
 
 ## Requirements that the build does not meet or test yet
