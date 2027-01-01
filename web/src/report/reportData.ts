@@ -25,6 +25,7 @@ import {
 import type { PrintTarget } from '../tools/print/drawing';
 import type { Shot, Target } from '../types';
 import type { ReportFace, ReportInput, ReportShot } from './sessionReport';
+import { fixed } from '../decimalText';
 
 /**
  * The report input from the core and the stored session (FR-PAR-015, A2):
@@ -143,9 +144,7 @@ export async function reportInput({
         spread: group.extreme_spread_pair,
         caption: t('report.groupCaption', {
           mpi:
-            group.mpi_x_mm == null
-              ? '--'
-              : `(${group.mpi_x_mm.toFixed(1)}, ${(group.mpi_y_mm ?? 0).toFixed(1)})`,
+            group.mpi_x_mm == null ? '--' : `(${fixed(group.mpi_x_mm, 1)}, ${fixed(group.mpi_y_mm ?? 0, 1)})`,
           spread: mm(group.extreme_spread_mm),
         }),
       },
@@ -247,7 +246,7 @@ export async function reportInput({
       line,
       caption:
         correlation && correlation.r != null
-          ? t('report.correlationCaption', { r: correlation.r.toFixed(3), n: correlation.n })
+          ? t('report.correlationCaption', { r: fixed(correlation.r, 3), n: correlation.n })
           : t('report.correlationTooFew', { min: minN, n: pairs.length }),
       x: t('report.aimingTime'),
       y: t('report.score'),

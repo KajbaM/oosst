@@ -8,3 +8,9 @@ export function decimalValue(text: string): number | null {
   const value = Number(trimmed);
   return trimmed !== '' && Number.isFinite(value) ? value : null;
 }
+
+/** `value` with `digits` decimals. A value that rounds to zero has no minus sign. */
+export function fixed(value: number, digits: number): string {
+  const text = value.toFixed(digits);
+  return Number(text) === 0 ? text.replace('-', '') : text;
+}

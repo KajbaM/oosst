@@ -11,6 +11,7 @@ import LiveTargetView from '../LiveTargetView';
 import type { AimPoint } from '../types';
 import type { CoachPanelProps } from './panels';
 import { useStateOf } from '../useStateOf';
+import { fixed } from '../decimalText';
 
 const SCOPES: { value: ZeroScope; label: MessageKey }[] = [
   { value: 'from_now', label: 'coach.calibration.scope.fromNow' },
@@ -89,7 +90,7 @@ export default function CalibrationPanel({ context }: CoachPanelProps) {
       })) as MpiZeroResult;
       const { dx_mm, dy_mm, large } = reply.correction;
       setResult({
-        text: t('coach.calibration.mpiDone', { dx: dx_mm.toFixed(2), dy: dy_mm.toFixed(2) }),
+        text: t('coach.calibration.mpiDone', { dx: fixed(dx_mm, 2), dy: fixed(dy_mm, 2) }),
         large,
       });
     } catch (reason) {

@@ -5,6 +5,7 @@ import { t } from './i18n';
 import type { SessionStatistics, TraceGroupStatistics } from './sessionStatistics';
 import { resultShots, seriesShots, seriesTitle, type Phases } from './shotNumbers';
 import type { Shot } from './types';
+import { fixed } from './decimalText';
 
 type GroupValues = SessionStatistics['group'];
 
@@ -12,7 +13,7 @@ type GroupValues = SessionStatistics['group'];
 export const formatMm = (value: number | null | undefined) =>
   value == null ? '--' : `${value.toFixed(1)} ${t('stats.unit.mm')}`;
 
-const mm = (value: number | null | undefined) => (value == null ? '--' : value.toFixed(1));
+const mm = (value: number | null | undefined) => (value == null ? '--' : fixed(value, 1));
 
 /**
  * The shot fields of the core statistics input, as JSON. Live parents pass

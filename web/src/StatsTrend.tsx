@@ -6,6 +6,7 @@ import { formatTenths, type ScoreMode } from './scoreMode';
 import { average } from './sessionStatistics';
 import { useShownTheme } from './theme';
 import { useLatest } from './useLatest';
+import { fixed } from './decimalText';
 
 /** One trend of the score or a metric versus the shot (FR-MET-007). */
 export interface TrendData {
@@ -39,7 +40,7 @@ export default function StatsTrend({
   // in WebKit (NFR-PORT-002).
   const pointsJson = JSON.stringify(data.points);
   const points = useMemo(() => JSON.parse(pointsJson) as TrendData['points'], [pointsJson]);
-  const show = (value: number | null) => (value == null ? '--' : score ? average(value) : value.toFixed(2));
+  const show = (value: number | null) => (value == null ? '--' : score ? average(value) : fixed(value, 2));
   const labelsKey = labels.join(',');
   // The chart reads the tokens of the theme when it starts.
   const theme = useShownTheme();
@@ -87,7 +88,7 @@ export default function StatsTrend({
             width: 0,
             points: { show: true, size: 6, fill: token('--stats-score') },
             value: (_plot: uPlot, value: number | null) =>
-              value == null ? '--' : score ? formatTenths(value, score) : value.toFixed(2),
+              value == null ? '--' : score ? formatTenths(value, score) : fixed(value, 2),
           },
           {
             label: t('stats.movingAvg', { trendWindow }),
@@ -95,7 +96,7 @@ export default function StatsTrend({
             width: 2,
             points: { show: false },
             value: (_plot: uPlot, value: number | null) =>
-              value == null ? '--' : score ? average(value) : value.toFixed(2),
+              value == null ? '--' : score ? average(value) : fixed(value, 2),
           },
           {
             label: t('stats.cumulativeAvg'),
@@ -104,7 +105,7 @@ export default function StatsTrend({
             dash: [4, 4],
             points: { show: false },
             value: (_plot: uPlot, value: number | null) =>
-              value == null ? '--' : score ? average(value) : value.toFixed(2),
+              value == null ? '--' : score ? average(value) : fixed(value, 2),
           },
         ],
         hooks: {

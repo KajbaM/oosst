@@ -12,6 +12,7 @@ import { useScoreMode, type ScoreMode } from './scoreMode';
 import { resultShots } from './shotNumbers';
 import type { Shot } from './types';
 import { useLoad } from './useLoad';
+import { fixed } from './decimalText';
 
 /** The statistics of the result shots, as the session info shows them (FR-SCO-005). */
 function statistics(
@@ -41,9 +42,11 @@ async function readSide(path: string, controlMs: number, signal: AbortSignal): P
   return { shots: detail.snapshot.shots, rows: Array.isArray(metrics.rows) ? metrics.rows : [] };
 }
 
-const show = (value: number | null) => (value === null ? '--' : value.toFixed(2));
-const signed = (value: number | null) =>
-  value === null ? '--' : `${value > 0 ? '+' : ''}${value.toFixed(2)}`;
+const show = (value: number | null) => (value === null ? '--' : fixed(value, 2));
+const signed = (value: number | null) => {
+  const text = show(value);
+  return Number(text) > 0 ? `+${text}` : text;
+};
 
 /**
  * Side-by-side comparison of the open session with a second saved session

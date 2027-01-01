@@ -13,6 +13,7 @@ import { boundsAt } from './settingsSchema';
 import DraftNumber from './DraftNumber';
 import './ReplayTransport.css';
 import { t } from './i18n';
+import { fixed } from './decimalText';
 
 /** Replay speeds (docs/13 §6.1). */
 export const REPLAY_SPEEDS = [0.1, 0.25, 0.5, 1, 2, 4];
@@ -201,9 +202,7 @@ export default function ReplayTransport(props: Props) {
           {t('unit.s')}
         </span>
         {shotUs !== null && playhead !== null && (
-          <small>
-            {t('replay.offsetFromShot', { seconds: ((playhead - shotUs) / 1_000_000).toFixed(2) })}
-          </small>
+          <small>{t('replay.offsetFromShot', { seconds: fixed((playhead - shotUs) / 1_000_000, 2) })}</small>
         )}
       </output>
     </div>

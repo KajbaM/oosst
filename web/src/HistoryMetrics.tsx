@@ -4,9 +4,10 @@ import { t } from './i18n';
 import { brushMetrics, type BrushWindow } from './laneData';
 import type { ShotDetail } from './recordedShot';
 import type { Target } from './types';
+import { fixed } from './decimalText';
 
 const metric = (value: number | null | undefined, unit = ' mm') =>
-  value == null ? '--' : `${value.toFixed(2)}${unit}`;
+  value == null ? '--' : `${fixed(value, 2)}${unit}`;
 
 /** The metrics of the selected shot, and what limits them (FR-MET-001). */
 export function ShotMetrics({ metrics, visible }: { metrics: MetricValues; visible: readonly string[] }) {

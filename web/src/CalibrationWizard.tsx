@@ -13,6 +13,7 @@ import WizardPreview from './WizardPreview';
 import { lowRateAdvice } from './usbLimit';
 import { DeviceCheckPanel, TeachShotsPanel, type DeviceCheck } from './WizardStationSteps';
 import './CalibrationWizard.css';
+import { fixed } from './decimalText';
 
 /** The wizard steps in chain order (FR-CAL-007, docs/13 §7.5). */
 const STEPS = [
@@ -119,7 +120,7 @@ export interface WizardState {
 const PATH = '/api/v1/calibration/wizard';
 /** Poll period of the wizard state while the wizard runs. */
 const POLL_MS = 400;
-const mm = (value: number) => value.toFixed(2);
+const mm = (value: number) => fixed(value, 2);
 const ms = (us: number) => (us / 1000).toFixed(1);
 
 function Advice({ text }: { text: string }) {
@@ -308,7 +309,7 @@ function StepScreen({ view, deviceId }: { view: WizardView; deviceId: string }) 
           {result && (
             <p className="wizard-result">
               {t('wizard.roll.result', {
-                roll: result.roll_deg.toFixed(2),
+                roll: fixed(result.roll_deg, 2),
                 samples: result.horizontal_samples,
               })}
             </p>

@@ -12,6 +12,7 @@ import { useStateOf } from './useStateOf';
 import { numberCodec, useViewSetting } from './viewSettings';
 import './NudgePad.css';
 import { t } from './i18n';
+import { fixed } from './decimalText';
 
 type Arrow = 'up' | 'down' | 'left' | 'right';
 export type ZeroScope = 'from_now' | 'series' | 'session';
@@ -89,8 +90,8 @@ export default function NudgePad({ snapshot, onClose, onApplied, scope: parentSc
   const cameraZero = stored.error === null ? stored.data : null;
   const zero = camera ? cameraZero : { x: snapshot.zero_x_mm ?? 0, y: snapshot.zero_y_mm ?? 0 };
   const [entry, setEntry] = useStateOf(zero && `${zero.x} ${zero.y}`, {
-    x: zero?.x.toFixed(2) ?? '',
-    y: zero?.y.toFixed(2) ?? '',
+    x: zero ? fixed(zero.x, 2) : '',
+    y: zero ? fixed(zero.y, 2) : '',
   });
 
   async function apply(change: object) {
@@ -112,8 +113,8 @@ export default function NudgePad({ snapshot, onClose, onApplied, scope: parentSc
               distance: Math.hypot(correction.dx_mm, correction.dy_mm).toFixed(1),
             })
           : t('nudge.zeroNowMm', {
-              zero_x_mm: correction.zero_x_mm.toFixed(2),
-              zero_y_mm: correction.zero_y_mm.toFixed(2),
+              zero_x_mm: fixed(correction.zero_x_mm, 2),
+              zero_y_mm: fixed(correction.zero_y_mm, 2),
             }),
       });
     } catch (reason) {
@@ -153,7 +154,7 @@ export default function NudgePad({ snapshot, onClose, onApplied, scope: parentSc
         <strong>{t('nudge.zero')}</strong>
         <output aria-label={t('nudge.currentZero')} data-zero-x={zero?.x ?? ''} data-zero-y={zero?.y ?? ''}>
           {zero
-            ? t('nudge.offsetMm', { x: zero.x.toFixed(2), y: zero.y.toFixed(2) })
+            ? t('nudge.offsetMm', { x: fixed(zero.x, 2), y: fixed(zero.y, 2) })
             : camera
               ? t('nudge.noCalibration')
               : '--'}
