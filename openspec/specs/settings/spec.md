@@ -285,6 +285,10 @@ Priority: M (Must) · Milestone: M8 · Ref: 16 §7 · Origin: `docs/archive/04-f
 - **WHEN** the first import stored a profile with the name `X (imported)`, and the user imports the same file again
 - **THEN** the station adds no profile
 
+#### Scenario: Same item two times in one file
+- **WHEN** a file has the same new preset or the same new equipment profile two times (`crates/oosst-station/src/settings_transfer_tests.rs`)
+- **THEN** the station adds it once and counts the other one as skipped
+
 #### Scenario: Export of an older version
 - **WHEN** the user imports an export of 0.8.6, which has each value and no mark `changes_only` (`crates/oosst-station/tests/settings_transfer.rs`)
 - **THEN** a value that is equal to a former default takes the new default, and the other values of the file apply

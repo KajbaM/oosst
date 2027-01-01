@@ -381,7 +381,8 @@ fn plan(
             json!({})
         }
     };
-    let stored: Vec<Value> = presets_stored
+    // A file can have the same item two times. Only the first one is new.
+    let mut known: Vec<Value> = presets_stored
         .iter()
         .map(|row| without_id(row["preset"].clone()))
         .collect();
@@ -392,9 +393,10 @@ fn plan(
         match presets::checked(document.clone(), &id) {
             Ok((preset, text)) => {
                 let canonical = without_id(serde_json::from_str(&text).unwrap_or(Value::Null));
-                if stored.contains(&canonical) {
+                if known.contains(&canonical) {
                     preset_skip += 1;
                 } else {
+                    known.push(canonical);
                     presets_new.push(NewPreset {
                         id,
                         name: preset.name,
@@ -407,6 +409,7 @@ fn plan(
         }
     }
     let mut profiles = Vec::new();
+    let mut profiles_new: Vec<Value> = Vec::new();
     let mut profile_skip = 0;
     let stored_fields: Vec<Value> = profiles_stored
         .iter()
@@ -421,7 +424,12 @@ fn plan(
         if let Some(name) = name {
             fields["name"] = json!(name);
         }
+        if profiles_new.contains(&fields) {
+            profile_skip += 1;
+            continue;
+        }
         let mut object = fields.as_object().cloned().unwrap_or_default();
+        profiles_new.push(fields);
         object.retain(|_, value| !value.is_null());
         match serde_json::from_value::<EquipmentPatch>(Value::Object(object))
             .map_err(|error| error.to_string())
