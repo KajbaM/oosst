@@ -164,6 +164,7 @@ Implementation rules (`core.hold`):
 Implementation rules (`core.release`):
 - The keys are `rel_v_mm_s`, `rel_a_mm_s2`, `rel_dir_deg`, `rel_inward` (1 or 0), `rel_since_reversal_ms`, `coord_slope_mm_s`, `shift_best_ms`, `shift_best_tenths` and `release_quality`.
 - The release velocity uses the positions after the `metrics.speed_smoothing_ms` moving average (§1), restricted to W[−C, 0]. Raw camera noise would give false velocity reversals. A segment is two consecutive valid samples with no uncovered gap.
+- The velocity of a segment is the difference of its two smoothed positions divided by the difference of the mean times of the samples in the two averages. Thus the time between the last frame and the shot does not change the speed, the acceleration and the release quality of a constant motion (*2027-01-01*, `release-between-frames`). When the two averages have the same samples, the velocity uses the two samples.
 - A velocity component of zero has no sign. `rel_since_reversal_ms` is `null` when W[−C, 0] has no sign change.
 - `shift_best_tenths` is the best decimal score in integer tenths (A16). A tie goes to the Δ nearest to 0. Without a scored point, both shift values are `null`.
 - `release_quality` uses the weights of `metrics.release_quality_weights` and the ring width w of the shot's target.
