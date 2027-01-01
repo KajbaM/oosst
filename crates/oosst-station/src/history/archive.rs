@@ -451,6 +451,9 @@ pub fn import(
     id: &str,
     on_conflict: OnConflict,
 ) -> Result<Value, String> {
+    // After a panic in an import, the worker continues with this connection,
+    // and the former file is still attached. Without one, this step fails.
+    let _ = connection.execute("DETACH DATABASE src", []);
     connection
         .execute("ATTACH DATABASE ?1 AS src", [path.to_string_lossy()])
         .map_err(error)?;
