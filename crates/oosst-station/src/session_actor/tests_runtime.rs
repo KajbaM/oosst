@@ -619,6 +619,49 @@ fn fr_sco_009_a_correction_after_a_target_swap_uses_the_face_of_each_shot() {
     assert_eq!(after, [9, 10]);
 }
 
+/// FR-MOD-008: the camera sees a target all the time, also in the break of
+/// the target change. The first shot on the new target has an episode of
+/// its own, so a correction that starts there keeps the former shots.
+#[test]
+fn fr_mod_008_the_episode_ends_at_the_target_change() {
+    use super::tests_phase_end::{timed_phases, PRECISION, RAPID};
+    use oosst_core::correction::CorrectionScope;
+    let (sender, _rx) = broadcast::channel(1024);
+    let mut actor = Actor::new(sender);
+    let mut swap = spec("swap", PRECISION, "simulator");
+    swap.preset = Some(Box::new(timed_phases(&[PRECISION, RAPID])));
+    actor.new_session(swap).expect("session");
+    actor.set_manual_clock(0);
+    let aim = |actor: &mut Actor, t_us: i64| {
+        actor.set_manual_clock(t_us);
+        actor.aim_seq += 1;
+        actor.trace_gate.push(40.0, 0.0, t_us, actor.aim_seq);
+    };
+    let shot = |actor: &mut Actor, t_us: i64| {
+        aim(actor, t_us);
+        actor.decide_shot(t_us, SoundSource::Camera, camera_aim(40.0, 0.0), true)
+    };
+    aim(&mut actor, 500_000);
+    shot(&mut actor, 1_000_000).expect("precision shot");
+    act(&mut actor, "shot.undo").expect("undo");
+    aim(&mut actor, 1_100_000);
+    aim(&mut actor, 4_000_000);
+    actor
+        .apply_command(oosst_core::session::Command::ConfirmTargetSwap)
+        .expect("target change");
+    aim(&mut actor, 4_100_000);
+    shot(&mut actor, 5_000_000).expect("rapid shot");
+    let starts = |actor: &Actor| -> Vec<_> {
+        let shots = actor.snapshot.shots.iter();
+        shots.map(|s| (s.episode_start_us, s.x_mm)).collect()
+    };
+    assert_eq!(starts(&actor), [(500_000, 40.0), (4_100_000, 40.0)]);
+    actor
+        .correct_last_shot(None, 30.0, 0.0, CorrectionScope::Series)
+        .expect("correction");
+    assert_eq!(starts(&actor), [(500_000, 40.0), (4_100_000, 30.0)]);
+}
+
 /// FR-CAL-011, FR-SES-006 "Changes of a discarded session": no shot moves
 /// without its new score, so the totals agree with the shots after the undo.
 #[test]

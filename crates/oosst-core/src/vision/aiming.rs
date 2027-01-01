@@ -30,6 +30,8 @@ pub enum EpisodeEndReason {
     PostShot,
     /// The session was paused.
     Pause,
+    /// The user put up another target (FR-MOD-008).
+    TargetChange,
     /// The session ended (or the stream stopped).
     SessionEnd,
 }
