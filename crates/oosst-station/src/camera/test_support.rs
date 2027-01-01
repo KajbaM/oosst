@@ -22,6 +22,12 @@ impl CameraSettingsStore {
         Self::with_test_frames(&frames)
     }
 
+    /// Stores a control value as a write of the control does (FR-CAP-007).
+    pub fn set_test_control(&self, device_id: &str, control_id: &str, value: serde_json::Value) {
+        self.save_control(device_id, control_id, value)
+            .expect("control");
+    }
+
     /// The next capture opens `source` and not a device.
     pub fn set_test_source(&self, source: Box<dyn FrameSource>) {
         *self

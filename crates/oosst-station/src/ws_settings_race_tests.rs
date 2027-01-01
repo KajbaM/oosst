@@ -1,9 +1,12 @@
-//! Changes of the settings that fail or that come at the same time. A test
-//! stops the first change between its two steps: a future that the test does
-//! not poll does not continue.
+//! Changes of the settings or of the equipment profile that fail or that come
+//! at the same time. A test stops the first change between its two steps: a
+//! future that the test does not poll does not continue.
 
 use super::*;
-use axum::{extract::State, Json};
+use axum::{
+    extract::{Path, State},
+    Json,
+};
 use serde_json::json;
 
 /// Runs `change` until another thread did its first step, `done`, and then
@@ -70,6 +73,41 @@ async fn fr_set_001_the_workers_use_the_last_settings_after_two_changes() {
     drop(state);
     let last = actor.await.expect("actor").expect("settings");
     assert_eq!(*last, *expected, "the session actor has older settings");
+    let folder = rig.folder.clone();
+    drop(rig);
+    let _ = std::fs::remove_dir_all(folder);
+}
+
+/// FR-CAP-007 "Control change during a change of the profile": one client
+/// changes the name of the current profile, and another client changes a
+/// camera control. The profile keeps the new control value, also for the
+/// next open of the camera.
+#[tokio::test]
+async fn fr_cap_007_a_new_name_of_the_profile_keeps_a_new_control_value() {
+    let rig = manual_rig();
+    let state = &rig.state;
+    let id = rig.camera.equipment().expect("equipment").0;
+    rig.camera.set_test_control(CAMERA, "gain", json!(5));
+    crate::equipment_api::save_camera(state)
+        .await
+        .expect("first value");
+    let patch = serde_json::from_value(json!({"name": "Match pistol"})).expect("patch");
+    let update = crate::equipment_api::update(State(state.clone()), Path(id.clone()), Json(patch));
+    let mut update = Box::pin(update);
+    let row = || rig.store.equipment(&id).expect("read").expect("profile");
+    stop_after("stored name", update.as_mut(), || {
+        row()["name"] == "Match pistol"
+    })
+    .await;
+    rig.camera.set_test_control(CAMERA, "gain", json!(9));
+    crate::equipment_api::save_camera(state)
+        .await
+        .expect("second value");
+    let _ = update.await.expect("name");
+
+    assert_eq!(row()["camera"]["controls"]["gain"], 9);
+    let (_, camera) = rig.camera.equipment().expect("equipment");
+    assert_eq!(camera.controls.get("gain"), Some(&json!(9)));
     let folder = rig.folder.clone();
     drop(rig);
     let _ = std::fs::remove_dir_all(folder);
