@@ -1,6 +1,6 @@
 # Appendix A — Configuration Reference
 
-This appendix lists **every setting**, with its type, default, range, scope and whether it applies live. The implementation defines these in one settings schema in `oosst-core::settings` (`14-system-architecture.md` §6). This table and that schema must stay in sync; a CI check compares the generated schema with this list.
+This appendix lists **every setting**, with its type, default, range, scope and whether it applies live. The implementation defines these in one settings schema in `oosst-core::settings` (`14-system-architecture.md` §6). This list and that schema must stay in sync. A CI check (`xtask/src/settings_check.rs`) compares the key, the scope and the apply rule of each row with the generated schema. It does not compare the default and the range.
 
 **Scopes** (later layers override earlier ones):
 
@@ -15,6 +15,30 @@ This appendix lists **every setting**, with its type, default, range, scope and 
 **Apply:** **L** = live, **R** = re-open device or restart component (the UI says so).
 
 **UI coverage (FR-SET-001, `19` §6):** each key has a UI control or an exemption with a reason in `web/src/settingsCoverage.test.ts`. The generic forms of Settings (`web/src/SettingsForm.tsx`) show many keys. They take the range and the default from the schema, and the core validator checks each value.
+
+## Command line and environment
+
+An option of the command line has priority over an environment variable, and a variable has priority over a stored setting. `oosst-station --help` explains each option and command. `docs/dev/README.md` has the environment variables of the files and the port, and `19` has the variables of the tests.
+
+| Option | Effect |
+|---|---|
+| `--port <PORT>` | `station.port` for this start |
+| `--open` / `--no-open` | `station.open_browser` for this start |
+| `--tray` / `--no-tray` | Status icon on the desktop |
+| `--portable` | Settings and library beside the executable (`16` §2) |
+| `--headless` | A station without a screen (`17` §2) |
+| `--firstboot <FILE.toml>` | The lane of the first start, only with `--headless` (`17` §2) |
+| `--simulate <SCENARIO.json>` | Simulated camera and microphone (`19` §4) |
+| `--hub` | Range hub (`14` §7), not with `--simulate` |
+| `--version`, `--help` | Print a text and exit |
+
+| Command | Effect |
+|---|---|
+| `record-raw --out <DIR> --duration <SECONDS> [--target <ID>]` | Records a dataset (`19` §3) |
+| `replay <DIR> --emit <FILE>` | Plays a dataset and writes the result (`19` §3.2) |
+| `check-images <DIR> [--out <DIR>]` | Runs the detection on the images of a dataset (`19` §3.2) |
+| `reset-owner [--hub]` | Deletes the owner clients of a `--headless` station (`17` §2) |
+| `restore-library [--hub]` | Replaces a damaged library with its newest good backup (`16` §8) |
 
 ## Station and network
 
@@ -33,7 +57,9 @@ This appendix lists **every setting**, with its type, default, range, scope and 
 | `network.aim_replay_buffer_s` | int | 120 | 30–600 | App | R |
 | `network.owner_claim_minutes` | int | 30 | 0–120 (0 = no claim) | App | R |
 
-*Added 2026-11-19 (FR-SET-008).* `network.qr_host` selects the host of the URL QR code and the pairing QR code (`17` §4.8). A station build before this key refuses a settings file that has it. That station then uses the defaults and shows the load error. Before a downgrade, remove `network.qr_host` from `settings.json`.
+*Added 2026-11-19 (FR-SET-008).* `network.qr_host` selects the host of the URL QR code and the pairing QR code (`17` §4.8).
+
+**A stored value that the station does not accept** (NFR-REL-022). The setting has its default, and all other values apply. A message names each refused setting. The next change of a setting keeps the former file as `settings.v2.damaged.json` (NFR-REL-009). After a downgrade to version 0.9.0 or older, the station refuses a complete file with an unknown key and uses the defaults.
 
 ## Camera
 
@@ -47,6 +73,8 @@ This appendix lists **every setting**, with its type, default, range, scope and 
 | `camera.controls` | map | {} (driver defaults) | Enumerated per device | Equip | L |
 | `camera.reapply_on_open` | bool | true | | Equip | L |
 | `camera.y16_bits` | int | 10 | 8–16. Significant bits of a Y16 sample (docs/08 §2) | Equip | L |
+
+The Camera page does not write `camera.device_id`, `camera.format`, `camera.width`, `camera.height`, `camera.fps` and `camera.controls`. It stores the selected camera, its mode and its control values in the equipment profile and the camera store (`16` §2, §4.7). The format, the size and the rate of this table select the start mode of a camera without a saved mode.
 
 ## Orientation and calibration
 
@@ -186,7 +214,7 @@ This appendix lists **every setting**, with its type, default, range, scope and 
 | `session.discard_undo_s` | int | 10 | 0–60 | App | L |
 | `session.out_of_window_policy` | enum | Preset value | flag, zero, reject | Session | L |
 | `session.preview_mode` | bool | false | | Session | L |
-| `station.lane_name` / `station.lane_number` | string / int | hostname / 1 | | App | L |
+| `station.lane_name` / `station.lane_number` | string / int | hostname / 1 | lane number 1–999 | App | L |
 | `live.auto_replay.enabled` | bool | true | | Client | L |
 | `live.auto_replay.pause_ms` | int | 1000 | 0–10000 | Client | L |
 | `live.auto_replay.speed_pct` | int | 100 | 10–400 | Client | L |

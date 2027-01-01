@@ -7,11 +7,11 @@ This document defines the persistent data model, the storage layout, the binary 
 ## 1. Principles
 
 1. **Record everything; derive the rest.** Raw detections, audio events, and calibration and user actions are recorded. Scores, metrics and statistics are **derived** and can be recomputed.
-2. **One time base.** Every timestamp is `t_us`: int64 µs on the session's monotonic clock. Each session also stores the wall-clock (UTC) time of its start, with the monotonic origin.
+2. **One time base.** Every timestamp is `t_us`: int64 µs on the session's monotonic clock. Each session also stores the wall-clock (UTC) time of its start.
 3. **Crash-safe.** Each shot is committed immediately. Stream data is flushed at least every 1 s. If the app crashes, a session loses at most 1 s of trace data and no accepted shots. During a commit that takes longer than 100 ms, it can lose more trace data (§5.1, NFR-REL-001).
 4. **Portable files.** The library is a single SQLite database. A session can be exported as one self-contained SQLite file (`.oosst`). SQLite is readable from Rust, TypeScript (sqlite-wasm), Python and other tools.
 5. **Soft deletes plus audit.** Undo, delete, promote and retroactive calibration are recorded and reversible.
-6. **Versioned schema.** `PRAGMA user_version` holds the schema version, and migrations are forward-only scripts. `PRAGMA application_id` = `0x4F4F5354` ("OOST"). Each migration runs in one transaction with its `user_version` change and adds a `schema_migration` row. Before the station migrates an existing library, it writes a copy to `backups/pre-migration-v<old>.db`. When the disk has no room for it, the oldest automatic backups go first, but the newest one stays; when their size is not sufficient, all stay (`backup-room`, 2026-12-24). A library with a newer `user_version` is refused without changes. Version history: 1 = the first station schema (`session` with the snapshot JSON, `shot`, `aim_sample`); 2 = the tables of §4 (see §4.7a); 3 = the `shooter` table (§4.1); 4 = `equipment_profile.projectile_mm` (§4.7a); 5 = the tables `calibration_profile`, `calibration_version` and `calibration_event` (§4.1, §4.7a); 6 = the interpolation record keys of `shot.interp_json` (§4.3); 7 = the `paired_client` table (§4.5); 8 = the `mode_preset` table (§4.2); 9 = the `annotation` table (§4.3); 10 = the `target_definition` table (§4.2); 11 = `shot.fire_mode` and the fingerprints by fire kind; 12 = `paired_client` accepts the role `owner` (§4.5); 13 = the shot rows hold the only stored copy of the shot texts (ADR-024). The migration to version 6 sets `seq_a`, `seq_b` and `weight` to `null` in the stored shots.
+6. **Versioned schema.** `PRAGMA user_version` holds the schema version, and migrations are forward-only scripts. `PRAGMA application_id` = `0x4F4F5354` ("OOST"). Each migration runs in one transaction with its `user_version` change and adds a `schema_migration` row. Before the station migrates an existing library, it writes a copy to `backups/pre-migration-v<old>.db`. When the disk has no room for it, the oldest automatic backups go first, but the newest one stays; when their size is not sufficient, all stay (`backup-room`, 2026-12-24). A library with a newer `user_version` is refused without changes. Version history: 1 = the first station schema (`session` with the snapshot JSON, `shot`, `aim_sample`); 2 = the tables of §4 (see §4.7a); 3 = the `shooter` table (§4.1); 4 = `equipment_profile.projectile_mm` (§4.7a); 5 = the tables `calibration_profile`, `calibration_version` and `calibration_event` (§4.1, §4.7a); 6 = the interpolation record keys of `shot.interp_json` (§4.3); 7 = the `paired_client` table (§4.5); 8 = the `mode_preset` table (§4.2); 9 = the `annotation` table (§4.3); 10 = the `target_definition` table (§4.2); 11 = `shot.fire_mode` and the fingerprints by fire kind; 12 = `paired_client` accepts the role `owner` (§4.5); 13 = the shot rows hold the only stored copy of the shot texts (ADR-024); 14 = two indexes for a large library (§4.7a). The migration to version 6 sets `seq_a`, `seq_b` and `weight` to `null` in the stored shots.
 
 ## 2. Storage locations
 
@@ -25,18 +25,23 @@ This document defines the persistent data model, the storage layout, the binary 
 
 *Implementation (2026-12-20, FR-HUB-001):* a hub (`oosst-station --hub`) puts its settings files and its library in the subfolder `hub/` of the settings folder and of the OS or portable library folder, for example `~/.local/share/oosst/hub/`. Thus a station and a hub on one computer do not share a library. A `station.data_dir` in the settings of the hub is used without a subfolder (`multi-station-hub` design decision 6).
 
-*Implementation (2026-12-23, FR-DATA-009):* `replay` and `record-raw --simulate` do not use the locations of the table. They keep the library and the settings in a new folder `oosst-dataset-<uuid>` in the temporary folder of the OS, and delete it at the end. So they use the default settings and do not change the data of the user. The `OOSST_*_PATH` overrides still win. `record-raw` with a real camera uses the locations of the table, because it needs the camera settings and the calibration.
+*Implementation (2026-12-23, FR-DATA-009):* `replay`, `check-images` and `record-raw --simulate` do not use the locations of the table. They keep the library and the settings in a new folder `oosst-dataset-<uuid>` in the temporary folder of the OS, and delete it at the end. So they use the default settings and do not change the data of the user. The `OOSST_*_PATH` overrides still win. `record-raw` with a real camera uses the locations of the table, because it needs the camera settings and the calibration.
 
 *Implementation (2026-12-08, NFR-INST-001, ADR-022):* the Windows msi installs for the current user only: the executable, the docs and the simulator scenario to `%LOCALAPPDATA%\Programs\OOSST\`, and the start menu entries "OOSST" and "OOSST simulator" to the start menu of the user. It does not change the data locations of the table, and an uninstall does not delete them. The installed station is not portable.
 
 Contents:
 - `oosst.db`: the library database, in WAL mode.
 - `oosst.db.lock`: an empty file. The running station holds a lock on it (NFR-REL-013). `oosst.db.port`: the port of the running station.
-- `backups/`: automatic daily online backups. The last 7 are kept.
-- `exports/`: the default export folder.
+- `backups/`: the backups (§8).
+- `oosst.db.import-<uuid>/`: the files of an import in progress (`17` §4).
 - `logs/`: the log files, `oosst.log` and up to four older files of 5 MB (FR-DATA-010, `14` §11).
 
-*Not built (checked 2026-12-24):* the station makes no `exports/` folder. Exports are browser downloads.
+The settings folder has these files. In portable mode, it is the same folder:
+- `settings.v2.json`: the app settings (§4.5).
+- `station-settings.v1.json`: the camera store: the selected camera, the saved modes, control values and calibrations of each camera, and the current equipment profile (§4.7a).
+- `<name>.damaged.json`: the copy of a settings file that the station could not use completely (NFR-REL-009).
+
+A hub also has `hub-stations.v1.json` and `hub-tokens.v1.json` in its library folder (`17` §4.9). Exports are browser downloads, so the station has no export folder.
 
 ## 3. Entity overview
 
@@ -79,6 +84,7 @@ The types use SQLite affinities. `id` columns are UUID v7, stored as TEXT, so th
 | detection_json | TEXT | `08-vision-pipeline.md` §11 |
 | audio_json | TEXT | `09-shot-detection-and-av-sync.md` §10 |
 | fingerprints_json | TEXT | Per fire kind: `{dry, live}` (FR-SHOT-005). Version 11 keeps a template that does not move under `retired.<fire_mode>`; it is not used. |
+| projectile_mm | REAL? | Projectile override (§4.7a) |
 | notes | TEXT | |
 | created_utc | TEXT | |
 | updated_utc | TEXT | |
@@ -131,7 +137,7 @@ The types use SQLite affinities. `id` columns are UUID v7, stored as TEXT, so th
 | created_utc | TEXT | |
 | updated_utc | TEXT | |
 
-A session keeps its own copy in `session.mode_preset_json`. A change or a delete of a custom preset does not change a stored session. A numbered migration adds the table. A downgrade keeps working, because older versions do not read the table.
+A session keeps its own copy in `session.mode_preset_json`. A change or a delete of a custom preset does not change a stored session.
 
 ### 4.3 Sessions
 
@@ -145,14 +151,14 @@ A session keeps its own copy in `session.mode_preset_json`. A change or a delete
 | calibration_profile_id | TEXT | |
 | discipline_id | TEXT | Discipline (`data/disciplines.json`); determines the nominal distance, projectile and presets |
 | target_id | TEXT | Initial target. Phases may switch targets (`12` §3.1); each shot stores its own `target_id`. |
-| distance_m | REAL | Practice distance (snapshot) |
-| print_scale | REAL | k = distance / nominal distance (snapshot) |
+| distance_m | REAL? | Practice distance. The station does not write it yet: always NULL. |
+| print_scale | REAL? | k = distance / nominal distance. The station does not write it yet: always NULL. |
 | projectile_mm | REAL | Effective projectile diameter. Precedence: session override > equipment override > discipline > target default (FR-SCO-006). |
 | fire_mode | TEXT | `dry`, `air`, `cartridge`, `mixed`, or NULL without a shot. Derived from the shots (FR-SHOT-015): one value when all accepted shots have it, `mixed` when they differ. |
 | mode_preset_json | TEXT | Snapshot of the preset |
 | settings_json | TEXT | Snapshot of the relevant settings. *Station (2026-11-15, FR-PAR-019):* the effective settings at `session.new`. `station.lane_name` holds the lane name of that time: the setting, else the host name. `station.lane_number` holds the lane number. A later lane change does not change them. History reads the lane from here, so no migration is necessary. |
 | started_utc | TEXT | |
-| mono_origin_ns | INT | Host monotonic time at t=0 |
+| mono_origin_ns | INT? | Host monotonic time at t=0. The station does not write it: always NULL. |
 | ended_utc | TEXT? | |
 | duration_us | INT? | Active time, excluding pauses |
 | status | TEXT | `created`, `running`, `paused`, `ended`, `recovered` (`12` §2; RECOVERED is terminal), `discarded` (deferred delete, see `discard_after_utc`) |
@@ -187,7 +193,7 @@ A session keeps its own copy in `session.mode_preset_json`. A change or a delete
 | status | TEXT | `valid`, `deleted`, `unscored`, `excluded` |
 | out_of_window | INT | 1 if fired outside an allowed timing window. The effect on totals follows the phase policy (`12` §3.1). |
 | target_id | TEXT | Target face this shot was scored on |
-| source | TEXT | `audio`, `promoted`, `manual` |
+| source | TEXT | `audio`, `promoted`, `manual`, `simulator` (Q-DATA-6) |
 | sound_event_id | TEXT? | |
 | fire_mode | TEXT? | `dry`, `air` or `cartridge` (FR-SHOT-015, version 11). NULL reads as the session fire mode (older data). |
 | t_shot_us | INT | |
@@ -220,9 +226,7 @@ A session keeps its own copy in `session.mode_preset_json`. A change or a delete
 - One core validator (`oosst_core::session::validate_annotation`) checks the text for the commands and the REST routes (`17` §3.9, §4.4). The text has 1–2000 characters and not only white space. The limit counts characters, not bytes. `t_us` is not negative.
 - An edit changes only `text`. The shot and the time do not change.
 
-**audit_entry**: id, session_id, created_utc, actor (client id and role), action (`undo`, `delete`, `restore`, `exclude`, `include`, `promote`, `recalibrate`, `rescore`, `edit_shot`, `change_mode`, …), payload_json.
-
-**calibration_event**: id, session_id, t_us, version_id.
+**audit_entry**: id, session_id, created_utc, actor (always the text `station`; the client is not stored), action (`undo`, `delete`, `restore`, `change_kind`, `exclude`, `include`, `rescore`, `recalibrate` or `import_copy`), payload_json.
 
 ### 4.4 Streams (time series)
 **stream**
@@ -254,8 +258,9 @@ A session keeps its own copy in `session.mode_preset_json`. A change or a delete
 ### 4.5 Settings and system
 - **App settings file** (A12): the station keeps the app settings layer in `settings.v2.json` of the settings folder (`schema` `oosst.settings.v2`, change `simple-shot-trigger`). When the file does not exist, the station reads `settings.v1.json` (`oosst.settings.v1`) and converts the shot keys (appendix A, "Conversion"). It writes only `settings.v2.json` and keeps `settings.v1.json` unchanged for a rollback to an older station. An older station does not read `settings.v2.json`. *Changed 2026-12-25 (change `settings-new-defaults`):* the file and the settings export have only the values that differ from the defaults, with `changes_only: true`. A new default of a later version then applies to each unchanged setting. From a document without this mark (0.8.6 or older), the core function `settings::drop_former_defaults` removes each value that is equal to a former default of `robust-detection`, and the station logs the key.
 - **Per-client view settings** are in the browser (localStorage), not in the library. The paired clients are in `paired_client`.
-- **paired_client** (FR-NET-003, FR-NET-006, ADR-012; added 2026-11-13, schema version 7): client_id TEXT PRIMARY KEY, client_name TEXT, role TEXT (`coach`\|`viewer`; `owner` only for the owner claim of a `--headless` station, schema version 12, `17` §2), token_hash BLOB (SHA-256 of the 128-bit client token; the token itself is never stored), created_utc, last_seen_utc. A numbered migration adds the table. A downgrade loses only the pairings. Revoke deletes the row.
-  - *Station (2026-11-13):* the table refuses a role other than `coach` and `viewer`, and a `token_hash` that is not 32 bytes. `token_hash` is unique. The hash is the SHA-256 of the token text (base64url without padding). Pairing completion writes the row through the history writer. A new pairing of a known `client_id` replaces its row, so the old token stops working. `last_seen_utc` gets the pairing time. *(2026-11-15)* The station reads the table once at start and checks tokens in memory. Each use of a token updates `last_seen_utc` through the history writer, at most once per minute for each client. Revoke deletes the row (`17` §4.8).
+- **paired_client** (FR-NET-003, FR-NET-006, ADR-012; added 2026-11-13, schema version 7): client_id TEXT PRIMARY KEY, client_name TEXT, role TEXT (`coach`\|`viewer`; `owner` only for the owner claim of a `--headless` station, schema version 12, `17` §2), token_hash BLOB (SHA-256 of the 128-bit client token; the token itself is never stored), created_utc, last_seen_utc. Revoke deletes the row.
+  - *Station (2026-11-13):* the table refuses each other role, and a `token_hash` that is not 32 bytes. `token_hash` is unique. The hash is the SHA-256 of the token text (base64url without padding). Pairing completion writes the row through the history writer. A new pairing of a known `client_id` replaces its row, so the old token stops working. `last_seen_utc` gets the pairing time. *(2026-11-15)* The station reads the table once at start and checks tokens in memory. Each use of a token updates `last_seen_utc` through the history writer, at most once per minute for each client.
+- **app_setting**: key TEXT PRIMARY KEY, value_json TEXT, updated_utc TEXT. The table has the data of the station that is not a user setting: the rows of the next bullets.
 - *Added 2026-12-23 (FR-HUB-007):* the collection journal of a hub has one `app_setting` row for each collected session, with the key `hub.collected/<station id>/<session id>` and the value `{station_utc, hub_utc}`: `updated_utc` of the station session and of the hub copy after the import (`17` §4.9). `hub_utc` is `null` for a conflict. The rows are in the library, so a restored backup has the journal that belongs to its sessions. A station has no such rows. No migration is necessary.
 - *Added 2026-12-25 (FR-SEN-002):* each selected external sensor has one `app_setting` row with the key `sensor.selected/<device id>` and the value `{transport, name}`. The device id can be a hardware address, so it is in no log line and not in the diagnostics.
 - *Added 2026-12-28 (FR-REP-012):* the imported comparison results are one `app_setting` row with the key `comparisons.imported` and the document (`oosst.comparisons.v1`, `11` §6.2). A row that is not valid counts as absent, and the station logs a warning. No migration is necessary.
@@ -279,9 +284,8 @@ The station keeps these columns in addition to §4.3–§4.4. They are station k
 | phase | `index` | Engine run index. `params_json` holds `phase_index` and `label`. |
 | episode, sound_event | `number` | Station episode id and sound event id (unique per session) |
 | sound_event | `detail_json` | Decision source, message, aim at decision, promoted flag, audio candidate id |
-| audit_entry | `ref` | Station key: `audit:<n>`, `correction:<n>`, `recompute:<n>`, `recalibrate:<n>` |
+| audit_entry | `ref` | Station key: `audit:<n>`, `correction:<n>`, `recompute:<n>`, `recalibrate:<n>`, `import_copy:<n>` |
 
-- `shot.source` also accepts `simulator` (Q-DATA-6).
 - Version-1 traces stay in the table `aim_sample`. They are read-only, except for the zero translation of a stored-session correction (`10` §6.7). Sessions recorded with version 2 store `aim.v1` chunks (Q-DATA-4).
 - Shot fingerprints are stored in `fingerprints_json` of the current `equipment_profile` row (FR-SHOT-005, Q-DATA-8). Fingerprints stored before this change are in the default profile row and stay there.
 - `equipment_profile` (version 4): `projectile_mm` (REAL, NULL = no override) is the projectile override of the equipment (FR-PRO-002). `camera_json` has `device_id`, `identity`, `mode` and `controls` (§4.7). `detection_json` is a merge patch of the `equip` settings except `audio.*` and `shot.*`. `audio_json` is a merge patch of the `equip` settings in `audio.*` and `shot.*`. `gun_type` is `other` when not given.
@@ -403,10 +407,11 @@ Readers **must** ignore unknown kinds gracefully. The generic timeline viewer ca
 
 ## 6. Recomputation
 
-The core library exposes deterministic, pure functions:
-- `effective_aim(session, t_range)`: applies the effective calibration timeline to the raw `aim.v1` samples (`10-coordinates-and-calibration.md` §8). *Open (`21` Q-DATA-9):* the station rewrites the stored `aim.v1` chunks after a correction, and does not derive the effective aim at read time.
-- `score_shot(shot, target_def, scoring_mode)`: `07-targets-and-scoring.md`.
-- `shot_metrics(session, shot)` and `group_stats(shots)`: `11-metrics-and-analytics.md`.
+The core library has deterministic, pure functions, for example:
+- `score_shot`: `07-targets-and-scoring.md`.
+- `shot_metrics` and `group_analysis`: `11-metrics-and-analytics.md`.
+
+The core has no function that applies the calibration timeline to the raw samples at read time. *Open (`21` Q-DATA-9):* the station rewrites the stored `aim.v1` chunks after a correction.
 
 A **recompute job** re-derives all caches for a session (`POST /api/v1/sessions/{id}/recompute`, `17` §4.4). It uses only stored inputs: the raw detections with the calibration timeline, the shot positions, the target definition of each shot, the projectile diameter and the stored samples. When the session has raw detections and calibration events, the job first recomputes each sample from its raw detection with the version in force at its time, and each shot position from the recomputed samples at the shot time (`10` §6.7). It rescores each shot and counts it by the stored out-of-window policy of its phase; a session without a stored policy keeps the stored counting decision (*2026-12-23*). It then rebuilds the totals, the series rows and the shot metrics, stamps `computed_with` and adds an `audit_entry` (`rescore`). The session timeline (rejections, pauses, active time) stays as stored. An exclusion or a kind change in History derives only the summary and the shot metrics again, with the stored control time and without a `rescore` entry. An active session is not recomputed. At startup, the station recomputes ended and recovered sessions whose `computed_with` differs, when the writer is idle. It does not start such a recompute while a session is created, running or paused, because the saves of the session would wait for it (*2026-12-25*, `history-writer-guard`). It does the same after the restore of a backup. The import of a session file recomputes such a session before it answers (*2026-12-22*, `import-recompute`). This automatic job is not a change of the user: the session keeps its stored control time and its `updated_utc`, which the range hub compares (*2026-12-30*, `quiet-recompute`). The job runs after a request of the owner, a shot correction, a retroactive calibration and a change of the shot delay in History, and for a session that another core version derived (`computed_with` differs). A change of the `metrics.*` settings does not start it: a stored session keeps its values (FR-MET-002). The result must be identical across platforms for the same core version. This is guaranteed by the determinism rules in `14-system-architecture.md` §1, principle 8: IEEE-754 f64 basic operations, the pure-Rust `libm` for all transcendental functions, seeded `ChaCha8` PRNGs, and deterministic iteration order. A stored input that the job does not recompute keeps its exact f64 value: the JSON reader rounds each number to the nearest f64 (`serde_json` feature `float_roundtrip`).
 
@@ -441,8 +446,8 @@ Import:
 
 ## 8. Retention, backup, privacy
 - All data stays local. There is **no telemetry**.
-- Automatic daily backups (7 kept). "Backup now", "Restore" and "Delete" of a backup are in Settings → Station → Data. Manual backups, safety backups and the copies of an update (kind `update`) are complete copies of the library and stay until the owner deletes them (`delete-backup`, 2026-12-24). After a delete of the backup of the day, the station writes no other one on this day until its next start.
-  *Implementation (2026-11-21, FR-SET-009):* backups are `VACUUM INTO` copies in `backups/oosst-<YYYYMMDDTHHMMSSZ>-<auto|manual|safety>.db` next to the library. The station writes one automatic backup per UTC day; only the newest 7 automatic backups stay. The backup just written always stays, also when a wrong clock gives it an older name. With `storage.backups_keep` 0 the station writes no automatic backup. A restore copies a backup into the live library with the SQLite online backup API after a safety backup, then migrates it and reloads the custom targets. *Added 2026-12-23 (`library-backup-safety`):* the station writes a backup to `<name>.part`, flushes it and renames it, so each file in the list is complete. The daily check runs each minute, but not during an open session; after an error the next try comes after one hour. A backup uses its own read connection, not the History writer. A restore checks the backup (`PRAGMA quick_check`), migrates a copy of it, changes the open sessions of the copy to `recovered`, deletes its discarded sessions, and puts the paired clients and the station id of the live library into it. Then it copies the result into the live library in one step and applies the equipment profile and the calibration versions, as a start does. "Delete all sessions" needs the typed word `DELETE` and writes a safety backup first; shooters, equipment, calibration, presets, targets and settings stay. Restore and delete are refused while a session is open.
+- Automatic daily backups (`storage.backups_keep`, default 7). "Backup now", "Restore" and "Delete" of a backup are in Settings → Station → Data. Manual backups, safety backups and the copies of an update (kind `update`) are complete copies of the library and stay until the owner deletes them (`delete-backup`, 2026-12-24). After a delete of the backup of the day, the station writes no other one on this day until its next start.
+  *Implementation (2026-11-21, FR-SET-009):* backups are `VACUUM INTO` copies in `backups/oosst-<YYYYMMDDTHHMMSSZ>-<auto|manual|safety>.db` next to the library. The station writes one automatic backup per UTC day; only the newest `storage.backups_keep` automatic backups stay. The backup just written always stays, also when a wrong clock gives it an older name. With `storage.backups_keep` 0 the station writes no automatic backup. A restore copies a backup into the live library with the SQLite online backup API after a safety backup, then migrates it and reloads the custom targets. *Added 2026-12-23 (`library-backup-safety`):* the station writes a backup to `<name>.part`, flushes it and renames it, so each file in the list is complete. The daily check runs each minute, but not during an open session; after an error the next try comes after one hour. A backup uses its own read connection, not the History writer. A restore checks the backup (`PRAGMA quick_check`), migrates a copy of it, changes the open sessions of the copy to `recovered`, deletes its discarded sessions, and puts the paired clients and the station id of the live library into it. Then it copies the result into the live library in one step and applies the equipment profile and the calibration versions, as a start does. "Delete all sessions" needs the typed word `DELETE` and writes a safety backup first; shooters, equipment, calibration, presets, targets and settings stay. Restore and delete are refused while a session is open.
 - **Damaged library** *(added 2026-12-24, NFR-REL-010)*: when the library does not open, the station stops with a message and does not change the library. `oosst-station restore-library` then does these steps:
   1. It refuses a library in use, a good library (`PRAGMA quick_check`), and a library without a good backup.
   2. It makes a copy of the newest good backup beside the library and migrates it. The paired clients and the station id come from the damaged library. When the paired clients are not readable, no client stays paired, because a revoked client must not return (FR-NET-006).
