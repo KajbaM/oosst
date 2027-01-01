@@ -8,7 +8,8 @@ import { useLoad } from './useLoad';
 /**
  * The History Episodes panel (FR-REP-005, FR-MET-008): the stored
  * non-shot episodes with the hold metrics of their steadiest C ms and a
- * Replay button.
+ * Replay button. The list counts its rows from 1. The stored number starts
+ * at 0 and also counts the episodes with a shot, so it is not shown.
  */
 export default function EpisodeList({
   sessionId,
@@ -61,13 +62,13 @@ export default function EpisodeList({
                 </tr>
               </thead>
               <tbody>
-                {rows.map((row) => (
+                {rows.map((row, index) => (
                   <tr
                     key={row.id}
                     data-number={row.number}
                     className={row.number === selected ? 'selected' : undefined}
                   >
-                    <td>{row.number}</td>
+                    <td>{index + 1}</td>
                     <td>{shotTime(row.t_start_us)}</td>
                     <td>{episodeDuration(row.metrics?.duration_s ?? 0)}</td>
                     <td>{formatMetric(row.metrics?.steadiest?.hold_mr_mm, unit('hold_mr_mm'))}</td>
@@ -77,8 +78,8 @@ export default function EpisodeList({
                       <td>
                         <button
                           className="button button-secondary icon-button"
-                          aria-label={t('episodes.replay', { number: row.number })}
-                          title={t('episodes.replay', { number: row.number })}
+                          aria-label={t('episodes.replay', { number: index + 1 })}
+                          title={t('episodes.replay', { number: index + 1 })}
                           onClick={() => onReplay(row.number)}
                         >
                           <Play size={13} />

@@ -214,7 +214,7 @@ Priority: S (Should) · Milestone: M8 · Ref: 13 §6.1 · Origin: `docs/archive/
 
 #### Scenario: Episode list
 - **WHEN** a saved session has two stored non-shot episodes and one shot episode
-- **THEN** the History Episodes panel lists the two non-shot episodes with their start time, their duration and their hold radius, hold ratio and sway frequency
+- **THEN** the History Episodes panel lists the two non-shot episodes with the numbers 1 and 2, their start time, their duration and their hold radius, hold ratio and sway frequency
 
 #### Scenario: No episodes
 - **WHEN** a session has no stored non-shot episode
@@ -222,7 +222,7 @@ Priority: S (Should) · Milestone: M8 · Ref: 13 §6.1 · Origin: `docs/archive/
 
 #### Scenario: Replay an episode
 - **WHEN** the user selects "Replay episode 2"
-- **THEN** the target shows the trace of episode 2 without a shot marker, and Play, step and seek work as for a shot
+- **THEN** the target shows the trace of the second episode of the list without a shot marker, and Play, step and seek work as for a shot
 
 #### Scenario: Back to a shot
 - **WHEN** the user then selects a shot in the shot table, "Shot group", or the previous or next shot

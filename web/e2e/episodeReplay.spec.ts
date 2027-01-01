@@ -208,13 +208,15 @@ test('FR-REP-005 FR-MET-008 History lists and replays non-shot episodes', async 
   const rows = panel.locator('tbody tr');
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(0)).toHaveAttribute('data-number', '2');
+  // The list counts from 1, without a gap for the episode with a shot.
+  await expect(rows.locator('td:first-child')).toHaveText(['1', '2']);
   await expect(rows.nth(0)).toContainText('00:06.0');
   await expect(rows.nth(0)).toContainText('2.5 s');
   await expect(rows.nth(0)).toContainText('1.25');
   await expect(panel).toContainText('The values are from the steadiest 1 s of each hold.');
 
-  // Replay episode 2: its trace without a shot marker.
-  await panel.getByRole('button', { name: 'Replay episode 2' }).click();
+  // Replay episode 1: its trace without a shot marker.
+  await panel.getByRole('button', { name: 'Replay episode 1' }).click();
   const canvas = page.locator('canvas.target-canvas');
   await expect.poll(async () => Number(await canvas.getAttribute('data-trace-points'))).toBeGreaterThan(200);
   await expect(canvas).toHaveAttribute('data-trace-shot-us', '');
@@ -229,11 +231,11 @@ test('FR-REP-005 FR-MET-008 History lists and replays non-shot episodes', async 
   await expect(canvas).not.toHaveAttribute('data-trace-shot-us', '');
 
   // The shot group and the shot navigation replace an episode too.
-  await panel.getByRole('button', { name: 'Replay episode 2' }).click();
+  await panel.getByRole('button', { name: 'Replay episode 1' }).click();
   await expect(rows.nth(0)).toHaveClass(/selected/);
   await page.getByRole('button', { name: 'Shot group' }).click();
   await expect(rows.nth(0)).not.toHaveClass(/selected/);
-  await panel.getByRole('button', { name: 'Replay episode 2' }).click();
+  await panel.getByRole('button', { name: 'Replay episode 1' }).click();
   await expect(rows.nth(0)).toHaveClass(/selected/);
   await page.locator('.shot-navigation button:enabled').first().click();
   await expect(rows.nth(0)).not.toHaveClass(/selected/);
@@ -262,10 +264,10 @@ test('FR-REP-005 FR-MOD-008 an episode after a target swap shows its own face', 
   await page.getByRole('button', { name: new RegExp(TITLE) }).click();
   const panel = page.getByRole('region', { name: 'Non-shot episodes' });
   const canvas = page.locator('canvas.target-canvas');
-  await panel.getByRole('button', { name: 'Replay episode 3' }).click();
+  await panel.getByRole('button', { name: 'Replay episode 2' }).click();
   await expect(canvas).toHaveAttribute('data-target-id', rapidId);
   await expect.poll(async () => Number(await canvas.getAttribute('data-trace-points'))).toBeGreaterThan(200);
-  await panel.getByRole('button', { name: 'Replay episode 2' }).click();
+  await panel.getByRole('button', { name: 'Replay episode 1' }).click();
   await expect(canvas).toHaveAttribute('data-target-id', 'issf_10m_air_pistol');
 });
 
