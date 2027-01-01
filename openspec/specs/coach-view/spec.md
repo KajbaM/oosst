@@ -163,6 +163,10 @@ Priority: M (Must) · Milestone: M7 · Ref: 13 §5.2 · Origin: `docs/archive/04
 - **WHEN** the user presses MPI zero with the last 5 shots and the scope "from now"
 - **THEN** the station runs `calib.mpi_zero`, stores a calibration version, and moves later samples by the MPI offset
 
+#### Scenario: MPI zero of the former session
+- **WHEN** the panel shows the result of an MPI zero, and another session starts (`web/src/coach/calibrationPanel.test.tsx`)
+- **THEN** the panel does not show the result in the new session, also when the answer of the station arrives after the start
+
 #### Scenario: Nudge
 - **WHEN** the user presses a nudge arrow on the panel
 - **THEN** the zero moves by `calibration.nudge_step_mm` with the selected scope, as on the Live nudge pad

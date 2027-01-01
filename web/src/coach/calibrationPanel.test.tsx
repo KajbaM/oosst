@@ -68,4 +68,35 @@ describe('stored calibration settings', () => {
     const numbers = [...host.querySelectorAll<HTMLInputElement>('input[type="number"]')];
     expect(numbers.map((input) => input.value)).toContain('12');
   });
+
+  it('fr_coach_008_a_new_session_shows_no_mpi_zero_of_the_former_session', async () => {
+    const answers: ((value: unknown) => void)[] = [];
+    const show = (session_id: string) =>
+      act(async () => {
+        const context = {
+          snapshot: { ...snapshot, session_id },
+          target: null,
+          countedShots: [],
+          calibrationAccess: { nudge: false, mpiZero: true, lastShot: false },
+          onCalibrationCommand: () => new Promise((done) => answers.push(done)),
+        } as unknown as CoachPanelContext;
+        root.render(createElement(CalibrationPanel, { context, selection: {} as ShotSelection }));
+      });
+    const press = () =>
+      act(async () => host.querySelector<HTMLButtonElement>('button[type="submit"]')!.click());
+    const answer = () =>
+      act(async () => answers.shift()!({ correction: { dx_mm: 1, dy_mm: 2, large: false } }));
+    const result = () => host.querySelector('.coach-calibration-result');
+    await show('a');
+    await press();
+    await answer();
+    expect(result()?.textContent).toContain('1.00');
+    await show('b');
+    expect(result()).toBeNull();
+    // An answer that arrives after the change of the session.
+    await press();
+    await show('c');
+    await answer();
+    expect(result()).toBeNull();
+  });
 });
