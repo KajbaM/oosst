@@ -108,6 +108,14 @@ Priority: M (Must) · Milestone: M7 · Ref: 13 §5.2 · Origin: `docs/archive/04
 - **WHEN** the user edits or deletes an annotation
 - **THEN** the station changes or removes the stored row, and every client gets the change on the `notes` channel
 
+#### Scenario: Next note during a slow save
+- **WHEN** the user saves the note "grip" and types "next note" before the answer of the station (`web/src/coach/NotesPanel.test.tsx`)
+- **THEN** the field keeps "next note" after the answer, and a second press of Save before the answer does not store "grip" two times
+
+#### Scenario: Edit of another note during a slow save
+- **WHEN** the user saves the edit of one note and starts the edit of another note before the answer of the station (`web/src/coach/NotesPanel.test.tsx`)
+- **THEN** the edit of the other note stays open with its text after the answer
+
 #### Scenario: Quick tags come from the settings schema
 - **WHEN** the station has no changed value for `coach.quick_tags`
 - **THEN** the panel shows "flinch", "good follow-through", "late", "breathing" and "trigger"
