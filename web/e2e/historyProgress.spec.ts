@@ -155,6 +155,15 @@ test('FR-HIST-001 FR-HIST-002 FR-HIST-003 FR-HIST-004 History shooter filter, pr
   // Calendar: 60 shots on each session day; dry 50 %, live 50 %.
   const calendar = progress.getByRole('figure', { name: 'Training calendar' });
   await expect(calendar.locator(`[data-date="${day(9)}"]`)).toHaveAttribute('data-shots', '60');
+  // The text of a day has the date format of the browser, as the bests table.
+  const dayText = await page.evaluate(
+    (date) =>
+      new Intl.DateTimeFormat(undefined, { year: 'numeric', month: '2-digit', day: '2-digit' }).format(
+        new Date(`${date}T12:00`),
+      ),
+    day(9),
+  );
+  await expect(calendar.locator(`[data-date="${day(9)}"]`)).toHaveAttribute('title', `${dayText}: 60 shots`);
   await expect(calendar).toContainText('dry 50.0 %');
 
   // Grouping by month gives at most two points.

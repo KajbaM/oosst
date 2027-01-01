@@ -121,6 +121,10 @@ export default function ProgressPanel({
     () => parse<Volume>(training_volume_json(JSON.stringify(filtered), today(), WEEKS)),
     [filtered],
   );
+  const days = useMemo(
+    () => (volume ? daysBetween(volume.from, volume.to).map((day) => ({ day, text: dayLabel(day) })) : []),
+    [volume],
+  );
   const byDay = new Map((volume?.days ?? []).map((day) => [day.date, day.shots]));
   const maxShots = Math.max(1, ...byDay.values());
   const definitions = metricDefinitions();
@@ -236,7 +240,7 @@ export default function ProgressPanel({
             })}
           </figcaption>
           <div className="training-calendar-grid">
-            {daysBetween(volume.from, volume.to).map((day) => {
+            {days.map(({ day, text }) => {
               const shots = byDay.get(day) ?? 0;
               return (
                 <span
@@ -244,7 +248,7 @@ export default function ProgressPanel({
                   className="training-day"
                   data-date={day}
                   data-shots={shots}
-                  title={t(shots === 1 ? 'progress.dayShotsOne' : 'progress.dayShots', { date: day, shots })}
+                  title={t(shots === 1 ? 'progress.dayShotsOne' : 'progress.dayShots', { date: text, shots })}
                   style={{ opacity: shots ? 0.25 + (0.75 * shots) / maxShots : 0.08 }}
                 />
               );
