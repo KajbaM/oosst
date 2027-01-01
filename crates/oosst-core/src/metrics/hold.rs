@@ -8,6 +8,10 @@ use crate::{score_shot, trace::TracePoint, Target};
 
 /// Valid samples that the frequency estimate needs (docs/11 §3.1).
 const MIN_FREQ_SAMPLES: usize = 10;
+/// The longest uniform grid of the frequency estimate: more than one hour at
+/// 250 fps. An imported trace can have two samples with years between them.
+/// Its grid would not fit in the memory.
+const MAX_GRID_POINTS: usize = 1_000_000;
 /// The sway spectrum covers 1 Hz to 20 Hz in 0.1 Hz steps.
 const FREQ_MIN_DECI_HZ: u32 = 10;
 const FREQ_MAX_DECI_HZ: u32 = 200;
@@ -148,6 +152,9 @@ fn frequency(samples: &Samples<'_>, start: i64, end: i64) -> Option<f64> {
     let (first, last) = (within[0].t_us, within[within.len() - 1].t_us);
     // Resample on a uniform grid with linear interpolation.
     let count = usize::try_from((last - first) / step).ok()? + 1;
+    if count > MAX_GRID_POINTS {
+        return None;
+    }
     let (mut xs, mut ys) = (Vec::with_capacity(count), Vec::with_capacity(count));
     let mut right = 1;
     for k in 0..count {
@@ -263,7 +270,16 @@ pub(super) fn steadiest_start(
                 best = Some((radius, from));
             }
         }
-        from += step;
+        // No window counts before the next sample. The time without samples
+        // can be very long in an imported session.
+        if covered == 0 {
+            let Some(next) = samples.next_time(to) else {
+                break;
+            };
+            from += step * ((next - to) / step).max(1);
+        } else {
+            from += step;
+        }
     }
     best.map(|(_, from)| from)
 }
