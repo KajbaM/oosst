@@ -235,6 +235,10 @@ Priority: S (Should) · Milestone: M9 · Ref: 13 §1.2
 - **WHEN** the read of a recorded shot or of a non-shot episode fails in History or in the shot drawer of the Coach view (`web/src/recordedLoads.test.tsx`)
 - **THEN** the view shows the error, and shows the trace after the next good read without a new selection
 
+#### Scenario: Settings section
+- **WHEN** the first read of a settings section fails, for example of the tracking or the trace settings (`web/src/settingsFollow.test.tsx`)
+- **THEN** the section shows the error, and shows its fields without the error after the next good read
+
 ### Requirement: NFR-USA-011 A number field takes a decimal comma
 Each number field SHALL accept a decimal comma that the user types or pastes, and SHALL show a decimal point in its place. The field SHALL NOT drop the comma without a message, because the value is then wrong by a factor of 10 or more. This SHALL NOT depend on the language of the browser.
 

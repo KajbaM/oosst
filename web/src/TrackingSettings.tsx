@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Crosshair, RotateCcw } from 'lucide-react';
 import { changeSettings, requestJson, settingsErrorText } from './api';
 import { publishAppSettings, useSettingsRevision } from './appSettings';
@@ -138,7 +138,7 @@ export default function TrackingSettings() {
   const poll = useLoad<Performance | null>(deviceId ? performancePath(deviceId) : null, { pollMs: 1000 });
   const performance = poll.error === null ? poll.data : null;
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [saveError, setSaveError] = useState('');
   const { current } = useEquipment();
   const revision = useSettingsRevision();
   const shown = useLatest(saved);
@@ -147,33 +147,27 @@ export default function TrackingSettings() {
     saved,
   );
 
-  useEffect(() => {
-    let active = true;
-    void Promise.all([
-      // The read waits for the changes before it, so its answer is not older than theirs.
-      changeSettings<{ settings: unknown; sources?: Record<string, string>; load_error: string | null }>(
-        '/api/v1/settings/app',
-        {},
-      ),
-      requestJson<{ selected_device_id: string | null }>('/api/v1/settings'),
-    ])
-      .then(([app, camera]) => {
-        if (!active) return;
-        const before = formDraft(SCHEMA_FIELDS, shown.current);
-        setSaved(app.settings);
-        setSources(app.sources ?? {});
-        setDraft((previous) => followDraft(previous, before, formDraft(SCHEMA_FIELDS, app.settings)));
-        setDeviceId(camera.selected_device_id);
-        if (app.load_error) setError(t('tracking.savedSettingsCouldNot', { load_error: app.load_error }));
-      })
-      .catch((reason: unknown) => {
-        if (active)
-          setError(reason instanceof Error ? reason.message : t('tracking.trackingSettingsUnavailable'));
-      });
-    return () => {
-      active = false;
-    };
-  }, [revision, shown]);
+  const load = useLoad('/api/v1/settings/app', {
+    revision,
+    read: async (path, signal) => {
+      const [app, camera] = await Promise.all([
+        // The read waits for the changes before it, so its answer is not older than theirs.
+        changeSettings<{ settings: unknown; sources?: Record<string, string>; load_error: string | null }>(
+          path,
+          {},
+        ),
+        requestJson<{ selected_device_id: string | null }>('/api/v1/settings', { signal }),
+      ]);
+      if (signal.aborted) return;
+      const before = formDraft(SCHEMA_FIELDS, shown.current);
+      setSaved(app.settings);
+      setSources(app.sources ?? {});
+      setDraft((previous) => followDraft(previous, before, formDraft(SCHEMA_FIELDS, app.settings)));
+      setDeviceId(camera.selected_device_id);
+      if (app.load_error) setSaveError(t('tracking.savedSettingsCouldNot', { load_error: app.load_error }));
+    },
+  });
+  const error = saveError || load.error;
 
   /**
    * Sends a patch of the fields in `texts`. The answer replaces the inputs
@@ -182,7 +176,7 @@ export default function TrackingSettings() {
   async function send(body: unknown, texts: Readonly<Record<string, string | null>>) {
     const patch = pending.sent(texts);
     setBusy(true);
-    setError('');
+    setSaveError('');
     try {
       const result = await changeSettings<{ settings: unknown; sources?: Record<string, string> }>(
         '/api/v1/settings/app',
@@ -198,7 +192,7 @@ export default function TrackingSettings() {
       setDraft((previous) => ({ ...previous, ...formDraft(answered, result.settings) }));
     } catch (reason) {
       pending.answered(patch);
-      setError(reason instanceof Error ? settingsErrorText(reason) : t('tracking.couldNotSaveTracking'));
+      setSaveError(reason instanceof Error ? settingsErrorText(reason) : t('tracking.couldNotSaveTracking'));
     } finally {
       setBusy(false);
     }

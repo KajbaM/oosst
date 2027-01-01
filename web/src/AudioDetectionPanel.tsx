@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { changeSettings, settingsErrorText } from './api';
 import { publishAppSettings, useAppSettings } from './appSettings';
 import {
@@ -23,6 +23,7 @@ import SettingsField from './SettingsField';
 import { parseSetting, settingField } from './settingFields';
 import ShotTeaching from './ShotTeaching';
 import { useHiddenSettings } from './uiMode';
+import { useLoad } from './useLoad';
 
 const PRESET = settingField('audio.preset');
 const SNIPPETS = settingField('audio.save_snippets');
@@ -63,7 +64,7 @@ export default function AudioDetection({ running, fingerprints, teach, canTeach 
   const settings = useAppSettings() as DetectionSettingsDoc | null;
   const [texts, setTexts] = useState<Record<string, string>>({});
   const [pending] = useState(() => new PendingEdits());
-  const [error, setError] = useState('');
+  const [saveError, setSaveError] = useState('');
   // FR-UI-008: the simple mode hides the gate switches.
   const shows = useHiddenSettings(
     gateList.map((gate) => `shot.gates.${gate.key}`),
@@ -72,18 +73,13 @@ export default function AudioDetection({ running, fingerprints, teach, canTeach 
   const gateShown = (key: string) => shows(`shot.gates.${key}`);
   const anyGateShown = gateList.some((gate) => gateShown(gate.key));
 
-  useEffect(() => {
-    let active = true;
-    changeSettings<{ settings: DetectionSettingsDoc }>('/api/v1/settings/app', {})
-      .then((result) => publishAppSettings(result.settings))
-      .catch((reason: unknown) => {
-        if (active)
-          setError(reason instanceof Error ? reason.message : t('audioDetection.couldNotLoadDetection'));
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
+  const load = useLoad('/api/v1/settings/app', {
+    read: async (path) => {
+      const app = await changeSettings<{ settings: DetectionSettingsDoc }>(path, {});
+      publishAppSettings(app.settings);
+    },
+  });
+  const error = saveError || load.error;
 
   /**
    * Shows an answer: the new document, and the stored value in each field of
@@ -93,7 +89,7 @@ export default function AudioDetection({ running, fingerprints, teach, canTeach 
     const { paths, newest } = pending.answered(sent);
     if (newest) publishAppSettings(document);
     setTexts((all) => Object.fromEntries(Object.entries(all).filter(([path]) => !paths.includes(path))));
-    setError('');
+    setSaveError('');
   }
 
   function edit(path: string, text: string) {
@@ -112,7 +108,9 @@ export default function AudioDetection({ running, fingerprints, teach, canTeach 
       show(sent, result.settings);
     } catch (reason) {
       pending.answered(sent);
-      setError(reason instanceof Error ? settingsErrorText(reason) : t('audioDetection.stationDidNotAccept'));
+      setSaveError(
+        reason instanceof Error ? settingsErrorText(reason) : t('audioDetection.stationDidNotAccept'),
+      );
     }
   }
 
@@ -127,7 +125,7 @@ export default function AudioDetection({ running, fingerprints, teach, canTeach 
       show(sent, result.settings);
     } catch (reason) {
       pending.answered(sent);
-      setError(
+      setSaveError(
         reason instanceof Error ? settingsErrorText(reason) : t('audioDetection.couldNotSelectPreset'),
       );
     }

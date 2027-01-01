@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { changeSettings, settingsErrorText } from './api';
 import { publishAppSettings, useSettingsRevision } from './appSettings';
@@ -8,6 +8,7 @@ import SettingsField from './SettingsField';
 import { followDraft, settingField } from './settingFields';
 import { useHiddenSettings } from './uiMode';
 import { useLatest } from './useLatest';
+import { useLoad } from './useLoad';
 import {
   PARAMETER_FIELDS,
   PARAMETER_GROUPS,
@@ -46,7 +47,7 @@ export default function DetectorParameters() {
   const [pending] = useState(() => new PendingEdits());
   const [busy, setBusy] = useState(false);
   const [applied, setApplied] = useState(false);
-  const [error, setError] = useState('');
+  const [saveError, setSaveError] = useState('');
   const revision = useSettingsRevision();
   const shown = useLatest(saved);
   const shows = useHiddenSettings(
@@ -54,24 +55,18 @@ export default function DetectorParameters() {
     saved,
   );
 
-  useEffect(() => {
-    let active = true;
-    // The read waits for the changes before it, so its answer is not older than theirs.
-    void changeSettings<AppDocument>('/api/v1/settings/app', {})
-      .then((app) => {
-        if (!active) return;
-        const before = shown.current ? parameterDraft(shown.current) : {};
-        setSaved(app.settings);
-        setDraft((previous) => followDraft(previous, before, parameterDraft(app.settings)));
-      })
-      .catch(
-        (reason: unknown) =>
-          active && setError(t('detection.params.loadError', { message: settingsErrorText(reason) })),
-      );
-    return () => {
-      active = false;
-    };
-  }, [revision, shown]);
+  const load = useLoad('/api/v1/settings/app', {
+    revision,
+    read: async (path, signal) => {
+      // The read waits for the changes before it, so its answer is not older than theirs.
+      const app = await changeSettings<AppDocument>(path, {});
+      if (signal.aborted) return;
+      const before = shown.current ? parameterDraft(shown.current) : {};
+      setSaved(app.settings);
+      setDraft((previous) => followDraft(previous, before, parameterDraft(app.settings)));
+    },
+  });
+  const error = saveError || (load.error && t('detection.params.loadError', { message: load.error }));
 
   /**
    * Sends a patch of the fields in `texts`. The answer replaces the inputs
@@ -80,7 +75,7 @@ export default function DetectorParameters() {
   async function send(body: unknown, texts: Readonly<Record<string, string | null>>) {
     const patch = pending.sent(texts);
     setBusy(true);
-    setError('');
+    setSaveError('');
     setApplied(false);
     try {
       const result = await changeSettings<AppDocument>('/api/v1/settings/app', {
@@ -101,7 +96,7 @@ export default function DetectorParameters() {
       setApplied(true);
     } catch (reason) {
       pending.answered(patch);
-      setError(t('detection.params.saveError', { message: settingsErrorText(reason) }));
+      setSaveError(t('detection.params.saveError', { message: settingsErrorText(reason) }));
     } finally {
       setBusy(false);
     }
