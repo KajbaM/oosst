@@ -279,13 +279,15 @@ async fn store_accepted(state: &AppState, reply: &WizardReply) -> Result<Value, 
         (Some(accepted), Some(step), Some(target_id)) if stored => {
             // Another client can store a version while the wizard runs, for
             // example a zero change. Only the accepted value changes.
+            let turn = calibration_sync::turn(state).await;
             let (mut params, ..) =
                 calibration_sync::wizard_start_base(state, target_id).map_err(conflict)?;
             step.copy_result(accepted, &mut params);
             let av_offset_us = params.av_offset_us;
-            let row = calibration_sync::store_wizard(state, target_id, params, reason)
+            let row = calibration_sync::store_wizard(state, &turn, target_id, params, reason)
                 .await
                 .map_err(ApiError::internal)?;
+            drop(turn);
             if step == WizardStep::TapTest {
                 calibration_sync::share_av_offset(state, av_offset_us, reason)
                     .await

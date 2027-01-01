@@ -67,12 +67,13 @@ pub(crate) async fn select_camera(
     State(state): State<AppState>,
     Json(request): Json<CameraSelectionRequest>,
 ) -> Result<Json<Value>, (StatusCode, String)> {
+    let turn = calibration_sync::turn(&state).await;
     camera_call(&state, move |settings| {
         camera::select_device(settings, &request.device_id)
     })
     .await?
     .map_err(|error| (StatusCode::BAD_REQUEST, error))?;
-    apply_selected_camera(&state).await?;
+    apply_selected_camera(&state, turn).await?;
     Ok(Json(
         serde_json::to_value(state.camera_settings.snapshot()).unwrap_or(Value::Null),
     ))
@@ -81,9 +82,12 @@ pub(crate) async fn select_camera(
 /// Stores the selected camera in the current equipment profile. Then makes
 /// its calibration current, because the scale of a version belongs to the
 /// camera that measured it (FR-CAL-015, docs/10 §8).
-pub(crate) async fn apply_selected_camera(state: &AppState) -> Result<(), (StatusCode, String)> {
+pub(crate) async fn apply_selected_camera(
+    state: &AppState,
+    turn: calibration_sync::Turn<'_>,
+) -> Result<(), (StatusCode, String)> {
     // The camera path uses the new camera now, also when the save fails.
-    let imported = calibration_sync::import_selected(state).await;
+    let imported = calibration_sync::import_selected(state, turn).await;
     save_equipment_camera(state).await?;
     imported.map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error))
 }
@@ -347,6 +351,7 @@ pub(crate) async fn camera_lock_scale(
     let target: oosst_core::Target = serde_json::from_str(&target_json)
         .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
     let (camera_id, target_id) = (id.clone(), request.target_id.clone());
+    let turn = calibration_sync::turn(&state).await;
     let calibration = camera_call(&state, move |settings| {
         camera::lock_scale(&camera_id, &target_id, target.black.diameter_mm, settings)
     })
@@ -354,6 +359,7 @@ pub(crate) async fn camera_lock_scale(
     .map_err(|error| (StatusCode::BAD_REQUEST, error))?;
     calibration_sync::record(
         &state,
+        &turn,
         &id,
         &request.target_id,
         history::calibration::VersionReason::Wizard,
@@ -398,6 +404,7 @@ pub(crate) async fn camera_set_zero(
         crate::zero::TypedZero::NoSession(turn) => turn,
     };
     let (camera_id, target_id) = (id.clone(), request.target_id.clone());
+    let turn = calibration_sync::turn(&state).await;
     let calibration = camera_call(&state, move |settings| {
         camera::set_zero(
             &camera_id,
@@ -411,6 +418,7 @@ pub(crate) async fn camera_set_zero(
     .map_err(|error| (StatusCode::BAD_REQUEST, error))?;
     calibration_sync::record(
         &state,
+        &turn,
         &id,
         &request.target_id,
         history::calibration::VersionReason::Manual,

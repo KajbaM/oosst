@@ -32,6 +32,18 @@ use serde::Serialize;
 use serde_json::Value;
 use std::{collections::BTreeMap, sync::Arc};
 
+/// The turn of one change of the calibration versions.
+pub type Turn<'a> = tokio::sync::MutexGuard<'a, ()>;
+
+/// Waits for the turn to change the calibration versions. Each version
+/// starts from the version before it, and the settings file gets its values.
+/// Thus the read of the current values and the store of the new version are
+/// one step, and a second change starts after it (FR-CAL-015). Do not wait
+/// for `LAYERS` of the equipment profiles or for a zero change in a turn.
+pub async fn turn(state: &AppState) -> Turn<'_> {
+    state.camera_settings.version_turn.lock().await
+}
+
 /// The library and the current equipment profile, outside simulator mode.
 fn context(state: &AppState) -> Option<(Arc<HistoryStore>, String)> {
     if state.camera_settings.simulator().is_some() {
@@ -115,7 +127,7 @@ fn versions_of_camera(
 /// one is not valid for it. The newest version of the selected camera then
 /// becomes the current one. Returns the targets that have versions of other
 /// cameras only.
-pub async fn load(state: &AppState) -> Result<Vec<String>, String> {
+pub async fn load(state: &AppState, _turn: &Turn<'_>) -> Result<Vec<String>, String> {
     let Some((history, equipment_id)) = context(state) else {
         state
             .camera_settings
@@ -209,9 +221,11 @@ pub fn version_zero(state: &AppState, target_id: &str) -> Option<[f64; 2]> {
 /// come from the camera calibration of `device_id`. Without a version, the
 /// scale and the zero come from the camera calibration. Then makes the new
 /// version current in the camera path (FR-CAL-015). Does nothing for a
-/// camera that is not selected, or when the values do not change.
+/// camera that is not selected, or when the values do not change. The caller
+/// changes the camera calibration in the same turn.
 pub async fn record(
     state: &AppState,
+    _turn: &Turn<'_>,
     device_id: &str,
     target_id: &str,
     reason: VersionReason,
@@ -285,6 +299,7 @@ pub async fn change(
     reason: VersionReason,
     change: impl FnOnce(&mut CalibrationParams),
 ) -> Result<bool, String> {
+    let _turn = turn(state).await;
     let Some((history, equipment_id)) = context(state) else {
         return Err("Simulator mode has no calibration versions".to_owned());
     };
@@ -415,9 +430,11 @@ pub fn wizard_start_base(
 /// profile and the target, with the reason `wizard`, or `mpi` for the MPI
 /// zero of the wizard and of `calib.mpi_zero`. The camera path uses it from
 /// the next frame, so it applies from now (FR-CAL-007, FR-CAL-010,
-/// FR-CAL-015, FR-COACH-008). Returns the version row.
+/// FR-CAL-015, FR-COACH-008). Returns the version row. The caller reads the
+/// other values of `params` in the same turn.
 pub async fn store_wizard(
     state: &AppState,
+    _turn: &Turn<'_>,
     target_id: &str,
     params: CalibrationParams,
     reason: VersionReason,
@@ -484,8 +501,17 @@ async fn store(
 ///   the selected camera.
 /// - The zero of a calibration without a version of this profile belongs to
 ///   the former profile. It becomes 0.
-pub async fn load_equipment(state: &AppState) -> Result<(), String> {
-    let foreign = load(state).await?;
+///
+/// `turn` started before the change of the profile, so no change between
+/// them stores the values of the former profile in this profile.
+pub async fn load_equipment(state: &AppState, turn: Turn<'_>) -> Result<(), String> {
+    load_versions(state, &turn).await?;
+    drop(turn);
+    align_av_offset(state, false).await
+}
+
+async fn load_versions(state: &AppState, turn: &Turn<'_>) -> Result<(), String> {
+    let foreign = load(state, turn).await?;
     if context(state).is_some() {
         let versions = state.camera_settings.calibration_versions();
         let cleared = state.camera_settings.clear_former_zeros(&versions)?;
@@ -500,7 +526,7 @@ pub async fn load_equipment(state: &AppState) -> Result<(), String> {
     for (target_id, version) in versions.iter() {
         if version.params.camera_id.is_none() {
             let (reason, change) = (VersionReason::Import, CameraChange::Scale);
-            record(state, &device_id, target_id, reason, change).await?;
+            record(state, turn, &device_id, target_id, reason, change).await?;
         } else {
             state
                 .camera_settings
@@ -509,10 +535,9 @@ pub async fn load_equipment(state: &AppState) -> Result<(), String> {
     }
     for target_id in &foreign {
         let (reason, change) = (VersionReason::Import, CameraChange::All);
-        record(state, &device_id, target_id, reason, change).await?;
+        record(state, turn, &device_id, target_id, reason, change).await?;
     }
-    name_camera(state).await?;
-    align_av_offset(state, false).await
+    name_camera(state, turn).await
 }
 
 /// The selected camera, when the station stores versions of it.
@@ -524,7 +549,7 @@ fn selected_camera(state: &AppState) -> Option<String> {
 /// Stores each current version without a camera again, with the selected
 /// camera. A later selection of another camera then knows that the version
 /// is not valid for it. This occurs once for a version of an older station.
-async fn name_camera(state: &AppState) -> Result<(), String> {
+async fn name_camera(state: &AppState, _turn: &Turn<'_>) -> Result<(), String> {
     let Some((history, equipment_id)) = context(state) else {
         return Ok(());
     };
@@ -548,6 +573,7 @@ pub async fn set_av_offset(
     offset_us: i32,
     reason: VersionReason,
 ) -> Result<(), String> {
+    let _turn = turn(state).await;
     let versions = state.camera_settings.calibration_versions();
     for (target_id, version) in versions.iter() {
         if version.params.av_offset_us == offset_us {
@@ -612,20 +638,23 @@ async fn align_av_offset(state: &AppState, keep_setting: bool) -> Result<(), Str
 /// startup. A calibration that fails does not stop the import of the
 /// others; the first error returns.
 pub async fn import(state: &AppState) -> Result<(), String> {
-    import_calibrations(state).await?;
+    import_calibrations(state, &turn(state).await).await?;
     align_av_offset(state, true).await
 }
 
 /// The import after the selection of another camera. The versions of the
 /// new camera give the A/V offset, also when it is 0. A camera without a
-/// version keeps the offset of the app settings until its tap test.
-pub async fn import_selected(state: &AppState) -> Result<(), String> {
-    import_calibrations(state).await?;
+/// version keeps the offset of the app settings until its tap test. `turn`
+/// started before the selection, so no change between them gives the scale
+/// of the former camera to the new camera.
+pub async fn import_selected(state: &AppState, turn: Turn<'_>) -> Result<(), String> {
+    import_calibrations(state, &turn).await?;
+    drop(turn);
     align_av_offset(state, false).await
 }
 
-async fn import_calibrations(state: &AppState) -> Result<(), String> {
-    load(state).await?;
+async fn import_calibrations(state: &AppState, turn: &Turn<'_>) -> Result<(), String> {
+    load(state, turn).await?;
     let settings = state.camera_settings.snapshot();
     let Some(device_id) = selected_camera(state) else {
         return Ok(());
@@ -635,6 +664,7 @@ async fn import_calibrations(state: &AppState) -> Result<(), String> {
         if *key == format!("{device_id}|{}", calibration.target_id) {
             let recorded = record(
                 state,
+                turn,
                 &device_id,
                 &calibration.target_id,
                 VersionReason::Import,
@@ -644,5 +674,5 @@ async fn import_calibrations(state: &AppState) -> Result<(), String> {
             result = result.and(recorded);
         }
     }
-    result.and(name_camera(state).await)
+    result.and(name_camera(state, turn).await)
 }

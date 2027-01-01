@@ -604,6 +604,7 @@ fn settings_with_frame(arrived_at: std::time::Instant) -> super::super::CameraSe
         damaged: crate::stored_file::Damaged::default(),
         performance: std::sync::RwLock::new(std::collections::BTreeMap::new()),
         versions: arc_swap::ArcSwap::default(),
+        version_turn: tokio::sync::Mutex::default(),
         recorder: arc_swap::ArcSwapOption::empty(),
         images: std::sync::Arc::default(),
         replay_vision_delay_us: std::sync::atomic::AtomicU64::new(0),
