@@ -1804,7 +1804,7 @@ const en = {
   'guide.demoTrace':
     'The line on the target shows where the gun aims. Its colour shows the time to the shot.',
   'guide.demoShots': 'Each shot shows on the target and gets a row with its score.',
-  'guide.demoReplay': 'Click a row of the shot table to replay the shot.',
+  'guide.demoReplay': 'Click the play button (▶) of a row in the shot table to replay the shot.',
   'guide.endDemo': 'End the demo and set up my camera',
   'session.moreDetails': 'More details',
   'session.cameraMissing': 'Missing for a camera session',
