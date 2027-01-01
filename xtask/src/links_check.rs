@@ -1,7 +1,7 @@
 //! Markdown link check of the user-facing documents (user-documentation,
-//! NFR-USA-007): every relative link of `docs/user/**/*.md`, `docs/dev/*.md`
-//! and the root `README.md`, `CONTRIBUTING.md` and `SECURITY.md` must point
-//! to a file or a folder that exists. External links (`http:`, `https:`,
+//! NFR-USA-007): every relative link of `docs/**/*.md`, of the Markdown files
+//! in the root and of the `README.md` files of the tools and packages must
+//! point to a file or a folder that exists. External links (`http:`, `https:`,
 //! `mailto:`) and in-page anchors are not checked.
 //!
 //! A scenario names the test that checks it. Each source file in backticks
@@ -47,12 +47,24 @@ fn external(target: &str) -> bool {
             .any(|scheme| target.starts_with(scheme))
 }
 
+/// The Markdown files with links outside `docs/`. `CHANGELOG.md` is history:
+/// its links can name files that a later release removed.
+const ROOT_FILES: [&str; 8] = [
+    "AGENTS.md",
+    "CODE_OF_CONDUCT.md",
+    "CONTRIBUTING.md",
+    "README.md",
+    "RELEASING.md",
+    "SECURITY.md",
+    "packaging/linux/README.md",
+    "tools/vm/README.md",
+];
+
 /// Broken links as `file: target`.
 pub fn broken(root: &Path) -> Vec<String> {
     let mut files = Vec::new();
-    markdown_files(&root.join("docs").join("user"), &mut files);
-    markdown_files(&root.join("docs").join("dev"), &mut files);
-    for name in ["README.md", "CONTRIBUTING.md", "SECURITY.md"] {
+    markdown_files(&root.join("docs"), &mut files);
+    for name in ROOT_FILES {
         files.push(root.join(name));
     }
     files.sort();

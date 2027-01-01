@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://oosst.example/schemas/preset.v1.json",
   "title": "OOSST session mode preset (oosst.preset.v1)",
-  "description": "Session phases, timing windows and signals. Normative semantics: docs/12-sessions-modes-and-workflow.md.",
+  "description": "Session phases, timing windows and signals. Normative semantics: docs/design/12-sessions-modes-and-workflow.md.",
   "type": "object",
   "required": [
     "schema",

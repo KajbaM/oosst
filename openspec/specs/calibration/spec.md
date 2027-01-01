@@ -109,7 +109,7 @@ Priority: S (Should) · Milestone: M6 · Ref: 10 §6.2 · Origin: `docs/archive/
 - **THEN** each frame with 1.2 % is sharp, and no frame with 2.5 % is sharp
 
 ### Requirement: FR-CAL-004 Scale modes locked/auto/manual
-The scale modes `locked` and `manual` SHALL use `s_locked`, for its image size only. `auto` SHALL use the running estimate, or refuse a transform without one. The lock step SHALL set s_locked = median(r) / R_ref (the black radius) from ≥ 100 valid detections over ≥ 1 s, report the spread, and repeat this until the spread is ≤ 2 %. "Lock scale" SHALL refuse a disc below the gate.
+The scale modes `locked` and `manual` SHALL use `s_locked`, for its image size only. `auto` SHALL use the last scale lock of the camera, or refuse the transform. The lock step SHALL set s_locked = median(r) / R_ref (the black radius) from ≥ 100 valid detections over ≥ 1 s, report the spread, and repeat until it is ≤ 2 %. "Lock scale" SHALL refuse a disc below the gate.
 
 Priority: M (Must) · Milestone: M6 · Ref: 10 §4.2, §6.3 · Origin: `docs/archive/04-functional-requirements.md`
 

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://oosst.example/schemas/target.v1.json",
   "title": "OOSST target definition (oosst.target.v1)",
-  "description": "Geometry and scoring rules of a target. Normative semantics: docs/07-targets-and-scoring.md.",
+  "description": "Geometry and scoring rules of a target. Normative semantics: docs/design/07-targets-and-scoring.md.",
   "type": "object",
   "required": [
     "schema",
