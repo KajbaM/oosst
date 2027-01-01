@@ -12,7 +12,7 @@ You select the camera and the microphone, see the target in the camera preview, 
 
 1. Click **Settings** in the top bar, then click the group **Camera** in the list at the left.
 2. In **Camera device**, select your camera. If it is not in the list, click **Rescan devices**.
-3. In **Capture mode**, select the mode with the highest frame rate (for example 640 × 480 at 100 fps). The station applies the mode at once.
+3. In **Capture mode**, select the **Pixel format**, the **Resolution** and the highest **Frame rate** (for example 640 × 480 at 100 fps). The station applies the mode at once.
 4. Click **Start preview**. The preview shows the camera image. It stays in view while you change a setting: at the right on a wide screen, at the top on a small screen.
    - On a slow computer or a slow network, set a lower **Maximum preview fps (this browser)** or **Maximum preview width in px (this browser)** in the advanced mode. These limits apply to this browser only. They do not change the camera mode or the tracking.
 5. Aim at the target. Turn the focus ring of the lens slowly until the bar **Focus** below the preview has its highest value.
@@ -29,10 +29,10 @@ To see if OOSST finds the target, click the group **Calibration**, then **Find t
 1. In Settings, click the group **Sound**.
 2. In **Input device**, select the microphone. The camera microphone has the mark "camera microphone".
 3. Click **Start capture**. The level meter moves when there is sound.
-   The line below shows the microphone that OOSST uses. If you see another microphone there, for example a headset, select your microphone in **Input device**.
+   The line below shows the microphone that OOSST uses. If you see another microphone there, for example a headset, click **Stop capture**. Then select your microphone in **Input device** and click **Start capture**.
 4. Fire a shot. The sound must go above the threshold line, and the noise between shots must stay below it.
 5. If the shot does not reach the line, lower **Threshold (dBFS)**. If noise goes above the line, raise the threshold.
-6. Keep **Refractory (ms)** at 500 ms. Increase it when one shot gives two sound candidates, for example from an echo.
+6. Keep **Refractory (ms)** at 500 ms. Increase it when one shot gives two sound candidates, for example from an echo. Click **Stop capture** before you change this value, and **Start capture** after it.
 
 **Audio preset** sets the threshold and the checks of a sound together:
 

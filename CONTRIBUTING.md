@@ -14,7 +14,8 @@ Thank you for your help. This page tells how to propose a change.
 3. Write the tests first, then the code. Put the requirement ids in the test names.
 4. Keep one pull request for one change, about 800 changed lines or fewer. For larger or dependent work, use a stack of pull requests (`AGENTS.md`, workflow rule 3).
 5. Run `cargo xtask ci`, `cargo xtask web` and `npm --prefix web run e2e` before you open the pull request.
-6. Update the user guide (`docs/user/`) when the change changes what a user sees or does.
+6. Write the changelog entries of a code change in `changelog.d/<change>.md` ([`changelog.d/README.md`](changelog.d/README.md)). Do not edit `CHANGELOG.md`.
+7. Update the user guide (`docs/user/`) when the change changes what a user sees or does.
 
 ## Writing
 

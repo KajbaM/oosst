@@ -20,7 +20,7 @@ npm --prefix web run build
 cargo run -p oosst-station
 ```
 
-Open <http://127.0.0.1:8080>. The station embeds the built web UI. Station flags: `--port <n>`, `--open`/`--no-open`, `--tray`/`--no-tray`, `--simulate <scenario.json>`, `--portable`, `--headless`, `--firstboot <file>`, `--hub`, `--version`, `--help`. Commands: `record-raw`, `replay`, `reset-owner`, `restore-library`. `oosst-station --help` describes each one.
+Open <http://127.0.0.1:8080>. The station embeds the built web UI. Station flags: `--port <n>`, `--open`/`--no-open`, `--tray`/`--no-tray`, `--simulate <scenario.json>`, `--portable`, `--headless`, `--firstboot <file>`, `--hub`, `--version`, `--help`. Commands: `record-raw`, `replay`, `check-images`, `reset-owner`, `restore-library`. `oosst-station --help` describes each one.
 
 For UI work, keep the station running and start Vite in a second terminal. Vite runs at <http://127.0.0.1:5173> and proxies the station:
 
@@ -44,12 +44,15 @@ npm --prefix web run dev
 ## Checks
 
 ```sh
-cargo xtask ci            # fmt, clippy (native and wasm32 core), tests, schema sync, names, placeholders, traceability, cargo-deny
+cargo xtask ci            # fmt, clippy (native and wasm32 core), names, documentation links, changelog fragments, placeholders, traceability, schema sync, tests, golden, cargo-deny, native-versus-WASM cross-check
 cargo xtask ci tests      # only the tests; `cargo xtask ci checks` runs all other gates
 cargo xtask web           # prettier, eslint, typecheck, vitest, web licences
 cargo xtask schema        # regenerate web/src/generated/settings.schema.json after a settings change
 cargo xtask placeholders  # requirements that still need concrete scenarios
 cargo xtask traceability  # requirement ids without a test (--list for the ids)
+cargo xtask coverage      # line coverage of oosst-core, 85 % or more (needs cargo-llvm-cov)
+cargo xtask links         # links and heading anchors of the documentation (also in ci)
+cargo xtask changelog     # check the changelog fragments and show the "Unreleased" section
 cargo xtask golden        # replay testdata/golden and compare with expected.json (also in ci)
 cargo run -p oosst-station -- record-raw --out /tmp/ds --duration 15 --simulate testdata/scenarios/accuracy_ap10.json
 cargo run -p oosst-station -- replay /tmp/ds --emit /tmp/ds/actual.json
@@ -57,9 +60,9 @@ npx --prefix web playwright install chromium
 npm --prefix web run e2e  # builds the UI, starts a station on port 18080 with a temporary library
 ```
 
-`cargo xtask ci` needs `cargo-deny` (`cargo install cargo-deny --locked`).
+`cargo xtask ci` needs `cargo-deny` (`cargo install cargo-deny --locked`). `cargo xtask` without a task shows all tasks.
 
-`tools/vm/test-all.sh` runs the gates of the CI job on this host and in the test VMs (Ubuntu 22.04, Windows 10, Windows 11), and prints a pass or fail summary for each gate and each platform. See [`tools/vm/README.md`](../../tools/vm/README.md).
+`tools/vm/test-all.sh` runs the main gates of CI on this host and in the test VMs (Ubuntu 22.04, Windows 10, Windows 11), and prints a pass or fail summary for each gate and each platform. See [`tools/vm/README.md`](../../tools/vm/README.md).
 
 ## Hardware
 
