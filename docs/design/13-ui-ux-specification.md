@@ -330,7 +330,7 @@ A **configurable grid** of panels. The layout is saved per client and includes t
 - **Live graphs.** Distance from centre vs time and speed vs time for the current episode, scrolling, with the shot marker and 10/9 ring reference lines.
 - **Notes.** Quick tags (configurable: "flinch", "good follow-through", "late", "breathing", "trigger") and free text. A note attaches to the selected shot or to the current time.
 - **Sound event log.** Candidates with their decision and reason, the fire kind ("Live shot" or "Dry shot"), the similarity to each taught fire kind (for example "live 0.93 · dry 0.12"), a mini waveform, and promote/reject buttons.
-- **Session controls.** Same as Live, plus phase management.
+- **Session controls.** Same as Live, plus phase management. The panel has the timer bar of the Live view: the phase, the time left, the shots left and the window (*2027-01-01*).
 - **Calibration panel.** Nudge, last-shot correction (click on the target), MPI zero, scope selection.
 
 *Implementation (2026-11-18, FR-COACH-001):* the Coach view is at `/coach` (`17` §1). The top bar has the tab "Coach".

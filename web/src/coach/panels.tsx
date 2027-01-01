@@ -7,6 +7,7 @@ import { shotsOnFace } from '../sessionFace';
 import SensorValues from '../sensors/SensorValues';
 import SessionStats from '../SessionStats';
 import ShotTable from '../ShotTable';
+import TimerBar from '../TimerBar';
 import LiveTargetView, { type LiveTargetProps } from '../LiveTargetView';
 import type { Annotation } from '../notes';
 import type { SoundLogEvent } from '../soundLog';
@@ -102,13 +103,14 @@ function SessionPanel({ context }: CoachPanelProps) {
   const { snapshot } = context;
   return (
     <div className="coach-session">
-      <p className="coach-session-line">
+      <div className="coach-session-line">
         <strong>{snapshot.session_id ? snapshot.title : t('coach.noSession')}</strong>
         <span className={`status-dot status-${snapshot.status}`}>
           {statusText(snapshot.status).toUpperCase()}
         </span>
         <span className="summary-clock">{context.clock}</span>
-      </p>
+        <TimerBar />
+      </div>
       <div className="session-actions">
         {context.onNewSession && (
           <button className="button button-primary" onClick={context.onNewSession}>
