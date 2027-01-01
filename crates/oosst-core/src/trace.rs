@@ -11,7 +11,7 @@ pub use render::{
     LegendEntry, TraceRender, TraceSegment,
 };
 
-/// Follow-through recorded after a shot (`trace.post_shot_ms`), in µs.
+/// Default follow-through recorded after a shot (`trace.post_shot_ms`), µs.
 pub fn post_shot_us() -> i64 {
     i64::from(crate::settings::TraceSettings::default().post_shot_ms) * 1000
 }
@@ -106,6 +106,8 @@ pub struct LiveTrace {
     /// `trace.trace_gap_ms` in µs: a longer gap between held samples
     /// starts a new held run. `None` = the schema default.
     trace_gap_us: Option<i64>,
+    /// `trace.post_shot_ms` in µs. `None` = the schema default.
+    post_shot_us: Option<i64>,
 }
 
 impl LiveTrace {
@@ -140,6 +142,11 @@ impl LiveTrace {
     /// the schema default.
     pub fn set_trace_gap_us(&mut self, trace_gap_us: Option<i64>) {
         self.trace_gap_us = trace_gap_us.filter(|gap| *gap > 0);
+    }
+    /// Sets `trace.post_shot_ms` (µs), the length of the trace after a shot
+    /// (FR-TRK-004); `None` restores the schema default.
+    pub fn set_post_shot_us(&mut self, post_shot_us: Option<i64>) {
+        self.post_shot_us = post_shot_us.filter(|window| *window > 0);
     }
     /// Control interval C used for the time colours (µs).
     pub fn control_us(&self) -> i64 {
@@ -243,7 +250,7 @@ impl LiveTrace {
         let bounds = (self.canvas_half_width, self.canvas_half_height);
         let settings = self.settings;
         let (control, gap) = (self.control_us, self.gap_break_us);
-        let trace_gap = self.trace_gap_us;
+        let (trace_gap, post_shot) = (self.trace_gap_us, self.post_shot_us);
         *self = Self::default();
         self.canvas_half_width = bounds.0;
         self.canvas_half_height = bounds.1;
@@ -251,6 +258,7 @@ impl LiveTrace {
         self.control_us = control;
         self.gap_break_us = gap;
         self.trace_gap_us = trace_gap;
+        self.post_shot_us = post_shot;
     }
 
     pub fn end_episode(&mut self) {
@@ -279,9 +287,10 @@ impl LiveTrace {
                 self.end_episode();
             }
         }
+        let post_shot_us = self.post_shot_us.unwrap_or_else(post_shot_us);
         if self
             .shot_t_us
-            .is_some_and(|shot| t_us > shot.saturating_add(post_shot_us()))
+            .is_some_and(|shot| t_us > shot.saturating_add(post_shot_us))
             && (self.left_target || self.more_shots_until_us.is_none_or(|until| t_us > until))
         {
             self.finished = true;
@@ -337,7 +346,7 @@ impl LiveTrace {
         let bounds = (self.canvas_half_width, self.canvas_half_height);
         let settings = self.settings;
         let (control, gap) = (self.control_us, self.gap_break_us);
-        let trace_gap = self.trace_gap_us;
+        let (trace_gap, post_shot) = (self.trace_gap_us, self.post_shot_us);
         let mut previous = std::mem::take(self);
         previous.ghost = None;
         // The re-arm clears the held runs.
@@ -348,6 +357,7 @@ impl LiveTrace {
         self.control_us = control;
         self.gap_break_us = gap;
         self.trace_gap_us = trace_gap;
+        self.post_shot_us = post_shot;
         if !previous.points.is_empty() {
             self.ghost = Some(Box::new(previous));
         }

@@ -103,6 +103,8 @@ impl Actor {
         self.trace_gate = trace_gate;
         self.trace_gate
             .set_trace_gap_us(Some(i64::from(self.settings.trace.trace_gap_ms) * 1_000));
+        self.trace_gate
+            .set_post_shot_us(Some(i64::from(self.settings.trace.post_shot_ms) * 1_000));
         self.trace_gate.configure_target(&target);
         self.faces.clear();
         self.set_face(target.with_projectile(Some(projectile_mm)));

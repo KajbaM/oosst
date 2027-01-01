@@ -19,7 +19,7 @@ use crate::camera;
 use oosst_core::session::{
     Command as EngineCommand, Effect, RejectReason, SessionEvent, Shot, ShotInput, ShotScore,
 };
-use oosst_core::trace::{post_shot_us, TracePoint};
+use oosst_core::trace::TracePoint;
 use serde_json::json;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -378,7 +378,7 @@ impl Actor {
         };
         let mut changes = Vec::new();
         let (episode_start_us, episode_id, metrics) = if let Some(run) = run {
-            let end_us = run.last_us.min(t_us + post_shot_us());
+            let end_us = run.last_us.min(t_us + self.post_shot_us());
             let points = self.run_samples(run.start_us, end_us);
             let valid = points.len() as u64;
             let attached = self.episodes.as_mut().map(|tracker| {

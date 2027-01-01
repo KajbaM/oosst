@@ -64,11 +64,14 @@ impl LiveTrace {
         self.inner.set_control_ms(control_ms).map_err(js_error)
     }
     /// Sets the `metrics` and `trace` settings of the live metrics
-    /// (FR-MET-002): the settings document of the station, or an object
+    /// (FR-MET-002) and the length of the trace after a shot (FR-TRK-004):
+    /// the settings document of the station, or an object
     /// with these two groups. The control time does not change.
     pub fn set_metric_settings_json(&mut self, settings_json: &str) -> Result<(), JsValue> {
-        self.metric_params = oosst_core::metrics::MetricParams::from_settings_json(settings_json)
-            .map_err(js_error)?;
+        let settings =
+            oosst_core::metrics::MetricSettings::from_json(settings_json).map_err(js_error)?;
+        self.metric_params = settings.params();
+        self.inner.set_post_shot_us(Some(settings.post_shot_us()));
         Ok(())
     }
     /// Control-window metrics of the current trace (`oosst_core::live`),

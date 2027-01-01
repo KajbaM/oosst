@@ -38,7 +38,7 @@ pub(super) fn read_episode_points(
     samples: &aim::SampleReader<'_>,
     shot: &ShotView,
 ) -> Result<Vec<TracePoint>, String> {
-    let end_us = shot.t_us.saturating_add(oosst_core::trace::post_shot_us());
+    let end_us = shot.t_us.saturating_add(samples.post_shot_us);
     if let Some(points) = samples.points(shot.episode_start_us, end_us)? {
         return Ok(points);
     }

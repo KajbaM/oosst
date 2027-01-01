@@ -6,7 +6,7 @@ use super::Actor;
 use oosst_core::analysis::AnalysisShot;
 use oosst_core::audio::FireMode;
 use oosst_core::metrics::{shot_centers, shot_metrics, CenterShot, MetricParams, ShotCenters};
-use oosst_core::trace::{post_shot_us, KeptSamples, TracePoint};
+use oosst_core::trace::{KeptSamples, TracePoint};
 use serde_json::Value;
 use std::sync::Arc;
 
@@ -41,6 +41,12 @@ impl Actor {
             Some(settings) => settings.params(),
             None => MetricParams::from_settings(&self.settings.metrics, &self.settings.trace),
         }
+    }
+
+    /// `trace.post_shot_ms` of the session, µs (FR-TRK-004).
+    pub(super) fn post_shot_us(&self) -> i64 {
+        let settings = self.snapshot.metric_settings.as_ref();
+        settings.map_or_else(oosst_core::trace::post_shot_us, |s| s.post_shot_us())
     }
 
     /// Gives a test session `settings`, as if it had them at its creation.
@@ -146,7 +152,7 @@ impl Actor {
     }
 
     fn complete_followthrough_of(&mut self, all: bool) {
-        let window = post_shot_us();
+        let window = self.post_shot_us();
         let due: Vec<usize> = self
             .snapshot
             .shots
