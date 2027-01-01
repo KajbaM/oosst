@@ -55,14 +55,14 @@ The previous C++ attempts suffered from data races, unsafe shared state, a painf
 
 ### Options
 - **C++20 + Emscripten.** Mature computer-vision ecosystem (OpenCV). Emscripten is fine. Thread safety is manual; Windows packaging is harder.
-- **Rust.** Memory and thread safety at compile time. First-class `wasm32` targets (`wasm-bindgen`). Mature crates: `cpal` (audio, WASAPI/ALSA), `axum`/`tokio` (HTTP/WS), `rusqlite` (SQLite), `serde`/`schemars` (settings schema), `btleplug` (BLE, later), `v4l`/`v4l2-sys` (Linux camera), `windows` (Media Foundation/KS), `zstd`, `criterion`, `proptest`.
+- **Rust.** Memory and thread safety at compile time. First-class `wasm32` targets (`wasm-bindgen`). Mature crates: `cpal` (audio, WASAPI/ALSA; ADR-009 selected miniaudio), `axum`/`tokio` (HTTP/WS), `rusqlite` (SQLite), `serde`/`schemars` (settings schema), `btleplug` (BLE, later), `v4l`/`v4l2-sys` (Linux camera), `windows` (Media Foundation/KS), `zstd`, `criterion`, `proptest`.
 - **Go / C# / Python.** Weaker WASM or real-time story, or packaging issues.
 
 ### Decision
 **Rust** (stable toolchain; edition 2021 or newer) for `oosst-core`, `oosst-wasm` and `oosst-station`.
 
 ### Consequences
-- The computer-vision needs are narrow: threshold, morphology, connected components, moments, radial edge sampling, circle fitting, gradient Hough and NCC. They are **implemented in the core** without OpenCV (ADR-006).
+- The computer-vision needs are narrow: threshold, morphology, connected components, moments, radial edge sampling, circle fitting, gradient Hough and NCC (NCC is not in the product, `21` §12). They are **implemented in the core** without OpenCV (ADR-006).
 - Developers and AI agents must follow Rust idioms: no `unsafe` in the core; ownership-based concurrency with channels; no shared mutable state.
 
 ---
@@ -80,6 +80,8 @@ The UI must be maintainable by AI coding agents and must render traces at 60 Hz 
 - **UI primitives:** a headless component library (for example Radix UI) styled with project design tokens (CSS custom properties), to avoid a generic look.
 - **i18n:** an ICU MessageFormat library (for example FormatJS / `react-intl`).
 - **PWA:** a service worker for offline analysis mode (later).
+
+*Implementation (checked 2027-01-01):* the production dependencies are React, uPlot and `lucide-react`. The stores are own modules with `useSyncExternalStore`, the primitives are own components, and `web/src/i18n.ts` is the message catalogue. The settings schema is generated; the protocol types in `web/src/types.ts` are written by hand. There is no service worker.
 
 ### Consequences
 - The renderers can be unit-tested and reused in the PDF and print pipeline (SVG output).
@@ -158,13 +160,13 @@ Detectors D1–D3, morphology, connected components, moments, circle fits and Ho
 
 The adapter requests mono float samples at 48 kHz and a 256-frame period. The callback only timestamps and enqueues into a bounded lock-free sample queue and updates counters. A worker runs the pure-core absolute-threshold/hysteresis/refractory detector. Only the session actor accepts and scores a trigger, using a bounded camera observation history and bracketing interpolation. Capture and pending-candidate cancellation are explicit.
 
-**Limits:** callback-estimated period times, not calibrated ADC timestamps; camera arrival times, not normalized mid-exposure; enumeration-scoped input IDs; in-memory settings and decisions. No claim is made for OS processing disablement, the audio clock model, high-pass/adaptive floor, refined onset, fingerprints, snippets, or full G1-G7/latency acceptance. These remain required by docs 09 and 19. The adapter can be replaced without changing the pure detector or session rules.
+**Limits at the time of this decision (later changes removed most of them; `09` has the current state):** callback-estimated period times, not calibrated ADC timestamps; camera arrival times, not normalized mid-exposure; enumeration-scoped input IDs; in-memory settings and decisions. No claim is made for OS processing disablement, the audio clock model, high-pass/adaptive floor, refined onset, fingerprints, snippets, or full G1-G7/latency acceptance. These remain required by docs 09 and 19. The adapter can be replaced without changing the pure detector or session rules.
 
 ## ADR-010 - First durable session library and recorded-shot replay
 
 **Decision (2026-11-03):** use bundled SQLite through `rusqlite`, a single dedicated writer, WAL, `synchronous=FULL`, versioned initial migration and UUID-v7 session identities. History read APIs use separate read-only connections. The actor records accepted/published trace points with stable episode origins, forces a commit for shots/lifecycle changes before publishing, and flushes other samples at least every second in normal operation. Failed writes pause the session and do not publish an uncommitted shot; startup labels interrupted sessions recovered.
 
-The first implementation stores version-1 `session`, `shot` and `aim_sample` rows, with version-stamped JSON metadata and target snapshots, rather than claiming the full normative schema in doc 16 is implemented. Incompatible/unrelated databases are rejected before migration. Future schema expansion must migrate this library, not recreate it. The library uses doc 16's path, with `OOSST_HISTORY_PATH` for tests/isolated use.
+The current schema is in `16`; this paragraph and the next one tell the state of 2026-11-03. The first implementation stores version-1 `session`, `shot` and `aim_sample` rows, with version-stamped JSON metadata and target snapshots, rather than claiming the full normative schema in doc 16 is implemented. Incompatible/unrelated databases are rejected before migration. Future schema expansion must migrate this library, not recreate it. The library uses doc 16's path, with `OOSST_HISTORY_PATH` for tests/isolated use.
 
 Shared-core group analysis and explicitly raw/time-weighted per-shot measurements feed a read-only History UI. The existing WASM trace renderer loads recorded samples for progressive replay, colors, ghost and zoom. This does not complete profiles, audit, rejected raw streams, binary stream chunks, backups, export/import, the complete classic metric registry or historical comparison tools. Older memory-only sessions cannot be retroactively recovered.
 
@@ -206,11 +208,11 @@ Shared-core group analysis and explicitly raw/time-weighted per-shot measurement
 
 ## ADR-012 - LAN access, roles and pairing
 
-**Decision (2026-11-13):** the station grants roles from the socket peer address and from client tokens. It checks each command and each REST route against one permission table. Pairing uses a PIN or a QR code that the owner starts. HTTPS stays optional (docs/21 Q-NET-1). Change `m7-network-pairing` implements this ADR in steps. `docs/17` §2 tells what the station does now.
+**Decision (2026-11-13):** the station grants roles from the socket peer address and from client tokens. It checks each command and each REST route against one permission table. Pairing uses a PIN or a QR code that the owner starts. The product has no HTTPS (docs/21 Q-NET-1). Change `m7-network-pairing` implements this ADR in steps. `docs/17` §2 tells what the station does now.
 
 **Roles:**
-- A client is `owner` only when its socket peer address is loopback and the `Origin` and `Host` checks pass (docs/14 §9). The station does not read `X-Forwarded-For`, `Forwarded` or other headers for this decision. A reverse proxy on the same host therefore makes each client `owner`. Do not put the station behind a proxy.
-- A non-loopback peer needs a valid client token. Its role is the role stored with the token: `coach` or `viewer`. A remote client never gets `owner`.
+- A client without a token is `owner` only when its socket peer address is loopback and the `Origin` and `Host` checks pass (docs/14 §9). The station does not read `X-Forwarded-For`, `Forwarded` or other headers for this decision. A reverse proxy on the same host therefore makes each client `owner`. Do not put the station behind a proxy.
+- A non-loopback peer needs a valid client token. Its role is the role stored with the token: `coach` or `viewer`. *Refined 2026-12-20 (docs/21 Q-PI-4):* on a station with `--headless`, the owner claim gives one remote client a token with the role `owner`. No other remote client gets `owner`.
 - A non-loopback peer without a token gets only the UI files, `GET /api/v1/info` and the pairing endpoints. Each other route gives 401 `unauthorized`.
 
 **Permission table:**
@@ -259,6 +261,8 @@ Shared-core group analysis and explicitly raw/time-weighted per-shot measurement
 | `qrcode` 0.14 | QR code as SVG, made on the station (`qr_svg`, docs/17 §4.8) | MIT OR Apache-2.0 |
 | `if-addrs` 0.15 | List of the network interfaces and their addresses | MIT OR BSD-3-Clause |
 | `sha2` | SHA-256 of the client tokens | MIT OR Apache-2.0 |
+
+The versions are those of the decision; `Cargo.toml` has the current versions. A hub also uses `mdns-sd` to find the stations (ADR-023).
 
 **Reason:**
 - All four licences are on the `deny.toml` allow list and are compatible with AGPL-3.0-or-later (ADR-008).
@@ -382,7 +386,7 @@ Shared-core group analysis and explicitly raw/time-weighted per-shot measurement
 
 **Status:** Accepted (2026-11-21, `distribution-packaging`, NFR-INST-007).
 
-**Context:** OOSST 1.0 needs packages that a non-technical user installs and starts. The station is already one executable with the web UI embedded (ADR-004). The release needs the third-party licences and a software bill of materials (SBOM).
+**Context:** OOSST 1.0 needs packages that a non-technical user installs and starts. The station is already one executable with the web UI embedded (ADR-007). The release needs the third-party licences and a software bill of materials (SBOM).
 
 **Decision:**
 - `cargo xtask package linux` makes three artifacts from one release build on Ubuntu 22.04 (glibc 2.35): `oosst-<version>-linux-x86_64.tar.gz`, `oosst_<version>_amd64.deb` (built with `dpkg-deb` from a staged tree with a desktop file and an icon from `packaging/linux/`), and `oosst-<version>-x86_64.AppImage` (built with `appimagetool` from an AppDir). `SHA256SUMS` lists them.
@@ -401,7 +405,7 @@ Shared-core group analysis and explicitly raw/time-weighted per-shot measurement
 
 **Consequences:**
 - The licence list has the SPDX expression of each component, not the full licence texts. A later release can add the texts.
-- The Windows packages (zip, msi) come with `windows-support`. From release 0.8.0 (owner decision 2026-12-04), the release workflow also builds an experimental Windows zip (`cargo xtask package windows`): the station with the simulator, without the camera adapter of ADR-019. A smoke test (`packaging/windows/smoke-test.ps1`) starts the packaged station, starts a session and waits for 100 processed simulator frames. A failed Windows build does not stop the Linux release. The msi comes with `windows-support`.
+- From release 0.8.0 (owner decision 2026-12-04), the release workflow also builds an experimental Windows zip (`cargo xtask package windows`). The zip has the camera adapter of ADR-019 since the change `windows-support`. ADR-022 has the msi. A smoke test (`packaging/windows/smoke-test.ps1`) starts the packaged station, starts a session and waits for 100 processed simulator frames. A failed Windows build does not stop the Linux release.
 
 ## ADR-018 - JPEG encoding in its own optimised crate
 
