@@ -8,6 +8,7 @@ import {
   comparableSessions,
   groupTimes,
   localEntries,
+  monthColumns,
   progressPoints,
   type ProgressEntry,
   type ProgressGroup,
@@ -147,4 +148,20 @@ describe('FR-HIST-006 the sessions of a personal best', () => {
     expect(ids({ shooter_id: 'ana', input_mode: 'simulator' })).toEqual(['simulated']);
     expect(ids({ input_mode: 'camera' })).toEqual(['nobody']);
   });
+});
+
+it('fr_hist_004_each_month_name_is_above_the_week_of_its_first_day', () => {
+  const start = Date.UTC(2026, 4, 22);
+  const days = Array.from({ length: 183 }, (_, index) =>
+    new Date(start + index * 86_400_000).toISOString().slice(0, 10),
+  );
+  expect(days.at(-1)).toBe('2026-11-20');
+  expect(monthColumns(days, 'en-US').map(({ month, column }) => [month, column])).toEqual([
+    ['Jun', 2],
+    ['Jul', 6],
+    ['Aug', 11],
+    ['Sep', 15],
+    ['Oct', 19],
+    ['Nov', 24],
+  ]);
 });

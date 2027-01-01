@@ -102,6 +102,10 @@ Priority: S (Should) · Milestone: M8 · Ref: 11 §6 · Origin: `docs/archive/04
 - **WHEN** two sessions on 2026-11-02 have 40 and 20 shots and one session on 2026-11-04 has 30 shots
 - **THEN** the calendar shows 60 shots on 2026-11-02 and 30 on 2026-11-04
 
+#### Scenario: Month names
+- **WHEN** the calendar shows the days from 2026-05-22 to 2026-11-20 (`web/src/progressData.test.ts`, `web/e2e/historyProgress.spec.ts`)
+- **THEN** the short names of the months June to November are above the calendar, each one above the week with the first day of the month
+
 #### Scenario: Text of a day
 - **WHEN** the pointer stays on 2026-11-02 in a browser with the locale `de-DE`
 - **THEN** the text is "02.11.2026: 60 shots", with the date format of the personal bests

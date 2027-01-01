@@ -1064,14 +1064,28 @@ body {
   font-size: 12px;
   white-space: nowrap;
 }
-/* 26 weeks of 7 days: one column per week, the cells grow with the width up to 18 px. */
-.training-calendar-grid {
+/* 26 weeks and today: one column per week, the cells grow with the width up to 18 px. */
+.training-calendar-grid,
+.training-calendar-months {
   display: grid;
+  grid-template-columns: repeat(27, minmax(8px, 18px));
+  gap: 3px;
+}
+.training-calendar-grid {
   grid-auto-flow: column;
   grid-template-rows: repeat(7, auto);
-  grid-auto-columns: minmax(8px, 18px);
-  gap: 3px;
   overflow-x: auto;
+}
+.training-calendar-months {
+  margin-bottom: 4px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.training-calendar-months span {
+  grid-row: 1;
+  /* A name is wider than its column. It takes the space of the next columns. */
+  width: 0;
+  white-space: nowrap;
 }
 .training-day {
   aspect-ratio: 1;

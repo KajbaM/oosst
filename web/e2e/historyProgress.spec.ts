@@ -382,6 +382,12 @@ test('FR-HIST-004 Progress tab layout: full width, 26 weeks in one row, caption 
   expect(columns.columns).toBeGreaterThanOrEqual(26);
   expect(columns.rows).toBe(7);
   expect(columns.scrolls).toBe(false);
+  // Each month name is above the week with the first day of the month.
+  const names = progress.locator('.training-calendar-months span');
+  expect(await names.count()).toBeGreaterThanOrEqual(5);
+  const first = progress.locator('.training-day[data-date$="-01"]').first();
+  const gap = (await first.boundingBox())!.x - (await names.first().boundingBox())!.x;
+  expect(Math.abs(gap)).toBeLessThan(1);
   // The caption is on one line.
   const caption = progress.locator('.training-calendar figcaption');
   await expect(caption).toContainText('Last 26 weeks');

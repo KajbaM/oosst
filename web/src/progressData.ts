@@ -115,3 +115,16 @@ export function groupTimes(groups: ProgressGroup[]): number[] {
   }
   return times;
 }
+
+/**
+ * The month names above the training calendar: the week column (from 1) that
+ * has the first day of each month. `days` are `YYYY-MM-DD`, seven per column.
+ */
+export function monthColumns(days: string[], locale?: string): { month: string; column: number }[] {
+  const format = new Intl.DateTimeFormat(locale, { month: 'short' });
+  return days.flatMap((day, index) => {
+    const [year, month, date] = day.split('-').map(Number);
+    if (date !== 1) return [];
+    return [{ month: format.format(new Date(year, month - 1, 1)), column: Math.floor(index / 7) + 1 }];
+  });
+}
