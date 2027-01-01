@@ -204,7 +204,7 @@ C is the control time of the last recompute of the session, or the schema defaul
 | `duration_s` | Time from the first to the last shot of the scope | Total shooting time |
 | `avg_time_per_shot_s` | duration / (n − 1) | Average time per shot |
 | `interval_stability_pct` | 100·max(0, 1 − SD(Δt)/mean(Δt)), using the sample SD of the time intervals between consecutive shots | Stability of time interval between shots |
-| `best_series`, `worst_series` | By total. The worst series is a complete series (*2026-12-27*): a series that is not full has a low total. | — |
+| `best_series`, `worst_series` | By total. The worst series is a complete series (*2026-12-27*): a series that is not full has a low total. Ties go to the earliest series. The series table shows no mark when one series is both (*2027-01-01*). | — |
 | `median_tenths`, `best`, `worst` | Median decimal score; best and worst shot (ties: earliest shot) | — |
 | `decimal_buckets` | Shot counts in half-point decimal buckets 10.5+, 10.0–10.4, 9.5–9.9, 9.0–9.4 and one bucket below 9.0 | — |
 | `series[]` | Per series (the series of the session, else 10 shots). `complete`: the series has at least the shots of its window, or the `series_size` shots of its preset phase (`12` §3.1, §4), else of the options. Values: shots, integer and decimal total, average, best, worst, X count, MPI, MR, ES | Series results |

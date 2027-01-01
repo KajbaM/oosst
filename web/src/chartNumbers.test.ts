@@ -1,5 +1,12 @@
 import { expect, it } from 'vitest';
-import { axisNumbers, chartNumber, legendNumber, pValueText, stepNumbers } from './chartNumbers';
+import {
+  axisNumbers,
+  chartNumber,
+  legendNumber,
+  noCorrelationText,
+  pValueText,
+  stepNumbers,
+} from './chartNumbers';
 
 it('fr_rep_006: a number of a chart has a point and no separator of the thousands', () => {
   expect([1000, 12345.6789, 0.1 + 0.2, -0.5, 0].map(chartNumber)).toEqual([
@@ -36,4 +43,10 @@ it('fr_rep_006: the labels of an axis show its ticks without a round-off', () =>
 
 it('fr_rep_006: a small p-value does not show as zero', () => {
   expect([0.0124, 0.001, 0.0004, 0].map(pValueText)).toEqual(['= 0.012', '= 0.001', '< 0.001', '< 0.001']);
+});
+
+it('fr_rep_006: a missing correlation has its true reason', () => {
+  expect(noCorrelationText(4, 5)).toBe('A correlation needs at least 5 shots (4 now).');
+  const equal = 'All values of one axis are equal, so there is no correlation.';
+  expect([noCorrelationText(5, 5), noCorrelationText(60, 5)]).toEqual([equal, equal]);
 });

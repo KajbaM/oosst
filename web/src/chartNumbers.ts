@@ -1,5 +1,6 @@
 import type uPlot from 'uplot';
 import { fixed } from './decimalText';
+import { t } from './i18n';
 
 /**
  * A number of a chart with a decimal point and without a separator of the
@@ -40,3 +41,7 @@ export const stepNumbers =
 
 /** A p-value with its sign, for example `= 0.012`. It is never zero, so a small one is `< 0.001`. */
 export const pValueText = (value: number): string => (value < 0.001 ? '< 0.001' : `= ${value.toFixed(3)}`);
+
+/** Why `correlation_json` gave no r for `n` shots (FR-MET-006): too few shots, or equal values. */
+export const noCorrelationText = (n: number, min: number) =>
+  n < min ? t('charts.needShots', { min, n }) : t('charts.equalValues');

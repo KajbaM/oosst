@@ -10,7 +10,7 @@ import type { MetricCollection } from './analysisPreferences';
 import { useAppSetting } from './appSettings';
 import { scopeOptions, scopedShots } from './statsScope';
 import { namesPhase, phaseText, recordLabel } from './shotNumbers';
-import { average, type MetricAggregate, type SessionStatistics } from './sessionStatistics';
+import { average, seriesMark, type MetricAggregate, type SessionStatistics } from './sessionStatistics';
 import StatsTrend, { type TrendData } from './StatsTrend';
 import type { SessionSummary, Shot } from './types';
 import { t } from './i18n';
@@ -433,11 +433,9 @@ export default function SessionStats({
                 <tr
                   key={series.number}
                   className={
-                    series.number === statistics.best_series && statistics.series.length > 1
-                      ? 'stats-best'
-                      : series.number === statistics.worst_series && statistics.series.length > 1
-                        ? 'stats-worst'
-                        : undefined
+                    { best: 'stats-best', worst: 'stats-worst', none: undefined }[
+                      seriesMark(series.number, statistics) ?? 'none'
+                    ]
                   }
                 >
                   <td>
@@ -445,10 +443,8 @@ export default function SessionStats({
                     {series.kind === 'sighter' ? t('stats.sighterPrefix') : ''}
                     {series.series_index ?? series.number}
                     {!series.complete && <small> {t('stats.partial')}</small>}
-                    {series.number === statistics.best_series && statistics.series.length > 1 && (
-                      <small> {t('stats.bestTag')}</small>
-                    )}
-                    {series.number === statistics.worst_series && statistics.series.length > 1 && (
+                    {seriesMark(series.number, statistics) === 'best' && <small> {t('stats.bestTag')}</small>}
+                    {seriesMark(series.number, statistics) === 'worst' && (
                       <small> {t('stats.worstTag')}</small>
                     )}
                   </td>
