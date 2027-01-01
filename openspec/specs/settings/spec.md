@@ -257,6 +257,10 @@ Priority: M (Must) · Milestone: M8 · Ref: 16 §7 · Origin: `docs/archive/04-f
 - **WHEN** a user imports a file with a settings value outside its schema range and a preset that the core validator refuses
 - **THEN** the station answers 400 with both problems, and the settings, the presets and the profiles do not change
 
+#### Scenario: A list of the file is not a list
+- **WHEN** a user imports a file whose `presets` or `equipment` is an object or a text (`crates/oosst-station/src/settings_transfer_tests.rs`)
+- **THEN** the station answers 400 with this problem, and does not ignore the presets or the profiles without a message
+
 #### Scenario: A valid file replaces the settings and adds the presets
 - **WHEN** a coach imports a valid file
 - **THEN** the app settings layer is the layer of the file, each preset of the file that is not stored with the same document is added as an imported preset, and the answer gives the counts

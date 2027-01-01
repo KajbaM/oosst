@@ -305,6 +305,19 @@ fn refused(problems: Vec<String>) -> ApiError {
     error
 }
 
+/// The items of the list `key`. A file without the list has none. Another
+/// value is a problem, because the import would ignore it without a message.
+fn list<'a>(file: &'a Value, key: &str, problems: &mut Vec<String>) -> &'a [Value] {
+    match &file[key] {
+        Value::Array(items) => items,
+        Value::Null => &[],
+        _ => {
+            problems.push(format!("{key}: must be a list"));
+            &[]
+        }
+    }
+}
+
 /// Validates the whole file; collects every problem (design decision 3).
 fn plan(
     file: &Value,
@@ -374,13 +387,7 @@ fn plan(
         .collect();
     let mut presets_new = Vec::new();
     let mut preset_skip = 0;
-    for (index, document) in file["presets"]
-        .as_array()
-        .map(Vec::as_slice)
-        .unwrap_or_default()
-        .iter()
-        .enumerate()
-    {
+    for (index, document) in list(file, "presets", &mut problems).iter().enumerate() {
         let id = presets::custom_id();
         match presets::checked(document.clone(), &id) {
             Ok((preset, text)) => {
@@ -405,13 +412,7 @@ fn plan(
         .iter()
         .map(|row| migrated_profile("stored profile", row, image_width))
         .collect();
-    for (index, item) in file["equipment"]
-        .as_array()
-        .map(Vec::as_slice)
-        .unwrap_or_default()
-        .iter()
-        .enumerate()
-    {
+    for (index, item) in list(file, "equipment", &mut problems).iter().enumerate() {
         let mut fields = migrated_profile("settings import", item, image_width);
         let Some(name) = import_name(&fields, &stored_fields) else {
             profile_skip += 1;
