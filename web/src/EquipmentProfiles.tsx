@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Check, Pencil, Plus, Save, Trash2, Wrench } from 'lucide-react';
 import { errorMessage, requestDelete, requestJson } from './api';
 import { useSettingsRevision } from './appSettings';
+import { changedFields } from './changedFields';
 import DeleteConfirm from './DeleteConfirm';
 import {
   GUN_TYPES,
@@ -27,9 +28,20 @@ interface EquipmentForm {
   gun_type: GunType;
   projectile_mm: string;
   notes: string;
+  /** The stored values when the form opened; `null` for a new profile. */
+  before: EquipmentFields | null;
 }
 
-const emptyForm: EquipmentForm = { id: null, name: '', gun_type: 'air_pistol', projectile_mm: '', notes: '' };
+type EquipmentFields = Pick<EquipmentProfile, 'name' | 'gun_type' | 'projectile_mm' | 'notes'>;
+
+const emptyForm: EquipmentForm = {
+  id: null,
+  name: '',
+  gun_type: 'air_pistol',
+  projectile_mm: '',
+  notes: '',
+  before: null,
+};
 
 function gunLabel(gun: GunType): string {
   return t(`equipment.gun.${gun}` as const);
@@ -93,7 +105,7 @@ export default function EquipmentProfiles() {
       setError(t(projectile.error));
       return;
     }
-    const body = {
+    const fields: EquipmentFields = {
       name: form.name,
       gun_type: form.gun_type,
       projectile_mm: projectile.value,
@@ -105,7 +117,7 @@ export default function EquipmentProfiles() {
       const path = form.id ? `/api/v1/equipment/${encodeURIComponent(form.id)}` : '/api/v1/equipment';
       await requestJson<EquipmentProfile>(path, {
         method: form.id ? 'PATCH' : 'POST',
-        body: JSON.stringify(body),
+        body: JSON.stringify(changedFields(form.before, fields)),
       });
       setForm(null);
       await list.reload();
@@ -148,14 +160,15 @@ export default function EquipmentProfiles() {
     }
   }
 
-  function edit(profile: EquipmentProfile) {
+  function edit({ id, name, gun_type, projectile_mm, notes }: EquipmentProfile) {
     setError('');
     setForm({
-      id: profile.id,
-      name: profile.name,
-      gun_type: profile.gun_type,
-      projectile_mm: profile.projectile_mm === null ? '' : String(profile.projectile_mm),
-      notes: profile.notes,
+      id,
+      name,
+      gun_type,
+      projectile_mm: projectile_mm === null ? '' : String(projectile_mm),
+      notes,
+      before: { name, gun_type, projectile_mm, notes },
     });
   }
 
