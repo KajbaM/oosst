@@ -1590,3 +1590,6 @@ fn former_jump_settings() -> oosst_core::settings::Settings {
 
 #[path = "ws_calibration_race_tests.rs"]
 mod races;
+
+#[path = "ws_settings_race_tests.rs"]
+mod settings_races;

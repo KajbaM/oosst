@@ -139,11 +139,16 @@ pub(crate) async fn audio_set_threshold(
         .audio
         .set_threshold(request.threshold_dbfs)
         .map_err(|error| (StatusCode::BAD_REQUEST, error))?;
-    patch_app_settings(
+    let stored = patch_app_settings(
         &state,
         json!({"audio": {"abs_threshold_db": request.threshold_dbfs}}),
     )
-    .await?;
+    .await;
+    if stored.is_err() {
+        // The client gets the error, so the capture uses the stored value.
+        state.audio.apply_settings(state.app_settings.current());
+    }
+    stored?;
     Ok(Json(state.audio.status()))
 }
 
