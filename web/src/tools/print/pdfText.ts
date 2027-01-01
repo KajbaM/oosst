@@ -92,6 +92,14 @@ export function textWidth(text: string, size: number): number {
   return (width * size) / 1000;
 }
 
+/** `text`, or its start with `…` when it is longer than `width` mm. */
+export function shortText(text: string, size: number, width: number): string {
+  if (textWidth(text, size) <= width) return text;
+  const chars = Array.from(text);
+  while (chars.length && textWidth(`${chars.join('')}…`, size) > width) chars.pop();
+  return `${chars.join('').trimEnd()}…`;
+}
+
 /**
  * The lines of `text` that fit in `width` mm. A line end in the text stays,
  * and a word that is longer than a line breaks at any character.

@@ -157,3 +157,6 @@ export function adjacentShot(shots: Shot[], current: number | null, direction: -
     if (order[at].status !== 'deleted') return order[at].number;
   return null;
 }
+
+/** The policy `zero` took the score of a shot out of the totals (docs/12 §3.1). */
+export const countsAsZero = (shot: Shot) => shot.counted_tenths === 0 && shot.score_tenths > 0;

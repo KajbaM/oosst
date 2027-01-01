@@ -35,6 +35,7 @@ function input(count: number): ReportInput {
       info: 'General information',
       target: 'All shots',
       outside: 'Shots outside this picture',
+      window: '* outside its time window',
       series: 'Series',
       graphs: 'Graphs',
       trend: 'Score trend',
@@ -118,6 +119,20 @@ describe('FR-PAR-015 PDF session report', () => {
     expect(texts(reportPages(report, new Set<ReportSection>(['target']))).join()).not.toContain('outside');
   });
 
+  it('fr_par_015_a_line_explains_the_mark_of_the_time_window', () => {
+    const report = input(3);
+    const lines = (late: boolean) => {
+      const shots = report.series[0].shots.map((item, index) => ({ ...item, late: late && index === 1 }));
+      const series = [{ ...report.series[0], shots }, report.series[0]];
+      return texts(reportPages({ ...report, series }, new Set<ReportSection>(['series']))).filter((text) =>
+        text.startsWith('*'),
+      );
+    };
+    // Only the series with such a shot has the line.
+    expect(lines(true)).toEqual(['* outside its time window']);
+    expect(lines(false)).toEqual([]);
+  });
+
   it('fr_par_015_long_tables_break_pages_with_a_footer', () => {
     const pages = reportPages(input(120), new Set<ReportSection>(['series']));
     expect(pages.length).toBeGreaterThan(1);
@@ -127,6 +142,14 @@ describe('FR-PAR-015 PDF session report', () => {
     }
     // The table header repeats on the next page.
     expect(texts([pages[1]])).toContain('No.');
+  });
+
+  it('fr_par_015_a_long_title_keeps_the_page_number_on_the_paper', () => {
+    const report = { ...input(3), title: 'EVENING TRAINING '.repeat(7).trim() };
+    const pages = reportPages(report, new Set<ReportSection>(['info']));
+    const footer = texts(pages).at(-1)!;
+    expect(footer).toMatch(/^EVENING TRAINING .*… · Page 1 · OOSST 0\.9\.0$/);
+    expect(textWidth(footer, 2.4)).toBeLessThanOrEqual(180);
   });
 
   it('fr_par_015_many_metric_columns_do_not_overlap', () => {

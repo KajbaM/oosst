@@ -366,13 +366,17 @@ Priority: S (Should) · Milestone: M8 · Ref: 13 §8 · Origin: `docs/design/03-
 - **WHEN** a session has a shot 400 mm above the centre of the target (`web/src/report/sessionReport.test.ts`)
 - **THEN** the report draws nothing outside the area of the target picture, and a line below the picture has the number of the shots outside it
 
+#### Scenario: Shots outside their time window
+- **WHEN** a session has a shot outside its time window, and the policy of the phase counts it as 0 (`web/src/report/reportData.test.ts`)
+- **THEN** the shot table of the report shows its score with `* (0)`, and a line below the table explains the mark; with the policy `flag`, the mark is `*`
+
 #### Scenario: Numbers from the core
 - **WHEN** the report shows totals, series scores, the MPI, the extreme spread, the moving average and the correlation
 - **THEN** each value comes from the core (`session_statistics_json`, `group_summary_json`, `correlation_json`) and scores are formatted from tenths
 
 #### Scenario: Long tables
 - **WHEN** a series table does not fit on the page
-- **THEN** it continues on the next page with its header again, and each page has a footer with the title, the page number and the OOSST version
+- **THEN** it continues on the next page with its header again, and each page has a footer with the title, the page number and the OOSST version; a title that is too long for the line ends with `…`
 
 #### Scenario: Section choice per browser
 - **WHEN** the user changes the section choice

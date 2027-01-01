@@ -5,7 +5,7 @@ import {
   type PrintPage,
   type PrintTarget,
 } from '../tools/print/drawing';
-import { textWidth, wrapText } from '../tools/print/pdfText';
+import { shortText, textWidth, wrapText } from '../tools/print/pdfText';
 
 /**
  * PDF session report pages (FR-PAR-015, docs/13 §8). A pure builder: the
@@ -20,7 +20,10 @@ export const REPORT_SECTIONS: ReportSection[] = ['info', 'target', 'series', 'gr
 export interface ReportShot {
   number: string;
   time: string;
+  /** The score, with `*` for a shot outside its time window. */
   score: string;
+  /** The shot is outside its time window. */
+  late?: boolean;
   direction: string;
   values: string[];
   x_mm: number;
@@ -58,6 +61,7 @@ export interface ReportInput {
 const PAGE = { width_mm: 210, height_mm: 297 };
 const MARGIN = 15;
 const FOOTER = 10;
+const FOOTER_TEXT = 2.4;
 const LINE = 4.2;
 const TEXT = 3;
 const WIDTH = PAGE.width_mm - 2 * MARGIN;
@@ -85,7 +89,7 @@ class Layout {
       kind: 'text',
       x: MARGIN,
       y: PAGE.height_mm - MARGIN / 2,
-      size: 2.4,
+      size: FOOTER_TEXT,
       text: this.footer(index),
       fill: 'grey',
     });
@@ -295,7 +299,11 @@ const format = (value: number) => String(Number(value.toFixed(2)));
 /** The report pages of the selected sections (FR-PAR-015). */
 export function reportPages(input: ReportInput, sections: ReadonlySet<ReportSection>): PrintPage[] {
   const L = input.labels;
-  const layout = new Layout((page) => `${input.title} · ${L.page} ${page} · OOSST ${input.version}`);
+  const layout = new Layout((page) => {
+    // A long title does not push the page number off the paper.
+    const end = ` · ${L.page} ${page} · OOSST ${input.version}`;
+    return shortText(input.title, FOOTER_TEXT, WIDTH - textWidth(end, FOOTER_TEXT)) + end;
+  });
   layout.text(input.title, MARGIN, 6);
   layout.y += 2;
   if (sections.has('info')) {
@@ -345,6 +353,7 @@ export function reportPages(input: ReportInput, sections: ReadonlySet<ReportSect
         input.columns,
         series.shots.map((shot) => [shot.number, shot.time, shot.score, shot.direction, ...shot.values]),
       );
+      if (series.shots.some((shot) => shot.late)) layout.text(L.window, MARGIN, 2.6, 'grey');
       layout.y += LINE / 2;
     }
   }
