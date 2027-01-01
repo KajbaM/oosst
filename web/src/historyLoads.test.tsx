@@ -289,6 +289,31 @@ describe('NFR-USA-009 the loads of the History view', () => {
     expect(container.querySelector('.history-session-heading h2')?.textContent).toBe('Session a');
   });
 
+  it('fr_rep_008_a_late_delete_keeps_the_session_that_the_user_opened_next', async () => {
+    await open(library);
+    const read = globalThis.fetch;
+    let answer: () => void = () => undefined;
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if (init?.method !== 'DELETE') return read(url, init);
+      await new Promise<void>((done) => (answer = done));
+      return Response.json({ id: 'a', undo_ms: 30_000 });
+    });
+    click('Delete');
+    const dialog = container.querySelector<HTMLFormElement>('form.session-dialog')!;
+    act(() => dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!.click());
+    click('Cancel');
+    click('Session b');
+    await wait();
+    const heading = () => container.querySelector('.history-session-heading h2')?.textContent;
+    expect(heading()).toBe('Session b');
+    answer();
+    await wait();
+    expect(heading()).toBe('Session b');
+    // The station deleted the other session, so the page tells it and offers undo.
+    expect(container.querySelector('.discard-toast')?.textContent).toContain('Session a');
+    expect(container.querySelector('.history-library')?.textContent).not.toContain('Session a');
+  });
+
   it('fr_par_005_the_scope_graphs_use_the_shots_of_one_face', async () => {
     const face = (id: string) => ({
       target_id: id,

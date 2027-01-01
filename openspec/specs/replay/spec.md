@@ -126,6 +126,10 @@ Priority: S (Should) · Milestone: M5 · Ref: 16 §4.3, §4.6 · Origin: OpenSpe
 - **WHEN** the user cancels the confirmation
 - **THEN** nothing changes
 
+#### Scenario: Another session opens during a slow delete
+- **WHEN** the user confirms the delete of session A, presses Cancel before the answer of the station, and opens session B (`web/src/historyLoads.test.tsx`)
+- **THEN** session B stays open after the answer, session A leaves the list, and the toast offers undo for it
+
 #### Scenario: Running session is protected
 - **WHEN** the user tries to delete the running or paused session
 - **THEN** the station refuses the request with 409 and the UI shows the reason
