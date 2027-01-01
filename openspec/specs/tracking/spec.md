@@ -172,3 +172,7 @@ Priority: M (Must) · Milestone: M8 · Ref: 08 §7, 11 §2.1 · Origin: `rapid-f
 #### Scenario: Live view
 - **WHEN** the station accepts a shot in a rapid-fire window with shots left
 - **THEN** `shot.created` has `more_shots_until_us`, and the live target continues the trace without the text about a target exit
+
+#### Scenario: Live values of the second shot
+- **WHEN** the second shot of a rapid-fire trace comes 0.4 s after the first one, with a control time of 1 s (`crates/oosst-core/src/live.rs`)
+- **THEN** the Live and Coach views show the same values as the shot table: they use only the samples after the first shot

@@ -74,13 +74,15 @@ impl LiveTrace {
     /// Control-window metrics of the current trace (`oosst_core::live`),
     /// `null` when the trace is empty or no target is configured. Pass the
     /// scored shot position when the trace's shot is known (NaN otherwise)
-    /// and the absolute-ten centre for 10a0.
+    /// and the absolute-ten centre for 10a0. `counted_shots_us` has the
+    /// times of the counted shots of the session (FR-TRK-006).
     pub fn live_metrics_json(
         &self,
         center_x: f64,
         center_y: f64,
         shot_x: f64,
         shot_y: f64,
+        counted_shots_us: &[f64],
     ) -> Result<String, JsValue> {
         let Some(target) = self.target.as_ref() else {
             return Ok("null".into());
@@ -95,10 +97,12 @@ impl LiveTrace {
         } else {
             (0.0, 0.0)
         };
+        let counted_shots_us: Vec<i64> = counted_shots_us.iter().map(|t_us| *t_us as i64).collect();
         let metrics = oosst_core::live::live_metrics(
             &self.inner.points(),
             target,
             self.inner.shot_t_us().map(|t_us| (t_us, shot_position)),
+            &counted_shots_us,
             center,
             &params,
         );

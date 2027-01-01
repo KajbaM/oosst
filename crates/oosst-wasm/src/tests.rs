@@ -303,7 +303,7 @@ fn fr_met_001_wasm_live_metrics_freeze_at_the_shot() {
     let mut trace = super::LiveTrace::new();
     assert_eq!(
         trace
-            .live_metrics_json(0.0, 0.0, f64::NAN, f64::NAN)
+            .live_metrics_json(0.0, 0.0, f64::NAN, f64::NAN, &[])
             .expect("json"),
         "null"
     );
@@ -320,16 +320,19 @@ fn fr_met_001_wasm_live_metrics_freeze_at_the_shot() {
     }
     let live: serde_json::Value = serde_json::from_str(
         &trace
-            .live_metrics_json(0.0, 0.0, f64::NAN, f64::NAN)
+            .live_metrics_json(0.0, 0.0, f64::NAN, f64::NAN, &[])
             .expect("json"),
     )
     .expect("JSON");
     assert_eq!(live["window_start_us"], 500_000);
     assert_eq!(live["aap_dev_mm"], serde_json::Value::Null);
     trace.observe_shot(1_000_000.0);
-    let live: serde_json::Value =
-        serde_json::from_str(&trace.live_metrics_json(0.0, 0.0, 5.0, 4.0).expect("json"))
-            .expect("JSON");
+    let live: serde_json::Value = serde_json::from_str(
+        &trace
+            .live_metrics_json(0.0, 0.0, 5.0, 4.0, &[1_000_000.0])
+            .expect("json"),
+    )
+    .expect("JSON");
     assert_eq!(live["at_shot"], true);
     assert_eq!(live["aap_dev_mm"], 5.0);
     let graph = trace.live_graph();
