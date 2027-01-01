@@ -7,6 +7,7 @@ import { t } from './i18n';
 import {
   groupTimes,
   hasNoResult,
+  monthColumns,
   isSimulated,
   localEntries,
   progressPoints,
@@ -256,6 +257,13 @@ export default function ProgressPanel({
               live: volume.live_pct.toFixed(1),
             })}
           </figcaption>
+          <div className="training-calendar-months" aria-hidden="true">
+            {monthColumns(days.map(({ day }) => day)).map(({ month, column }) => (
+              <span key={column} style={{ gridColumnStart: column }}>
+                {month}
+              </span>
+            ))}
+          </div>
           <div className="training-calendar-grid">
             {days.map(({ day, text }) => {
               const shots = byDay.get(day) ?? 0;
