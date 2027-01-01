@@ -5,7 +5,7 @@ import { directionText } from './decimalText';
 import { formatShotScore, formatTotal, type ScoreMode } from './scoreMode';
 import type { SessionStatistics } from './sessionStatistics';
 import { sessionClock } from './sessionWords';
-import { t } from './i18n';
+import { t, tCount } from './i18n';
 import {
   endsElimination,
   resultShots,
@@ -131,7 +131,7 @@ const ShotSummary = memo(function ShotSummary({
         {/* One dot per shot of the core series; the planned size is not known here. */}
         <span
           className="series-dots"
-          aria-label={t(seriesShots.length === 1 ? 'shot.seriesShotsOne' : 'shot.seriesShots', {
+          aria-label={tCount('shot.seriesShots', seriesShots.length, {
             count: seriesShots.length,
           })}
         >

@@ -4,7 +4,7 @@ import { errorMessage, requestJson } from './api';
 import CalibrationDiffTable from './CalibrationDiffTable';
 import { useCameraPerformance } from './cameraPerformance';
 import { FOCUS_POLL_MS, FocusMeter } from './FocusMeter';
-import { t, type MessageKey } from './i18n';
+import { t, tCount, type MessageKey } from './i18n';
 import { canAccept, canSkip, stationReady, usesTrigger } from './wizardAccept';
 import { useLatest } from './useLatest';
 import { useLoad } from './useLoad';
@@ -348,7 +348,9 @@ function StepScreen({ view, deviceId }: { view: WizardView; deviceId: string }) 
             ))}
           </ol>
           {taps && taps.ignored > 0 && (
-            <p className="wizard-waiting">{t('wizard.tap.ignored', { count: taps.ignored })}</p>
+            <p className="wizard-waiting">
+              {tCount('wizard.tap.ignored', taps.ignored, { count: taps.ignored })}
+            </p>
           )}
           {result && (
             <>

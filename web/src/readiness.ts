@@ -1,8 +1,15 @@
-import { t } from './i18n';
+import { t, tCount } from './i18n';
 import type { Banner } from './Notifications';
 import { bannerGroup, readinessGroup, type SettingsGroup } from './settingsGroups';
 import type { Snapshot, UsbLimit } from './types';
 import { usbLimitAdvice } from './usbLimit';
+
+/** The age of the calibration in whole days. */
+function calibrationAge(days: number): string {
+  return days === 0
+    ? t('readiness.calibration.today')
+    : tCount('readiness.calibration.ready', days, { days });
+}
 
 /**
  * The answer of `GET /api/v1/readiness` (FR-PRO-003, FR-CAL-016). The
@@ -116,7 +123,7 @@ export function readinessLines(
     calibration.warnings.length === 0
       ? calibration.simulated
         ? t('readiness.calibration.simulated')
-        : t('readiness.calibration.ready', { days: calibration.age_days ?? 0 })
+        : calibrationAge(calibration.age_days ?? 0)
       : calibration.warnings
           .map((warning) =>
             warning.kind === 'old'

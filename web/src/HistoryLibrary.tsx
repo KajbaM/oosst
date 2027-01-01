@@ -1,6 +1,6 @@
 import { memo, useMemo } from 'react';
 import { matchesScope, matchesSearch, scopeOptions, type HistoryScope } from './historyScope';
-import { t } from './i18n';
+import { t, tCount } from './i18n';
 import { formatTotal, type ScoreMode } from './scoreMode';
 import { inputText, statusText } from './sessionWords';
 import { laneLabel } from './stream';
@@ -208,7 +208,7 @@ const SessionRow = memo(function SessionRow({
         {shooter && <span>{shooter}</span>}
         <time>{new Date(session.started_utc).toLocaleString()}</time>
         <span>
-          {t(session.analysis.shots === 1 ? 'history.sessionLineOne' : 'history.sessionLine', {
+          {tCount('history.sessionLine', session.analysis.shots, {
             shots: session.analysis.shots,
             score: formatTotal(session.analysis, scoreMode),
             status: statusText(session.status),

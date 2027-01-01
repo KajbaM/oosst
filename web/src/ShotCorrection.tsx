@@ -3,7 +3,7 @@ import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, X } from 'lucide-reac
 import { shot_correction_preview_json } from '../pkg/oosst_wasm';
 import { requestJson } from './api';
 import { showInView } from './showInView';
-import { t } from './i18n';
+import { t, tCount } from './i18n';
 import { DialogFocus } from './keyboard';
 import { formatScore } from './score';
 import { recordLabel, shotLabel } from './shotNumbers';
@@ -71,7 +71,7 @@ const SCOPES: {
   {
     value: 'session',
     label: t('correction.allShotsSessionReposition'),
-    describe: (preview) => t('correction.allShotsTheirTraces', { moved_shots: preview.moved_shots }),
+    describe: ({ moved_shots }) => tCount('correction.allShotsTheirTraces', moved_shots, { moved_shots }),
   },
 ];
 
@@ -84,7 +84,7 @@ function storedScope(
   laterShots: number,
 ) {
   const moved = preview.moved_shots + laterShots;
-  if (scope === 'session') return t('correction.stored.session', { moved });
+  if (scope === 'session') return tCount('correction.stored.session', moved, { moved });
   if (scope === 'series') return t('correction.stored.series', { first, moved });
   return t('correction.stored.fromShot', { shot, moved });
 }

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { errorMessage, requestDelete, stationFetch, RequestError } from '../api';
 import type { SourceListing } from '../DeviceManager';
-import { t } from '../i18n';
+import { t, tCount } from '../i18n';
 import { transportLabel } from '../platform';
 import { sensorKind, sensorLabel } from './sensorKinds';
 import './sensors.css';
@@ -109,8 +109,8 @@ export default function SensorCard({
               {kindName(kind.id)}
               {rate != null &&
                 ` · ${t('sensor.rate', { rate: rate >= 10 ? Math.round(rate) : rate.toFixed(1) })}`}
-              {lost > 0 && ` · ${t('sensor.lost', { count: lost })}`}
-              {refused > 0 && ` · ${t('sensor.refused', { count: refused })}`}
+              {lost > 0 && ` · ${tCount('sensor.lost', lost, { count: lost })}`}
+              {refused > 0 && ` · ${tCount('sensor.refused', refused, { count: refused })}`}
             </li>
           );
         })}
@@ -122,7 +122,7 @@ export default function SensorCard({
                 ms: ((sensor.clock.residual_us ?? 0) / 1000).toFixed(1),
               })
             : t('sensor.clock.none')}
-          {sensor.losses > 0 && ` ${t('sensor.losses', { count: sensor.losses })}`}
+          {sensor.losses > 0 && ` ${tCount('sensor.losses', sensor.losses, { count: sensor.losses })}`}
         </p>
       )}
       {device && (
