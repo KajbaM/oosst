@@ -125,6 +125,9 @@ pub async fn restore(
     if let Err(error) = crate::equipment_api::reload(&state).await {
         tracing::warn!(%error, "equipment profile of the restored library not applied");
     }
+    if let Err(error) = crate::sensors::reload(&state).await {
+        tracing::warn!(%error, "sensors of the restored library not applied");
+    }
     Ok(Json(answer))
 }
 

@@ -442,3 +442,27 @@ async fn fr_sen_001_a_sensor_disconnect_does_not_disturb_the_shots() {
     assert!(gap >= Some(3_000_000), "the gap of the disconnect: {gap:?}");
     end(station, &folder);
 }
+
+/// FR-SET-009 "Restore with selected sensors": the station uses the sensors
+/// of the restored library at once, and not only after its next start.
+#[tokio::test]
+async fn fr_set_009_a_restore_selects_the_sensors_of_the_backup() {
+    let folder = folder("restore");
+    let station = start(&folder, &["--simulate", &scenario(&folder, |_| {})]).await;
+    let port = station.port;
+    select(port, &["oosst-sim-hr"]).await;
+    let backup = ok(port, "POST", "/api/v1/data/backup", None).await;
+    assert_eq!(status(port, "DELETE", "oosst-sim-hr").await, 204);
+    select(port, &[IMU]).await;
+
+    let name = json!({"name": backup["name"]});
+    ok(port, "POST", "/api/v1/data/restore", Some(name)).await;
+    assert_eq!(sensor(port, IMU).await["sensor"]["selected"], false);
+    until(port, "samples", "oosst-sim-hr", |sensor| {
+        sensor["sensor"]["selected"] == true
+            && sensor["sensor"]["streams"][0]["received"].as_u64() > Some(0)
+    })
+    .await;
+    drop(station);
+    let _ = std::fs::remove_dir_all(folder);
+}

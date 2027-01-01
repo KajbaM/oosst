@@ -380,6 +380,10 @@ Priority: M (Must) · Milestone: M8 · Ref: 16 §7–8 · Origin: `docs/archive/
 - **WHEN** the owner restores a backup or deletes all sessions while the undo window of a discarded session is open
 - **THEN** the station closes the discarded session, and the end of its undo window deletes nothing in the new library
 
+#### Scenario: Restore with selected sensors
+- **WHEN** a backup has the selected sensor A, the user then forgets A and selects B, and restores the backup (`crates/oosst-station/tests/sensors.rs`)
+- **THEN** the station opens A and closes B at once, without a new start
+
 ### Requirement: FR-SET-010 About and diagnostics
 The Diagnostics view SHALL have an About section with the versions, the licence with its text, the source of this version (AGPL-3.0-or-later §13), and the third-party licences when installed, and SHALL offer the diagnostics bundle (FR-DATA-008), the log level and the latency test.
 
