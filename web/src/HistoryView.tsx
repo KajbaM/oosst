@@ -244,6 +244,7 @@ export default function HistoryView({
       : 0;
   const shotCount = detail?.snapshot.shots.length ?? 0;
   const sessionStatus = detail?.snapshot.status;
+  const recording = sessionStatus === 'running' || sessionStatus === 'paused';
   // Another client can edit the running session: these changes give new metrics.
   const editKey = `${detail?.snapshot.corrections?.length ?? 0}:${detail?.snapshot.shots.map((shot) => `${shot.status}/${shot.kind}`).join() ?? ''}`;
   // The shots and the changes of the session select the revision of the
@@ -748,7 +749,8 @@ export default function HistoryView({
                   {sessionId && (
                     <EpisodeList
                       sessionId={sessionId}
-                      revision={`${recordingRevision}:${reload}`}
+                      revision={`${recording}:${recordingRevision}:${reload}`}
+                      running={recording}
                       selected={episodeNumber}
                       onReplay={replayEpisode}
                     />

@@ -240,6 +240,10 @@ Priority: S (Should) · Milestone: M8 · Ref: 13 §6.1 · Origin: `docs/archive/
 - **WHEN** a session has no stored non-shot episode
 - **THEN** the panel says that the session has no non-shot episodes
 
+#### Scenario: Episode of a running session
+- **WHEN** History shows a session that runs, and a non-shot episode or the session ends (`web/src/historyLoads.test.tsx`)
+- **THEN** the panel lists the new episode without a reload of the page, 5 s after the end of the episode at the latest
+
 #### Scenario: Replay an episode
 - **WHEN** the user selects "Replay episode 2"
 - **THEN** the target shows the trace of the second episode of the list without a shot marker, and Play, step and seek work as for a shot
