@@ -237,6 +237,8 @@ Zeroing sets **Z**. Four methods are available:
 
 When the lag is not zero and shots move, the station stores a second change "from now" with −lag. The samples from now on then have Z_new.
 
+**Proposal after a quick zero** (FR-CAL-018, *2027-01-01*). When a calibration phase without the wizard ends, the snapshot has `zero_proposal`: the shot ids of the group, ΔZ of the group zero "from now", and the mark of a large change. The group has the last 3 to 20 calibration shots of the phase. The station does not apply it. The Live view sends `calib.mpi_zero` with these shot ids when the user accepts.
+
 Zeroing changes always create a new **calibration version** (§8).
 
 Each new zero must be in the range of `calibration.zero_mm` (±500 mm). The core refuses a last-shot correction, a group zero or a manual change outside this range (*2026-12-25*, `core-edge-values`). In a camera session, the check uses Z of the camera calibration. A correction in History tests each version in its scope.

@@ -195,6 +195,8 @@ export interface Snapshot {
   zero_x_mm?: number;
   zero_y_mm?: number;
   corrections?: CorrectionRecord[];
+  /** Not there without a proposal. */
+  zero_proposal?: ZeroProposal;
   preset_id?: string | null;
   preset_name?: string | null;
   timer?: TimerView | null;
@@ -314,6 +316,14 @@ export interface CorrectionRecord {
   from_us: number | null;
   first_shot: number;
   applied_us: number;
+}
+
+/** The zero change after the calibration shots of a quick zero (FR-CAL-018). */
+export interface ZeroProposal {
+  shot_ids: number[];
+  dx_mm: number;
+  dy_mm: number;
+  large: boolean;
 }
 
 export interface AimPoint {

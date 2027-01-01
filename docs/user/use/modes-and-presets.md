@@ -4,7 +4,7 @@ A mode (preset) gives a session its rules: phases such as preparation, sighting 
 
 ## Built-in modes
 
-OOSST has the ISSF qualification and final modes for 10 m air pistol and air rifle. It also has the 25 m pistol stages and rapid fire, 50 m pistol and the 25 m standard pistol. The drills include "shot after beep", "hold without shot" and "duel cycles". **Free training** has no limits. **Quick zero (5 shots) then free training** starts with 5 calibration shots.
+OOSST has the ISSF qualification and final modes for 10 m air pistol and air rifle. It also has the 25 m pistol stages and rapid fire, 50 m pistol and the 25 m standard pistol. The drills include "shot after beep", "hold without shot" and "duel cycles". **Free training** has no limits. **Quick zero (5 shots) then free training** starts with 5 calibration shots. Aim at the centre. Then the Live view shows where the centre of the group is. Click **Move the zero** to correct the zero, or **Keep the zero**.
 
 ## Make your own mode
 

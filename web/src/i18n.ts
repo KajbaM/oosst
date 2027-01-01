@@ -2014,6 +2014,19 @@ const en = {
   'live.currentTrace0Now': 'CURRENT TRACE · 0 = NOW',
   'live.distanceCenterOverTime': 'Distance from centre over time',
   'live.aimSpeedOverTime': 'Aim speed over time',
+  'zeroProposal.title': 'Move the zero?',
+  'zeroProposal.text':
+    'The centre of your {shots} zeroing shots is {place} from the centre of the target. Move the zero if you aimed at the centre.',
+  'zeroProposal.centred':
+    'The centre of your {shots} zeroing shots is at the centre of the target. The zero is correct.',
+  'zeroProposal.both': '{x} and {y}',
+  'zeroProposal.left': '{mm} mm left',
+  'zeroProposal.right': '{mm} mm right',
+  'zeroProposal.high': '{mm} mm high',
+  'zeroProposal.low': '{mm} mm low',
+  'zeroProposal.move': 'Move the zero',
+  'zeroProposal.keep': 'Keep the zero',
+  'zeroProposal.close': 'Close',
   'nudge.zeroChanged': 'Zero changed',
   'nudge.largeZeroChangeMm':
     'Large zero change ({distance} mm). The camera mount may have moved. Run the calibration wizard again.',

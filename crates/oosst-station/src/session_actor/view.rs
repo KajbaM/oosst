@@ -240,6 +240,10 @@ pub struct Snapshot {
     /// `None` without a session engine.
     #[serde(default)]
     pub phase_accepts_shots: Option<bool>,
+    /// The zero change that the calibration shots of a quick zero propose
+    /// (FR-CAL-018). Left out without a proposal (A12).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub zero_proposal: Option<super::zero_proposal::ZeroProposal>,
     /// The open aiming episode (docs/17 §3.4).
     #[serde(default)]
     pub current_episode_id: Option<u64>,
@@ -432,6 +436,7 @@ impl Default for Snapshot {
             aiming_state: None,
             current_episode_id: None,
             phase_accepts_shots: None,
+            zero_proposal: None,
             projectile_mm: None,
             shooter_id: None,
             shooter_name: None,

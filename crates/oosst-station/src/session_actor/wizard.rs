@@ -258,6 +258,7 @@ impl Actor {
         } else {
             wizard
         };
+        self.wizard_used = true;
         self.wizard = Some(WizardRun {
             wizard,
             target_id,

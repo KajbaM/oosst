@@ -257,6 +257,27 @@ Priority: M (Must) · Milestone: M6 · Ref: 09 §6.2 · Origin: `docs/archive/04
 - **WHEN** a frame comes 1 ms after the frame before it, at 100 fps, and the detection noise is 0.05 px
 - **THEN** the step finds no shake
 
+### Requirement: FR-CAL-018 Zero proposal after a quick zero
+When a calibration phase without the wizard ends with at least 3 calibration shots, the station SHALL propose the zero change that moves their mean point of impact to the centre. The Live view SHALL show the place of the group and the choices to move or to keep the zero. The zero SHALL change only when the user selects it. The next shot, a zero change or the end of the session SHALL end the proposal.
+
+Priority: S (Should) · Milestone: - · Ref: 10 §6.6, 12 §5 · Origin: 12 §5, 2027-01-01
+
+#### Scenario: Quick zero with a group beside the centre
+- **WHEN** a "Quick zero" session has 5 calibration shots at x = 3 mm (`crates/oosst-station/src/session_actor/tests_zero.rs`, `web/src/ZeroProposalCard.test.tsx`)
+- **THEN** the Live view shows "3.0 mm right", "Move the zero" changes the zero by (−3, 0) mm from now on, and the proposal ends
+
+#### Scenario: The user keeps the zero
+- **WHEN** the user clicks "Keep the zero", or fires the first shot of the training
+- **THEN** the card closes, and the zero does not change
+
+#### Scenario: No proposal
+- **WHEN** the phase has only 2 shots, or the session used the calibration wizard
+- **THEN** the station makes no proposal, because the group is too small or the wizard has its own zeroing step
+
+#### Scenario: Large change
+- **WHEN** the group is 30 mm from the centre of the 10 m air pistol target
+- **THEN** the card also shows the warning that the camera mount may have moved
+
 ### Requirement: FR-CAL-007 A calibration wizard chaining all steps, each also runnable individually
 The core wizard SHALL run device check, orientation, image quality, scale lock, roll, A/V tap test, MPI zero and teach shots in that order, with accept, retry and skip. Each step SHALL also run alone. The station SHALL run the wizard in a calibration phase of a camera session, and SHALL create a `quick_zero_then_free` session when no session runs.
 

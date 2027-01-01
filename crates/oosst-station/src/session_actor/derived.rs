@@ -67,6 +67,7 @@ impl Actor {
                 .step_phase(step)
                 .is_some_and(|(_, phase)| phase.accept_shots && phase.shot_kind.is_some())
         }));
+        self.snapshot.zero_proposal = self.zero_proposal();
         self.sync_swap();
     }
 }
