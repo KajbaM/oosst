@@ -122,6 +122,10 @@ Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-re
 - **WHEN** the history writer refuses a shot write during a session (`crates/oosst-station/src/session_actor/tests.rs`)
 - **THEN** the action gives an error that contains "History write failed", the session becomes `paused`, and no uncommitted shot is published
 
+#### Scenario: An error message looks like an error
+- **WHEN** a component shows an error message, for example when the read of a comparison fails (`web/src/errorStyle.test.ts`)
+- **THEN** a style rule gives the message the colour and the mark of an error
+
 #### Scenario: A failed read does not show "Loading"
 - **WHEN** the read of the shooters, the equipment profiles, the presets, the camera modes or the camera controls fails (`web/src/lateAnswers.test.tsx`)
 - **THEN** the page shows the error, and no text says that the page still loads the data

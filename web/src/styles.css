@@ -1603,7 +1603,8 @@ td {
 .input-mode-switch + .dialog-hint {
   margin: 8px 0;
 }
-.dialog-error {
+.dialog-error,
+.form-error {
   margin-top: 12px;
   padding: 9px 10px;
   color: var(--c-orange-71-2);
