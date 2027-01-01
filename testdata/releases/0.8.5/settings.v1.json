@@ -1,0 +1,319 @@
+{
+  "schema": "oosst.settings.v1",
+  "settings": {
+    "analysis": {
+      "aiming_time_bucket_s": 2.8,
+      "min_n_correlation": 6,
+      "moving_average_window": 6,
+      "probability": {
+        "samples": 19000,
+        "sigma_ammo_mm": 2.0
+      }
+    },
+    "audio": {
+      "abs_threshold_db": -30.0,
+      "channel_mode": "max",
+      "device_id": null,
+      "fingerprint_min": 0.6,
+      "hp_hz": 1000.0,
+      "max_rise_ms": 3.0,
+      "onset_fraction": 0.3,
+      "preset": "standard",
+      "refractory_ms": 500,
+      "rel_margin_db": 12.0,
+      "save_snippets": "accepted",
+      "snr_margin_db": 20.0
+    },
+    "av_offset_us": 20000,
+    "calibration": {
+      "default_scope": "series",
+      "hole_detection": {
+        "enabled": false,
+        "k": 3,
+        "lambda": 0.5
+      },
+      "mpi_shots": 4,
+      "nudge_step_mm": 0.1,
+      "reference_px": [
+        321.5,
+        238.5
+      ],
+      "roll_deg": 4.5,
+      "scale_ema_alpha": 0.1,
+      "scale_locked_px_per_mm": 1.8,
+      "scale_mode": "locked",
+      "zero_mm": [
+        0.4,
+        -0.3
+      ]
+    },
+    "camera": {
+      "buffer_count": 4,
+      "controls": {},
+      "device_id": null,
+      "format": null,
+      "fps": null,
+      "height": 480,
+      "reapply_on_open": true,
+      "width": 640,
+      "y16_bits": 10
+    },
+    "coach": {
+      "quick_tags": [
+        "early",
+        "Grüße",
+        "good hold"
+      ]
+    },
+    "d1": {
+      "adaptive_c": 7,
+      "k_close": "auto",
+      "k_open": 3,
+      "max_eccentricity": 0.6,
+      "min_circularity": 0.75,
+      "r_max_px": 300,
+      "r_min_px": 10,
+      "threshold": 80,
+      "threshold_mode": "otsu"
+    },
+    "d2": {
+      "fixed_radius": "auto",
+      "inlier_tol_px": 1.0,
+      "min_gradient": 8.0,
+      "ransac_iters": 40,
+      "rays": 90,
+      "search_band": 0.35
+    },
+    "d3": {
+      "max_peaks": 5,
+      "min_contrast": 25,
+      "min_gradient": 20.0
+    },
+    "d4": {
+      "enabled": false
+    },
+    "detector": {
+      "cascade_fallback": true,
+      "cascade_refine": true,
+      "consensus_set": [
+        "D1",
+        "D2",
+        "D3"
+      ],
+      "fusion": "cascade",
+      "primary": "D1"
+    },
+    "display": {
+      "color_mode": "speed",
+      "distance_mode": true,
+      "fade_colors": true,
+      "ghost_previous": false,
+      "group_overlay": [
+        "mpi"
+      ],
+      "language": "en",
+      "max_trace_s": 12.0,
+      "on_target_glow": false,
+      "palette": "cvd_safe",
+      "paper_color": "#f0e8d8",
+      "scope": "session",
+      "score_mode": "decimal",
+      "shot_marker": "fixed_px",
+      "show_aap": false,
+      "show_interpolated": "hidden",
+      "show_rings": false,
+      "show_scores": true,
+      "show_shots": "none",
+      "signals": "play",
+      "smooth_zoom": false,
+      "smoothing": "one_euro",
+      "speed_max_rings_per_s": 8.4,
+      "speed_scale": "fixed",
+      "spike_delay": false,
+      "theme": "light",
+      "trace_color_preset": "custom",
+      "trace_colors": {
+        "after": "#405060",
+        "before": "#102030",
+        "intervals": []
+      },
+      "trace_heading_ms": 50,
+      "trace_line_width_px": 2.4,
+      "zoom": "fit_card"
+    },
+    "gate": {
+      "jump_px": 6.0,
+      "min_confidence": 0.5,
+      "radius_pct": 8.0,
+      "spike_filter": true,
+      "v_max_mm_s": 2000.0
+    },
+    "kf": {
+      "q": 50.0
+    },
+    "lens": {
+      "focal_mm": null,
+      "focal_px": 2100.0,
+      "k1": 1.0,
+      "pixel_pitch_mm": null
+    },
+    "live": {
+      "auto_replay": {
+        "enabled": false,
+        "pause_ms": 1900,
+        "speed_pct": 130
+      },
+      "replay_loop": {
+        "after_ms": 2350,
+        "before_ms": 5700
+      }
+    },
+    "metrics": {
+      "aiming_zone": "scoring_area",
+      "control_time_ms": 1400,
+      "da_mode": "aap_to_shot",
+      "followthrough_ms": 600,
+      "release_quality_weights": {
+        "a": 1.2,
+        "a_cap": 21.0,
+        "aapdev": 5.0,
+        "aapdev_cap": 21.0,
+        "inward": 6.0,
+        "mr": 4.0,
+        "mr_cap": 16.0,
+        "v": 7.0,
+        "v_cap": 31.0
+      },
+      "s2_window_ms": 325,
+      "speed_smoothing_ms": 28,
+      "ten_a_center": "mpi_series"
+    },
+    "network": {
+      "aim_replay_buffer_s": 168,
+      "client_queue_max_mb": 10,
+      "https": true,
+      "lan_enabled": false,
+      "mdns": true,
+      "pairing_ttl_s": 450,
+      "qr_host": "lane7.local"
+    },
+    "orientation": {
+      "mirror_h": true,
+      "mirror_v": true,
+      "rotate": 90
+    },
+    "preview": {
+      "jpeg_quality": 72,
+      "max_fps": 28,
+      "max_width": 768
+    },
+    "session": {
+      "default_preset": "custom_01a2d32cc776710184ddabb06afe7d4b",
+      "discard_undo_s": 15,
+      "out_of_window_policy": "flag",
+      "pause_stops_timer": false,
+      "preview_mode": true
+    },
+    "shot": {
+      "confirm_speed_mm_s": 300.0,
+      "confirm_window_ms": 60,
+      "delay_us": {
+        "air": 2000,
+        "cartridge": 3000,
+        "dry": 1000
+      },
+      "gates": {
+        "air": {
+          "G1": true,
+          "G2": true,
+          "G3": true,
+          "G4": true,
+          "G5": true,
+          "G6": true,
+          "G7": false
+        },
+        "cartridge": {
+          "G1": true,
+          "G2": true,
+          "G3": true,
+          "G4": true,
+          "G5": true,
+          "G6": true,
+          "G7": true
+        },
+        "dry": {
+          "G1": true,
+          "G2": true,
+          "G3": true,
+          "G4": true,
+          "G5": true,
+          "G6": true,
+          "G7": false
+        }
+      },
+      "min_tracking_before_ms": 300
+    },
+    "station": {
+      "data_dir": null,
+      "lane_name": "Lane 7",
+      "lane_number": 7,
+      "log_level": "error",
+      "open_browser": false,
+      "port": 8080,
+      "portable": false
+    },
+    "storage": {
+      "backups_keep": 12,
+      "chunk_target_ms": 1900,
+      "compress": "none",
+      "min_free_mb": 300,
+      "stream_flush_ms": 1400
+    },
+    "tools": {
+      "discipline": "10m_air_rifle",
+      "eye_height_m": 1.66,
+      "eye_offset_m": 0.83,
+      "lens": {
+        "black_px": 150,
+        "pixel_pitch_um": 4.7
+      },
+      "practice_distance_m": 9.5,
+      "print": {
+        "copies": "fill",
+        "custom_height_mm": 417.3,
+        "custom_width_mm": 289.0,
+        "manual_k": 0.55,
+        "outer_rings": false,
+        "paper": "a3",
+        "ruler_measured_mm": 101.0,
+        "scale_source": "manual",
+        "style": "full"
+      }
+    },
+    "trace": {
+      "gap_break_ms": "auto",
+      "interp_max_ms": "auto",
+      "outside_hold_ms": 2350,
+      "post_shot_ms": 1850,
+      "store_nonshot": false,
+      "trace_gap_ms": 2350,
+      "trace_min_duration_ms": 4800
+    },
+    "tracking": {
+      "acq_frames": 3,
+      "acquire_after_ms": 100,
+      "acquire_downscale": 2,
+      "roi_factor": 2.0
+    },
+    "ui": {
+      "footer": {
+        "calibration_age_warn_days": 49,
+        "cpu_warn_pct": 82,
+        "flicker_warn_pct": 3.8,
+        "fps_warn_pct": 96,
+        "latency_warn_ms": 104,
+        "tracking_warn_pct": 98.2
+      }
+    }
+  }
+}

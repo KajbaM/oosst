@@ -1,0 +1,22 @@
+{
+ "calibrations": {
+  "oosst-sim-camera|issf_10m_air_pistol": {
+   "image_height": 480,
+   "image_width": 640,
+   "px_per_nominal_mm": 1.7,
+   "quality_warning": null,
+   "radius_px": 50.574999999999996,
+   "saved_unix_ms": 1798839310471,
+   "target_id": "issf_10m_air_pistol",
+   "zero_x_mm": 3.942026160264798,
+   "zero_y_mm": -3.5031081567054967
+  }
+ },
+ "controls": {},
+ "identities": {},
+ "modes": {"oosst-sim-camera": {"fourcc": "MJPG", "height": 480, "interval_denominator": 100, "interval_numerator": 1, "width": 640}},
+ "schema_version": 1,
+ "selected_device_id": "oosst-sim-camera",
+ "selected_equipment_id": "01a2d32c-c5ca-73df-837d-6e8e4b3ef040",
+ "trace": {"outside_hold_ms": 2200}
+}

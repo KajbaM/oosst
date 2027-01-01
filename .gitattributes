@@ -3,3 +3,5 @@
 * text=auto eol=lf
 # cmd.exe needs CRLF line ends in batch files.
 *.cmd text eol=crlf
+# The files of a released program keep each byte.
+testdata/releases/** -text

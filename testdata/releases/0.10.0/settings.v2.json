@@ -1,0 +1,201 @@
+{
+  "schema": "oosst.settings.v2",
+  "changes_only": true,
+  "settings": {
+    "analysis": {
+      "aiming_time_bucket_s": 2.8,
+      "min_n_correlation": 6,
+      "moving_average_window": 6,
+      "probability": {
+        "samples": 19000,
+        "sigma_ammo_mm": 2.0
+      }
+    },
+    "audio": {
+      "save_snippets": "accepted"
+    },
+    "av_offset_us": 20000,
+    "calibration": {
+      "default_scope": "series",
+      "mpi_shots": 4,
+      "nudge_step_mm": 0.1,
+      "roll_deg": 4.5,
+      "scale_locked_px_per_mm": 1.8,
+      "scale_mode": "locked",
+      "zero_mm": [
+        0.4,
+        -0.3
+      ]
+    },
+    "coach": {
+      "quick_tags": [
+        "early",
+        "Grüße",
+        "good hold"
+      ]
+    },
+    "display": {
+      "color_mode": "speed",
+      "distance_mode": true,
+      "fade_colors": true,
+      "ghost_previous": false,
+      "group_overlay": [
+        "mpi"
+      ],
+      "max_trace_s": 12.0,
+      "on_target_glow": false,
+      "palette": "cvd_safe",
+      "paper_color": "#f0e8d8",
+      "scope": "session",
+      "score_mode": "decimal",
+      "shot_marker": "fixed_px",
+      "show_aap": false,
+      "show_inner_ten": false,
+      "show_interpolated": "hidden",
+      "show_ring_numbers": false,
+      "show_rings": false,
+      "show_scores": true,
+      "show_shots": "none",
+      "signals": "play",
+      "smooth_zoom": false,
+      "smoothing": "one_euro",
+      "speed_max_rings_per_s": 8.4,
+      "speed_scale": "fixed",
+      "spike_delay": false,
+      "theme": "light",
+      "trace_color_preset": "custom",
+      "trace_colors": {
+        "after": "#405060",
+        "before": "#102030",
+        "intervals": []
+      },
+      "trace_heading_ms": 50,
+      "trace_line_width_px": 2.4,
+      "zoom": "fit_card"
+    },
+    "live": {
+      "auto_replay": {
+        "enabled": false,
+        "pause_ms": 1900,
+        "speed_pct": 130
+      },
+      "replay_loop": {
+        "after_ms": 2350,
+        "before_ms": 5700
+      }
+    },
+    "metrics": {
+      "aiming_zone": "scoring_area",
+      "control_time_ms": 1400,
+      "da_mode": "aap_to_shot",
+      "followthrough_ms": 600,
+      "release_quality_weights": {
+        "a": 1.2,
+        "a_cap": 21.0,
+        "aapdev": 5.0,
+        "aapdev_cap": 21.0,
+        "inward": 6.0,
+        "mr": 4.0,
+        "mr_cap": 16.0,
+        "v": 7.0,
+        "v_cap": 31.0
+      },
+      "s2_window_ms": 325,
+      "speed_smoothing_ms": 28,
+      "ten_a_center": "mpi_series"
+    },
+    "network": {
+      "aim_replay_buffer_s": 168,
+      "client_queue_max_mb": 10,
+      "owner_claim_minutes": 39,
+      "pairing_ttl_s": 450,
+      "qr_host": "lane7.local"
+    },
+    "orientation": {
+      "mirror_h": true,
+      "mirror_v": true,
+      "rotate": 90
+    },
+    "preview": {
+      "jpeg_quality": 72,
+      "max_fps": 28,
+      "max_width": 768
+    },
+    "sensors": {
+      "arrival_latency_ms": 77,
+      "enabled": true,
+      "live_max_hz": 110
+    },
+    "session": {
+      "default_preset": "custom_01a2d32cc76f70009d819534ee803b06",
+      "discard_undo_s": 15,
+      "out_of_window_policy": "flag",
+      "pause_stops_timer": false,
+      "preview_mode": true,
+      "start_with_sighters": false
+    },
+    "shot": {
+      "delay_us": {
+        "dry": 1000,
+        "live": 2000
+      }
+    },
+    "station": {
+      "lane_name": "Lane 7",
+      "lane_number": 7,
+      "log_level": "error",
+      "open_browser": false
+    },
+    "storage": {
+      "backups_keep": 12,
+      "chunk_target_ms": 1900,
+      "compress": "none",
+      "min_free_mb": 300,
+      "stream_flush_ms": 1400
+    },
+    "tools": {
+      "discipline": "10m_air_rifle",
+      "eye_height_m": 1.66,
+      "eye_offset_m": 0.83,
+      "lens": {
+        "black_px": 150,
+        "pixel_pitch_um": 4.7
+      },
+      "practice_distance_m": 9.5,
+      "print": {
+        "copies": "fill",
+        "custom_height_mm": 417.3,
+        "custom_width_mm": 289.0,
+        "manual_k": 0.55,
+        "outer_rings": false,
+        "paper": "a3",
+        "ruler_measured_mm": 101.0,
+        "scale_source": "manual",
+        "style": "full"
+      },
+      "sight": {
+        "click_distance_m": 39.0,
+        "click_mm": 10.9
+      }
+    },
+    "trace": {
+      "outside_hold_ms": 2350,
+      "post_shot_ms": 1850,
+      "rapid_fire_shot_s": 15,
+      "recoil_correction": true,
+      "store_nonshot": false,
+      "trace_gap_ms": 2350,
+      "trace_min_duration_ms": 4800
+    },
+    "ui": {
+      "footer": {
+        "calibration_age_warn_days": 49,
+        "cpu_warn_pct": 82,
+        "flicker_warn_pct": 3.8,
+        "fps_warn_pct": 96,
+        "latency_warn_ms": 104,
+        "tracking_warn_pct": 98.2
+      }
+    }
+  }
+}
