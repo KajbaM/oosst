@@ -100,12 +100,12 @@ async function zoomSettled(page: Page) {
 /**
  * The pixels of each colour in the target canvas. The attributes of the
  * canvas change with the render, and the drawing follows in an effect. So
- * the function waits until the frame of the last render is complete.
+ * the function waits until the zoom ends and the frame of the last render
+ * is complete. In the zoom, a short part of the trace can have no pixel of
+ * its exact colour.
  */
 async function pixelCount(page: Page, colors: string[]) {
-  await page.evaluate(
-    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(null)))),
-  );
+  await zoomSettled(page);
   return page.locator('canvas.target-canvas').evaluate((element: HTMLCanvasElement, wanted) => {
     const context = element.getContext('2d');
     if (!context) throw new Error('Missing canvas');
@@ -564,11 +564,9 @@ test('FR-LIVE-002 FR-DET-010 interpolated segments are dashed, solid or hidden',
   await page.getByLabel('Interpolated pieces').selectOption('solid');
   await expect(canvas).toHaveAttribute('data-interpolated-style', 'solid');
   // The attribute changes before the drawn frame.
-  await zoomSettled(page);
   const [solid] = await pixelCount(page, [green]);
   await page.getByLabel('Interpolated pieces').selectOption('hidden');
   await expect(canvas).toHaveAttribute('data-interpolated-style', 'hidden');
-  await zoomSettled(page);
   const [hidden] = await pixelCount(page, [green]);
   expect(solid).toBeGreaterThan(dashed);
   expect(dashed).toBeGreaterThan(hidden);
@@ -1163,7 +1161,6 @@ test('FR-LIVE-002 FR-DET-011 trace smoothing redraws the trace from the core', a
   ]);
   await expect(canvas).toHaveAttribute('data-trace-points', '151');
   await expect(canvas).toHaveAttribute('data-smoothing', 'off');
-  await zoomSettled(page);
   const [raw] = await pixelCount(page, ['#29a34a']);
   await page.locator('.display-options > summary').click();
   await page.getByLabel('Smooth the drawn trace', { exact: true }).check();
