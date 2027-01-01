@@ -169,6 +169,32 @@ test('FR-COACH-001 coach layout presets and per-client layout', async ({ page, b
   expect(await panelOrder(page)).toEqual(['session', 'target', 'shots', 'stats']);
 });
 
+test('FR-COACH-001 FR-LIVE-005 the session controls show the phase and the timer as the Live view', async ({
+  page,
+}) => {
+  const timer = {
+    status: 'running',
+    step: 2,
+    kind: { phase: 'timed_series' },
+    label: 'Precision stage',
+    elapsed_us: 20_000_000,
+    remaining_us: 125_000_000,
+    window: { series_index: 2, cycle: 1, open: false, remaining_us: 16_000_000 },
+    shots_left: 15,
+    timer_running: false,
+  };
+  await mockStation(page, 'owner', OWNER, (send) => send({ type: 'timer', data: timer }));
+  await openCoach(page);
+  const bar = page.locator('[data-panel="session"]').getByRole('timer');
+  await expect(bar).toContainText('Precision stage');
+  await expect(bar).toContainText('02:05');
+  await expect(bar).toContainText('Shots left: 15');
+  await expect(bar).toContainText('Window closed · 00:16');
+  const coach = await bar.innerText();
+  await page.getByRole('tab', { name: 'Live' }).click();
+  expect(await page.getByRole('timer').innerText()).toBe(coach);
+});
+
 test('FR-COACH-001 the target fills its panel on each screen, without an empty band', async ({ page }) => {
   for (const [width, height] of [
     [390, 844],

@@ -28,7 +28,7 @@ To show, hide or move panels, click **Edit layout**. Each browser keeps its own 
 
 | Panel | What it does |
 |---|---|
-| **Session controls** | Starts, pauses and ends the session. See [A training session](sessions.md#during-the-session). |
+| **Session controls** | Shows the phase, the time left and the shots left. Starts, pauses and ends the session. See [A training session](sessions.md#during-the-session). |
 | **Live target** | The target with the trace and the shots. |
 | **Composite** | All shots of the group on one target. |
 | **Shot table** | The shots of the session. Click a shot to open its details: the score, the trace, the graphs, all metrics and the notes. There you can also change the kind of the shot, or delete and restore it. |
