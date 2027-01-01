@@ -17,6 +17,8 @@
 //! - A copy that the user changed on the hub: do not replace it. The hub
 //!   counts and shows the conflict (A10).
 //! - A copy that the user deleted on the hub: do not collect it again.
+//! - A conflict whose session the user deleted on the station: it ends, and
+//!   the copy of the hub stays ([`end_conflicts`]).
 //!
 //! The hub collects at most [`PER_PASS`] sessions of one station in one
 //! pass, so a station with a long history does not hold the others. It asks
@@ -104,6 +106,8 @@ struct Lane {
     failed: BTreeMap<String, Retry>,
     /// The sessions of the journal that are in conflict.
     conflicts: usize,
+    /// The last conflict that [`end_conflicts`] asked the station for.
+    asked: String,
 }
 
 impl Lane {
@@ -408,6 +412,7 @@ async fn collect_station(state: &AppState, discovery: &Discovery, station_id: &s
         }
     };
     stats.lane(station_id, |lane| lane.list_error = None);
+    let seen: BTreeSet<String> = sessions.iter().map(|(id, _)| id.clone()).collect();
     let mut tried = 0;
     for (id, updated) in sessions {
         if tried == PER_PASS {
@@ -450,6 +455,7 @@ async fn collect_station(state: &AppState, discovery: &Discovery, station_id: &s
             }
         }
     }
+    end_conflicts(&history, stats, station_id, station, &seen, &mut journal).await;
     let conflicts = journal
         .values()
         .filter(|entry| entry.hub_utc.is_none())
@@ -458,6 +464,58 @@ async fn collect_station(state: &AppState, discovery: &Discovery, station_id: &s
         lane.conflicts = conflicts;
         lane.forget_gone(Instant::now());
     });
+}
+
+/// Ends the conflicts whose session the station does not have any more:
+/// only the copy of the hub is left, so there is nothing to decide. The
+/// pages of a pass do not have each session of the station, so the hub asks
+/// for at most [`PER_PASS`] conflicts that are not in `seen`, in turn. A
+/// session that comes back, for example from a backup, is a new conflict.
+pub(crate) async fn end_conflicts(
+    history: &Arc<HistoryStore>,
+    stats: &CollectStats,
+    station_id: &str,
+    (address, authority, token): (SocketAddr, &str, &str),
+    seen: &BTreeSet<String>,
+    journal: &mut BTreeMap<String, Entry>,
+) {
+    let asked = stats.lane(station_id, |lane| lane.asked.clone());
+    let open = |(id, entry): (&String, &Entry)| {
+        (entry.hub_utc.is_none() && !seen.contains(id)).then(|| id.clone())
+    };
+    let (before, after): (Vec<_>, Vec<_>) =
+        journal.iter().filter_map(open).partition(|id| *id <= asked);
+    for id in after.into_iter().chain(before).take(PER_PASS) {
+        let path = format!("/api/v1/sessions/{id}");
+        let call = Call {
+            bearer: Some(token),
+            ..Call::get(&path)
+        };
+        // Another answer than 404, and no answer, leave the conflict open.
+        let answer = hub_client::call(address, authority, call, Limits::default()).await;
+        let gone = matches!(answer, Ok((404, _)));
+        stats.lane(station_id, |lane| lane.asked.clone_from(&id));
+        if answer.is_err() {
+            return;
+        }
+        if !gone {
+            continue;
+        }
+        let removed = history
+            .writer()
+            .forget_collected(station_id.to_owned(), id.clone())
+            .await;
+        match removed {
+            Ok(_) => {
+                tracing::info!(%station_id, session_id = %id,
+                    "the station does not have this session any more: the conflict ends");
+                journal.remove(&id);
+            }
+            Err(error) => {
+                tracing::warn!(%station_id, session_id = %id, %error, "collection journal not written");
+            }
+        }
+    }
 }
 
 /// Does the step of one listed session. Returns the new journal entry and

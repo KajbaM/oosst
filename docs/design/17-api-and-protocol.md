@@ -829,6 +829,7 @@ These routes only read.
     - A session that the hub does not know: collect it.
     - `updated_utc` on the station changed, for example after a correction, and the hub copy did not change: collect it again and replace the copy.
     - `updated_utc` on the station changed, and the user changed the hub copy too: do not replace it. The hub counts and shows the conflict. When the user deletes the hub copy, the hub collects the session of the station.
+    - *Added 2027-01-01 (`hub-conflict-end`, project owner decision).* The user deleted the session of a conflict on the station: the conflict ends, and the hub keeps its copy. For this, the hub asks for at most 4 conflicts in each pass that are not in the pages of this pass (`GET /api/v1/sessions/{id}`). Only the answer 404 ends a conflict. A session that comes back, for example from a backup, is a new conflict.
     - The user deleted the hub copy of a collected session: do not collect it again.
     - *Added 2027-01-01 (`hub-edit-during-download`).* The user can change or delete the hub copy during the download. Thus the import compares the copy with the journal again, in the writer of the library. A changed copy is a conflict, and a deleted copy stays deleted.
   - After a failure, the hub tries a session again after 20 s, then after 40 s, and so on, up to 10 min. A session that always fails does not hold the other sessions.

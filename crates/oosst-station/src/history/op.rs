@@ -133,9 +133,9 @@ pub(super) enum Op {
     /// Read the station id; store the candidate first if none exists
     /// (FR-NET-004).
     StationId(String),
-    /// Store a row of the collection journal: station id, session id,
-    /// entry (FR-HUB-007).
-    Collected(String, String, collected::Entry),
+    /// Store or delete (`None`) a row of the collection journal: station id,
+    /// session id, entry (FR-HUB-007).
+    Collected(String, String, Option<collected::Entry>),
     /// Store or delete (`None`) a selected sensor: device id, selection
     /// (FR-SEN-002).
     SelectSensor(String, Option<crate::sensors::Selection>),

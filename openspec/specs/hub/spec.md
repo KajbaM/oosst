@@ -557,6 +557,11 @@ Priority: C (Could) · Milestone: - · Ref: 16 §7 · Origin: project owner requ
 - **WHEN** a collected session changes on the hub and later on the station
 - **THEN** the hub keeps its copy, and the tile of the lane shows the number of conflicts
 
+#### Scenario: Session of a conflict deleted on the station
+- **WHEN** a session is a conflict, and the user deletes it on the station (`crates/oosst-station/src/hub_collect_tests.rs`)
+- **THEN** the conflict ends in one of the next passes, and the hub keeps its copy
+- **AND** a station that does not answer, or answers with an error, does not end a conflict
+
 #### Scenario: Copy deleted on the hub
 - **WHEN** the user deletes a collected session in the History of the hub
 - **THEN** the session does not come back, and the station keeps it

@@ -224,7 +224,7 @@ impl Writer {
             }
             Op::Comparisons(document) => comparisons::store(&self.connection, document.as_ref()),
             Op::Collected(station, session, entry) => {
-                collected::store(&self.connection, station, session, entry)
+                collected::store(&self.connection, station, session, entry.as_ref())
             }
         }
     }

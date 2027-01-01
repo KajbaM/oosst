@@ -502,7 +502,18 @@ impl HistoryWriter {
         session_id: String,
         entry: collected::Entry,
     ) -> Result<(), String> {
-        self.send(Op::Collected(station_id, session_id, entry))
+        self.send(Op::Collected(station_id, session_id, Some(entry)))
+            .await
+            .map(|_| ())
+    }
+
+    /// Deletes a row of the collection journal of a hub (FR-HUB-007).
+    pub async fn forget_collected(
+        &self,
+        station_id: String,
+        session_id: String,
+    ) -> Result<(), String> {
+        self.send(Op::Collected(station_id, session_id, None))
             .await
             .map(|_| ())
     }
