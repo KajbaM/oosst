@@ -4,6 +4,403 @@ All notable changes to OOSST are in this file. The format follows [Keep a Change
 
 ## [Unreleased]
 
+## [0.10.0] - 2027-01-01
+
+### Highlights
+
+- **Finds the target in dim light and at high resolution.** The station filters a noisy image, finds a disc with a soft edge, and refuses more false discs. A slow computer uses more than one processor for the camera images, so 1920×1080 at 60 fps works on more computers.
+- **Problem report for the camera.** When the station does not find the target, record 10 s of the camera images in the Diagnostics view and download one file. OOSST sends it nowhere.
+- **Decimal or integer scores, everywhere.** One switch changes all scores: totals, series, charts, personal bests, the PDF report and the range hub.
+- **Share image.** Make an image with the highlights of a session for social media. It can compare your result with the results of a large competition or with a record.
+- **Range hub for a competition day.** A start list with names, a ranking, a wall display for a television, a print, a CSV file, and the results of all relays of a day. The hub starts from the start menu.
+- **Sighters first.** Free training starts with sighters. A triangle on the target shows that the next shot is a sighter. Switch **Sighters on** off to count your shots.
+- **Calibration with the trigger.** A dry shot accepts a step of the calibration wizard, so you do not click while you hold the gun. After a quick zero, OOSST offers to move the zero.
+- **The New session dialog remembers** the choices of your last session.
+- **Clear charts and numbers in History.** Each axis has a name with its unit, and averages of directions, small values and equal values are correct.
+- **More robust.** One bad value does not reset the settings any more. After an internal error, the station starts the affected part again. When OOSST cannot start, the browser shows the reason.
+
+### Before you update
+
+1. End the session before you stop the old version.
+2. If you use a hub, update the hub and all lanes at the same time.
+3. The library stays the same: the update does not change it, and 0.9.0 can open it again. But 0.9.0 does not know the new settings and can then use its default settings.
+
+After the update:
+
+- Free training starts with sighters. **Progress** has no value for a session with only sighters. To start without sighters, turn off **Start free training with sighters** in Settings.
+- Some values in History are different from 0.9.0, because the calculation was wrong: the average of directions, and the hold values of an episode without a shot.
+- A script that calls the API must send `Content-Type: application/json`.
+
+### Added
+
+- The diagnostics show how often the sound clock started again (FR-CAP-010, `audio-clock-row`). An increase during a session shows that the computer is too busy and loses sound. This works on each system.
+- The diagnostics show how often the sound card lost sound, because the computer was too busy (FR-CAP-010, `audio-overrun-count`). This applies to Linux without a sound server, for example a Raspberry Pi.
+- The training calendar shows the names of the months above its weeks (FR-HIST-004).
+- Camera images for a problem report (FR-DATA-011, `camera-images`, Diagnostics view): when the station does not find the target, the owner records 10 s of the camera images in the Diagnostics view and downloads one file. The file has no sound, and OOSST sends it nowhere.
+- Routes for camera images (FR-DATA-011, `camera-images`): the owner records 10 s of the camera images into one file, downloads it and deletes it (docs/17). `replay` plays the file after `tar -xf`.
+- Check of recorded camera images (FR-DATA-012, `check-images`): `oosst-station check-images <dir>` runs the detection on the recorded frames with the settings of the recording, and tells when and why it does not find the target.
+- `cargo xtask clean-temp` deletes the folders that old test runs left in the temporary directory. `cargo xtask ci` runs it before the tests.
+- The share image can use your own comparison results, for example the championship of your club: import a file in the share dialog (FR-REP-012). A link opens the newest results of the project.
+- Export of the shots and of the trace for a spreadsheet with a decimal comma, for example Excel with a Slovenian or German region. Such a spreadsheet can read the position "1.250" as 1250, or put all values in one column.
+- Warning for damaged camera frames (FR-CAP-013, `damaged-frames-reason`): when 5 % or more of the camera frames arrive damaged, the Live view shows a banner with the part and with what helps. The Diagnostics view and the log have the reason of the last damaged frame. Before, only the counter "Decode errors" showed them.
+- The end summary of a session without shots lists its holds. Before, the hold drill ended with an empty table (FR-SES-004).
+- Results of a whole day on the range hub (FR-HUB-011, `hub-day-results`): the ranking can have the sessions of all relays of a day, with one ranking for each event. Optionally, it shows only the best result of each shooter.
+- Range hub (FR-HUB-028, `hub-equal-lanes`): the hub tells you when two stations have the same lane number, with the address of each station. Each new station starts with the number 1. A pasted start list no longer puts a name on one of two lanes with the same number: it shows the name as a name without a lane.
+- Range hub: the tile of a lane tells when the camera or the microphone of the lane is lost or is not connected (FR-HUB-024, `hub-lane-devices`).
+- Start of the range hub without a terminal (FR-HUB-010, `hub-launcher`): the entry **OOSST range hub** in the start menu of Windows and in the application menu of Linux (`.deb`), and `oosst-hub.cmd` in the Windows zip.
+- Range hub: with more than 12 lanes, the tiles are smaller, so 20 lanes fit the screen. A line above the range bar lists the lanes that lost their connection, camera or microphone (FR-HUB-025, `hub-many-lanes`).
+- The name of a lane on the range hub opens its station in a new tab (FR-HUB-015, `hub-open-lane`).
+- Paste a start list from a spreadsheet: the names fill the selected lanes of the range hub (FR-HUB-017, `hub-paste-names`).
+- Ranking on the range hub (FR-HUB-009, `hub-ranking`): the view **Results** shows the places of all lanes in large text, for example on a television at the range. Equal totals follow the ISSF rule 6.15.1.
+- Print and CSV export of the results on the range hub (FR-HUB-012, `hub-results-export`): the list of the lanes or of a whole day, in the order of the ranking.
+- Share image of the ranking on the range hub, for social media (FR-HUB-018, `hub-results-image`).
+- Hub: the target of a lane shows the triangle in its corner while the next shot of the lane is a sighter (FR-LIVE-010).
+- Start list of the range hub (FR-HUB-008, `hub-start-list`): type the name of the shooter for each lane before **New session**. The results board shows the names, and the History of the hub keeps the sessions of one shooter together, also from different lanes. Update the hub and all lane stations together.
+- Name of the shooter on each lane tile of the range hub (FR-HUB-014, `hub-tile-shooter`).
+- Time left of the phase on each lane tile of the range hub, with the time window of a series and a pause (FR-HUB-013, `hub-time-left`).
+- A page of the range hub that stays open during an update of the hub tells that it has an old version, with the button "Load the page again" (FR-HUB-004, `hub-version-notice`).
+- Wall display of the results on the range hub: the ranking in full screen without controls. A long list turns its pages (FR-HUB-016, `hub-wall-display`).
+- The shot list marks a shot outside its window with "Outside". The tooltip tells if the shot counts as 0 (FR-SES-005).
+- A banner tells when the computer changes the microphone during a session, for example because you connected a headset (FR-CAP-014, `microphone-name`).
+- The Sound page names the microphone that the system uses for its default input, for example a headset that you connected during a session (FR-CAP-014, `microphone-name`).
+- Noise filter for dim light (FR-DET-016, `noise-filter`): the station filters a noisy image before it searches the target. In a very dark test image, the adaptive threshold found the target in each frame, not in 2 of 24. Settings → Detection → Target search → **Noise filter** has the values Automatic, Off, Light and Strong.
+- **Cancel pairing** on the **Network** page ends the pairing at the station, so its PIN and its QR code stop working at once (FR-NET-014). Before, the button **Close** only hid the PIN, which stayed valid for 5 minutes.
+- A setting that corrects live shots for recoil: "Correct live shots for recoil" (Settings, Trace, advanced mode). When the muzzle flips before the next camera frame, the shot position then comes from the aim before the shot. The setting is for guns with a large muzzle flip, for example .22 pistols. It is off by default, because it can also hide a trigger jerk (FR-SHOT-016).
+- Radius limits of the user for the target search (FR-DET-017, `search-radius-limits`): Settings → Detection → Target search has **Target radius** with the values Automatic and My limits. With My limits, OOSST accepts only discs from **Minimum radius** to **Maximum radius**, also when the calibration is wrong. You can enter the radius in px or in % of the image width. The camera preview shows both limits as circles.
+- **Edit details** of a saved session in the History (FR-SES-013, `session-details`): correct the name, the shooter, the notes, the tags and the conditions. The Settings of the range hub show the shooters, so you can correct a name with a typing error.
+- The share image can compare a session with a world record or with the qualification of the Olympic Games Paris 2024, for 10 m air pistol, 10 m air rifle, 25 m pistol and 25 m rapid fire pistol. For a competition, a scale shows each score, the average and your place (FR-REP-011).
+- **Share image** in History makes an image with the highlights of a session for social media. It shows, for example, a personal best, tens in a row, or the best shot with its trace. You select decimal scores, integer scores or both, the headline and the facts, for example the number of shots. The image stays on your device until you share it (FR-REP-010).
+- A banner tells when the computer is too slow for the camera mode, and what helps (FR-CAP-016, `slow-computer-warning`).
+- The banner about a computer that is too slow names a camera mode that the computer can process (FR-CAP-016, `slow-computer-warning`).
+- On Windows, the text about a USB link that is too slow also names a camera mode that fits (FR-CAP-012).
+- When OOSST cannot start, the browser shows a page with the reason and the path of the log file. Before, a start from an icon showed nothing.
+- When the library is damaged and a good backup exists, this page has a button that puts the backup in place and starts OOSST again. The damaged library stays as a copy.
+- Free training starts with sighters, so your first shots do not count in the result. Switch **Sighters on** off to count your shots. The setting **Start free training with sighters** turns this off (FR-SES-005).
+- The target shows a triangle in the top right corner while the next shot is a sighter, and for a sighter in History (FR-LIVE-010).
+- The comparison of the share image has the entry "Automatic: the strongest comparison". It selects the competition in which your session leaves the largest share of the athletes behind, or else the record with the highest percent (FR-REP-011).
+- After an internal error, the station starts the affected part again and tells it on the page. Before, it could stay open without taking a shot (NFR-REL-021, `task-guard`).
+- In the calibration wizard, a dry shot accepts the orientation, the image quality, the scale lock and the roll. You do not have to click while you hold the gun. The scale lock measures the image directly before the trigger (FR-CAL-017).
+- After the 5 shots of a quick zero, the Live view shows where the centre of the group is and offers to move the zero. Before, the mode took the shots, and the zero did not change (FR-CAL-018).
+
+### Changed
+
+- The page Calibration has a heading for each part: the wizard, "Scale and zero by hand" and "Orientation by hand" (`calibration-page-order`).
+- The empty History tells what it will show.
+- Each axis of the History charts and of the scope graphs has a name with its unit, for example "Aiming time (s)". The ticks of an axis have the same number of decimals (FR-REP-006).
+- The session info shows a shooting time of one minute or more in minutes and seconds (FR-REP-006).
+- Updated dependencies of the station: `rusqlite` 0.44.0 (SQLite 3.55.0), `hyper` 1.13.1, `getrandom` 0.4.4, `rand_chacha` 0.10.1.
+- Updated development dependencies of the web client: `eslint` 10.17.0, `globals` 17.15.1, `@playwright/test` 1.66.1.
+- Updated 62 Rust packages, among them `zune-jpeg` 0.5.19, `rand` 0.10.5, `clap` 4.6.10, `uuid` 1.30.0, `mdns-sd` 0.23.1 and `zstd` 0.14.6. The decode of an MJPEG camera frame takes 22 % less time (640×480: 0.36 ms, before 0.47 ms).
+- Updated dependencies of the web client: `lucide-react` 1.96.0, and the development dependencies `@vitejs/plugin-react` 6.4.0, `prettier` 3.10.3 and `@types/react` 19.3.4.
+- Updated Rust packages, among them `tokio` 1.55.1, `thiserror` 2.0.27, `wasm-bindgen` 0.2.131 and `async-trait` 0.1.95, and the development dependencies `vite` 8.4.6 and `typescript-eslint` 8.79.0 of the web client.
+- Each view reads its data again after a failed read, for example the notes and the metrics of a session and the lists in Settings. Before, some views showed the error until you opened them again (NFR-USA-010, `each-read-retries`).
+- The trace CSV has a new last column `kind`. It separates sighter 1 from match shot 1 (FR-DATA-004, `export-shot-kinds`).
+- The preview of a camera image that is wider than the preview needs less processor time (`fast-preview-size`). On a Raspberry Pi 4, the reduction of a 1920×1080 image takes 0.8 ms and not 10 ms.
+- The search for a lost target needs less time, because the local threshold takes many pixels together (FR-DET-001, `faster-local-threshold`). The results do not change.
+- The hub collects the finished sessions from up to 8 lanes at the same time, so a lane that answers slowly does not hold the others (FR-HUB-007).
+- **End** in the range commands of the hub asks before it ends the sessions of the selected lanes: an ended session cannot continue (FR-HUB-005).
+- The tiles of the range hub show the black area of the target larger, so you see where the shots are. The results of the lanes leave out a lane without a session, and on a phone the total is always on the screen (FR-HUB-027, `hub-readable`).
+- Hub: the totals and the series of the results board follow the switch **Decimal | Integer** (FR-SCO-010).
+- The range hub closes the setup of a new session (preset and names) while the selected lanes run a session, so more lanes fit on the screen (FR-HUB-020, `hub-setup-fold`).
+- The tray icon of the range hub has its own title and shows how many lanes are online (NFR-INST-002, `hub-tray`).
+- The charts of History keep your choices after a reload of the page: the value and the grouping of **Progress**, the chart and its values, the metric of the trend chart, and the tab of the graphs (FR-UI-002).
+- The zoom buttons of the time graphs of a shot in History keep the shot at its place. Before, they used the middle of the graph, and the shot went out of view after some clicks (FR-REP-003).
+- The readiness checklist names the microphone that OOSST uses, for example "Running: USB microphone" (FR-CAP-014, `microphone-name`).
+- Settings → Sound: you can select another microphone while the sound capture runs (FR-CAP-009). Before, the list was gray until a click on **Stop capture**, and no text told this.
+- The Settings page of a coach shows only the fields that a coach can change (FR-NET-003, `network-limits`).
+- A camera with large frames loses no frames on a computer with a slow processor. The station decodes MJPEG frames on more than one processor when one is too slow, for example 1920×1080 at 60 fps on a Raspberry Pi 4. The **Diagnostics** view shows the number of helper threads.
+- The end summary and the report show the name of the phase of each series, for example "Phase 3 (Precision stage), Match series 1" (FR-SES-004, `phase-names-summary`). Before, they showed only the number of the phase.
+- The statistics show the name of each phase, for example "Phase 2 (Match)", in the scope list and in the phase table (FR-PAR-007, `phase-names`). Before, they showed only the number.
+- Phone: the Live view shows the complete target of a running session without a scroll. The session bar has the main controls in one row, and **More controls** shows the others (FR-UI-007).
+- The station needs less processor time while the camera sees no target, for example when the shooter lowers the gun (FR-DET-015, `quiet-search`). At 640×480, the search time on an empty image is about half as long.
+- The Live view shows only the newest rejected shot. "Older (n)" opens the other ones. So the dry shots of a preparation phase do not push the shot table off the screen (FR-LIVE-011, `rejected-shots-fold`).
+- The requests `POST /api/v1/audio/start` and `PATCH /api/v1/calibration-profiles/{id}` read their body directly into the type of the route (NFR-SEC-003). A body without the JSON content type gets 400 `invalid_args`, as on the other routes.
+- Calibration wizard, step **Scale lock**: after an unstable measurement the wizard continues to measure. When you hold the gun still, the warning goes away without a second try (FR-CAL-004).
+- The switch between decimal and integer scores is now a clear **Decimal | Integer** control in the Live, Coach and History views, the hub and the settings. All scores follow it: totals, averages, series, best shots, the progress chart, the personal bests and the PDF report. Before, only the last shot and the shot tables changed (FR-SCO-010).
+- The search for the target in the full image needs about half of the time when objects are in view (FR-DET-019).
+- The New session dialog starts with the choices of your last session: session name, target, mode, shooter and discipline. They stay after a reload of the page and a restart of the station (FR-SES-012).
+- The end summary tells when all shots are sighters. Sighters are not a result, so the session has no value in Progress (FR-SES-004).
+- The Progress tab tells how many sessions have only sighters. These sessions have no value and no best, because sighters are not a result (FR-HIST-002).
+- When another program uses the port of OOSST, the message names the port and tells how to select another port.
+- The statistics of the Live view and of the Coach view show each value one time. Before, 14 values of the info panel were also in the tiles (FR-PAR-007).
+- The Live view tells in plain words what the next shot needs: **NEXT SHOT: FIRST MOVE THE AIM OFF THE TARGET**, then **READY FOR THE NEXT SHOT** (FR-LIVE-011).
+- **Rejected shots** shows the reason as a text, for example **Not aiming**, not as a code (FR-LIVE-011).
+- The status icon on Linux uses `ksni` 0.4 and `zbus` 6 (ADR-011). Three crates without a maintainer are not in the program any more (RUSTSEC-2026-0370, RUSTSEC-2026-0371, RUSTSEC-2026-0372).
+- Each route with a JSON body refuses a body without the JSON content type with 400 `invalid_args` (NFR-SEC-003). A script that calls the API must send `Content-Type: application/json`.
+- An open page without a running session uses less than half of the processor time in the browser, so a tablet needs less battery (FR-NET-005, `ui-idle-cost`).
+- After an update of OOSST, a page that is still open shows a banner with the button "Load the page again". Before, a tablet in full screen had no way to load the new version.
+
+### Removed
+
+- The settings `calibration.scale_ema_alpha` and `calibration.reference_px` (FR-SET-001). The first one had no effect, and the second one had no control. OOSST ignores them in a stored settings file and in an imported one, and writes this to the log.
+
+### Fixed
+
+- On Linux, the thread that takes the sound from the microphone has the same raised priority as the camera (NFR-PERF-011, `audio-thread-priority`). Before, a busy computer, for example a Raspberry Pi, could lose sound between the camera frames.
+- Graphs (FR-REP-006): the numbers of an axis have the decimals of its step. Before, ticks at 0.25 s and 0.75 s showed as 0.3 and 0.8 in the live graphs, and an axis with a small range showed the same number more than one time in History.
+- The charts with bars show the first and the last bar completely. Before, the chart cut them in half (FR-REP-006).
+- The bars start at 0, and the bars of scores start at a full ring. Before, the mean scores 9.90 and 9.91 looked very different (FR-REP-006).
+- The Probability graph shows the value below the pointer. Before, its scores were in the wrong order for the chart (FR-PAR-005).
+- The Back button of the browser, and the back gesture of a tablet, return to the view before and do not leave OOSST (FR-UI-011). A reload in History or Diagnostics shows the same view.
+- The training calendar shows the day under the pointer in the date format of the browser, as the personal bests do. Before, it showed `2026-11-02` (FR-HIST-004).
+- Equipment profiles that use one camera with different image sizes keep their scale. Before, the station gave no aim and no shots after a switch of the profile (FR-CAL-004).
+- After a change of the image size, OOSST tells you that the scale is missing, and the calibration wizard measures it again. Before, the wizard waited without end (FR-CAL-004, FR-CAL-016).
+- OOSST tells you to lock the scale again after a change of the black diameter of a custom target (FR-CAL-016).
+- **Use this version again** refuses a calibration version of another camera (FR-CAL-015).
+- **Next phase** ends the calibration wizard (FR-CAL-007).
+- **Lock scale** shows the zero of the target and not 0/0. A zero entry in Settings is refused while the wizard sets the zero (FR-CAL-010).
+- The nudge pad and the Coach panel start with the scope and the number of shots of the settings (FR-CAL-014).
+- **Use this version again** is available also when another target is selected (FR-CAL-015).
+- The Camera page shows the mode in which the station opens a new camera. For a camera without 640×480 it showed the largest size, but the station used a smaller one (FR-CAP-002, `camera-start-mode`).
+- Another format or size on the Camera page keeps the frame rate and the size when the camera has them (FR-CAP-002, `camera-start-mode`).
+- With a stereo sound input, OOSST does not select a channel without a microphone because of its constant offset or mains hum (FR-CAP-010, `channel-without-hum`).
+- Charts (FR-REP-006, FR-COACH-004, `chart-numbers`): the axes and the legends have a decimal point in each browser. Before, a browser with Slovenian or German texts showed `1.000` for one thousand and `9,5` next to the values of the page with a point.
+- After a change of the session in History, the charts no longer use the shots of the former session for a moment (NFR-USA-009).
+- One click on **Move up** or **Move down** in the layout editor of the Coach view always moves the panel. Before, a click had no visible effect next to the sensor panel, which shows only on a station with sensors (FR-COACH-001).
+- The what-if panel shows a gate value that another browser changed, and a refused value shows its problem as a sentence (FR-SHOT-012).
+- Coach view: when the camera preview stops, the panel shows the reason and the button "Try again". Before, the user had to hide the panel and show it again, also after a new session (FR-COACH-002).
+- The target of the Coach view fills its panel on a phone and on a tablet. Before, an empty band was above and below it (FR-COACH-001, `coach-target-size`).
+- Shot table (FR-LIVE-003, `column-menu-footer`): the list of columns ends above the footer. Before, the footer of a wide screen covered the last column, "Release quality", and a click did not reach it.
+- Number fields (NFR-USA-011, `comma-in-number-fields`): a decimal comma is correct. Before, Chrome, Edge and Safari with English texts dropped the comma without a message, so `4,5` gave 45. Firefox refused the text.
+- History: when you open the session that is selected in "Compare with", the comparison table goes away. Before, the table compared the session with itself (FR-HIST-005).
+- The comparison of two sessions shows the units, and each value has the decimals of the session info. Before, it showed "45.00" shots and a shooting time without a unit (FR-HIST-005).
+- Composite: when an undo removes the selected series, the panel shows the current series again. Before, the target was empty while the list showed "Current series" (FR-COACH-003).
+- The end summary and History do not say "Conforms to ISSF rules" any more (FR-MOD-007, `conformity-claim`). The station checks only pauses and changes of the time, so the line was also there for free training and for a match with extra shots. "Does not conform to ISSF rules" stays, with its reasons.
+- The caption of the correlation shows a very small p-value as `p < 0.001`, not as `p = 0.000` (FR-REP-006).
+- Texts about one thing have the singular form, for example "Calibrated 1 day ago" and "1 attempt remains". A calibration of today shows "Calibrated today" (NFR-I18N-001).
+- The voice commands come at the correct time also when another window is in front of OOSST. Before, they came up to 0.8 s late.
+- Preset editor and target editor: a number can have a decimal comma, for example "11,5". The decimal keypad of a phone or tablet has only the separator of its region. A random time "5-10" can now be typed on a phone too (FR-MOD-005, FR-SCO-008).
+- Target editor: the form can change a target with an inner ten from the decimal score (FR-SCO-008).
+- The delete confirmation in History closes when the view moves to another session. Before, it stayed open and then named the session that another device had started (FR-REP-008).
+- On a Linux desktop, the camera, vision and audio threads get a higher priority from the desktop service RealtimeKit. Before, OOSST could lose camera frames while other programs used the processor.
+- Detection in very dim light (FR-DET-020, `dim-light-edge`): with a dark camera image, the station did not accept the target, also when the image had little noise. The limits for the edge and for the automatic noise filter now follow the brightness of the image. The trace also has fewer breaks when the noise of the image is near these limits.
+- Averages of directions (FR-MET-005, FR-HIST-002, FR-HIST-005): the mean of the shot direction, the release direction and the hold ellipse angle is the mean direction. Before, two shots at 359° and 1° gave 180°, the opposite side. The SD, the trend, the progress chart and the session comparison use the shortest turn. Scores and stored values do not change.
+- A direction a little before 12 o'clock shows as 0°. Before, the statistics and the tip of the shot arrow showed 360° (FR-MET-005).
+- A correction or a zero change in the 10 s after "Discard session" no longer moves shots of the discarded session. Before, the moved shots got a new score, but the totals of the session kept the old score after "Undo discard" (FR-CAL-011, FR-SES-006).
+- The Live view shows no controls that change a shot while the session is discarded.
+- Only the main mouse button moves the target. Before, a click with the right button could move the view, and it moved the shot in the shot correction mode (FR-PAR-003, `drag-main-button`).
+- A browser that is too old for OOSST shows a text that tells you what to do. Before, the page stayed empty.
+- The list of the non-shot episodes counts from 1 without gaps. Before, the first episode had the number 0, and the episodes with a shot made gaps (FR-REP-005).
+- The correlation chart and the report say that all values of one axis are equal when this is the reason for no correlation. Before, they asked for at least 5 shots, also with 60 shots (FR-REP-006).
+- The series table does not mark the same series as "best" and "worst" (FR-MET-005).
+- Two equipment profiles or two shooters with the same name show when they were created. An imported session brings the profile and the shooter of its station, so a library could have some profiles with the name "Default" (FR-PRO-002).
+- An error message in the History graphs, the comparison, the Coach notes and the Coach calibration has the colour and the mark of an error (NFR-USA-005).
+- The buttons of the latency test do not touch each other (FR-TOOL-005).
+- The JSON summary no longer has a series for calibration shots (FR-DATA-004, FR-CAL-010, `export-shot-kinds`).
+- The import refuses a session file with an extreme number, for example a shot time near the limit of a 64-bit integer. Before, the session was imported, but its metrics and its trace could not be read (FR-DATA-005, `extreme-numbers`).
+- A request for the simulator truth with an extreme time gets the answer 400. Before, the connection closed (FR-SIM-002, `extreme-numbers`).
+- A short network failure at the start of the page could leave the Live view without a target until the next session, and the New session dialog without targets or shooters. A range hub could show the page of a lane. Failed reads start again now, and the page shows the error (NFR-USA-010, `first-reads-retry`).
+- A lift or a slow movement of the gun no longer gives the warning "The light flickers at … Hz" under a steady light. The false warning came at usual frame rates near 30, 60, 100 and 120 fps (FR-PAR-011).
+- Focus check with a high resolution (FR-CAL-003, `focus-limit`): the wizard and the focus bar said that the image is not sharp, although the lens was in focus. The limit now follows the size of the black disc in the image. Up to a diameter of 100 px it is the same as before.
+- Search for the target in a large image (FR-DET-015, `full-frame-search`): with 1920×1080 and dim light, the search of the full image was slower than the camera. The station dropped frames and did not find the target again. The search now uses a reduced image first and needs 2 to 6 ms, not up to 65 ms.
+- Statistics: a full series of 5 shots, for example in the 25 m presets, does not show as "partial". The running series is not marked as the worst series (FR-SES-007).
+- Share image: a shot high or low on the target is always in the picture, a session with series of 5 shots has the fact "best series", and a shot that counts 0 is not a ten (FR-REP-010).
+- The session bar does not show "SIGHTERS" and the sighter switch after the end of a free training session (FR-SES-005).
+- The graph "Intervals" follows the switch **Decimal | Integer** (FR-SCO-010).
+- Calibration wizard: the noise after an accepted trigger is no tap of the next step and no calibration shot (FR-CAL-017).
+- The start guide and the quick start tell correctly how to replay a shot: with the play button of its row in the shot table (NFR-USA-007). A click on the row itself does nothing.
+- The top bar shows the same shot count as the session bar (FR-UI-007, `header-shot-count`). Before, it also counted the sighters and the excluded shots, so a match of 60 shots could show 66.
+- The session bar and the results board of the hub do not show the total of the sighters after the start of the match: they start at 0 (FR-SCO-005, FR-HUB-006).
+- The shots of a quick zero do not count in the total of the session bar (FR-CAL-010).
+- An edit after an import with **Replace** no longer writes the title, the tags and the totals of the former session over the imported session. The Live view closes the replaced session (FR-DATA-005, `held-session-reload`).
+- A rejected sound that you promote after a correction in History becomes a shot at the correct place (FR-CAL-014, `held-session-reload`).
+- An edit no longer sets a changed shot delay back (FR-PAR-014, `held-session-reload`).
+- High-contrast mode of the operating system, for example the contrast themes of Windows: the selected tab, group and button are visible, legends and bars keep their colours, and the charts follow the palette (FR-UI-012).
+- After a recalibration, a new shot delay or "Refresh history", all parts of the History view show the new values, also the overlay traces, the scope graphs and the episodes (FR-REP-001, `history-refresh`).
+- History follows a session that another device starts (FR-REP-001, `history-refresh`).
+- "Refresh history" also refreshes the Progress tab, and an import from this tab opens the imported session (FR-HIST-002, FR-REP-001, `history-refresh`).
+- The scope graphs of a session with a target swap use the correct target. Before, the expected total counted all shots on the first target (FR-PAR-005, `history-refresh`).
+- History: "Filter sessions" finds the text that the list shows, for example "air pistol". Each word can be in another part: the name, the notes, the tags, the target, the shooter, the discipline, the session mode or the lane (FR-REP-001).
+- The History list showed "custom" and a long number for a session with a custom target. It shows the name of the target now, and the search finds the name (FR-REP-013, `history-target-name`).
+- After a crash, a session with series of 5 shots has the correct series and the correct "Best series" in History (FR-SES-007).
+- The **Shot delay** control in History shows the delay that the session used. Before, it showed 0 when the delay came from the settings (FR-PAR-014).
+- **All traces** works for a session with more than 200 shots (FR-PAR-004).
+- The setting **Moving average window** also applies to the trend of the score, in the statistics and in the PDF report (FR-MET-007).
+- A recalibration in History works while an excluded shot is selected (FR-CAL-014).
+- After an import, the shooter filter of History shows the name of a new shooter (FR-HIST-001).
+- The progress chart leaves out the follow-through values of shots with recoil (FR-HIST-004).
+- The end summary shows the reasons of rejected sounds in words and not as codes (FR-SES-004).
+- The hub no longer shows a session as failed when you deleted it on its lane (FR-HUB-007, `multi-station-hub`).
+- A range hub writes each session file that it collects to the disk, not to the memory (FR-HUB-007, `hub-collect-memory`). Before, two large files could fill the memory of a small computer.
+- An import and a collection use a folder next to the library, not the temporary folder of the OS, which is in the memory on a Raspberry Pi (NFR-SEC-003). The next start deletes the folder when a power cut stops an import.
+- Range hub (FR-UI-009, FR-UI-013, `hub-control-style`): the buttons have the same look as the buttons of a station, and the buttons that end sessions or remove a station have the warning colour. The warning about equal lane numbers breaks a long lane name into lines, so the page does not scroll to the side on a phone.
+- The results of a day on the range hub start empty after midnight (FR-HUB-011, `hub-day-after-midnight`). Before, a page that stayed open showed the last sessions of the evening also as results of the new day, until each lane started a new session.
+- "Last data at" of a lane without a connection also has the date when the data is not from today (FR-HUB-004).
+- Range hub: the tile of a lane that did not answer a command shows "No answer:" and not "Refused:". The hub does not know then if the lane did the command (FR-HUB-023, `hub-lane-answer`).
+- When a lane loses its power while the range hub copies its session, the hub gets the results of the other lanes after 15 seconds and not after up to 5 minutes (FR-HUB-022, `hub-lane-gone`).
+- A range hub does not wait longer than 5 s for the address of a lane that you added by its host name (FR-HUB-002, `hub-name-time`). Before, a network without a name server could delay the check of all lanes and the answer of "Add station".
+- A typing error in the PIN field of a lane on the hub no longer costs one of the 5 attempts at the station: the hub tells you to enter the 6-digit PIN (FR-HUB-003).
+- The PIN fields accept a PIN with spaces, for example a pasted `123 456` (FR-NET-003, FR-HUB-003).
+- The ranking on the range hub is correct for sessions with more than 20 shots (FR-HUB-009, `hub-ranking-full-list`). Before, the places on the views "Results" and "Wall display" came only from the last 20 shots of each lane, while the totals were correct. This applied to the sessions on the lanes now, also in the CSV file, the print and the share image. In the ranking of a day, only the sessions that still ran had this error.
+- A lane without power or network does not lock the commands of the range hub for 5 seconds any more: after 1 second, the range officer can send the next command to the other lanes (FR-HUB-021, `hub-silent-lane`).
+- A session with the simulator took a place in the ranking of the range hub. It has its own event now, with the word "simulator" in its name (FR-HUB-026, `hub-simulator-results`).
+- A lane with a slow network does not delay the sessions of the other lanes on a range hub (FR-HUB-007, `hub-slow-lane`). Before, the hub waited for all downloads of a round, for up to 20 minutes, before it asked the lanes for new sessions.
+- Controls of the range hub are large enough for a finger on a tablet and a phone (FR-HUB-019, `hub-touch`). The same applies to the pairing page and the window of the camera preview.
+- The import of a session file works directly after the delete of that session (FR-DATA-005, `import-after-delete`). Before, OOSST told for 10 s that the library had this session with other content.
+- Import of a session file: when the station refuses a large file before the upload ends, for example because the disk is full, the browser shows the reason and not a network error (FR-DATA-005).
+- Import of a wrong file (NFR-SEC-003, FR-DATA-005, `import-file-checks`): the page tells the reason. In Firefox and Safari, a large file, for example a photo, gave only a connection error. A file that the browser cannot read, for example a file that is only in a cloud, gave no message in Presets and Targets.
+- Import of a session file (FR-DATA-005, `import-keeps-heart-rate`): "Replace" keeps the stored heart rate and respiration data when the file has none. Before, it deleted them without a message, because a normal export leaves these data out. An unchanged file of such a session is now "identical".
+- Settings: after the import of a settings file, the open settings and the views of this browser show the imported values. Before, they showed the former values until you loaded the page again (FR-SET-011).
+- The interval between shots is correct at once after you restore a shot or change its kind. Before, the old value stayed until a recompute (FR-MET-002, `interval-after-edit`).
+- The computer with OOSST does not go to sleep and does not turn its screen off during a session, also when nobody uses the keyboard. The same applies for 10 minutes after a pause or the end of the session.
+- An open form of the library (shooter, equipment, preset, target) and the text of a coach note stay when you open a different view, press Back or load the page again. Before, all changes were lost (FR-UI-015).
+- Equipment profile (NFR-REL-022, `keep-usable-profile`): one value that the station does not accept does not stop the use of the profile. Before, the station started without the camera controls, the shot sounds and the calibrations of the profile, and only the log had a message. Now it uses all other values, and a banner names the refused setting.
+- Settings file (NFR-REL-022, `keep-usable-settings`): one value that the station does not accept, for example after the installation of an older version, resets only its own setting. Before, all settings got their default values. The message names each refused setting.
+- The ring labels 9 and 10 of the distance lane are not on top of each other, and the labels "Shot" and "Accepted" start at their line (FR-REP-003).
+- The lanes of the History shot view have no empty area below the time axis (FR-REP-003).
+- On a tablet, a drag with a finger on a lane of the History view selects a time window, and a tap moves the replay (FR-MET-010, `lane-touch`).
+- Only the main mouse button moves the replay from a lane (FR-REP-003, `lane-touch`).
+- Trace of a camera with a large image (FR-TRK-007, `late-samples`): when the decode of a frame took more than 40 ms, the Live view showed single dots and no trace. A late sample does not break the trace now. The decode of large MJPEG frames is also much faster in a development build.
+- Position of a shot on a slow computer or with a large camera image (FR-SHOT-006, `late-shot-samples`): the station could decide a shot before the image after the shot was ready. The shot then had an approximate position or no position. The station now waits up to 500 ms longer when the camera already gave this image.
+- The station does not start with a new empty library when the library file is empty, for example after a power cut, and a good backup exists. It shows how to restore the backup. It also keeps the write-ahead log of such a library.
+- One damaged entry in the library does not hide the other sessions of History.
+- Rapid-fire series: the values of the last shot in Live and Coach, and the cross of the average aim point, use only the trace after the previous shot, as the shot table does (FR-TRK-006).
+- Long names on a phone (FR-UI-013, `long-lane-name`): a long lane name in the heading of a History session breaks into lines, so the page does not scroll to the side. The Coach view shows the complete title of the session.
+- A long session, shooter or equipment name does not make the Live view, the History or the library wider than the window, and does not cover the buttons of its row (FR-UI-013).
+- The session list, the series dots and the calendar of the Progress tab show "1 shot", not "1 shots".
+- Live view on a laptop with a low screen, for example 1366×768, or 1920×1080 with 150 % scaling: the complete target and the replay controls are in view. Before, the lower part of the target or the replay controls were cut.
+- A phone in landscape shows the complete target.
+- A series with one shot for each window, for example in the elimination stage of a 10 m final, does not show as "partial". A sixth shot in a window of five does not make the series partial (FR-SES-007).
+- After calibration shots, the series strip, the target, the composite and the PDF report show the correct shots of a series (FR-SES-007).
+- A session with match series in more than one phase shows the phase in the name of each series, for example "Phase 3, Match series 1" (FR-SES-007).
+- The live 10a0 of a match shot does not use the sighters (FR-MET-002).
+- A hold drill does not show "0 shots left", the hub shows "Target change" in the break, and OOSST does not offer an undo without a valid shot (FR-LIVE-005, FR-HUB-004, FR-SES-006).
+- The trace compare in History and the trace export use the setting **Follow-through window**. Before, they always used the default (FR-REP-004, FR-DATA-004).
+- The mean curves in History do not jump at their ends. They have no value where fewer than half of the shots have a sample (FR-PAR-005, `mean-curve-edges`).
+- The metric "Shift best score" shows as a score, for example 10.3. Before, it showed as "103.00 0.1 ring" (FR-MET-009).
+- The SD and the range of a metric have the same decimals as its mean (FR-MET-009).
+- After a change to a quieter microphone during a session, the station accepts your shots again. Before, it rejected each shot as too quiet until the next session (FR-SHOT-004, `microphone-change-levels`).
+- The diagnostics always count the loss of a microphone and its detection time. Before, a loss could be missing when the audio worker ended at the same moment as the device (FR-CAP-008).
+- Sound settings: a selected microphone that is not connected shows as "not connected". Before, the list showed "Automatic", and the user could not select "Automatic" (FR-CAP-009).
+- History: the scope graphs show when the curves use only the first 200 shots (FR-PAR-005).
+- Sight click calculator (FR-TOOL-008, `minus-on-a-phone`): the fields of the group centre open a keyboard with a minus key on an iPhone. Before, a group left of the centre or below it could not be typed there.
+- The station refuses an MJPEG camera frame that lost a part of its image data on the way from the camera. Before, it accepted most of these frames, and some of them gave a wrong aim point. Settings → **Camera** counts the refused frames as "Decode errors".
+- Each MJPEG camera frame is decoded one time again. A library update made most frames need two decodes, so the decode took two times as long (FR-CAP-004, NFR-PERF-002).
+- Lists of names (FR-PRO-001, FR-PRO-002, `names-in-order`): a shooter or an equipment profile with a first letter such as Č, Š or Ž is at its place in the alphabet. Before, it was after Z. The search of History finds "Žiga" also with "ziga".
+- Export of a session (FR-DATA-004, `names-in-order`): the letters of each language stay in the file name. Before, "Škofja Loka" gave `_kofja_Loka-shots.csv`.
+- The Camera page of Settings does not move sideways on a phone when the device path is long (FR-SET-013, `narrow-settings`).
+- A double click on "Create session" sent two requests. The session started, but the user saw the error "End the active session before creating another" (FR-SES-014, `new-session-once`).
+- A small negative position, difference or metric that rounds to zero shows as `0.00`, not as `-0.00` (NFR-I18N-002).
+- A pull-down on a tablet and a swipe on a touchpad do not reload or leave the page during a session. Before, the start and stop signals were silent after such a reload.
+- "Set zero" of the calibration nudge pad marks an empty field (FR-LIVE-007, `nudge-empty-field`). Before, the button did nothing and gave no message.
+- Downloads: a file stays available for one minute after the click. Before, the browser could lose the file when it read it later than the click (FR-DATA-004).
+- Calibration wizard, step **Orientation**: the lift of the gun and the wobble of the hold are no longer taken as "move right". Before, the wizard could propose a wrong rotation or mirror, mostly with a camera of high resolution. The smallest move now depends on the size of the black disc in the image (FR-CAL-002).
+- Shots after a false shot (FR-SHOT-004, `own-shot-levels`): the check "Not much quieter than my shots" now uses what you say about each sound. A shot that you delete no longer sets the level for the next shots, and a rejected sound that you count as a shot does. Before, two loud sounds of a neighbour could make OOSST reject all your quieter shots until the next session, also after you deleted them.
+- The browser does not translate the app. Before, a translated page kept old scores and metrics on the screen. You can still translate the user guide.
+- The address `/help/` opens the user guide. Before, it opened the app.
+- The **Network** page removes the PIN when the station ends the pairing after 5 wrong PINs (FR-NET-014).
+- A tablet stays paired with the station and with the range hub when both run on one computer (FR-NET-015, `pairing-cookie-port`). Before, the second pairing stopped the live view of the first one.
+- A device that is paired for more than one year (FR-NET-015, `pairing-cookie-renewal`): the live view opens again without a new pairing. Before, the browser deleted the token cookie after one year, the station refused the live stream, and the page tried to connect again for ever without a message.
+- Camera controls on a phone (FR-UI-007, `phone-camera-controls`): the slider of each control uses the width of the screen, and the range text is below it. Before, the range text covered the button **Reset**, and the slider was only 40 px wide.
+- Readiness checklist on a phone (FR-PRO-003, `phone-readiness`): the complete list is on the screen. Before, in History and the other views with an ended session, the left part of the list with the names of the checks was off the screen.
+- The button "Preview on" and the PREVIEW sign no longer stay after the end of a session. The button is also hidden during a pause, because the station refuses the change then (FR-PAR-008, `preview-after-end`).
+- The footer of the target print stays on a small sheet: a long line continues on the next line. Before, the end of the line with k, the date and the version was off the paper (FR-TOOL-001).
+- The target print on a narrow paper, for example photo paper of 10 × 15 cm, has the complete 100 mm ruler (FR-TOOL-001).
+- The sessions with the simulator counted for the personal bests, the progress chart and the training calendar. They do not count now. A check box in the Progress tab includes them. The PDF report of such a session names the simulator (FR-HIST-006, `progress-simulator`).
+- A sound after the end of a session no longer changes that session. Before, the station wrote the complete session again for each sound, and the range hub downloaded it again (FR-SHOT-009, `quiet-ended-session`).
+- After an update of the software, the stored sessions keep their change time and their control time. Before, the range hub showed a false conflict for each collected session, and metrics with another control time changed (FR-SCO-009, `quiet-recompute`).
+- `oosst-station --version`, `--help` and `check-images` print only their result (`quiet-version`). Before, a log line with the storage locations came first.
+- A rapid-fire series with the sound preset for cartridge guns does not lose shots any more. In a rapid-fire window, the refractory time is at most 500 ms (FR-TRK-006).
+- The series of 25 m rapid fire and of the 10 s and 20 s stages of the standard pistol can be completed: in a short window with shots left, the next shot needs no target exit. **Rapid fire: longest window time for each shot** in Settings changes the limit (default 10 s) or switches the rule off (FR-TRK-006).
+- A raw recording keeps the times of the sounds and frames after a loss (FR-DATA-009, `record-raw-holes`). When the audio input lost samples, each later sound was too early, and the dataset was marked as complete. After a restart of the camera or the microphone, the later times were wrong.
+- `record-raw` refuses a folder that already has a recording (FR-DATA-009, `record-raw-keeps-data`). Before, a second recording into the same folder replaced the first one without a message.
+- When the station refuses a new session, for example because a session runs, the screens no longer show "History write failed; session stopped". Only the client that asked for the session gets the reason (FR-UI-004, `refused-session-message`).
+- Coach and viewer devices (FR-NET-003, `remote-unknown-role`): while the page connects to the station, it shows no buttons that the role cannot use. Before, the page showed the buttons of the owner for a moment, and for as long as the live stream could not connect.
+- A warning that you hid comes back when its problem goes away and later comes again (FR-UI-004, `repeated-notices`).
+- Each station error and each stream gap shows a message, also when the text is the same as before (FR-UI-004, `repeated-notices`).
+- A voice, beep or light signal of a former session does not play in the next session, and no signal of the next session is lost (FR-MOD-004, `repeated-notices`).
+- The message "Session discarded" counts down in each session (FR-SES-004, `repeated-notices`).
+- `oosst-station replay` plays a dataset from its first frame. Before, it skipped the frames of the time that the station needed to start. On a slow computer, the first shot could be missing, and there was no error.
+- `oosst-station replay` ends also on a computer with a slow disk, and it does not end before the last shot is stored. When a replay does not end in its time limit, the error tells what is left.
+- `replay` does not fail any more on a computer with a slow disk. The camera pipeline of a replay now waits for the session (FR-DATA-009, `replay-waits-for-input`).
+- The series tables of the PDF report are readable with many metrics: the columns that do not fit continue in a next part of the table with the shot number (FR-PAR-015).
+- A shot far outside the target card does not cover the text of the PDF report any more (FR-PAR-015, `report-outside-shots`). A line below the picture has the number of these shots.
+- The shot tables of the PDF report mark a shot outside its time window with `*`, and with `* (0)` when it counts as 0. Before, the scores of the table did not agree with the total of the series, and the report did not tell why (FR-PAR-015).
+- A long session title does not push the page number and the version off the page of the PDF report (FR-PAR-015).
+- In a browser that blocks site data, a change of a view setting applies until the page loads again. Before, it returned to the default at once (FR-UI-014).
+- The pairing page tells when the browser blocks site data, and does not use the PIN or the owner claim (FR-UI-014).
+- "Copy diagnostics" works on a device that opens the station over HTTP (FR-UI-014).
+- After the owner revokes a device, its browser always shows that the owner revoked the access. Before, it sometimes showed "This device is not paired with the station." (FR-NET-006).
+- The roll step of the calibration wizard works with a gun in the hand. Before, it waited for a gun that was completely still, so it never ended (FR-CAL-005).
+- You can change the orientation and the roll by hand also during a session. The change applies from now. Before, the station refused it, and the message showed far below the field (FR-CAL-015).
+- Search for the target in a room with other round dark objects (FR-DET-018, `round-object-search`): the search could take a lamp or a shadow and not the target. It now prefers the object with the best circle shape and contrast. It also finds the target on a wall that is brighter than the paper.
+- Target lost after a change of the light (FR-DET-019, `search-threshold`): the search used the brightness of the last searched area for the next one. After an aim at a bright wall, a target in dim light was found late. It is now found in the first frame.
+- Target on a wall that is much brighter than the paper (FR-DET-018): the paper card could hide its own black disc in the search.
+- When you install an update and the old version still runs, OOSST tells it and shows how to stop the old version. Before, a click on the icon opened the old version without a word.
+- History: a stored filter whose shooter, discipline or mode has no session any more shows in its list. Before, the list showed "All" while the filter hid every session (FR-REP-001, FR-HIST-001).
+- Live target: when an undo removes the selected series or shot, the target shows the current series or the newest shot (FR-LIVE-001).
+- New session: a shooter that another client archived is not selected any more (FR-SES-001).
+- The import refuses a damaged session file and names the damaged part. Before, some damaged files went into the library, and History then showed an error and not the session list.
+- A size in a custom target can be 10 000 mm at most. The scoring cannot calculate with a larger size.
+- The import of a large session file needs only a few MB of memory (NFR-SEC-003, `session-import-memory`). Before, the station held the complete file in memory, which can stop a small computer such as a Raspberry Pi.
+- The lists "Compare with" and "Model" of History showed equal entries for sessions with the same title. Each entry has the start time now (FR-HIST-007, `session-option-labels`).
+- The number of rejected shots per reason is complete. Before, a refused manual shot replaced the count of the refused sounds (FR-SHOT-009, `session-records`).
+- A match that never started no longer stays in History when you make another session (FR-SES-002, `session-records`).
+- After a crash during a pause, the stored pause of the recovered session has an end (FR-SES-002, `session-records`).
+- The import of a settings file keeps the A/V offset of the station. Before, it replaced the result of the tap test, for all targets (FR-SET-011).
+- An export with equipment profiles does not have the id of the microphone, because the microphone belongs to one computer (FR-SET-011).
+- The settings show a change that another browser made, also after the selection of another equipment profile. A text that you did not send yet stays (FR-SET-012).
+- The note **Saved to equipment profile** names the current profile when the settings open (FR-PRO-002).
+- A new threshold or refractory time on the **Sound** page sets the audio preset to **Custom** (FR-PAR-009).
+- A refused shot detection value shows its problem as a sentence (FR-SET-001).
+- After the restore of a backup, the settings show the equipment profile of the backup without a reload of the page (FR-SET-012).
+- Settings → Calibration shows each calibration version one time, with its values. Before, two lists had the same versions. The profiles show the name of the target, not its id (FR-SET-005).
+- Settings → Station shows all sizes in the same units. Before, the library had "MB" and the free space "GiB" (FR-SET-009).
+- Settings → Library: the marks "Built-in" and "Read-only" do not have the colour of a warning, and the pixel pitch has an example (FR-SET-007).
+- The threshold of **Find target** does not show the word "auto" beside "Automatic" (FR-SET-004).
+- A setting that you change in one browser applies to the live view and the History charts of the other browsers within about 10 s. Before, the other browsers used the old value until a reload.
+- Settings → Calibration starts with the target of your last session. Before, it went back to the air pistol target each time (FR-SET-014).
+- **Calibrate** in the New session dialog opens the calibration of the target that you selected in the dialog.
+- After a start of the station, the readiness check uses the target of your last session.
+- The share image shows the long name of a competition in two lines. Before, the text became too small to read (FR-REP-011).
+- On a weak Wi-Fi signal, the camera preview shows a newer picture (NFR-LAT-002, `short-send-queue`). In a test with 2 Mbit/s, the picture was 2.5 s old and is now 0.8 s old. This applies to stations on Linux, for example a Raspberry Pi.
+- The station could reject a real shot with "Need 300 ms of continuous tracking" when the camera gave no frames for a short time before the shot, for example on a busy computer. Missing frames do not reject a shot now; frames without the target still do (FR-SHOT-017, `shot-after-missing-frames`).
+- The shot table of the Coach view and of History shows the unit below the name of the column, as the Live view does. Before, the text was joined, for example "S1mm/s" (FR-REP-009, `shot-table-units`).
+- The table of the personal bests has no empty row for a session without a result (FR-HIST-003).
+- A station that runs with the simulator is ready. It does not ask for a calibration, because the simulated camera has one. The start guide of such a station shows only "Try a demo" (FR-PRO-003, FR-UI-010, `simulator-readiness`).
+- A session is paused when the computer goes to sleep, for example when you close the lid. Before, a timed phase could end during the sleep on Windows.
+- "Stop capture" directly after a change of the sound threshold keeps the new threshold.
+- The range bar of the hub reads the presets again after a failed read. Before, "New session" stayed off until a reload.
+- Search for the target with a small camera image (FR-DET-015, `round-object-search`): a camera with 640×480 now also finds the target among other round dark objects.
+- Detection with a high resolution (FR-DET-021, `soft-edge`): when the edge of the target was not sharp in the camera image, the station found the target with a low resolution, but not with a high resolution. Now it finds the target with both, and the trace is more exact.
+- Linux: OOSST does not listen to the sound of the computer speakers any more when no microphone is connected. It shows that the microphone is lost (FR-CAP-015, `speaker-monitor`).
+- Corrected requirements and design documents that did not agree with the code: the owner claim of a headless station (FR-NET-003), the scale mode `auto` (FR-CAL-004) and the metric presets (FR-MET-011).
+- `cargo xtask links` checks the links of all documents, not only of the user guide (NFR-USA-007).
+- A tile of the statistics shows its second value completely, for example "med 10.05" (FR-PAR-007).
+- The hold values of the non-shot episodes come from the steadiest control time of each hold. Before, they came from its end, when the gun goes off the target, so each hold of the hold drill looked unsteady (FR-MET-008).
+- Session buttons keep their place (FR-LIVE-006, `steady-session-buttons`): "Undo shot" and "Adjust last shot" show from the start of a session, and are disabled until the first shot. Before, both buttons appeared at the first shot and pushed "Pause session" and "End session" to the side.
+- Shot replay (FR-REP-002, `steady-zoom-buttons`): the shot buttons and the zoom buttons stay in their place when a replay starts. Before, the time from the shot appeared in front of them and moved them to the side. The zoom buttons are always on one row; before, a phone showed them on two rows in History.
+- The end summary shows all columns of a match with long stage names on a laptop: the names get more lines. Before, the names pushed the last column out of the dialog (FR-SES-004).
+- The dialog "Target change" opens with the focus on "Confirm" and not on "Skip" (NFR-USA-003, `swap-dialog-focus`). Before, for a coach, a press of Enter skipped the scale of the new target, and the station could then not score the next shots.
+- Preview and Sighters now count at the time of the shot. A sound during the preview no longer becomes a shot when you promote it later, and a promoted shot keeps the kind that applied when you fired it (FR-PAR-008, FR-SES-005, `switches-at-shot-time`).
+- **Restore an earlier version** in History no longer moves the shots on the other target of a session with a target change (FR-CAL-014, `target-swap-calibration`).
+- An import keeps the calibration history of a session when the library already has a calibration for the same equipment and target (FR-DATA-005, `target-swap-calibration`).
+- The lens calculator starts with the image size of the selected camera. Before, it started with 640 × 480 px for each camera (FR-TOOL-004).
+- **Use the group of the last session** in the sight adjustment tool also selects the discipline of the session. Before, a group of a 25 m session gave the clicks for the selected discipline (FR-TOOL-008).
+- Text fields on a touch screen (FR-UI-007, `touch-field-font`): they have a font of 16 px. Before, Safari on an iPhone zoomed the page at each tap on a field, and the page stayed zoomed.
+- The status bar does not show a red tracking value while the gun is down between two shots. It now counts only the frames that the tracker loses while you aim (FR-TRK-005, `tracking-quality-aim`).
+- The answer to a refused settings patch names each refused setting and its limit (NFR-SEC-003). Before, a value outside the type of the setting gave only the first problem, without the name of the setting.
+- The answer to a refused preset or target names the path of each wrong field, for example `$.phases[0].kind`.
+- A zero that you type in Settings during a session is now a zero change of the session. A later **MPI zero** or **Adjust last shot** no longer counts it twice (FR-CAL-011, FR-CAL-012).
+- A zero that you type in Settings no longer replaces a nudge that another device makes at the same moment, and the reverse.
+- **Undo shot** deletes the last valid shot. Before, it deleted an excluded shot and the exclusion was lost (FR-SES-006, `undo-and-restore-rules`).
+- When you restore a deleted shot into a complete match, the last shot gets the mark "out of window", because it is above the shot count of the match (FR-MOD-009, `undo-and-restore-rules`).
+- Banners of a viewer (FR-UI-004, `viewer-banner-actions`): the camera and calibration banners have no "Open settings" button when the role has no Settings view. Before, the button had no effect.
+- Number fields (NFR-USA-012, `wheel-keeps-value`): the mouse wheel scrolls the page and does not change the value of the selected field. Before, Chrome and Edge changed the value, for example of a detection setting, while the user wanted to scroll.
+- Tracking of a wrong object (FR-TRK-008, `wrong-disc-change`): when the gun came up past a lamp or the target of the next lane, the trace stayed on that object. The trace now changes to the target when the shooter aims at it, in about 0.1 to 0.2 s.
+- A zero change that the station could not store (for example on a full disk) no longer moves the stored trace later (FR-CAL-014, `zero-change-complete`).
+- When two devices change the zero at the same time, both changes count. Before, the shots moved two times and the zero moved one time (FR-CAL-014, `zero-change-complete`).
+- **MPI zero** in the Coach view: a second click for the same shots no longer moves the zero a second time. The shots stay in place with the scope "From now", so the first click could look as if it had no effect (FR-CAL-010).
+- **Adjust last shot** after a zero change "From now" (nudge arrows, MPI zero or hole detection): the zero change no longer counts twice (FR-CAL-011).
+
+### Security
+
+- Updated the development dependency `semver` to 6.3.2 (GHSA-rfgr-cjwv-66j6: a slow regular expression). The package is not in the installed program.
+- Linux: updated `zbus` to 6.12.0 (RUSTSEC-2026-0724, RUSTSEC-2026-0740, RUSTSEC-2026-0752). With the older versions, a wrong message of a different local program could disconnect the station from D-Bus, use up the memory of a D-Bus service or stop its answers. OOSST uses D-Bus for the tray icon, for the request to stay awake and for the priority of the threads.
+- Only the owner can change the storage settings, for example the number of backups to keep. Before, a paired coach could also change them (FR-NET-003, `network-limits`).
+- The station reads at most 4 KB of a pairing request, and one client can have at most 64 stream channels (NFR-SEC-003, `network-limits`).
+- A lane can no longer sign a browser out of the range hub (FR-HUB-004, `network-limits`).
+
 ## [0.9.0] - 2026-12-25
 
 ### Highlights
