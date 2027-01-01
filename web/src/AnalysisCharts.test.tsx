@@ -179,6 +179,18 @@ describe('FR-REP-006 the axes of a chart', () => {
   });
 });
 
+describe('FR-HIST-002 date axis at the change to summer time', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('fr_hist_002_date_axis: a day of 23 hours does not add the time to the labels', () => {
+    vi.stubEnv('TZ', 'Europe/Ljubljana');
+    // Local midnights; the clock changes on 2027-03-28.
+    const days = [27, 28, 29, 30].map((day) => new Date(2027, 2, day).getTime());
+    expect(days[2] - days[1]).toBe(23 * 3_600_000);
+    expect(dateLabels(days, 'en-CA')).toEqual(['2027-03-27', '2027-03-28', '2027-03-29', '2027-03-30']);
+  });
+});
+
 describe('FR-REP-006 caption of the histogram', () => {
   it('fr_rep_006_one_shot_is_one_value', () => {
     initSync({ module: readFileSync(resolve('pkg/oosst_wasm_bg.wasm')) });

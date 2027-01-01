@@ -56,6 +56,10 @@ Priority: S (Should) · Milestone: M8 · Ref: 11 §6 · Origin: `docs/archive/04
 - **WHEN** the chart shows sessions from 2026-11-02 to 2026-11-30 (`web/src/AnalysisCharts.test.tsx`)
 - **THEN** the x axis labels are dates such as "2026-11-02", and no label is a day number such as "20,770"
 
+#### Scenario: Date axis at the change to summer time
+- **WHEN** the ticks are the midnights from 2027-03-27 to 2027-03-30 in the time zone Europe/Ljubljana (`web/src/AnalysisCharts.test.tsx`)
+- **THEN** each label is a date without a time, although the day 2027-03-28 has 23 hours
+
 #### Scenario: Time order
 - **WHEN** two sessions on 2026-11-04 start at 09:00 and 18:00, one session is on 2026-11-03, the station lists them newest first, and the grouping is "Session" (`crates/oosst-core/src/progress.rs`, `web/src/progressData.test.ts`)
 - **THEN** the points are 2026-11-03, 2026-11-04 09:00 and 2026-11-04 18:00, each x value is larger than the x value before it, and the line never goes back
