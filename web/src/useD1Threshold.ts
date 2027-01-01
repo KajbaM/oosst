@@ -15,13 +15,16 @@ export interface D1Threshold {
  * The stored threshold with the changes of the user since the read of the
  * equipment profile `generation`, and the function that changes it. The
  * station gets a change after `delayMs`; a drag of the slider sends only its
- * last value.
+ * last value. After a refusal, the value that the station has shows again.
  */
 export function useD1Threshold(
   stored: D1Threshold | null,
   generation: number,
   onError: (text: string) => void,
 ) {
+  /** The changes that the station accepted. */
+  const [saved, setSaved] = useStateOf<Partial<D1Threshold>>(generation, {});
+  /** The changes that wait for the answer of the station. */
   const [edit, setEdit] = useStateOf<Partial<D1Threshold>>(generation, {});
   const timer = useRef<number | undefined>(undefined);
 
@@ -29,9 +32,23 @@ export function useD1Threshold(
     void changeSettings('/api/v1/settings/app', {
       method: 'PATCH',
       body: JSON.stringify({ d1: patch }),
-    }).catch((reason: unknown) =>
-      onError(reason instanceof Error ? reason.message : t('camera.detectionSettingsCouldNot')),
+    }).then(
+      () => {
+        setSaved((former) => ({ ...former, ...patch }));
+        answered(patch);
+        onError('');
+      },
+      (reason: unknown) => {
+        answered(patch);
+        onError(reason instanceof Error ? reason.message : t('camera.detectionSettingsCouldNot'));
+      },
     );
+  }
+
+  /** A newer change of the same value still waits. */
+  function answered(patch: Partial<D1Threshold>) {
+    const waits = ([key, value]: [string, unknown]) => patch[key as keyof D1Threshold] !== value;
+    setEdit((former) => Object.fromEntries(Object.entries(former).filter(waits)));
   }
 
   function change(patch: Partial<D1Threshold>, delayMs = 0) {
@@ -41,5 +58,5 @@ export function useD1Threshold(
     timer.current = window.setTimeout(() => save(patch), delayMs);
   }
 
-  return [stored && { ...stored, ...edit }, change] as const;
+  return [stored && { ...stored, ...saved, ...edit }, change] as const;
 }

@@ -141,6 +141,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 13 §7.3 · Origin: `docs/archive/04
 - **WHEN** the user selects the threshold mode `fixed`
 - **THEN** the page shows "Dark threshold" with a slider and a number input with the schema range 0 to 255 and the default 80, a value above 255 is set to 255 on commit, and "Reset threshold to default" gives 80
 
+#### Scenario: Refused threshold
+- **WHEN** the station accepted the threshold 90 and then refuses the threshold 120, or the request fails (`web/src/useD1Threshold.test.tsx`)
+- **THEN** the page shows the error and the threshold 90 again, and the next accepted change removes the error
+
 #### Scenario: D2 and D3 parameters are editable
 - **WHEN** the user changes a D2 or D3 parameter in Settings, Detection
 - **THEN** the station validates it against the settings schema range, applies it on the next frame and the page shows the read-back value
