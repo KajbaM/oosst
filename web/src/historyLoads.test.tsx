@@ -300,6 +300,23 @@ describe('NFR-USA-009 the loads of the History view', () => {
     expect(listed()).toContain('Session a');
   });
 
+  it('fr_hist_001_a_discarded_session_does_not_stay_open', async () => {
+    let stored = [session('a'), session('b')];
+    await open((path) => (path === '/api/v1/history/sessions' ? stored : library(path)), 'a');
+    const title = () => container.querySelector('.history-library [aria-pressed="true"]')?.textContent;
+    expect(title()).toContain('Session a');
+    // Another client discards the session.
+    stored = [session('b')];
+    show(null, 'a');
+    await wait();
+    expect(title()).toContain('Session b');
+    expect(count('/api/v1/history/sessions/b')).toBe(1);
+    // The undo time ends. Nothing brings the session back.
+    show(null);
+    await wait();
+    expect(title()).toContain('Session b');
+  });
+
   it('fr_hist_002_a_refresh_reads_the_progress_again', async () => {
     localStorage.setItem('oosst.v1.view.history.tab', 'progress');
     await open((path) => (path.endsWith('/history/progress') ? [] : library(path)));
