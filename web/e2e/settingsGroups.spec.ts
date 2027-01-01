@@ -129,6 +129,23 @@ test('FR-SET-013 the phone layout shows the groups as a row without page scroll'
   }
 });
 
+test('FR-SET-013 the phone layout shows the complete tab of the selected group', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/#settings/station');
+  const tab = (name: string) =>
+    page.getByRole('tablist', { name: 'Settings groups' }).getByRole('tab', { name, exact: true });
+  await expect(tab('Station')).toBeInViewport({ ratio: 1 });
+  for (const [group, name] of [
+    ['camera', 'Camera'],
+    ['display', 'Scoring and display'],
+  ]) {
+    await page.evaluate((hash) => (window.location.hash = hash), `#settings/${group}`);
+    await expect(tab(name)).toHaveAttribute('aria-selected', 'true');
+    await expect(tab(name)).toBeInViewport({ ratio: 1 });
+  }
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+});
+
 /** On a phone, the text with the range of a control was above its reset button. */
 test('FR-UI-007 the camera controls on a phone have a wide slider and a free reset button', async ({
   page,

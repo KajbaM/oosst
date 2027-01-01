@@ -446,6 +446,10 @@ Priority: S (Should) · Milestone: M9 · Ref: 13 §7, 13 §1.1 · Origin: projec
 - **WHEN** the Settings view opens at a width of 390 px
 - **THEN** the tab list is a row above the group, and the page has no horizontal scroll
 
+#### Scenario: Selected tab on a narrow screen
+- **WHEN** a link, a reload or the stored group opens the group "Station" at a width of 390 px, and then the group changes to "Camera" and to "Scoring and display" (`web/e2e/settingsGroups.spec.ts`)
+- **THEN** the row of tabs scrolls, so that the complete tab of the selected group is on the screen each time
+
 #### Scenario: Preview stays in view
 - **WHEN** the user starts the preview in the group "Camera" and goes to each driver control and to the capture mode, with a window of 1366×768, 820×1180 and 390×844 px (`web/e2e/cameraPreview.spec.ts`)
 - **THEN** the complete preview image and the control are in the window, and the control is beside or below the image
