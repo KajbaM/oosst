@@ -72,6 +72,7 @@ mod tests_zero;
 pub mod view;
 mod what_if;
 pub mod wizard;
+mod zero_proposal;
 
 use crate::{camera, diagnostics, history, ServerEvent};
 pub use command::{AudioMeta, Command, CommandError, LibraryJob, NewSessionSpec, StoredJob};
@@ -252,6 +253,9 @@ pub struct Actor {
     pending_calibration_events: Vec<history::calibration::CalibrationEvent>,
     /// The calibration wizard of the session (FR-CAL-007).
     wizard: Option<wizard::WizardRun>,
+    /// The wizard ran in this session, so its shots give no zero proposal
+    /// (FR-CAL-018).
+    wizard_used: bool,
     /// The simulated devices in simulator mode (docs/19 §4.5).
     simulator: Option<Arc<crate::sim::SimDevices>>,
     /// The external sensors (FR-SEN-001); `None` in unit tests.
@@ -349,6 +353,7 @@ impl Actor {
             calibration_event_us: None,
             pending_calibration_events: Vec::new(),
             wizard: None,
+            wizard_used: false,
             simulator: None,
             sensors: None,
             sensor_state: sensors::SensorState::default(),

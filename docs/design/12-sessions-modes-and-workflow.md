@@ -180,7 +180,7 @@ The data is in `data/presets/`. **Timing values follow ISSF; everything is edita
 | Preset id | Phases (summary) | Totals |
 |---|---|---|
 | `free_training` | `free` (unlimited, series 10, sighter toggle) | Discipline default |
-| `quick_zero_then_free` | `calibration` (5 shots, then MPI zero proposed) → `free` | — |
+| `quick_zero_then_free` | `calibration` (5 shots, then MPI zero proposed, FR-CAL-018) → `free` | — |
 | `issf_10m_ap_qualification` | `preparation_sighting` 15 min (unlimited sighters) → `match` 60 shots / 75 min (series of 10 for display), no sighters after match start | Integer |
 | `issf_10m_ar_qualification` | As above | **Decimal** |
 | `issf_10m_final` (AR/AP) | `preparation_sighting` 5 min → `final_stage`: 2 × 5 shots in 250 s each ("LOAD" +5 s "START" … "STOP") → `final_stage`: 14 × 1 shot in 50 s each. Elimination-point markers after shots 12, 14, …, 24 (informative; no opponents). | Decimal |

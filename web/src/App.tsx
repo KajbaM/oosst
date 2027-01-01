@@ -53,6 +53,7 @@ import {
 } from './liveStation';
 import type { StreamStatus } from './stream';
 import { missingForCamera } from './SessionInputSource';
+import ZeroProposalCard from './ZeroProposalCard';
 import StartGuide, { DemoNotice, useGuideHidden } from './StartGuide';
 import NewSessionDialog from './NewSessionDialog';
 import { useNewSession } from './useNewSession';
@@ -713,6 +714,13 @@ export default function App() {
           )}
           <section className="live-grid">
             <div className="target-panel">
+              {snapshot.session_id && snapshot.zero_proposal && can('calib.mpi_zero') && (
+                <ZeroProposalCard
+                  sessionId={snapshot.session_id}
+                  proposal={snapshot.zero_proposal}
+                  onCommand={sendCommand}
+                />
+              )}
               <DemoNotice
                 sessionId={snapshot.session_id}
                 running={!noSession}

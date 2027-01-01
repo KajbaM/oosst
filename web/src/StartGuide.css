@@ -66,6 +66,18 @@
 .start-guide-error {
   flex-basis: 100%;
 }
+/* The offer of a new zero (FR-CAL-018) is above the target. */
+.zero-proposal {
+  padding-right: 18px;
+}
+.zero-proposal p {
+  flex-basis: 100%;
+}
+.zero-proposal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 /* The colour and the icon show the state; this text gives it to a screen reader. */
 .start-guide-state {
   position: absolute;

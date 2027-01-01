@@ -33,6 +33,7 @@ All view settings go through one helper, `web/src/viewSettings.ts`. A key is `oo
 | `live.score_mode` | `decimal` or `integer` (shortcut D, and the switch of §1.3) | `decimal` |
 | `live.spike_delay` | Spike delay of this client: the station sends a new aim point one frame late, so a spike can be removed (FR-DET-009). Settings → Scoring and display has the control. A change connects the stream again with a resume. | `display.spike_delay` (on) |
 | `live.distance_mode` | Distance mode | off |
+| `live.zero_kept` | The last zero proposal that the user refused (session id and shot ids, FR-CAL-018) | empty |
 | `composite.scope` | `series`, `session` or `custom` | `display.scope` |
 | `calibration.nudge_step_mm` | Nudge step | `calibration.nudge_step_mm` |
 | `analysis.preferences` | Control time, metric columns and graphs of History | core `AnalysisPreferences` |

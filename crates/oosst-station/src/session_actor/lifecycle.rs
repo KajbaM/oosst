@@ -178,6 +178,7 @@ impl Actor {
         self.pending_calibration_events.clear();
         self.raw_frame = None;
         self.drop_wizard();
+        self.wizard_used = false;
         self.apply_effects(effects);
         self.mark_changed();
         Ok(())
