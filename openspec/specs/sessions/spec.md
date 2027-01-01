@@ -105,6 +105,10 @@ Priority: M (Must) · Milestone: M5 · Ref: 12 §7 · Origin: `docs/archive/04-f
 - **WHEN** the user ends a session
 - **THEN** the summary shows metric averages and group statistics per series and for the session
 
+#### Scenario: Group statistics of two targets
+- **WHEN** a session with shots on two targets ends (`web/src/GroupStatistics.test.ts`)
+- **THEN** the summary has one session row and one set of aim values for each target, with the name of the target
+
 #### Scenario: Names of the stages
 - **WHEN** a match with a precision stage and a rapid stage ends (`web/src/shotNumbering.test.ts`)
 - **THEN** the summary and the report name each series with its stage, for example "Phase 3 (Precision stage), Match series 1"

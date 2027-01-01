@@ -4,6 +4,8 @@
 
 The **Statistics** panel of a session shows the totals, the series, the ring counts and the group values (MPI, extreme spread, mean radius, R50). **Scope** selects the shots: the result, the whole session, a series, a phase or the ticked shots.
 
+A 25 m pistol match has two targets. The group and aim values then use only the shots on one target, and a text above the values tells you which one. To see the values of the other target, select its phase in **Scope**. The end summary shows the values of each target. **Compare** and the mean radius in **Progress** use the last target.
+
 The table with the columns **Metric**, **Mean ± SD**, **Min to max** and **n** shows the averages of all metrics. Here n is the number of shots with a value.
 
 In History, the list below **Scope** shows the totals and the group values. It also shows the best shot, the worst shot, the score SD and the pace. Click the best or the worst shot to select it. A wide table scrolls inside its panel.

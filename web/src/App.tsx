@@ -455,6 +455,7 @@ export default function App() {
     shots: countedShots,
     metrics: liveMetrics,
     phases: snapshot.summary?.phases,
+    faces: snapshot.faces,
     onShot: (number) => {
       setHistorySelection({ id: snapshot.session_id, shot: number });
       setView('history');

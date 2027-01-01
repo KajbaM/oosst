@@ -25,6 +25,17 @@ export function shotsOnFace(shots: Shot[], faces: Snapshot['faces'], targetId: s
 }
 
 /**
+ * The shots for the group values of a scope (FR-MET-004, docs/11 §4): the
+ * shots on the face of the last shot. `name` is the name of this face when
+ * the scope also has shots on another face, else null.
+ */
+export function groupScope(shots: Shot[], faces: Snapshot['faces']): { name: string | null; shots: Shot[] } {
+  const last = faces?.find((face) => face.target_id === shots.at(-1)?.target_id);
+  const members = last ? shotsOnFace(shots, faces, last.target_id) : shots;
+  return { name: last && members.length < shots.length ? last.target.name : null, shots: members };
+}
+
+/**
  * The faces of a session with their shots, for a drawing of all `shots`:
  * one entry per face that has shots, the first face first. A session
  * without a target swap gives the session target with all shots.

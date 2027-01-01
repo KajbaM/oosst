@@ -13,7 +13,8 @@ import { namesPhase, phaseText, recordLabel } from './shotNumbers';
 import { formatDuration } from './diagnostics';
 import { average, seriesMark, type MetricAggregate, type SessionStatistics } from './sessionStatistics';
 import StatsTrend, { type TrendData } from './StatsTrend';
-import type { SessionSummary, Shot } from './types';
+import { groupScope } from './sessionFace';
+import type { SessionSummary, Shot, Snapshot } from './types';
 import { t } from './i18n';
 import { useLatest } from './useLatest';
 import { useChartValue } from './chartChoices';
@@ -100,6 +101,7 @@ export default function SessionStats({
   onScopeShots,
   tiles = true,
   phases = NO_PHASES,
+  faces,
 }: {
   shots: Shot[];
   metrics: MetricCollection | null;
@@ -115,6 +117,8 @@ export default function SessionStats({
   tiles?: boolean;
   /** The phases of the session summary, for their names. */
   phases?: SessionSummary['phases'];
+  /** The targets of a session with a target swap. */
+  faces?: Snapshot['faces'];
 }) {
   // The info panel scope (FR-PAR-007): every value uses these shots.
   // The first scope is the result, else the session (FR-SCO-005).
@@ -124,27 +128,34 @@ export default function SessionStats({
   const options = scopeOptions(allShots, ticked.length > 0, phases);
   const scopeValue = options.some((option) => option.value === scope) ? scope : options[0].value;
   const shots = scopedShots(allShots, scopeValue, ticked);
+  // The positions on two targets do not make one group (FR-MET-004).
+  const faceName = groupScope(shots, faces).name;
   const scopeListener = useLatest(onScopeShots);
   const scopeShotsRef = useLatest(shots);
   // Value-equality keys: live parents pass new arrays on every poll.
   const shotsJson = statisticsShotsJson(shots);
+  const groupJson = statisticsShotsJson(groupScope(shots, faces).shots);
   const rowsJson = metrics ? JSON.stringify(metrics.rows) : '';
   const [scoreMode] = useScoreMode();
   const movingWindow = useAppSetting<number>('analysis.moving_average_window');
   const result = useMemo(() => {
     try {
-      const statisticsIn = (mode: ScoreMode) =>
+      const statisticsIn = (json: string, mode: ScoreMode) =>
         JSON.parse(
-          session_statistics_json(shotsJson, rowsJson, undefined, mode, movingWindow),
+          session_statistics_json(json, rowsJson, undefined, mode, movingWindow),
         ) as SessionStatistics;
       // Each value follows the score display (FR-SCO-010). The totals with
       // both values and the decimal distribution need the tenths.
-      const statistics = statisticsIn(scoreMode);
-      return { statistics, decimal: scoreMode === 'decimal' ? statistics : statisticsIn('decimal') };
+      const statistics = statisticsIn(shotsJson, scoreMode);
+      return {
+        statistics,
+        decimal: scoreMode === 'decimal' ? statistics : statisticsIn(shotsJson, 'decimal'),
+        face: groupJson === shotsJson ? statistics : statisticsIn(groupJson, scoreMode),
+      };
     } catch (error) {
       return { error: error instanceof Error ? error.message : String(error) };
     }
-  }, [shotsJson, rowsJson, scoreMode, movingWindow]);
+  }, [shotsJson, groupJson, rowsJson, scoreMode, movingWindow]);
   const scopeNumbers = shots.map((shot) => shot.number).join(',');
   useEffect(() => {
     scopeListener.current?.(scopeShotsRef.current);
@@ -178,7 +189,7 @@ export default function SessionStats({
       </div>
     );
   }
-  const { statistics, decimal } = result;
+  const { statistics, decimal, face } = result;
   const total = { total_tenths: decimal.total_tenths, total_int: statistics.total_int };
   const score = statistics.score;
   const lowestRing = Math.min(
@@ -241,14 +252,15 @@ export default function SessionStats({
         score: scoreMode,
         label: t('stats.score'),
       };
-  const group = statistics.group;
+  const group = face.group;
+  const traceGroup = face.trace_group;
   const info: [string, string, React.ReactNode][] = [
     ['n', t('stats.info.n'), String(statistics.shots)],
     ['total', t('stats.info.totals'), `${formatScore(total.total_tenths)} / ${total.total_int}`],
     [
       'average',
       t('stats.info.averages'),
-      `${average(decimal.score?.mean_tenths)} / ${group.average_int == null ? '--' : group.average_int.toFixed(2)}`,
+      `${average(decimal.score?.mean_tenths)} / ${statistics.group.average_int == null ? '--' : statistics.group.average_int.toFixed(2)}`,
     ],
     ['inner_tens', t('stats.innerTens'), String(statistics.inner_tens)],
     ['best', t('stats.info.best'), score ? shotButton(score.best_shot, score.best_tenths) : '--'],
@@ -276,10 +288,10 @@ export default function SessionStats({
     [
       'ef_trace',
       t('stats.info.efTrace'),
-      statistics.trace_group.ef_trace == null ? '--' : statistics.trace_group.ef_trace.toFixed(2),
+      traceGroup.ef_trace == null ? '--' : traceGroup.ef_trace.toFixed(2),
     ],
-    ['aim_stability', t('stats.info.aimStability'), mm(statistics.trace_group.aim_stability_mm)],
-    ['aim_accuracy', t('stats.info.aimAccuracy'), mm(statistics.trace_group.aim_accuracy_mm)],
+    ['aim_stability', t('stats.info.aimStability'), mm(traceGroup.aim_stability_mm)],
+    ['aim_accuracy', t('stats.info.aimAccuracy'), mm(traceGroup.aim_accuracy_mm)],
     [
       'duration',
       t('stats.info.duration'),
@@ -323,6 +335,7 @@ export default function SessionStats({
         </label>
       </div>
       {shots.length === 0 && <p className="stats-empty">{t('stats.scope.empty')}</p>}
+      {faceName && <p className="stats-empty">{t('stats.scope.oneFace', { target: faceName })}</p>}
       {tiles && (
         <>
           <dl className="stats-tiles">
@@ -365,8 +378,8 @@ export default function SessionStats({
             <div data-stat="group">
               <dt>{t('stats.groupEsMr')}</dt>
               <dd>
-                {mm(statistics.group.extreme_spread_mm)}{' '}
-                <small>{t('stats.meanRadius', { mm: mm(statistics.group.mean_radius_mm) })}</small>
+                {mm(group.extreme_spread_mm)}{' '}
+                <small>{t('stats.meanRadius', { mm: mm(group.mean_radius_mm) })}</small>
               </dd>
             </div>
             {statistics.timing && (
@@ -383,7 +396,7 @@ export default function SessionStats({
               </div>
             )}
           </dl>
-          <TraceGroupTiles group={statistics.trace_group} />
+          <TraceGroupTiles group={traceGroup} />
         </>
       )}
       <dl className="stats-info" aria-label={t('stats.info')}>

@@ -16,7 +16,7 @@ use serde::Serialize;
 /// The shots of an MPI zero.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum MpiSelection {
-    /// The last N valid shots of the session, in shot order.
+    /// The last N valid shots on the target in use, in shot order.
     LastN(usize),
     /// The shots with these ids (`shot_id`, docs/17 §3.6).
     ShotIds(Vec<u32>),
@@ -36,7 +36,9 @@ pub struct MpiZero {
 
 impl Actor {
     /// Runs an MPI zero from `zero_old` with `scope`. A deleted shot is not
-    /// part of the MPI, because it is not in the statistics.
+    /// part of the MPI, because it is not in the statistics. Each target has
+    /// its own zero, so after a target swap the shots on the former target
+    /// are not part of it either.
     pub(crate) fn mpi_zero(
         &mut self,
         selection: &MpiSelection,
@@ -46,17 +48,18 @@ impl Actor {
         if self.snapshot.session_id.is_none() {
             return Err(CommandError::state("No session is active"));
         }
+        let target = &self.snapshot.target_id;
         let valid: Vec<_> = self
             .snapshot
             .shots
             .iter()
-            .filter(|shot| shot.counts_in_statistics())
+            .filter(|shot| shot.counts_in_statistics() && shot.target_id == *target)
             .collect();
         let selected = match selection {
             MpiSelection::LastN(count) => {
                 if valid.len() < *count {
                     return Err(CommandError::state(format!(
-                        "The MPI zero needs {count} valid shots. The session has {}.",
+                        "The MPI zero needs {count} valid shots. The session has {} on this target.",
                         valid.len()
                     )));
                 }
@@ -66,7 +69,7 @@ impl Actor {
                 if let Some(id) = ids.iter().find(|id| !valid.iter().any(|s| s.id == **id)) {
                     return Err(CommandError::new(
                         "not_found",
-                        format!("The session has no valid shot with the id {id}"),
+                        format!("The session has no valid shot with the id {id} on this target"),
                     ));
                 }
                 let mut shots = valid.clone();

@@ -115,7 +115,7 @@ impl HistoryStore {
                 // FR-SCO-010: the same values in whole points.
                 "total_int": analysis.total_int, "average_int": analysis.average_int,
                 "series_int": result_series_int(&snapshot),
-                "mean_radius_mm": analysis.mean_radius_mm, "complete": snapshot.status == "ended",
+                "mean_radius_mm": result_mean_radius(&snapshot), "complete": snapshot.status == "ended",
                 "metrics": metrics,
             }));
             Ok(())
@@ -499,6 +499,26 @@ pub(super) fn result_shots(snapshot: &Snapshot, sighters: bool) -> Vec<AnalysisS
         .filter(|shot| kind.map_or(sighters, |kind| shot.kind == kind))
         .map(|shot| analysis_shot(shot))
         .collect()
+}
+
+/// The mean radius of the result shots on one target (FR-MET-004, docs/11
+/// §4): the positions on two targets do not make one group. After a target
+/// swap, it is the target of the last result shot.
+fn result_mean_radius(snapshot: &Snapshot) -> Option<f64> {
+    let kind = result_kind(snapshot)?;
+    let counted: Vec<&ShotView> = snapshot
+        .shots
+        .iter()
+        .map(AsRef::as_ref)
+        .filter(|shot: &&ShotView| shot.counts_in_results() && shot.kind == kind)
+        .collect();
+    let target = &counted.last()?.target_id;
+    let shots: Vec<_> = counted
+        .iter()
+        .filter(|shot| shot.target_id == *target)
+        .map(|shot| analysis_shot(shot))
+        .collect();
+    group_analysis(&shots).mean_radius_mm
 }
 
 /// The series totals of [`result_analysis`] in whole points (FR-SCO-010), in

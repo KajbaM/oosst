@@ -74,6 +74,29 @@ async fn nfr_perf_013_the_list_has_the_values_of_the_session() {
     let _ = std::fs::remove_dir_all(path.parent().expect("folder"));
 }
 
+/// After a target swap, the shots on two targets do not make one group.
+#[tokio::test]
+async fn fr_met_004_the_progress_mean_radius_uses_one_target() {
+    let (path, store, writer) = library("progress-two-targets");
+    let mut shots = vec![
+        legacy_shot(1, 1_000_000, 0.0, 95),
+        legacy_shot(2, 2_000_000, 2.0, 95),
+        legacy_shot(3, 3_000_000, 100.0, 95),
+        legacy_shot(4, 4_000_000, 104.0, 95),
+    ];
+    for shot in &mut shots[2..] {
+        shot.target_id = "issf_25m_rapid_fire_pistol".into();
+    }
+    let session = snapshot("one", "ended", shots);
+    writer.save(session, Vec::new()).await.expect("saved");
+    let progress = store.progress().expect("progress");
+    assert_eq!(progress[0]["result_shots"], 4);
+    assert_eq!(progress[0]["mean_radius_mm"], 2.0);
+    writer.close().await.expect("closed");
+    drop((store, writer));
+    let _ = std::fs::remove_dir_all(path.parent().expect("folder"));
+}
+
 /// FR-REP-013: the list has the name of the stored target. A damaged copy of
 /// the target gives no name, and the list keeps the session.
 #[tokio::test]
