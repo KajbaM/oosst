@@ -40,3 +40,47 @@
 - `spec-consolidation` phase 1 (rules) next; phase 2 runs inside later changes; phases 3 and 4 before the release candidate.
 - The remaining M8 slices: `m8-session-compare` (FR-HIST-005), exports, `.oosst` archive, PDF report, settings and display, target editor; the owner decides on the deferred items (FR-DET-004, FR-SHOT-014, FR-PAR-020, FR-CAL-008). *2026-12-01:* FR-PAR-013 is removed (`remove-velocity-lead`); the open priority C requirements, with FR-NET-007 of this change, are in `could-requirements-backlog`.
 - M9: `windows-support`, `ci-release-process`, `distribution-packaging`, `user-documentation`, hardening (1.1), then the release candidate.
+
+## 3. Release 1.0.0 (plan of 2027-01-01)
+
+State on 2027-01-01: 0 of 239 Must requirements and 0 of 132 Should requirements are without a test. The last 6 Nightlies passed. But 103 commits of this day on `main` are corrections, so the code is not stable yet. Each group below gives one part of the proof that it is stable.
+
+### 3.1 Conditions for 1.0.0 (proposal; the project owner accepts or changes them)
+
+- [ ] 3.1.1 The owner accepts these conditions:
+  - Freeze: from `1.0.0-rc.1`, `main` gets only corrections, tests and texts. New functions wait for 1.1.
+  - Release candidate time: 14 days of use and of tests with the same candidate. A defect of class A makes a new candidate, and the 14 days start again. Class A: lost or changed data, a missed or wrong shot, a wrong score, a break in the trace, a station that stops, or a security defect.
+  - 14 Nightlies in sequence pass, with the soak on Linux and on Windows and with the random tests.
+  - No test of the last 100 CI runs passed only on the retry, or `openspec/GAPS.md` names its cause and the cause is not in the product.
+  - Groups 3.2 and 3.3 are complete.
+
+### 3.2 Work without special hardware
+
+- [ ] 3.2.1 Update from each published release (`release-upgrade-fixtures`): libraries, settings and session files that the binaries of 0.8.0 to 0.10.0 made. Verify: a CI test opens them with the current station, and all data and settings are the same. The test fails when a release has no data set.
+- [ ] 3.2.2 Random tests in the repository and in the Nightly (`nightly-random-tests`): REST, live messages, session files, hub with 3 lanes and sudden ends, clicks with 1 and 3 browsers, roles. Verify: each kind runs each night with a new seed, and an injected fault makes it fail.
+- [ ] 3.2.3 Report of the retries (`ci-retry-report`): a command lists each test that passed only on the retry in the last CI runs. Verify: the list for the last 100 runs is in the release notes of the candidate.
+- [ ] 3.2.4 Missed shot under load: `fr_coach_008_mpi_zero_command_stores_an_mpi_version` missed the third shot on 2026-12-25, and the cause is not known (`openspec/GAPS.md`). Find the cause. Verify: the test passes 100 times under a load at which the camera loses no frames, or the cause is corrected.
+- [ ] 3.2.5 Long run: a session day on the development host and on the Raspberry Pi 4, 8 hours with 10 or more sessions, a pause of 1 hour, and a change of the target and of the camera mode. Verify: no lost frame, no growth of the memory after the first hour above 50 MiB, and the library agrees with the live state.
+- [ ] 3.2.6 Compatibility rule for 1.x in `docs/design/16` and `docs/design/17`: which files, settings and routes stay readable, and what a major version can change. Verify: the rule names each format, and each format has a test with an older file.
+- [ ] 3.2.7 Library update on 2027-01-05 or later, then no update except for security until 1.0.0. Verify: all gates pass, and `cargo deny` and `npm audit` report nothing.
+- [ ] 3.2.8 Documents for 1.0: README, install pages, user guide and the texts "pre-release" and "experimental". Verify: a reader check against the candidate, each step done on a clean machine or VM.
+- [ ] 3.2.9 Release candidate `1.0.0-rc.1`. Verify: the release workflow makes all packages, and the update from 0.10.0 passes in the Ubuntu, Windows 10 and Windows 11 VMs.
+
+### 3.3 Work with real devices (project owner)
+
+- [ ] 3.3.1 Golden datasets 4 to 8 (`docs/design/19` §3.4): `oosst-station record-raw` at dry fire (air pistol, air rifle), live air pistol, live .22 and poor light. Success criterion 3 of 1.0 (99 % of the own shots, no reloading noise) has no other proof.
+- [ ] 3.3.2 The tables "At home", "At the range" and "With Raspberry Pi stations" in `openspec/GAPS.md`.
+- [ ] 3.3.3 The hardware checklist of `docs/design/19` §8 on Linux and on a real Windows 11 computer: 100 fps for 10 minutes, tap test, camera controls after an unplug, 60-shot session with a coach tablet.
+- [ ] 3.3.4 NFR-USA-001: a person who does not know OOSST does the first setup in 20 minutes or less.
+- [ ] 3.3.5 The ready image on a real Raspberry Pi 4, and the lost frames of the first session with the real camera. The camera image recording of Diagnostics gives the data.
+
+### 3.4 Decisions of the project owner that change 1.0
+
+- [ ] 3.4.1 Windows in 1.0: the same level as Linux, or still experimental (Q-PLAT-2, ADR-021, ADR-022).
+- [ ] 3.4.2 Q-SHOT-14: a shot shows after the disk has it (today), or at once.
+- [ ] 3.4.3 Q-CAL-4, Q-CAL-5, Q-PRO-1, Q-MOD-14, A-RDY-6, A-A11Y-1. Each has a built default. After 1.0, a change of a default needs a note for the user.
+- [ ] 3.4.4 The settings `camera.device_id` and `camera.controls` without an effect leave the schema before 1.0.
+
+### 3.5 Not in 1.0
+
+Sensors with real hardware (M11, M13), hole detection (M10), offline analysis (M12), browser capture (M14), more languages (M15), and the public comparison of results (issue 604). They need new functions, so they start after the freeze.
