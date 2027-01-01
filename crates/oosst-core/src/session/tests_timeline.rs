@@ -3,6 +3,7 @@
 
 use super::tests_support::*;
 use super::*;
+use crate::settings::SessionSettings;
 use std::collections::BTreeMap;
 
 fn fixed(us: i64) -> TimeRange {
@@ -118,6 +119,42 @@ fn fr_mod_005_timeline_random_durations_have_min_and_max() {
         assert!(window.close.min_us <= slot.close_us && slot.close_us <= window.close.max_us);
     }
     assert!(timeline.total.min_us <= schedule.end_us && schedule.end_us <= timeline.total.max_us);
+}
+
+/// The engine ends a step at its limit, so a signal after the last window
+/// never comes. The preview of random durations does not show it.
+#[test]
+fn fr_mod_005_timeline_random_durations_without_a_signal_after_the_end() {
+    let mut drill = preset("drill_shot_after_beep");
+    drill.phases[0].signals.push(Signal {
+        at: SignalAnchor::WindowClose,
+        offset_s: 5.0,
+        signal_type: SignalType::Voice,
+        value: "scan".into(),
+    });
+    let config = SessionConfig {
+        created_us: 0,
+        target_id: "session_target".into(),
+        seed: 7,
+    };
+    let (state, log) = SessionState::new(drill.clone(), &SessionSettings::default(), config)
+        .expect("valid preset");
+    let mut sim = Sim { state, log };
+    sim.cmd(0, Command::Start);
+    for second in 1..=300 {
+        sim.tick(second * S);
+    }
+    let played = sim
+        .log
+        .iter()
+        .filter(|e| matches!(e, Effect::Cue { value, .. } if value == "scan"))
+        .count();
+    let shown = preset_timeline(&drill, "session_target")
+        .signals
+        .iter()
+        .filter(|s| s.value == "scan")
+        .count();
+    assert_eq!((played, shown), (9, 9));
 }
 
 type CueKey = (usize, SignalType, String, bool, i64);

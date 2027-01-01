@@ -110,6 +110,10 @@ Priority: S (Should) · Milestone: M7 · Ref: 12 §6 · Origin: `docs/archive/04
 - **WHEN** the user opens the timeline preview of a preset
 - **THEN** the editor shows the total duration and the time of each signal, calculated by the core, with a min and max value for random durations
 
+#### Scenario: Signal after the end of a phase with random durations
+- **WHEN** a copy of `drill_shot_after_beep` has a voice signal 5 s after each window closes, and the phase ends when its 10th window closes
+- **THEN** the preview shows 9 of these signals, and the engine plays 9
+
 #### Scenario: Import and export
 - **WHEN** the user exports a custom preset and imports the file again
 - **THEN** the imported preset has the same JSON content and a new id, and an import with an unknown field is refused

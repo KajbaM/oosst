@@ -164,8 +164,9 @@ pub fn preset_timeline(preset: &Preset, session_target_id: &str) -> PresetTimeli
                 .zip(b.due(hi.limit))
                 .map(|(min, max)| TimeRange::new(min, max));
             // The engine ends the step at its limit: a later cue never comes.
+            // The cue and the limit must be from the same draws.
             if let (Some(o), Some(d)) = (offset, duration) {
-                if o.min_us > d.max_us {
+                if o.max_us > d.max_us {
                     continue;
                 }
             }
