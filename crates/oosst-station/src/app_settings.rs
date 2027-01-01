@@ -61,6 +61,9 @@ pub struct AppSettingsStore {
     current: ArcSwap<Settings>,
     /// Serialises writers; readers never take it.
     write: Mutex<()>,
+    /// One transfer of the settings to the workers at a time
+    /// (`equipment_api`).
+    pub publish_turn: tokio::sync::Mutex<()>,
     /// Why the saved file could not be used, shown to the user (A10).
     load_error: Option<String>,
     /// The refused values of the current equipment profile (NFR-REL-022).
@@ -176,6 +179,7 @@ impl AppSettingsStore {
             equipment: ArcSwap::from_pointee(Value::Object(serde_json::Map::new())),
             current: ArcSwap::from_pointee(settings),
             write: Mutex::new(()),
+            publish_turn: tokio::sync::Mutex::new(()),
             load_error,
             refused_layer: ArcSwapOption::empty(),
             v1_settings: Mutex::new(v1_settings),

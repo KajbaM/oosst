@@ -194,7 +194,7 @@ pub async fn replace_app_settings(
     let settings = tokio::task::spawn_blocking(move || store.apply(&app, None))
         .await
         .map_err(|error| SettingsError(vec![error.to_string()]))??;
-    publish(state, Arc::clone(&settings)).await;
+    publish(state).await;
     apply_av_offset(state, &patch, &settings).await?;
     Ok(settings)
 }
@@ -219,18 +219,20 @@ async fn apply_av_offset(
 /// The caller can hold [`LAYERS`]: the equipment layer does not change.
 pub async fn store_av_offset(state: &AppState, offset_us: i32) -> Result<(), String> {
     let store = Arc::clone(&state.app_settings);
-    let settings =
-        tokio::task::spawn_blocking(move || store.apply(&json!({"av_offset_us": offset_us}), None))
-            .await
-            .map_err(|error| error.to_string())?
-            .map_err(|error| error.to_string())?;
-    publish(state, settings).await;
+    tokio::task::spawn_blocking(move || store.apply(&json!({"av_offset_us": offset_us}), None))
+        .await
+        .map_err(|error| error.to_string())?
+        .map_err(|error| error.to_string())?;
+    publish(state).await;
     Ok(())
 }
 
 /// Gives the effective settings to the vision worker, the audio service
-/// and the session actor.
-async fn publish(state: &AppState, settings: Arc<Settings>) {
+/// and the session actor. Two changes can end in another order than they
+/// started. Thus each one gives the newest settings, and one at a time.
+async fn publish(state: &AppState) {
+    let _turn = state.app_settings.publish_turn.lock().await;
+    let settings = state.app_settings.current();
     crate::logging::apply(settings.station.log_level);
     state
         .hub
@@ -338,10 +340,10 @@ async fn activate_row(state: &AppState, row: &Value) -> Result<(), String> {
         .as_ref()
         .map(|mode| mode.width)
         .or_else(|| state.camera_settings.saved_mode_width());
-    let settings = state
+    state
         .app_settings
         .use_stored_layer(layer, context, image_width);
-    publish(state, settings).await;
+    publish(state).await;
     // No change of the calibration can start between the change of the
     // profile and the load of its versions (FR-CAL-015).
     let turn = crate::calibration_sync::turn(state).await;
@@ -551,7 +553,7 @@ pub async fn patch_settings(
         let settings = tokio::task::spawn_blocking(move || app_store.patch(&keys))
             .await
             .map_err(|error| fail(error.to_string()))??;
-        publish(state, Arc::clone(&settings)).await;
+        publish(state).await;
         apply_av_offset(state, &patch, &settings).await?;
         return Ok(settings);
     };
@@ -564,7 +566,7 @@ pub async fn patch_settings(
     let settings = tokio::task::spawn_blocking(move || store.apply(&app, Some(next)))
         .await
         .map_err(|error| fail(error.to_string()))??;
-    publish(state, Arc::clone(&settings)).await;
+    publish(state).await;
     apply_av_offset(state, &patch, &settings).await?;
     if layer == *old {
         return Ok(settings);
@@ -586,12 +588,8 @@ pub async fn patch_settings(
     if let Err(error) = history.writer().equipment_update(id, patch).await {
         // The old layer has no former shot or px keys: the contexts change
         // nothing.
-        let previous = app_store.set_equipment_layer(
-            (*old).clone(),
-            crate::app_settings::PROVISIONAL,
-            None,
-        )?;
-        publish(state, previous).await;
+        app_store.set_equipment_layer((*old).clone(), crate::app_settings::PROVISIONAL, None)?;
+        publish(state).await;
         return Err(fail(error));
     }
     Ok(settings)
