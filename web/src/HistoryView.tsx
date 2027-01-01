@@ -94,6 +94,7 @@ export default function HistoryView({
   controls = ALL_CONTROLS,
   canSetKind = true,
   runningSessionId = null,
+  discardedSessionId = null,
 }: {
   initialSessionId: string | null;
   initialShotNumber: number | null;
@@ -103,6 +104,8 @@ export default function HistoryView({
   canSetKind?: boolean;
   /** The running or paused session: the view locks to it (FR-REP-001). */
   runningSessionId?: string | null;
+  /** The live session in its undo time after a discard: it is not in the library. */
+  discardedSessionId?: string | null;
 }) {
   const [preferences] = useAnalysisPreferences();
   // Each selection of a shot shows its complete trace again, also when the
@@ -177,8 +180,10 @@ export default function HistoryView({
   const clearDeleted = useCallback(() => setDeleted(null), []);
 
   // A new running session must be in the list, so the view can lock to it.
+  // The discard of the live session removes it from the library, and the undo adds it again.
+  const libraryRevision = `${reload}:${runningSessionId}:${discardedSessionId}`;
   const list = useLoad<SessionListItem[]>('/api/v1/history/sessions', {
-    revision: `${reload}:${runningSessionId}`,
+    revision: libraryRevision,
     read: async (path, signal) => {
       const answer = await requestJson<SessionListItem[]>(path, { signal });
       setSessionId((id) => id ?? answer[0]?.id ?? null);
@@ -556,7 +561,7 @@ export default function HistoryView({
               <ProgressPanel
                 allowed={shownIds}
                 disciplineNames={disciplineNames}
-                revision={`${reload}:${runningSessionId}`}
+                revision={libraryRevision}
               />
             </div>
           )}

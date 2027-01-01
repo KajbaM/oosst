@@ -121,10 +121,15 @@ async function open(station: Station, runningSessionId: string | null = null) {
   await wait();
 }
 
-const show = (runningSessionId: string | null) =>
+const show = (runningSessionId: string | null, discardedSessionId: string | null = null) =>
   act(() =>
     root.render(
-      <HistoryView initialSessionId={null} initialShotNumber={null} runningSessionId={runningSessionId} />,
+      <HistoryView
+        initialSessionId={null}
+        initialShotNumber={null}
+        runningSessionId={runningSessionId}
+        discardedSessionId={discardedSessionId}
+      />,
     ),
   );
 
@@ -245,6 +250,22 @@ describe('NFR-USA-009 the loads of the History view', () => {
     click('Refresh');
     await wait();
     expect([...reads(), episodes()]).toEqual([2, 2, 4, 2, 2]);
+  });
+
+  it('fr_hist_001_a_discard_and_its_undo_change_the_list_of_an_open_page', async () => {
+    let stored = [session('a'), session('b')];
+    await open((path) => (path === '/api/v1/history/sessions' ? stored : library(path)));
+    const listed = () => container.querySelector('.history-library')?.textContent;
+    expect(listed()).toContain('Session a');
+    // The live session ended before, so no session runs at the discard.
+    stored = [session('b')];
+    show(null, 'a');
+    await wait();
+    expect(listed()).not.toContain('Session a');
+    stored = [session('a'), session('b')];
+    show(null);
+    await wait();
+    expect(listed()).toContain('Session a');
   });
 
   it('fr_hist_002_a_refresh_reads_the_progress_again', async () => {
