@@ -56,10 +56,8 @@ This appendix lists **every setting**, with its type, default, range, scope and 
 | `orientation.mirror_h` / `mirror_v` | bool | false | | Calib | L |
 | `calibration.scale_mode` | enum | `locked` (after the wizard; `auto` before) | locked, auto, manual | Calib | L |
 | `calibration.scale_locked_px_per_mm` | number | — | > 0 | Calib | L |
-| `calibration.scale_ema_alpha` | number | 0.05 | 0.005–0.5 | Calib | L |
 | `calibration.roll_deg` | number | 0 | −45…45 | Calib | L |
 | `calibration.zero_mm` | [x, y] | [0, 0] | ±500 | Calib | L |
-| `calibration.reference_px` | [u, v] | Image centre | Within the frame | Calib | L |
 | `calibration.nudge_step_mm` | enum | 0.5 | 0.1, 0.25, 0.5, 1, 2 | Client | L |
 | `calibration.default_scope` | enum | `from_now` | from_now, series, session | App | L |
 | `calibration.mpi_shots` | int | 5 | 3–20 | App | L |

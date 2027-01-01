@@ -179,7 +179,7 @@ impl AimTransform {
             orientation: Orientation::from_settings(orientation)?,
             raw_width_px,
             raw_height_px,
-            reference_px: calibration.reference_px,
+            reference_px: None,
             px_per_mm,
             roll_deg: calibration.roll_deg,
             zero: AimPosition {

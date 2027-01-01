@@ -32,13 +32,12 @@ const here = dirname(fileURLToPath(import.meta.url));
 /**
  * The kinds of an exemption:
  * - `flow`: another UI flow sets the value, for example the scale lock.
- * - `gap`: the product does not use a changed value yet, or a control
- *   needs a flow that does not exist yet. A control would do nothing,
- *   which A11 and AGENTS.md §8 do not permit. `openspec/GAPS.md` lists
- *   these keys.
  * - `fixed`: the key has only one permitted value.
+ *
+ * A key that no part of the product uses has no exemption: remove it from
+ * the schema (`RETIRED_KEYS`). A10 does not permit an ignored setting.
  */
-type ExemptionKind = 'flow' | 'gap' | 'fixed';
+type ExemptionKind = 'flow' | 'fixed';
 
 interface Exemption {
   kind: ExemptionKind;
@@ -111,13 +110,11 @@ function uncoveredKeys(
   );
 }
 
-const gap = (reason: string): Exemption => ({ kind: 'gap', reason });
 const flow = (reason: string): Exemption => ({ kind: 'flow', reason });
 
-const NOT_READ = 'No part of the station or the UI reads this key yet.';
 const CAMERA_STORE =
   'The Camera page sets the device, the mode and the driver controls in the camera store of the ' +
-  'equipment profile (docs/13 §7.1). The station does not read this schema key yet.';
+  'equipment profile (docs/13 §7.1).';
 const SCALE =
   'The scale lock sets this value: Lock scale in Settings → Detection, or step 4 of the ' +
   'calibration wizard (docs/10 §4.2).';
@@ -127,10 +124,6 @@ const SCALE =
  * out of this list when a control for it is added (the test refuses both).
  */
 const SETTING_EXEMPTIONS: Readonly<Record<string, Exemption>> = {
-  'calibration.reference_px': gap(
-    'No calibration flow sets a reference pixel yet. The default `null` is the image centre (docs/10 §4.3).',
-  ),
-  'calibration.scale_ema_alpha': gap(NOT_READ),
   'calibration.scale_locked_px_per_mm': flow(SCALE),
   'calibration.scale_mode': flow(SCALE),
   'camera.controls': flow(CAMERA_STORE),
@@ -228,7 +221,7 @@ describe('settings coverage (FR-SET-001)', () => {
   });
 
   it('fr_set_001_reports_a_key_without_a_control_or_an_exemption', () => {
-    const exemption = { kind: 'gap', reason: 'Nothing reads this key.' } as const;
+    const exemption = { kind: 'flow', reason: 'A wizard sets this key.' } as const;
     expect(uncoveredKeys(['a.b', 'a.c', 'd'], ['a.*'], {})).toEqual(['d']);
     expect(uncoveredKeys(['a.b', 'a.c', 'd'], ['a.b'], { d: exemption })).toEqual(['a.c']);
     expect(uncoveredKeys(['a.b'], ['a.b.c', 'b.*'], {})).toEqual(['a.b']);

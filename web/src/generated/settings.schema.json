@@ -235,21 +235,6 @@
           "x-oosst-level": "advanced",
           "x-scope": "client"
         },
-        "reference_px": {
-          "default": null,
-          "description": "Reference pixel (u0, v0); `null` uses the image centre.",
-          "items": {
-            "format": "double",
-            "type": "number"
-          },
-          "maxItems": 2,
-          "minItems": 2,
-          "type": [
-            "array",
-            "null"
-          ],
-          "x-oosst-level": "advanced"
-        },
         "roll_deg": {
           "default": 0.0,
           "format": "double",
@@ -257,14 +242,6 @@
           "minimum": -45.0,
           "type": "number",
           "x-oosst-level": "basic"
-        },
-        "scale_ema_alpha": {
-          "default": 0.05,
-          "format": "double",
-          "maximum": 0.5,
-          "minimum": 0.005,
-          "type": "number",
-          "x-oosst-level": "advanced"
         },
         "scale_locked_px_per_mm": {
           "default": null,
@@ -2462,9 +2439,7 @@
         },
         "mpi_shots": 5,
         "nudge_step_mm": 0.5,
-        "reference_px": null,
         "roll_deg": 0.0,
-        "scale_ema_alpha": 0.05,
         "scale_locked_px_per_mm": null,
         "scale_mode": "auto",
         "zero_mm": [

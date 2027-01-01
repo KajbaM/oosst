@@ -111,7 +111,7 @@ impl CalibrationParams {
             zero_mm: calibration.zero_mm,
             av_offset_us: settings.av_offset_us,
             lens: (settings.lens != LensSettings::default()).then(|| settings.lens.clone()),
-            reference_px: calibration.reference_px,
+            reference_px: None,
             camera_id: None,
         }
     }
@@ -239,7 +239,7 @@ mod tests {
             .apply_patch(&serde_json::json!({
                 "orientation": {"rotate": 180},
                 "calibration": {"scale_mode": "locked", "scale_locked_px_per_mm": 3.0,
-                    "roll_deg": 2.0, "zero_mm": [1.0, 1.5], "reference_px": [300.0, 200.0]},
+                    "roll_deg": 2.0, "zero_mm": [1.0, 1.5]},
                 "av_offset_us": -4000
             }))
             .unwrap();
@@ -249,7 +249,7 @@ mod tests {
         assert_eq!(params.scale.s_locked, Some(3.0));
         assert_eq!(params.roll_deg, 2.0);
         assert_eq!(params.zero_mm, [1.0, 1.5]);
-        assert_eq!(params.reference_px, Some([300.0, 200.0]));
+        assert_eq!(params.reference_px, None);
         assert_eq!(params.av_offset_us, -4000);
         assert_eq!(params.lens, None);
     }
