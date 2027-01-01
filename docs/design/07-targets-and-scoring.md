@@ -145,12 +145,15 @@ w_um   = R_(n_top−1) − R_(n_top)                        // uniform ring radi
 Stop_um = S_(n_top)
 if score_int == 0:  tenths = 0                          // displayed "0.0"
 else:               tenths = floor( (10·n_top·w_um + 10·(Stop_um − d_um)) / w_um )   // integer floor division
+                    tenths = clamp(tenths, 10·score_int, 10·score_int + 9)
                     tenths = min(tenths, max_tenths)    // 109 → 10.9
 score_dec = tenths / 10   (store `tenths` as an integer; format with one decimal)
 ```
 For n_top = 10 the numerator is `100·w_um + 10·(S10_um − d_um)`.
 
 Mathematically this is `score_dec = floor₀.₁(10 + (S10 − d)/w)`, capped at 10.9. For ISSF 10 m AR, 10 m AP and 50 m Rifle, S10 = w, which gives the well-known `floor₀.₁(11 − d/w)`. The construction guarantees `floor(score_dec) == score_int` for every scoring shot.
+
+*Added 2027-01-01 (`decimal-in-its-ring`):* the limit to the ring of the integer score applies to each decimal model. It does not change a score of an ISSF target. It is necessary for custom targets: a highest ring below 10, skipped ring scores, and ring steps that use the ±0.05 mm tolerance (§3).
 
 > **Open question Q-SCO-1.** On the 25 m targets, S10 ≠ w: the 10-ring radius plus the projectile radius differs from the ring step. The linear model then gives 10.9 for d ≤ 5.3 mm (precision) and d ≤ 16.8 mm (rapid fire). The ISSF "Rules for Paper Target Scoring" annex and EST vendor documentation were not available to confirm how electronic targets subdivide the 10 ring there. The model is kept configurable (`decimal.model`: `linear` | `equal_tenths_of_10band`). **`equal_tenths_of_10band`** divides the top ring's zone [0, S10] into ten equal parts: for the top ring, `tenths = 10·n_top + min(9, floor(10·(Stop_um − d_um) / Stop_um))`; all other rings use `linear`. Pistol qualification is scored in integers, so this only affects decimal displays and the 25 m finals hit/miss mode.
 

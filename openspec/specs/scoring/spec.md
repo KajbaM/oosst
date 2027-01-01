@@ -48,7 +48,7 @@ Priority: M (Must) · Milestone: M1 · Ref: 07 §4.1 · Origin: `docs/archive/04
 - **THEN** no shot scores the ring 10: a shot at 0 mm scores 9 (9.7), at 3.75 mm 9, at 8.75 mm 8 and at 8.751 mm 0 (miss), and the live distance graph has no reference line for the ring 10
 
 ### Requirement: FR-SCO-003 Decimal scoring (linear and per-band models), truncated and capped
-The core SHALL give the decimal score in integer tenths with the `linear`, `per_band` or `equal_tenths_of_10band` model of docs/07 §4.2–4.3, truncated (never rounded), capped at `decimal.max_tenths`, and 0 for a miss. The core SHALL refuse coordinates that are not finite.
+The core SHALL give the decimal score in integer tenths with the `linear`, `per_band` or `equal_tenths_of_10band` model of docs/07 §4.2–4.3, truncated (never rounded), limited to the ring of the integer score, capped at `decimal.max_tenths`, and 0 for a miss. The core SHALL refuse coordinates that are not finite.
 
 Priority: M (Must) · Milestone: M1 · Ref: 07 §4.2–4.3 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -63,6 +63,11 @@ Priority: M (Must) · Milestone: M1 · Ref: 07 §4.2–4.3 · Origin: `docs/arch
 #### Scenario: Equal tenths of the top band
 - **WHEN** the 25 m precision target uses `equal_tenths_of_10band` with a 5.6 mm projectile
 - **THEN** the core gives 109 at 0 mm, 105 at 13.9 mm, 100 at 27.8 mm, and the linear values 99 at 27.801 mm and 90 at 52.8 mm
+
+#### Scenario: Decimal score in the ring of the integer score
+- **WHEN** a custom target has the rings 5, 4 and 3 with the diameters 20, 30 and 40 mm and `max_tenths` 109, and the core scores a shot at 0 mm with a 4.5 mm projectile
+- **THEN** each decimal model gives 59 tenths for the integer score 5
+- **AND** the decimal score divided by 10 is the integer score at each distance, also for the ring scores 10, 8 and 6, and for ring steps of 8.00 mm and 8.05 mm
 
 #### Scenario: Coordinates that are not finite
 - **WHEN** the core scores a shot with the x coordinate NaN

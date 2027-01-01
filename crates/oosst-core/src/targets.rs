@@ -431,6 +431,40 @@ mod tests {
         assert_eq!(tenths(32.251), 0);
     }
 
+    /// docs/07 §4.2: the decimal score of a shot is in the ring of its
+    /// integer score, also when the highest ring is not 10, when the steps
+    /// use the ±0.05 mm tolerance, and when the target has no odd rings.
+    #[test]
+    fn fr_sco_003_decimal_score_stays_in_the_ring_of_the_integer_score() {
+        let rings: [&[(u8, f64)]; 4] = [
+            &[(5, 20.0), (4, 30.0), (3, 40.0)],
+            &[(10, 11.5), (9, 27.5), (8, 43.6)],
+            &[(10, 11.5), (9, 27.5), (8, 43.4), (7, 59.4)],
+            &[(10, 20.0), (8, 40.0), (6, 60.0)],
+        ];
+        for rings in rings {
+            for model in ["linear", "per_band", "equal_tenths_of_10band"] {
+                let mut value = custom();
+                value["decimal"]["model"] = json!(model);
+                value["rings"] = rings
+                    .iter()
+                    .map(|(score, diameter)| json!({"score": score, "diameter_mm": diameter}))
+                    .collect();
+                let target = Target::load(&value.to_string()).unwrap();
+                for d_um in 0..35_000 {
+                    let d_mm = f64::from(d_um) / 1000.0;
+                    let score = score_shot(&target, d_mm, 0.0, 4.5).unwrap();
+                    assert_eq!(
+                        score.score_tenths / 10,
+                        u16::from(score.score_int),
+                        "{model} {rings:?}: {d_mm} mm gives {} tenths",
+                        score.score_tenths
+                    );
+                }
+            }
+        }
+    }
+
     /// Inward gauging (docs/07 §4): S_n = R_n − r_p. Here r_p = 2.25 mm,
     /// so S10 = 2.75, S9 = 12.75 and S8 = 27.75 mm.
     #[test]

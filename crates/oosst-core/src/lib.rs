@@ -284,7 +284,11 @@ fn decimal_score(
         }
         _ => linear(),
     };
-    tenths.clamp(0, i64::from(target.decimal.max_tenths)) as u16
+    // The decimal score stays in the ring of the integer score, also for a
+    // highest ring below 10, skipped ring scores and steps in the tolerance.
+    tenths
+        .clamp(integer_tenths, integer_tenths + 9)
+        .min(i64::from(target.decimal.max_tenths)) as u16
 }
 
 #[cfg(test)]
