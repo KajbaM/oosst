@@ -75,12 +75,16 @@ const JSON_SESSION_ID: [(&str, &str); 2] = [
 pub const ACTIVE: &str = "The session is active in Live. End the session, then replace it.";
 
 /// The conflict choice of an import (FR-DATA-005, docs/16 §7).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum OnConflict {
     /// A different stored session gives the `conflict` answer.
     Ask,
     /// The file overwrites the stored session.
     Replace,
+    /// The file overwrites the stored session only while the session has
+    /// this `updated_utc` and is not deleted. Each other state, also a
+    /// library without the session, gives the `conflict` answer (FR-HUB-007).
+    Update(String),
     /// The file becomes a new session with new ids (Q-DATA-12).
     Copy,
 }
@@ -539,17 +543,29 @@ fn import_attached(
     on_conflict: OnConflict,
 ) -> Result<Value, String> {
     adopt_profiles(connection)?;
-    let exists = connection
-        .query_row("SELECT 1 FROM main.session WHERE id=?1", [id], |_| Ok(()))
+    let stored: Option<(String, String)> = connection
+        .query_row(
+            "SELECT status,updated_utc FROM main.session WHERE id=?1",
+            [id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
         .optional()
-        .map_err(error)?
-        .is_some();
-    if exists {
+        .map_err(error)?;
+    let exists = stored.is_some();
+    if !exists && matches!(on_conflict, OnConflict::Update(_)) {
+        return Ok(json!({"status": "conflict", "id": id, "deleted": true}));
+    }
+    if let Some((status, updated)) = stored {
         keep_physiology(connection, id)?;
         if digest(connection, "main", id)? == digest(connection, "src", id)? {
             return Ok(json!({"status": "identical", "id": id}));
         }
-        if on_conflict == OnConflict::Ask {
+        let ask = match &on_conflict {
+            OnConflict::Ask => true,
+            OnConflict::Update(known) => status == "discarded" || updated != *known,
+            OnConflict::Replace | OnConflict::Copy => false,
+        };
+        if ask {
             return Ok(json!({
                 "status": "conflict",
                 "id": id,

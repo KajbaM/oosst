@@ -428,7 +428,8 @@ async fn run_command(
                 && matches!(
                     job,
                     StoredJob::Import {
-                        on_conflict: history::archive::OnConflict::Replace,
+                        on_conflict: history::archive::OnConflict::Replace
+                            | history::archive::OnConflict::Update(_),
                         ..
                     }
                 );

@@ -262,7 +262,7 @@ enum Step {
 /// Decides the step for a session with `updated_utc` = `listed` on the
 /// station.
 fn plan(listed: &str, journal: Option<&Entry>, copy: &Copy) -> Step {
-    let (stored, journal) = match (copy, journal) {
+    let journal = match (copy, journal) {
         (Copy::Deleted, _) => return Step::Skip,
         (Copy::None, None) => return Step::Import(OnConflict::Ask),
         // The user deleted the copy. After a conflict, this is the choice
@@ -271,15 +271,17 @@ fn plan(listed: &str, journal: Option<&Entry>, copy: &Copy) -> Step {
         (Copy::None, Some(_)) => return Step::Import(OnConflict::Ask),
         (Copy::Stored(stored), None) if stored == listed => return Step::Adopt,
         (Copy::Stored(_), None) => return Step::Import(OnConflict::Ask),
-        (Copy::Stored(stored), Some(entry)) => (stored, entry),
+        (Copy::Stored(_), Some(entry)) => entry,
     };
     if journal.station_utc == listed {
-        Step::Skip
-    } else if journal.hub_utc.as_ref() == Some(stored) {
-        Step::Import(OnConflict::Replace)
-    } else {
-        Step::Import(OnConflict::Ask)
+        return Step::Skip;
     }
+    // The import compares the copy with the journal, because the user can
+    // change or delete the copy during the download.
+    Step::Import(match &journal.hub_utc {
+        Some(known) => OnConflict::Update(known.clone()),
+        None => OnConflict::Ask,
+    })
 }
 
 /// Runs `read` on the library of the hub in a blocking task.
@@ -460,7 +462,7 @@ async fn collect_station(state: &AppState, discovery: &Discovery, station_id: &s
 
 /// Does the step of one listed session. Returns the new journal entry and
 /// the import status, or `None` when nothing changed.
-async fn collect(
+pub(crate) async fn collect(
     state: &AppState,
     stats: &CollectStats,
     history: &Arc<HistoryStore>,
@@ -490,8 +492,12 @@ async fn collect(
         let _file = stats.files.acquire().await.map_err(|e| e.to_string())?;
         collect_session(state, station, id, on_conflict).await?
     };
-    let copy = match copy_of(history, id).await? {
-        Copy::Stored(copy) if status != "conflict" => Some(copy),
+    let copy = match (copy_of(history, id).await?, status.as_str()) {
+        (Copy::Stored(_), "conflict") => None,
+        // The user deleted the copy during the download. The journal stays,
+        // so the next pass does not bring the session back.
+        (_, "conflict") => return Ok(None),
+        (Copy::Stored(copy), _) => Some(copy),
         _ => None,
     };
     Ok(Some((entry(copy), status)))
@@ -615,6 +621,8 @@ mod tests {
         };
         let stored = |utc: &str| Copy::Stored(utc.to_owned());
         let ask = Step::Import(OnConflict::Ask);
+        // The import refuses a copy with another version than "h1".
+        let update = Step::Import(OnConflict::Update("h1".to_owned()));
         let collected = entry(Some("h1"));
         let conflict = entry(None);
         for (name, listed, journal, copy, step) in [
@@ -627,12 +635,19 @@ mod tests {
                 "s2",
                 Some(&collected),
                 stored("h1"),
-                Step::Import(OnConflict::Replace),
+                update.clone(),
             ),
             (
                 "corrected on both",
                 "s2",
                 Some(&collected),
+                stored("h2"),
+                update,
+            ),
+            (
+                "open conflict, then corrected",
+                "s2",
+                Some(&conflict),
                 stored("h2"),
                 ask.clone(),
             ),

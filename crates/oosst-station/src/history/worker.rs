@@ -203,7 +203,7 @@ impl Writer {
             Op::TargetDelete(id) => custom_targets::delete(&self.connection, id),
             Op::Import(path, id, on_conflict) => {
                 self.forget_all();
-                let answer = archive::import(&mut self.connection, path, id, *on_conflict)?;
+                let answer = archive::import(&mut self.connection, path, id, on_conflict.clone())?;
                 self.recompute_import(&answer);
                 Ok(answer)
             }
