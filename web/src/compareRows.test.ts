@@ -57,6 +57,23 @@ describe('FR-HIST-005 session compare', () => {
     expect(rows.find((row) => row.key === 'mr')).toMatchObject({ a: 4, b: 4, diff: 0 });
   });
 
+  it('fr_hist_005 each value has the decimals of the session info and its unit', () => {
+    const a = { ...stats(985, 6), timing: { duration_s: 61.25, interval_stability_pct: 90.1 } };
+    const text = (mode: 'decimal' | 'integer') =>
+      compareRows(a as unknown as SessionStatistics, stats(950, 7.5), ['aiming_time_s', 'p10_0'], mode).map(
+        (row) => [row.label, row.a === null ? '--' : row.text(row.a)],
+      );
+    const shown = new Map(text('decimal') as [string, string][]);
+    expect(shown.get('Shots')).toBe('10');
+    expect(shown.get('Total')).toBe('98.5');
+    expect(shown.get('Inner tens')).toBe('2');
+    expect(shown.get('Shooting time (s)')).toBe('61.3');
+    expect(shown.get('Interval stability (%)')).toBe('90.1');
+    expect(shown.get('Aiming time (s)')).toBe('6.00');
+    expect(shown.has('10.0 hold (%)')).toBe(true);
+    expect(compareRows(stats(950, 1), stats(940, 1), [], 'integer')[1].text(95)).toBe('95');
+  });
+
   it('fr_hist_005 the difference of two directions is the shortest turn', () => {
     const side = (mean: number): SessionStatistics => ({
       ...stats(985, null),

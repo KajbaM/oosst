@@ -135,6 +135,10 @@ Priority: S (Should) · Milestone: M8 · Ref: 11 §6 · Origin: `docs/archive/04
 - **WHEN** the visible metric `aiming_time_s` has the means 6.0 s in A and 7.5 s in B
 - **THEN** the panel shows 6.0, 7.5 and −1.5 for `aiming_time_s`
 
+#### Scenario: Units and decimals
+- **WHEN** the panel shows the number of shots, the total, the shooting time and a metric (`web/src/compareRows.test.ts`, `web/e2e/sessionCompare.spec.ts`)
+- **THEN** a number of shots has no decimals, each other value has the decimals of the session info, and the name of a value has its unit, for example `Shooting time (s)`
+
 #### Scenario: Difference of directions
 - **WHEN** the metric `dir_deg` has the means 10° in A and 350° in B (`web/src/compareRows.test.ts`)
 - **THEN** the difference is +20°, the shortest turn from B to A

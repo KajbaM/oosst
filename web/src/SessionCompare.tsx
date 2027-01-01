@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { session_statistics_json } from '../pkg/oosst_wasm';
 import { requestJson } from './api';
 import { useAnalysisPreferences, type MetricCollection } from './analysisPreferences';
-import { compareRows } from './compareRows';
+import { compareRows, type CompareRow } from './compareRows';
 import { statisticsShotsJson } from './GroupStatistics';
 import { t } from './i18n';
 import SessionOptions from './SessionOptions';
@@ -12,7 +12,6 @@ import { useScoreMode, type ScoreMode } from './scoreMode';
 import { resultShots } from './shotNumbers';
 import type { Shot } from './types';
 import { useLoad } from './useLoad';
-import { fixed } from './decimalText';
 
 /** The statistics of the result shots, as the session info shows them (FR-SCO-005). */
 function statistics(
@@ -42,9 +41,9 @@ async function readSide(path: string, controlMs: number, signal: AbortSignal): P
   return { shots: detail.snapshot.shots, rows: Array.isArray(metrics.rows) ? metrics.rows : [] };
 }
 
-const show = (value: number | null) => (value === null ? '--' : fixed(value, 2));
-const signed = (value: number | null) => {
-  const text = show(value);
+const show = (row: CompareRow, value: number | null) => (value === null ? '--' : row.text(value));
+const signed = (row: CompareRow) => {
+  const text = show(row, row.diff);
   return Number(text) > 0 ? `+${text}` : text;
 };
 
@@ -80,7 +79,7 @@ export default function SessionCompare({
     if (!other) return null;
     const a = statistics(shots, rows, scoreMode);
     const b = statistics(other.shots, other.rows, scoreMode);
-    return a && b ? compareRows(a, b, preferences.visible_metrics) : null;
+    return a && b ? compareRows(a, b, preferences.visible_metrics, scoreMode) : null;
   }, [shots, rows, other, preferences.visible_metrics, scoreMode]);
   return (
     <section className="session-compare" aria-label={t('compare.title')} data-rows={table?.length ?? 0}>
@@ -119,9 +118,9 @@ export default function SessionCompare({
               {table.map((row) => (
                 <tr key={row.key} data-key={row.key}>
                   <td>{row.label}</td>
-                  <td>{show(row.a)}</td>
-                  <td>{show(row.b)}</td>
-                  <td>{signed(row.diff)}</td>
+                  <td>{show(row, row.a)}</td>
+                  <td>{show(row, row.b)}</td>
+                  <td>{signed(row)}</td>
                 </tr>
               ))}
             </tbody>
