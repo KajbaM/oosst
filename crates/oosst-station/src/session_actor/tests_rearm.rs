@@ -182,6 +182,25 @@ fn fr_trk_002_loss_of_held_trace_reaches_the_clients() {
     assert_eq!(client.episode_start_us(), Some(6_110_000));
 }
 
+/// Scenario "Late frames of a loss give its start": a loaded host reports a
+/// stall 500 ms after the last frame, and then the delayed frames come. The
+/// aim was away for 1600 ms, so the next shot counts on the station, and a
+/// browser starts the same trace.
+#[test]
+fn fr_trk_002_a_stall_before_the_loss_rearms_the_trace() {
+    let mut rig = Rig::new();
+    rig.frames(0, 3_000_000, true);
+    rig.shot(3_000_000).expect("first shot");
+    rig.frames(3_000_000, 4_600_000, true);
+    rig.actor.report_tracking_lost(5_100_000);
+    rig.frames(4_600_000, 6_200_000, false);
+    rig.frames(6_200_000, 7_500_000, true);
+    rig.shot(7_500_000).expect("the next shot counts");
+    assert_eq!(rig.actor.snapshot.shots[1].episode_start_us, 6_200_000);
+    let client = client_trace(&mut rig);
+    assert_eq!(client.episode_start_us(), Some(6_200_000));
+}
+
 /// Scenario "A trace too short for an episode ends": one wrong detection,
 /// then no target for 10 s. The next aim does not continue this trace.
 #[test]

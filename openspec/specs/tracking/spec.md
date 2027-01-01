@@ -39,6 +39,10 @@ Priority: M (Must) · Milestone: M2 · Ref: 08 §7 · Origin: `docs/archive/04-f
 - **WHEN** the trace is held, the camera sees no target for 1510 ms with `trace.outside_hold_ms` = 1500, and the aim then comes back (`fr_trk_002_loss_of_held_trace_reaches_the_clients`)
 - **THEN** the station sends `tracking_lost` with the time of the first frame without a target, and the live trace of a client starts at the same sample as the trace of the station
 
+#### Scenario: Late frames of a loss give its start
+- **WHEN** the trace is held, a loaded host reports a camera stall 500 ms after the last frame, and the delayed frames then show that the target was lost for 1600 ms (`fr_trk_002_a_stall_before_the_loss_rearms_the_trace`)
+- **THEN** the loss counts from its first frame, not from the report of the stall, and the next shot is accepted
+
 #### Scenario: A trace too short for an episode ends after a loss
 - **WHEN** the camera sees an aim in one frame, then no target for 10 s, and then the aim up to a shot (`fr_trk_002_trace_without_an_episode_ends_after_a_loss`)
 - **THEN** the trace of the shot starts at the return of the aim, not at the single frame
