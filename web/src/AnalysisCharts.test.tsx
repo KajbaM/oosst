@@ -2,7 +2,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import type uPlot from 'uplot';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DatePlot, dateLabels } from './AnalysisCharts';
+import { DatePlot, dateLabels, Plot } from './AnalysisCharts';
 
 /**
  * FR-HIST-002 (change `history-progress-tab`): the progress chart has a
@@ -147,5 +147,29 @@ describe('FR-HIST-002 legend', () => {
     );
     expect(charts.at(-1)!.series[1].stroke).toBe('rgb(1, 2, 3)');
     document.documentElement.style.removeProperty('--chart-progress');
+  });
+});
+
+describe('FR-REP-006 the axes of a chart', () => {
+  it('fr_rep_006_each_axis_has_its_name_and_unit_and_equal_decimals', () => {
+    const series = [{ label: 'Score / Aiming time', values: [9.8, 10.2], color: '#29a34a' }];
+    act(() =>
+      root.render(
+        <Plot
+          label="Correlation"
+          x={[2.9, 3.1]}
+          xTitle="Aiming time (s)"
+          yTitle="Score"
+          series={series}
+          bars={false}
+        />,
+      ),
+    );
+    const { axes, series: shown } = charts.at(-1)!;
+    expect(axes!.map((axis) => axis.label)).toEqual(['Aiming time (s)', 'Score']);
+    // The legend names the value of the x axis too.
+    expect(shown[0].label).toBe('Aiming time (s)');
+    const values = axes![0].values as (...args: unknown[]) => string[];
+    expect(values({}, [2.9, 3, 3.1], 0, 0, 0.1)).toEqual(['2.9', '3.0', '3.1']);
   });
 });

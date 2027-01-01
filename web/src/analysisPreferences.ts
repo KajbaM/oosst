@@ -104,6 +104,12 @@ const SCORE_TENTHS = '0.1 ring';
 /** The unit of a metric as the page shows it. A score has no unit. */
 export const shownUnit = (unit: string) => (unit === SCORE_TENTHS ? '' : unit);
 
+/** The name of a metric with its unit, for the axis of a chart; `null` for a key that is no metric. */
+export function metricTitle(key: string): string | null {
+  const metric = metricDefinitions().find((definition) => definition.key === key);
+  return metric ? `${metric.label}${metric.unit && ` (${metric.unit})`}` : null;
+}
+
 export function formatMetric(value: unknown, unit: string) {
   const text = formatMetricValue(value, unit);
   const shown = shownUnit(unit);

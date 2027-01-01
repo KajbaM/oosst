@@ -168,7 +168,7 @@ function LanePlot({
           },
         ],
         series: [
-          { value: legendNumber },
+          { label: t('scopeGraphs.timeAxis'), value: legendNumber },
           ...lane.series.map((series) => ({
             label: series.label,
             value: legendNumber,

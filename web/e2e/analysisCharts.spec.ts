@@ -178,6 +178,7 @@ test('FR-REP-006 FR-MET-006 History charts: correlation, histogram, score by aim
   await expect(charts).toHaveAttribute('data-points', '7');
   await expect(charts.locator('.analysis-charts-caption')).toContainText('r = 1.000');
   await expect(charts.locator('.analysis-charts-caption')).toContainText('n = 7');
+  await expect(charts.locator('.u-legend .u-label').first()).toHaveText('Aiming time (s)');
   // A scope with fewer shots than the minimum n has no line.
   await page
     .getByRole('region', { name: 'Session statistics dashboard' })

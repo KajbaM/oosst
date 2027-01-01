@@ -259,6 +259,10 @@ Priority: M (Must) · Milestone: M8 · Ref: 13 §6.3 · Origin: `docs/archive/04
 - **WHEN** the time axis of a graph has a tick at each 0.25 s (`web/src/chartNumbers.test.ts`)
 - **THEN** the labels are `-0.50`, `-0.25`, `0.00` and `0.25`: each label shows its value without a round-off
 
+#### Scenario: Names and units of the axes
+- **WHEN** the Charts panel or the Scope graphs panel shows a chart (`web/src/AnalysisCharts.test.tsx`, `web/e2e/analysisCharts.spec.ts`)
+- **THEN** each axis has the name of its value with the unit, for example `Aiming time (s)`, the legend uses the same name, and all ticks of an axis have the same number of decimals
+
 #### Scenario: Too few shots for a correlation
 - **WHEN** the scope has fewer valid shots than `analysis.min_n_correlation`
 - **THEN** the scatter shows the points without a regression line, and the caption says that at least that number of shots is needed

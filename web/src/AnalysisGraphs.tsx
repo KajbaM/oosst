@@ -68,7 +68,7 @@ function Chart({
           },
         ],
         series: [
-          { value: legendNumber },
+          { label: xLabel, value: legendNumber },
           ...data.series.map((series) => ({
             label: series.label,
             stroke: canvasColor(series.color),

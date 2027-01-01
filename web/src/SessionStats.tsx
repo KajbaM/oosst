@@ -10,6 +10,7 @@ import type { MetricCollection } from './analysisPreferences';
 import { useAppSetting } from './appSettings';
 import { scopeOptions, scopedShots } from './statsScope';
 import { namesPhase, phaseText, recordLabel } from './shotNumbers';
+import { formatDuration } from './diagnostics';
 import { average, seriesMark, type MetricAggregate, type SessionStatistics } from './sessionStatistics';
 import StatsTrend, { type TrendData } from './StatsTrend';
 import type { SessionSummary, Shot } from './types';
@@ -261,7 +262,11 @@ export default function SessionStats({
     [
       'duration',
       t('stats.info.duration'),
-      statistics.timing ? t('stats.info.seconds', { value: statistics.timing.duration_s.toFixed(1) }) : '--',
+      !statistics.timing
+        ? '--'
+        : statistics.timing.duration_s < 60
+          ? t('stats.info.seconds', { value: statistics.timing.duration_s.toFixed(1) })
+          : formatDuration(statistics.timing.duration_s),
     ],
     [
       'time_per_shot',

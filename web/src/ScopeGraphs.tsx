@@ -166,14 +166,20 @@ export default function ScopeGraphs({
       : [];
   const seconds = (curves?.offsets_ms ?? []).map((offset) => offset / 1000);
   let caption = '';
-  let plot: { x: number[]; series: Parameters<typeof Plot>[0]['series']; bars: boolean } = {
+  const time = t('scopeGraphs.timeAxis');
+  const score = t('stats.score');
+  let plot: Omit<Parameters<typeof Plot>[0], 'label'> = {
     x: [],
+    xTitle: '',
+    yTitle: '',
     series: [],
     bars: false,
   };
   if (tab === 'distance' && curves) {
     plot = {
       x: seconds,
+      xTitle: time,
+      yTitle: t('scopeGraphs.distanceAxis'),
       series: [
         { label: t('scopeGraphs.r'), values: curves.r_mm, color: 'var(--series-teal)', line: true },
         { label: t('analysis.x'), values: curves.x_mm, color: 'var(--series-blue)', line: true },
@@ -187,6 +193,8 @@ export default function ScopeGraphs({
     const range = coordinationRange(curves.offsets_ms);
     plot = {
       x: seconds,
+      xTitle: time,
+      yTitle: t('scopeGraphs.distanceAxis'),
       series: [
         { label: t('scopeGraphs.r'), values: curves.r_mm, color: 'var(--series-teal)', line: true },
         {
@@ -210,6 +218,8 @@ export default function ScopeGraphs({
   } else if (tab === 'shift' && scope) {
     plot = {
       x: scope.shift.offsets_ms,
+      xTitle: t('scopeGraphs.shiftAxis'),
+      yTitle: t('scopeGraphs.meanScore'),
       series: [
         {
           label: t('scopeGraphs.meanScore'),
@@ -224,6 +234,8 @@ export default function ScopeGraphs({
   } else if (tab === 'speed' && curves) {
     plot = {
       x: seconds,
+      xTitle: time,
+      yTitle: t('scopeGraphs.speedAxis'),
       series: [
         { label: t('analysis.speed'), values: curves.speed_mm_s, color: 'var(--series-blue)', line: true },
         ...modelSeries((m) => m.curves.speed_mm_s),
@@ -234,6 +246,8 @@ export default function ScopeGraphs({
     const bars = intervalBars(shots, scoreMode);
     plot = {
       x: bars.map((bar) => bar.x),
+      xTitle: t('analysis.sessionTimeS'),
+      yTitle: score,
       series: [
         {
           label: t('scopeGraphs.ten'),
@@ -251,6 +265,8 @@ export default function ScopeGraphs({
   } else if (tab === 'probability' && chance) {
     plot = {
       x: chance.shares.map((share) => share.score),
+      xTitle: score,
+      yTitle: t('scopeGraphs.share'),
       series: [
         {
           label: t('scopeGraphs.share'),
@@ -308,7 +324,7 @@ export default function ScopeGraphs({
         </p>
       )}
       {caption && <p className="analysis-charts-caption">{caption}</p>}
-      <Plot label={t(`scopeGraphs.tab.${tab}`)} x={plot.x} series={plot.series} bars={plot.bars} />
+      <Plot label={t(`scopeGraphs.tab.${tab}`)} {...plot} />
     </section>
   );
 }
