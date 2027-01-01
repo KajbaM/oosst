@@ -2,13 +2,11 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { kind_centers_json } from '../pkg/oosst_wasm';
 import { accessOf, allows, controls, settingsSections } from './access';
 import ReadinessIndicator from './ReadinessIndicator';
-import { readinessLine, acceptsShotEdits, sessionRuns, topBarIndicator } from './readiness';
-import { useReadiness } from './readinessPoll';
-import { errorMessage, requestJson } from './api';
+import { acceptsShotEdits, sessionRuns } from './readiness';
+import { errorMessage } from './api';
 import { useAppSettings } from './appSettings';
 import CameraSettings from './CameraSettings';
 import DiagnosticsView from './DiagnosticsView';
-import { formatBytes } from './diagnostics';
 import { HiddenSettingsGroup } from './uiMode';
 import HistoryView from './HistoryView';
 import ToolsView from './tools/ToolsView';
@@ -52,9 +50,8 @@ import {
   type RejectedTrigger,
 } from './liveStation';
 import type { StreamStatus } from './stream';
-import { missingForCamera } from './SessionInputSource';
 import ZeroProposalCard from './ZeroProposalCard';
-import StartGuide, { DemoNotice, useGuideHidden } from './StartGuide';
+import StartGuide, { DemoNotice } from './StartGuide';
 import NewSessionDialog from './NewSessionDialog';
 import { useNewSession } from './useNewSession';
 import SessionControls from './SessionControls';
@@ -71,7 +68,7 @@ import TopBar from './TopBar';
 import { useSignalChoice } from './SignalOutput';
 import SensorValues from './sensors/SensorValues';
 import { SENSOR_VALUES_VIEW } from './sensors/sensorView';
-import type { AimPoint, CameraSettingsSnapshot, Snapshot, Shot, Target } from './types';
+import type { AimPoint, Snapshot, Target } from './types';
 
 import { withProjectile } from './targetFace';
 import { useLatest } from './useLatest';
@@ -79,6 +76,8 @@ import { useLiveMetrics } from './useLiveMetrics';
 import { useLiveNotices } from './useLiveNotices';
 import { useTraceTracking } from './useTraceTracking';
 import { useNow } from './useNow';
+import { useStartState } from './useStartState';
+import { useStationCommands } from './useStationCommands';
 import { useLoad } from './useLoad';
 import { useStateOf } from './useStateOf';
 
@@ -294,57 +293,20 @@ export default function App() {
     station.current?.setShots({ shots: activeShots, centers: kindCenters, nextKind });
   }, [activeShots, kindCenters, nextKind]);
 
-  async function command(name: string, args: Record<string, unknown> = {}) {
-    setError('');
-    try {
-      const sessionData = await requestJson<Snapshot>('/api/v1/session/action', {
-        method: 'POST',
-        body: JSON.stringify({ name, args }),
-      });
-      station.current?.accept(sessionData);
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : t('app.stationCommandFailed'));
-    }
-  }
-
-  // Stable callback so the memoised shot table does not re-render per frame.
-  const commandRef = useLatest(command);
-  const editShot = useMemo(
-    () => (name: 'shot.delete' | 'shot.restore', shotId: number) =>
-      void commandRef.current(name, { shot_id: shotId }),
-    [commandRef],
-  );
-  const excludeShot = useMemo(
-    () => (shot: Shot, excluded: boolean) =>
-      void commandRef.current(excluded ? 'shot.exclude' : 'shot.include', {
-        shot_id: shot.id ?? shot.number - 1,
-      }),
-    [commandRef],
-  );
+  // Before the first answer there is no name: another name would be wrong.
+  const targetName =
+    targets.find((item) => item.id === snapshot.target_id)?.name ?? face?.name ?? snapshot.target_id;
+  const { command, editShot, excludeShot, recordCameraShot, sendCommand } = useStationCommands({
+    station,
+    targetId: snapshot.target_id,
+    targetName,
+    setError,
+  });
 
   /** Leaves the demo for the camera setup (FR-UI-010). */
   function setUpCamera() {
     if (sessionRuns(snapshot)) void command('session.end');
     openSettings('camera');
-  }
-
-  async function recordCameraShot() {
-    setError('');
-    try {
-      const settings = await requestJson<CameraSettingsSnapshot>('/api/v1/settings');
-      const cameraId = settings.selected_device_id;
-      if (!cameraId) throw new Error(t('app.selectCameraSettingsFirst'));
-      if (!settings.calibrations[`${cameraId}|${snapshot.target_id}`]) {
-        throw new Error(t('app.lockCameraScaleSettings', { targetName }));
-      }
-      const sessionData = await requestJson<Snapshot>('/api/v1/session/camera-shot', {
-        method: 'POST',
-        body: JSON.stringify({}),
-      });
-      station.current?.accept(sessionData);
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : t('app.cameraShotCaptureFailed'));
-    }
   }
 
   const lastShot = activeShots.at(-1);
@@ -365,9 +327,6 @@ export default function App() {
     metricPatches,
   );
   const actions = snapshot.actions;
-  // Before the first answer there is no name: another name would be wrong.
-  const targetName =
-    targets.find((item) => item.id === snapshot.target_id)?.name ?? face?.name ?? snapshot.target_id;
   // After a target swap, the target shows only the shots on this face.
   const faceShots = useMemo(
     () => shotsOnFace(activeShots, snapshot.faces, snapshot.target_id),
@@ -447,37 +406,12 @@ export default function App() {
     }
   });
 
-  // FR-PRO-003: the readiness of the target of the last session, when no session runs.
-  const noSession = !sessionRuns(snapshot);
-  // After a start of the station there is no last session: the last session
-  // of this browser gives the target (FR-SES-012).
-  const targetInUse = snapshot.session_id ? snapshot.target_id : (memory?.targetId ?? snapshot.target_id);
-  const readiness = useReadiness(noSession && targetInUse ? targetInUse : null);
-  const readinessIndicator = topBarIndicator({
-    sessionRuns: !noSession,
-    inputMode: snapshot.input_mode,
-    readiness: readiness.readiness,
-    error: Boolean(readiness.error),
+  const { noSession, targetInUse, readiness, readinessIndicator, guide, line } = useStartState({
+    snapshot,
+    rememberedTarget: memory?.targetId,
+    live: view === 'live',
+    mayStart: can('session.new') && controlAccess.calibrationWizard,
   });
-  // FR-UI-010: before the first session, a station without a complete camera
-  // setup shows the start guide. It tells the next step, so there is no line.
-  // A station with simulated devices is ready, and its guide offers the demo.
-  const [guideHidden] = useGuideHidden();
-  const missing = readiness.readiness ? missingForCamera(readiness.readiness).length : 0;
-  const guide =
-    !guideHidden &&
-    !snapshot.session_id &&
-    can('session.new') &&
-    controlAccess.calibrationWizard &&
-    readiness.readiness !== null &&
-    (missing > 0 || readiness.readiness.calibration.simulated)
-      ? readiness.readiness
-      : null;
-  // FR-PRO-003: a failed item gives one Live banner line with one "Open settings".
-  const line =
-    view === 'live' && (!guide || missing === 0) && readiness.readiness
-      ? readinessLine(readiness.readiness, formatBytes)
-      : null;
   const banners = pageBanners({
     view,
     station: stationBanners({
@@ -525,11 +459,6 @@ export default function App() {
       setView('history');
     },
   };
-  /** A command of a Coach panel. It fails when the station is not connected. */
-  const sendCommand = (name: string, args: Record<string, unknown>) =>
-    station.current
-      ? station.current.stream.command(name, args)
-      : Promise.reject(new Error(t('app.stationNotConnected')));
   const cameraId = status.doc?.camera.selected_device_id ?? null;
   const liveGraphsProps: CoachPanelContext['liveGraphs'] = { controlMs: analysisPreferences.control_ms };
   const sessionControls = (
