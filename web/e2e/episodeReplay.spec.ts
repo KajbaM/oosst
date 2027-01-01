@@ -71,7 +71,9 @@ const episodeRows = [
     stored: 1,
     metrics: {
       duration_s: 2.5,
-      last: { hold_mr_mm: 1.25, hold_ratio_pct: 80, hold_freq_hz: 2.4 },
+      control_ms: 1000,
+      last: { hold_mr_mm: 27.5, hold_ratio_pct: 9, hold_freq_hz: 1 },
+      steadiest: { hold_mr_mm: 1.25, hold_ratio_pct: 80, hold_freq_hz: 2.4 },
       whole: { hold_mr_mm: 1.5 },
     },
   },
@@ -86,7 +88,9 @@ const episodeRows = [
     stored: 1,
     metrics: {
       duration_s: 2,
+      control_ms: 1000,
       last: { hold_mr_mm: 0.9, hold_ratio_pct: 100, hold_freq_hz: 3.1 },
+      steadiest: { hold_mr_mm: 0.9, hold_ratio_pct: 100, hold_freq_hz: 3.1 },
       whole: { hold_mr_mm: 0.9 },
     },
   },
@@ -207,6 +211,7 @@ test('FR-REP-005 FR-MET-008 History lists and replays non-shot episodes', async 
   await expect(rows.nth(0)).toContainText('00:06.0');
   await expect(rows.nth(0)).toContainText('2.5 s');
   await expect(rows.nth(0)).toContainText('1.25');
+  await expect(panel).toContainText('The values are from the steadiest 1 s of each hold.');
 
   // Replay episode 2: its trace without a shot marker.
   await panel.getByRole('button', { name: 'Replay episode 2' }).click();

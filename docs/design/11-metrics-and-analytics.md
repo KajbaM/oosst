@@ -172,7 +172,9 @@ Implementation rules (`core.release`):
 Some commercial trainers have a "ballistic lead coefficient" (default 12, unit not documented). It is the time from the click to the pellet exit: the lock time and the barrel time (Q-PAR-1, decided 2026-11-27). OOSST models this time with `shot.delay_us.<fire_mode>`: the shot position is the recorded trace at the click time plus the delay (`09` §6.1). FR-PAR-014 changes the delay after the session. There is no separate lead setting: the former lead setting is removed, and the station removes it from a stored settings document.
 
 ### 3.4 Non-shot episodes (holds without a shot)
-For every stored non-shot episode, the §3.1 metrics are computed over its last C ms (and over its whole duration). Its duration is also reported. The *hold drill* preset (`12` §5) uses these.
+For every stored non-shot episode, the §3.1 metrics are computed over its last C ms, over its steadiest C ms and over its whole duration. Its duration is also reported. The *hold drill* preset (`12` §5) uses these.
+
+*Added 2027-01-01 (`steadiest-hold`):* the steadiest C ms is the window of C ms with the smallest `hold_mr_mm`. The windows start at steps of C / 10 from the start of the episode. A window counts when it has samples for at least 90 % of its time. An episode without a shot ends when the gun goes off the target, so its last C ms have this movement and not the hold. Thus History shows the steadiest C ms.
 
 C is the control time of the last recompute of the session, or the schema default when there is none. The whole-duration values are not limited by the 5000 ms range of `metrics.control_time_ms`. Shot episodes and episodes without stored samples have no episode metrics. `GET /api/v1/sessions/{id}/episodes` returns them (`17`).
 
@@ -317,7 +319,7 @@ The table uses the registry keys without their unit suffix (`hold_mr` is `hold_m
 | MV12 | MV4 | rel_v = 10.0 ± 0.2 mm/s; rel_a = 0 ± 1 mm/s²; rel_dir = 90.0 ± 0.5°; rel_inward = 0; coord_slope = 10.0 ± 0.2 mm/s; shift_best_ms = −480; shift_best_tenths = 109; release_quality = 64.9 ± 0.5 (default weights) |
 | MV13 | Circle of radius 3 mm, period 1 s, for 2 s | hold_ratio = 0; hold_mr = 3.00 ± 0.01 |
 | MV14 | x = 2 sin(2π·t) mm, y = 0 for 2 s | rel_since_reversal_ms = 250 ± 10 |
-| MV15 | Stored non-shot episode of 3 s: a circle of radius 2 mm for 2 s, then a circle of radius 1 mm for 1 s (period 1 s); C = 1000 ms | duration_s = 3.00; last-C hold_mr = 1.00 ± 0.01; whole-duration hold_mr = 1.667 ± 0.01 |
+| MV15 | Stored non-shot episode of 3 s: a circle of radius 2 mm for 2 s, then a circle of radius 1 mm for 1 s (period 1 s); C = 1000 ms | duration_s = 3.00; last-C and steadiest hold_mr = 1.00 ± 0.01; whole-duration hold_mr = 1.667 ± 0.01 |
 | MV16 | AR: aim at (500, 0) from −12 s, (60, 0) from −10 s, (28, 0) from −8 s, (0, 0) from −6 s to the shot | T = 10.00 s (`card`), 8.00 s (`black_x2`), 6.00 s (`scoring_area`), 12.00 s (`episode`), each ± 0.01 s |
 | MV17 | Sighter at (−10, 0); match shots S1 (0, 0) and S2 (2, 0) in series 1; match shot S3 (5, 0) in series 2 | 10a0 centre of S3: (2.333, 0) `mpi_session`, (5, 0) `mpi_series`, (1, 0) `mpi_causal`, own AAP `aap`; sighter centre (−10, 0) `mpi_session` |
 | MV18 | Aim stationary at (1, 0) for 2 s; shot at (3, 0); group MPI (2, 0) | DA = 3.00 (`center_to_shot`), 2.00 (`aap_to_shot`), 1.00 (`mpi_to_shot`) |

@@ -517,6 +517,42 @@ fn fr_met_008_mv15_episode_last_and_whole() {
     assert!(episode.last.get("hold_ellipse_area_mm2").is_some());
 }
 
+/// A hold of 3 s on a circle of radius 1 mm, between the way onto the target
+/// and the way off it.
+fn raise_hold_lower(t: f64) -> (f64, f64) {
+    let (x, y) = circle(1.0, 1.0)(t);
+    let away = (-4.5 - t).max(t + 1.5).max(0.0) * 100.0;
+    (x, y + away)
+}
+
+#[test]
+fn fr_met_008_steadiest_window_is_without_the_way_off_the_target() {
+    let points = trace_before_shot(6, raise_hold_lower);
+    let params = MetricParams::default();
+    let episode = episode_metrics(&points, &target(), 0, 6_000_000, &params);
+    let mr = |values: &MetricValues| match values.get("hold_mr_mm") {
+        Some(MetricValue::Number(Some(value))) => value,
+        other => panic!("hold_mr_mm = {other:?}"),
+    };
+    let steadiest = mr(episode.steadiest.as_ref().expect("a window"));
+    assert!((steadiest - 1.0).abs() <= 0.01, "{steadiest}");
+    assert!(mr(&episode.last) > 20.0, "{}", mr(&episode.last));
+    assert_eq!(episode.control_ms, 1000);
+}
+
+#[test]
+fn fr_met_008_a_short_episode_or_a_gap_has_no_steadiest_window() {
+    let mut points = trace_before_shot(6, raise_hold_lower);
+    let params = MetricParams::default();
+    let metrics = |points: &[TracePoint], end_us| {
+        episode_metrics(points, &target(), 0, end_us, &params).steadiest
+    };
+    assert_eq!(metrics(&points, 900_000), None);
+    // Frames are missing for 2 s of each 2.5 s.
+    points.retain(|point| point.t_us % 2_500_000 < 500_000);
+    assert_eq!(metrics(&points, 6_000_000), None);
+}
+
 fn mv16(t: f64) -> (f64, f64) {
     let x = if t < -10.0 {
         500.0

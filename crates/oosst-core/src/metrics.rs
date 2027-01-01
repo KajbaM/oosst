@@ -174,11 +174,17 @@ impl Default for MetricParams {
 }
 
 /// The hold metrics of a stored non-shot episode (FR-MET-008, docs/11
-/// §3.4): over its last C ms and over its whole duration.
+/// §3.4): over its last C ms, over its steadiest C ms and over its whole
+/// duration.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct EpisodeMetrics {
     pub duration_s: f64,
+    /// C in ms.
+    pub control_ms: u32,
     pub last: MetricValues,
+    /// The C ms with the smallest hold radius. The last C ms often have the
+    /// movement of the gun off the target. `None` when no C ms have samples.
+    pub steadiest: Option<MetricValues>,
     pub whole: MetricValues,
 }
 
@@ -192,16 +198,20 @@ pub fn episode_metrics(
     params: &MetricParams,
 ) -> EpisodeMetrics {
     let samples = Samples::new(points);
-    let part = |from: i64| {
+    let part = |from: i64, to: i64| {
         let mut out = MetricValues::default();
-        hold::window_hold(&samples, target, from.max(start_us), end_us, &mut out);
+        hold::window_hold(&samples, target, from.max(start_us), to, &mut out);
         out.sort_by_registry();
         out
     };
+    let length_us = i64::from(params.control_ms) * 1000;
     EpisodeMetrics {
         duration_s: (end_us - start_us) as f64 / 1_000_000.0,
-        last: part(end_us - i64::from(params.control_ms) * 1000),
-        whole: part(start_us),
+        control_ms: params.control_ms,
+        last: part(end_us - length_us, end_us),
+        steadiest: hold::steadiest_start(&samples, start_us, end_us, length_us)
+            .map(|from| part(from, from + length_us)),
+        whole: part(start_us, end_us),
     }
 }
 

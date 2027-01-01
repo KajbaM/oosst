@@ -12,7 +12,13 @@ const row = (number: number, kind: string, stored: number, metrics: EpisodeRow['
   stored,
   metrics,
 });
-const metrics = { duration_s: 2.5, last: { hold_mr_mm: 1.2 }, whole: { hold_mr_mm: 1.5 } };
+const metrics = {
+  duration_s: 2.5,
+  control_ms: 1000,
+  last: { hold_mr_mm: 1.2 },
+  steadiest: null,
+  whole: { hold_mr_mm: 1.5 },
+};
 
 describe('FR-REP-005 episode list', () => {
   it('fr_rep_005 lists only stored non-shot episodes with metrics, in time order', () => {

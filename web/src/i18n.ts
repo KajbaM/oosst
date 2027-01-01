@@ -2735,6 +2735,7 @@ const en = {
   'episodes.title': 'Non-shot episodes',
   'episodes.loadError': 'The list of the episodes did not load: {message}',
   'episodes.none': 'This session has no non-shot episodes.',
+  'episodes.steadiest': 'The values are from the steadiest {seconds} s of each hold.',
   'episodes.number': 'Episode',
   'episodes.start': 'Start',
   'episodes.duration': 'Duration',

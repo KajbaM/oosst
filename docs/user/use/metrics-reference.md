@@ -37,7 +37,7 @@ The score tells you where the shot went. The metrics tell you why. They show how
 | **Statistics** | **Session info**, **Metric averages** (mean ± SD, minimum to maximum, number of shots), the trend chart and the series table. |
 | **Charts** | A histogram of a metric, and the correlation of two metrics. See [Statistics and charts](statistics-and-charts.md). |
 | Coach view | The shot drawer shows all metrics of the selected shot. See [Coach view on a tablet](coach-view.md). |
-| History, **Non-shot episodes** | **Hold radius**, **Hold ratio** and **Sway frequency** of each hold without a shot. |
+| History, **Non-shot episodes** | **Hold radius**, **Hold ratio** and **Sway frequency** of the steadiest second of each hold without a shot (the length is the control time). |
 
 ## Common terms
 
@@ -572,7 +572,7 @@ In Live and Coach, the tiles under **Session info** show some of these values wi
 
 ## Holds without a shot
 
-When you aim and do not fire, OOSST can store the hold as a non-shot episode (**Store episodes without a shot**, a setting of the advanced mode). OOSST does not store a hold that is shorter than **Shortest stored episode without a shot (ms)** (default 2000 ms). History shows these holds in **Non-shot episodes**: **Duration**, **Hold radius** (the **Hold mean radius**), **Hold ratio** and **Sway frequency**. The values use the last part of the hold, with the length of the control time. Full formulas: [design document, section 3.4](https://github.com/KajbaM/oosst/blob/main/docs/design/11-metrics-and-analytics.md#34-non-shot-episodes-holds-without-a-shot).
+When you aim and do not fire, OOSST can store the hold as a non-shot episode (**Store episodes without a shot**, a setting of the advanced mode). OOSST does not store a hold that is shorter than **Shortest stored episode without a shot (ms)** (default 2000 ms). History shows these holds in **Non-shot episodes**: **Duration**, **Hold radius** (the **Hold mean radius**), **Hold ratio** and **Sway frequency**. The values use the steadiest part of the hold, with the length of the control time. Thus the movement onto the target and off the target does not change them. Full formulas: [design document, section 3.4](https://github.com/KajbaM/oosst/blob/main/docs/design/11-metrics-and-analytics.md#34-non-shot-episodes-holds-without-a-shot).
 
 Use the mode **Drill: 8 s hold without shooting** to train your hold without a shot.
 
