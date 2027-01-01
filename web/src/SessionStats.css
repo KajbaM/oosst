@@ -17,7 +17,7 @@
 }
 .stats-tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
   gap: 1px;
   margin: 0;
   padding: 1px;
@@ -40,9 +40,11 @@
   color: var(--stats-ink);
   font-size: 15px;
   font-variant-numeric: tabular-nums;
+}
+/* In a narrow tile, the second value goes to the next line. */
+.stats-tiles small {
+  display: inline-block;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .stats-tiles small,
 .stats-table small {

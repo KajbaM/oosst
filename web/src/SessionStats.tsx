@@ -74,6 +74,24 @@ function Bars({
   );
 }
 
+/** The values of the info panel that the summary tiles show. */
+const IN_TILES = new Set([
+  'n',
+  'total',
+  'average',
+  'inner_tens',
+  'best',
+  'worst',
+  'score_sd',
+  'es',
+  'mr',
+  'ef_trace',
+  'aim_stability',
+  'aim_accuracy',
+  'duration',
+  'time_per_shot',
+]);
+
 export default function SessionStats({
   shots: allShots,
   metrics,
@@ -91,8 +109,8 @@ export default function SessionStats({
   /** Called with the shots of the scope (the Charts panel, FR-REP-006). */
   onScopeShots?: (shots: Shot[]) => void;
   /**
-   * Show the summary tiles under the info panel. The History session page
-   * shows each value only in the info panel (FR-PAR-007).
+   * Show the summary tiles above the info panel, which then has only the
+   * other values. The History session page has no tiles (FR-PAR-007).
    */
   tiles?: boolean;
   /** The phases of the session summary, for their names. */
@@ -302,14 +320,6 @@ export default function SessionStats({
         </label>
       </div>
       {shots.length === 0 && <p className="stats-empty">{t('stats.scope.empty')}</p>}
-      <dl className="stats-info" aria-label={t('stats.info')}>
-        {info.map(([key, name, value]) => (
-          <div key={key} data-info={key}>
-            <dt>{name}</dt>
-            <dd>{value}</dd>
-          </div>
-        ))}
-      </dl>
       {tiles && (
         <>
           <dl className="stats-tiles">
@@ -373,6 +383,16 @@ export default function SessionStats({
           <TraceGroupTiles group={statistics.trace_group} />
         </>
       )}
+      <dl className="stats-info" aria-label={t('stats.info')}>
+        {info
+          .filter(([key]) => !tiles || !IN_TILES.has(key))
+          .map(([key, name, value]) => (
+            <div key={key} data-info={key}>
+              <dt>{name}</dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+      </dl>
       <div className="stats-grid">
         <div className="stats-distributions">
           <Bars
