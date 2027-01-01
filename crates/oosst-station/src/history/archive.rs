@@ -540,6 +540,22 @@ fn keep_physiology(connection: &mut Connection, id: &str) -> Result<(), String> 
     transaction.commit().map_err(error)
 }
 
+/// True when the two sessions differ only by the core version that derived
+/// their scores and metrics. The automatic recompute after an update keeps
+/// `updated_utc`, and each change of the user sets it. So the file of a
+/// session from before an update has no question for the user.
+fn only_core_differs(connection: &Connection, id: &str) -> Result<bool, String> {
+    connection
+        .query_row(
+            "SELECT m.updated_utc=f.updated_utc
+                AND coalesce(m.computed_with,'')<>coalesce(f.computed_with,'')
+            FROM main.session m JOIN src.session f ON f.id=m.id WHERE m.id=?1",
+            [id],
+            |row| row.get(0),
+        )
+        .map_err(error)
+}
+
 fn import_attached(
     connection: &mut Connection,
     id: &str,
@@ -560,7 +576,9 @@ fn import_attached(
     }
     if let Some((status, updated)) = stored {
         keep_physiology(connection, id)?;
-        if digest(connection, "main", id)? == digest(connection, "src", id)? {
+        if digest(connection, "main", id)? == digest(connection, "src", id)?
+            || (on_conflict == OnConflict::Ask && only_core_differs(connection, id)?)
+        {
             return Ok(json!({"status": "identical", "id": id}));
         }
         let ask = match &on_conflict {

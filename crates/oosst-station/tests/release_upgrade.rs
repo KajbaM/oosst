@@ -597,17 +597,12 @@ async fn upgrade(fixture: &Fixture) {
         let copy = std::fs::read(folder.join("app-settings.v1.json")).expect("copy");
         assert!(copy == former_settings, "{version}: the copy is different");
     }
-    // The library has the session of the file. After a recompute, the two
-    // differ, so the station asks the user and changes nothing (FR-DATA-005).
+    // The library has the session of the file. A recompute after the update
+    // is no change of the user, so there is no question (FR-DATA-005).
     let file = fixture.unpacked("session.oosst.zst");
     let (status, answer) = import(port, &file).await;
-    if fixture.is_recomputed() {
-        assert_eq!(status, 409, "{version}: {answer}");
-        assert_eq!(answer["error"]["code"], "conflict", "{version}: {answer}");
-    } else {
-        assert_eq!(status, 200, "{version}: {answer}");
-        assert_eq!(answer["status"], "identical", "{version}: {answer}");
-    }
+    assert_eq!(status, 200, "{version}: {answer}");
+    assert_eq!(answer["status"], "identical", "{version}: {answer}");
     drop(station);
 
     let station = start(&folder).await;

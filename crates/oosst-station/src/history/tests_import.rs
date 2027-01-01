@@ -152,7 +152,7 @@ const RESCORES: &str = "SELECT count(*) FROM audit_entry WHERE session_id=?1 AND
 
 /// FR-SCO-009, FR-DATA-005: an import, a replace and a copy of a session of
 /// another core version have the scores of this core version in the answer.
-/// A conflict changes nothing.
+/// A second import of the same file changes nothing.
 #[tokio::test]
 async fn fr_sco_009_an_imported_session_of_another_core_is_rescored() {
     let folder = folder("import-rescore");
@@ -170,9 +170,11 @@ async fn fr_sco_009_an_imported_session_of_another_core_is_rescored() {
     assert_eq!(score(&store, "old"), 109);
     assert_eq!(count(&library, RESCORES, "old"), 1);
 
-    // The file has the values of the older core, so it is not identical.
+    // The file has the values of the older core. That is no change of the
+    // user, so there is no question, and the stored scores stay.
     let answer = import(archive::OnConflict::Ask).await.expect("again");
-    assert_eq!(answer["status"], "conflict", "{answer}");
+    assert_eq!(answer["status"], "identical", "{answer}");
+    assert_eq!(score(&store, "old"), 109);
     assert_eq!(count(&library, RESCORES, "old"), 1);
 
     let answer = import(archive::OnConflict::Copy).await.expect("copy");

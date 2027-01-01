@@ -216,6 +216,11 @@ Priority: M (Must) · Milestone: M8 · Ref: 16 §7 · Origin: `docs/archive/04-f
 - **WHEN** the user imports a file of a session that the library has with the same content
 - **THEN** nothing changes and the answer has `"status": "identical"`
 
+#### Scenario: File from before an update
+- **WHEN** the user exports a session, updates OOSST, and imports the file, and the new version computed the stored session again (`crates/oosst-station/tests/release_upgrade.rs`)
+- **THEN** the answer is `identical`, also for a second import of such a file, the stored session does not change, and the user gets no question
+- **AND** when the user changed the session after the export, the station asks as for other content
+
 #### Scenario: Import after an internal error
 - **WHEN** an import stops with an internal error, and the user imports a file again (`crates/oosst-station/src/history/tests_import.rs`)
 - **THEN** the second import works without a new start of the station
