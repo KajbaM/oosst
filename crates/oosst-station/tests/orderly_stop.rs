@@ -4,21 +4,11 @@
 
 mod common;
 
-use common::{free_port, http, json_request};
+use common::{free_port, http, json_request, Running};
 use serde_json::json;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
-
-/// The station child of a test. A failed test does not leave it behind.
-struct Running(Child);
-
-impl Drop for Running {
-    fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
-    }
-}
 
 fn temporary_folder(name: &str) -> PathBuf {
     let folder = std::env::temp_dir().join(format!("oosst-stop-{name}-{}", std::process::id()));
