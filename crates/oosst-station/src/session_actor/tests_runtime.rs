@@ -587,6 +587,12 @@ fn fr_sco_009_a_correction_after_a_target_swap_uses_the_face_of_each_shot() {
     actor
         .apply_command(oosst_core::session::Command::ConfirmTargetSwap)
         .expect("target change");
+    // The precision shot does not give the zero of the rapid fire target.
+    let refused = actor.correct_last_shot(None, 0.0, 0.0, CorrectionScope::FromShot);
+    assert_eq!(
+        refused.expect_err("other target"),
+        "No shot on this target to correct"
+    );
     camera_shot(&mut actor, 6_000_000, 40.0).expect("rapid shot");
     let before: Vec<_> = actor
         .snapshot
