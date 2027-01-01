@@ -248,13 +248,14 @@ async fn write_files(
 
 /// `DELETE /api/v1/hub/stations/{station_id}`: removes the station, its
 /// token and its stored address. The collected sessions stay. A station
-/// that mDNS finds again comes back without a pairing.
+/// that mDNS finds again comes back without a pairing. After an error of
+/// the disk the station stays in the list, so the user can remove it again.
 pub async fn remove(
     State(state): State<AppState>,
     Path(station_id): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
     let discovery = Arc::clone(discovery(&state)?);
-    if !discovery.remove(&station_id) {
+    if discovery.station(&station_id).is_none() {
         return Err(ApiError::new(
             StatusCode::NOT_FOUND,
             "not_found",
@@ -264,7 +265,7 @@ pub async fn remove(
     let id = station_id.clone();
     write_files(discovery, move |discovery| {
         discovery.tokens.unpair(&id)?;
-        save(discovery)
+        write(discovery, Some(&id))
     })
     .await?;
     tracing::info!(%station_id, "hub removed a station");
@@ -346,14 +347,28 @@ async fn lane_json(
 
 /// Writes the manual stations to the file of `discovery`.
 fn save(discovery: &Discovery) -> Result<(), String> {
-    let Some(path) = &discovery.file else {
-        return Ok(());
-    };
+    write(discovery, None)
+}
+
+/// [`save`] without the station `removed`. The station leaves the list after
+/// the write and before the next write.
+fn write(discovery: &Discovery, removed: Option<&str>) -> Result<(), String> {
     let _writer = hub_discovery::lock(&discovery.save);
+    if let Some(path) = &discovery.file {
+        write_file(discovery, path, removed)?;
+    }
+    if let Some(station_id) = removed {
+        discovery.remove(station_id);
+    }
+    Ok(())
+}
+
+fn write_file(discovery: &Discovery, path: &FilePath, removed: Option<&str>) -> Result<(), String> {
     let stations = discovery
         .stations()
         .into_iter()
         .filter(|entry| entry.source == Source::Manual)
+        .filter(|entry| removed != Some(entry.station_id.as_str()))
         .filter_map(|entry| {
             Some(Stored {
                 url: entry.url?,

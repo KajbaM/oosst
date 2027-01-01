@@ -259,6 +259,52 @@ async fn fr_hub_002_a_removed_station_does_not_come_back() {
     }
 }
 
+/// FR-HUB-002: the disk refuses a file while the user removes a station.
+/// The station stays in the list, so the user can remove it again.
+#[tokio::test]
+async fn fr_hub_002_a_station_that_the_disk_keeps_stays_in_the_list() {
+    let file = temp_file();
+    let tokens = file.with_file_name(crate::hub_pairing::TOKENS_FILE);
+    let hub = serve(
+        StationMode::Hub,
+        None,
+        Some(file.clone()),
+        Limits::default(),
+    )
+    .await;
+    let lane = serve(StationMode::Station, Some("old"), None, Limits::default()).await;
+    let url = format!("http://127.0.0.1:{}/", lane.addr.port());
+    let (status, entry) = add(&hub, &url).await;
+    assert_eq!(status, 200, "{entry}");
+    let discovery = hub.state.stations.as_ref().expect("hub");
+    discovery.tokens.insert_for_test("old", "token");
+
+    let path = "/api/v1/hub/stations/old";
+    for (broken, paired) in [(&tokens, true), (&file, false)] {
+        // No file can replace a folder.
+        let kept = broken.with_extension("kept");
+        std::fs::rename(broken, &kept).expect("move the file");
+        std::fs::create_dir(broken).expect("folder");
+        let (status, body) = http(&hub, "DELETE", path, None).await;
+        assert_eq!(status, 500, "{body}");
+        std::fs::remove_dir(broken).expect("folder");
+        std::fs::rename(&kept, broken).expect("move the file");
+        let listed = discovery.stations();
+        assert_eq!(listed.len(), 1, "{broken:?}");
+        assert_eq!(discovery.tokens.is_paired("old"), paired, "{broken:?}");
+    }
+    let (status, body) = http(&hub, "DELETE", path, None).await;
+    assert_eq!(status, 200, "{body}");
+    assert!(discovery.stations().is_empty());
+    let restarted = Discovery::new(Arc::clone(&hub.stats)).with_file(Some(file.clone()));
+    hub_stations_api::restore(&restarted);
+    assert!(restarted.stations().is_empty());
+    assert!(restarted.tokens.paired_ids().is_empty());
+    if let Some(folder) = file.parent() {
+        let _ = std::fs::remove_dir_all(folder);
+    }
+}
+
 /// FR-HUB-002: a copied library gives two stations with one station id.
 /// The second one does not replace the first one without a message.
 #[tokio::test]
