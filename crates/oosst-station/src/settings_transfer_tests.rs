@@ -319,3 +319,19 @@ fn fr_det_008_imported_px_values_convert() {
         Some(json!({"gate": {"jump_pct": 1.875}}))
     );
 }
+
+/// FR-SET-011 "A list of the file is not a list": the import tells it, and
+/// does not ignore the presets and the profiles.
+#[test]
+fn fr_set_011_presets_and_profiles_must_be_lists() {
+    let check = |file: &Value| {
+        let fire_mode = oosst_core::audio::FireMode::Air;
+        plan(file, &Settings::default(), &[], &[], fire_mode, None).map(|_| ())
+    };
+    let mut file = json!({"schema": EXPORT_SCHEMA, "settings": {}, "presets": null});
+    assert_eq!(check(&file), Ok(()));
+    file["presets"] = json!({"name": "My preset"});
+    file["equipment"] = json!("Pistol");
+    let problems = ["presets: must be a list", "equipment: must be a list"];
+    assert_eq!(check(&file), Err(problems.map(str::to_owned).to_vec()));
+}
