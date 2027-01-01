@@ -101,7 +101,7 @@ impl Queue {
             let lost = self.lost.load(Ordering::Relaxed);
             if lost > reported {
                 let text = format!("{} log lines were lost", lost - reported);
-                if file.write(&own_line(&text)).is_ok() {
+                if file.write(&own_line(module_path!(), &text)).is_ok() {
                     reported = lost;
                 }
             }
@@ -137,13 +137,13 @@ impl Queue {
     }
 }
 
-/// A warning line of this module. The writer cannot use `tracing`, because
-/// each line of `tracing` goes to its own queue.
-fn own_line(text: &str) -> Vec<u8> {
+/// A warning line of a writer of the log, from `module`. The writer cannot
+/// use `tracing`, because each line of `tracing` goes to its own queue.
+pub(crate) fn own_line(module: &str, text: &str) -> Vec<u8> {
     let mut line = String::new();
     let _ = SystemTime.format_time(&mut Writer::new(&mut line));
     line.push_str("  WARN ");
-    line.push_str(module_path!());
+    line.push_str(module);
     line.push_str(": ");
     line.push_str(text);
     line.push('\n');
@@ -192,7 +192,8 @@ impl RollingFile {
                 // The file stays in use. The next try comes after the same
                 // number of bytes.
                 self.size = 0;
-                file.write_all(&own_line(&format!("log file not renamed: {error}")))?;
+                let text = format!("log file not renamed: {error}");
+                file.write_all(&own_line(module_path!(), &text))?;
             }
         }
         file.write_all(line)?;

@@ -1,9 +1,9 @@
-//! The log of the station: the standard output and the log files
-//! (`log_file.rs`, FR-DATA-010), and the log level (`station.log_level`,
+//! The log of the station: the standard output (`log_output.rs`) and the log
+//! files (`log_file.rs`, FR-DATA-010), and the log level (`station.log_level`,
 //! apply `live`; FR-SET-010). The level filter is a reload layer: a settings
 //! change takes effect at once, without a restart.
 
-use crate::log_file;
+use crate::{log_file, log_output};
 use oosst_core::settings::LogLevel;
 use std::{sync::OnceLock, time::Duration};
 use tracing::{level_filters::LevelFilter, Level, Metadata};
@@ -22,16 +22,18 @@ pub fn filter(level: LogLevel) -> LevelFilter {
     }
 }
 
-/// The longest wait for the log files at the end of the program.
+/// The longest wait for the log files, and for the standard output, at the
+/// end of the program.
 const END: Duration = Duration::from_secs(2);
 
-/// Writes the last lines to the log files at the end of `main`, also after a
-/// panic of the main thread.
+/// Writes the last lines to the log files and to the standard output at the
+/// end of `main`, also after a panic of the main thread.
 pub struct Guard;
 
 impl Drop for Guard {
     fn drop(&mut self) {
         log_file::flush(END);
+        log_output::flush(END);
     }
 }
 
@@ -55,7 +57,7 @@ pub fn init() -> Guard {
         .with_filter(filter_fn(in_files));
     tracing_subscriber::registry()
         .with(layer)
-        .with(tracing_subscriber::fmt::layer())
+        .with(tracing_subscriber::fmt::layer().with_writer(log_output::init()))
         .with(files)
         .init();
     log_panics();
@@ -137,6 +139,50 @@ mod tests {
             .expect("thread")
             .join();
         drop(guard);
+    }
+
+    /// The child process of the test below.
+    #[test]
+    #[ignore = "started by fr_data_010_an_output_that_nobody_reads_does_not_stop_the_station"]
+    fn fr_data_010_child_with_many_lines() {
+        let Some(folder) = std::env::var_os("OOSST_TEST_LOG_FOLDER") else {
+            return;
+        };
+        let guard = init();
+        for number in 0..8000 {
+            tracing::info!(number, "a line for an output that nobody reads");
+        }
+        std::fs::write(std::path::Path::new(&folder).join("done"), "").expect("file");
+        drop(guard);
+    }
+
+    #[test]
+    fn fr_data_010_an_output_that_nobody_reads_does_not_stop_the_station() {
+        let folder = std::env::temp_dir().join(format!("oosst-output-{}", uuid::Uuid::now_v7()));
+        std::fs::create_dir_all(&folder).expect("folder");
+        let mut child = std::process::Command::new(std::env::current_exe().expect("test program"))
+            .args(["--exact", "--ignored", "--nocapture"])
+            .arg("logging::tests::fr_data_010_child_with_many_lines")
+            .env("OOSST_TEST_LOG_FOLDER", &folder)
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .expect("child");
+        // The pipe is full after some hundred lines.
+        let limit = std::time::Instant::now() + Duration::from_secs(60);
+        let done = folder.join("done");
+        while !done.exists() && std::time::Instant::now() < limit {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let logged = done.exists();
+        if !logged {
+            child.kill().expect("kill");
+        }
+        let output = child.wait_with_output().expect("output");
+        assert!(logged, "a thread that logs waits for the standard output");
+        assert!(output.status.success());
+        let text = String::from_utf8_lossy(&output.stdout);
+        assert!(text.contains("log lines were lost"), "{}", text.len());
+        std::fs::remove_dir_all(&folder).expect("delete");
     }
 
     #[test]
