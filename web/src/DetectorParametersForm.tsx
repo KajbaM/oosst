@@ -59,7 +59,7 @@ export default function DetectorParameters() {
     revision,
     read: async (path, signal) => {
       // The read waits for the changes before it, so its answer is not older than theirs.
-      const app = await changeSettings<AppDocument>(path, {});
+      const app = await changeSettings<AppDocument>(path, { signal });
       if (signal.aborted) return;
       const before = shown.current ? parameterDraft(shown.current) : {};
       setSaved(app.settings);

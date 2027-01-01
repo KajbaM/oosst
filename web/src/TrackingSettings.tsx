@@ -154,7 +154,7 @@ export default function TrackingSettings() {
         // The read waits for the changes before it, so its answer is not older than theirs.
         changeSettings<{ settings: unknown; sources?: Record<string, string>; load_error: string | null }>(
           path,
-          {},
+          { signal },
         ),
         requestJson<{ selected_device_id: string | null }>('/api/v1/settings', { signal }),
       ]);

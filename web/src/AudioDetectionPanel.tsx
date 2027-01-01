@@ -74,8 +74,8 @@ export default function AudioDetection({ running, fingerprints, teach, canTeach 
   const anyGateShown = gateList.some((gate) => gateShown(gate.key));
 
   const load = useLoad('/api/v1/settings/app', {
-    read: async (path) => {
-      const app = await changeSettings<{ settings: DetectionSettingsDoc }>(path, {});
+    read: async (path, signal) => {
+      const app = await changeSettings<{ settings: DetectionSettingsDoc }>(path, { signal });
       publishAppSettings(app.settings);
     },
   });

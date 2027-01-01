@@ -69,7 +69,9 @@ export default function SettingsForm({ group, choices = {}, owner = true }: Prop
     revision: `${group} ${owner} ${generation} ${revision}`,
     read: async (path, signal) => {
       // The read waits for the changes before it, so its answer is not older than theirs.
-      const app = await changeSettings<{ settings: unknown; sources?: Record<string, string> }>(path, {});
+      const app = await changeSettings<{ settings: unknown; sources?: Record<string, string> }>(path, {
+        signal,
+      });
       if (signal.aborted) return;
       const before = formDraft(fields, shown.current);
       setSaved(app.settings);

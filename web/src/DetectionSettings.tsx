@@ -204,7 +204,7 @@ export default function DetectionSettings({
     revision,
     read: async (path, signal) => {
       // The read waits for the changes before it, so its answer is not older than theirs.
-      const app = await changeSettings<{ settings: { detector: DetectorSettings } }>(path, {});
+      const app = await changeSettings<{ settings: { detector: DetectorSettings } }>(path, { signal });
       if (!signal.aborted) setSettings(app.settings.detector);
     },
   });
