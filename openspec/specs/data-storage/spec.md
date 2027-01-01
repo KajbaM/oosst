@@ -244,6 +244,10 @@ Priority: M (Must) · Milestone: M8 · Ref: 16 §7 · Origin: `docs/archive/04-f
 - **WHEN** a client imports with an `on_conflict` value other than `replace` or `copy`
 - **THEN** the station answers 400 `invalid_args` and the library does not change
 
+#### Scenario: Answer to a refused upload
+- **WHEN** the station refuses an import before it has the complete file, for example because the disk is full, and the client sends the rest of the file (`crates/oosst-station/tests/session_archive.rs`)
+- **THEN** the station reads the rest and keeps nothing of it, and the client gets the answer with the reason
+
 #### Scenario: Replace of the held ended session stays
 - **WHEN** the user ends a session in Live, and then imports a file of the same session with other content with `on_conflict=replace`
 - **THEN** the answer has `"status": "replaced"`, Live has no session, 2 s later the stored session still has the content of the file, and a later change of the notes keeps the title of the file (`crates/oosst-station/tests/session_archive.rs`)

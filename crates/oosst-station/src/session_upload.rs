@@ -130,6 +130,20 @@ pub async fn receive<E: std::fmt::Display>(
     }
 }
 
+/// Reads the rest of a refused upload, at most `limit` bytes, and keeps
+/// nothing (FR-DATA-005). A client sends the complete file before it reads
+/// the answer. Without this step the connection ends with a reset, and a
+/// browser shows a network error in place of the reason.
+pub async fn discard<E>(parts: &mut (impl Stream<Item = Result<Bytes, E>> + Unpin), limit: usize) {
+    let mut length = 0_usize;
+    while let Some(Ok(part)) = parts.next().await {
+        length = length.saturating_add(part.len());
+        if length > limit {
+            return;
+        }
+    }
+}
+
 /// The answer to a refused session file.
 pub fn refused(message: String) -> ApiError {
     let mut refused = ApiError::new(StatusCode::BAD_REQUEST, "invalid_args", message.clone());
@@ -139,7 +153,7 @@ pub fn refused(message: String) -> ApiError {
 
 #[cfg(test)]
 mod tests {
-    use super::{receive, remove_leftovers, ImportFolder, HEADER};
+    use super::{discard, receive, remove_leftovers, ImportFolder, HEADER};
     use axum::body::Bytes;
     use futures_util::Stream;
     use std::path::PathBuf;
@@ -247,5 +261,19 @@ mod tests {
         assert_eq!(error.message(), "A session file can have at most 3 MiB");
         drop(folder);
         remove(&library);
+    }
+
+    /// FR-DATA-005: the client sends the complete file before it reads the
+    /// answer, so the station reads the rest of a refused upload.
+    #[tokio::test]
+    async fn fr_data_005_the_rest_of_a_refused_upload_is_read() {
+        let mut parts = body(&[&[0_u8; 4], &[0_u8; 4], &[0_u8; 4]]);
+        discard(&mut parts, 12).await;
+        assert!(futures_util::StreamExt::next(&mut parts).await.is_none());
+        // A client that never ends its upload does not hold the station.
+        let mut endless = Box::pin(futures_util::stream::repeat_with(|| {
+            Ok::<_, std::io::Error>(Bytes::from_static(&[0_u8; 4]))
+        }));
+        discard(&mut endless, 12).await;
     }
 }
