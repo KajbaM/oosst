@@ -462,6 +462,27 @@ Priority: M (Must) · Milestone: M9 · Ref: 14 §10
 - **WHEN** the session actor panics
 - **THEN** the station stops with an error that tells the user to start OOSST again
 
+### Requirement: NFR-REL-023 A slow disk loses no shot
+While the disk does not answer for up to 60 s, the station SHALL continue to record: it SHALL keep each camera sample, decide each sound in its time, and store all shots when the disk answers. It SHALL publish a shot only after its commit (NFR-REL-001). When a write takes longer than 3 s, the station SHALL tell the clients one time that the disk is slow.
+
+Priority: M (Must) · Milestone: M9 · Ref: 14 §5.2, ADR-025
+
+#### Scenario: Disk without an answer
+- **WHEN** a write of a running camera session takes more than 10 s, and a shot comes in this time (`nfr_rel_023_a_disk_without_an_answer_loses_no_shot`)
+- **THEN** all camera samples go to the clients, the clients get one message about the slow disk, and the shot is stored after the write
+
+#### Scenario: Next shot before the commit
+- **WHEN** a second sound comes while the commit of the first shot is not done (`nfr_lat_001_decider_does_not_wait_for_the_shot_answer`)
+- **THEN** the station decides the second sound at once with its own camera samples, and it publishes both decisions in their order after the commit
+
+#### Scenario: Many reads during a slow write
+- **WHEN** 74 requests read the session during one write (`nfr_rel_023_reads_of_the_session_do_not_stop_the_input`)
+- **THEN** the camera samples continue, and the last 10 requests get 503
+
+#### Scenario: Another program locks the library
+- **WHEN** another program holds the write lock of the library for less than 60 s
+- **THEN** the write waits, the session does not pause, and no shot is lost
+
 ### Requirement: NFR-REL-022 One bad value does not reset the settings
 When the station refuses a value of the app settings file or of the current equipment profile, it SHALL use the other values and the default of the refused setting. It SHALL show the name of the setting and the reason, and SHALL write them to the log. The next save SHALL keep the former file as `<name>.damaged.json`.
 

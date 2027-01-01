@@ -14,11 +14,14 @@
 //!    G1–G7 with core `gates::evaluate`.
 //! 4. Sends an accepted shot to the session actor. The actor can still
 //!    reject it (for example the trace re-arm rule).
-//!    The input loop does not wait for the answer, which comes after the
-//!    commit of the shot: the camera samples continue (NFR-LAT-001). The
-//!    decider makes the next decision after the answer, so the history of
-//!    accepted shots has the order of the decisions.
-//! 5. Records the decision with its reason code and broadcasts it.
+//!    The input loop does not wait for the answer: the camera samples
+//!    continue (NFR-LAT-001). The actor gives its verdict at once. The
+//!    decider makes the next decision after the verdict, so the history of
+//!    accepted shots has the order of the decisions. It does not wait for
+//!    the commit: on a slow disk, the camera samples of the next shot would
+//!    be gone (NFR-REL-023).
+//! 5. Records the decision with its reason code and broadcasts it after the
+//!    commit of the shot (NFR-REL-001), in the order of the decisions.
 //! 6. Keeps the gate input with the decision (FR-SHOT-012), and sends the
 //!    500 Hz envelope of 250 ms before to 250 ms after the onset when that
 //!    window is complete (FR-SHOT-010). The envelope comes from a copy of
@@ -109,6 +112,19 @@ struct Decided {
 
 type ShotAnswer = Result<(), String>;
 
+/// The two answers of the session actor to an accepted shot.
+struct ShotAnswers {
+    verdict: oneshot::Receiver<ShotAnswer>,
+    stored: oneshot::Receiver<ShotAnswer>,
+}
+
+/// A decision that waits for its publication. `stored` is `None` when
+/// nothing of it needs a commit.
+struct Publication {
+    stored: Option<oneshot::Receiver<ShotAnswer>>,
+    decided: Box<Decided>,
+}
+
 /// Decides sound candidates; owns the session's accepted-shot history.
 #[derive(Default)]
 pub struct ShotDecider {
@@ -125,31 +141,55 @@ pub struct ShotDecider {
     /// The newest `audio.env.v1` records, oldest first.
     envelope: VecDeque<EnvelopeRecord>,
     envelope_waits: Vec<EnvelopeWait>,
-    /// The accepted shot whose answer did not come yet
+    /// The accepted shot whose verdict did not come yet
     /// (`history-write-outbox` design D5).
-    awaiting: Option<(oneshot::Receiver<ShotAnswer>, Box<Decided>)>,
+    awaiting: Option<(ShotAnswers, Box<Decided>)>,
+    /// The decisions that the clients do not have yet, oldest first.
+    publications: VecDeque<Publication>,
 }
 
 impl ShotDecider {
-    /// Ends the decision that waits for the session actor, when its answer
-    /// is there. Returns `false` when the session actor stopped.
-    async fn take_answer(&mut self, state: &AppState) -> bool {
-        let Some((mut result, decided)) = self.awaiting.take() else {
-            return true;
-        };
-        match result.try_recv() {
-            Ok(answer) => self.conclude(state, *decided, Some(answer)).await,
-            Err(oneshot::error::TryRecvError::Empty) => {
-                self.awaiting = Some((result, decided));
-                true
+    /// Ends the decision that waits for the session actor, when its verdict
+    /// is there, and publishes the decisions whose commit is done. Returns
+    /// `false` when the session actor stopped.
+    async fn take_answers(&mut self, state: &AppState) -> bool {
+        if let Some((mut answers, decided)) = self.awaiting.take() {
+            match answers.verdict.try_recv() {
+                Ok(verdict) => {
+                    let stored = Some(answers.stored);
+                    if !self.conclude(state, *decided, Some(verdict), stored).await {
+                        return false;
+                    }
+                }
+                Err(oneshot::error::TryRecvError::Empty) => {
+                    self.awaiting = Some((answers, decided));
+                }
+                Err(oneshot::error::TryRecvError::Closed) => return false,
             }
-            Err(oneshot::error::TryRecvError::Closed) => false,
         }
+        self.publish_stored(state)
+    }
+
+    /// Publishes the oldest decisions up to the first one that waits for
+    /// its commit. Returns `false` when the session actor stopped.
+    fn publish_stored(&mut self, state: &AppState) -> bool {
+        while let Some(next) = self.publications.front_mut() {
+            let answer = match next.stored.as_mut().map(oneshot::Receiver::try_recv) {
+                None => Ok(()),
+                Some(Ok(answer)) => answer,
+                Some(Err(oneshot::error::TryRecvError::Empty)) => return true,
+                Some(Err(oneshot::error::TryRecvError::Closed)) => return false,
+            };
+            if let Some(next) = self.publications.pop_front() {
+                self.publish(state, *next.decided, answer);
+            }
+        }
+        true
     }
 
     /// True while a sound waits for its decision or its answer.
     pub fn is_open(&self) -> bool {
-        !self.pending.is_empty() || self.awaiting.is_some()
+        !self.pending.is_empty() || self.awaiting.is_some() || !self.publications.is_empty()
     }
 
     /// Copies the `audio.env.v1` records that the input loop takes for the
@@ -249,7 +289,7 @@ impl ShotDecider {
             self.synced = Some(app);
         }
         // Before a session change: the answer belongs to the old session.
-        if !self.take_answer(state).await {
+        if !self.take_answers(state).await {
             return false;
         }
         if snapshot.session_id != self.session_id {
@@ -367,7 +407,7 @@ impl ShotDecider {
             }
         }
         let alive = self.send_envelopes(state, now_us).await;
-        let open = self.pending.len() + self.envelope_waits.len();
+        let open = self.pending.len() + self.envelope_waits.len() + self.publications.len();
         state
             .audio
             .set_pending_decisions((open + usize::from(self.awaiting.is_some())) as u64);
@@ -520,17 +560,22 @@ impl ShotDecider {
             match aim {
                 Ok(trigger_aim) => {
                     pos_approx = Some(trigger_aim.pos_approx);
-                    let (reply, result) = oneshot::channel();
+                    let (verdict, verdict_answer) = oneshot::channel();
+                    let (reply, stored) = oneshot::channel();
                     let command = Command::AudioShot {
                         at: t_shot_at,
                         aim: Ok(trigger_aim),
                         meta: Some(meta.clone()),
+                        verdict,
                         reply,
                     };
                     if state.commands.send(command).await.is_err() {
                         return false;
                     }
-                    shot = Some(result);
+                    shot = Some(ShotAnswers {
+                        verdict: verdict_answer,
+                        stored,
+                    });
                 }
                 // G4 is off and the target is not visible: the station
                 // cannot store `unscored` shots yet (Q-SHOT-6).
@@ -551,50 +596,42 @@ impl ShotDecider {
             logged_by_actor: shot.is_some(),
         };
         match shot {
-            None => self.conclude(state, decided, None).await,
+            None => self.conclude(state, decided, None, None).await,
             // The result of a replay does not depend on the commit time
             // (A15, FR-DATA-009).
-            Some(result) if state.camera_settings.lossless() => match result.await {
-                Ok(answer) => self.conclude(state, decided, Some(answer)).await,
+            Some(answers) if state.camera_settings.lossless() => match answers.stored.await {
+                Ok(answer) => self.conclude(state, decided, Some(answer), None).await,
                 Err(_) => false,
             },
-            Some(result) => {
-                self.awaiting = Some((result, Box::new(decided)));
+            Some(answers) => {
+                self.awaiting = Some((answers, Box::new(decided)));
                 true
             }
         }
     }
 
-    /// Ends a decision: records it and sends it to the session and to the
-    /// clients. `answer` is the answer of the session actor to an accepted
-    /// shot. Returns `false` when the session actor stopped.
+    /// Ends a decision: records it in the history and sends it to the
+    /// session, then to the clients when `stored` gives the commit.
+    /// `verdict` is the verdict of the session actor on an accepted shot.
+    /// Returns `false` when the session actor stopped.
     async fn conclude(
         &mut self,
         state: &AppState,
-        decided: Decided,
-        answer: Option<ShotAnswer>,
+        mut decided: Decided,
+        verdict: Option<ShotAnswer>,
+        stored: Option<oneshot::Receiver<ShotAnswer>>,
     ) -> bool {
-        let Decided {
-            pending,
-            mut decision,
-            settings,
-            trigger,
-            pos_approx,
-            meta,
-            session_id,
-            status,
-            now_us,
-            in_session,
-            logged_by_actor,
-        } = decided;
-        let sound = &pending.sound;
-        if let Some(Err(error)) = answer {
-            decision.reject(actor_reason(&error, &status), error);
+        if let Some(Err(error)) = verdict {
+            decided
+                .decision
+                .reject(actor_reason(&error, &decided.status), error);
         }
-        if decision.accepted() && session_id == self.session_id {
+        let decision = &decided.decision;
+        let sound = &decided.pending.sound;
+        if decision.accepted() && decided.session_id == self.session_id {
             self.history.record(
                 sound.onset_us,
-                pending.label.kind,
+                decided.pending.label.kind,
                 sound.candidate.features.peak_db,
             );
         }
@@ -604,10 +641,10 @@ impl ShotDecider {
             state.audio.offer_teach_sample(
                 sound.onset_us,
                 sound.candidate.features,
-                i64::from(settings.audio.refractory_ms) * 1000,
+                i64::from(decided.settings.audio.refractory_ms) * 1000,
             );
         }
-        if !logged_by_actor && in_session {
+        if !decided.logged_by_actor && decided.in_session {
             // Gate rejections become session sound events (docs/16).
             let reason = decision.reason.map_or_else(String::new, |reason| {
                 json!(reason).as_str().unwrap_or_default().to_owned()
@@ -615,8 +652,8 @@ impl ShotDecider {
             if state
                 .commands
                 .send(Command::AudioRejected {
-                    at: state.audio.instant_at(pending.t_shot_us),
-                    meta,
+                    at: state.audio.instant_at(decided.pending.t_shot_us),
+                    meta: decided.meta.clone(),
                     reason,
                     message: decision.detail.clone(),
                 })
@@ -626,11 +663,36 @@ impl ShotDecider {
                 return false;
             }
         }
-        if logged_by_actor || in_session {
+        if decided.logged_by_actor || decided.in_session {
             self.envelope_waits.push(EnvelopeWait {
                 candidate_id: sound.id,
                 onset_us: sound.onset_us,
             });
+        }
+        self.publications.push_back(Publication {
+            stored,
+            decided: Box::new(decided),
+        });
+        self.publish_stored(state)
+    }
+
+    /// Sends a decision to the clients. `answer` is the result of the
+    /// commit: a shot that the disk refused is not an accepted shot.
+    fn publish(&mut self, state: &AppState, decided: Decided, answer: ShotAnswer) {
+        let Decided {
+            pending,
+            mut decision,
+            settings,
+            trigger,
+            pos_approx,
+            status,
+            now_us,
+            ..
+        } = decided;
+        if let Err(error) = answer {
+            if decision.accepted() {
+                decision.reject(actor_reason(&error, &status), error);
+            }
         }
         let event = decision_event(&pending, &decision, &settings, trigger, pos_approx);
         state.audio.record_event(event.clone());
@@ -648,7 +710,6 @@ impl ShotDecider {
             frame: None,
             session_id: None,
         });
-        true
     }
 }
 
@@ -789,10 +850,15 @@ mod tests {
             while let Some(command) = receiver.recv().await {
                 match command {
                     Command::AudioShot {
-                        at, meta, reply, ..
+                        at,
+                        meta,
+                        verdict,
+                        reply,
+                        ..
                     } => {
                         recorded.lock().expect("shots").push(at);
                         recorded_metas.lock().expect("metas").extend(meta);
+                        let _ = verdict.send(Ok(()));
                         let _ = reply.send(Ok(()));
                     }
                     Command::AudioRejected { meta, .. } => {
@@ -870,7 +936,7 @@ mod tests {
                     .poll(&self.state, &view, true, Some(CAMERA), forwarded)
                     .await;
                 assert!(alive);
-                if decider.awaiting.is_none() {
+                if decider.awaiting.is_none() && decider.publications.is_empty() {
                     return;
                 }
                 tokio::task::yield_now().await;
@@ -1020,7 +1086,8 @@ mod tests {
 
     /// NFR-LAT-001 (`history-write-outbox` design D5): the decider does not
     /// wait for the answer of an accepted shot, so the input loop goes on.
-    /// The next decision and the `trigger` record come after the answer.
+    /// The next decision comes after the verdict. It does not wait for the
+    /// commit (NFR-REL-023), but the `trigger` records do (NFR-REL-001).
     #[tokio::test]
     async fn nfr_lat_001_decider_does_not_wait_for_the_shot_answer() {
         let at = Instant::now();
@@ -1042,7 +1109,7 @@ mod tests {
         };
         let mut decider = ShotDecider::default();
         let actor = async {
-            let mut reply = None;
+            let mut shot = None;
             while let Ok(Some(command)) =
                 tokio::time::timeout(Duration::from_millis(100), receiver.recv()).await
             {
@@ -1050,13 +1117,14 @@ mod tests {
                     Command::WizardSound { reply, .. } => {
                         let _ = reply.send(SoundUse::Shot);
                     }
-                    Command::AudioShot { reply: shot, .. } => {
-                        assert!(reply.replace(shot).is_none(), "one shot at a time");
+                    Command::AudioShot { verdict, reply, .. } => {
+                        let shot = shot.replace((verdict, reply));
+                        assert!(shot.is_none(), "one shot at a time");
                     }
                     _ => {}
                 }
             }
-            reply.expect("shot")
+            shot.expect("shot")
         };
         let polls = async {
             for _ in 0..3 {
@@ -1065,8 +1133,13 @@ mod tests {
                 assert_eq!(alive, Ok(true), "the decider waits for the answer");
             }
         };
-        let (reply, ()) = tokio::join!(actor, polls);
-        assert!(h.events().is_empty(), "no record before the answer");
+        let ((verdict, reply), ()) = tokio::join!(actor, polls);
+        assert_eq!(decider.pending.len(), 1, "no decision before the verdict");
+        verdict.send(Ok(())).expect("decider");
+        let alive = decider.poll(&h.state, &view, true, Some(CAMERA), forwarded);
+        assert!(alive.await);
+        assert!(decider.pending.is_empty(), "the decision waits for a disk");
+        assert!(h.events().is_empty(), "no record before the commit");
         reply.send(Ok(())).expect("decider");
         h.poll_with(&mut decider, forwarded).await;
         let events = h.events();

@@ -265,6 +265,7 @@ impl Station {
             at,
             aim,
             meta,
+            verdict: oneshot::channel().0,
             reply,
         })
         .await;
@@ -642,22 +643,71 @@ async fn nfr_rel_001_end_and_shot_during_a_commit() {
 async fn nfr_rel_002_outbox_limit_stops_the_input() {
     let mut station = Station::new("outbox-limit").await;
     station.hold_a_write().await;
-    let mut readers = Vec::new();
+    let mut answers = Vec::new();
     for _ in 0..outbox::WAITING_LIMIT {
-        readers.push(station.snapshot().await);
+        answers.push(station.action("session.update").await);
     }
     station.feed(5).await;
     time::sleep(Duration::from_millis(100)).await;
     assert_eq!(aims(&station.events()), 0, "the input stops");
     station.gate.set_open(true);
     station.gate.release();
-    for reader in readers {
-        reader.await.expect("snapshot");
+    for answer in answers {
+        let _ = answer.await.expect("an answer");
     }
     let outbox = station.diagnostics().await.history_outbox;
     assert_eq!((outbox.limit_count, outbox.waiting_commands), (1, 0));
     assert_eq!(aims(&station.events()), 5);
     station.stop().await;
+}
+
+/// NFR-REL-023 "Many reads during a slow write": reads of the session do not
+/// stop the input. The reads above the limit get a refusal.
+#[tokio::test]
+async fn nfr_rel_023_reads_of_the_session_do_not_stop_the_input() {
+    let mut station = Station::new("outbox-reads").await;
+    station.hold_a_write().await;
+    let mut readers = Vec::new();
+    for _ in 0..outbox::WAITING_LIMIT + 10 {
+        readers.push(station.snapshot().await);
+    }
+    station.feed(5).await;
+    time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(aims(&station.events()), 5, "the input continues");
+    station.gate.set_open(true);
+    station.gate.release();
+    let mut refused = 0;
+    for reader in readers {
+        refused += usize::from(reader.await.is_err());
+    }
+    assert_eq!(refused, 10);
+    let outbox = station.diagnostics().await.history_outbox;
+    assert_eq!((outbox.limit_count, outbox.waiting_commands), (0, 0));
+    station.stop().await;
+}
+
+/// NFR-REL-023 "Disk without an answer": a write of more than 10 s loses no
+/// sample and no shot. The clients get one notice, and the shot after the
+/// write.
+#[tokio::test]
+async fn nfr_rel_023_a_disk_without_an_answer_loses_no_shot() {
+    let mut station = Station::new("outbox-stall").await;
+    station.hold_a_write().await;
+    station.feed(1_050).await;
+    let shot = station.shot().await;
+    station.feed(30).await;
+    time::sleep(Duration::from_millis(100)).await;
+    let during = station.events();
+    assert_eq!(aims(&during), 1_080);
+    let notices = during.iter().filter(|event| event.kind == "error").count();
+    assert_eq!(notices, 1, "one notice for one slow write");
+    station.gate.set_open(true);
+    station.gate.release();
+    shot.await.expect("reply").expect("the shot counts");
+    let outbox = station.diagnostics().await.history_outbox;
+    assert_eq!(outbox.limit_count, 0);
+    let (stored, _) = station.stop().await;
+    assert_eq!(stored.shots.len(), 1);
 }
 
 /// FR-DATA-009 "Replay with a slow disk": a replay waits for each write.

@@ -594,7 +594,7 @@ The versions are those of the decision; `Cargo.toml` has the current versions. A
 - During a write, only aim messages go to the clients. All other messages and the command answers wait for the commit that contains them, so "commit before publish" does not change.
 - The inputs of live aiming run at once. All other commands wait in order until no write is in progress.
 - After a failed write, the actor goes back to the last full write, as before. It also discards the changes that came during the write.
-- The outbox has a limit (10 s, 64 waiting commands). At the limit the actor waits, as before.
+- The outbox has a limit (10 s, 64 waiting commands). At the limit the actor waits, as before. *Refined 2027-01-02 (NFR-REL-023):* the limit is 120 s, because a disk can stop for longer than 10 s and the samples of this time need little memory (`14` §5.2).
 
 **Options that we examined:**
 

@@ -166,6 +166,12 @@ fn error(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
 
+/// How long a write waits while another program locks the library, for
+/// example a backup program or a virus scanner. The recording continues
+/// during this time. After it, the write fails, the session goes back to its
+/// last stored state and pauses (NFR-REL-011, NFR-REL-023).
+const LOCK_WAIT: Duration = Duration::from_secs(60);
+
 impl HistoryStore {
     /// True when the library is the user's default library. A path that
     /// cannot be resolved compares as written. The temporary library of a
@@ -223,6 +229,7 @@ impl HistoryStore {
         write_cost::apply_test_synchronous(&connection)?;
         schema::migrate(&mut connection, &path, version)?;
         settle(&mut connection)?;
+        connection.busy_timeout(LOCK_WAIT).map_err(error)?;
         // Sessions derived by another core version are recomputed when the
         // writer is idle (docs/16 §6).
         let mut stale = recompute::stale_sessions(&connection)?;

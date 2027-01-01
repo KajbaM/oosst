@@ -145,8 +145,10 @@ T4 onset t_on → SoundCandidate(features) → T5a:
 - It holds all other messages, and the answers of the commands, until the write that contains them is committed.
 - All other commands (for example pause, end, a correction and `GET /api/v1/session`) wait in order until no write is in progress. They run before the next write starts, so one write contains their changes.
 - After a failed write, the actor discards the held messages, answers the held commands with "History write failed", goes back to the last full write and pauses the session.
-- The input loop does not wait for the answer of a shot decision. It makes the next decision after the answer.
-- When a write takes longer than 10 s, or 64 commands wait, the actor takes no more input until the write ends. The station logs and counts this (`session.history_outbox.limit_count`, A10).
+- The input loop does not wait for the answer of a shot decision. The actor gives its verdict on a shot at once, and the input loop then makes the next decision. The clients get the decision after the commit.
+- When a write takes longer than 120 s, or 64 commands wait, the actor takes no more input until the write ends. The station logs and counts this (`session.history_outbox.limit_count`, A10). Reads of the session do not count. With 64 commands in front of it, a read gets 503.
+- When a write takes longer than 3 s, the clients get one message: the recording continues, and new shots show when the disk answers.
+- *Refined 2027-01-02 (NFR-REL-023, `slow-disk-keeps-shots`).* The former limit was 10 s, and the input loop waited for the commit of each shot before its next decision. A disk that did not answer for 30 s lost 5 of 16 shots, because the camera samples of these shots were gone at the time of the decision. Now it loses none. The samples of 2 minutes at 250 fps take less than 10 MB. A write also waits 60 s, and not 5 s, while another program locks the library.
 - `replay` and `record-raw --simulate` wait for each write and for each shot answer, so their results do not depend on the commit time (A15, FR-DATA-009).
 
 ### 5.3 Command

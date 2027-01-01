@@ -157,7 +157,8 @@ pub async fn run_actor_with_history(
     let mut metrics_job: Option<metrics_job::MetricsJob> = None;
     let mut patch_job: Option<tokio::task::JoinHandle<patch_job::PatchResult>> = None;
     loop {
-        if outbox.limit_reached(waiting.len()) {
+        outbox.tell_slow_write(&actor);
+        if outbox.limit_reached(outbox::counted(&waiting)) {
             outbox.finish(&mut actor).await;
         }
         let next = if outbox.idle() {
@@ -179,7 +180,9 @@ pub async fn run_actor_with_history(
             tokio::select! {
                 command = commands.recv(), if open => match command {
                     Some(command) if !outbox.idle() && outbox::waits(&command) => {
-                        waiting.push_back(command);
+                        if !outbox::refuses(&command, waiting.len()) {
+                            waiting.push_back(command);
+                        }
                     }
                     Some(command) => {
                         if run_command(&mut actor, &mut outbox, command, waiting.len())
@@ -265,11 +268,13 @@ async fn run_command(
             at,
             aim,
             meta,
+            verdict,
             reply,
         } => {
             actor.pending_audio = meta;
             let result = actor.record_audio_shot(at, aim);
             actor.pending_audio = None;
+            let _ = verdict.send(result.clone());
             answer_after_commit(outbox, reply, result);
         }
         Command::AudioRejected {
