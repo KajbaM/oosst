@@ -202,6 +202,10 @@ Priority: S (Should) · Milestone: M9 · Ref: 13 §1.2
 - **WHEN** a read gets no answer for 30 s, for example because the station lost its power (`web/src/useLoad.test.ts`)
 - **THEN** the view shows an error, and a view that reads again and again starts the next read
 
+#### Scenario: No answer to the status poll
+- **WHEN** a read of the station status or of the settings in the status poll gets no answer for 30 s (`web/src/stationStatusPoll.test.tsx`)
+- **THEN** the poll goes on, and the status footer and the settings show the new values after the next good answer
+
 #### Scenario: Command during a poll
 - **WHEN** the answer of a command arrives while a poll runs (`web/src/useLoad.test.ts`)
 - **THEN** the view shows the answer of the command, and the older answer of the poll does not replace it

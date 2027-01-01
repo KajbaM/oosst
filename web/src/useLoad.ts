@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { ANSWER_LIMIT_MS } from './answerLimit';
 import { errorProblems, requestJson } from './api';
 import { t } from './i18n';
 import { useLatest } from './useLatest';
@@ -46,12 +47,6 @@ export interface Loaded<T> {
    */
   replace: (data: Change<T>) => void;
 }
-
-/**
- * The longest wait for an answer. A station that lost its power gives none,
- * and without a limit the next read of a poll would never start.
- */
-const ANSWER_LIMIT_MS = 30_000;
 
 /** The time from a failed read to the next try (NFR-USA-010). */
 export const RETRY_MS = 3000;
