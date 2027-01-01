@@ -664,6 +664,7 @@ export default function HistoryView({
                         sighter: episodeNumber === null && selectedShot?.kind === 'sighter',
                         selectedShotNumber: shotNumber,
                         shots: episodeNumber === null ? shownShots : [],
+                        phases: detail.snapshot.summary?.phases,
                         seekRef,
                         onPlayheadChange: playhead.set,
                         brush,

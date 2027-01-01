@@ -9,19 +9,19 @@ import { formatMetric, metricDefinitions, shownValue, useAnalysisPreferences } f
 import type { MetricCollection } from './analysisPreferences';
 import { useAppSetting } from './appSettings';
 import { scopeOptions, scopedShots } from './statsScope';
-import { namesPhase, phaseText, recordLabel } from './shotNumbers';
+import { namesPhase, phaseNumber, phaseText, recordLabel, type Phases } from './shotNumbers';
 import { formatDuration } from './diagnostics';
 import { average, seriesMark, type MetricAggregate, type SessionStatistics } from './sessionStatistics';
 import StatsTrend, { type TrendData } from './StatsTrend';
 import { groupScope } from './sessionFace';
-import type { SessionSummary, Shot, Snapshot } from './types';
+import type { Shot, Snapshot } from './types';
 import { t } from './i18n';
 import { useLatest } from './useLatest';
 import { useChartValue } from './chartChoices';
 import { directionText, fixed } from './decimalText';
 
 const NO_TICKS: readonly number[] = [];
-const NO_PHASES: SessionSummary['phases'] = [];
+const NO_PHASES: Phases = [];
 const mm = (value: number | null | undefined) => (value == null ? '--' : fixed(value, 1));
 const ringsText = (rings: { score: number; count: number }[]) =>
   rings
@@ -116,7 +116,7 @@ export default function SessionStats({
    */
   tiles?: boolean;
   /** The phases of the session summary, for their names. */
-  phases?: SessionSummary['phases'];
+  phases?: Phases;
   /** The targets of a session with a target swap. */
   faces?: Snapshot['faces'];
 }) {
@@ -480,7 +480,7 @@ export default function SessionStats({
                   }
                 >
                   <td>
-                    {namesPhase(series, statistics.series) && `${(series.run ?? 0) + 1}.`}
+                    {namesPhase(series, statistics.series) && `${phaseNumber(series.run ?? 0, phases)}.`}
                     {series.kind === 'sighter' ? t('stats.sighterPrefix') : ''}
                     {series.series_index ?? series.number}
                     {!series.complete && <small> {t('stats.partial')}</small>}

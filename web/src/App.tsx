@@ -72,6 +72,7 @@ import type { AimPoint, Snapshot, Target } from './types';
 
 import { withProjectile } from './targetFace';
 import { useLatest } from './useLatest';
+import { useStablePhases } from './useStablePhases';
 import { useLiveMetrics } from './useLiveMetrics';
 import { useLiveNotices } from './useLiveNotices';
 import { useTraceTracking } from './useTraceTracking';
@@ -432,9 +433,11 @@ export default function App() {
   });
 
   // The Live view and the Coach view use the same props (FR-COACH-001, A2).
+  const phases = useStablePhases(snapshot.summary?.phases);
   const targetProps: CoachPanelContext['targetView'] = {
     target,
     shots: faceShots,
+    phases,
     renderStyled,
     sampleTimes,
     sighter: snapshot.shot_kind === 'sighter',
@@ -454,7 +457,7 @@ export default function App() {
   const statsProps: CoachPanelContext['stats'] = {
     shots: countedShots,
     metrics: liveMetrics,
-    phases: snapshot.summary?.phases,
+    phases,
     faces: snapshot.faces,
     onShot: (number) => {
       setHistorySelection({ id: snapshot.session_id, shot: number });
@@ -699,11 +702,17 @@ export default function App() {
 
             <aside className="live-side">
               {distanceMode ? (
-                <DistancePanel shots={activeShots} mode={scoreMode} elapsedUs={snapshot.elapsed_us} />
+                <DistancePanel
+                  shots={activeShots}
+                  phases={phases}
+                  mode={scoreMode}
+                  elapsedUs={snapshot.elapsed_us}
+                />
               ) : (
                 <>
                   <ShotSummary
                     shots={activeShots}
+                    phases={phases}
                     metrics={liveMetrics}
                     mode={scoreMode}
                     eliminationPoints={snapshot.elimination_points}

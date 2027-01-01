@@ -244,6 +244,10 @@ Priority: M (Must) · Milestone: M1 · Ref: 12 §4 · Origin: `docs/archive/04-f
 - **WHEN** a session has match series in two phases
 - **THEN** the titles are "Phase 3, Match series 1" and "Phase 4, Match series 1", and a session with one match phase has the title "Series 1"
 
+#### Scenario: Phase number after a target change
+- **WHEN** a session has match series in two phases with a target change between them (`web/src/shotNumbering.test.ts`)
+- **THEN** the titles, the statistics and the exports give the phases the numbers 1 and 2, because the target change is not a phase
+
 #### Scenario: Session without a summary
 - **WHEN** a crash ends a session with series of 5 shots after 12 shots (`crates/oosst-station/src/history/tests.rs`)
 - **THEN** History shows the series totals of 5, 5 and 2 shots, and not one series of 10 shots

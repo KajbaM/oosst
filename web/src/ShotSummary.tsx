@@ -15,6 +15,7 @@ import {
   sessionStatistics,
   shotLabel,
   statisticsShots,
+  type Phases,
 } from './shotNumbers';
 import type { Shot } from './types';
 import './ShotSummary.css';
@@ -42,7 +43,10 @@ function scoreBand(scoreInt: number): string {
  * from the record number. Excluded and unscored shots keep their dot, but
  * they are not in a total (FR-SES-005).
  */
-function currentSeries(shots: Shot[]): {
+function currentSeries(
+  shots: Shot[],
+  phases?: Phases,
+): {
   stats: SessionStatistics;
   title: string;
   /** The totals of the series; undefined when no shot of it counts. */
@@ -54,7 +58,9 @@ function currentSeries(shots: Shot[]): {
   const members = seriesShots(shots, all)[index] ?? [];
   return {
     stats: sessionStatistics(resultShots(shots)),
-    title: all.series[index] ? seriesTitle(all.series[index], all.series) : t('shot.firstSeries'),
+    title: all.series[index]
+      ? seriesTitle(all.series[index], all.series, phases, false)
+      : t('shot.firstSeries'),
     series: sessionStatistics(statisticsShots(members)).series[0],
     seriesShots: members,
   };
@@ -62,6 +68,8 @@ function currentSeries(shots: Shot[]): {
 
 interface Props {
   shots: Shot[];
+  /** The phases of the session summary, for the phase number of a series. */
+  phases?: Phases;
   metrics: MetricCollection | null;
   mode: ScoreMode;
   /** Match shot numbers with an elimination point after them (FR-MOD-006). */
@@ -77,11 +85,12 @@ const NO_POINTS: number[] = [];
  */
 const ShotSummary = memo(function ShotSummary({
   shots,
+  phases,
   metrics,
   mode,
   eliminationPoints = NO_POINTS,
 }: Props) {
-  const { stats, title, series, seriesShots } = useMemo(() => currentSeries(shots), [shots]);
+  const { stats, title, series, seriesShots } = useMemo(() => currentSeries(shots, phases), [shots, phases]);
   const last = shots.at(-1);
   const direction = last ? shotDirection(last) : null;
   const row = last ? metrics?.rows.find((candidate) => candidate.number === last.number)?.metrics : undefined;
@@ -186,13 +195,15 @@ export default ShotSummary;
 
 interface DistanceProps {
   shots: Shot[];
+  /** The phases of the session summary, for the phase number of a series. */
+  phases?: Phases;
   mode: ScoreMode;
   elapsedUs: number;
 }
 
 /** Distance mode panel (FR-LIVE-004): giant last score, series total and timer. */
-export function DistancePanel({ shots, mode, elapsedUs }: DistanceProps) {
-  const { stats, title, series } = useMemo(() => currentSeries(shots), [shots]);
+export function DistancePanel({ shots, phases, mode, elapsedUs }: DistanceProps) {
+  const { stats, title, series } = useMemo(() => currentSeries(shots, phases), [shots, phases]);
   const last = shots.at(-1);
   const direction = last ? shotDirection(last) : null;
   return (

@@ -147,6 +147,7 @@ export const PANEL_VIEWS: Record<PanelId, (props: CoachPanelProps) => ReactNode>
     <CompositeView
       key={context.snapshot.session_id ?? ''}
       shots={shotsOnFace(context.countedShots, context.snapshot.faces, context.snapshot.target_id)}
+      phases={context.stats.phases}
       target={context.target}
     />
   ),

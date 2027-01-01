@@ -5,7 +5,7 @@ import { svgDocument } from './tools/print/svgWriter';
 import { t } from './i18n';
 import type { ScoreMode } from './scoreMode';
 import { faceGroups } from './sessionFace';
-import { statisticsShots } from './shotNumbers';
+import { phaseNumber, statisticsShots } from './shotNumbers';
 import type { Shot, Snapshot, Target } from './types';
 
 /**
@@ -93,7 +93,8 @@ export function shotsExportInput(
       return {
         number: shot.number,
         display_number: shot.display_number ?? null,
-        run: shot.run ?? null,
+        // The core writes this value plus 1 as the phase. A target change is no phase.
+        run: typeof shot.run === 'number' ? phaseNumber(shot.run, snapshot.summary?.phases ?? []) - 1 : null,
         series_index: shot.series_index ?? null,
         kind: shot.kind ?? null,
         status: shot.status ?? null,
