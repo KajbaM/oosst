@@ -462,6 +462,10 @@ Priority: S (Should) · Milestone: M9 · Ref: 13 §7, 13 §1.1 · Origin: projec
 - **WHEN** the user clicks "Full screen", and then "Open in its own window", while the preview runs, and then opens `/preview` on a window of 390×844 px (`web/e2e/cameraPreview.spec.ts`)
 - **THEN** the image fills the screen or the window together with the focus bar, the stream has the camera width, the settings stay open in the first window, and `/preview` shows the selected camera
 
+#### Scenario: Camera selected while the preview window is open
+- **WHEN** `/preview` is open without a selected camera, and the user then selects a camera in the first window (`web/src/PreviewPage.test.tsx`)
+- **THEN** `/preview` shows the picture of that camera within 5 s
+
 #### Scenario: New image size in the preview window
 - **WHEN** `/preview` is open and the camera starts again in a mode with another image size (`web/e2e/cameraPreview.spec.ts`)
 - **THEN** the frame of the preview gets the new aspect ratio
