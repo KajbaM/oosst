@@ -30,6 +30,8 @@ function SessionNotes({ context, selection }: CoachPanelProps) {
   const [text, setText] = useDraft(`${draft}.text`, '');
   const [editing, setEditing] = useDraft<{ id: string; text: string } | null>(`${draft}.edit`, null);
   const [error, setError] = useState('');
+  /** The text of the note that the station stores now. */
+  const [saving, setSaving] = useState<string | null>(null);
   const shot = snapshot.shots.find((item) => item.number === selection.shot) ?? null;
   const shotText = (number: number) => recordLabel(snapshot.shots, number, false);
 
@@ -48,13 +50,22 @@ function SessionNotes({ context, selection }: CoachPanelProps) {
       shot ? { shot_id: shot.id ?? shot.number - 1, text: value } : { text: value },
       done,
     );
+  // The user can type the next note, or edit another one, before the answer
+  // of the station. The answer clears only the text that it is for.
   const saveNote = (event: FormEvent) => {
     event.preventDefault();
-    if (text.trim()) void add(text, () => setText(''));
+    if (!text.trim() || saving === text) return;
+    setSaving(text);
+    void add(text, () => setText((now) => (now === text ? '' : now))).then(() =>
+      setSaving((now) => (now === text ? null : now)),
+    );
   };
   const saveEdit = (event: FormEvent) => {
     event.preventDefault();
-    if (editing?.text.trim()) void run('annotation.edit', editing, () => setEditing(null));
+    if (editing?.text.trim())
+      void run('annotation.edit', editing, () =>
+        setEditing((now) => (now?.id === editing.id && now.text === editing.text ? null : now)),
+      );
   };
   const anchor = (note: Annotation) =>
     note.shot_number !== null
@@ -104,7 +115,11 @@ function SessionNotes({ context, selection }: CoachPanelProps) {
               value={text}
               onChange={(event) => setText(event.target.value)}
             />
-            <button type="submit" className="button button-primary" disabled={!text.trim()}>
+            <button
+              type="submit"
+              className="button button-primary"
+              disabled={!text.trim() || saving === text}
+            >
               {t('coach.notes.save')}
             </button>
           </form>
