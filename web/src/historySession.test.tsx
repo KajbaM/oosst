@@ -157,3 +157,20 @@ it('fr_rep_005_the_replay_of_an_episode_is_not_the_shot_group', async () => {
   expect(heading()).toBe('Session shot group');
   expect(group()).toBe('true');
 });
+
+it('fr_par_014_an_empty_shot_delay_is_not_0', async () => {
+  await open();
+  const input = host.querySelector<HTMLInputElement>('.shot-delay-control input')!;
+  const apply = () => host.querySelector<HTMLButtonElement>('.shot-delay-control button')!;
+  const type = (text: string) =>
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  expect(input.value).toBe('1000');
+  type('');
+  expect(apply().disabled).toBe(true);
+  // A 0 that the user types is a delay.
+  type('0');
+  expect(apply().disabled).toBe(false);
+});
