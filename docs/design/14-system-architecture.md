@@ -292,6 +292,7 @@ Client → WS cmd → server task (role check) → SessionInbox → T5 apply →
 /xtask/                     ← developer commands (`cargo xtask ci`, `web`, `golden`, `package`, …)
 /tools/vm/                  ← test VMs for Ubuntu and Windows (`tools/vm/README.md`)
 /tools/ci/, /tools/rpi/     ← scripts of the CI, check of a Raspberry Pi board
+/tools/random/              ← random tests of the station, the hub and the UI (`tools/random/README.md`)
 /packaging/                 ← files of the Linux packages, the Windows installer and the Raspberry Pi image
 /.github/workflows/         ← CI (Windows + Linux), release packaging
 ```
