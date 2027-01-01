@@ -261,7 +261,7 @@ const en = {
   'settings.field.sensors.arrival_latency_ms': 'Assumed delay of a sensor without its own time (ms)',
   'settings.field.lens.focal_mm': 'Focal length (mm; the start value of the lens calculator)',
   'settings.field.lens.pixel_pitch_mm':
-    'Pixel pitch of the sensor (mm; the start value of the lens calculator)',
+    'Pixel pitch of the sensor (mm, for example 0.003; the start value of the lens calculator)',
   'settings.field.audio.channel_mode': 'Channel of a stereo input',
   'settings.field.audio.channel_mode.max': 'The louder channel (last 2 s)',
   'settings.field.audio.channel_mode.mix': 'The mean of both channels',
@@ -509,8 +509,6 @@ const en = {
   'calibration.current.zeroValue': '{x}, {y} mm',
   'calibration.current.rollValue': '{roll}°',
   'calibration.current.avValue': '{ms} ms',
-  'calibration.history': 'Version history',
-  'calibration.historyItem': '{time} · {reason}',
   'calibration.currentMark': 'current',
   'calibration.changes': 'Changes against the previous version',
   'calibration.diff.field': 'Field',
@@ -2346,7 +2344,6 @@ const en = {
   'data.size': 'Size',
   'data.free': 'Free space',
   'data.sessions': 'Sessions',
-  'data.megabytes': '{value} MB',
   'data.backupHelp':
     'The station writes one automatic backup each day and keeps the newest {keep}. The other backups stay until you delete them.',
   'data.backups': 'Backups',
@@ -2880,7 +2877,6 @@ const en = {
   'camera.automatic': 'Automatic',
   'camera.adaptiveUnevenLight': 'Adaptive (uneven light)',
   'camera.fixed': 'Fixed',
-  'camera.auto': 'auto',
   'camera.checking': 'Checking…',
   'camera.findTarget': 'Find target',
   'camera.stopPreview': 'Stop preview',

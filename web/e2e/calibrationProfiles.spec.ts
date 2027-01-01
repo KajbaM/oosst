@@ -192,17 +192,17 @@ test('FR-SET-005 calibration profiles, current values and the version diff', asy
   const select = page.getByRole('combobox', { name: 'Calibration profile' });
   await expect(select).toHaveValue('p-ap');
   await expect(select.locator('option')).toHaveText([
-    'eq-test-camera · issf_10m_air_pistol',
-    'eq-test-camera · issf_10m_air_rifle',
+    'eq-test-camera · 10 m Air Pistol',
+    'eq-test-camera · 10 m Air Rifle',
   ]);
   const current = page.getByLabel('Current values');
   await expect(current.locator('[data-field="scale"]')).toHaveText('locked · 1.700 px/mm');
   await expect(current.locator('[data-field="zero"]')).toHaveText('0.50, -0.50 mm');
   await expect(current.locator('[data-field="av_offset"]')).toHaveText('12.0 ms');
 
-  const history = page.getByRole('list', { name: 'Version history' });
+  const history = page.getByRole('list', { name: 'Calibration versions' });
   const newest = history.locator('[data-version-id="v2"]');
-  await expect(newest).toContainText('nudge · current');
+  await expect(newest).toContainText(/nudge · .*zero 0\.5, -0\.5 mm · current/);
   await newest.getByRole('button').click();
   const diff = newest.getByRole('table', { name: 'Changes against the previous version' });
   await expect(diff.locator('tbody tr')).toHaveCount(3);
@@ -228,6 +228,6 @@ test('FR-SET-005 calibration profiles, current values and the version diff', asy
   expect(restores).toEqual([{ restore_version_id: 'v1' }, { restore_version_id: 'v1' }]);
 
   await select.selectOption('p-ar');
-  await expect(history.locator('li')).toHaveCount(0);
+  await expect(history.locator('li')).toHaveText(['No calibration versions yet.']);
   await expect(page.getByLabel('Current values')).toHaveCount(0);
 });

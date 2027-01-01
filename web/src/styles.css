@@ -1933,14 +1933,6 @@ td {
   width: 82px;
   accent-color: var(--lime);
 }
-.detection-threshold output {
-  min-width: 22px;
-  color: var(--n-90-2);
-  font:
-    11px/1 ui-monospace,
-    SFMono-Regular,
-    monospace;
-}
 .detection-result {
   margin-top: 10px;
   color: var(--n-60-2);
@@ -2044,12 +2036,6 @@ td {
 .calibration-orientation-row input[type='number'] {
   width: 80px;
 }
-.calibration-versions {
-  margin: 12px 0 0;
-  padding-left: 18px;
-  color: var(--muted);
-  font-size: 11px;
-}
 /* Calibration profiles, current values and version diff (FR-SET-005). */
 .calibration-profiles {
   display: grid;
@@ -2075,6 +2061,7 @@ td {
 }
 .calibration-current dd {
   margin: 0;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 /* The text of an empty list has no number. */
