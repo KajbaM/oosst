@@ -56,6 +56,13 @@ impl Actor {
             .target
             .as_ref()
             .ok_or_else(|| "No target is selected".to_owned())?;
+        // Each target has its own zero (docs/12 §3.4): a shot on the former
+        // target does not give the zero of the target in use.
+        let shots = &self.snapshot.shots;
+        let last = shots.iter().rfind(|shot| shot.counts_in_statistics());
+        if last.is_some_and(|shot| shot.target_id != self.snapshot.target_id) {
+            return Err("No shot on this target to correct".to_owned());
+        }
         // Deleted shots are not corrected (they keep their recorded place).
         let shots: Vec<_> = self
             .snapshot

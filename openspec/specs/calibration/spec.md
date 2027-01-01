@@ -455,6 +455,10 @@ Priority: M (Must) · Milestone: M5 · Ref: 10 §6.6 · Origin: `docs/archive/04
 - **WHEN** the last shot is at 3 mm, the user moves the zero by −2 mm "from now", and then moves the last shot to 0 mm (`crates/oosst-station/src/session_actor/tests_zero.rs`)
 - **THEN** the last shot moves by −3 mm and the new zero is −3 mm, not −5 mm
 
+#### Scenario: Last shot on the former target
+- **WHEN** a client corrects the last shot after a target swap and before the first shot on the new target (`crates/oosst-station/src/session_actor/tests_runtime.rs`)
+- **THEN** the station refuses the correction, because each target has its own zero
+
 #### Scenario: The correction is for the shot that the user sees
 - **WHEN** the last shot is excluded and the user selects "Adjust last shot" (`web/e2e/calibrationPanel.spec.ts`)
 - **THEN** the correction is for the last shot that counts
