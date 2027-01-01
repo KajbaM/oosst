@@ -7,6 +7,7 @@ import type TargetView from './TargetView';
 import { styledTrace, unpackTrace } from './traceSegments';
 import type { LiveMetrics, Shot, Target, TracePoint, TraceRender } from './types';
 import { t } from './i18n';
+import { RETRY_MS } from './useLoad';
 
 /**
  * The recorded trace, lanes and metrics of one stored shot (FR-REP-001,
@@ -68,6 +69,8 @@ const EMPTY: ShotAnswer = { request: '', shot: null, trace: null, live: null, er
 export function useRecordedShot({ sessionId, shotNumber, target, controlMs, revision }: Request) {
   const [answer, setAnswer] = useState<ShotAnswer | null>(null);
   const model = useRef<LiveTrace | null>(null);
+  // A failed read starts again after `RETRY_MS` (NFR-USA-010).
+  const [attempt, setAttempt] = useState(0);
   const targetJson = target ? JSON.stringify(target) : null;
   // The answer of another request never shows (NFR-USA-009).
   const request = JSON.stringify([sessionId, shotNumber, targetJson, controlMs, revision]);
@@ -75,6 +78,7 @@ export function useRecordedShot({ sessionId, shotNumber, target, controlMs, revi
     if (!sessionId || !shotNumber || !targetJson) return;
     let loaded: LiveTrace | null = null;
     const reading = new AbortController();
+    let retry: number | undefined;
     void requestJson<ShotDetail>(
       `/api/v1/history/sessions/${encodeURIComponent(sessionId)}/shots/${shotNumber}?control_ms=${controlMs}`,
       { signal: reading.signal },
@@ -105,14 +109,17 @@ export function useRecordedShot({ sessionId, shotNumber, target, controlMs, revi
         setAnswer({ request, shot, trace: render, live, error: null });
       })
       .catch((reason: unknown) => {
-        if (!reading.signal.aborted) setAnswer({ ...EMPTY, request, error: errorMessage(reason) });
+        if (reading.signal.aborted) return;
+        setAnswer({ ...EMPTY, request, error: errorMessage(reason) });
+        retry = window.setTimeout(() => setAttempt((count) => count + 1), RETRY_MS);
       });
     return () => {
+      window.clearTimeout(retry);
       reading.abort();
       if (model.current === loaded) model.current = null;
       loaded?.free();
     };
-  }, [request, sessionId, shotNumber, targetJson, controlMs]);
+  }, [request, sessionId, shotNumber, targetJson, controlMs, attempt]);
   const { shot, trace, live, error } = answer?.request === request ? answer : EMPTY;
   return { shot, trace, live, model, error };
 }

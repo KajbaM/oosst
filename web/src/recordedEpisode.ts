@@ -6,6 +6,7 @@ import { t } from './i18n';
 import { shotFace } from './sessionFace';
 import { unpackTrace } from './traceSegments';
 import type { Snapshot, Target, TracePoint, TraceRender } from './types';
+import { RETRY_MS } from './useLoad';
 
 /** `GET /api/v1/history/sessions/{id}/episodes/{number}` (FR-REP-005). */
 export interface EpisodeDetail {
@@ -46,6 +47,8 @@ export function useRecordedEpisode({
 }) {
   const [answer, setAnswer] = useState<EpisodeAnswer | null>(null);
   const model = useRef<LiveTrace | null>(null);
+  // A failed read starts again after `RETRY_MS` (NFR-USA-010).
+  const [attempt, setAttempt] = useState(0);
   const facesJson = target ? JSON.stringify([target, faces ?? null]) : null;
   // The answer of another request never shows (NFR-USA-009).
   const request = JSON.stringify([sessionId, number, facesJson, revision]);
@@ -53,6 +56,7 @@ export function useRecordedEpisode({
     if (!sessionId || number === null || !facesJson) return;
     const [first, later] = JSON.parse(facesJson) as [Target, Snapshot['faces'] | null];
     const reading = new AbortController();
+    let retry: number | undefined;
     let loaded: LiveTrace | null = null;
     void requestJson<EpisodeDetail>(
       `/api/v1/history/sessions/${encodeURIComponent(sessionId)}/episodes/${number}`,
@@ -70,14 +74,17 @@ export function useRecordedEpisode({
         setAnswer({ request, episode: detail, face: shown, trace, error: null });
       })
       .catch((reason: unknown) => {
-        if (!reading.signal.aborted) setAnswer({ ...EMPTY, request, error: errorMessage(reason) });
+        if (reading.signal.aborted) return;
+        setAnswer({ ...EMPTY, request, error: errorMessage(reason) });
+        retry = window.setTimeout(() => setAttempt((count) => count + 1), RETRY_MS);
       });
     return () => {
+      window.clearTimeout(retry);
       reading.abort();
       if (model.current === loaded) model.current = null;
       loaded?.free();
     };
-  }, [request, sessionId, number, facesJson]);
+  }, [request, sessionId, number, facesJson, attempt]);
   const { episode, face, trace, error } = answer?.request === request ? answer : EMPTY;
   return { episode, face, trace, model, error };
 }
