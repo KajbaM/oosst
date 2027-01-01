@@ -96,6 +96,10 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §5.1, §5.3 · Origin: `docs/arc
 - **WHEN** a match has a sighter of 5.0, an excluded match shot of 3.0 and match shots of 10.4 and 9.8 (`fr_ses_005_the_series_strip_totals_only_counted_shots`)
 - **THEN** the series total and the session total are 20.2, the average is 10.10, and the series has 3 dots
 
+#### Scenario: Long series in the series strip
+- **WHEN** the sighters of a final are one series of 40 shots, and the screen is 1366, 820 or 390 px wide (`web/e2e/ui.spec.ts`)
+- **THEN** the series strip has 40 dots on some lines, and no dot is outside the strip
+
 ### Requirement: FR-LIVE-004 Distance mode for reading from the shooting position
 The Live view SHALL have a distance mode (F2 or the Distance mode button) that shows the last score at 72 px or larger, the series total and the timer, with the target canvas at 60 % or more of the screen width and no page scroll.
 

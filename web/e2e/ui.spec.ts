@@ -741,6 +741,40 @@ test('FR-LIVE-003 FR-SCO-010 last-shot card, series strip, Classic columns and s
   await expect(card.locator('[data-total="series"]')).toHaveText('20');
 });
 
+test('FR-LIVE-003 the series strip shows each dot of a long series inside the panel', async ({ page }) => {
+  // The sighters of a final are one series without a limit (docs/12 §5).
+  const shots: Shot[] = Array.from({ length: 40 }, (_, index) => ({
+    number: index + 1,
+    display_number: index + 1,
+    t_us: 4_000_000 * (index + 1),
+    x_mm: 3,
+    y_mm: 0,
+    score_int: 10,
+    score_tenths: 104,
+    inner_ten: false,
+    kind: 'sighter',
+    run: 1,
+    series_index: 1,
+  }));
+  await mockLive(page, { shots });
+  for (const [width, height] of [
+    [1366, 768],
+    [820, 1180],
+    [390, 844],
+  ]) {
+    await openLive(page, { width, height });
+    const strip = page.locator('.series-strip');
+    await expect(strip.locator('.series-dot')).toHaveCount(40);
+    const outside = await strip.evaluate((element) => {
+      const right = element.getBoundingClientRect().right;
+      return [...element.querySelectorAll('.series-dot')].filter(
+        (dot) => dot.getBoundingClientRect().right > right + 0.5,
+      ).length;
+    });
+    expect(outside, `${width} px`).toBe(0);
+  }
+});
+
 test('FR-LIVE-004 NFR-USA-002 distance mode shows the large score, series total and timer', async ({
   page,
 }) => {

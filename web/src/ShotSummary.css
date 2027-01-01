@@ -86,6 +86,7 @@
 }
 .series-dots {
   display: inline-flex;
+  flex-wrap: wrap;
   gap: 3px;
 }
 .series-dot {
