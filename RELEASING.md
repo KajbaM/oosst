@@ -21,6 +21,7 @@ This page is for the maintainers. It tells how to make a release and what to che
 8. Write the tested cameras, microphones and operating systems in the section "Release checklist" of the draft release notes (NFR-MAIN-010).
 9. Before 1.0.0, mark the draft as a pre-release: `gh release edit vx.y.z --prerelease`. The workflow does this only for a version with `-rc.`.
 10. Publish the draft release on GitHub.
+11. Make the upgrade fixture of the release on a Linux x86_64 computer: `python3 tools/release-fixture/make_fixture.py <x.y.z>`. The script needs Python 3.12 or newer and the program `zstd`. Commit the new folder `testdata/releases/<x.y.z>/` in a pull request directly after the release: the test `release_upgrade` fails for the first changelog fragment without this folder (NFR-DATA-002).
 
 ## Release checklist
 
