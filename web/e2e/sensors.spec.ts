@@ -22,7 +22,7 @@ const FORCE = 'Simulated trigger force sensor';
 const IMU = 'Simulated IMU';
 const SENSORS = [HEART, 'Simulated respiration sensor', IMU, FORCE];
 
-/** A small image, and one shot 5 s after the start. A script has 72 beats/min (docs/19 §4.6). */
+/** A small image, and one shot 8 s after the start. A script has 72 beats/min (docs/19 §4.6). */
 function scenario(): string {
   const source = join(process.cwd(), '..', 'testdata', 'scenarios', 'sensors_ap10.json');
   const all = JSON.parse(readFileSync(source, 'utf8')) as Record<string, unknown>;
@@ -41,9 +41,11 @@ function scenario(): string {
           { t_s: 0, x_mm: 0, y_mm: -300 },
           { t_s: 2, x_mm: 0, y_mm: -300 },
           { t_s: 3, x_mm: 1, y_mm: 1 },
-          { t_s: 7, x_mm: 1, y_mm: 1 },
+          { t_s: 11, x_mm: 1, y_mm: 1 },
         ],
-        shots: [{ t_s: 5 }],
+        // 5 s of aiming before the shot: a slow computer finds the target
+        // late, and the trace still has more than one heart beat.
+        shots: [{ t_s: 8 }],
       },
     }),
   );

@@ -18,6 +18,14 @@ import { removeFolder, stopProcess } from './stationProcess';
  * shows "Connection lost" with the time of the last data. mDNS is off in
  * each process, so the test does not advertise on the local network.
  */
+// The results "Of one day" have the sessions of the local day. At midnight the
+// sessions of this test are in two days, so the browser has a time zone in which
+// the time is between 12:00 and 13:00. The sign of an `Etc` zone is inverse.
+const hoursToNoon = 12 - new Date().getUTCHours();
+test.use({
+  timezoneId: hoursToNoon === 0 ? 'Etc/GMT' : `Etc/GMT${hoursToNoon > 0 ? '-' : '+'}${Math.abs(hoursToNoon)}`,
+});
+
 const binary = join(process.cwd(), '..', 'target', 'debug', 'oosst-station');
 const baseScenario = join(process.cwd(), '..', 'testdata', 'scenarios', 'basic_ap10.json');
 
