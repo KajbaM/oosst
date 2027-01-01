@@ -240,6 +240,20 @@ describe('NFR-USA-009 the loads of the calibration and of the sound', () => {
     expect(container.textContent).toContain('Start wizard');
   });
 
+  it('fr_cal_007_a_refused_start_shows_the_wizard_that_runs_already', async () => {
+    const wizard = { finished: false, current: null, steps: [], base: null, params: null };
+    let runs = false;
+    await show(<CalibrationWizard targetId="t" deviceId="" onVersion={() => undefined} />, (_, method) =>
+      method === 'GET' ? { active: runs, target_id: 't', wizard, storage: null } : undefined,
+    );
+    // Another device starts the wizard; this page does not know it.
+    runs = true;
+    click('Start wizard');
+    await wait();
+    expect(alerts().join()).toContain('refused');
+    expect(container.textContent).toContain('Stop wizard');
+  });
+
   it('nfr_usa_009_the_error_of_a_poll_stays_until_the_next_good_answer', async () => {
     let answers: unknown = { active: true, target_id: 'b', wizard: {}, storage: null };
     const dialog = (

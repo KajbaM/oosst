@@ -303,6 +303,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 13 §7.5 · Origin: `docs/archive/04
 - **WHEN** a client starts the orientation step during a free-training camera session
 - **THEN** the same session enters a calibration phase with shot kind `calibration`, stop returns it to the free phase, and a match preset refuses the phase with `CalibrationNotAllowed` (`crates/oosst-core/src/session/tests_engine.rs`)
 
+#### Scenario: Wizard of another device
+- **WHEN** the Calibration page is open, another device starts the wizard, and the user presses "Start wizard" (`web/src/viewLoads.test.tsx`)
+- **THEN** the page shows the reason of the refusal and the wizard that runs, with its Stop button
+
 #### Scenario: Simulator mode with the default library
 - **WHEN** the wizard runs in simulator mode with the default library (`crates/oosst-station/tests/calibration_wizard.rs`, `web/e2e/wizard.spec.ts`)
 - **THEN** the wizard shows the result, stores no version, and states that the result is not stored
