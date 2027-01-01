@@ -39,6 +39,14 @@ Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-re
 - **WHEN** the user imports a session file of each schema version from 1 to `LATEST_VERSION` − 1 (`crates/oosst-station/src/history/tests_import.rs`)
 - **THEN** each import gives `imported`, the shots keep their time and position, the number of samples, episodes, streams, attachments and series is the same as after a migration of the file, and `computed_with` is the core version
 
+#### Scenario: Upgrade from each published release
+- **WHEN** the current station starts two times with the library and the settings files that the program of a published release wrote (`testdata/releases/<version>/`, `crates/oosst-station/tests/release_upgrade.rs`)
+- **THEN** each session, shot, score, text, equipment profile, target, preset and calibration version is there, each changed setting has its value or is in the list of the retired settings, each other setting has its default, and the second start makes no migration
+
+#### Scenario: A published release without a fixture
+- **WHEN** `CHANGELOG.md` has a published release, and `testdata/releases/` has no folder for it
+- **THEN** the test fails and names the command that makes the folder
+
 ### Requirement: NFR-DATA-003 Storage ≤ 50 MB per 90-minute session with default settings
 The recorded streams of a 90-minute session with the default settings SHALL take 50 MB or less.
 

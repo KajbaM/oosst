@@ -142,6 +142,21 @@ The end-to-end tests must cover:
 - `cargo test` runs one fixed seed for 10 s. The Nightly runs the ignored test for 5 min with a new seed each day.
 - A failure prints the seed and the last commands. The time of a shot depends on the clock, so the same seed gives nearly the same commands, not the same ones. To look for the failure again: `OOSST_RANDOM_SEED=<seed> OOSST_RANDOM_SECONDS=60 cargo test -p oosst-station --test random_commands -- --ignored --nocapture`.
 
+### 2.10 Upgrade from each release (NFR-DATA-001, NFR-DATA-002)
+`crates/oosst-station/tests/release_upgrade.rs` proves that a user of each published release can install the current version and keeps the data and the settings. *(2027-01-01, `release-upgrade-fixtures`)*
+
+`testdata/releases/<version>/` has the files that the released program wrote: the library, the settings file and a session file. `expected.json` has the facts that the same program read from these files over the REST API. `tools/release-fixture/make_fixture.py <version>` makes the folder: it downloads the release, starts it with the simulator and empty folders, and makes the data of a user. The user has a shooter, two equipment profiles, a custom target, a custom preset, a zero, and two sessions with a note, a corrected, a deleted and an excluded shot. The script also changes each setting that is safe to change. A fixture of a release does not change after its commit.
+
+For each release, the test starts the current station with a copy of the files and compares each fact:
+- Each setting of the user has its value, also with a new name or a new unit, and each other setting has the current default. The test has a list of the retired settings, with the reason.
+- The recorded data, the scores, the texts, the equipment and the calibration versions are equal. A recompute after an upgrade (FR-SCO-009) calculates a position again from the raw detection, so a position can differ by 0.00005 mm. It calculates the shot metrics with the current formulas, so the test checks only that each metric is there.
+- A second start makes no migration and changes no file. The first change of a setting keeps all other settings.
+- A new station imports the session file.
+
+The test fails when a release of `CHANGELOG.md` has no folder. The newest version needs its folder as soon as `changelog.d/` has a fragment, so the pull request of a release passes without it.
+
+In simulator mode, the station does not write the camera settings file. `station-settings.v1.json` is the answer of the released station to `GET /api/v1/settings`, which has the same format. A unit test loads it. The values of a real camera are not in a fixture.
+
 ## 3. Golden datasets
 
 ### 3.1 Format
