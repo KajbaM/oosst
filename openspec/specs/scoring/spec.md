@@ -243,6 +243,10 @@ Priority: S (Should) · Milestone: M8 · Ref: 13 §7.4 · Origin: `docs/archive/
 - **WHEN** the station refuses a save (for example, the open session uses the target)
 - **THEN** the editor shows the station message and keeps the edits
 
+#### Scenario: Another editor during a slow save
+- **WHEN** the user saves a target, presses Cancel before the answer of the station, and opens the editor of another target (`web/src/librarySaves.test.tsx`)
+- **THEN** the late answer does not close the second editor, and the text in it stays; while a save runs, the fields of its editor take no change
+
 #### Scenario: Delete after the session
 - **WHEN** the user ends a session on a custom target, deletes the target and starts a session on another target
 - **THEN** the station deletes the target and starts the session, and the stored session keeps its copy of the target

@@ -421,8 +421,10 @@ export default function PresetEditor(props: {
         ))}
       </div>
       <Problems messages={grouped.get('')} />
+      {/* A change during the save would be lost: the editor closes after the answer. */}
       <div
         role="tabpanel"
+        inert={busy}
         aria-label={t(TABS.find((item) => item.id === tab)?.label ?? 'presetEditor.tab.form')}
       >
         {tab === 'form' && (

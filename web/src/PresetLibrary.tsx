@@ -8,6 +8,7 @@ import PresetEditor from './PresetEditor';
 import { mergePatch, type JsonObject } from './presetForm';
 import type { PresetSummary } from './types';
 import { forgetDraft, useDraft } from './useDraft';
+import { useLatest } from './useLatest';
 import { useLoad } from './useLoad';
 import './Library.css';
 
@@ -30,6 +31,7 @@ export default function PresetLibrary() {
   const [copying, setCopying] = useDraft<{ id: string; name: string } | null>('presets.copy', null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [editing, setEditing] = useDraft<{ id: string; preset: JsonObject } | null>('presets.edit', null);
+  const open = useLatest(editing);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -61,6 +63,7 @@ export default function PresetLibrary() {
   }
 
   async function edit(id: string) {
+    setBusy(true);
     setError('');
     try {
       const preset = await requestJson<JsonObject>(`/api/v1/presets/${encodeURIComponent(id)}`);
@@ -68,6 +71,8 @@ export default function PresetLibrary() {
       setEditing({ id, preset });
     } catch (reason) {
       setError(t('presets.editError', { message: errorProblems(reason) }));
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -83,7 +88,8 @@ export default function PresetLibrary() {
       method: 'PATCH',
       body: JSON.stringify(mergePatch(editing.preset, doc)),
     });
-    closeEditor();
+    // After Cancel, the editor can have another preset.
+    if (open.current === editing) closeEditor();
     await list.reload();
   }
 
