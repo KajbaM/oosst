@@ -341,6 +341,10 @@ Priority: S (Should) · Milestone: M8 · Ref: 09 §6.1 · Origin: `docs/design/0
 - **WHEN** the owner enters 20000 µs in the History "Shot delay" control of the fire kind `live` and applies it
 - **THEN** the History view shows the moved shots and the new scores
 
+#### Scenario: Empty delay field
+- **WHEN** the user clears the "Shot delay" field of a stored session with a delay of 1000 µs (`web/src/historySession.test.tsx`)
+- **THEN** the button that applies the delay is off, and it is on when the user types 0
+
 #### Scenario: Delay of one fire kind
 - **WHEN** a stored session has dry and live shots and the owner sends `POST /api/v1/sessions/{id}/shot-delay` with `delay_us` 20000 and `fire_kind` `live` (`crates/oosst-station/src/history/tests.rs`)
 - **THEN** only the live shots move, the dry shots are not in the answer, the session stores `shot_delays_us.live` 20000, and History shows one delay input for each fire kind of the session

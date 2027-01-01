@@ -4,6 +4,7 @@ import type { Control } from './access';
 import type { FireKind } from './audioDetection';
 import { ConformityFlag } from './Conformity';
 import type { GroupAnalysis, SessionLane } from './HistoryLibrary';
+import { draftValue } from './DraftNumber';
 import { t } from './i18n';
 import { conditionLines } from './sessionMeta';
 import { inputText, statusText } from './sessionWords';
@@ -45,8 +46,9 @@ function ShotDelayControl({
   onApply: (value: number) => void;
 }) {
   const [text, setText] = useState(String(value));
-  const parsed = Number(text);
-  const valid = Number.isInteger(parsed) && Math.abs(parsed) <= 20_000;
+  // An empty field is not the delay 0.
+  const parsed = draftValue(text, -20_000, 20_000);
+  const valid = parsed !== null && Number.isInteger(parsed) && parsed !== value;
   return (
     <span className="shot-delay-control control-bar">
       <label className="inline-field">
@@ -60,11 +62,7 @@ function ShotDelayControl({
           onChange={(event) => setText(event.target.value)}
         />
       </label>
-      <button
-        className="button button-secondary"
-        disabled={!valid || parsed === value}
-        onClick={() => onApply(parsed)}
-      >
+      <button className="button button-secondary" disabled={!valid} onClick={() => valid && onApply(parsed)}>
         {t('history.applyShotDelay')}
       </button>
     </span>
