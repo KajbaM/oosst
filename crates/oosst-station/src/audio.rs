@@ -100,7 +100,7 @@ pub struct EnvelopeRecord {
 }
 
 /// Envelope records waiting for the session actor (5 s at 500 Hz).
-const ENVELOPE_QUEUE: usize = 2_500;
+pub(crate) const ENVELOPE_QUEUE: usize = 2_500;
 
 /// Trigger decisions kept for the status and the candidate dots.
 const RECENT_EVENTS: usize = 20;

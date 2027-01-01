@@ -325,6 +325,10 @@ Priority: M (Must) · Milestone: M7 · Ref: 09 §5.3 · Origin: `docs/archive/04
 - **WHEN** the station decides a sound candidate during a session
 - **THEN** the `sound` message has the decision, the reason code of docs/09 §5.3, the level, the fire kind, the similarity of each taught fire kind and the envelope of 250 ms before to 250 ms after the onset
 
+#### Scenario: Envelope after a slow disk
+- **WHEN** the input loop of the station stops for up to 4 s after a sound, for example because the disk is slow, and then gets all envelope records at once (`crates/oosst-station/src/shot_decision.rs`)
+- **THEN** the envelope of the sound has all its values
+
 #### Scenario: E2E-14 neighbour shots and handling noise
 - **WHEN** a simulator session with the default gates has own shots, a quieter neighbour shot and handling noise
 - **THEN** only the own shots become shots, and the log shows each neighbour shot and each handling noise as rejected with its reason code of docs/09 §5.3, for example `relative_level` or `not_aiming`

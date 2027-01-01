@@ -45,8 +45,11 @@ use tokio::sync::oneshot;
 
 /// `trace.interp_max_ms` when no camera is selected (auto at 30 fps).
 const DEFAULT_INTERP_MAX_US: i64 = 83_333;
-/// `audio.env.v1` records kept for the envelope windows: 2 s at 500 Hz.
-const ENVELOPE_HISTORY: usize = 1_000;
+/// `audio.env.v1` records kept for the envelope windows: 2 s at 500 Hz, and
+/// the records of a full queue. After a pause of the input loop (a slow
+/// disk), all records of the queue come at once, and the window of a sound
+/// is at their start.
+const ENVELOPE_HISTORY: usize = 1_000 + crate::audio::ENVELOPE_QUEUE;
 /// After this time from the onset, the decider sends the envelope window
 /// with the records that it has (for example after an audio stop).
 const ENVELOPE_WAIT_US: i64 = ENVELOPE_HALF_WINDOW_US + 500_000;
@@ -1500,6 +1503,37 @@ mod tests {
         assert_eq!(values[125], Some(1_000));
         assert_eq!(values[130], None, "the lost record is a gap");
         assert_eq!(values[249], Some(1_124));
+    }
+
+    /// FR-SHOT-010 "Envelope after a slow disk": the input loop stopped for
+    /// 4 s after the sound, so all envelope records come in one call.
+    /// Before, the decider kept only the newest 2 s and stored a window
+    /// without values.
+    #[tokio::test]
+    async fn fr_shot_010_a_pause_of_the_input_loop_keeps_the_envelope_window() {
+        let at = Instant::now();
+        let h = harness(
+            store(at, -500, 300, steady),
+            json!({"shot": {"untaught_fire_kind": "dry"}}),
+        );
+        let mut decider = ShotDecider::default();
+        h.state.audio.inject_candidate(-10.0, at);
+        let onset_us = h.state.audio.us_since_epoch(at);
+        let records: Vec<_> = (-500_i64..2_000)
+            .map(|k| audio::EnvelopeRecord {
+                at_us: onset_us + k * 2_000,
+                record: oosst_core::stream::AudioEnvRecord { level: 1_000 },
+            })
+            .collect();
+        let (before, after) = records.split_at(450);
+        decider.observe_envelope(before);
+        decider.observe_envelope(after);
+        h.poll(&mut decider).await;
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        let envelopes = h.envelopes.lock().expect("envelopes").clone();
+        assert_eq!(envelopes.len(), 1);
+        let lost = envelopes[0].1.iter().filter(|v| v.is_none()).count();
+        assert_eq!(lost, 0, "values without a level");
     }
 
     #[tokio::test]
