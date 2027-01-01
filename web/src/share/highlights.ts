@@ -1,6 +1,6 @@
 import { session_highlights_json } from '../../pkg/oosst_wasm';
 import type { MetricValues } from '../analysisPreferences';
-import { t, type MessageKey } from '../i18n';
+import { t, tCount, type MessageKey } from '../i18n';
 import type { ProgressEntry } from '../progressData';
 import { formatTenths, type ScoreMode } from '../scoreMode';
 import type { Shot, Snapshot } from '../types';
@@ -88,6 +88,13 @@ function valueText(kind: HighlightKind, value: number, mode: ScoreMode): string 
   }
 }
 
+/** The words after the number. One ten is "1 ten" and not "1 tens" (NFR-I18N-001). */
+function labelText(kind: HighlightKind, value: number): string {
+  if (kind === 'tens' || kind === 'inner_tens' || kind === 'shots')
+    return tCount(`share.highlight.${kind}`, value, {});
+  return t(`share.highlight.${kind}` satisfies MessageKey);
+}
+
 /** The number and the words of a highlight, for example "7" and "tens in a row". */
 export function highlightText(
   { kind, value, points }: Highlight,
@@ -99,7 +106,7 @@ export function highlightText(
       scores === 'both' && points !== null
         ? t('share.bothValues', { decimal: main, integer: valueText(kind, points, 'integer') })
         : main,
-    label: t(`share.highlight.${kind}` satisfies MessageKey),
+    label: labelText(kind, value),
   };
 }
 
