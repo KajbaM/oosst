@@ -24,6 +24,10 @@ use axum::{
 use oosst_core::settings::merge_patch;
 use serde_json::{json, Value};
 
+/// Serialises the changes of the custom targets. PATCH reads the document,
+/// merges the fields and stores the result, so two changes must not overlap.
+static CHANGE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 /// The bundled targets with their list names, in list order.
 const BUILTIN: [(&str, &str); 5] = [
     ("issf_10m_air_pistol", "10 m Air Pistol"),
@@ -160,6 +164,7 @@ pub async fn update(
     if is_builtin(&id) {
         return Err(read_only());
     }
+    let _change = CHANGE.lock().await;
     let mut document = target_registry::get(&id)
         .and_then(|text| serde_json::from_str::<Value>(&text).ok())
         .ok_or_else(not_found)?;
@@ -186,6 +191,7 @@ pub async fn delete(
     if is_builtin(&id) {
         return Err(read_only());
     }
+    let _change = CHANGE.lock().await;
     refuse_in_use(&state, &id).await?;
     if store(&state)?
         .writer()

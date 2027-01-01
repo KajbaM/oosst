@@ -26,6 +26,10 @@ use axum::{
 use oosst_core::session::{Preset, PresetError};
 use serde_json::{json, Value};
 
+/// Serialises the changes of the custom presets. PATCH reads the document,
+/// merges the fields and stores the result, so two changes must not overlap.
+static CHANGE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 fn not_found() -> ApiError {
     ApiError::new(StatusCode::NOT_FOUND, "not_found", "Preset not found")
 }
@@ -180,6 +184,7 @@ pub async fn update(
         return Err(read_only());
     }
     let store = store(&state)?;
+    let _change = CHANGE.lock().await;
     let mut document = stored(&state, &id).await?.ok_or_else(not_found)?["preset"].clone();
     merge(&mut document, &patch);
     let (preset, json) = presets::checked(document, &id).map_err(|error| invalid(&error))?;

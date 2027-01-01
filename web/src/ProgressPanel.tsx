@@ -123,9 +123,10 @@ export default function ProgressPanel({
       ),
     [filtered, scoreMode],
   );
+  const lastDay = today();
   const volume = useMemo(
-    () => parse<Volume>(training_volume_json(JSON.stringify(filtered), today(), WEEKS)),
-    [filtered],
+    () => parse<Volume>(training_volume_json(JSON.stringify(filtered), lastDay, WEEKS)),
+    [filtered, lastDay],
   );
   const days = useMemo(
     () => (volume ? daysBetween(volume.from, volume.to).map((day) => ({ day, text: dayLabel(day) })) : []),

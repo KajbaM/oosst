@@ -394,22 +394,27 @@ async fn activate_row(state: &AppState, row: &Value, part: CameraPart) -> Result
 /// current equipment profile (FR-SHOT-005, docs/16 `fingerprints_json`).
 /// A change of the current profile cannot occur between the two steps.
 /// The inner error is a refused change, which stores nothing. The outer
-/// error is a failed store. Without a library or a current profile, the
-/// change stays in memory.
+/// error is a failed store: the former fingerprints stay in use. Without a
+/// library or a current profile, the change stays in memory.
 pub async fn change_fingerprints<T>(
     state: &AppState,
     change: impl FnOnce(&crate::audio::AudioService) -> Result<T, String>,
 ) -> Result<Result<T, String>, String> {
     let _layers = LAYERS.lock().await;
+    let former = state.audio.fingerprints_json();
     let result = match change(&state.audio) {
         Ok(result) => result,
         Err(refused) => return Ok(Err(refused)),
     };
     if let (Some(id), Some(history)) = (current_id(state), state.history.as_ref()) {
-        history
+        let stored = history
             .writer()
             .save_equipment_fingerprints(id, state.audio.fingerprints_json())
-            .await?;
+            .await;
+        if let Err(error) = stored {
+            state.audio.load_fingerprints(&former)?;
+            return Err(error);
+        }
     }
     Ok(Ok(result))
 }

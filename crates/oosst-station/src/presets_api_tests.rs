@@ -520,3 +520,43 @@ async fn fr_shot_015_a_microphone_start_with_a_fire_mode_is_refused() {
 mod api_routes;
 #[path = "change_task_tests.rs"]
 mod change_task;
+
+/// FR-MOD-005, FR-SCO-008: two devices change different fields of one
+/// document at the same time. No change gets lost.
+#[tokio::test]
+async fn fr_mod_005_fr_sco_008_changes_at_the_same_time_are_all_stored() {
+    let rig = rig().await;
+    let target = document_of(&rig, "/api/v1/targets/issf_10m_air_pistol").await;
+    let preset = document(&rig, "issf_10m_ap_qualification").await;
+    for (list, document, key) in [
+        ("/api/v1/targets", target, "default_projectile_diameter_mm"),
+        (PRESETS, preset, "auto_end"),
+    ] {
+        let (status, row) = write(&rig, "POST", list, &document).await;
+        assert_eq!(status, 201, "{row}");
+        let path = format!("{list}/{}", row["id"].as_str().expect("id"));
+        for round in 0..10 {
+            let name = json!({"name": format!("Name {round}")});
+            let value = if key == "auto_end" {
+                json!(round % 2 == 0)
+            } else {
+                json!(4.0 + f64::from(round) / 10.0)
+            };
+            let other = json!({key: value});
+            let ((first, a), (second, b)) = tokio::join!(
+                write(&rig, "PATCH", &path, &name),
+                write(&rig, "PATCH", &path, &other)
+            );
+            assert_eq!((first, second), (200, 200), "{a} {b}");
+            let stored = document_of(&rig, &path).await;
+            assert_eq!(stored["name"], name["name"], "{path} round {round}");
+            assert_eq!(stored[key], value, "{path} round {round}");
+        }
+    }
+}
+
+async fn document_of(rig: &Rig, path: &str) -> Value {
+    let (status, body) = get(rig, path).await;
+    assert_eq!(status, 200, "{path}: {body}");
+    body
+}

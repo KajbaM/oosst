@@ -308,6 +308,10 @@ Priority: S (Should) · Milestone: M7 · Ref: 09 §5.1 · Origin: `docs/archive/
 - **WHEN** a teach run has 4 samples and the user selects "Save", or a second client starts a teach run while one is active
 - **THEN** the station answers 409 with the reason, stores no fingerprint, and the UI shows "4 of 5 shots"
 
+#### Scenario: The library refuses a fingerprint
+- **WHEN** the library cannot store a new or a deleted fingerprint (`crates/oosst-station/src/fingerprint_tests.rs`)
+- **THEN** the station answers with an error and continues to use the former fingerprint
+
 #### Scenario: Stored fingerprints are converted
 - **WHEN** an `air_pistol` equipment profile has stored fingerprints for `dry`, `air` and `cartridge` (`crates/oosst-station/src/history/tests.rs`)
 - **THEN** after the migration the profile has `dry` from `dry` and `live` from `air`, the `cartridge` template is kept under `retired` and is not used, and the station logs each moved and each retired template
