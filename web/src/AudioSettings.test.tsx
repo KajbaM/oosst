@@ -168,6 +168,20 @@ describe('FR-SHOT-013 sound settings without a running capture', () => {
     expect(select.options).toHaveLength(3);
   });
 
+  it('fr_cap_009_another_microphone_can_be_selected_during_the_capture', async () => {
+    running = true;
+    const select = field<HTMLSelectElement>('audio.device_id');
+    for (let wait = 0; wait < 30 && !container.querySelector('.button-danger'); wait += 1)
+      await act(() => pause(100));
+    expect(select.disabled).toBe(false);
+    // The simulated microphone is no stored selection: it needs a start.
+    expect([...select.options].map((option) => option.disabled)).toEqual([false, false, true]);
+    await set(select, 'mic-b');
+    expect(patches).toEqual([{ audio: { device_id: 'mic-b' } }]);
+    expect(commands).toEqual([]);
+    expect(select.value).toBe('mic-b');
+  });
+
   it('fr_cap_014_the_line_names_the_microphone_of_the_system_default', async () => {
     const line = () => container.querySelector('.audio-input-state')?.textContent;
     const poll = () => act(() => pause(1_200));

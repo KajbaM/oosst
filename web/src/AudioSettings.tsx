@@ -267,7 +267,8 @@ export default function AudioSettings({ canTeach = true }: { canTeach?: boolean 
   const peakHold = status?.peak_hold_dbfs;
   const holdSeconds = ((status?.peak_hold_window_ms ?? 1500) / 1000).toFixed(1);
   const percent = (dbfs: number | undefined) => `${meterPercent(dbfs, bounds.min, bounds.max)}%`;
-  // Device, refractory and offset need a restart; the threshold changes live.
+  // Refractory and offset need a restart. The threshold changes live, and a
+  // running capture follows a new selection of the input (FR-CAP-009).
   const disabled = Boolean(running || busy || !config);
   const thresholdDisabled = busy || !config;
   const peakVisible = peakHold !== undefined && meterPercent(peakHold, bounds.min, bounds.max) > 0;
@@ -302,7 +303,7 @@ export default function AudioSettings({ canTeach = true }: { canTeach?: boolean 
           data-setting-key="audio.device_id"
           value={config?.device_id ?? ''}
           onChange={(event) => change({ device_id: event.target.value })}
-          disabled={disabled}
+          disabled={busy || !config}
         >
           {devices.length === 0 && awayId === null && (
             <option value="">{t('audio.noStationAudioInputs')}</option>
@@ -313,7 +314,11 @@ export default function AudioSettings({ canTeach = true }: { canTeach?: boolean 
             </option>
           )}
           {devices.map((device) => (
-            <option key={device.id} value={device.id}>
+            <option
+              key={device.id}
+              value={device.id}
+              disabled={running && device.id === SIMULATED_MICROPHONE}
+            >
               {device.name}
               {device.camera_microphone ? t('audio.cameraMicrophone') : ''}
             </option>
