@@ -85,6 +85,15 @@ describe('FR-PAR-015 PDF session report', () => {
     expect(some).not.toContain('Coach notes');
   });
 
+  it('fr_par_015_the_trend_of_two_shots_has_its_average_line', () => {
+    const dashes = (count: number) =>
+      reportPages(input(count), new Set<ReportSection>(['graphs']))
+        .flatMap((page) => page.primitives)
+        .filter((item) => item.kind === 'line' && item.stroke === 'grey' && item.width === 0.3).length;
+    // Each second part of the line is a gap, and the line starts with a part.
+    expect([1, 2, 3, 4, 5].map(dashes)).toEqual([0, 1, 1, 2, 2]);
+  });
+
   it('fr_mod_008_each_target_face_has_its_own_shots', () => {
     const report = input(3);
     const rifle = { ...target, id: 'other', name: 'Other face' };

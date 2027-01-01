@@ -275,7 +275,7 @@ function plot(
       item.points.forEach((point, index) => {
         if (item.dots) {
           layout.add({ kind: 'circle', cx: px(point[0]), cy: py(point[1]), r: 0.6, fill: 'black' });
-        } else if (index > 0 && !(item.dashed && index % 2 === 1)) {
+        } else if (index > 0 && !(item.dashed && index % 2 === 0)) {
           const previous = item.points[index - 1];
           layout.add({
             kind: 'line',
