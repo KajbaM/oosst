@@ -171,6 +171,16 @@ test('FR-REP-003 FR-MET-010 History lanes zoom together, follow the playhead and
     await lane(id).getAttribute('data-range-max'),
   ];
   const full = await range('distance');
+  // A lane with one curve ends directly below its time axis.
+  for (const id of ['distance', 'speed', 'audio'])
+    expect(
+      await lane(id).evaluate(
+        (element) =>
+          element.getBoundingClientRect().bottom -
+          element.querySelector('.uplot')!.getBoundingClientRect().bottom,
+      ),
+      id,
+    ).toBeLessThan(30);
 
   // One zoom changes every lane; reset restores the full window.
   await page.getByRole('button', { name: 'Zoom lanes in', exact: true }).click();

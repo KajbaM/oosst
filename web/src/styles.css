@@ -1125,6 +1125,10 @@ body {
 .timeline-lane {
   padding: 8px 0;
 }
+/* A lane is lower than the other charts. */
+.timeline-lane .plot-host {
+  min-height: 140px;
+}
 /* A horizontal drag with a finger selects a window, a vertical one scrolls the page. */
 .timeline-lane .u-over {
   touch-action: pan-y pinch-zoom;
