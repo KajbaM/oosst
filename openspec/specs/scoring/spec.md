@@ -235,6 +235,10 @@ Priority: S (Should) · Milestone: M8 · Ref: 13 §7.4 · Origin: `docs/archive/
 - **WHEN** the user changes a ring diameter of a custom target and saves
 - **THEN** the station stores the document with the next version, and the preview of the row shows the new ring
 
+#### Scenario: Two changes at the same time
+- **WHEN** two devices change different fields of one custom target or one custom preset at the same time (`crates/oosst-station/src/presets_api_tests.rs`)
+- **THEN** the station stores both changes
+
 #### Scenario: Delete, import and export
 - **WHEN** the user exports a custom target, deletes it after the confirmation, and imports the exported file
 - **THEN** the export is the document as `<id>.json`, the delete removes the row, and the import adds a custom row with a new id

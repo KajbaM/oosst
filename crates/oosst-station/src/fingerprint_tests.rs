@@ -232,3 +232,38 @@ async fn fr_shot_005_fingerprint_per_equipment_profile() {
     drop(station);
     let _ = std::fs::remove_dir_all(folder);
 }
+
+/// A failed store changes nothing: the station keeps the former
+/// fingerprints in use, and they are the same as in the library.
+#[tokio::test]
+async fn fr_shot_005_a_failed_store_keeps_the_former_fingerprint() {
+    let folder = std::env::temp_dir().join(format!("oosst-prints-{}", uuid::Uuid::now_v7()));
+    let station = owner_station(&folder).await;
+    let pistol = create(&station, "Pistol").await;
+    select(&station, &pistol).await;
+    let finish = "/api/v1/audio/fingerprint/teach/finish";
+    teach(&station, "live", 7).await;
+    assert_eq!(send(&station, "POST", finish, "").await.0, 200);
+
+    // Fault injection: the library refuses each change of a profile.
+    let library = rusqlite::Connection::open(folder.join("oosst.db")).expect("library");
+    library
+        .busy_timeout(Duration::from_secs(5))
+        .expect("busy timeout");
+    library
+        .execute_batch(
+            "CREATE TRIGGER refuse_profile BEFORE UPDATE ON equipment_profile \
+             BEGIN SELECT RAISE(ABORT, 'test fault'); END;",
+        )
+        .expect("trigger");
+    teach(&station, "live", 5).await;
+    assert_eq!(send(&station, "POST", finish, "").await.0, 500);
+    assert_eq!(audio(&station).await["fingerprints"]["live"]["shots"], 7);
+    let (status, _) = send(&station, "DELETE", "/api/v1/audio/fingerprint/live", "").await;
+    assert_eq!(status, 500);
+    assert_eq!(audio(&station).await["fingerprints"]["live"]["shots"], 7);
+    assert_eq!(stored(&station, &pistol, "live").await["shots"], 7);
+    drop(library);
+    drop(station);
+    let _ = std::fs::remove_dir_all(folder);
+}
