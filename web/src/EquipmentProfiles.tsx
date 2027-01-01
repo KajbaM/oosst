@@ -115,11 +115,12 @@ export default function EquipmentProfiles() {
     setError('');
     try {
       const path = form.id ? `/api/v1/equipment/${encodeURIComponent(form.id)}` : '/api/v1/equipment';
-      await requestJson<EquipmentProfile>(path, {
+      const { id } = await requestJson<EquipmentProfile>(path, {
         method: form.id ? 'PATCH' : 'POST',
         body: JSON.stringify(changedFields(form.before, fields)),
       });
-      setForm(null);
+      // A text that the user typed during the save stays for the next save.
+      setForm((now) => (now === null || now === form ? null : { ...now, id, before: fields }));
       await list.reload();
     } catch (reason) {
       setError(t('equipment.saveError', { message: errorMessage(reason) }));
