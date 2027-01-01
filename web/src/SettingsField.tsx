@@ -200,9 +200,11 @@ export default function SettingsField({
   const [lengthUnit, setLengthUnit] = useViewSetting('settings', 'length_unit', lengthUnitCodec, 'pct');
   if (!visible) return null;
   const id = `setting-${field.path.replace(/\./g, '-')}`;
+  // A field without its value has no text and takes no input: that is no problem of the user.
   const problems =
     errors ??
     (() => {
+      if (disabled && text === '') return [];
       const parsed = parseSetting(field, text);
       return 'errors' in parsed ? parsed.errors : [];
     })();

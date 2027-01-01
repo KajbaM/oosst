@@ -6,6 +6,7 @@ import { act, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { initSync } from '../pkg/oosst_wasm';
+import { resetAppSettings } from './appSettings';
 import AudioDetection from './AudioDetectionPanel';
 import CalibrationSettings from './CalibrationSettings';
 import DetectorParameters from './DetectorParametersForm';
@@ -178,6 +179,19 @@ describe('FR-SET-001 one field style', () => {
       // A field with its default value shows no source line.
       expect(field?.querySelector('.setting-source'), key).toBeNull();
     }
+  });
+
+  it.each(PAGES)('fr_set_001_%s_shows_no_problem_before_the_values', async (_page, element) => {
+    resetAppSettings();
+    let end: () => void = () => undefined;
+    const slow = new Promise<void>((done) => (end = done));
+    vi.stubGlobal('fetch', (url: string) => slow.then(() => answer(url)));
+    await show(element);
+    const problems = [...container.querySelectorAll('.settings-field-error')];
+    expect(problems.map((item) => item.closest('.settings-field')?.textContent)).toEqual([]);
+    // The next read of the settings waits for the end of this one.
+    end();
+    await show(element);
   });
 
   it('fr_set_001_source_line_shows_only_for_a_value_that_is_not_the_default', async () => {
