@@ -406,6 +406,10 @@ Priority: S (Should) · Milestone: - · Ref: 17 §1 · Origin: project owner req
 - **WHEN** the owner removes a station of the list (`crates/oosst-station/src/hub_stations_tests.rs`)
 - **THEN** the hub deletes its entry, its stored address and its token, a restart of the hub does not bring it back, and the collected sessions stay
 
+#### Scenario: Disk error during the removal of a station
+- **WHEN** the owner removes a station, and the disk refuses the file of the tokens or the file of the stations (`crates/oosst-station/src/hub_stations_tests.rs`)
+- **THEN** the hub answers with an error, the station stays in the list, and the owner can remove it again
+
 ### Requirement: FR-HUB-003 Hub pairing with each station
 The hub SHALL pair with each station as a `coach` client with the PIN of FR-NET-003, SHALL store one token for each station id in its data directory, and SHALL show a station whose token was revoked as "Not paired".
 

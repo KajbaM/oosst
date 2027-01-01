@@ -154,12 +154,17 @@ impl Tokens {
     }
 
     /// Deletes the token of `station_id`, if there is one: the user removed
-    /// the station from the list (FR-HUB-002).
+    /// the station from the list (FR-HUB-002). When the disk refuses the
+    /// file, the file keeps the token, and so does the hub.
     pub fn unpair(&self, station_id: &str) -> Result<(), String> {
-        if lock(&self.map).remove(station_id).is_some() {
-            self.store()?;
-        }
-        Ok(())
+        let Some(token) = lock(&self.map).remove(station_id) else {
+            return Ok(());
+        };
+        self.store().inspect_err(|_| {
+            lock(&self.map)
+                .entry(station_id.to_owned())
+                .or_insert(token);
+        })
     }
 
     /// Writes the tokens to the file: a temporary file, then a rename.
