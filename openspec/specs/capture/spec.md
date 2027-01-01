@@ -430,6 +430,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 09 §2 · Origin: `docs/archive/04-f
 - **WHEN** a capture runs and the selected input changes to an input that is not connected, for example with another equipment profile, and then back to the first input (`crates/oosst-station/src/audio_tests.rs`)
 - **THEN** the former input stops and the link is `lost` for the new input, and then the first input runs again; without a wanted capture, or after a stop of the user, a new selection opens no input
 
+#### Scenario: Another selection on the Sound page
+- **WHEN** a capture runs and the user selects another input in Settings → Sound (`web/src/AudioSettings.test.tsx`)
+- **THEN** the page stores the selection without a stop of the capture, and the station opens the selected input
+
 #### Scenario: Another camera
 - **WHEN** `auto` runs on the microphone of the camera and the user selects another camera, with or without a microphone (`crates/oosst-core/src/devices/identity.rs`)
 - **THEN** the station opens the microphone of the new camera or the system default, and `default` and `mic:<name>` keep their input
