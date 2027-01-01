@@ -20,6 +20,8 @@ export interface SchemaNode {
   'x-oosst-gate'?: string;
   /** The unit of a value: `pct_width` is % of the image width (FR-DET-008). */
   'x-oosst-unit'?: string;
+  /** An object that is one setting. */
+  'x-leaf'?: boolean;
 }
 
 const root = schema as unknown as SchemaNode & { $defs: Record<string, SchemaNode> };
@@ -89,6 +91,19 @@ export function boundsAt(path: string): { min: number; max: number } {
     throw new Error(`settings schema: ${path} is not bounded`);
   }
   return { min: node.minimum, max: node.maximum };
+}
+
+/** The dotted keys of all leaf settings, in schema order, as `Settings::leaves` in the core. */
+export function settingLeaves(): string[] {
+  const walk = (node: SchemaNode, path: string): string[] => {
+    const resolved = resolveSchema(node);
+    const leafObject = node['x-leaf'] ?? resolved?.['x-leaf'];
+    if (!resolved?.properties || leafObject) return [path];
+    return Object.entries(resolved.properties).flatMap(([name, child]) =>
+      walk(child, path === '' ? name : `${path}.${name}`),
+    );
+  };
+  return walk(root, '');
 }
 
 /** Allowed values of a dotted enum leaf path (strings or numbers). */

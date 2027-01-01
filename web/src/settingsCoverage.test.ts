@@ -25,6 +25,8 @@ import { TOOL_NUMBER_KEYS } from './tools/toolFields';
  *   of these field lists for each module.
  * The one field component `SettingsField` sets the attribute from its schema
  * field, so a call `settingField('<key>')` with a string literal gives one key.
+ *
+ * `settingsEffect.test.tsx` proves the effect of each control (E2E-07).
  */
 
 const here = dirname(fileURLToPath(import.meta.url));
