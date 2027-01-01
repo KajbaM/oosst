@@ -125,7 +125,8 @@ export function Plot({
   );
 }
 
-const DAY_MS = 86_400_000;
+/** The day of the change to summer time has 23 hours. */
+const SHORTEST_DAY_MS = 23 * 3_600_000;
 
 /**
  * The labels of times (ms) in the date format of `locale` (the browser
@@ -133,7 +134,7 @@ const DAY_MS = 86_400_000;
  * hour and the minute (FR-HIST-002 "Date axis").
  */
 export function dateLabels(times: number[], locale?: string): string[] {
-  const close = times.some((time, index) => index > 0 && time - times[index - 1] < DAY_MS);
+  const close = times.some((time, index) => index > 0 && time - times[index - 1] < SHORTEST_DAY_MS);
   const format = new Intl.DateTimeFormat(locale, {
     year: 'numeric',
     month: '2-digit',
