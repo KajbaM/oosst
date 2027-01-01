@@ -17,6 +17,8 @@ describe('FR-SET-011 settings file section', () => {
       'Presets: 2 to add, 1 already stored',
       'Equipment profiles: 0 to add, 0 already stored',
     ]);
+    // NFR-I18N-001: one thing has the singular form.
+    expect(planLines({ ...plan, changed_keys: ['ui.theme'] })[0]).toBe('1 setting changes: ui.theme');
     expect(planLines({ ...plan, changed_keys: [] })[0]).toBe('No setting changes.');
   });
 

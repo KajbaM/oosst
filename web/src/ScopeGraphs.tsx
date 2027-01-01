@@ -6,7 +6,7 @@ import type { MetricRows } from './chartData';
 import { statisticsShotsJson } from './GroupStatistics';
 import { statisticsShots } from './shotNumbers';
 import { shotsOnFace } from './sessionFace';
-import { t } from './i18n';
+import { t, tCount } from './i18n';
 import SessionOptions from './SessionOptions';
 import type { SessionChoice } from './sessionOption';
 import { tabListKeyDown } from './keyboard';
@@ -188,7 +188,8 @@ export default function ScopeGraphs({
       ],
       bars: false,
     };
-    caption = t('scopeGraphs.shots', { n: Math.max(0, ...curves.n) });
+    const n = Math.max(0, ...curves.n);
+    caption = tCount('scopeGraphs.shots', n, { n });
   } else if (tab === 'coordination' && curves) {
     const range = coordinationRange(curves.offsets_ms);
     plot = {

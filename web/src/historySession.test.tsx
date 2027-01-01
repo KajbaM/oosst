@@ -84,6 +84,7 @@ vi.mock('./api', () => ({
     if (path.startsWith('/api/v1/disciplines')) return Promise.resolve({ disciplines: [] });
     if (path.endsWith('/episodes')) return Promise.resolve(seen.episodes);
     if (path.includes('/metrics')) return Promise.resolve({ control_ms: 1000, definitions: [], rows: [] });
+    if (path.endsWith('/shot-delay')) return Promise.resolve({ moved: [1], skipped: [] });
     // The trace never arrives: the target is a stub.
     return new Promise(() => {});
   },
@@ -158,21 +159,33 @@ it('fr_rep_005_the_replay_of_an_episode_is_not_the_shot_group', async () => {
   expect(group()).toBe('true');
 });
 
+const delayInput = () => host.querySelector<HTMLInputElement>('.shot-delay-control input')!;
+const applyDelay = () => host.querySelector<HTMLButtonElement>('.shot-delay-control button')!;
+const typeDelay = (text: string) =>
+  act(() => {
+    const input = delayInput();
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+
 it('fr_par_014_an_empty_shot_delay_is_not_0', async () => {
   await open();
-  const input = host.querySelector<HTMLInputElement>('.shot-delay-control input')!;
-  const apply = () => host.querySelector<HTMLButtonElement>('.shot-delay-control button')!;
-  const type = (text: string) =>
-    act(() => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text);
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-    });
-  expect(input.value).toBe('1000');
-  type('');
-  expect(apply().disabled).toBe(true);
+  expect(delayInput().value).toBe('1000');
+  typeDelay('');
+  expect(applyDelay().disabled).toBe(true);
   // A 0 that the user types is a delay.
-  type('0');
-  expect(apply().disabled).toBe(false);
+  typeDelay('0');
+  expect(applyDelay().disabled).toBe(false);
+});
+
+it('fr_par_014_the_result_of_a_delay_change_is_correct_for_one_shot', async () => {
+  seen.snapshot = { shots: [shot(1)] };
+  await open();
+  typeDelay('2000');
+  await act(async () => applyDelay().click());
+  expect(host.querySelector('.calibration-warning')?.textContent).toBe(
+    'Shot delay applied. Shots moved: 1. Shots not moved: 0 (no sound or no trace at the new time).',
+  );
 });
 
 it('fr_data_004_the_files_have_the_shooter_name_of_the_session', async () => {

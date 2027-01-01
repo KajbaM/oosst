@@ -195,5 +195,5 @@ test('FR-PAR-006 FR-PAR-014 model overlay and shot delay', async ({ page }) => {
     .poll(() => requested.find((item) => item.startsWith('delay:')))
     .toBe('delay:{"delay_us":20000,"fire_kind":"live"}');
   // FR-PAR-014 "Skipped shot and the next change": the result of the change.
-  await expect(page.getByText('Shot delay applied: 1 shots moved, 0 shots not moved')).toBeVisible();
+  await expect(page.getByText('Shot delay applied. Shots moved: 1. Shots not moved: 0')).toBeVisible();
 });

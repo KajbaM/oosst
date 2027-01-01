@@ -6,7 +6,7 @@ import {
   metricDefinitions,
   type MetricCollection,
 } from './analysisPreferences';
-import { t } from './i18n';
+import { t, tCount } from './i18n';
 import type { SessionStatistics, TraceGroupStatistics } from './sessionStatistics';
 import { resultShots, seriesShots, seriesTitle, type Phases } from './shotNumbers';
 import type { Shot } from './types';
@@ -71,7 +71,7 @@ export function TraceGroupTiles({ group }: { group: TraceGroupStatistics }) {
       className="stats-tiles stats-trace-group"
       aria-label={t('stats.traceGroup.label')}
       data-trace-shots={group.shots}
-      title={t('stats.traceGroup.shots', { count: group.shots })}
+      title={tCount('stats.traceGroup.shots', group.shots, { count: group.shots })}
     >
       <div data-stat="ef-trace">
         <dt>{t('stats.traceGroup.ef')}</dt>

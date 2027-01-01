@@ -3,7 +3,7 @@ import { Download, Trash2, Video } from 'lucide-react';
 import { errorMessage, requestDelete, requestJson } from './api';
 import { formatBytes } from './diagnostics';
 import { downloadFromStation } from './download';
-import { t } from './i18n';
+import { t, tCount } from './i18n';
 import { useLoad } from './useLoad';
 
 const PATH = '/api/v1/diagnostics/camera-images';
@@ -69,7 +69,8 @@ export default function CameraImages() {
               size: formatBytes(data.file_bytes),
             })}
             {data.size_limit && ` ${t('cameraImages.sizeLimit')}`}
-            {data.dropped_frames > 0 && ` ${t('cameraImages.dropped', { count: data.dropped_frames })}`}
+            {data.dropped_frames > 0 &&
+              ` ${tCount('cameraImages.dropped', data.dropped_frames, { count: data.dropped_frames })}`}
           </>
         )}
       </div>
