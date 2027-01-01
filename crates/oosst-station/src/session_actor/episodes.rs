@@ -33,6 +33,8 @@ pub struct EpisodeConfig {
 struct OpenEpisode {
     id: u64,
     t_start_us: i64,
+    /// The start of the live trace of this episode, fixed at its first shot.
+    trace_start: Option<i64>,
     shot_ids: Vec<u32>,
     last_shot_us: Option<i64>,
     /// The end of a rapid-fire window with shots left (FR-TRK-006).
@@ -154,6 +156,7 @@ impl EpisodeTracker {
             self.open = Some(OpenEpisode {
                 id: index,
                 t_start_us: start_t_us,
+                trace_start,
                 shot_ids: Vec::new(),
                 last_shot_us: None,
                 more_shots_until_us: None,
@@ -165,9 +168,10 @@ impl EpisodeTracker {
                 first_seq: start_seq,
             });
         }
-        if preview {
-            if let Some(open) = self.open.as_mut() {
-                open.preview = true;
+        if let Some(open) = self.open.as_mut() {
+            open.preview |= preview;
+            if open.last_shot_us.is_none() {
+                open.trace_start = trace_start;
             }
         }
         changes
@@ -241,7 +245,7 @@ impl EpisodeTracker {
 
     /// Time-driven ends: the post-shot window has been recorded (FR-TRK-004)
     /// or the sample stream stalled for longer than `trace_gap_ms`.
-    pub fn advance(&mut self, now_us: i64, trace_start: Option<i64>) -> Vec<EpisodeChange> {
+    pub fn advance(&mut self, now_us: i64) -> Vec<EpisodeChange> {
         let shot_end = self
             .open
             .as_ref()
@@ -251,7 +255,10 @@ impl EpisodeTracker {
                     || now_us >= end + self.config.aiming.trace_gap_us
             });
         if let Some(end) = shot_end {
-            self.held_trace = Some(trace_start);
+            // The live trace can have a new start already: the aim came back
+            // inside the window after `outside_hold_ms`. The latch holds the
+            // trace of the shot, not this new trace.
+            self.held_trace = self.open.as_ref().map(|open| open.trace_start);
             return self.end(end, EpisodeEndReason::PostShot);
         }
         let stalled = self
@@ -375,12 +382,9 @@ mod tests {
         assert_eq!(t.state(), AimingState::Tracking);
         assert_eq!(t.shot(0, 3_000_000, None), Some(0));
         feed(&mut t, 3_000_000, 4_400_000, true, Some(0));
-        assert!(
-            t.advance(4_400_000, Some(0)).is_empty(),
-            "window still open"
-        );
+        assert!(t.advance(4_400_000).is_empty(), "window still open");
         feed(&mut t, 4_400_000, 4_600_000, true, Some(0));
-        let ended = t.advance(4_600_000, Some(0));
+        let ended = t.advance(4_600_000);
         let [EpisodeChange::Ended { episode, stored }] = ended.as_slice() else {
             panic!("post-shot end expected: {ended:?}");
         };
@@ -447,7 +451,7 @@ mod tests {
         feed(&mut t, 15_000_000, 18_000_000, true, Some(15_000_000));
         t.shot(1, 18_000_000, None);
         feed(&mut t, 18_000_000, 19_600_000, true, Some(15_000_000));
-        assert_eq!(t.advance(19_600_000, Some(15_000_000)).len(), 1);
+        assert_eq!(t.advance(19_600_000).len(), 1);
         follows(&mut t, &mut synced);
         assert_eq!(synced.len(), 4);
         // A promoted late shot attaches to the first episode.
@@ -475,7 +479,7 @@ mod tests {
         t.shot(1, 2_500_000, None);
         // The window now runs from the second shot.
         feed(&mut t, 2_500_000, 3_800_000, true, Some(0));
-        assert!(t.advance(3_800_000, Some(0)).is_empty());
+        assert!(t.advance(3_800_000).is_empty());
         let ended = t.end(3_900_000, EpisodeEndReason::Pause);
         let [EpisodeChange::Ended { episode, .. }] = ended.as_slice() else {
             panic!("pause ends the episode");

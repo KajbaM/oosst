@@ -43,6 +43,10 @@ Priority: M (Must) · Milestone: M2 · Ref: 08 §7 · Origin: `docs/archive/04-f
 - **WHEN** the camera sees an aim in one frame, then no target for 10 s, and then the aim up to a shot (`fr_trk_002_trace_without_an_episode_ends_after_a_loss`)
 - **THEN** the trace of the shot starts at the return of the aim, not at the single frame
 
+#### Scenario: A return inside the post-shot window starts an episode
+- **WHEN** `trace.outside_hold_ms` is 500, the target is lost from 0.1 s to 0.9 s after a shot, and the aim then stays on the target up to the next shot (`fr_trk_002_return_inside_the_post_shot_window_starts_an_episode`)
+- **THEN** a new trace and a new episode start at the end of the post-shot window, and the next shot belongs to this episode
+
 #### Scenario: Promoted shot gets the held run
 - **WHEN** the trace is held, the camera sees the aim inside the canvas from 10.0 s to 14.0 s, a sound at 13.0 s is rejected with `not_aiming`, and the user promotes it
 - **THEN** the shot has the trace start 10.0 s, an episode that contains the shot, metrics from the samples of that run, and the History replay shows the samples from 10.0 s to the end of the post-shot window

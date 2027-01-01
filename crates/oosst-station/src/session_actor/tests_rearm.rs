@@ -191,6 +191,28 @@ fn fr_trk_002_trace_without_an_episode_ends_after_a_loss() {
     assert_eq!(client.episode_start_us(), Some(10_000_000));
 }
 
+/// Scenario "A return inside the post-shot window starts an episode": with
+/// a short `trace.outside_hold_ms`, the trace re-arms at the end of the
+/// post-shot window. The new trace has its own episode.
+#[test]
+fn fr_trk_002_return_inside_the_post_shot_window_starts_an_episode() {
+    let mut rig = Rig::new();
+    let settings = oosst_core::trace::TraceSettings {
+        outside_hold_ms: 500,
+    };
+    rig.actor.trace_gate.set_settings(settings).expect("valid");
+    rig.frames(0, 3_000_000, true);
+    // The post-shot window ends between two frames.
+    rig.shot(2_997_000).expect("first shot");
+    rig.frames(3_000_000, 3_100_000, true);
+    rig.frames(3_100_000, 3_900_000, false);
+    rig.frames(3_900_000, 6_000_000, true);
+    let start = rig.actor.trace_gate.episode_start_us().expect("trace");
+    assert!(start >= 4_500_000, "the trace has re-armed: {start}");
+    rig.shot(6_000_000).expect("second shot");
+    assert_eq!(rig.actor.snapshot.shots[1].episode_id, Some(1));
+}
+
 /// Held samples reach the recording with their run start, in time order.
 /// A rejected frame breaks the path; a stall longer than `trace_gap_ms`
 /// starts a new run.
