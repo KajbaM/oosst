@@ -189,6 +189,31 @@ async fn fr_sco_009_an_imported_session_of_another_core_is_rescored() {
     let _ = std::fs::remove_dir_all(folder);
 }
 
+/// FR-DATA-005: a panic in an import leaves the file attached to the
+/// connection of the worker. The next import must work without a new start.
+#[tokio::test]
+async fn fr_data_005_an_import_works_after_an_import_that_stopped() {
+    let folder = folder("import-attached");
+    let source = folder.join("source.db");
+    older_core_library(&source, "one").await;
+    let file = folder.join("session.oosst");
+    let bytes = archive::export(&source, "one", false).expect("export");
+    std::fs::write(&file, bytes).expect("file");
+    archive::check_file(&file).expect("checked");
+    let library = folder.join("oosst.db");
+    let (store, writer) = HistoryStore::open(library.clone()).expect("library");
+    writer.close().await.expect("closed");
+    drop((store, writer));
+    let mut connection = Connection::open(&library).expect("library");
+    connection
+        .execute("ATTACH DATABASE ':memory:' AS src", [])
+        .expect("left attached");
+    let answer = archive::import(&mut connection, &file, "one", archive::OnConflict::Ask);
+    assert_eq!(answer.expect("import")["status"], "imported");
+    drop(connection);
+    let _ = std::fs::remove_dir_all(folder);
+}
+
 /// FR-SCO-009, FR-DATA-006: after the restore of a backup of another core
 /// version, the station recomputes its sessions without a new start.
 #[tokio::test]
