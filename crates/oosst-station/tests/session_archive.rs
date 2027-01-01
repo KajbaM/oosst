@@ -773,6 +773,22 @@ async fn fr_data_005_invalid_conflict_choice() {
     let _ = std::fs::remove_dir_all(&case.folder);
 }
 
+/// FR-DATA-005 "Answer to a refused upload": the client reads the answer
+/// after it sent a large file. Without the rest of the upload, the station
+/// closed the connection with a reset, and the answer was lost.
+#[tokio::test]
+async fn fr_data_005_the_answer_to_a_refused_upload_arrives() {
+    let _serial = SERIAL.lock().await;
+    let folder = folder("archive-refused-upload");
+    let station = start(&folder, &["--simulate", SHOTS]).await;
+    let file = vec![0_u8; 32 << 20];
+    let (status, answer) = import(station.port, &file, "?on_conflict=merge").await;
+    assert_eq!(status, 400, "{answer}");
+    assert_eq!(answer["error"]["code"], "invalid_args");
+    drop(station);
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
 /// FR-DATA-005 "File of a deleted session": the rows of a deleted session
 /// stay until the end of the undo time (FR-REP-008). An import in this time
 /// gives the session back without a question, and the timer of the delete

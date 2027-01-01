@@ -12,16 +12,17 @@
 
 use crate::access::Role;
 use crate::history::archive;
-use crate::session_upload::{receive, refused, ImportFolder};
+use crate::session_upload::{discard, receive, refused, ImportFolder};
 use crate::shooters_api::{blocking, store, ApiError};
 use crate::AppState;
 use axum::{
-    body::Body,
+    body::{Body, Bytes},
     extract::{Path, Query, State},
     http::{header, StatusCode},
     response::{IntoResponse, Response},
     Extension, Json,
 };
+use futures_util::Stream;
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -112,6 +113,24 @@ pub async fn import(
     Query(query): Query<ImportQuery>,
     body: Body,
 ) -> Result<Json<Value>, ApiError> {
+    let mut parts = body.into_data_stream();
+    let received = receive_import(&state, &query, &mut parts).await;
+    if received.is_err() {
+        discard(&mut parts, archive::MAX_FILE_BYTES).await;
+    }
+    let (folder, on_conflict) = received?;
+    // The import also ends when the client goes away now (`change_task`).
+    import_file(&state, &folder, None, on_conflict)
+        .await
+        .map(Json)
+}
+
+/// Checks the query and writes the session file to a folder of its own.
+async fn receive_import<E: std::fmt::Display>(
+    state: &AppState,
+    query: &ImportQuery,
+    parts: &mut (impl Stream<Item = Result<Bytes, E>> + Unpin),
+) -> Result<(ImportFolder, archive::OnConflict), ApiError> {
     let on_conflict = match query.on_conflict.as_deref() {
         None => archive::OnConflict::Ask,
         Some("replace") => archive::OnConflict::Replace,
@@ -124,13 +143,9 @@ pub async fn import(
             ))
         }
     };
-    let folder = ImportFolder::new(store(&state)?.path())?;
-    let parts = body.into_data_stream();
+    let folder = ImportFolder::new(store(state)?.path())?;
     receive(parts, &folder.file(), archive::MAX_FILE_BYTES).await?;
-    // The import also ends when the client goes away now (`change_task`).
-    import_file(&state, &folder, None, on_conflict)
-        .await
-        .map(Json)
+    Ok((folder, on_conflict))
 }
 
 /// Imports the `.oosst` file in `folder` into the library (FR-DATA-005). The
