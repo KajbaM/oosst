@@ -25,7 +25,7 @@ Every frame delivered by a camera adapter (`14-system-architecture.md`) has:
 | `exposure_us` | u32? | Current exposure time if known |
 
 Rules:
-- The adapter must **never block** the driver queue. The driver buffer count is minimal (2–4). If processing falls behind, the **oldest unprocessed** frame is dropped and counted (`frames_dropped_pipeline`). Lag must never accumulate.
+- The adapter must **never block** the driver queue. The driver has `camera.buffer_count` buffers (default 4). The frame queue of the station has two places more, so a burst of all buffers loses no frame (FR-CAP-003). If processing falls behind, the **oldest unprocessed** frame is dropped and counted (`backpressure_drops`). Lag must never accumulate.
 - Timestamps must be monotonic. A non-monotonic timestamp is replaced by `prev + nominal_period`, and the frame is flagged `ts_repaired`.
 - The V4L2 adapter uses the buffer timestamp only when its clock flag is `V4L2_BUF_FLAG_TIMESTAMP_MONOTONIC` and it is at most 1 s before the arrival. The source flag (`TSTAMP_SRC_SOE` or `TSTAMP_SRC_EOF`) and the exposure read-back (`exposure_time_absolute`, read at most once per second) give the mid-exposure correction.
 - If the driver gives no usable timestamp, the frame time is `t_arrival_us`. The frame gets the timestamp-fallback flag, and the diagnostics count it (`timestamp_fallbacks`). If the exposure time is not known, the frame time is the uncorrected driver time, and the diagnostics count it (`exposure_unknown`).
@@ -38,7 +38,16 @@ Rules:
 | Y16 | `y8 = y16 >> (bits − 8)`, where bits is the setting `camera.y16_bits` (default 10 → shift 2). Values above the declared depth saturate at 255. |
 | YUYV / UYVY | Take every Y byte (stride 2) |
 | NV12 / I420 | Use the Y plane |
-| MJPEG | Decode **luma only** (grayscale decode, for example libjpeg-turbo `TJPF_GRAY` or an equivalent Rust decoder). Budget ≤ 1.5 ms at 640×480. *Implementation (2026-11-27):* the station decodes with zune-jpeg and the luma output colour space into the reused frame buffer (`camera/luma.rs`). Before, it decoded RGB and converted it to luma. *Implementation (2026-12-23, FR-CAP-004):* the station refuses a frame whose image data ends before the last row, because the decoder fills the missing rows with grey. In a test, a 640×480 frame that was cut at 60 % had 123 000 wrong pixels. Unusual headers, padding, or no end marker are accepted. The driver can also mark a damaged frame (`V4L2_BUF_FLAG_ERROR`, `MFSampleExtension_FrameCorruption`). *Implementation (2026-12-26, `mjpeg-lost-data`):* the decoder gets the frame without its end marker. When zune-jpeg finds an end marker too early, it fills the missing blocks with zeros and gives no error. So a frame that lost a USB packet was accepted, and in a test about 4 % of these frames moved the aim point by more than 0.3 mm. In 3998 recorded frames of a UVC camera with 12 062 simulated packet losses, the station refused 4 losses before and refuses all of them now. The luma of the complete frames did not change. A frame with restart markers (`DRI`) needs a different check, because the decoder continues at the next marker after a loss. For such a frame, `camera/jpeg_scan.rs` reads the Huffman codes of each restart interval without the calculation of pixels, and counts the blocks. The scan takes about 40 % of the decode time. The station also does the scan for a frame that the decoder refused, because the decoder refuses a few complete frames without an end marker. In a test with 3000 complete frames and 179 000 random losses of 180 to 3060 bytes, the station refused no complete frame and accepted 33 losses, most of them of 180 bytes. A frame with one scan for each component, and a progressive frame, keep the check of the decoder. *Correction (2026-12-27, `mjpeg-one-decode`):* since zune-jpeg 0.5.19, the strict mode of the decoder refuses each frame without an end marker, and it finds a loss before the end marker. So the station decoded each frame without restart markers two times (p50 1.45 ms, and 2.8 ms in the Nightly job). The decoder now gets the frame with its end marker, and one decode is sufficient (p50 0.67 ms). In a test with 640 complete frames and 160 000 random losses of 180 to 3060 bytes, the station refused no complete frame and accepted no loss. A frame without an end marker gets the scan of its Huffman codes. One wrong byte that keeps the number of blocks is not visible to the decoder. The performance counter `decode_errors` counts both. *Added 2026-12-28 (FR-CAP-013, `damaged-frames-reason`):* the station measures the part of the damaged frames in each 5 s. The warning starts at 5 % and ends below 2 % (`devices/damage.rs`). |
+| MJPEG | Decode **luma only**, with the library zune-jpeg, into the reused frame buffer. Budget ≤ 1.5 ms at 640×480 (p50 0.67 ms, 2026-12-27). See the checks below. |
+
+**Damaged MJPEG frames** (FR-CAP-004; `oosst-codec`, `mjpeg.rs` and `jpeg_scan.rs`). A frame can lose data on the way from the camera, for example one USB packet. The blocks after the loss are then at a wrong position, or the decoder fills the missing rows with grey. In a test (2026-12-26), about 4 % of the frames with a lost packet moved the aim point by more than 0.3 mm. So the station refuses a frame with missing image data:
+- The strict mode of the decoder finds a loss before the end marker. One decode is sufficient for a usual frame. In a test with 640 complete frames and 160 000 random losses of 180 to 3060 bytes, the station refused no complete frame and accepted no loss (`mjpeg-one-decode`, 2026-12-27).
+- A frame with restart markers (`DRI`) needs a different check, because the decoder continues at the next marker after a loss. `jpeg_scan.rs` reads the Huffman codes of each restart interval without the calculation of pixels, and counts the blocks. The scan takes about 40 % of the decode time.
+- A frame without an end marker, which some cameras send, gets the same scan. A frame that the strict mode refuses gets it too, because the strict mode also refuses a few complete frames. Unusual headers and padding are accepted.
+- The driver can also mark a damaged frame (`V4L2_BUF_FLAG_ERROR`, `MFSampleExtension_FrameCorruption`).
+- A frame with one scan for each component, and a progressive frame, have only the check of the decoder. One wrong byte that keeps the number of blocks is not visible.
+
+The performance counter `decode_errors` counts the refused frames. The station measures the part of the damaged frames in each 5 s (FR-CAP-013, `oosst_core::devices::damage`). The warning starts at 5 % and ends below 2 %.
 
 Colour cameras are supported through the same path: only luma is used.
 
@@ -132,7 +141,7 @@ Methods **D1** and **D2** are mandatory. **D3** is mandatory for acquisition. A 
 6. **Minimum requirements** for a valid D2 result: ≥ 12 inliers, and coverage ≥ 0.35 in fixed-radius mode (≥ 0.6 with a free radius). A coverage of 0.35 needs inliers in 13 of the 36 bins, so it includes the first limit.
 
 ### 4.3 D3 — Gradient Hough circle (acquisition and validation)
-- Runs on a ×2 downscaled frame.
+- Runs on a frame that is reduced by `tracking.acquire_downscale` (1, 2 or 4; default 2).
 - Uses Sobel gradients; only pixels with gradient magnitude ≥ `d3.min_gradient` (default 20) vote.
 - Each edge pixel votes along its gradient direction **towards darker intensity** for radii in [r_min, r_max] into a centre accumulator. Without a locked scale, or with `d1.radius_limits = manual`, r_min and r_max are `d1.r_min_pct` and `d1.r_max_pct` of the frame width (§4.1); with a locked scale, r_expected ± 25 %. The accumulator is smoothed with a 3×3 box filter.
 - For the top `d3.max_peaks` (default 5) centre peaks, a radius histogram picks the best r.
@@ -258,7 +267,7 @@ HOLD_LOST ──(no valid sample > trace_gap_ms)──▶ NO_TARGET   [aiming ep
   1. NO_TARGET.
   2. The end of the post-shot window (`post_shot_ms`, default 1500 ms) after an accepted shot.
   3. Session pause or end.
-- After a shot's post-shot window ends, the episode is held and **shot acquisition does not re-arm while aim remains inside the whole target canvas**. The boundary is the full rectangular 800x800 fit-canvas footprint in nominal coordinates (the outer scoring diameter spans 520 units), not the scoring circle or black disc. Zoom/pan do not change this acquisition boundary. Aim must remain continuously outside that rectangle (or the detected target must remain lost) for `trace.outside_hold_ms`, default 1500 ms, before returning to start another episode/shot. A short return inside cancels an incomplete countdown. The station-wide duration is configurable in Settings → Scoring and display → Trace behavior and persisted; allowed range 100-10000 ms. It also governs unshot visibility exits; a stream gap alone does not prove a canvas exit. Camera capture/detection continues to observe visibility while the displayed completed trace remains latched. This supersedes the earlier immediate/scoring-area exit rule per the user's 2026-11-03 clarification.
+- After a shot's post-shot window ends, the episode is held and **shot acquisition does not re-arm while aim remains inside the whole target canvas**. The boundary is the full rectangular 800x800 fit-canvas footprint in nominal coordinates (the outer scoring diameter spans 520 units), not the scoring circle or black disc. Zoom/pan do not change this acquisition boundary. Aim must remain continuously outside that rectangle (or the detected target must remain lost) for `trace.outside_hold_ms`, default 1500 ms, before returning to start another episode/shot. A short return inside cancels an incomplete countdown. The station-wide duration is configurable in Settings → Scoring and display → Trace behaviour and persisted; allowed range 100-10000 ms. It also governs unshot visibility exits; a stream gap alone does not prove a canvas exit. Camera capture/detection continues to observe visibility while the displayed completed trace remains latched. This supersedes the earlier immediate/scoring-area exit rule per the user's 2026-11-03 clarification.
 - *Refined 2026-11-16 (FR-TRK-002, ADR-014).* A target loss counts toward `trace.outside_hold_ms` whatever the aiming state is. The held trace makes the aiming state leave TRACKING, so the station sends each camera frame without a target to the held trace as a target loss. A sample inside the canvas cancels an incomplete countdown. A camera stall (no frames) still uses the `tracking_lost` path.
 - *Refined 2026-11-16 (FR-TRK-002, ADR-014).* While the trace is held, the core keeps each aim sample inside the canvas in a **held run**. A gap longer than `trace.trace_gap_ms` between held samples starts a new held run. A shorter gap that is longer than the gap break sets a path break. A sample outside the canvas or a target loss adds no sample and sets a path break. The re-arm clears the held runs. The station records the held runs in the `aim.v1` stream (`16` §5.3). The live display does not draw the held runs: the completed trace stays latched.
 - *Refined 2026-12-23 (FR-TRK-002).* The decision of a shot comes after the shot (`09` §5). A shot belongs to the live trace when the aim was on the target **at the shot time**. A target loss or an aim outside the canvas that starts later, for example from recoil or a camera stall, does not reject the shot. It still counts toward `trace.outside_hold_ms`. A trace without a shot ends only after a loss of 300 ms or more, also with a shorter `trace.outside_hold_ms`, so the decision comes before the end of the trace.
@@ -378,12 +387,13 @@ At s = 1.7 px/mm, 0.05 px equals 0.03 nominal mm. That is well below the 0.1 mm 
 
 ## 11. Parameters (summary)
 
-All parameters are live-adjustable in Settings → Detection. They are persisted at the **scope given in `appendix-a-configuration-reference.md`**: detection parameters per equipment profile, `trace.*` per session, display options per client.
+A change of these parameters applies to the running camera. `appendix-a-configuration-reference.md` gives the range and the scope of each parameter: detection parameters, `trace.gap_break_ms` and `trace.interp_max_ms` per equipment profile, `trace.outside_hold_ms` for the station, the other `trace.*` parameters per session, and display options per client.
 
 | Key | Default |
 |---|---|
 | `detector.fusion` | `cascade` |
 | `detector.primary` | `D1` |
+| `detector.consensus_set` | D1, D2, D3 |
 | `detector.cascade_refine` / `detector.cascade_fallback` | true / true |
 | `detector.noise_filter` | `auto` |
 | `d1.threshold_mode` | `otsu` |
@@ -415,9 +425,14 @@ All parameters are live-adjustable in Settings → Detection. They are persisted
 | `trace.trace_gap_ms` | 1500 |
 | `trace.trace_min_duration_ms` | 2000 |
 | `trace.post_shot_ms` | 1500 |
+| `trace.outside_hold_ms` | 1500 |
 | `trace.rapid_fire_shot_s` | 10 |
 | `tracking.roi_factor` | 2.0 |
 | `tracking.acquire_after_ms` | 100 |
+| `tracking.acquire_downscale` | 2 |
 | `tracking.acq_frames` | 3 |
+| `kf.q` | 50 |
 | `preview.max_fps` | 25 |
+| `preview.max_width` | 640 |
+| `preview.jpeg_quality` | 70 |
 | `display.smoothing` | `off` |
