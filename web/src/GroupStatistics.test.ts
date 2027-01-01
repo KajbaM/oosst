@@ -4,7 +4,7 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { initSync, session_statistics_json } from '../pkg/oosst_wasm';
-import { TraceGroupTiles } from './GroupStatistics';
+import { MetricAveragesTable, TraceGroupTiles } from './GroupStatistics';
 import type { SessionStatistics } from './sessionStatistics';
 
 declare global {
@@ -88,5 +88,19 @@ describe('FR-MET-004 trace group values in session statistics', () => {
     expect(value('ef-trace')).toBe('--');
     expect(value('aim-stability')).toBe('--');
     expect(value('aim-accuracy')).toBe('--');
+  });
+
+  it('fr_met_009_a_metric_in_tenths_of_a_ring_shows_as_a_score', async () => {
+    const row = (number: number, shift_best_tenths: number, p10_0: number) => ({
+      number,
+      metrics: { shift_best_tenths, p10_0 },
+    });
+    const { metrics } = statistics([row(1, 80, 0), row(2, 109, 100), row(3, 105, 50)]);
+    await act(async () => root.render(createElement(MetricAveragesTable, { metrics, loading: false })));
+    const cells = (key: string) =>
+      [...container.querySelectorAll(`[data-metric="${key}"] td`)].map((cell) => cell.textContent);
+    expect(cells('shift_best_tenths')).toEqual(['Shift best score', '9.8 ± 1.6', '8.0 – 10.9', '3']);
+    // The SD and the range have the decimals of the mean.
+    expect(cells('p10_0')).toEqual(['10.0 hold', '50.0 % ± 50.0', '0.0 – 100.0', '3']);
   });
 });

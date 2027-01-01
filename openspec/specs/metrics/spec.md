@@ -52,6 +52,10 @@ Priority: M (Must) · Milestone: M1 · Ref: 18 §5 · Origin: `docs/archive/04-f
 - **WHEN** the UI reads `metric_definitions_json` from the core
 - **THEN** the shot table column picker, the trend metric select and the chart value selects list every registry metric with its name and unit, and a metric added to the registry shows there without a UI code change
 
+#### Scenario: Metric in tenths of a ring
+- **WHEN** the metric `shift_best_tenths` of a shot is 103 (`web/src/shotNumbering.test.ts`, `web/src/GroupStatistics.test.ts`)
+- **THEN** the page and the report show 10.3 without a unit, and the SD and the range of a metric have the decimals of its mean
+
 #### Scenario: Default shot table columns come from the core
 - **WHEN** a browser without a column preference shows the shot table
 - **THEN** its columns are `shot_table_columns_json` of the core: `no`, `d`, `r`, `aiming_time_s`, `p10_0`, `p10a0`, `s1_mm_s`, `s2_mm_s` and `da_mm`

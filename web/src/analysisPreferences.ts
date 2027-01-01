@@ -99,12 +99,18 @@ export function useAnalysisPreferences() {
   };
   return [settings, update] as const;
 }
+/** The registry unit of a score in integer tenths (A16). It shows as a score, for example `10.3`. */
+const SCORE_TENTHS = '0.1 ring';
+/** The unit of a metric as the page shows it. A score has no unit. */
+export const shownUnit = (unit: string) => (unit === SCORE_TENTHS ? '' : unit);
+
 export function formatMetric(value: unknown, unit: string) {
-  return typeof value === 'number' && Number.isFinite(value)
-    ? `${fixed(value, unit === '%' ? 1 : 2)}${unit ? ` ${unit}` : ''}`
-    : '--';
+  const text = formatMetricValue(value, unit);
+  const shown = shownUnit(unit);
+  return shown && text !== '--' ? `${text} ${shown}` : text;
 }
 /** A metric value without its unit (the unit is shown in the column header). */
 export function formatMetricValue(value: unknown, unit: string) {
-  return typeof value === 'number' && Number.isFinite(value) ? fixed(value, unit === '%' ? 1 : 2) : '--';
+  if (typeof value !== 'number' || !Number.isFinite(value)) return '--';
+  return unit === SCORE_TENTHS ? fixed(value / 10, 1) : fixed(value, unit === '%' ? 1 : 2);
 }

@@ -3,6 +3,7 @@ import { Ban, CircleCheck, Columns3, Crosshair, Play, RotateCcw, Trash2 } from '
 import {
   classicColumns,
   formatMetricValue,
+  shownUnit,
   metricDefinitions,
   type MetricCollection,
 } from './analysisPreferences';
@@ -226,9 +227,10 @@ const ShotTable = memo(function ShotTable({
     if (key === 'y') return fixed(shot.y_mm, 2);
     const column = all.find((item) => item.key === key);
     const value = byNumber.get(shot.number)?.[key];
-    if (typeof value === 'number' && Number.isFinite(value) && column?.decimals !== undefined)
-      return fixed(value, column.decimals);
-    return formatMetricValue(value, column?.unit ?? '');
+    const unit = column?.unit ?? '';
+    const plain = typeof value === 'number' && Number.isFinite(value) && shownUnit(unit) === unit;
+    if (plain && column?.decimals !== undefined) return fixed(value, column.decimals);
+    return formatMetricValue(value, unit);
   };
   return (
     <div className="table-scroll">
@@ -243,7 +245,7 @@ const ShotTable = memo(function ShotTable({
             {columns.map((column) => (
               <th key={column.key} title={column.title} data-column={column.key}>
                 {column.label}
-                {column.unit && <small className="column-unit">{column.unit}</small>}
+                {shownUnit(column.unit) && <small className="column-unit">{shownUnit(column.unit)}</small>}
               </th>
             ))}
             <th key="actions" className="row-actions">

@@ -212,6 +212,27 @@ describe('FR-SES-006 FR-LIVE-003 display numbers in the live views', () => {
     expect(mark(4)).toBe('This shot is outside its window. It counts as 0.');
   });
 
+  it('fr_met_009_a_column_in_tenths_of_a_ring_shows_a_score', () => {
+    localStorage.setItem('oosst.v1.view.live.columns', JSON.stringify(['no', 'shift_best_tenths']));
+    const [first] = session();
+    const rows = [{ number: 1, metrics: { shift_best_tenths: 103 } }];
+    const metrics = { control_ms: 1000, definitions: [], rows };
+    act(() => {
+      root.render(
+        createElement(ShotTable, {
+          shots: [first],
+          metrics,
+          running: false,
+          mode: 'decimal',
+          onReplay: () => {},
+        }),
+      );
+    });
+    expect(host.querySelector('th[data-column="shift_best_tenths"]')?.textContent).toBe('ShR');
+    expect(host.querySelector('td[data-column="shift_best_tenths"]')?.textContent).toBe('10.3');
+    localStorage.removeItem('oosst.v1.view.live.columns');
+  });
+
   it('fr_ses_006_record_numbers_resolve_to_display_labels', () => {
     const shots = session();
     // Statistics return record numbers; the views show display labels.
