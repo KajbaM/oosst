@@ -8,5 +8,7 @@
 - `oosst.png`: the same mark as a 256 × 256 PNG, for the AppImage (`appimagetool` makes `.DirIcon` from it). It is the 256 × 256 image of `packaging/windows/oosst.ico` (a test checks it).
 - `AppRun`: the AppImage entry point.
 - `copyright`: the Debian copyright file.
+- `oosst.service`: the systemd unit of a station without a screen (deb only, NFR-INST-010).
+- `postinst` and `prerm`: the maintainer scripts of the deb. `postinst` makes the system user `oosst`. `prerm` stops and disables the service.
 
 Build the web UI first (`npm --prefix web run build`). The AppImage needs `appimagetool` on the `PATH`; without it, the command makes the archive and the deb and tells that it skipped the AppImage.

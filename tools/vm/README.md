@@ -17,7 +17,7 @@ One command runs the gates on the host and in each VM that has a disk, and print
 tools/vm/test-all.sh
 ```
 
-The gates are the gates of the CI job (`.github/workflows/ci.yml`), in this order:
+The gates are these gates of CI (`.github/workflows/ci.yml`), in this order. The coverage gate, `npm audit` and the viewing tests on Firefox and WebKit run only in CI.
 
 | Gate | Command |
 |---|---|
@@ -228,7 +228,7 @@ The GTK window of the Ubuntu QEMU has no clipboard support. Use the SPICE viewer
 
 ## Station UI from the host
 
-The host forwards `127.0.0.1:18080` (Windows 10), `127.0.0.1:18081` (Windows 11) and `127.0.0.1:18082` (Ubuntu) to port 8080 of the VM. The station listens on the loopback address by default, so the forward works only after you set `network.lan_enabled` in the VM station (Settings → Network). The host is then a LAN client and needs pairing (docs/17 §2). For most checks, use the browser in the VM.
+The host forwards `127.0.0.1:18080` (Windows 10), `127.0.0.1:18081` (Windows 11) and `127.0.0.1:18082` (Ubuntu) to port 8080 of the VM. The station listens on the loopback address by default, so the forward works only after you set `network.lan_enabled` in the VM station (Settings → Station → Network). The host is then a LAN client and needs pairing (docs/17 §2). For most checks, use the browser in the VM.
 
 ## Settings
 

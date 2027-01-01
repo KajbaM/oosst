@@ -4,7 +4,7 @@ In 4 steps, you see scored shots with their aiming traces. A simulated shooter f
 
 ## Before you start
 
-- OOSST is installed. See [Install OOSST on Linux](install/linux.md) or [Install OOSST on Windows](install/windows.md).
+- OOSST is installed. See [Install OOSST on Linux](install/linux.md), [on Windows](install/windows.md) or [on a Raspberry Pi](install/raspberry-pi.md).
 - You have a web browser (Chromium, Chrome, Firefox or Edge).
 
 ## Steps: the demo
