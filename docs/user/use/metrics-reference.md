@@ -33,8 +33,8 @@ The score tells you where the shot went. The metrics tell you why. They show how
 | Live view, last shot | **T**, **10.0**, **S1** and **DA** of the last shot. |
 | Live view, control time cards | **10.0**, **10a0**, **10.5**, **Speed**, **S2**, **L**, **Hold radius**, **AAP to centre**, **AAP to shot** and **Aiming T**. Before the shot, the cards show **LIVE**: the values as if you fire now. After the shot, the cards show **AT SHOT**: the values stop at the shot. **Control time** sets the control time of the cards. |
 | Shot table | One column for each metric that you select with the column button. The header shows the short name. Put the mouse pointer on the header to see the full name. The default metric columns are **T**, **10.0**, **10a0**, **S1**, **S2** and **DA**. |
-| History, **Metrics & graphs** | **Control window** shows the metrics of the session with a different control time. **Visible shot metrics** selects the metrics of **Selected shot metrics**. **Metric preset** selects a set of metrics: **Aiming**, **Shot release** or **Scoring**. **Default** selects the default metrics again. When you change one metric, the select shows **Custom**. **Reset to default** sets all values of the panel to the defaults. |
-| **Statistics** | **Session info**, **Metric averages** (mean ± SD, minimum to maximum, number of shots), the trend chart and the series table. |
+| History, **Metrics & graphs** | **Control window** shows the metrics of the session with a different control time. **Visible shot metrics** selects the metrics that show for the selected shot. **Metric preset** selects a set of metrics: **Aiming**, **Shot release** or **Scoring**. **Default** selects the default metrics again. When you change one metric, the select shows **Custom**. **Reset to default** sets all values of the panel to the defaults. |
+| **Statistics** | The values of the group of shots, the trend chart, the series table, and a table with the averages of each metric: **Mean ± SD**, **Min to max** and **n** (the number of shots with a value). |
 | **Charts** | A histogram of a metric, and the correlation of two metrics. See [Statistics and charts](statistics-and-charts.md). |
 | Coach view | The shot drawer shows all metrics of the selected shot. See [Coach view on a tablet](coach-view.md). |
 | History, **Non-shot episodes** | **Hold radius**, **Hold ratio** and **Sway frequency** of the steadiest second of each hold without a shot (the length is the control time). |
@@ -46,6 +46,8 @@ The score tells you where the shot went. The metrics tell you why. They show how
 OOSST finds the shot from the sound: the click of the trigger in dry fire, or the bang in live fire. The shot time is the start of this sound. OOSST adds the A/V offset that the [A/V tap test](../setup/av-tap-test.md) measured. It also adds the shot delay of the fire kind of the shot (live or dry). The default shot delay is 0 ms.
 
 The shot point is the aim point at the shot time. OOSST calculates it between the two camera images before and after the shot time. All time windows on this page start or stop at the shot time.
+
+In a rapid-fire series, one trace can have more than one shot. The values of a shot then use only the trace after the previous shot. Thus a window can be shorter than usual, and OOSST can mark the shot with low coverage.
 
 ### Time windows
 
@@ -166,7 +168,7 @@ The setting **Aiming zone for the aiming time** selects the zone:
 
 *Values.* The interval shows your rhythm. Equal intervals show a constant routine.
 
-*Use in training.* Use the shot interval to train a constant routine, and to check your pace in a timed match. **Session info** shows the **Interval stability** of the scope. The **Intervals** scope graph shows your rhythm.
+*Use in training.* Use the shot interval to train a constant routine, and to check your pace in a timed match. **Statistics** shows the **Interval stability** of the scope. The **Intervals** scope graph shows your rhythm.
 
 ## Hold in the ten
 
@@ -419,7 +421,7 @@ A sample interval is the time between two camera images that follow each other. 
 | **Time since reversal** | **Rrev** | `rel_since_reversal_ms` | ms | Control time |
 | **Coordination slope** | **Coord** | `coord_slope_mm_s` | mm/s | −200 ms to 0 ms, always |
 | **Shift best time** | **ShΔ** | `shift_best_ms` | ms | −1000 ms to +100 ms |
-| **Shift best score** | **ShR** | `shift_best_tenths` | 0.1 ring | −1000 ms to +100 ms |
+| **Shift best score** | **ShR** | `shift_best_tenths` | points | −1000 ms to +100 ms |
 | **Release quality** | **RQ** | `release_quality` | no unit (0 to 100) | Control time |
 
 ### Release speed
@@ -450,7 +452,7 @@ A sample interval is the time between two camera images that follow each other. 
 
 *Calculation.* 1 when the aim moved toward the AAP at the shot. 0 when it did not.
 
-*Values.* 1 is better. It means that the aim moved to your hold area at the release. In **Metric averages**, the mean of this value is the part of the shots with an inward movement. For example, 0.7 means 70 % of the shots.
+*Values.* 1 is better. It means that the aim moved to your hold area at the release. In the averages of **Statistics**, the mean of this value is the part of the shots with an inward movement. For example, 0.7 means 70 % of the shots.
 
 *Use in training.* A low mean shows that you often fire while the aim moves away from the centre of your hold.
 
@@ -472,7 +474,7 @@ A sample interval is the time between two camera images that follow each other. 
 
 ### Shift best time and Shift best score
 
-*Calculation.* OOSST calculates the score of the aim point at different times near the shot. The times are from 1000 ms before the shot to 100 ms after the shot, in steps of 10 ms. The result is the shift curve. **Shift best time** is the time with the best score. **Shift best score** is that score in tenths: 109 is 10.9. When two times have the same score, OOSST uses the time nearer to the shot.
+*Calculation.* OOSST calculates the score of the aim point at different times near the shot. The times are from 1000 ms before the shot to 100 ms after the shot, in steps of 10 ms. The result is the shift curve. **Shift best time** is the time with the best score. **Shift best score** is that score, for example 10.9. The **Shots (CSV)** export gives it in tenths: 109 is 10.9. When two times have the same score, OOSST uses the time nearer to the shot.
 
 *Values.* A **Shift best time** near 0 ms is good. It means that you fired at the best moment. A negative value means that the aim was better before the shot. When the best score is much higher than your score, and the best time is a little before the shot, your release was late.
 
@@ -532,7 +534,7 @@ In live fire, the recoil moves the gun after the shot. Then these values show th
 
 ## Shot group and score
 
-These values describe a group of shots. **Scope** selects the shots: the session, a phase, a series or the ticked shots. **Statistics** shows the values in **Session info**. Full formulas: [design document, section 4](https://github.com/KajbaM/oosst/blob/main/docs/design/11-metrics-and-analytics.md#4-group-and-session-statistics).
+These values describe a group of shots. **Scope** selects the shots: the session, a phase, a series or the ticked shots. **Statistics** shows the values. Full formulas: [design document, section 4](https://github.com/KajbaM/oosst/blob/main/docs/design/11-metrics-and-analytics.md#4-group-and-session-statistics).
 
 These values are not in the shot table or in the **Shots (CSV)** export. Thus the id column gives the name in the design document.
 
@@ -560,9 +562,7 @@ These values are not in the shot table or in the **Shots (CSV)** export. Thus th
 | **Pace (average time per shot)** | `avg_time_per_shot_s` | s | The shooting time divided by the number of shots minus 1. | Your pace. |
 | **Interval stability** | `interval_stability_pct` | % | 100 × (1 − SD of the shot intervals / mean shot interval). The value is not less than 0. | 100 % is a fully constant rhythm. |
 
-In Live and Coach, the tiles under **Session info** show some of these values with shorter names. History shows these values only in **Session info**. **Aim stability** is **Aim stability (mm)**. **Aim accuracy** is **Aim accuracy (mm)**.
-
-**Metric averages** shows the values of each metric of this page: the mean ± SD, the minimum to the maximum, and the number of shots with a value.
+History shows all these values in the list below **Scope**. Live and Coach show some of them as tiles with shorter names: **Aim stability** is **Aim stability (mm)**, and **Aim accuracy** is **Aim accuracy (mm)**. The list then has only the other values.
 
 *Use in training.*
 
