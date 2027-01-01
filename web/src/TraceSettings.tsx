@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { SlidersHorizontal } from 'lucide-react';
 import { requestJson } from './api';
+import { useSettingsRevision } from './appSettings';
 import type { TraceSettingsConfig } from './types';
 import { t } from './i18n';
 import SettingsForm from './SettingsForm';
@@ -9,6 +10,7 @@ import { parseSetting, settingField } from './settingFields';
 import { defaultAt } from './settingsSchema';
 import { boolCodec, useViewSetting } from './viewSettings';
 import { useShowsAny } from './uiMode';
+import { useLoad } from './useLoad';
 import { SETTINGS_FORM_GROUPS } from './settingFields';
 
 /** `trace.outside_hold_ms` in seconds: the schema range and default divided by 1000 (A3). */
@@ -31,10 +33,15 @@ function outsideErrors(seconds: string): string[] {
 }
 
 export default function TraceSettings() {
-  const [seconds, setSeconds] = useState('');
-  const [saved, setSaved] = useState<number | null>(null);
+  // Another browser can change the value too (FR-SET-012).
+  const load = useLoad<TraceSettingsConfig>('/api/v1/settings/trace', { revision: useSettingsRevision() });
+  const saved = load.data?.outside_hold_ms ?? null;
+  /** The text that the user typed, until the station has it. */
+  const [edit, setEdit] = useState<string | null>(null);
+  const seconds = edit ?? (saved === null ? '' : String(saved / 1000));
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [saveError, setSaveError] = useState('');
+  const error = saveError || load.error;
   // FR-DET-009: the spike delay of this browser (`oosst.v1.view.live.spike_delay`).
   const [spikeDelay, setSpikeDelay] = useViewSetting(
     'live',
@@ -47,37 +54,25 @@ export default function TraceSettings() {
     SPIKE_DELAY.path,
     ...(SETTINGS_FORM_GROUPS.find((group) => group.id === 'recording')?.paths ?? []),
   ]);
-  useEffect(() => {
-    let active = true;
-    void requestJson<TraceSettingsConfig>('/api/v1/settings/trace')
-      .then((settings) => {
-        if (active) {
-          setSeconds(String(settings.outside_hold_ms / 1000));
-          setSaved(settings.outside_hold_ms);
-        }
-      })
-      .catch((reason: unknown) => {
-        if (active) setError(reason instanceof Error ? reason.message : t('trace.traceSettingsUnavailable'));
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
   /** Applies a valid value that differs from the stored value; an invalid value is not sent. */
   async function save(text: string) {
     const outside_hold_ms = Math.round(Number(text) * 1000);
-    if (outsideErrors(text).length > 0 || outside_hold_ms === saved) return;
+    if (outsideErrors(text).length > 0) return;
+    if (outside_hold_ms === saved) {
+      setEdit(null);
+      return;
+    }
     setBusy(true);
-    setError('');
+    setSaveError('');
     try {
       const settings = await requestJson<TraceSettingsConfig>('/api/v1/settings/trace', {
         method: 'PUT',
         body: JSON.stringify({ outside_hold_ms }),
       });
-      setSeconds(String(settings.outside_hold_ms / 1000));
-      setSaved(settings.outside_hold_ms);
+      load.replace(settings);
+      setEdit(null);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : t('trace.couldNotSaveTrace'));
+      setSaveError(reason instanceof Error ? reason.message : t('trace.couldNotSaveTrace'));
     } finally {
       setBusy(false);
     }
@@ -101,7 +96,7 @@ export default function TraceSettings() {
           step={0.1}
           errors={saved === null ? [] : outsideErrors(seconds)}
           disabled={busy || saved === null}
-          onChange={setSeconds}
+          onChange={setEdit}
           onCommit={(text) => void save(text)}
         />
         <SettingsField

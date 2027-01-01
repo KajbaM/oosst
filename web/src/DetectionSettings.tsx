@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Cpu, RotateCcw } from 'lucide-react';
 import { changeSettings, requestJson, settingsErrorText } from './api';
 import { publishAppSettings, useSettingsRevision } from './appSettings';
@@ -187,7 +187,7 @@ export default function DetectionSettings({
 }) {
   const [settings, setSettings] = useState<DetectorSettings | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [saveError, setSaveError] = useState('');
   const latestRequest = useRef(0);
   const revision = useSettingsRevision();
   // FR-UI-008: the simple mode hides the methods, the debug view and the
@@ -200,19 +200,15 @@ export default function DetectionSettings({
     settings && { detector: settings },
   );
 
-  useEffect(() => {
-    let active = true;
-    // The read waits for the changes before it, so its answer is not older than theirs.
-    void changeSettings<{ settings: { detector: DetectorSettings } }>('/api/v1/settings/app', {})
-      .then((app) => active && setSettings(app.settings.detector))
-      .catch(
-        (reason: unknown) =>
-          active && setError(errorText(reason, t('detection.detectionSettingsUnavailable'))),
-      );
-    return () => {
-      active = false;
-    };
-  }, [revision]);
+  const load = useLoad('/api/v1/settings/app', {
+    revision,
+    read: async (path, signal) => {
+      // The read waits for the changes before it, so its answer is not older than theirs.
+      const app = await changeSettings<{ settings: { detector: DetectorSettings } }>(path, {});
+      if (!signal.aborted) setSettings(app.settings.detector);
+    },
+  });
+  const error = saveError || load.error;
 
   const poll = useLoad<Counters>(deviceId ? performancePath(deviceId) : null, {
     read: async (path, signal, shown) => count(await requestJson<DetectionReport>(path, { signal }), shown),
@@ -230,7 +226,7 @@ export default function DetectionSettings({
     const request = ++latestRequest.current;
     if (optimistic && settings) setSettings({ ...settings, ...(patch as Partial<DetectorSettings>) });
     setBusy(true);
-    setError('');
+    setSaveError('');
     try {
       const result = await changeSettings<{ settings: { detector: DetectorSettings } }>(
         '/api/v1/settings/app',
@@ -244,7 +240,7 @@ export default function DetectionSettings({
         publishAppSettings(result.settings);
       }
     } catch (reason) {
-      setError(errorText(reason, t('detection.couldNotSaveDetection')));
+      setSaveError(errorText(reason, t('detection.couldNotSaveDetection')));
       // Show what the station actually holds again.
       void requestJson<{ settings: { detector: DetectorSettings } }>('/api/v1/settings/app')
         .then((app) => request === latestRequest.current && setSettings(app.settings.detector))

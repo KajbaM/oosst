@@ -13,8 +13,17 @@ import DataSettings from './DataSettings';
 import { setCurrentEquipment, useEquipment } from './equipment';
 import schema from './generated/settings.schema.json';
 import SettingsForm from './SettingsForm';
+import DetectionSettings from './DetectionSettings';
+import DetectorParameters from './DetectorParametersForm';
 import { followDraft } from './settingFields';
 import { defaultAt } from './settingsSchema';
+import TraceSettings from './TraceSettings';
+import TrackingSettings from './TrackingSettings';
+import { RETRY_MS } from './useLoad';
+
+// jsdom has no canvas.
+vi.mock('./RadiusPlot', () => ({ default: () => null }));
+vi.mock('./EnvelopePlot', () => ({ default: () => null }));
 
 /** The settings sections show the values that another browser changed (FR-SET-012). */
 
@@ -28,6 +37,7 @@ interface Doc {
   audio: Record<string, unknown>;
   shot: { delay_us: Record<string, number> };
   metrics: Record<string, unknown>;
+  trace: { outside_hold_ms: number };
 }
 /** The settings document with the schema default of each group. */
 const DEFAULTS = Object.fromEntries(
@@ -44,6 +54,8 @@ const LIBRARY = {
 let station: Doc;
 let equipment: { equipment: { id: string; name: string }[]; current_id: string };
 let patches: unknown[];
+/** The station refuses each request. */
+let down: boolean;
 let root: Root;
 let container: HTMLElement;
 
@@ -59,9 +71,13 @@ beforeEach(() => {
   station = structuredClone(DEFAULTS);
   equipment = { equipment: [{ id: 'a', name: 'Pistol A' }], current_id: 'a' };
   patches = [];
+  down = false;
   vi.stubGlobal(
     'fetch',
     vi.fn((path: string, init?: RequestInit) => {
+      if (down) return Promise.resolve(Response.json({ error: { message: 'refused' } }, { status: 503 }));
+      if (path === '/api/v1/settings/trace')
+        return Promise.resolve(Response.json({ outside_hold_ms: station.trace.outside_hold_ms }));
       if (path === '/api/v1/data') return Promise.resolve(Response.json(LIBRARY));
       if (path === '/api/v1/equipment') return Promise.resolve(Response.json(equipment));
       if (init?.method === 'PATCH') patches.push(JSON.parse(String(init.body)));
@@ -111,6 +127,20 @@ describe('FR-SET-012 the settings sections follow the station', () => {
     await poll();
     expect(delay.value).toBe('5000');
     expect(container.querySelector<HTMLSelectElement>('#setting-audio-preset')?.value).toBe('custom');
+  });
+
+  it('fr_set_012_the_trace_settings_show_a_change_of_another_browser', async () => {
+    await show(<TraceSettings />);
+    const hold = container.querySelector<HTMLInputElement>('.settings-fields input[type="number"]')!;
+    // The first poll gives this browser the settings before the change.
+    await poll();
+    station.trace.outside_hold_ms = 8000;
+    await poll();
+    expect(hold.value).toBe('8');
+    typeText(hold, '9');
+    station.trace.outside_hold_ms = 6000;
+    await poll();
+    expect(hold.value).toBe('9');
   });
 
   it('fr_shot_007_a_field_without_an_edit_sends_no_delay', async () => {
@@ -175,5 +205,45 @@ describe('FR-SET-012 the settings sections follow the station', () => {
     const after = { a: '5', b: '6', c: '7' };
     expect(followDraft({ a: '1', b: '9' }, before, after)).toEqual({ a: '5', b: '9', c: '7' });
     expect(followDraft({}, {}, after)).toEqual(after);
+  });
+});
+
+describe('NFR-USA-010 the settings sections read again after a failed read', () => {
+  const sections: [string, ReactNode, string][] = [
+    ['settings_form', <SettingsForm key="a" group="metrics" />, '#setting-metrics-control_time_ms'],
+    ['detector_parameters', <DetectorParameters key="b" />, '.detection-parameters input'],
+    ['tracking_settings', <TrackingSettings key="c" />, '#setting-gate-min_confidence'],
+    [
+      'detection_methods',
+      <DetectionSettings
+        key="d"
+        deviceId=""
+        debugView="raw"
+        onDebugViewChange={() => undefined}
+        previewing={false}
+      />,
+      '.detection-methods input',
+    ],
+    ['trace_settings', <TraceSettings key="e" />, '.settings-fields input[type="number"]:enabled'],
+    [
+      'shot_detection',
+      <AudioDetectionPanel key="f" running={false} fingerprints={{}} teach={null} />,
+      '#setting-audio-preset:enabled',
+    ],
+  ];
+  const alerts = () =>
+    [...container.querySelectorAll('[role="alert"]')].map((item) => item.textContent).join();
+  afterEach(() => vi.useRealTimers());
+
+  it.each(sections)('nfr_usa_010_%s_read_again_after_a_failed_read', async (_name, section, field) => {
+    vi.useFakeTimers();
+    down = true;
+    await show(section);
+    expect(container.querySelector(field)).toBeNull();
+    expect(alerts()).toContain('refused');
+    down = false;
+    await act(() => vi.advanceTimersByTimeAsync(RETRY_MS));
+    expect(container.querySelector(field)).not.toBeNull();
+    expect(alerts()).toBe('');
   });
 });

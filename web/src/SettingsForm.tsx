@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { changeSettings, settingsErrorText } from './api';
 import { coachSetting } from './access';
@@ -20,6 +20,7 @@ import { useEquipment } from './equipment';
 import { PendingEdits } from './pendingEdits';
 import { useHiddenSettings } from './uiMode';
 import { useLatest } from './useLatest';
+import { useLoad } from './useLoad';
 import './detectionSettings.css';
 
 interface Props {
@@ -54,7 +55,7 @@ export default function SettingsForm({ group, choices = {}, owner = true }: Prop
   const [pending] = useState(() => new PendingEdits());
   const [busy, setBusy] = useState(false);
   const [applied, setApplied] = useState(false);
-  const [error, setError] = useState('');
+  const [saveError, setSaveError] = useState('');
   // Equip keys come from the current equipment profile (FR-PRO-002).
   const { generation, current } = useEquipment();
   const revision = useSettingsRevision();
@@ -64,26 +65,20 @@ export default function SettingsForm({ group, choices = {}, owner = true }: Prop
     saved,
   );
 
-  useEffect(() => {
-    let active = true;
-    // The read waits for the changes before it, so its answer is not older than theirs.
-    void changeSettings<{ settings: unknown; sources?: Record<string, string> }>('/api/v1/settings/app', {})
-      .then((app) => {
-        if (!active) return;
-        const before = formDraft(fields, shown.current);
-        setSaved(app.settings);
-        setSources(app.sources ?? {});
-        publishAppSettings(app.settings);
-        setDraft((previous) => followDraft(previous, before, formDraft(fields, app.settings)));
-      })
-      .catch(
-        (reason: unknown) =>
-          active && setError(t('settings.form.loadError', { message: settingsErrorText(reason) })),
-      );
-    return () => {
-      active = false;
-    };
-  }, [fields, generation, revision, shown]);
+  const load = useLoad('/api/v1/settings/app', {
+    revision: `${group} ${owner} ${generation} ${revision}`,
+    read: async (path, signal) => {
+      // The read waits for the changes before it, so its answer is not older than theirs.
+      const app = await changeSettings<{ settings: unknown; sources?: Record<string, string> }>(path, {});
+      if (signal.aborted) return;
+      const before = formDraft(fields, shown.current);
+      setSaved(app.settings);
+      setSources(app.sources ?? {});
+      publishAppSettings(app.settings);
+      setDraft((previous) => followDraft(previous, before, formDraft(fields, app.settings)));
+    },
+  });
+  const error = saveError || (load.error && t('settings.form.loadError', { message: load.error }));
 
   /**
    * Sends a patch of the fields in `texts`. The answer replaces the inputs
@@ -92,7 +87,7 @@ export default function SettingsForm({ group, choices = {}, owner = true }: Prop
   async function send(body: unknown, texts: Readonly<Record<string, string | null>>) {
     const patch = pending.sent(texts);
     setBusy(true);
-    setError('');
+    setSaveError('');
     setApplied(false);
     try {
       const result = await changeSettings<{ settings: unknown; sources?: Record<string, string> }>(
@@ -113,7 +108,7 @@ export default function SettingsForm({ group, choices = {}, owner = true }: Prop
       setApplied(true);
     } catch (reason) {
       pending.answered(patch);
-      setError(t('settings.form.saveError', { message: settingsErrorText(reason) }));
+      setSaveError(t('settings.form.saveError', { message: settingsErrorText(reason) }));
     } finally {
       setBusy(false);
     }
