@@ -319,8 +319,8 @@ Priority: S (Should) · Milestone: M8 · Ref: 14 §6 · Origin: `docs/archive/04
 - **THEN** the key has no `sources` entry and the form shows "Default"
 
 #### Scenario: Change in another browser
-- **WHEN** two browsers show the settings, and one of them changes a value or selects another equipment profile (`web/src/settingsFollow.test.tsx`)
-- **THEN** the other browser shows the new values, their sources and the profile name after the next status poll, and a text that the user did not send yet stays
+- **WHEN** two browsers show the settings, and one of them changes a value or selects another equipment profile (`web/src/settingsFollow.test.tsx`, `web/src/viewLoads.test.tsx`)
+- **THEN** the other browser shows the new values, also the threshold of the Detection page, their sources and the profile name after the next status poll, and a text that the user did not send yet stays
 
 #### Scenario: Restore of a backup
 - **WHEN** the owner restores a backup that has another current equipment profile

@@ -11,7 +11,7 @@ import { useFullscreen } from './fullscreen';
 import { useLatest } from './useLatest';
 import { useLoad } from './useLoad';
 import { useStateOf } from './useStateOf';
-import { useD1Threshold, type D1Threshold } from './useD1Threshold';
+import { useD1Threshold, type D1Document } from './useD1Threshold';
 import { PreviewWindowLink } from './PreviewPage';
 import ScoreDisplaySettings from './ScoreDisplaySettings';
 import TraceSettings from './TraceSettings';
@@ -134,10 +134,10 @@ export default function CameraSettings({
   const [debugView, setDebugView] = useState<DebugView>('raw');
   // D1 threshold settings live in the station settings document (A3). A
   // group without a tab in this mode still counts its changed settings (A10).
-  const app = useLoad<{ settings: { d1: D1Threshold } }>('/api/v1/settings/app', {
-    revision: `${generation}:${group}:${uiMode}`,
+  const app = useLoad<D1Document>('/api/v1/settings/app', {
+    revision: `${generation}:${settingsRevision}:${group}:${uiMode}`,
   });
-  const [d1, changeD1] = useD1Threshold(app.data?.settings.d1 ?? null, generation, setError);
+  const [d1, changeD1] = useD1Threshold(app.data?.settings.d1 ?? null, generation, app.replace, setError);
   // The orientation that Settings → Calibration loaded, with its target. For
   // another target, or before the Calibration group opens, the preview reads
   // the current calibration itself.
