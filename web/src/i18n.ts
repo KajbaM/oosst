@@ -2647,7 +2647,12 @@ const en = {
   'progress.byMonth': 'Month',
   'progress.simulatorOne': 'Include {sessions} session with the simulator',
   'progress.simulator': 'Include {sessions} sessions with the simulator',
+  'progress.sightersOnlyOne':
+    '{sessions} session has only sighters. Sighters are not a result, so the session has no value here.',
+  'progress.sightersOnly':
+    '{sessions} sessions have only sighters. Sighters are not a result, so these sessions have no value here.',
   'progress.bests': 'Personal bests',
+  'progress.noBests': 'No bests in this scope.',
   'progress.discipline': 'Discipline',
   'progress.preset': 'Session mode',
   'progress.bestTotal': 'Best total',
