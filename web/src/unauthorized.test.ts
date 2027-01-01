@@ -11,8 +11,10 @@ declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
 }
 
-const refused = (status: number, code: string) =>
-  vi.fn(() => Promise.resolve(new Response(JSON.stringify({ error: { code, message: code } }), { status })));
+const refused = (status: number, code: string, details: unknown = null) =>
+  vi.fn(() =>
+    Promise.resolve(new Response(JSON.stringify({ error: { code, message: code, details } }), { status })),
+  );
 
 class FakeSocket {
   binaryType: BinaryType = 'blob';
@@ -57,6 +59,14 @@ describe('FR-NET-003 a remote client without a valid token goes to the pairing p
     await expect(requestJson('/api/v1/session')).rejects.toThrow();
     expect(storedClientToken()).toBeNull();
     expect(assign).toHaveBeenCalledWith('/pair?reason=unauthorized');
+  });
+
+  it('fr_net_006_a_request_with_a_revoked_token_gives_the_reason', async () => {
+    localStorage.setItem(CLIENT_TOKEN_KEY, 'old');
+    vi.stubGlobal('fetch', refused(401, 'unauthorized', { reason: 'revoked' }));
+    await expect(requestJson('/api/v1/session')).rejects.toThrow();
+    expect(storedClientToken()).toBeNull();
+    expect(assign).toHaveBeenCalledWith('/pair?reason=revoked');
   });
 
   it('fr_net_003_owner_and_role_refusals_never_go_to_the_pair_page', async () => {

@@ -82,6 +82,7 @@ async fn fr_net_006_nfr_sec_004_revoke_closes_the_sockets_and_refuses_the_token(
     for extra in [bearer(&coach), cookie(&coach)] {
         let (status, body) = call(rig.remote, "GET", "/api/v1/session", &extra, "").await;
         assert_eq!((status, error_code(&body)), (401, "unauthorized"), "{body}");
+        assert_eq!(body["error"]["details"]["reason"], "revoked", "{body}");
     }
     match socket(rig.remote, &[("cookie", format!("oosst_token={coach}"))]).await {
         Err(tokio_tungstenite::tungstenite::Error::Http(response)) => {

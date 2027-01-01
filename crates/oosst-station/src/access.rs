@@ -15,7 +15,7 @@
 //! only hides controls; this module is the enforcement.
 
 pub use crate::paired_clients::Paired;
-use crate::AppState;
+use crate::{shooters_api::ApiError, AppState};
 use axum::{
     extract::{ConnectInfo, MatchedPath, Request, State},
     http::{header, Method, StatusCode},
@@ -510,11 +510,13 @@ pub async fn check(State(state): State<AppState>, mut request: Request, next: Ne
         let what = format!("{} {}", request.method(), path.as_deref().unwrap_or("?"));
         return match role {
             Some(role) => not_allowed(role, &what),
-            None => error(
+            None => ApiError::new(
                 StatusCode::UNAUTHORIZED,
                 "unauthorized",
                 "pair this device with the station first",
-            ),
+            )
+            .with_details(state.pairing.clients().refusal(token(&request)))
+            .into_response(),
         };
     }
     if let Some(role) = role {

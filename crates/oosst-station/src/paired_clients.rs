@@ -21,6 +21,7 @@ use crate::{
 };
 use serde_json::{json, Value};
 use std::{
+    collections::VecDeque,
     sync::{
         atomic::{AtomicBool, Ordering},
         Arc, Mutex, MutexGuard, PoisonError,
@@ -33,6 +34,8 @@ pub const SEEN_WRITE_INTERVAL: Duration = Duration::from_secs(60);
 /// The longest token that the station hashes. A client token has 22
 /// characters.
 const MAX_TOKEN: usize = 128;
+/// The number of revoked tokens that the station remembers until its end.
+const MAX_ENDED: usize = 64;
 
 /// A paired client as the library stores it.
 pub struct Stored {
@@ -74,6 +77,9 @@ pub struct Paired {
 pub struct PairedClients {
     clock: Arc<dyn Clock>,
     known: Mutex<Vec<Known>>,
+    /// The hashes of the last revoked tokens, the oldest first. They give no
+    /// access: the client of such a token gets the true reason (FR-NET-006).
+    ended: Mutex<VecDeque<Digest32>>,
     /// True on a `--headless` station: a stored `owner` role is valid.
     owner: AtomicBool,
     /// Wakes [`Self::revoked`] after each change of `known`.
@@ -85,6 +91,7 @@ impl PairedClients {
         Self {
             clock,
             known: Mutex::new(Vec::new()),
+            ended: Mutex::new(VecDeque::new()),
             owner: AtomicBool::new(false),
             changed: tokio::sync::Notify::new(),
         }
@@ -124,6 +131,25 @@ impl PairedClients {
 
     fn known(&self) -> MutexGuard<'_, Vec<Known>> {
         self.known.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn ended(&self) -> MutexGuard<'_, VecDeque<Digest32>> {
+        self.ended.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The `details` of the 401 for `token`: `{"reason": "revoked"}` when the
+    /// owner revoked it since the start of the station, else `null`
+    /// (FR-NET-006, docs/17 §2).
+    pub fn refusal(&self, token: Option<&str>) -> Value {
+        let revoked = token
+            .filter(|token| !token.is_empty() && token.len() <= MAX_TOKEN)
+            .map(sha256)
+            .is_some_and(|digest| self.ended().iter().any(|ended| same_digest(ended, &digest)));
+        if revoked {
+            json!({"reason": "revoked"})
+        } else {
+            Value::Null
+        }
     }
 
     fn utc_now(&self) -> String {
@@ -211,6 +237,14 @@ impl PairedClients {
         let index = known
             .iter()
             .position(|client| client.client_id == client_id)?;
+        // Before the token stops working, so a request cannot come between.
+        {
+            let mut ended = self.ended();
+            if ended.len() == MAX_ENDED {
+                ended.pop_front();
+            }
+            ended.push_back(known[index].token_hash);
+        }
         let client = known.remove(index);
         drop(known);
         self.changed.notify_waiters();
@@ -303,6 +337,34 @@ mod tests {
         assert!(!second.is_finished(), "client b keeps its token");
         clients.insert(stored("b", "viewer", "token-b2"));
         second.await.expect("the new pairing ends the wait");
+    }
+
+    /// FR-NET-006 "Reason after a revoke": only a revoked token has the
+    /// reason, and the list of them does not grow without a limit.
+    #[test]
+    fn fr_net_006_a_revoked_token_has_its_reason() {
+        let clients = PairedClients::new(Arc::new(TestClock::new(0)));
+        clients.load(vec![
+            stored("a", "coach", "token-a"),
+            stored("b", "viewer", "token-b"),
+        ]);
+        let revoked = json!({"reason": "revoked"});
+        clients.remove("a").expect("client a");
+        assert_eq!(clients.refusal(Some("token-a")), revoked);
+        assert!(clients.authenticate("token-a").is_none());
+        // A new pairing replaces the token; the owner revoked nothing.
+        clients.insert(stored("b", "viewer", "token-b2"));
+        for token in [None, Some(""), Some("other"), Some("token-b")] {
+            assert_eq!(clients.refusal(token), Value::Null, "{token:?}");
+        }
+        for index in 0..MAX_ENDED {
+            let id = format!("c{index}");
+            clients.insert(stored(&id, "viewer", &id));
+            clients.remove(&id).expect("client");
+        }
+        assert_eq!(clients.refusal(Some("token-a")), Value::Null);
+        assert_eq!(clients.refusal(Some("c0")), revoked);
+        assert_eq!(clients.ended().len(), MAX_ENDED);
     }
 
     #[test]

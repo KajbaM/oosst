@@ -343,6 +343,7 @@ pub async fn me(State(state): State<AppState>, request: Request) -> Response {
                 "unauthorized",
                 "the token is not a token of a paired client",
             )
+            .with_details(state.pairing.clients().refusal(token))
             .into_response();
             response
                 .headers_mut()
