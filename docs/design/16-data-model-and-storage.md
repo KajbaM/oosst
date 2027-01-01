@@ -444,6 +444,32 @@ Import:
 
 *Implementation (2026-11-20, FR-SET-011, `m8-settings-transfer`):* the settings JSON has `schema` `oosst.settings_export.v1`, the app settings layer, the custom and imported presets and, on request, the equipment profiles (`17` §4.2). The station validates the whole file before it applies any part. The settings write and the library rows are two stores: an I/O error after the settings write leaves the settings applied and is logged.
 
+### 7.1 Compatibility of the versions 1.x
+
+*Added 2027-01-01 (proposal for 1.0.0; the project owner accepts it with the release conditions).* The rule for each version 1.x is:
+
+- **A newer station reads the files of each older version.** This includes the published versions 0.8.0 and newer. A change of a format comes with a conversion and a test that reads an older file.
+- **An older station does not read a newer file.** It refuses the file, changes nothing, and tells the user the reason. A return to an older version needs the backup `backups/pre-migration-v<n>.db` (project owner, 2026-12-21).
+- **A new release does not change a stored score or metric without a note.** A correction of a formula gets an entry in the changelog, because the station derives the values again (§6).
+- **A major version can remove a conversion.** The release notes then name the last version that can convert the file.
+
+| Format | Version in the file | A newer station with an older file | An older station with a newer file | Tests |
+|---|---|---|---|---|
+| Library `oosst.db` | `user_version` | Migrates it after a backup | Refuses it, "Install a newer station" | NFR-DATA-001, NFR-DATA-002 |
+| Session file `.oosst` | `user_version` | Migrates a copy, then imports it | Refuses it, "Install a newer station" | NFR-DATA-002 |
+| Stream chunk | Container version | Reads it | `UnsupportedVersion`, "update OOSST" | NFR-DATA-002 |
+| App settings `settings.v2.json` | `oosst.settings.v2` | Converts `settings.v1.json`. A missing key has its default | Refuses another schema, uses the defaults and shows a banner. The next save keeps the file as `settings.v2.damaged.json` | NFR-REL-009, FR-SET-001 (`app_settings.rs`) |
+| Settings export | `oosst.settings_export.v1` | Converts it, without the former defaults | Refuses it with the list of the problems | FR-SET-011 (`settings_transfer.rs`) |
+| Target and preset files | `oosst.target.v1`, `oosst.preset.v1` | Reads them | Refuses them and names the schema | FR-SCO-008, FR-MOD-005 |
+| Result comparison | `oosst.comparisons.v1` | Reads it | Refuses it and names the schema | FR-REP-012 |
+| Recording | `oosst.dataset.v1` | Reads it | Refuses it and names the schema | FR-DATA-009 |
+| Files of the hub | `oosst.hub_stations.v1`, `oosst.hub_tokens.v1` | Reads them | Refuses them and keeps them as `.damaged.json`; the user adds and pairs the lanes again | FR-HUB-002, FR-HUB-003, NFR-REL-009 |
+| View settings of a browser | Key prefix `oosst.v1.view.` | Uses each valid value, else the default | The same | FR-SET-006 |
+
+The CSV files, the JSON summary, the PDF report and the images are for other programs. In 1.x, a CSV file and the JSON summary keep each column and each key. New ones come at the end.
+
+**Hub and lanes.** Install the same version on the hub and on all lanes (`docs/user/use/range-hub.md`). During an update the versions are different for some time. The protocol permits it (`17` §5), and the collection of sessions continues when the hub has the same schema version as the lanes, or a newer one. So update the hub first. *Checked on 2027-01-01* with released binaries, random sessions and sudden ends: a hub of this version with lanes of 0.9.0 and 0.10.0, and a hub of 0.10.0 with lanes of 0.9.0 and of this version. Each finished session of the lanes was on the hub with the same shots and totals.
+
 ## 8. Retention, backup, privacy
 - All data stays local. There is **no telemetry**.
 - Automatic daily backups (`storage.backups_keep`, default 7). "Backup now", "Restore" and "Delete" of a backup are in Settings → Station → Data. Manual backups, safety backups and the copies of an update (kind `update`) are complete copies of the library and stay until the owner deletes them (`delete-backup`, 2026-12-24). After a delete of the backup of the day, the station writes no other one on this day until its next start.
