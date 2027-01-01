@@ -95,9 +95,7 @@ impl MetricParams {
     /// a [`MetricSettings`] document. A client uses it for the live trace
     /// metrics (FR-MET-002). A missing key has its schema default.
     pub fn from_settings_json(json: &str) -> Result<Self, String> {
-        serde_json::from_str::<MetricSettings>(json)
-            .map(|settings| settings.params())
-            .map_err(|e| e.to_string())
+        MetricSettings::from_json(json).map(|settings| settings.params())
     }
 
     /// Returns these parameters for a shot with `fire_mode`: only a
@@ -135,12 +133,16 @@ pub struct MetricSettings {
 #[serde(default)]
 pub struct MetricTraceSettings {
     pub trace_gap_ms: u32,
+    /// The length of the trace after a shot (FR-TRK-004).
+    pub post_shot_ms: u32,
 }
 
 impl Default for MetricTraceSettings {
     fn default() -> Self {
+        let trace = settings::TraceSettings::default();
         Self {
-            trace_gap_ms: settings::TraceSettings::default().trace_gap_ms,
+            trace_gap_ms: trace.trace_gap_ms,
+            post_shot_ms: trace.post_shot_ms,
         }
     }
 }
@@ -151,8 +153,20 @@ impl MetricSettings {
             metrics: settings.metrics.clone(),
             trace: MetricTraceSettings {
                 trace_gap_ms: settings.trace.trace_gap_ms,
+                post_shot_ms: settings.trace.post_shot_ms,
             },
         }
+    }
+
+    /// Reads a settings document or a `MetricSettings` document. A missing
+    /// key has its schema default.
+    pub fn from_json(json: &str) -> Result<Self, String> {
+        serde_json::from_str(json).map_err(|e| e.to_string())
+    }
+
+    /// `trace.post_shot_ms` in µs.
+    pub fn post_shot_us(&self) -> i64 {
+        i64::from(self.trace.post_shot_ms) * 1000
     }
 
     pub fn params(&self) -> MetricParams {

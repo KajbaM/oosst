@@ -16,8 +16,13 @@ struct Rig {
 
 impl Rig {
     fn new() -> Self {
+        Self::with_settings(Settings::default())
+    }
+
+    fn with_settings(settings: Settings) -> Self {
         let (sender, rx) = broadcast::channel(1 << 16);
         let mut actor = Actor::new(sender);
+        actor.settings = Arc::new(settings);
         actor
             .new_session(spec("rearm", &default_target(), "camera"))
             .expect("session");
@@ -335,6 +340,42 @@ async fn fr_trk_002_promoted_held_run_replays_in_history() {
     assert_eq!(times.first(), Some(&10_000_000));
     assert_eq!(times.last(), Some(&13_990_000));
     assert_eq!(times.len(), 400);
+    drop(writer);
+    drop(store);
+    let _ = std::fs::remove_file(&path);
+}
+
+/// Scenario "Another length of the window": with `trace.post_shot_ms` =
+/// 3000, the live trace, the end of the follow-through and the History
+/// replay use 3 s.
+#[tokio::test]
+async fn fr_trk_004_post_shot_setting_sets_the_length_of_the_trace() {
+    let mut settings = Settings::default();
+    settings.trace.post_shot_ms = 3000;
+    let mut rig = Rig::with_settings(settings.clone());
+    rig.actor.recording = true;
+    rig.frames(0, 3_000_000, true);
+    rig.shot(3_000_000).expect("shot");
+    rig.frames(3_000_000, 5_000_000, true);
+    assert!(!rig.actor.snapshot.shots[0].followthrough_complete);
+    rig.frames(5_000_000, 7_000_000, true);
+    assert!(rig.actor.snapshot.shots[0].followthrough_complete);
+    let last = rig.actor.trace_gate.latest_point().expect("trace");
+    assert_eq!(last.t_us, 6_000_000);
+    rig.actor.sync_snapshot();
+    let path = std::env::temp_dir().join(format!("oosst-post-shot-{}.db", uuid::Uuid::now_v7()));
+    let (store, writer) = history::HistoryStore::open(path.clone()).expect("database");
+    let snapshot = rig.actor.snapshot.clone();
+    let id = snapshot.session_id.clone().expect("id");
+    let request = history::SaveRequest {
+        points: std::mem::take(&mut rig.actor.recorded_points),
+        settings: Arc::new(settings),
+        ..history::SaveRequest::new(snapshot)
+    };
+    writer.commit(request).await.expect("saved");
+    let replay = store.shot(&id, 1).expect("shot").expect("exists");
+    let points = replay["points"].as_array().expect("points");
+    assert_eq!(points.last().expect("point")["t_us"], 6_000_000);
     drop(writer);
     drop(store);
     let _ = std::fs::remove_file(&path);

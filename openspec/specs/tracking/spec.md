@@ -93,6 +93,10 @@ Priority: M (Must) · Milestone: M4 · Ref: 08 §7 · Origin: `docs/archive/04-f
 - **WHEN** a shot at 3.0 s is followed by samples up to 4.4 s
 - **THEN** the episode is still open, and it ends with `post_shot` at 4.5 s when the samples reach 4.6 s
 
+#### Scenario: Another length of the window
+- **WHEN** a session has `trace.post_shot_ms` = 3000, a shot comes at 3.0 s, and the aim stays on the target up to 7.0 s (`fr_trk_004_post_shot_setting_sets_the_length_of_the_trace`, `fr_trk_004_wasm_post_shot_time_of_the_session`)
+- **THEN** the live trace of the station, the live trace of the browser and the History replay end at 6.0 s, and the shot is not `followthrough_complete` before this time
+
 #### Scenario: Consecutive shots
 - **WHEN** a second shot comes 0.5 s after the first shot in the same episode
 - **THEN** the post-shot window runs from the second shot, and the episode keeps both shot ids

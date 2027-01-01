@@ -84,6 +84,29 @@ pub struct SampleReader<'a> {
     pub(in crate::history) session_id: &'a str,
     /// The id and the chunks of the `aim.v1` stream, if the session has one.
     stream: Option<(String, Vec<ChunkTimes>)>,
+    /// `trace.post_shot_ms` of the stored session, µs (FR-TRK-004).
+    pub(in crate::history) post_shot_us: i64,
+}
+
+/// `trace.post_shot_ms` of the stored session settings in µs, or the schema
+/// default.
+fn post_shot_us(connection: &Connection, session_id: &str) -> Result<i64, String> {
+    let stored: Option<i64> = connection
+        .query_row(
+            "SELECT CASE WHEN json_valid(settings_json)
+                THEN CAST(json_extract(settings_json,'$.trace.post_shot_ms') AS INTEGER) END
+                FROM session WHERE id=?1",
+            [session_id],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(error)?
+        .flatten();
+    Ok(stored
+        .filter(|ms| *ms > 0)
+        .map_or_else(oosst_core::trace::post_shot_us, |ms| {
+            ms.saturating_mul(1000)
+        }))
 }
 
 impl<'a> SampleReader<'a> {
@@ -113,6 +136,7 @@ impl<'a> SampleReader<'a> {
             connection,
             session_id,
             stream,
+            post_shot_us: post_shot_us(connection, session_id)?,
         })
     }
 

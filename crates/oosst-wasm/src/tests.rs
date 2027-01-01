@@ -461,6 +461,26 @@ fn fr_det_010_wasm_flagged_join_is_interpolated() {
     assert_eq!(render["segments"][0]["interpolated"], true);
 }
 
+/// The live trace of the browser uses `trace.post_shot_ms` of the session.
+#[test]
+fn fr_trk_004_wasm_post_shot_time_of_the_session() {
+    let last_sample_us = |settings: &str| {
+        let mut trace = super::LiveTrace::new();
+        trace.set_metric_settings_json(settings).expect("settings");
+        trace.inner.push(0.0, 0.0, 0, 1);
+        trace.inner.shot(0);
+        for k in 1..=60 {
+            trace.inner.push(0.0, 0.0, k * 100_000, k as u64 + 1);
+        }
+        trace.inner.latest_point().expect("point").t_us
+    };
+    assert_eq!(last_sample_us("{}"), 1_500_000);
+    assert_eq!(
+        last_sample_us(r#"{"trace":{"post_shot_ms":3000}}"#),
+        3_000_000
+    );
+}
+
 #[test]
 fn fr_trk_005_wasm_tracking_quality() {
     let quality: serde_json::Value =

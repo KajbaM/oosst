@@ -150,7 +150,8 @@ impl HistoryStore {
         let Some(shot) = snapshot.shots.iter().find(|shot| shot.number == number) else {
             return Ok(None);
         };
-        let points = read_points(&aim::SampleReader::new(&connection, id)?, shot)?;
+        let samples = aim::SampleReader::new(&connection, id)?;
+        let points = read_points(&samples, shot)?;
         let analysis = shot_trace_analysis(&points, &analysis_shot(shot), shot.t_us);
         let target = faces.of(shot).ok_or_else(|| unknown_face(shot))?;
         let params = stored_metric_params(&connection, id, control_ms)?;
@@ -178,12 +179,12 @@ impl HistoryStore {
             &connection,
             id,
             shot.episode_start_us,
-            shot.t_us.saturating_add(oosst_core::trace::post_shot_us()),
+            shot.t_us.saturating_add(samples.post_shot_us),
         )?;
         let complete = snapshot.status != "running"
             || shot.followthrough_complete
             || snapshot.now_us.max(snapshot.elapsed_us)
-                > shot.t_us.saturating_add(oosst_core::trace::post_shot_us());
+                > shot.t_us.saturating_add(samples.post_shot_us);
         Ok(Some(
             json!({"shot":shot,"points":points,"analysis":analysis,"metrics":metrics,"timeline":timeline,"shift":shift,"complete":complete,"audio":audio}),
         ))
