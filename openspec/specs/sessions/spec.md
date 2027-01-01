@@ -93,7 +93,7 @@ Priority: M (Must) · Milestone: M4 · Ref: 12 §2 · Origin: `docs/archive/04-f
 - **THEN** shots are still rejected with `paused`, and the phase ends by time at the unchanged phase end
 
 ### Requirement: FR-SES-004 End-of-session summary
-When a session ends, the Live view SHALL show the End of session summary with the totals per shot kind, the group statistics and the metric averages. Discard in the summary SHALL show a toast with Undo for 10 s.
+When a session ends, the Live view SHALL show the End of session summary with the totals per shot kind, the group statistics and the metric averages, or the holds of a session without shots. Discard in the summary SHALL show a toast with Undo for 10 s.
 
 Priority: M (Must) · Milestone: M5 · Ref: 12 §7 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -108,6 +108,10 @@ Priority: M (Must) · Milestone: M5 · Ref: 12 §7 · Origin: `docs/archive/04-f
 #### Scenario: Names of the stages
 - **WHEN** a match with a precision stage and a rapid stage ends (`web/src/shotNumbering.test.ts`)
 - **THEN** the summary and the report name each series with its stage, for example "Phase 3 (Precision stage), Match series 1"
+
+#### Scenario: Session without shots
+- **WHEN** a session of the hold drill ends with 7 stored holds and no shot (`web/src/sessionSummary.test.tsx`)
+- **THEN** the summary has no empty table of totals, and it lists each hold with its duration, hold radius, hold ratio and sway frequency (FR-MET-008)
 
 #### Scenario: Countdown of the discard
 - **WHEN** the user discards a session and the station sends no state message for 4 s (`web/src/Notifications.test.tsx`)

@@ -13,14 +13,15 @@ import { useLoad } from './useLoad';
 export default function EpisodeList({
   sessionId,
   revision,
-  selected,
+  selected = null,
   onReplay,
 }: {
   sessionId: string;
   /** A new value reads the list again. */
   revision: string | number;
-  selected: number | null;
-  onReplay: (number: number) => void;
+  selected?: number | null;
+  /** Absent: the list has no Replay buttons (the end summary). */
+  onReplay?: (number: number) => void;
 }) {
   const { data, error } = useLoad<EpisodeRow[]>(
     `/api/v1/sessions/${encodeURIComponent(sessionId)}/episodes`,
@@ -56,7 +57,7 @@ export default function EpisodeList({
                   <th>{t('episodes.holdRadius')}</th>
                   <th>{t('episodes.holdRatio')}</th>
                   <th>{t('episodes.sway')}</th>
-                  <th />
+                  {onReplay && <th />}
                 </tr>
               </thead>
               <tbody>
@@ -72,16 +73,18 @@ export default function EpisodeList({
                     <td>{formatMetric(row.metrics?.steadiest?.hold_mr_mm, unit('hold_mr_mm'))}</td>
                     <td>{formatMetric(row.metrics?.steadiest?.hold_ratio_pct, unit('hold_ratio_pct'))}</td>
                     <td>{formatMetric(row.metrics?.steadiest?.hold_freq_hz, unit('hold_freq_hz'))}</td>
-                    <td>
-                      <button
-                        className="button button-secondary icon-button"
-                        aria-label={t('episodes.replay', { number: row.number })}
-                        title={t('episodes.replay', { number: row.number })}
-                        onClick={() => onReplay(row.number)}
-                      >
-                        <Play size={13} />
-                      </button>
-                    </td>
+                    {onReplay && (
+                      <td>
+                        <button
+                          className="button button-secondary icon-button"
+                          aria-label={t('episodes.replay', { number: row.number })}
+                          title={t('episodes.replay', { number: row.number })}
+                          onClick={() => onReplay(row.number)}
+                        >
+                          <Play size={13} />
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
