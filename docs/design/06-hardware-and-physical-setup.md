@@ -25,7 +25,7 @@ This document describes the physical system, the hardware requirements, how to c
 |---|---|---|
 | HW-CAM-01 | USB Video Class (UVC) compliant; works without vendor drivers on Windows 10/11 and Linux | Must |
 | HW-CAM-02 | Frame rate ≥ 60 fps at the working resolution. ≥ 100 fps recommended; up to 250 fps supported. | Must / Should |
-| HW-CAM-03 | **Global shutter.** Rolling-shutter cameras work, with reduced accuracy: the station shows a warning and applies no correction. | Should (strongly recommended) |
+| HW-CAM-03 | **Global shutter.** Rolling-shutter cameras work, with reduced accuracy. The station does not detect a rolling shutter and applies no correction. | Should (strongly recommended) |
 | HW-CAM-04 | Manual exposure control, with exposure ≤ 2 ms achievable at the target's lighting level | Must |
 | HW-CAM-05 | Able to disable auto-exposure and "exposure auto priority" (otherwise the camera lowers fps in dim light) | Must |
 | HW-CAM-06 | Manual gain control | Should |
@@ -150,14 +150,15 @@ Linux note: the user must have access to `/dev/video*` and audio devices. On a d
    - Turn off auto-exposure priority.
 4. Create a shooter profile and an equipment profile, and select them. The calibration belongs to the equipment profile.
 5. Run the **Calibration wizard**:
-   1. Orientation.
-   2. Focus and image quality (focus the lens until the sharpness indicator is green).
-   3. Scale lock.
-   4. Roll.
-   5. A/V tap test.
-   6. Zeroing (5 shots, MPI).
-6. Optional: use **Teach your shots** (audio fingerprints) for each fire kind.
-7. Start a session.
+   1. Device and mode check.
+   2. Orientation.
+   3. Image quality (turn the focus ring until the edge width is as small as possible).
+   4. Scale lock.
+   5. Roll.
+   6. A/V tap test.
+   7. MPI zero (5 shots).
+   8. Optional: **Teach your shots** (audio fingerprints) for each fire kind. Settings → Sound has the same function.
+6. Start a session.
 
 ## 9. Safety
 - Live fire only at authorised ranges, following all range rules. The camera does not change any firearm safety rule.

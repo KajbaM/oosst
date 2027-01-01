@@ -11,7 +11,7 @@ A camera is rigidly attached to the gun and looks at a paper target. When the gu
 Assumptions (valid for all supported setups):
 - The target plane is perpendicular to the line of sight. Angles are small (< 2°), so perspective distortion is negligible.
 - The camera is fixed relative to the bore and sights. Any constant misalignment is removed by **zeroing** (§6).
-- The lens has low distortion near the image centre. Optional radial correction is described in §4.4.
+- The lens has low distortion near the image centre. The station does not correct the distortion (`21` §12).
 
 ---
 
@@ -79,8 +79,8 @@ Scale modes (`calibration.scale_mode`):
 
 | Mode | Behaviour |
 |---|---|
-| `locked` (**default after calibration**) | Use `s_locked`, measured by the scale step of the calibration wizard: the median of r over ≥ 1 s of steady aiming. Per-frame r is used only as a **plausibility gate**: detections whose r deviates more than `gate.radius_pct` (default 8 %, `08` §6.1) from `R_ref·s_locked` are rejected. |
-| `auto` | `s` is a robust running estimate: the median of the last 31 valid radii. It updates only from detections whose circle is fully inside the frame with high quality. Useful while setting up. |
+| `locked` (**default after calibration**) | Use `s_locked`, measured by the scale step of the calibration wizard: the median of r over ≥ 1 s of steady aiming. Per-frame r is used only as a **plausibility gate**: detections whose r deviates more than `gate.radius_pct` (default 20 %, `08` §6.1) from `R_ref·s_locked` are rejected. |
+| `auto` | The caller of the core gives an estimate of `s`, and the core refuses a transform without one. The station gives the scale of the camera calibration (the last "Lock scale"). *Not built:* a running estimate from the radii of the newest detections. |
 | `manual` | The user enters *s* directly (diagnostics only). |
 
 A scale is valid for the raw image size of its lock only. A camera mode with another size can show another part of the scene, so the station does not convert the scale. For another size the camera has no scale for the target: the samples have no aim point, the station refuses a camera session, and the wizard measures the scale again (*2026-12-27*, `camera-frame-size`).
@@ -117,7 +117,6 @@ Convention: Z is *added*. A correction that moves the shots right by 2 mm adds +
 ### 4.7 Complete formula (reference)
 ```
 (u, v)   = orient(u_r, v_r)                     // §3
-(u, v)   = undistort(u, v)        [optional]    // §4.4
 a_cam    = (−(u−u0)/s, (v−v0)/s)                // §4.2–4.3
 a        = R(−φ)·a_cam + Z                      // §4.5–4.6
 ```
@@ -391,7 +390,7 @@ A **calibration profile** belongs to an *equipment profile* (gun + camera + moun
 | `zero_mm` | Z |
 | `av_offset_us` | A/V offset (see `09-shot-detection-and-av-sync.md`) |
 | `lens` | optional: focal_mm, pixel_pitch_mm |
-| `reference_px` | p0 (default image centre) |
+| `reference_px` | p0 (default image centre). No calibration procedure sets another value |
 | `history[]` | previous versions with timestamps and reasons |
 
 When a session starts, the profile matching the selected equipment and range setup is loaded. If the target type changes, R_ref changes. A locked scale is then invalid, and the wizard prompts the user to re-lock the scale.

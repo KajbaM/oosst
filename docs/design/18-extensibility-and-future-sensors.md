@@ -23,10 +23,10 @@ The user's first candidate device is a **Garmin Venu 4** smartwatch.
 | X3 | **Source adapter interface** | `oosst-station::sources` | The camera, audio and simulator adapters implement it, which proves the interface |
 | X4 | **Per-stream clock model** | `oosst-core::sensor::clock` | The audio has its own model (`09` §2.1). *Added 2026-12-25 (FR-SEN-003):* the generic model for the sensors (§3). |
 | X5 | **Shot-context analyzers (metric plugins)** | `oosst-core::metrics` | All v1 metrics are implemented as analyzers in a registry, keyed by metric id (§5) |
-| X6 | **Generic timeline lanes in the UI** | `oosst-web` Replay/Analysis | v1 shows lanes for distance, X/Y, speed and audio envelope through the generic lane component, so any stream can be plotted |
+| X6 | **Generic timeline lanes in the UI** | `oosst-web` History (replay) | v1 shows lanes for distance, X/Y, speed and audio envelope through the generic lane component, so any stream can be plotted |
 | X7 | **Live channel per stream** | `17-api-and-protocol.md` `sensor.<kind>` | Channel mechanism generic. *Added 2026-12-25 (FR-SEN-005):* codes 0x10 to 0x16 for the sensor kinds (`17` §3.5.4). |
-| X8 | **Browser ingest path** | Protocol message `sensor.announce` + binary channel codes 0x10+ (`17` §3.5, reserved) | Message schema defined, not implemented |
-| X9 | **Device manager UI pattern** | Settings → Devices | Camera and microphone are shown as devices with status, which is the same UI later used for sensors |
+| X8 | **Browser ingest path** | Protocol message `sensor.announce` + binary channel codes 0x10+ (`17` §3.5, reserved) | The station checks the message and answers `not_implemented` |
+| X9 | **Device manager UI pattern** | Settings → Camera → Devices | Camera, microphone and sensors are shown as devices with status (§7) |
 
 ## 2. Source adapter interface (native)
 
@@ -150,11 +150,11 @@ Constraints:
 
 ## 7. UI implications (designed in v1, populated later)
 
-- **Settings → Devices:** a list of sources (camera, microphone, and later sensors) with status, battery, signal, controls and clock quality.
-  *Implementation (2026-11-24, FR-EXT-006):* Settings → Devices shows one card per source of `GET /api/v1/devices/sources`: the connection state, battery and signal when the source reports them, errors, the devices with their transport and availability, the streams with their rates, and the number of controls. A new source kind needs no UI change. The camera and microphone sections below keep the device selection and the control editing. Clock quality is not shown yet.
-- **Live views:** an optional widget area that shows any live stream's latest value or sparkline (for example "HR 72").
-- **Replay/Analysis:** a timeline lane per stream, aligned to the shot (§X6); per-shot metric cards; correlation of any metric with score.
-- **Privacy:** physiological data is local only. Exports offer "exclude physiological streams".
+- **Settings → Camera → Devices:** a list of sources (camera, microphone, sensors) with status, battery, signal, controls and clock quality.
+  *Implementation (2026-11-24, FR-EXT-006):* the section shows one card per source of `GET /api/v1/devices/sources`: the connection state, battery and signal when the source reports them, errors, the devices with their transport and availability, the streams with their rates, and the number of controls. A new source kind needs no UI change. The camera section below and Settings → Sound keep the device selection and the control editing. The card of a sensor also shows the clock quality, the lost samples and the selection (*2026-12-25*, FR-SEN-006).
+- **Live views:** the Live and Coach views can show the newest values of the selected sensors (FR-SEN-009).
+- **History (replay):** a timeline lane per stream, aligned to the shot (§1 X6); per-shot metric cards; correlation of any metric with score.
+- **Privacy:** physiological data is local only. Only the role `owner` gets the physiological streams (FR-SEN-040). A `.oosst` export has them only when the owner selects this (NFR-SEC-006).
   *Planned (NFR-SEC-007, `ble-heart-rate`):* the shooter gives consent before the first recording. Only the role `owner` receives the data by default. The exports also leave out the metrics with the namespace `hr` or `resp`.
 
 ## 8. Wire protocol for microcontroller sensors

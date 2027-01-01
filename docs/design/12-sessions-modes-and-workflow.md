@@ -10,7 +10,7 @@ Rules data is from the ISSF Rule Book, Edition 2025 (effective 19 October 2026):
 
 | Term | Meaning |
 |---|---|
-| **Session** | One training or competition-simulation run by one shooter with one equipment profile and one target. **A session never starts automatically**; the user starts it from the New session dialog. |
+| **Session** | One training or competition-simulation run by one shooter with one equipment profile and one target. **A session never starts automatically**; the user starts it from the New session dialog. This dialog starts with the choices of the last session that the browser created (FR-SES-012). |
 | **Phase** | A stage of the session with its own rules: preparation, sighting, match, final stage, timed series, free training, calibration, break. A session runs its phases in order. |
 | **Series** | A group of shots for display and totals (for example 10 shots, or 5 in 25 m events). Phases or a fixed series size define the boundaries. |
 | **Shot kind** | `match`, `sighter`, `practice` (free training) or `calibration`. Derived from the phase; can be changed later (with an audit entry). |
@@ -35,7 +35,7 @@ Rules data is from the ISSF Rule Book, Edition 2025 (effective 19 October 2026):
 - **PAUSED:**
   - No shots are accepted; sounds are logged with reason `paused`.
   - The session's active time stops.
-  - Phase timers stop when `pause_stops_timer = true`. This is the default for every preset. When a timed **match** phase is paused, the summary marks it "paused, not ISSF-conform".
+  - Phase timers stop when `pause_stops_timer = true`. This is the default for every preset. When a timed **match** phase is paused, the summary shows "Does not conform to ISSF rules" with the reason (§7).
 - **ENDED:** everything has already been persisted continuously. **Discard** deletes the session permanently after a confirmation. A 10-second undo toast is shown before the deletion commits.
 - The session timer shows active time, excluding pauses.
 - **Preview mode** (FR-PAR-008) is a toggle available in CREATED and RUNNING. Tracking, the trace display and episodes run normally, but **no shots are registered**: sounds are logged with reason `preview`, and timers keep running. Typical uses are camera and lighting setup, hold practice, and demonstrations. Episodes recorded in preview mode are stored as non-shot episodes with the flag `preview`. The preview at the shot time counts, not the preview at the decision (Q-SES-3, *2026-12-25*).
@@ -84,11 +84,12 @@ The preset `discipline` field accepts an exact discipline id, a list of ids, a p
   - `at` is one of `phase_start`, `phase_end` (negative offsets count down to the end), `window_open`, `window_close` or `series_start`.
   - `type` is `voice`, `beep` or `light`.
   - `value` is a voice clip id, a beep pattern or a light colour.
-- **Voice:** prerecorded clips ("Load", "Start", "Stop", "Ready", "Attention", "Preparation time begins", "Sighting time", "Match begins", "Thirty seconds") are shipped with the UI. Speech synthesis is the fallback.
+- **Voice:** the speech synthesis of the browser speaks each voice cue (ADR-015). The product has no recorded clips.
 - **Light:** a full-window frame in green or red, plus a large text label.
+- The station sends a `signal.cue {type, value, t_us}` message on the `timer` channel ≥ 200 ms in advance (`17` §3.5). Each client schedules it on its own clock, using the ping/pong offset (`17` §3.8), so cues are synchronised within ±20 ms.
 - Signals play on the **shooter display client** by default. Each client can choose: play, mute, or visual only.
   - *Refined 2026-11-15 (FR-NET-003, FR-MOD-004).* The default choice of a client comes from `display.signals`. A value other than null applies to each client. The value null (the schema default) gives `play` on the station computer (the `owner` client) and `visual` on a paired `coach` or `viewer` client. The client takes its role from `welcome.data.role` (`17` §3.2). Each client can change its choice in the view setting `live.signals` (`13` §1.1). The web client derives the default in `web/src/signalChoice.ts` from the schema, so the default is defined once (A3).
-- **Voice clip ids** (English text). The repository ships the clips, or generates them with text-to-speech at build time. If a clip is missing, speech synthesis is used at runtime. *Implementation (ADR-015):* the product ships no recorded clips; each voice cue uses the speech synthesis of the browser, with the text of the catalogue key `signals.voice.<clip id>`:
+- **Voice clip ids.** The text of a clip id is the catalogue key `signals.voice.<clip id>` (FR-UI-005). The English texts are:
 
   | Clip id | Text |
   |---|---|
@@ -119,7 +120,7 @@ The preset `discipline` field accepts an exact discipline id, a list of ids, a p
   - A cue that comes before the first clock sample of the session waits for the sample. A cue that comes more than 500 ms after its time is not played, for example a replay after a reconnect.
   - The browser starts audio only after a user gesture. Until then, the live view shows "Turn on sound", and the client does not play beeps.
   - The client counts each cue that it does not play, with a reason, and the live view shows the count (A10).
-  - *Implementation state (2026-11-17):* the web client plays beeps and light frames (`web/src/cueScheduler.ts`, `web/src/signalAudio.ts`). It speaks voice cues with speech synthesis at the cue time (`web/src/signalVoice.ts`). The text of a clip id comes from the message catalogue under `signals.voice.<clip id>` (FR-UI-005).
+  - *Implementation state (2026-11-17):* the web client plays beeps and light frames (`web/src/cueScheduler.ts`, `web/src/signalAudio.ts`). It speaks voice cues at the cue time (`web/src/signalVoice.ts`).
   - The live view shows the text of a voice cue as a large label for 2 s. Without speech synthesis, the client shows the label and counts the cue as not played (`no_voice`). A speech error is counted as `voice_failed`.
   - A light cue shows the frame and a label with its colour ("Green light" or "Red light").
   - The client applies its signal choice play, visual or mute (`13` §1.1).
@@ -156,7 +157,6 @@ The calibration wizard (`10` §6, `13` §7.5) runs inside a camera session. The 
 - Exception (FR-MOD-008): in a `target_swap` break (§3.4), the wizard single step `scale_lock` runs without a calibration phase. The break stays. Other steps and the chained wizard are refused in the break. The step ends when the break ends.
 - Shots in a calibration phase have kind `calibration`. They are not in the match or practice results.
 - When the wizard stops, the calibration phase ends and the session continues with the next phase.
-- The station sends a `signal.cue {type, value, t_us}` message on the `timer` channel ≥ 200 ms in advance (`17` §3.5). Each client schedules it on its own clock, using the ping/pong offset (`17` §3.8), so cues are synchronised within ±20 ms.
 
 ## 4. Shots, series and numbering
 - **Numbering:**
@@ -213,12 +213,12 @@ Finals exist in ISSF only for 10 m AR/AP, 50 m 3P, 25 m RFP and 25 m Pistol (wom
 - Presets are exported and imported as JSON.
 
 ## 7. Session summary (at end, and in History)
-- Totals per phase and series (integer and decimal), X count, and count per ring.
-- Average score per shot; best and worst series.
-- Group statistics per series and session (`11-metrics-and-analytics.md`).
+- Totals per shot kind: shots, integer and decimal total, X count.
+- Group statistics per series and session (`11-metrics-and-analytics.md`). In a session with more than one stage, the name of a series has its stage.
 - Metric averages: T, 10.0, 10a0, S1, S2, DA, …
-- Counts: non-shot episodes, deleted shots, rejected sounds by reason, out-of-window shots.
-- Active time, pause time, and an ISSF-conformity flag (paused or modified timing).
+- Counts: deleted shots, excluded shots, out-of-window shots, discarded episodes, and rejected sounds by reason.
+- Active time and pause time.
+- The text "Does not conform to ISSF rules" with the reasons: paused in a timed match phase, time extended in a match phase, or wait time skipped in a match phase. The summary never tells that a session conforms to the rules (FR-MOD-007).
 
 *Implementation (2026-11-19, FR-SES-004):* the end-of-session dialog shows the summary statistics below the totals:
 - A group statistics table. It has one row for each core series and one row for the session, with the shots, MPI x/y, ES, MR, R50 and SD x/y in mm.

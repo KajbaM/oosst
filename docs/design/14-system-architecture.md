@@ -31,7 +31,7 @@ This document describes the system's components, runtime structure, data flows, 
 │  │ / MediaFdn / │          │ (core::vision) │             │  Session actor   │        │ hub      │─┼─▶ WS clients
 │  │  Simulator)  │          └────────────────┘             │ (core::session,  │        └──────────┘ │
 │  ├──────────────┤ samples  ┌────────────────┐ SoundEvent  │  core::metrics,  │ persist ┌──────────┐ │
-│  │ Audio (native│────────▶│ Audio DSP      │────────────▶│  core::scoring)  │───────▶│ Storage  │ │
+│  │ Audio (native│────────▶│ Audio DSP      │────────────▶│  score_shot)     │───────▶│ Storage  │ │
 │  │ / Simulator) │          │ (core::audio)  │             │                  │        │ (SQLite) │ │
 │  ├──────────────┤          └────────────────┘   commands  └──────────────────┘        └──────────┘ │
 │  │ Sensors (BLE │──── future streams ──────────────────────────▲   ▲ timers                         │
@@ -43,17 +43,17 @@ This document describes the system's components, runtime structure, data flows, 
 └────────────────────────────────────────────────────────────────────────────────────────────────────┘
 
 ┌───────────── oosst-web (browser SPA, served by the station) ───────────────────────────────┐
-│ Views (Live/Coach/Replay/History/Settings/Wizards/Tools) · Renderers (Canvas2D/WebGL)      │
+│ Views (Live/Coach/History/Settings/Tools/Diagnostics, Hub) · Renderers (Canvas2D)          │
 │ Protocol client (WS + REST) · View-settings store (localStorage) · oosst-core.wasm         │
 └────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 | Component | Responsibility | Notes |
 |---|---|---|
-| **oosst-core** | Domain logic: `targets`, `scoring`, `geometry` (transforms), `vision` (D1–D3, fusion, gating), `tracking` (aiming state machine, Kalman), `audio` (filters, onset, features, fingerprint, gates), `sync` (clock models, interpolation), `metrics`, `stats`, `session` (state machine, modes, timers as pure functions of time), `streams` (encoders/decoders), `sim` (synthetic generators), `settings` (schema and defaults) | No I/O, no threads, no global state. Deterministic, using f64 math and stable iteration order. Compiles for native and `wasm32-unknown-unknown`. |
+| **oosst-core** | Domain logic. The main modules are `targets` (the scoring function is `score_shot` in `lib.rs`), `geometry` (transforms), `vision` (D1–D3, fusion, gating, Kalman, aiming state machine), `audio` (filters, onset, clock model, features, fingerprint, gates, A/V drift), `sensor` (sensor clock model, wire protocol), `trace`, `wizard` (calibration wizard), `correction`, `metrics`, `group` and `session_stats` (statistics), `session` (state machine, modes, timers as pure functions of time), `stream` (registry, encoders and decoders), `simulator` (synthetic generators), `settings` (schema and defaults) | No I/O, no threads, no global state. Deterministic, using f64 math and stable iteration order. Compiles for native and `wasm32-unknown-unknown`. |
 | **oosst-wasm** | wasm-bindgen wrapper exposing selected core APIs to TypeScript | Built as an npm-style package consumed by oosst-web |
 | **oosst-station** | Native app: adapters, pipeline threads, session actor host, storage, server, discovery, CLI | One executable with the web UI embedded |
-| **oosst-codec** | Non-generic JPEG encoding for the station (preview frames, simulated MJPEG camera) | Built optimised in dev builds (ADR-018) |
+| **oosst-codec** | Non-generic JPEG code for the station: the encoder (preview frames, simulated MJPEG camera), the luma decoder of the MJPEG camera frames, and the check for lost image data | Built optimised in dev builds (ADR-018) |
 | **oosst-web** | User interface | TypeScript, React, Vite (see ADR) |
 | **Tools** | `oosst-station replay` (runs recorded raw data through the pipeline), `oosst-station record-raw` (records raw data), `oosst-station --simulate` (simulator) | Subcommands and a flag of the station binary. `cargo bench` runs the benchmarks |
 
@@ -62,13 +62,14 @@ This document describes the system's components, runtime structure, data flows, 
 | Thread | Priority | Work | Input → output |
 |---|---|---|---|
 | **T1 camera** | High | Dequeue a driver buffer, stamp the time (mid-exposure), extract luma (or hand over MJPEG bytes), re-queue the buffer | Driver → `FrameQueue` (SPSC, capacity `camera.buffer_count` + 2, **drop-oldest**, counts drops) |
-| **T2 vision** | High | MJPEG luma decode if needed (large frames: with the threads `cam-decode-N`), then `core::vision::process(frame)`: detection, fusion, gating, transform. The transform uses an **immutable calibration snapshot published by the session actor** (atomic pointer swap). Each sample is stamped with the snapshot's `calib_ver`. | `FrameQueue` → `AimSample` → `SessionInbox`; latest luma → preview slot |
+| **T2 vision** | High | MJPEG luma decode if needed (large frames: with the threads `cam-decode-N`), then `core::vision::process(frame)`: detection, fusion, gating. The samples keep their raw pixels | `FrameQueue` → sample history (512 entries, drop-oldest, counted in `forward_overruns`) → T5a; latest luma → preview slot |
 | **T3 audio callback** | Real-time (OS audio thread) | Copy samples plus the period timestamp into a lock-free ring buffer. **No allocation, no locks, no logging.** | Device → `AudioRing` (5 s) |
-| **T4 audio DSP** | High | Clock model, high-pass, envelope, onset, features, then the candidate | `AudioRing` → `SoundCandidate` → `SessionInbox` |
-| **T5 session actor** | Normal-high | Single writer. Applies AimSamples, SoundCandidates, Commands and Timer ticks to the session state. Decides shots (gates need vision context); interpolates positions; scores; computes metrics; manages episodes, phases and timers; emits events. | `SessionInbox` (MPSC, bounded 4096) → `Hub` events + `StorageQueue` ops |
-| **T6 storage** | Normal | SQLite transactions: shots and commands **immediately** (then an acknowledgement to the actor); events and small rows within ≤ 250 ms; stream chunks every `storage.stream_flush_ms` (default 1000 ms) | `StorageQueue` → SQLite (WAL) |
-| **T7 preview** | Low | Only while subscribed: downscale + JPEG-encode the latest luma at ≤ 25 fps | Preview slot → `Hub.preview` |
-| **Tokio pool** | Normal | 4 worker threads (ADR-020) and a blocking pool. HTTP, WebSocket and per-client sender tasks; REST queries use a read-only SQLite connection pool | `Hub` → clients; client commands → `SessionInbox` |
+| **T4 audio DSP** | High | Clock model, high-pass, envelope, onset, features, then the candidate | `AudioRing` → `SoundCandidate` (queue of 256) → T5a |
+| **T5a input loop** | Normal (task of the Tokio pool) | `inputs.rs`. Each new frame wakes it, and it also runs each 5 ms. It transforms the samples with the current calibration version (an immutable map, replaced in one atomic step; `camera/aim.rs`) and sends them with the version id. It decides the shots (`shot_decision.rs`): it waits for the samples after the shot, applies the gates G1 to G7 and interpolates the position. | Sample history + `SoundCandidate` → `SessionInbox` |
+| **T5 session actor** | Normal (task of the Tokio pool) | Single writer. Applies the samples, the shot decisions, the commands and the 33 ms timer tick to the session state. Checks each accepted shot with the engine and the re-arm rule (`12` §8); scores; computes metrics; manages episodes, phases and timers; emits events. | `SessionInbox` (MPSC, bounded 128) → `Hub` events + `StorageQueue` ops |
+| **T6 storage** | Normal | SQLite transactions: shots and changes of the session state **immediately** (then an acknowledgement to the actor); samples and stream chunks every `storage.stream_flush_ms` (default 1000 ms) | `StorageQueue` → SQLite (WAL) |
+| **T7 preview** | Low | Only while subscribed: downscale + JPEG-encode the latest luma at `preview.max_fps` or less (default 25 fps) | Preview slot → `Hub.preview` |
+| **Tokio pool** | Normal | 4 worker threads (ADR-020) and a blocking pool. HTTP, WebSocket and per-client sender tasks; each History query opens its own read-only SQLite connection | `Hub` → clients; client commands → `SessionInbox` |
 
 Thread names (NFR-PERF-009). Each thread that the station starts has a name of at most 15 bytes, so a tool and the soak can show the CPU time of each part. A `std::thread::spawn` without a name fails clippy (`clippy.toml`).
 
@@ -80,10 +81,11 @@ Thread names (NFR-PERF-009). Each thread that the station starts has a name of a
 | `cam-vision` | Vision (T2) |
 | `cam-decode-N` | MJPEG decode for T2, at most 3 threads. They start when T2 needs more than 80 % of the frame period for a frame and at least 2 frames wait (NFR-PERF-018, `08` §9) |
 | `cam-preview` | Preview and debug output (T7) |
-| `camera-exposure` | V4L2 exposure control |
+| `camera-exposure` | Exposure control (V4L2 and Media Foundation) |
 | `audio-worker` | Audio DSP (T4) |
 | `history-writer` | SQLite writer (T6) |
 | `sensor-N` | One selected external sensor (FR-SEN-001): open, read, new try after a loss. No thread runs while `sensors.enabled` is false |
+| `keep-awake` | Request to the operating system to stay awake (Windows, §10) |
 | `log-writer` | Writer of the log files (§11) |
 | `mdns-events` | mDNS events |
 | `hub-mdns-browse` | Search for stations (hub) |
@@ -94,7 +96,7 @@ Thread names (NFR-PERF-009). Each thread that the station starts has a name of a
 The audio callback thread (T3) and the threads of other libraries have the names that their library gives.
 
 Rules:
-- The SessionInbox is bounded. If it fills (pathological), AimSamples are dropped and counted. **SoundCandidates and Commands are never dropped.** They use a separate reserved capacity.
+- The SessionInbox is bounded, and nothing in it is dropped: when it is full, its senders wait. T1 to T4 do not send to it, so they never wait for the actor (A4). When the input loop is late, the vision thread overwrites the oldest samples of the sample history, and `forward_overruns` counts them (A10).
 - Thread priorities:
   - Windows: `SetThreadPriority` (TIME_CRITICAL for T1 and T4, HIGHEST for T2; T3 is managed by WASAPI/MMCSS).
   - Linux: `SCHED_FIFO` if permitted, otherwise nice −10. Failure to raise the priority is a warning, not an error. The capture of a preview without a session has the raised priority too, because a session can join it at any time (`preview-capture-thread`, 2026-12-25). The pool thread of the client keeps its priority. `performance.vision_priority_raised` shows the result (NFR-PERF-011, `thread-priority`).
@@ -103,7 +105,7 @@ Rules:
   - *2026-12-22 (`thread-start-priority`):* on Windows the thread that starts a real-time thread raises its priority through the thread handle at once. Reason: a new thread starts at the normal priority, and under full CPU load it waits about 100 ms for its first time slice on the Windows Server runner.
   - Also at the raised priority, a new thread can start up to 100 ms late under full CPU load. So the capture loop reads its first frame only when the vision thread runs (at most 1 s wait), and the simulated camera starts its frame clock at this first read (`thread-start-priority` D4, D5).
 - Allocation in steady state is avoided on T1–T4. Buffers are pooled.
-- Data enters through source adapters (`18-extensibility-and-future-sensors.md` §2): camera frames go to T2, audio to T3/T4, sensor samples directly to T5. *2026-12-25 (`sensor-streams`):* each sensor stream has a bounded queue of 256 batches of its own (drop-oldest, with a counter). T5 empties the queues on its 33 ms tick, so a sensor uses no capacity of the `SessionInbox`. Only derived samples and events reach the session actor.
+- Data enters through source adapters (`18-extensibility-and-future-sensors.md` §2): camera frames go to T2, audio to T3/T4, sensor samples to T5. *2026-12-25 (`sensor-streams`):* each sensor stream has a bounded queue of 256 batches of its own (drop-oldest, with a counter). T5 empties the queues on its 33 ms tick, so a sensor uses no capacity of the `SessionInbox`. Camera frames and audio samples never reach the session actor; it gets only derived samples and events.
 
 ## 4. Clocks and time
 
@@ -113,25 +115,25 @@ Rules:
   - Media Foundation sample times (QPC-based 100 ns units).
   - Audio clock model (`09-shot-detection-and-av-sync.md` §2.1).
   - For future sensors, a per-stream clock model (`18-extensibility-and-future-sensors.md`).
-- **Timers** (match time, drill windows) are pure functions of `t_us` evaluated by the session actor. A 10 ms tick drives them, and the actor schedules exact deadlines. Clients render countdowns from `timer` messages (server time + local interpolation).
+- **Timers** (match time, drill windows) are pure functions of `t_us` evaluated by the session actor. A 33 ms tick drives them. The engine calculates the exact deadline of each change, so the tick does not move a time. A cue goes to the clients 300 ms before its time. Clients render countdowns from `timer` messages (server time + local interpolation).
 - Wall-clock (UTC) time is used only for record metadata (`started_utc`).
 
 ## 5. Key data flows
 
 ### 5.1 Live aiming
 ```
-T1 frame(t) → T2 detect → AimSample(t, x, y, flags) → T5 (episode state, metrics windows) → Hub.aim (seq++)
+T1 frame(t) → T2 detect (u, v, r) → T5a transform → AimSample(t, x, y, flags) → T5 (episode state, metrics windows) → Hub.aim (seq++)
 → per-client sender batches ≤16 ms → browser renderer draws segments by sample time
 ```
 
 ### 5.2 Shot
 ```
-T4 onset t_on → SoundCandidate(features) → T5:
+T4 onset t_on → SoundCandidate(features) → T5a:
    t_shot = t_on + av_offset + delay
    wait until an aim sample with t ≥ t_shot (+ confirm_window_ms if G7) has arrived,
         or timeout at t_shot + max(interp_max_ms, confirm_window_ms if G7) + 50 ms   (09 §5.2)
    gates G1..G7 → accepted?
-     yes → interpolate position → score → immediate metrics
+     yes → interpolate position → T5: engine and re-arm check → score → immediate metrics
            → Storage(commit) → ack → Shot(created) → Hub.shot       (commit before publish: NFR-REL-001)
            → after post_shot_ms: follow-through metrics → Shot(updated)
      no  → SoundEvent(rejected, reason) → Storage + Hub.sound
@@ -184,8 +186,8 @@ Client → WS cmd → server task (role check) → SessionInbox → T5 apply →
   - Formats, sizes and intervals: `VIDIOC_ENUM_FMT`, `VIDIOC_ENUM_FRAMESIZES`, `VIDIOC_ENUM_FRAMEINTERVALS`.
   - Controls: `VIDIOC_QUERY_EXT_CTRL` with `V4L2_CTRL_FLAG_NEXT_CTRL | NEXT_COMPOUND`, and `VIDIOC_QUERYMENU`. All classes are included (user, camera and others).
 - **Set controls:** `VIDIOC_S_EXT_CTRLS`, then read back with `G_EXT_CTRLS`. Handle `EBUSY` and inactive flags. Auto modes are applied before manual values.
-- **Stream:** mmap with 4 buffers. The timestamp comes from `v4l2_buffer.timestamp`.
-- **Hot-plug:** watched with udev or a poll every 1 s. On reopen, all stored controls are re-applied (`16-data-model-and-storage.md` §4.7).
+- **Stream:** mmap with `camera.buffer_count` buffers (default 4). The timestamp comes from `v4l2_buffer.timestamp`.
+- **Hot-plug:** the station looks for the device node each 500 ms. On reopen, all stored controls are re-applied (`16-data-model-and-storage.md` §4.7).
   - *Implementation (2026-12-23, FR-CAP-008):* a panic of a thread of the camera pipeline ends the capture as a lost camera with the reason "The camera pipeline stopped after an internal error", so the recovery is the same.
   - *Changed 2026-12-25 (FR-CAP-008):* the page shows no loss while the station opens the camera of a session. The banner "no frames" needs three answers of the diagnostics in the same running session without a new frame.
   - *Implementation (2026-12-23, FR-CAP-008):* the open of the session camera runs in its own task (`camera_opener.rs`). The input loop never waits for it, because the loop also decides the shots (A4).
@@ -196,21 +198,21 @@ Client → WS cmd → server task (role check) → SessionInbox → T5 apply →
 ### 8.2 Camera, Windows (Media Foundation)
 *Status (2026-12-10):* built (archived change `windows-support`, ADR-019). The camera section of the UI names the back end from `platform.camera_backend` of `GET /api/v1/info` (`17` §4.1), so it shows "Media Foundation" on Windows and "V4L2" on Linux (`windows-native-texts`, 2026-12-11). A camera that the Windows privacy settings block gives "Windows blocks access to the camera …"; a blocked microphone gives "Windows blocks access to the microphone …".
 
-- **Capture:** Source Reader in asynchronous mode, or `IMFMediaSource`. Native media types are enumerated for format, size and frame rate. Sample times are QPC-based.
+- **Capture:** Source Reader in asynchronous mode. Native media types are enumerated for format, size and frame rate. Sample times are QPC-based.
 - **Controls:** `IAMCameraControl` and `IAMVideoProcAmp` obtained from the media source (KS property sets). They cover exposure, gain, brightness, contrast, gamma, sharpness, white balance, focus, zoom, backlight compensation and power-line frequency. Each has range, step, default and auto/manual flags.
 - **Exposure units:** Windows reports exposure in log2 seconds (for example −7 ≈ 7.8 ms). The adapter shows both the native value and the derived µs.
 - The control model exposed to the UI is the same as on Linux: key, name, type, min, max, step, default, current, flags, unit and display conversion.
 
 ### 8.3 Audio
-- A cross-platform audio library (miniaudio, ADR-009; the first design named cpal): WASAPI on Windows (shared mode, low-latency period; exclusive mode optional) and ALSA/PipeWire on Linux.
-- Requirements: ≤ 5.4 ms periods where the device allows it, and capture timestamps per callback.
+- A cross-platform audio library (miniaudio, ADR-009; the first design named cpal): WASAPI on Windows (shared mode) and ALSA/PipeWire on Linux.
+- Requirements: ≤ 5.4 ms periods where the device allows it, and a host time for each period (`09` §2).
 - *Implementation:* miniaudio (ALSA/PulseAudio on Linux, WASAPI on Windows). An access error names the setting that blocks the input: the privacy settings on Windows, the `audio` group on Linux (`windows-native-texts`). Stable input ids, the camera microphone preference and the fallback rules are in docs/21 Q-AUD-1. A stop callback or 500 ms without audio is a loss; the station opens the input again every 1 s while capture is wanted (docs/21 Q-CAP-4).
 - *Implementation (2026-12-24, FR-CAP-008):* on Linux without a sound server, miniaudio reads ALSA directly. Its read loop tries `-ENODEV` of a removed device again without an end, and the close of the input waits for the loop. `audio/alsa_read.rs` puts a function in front of `snd_pcm_readi` that reports such an error as an overrun. The recovery of miniaudio then fails, and the loop ends.
 
 ### 8.4 Simulator devices
 - **Simulated camera:** renders the configured target's black circle with sub-pixel anti-aliasing, noise and blur, moving along a synthetic aim trajectory, at a chosen fps and format.
 - **Simulated microphone:** produces shot clicks, handling noise and neighbour shots per a scenario script.
-- Selected with `--simulate <scenario.json>` or in Settings → Devices (dev mode). The devices deliver raw frames and raw PCM at the capture boundary, so the rest of the pipeline is unchanged (`19` §4.5). Selection in Settings → Devices is not implemented yet.
+- Selected with `--simulate <scenario.json>`. The devices deliver raw frames and raw PCM at the capture boundary, so the rest of the pipeline is unchanged (`19` §4.5).
 
 ## 9. Security and privacy
 - By default the station binds to `127.0.0.1`. LAN access is opt-in, with pairing and roles (`17-api-and-protocol.md` §2).
@@ -267,7 +269,8 @@ Client → WS cmd → server task (role check) → SessionInbox → T5 apply →
 
 ## 12. Repository layout (monorepo)
 ```
-/README.md, /AGENTS.md, /LICENSE
+/README.md, /AGENTS.md, /LICENSE, /CHANGELOG.md
+/changelog.d/               ← changelog fragments of the merged changes
 /docs/design/               ← this specification (kept up to date with the code)
 /docs/user/                 ← user guide (also the offline in-app help)
 /docs/dev/                  ← developer guide
@@ -275,25 +278,28 @@ Client → WS cmd → server task (role check) → SessionInbox → T5 apply →
 /crates/oosst-core/         ← pure domain library (+ unit/property tests, benches)
 /crates/oosst-wasm/         ← wasm-bindgen wrapper
 /crates/oosst-station/      ← native app (adapters, runtime, server, storage, CLI)
-/crates/oosst-codec/        ← JPEG encoding of the station, optimised in dev builds
+/crates/oosst-codec/        ← JPEG encoder and decoder of the station, optimised in dev builds
 /web/                       ← oosst-web (TypeScript/React/Vite), imports oosst-wasm
 /data/targets/*.json        ← built-in target definitions (from this spec)
 /data/presets/*.json        ← built-in session mode presets
+/data/*.json                ← disciplines, comparisons for the share image, scoring vectors
 /schemas/                   ← JSON Schemas of the data files
 /testdata/                  ← small golden datasets, simulator scenarios and test fixtures
 /xtask/                     ← developer commands (`cargo xtask ci`, `web`, `golden`, `package`, …)
 /tools/vm/                  ← test VMs for Ubuntu and Windows (`tools/vm/README.md`)
-/packaging/                 ← desktop file, icon and AppImage files of the Linux packages
+/tools/ci/, /tools/rpi/     ← scripts of the CI, check of a Raspberry Pi board
+/packaging/                 ← files of the Linux packages, the Windows installer and the Raspberry Pi image
 /.github/workflows/         ← CI (Windows + Linux), release packaging
 ```
 
 ## 13. Build and packaging
-- A Cargo workspace for the crates. The web app is built with Vite and **embedded** into the station executable (for example via `rust-embed`), so one file runs everything.
+- A Cargo workspace for the crates. The web app is built with Vite and **embedded** into the station executable with `rust-embed`, so one file runs everything.
 - The UI build writes a gzip file beside each script, style and WASM file (`web/vite.config.ts`). The station sends the gzip file to a client that reads gzip, so it compresses nothing at run time (NFR-PERF-012, `17` §1).
 - Release artefacts:
   - **Windows:** portable `.zip` (exe + README) and an MSI installer for one user.
-  - **Linux:** AppImage, `.deb` and `.tar.gz`. An image for the Raspberry Pi 4.
+  - **Linux x86-64:** AppImage, `.deb` and `.tar.gz`.
+  - **Linux arm64:** `.deb` and `.tar.gz`, and an image for the Raspberry Pi 4 and 5.
 - A double-click starts the station, opens the default browser at `http://127.0.0.1:<port>/`, and shows a tray icon.
 - On a Linux desktop with a status tray, a tray icon shows the station state (Ready, Session runs, Session paused, Camera lost). A hub has the title "OOSST range hub" and shows the number of the lanes that are online in place of the session state (*2026-12-29*). Its menu gives Open UI and Quit. Quit stops the station as Ctrl-C does: the session actor commits the open data and closes the history library. `--no-tray` or `OOSST_NO_TRAY=1` disables the tray. Without a tray host, the station logs one warning and continues (ADR-011).
 - On Windows, an icon in the notification area of the taskbar shows the same four states, with one shape and colour for each state. A click on the icon opens the UI, and its right-click menu gives Open UI and Quit (ADR-021).
-- CI matrix: `windows-latest` and `ubuntu-22.04`. It builds, then runs unit, property, golden and end-to-end tests (Playwright against the station in simulator mode), and packages.
+- CI matrix: `windows-latest` and `ubuntu-22.04`. It builds, then runs unit, property, golden and end-to-end tests (Playwright against the station in simulator mode). The Rust gates also run on `ubuntu-24.04-arm`. The workflow `release.yml` makes the packages.

@@ -6,7 +6,7 @@
 - The software calculates where the gun is aiming, **100+ times per second**.
 - It **hears the shot** through a microphone, and **scores** it to ISSF rules.
 - It shows the **aiming trace** before, during and after the shot, with classic trace analytics.
-- It runs as a native "station" app on a Windows or Linux laptop. Its **web UI** can be opened on the same laptop and on any tablet or phone on the network, so a coach can follow live.
+- It runs as a native "station" app on a Windows or Linux laptop, or on a Raspberry Pi. Its **web UI** can be opened on the same laptop and on any tablet or phone on the network, so a coach can follow live.
 - The architecture is ready for future **physiological and motion sensors**: heart rate, breathing, accelerometer, vibration, trigger force.
 
 ## 2. Problem statement
@@ -29,7 +29,7 @@
 
 ## 4. Users and personas
 - **Shooter (primary).** A club or national-level precision shooter training dry fire at home, or live fire at the range. Uses the Live view from the shooting position and reviews afterwards.
-- **Coach.** Follows one shooter (later several) live on a tablet. Adds notes, controls the session, and analyses history.
+- **Coach.** Follows one shooter live on a tablet, or several shooters on the hub page. Adds notes, controls the session, and analyses history.
 - **Tinkerer / developer.** Builds the hardware, tunes detection, and exports data for their own analysis.
 
 ## 5. Scope
@@ -94,9 +94,9 @@ These features go beyond the classic feature set and the earlier prototypes. The
 | 7 | **Built-in simulator + golden datasets** | Development, demos and regression tests without hardware | `19` §3–4 |
 | 8 | **Non-shot episode ("aimed, not fired") analysis + hold drills** | Coaching insight into aborted shots and pure hold quality | `11` §3.4, `12` §5 |
 | 9 | **Correlations, trends, aiming-time buckets, history/progress, personal bests** | Turn sessions into long-term insight | `11` §5–6 |
-| 10 | **Live-fire hole detection auto-calibration** (optional toggle) | Keeps the zero honest in live fire | `10` §6.6 (M10) |
+| 10 | **Live-fire hole detection auto-calibration** (optional toggle) | Keeps the zero honest in live fire | `10` §6.6, §6.6a |
 | 11 | **Sensor-fusion analyzers**: cardiac phase at shot, HR trend, tremor 8–12 Hz, sway, cant, trigger-pull profile | The next level of coaching data, starting with the Garmin Venu 4 HR broadcast and the Polar H10 | `18` |
-| 12 | **Offline analysis PWA** (open `.oosst` files anywhere) and a **multi-station coach dashboard** | Share and analyse anywhere; team training | `14` §7 |
+| 12 | **Offline analysis PWA** (open `.oosst` files anywhere; M12) and a **multi-station hub** (built, M9.2) | Share and analyse anywhere; team training | `14` §7 |
 | 13 | **Printable targets with a verification ruler and a "plain black disc" style**, tiled for large targets | Correct scale guaranteed; more robust detection | `13` §9 |
 | 14 | **ISSF timing presets with synchronised voice, beep and light signals** (25 m duel/rapid, finals) | Realistic match and final simulation at home | `12` |
 | 15 | **Multi-target strip detection** (future) | 25 m Rapid Fire with 5 targets; static biathlon | `21` Q-MOD-3 |

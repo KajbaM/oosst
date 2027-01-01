@@ -26,11 +26,11 @@ mic ─▶ capture adapter ─▶ ring buffer (5 s) ─▶ high-pass ─▶ enve
 | Item | Requirement |
 |---|---|
 | Device | Any input device. Selectable by stable id, with the human-readable name shown. Default: the input that belongs to the selected camera (same USB device) if it can be identified, otherwise the system default. |
-| Sample rate | Device native; 48 000 Hz preferred, 44 100 Hz accepted. All parameters are given in ms and converted to samples. |
+| Sample rate | The station asks for 48 000 Hz. The audio library converts the rate of a device that has another one. All parameters are given in ms and converted to samples. |
 | Channels | Mono processing. For stereo input use the channel with the higher RMS of the sample changes over the last 2 s, or average them (`audio.channel_mode` = `max`\|`mix`, default `max`). |
-| Period/buffer | ≤ 5.4 ms per period (for example 256 frames at 48 kHz). Total input latency ≤ 20 ms (NFR-LAT-003). |
+| Period/buffer | ≤ 5.4 ms per period. The station asks for 3 periods of 256 frames (5.3 ms each). Total input latency ≤ 20 ms (NFR-LAT-003). |
 | Processing | System audio effects (AGC, noise suppression, echo cancellation) must be **off** where the OS or API allows it. |
-| Timestamps | Each period carries the host-clock capture time of its first sample: cpal `InputCallbackInfo::timestamp().capture`, ALSA `snd_pcm_status` htimestamp, or WASAPI `GetBuffer` QPC position. |
+| Timestamps | Each period carries the host-clock time of its first sample. The audio library (miniaudio, ADR-009) gives no capture time of the driver, so this time is the arrival of the callback minus the length of the period. The clock model (§2.1) removes the jitter. |
 
 *Implementation (2026-11-27, FR-CAP-010):* the station opens the native input with 2 channels; miniaudio copies a mono input to both. The audio callback runs `oosst_core::audio::channels::ChannelSelector`. `max` sums the squared changes between the samples of each channel in blocks of 0.1 s and takes the channel with the larger sum over the last 20 blocks (2 s). *2026-12-31 (`channel-without-hum`):* before, it summed the squares of the samples, so an input without a microphone, with a constant offset or mains hum, could win against the microphone. The choice changes only at a block end, and a tie keeps the lower channel. `mix` takes the mean of the channels. The mode is read from the settings for each callback, so a change applies at once. The audio status has `input_channels`, `channel_mode` and `selected_channel`; Settings → Sound shows the choice of a stereo input. The simulated microphone is mono.
 
@@ -289,7 +289,7 @@ Measured on 478 recorded shots of an air pistol at 83 fps: the correction would 
 - With `audio.save_snippets` = `accepted+rejected` (default; options `off`, `accepted`), a snippet of [t_onset − 200 ms, t_onset + 400 ms] is stored as 16-bit PCM for each candidate.
 - Rejected snippets are capped at 300 per session.
 - *Added 2026-12-30 (`quiet-ended-session`).* The microphone can stay on after a session, for example with `--simulate` or on the Sound page. A sound at that time belongs to no session: its snippet does not change `snippets_dropped`, and the station does not write the ended session again.
-- Snippets are used for the event-log waveform view, fingerprint training, the threshold what-if replay, and golden-dataset creation.
+- The API gives a snippet as a WAV file (`17` §4.1, §4.7). No page plays it yet. Use it to find out which sound made a candidate. The fingerprints (§5.1) and the what-if replay (§5.3) use the stored features, not the snippets.
 
 ## 9. Live audio indicators (UI)
 - Level meter (peak dBFS, 20 Hz updates). The Sound page reads `GET /api/v1/audio` every 50 ms while the input runs, and every 250 ms while it is stopped. The period counts from the start of each read. The `audio.level` channel (`17` §3.5) is not produced yet.

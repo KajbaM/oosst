@@ -8,7 +8,7 @@ This folder is the narrative specification of OOSST. Everything learned from fiv
 - A **USB camera mounted on the gun** watches the paper target.
 - The software tracks the aim point at 100–250 fps and **hears the shot** through the microphone.
 - It **scores the shot to ISSF rules** and shows **classic optical-trainer traces and analytics**.
-- A native **station** app (Windows/Linux) serves a **web UI** to the shooter's screen and to coach tablets on the LAN.
+- A native **station** app (Windows, Linux, Raspberry Pi) serves a **web UI** to the shooter's screen and to coach tablets on the LAN. A **hub** shows the stations of a whole range on one page.
 - The design is ready for future **heart-rate, breathing, IMU/vibration and trigger-force sensors**.
 
 ```
@@ -43,7 +43,7 @@ This folder is the narrative specification of OOSST. Everything learned from fiv
 | 15 | [Technology decisions (ADRs)](15-technology-decisions.md) | **WASM vs native analysis**, Rust, React, SQLite, WebSocket, no OpenCV |
 | 16 | [Data model and storage](16-data-model-and-storage.md) | SQLite schema, stream encodings, export/import |
 | 17 | [API and protocol](17-api-and-protocol.md) | REST + WebSocket protocol, channels, commands, pairing |
-| 18 | [Extensibility and future sensors](18-extensibility-and-future-sensors.md) | Stream registry, source adapters, analyzers, Garmin/Polar/DIY sensor notes |
+| 18 | [Extensibility and future sensors](18-extensibility-and-future-sensors.md) | Stream registry, source adapters, sensor clocks, analyzers, Garmin/Polar/DIY sensor notes |
 | 19 | [Testing and quality](19-testing-and-quality.md) | Quality gates, simulator, golden datasets, e2e list, release checklist |
 | 20 | [Roadmap and milestones](20-roadmap-and-milestones.md) | M0–M9 to v1.0, post-1.0 milestones, acceptance criteria |
 | 21 | [Open questions and assumptions](21-open-questions-and-assumptions.md) | Decisions pending, assumptions to verify |
