@@ -4,7 +4,7 @@ The Tools view has calculators for training at a shorter distance, for the lens 
 
 Click **Tools** in the top bar, then click a tool in the list at the left. Each browser keeps its own tool values. The tools do not change the settings of the station or your equipment profile.
 
-In the simple mode, the tools show only the basic values: the discipline, the practice distance, the eye height, the click values of the sight, the paper and the copies. Each tool still gives its results. The hidden values keep their last value, or the default value. To see all values, turn on the switch **Advanced mode** at the top right of the view. When hidden values are not at their default value, the view shows **Advanced settings changed:** and their number. See [Settings](settings.md#simple-and-advanced-mode).
+In the simple mode, the tools hide the values that you change only rarely. Each tool still gives its results. The hidden values keep their last value, or the default value. To see all values, turn on the switch **Advanced mode** at the top right of the view. When hidden values are not at their default value, the view shows **Advanced settings changed:** and their number. See [Settings](settings.md#simple-and-advanced-mode).
 
 - **Reduced distance** uses the eye offset of 0.7 m, or the value that you entered in the advanced mode.
 - **Target print** uses the scale, the style, the ring lines and the printer correction of the advanced mode. By default, the scale comes from the **Reduced distance** tool, the style is the plain black disc, and there is no printer correction. **Custom** paper is available only in the advanced mode.
@@ -16,7 +16,7 @@ This tool gives the print scale, the target size and the height of the target. W
 
 1. In **Discipline**, select your discipline.
 2. In **Practice distance (m)**, enter the distance from the muzzle to the target. It must not be more than the distance of the discipline.
-3. In **Eye offset (m)**, enter the horizontal distance from your eye to the muzzle. The default is 0.7 m.
+3. In **Eye offset (m)**, enter the horizontal distance from your eye to the muzzle. The default is 0.7 m. This field shows only in the advanced mode.
 4. In **Eye height (m)**, enter the height of your eye in the shooting position. The default is 1.6 m.
 
 The results show immediately:
@@ -36,7 +36,7 @@ Example: 10 m Air Pistol at 5.0 m, with an eye offset of 0.7 m and an eye height
 ### If you have a printed target
 
 1. Measure the diameter of the black area with a ruler.
-2. In **Measured black diameter (mm)**, enter the value. The tool shows the practice distance for this target.
+2. Below **I have a printed target**, enter the value in **Measured black diameter (mm)**. The tool shows the practice distance for this target.
 3. Click **Use this distance** to see all results for this distance.
 
 The score does not change at a reduced distance. OOSST scores in the sizes of the official target.
@@ -85,7 +85,7 @@ This tool tells how many clicks of the sight move your group to the centre.
 
 1. Select the **Discipline**.
 2. In **One click moves the impact by (mm)** and **at a distance of (m)**, enter the values from the manual of your gun.
-3. Enter the centre of your group. A group to the left or below the centre has a minus sign. To take the values from OOSST, click **Use the group of the last session**.
+3. Enter the centre of your group. A group to the left or below the centre has a minus sign. To take the values from OOSST, click **Use the group of the last session**. This also selects the discipline of that session.
 4. Turn the sight by the number of clicks that the tool shows. The direction is the direction in which the impact moves. The marks on your sight tell you which way to turn.
 
 Use a group of real shots. A dry-fire group shows your aim after the calibration of the camera, so it does not show an error of the sight.

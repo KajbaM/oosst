@@ -7,14 +7,14 @@ The **Settings** view has the settings of the station. The settings are in seven
 | Group | Settings |
 |---|---|
 | **Camera** | The camera, its mode and its controls, the camera preview, the **Devices** cards, and the [sensors](sensors.md) |
-| **Detection** | How OOSST finds the target in the camera image and how it follows the aim, **Find target**, **Lock scale** and the zero. **Advanced parameters** is closed until you open it. |
-| **Calibration** | The calibration wizard, **Find target**, **Lock scale** and the zero, the orientation, the calibration profiles and versions |
+| **Detection** | How OOSST finds the target in the camera image and how it follows the aim, **Find target**, **Lock scale** and the zero. This group shows only in the advanced mode. |
+| **Calibration** | The calibration wizard, **Find target**, **Lock scale** and the zero, the orientation, the calibration profiles and versions, and the [correction of the zero from the holes](../setup/calibration.md#automatic-correction-in-live-fire) |
 | **Sound** | The microphone, the level meter, the threshold, the refractory time and **Teach your shots** |
-| **Scoring and display** | The score display (decimal or integer), the metrics, the analysis values of History and the trace |
+| **Scoring and display** | The score display (decimal or integer), the metrics, the analysis values of History, the trace and its recording |
 | **Library** | The shooters, the equipment profiles, the targets and the session presets |
-| **Station** | The session defaults, the lane, the data storage, the status bar warnings, the network, the data and the settings file |
+| **Station** | The session defaults, the lane and the quick tags of the coach, the data storage, the limits of the [status bar](live-view.md#the-status-bar), the network, the [data and the settings file](exports.md#settings-and-backups) |
 
-The groups **Camera**, **Detection** and **Calibration** show the camera preview: at the right on a wide screen, and at the top on a small screen. When you change the group, the preview continues. Under the preview, the **Camera** group shows only the preview limits and the frame counters. The groups **Detection** and **Calibration** also show the threshold, **Find target**, the result of the target detection, **Lock scale** and the zero (**Zero X (mm)**, **Zero Y (mm)**).
+The groups **Camera**, **Detection** and **Calibration** show the camera preview: at the right on a wide screen, and at the top on a small screen. When you change the group, the preview continues. Under the preview, the **Camera** group shows only the frame counters and, in the advanced mode, the preview limits. The groups **Detection** and **Calibration** also show **Find target**, the result of the target detection, **Lock scale** and the zero (**Zero X (mm)**, **Zero Y (mm)**). The threshold shows only in the advanced mode.
 
 ## Simple and advanced mode
 
@@ -41,7 +41,7 @@ A change applies at once. There is no **Apply** button.
 - When a value is not permitted, the field shows the problem. OOSST does not send the value, and the setting keeps its last value. Correct the value and leave the field again.
 - Each group of settings has one **Reset to defaults** button. It sets all the settings of that group to their default values.
 
-**Theme** in the top bar selects the dark or the light colours for this browser.
+**Theme** in the top bar selects the dark or the light colours for this browser. If OOSST has more than one language, the top bar also has **Language**.
 
 Buttons that start an action stay, for example **Start preview**, **Find target**, **Lock scale** and **Start capture**.
 
@@ -94,7 +94,7 @@ OOSST keeps a shooter or an equipment profile that is in use, and shows the reas
 - This browser remembers the last group. The next time you open Settings, it shows that group.
 - The address of the page shows the group, for example `#settings/sound`. Open such an address to go to that group.
 - **Open settings** in the readiness list of the top bar, or in the red line of the Live view, goes to the group that fixes the item. For example, a calibration item opens **Calibration**.
-- A coach does not see the camera selection, the calibration wizard, the settings of the network and the station, or the data. A coach also cannot teach shots. Only the owner of the station can do this.
+- A coach does not see the camera selection, the calibration wizard, the network, the lane, the data storage or the data. A coach also cannot teach shots. Only the owner of the station can do this.
 
 ## Related pages
 
