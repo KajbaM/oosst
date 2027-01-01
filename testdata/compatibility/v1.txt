@@ -1,0 +1,559 @@
+# The names that the versions 1.x keep (docs/17 §5, docs/16 §7.1).
+# Versions 1.x add lines. They remove no line and change no line.
+# Write this file again after a new name:
+# OOSST_WRITE_COMPATIBILITY=1 cargo test -p oosst-station --bins -- compatibility
+command annotation.add coach
+command annotation.delete coach
+command annotation.edit coach
+command audio.set coach
+command calib.last_shot coach
+command calib.mpi_zero coach
+command calib.nudge coach
+command calib.set_av_offset coach
+command calib.set_zero coach
+command calib.wizard.cancel owner
+command calib.wizard.start owner
+command calib.wizard.step owner
+command camera.set_control coach
+command camera.set_mode owner
+command detector.set coach
+command session.cancel coach
+command session.discard owner
+command session.discard.undo owner
+command session.end coach
+command session.new coach
+command session.pause coach
+command session.phase.next coach
+command session.preview coach
+command session.resume coach
+command session.sighter coach
+command session.start coach
+command session.update coach
+command shot.delete coach
+command shot.exclude coach
+command shot.include coach
+command shot.place coach
+command shot.promote coach
+command shot.restore coach
+command shot.set_kind coach
+command shot.undo coach
+command sim.* owner
+command target.confirm coach
+command timer.extend coach
+command timer.skip coach
+csv results date
+csv results event
+csv results inner_tens
+csv results lane
+csv results place
+csv results ranked_by
+csv results series_dec
+csv results series_int
+csv results session_id
+csv results shooter
+csv results shots
+csv results total_dec
+csv results total_int
+csv shots aap_dev_mm
+csv shots aap_off_mm
+csv shots aap_x_mm
+csv shots aap_y_mm
+csv shots aiming_time_s
+csv shots coord_slope_mm_s
+csv shots coverage_pct
+csv shots da_mm
+csv shots date
+csv shots dir_deg
+csv shots direction_deg
+csv shots discipline
+csv shots dist_mm
+csv shots followthrough_mm
+csv shots ft_return_mm
+csv shots ft_speed_mm_s
+csv shots hold_ellipse_angle_deg
+csv shots hold_ellipse_area_mm2
+csv shots hold_freq_hz
+csv shots hold_mr_mm
+csv shots hold_ratio_pct
+csv shots hold_sd_mm
+csv shots hold_sd_x_mm
+csv shots hold_sd_y_mm
+csv shots inner_ten
+csv shots interval_s
+csv shots kind
+csv shots l250_mm
+csv shots l_mm
+csv shots number
+csv shots out_of_window
+csv shots p10_0
+csv shots p10_5
+csv shots p10a0
+csv shots p10a5
+csv shots phase
+csv shots rel_a_mm_s2
+csv shots rel_dir_deg
+csv shots rel_inward
+csv shots rel_since_reversal_ms
+csv shots rel_v_mm_s
+csv shots release_quality
+csv shots s1_mm_s
+csv shots s2_coverage_pct
+csv shots s2_mm_s
+csv shots score_dec
+csv shots score_int
+csv shots series
+csv shots session_id
+csv shots settling
+csv shots shift_best_ms
+csv shots shift_best_tenths
+csv shots shooter
+csv shots status
+csv shots t_s
+csv shots x_mm
+csv shots y_mm
+csv trace flags
+csv trace kind
+csv trace rel_s
+csv trace shot
+csv trace t_s
+csv trace x_mm
+csv trace y_mm
+error already_greeted
+error claim_closed
+error conflict
+error damaged_backup
+error duplicate_station_id
+error gone
+error hello_required
+error hello_timeout
+error internal
+error internal_error
+error invalid_args
+error invalid_frame
+error invalid_json
+error invalid_state
+error is_owner
+error method_not_allowed
+error not_allowed
+error not_found
+error not_implemented
+error not_paired
+error pairing_refused
+error protocol_mismatch
+error rate_limited
+error revoked
+error station_changed
+error station_invalid_answer
+error station_timeout
+error station_unreachable
+error storage_error
+error too_large
+error unauthorized
+error unavailable
+error unknown_command
+error unknown_type
+message ack
+message aim
+message aim.confirm
+message aim.retract
+message annotation.created
+message annotation.deleted
+message annotation.updated
+message calibration.wizard
+message correction
+message episode.end
+message episode.start
+message error
+message gap
+message pairing.ended
+message pairing.paired
+message pairing.revoked
+message perf
+message pong
+message preview.debug
+message sensor
+message session.event
+message session.warning
+message shot.created
+message shot.metrics_patch
+message shot.updated
+message signal.cue
+message snapshot
+message sound
+message sound.updated
+message state
+message station
+message timer
+message trace_settings
+message tracking_lost
+message trigger
+message welcome
+request client.perf
+request cmd
+request hello
+request ping
+request preview.config
+request sensor.announce
+request snapshot.get
+request subscribe
+request unsubscribe
+route DELETE /api/v1/audio/fingerprint/teach owner
+route DELETE /api/v1/audio/fingerprint/{fire_kind} owner
+route DELETE /api/v1/calibration/wizard owner
+route DELETE /api/v1/comparisons coach
+route DELETE /api/v1/data/backups/{name} owner
+route DELETE /api/v1/devices/sensors/{id} owner
+route DELETE /api/v1/diagnostics/camera-images owner
+route DELETE /api/v1/equipment/{id} coach
+route DELETE /api/v1/history/sessions/{id} owner
+route DELETE /api/v1/hub/stations/{station_id} owner
+route DELETE /api/v1/pairing owner
+route DELETE /api/v1/pairing/clients/{client_id} owner
+route DELETE /api/v1/presets/{id} coach
+route DELETE /api/v1/sessions/{id}/annotations/{annotation_id} coach
+route DELETE /api/v1/shooters/{id} coach
+route DELETE /api/v1/targets/{id} coach
+route GET / public
+route GET /api/v1/about public
+route GET /api/v1/about/license public
+route GET /api/v1/about/third-party public
+route GET /api/v1/audio read
+route GET /api/v1/audio/envelope read
+route GET /api/v1/audio/snippets/{id} read
+route GET /api/v1/calibration-profiles read
+route GET /api/v1/calibration-profiles/current read
+route GET /api/v1/calibration-profiles/{id} read
+route GET /api/v1/calibration-profiles/{id}/versions read
+route GET /api/v1/calibration/wizard read
+route GET /api/v1/comparisons read
+route GET /api/v1/data owner
+route GET /api/v1/devices/audio read
+route GET /api/v1/devices/cameras read
+route GET /api/v1/devices/cameras/{id}/controls coach
+route GET /api/v1/devices/cameras/{id}/detection coach
+route GET /api/v1/devices/cameras/{id}/modes read
+route GET /api/v1/devices/cameras/{id}/performance read
+route GET /api/v1/devices/cameras/{id}/preview read
+route GET /api/v1/devices/cameras/{id}/radius read
+route GET /api/v1/devices/sensors read
+route GET /api/v1/devices/sources read
+route GET /api/v1/diagnostics read
+route GET /api/v1/diagnostics/bundle owner
+route GET /api/v1/diagnostics/camera-images owner
+route GET /api/v1/diagnostics/camera-images/file owner
+route GET /api/v1/disciplines read
+route GET /api/v1/equipment read
+route GET /api/v1/equipment/{id} read
+route GET /api/v1/history/progress read
+route GET /api/v1/history/results read
+route GET /api/v1/history/sessions read
+route GET /api/v1/history/sessions/{id} read
+route GET /api/v1/history/sessions/{id}/episodes/{number} read
+route GET /api/v1/history/sessions/{id}/export.oosst read
+route GET /api/v1/history/sessions/{id}/metrics read
+route GET /api/v1/history/sessions/{id}/shots/{number} read
+route GET /api/v1/history/sessions/{id}/traces read
+route GET /api/v1/hub/stations read
+route GET /api/v1/hub/stations/{station_id}/session read
+route GET /api/v1/hub/stations/{station_id}/targets/{target_id} read
+route GET /api/v1/hub/stations/{station_id}/ws read
+route GET /api/v1/info public
+route GET /api/v1/live/aim read
+route GET /api/v1/network owner
+route GET /api/v1/pairing/claim public
+route GET /api/v1/pairing/clients owner
+route GET /api/v1/pairing/me public
+route GET /api/v1/presets read
+route GET /api/v1/presets/{id} read
+route GET /api/v1/presets/{id}/export read
+route GET /api/v1/readiness read
+route GET /api/v1/session read
+route GET /api/v1/sessions read
+route GET /api/v1/sessions/{id} read
+route GET /api/v1/sessions/{id}/aim read
+route GET /api/v1/sessions/{id}/annotations read
+route GET /api/v1/sessions/{id}/attachments/{aid} read
+route GET /api/v1/sessions/{id}/audit read
+route GET /api/v1/sessions/{id}/episodes read
+route GET /api/v1/sessions/{id}/phases read
+route GET /api/v1/sessions/{id}/series read
+route GET /api/v1/sessions/{id}/shots read
+route GET /api/v1/sessions/{id}/sound-events read
+route GET /api/v1/sessions/{id}/stats read
+route GET /api/v1/sessions/{id}/streams read
+route GET /api/v1/sessions/{id}/streams/{stream_id}/chunks read
+route GET /api/v1/settings read
+route GET /api/v1/settings/app read
+route GET /api/v1/settings/export read
+route GET /api/v1/settings/schema read
+route GET /api/v1/settings/trace read
+route GET /api/v1/shooters read
+route GET /api/v1/shooters/{id} read
+route GET /api/v1/simulator read
+route GET /api/v1/simulator/truth read
+route GET /api/v1/targets read
+route GET /api/v1/targets/{id} read
+route GET /api/v1/targets/{id}/export read
+route GET /api/v1/ws read
+route GET /{*path} public
+route PATCH /api/v1/calibration-profiles/current coach
+route PATCH /api/v1/calibration-profiles/{id} coach
+route PATCH /api/v1/equipment/{id} coach
+route PATCH /api/v1/presets/{id} coach
+route PATCH /api/v1/sessions/{id} coach
+route PATCH /api/v1/sessions/{id}/annotations/{annotation_id} coach
+route PATCH /api/v1/settings/app coach
+route PATCH /api/v1/shooters/{id} coach
+route PATCH /api/v1/targets/{id} coach
+route POST /api/v1/audio/fingerprint/teach owner
+route POST /api/v1/audio/fingerprint/teach/finish owner
+route POST /api/v1/audio/peak/reset coach
+route POST /api/v1/audio/start coach
+route POST /api/v1/audio/stop coach
+route POST /api/v1/audio/what-if coach
+route POST /api/v1/calibration/wizard owner
+route POST /api/v1/calibration/wizard/accept owner
+route POST /api/v1/calibration/wizard/retry owner
+route POST /api/v1/calibration/wizard/skip owner
+route POST /api/v1/data/backup owner
+route POST /api/v1/data/delete-sessions owner
+route POST /api/v1/data/restore owner
+route POST /api/v1/devices/cameras/{id}/calibration/scale coach
+route POST /api/v1/diagnostics/camera-images owner
+route POST /api/v1/equipment coach
+route POST /api/v1/history/import owner
+route POST /api/v1/history/sessions/{id}/restore owner
+route POST /api/v1/hub/range/command coach
+route POST /api/v1/hub/stations owner
+route POST /api/v1/hub/stations/{station_id}/pair owner
+route POST /api/v1/pairing/claim public
+route POST /api/v1/pairing/complete public
+route POST /api/v1/pairing/start owner
+route POST /api/v1/presets coach
+route POST /api/v1/presets/import coach
+route POST /api/v1/session coach
+route POST /api/v1/session/action coach
+route POST /api/v1/session/camera-shot coach
+route POST /api/v1/session/correct-shot coach
+route POST /api/v1/session/zero coach
+route POST /api/v1/sessions/{id}/annotations coach
+route POST /api/v1/sessions/{id}/correct-shot coach
+route POST /api/v1/sessions/{id}/exclude-shot coach
+route POST /api/v1/sessions/{id}/recalibrate coach
+route POST /api/v1/sessions/{id}/recompute owner
+route POST /api/v1/sessions/{id}/set-kind coach
+route POST /api/v1/sessions/{id}/shot-delay owner
+route POST /api/v1/settings/import coach
+route POST /api/v1/shooters coach
+route POST /api/v1/simulator/events owner
+route POST /api/v1/targets coach
+route POST /api/v1/targets/import coach
+route PUT /api/v1/audio/preset coach
+route PUT /api/v1/audio/threshold coach
+route PUT /api/v1/comparisons coach
+route PUT /api/v1/devices/cameras/{id}/calibration/zero coach
+route PUT /api/v1/devices/cameras/{id}/controls/{control_id} coach
+route PUT /api/v1/devices/cameras/{id}/mode owner
+route PUT /api/v1/devices/sensors/{id} owner
+route PUT /api/v1/equipment/current coach
+route PUT /api/v1/settings/camera owner
+route PUT /api/v1/settings/trace coach
+setting analysis.aiming_time_bucket_s
+setting analysis.min_n_correlation
+setting analysis.moving_average_window
+setting analysis.probability.samples
+setting analysis.probability.sigma_ammo_mm
+setting audio.abs_threshold_db
+setting audio.channel_mode = max|mix
+setting audio.device_id
+setting audio.fingerprint_min
+setting audio.hp_hz
+setting audio.max_rise_ms
+setting audio.onset_fraction
+setting audio.preset = standard|ultra_sensitive|live_cartridge|custom
+setting audio.refractory_ms
+setting audio.rel_margin_db
+setting audio.save_snippets = off|accepted|accepted+rejected
+setting audio.snr_margin_db
+setting av_offset_us
+setting calibration.default_scope = from_now|series|session
+setting calibration.hole_detection.enabled
+setting calibration.hole_detection.k
+setting calibration.hole_detection.lambda
+setting calibration.mpi_shots
+setting calibration.nudge_step_mm
+setting calibration.roll_deg
+setting calibration.scale_locked_px_per_mm
+setting calibration.scale_mode = auto
+setting calibration.zero_mm
+setting camera.buffer_count
+setting camera.controls
+setting camera.device_id
+setting camera.format
+setting camera.fps
+setting camera.height
+setting camera.reapply_on_open
+setting camera.width
+setting camera.y16_bits
+setting coach.quick_tags
+setting d1.adaptive_c
+setting d1.k_close
+setting d1.k_open
+setting d1.max_eccentricity
+setting d1.min_circularity
+setting d1.r_max_pct
+setting d1.r_min_pct
+setting d1.radius_limits = auto|manual
+setting d1.threshold
+setting d1.threshold_mode = fixed|otsu|adaptive
+setting d2.fixed_radius = auto|on|off
+setting d2.inlier_tol_pct
+setting d2.min_gradient
+setting d2.ransac_iters
+setting d2.rays
+setting d2.search_band
+setting d3.max_peaks
+setting d3.min_contrast
+setting d3.min_gradient
+setting detector.cascade_fallback
+setting detector.cascade_refine
+setting detector.consensus_set
+setting detector.fusion = single|cascade|consensus
+setting detector.noise_filter = auto|off|light|strong
+setting detector.primary = D1|D2|D3
+setting display.color_mode = time|speed|score_zone|group_distance
+setting display.distance_mode
+setting display.fade_colors
+setting display.ghost_previous
+setting display.group_overlay
+setting display.language = en
+setting display.max_trace_s
+setting display.on_target_glow
+setting display.palette = default|cvd_safe
+setting display.paper_color
+setting display.scope = series|session
+setting display.score_mode
+setting display.shot_marker = true_calibre|fixed_px
+setting display.show_aap
+setting display.show_inner_ten
+setting display.show_interpolated = hidden|dashed|solid
+setting display.show_ring_numbers
+setting display.show_rings
+setting display.show_scores
+setting display.show_shots = none|series|session|last|selected
+setting display.signals
+setting display.smooth_zoom
+setting display.smoothing = off|one_euro
+setting display.speed_max_rings_per_s
+setting display.speed_scale = auto|fixed
+setting display.spike_delay
+setting display.theme = dark|light
+setting display.trace_color_preset = oosst_default|custom
+setting display.trace_colors
+setting display.trace_heading_ms
+setting display.trace_line_width_px
+setting display.zoom = fit_card|fit_scoring|fit_black|fit_9|auto
+setting gate.jump_pct
+setting gate.min_confidence
+setting gate.radius_pct
+setting gate.spike_filter
+setting gate.v_max_mm_s
+setting kf.q
+setting lens.focal_mm
+setting lens.pixel_pitch_mm
+setting live.auto_replay.enabled
+setting live.auto_replay.pause_ms
+setting live.auto_replay.speed_pct
+setting live.replay_loop.after_ms
+setting live.replay_loop.before_ms
+setting metrics.aiming_zone = card|scoring_area|black_x2|episode
+setting metrics.control_time_ms
+setting metrics.da_mode = center_to_shot|aap_to_shot|mpi_to_shot
+setting metrics.followthrough_ms
+setting metrics.release_quality_weights
+setting metrics.s2_window_ms
+setting metrics.speed_smoothing_ms
+setting metrics.ten_a_center = mpi_session|mpi_series|mpi_causal|aap
+setting network.aim_replay_buffer_s
+setting network.client_queue_max_mb
+setting network.lan_enabled
+setting network.mdns
+setting network.owner_claim_minutes
+setting network.pairing_ttl_s
+setting network.qr_host
+setting orientation.mirror_h
+setting orientation.mirror_v
+setting orientation.rotate
+setting preview.jpeg_quality
+setting preview.max_fps
+setting preview.max_width
+setting sensors.arrival_latency_ms
+setting sensors.enabled
+setting sensors.live_max_hz
+setting session.default_preset
+setting session.discard_undo_s
+setting session.out_of_window_policy
+setting session.pause_stops_timer
+setting session.preview_mode
+setting session.start_with_sighters
+setting shot.confirm_speed_mm_s
+setting shot.confirm_window_ms
+setting shot.delay_us.dry
+setting shot.delay_us.live
+setting shot.gates.aiming
+setting shot.gates.fingerprint
+setting shot.gates.level
+setting shot.gates.recoil
+setting shot.gates.refractory
+setting shot.gates.relative_level
+setting shot.gates.session
+setting shot.min_tracking_before_ms
+setting shot.untaught_fire_kind = live|dry
+setting station.data_dir
+setting station.lane_name
+setting station.lane_number
+setting station.log_level = error|warn|info|debug|trace
+setting station.open_browser
+setting station.port
+setting station.portable
+setting storage.backups_keep
+setting storage.chunk_target_ms
+setting storage.compress = none|zstd
+setting storage.min_free_mb
+setting storage.stream_flush_ms
+setting tools.discipline
+setting tools.eye_height_m
+setting tools.eye_offset_m
+setting tools.lens.black_px
+setting tools.lens.pixel_pitch_um
+setting tools.practice_distance_m
+setting tools.print.copies = one|fill
+setting tools.print.custom_height_mm
+setting tools.print.custom_width_mm
+setting tools.print.manual_k
+setting tools.print.outer_rings
+setting tools.print.paper = a4|a3|letter|custom
+setting tools.print.ruler_measured_mm
+setting tools.print.scale_source = distance|manual
+setting tools.print.style = plain_black|full
+setting tools.sight.click_distance_m
+setting tools.sight.click_mm
+setting trace.gap_break_ms
+setting trace.interp_max_ms
+setting trace.outside_hold_ms
+setting trace.post_shot_ms
+setting trace.rapid_fire_shot_s
+setting trace.recoil_correction
+setting trace.store_nonshot
+setting trace.trace_gap_ms
+setting trace.trace_min_duration_ms
+setting tracking.acq_frames
+setting tracking.acquire_after_ms
+setting tracking.acquire_downscale
+setting tracking.roi_factor
+setting ui.footer.calibration_age_warn_days
+setting ui.footer.cpu_warn_pct
+setting ui.footer.flicker_warn_pct
+setting ui.footer.fps_warn_pct
+setting ui.footer.latency_warn_ms
+setting ui.footer.tracking_warn_pct

@@ -293,6 +293,9 @@ fn builtin_target(id: &str) -> Option<&'static str> {
 }
 
 #[cfg(test)]
+mod compatibility_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::{

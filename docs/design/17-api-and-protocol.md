@@ -974,7 +974,7 @@ Planned routes. The station does not have the routes of this list yet. Each othe
 
 ## 5. Versioning and compatibility
 - The protocol and REST are versioned by **major** (`oosst.v1`, `/api/v1`). Within v1, changes are **additive only**: new fields, messages and channels. Clients must ignore unknown fields and message types.
-- *(2027-01-01, for 1.0.0)* The versions 1.x remove no route, field, message type, error code or setting key, and do not change their meaning. Routes with the mark "experimental" in this document are not a part of this rule. `16` §7.1 has the rule for files.
+- *(2027-01-01, for 1.0.0)* The versions 1.x remove no route, field, message type, error code or setting key, and do not change their meaning. Routes with the mark "experimental" in this document are not a part of this rule. `testdata/compatibility/v1.txt` has each name, and a test fails when a name goes away or is not in the list (NFR-DATA-004). Before `1.0.0-rc.1`, a change can still remove a line of the list. After it, a change adds lines only. `16` §7.1 has the rule for files.
 - The station serves the matching UI build, so in normal operation client and server versions always match. A version mismatch (for example a page that stayed open during an update) triggers a reload prompt.
 
 ## 6. Performance requirements

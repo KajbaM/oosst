@@ -55,3 +55,16 @@ Priority: S (Should) · Milestone: - · Origin: `docs/archive/05-non-functional-
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the chunk writers record 90 minutes of aim records at 250 fps, the audio envelope at its nominal rate and one system performance record each second, with the default `storage.chunk_target_ms`
 - **THEN** the chunks take 50 000 000 bytes or less before compression
+
+### Requirement: NFR-DATA-004 The versions 1.x keep each public name
+Within a major version, the station SHALL keep each public name: the routes of the REST API, the commands, the requests and the messages of the live stream, the error codes, the setting keys with their choices, and the columns of the CSV files. The list `testdata/compatibility/v1.txt` SHALL have each of these names.
+
+Priority: M (Must) · Milestone: M9 · Ref: 16 §7.1, 17 §5
+
+#### Scenario: A name goes away
+- **WHEN** a change removes or renames a route, a command, a message, an error code, a setting key, a choice of a setting or a CSV column, and the list still has the former name (`crates/oosst-station/src/compatibility_tests.rs`)
+- **THEN** the test fails and shows each name that is gone
+
+#### Scenario: A new name
+- **WHEN** a change adds a name that the list does not have
+- **THEN** the test fails and shows the new name, so that a person checks it before the list gets it
