@@ -6,6 +6,7 @@ import {
   shot_table_columns_json,
 } from '../pkg/oosst_wasm';
 import { readRaw, writeRaw } from './viewSettings';
+import { fixed } from './decimalText';
 export interface AnalysisPreferences {
   control_ms: number;
   visible_metrics: string[];
@@ -100,10 +101,10 @@ export function useAnalysisPreferences() {
 }
 export function formatMetric(value: unknown, unit: string) {
   return typeof value === 'number' && Number.isFinite(value)
-    ? `${value.toFixed(unit === '%' ? 1 : 2)}${unit ? ` ${unit}` : ''}`
+    ? `${fixed(value, unit === '%' ? 1 : 2)}${unit ? ` ${unit}` : ''}`
     : '--';
 }
 /** A metric value without its unit (the unit is shown in the column header). */
 export function formatMetricValue(value: unknown, unit: string) {
-  return typeof value === 'number' && Number.isFinite(value) ? value.toFixed(unit === '%' ? 1 : 2) : '--';
+  return typeof value === 'number' && Number.isFinite(value) ? fixed(value, unit === '%' ? 1 : 2) : '--';
 }

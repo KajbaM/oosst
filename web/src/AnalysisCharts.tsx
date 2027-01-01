@@ -11,6 +11,7 @@ import type { Shot } from './types';
 import { canvasColor, chartColors, useShownTheme } from './theme';
 import { useChartChoice, useChartValue } from './chartChoices';
 import { axisNumbers, legendNumber } from './chartNumbers';
+import { fixed } from './decimalText';
 
 const CHART_KINDS = ['correlation', 'histogram', 'buckets', 'intervals'] as const;
 type ChartKind = (typeof CHART_KINDS)[number];
@@ -282,7 +283,7 @@ export default function AnalysisCharts({ shots, rows }: { shots: Shot[]; rows: M
       caption:
         correlation?.r != null
           ? t('charts.correlationCaption', {
-              r: correlation.r.toFixed(3),
+              r: fixed(correlation.r, 3),
               p: (correlation.p_value ?? 1).toFixed(3),
               n: correlation.n,
             })

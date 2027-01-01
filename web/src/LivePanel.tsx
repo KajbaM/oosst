@@ -3,6 +3,7 @@ import type { Shot } from './types';
 import { formatShotScore, useScoreMode } from './scoreMode';
 import { shotLabel } from './shotNumbers';
 import { t } from './i18n';
+import { fixed } from './decimalText';
 
 interface Props {
   controlMs: number;
@@ -13,7 +14,7 @@ interface Props {
 const CONTROL_CHOICES = [250, 500, 1000, 2000, 3000, 5000];
 
 function value(number: number | null | undefined, digits: number) {
-  return typeof number === 'number' && Number.isFinite(number) ? number.toFixed(digits) : '--';
+  return typeof number === 'number' && Number.isFinite(number) ? fixed(number, digits) : '--';
 }
 
 /** Distance in mm with precision suited to the magnitude (rifle vs pistol). */

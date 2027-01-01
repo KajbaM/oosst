@@ -7,6 +7,7 @@ import type { Snapshot } from '../types';
 import type { ToolSetup } from './SetupFields';
 import { NumberField, PageNumber, useToolNumber } from './toolFields';
 import { sightClicks } from './toolsModel';
+import { fixed } from '../decimalText';
 
 /** A number of a text field with any sign, else null. */
 function coordinate(text: string): number | null {
@@ -62,8 +63,8 @@ export default function SightTool({ disciplines, discipline, setDisciplineId }: 
       // The group is in nominal mm at the distance of the session's discipline.
       if (disciplines.some((item) => item.id === session.discipline_id))
         setDisciplineId(session.discipline_id!);
-      setX(group.mpi_x_mm.toFixed(1));
-      setY(group.mpi_y_mm.toFixed(1));
+      setX(fixed(group.mpi_x_mm, 1));
+      setY(fixed(group.mpi_y_mm, 1));
       setNotice(t('tools.sight.fromSession', { count: shots.length, title: session.title }));
     } catch (reason) {
       setNotice(errorMessage(reason));

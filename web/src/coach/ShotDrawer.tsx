@@ -14,6 +14,7 @@ import type { SeekRef } from '../useTraceReplay';
 import type { Shot } from '../types';
 import type { CoachPanelProps, ShotCommand } from './panels';
 import { useStateOf } from '../useStateOf';
+import { fixed } from '../decimalText';
 
 /** The name of the shot in the drawer: the display label, or the record number while deleted. */
 const drawerLabel = (shot: Shot) =>
@@ -106,7 +107,7 @@ export default function ShotDrawer({ context, selection }: CoachPanelProps) {
         <div>
           <dt>{t('coach.drawer.position')}</dt>
           <dd data-field="position">
-            {t('coach.drawer.positionValue', { x: shot.x_mm.toFixed(2), y: shot.y_mm.toFixed(2) })}
+            {t('coach.drawer.positionValue', { x: fixed(shot.x_mm, 2), y: fixed(shot.y_mm, 2) })}
           </dd>
         </div>
         <div>

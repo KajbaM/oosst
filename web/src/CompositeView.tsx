@@ -19,6 +19,7 @@ import { boolCodec, enumCodec, jsonCodec, useViewSetting } from './viewSettings'
 import { fitZoom } from './zoom';
 import './CompositeView.css';
 import { t } from './i18n';
+import { fixed } from './decimalText';
 
 type Scope = 'series' | 'session' | 'custom';
 const scopeCodec = enumCodec<Scope>(['series', 'session', 'custom']);
@@ -39,7 +40,7 @@ interface Props {
   target: Target | null;
 }
 
-const mm = (value: number | null | undefined) => (typeof value === 'number' ? value.toFixed(1) : '--');
+const mm = (value: number | null | undefined) => (typeof value === 'number' ? fixed(value, 1) : '--');
 
 /**
  * Composite (FR-COACH-003, docs/13 §5.2): the shots of series n, the

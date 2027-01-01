@@ -13,6 +13,7 @@ import { shotDirection } from './ShotSummary';
 import type { Shot } from './types';
 import { jsonCodec, useViewSetting } from './viewSettings';
 import './ShotTable.css';
+import { fixed } from './decimalText';
 
 /** Built-in columns; metric columns use the metric registry keys. */
 const BUILT_IN = [
@@ -221,12 +222,12 @@ const ShotTable = memo(function ShotTable({
       );
     if (key === 't') return (shot.t_us / 1_000_000).toFixed(2);
     if (key === 'ten') return shot.inner_ten ? 'X' : '--';
-    if (key === 'x') return shot.x_mm.toFixed(2);
-    if (key === 'y') return shot.y_mm.toFixed(2);
+    if (key === 'x') return fixed(shot.x_mm, 2);
+    if (key === 'y') return fixed(shot.y_mm, 2);
     const column = all.find((item) => item.key === key);
     const value = byNumber.get(shot.number)?.[key];
     if (typeof value === 'number' && Number.isFinite(value) && column?.decimals !== undefined)
-      return value.toFixed(column.decimals);
+      return fixed(value, column.decimals);
     return formatMetricValue(value, column?.unit ?? '');
   };
   return (

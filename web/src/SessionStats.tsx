@@ -16,10 +16,11 @@ import type { SessionSummary, Shot } from './types';
 import { t } from './i18n';
 import { useLatest } from './useLatest';
 import { useChartValue } from './chartChoices';
+import { fixed } from './decimalText';
 
 const NO_TICKS: readonly number[] = [];
 const NO_PHASES: SessionSummary['phases'] = [];
-const mm = (value: number | null | undefined) => (value == null ? '--' : value.toFixed(1));
+const mm = (value: number | null | undefined) => (value == null ? '--' : fixed(value, 1));
 const ringsText = (rings: { score: number; count: number }[]) =>
   rings
     .filter((ring) => ring.count > 0)

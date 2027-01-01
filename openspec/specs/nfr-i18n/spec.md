@@ -35,6 +35,10 @@ Priority: M (Must) · Milestone: - · Ref: 13 §10.3, 21 Q-I18N-2 · Origin: `do
 - **WHEN** the UI shows the time of a backup, a calibration version, a paired client or a session in a report
 - **THEN** it formats the time with `toLocaleString` of the browser locale
 
+#### Scenario: Value that rounds to zero
+- **WHEN** a position is −0.004 mm, and the view shows two decimals (`web/src/decimalText.test.ts`)
+- **THEN** the view shows `0.00`, without a minus sign
+
 ### Requirement: NFR-I18N-003 Adding a language needs no code changes (catalogue file only)
 A language SHALL be added with one catalogue file `web/src/locales/<code>.json` and no code change. A message that the catalogue does not have SHALL use the English text. Each browser SHALL select its language (`oosst.v1.view.ui.language`). Slovenian is planned.
 
