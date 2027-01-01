@@ -126,6 +126,10 @@ Priority: S (Should) · Milestone: M7 · Ref: 12 §6 · Origin: `docs/archive/04
 - **WHEN** the user saves a preset with 4000000000 windows, or with a duration above 24 h
 - **THEN** the station refuses it at once with 400 `invalid_args`, and the problem names the field and its limit
 
+#### Scenario: Another editor during a slow answer
+- **WHEN** the user saves a preset, presses Cancel before the answer of the station, and opens the editor of another preset (`web/src/librarySaves.test.tsx`)
+- **THEN** the late answer does not close the second editor, and the text in it stays; while a save runs, the fields of its editor take no change, and while the page reads a preset for the editor, the other Edit buttons are disabled
+
 ### Requirement: FR-MOD-006 Informative elimination-point markers in the final simulation
 In the final simulation, the engine SHALL emit the elimination points of docs/12 §5 as informative markers. The Live view and the series strip SHALL show a marker after each elimination point.
 

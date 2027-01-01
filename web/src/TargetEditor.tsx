@@ -176,7 +176,8 @@ export default function TargetEditor({
           ))}
         </div>
       </header>
-      <div className="target-editor-body">
+      {/* A change during the save would be lost: the editor closes after the answer. */}
+      <div className="target-editor-body" inert={busy}>
         {tab === 'form' ? (
           <div className="target-editor-form">
             <label>

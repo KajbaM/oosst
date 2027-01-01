@@ -11,6 +11,7 @@ import type { TargetDocument } from './targetForm';
 import { LOGICAL_SIZE, drawTargetFace, prepareCanvas } from './targetRenderer';
 import type { Target } from './types';
 import { forgetDraft, useDraft } from './useDraft';
+import { useLatest } from './useLatest';
 import { useLoad } from './useLoad';
 import './Library.css';
 
@@ -79,6 +80,7 @@ export default function TargetLibrary() {
   const list = useLoad<TargetRow[]>('/api/v1/targets', { read: readTargets });
   const targets = list.data;
   const [editing, setEditing] = useDraft<Editing | null>('targets.edit', null);
+  const open = useLatest(editing);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -103,7 +105,8 @@ export default function TargetLibrary() {
         body: JSON.stringify(mergePatch(editing.document as JsonObject, document as JsonObject)),
       });
     }
-    closeEditor();
+    // After Cancel, the editor can have another target.
+    if (open.current === editing) closeEditor();
     await list.reload();
   }
 
@@ -140,7 +143,7 @@ export default function TargetLibrary() {
     }, 'targets.importError');
   }
 
-  const open = (mode: Editing['mode'], row: TargetRow) =>
+  const openRow = (mode: Editing['mode'], row: TargetRow) =>
     openEditor({
       mode,
       id: row.id,
@@ -234,7 +237,7 @@ export default function TargetLibrary() {
                     className="button button-secondary"
                     aria-label={t('targets.copyLabel', { name: row.name })}
                     disabled={busy || editing !== null}
-                    onClick={() => open('copy', row)}
+                    onClick={() => openRow('copy', row)}
                   >
                     <Copy size={14} /> {t('targets.copy')}
                   </button>
@@ -252,7 +255,7 @@ export default function TargetLibrary() {
                       className="button button-secondary"
                       aria-label={t('targets.editLabel', { name: row.name })}
                       disabled={busy || editing !== null}
-                      onClick={() => open('edit', row)}
+                      onClick={() => openRow('edit', row)}
                     >
                       <Pencil size={14} /> {t('targets.edit')}
                     </button>
