@@ -199,6 +199,32 @@ mod tests {
 
     const SCENARIO: &str = include_str!("../../../../testdata/scenarios/basic_ap10.json");
 
+    /// The camera settings of each release load with each value: the scale,
+    /// the zero, the mode, the selected camera and the trace settings. Only
+    /// a unit test can compare them, because the simulator has its own.
+    #[test]
+    fn nfr_data_002_camera_settings_of_each_release_load_without_a_loss() {
+        let releases =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/releases");
+        let mut count = 0;
+        for entry in std::fs::read_dir(releases).expect("releases") {
+            let path = entry
+                .expect("entry")
+                .path()
+                .join("station-settings.v1.json");
+            let text = std::fs::read(&path).expect("camera settings");
+            let former: serde_json::Value = serde_json::from_slice(&text).expect("JSON");
+            let store = CameraSettingsStore::load_from(path.clone());
+            assert_eq!(store.load_error(), None, "{}", path.display());
+            let now = serde_json::to_value(store.snapshot()).expect("JSON");
+            for (name, value) in former.as_object().expect("object") {
+                assert_eq!(now[name], *value, "{name} in {}", path.display());
+            }
+            count += 1;
+        }
+        assert!(count >= 5, "{count} releases");
+    }
+
     #[test]
     fn fr_cap_007_simulated_controls_are_saved_and_reapplied_after_power_loss() {
         let scenario =
