@@ -154,6 +154,7 @@ const en = {
   'hub.range.notSent': 'Not sent: {reason}',
   'hub.range.noAnswer': 'No answer: {reason}',
   'hub.range.badAnswer': 'The hub gave an answer that is not a range answer.',
+  'names.same': '{name} (created {time})',
   'shooters.title': 'Shooters',
   'shooters.new': 'New shooter',
   'shooters.showArchived': 'Show archived shooters',

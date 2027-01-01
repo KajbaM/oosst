@@ -36,7 +36,8 @@ import SessionExport from './SessionExport';
 import SessionImport from './SessionImport';
 import { useAnalysisPreferences } from './analysisPreferences';
 import type { MetricCollection } from './analysisPreferences';
-import type { AimPoint, Shot, ShotKind } from './types';
+import { distinctName } from './nameOrder';
+import type { AimPoint, Shooter, Shot, ShotKind } from './types';
 import { shotFace, shotsOnFace } from './sessionFace';
 import { useRecordedRenderers, useRecordedShot } from './recordedShot';
 import { scrollRowIntoArea } from './scrollRow';
@@ -136,11 +137,16 @@ export default function HistoryView({
   const [tab, setTab] = useViewSetting<HistoryTab>('history', 'tab', HISTORY_TABS, 'sessions');
   // Without the names, the filters show the ids.
   // An import can add a shooter, so the names have the revision of the list.
-  const shooters = useLoad<{ shooters: Named[] }>('/api/v1/shooters?include_archived=true', {
+  const shooters = useLoad<{ shooters: Shooter[] }>('/api/v1/shooters?include_archived=true', {
     revision: reload,
   }).data?.shooters;
   const disciplines = useLoad<{ disciplines: Named[] }>('/api/v1/disciplines').data?.disciplines;
   const shooterNames = useMemo(() => nameMap(shooters), [shooters]);
+  // The filter tells two shooters with the same name apart.
+  const shooterLabels = useMemo(
+    () => new Map(shooters?.map((shooter, _, all) => [shooter.id, distinctName(shooter, all)])),
+    [shooters],
+  );
   const disciplineNames = useMemo(() => nameMap(disciplines), [disciplines]);
   const exportSession = (session: SessionDetail) => ({
     snapshot: session.snapshot,
@@ -502,7 +508,7 @@ export default function HistoryView({
           onScope={setScope}
           filter={filter}
           onFilter={setFilter}
-          shooterNames={shooterNames}
+          shooterNames={shooterLabels}
           disciplineNames={disciplineNames}
           scoreMode={scoreMode}
           onOpen={openFromList}

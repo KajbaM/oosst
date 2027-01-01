@@ -6,7 +6,7 @@ import { t } from './i18n';
 import type { Shooter, ShooterSide } from './types';
 import { useDraft } from './useDraft';
 import { useLoad } from './useLoad';
-import { byName } from './nameOrder';
+import { byName, distinctName } from './nameOrder';
 import './ShooterProfiles.css';
 
 /** Form values of a new or edited shooter. */
@@ -213,79 +213,82 @@ export default function ShooterProfiles() {
         <div className="settings-empty">{t('shooters.empty')}</div>
       ) : (
         <ul className="shooter-list" aria-label={t('shooters.listLabel')}>
-          {visible.map((shooter) => (
-            <li key={shooter.id} className={shooter.archived ? 'shooter-row archived' : 'shooter-row'}>
-              <div className="shooter-identity">
-                <strong>{shooter.name}</strong>
-                {shooter.archived && <span className="shooter-tag">{t('shooters.archivedTag')}</span>}
-                <span className="shooter-meta">
-                  {shooter.birth_year === null
-                    ? t('shooters.summary', {
-                        hand: sideLabel(shooter.handedness),
-                        eye: sideLabel(shooter.dominant_eye),
-                      })
-                    : t('shooters.summaryYear', {
-                        hand: sideLabel(shooter.handedness),
-                        eye: sideLabel(shooter.dominant_eye),
-                        year: shooter.birth_year,
-                      })}
-                </span>
-                {shooter.notes && <span className="shooter-meta">{shooter.notes}</span>}
-              </div>
-              {deleting === shooter.id ? (
-                <DeleteConfirm
-                  question={t('shooters.deleteConfirm', { name: shooter.name })}
-                  cancelText={t('shooters.cancel')}
-                  confirmText={t('shooters.deleteYes')}
-                  busy={busy}
-                  onCancel={() => setDeleting(null)}
-                  onConfirm={() => void remove(shooter)}
-                />
-              ) : (
-                <div className="shooter-actions">
-                  <button
-                    type="button"
-                    className="button button-secondary"
-                    aria-label={t('shooters.editLabel', { name: shooter.name })}
-                    disabled={busy || form !== null}
-                    onClick={() => edit(shooter)}
-                  >
-                    <Pencil size={14} /> {t('shooters.edit')}
-                  </button>
-                  {shooter.archived ? (
-                    <button
-                      type="button"
-                      className="button button-secondary"
-                      aria-label={t('shooters.restoreLabel', { name: shooter.name })}
-                      disabled={busy}
-                      onClick={() => setArchived(shooter, false)}
-                    >
-                      <ArchiveRestore size={14} /> {t('shooters.restore')}
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      className="button button-secondary"
-                      aria-label={t('shooters.archiveLabel', { name: shooter.name })}
-                      disabled={busy}
-                      onClick={() => setArchived(shooter, true)}
-                    >
-                      <Archive size={14} /> {t('shooters.archive')}
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="button button-secondary"
-                    aria-label={t('shooters.deleteLabel', { name: shooter.name })}
-                    disabled={busy || form !== null}
-                    onClick={() => setDeleting(shooter.id)}
-                  >
-                    <Trash2 size={14} /> {t('shooters.delete')}
-                  </button>
+          {visible.map((shooter) => {
+            const name = distinctName(shooter, visible);
+            return (
+              <li key={shooter.id} className={shooter.archived ? 'shooter-row archived' : 'shooter-row'}>
+                <div className="shooter-identity">
+                  <strong>{name}</strong>
+                  {shooter.archived && <span className="shooter-tag">{t('shooters.archivedTag')}</span>}
+                  <span className="shooter-meta">
+                    {shooter.birth_year === null
+                      ? t('shooters.summary', {
+                          hand: sideLabel(shooter.handedness),
+                          eye: sideLabel(shooter.dominant_eye),
+                        })
+                      : t('shooters.summaryYear', {
+                          hand: sideLabel(shooter.handedness),
+                          eye: sideLabel(shooter.dominant_eye),
+                          year: shooter.birth_year,
+                        })}
+                  </span>
+                  {shooter.notes && <span className="shooter-meta">{shooter.notes}</span>}
                 </div>
-              )}
-            </li>
-          ))}
+                {deleting === shooter.id ? (
+                  <DeleteConfirm
+                    question={t('shooters.deleteConfirm', { name })}
+                    cancelText={t('shooters.cancel')}
+                    confirmText={t('shooters.deleteYes')}
+                    busy={busy}
+                    onCancel={() => setDeleting(null)}
+                    onConfirm={() => void remove(shooter)}
+                  />
+                ) : (
+                  <div className="shooter-actions">
+                    <button
+                      type="button"
+                      className="button button-secondary"
+                      aria-label={t('shooters.editLabel', { name })}
+                      disabled={busy || form !== null}
+                      onClick={() => edit(shooter)}
+                    >
+                      <Pencil size={14} /> {t('shooters.edit')}
+                    </button>
+                    {shooter.archived ? (
+                      <button
+                        type="button"
+                        className="button button-secondary"
+                        aria-label={t('shooters.restoreLabel', { name })}
+                        disabled={busy}
+                        onClick={() => setArchived(shooter, false)}
+                      >
+                        <ArchiveRestore size={14} /> {t('shooters.restore')}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="button button-secondary"
+                        aria-label={t('shooters.archiveLabel', { name })}
+                        disabled={busy}
+                        onClick={() => setArchived(shooter, true)}
+                      >
+                        <Archive size={14} /> {t('shooters.archive')}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="button button-secondary"
+                      aria-label={t('shooters.deleteLabel', { name })}
+                      disabled={busy || form !== null}
+                      onClick={() => setDeleting(shooter.id)}
+                    >
+                      <Trash2 size={14} /> {t('shooters.delete')}
+                    </button>
+                  </div>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
 
