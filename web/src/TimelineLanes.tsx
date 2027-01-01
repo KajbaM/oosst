@@ -10,7 +10,7 @@ import type { Playhead } from './playhead';
 import { useLatest } from './useLatest';
 import { useStateOf } from './useStateOf';
 import { TAP_SLOP_PX } from './zoom';
-import { axisNumbers, legendNumber } from './chartNumbers';
+import { axisNumbers, legendNumber, stepNumbers } from './chartNumbers';
 
 /** One zoom step of the buttons and the wheel. */
 const ZOOM_STEP = 0.8;
@@ -149,7 +149,7 @@ function LanePlot({
           {
             stroke: chartColors().axis,
             grid: { show: false },
-            values: (_plot, values) => values.map((value) => value.toFixed(2)),
+            values: stepNumbers(),
           },
           {
             label: lane.unit,

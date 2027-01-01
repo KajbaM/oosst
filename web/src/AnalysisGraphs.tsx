@@ -13,7 +13,7 @@ import { historyLanes, type Lane, type Range, type ShotAudio } from './laneData'
 import { canvasColor, chartColors, useShownTheme } from './theme';
 import type { Playhead } from './playhead';
 import { useLatest } from './useLatest';
-import { legendNumber } from './chartNumbers';
+import { legendNumber, stepNumbers } from './chartNumbers';
 
 interface PlotData {
   x: number[];
@@ -58,13 +58,13 @@ function Chart({
             label: xLabel,
             stroke: chartColors().axis,
             grid: { show: false },
-            values: (_plot, values) => values.map((value) => value.toFixed(1)),
+            values: stepNumbers(),
           },
           {
             label: yLabel,
             stroke: chartColors().axis,
             grid: { stroke: chartColors().grid, width: 1 },
-            values: (_plot, values) => values.map((value) => (scoreAxis ? value / 10 : value).toFixed(1)),
+            values: stepNumbers(scoreAxis ? 10 : 1, scoreAxis ? 1 : 0),
           },
         ],
         series: [

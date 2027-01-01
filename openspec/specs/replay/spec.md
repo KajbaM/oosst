@@ -251,6 +251,10 @@ Priority: M (Must) · Milestone: M8 · Ref: 13 §6.3 · Origin: `docs/archive/04
 - **WHEN** the browser has German texts, and the user opens the Charts panel (`web/e2e/analysisCharts.spec.ts`)
 - **THEN** the axes and the legend have a decimal point and no separator of the thousands, as all other numbers of the page
 
+#### Scenario: Ticks of 0.25 s
+- **WHEN** the time axis of a graph has a tick at each 0.25 s (`web/src/chartNumbers.test.ts`)
+- **THEN** the labels are `-0.50`, `-0.25`, `0.00` and `0.25`: each label shows its value without a round-off
+
 #### Scenario: Too few shots for a correlation
 - **WHEN** the scope has fewer valid shots than `analysis.min_n_correlation`
 - **THEN** the scatter shows the points without a regression line, and the caption says that at least that number of shots is needed
