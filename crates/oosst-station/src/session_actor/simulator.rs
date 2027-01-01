@@ -43,12 +43,11 @@ impl Actor {
     }
 
     fn advance_episodes(&mut self) {
-        let trace_start = self.trace_gate.episode_start_us();
         let now = self.clock_us;
         let changes = self
             .episodes
             .as_mut()
-            .map(|tracker| tracker.advance(now, trace_start))
+            .map(|tracker| tracker.advance(now))
             .unwrap_or_default();
         self.emit_episode_changes(changes);
     }
