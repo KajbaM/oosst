@@ -281,6 +281,7 @@ pub fn check_file(path: &Path) -> Result<String, String> {
     if version == 0 || application != schema::APPLICATION_ID {
         return Err(not_a_session_file());
     }
+    file_values::check_header(&connection, path, version)?;
     file_values::check_values(&connection)?;
     schema::migrate_copy(&mut connection, version)?;
     file_values::check_chunks(&connection)?;
@@ -297,6 +298,7 @@ pub fn check_file(path: &Path) -> Result<String, String> {
     match ids.as_slice() {
         [id] => match super::stored::read(&connection, id) {
             Ok(Some(snapshot)) => file_values::check_faces(&snapshot)
+                .and_then(|()| file_values::check_shots(&connection, id, &snapshot))
                 .and_then(|()| file_values::check_frame(&connection, id))
                 .map(|()| id.clone()),
             Ok(None) => Err(refused("the file has no session")),

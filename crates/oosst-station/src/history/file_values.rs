@@ -8,9 +8,11 @@
 
 use super::{aim, archive::quoted, archive::refused, error};
 use crate::Snapshot;
+use oosst_core::session_stats::SessionShot;
 use rusqlite::types::ValueRef;
 use rusqlite::Connection;
 use serde::de::{Deserialize, Deserializer, Error, MapAccess, SeqAccess, Visitor};
+use std::{io::Read, path::Path};
 
 /// The largest number of a session file, 2^53. A browser reads each integer
 /// up to it exactly. As a time in µs, it is 285 years, and the station can
@@ -193,6 +195,56 @@ pub(super) fn check_values(connection: &Connection) -> Result<(), String> {
     Ok(())
 }
 
+/// Refuses a file with a damaged header. `PRAGMA integrity_check` does not
+/// read these fields:
+///
+/// - The write version (byte 18): SQLite reads the file, but each write fails.
+/// - The text encoding (bytes 56 to 59): SQLite reads the file, but cannot
+///   attach it to the library, which is UTF-8 (1).
+/// - The schema version: the migration would do its steps again, or would
+///   leave out the missing ones.
+pub(super) fn check_header(
+    connection: &Connection,
+    path: &Path,
+    version: u32,
+) -> Result<(), String> {
+    let unreadable = |problem| refused(&error(problem));
+    let mut header = [0; 100];
+    std::fs::File::open(path)
+        .and_then(|mut file| file.read_exact(&mut header))
+        .map_err(error)?;
+    // The migration writes one row for each version. A file of version 1
+    // can have no table or no row.
+    let table: bool = connection
+        .query_row(
+            "SELECT count(*)>0 FROM sqlite_master WHERE type='table' AND name='schema_migration'",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(unreadable)?;
+    let migrated: Option<u32> = if table {
+        connection
+            .query_row("SELECT max(version) FROM schema_migration", [], |row| {
+                row.get(0)
+            })
+            .map_err(unreadable)?
+    } else {
+        None
+    };
+    let field = if !matches!(header[18], 1 | 2) {
+        "write version"
+    } else if header[56..60] != [0, 0, 0, 1] {
+        "text encoding"
+    } else if migrated.unwrap_or(1) != version {
+        "schema version"
+    } else {
+        return Ok(());
+    };
+    Err(refused(&format!(
+        "the file is damaged: wrong {field} in the header. Export the session again from History"
+    )))
+}
+
 /// Refuses a session with a frame size of its samples that the recompute
 /// cannot read.
 pub(super) fn check_frame(connection: &Connection, id: &str) -> Result<(), String> {
@@ -204,6 +256,42 @@ pub(super) fn check_frame(connection: &Connection, id: &str) -> Result<(), Strin
             Export the session again from History"
             ))
         })
+}
+
+/// Refuses a session with a shot that the statistics cannot read, for
+/// example a shot number above 32 bits, and a phase with such an index.
+/// The station and the UI give each shot to the core in this form.
+pub(super) fn check_shots(
+    connection: &Connection,
+    id: &str,
+    snapshot: &Snapshot,
+) -> Result<(), String> {
+    let damaged = |place: &str, problem: &str| {
+        refused(&format!(
+            "the file is damaged: {place} has a wrong value ({problem}). \
+            Export the session again from History"
+        ))
+    };
+    for shot in &snapshot.shots {
+        serde_json::to_value(shot)
+            .and_then(serde_json::from_value::<SessionShot>)
+            .map_err(|problem| damaged("shot.snapshot_json", &error(problem)))?;
+    }
+    // The reads and the recompute use the control time of the metrics.
+    let control_ms = super::correction::stored_control_ms(snapshot);
+    super::stored_metric_params(connection, id, control_ms)
+        .map_err(|problem| damaged("shot.snapshot_json", &problem))?;
+    let wrong: bool = connection
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM phase WHERE \"index\" NOT BETWEEN 0 AND ?1)",
+            [u32::MAX],
+            |row| row.get(0),
+        )
+        .map_err(|problem| refused(&error(problem)))?;
+    if wrong {
+        return Err(damaged("phase.index", "not from 0 to 2^32 - 1"));
+    }
+    Ok(())
 }
 
 /// Refuses a session with a wrong target definition of a target swap. The
