@@ -244,6 +244,10 @@ Priority: S (Should) · Milestone: M8 · Ref: 13 §6.1 · Origin: `docs/archive/
 - **WHEN** the user selects "Replay episode 2"
 - **THEN** the target shows the trace of the second episode of the list without a shot marker, and Play, step and seek work as for a shot
 
+#### Scenario: Heading of an episode
+- **WHEN** the target shows a non-shot episode (`web/src/historySession.test.tsx`)
+- **THEN** the heading of the replay is "Non-shot episode replay", and the button "Shot group" is not pressed
+
 #### Scenario: Back to a shot
 - **WHEN** the user then selects a shot in the shot table, "Shot group", or the previous or next shot
 - **THEN** the target shows that shot or the group, and no episode is selected

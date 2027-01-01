@@ -23,6 +23,7 @@ export default function HistoryReplay({
   detail,
   target,
   shotNumber,
+  episodeShown,
   selectedShot,
   shot,
   counted,
@@ -47,6 +48,8 @@ export default function HistoryReplay({
   /** The face of the selected shot. */
   target: Target;
   shotNumber: number | null;
+  /** The target shows a non-shot episode (FR-REP-005). */
+  episodeShown: boolean;
   /** The selected shot, if it is not deleted. */
   selectedShot: Shot | undefined;
   /** The recorded data of the selected shot. */
@@ -90,7 +93,7 @@ export default function HistoryReplay({
             ? t('history.shotReplay', {
                 recordLabel: recordLabel(detail.snapshot.shots, shotNumber, false),
               })
-            : t('history.sessionShotGroup')}
+            : t(episodeShown ? 'history.episodeReplay' : 'history.sessionShotGroup')}
         </h3>
         {correctable && selectedShot && !correctionPoint && (
           <button

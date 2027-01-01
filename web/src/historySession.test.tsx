@@ -127,3 +127,33 @@ it('fr_rep_001_a_session_with_deleted_shots_only_opens_with_its_group', async ()
   expect(host.querySelector('tr.selected')).toBeNull();
   expect(heading()).toBe('Session shot group');
 });
+
+const button = (name: string) =>
+  [...host.querySelectorAll('button')].find(
+    (item) => item.textContent?.trim() === name || item.getAttribute('aria-label') === name,
+  )!;
+
+it('fr_rep_005_the_replay_of_an_episode_is_not_the_shot_group', async () => {
+  const hold = { hold_mr_mm: 2, hold_ratio_pct: 50, hold_freq_hz: 1 };
+  seen.episodes = [
+    {
+      id: 'e',
+      number: 4,
+      t_start_us: 1_000_000,
+      t_end_us: 4_000_000,
+      shot_id: null,
+      target_id: 'issf_10m_air_pistol',
+      kind: 'non_shot',
+      stored: 1,
+      metrics: { duration_s: 3, control_ms: 1000, last: hold, steadiest: hold, whole: hold },
+    },
+  ];
+  await open();
+  const group = () => button('Shot group').getAttribute('aria-pressed');
+  act(() => button('Replay episode 1').click());
+  expect(heading()).toBe('Non-shot episode replay');
+  expect(group()).toBe('false');
+  act(() => button('Shot group').click());
+  expect(heading()).toBe('Session shot group');
+  expect(group()).toBe('true');
+});
