@@ -204,6 +204,10 @@ Priority: C (Could) · Milestone: - · Ref: 13 §5.4, 13 §6.5 · Origin: change
 - **WHEN** the view has more than one event
 - **THEN** the user selects the event of the image
 
+#### Scenario: New event while the dialog is open
+- **WHEN** a lane gets the first result of another event while the dialog shows the event "Pistol" (`web/src/hub/ResultsImageDialog.test.tsx`)
+- **THEN** the image still shows the event "Pistol"
+
 ### Requirement: FR-HUB-019 Range hub on a tablet and a phone
 On a touch screen (`pointer: coarse`), each interactive control of the hub SHALL have a hit target of 44 px or more in width and height. The page SHALL have no horizontal scroll from a width of 390 px.
 
