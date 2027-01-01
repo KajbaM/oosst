@@ -116,6 +116,10 @@ Priority: M (Must) · Milestone: M7 · Ref: 13 §5.2 · Origin: `docs/archive/04
 - **WHEN** the session changes from a session with the note "flinch" to a session without notes (`web/src/viewLoads.test.tsx`)
 - **THEN** no render of the new session shows the note "flinch"
 
+#### Scenario: Lost connection
+- **WHEN** a client loses its connection while it shows the note "flinch", and gets a new connection later (`web/src/viewLoads.test.tsx`)
+- **THEN** the client shows the note "flinch" without an interruption, and reads the notes again after the new connection
+
 ### Requirement: FR-COACH-006 Sound event log panel with promote and reject
 The Coach view SHALL have a sound event log panel. Each row SHALL show the decision, the reason, the level, the similarity and a mini waveform, newest first. The panel SHALL let the user promote a rejected event and reject an accepted shot (FR-SHOT-011).
 

@@ -378,4 +378,32 @@ describe('FR-COACH-005 the notes of a session', () => {
     expect(renders).not.toContain('b: flinch');
     expect(renders.at(-1)).toBe('b: ');
   });
+
+  it('fr_coach_005_a_lost_connection_keeps_the_notes', async () => {
+    const renders: string[] = [];
+    function Probe({ connection }: { connection: number }) {
+      const { notes } = useSessionNotes('a', connection);
+      renders.push(notes.map((note) => note.text).join());
+      return null;
+    }
+    const path = '/api/v1/sessions/a/annotations';
+    const note = { id: 'n', session_id: 'a', shot_id: null, shot_number: null, t_us: 1, created_utc: '' };
+    let text = 'flinch';
+    await show(<Probe connection={-1} />, () => [
+      { ...note, text, author_role: 'coach', client_name: 'tablet' },
+    ]);
+    expect(requests).toEqual([]);
+    await show(<Probe connection={0} />);
+    expect(renders.at(-1)).toBe('flinch');
+    renders.length = 0;
+    await show(<Probe connection={-1} />);
+    await wait(60_000);
+    expect(count(path)).toBe(1);
+    // Another client changed the note while this client had no connection.
+    text = 'late';
+    await show(<Probe connection={1} />);
+    expect(count(path)).toBe(2);
+    expect(renders.at(-1)).toBe('late');
+    expect(new Set(renders)).toEqual(new Set(['flinch', 'late']));
+  });
 });
