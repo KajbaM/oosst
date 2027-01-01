@@ -56,7 +56,7 @@ State on 2027-01-01: 0 of 239 Must requirements and 0 of 132 Should requirements
 
 ### 3.2 Work without special hardware
 
-- [ ] 3.2.1 Update from each published release (`release-upgrade-fixtures`): libraries, settings and session files that the binaries of 0.8.0 to 0.10.0 made. Verify: a CI test opens them with the current station, and all data and settings are the same. The test fails when a release has no data set.
+- [x] 3.2.1 Update from each published release (`release-upgrade-fixtures`): libraries, settings and session files that the binaries of 0.8.0 to 0.10.0 made. Verify: a CI test opens them with the current station, and all data and settings are the same. The test fails when a release has no data set.
 - [ ] 3.2.2 Random tests in the repository and in the Nightly (`nightly-random-tests`): REST, live messages, session files, hub with 3 lanes and sudden ends, clicks with 1 and 3 browsers, roles. Verify: each kind runs each night with a new seed, and an injected fault makes it fail.
 - [ ] 3.2.3 Report of the retries: `tools/ci/retries.py` (done on 2027-01-01) lists each test that passed only on the retry in the last CI runs. Verify: the list for the last 100 runs is in the release notes of the candidate.
 - [x] 3.2.4 Missed shot under load: `fr_coach_008_mpi_zero_command_stores_an_mpi_version` sometimes missed a shot. Cause: a pause of the camera of 100 ms at the shot rejected it (`shot-in-missing-frames`, FR-SHOT-017). Verified on 2027-01-01 with one recording of 4 shots: with such a pause the former station stored 0 shots, and the corrected station stored 4.
