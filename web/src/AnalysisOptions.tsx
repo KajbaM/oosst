@@ -5,6 +5,7 @@ import {
   metricDefinitions,
   metricPresets,
   presetOf,
+  shownUnit,
   useAnalysisPreferences,
 } from './analysisPreferences';
 import { t, type MessageKey } from './i18n';
@@ -107,7 +108,7 @@ export default function AnalysisOptions() {
                   })
                 }
               />
-              {metric.label} {metric.unit && `(${metric.unit})`}
+              {metric.label} {shownUnit(metric.unit) && `(${shownUnit(metric.unit)})`}
             </label>
           ))}
         </div>

@@ -1,6 +1,11 @@
 import { useMemo } from 'react';
 import { group_summary_json, session_statistics_json } from '../pkg/oosst_wasm';
-import { formatMetric, metricDefinitions, type MetricCollection } from './analysisPreferences';
+import {
+  formatMetric,
+  formatMetricValue,
+  metricDefinitions,
+  type MetricCollection,
+} from './analysisPreferences';
 import { t } from './i18n';
 import type { SessionStatistics, TraceGroupStatistics } from './sessionStatistics';
 import { resultShots, seriesShots, seriesTitle, type Phases } from './shotNumbers';
@@ -115,10 +120,10 @@ export function MetricAveragesTable({
                 <td>{definition?.label ?? metric.key}</td>
                 <td>
                   {formatMetric(metric.mean, unit)}
-                  {metric.sd !== null && <small> ± {formatMetric(metric.sd, '')}</small>}
+                  {metric.sd !== null && <small> ± {formatMetricValue(metric.sd, unit)}</small>}
                 </td>
                 <td>
-                  {formatMetric(metric.min, '')} – {formatMetric(metric.max, '')}
+                  {formatMetricValue(metric.min, unit)} – {formatMetricValue(metric.max, unit)}
                 </td>
                 <td>{metric.n}</td>
               </tr>
