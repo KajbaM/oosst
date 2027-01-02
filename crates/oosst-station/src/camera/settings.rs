@@ -7,6 +7,8 @@ use std::collections::BTreeMap;
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(default)]
 pub struct CameraSettings {
+    /// Only for the change to the settings document: a station of 0.10.0 or
+    /// older kept `trace.outside_hold_ms` here.
     pub trace: oosst_core::trace::TraceSettings,
     pub schema_version: u32,
     pub selected_device_id: Option<String>,

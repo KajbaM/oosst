@@ -7,7 +7,7 @@ use super::{
     StoredJob,
 };
 use crate::{history, ServerEvent};
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::{collections::VecDeque, ops::ControlFlow, sync::Arc, time::Duration};
 use tokio::{
     sync::{broadcast, mpsc, oneshot},
@@ -247,17 +247,9 @@ async fn run_command(
             actor.gap_break_us = gap_break_us;
             actor.trace_gate.set_gap_break_us(gap_break_us);
         }
-        Command::AppSettings(settings) => actor.settings = settings,
-        Command::TraceSettings { settings, reply } => {
-            actor.refresh_clock();
-            actor.trace_gate.advance(actor.clock_us);
-            let result = actor.trace_gate.set_settings(settings);
-            if result.is_ok() {
-                actor.trace_settings = settings;
-                let t_us = actor.clock_us;
-                actor.emit("trace_settings", "state", t_us, json!(settings));
-            }
-            let _ = reply.send(result);
+        Command::AppSettings(settings) => {
+            actor.use_trace_hold(settings.trace.outside_hold_ms);
+            actor.settings = settings;
         }
         Command::TrackingLost => actor.tracking_lost(),
         Command::CameraSample(sample) => actor.camera_sample(sample),

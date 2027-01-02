@@ -131,3 +131,79 @@ async fn fr_shot_013_a_threshold_that_is_not_stored_does_not_change_the_capture(
     drop(rig);
     let _ = std::fs::remove_dir_all(folder);
 }
+
+/// The state of `rig` with the camera settings file `path`.
+fn with_camera_file(rig: &ManualRig, path: &std::path::Path) -> AppState {
+    let camera = camera::CameraSettingsStore::load_from(path.to_owned());
+    AppState {
+        camera_settings: Arc::new(camera),
+        ..rig.state.clone()
+    }
+}
+
+/// FR-SET-001 "Hold time of the trace": both routes change one value.
+#[tokio::test]
+async fn fr_set_001_both_routes_change_the_hold_time() {
+    let rig = manual_rig();
+    let state = &rig.state;
+    let hold = || async {
+        let Json(answer) = crate::settings_api::trace_settings(State(state.clone())).await;
+        let document = state.app_settings.current().trace.outside_hold_ms;
+        assert_eq!(answer.outside_hold_ms, document);
+        let Json(camera) = crate::settings_api::settings(State(state.clone())).await;
+        assert_eq!(camera["trace"]["outside_hold_ms"], document);
+        document
+    };
+    let put = |value: u32| {
+        let request = json!({"outside_hold_ms": value});
+        let request = serde_json::from_value(request).expect("request");
+        crate::settings_api::update_trace_settings(State(state.clone()), Json(request))
+    };
+    assert_eq!(hold().await, 1500);
+    assert_eq!(put(2000).await.expect("put").outside_hold_ms, 2000);
+    assert_eq!(hold().await, 2000);
+    let (status, _) = put(99).await.expect_err("below the minimum");
+    assert_eq!(status, axum::http::StatusCode::BAD_REQUEST);
+    assert_eq!(hold().await, 2000);
+    let patch = json!({"trace": {"outside_hold_ms": 3000}});
+    crate::equipment_api::patch_settings(state, patch)
+        .await
+        .expect("patch");
+    assert_eq!(hold().await, 3000);
+    let folder = rig.folder.clone();
+    drop(rig);
+    let _ = std::fs::remove_dir_all(folder);
+}
+
+/// FR-SET-001 "Hold time of an older station": the value moves from the
+/// camera settings file of 0.10.0 to the settings document, one time only.
+#[tokio::test]
+async fn fr_set_001_the_hold_time_of_an_older_station_moves_one_time() {
+    let rig = manual_rig();
+    let path = rig.folder.join("station-settings.v1.json");
+    let released = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../testdata/releases/0.10.0/station-settings.v1.json"
+    );
+    std::fs::copy(released, &path).expect("camera file");
+    let state = with_camera_file(&rig, &path);
+    crate::equipment_api::start(&state).await.expect("start");
+    assert_eq!(state.app_settings.base().trace.outside_hold_ms, 2200);
+    let stored = std::fs::read(rig.folder.join("app-settings.json")).expect("settings file");
+    let stored: serde_json::Value = serde_json::from_slice(&stored).expect("json");
+    assert_eq!(stored["settings"]["trace"]["outside_hold_ms"], 2200);
+
+    // The user goes back to the default. The next start keeps it.
+    let reset = json!({"trace": {"outside_hold_ms": null}});
+    crate::equipment_api::patch_settings(&state, reset)
+        .await
+        .expect("reset");
+    let state = with_camera_file(&rig, &path);
+    crate::equipment_api::start(&state)
+        .await
+        .expect("second start");
+    assert_eq!(state.app_settings.current().trace.outside_hold_ms, 1500);
+    let folder = rig.folder.clone();
+    drop((rig, state));
+    let _ = std::fs::remove_dir_all(folder);
+}

@@ -26,7 +26,7 @@ const DROP_POINTS: usize = 1_000;
 /// when `trace.outside_hold_ms` is short (FR-TRK-002, docs/08 §7).
 pub const SHOT_DECISION_US: i64 = 300_000;
 
-#[derive(Clone, Copy, Deserialize, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
 #[serde(default)]
 pub struct TraceSettings {
     pub outside_hold_ms: u32,

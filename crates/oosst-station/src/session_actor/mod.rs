@@ -145,6 +145,8 @@ pub struct Actor {
     /// The camera frames that are not in `recorded_points` (A9).
     pub(crate) recorded_frames: Vec<history::RecordedFrame>,
     pub(crate) trace_settings: oosst_core::trace::TraceSettings,
+    /// The clients got `trace_settings` (docs/17 §4.2).
+    trace_settings_sent: bool,
     pub(crate) trace_gate: oosst_core::trace::LiveTrace,
     gap_break_us: Option<i64>,
     settings: Arc<Settings>,
@@ -300,6 +302,7 @@ impl Actor {
             recorded_points: Vec::new(),
             recorded_frames: Vec::new(),
             trace_settings: oosst_core::trace::TraceSettings::default(),
+            trace_settings_sent: false,
             trace_gate: oosst_core::trace::LiveTrace::default(),
             gap_break_us: None,
             settings: Arc::new(Settings::default()),
@@ -414,6 +417,26 @@ impl Actor {
                 .unwrap_or_default()
                 .as_micros() as i64,
         )
+    }
+
+    /// Uses the value of `trace.outside_hold_ms`, also in the running
+    /// session, and tells it to the clients (FR-TRK-002, docs/17 §4.2).
+    fn use_trace_hold(&mut self, outside_hold_ms: u32) {
+        let settings = oosst_core::trace::TraceSettings { outside_hold_ms };
+        let equal = self.trace_settings.outside_hold_ms == outside_hold_ms;
+        if equal && self.trace_settings_sent {
+            return;
+        }
+        self.refresh_clock();
+        self.trace_gate.advance(self.clock_us);
+        if let Err(error) = self.trace_gate.set_settings(settings) {
+            // The settings document has only valid values.
+            tracing::error!(%error, "trace.outside_hold_ms refused");
+            return;
+        }
+        self.trace_settings = settings;
+        self.trace_settings_sent = true;
+        self.emit("trace_settings", "state", self.clock_us, json!(settings));
     }
 
     /// Advances the session clock and the engine to now.

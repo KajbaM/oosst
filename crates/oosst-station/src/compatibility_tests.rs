@@ -35,10 +35,27 @@ fn sources(folder: &Path, into: &mut Vec<String>) {
             sources(&path, into);
         } else if name.ends_with(".rs") {
             let text = std::fs::read_to_string(&path).expect("source");
-            let product = text.split("#[cfg(test)]\nmod ").next().unwrap_or_default();
-            into.push(product.to_owned());
+            into.push(without_tests(&text));
         }
     }
+}
+
+/// The text without its test modules. A module in a file of its own
+/// (`mod tests;`) can stand at the start of the text, and product code
+/// comes after it. A module in braces is the end of the text.
+fn without_tests(text: &str) -> String {
+    let mut parts = text.split("#[cfg(test)]\nmod ");
+    let mut product = parts.next().unwrap_or_default().to_owned();
+    for part in parts {
+        let Some((name, rest)) = part.split_once([';', '{']) else {
+            break;
+        };
+        if part[name.len()..].starts_with('{') {
+            break;
+        }
+        product.push_str(rest);
+    }
+    product
 }
 
 /// The text literals directly after `marker`, or after its first argument.

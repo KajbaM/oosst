@@ -323,37 +323,55 @@ fn fr_shot_004_trace_must_leave_and_return_before_another_shot() {
     assert_eq!(actor.snapshot.rejections.get("not_aiming"), Some(&3));
 }
 
+/// FR-SET-001 "Hold time of the trace": the actor takes the value from the
+/// settings document and tells it to the clients when it changes.
 #[tokio::test]
-async fn fr_live_002_trace_settings_are_validated_and_broadcast() {
+async fn fr_live_002_trace_settings_are_broadcast() {
     let (commands, receiver) = mpsc::channel(8);
     let (events, mut subscriber) = broadcast::channel(16);
     let actor = tokio::spawn(run_actor(receiver, events));
-    let (reply, result) = oneshot::channel();
-    commands
-        .send(Command::TraceSettings {
-            settings: oosst_core::trace::TraceSettings {
-                outside_hold_ms: 2000,
-            },
-            reply,
-        })
-        .await
-        .expect("settings command");
-    result.await.expect("reply").expect("settings accepted");
-    let event = subscriber.recv().await.expect("settings event");
-    assert_eq!(event.kind, "trace_settings");
-    assert_eq!(event.data["outside_hold_ms"], 2000);
-    let (reply, result) = oneshot::channel();
-    commands
-        .send(Command::TraceSettings {
-            settings: oosst_core::trace::TraceSettings { outside_hold_ms: 0 },
-            reply,
-        })
-        .await
-        .expect("invalid settings command");
-    assert!(result.await.expect("reply").is_err());
-    assert!(subscriber.try_recv().is_err());
+    for outside_hold_ms in [1500, 1500, 2000, 2000] {
+        let mut settings = Settings::default();
+        settings.trace.outside_hold_ms = outside_hold_ms;
+        commands
+            .send(Command::AppSettings(Arc::new(settings)))
+            .await
+            .expect("settings command");
+    }
     drop(commands);
     actor.await.expect("actor stops");
+    let mut sent = Vec::new();
+    while let Ok(event) = subscriber.try_recv() {
+        if event.kind == "trace_settings" {
+            sent.push(event.data["outside_hold_ms"].clone());
+        }
+    }
+    assert_eq!(sent, [1500, 2000], "the first value and each change");
+}
+
+/// FR-SET-001 "Hold time of the trace": a new value applies to the running
+/// session.
+#[test]
+fn fr_set_001_the_hold_time_applies_to_the_running_session() {
+    let (events, _) = broadcast::channel(256);
+    let mut actor = Actor::new(events);
+    actor
+        .new_session(spec("hold", &default_target(), "camera"))
+        .expect("session");
+    actor.set_manual_clock(0);
+    let shoot = |actor: &mut Actor, t: i64| {
+        actor.decide_shot(t, SoundSource::Camera, camera_aim(0.0, 0.0), true)
+    };
+    shoot(&mut actor, 0).expect("first shot");
+    actor.trace_gate.advance(2_000_000);
+    actor.use_trace_hold(5000);
+    actor.trace_gate.push(1000.0, 0.0, 2_100_000, 2);
+    actor.trace_gate.push(0.0, 0.0, 5_100_000, 3);
+    assert!(shoot(&mut actor, 5_100_000).is_err(), "3 s are not enough");
+    actor.use_trace_hold(500);
+    actor.trace_gate.push(1000.0, 0.0, 5_200_000, 4);
+    actor.trace_gate.push(0.0, 0.0, 5_800_000, 5);
+    shoot(&mut actor, 5_800_000).expect("0.6 s are enough");
 }
 
 #[test]
