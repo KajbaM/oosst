@@ -405,6 +405,38 @@ mod tests {
         ));
     }
 
+    /// The limits of the fields that only some rules and models use.
+    #[test]
+    fn fr_sco_001_the_limits_of_the_inner_ten_the_rings_and_the_card() {
+        let loads = |mutate: &dyn Fn(&mut Value)| {
+            let mut value = custom();
+            mutate(&mut value);
+            Target::load(&value.to_string())
+        };
+        for (tenths, valid) in [(9, false), (10, true), (109, true), (110, false)] {
+            let result = loads(&|v| {
+                v["inner_ten"] = json!({"rule": "decimal_threshold",
+                    "reference_diameter_mm": 0.0, "threshold_tenths": tenths});
+            });
+            assert_eq!(result.is_ok(), valid, "{tenths}");
+        }
+        for model in ["per_band", "linear"] {
+            for (rings, valid) in [(1, false), (2, true)] {
+                let result = loads(&|v| {
+                    v["decimal"]["model"] = json!(model);
+                    let list = v["rings"].as_array().expect("rings")[..rings].to_vec();
+                    v["rings"] = json!(list);
+                });
+                assert_eq!(result.is_ok(), valid, "{model} with {rings} rings");
+            }
+        }
+        // A card without one of its sizes is an error. No card is correct.
+        for (width, height, valid) in [(0.0, 0.0, true), (100.0, 0.0, false), (0.0, 100.0, false)] {
+            let result = loads(&|v| v["card"] = json!({"width_mm": width, "height_mm": height}));
+            assert_eq!(result.is_ok(), valid, "{width} × {height}");
+        }
+    }
+
     #[test]
     fn fr_sco_001_linear_model_requires_uniform_ring_step() {
         // Radii 5, 15, 30 mm: steps 10 and 15 are not uniform.

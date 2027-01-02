@@ -1227,3 +1227,50 @@ fn fr_met_005_the_smoothed_speed_ends_at_a_break_and_at_a_gap() {
         assert_eq!(point.speed_mm_s.is_none(), index % 5 == 0, "{index}");
     }
 }
+
+/// The exact values of each timeline point. An interval of exactly the gap
+/// limit (2.5 × the median period) is no gap.
+#[test]
+fn fr_met_005_the_values_of_the_timeline_points() {
+    let point = |x_mm: f64, y_mm: f64, t_us: i64| TracePoint {
+        x_mm,
+        y_mm,
+        t_us,
+        seq: t_us.unsigned_abs(),
+        break_before: false,
+        interpolated_join: false,
+    };
+    let points = [
+        point(1.0, 2.0, 100_000),
+        point(4.0, 6.0, 110_000),
+        point(4.0, 6.0, 120_000),
+        point(4.0, 3.0, 130_000),
+        // 25 ms is the limit, 25.001 ms is a gap.
+        point(9.0, 15.0, 155_000),
+        point(0.0, 0.0, 180_001),
+        // Two samples with the same time have no speed.
+        point(3.0, 4.0, 180_001),
+    ];
+    let timeline = timeline(&points, &target(), 120_000);
+    let speeds: Vec<_> = timeline.iter().map(|point| point.speed_mm_s).collect();
+    assert_eq!(
+        speeds,
+        [
+            None,
+            Some(500.0),
+            Some(0.0),
+            Some(300.0),
+            Some(520.0),
+            None,
+            None
+        ]
+    );
+    for (point, speed) in timeline.iter().zip(&speeds) {
+        assert_eq!(point.break_before, speed.is_none());
+    }
+    assert_eq!(timeline[0].relative_s, -0.02);
+    assert_eq!(timeline[4].relative_s, 0.035);
+    assert_eq!(timeline[6].distance_mm, 5.0);
+    assert!((timeline[1].distance_mm - 52.0_f64.sqrt()).abs() < 1e-12);
+    assert!(timeline[5].score_tenths > timeline[4].score_tenths);
+}
