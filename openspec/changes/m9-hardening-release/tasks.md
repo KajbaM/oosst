@@ -64,6 +64,10 @@ State on 2027-01-01: 0 of 239 Must requirements and 0 of 132 Should requirements
 - [x] 3.2.6 Compatibility rule for 1.x in `docs/design/16` §7.1 and `docs/design/17` §5: which files, settings and routes stay readable, and what a major version can change. `testdata/compatibility/v1.txt` has the routes, commands, messages, error codes, setting keys and CSV columns (NFR-DATA-004). Verify: the rule names each format, each format has a test with an older file, and a test fails when a name goes away. At `1.0.0-rc.1`, the list is complete and no later change removes a line.
 - [ ] 3.2.7 Library update on 2027-01-05 or later, then no update except for security until 1.0.0. Verify: all gates pass, and `cargo deny` and `npm audit` report nothing.
 - [ ] 3.2.8 Documents for 1.0: README, install pages, user guide and the texts "pre-release" and "experimental". Verify: a reader check against the candidate, each step done on a clean machine or VM.
+  - "Pre-release" (change it for 1.0.0): `README.md` (the release badge and the section on the state), `RELEASING.md` step 9.
+  - "Experimental" for Windows (3.4.1 decides): `README.md` (badge, install step 1, state), `docs/user/index.md`, `docs/user/install/windows.md` (title and first paragraph), `packaging/windows/README.txt`, `RELEASING.md` (table of the manual checks).
+  - "Tested only in a virtual machine" for the Raspberry Pi image (3.3.5 decides): `README.md`, `docs/user/install/raspberry-pi.md`.
+  - The experimental metric "Release quality" keeps its name.
 - [ ] 3.2.9 Release candidate `1.0.0-rc.1`. Verify: the release workflow makes all packages, and the update from 0.10.0 passes in the Ubuntu, Windows 10 and Windows 11 VMs. Prepared on 2027-01-02 (`package-update-test`): the release workflow updates the `.deb` and the msi of the last release and compares the data. The same scripts passed in the Ubuntu VM and in the Windows 10 VM with the packages of 0.9.0 and 0.10.0.
 
 ### 3.3 Work with real devices (project owner)
