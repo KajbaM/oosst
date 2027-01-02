@@ -366,7 +366,7 @@ Priority: M (Must) · Milestone: - · Ref: 17 §4
 - **THEN** the client gets 500 with the JSON error body of docs/17 and the code `internal`
 
 #### Scenario: Random input each night
-- **WHEN** the Nightly sends random requests, live messages, session files and clicks to a station and a hub, each kind for 5 minutes with a new seed (`tools/random/run.mjs`, `docs/design/19-testing-and-quality.md` §2.9)
+- **WHEN** the Nightly sends random requests, live messages, session files and clicks to a station and a hub, each kind for 5 minutes with a new seed on Ubuntu, and each kind without a browser also on Windows (`tools/random/run.mjs`, `docs/design/19-testing-and-quality.md` §2.9)
 - **THEN** no station ends or has an internal error, each refusal has an error code, each page shows the state of its station, and the hub has the sessions of its lanes; else the job fails and keeps the seed, the actions and the logs
 
 ### Requirement: NFR-REL-016 One device cannot use up the station

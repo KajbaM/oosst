@@ -17,8 +17,17 @@ const CHANNELS = [
   'x',
 ];
 const SOCKETS = 6;
+/**
+ * A client sends no more messages while this number of commands waits. The
+ * station answers a command after the disk has its change (NFR-REL-001). So a
+ * faster client only makes its own queue longer, and a slow disk would then
+ * make each answer late.
+ */
+const MAX_WAITING = 10;
 /** The codes of a command that the station could not do, without a fault of the message. */
 const DEFECT_CODES = ['internal', 'internal_error', 'storage_error', 'unavailable', 'timeout'];
+/** The only problem that the station may tell: a write takes more than 3 s (docs/17 §3.3). */
+const SLOW_DISK = /^The disk of the station is slow/;
 
 export async function run(context) {
   const station = new Station(context, 'lane');
@@ -145,6 +154,9 @@ class Socket {
     /** Commands without a change that wait for their answer: id to `{name, sent}`. */
     this.waiting = new Map();
     this.accepted = new Map();
+    /** The frames that arrived, and the time of the last one. */
+    this.frames = 0;
+    this.lastFrame = performance.now();
     const url = `${client.base.replace('http', 'ws')}/api/v1/ws`;
     this.socket = new WebSocket(url, { headers: client.headers });
     this.socket.binaryType = 'arraybuffer';
@@ -159,8 +171,15 @@ class Socket {
     return this.socket.readyState === WebSocket.OPEN;
   }
 
+  /** No command waits for an answer, or none can come. */
+  get isDone() {
+    return !this.isOpen || this.waiting.size === 0;
+  }
+
   receive(data) {
     const { report } = this.context;
+    this.frames += 1;
+    this.lastFrame = performance.now();
     if (typeof data !== 'string') return report.count('binary frames');
     let received;
     try {
@@ -169,8 +188,9 @@ class Socket {
       return report.defect('a text frame of the station is not JSON', data.slice(0, 300));
     }
     this.known.learn(received);
-    const { type, id } = received;
-    if (type === 'error') this.checkError(received.data?.code, 'error message', data);
+    const { type, id, ch } = received;
+    if (type === 'error' && ch) this.checkProblem(received.data?.message, data);
+    else if (type === 'error') this.checkError(received.data?.code, 'error message', data);
     if (type !== 'ack') return undefined;
     const waiting = this.waiting.get(id);
     this.waiting.delete(id);
@@ -181,6 +201,13 @@ class Socket {
     } else
       this.checkError(received.data?.error?.code, `refusal of ${waiting?.name ?? 'a changed message'}`, data);
     return undefined;
+  }
+
+  /** A problem of the session or of the station has a message and no code. */
+  checkProblem(message, text) {
+    const { report } = this.context;
+    if (SLOW_DISK.test(message)) report.count('slow disk');
+    else report.defect('the station tells a problem', text.slice(0, 300));
   }
 
   checkError(code, what, text) {
@@ -202,8 +229,21 @@ class Socket {
     for (const [id, waiting] of this.waiting) {
       if (performance.now() - waiting.sent <= this.context.limitMs) continue;
       this.waiting.delete(id);
-      this.context.report.defect(`no answer to ${waiting.name} on the live stream`, `id ${id}`);
+      this.context.report.defect(
+        `no answer to ${waiting.name} on the live stream`,
+        `id ${id}, ${this.condition()}`,
+      );
     }
+  }
+
+  /** What the client knows of its stream, for the report of a missing answer. */
+  condition() {
+    const quiet = Math.round(performance.now() - this.lastFrame);
+    return [
+      `${this.name}: ${this.frames} frames, the last one ${quiet} ms ago`,
+      `${this.waiting.size} more commands wait`,
+      `${this.socket.bufferedAmount} bytes not sent`,
+    ].join(', ');
   }
 }
 
@@ -216,18 +256,35 @@ export async function randomMessages(context, client, random) {
   const witness = await startWitness(context, client);
   const accepted = new Map();
   const sockets = [];
+  /** Streams that get no more messages and wait for their last answers. */
+  let ending = [];
   let messages = 0;
-  const close = (index) => {
-    const [closed] = sockets.splice(index, 1);
+  const close = (closed) => {
     for (const [name, number] of closed.accepted) accepted.set(name, (accepted.get(name) ?? 0) + number);
     closed.socket.close();
+  };
+  /** Closes the streams that have all answers, and reports the late ones. */
+  const checkEnding = () => {
+    for (const socket of ending) socket.checkWaiting();
+    for (const socket of ending.filter((one) => one.isDone)) close(socket);
+    ending = ending.filter((socket) => !socket.isDone);
   };
   while (Date.now() < context.end()) {
     if (sockets.length < SOCKETS) sockets.push(await connect(context, client, known, random));
     const index = random.below(sockets.length);
     const one = sockets[index];
     if (!one.isOpen || random.chance(0.002)) {
-      close(index);
+      sockets.splice(index, 1);
+      // A stream lives a second or two. So one half of them waits for all
+      // answers, and the other half closes with commands in work.
+      if (ending.length < SOCKETS && random.chance(0.5)) ending.push(one);
+      else close(one);
+      continue;
+    }
+    if (one.waiting.size >= MAX_WAITING) {
+      one.checkWaiting();
+      checkEnding();
+      await pause(1);
       continue;
     }
     messages += 1;
@@ -246,14 +303,17 @@ export async function randomMessages(context, client, random) {
     one.socket.send(text);
     if (messages % 10 > 0) continue;
     for (const socket of sockets) socket.checkWaiting();
+    checkEnding();
     await pause(4);
   }
   // The last commands get their time for an answer.
-  const last = Date.now() + context.limitMs + 500;
-  while (Date.now() < last && sockets.some((socket) => socket.isOpen && socket.waiting.size > 0))
+  ending.push(...sockets);
+  while (ending.length > 0) {
     await pause(50);
-  for (const socket of sockets) socket.checkWaiting();
-  while (sockets.length > 0) close(0);
+    checkEnding();
+  }
+  const slowest = (await client.get('diagnostics'))?.session?.history_wait_us?.max_us ?? 0;
+  report.note(`the slowest write to the disk: ${Math.round(slowest / 1000)} ms`);
   witness.stop();
   report.count('messages', messages);
   report.note(`accepted commands: ${[...accepted].map(([name, number]) => `${name} ${number}`).join(', ')}`);
