@@ -33,6 +33,7 @@ mod equipment_api;
 mod headless;
 mod history;
 mod history_api;
+mod history_changes;
 mod hole_watch;
 mod hub;
 mod hub_client;

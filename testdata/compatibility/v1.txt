@@ -165,6 +165,7 @@ message episode.end
 message episode.start
 message error
 message gap
+message history.changed
 message pairing.ended
 message pairing.paired
 message pairing.revoked

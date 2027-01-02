@@ -34,6 +34,9 @@ pub struct HistoryStats {
     /// The phases of each save and the WAL checkpoints
     /// (`windows-write-cost`).
     pub(super) cost: write_cost::WriteCost,
+    /// The number of changes of stored sessions outside the live session
+    /// (FR-HIST-001, `history.changed`).
+    pub(super) session_changes: tokio::sync::watch::Sender<u64>,
 }
 
 impl HistoryStats {

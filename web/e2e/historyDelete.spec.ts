@@ -138,6 +138,26 @@ test('FR-REP-008 History deletes a saved session with confirmation and undo', as
   await request.post(`${base}/api/v1/session/action`, { data: { name: 'session.end' } });
 });
 
+test('FR-HIST-001 an open History page shows the changes of another client', async ({ page, request }) => {
+  test.setTimeout(120_000);
+  const ids: string[] = [];
+  for (const title of ['First shared', 'Second shared']) {
+    ids.push(await startedSession(request, title));
+    await request.post(`${base}/api/v1/session/action`, { data: { name: 'session.end' } });
+  }
+  await page.goto(`${base}/`);
+  await page.getByRole('tab', { name: 'History' }).click();
+  await openSession(page, 'First shared');
+  // Another client deletes the open session: the page opens the newest one.
+  const path = `${base}/api/v1/history/sessions/${ids[0]}`;
+  expect((await request.delete(path)).ok()).toBe(true);
+  await expect(savedSession(page, 'First shared')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Second shared', exact: true })).toBeVisible();
+  expect((await request.post(`${path}/restore`, { data: {} })).ok()).toBe(true);
+  await expect(savedSession(page, 'First shared')).toHaveCount(1);
+  await expect(page.getByRole('heading', { name: 'Second shared', exact: true })).toBeVisible();
+});
+
 // Another device starts a session while the dialog is open. The view then
 // moves to the running session, and the dialog must not name that session.
 test('FR-REP-008 the delete dialog closes when History moves to another session', async ({

@@ -129,6 +129,7 @@ impl HistoryWriter {
     }
 
     pub(super) async fn send(&self, op: Op) -> Result<Value, String> {
+        let changes_sessions = op.changes_sessions();
         let (reply, result) = oneshot::channel();
         self.stats.queued.fetch_add(1, Ordering::Relaxed);
         if let Err(error) = self.sender.send(WriteRequest { op, reply }).await {
@@ -136,7 +137,16 @@ impl HistoryWriter {
             self.stats.record::<()>(Work::Save, &Err(error.clone()));
             return Err(error);
         }
-        result.await.map_err(|error| error.to_string())?
+        let answer = result.await.map_err(|error| error.to_string())??;
+        if changes_sessions {
+            self.stats.session_changes.send_modify(|count| *count += 1);
+        }
+        Ok(answer)
+    }
+
+    /// Counts the changes of stored sessions (FR-HIST-001).
+    pub fn session_changes(&self) -> tokio::sync::watch::Receiver<u64> {
+        self.stats.session_changes.subscribe()
     }
 
     /// Commits the snapshot with its rows, applies `shifts` to stored

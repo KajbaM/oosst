@@ -29,7 +29,7 @@ use axum::{
 use oosst_core::settings::{merge_patch, Settings, SettingsError};
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
-use std::{sync::Arc, time::Instant};
+use std::sync::Arc;
 
 /// Serialises the changes of the settings layers. A patch reads the
 /// equipment layer, stores the profile and then sets the layer, so two
@@ -269,16 +269,12 @@ async fn publish(state: &AppState) {
 /// §3.2, FR-PAR-019).
 fn send_lane(state: &AppState, settings: &Settings) {
     let lane = crate::network::lane(&settings.station);
-    let t_us = state
-        .hub
-        .session_offset_us()
-        .map_or(0, |offset| state.hub.station_us(Instant::now()) - offset);
     // No receiver only means that no hub runs yet.
     let _ = state.events.send(crate::ServerEvent {
         kind: "station",
         ch: "state",
         seq: 0,
-        t_us,
+        t_us: state.hub.session_now_us(),
         data: json!({"name": lane.name, "id": state.network.station_id(),
             "lane_number": lane.number}),
         audience: crate::access::Class::Read,

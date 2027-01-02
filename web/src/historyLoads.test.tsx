@@ -121,7 +121,11 @@ async function open(station: Station, runningSessionId: string | null = null) {
   await wait();
 }
 
-const show = (runningSessionId: string | null, discardedSessionId: string | null = null) =>
+const show = (
+  runningSessionId: string | null,
+  discardedSessionId: string | null = null,
+  libraryChanges = 0,
+) =>
   act(() =>
     root.render(
       <HistoryView
@@ -129,6 +133,7 @@ const show = (runningSessionId: string | null, discardedSessionId: string | null
         initialShotNumber={null}
         runningSessionId={runningSessionId}
         discardedSessionId={discardedSessionId}
+        libraryChanges={libraryChanges}
       />,
     ),
   );
@@ -315,6 +320,41 @@ describe('NFR-USA-009 the loads of the History view', () => {
     show(null);
     await wait();
     expect(title()).toContain('Session b');
+  });
+
+  it('fr_hist_001_a_change_of_another_client_shows_without_a_refresh', async () => {
+    let stored = [session('a'), session('b')];
+    let title = 'Session a';
+    await open((path) => {
+      if (path === '/api/v1/history/sessions') return stored;
+      const answer = library(path);
+      if (path !== '/api/v1/history/sessions/a') return answer;
+      const shown = detail('a');
+      return stored.some((item) => item.id === 'a')
+        ? { ...shown, snapshot: { ...shown.snapshot, title } }
+        : undefined;
+    });
+    const heading = () => container.querySelector('h2')?.textContent;
+    const listed = () => container.querySelector('.history-library')?.textContent;
+    const pressed = () => container.querySelector('.history-library [aria-pressed="true"]')?.textContent;
+    expect(container.textContent).toContain('Session a');
+    // Another client gives the open session another title.
+    title = 'Evening';
+    show(null, null, 1);
+    await wait();
+    expect(container.textContent, `${heading()}`).toContain('Evening');
+    // It deletes another session: the open session stays.
+    stored = [session('a')];
+    show(null, null, 2);
+    await wait();
+    expect(listed()).not.toContain('Session b');
+    expect(pressed()).toContain('Session a');
+    // It deletes the open session: the view opens the newest session.
+    stored = [session('b')];
+    show(null, null, 3);
+    await wait();
+    expect(pressed()).toContain('Session b');
+    expect(alerts()).not.toContain('refused a');
   });
 
   it('fr_hist_002_a_refresh_reads_the_progress_again', async () => {
