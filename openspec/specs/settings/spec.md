@@ -285,6 +285,18 @@ Priority: M (Must) · Milestone: M8 · Ref: 16 §7 · Origin: `docs/archive/04-f
 - **WHEN** the first import stored a profile with the name `X (imported)`, and the user imports the same file again
 - **THEN** the station adds no profile
 
+#### Scenario: Two stations exchange their files again and again
+- **WHEN** two stations each have a profile `Pistol` with other values, and each one imports the export of the other one four times (`crates/oosst-station/src/settings_transfer_tests.rs`)
+- **THEN** each station has `Pistol` and `Pistol (imported)`, because a profile with the same values and the same name without the ending of an import is not new
+
+#### Scenario: New name of an imported profile
+- **WHEN** a profile of the file has the name of a stored profile with other values, and the names `A (imported)` and `A (imported 2)` are in the file or in the library
+- **THEN** the new name is `A (imported 3)`, and no profile gets a second ending
+
+#### Scenario: File with thousands of profiles
+- **WHEN** a file with 5000 profiles comes to a station with 5000 profiles
+- **THEN** the check needs less than 20 s in a test build, and it does not run on a thread of the web server
+
 #### Scenario: Same item two times in one file
 - **WHEN** a file has the same new preset or the same new equipment profile two times (`crates/oosst-station/src/settings_transfer_tests.rs`)
 - **THEN** the station adds it once and counts the other one as skipped

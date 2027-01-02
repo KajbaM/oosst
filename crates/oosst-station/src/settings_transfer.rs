@@ -22,7 +22,7 @@ use axum::{
 use oosst_core::settings::Settings;
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Schema id of the settings file (A12).
 pub const EXPORT_SCHEMA: &str = "oosst.settings_export.v1";
@@ -189,32 +189,121 @@ fn migrated_profile(source: &str, row: &Value, image_width: Option<u32>) -> Valu
     fields
 }
 
-/// The name that a profile of the file gets when a stored profile with
-/// other values has its name: `X (imported)`, then `X (imported 2)`.
-/// `None` when a stored profile is the same, also after such a rename.
-/// `Some(None)` keeps the name.
-fn import_name(fields: &Value, stored: &[Value]) -> Option<Option<String>> {
-    let name = fields["name"].as_str().unwrap_or_default();
-    let mut candidate = fields.clone();
-    for attempt in 0..=stored.len() {
-        if attempt > 0 {
-            let suffix = match attempt {
-                1 => " (imported)".to_owned(),
-                _ => format!(" (imported {attempt})"),
-            };
-            let keep = NAME_MAX.saturating_sub(suffix.chars().count());
-            let short: String = name.chars().take(keep).collect();
-            candidate["name"] = json!(format!("{}{suffix}", short.trim_end()));
+/// `name` without the endings ` (imported)` and ` (imported 2)` that an
+/// import gave it, also several of them.
+fn original_name(mut name: &str) -> &str {
+    loop {
+        let Some((start, end)) = name.rsplit_once(" (imported") else {
+            return name;
+        };
+        let Some(number) = end.strip_suffix(')') else {
+            return name;
+        };
+        let counted = number
+            .strip_prefix(' ')
+            .is_some_and(|digits| digits.parse::<usize>().is_ok());
+        if start.is_empty() || !(number.is_empty() || counted) {
+            return name;
         }
-        if stored.contains(&candidate) {
-            return None;
+        name = start;
+    }
+}
+
+/// `name` with the ending of import number `count`, in the length limit.
+fn imported_name(name: &str, count: usize) -> String {
+    let suffix = match count {
+        1 => " (imported)".to_owned(),
+        _ => format!(" (imported {count})"),
+    };
+    let keep = NAME_MAX.saturating_sub(suffix.chars().count());
+    let short: String = name.chars().take(keep).collect();
+    format!("{}{suffix}", short.trim_end())
+}
+
+/// True when one of the names is an import of the other one. An import cuts
+/// a long name to make room for its ending.
+fn same_original(a: &str, b: &str) -> bool {
+    let cut = |short: &str, long: &str| {
+        let start = original_name(short);
+        start != short
+            && start.chars().count() + SUFFIX_MAX >= NAME_MAX
+            && original_name(long).starts_with(start)
+    };
+    original_name(a) == original_name(b) || cut(a, b) || cut(b, a)
+}
+
+/// The most characters of an ending that [`same_original`] expects.
+const SUFFIX_MAX: usize = " (imported 9999) ".len();
+
+/// The stored profiles, for the search of a copy and of a free name. Each
+/// search is fast, also in a file with thousands of profiles.
+struct StoredProfiles {
+    /// The names of the profiles with the same values.
+    by_values: BTreeMap<String, Vec<String>>,
+    names: BTreeSet<String>,
+    /// The names of the file that do not change.
+    kept: BTreeSet<String>,
+    /// The next number to try for an original name.
+    next: BTreeMap<String, usize>,
+}
+
+impl StoredProfiles {
+    fn new(stored: &[Value]) -> Self {
+        let mut by_values: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        let mut names = BTreeSet::new();
+        for row in stored {
+            let name = row["name"].as_str().unwrap_or_default();
+            by_values
+                .entry(values_text(row))
+                .or_default()
+                .push(name.to_owned());
+            names.insert(name.to_owned());
         }
-        if !stored.iter().any(|row| row["name"] == candidate["name"]) {
-            break;
+        Self {
+            by_values,
+            names,
+            kept: BTreeSet::new(),
+            next: BTreeMap::new(),
         }
     }
-    let renamed = candidate["name"].as_str().unwrap_or_default();
-    Some((renamed != name).then(|| renamed.to_owned()))
+
+    /// True when a stored profile has the same values and the same original
+    /// name. So `X (imported)` is a copy of `X`. Without this rule, each
+    /// export and import between two stations adds all copies again.
+    fn has_copy(&self, fields: &Value) -> bool {
+        let name = fields["name"].as_str().unwrap_or_default();
+        self.by_values
+            .get(&values_text(fields))
+            .is_some_and(|names| names.iter().any(|stored| same_original(stored, name)))
+    }
+
+    /// The name that a profile of the file gets when a stored profile with
+    /// other values has its name: `X (imported)`, then `X (imported 2)`.
+    /// `None` keeps the name.
+    fn new_name(&mut self, name: &str) -> Option<String> {
+        if !self.names.contains(name) {
+            self.kept.insert(name.to_owned());
+            return None;
+        }
+        let original = original_name(name);
+        let count = self.next.entry(original.to_owned()).or_insert(1);
+        loop {
+            let candidate = imported_name(original, *count);
+            *count += 1;
+            if !self.kept.contains(&candidate) && self.names.insert(candidate.clone()) {
+                return Some(candidate);
+            }
+        }
+    }
+}
+
+/// The values of a profile without its name, as a text to compare.
+fn values_text(fields: &Value) -> String {
+    let mut fields = fields.clone();
+    if let Some(object) = fields.as_object_mut() {
+        object.remove("name");
+    }
+    fields.to_string()
 }
 
 /// A preset document without its id, for the duplicate check.
@@ -382,9 +471,9 @@ fn plan(
         }
     };
     // A file can have the same item two times. Only the first one is new.
-    let mut known: Vec<Value> = presets_stored
+    let mut known: BTreeSet<String> = presets_stored
         .iter()
-        .map(|row| without_id(row["preset"].clone()))
+        .map(|row| without_id(row["preset"].clone()).to_string())
         .collect();
     let mut presets_new = Vec::new();
     let mut preset_skip = 0;
@@ -393,10 +482,9 @@ fn plan(
         match presets::checked(document.clone(), &id) {
             Ok((preset, text)) => {
                 let canonical = without_id(serde_json::from_str(&text).unwrap_or(Value::Null));
-                if known.contains(&canonical) {
+                if !known.insert(canonical.to_string()) {
                     preset_skip += 1;
                 } else {
-                    known.push(canonical);
                     presets_new.push(NewPreset {
                         id,
                         name: preset.name,
@@ -409,27 +497,23 @@ fn plan(
         }
     }
     let mut profiles = Vec::new();
-    let mut profiles_new: Vec<Value> = Vec::new();
+    let mut in_file: BTreeSet<String> = BTreeSet::new();
     let mut profile_skip = 0;
     let stored_fields: Vec<Value> = profiles_stored
         .iter()
         .map(|row| migrated_profile("stored profile", row, image_width))
         .collect();
+    let mut stored = StoredProfiles::new(&stored_fields);
     for (index, item) in list(file, "equipment", &mut problems).iter().enumerate() {
         let mut fields = migrated_profile("settings import", item, image_width);
-        let Some(name) = import_name(&fields, &stored_fields) else {
+        if stored.has_copy(&fields) || !in_file.insert(fields.to_string()) {
             profile_skip += 1;
             continue;
-        };
-        if let Some(name) = name {
+        }
+        if let Some(name) = stored.new_name(fields["name"].as_str().unwrap_or_default()) {
             fields["name"] = json!(name);
         }
-        if profiles_new.contains(&fields) {
-            profile_skip += 1;
-            continue;
-        }
         let mut object = fields.as_object().cloned().unwrap_or_default();
-        profiles_new.push(fields);
         object.retain(|_, value| !value.is_null());
         match serde_json::from_value::<EquipmentPatch>(Value::Object(object))
             .map_err(|error| error.to_string())
@@ -462,14 +546,20 @@ pub async fn import(
     let presets_stored = stored_presets(&state).await?;
     let profiles_stored = stored_profiles(&state).await?;
     let base = state.app_settings.base();
-    let plan = plan(
-        &file,
-        &base,
-        &presets_stored,
-        &profiles_stored,
-        state.audio.live_fire_mode(),
-        state.camera_settings.saved_mode_width(),
-    )
+    let live_fire_mode = state.audio.live_fire_mode();
+    let image_width = state.camera_settings.saved_mode_width();
+    // A file can have thousands of items. The web runtime does not wait (A4).
+    let plan = blocking(move || {
+        Ok(plan(
+            &file,
+            &base,
+            &presets_stored,
+            &profiles_stored,
+            live_fire_mode,
+            image_width,
+        ))
+    })
+    .await?
     .map_err(refused)?;
     if !access::settings_patch_allowed(role, &plan.diff) {
         state.stats.role_refused();
