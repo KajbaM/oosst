@@ -676,6 +676,30 @@ fn fr_met_010_the_shift_curve_has_a_score_in_the_longest_join() {
     assert_eq!(score_in_join(20_001), None);
 }
 
+/// FR-MET-005: the timeline has the same limit. The aim is still, and it
+/// moves only between the two samples of the join.
+#[test]
+fn fr_met_005_the_timeline_has_a_speed_in_the_longest_join() {
+    let join = |join_us: i64| {
+        let points: Vec<TracePoint> = (0..200)
+            .map(|index| TracePoint {
+                t_us: index * 8000 + if index < 100 { 0 } else { join_us - 8000 },
+                x_mm: if index < 100 { 0.0 } else { 2.0 },
+                y_mm: 0.0,
+                seq: 0,
+                break_before: false,
+                interpolated_join: false,
+            })
+            .collect();
+        let line = timeline(&points, &target(), 0);
+        let point = &line[100];
+        let smooth = point.speed_smooth_mm_s.expect("smoothed speed");
+        (point.speed_mm_s, smooth > 1.0, point.break_before)
+    };
+    assert_eq!(join(20_000), (Some(100.0), true, false));
+    assert_eq!(join(20_001), (None, false, true));
+}
+
 /// FR-MET-002: a session keeps the values of its settings, and not the
 /// defaults.
 #[test]
