@@ -117,7 +117,15 @@ jobs:
   # One job builds the station, and each kind of test has a job of its own:
   # a busy runner gives late answers.
   random-build:
-    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            file: oosst-station
+          - os: windows-latest
+            file: oosst-station.exe
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
@@ -129,19 +137,29 @@ jobs:
       - run: cargo build --release -p oosst-station
       - uses: actions/upload-artifact@v7
         with:
-          name: random-station
-          path: target/release/oosst-station
+          name: random-station-${{ matrix.os }}
+          path: target/release/${{ matrix.file }}
           if-no-files-found: error
           retention-days: 1
 
+  # Windows runs the kinds that find a defect of the station. The kinds with
+  # a browser test the UI, which is the same on both systems.
   random-tests:
     needs: random-build
     strategy:
       fail-fast: false
       matrix:
+        os: [ubuntu-22.04, windows-latest]
         kind: [rest, ws, files, hub, ui, ui3, hub-ui, roles, devices, scenes, calibration]
-    runs-on: ubuntu-22.04
+        exclude:
+          - { os: windows-latest, kind: ui }
+          - { os: windows-latest, kind: ui3 }
+          - { os: windows-latest, kind: hub-ui }
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -152,10 +170,10 @@ jobs:
       - run: npm ci --prefix web
       - uses: actions/download-artifact@v8
         with:
-          name: random-station
+          name: random-station-${{ matrix.os }}
           path: target/release
       # An artifact does not keep the permission to run a file.
-      - run: chmod +x target/release/oosst-station
+      - run: chmod +x target/release/oosst-station*
       - if: contains(matrix.kind, 'ui')
         run: tools/ci/install-browsers.sh chromium
       # The seed is new each night, and a second try of a run has the same
@@ -167,7 +185,7 @@ jobs:
       - if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: random-${{ matrix.kind }}
+          name: random-${{ matrix.kind }}-${{ matrix.os }}
           path: target/random
           if-no-files-found: ignore
           retention-days: 7
