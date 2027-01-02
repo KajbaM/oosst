@@ -199,6 +199,12 @@ fn fr_met_002_control_window_comes_from_the_schema_range() {
         ..Default::default()
     };
     assert!(preferences.validate().is_err());
+    let with_metric = |key: &str| AnalysisPreferences {
+        visible_metrics: vec![key.to_owned()],
+        ..Default::default()
+    };
+    assert_eq!(with_metric("hold_mr_mm").validate(), Ok(()));
+    assert!(with_metric("other").validate().is_err());
 }
 
 #[test]
@@ -584,6 +590,88 @@ fn fr_met_008_mv15_episode_last_and_whole() {
         mr(&episode.whole)
     );
     assert!(episode.last.get("hold_ellipse_area_mm2").is_some());
+    // Most episodes do not start at 0. The same trace 5 s later.
+    let mut later = points.clone();
+    for point in &mut later {
+        point.t_us += 5_000_000;
+    }
+    let (start, end) = (5_000_000, 8_000_000);
+    let same = episode_metrics(&later, &target(), start, end, &MetricParams::default());
+    assert!((same.duration_s - 3.0).abs() < 1e-9);
+    assert!((mr(&same.last) - 1.0).abs() <= 0.01);
+}
+
+/// A camera gives no sample at the exact time of a shift. The curve then has
+/// the score of the position between two samples, and no score in a gap.
+#[test]
+fn fr_met_010_shift_curve_between_the_samples() {
+    // 1 mm each 100 ms on the x axis, a sample each 8 ms, 3 ms off the grid.
+    let x_at = |t_us: i64| (t_us - 3_000_000) as f64 / 100_000.0;
+    let mut points: Vec<TracePoint> = (0..200)
+        .map(|index| 2_003_000 + index * 8000)
+        .map(|t_us| TracePoint {
+            t_us,
+            x_mm: x_at(t_us),
+            y_mm: 0.0,
+            seq: 0,
+            break_before: false,
+            interpolated_join: false,
+        })
+        .collect();
+    let shot_us = 3_000_000;
+    let tenths = |x_mm| {
+        let caliber = target().default_projectile_diameter_mm;
+        let score = score_shot(&target(), x_mm, 0.0, caliber);
+        Some(score.expect("score").score_tenths)
+    };
+    let curve = shift_curve(&points, &target(), shot_us);
+    assert_eq!(curve.len(), 111);
+    // The first time is before the first sample.
+    assert_eq!((curve[0].offset_ms, curve[0].score_tenths), (-1000, None));
+    for shift in &curve[1..] {
+        let expected = tenths(x_at(shot_us + shift.offset_ms * 1000));
+        assert_eq!(shift.score_tenths, expected, "{} ms", shift.offset_ms);
+    }
+    // A break, and then a gap without samples.
+    let first = points.partition_point(|point| point.t_us < 2_500_000);
+    points[first].break_before = true;
+    points.retain(|point| !(2_700_000..2_900_000).contains(&point.t_us));
+    let curve = shift_curve(&points, &target(), shot_us);
+    let score = |offset_ms: i64| {
+        let shift = curve.iter().find(|shift| shift.offset_ms == offset_ms);
+        shift.expect("offset").score_tenths
+    };
+    assert_eq!(score(-500), None, "the break");
+    assert!(score(-510).is_some() && score(-490).is_some());
+    assert!(
+        (-29..=-11).all(|step| score(step * 10).is_none()),
+        "the gap"
+    );
+    assert!(score(-310).is_some() && score(-90).is_some());
+}
+
+/// FR-MET-002: a session keeps the values of its settings, and not the
+/// defaults.
+#[test]
+fn fr_met_002_the_metric_settings_have_the_values_of_the_settings() {
+    let mut settings = Settings::default();
+    settings.metrics.control_time_ms = 1500;
+    settings.trace.trace_gap_ms = 250;
+    settings.trace.post_shot_ms = 1700;
+    let kept = MetricSettings::from_settings(&settings);
+    assert_eq!(kept.metrics, settings.metrics);
+    assert_eq!(
+        (kept.trace.trace_gap_ms, kept.trace.post_shot_ms),
+        (250, 1700)
+    );
+    assert_eq!(kept.post_shot_us(), 1_700_000);
+    assert_eq!(
+        kept.params(),
+        MetricParams::from_settings(&settings.metrics, &settings.trace)
+    );
+    assert_eq!(kept.params().control_ms, 1500);
+    let json = serde_json::to_string(&kept).expect("JSON");
+    assert_eq!(MetricSettings::from_json(&json), Ok(kept));
 }
 
 /// A hold of 3 s on a circle of radius 1 mm, between the way onto the target
