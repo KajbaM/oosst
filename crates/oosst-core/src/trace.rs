@@ -203,9 +203,7 @@ impl LiveTrace {
         Ok(())
     }
     pub fn set_target_radius(&mut self, radius: f64) {
-        if radius.is_finite() && radius > 0.0 {
-            self.set_canvas_bounds(radius, radius);
-        }
+        self.set_canvas_bounds(radius, radius);
     }
 
     pub fn configure_target(&mut self, target: &crate::Target) {
@@ -341,7 +339,6 @@ impl LiveTrace {
     /// configured).
     pub fn outside_canvas(&self, x_mm: f64, y_mm: f64) -> bool {
         self.canvas_half_width > 0.0
-            && self.canvas_half_height > 0.0
             && (x_mm.abs() > self.canvas_half_width || y_mm.abs() > self.canvas_half_height)
     }
 
@@ -582,5 +579,7 @@ impl LiveTrace {
     }
 }
 
+#[cfg(test)]
+mod limit_tests;
 #[cfg(test)]
 mod tests;
