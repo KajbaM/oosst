@@ -585,3 +585,81 @@ fn fr_live_002_pause_loss_and_sequence_gaps_never_connect_unrelated_traces() {
     trace.reset();
     assert_eq!(trace.render().points, 0);
 }
+
+/// `trace.post_shot_ms` sets the length of the trace after the shot. A value
+/// that is not positive gives the default.
+#[test]
+fn fr_trk_004_the_post_shot_time_ends_the_trace() {
+    let held_at = |post_shot: Option<i64>| {
+        let mut trace = LiveTrace::default();
+        trace.set_post_shot_us(post_shot);
+        aim(&mut trace, 0, 1_000, 0.0);
+        trace.shot(900_000);
+        (91..400)
+            .map(|tick| tick * 10_000)
+            .find(|t_us| {
+                trace.push(0.0, 0.0, *t_us + 90_000, *t_us as u64);
+                trace.is_held()
+            })
+            .map(|t_us| t_us + 90_000)
+    };
+    assert_eq!(held_at(Some(300_000)), Some(1_210_000));
+    let default = held_at(None);
+    assert_eq!(default, Some(900_000 + post_shot_us() + 10_000));
+    assert_eq!(held_at(Some(0)), default);
+}
+
+/// `trace.trace_gap_ms`: a value that is not positive gives the default.
+#[test]
+fn fr_trk_002_a_trace_gap_of_zero_gives_the_default() {
+    let runs = |gap: Option<i64>| {
+        let mut trace = held_trace();
+        trace.set_trace_gap_us(gap);
+        let start = trace.latest_point().expect("point").t_us + 2_000_000;
+        for index in 0..20 {
+            trace.push(0.0, 0.0, start + index * 10_000, 10_000 + index as u64);
+        }
+        trace.held_runs().len()
+    };
+    assert_eq!(runs(None), 1);
+    assert_eq!(runs(Some(0)), 1);
+    assert_eq!(runs(Some(5_000)), 20);
+}
+
+/// A damaged record gives an error and does not change the trace.
+#[test]
+fn fr_rep_005_a_damaged_record_does_not_load() {
+    let point = |x_mm: f64, y_mm: f64, t_us: i64, seq: u64| TracePoint {
+        x_mm,
+        y_mm,
+        t_us,
+        seq,
+        break_before: false,
+        interpolated_join: false,
+    };
+    let good = vec![point(1.0, 2.0, 0, 1), point(2.0, 3.0, 10, 2)];
+    let mut trace = LiveTrace::default();
+    assert!(trace.load_recorded(good.clone(), 0).is_ok());
+    for (name, points, shot_us) in [
+        ("shot before the start", good.clone(), -1),
+        ("x", vec![point(f64::NAN, 0.0, 0, 1)], 0),
+        ("y", vec![point(0.0, f64::INFINITY, 0, 1)], 0),
+        ("time below 0", vec![point(0.0, 0.0, -1, 1)], 0),
+        (
+            "time goes back",
+            vec![point(0.0, 0.0, 10, 1), point(0.0, 0.0, 9, 2)],
+            0,
+        ),
+        (
+            "same number",
+            vec![point(0.0, 0.0, 10, 1), point(0.0, 0.0, 20, 1)],
+            0,
+        ),
+    ] {
+        assert!(trace.load_recorded(points, shot_us).is_err(), "{name}");
+        assert_eq!(trace.points().len(), 2, "{name}");
+    }
+    // Two samples can have the same time.
+    let equal = vec![point(0.0, 0.0, 10, 1), point(0.0, 0.0, 10, 2)];
+    assert!(trace.load_recorded(equal, 0).is_ok());
+}
