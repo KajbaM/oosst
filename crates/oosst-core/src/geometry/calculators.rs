@@ -292,6 +292,16 @@ mod tests {
             assert!(close(back.practice_distance_mm, distance, 1e-6));
             assert!(close(back.k, k, 1e-12));
         }
+        // An eye at the muzzle has the offset 0. A negative offset is an error.
+        let eye = |eye_offset_mm: f64| {
+            card_distance(&CardDistanceInput {
+                measured_black_mm: 11.9,
+                eye_offset_mm,
+                ..input
+            })
+        };
+        assert!(close(eye(0.0).unwrap().practice_distance_mm, 2_000.0, 1e-6));
+        assert_eq!(eye(-1.0).unwrap_err().field, "eye_offset_mm");
         // Larger than the official target, and too small to stand anywhere.
         for measured_black_mm in [60.0, 3.0, 0.0, f64::NAN] {
             let error = card_distance(&CardDistanceInput {
@@ -358,6 +368,12 @@ mod tests {
             }),
             "mpi_y_mm"
         );
+        // 1000 clicks are the most.
+        let most = sight_clicks(&SightInput {
+            mpi_x_mm: -1_000.0,
+            ..input
+        });
+        assert_eq!(most.unwrap().clicks_x, 1_000);
         let still = sight_clicks(&input).unwrap();
         assert_eq!((still.clicks_x, still.clicks_y), (0, 0));
     }
