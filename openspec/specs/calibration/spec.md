@@ -295,6 +295,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 13 §7.5 · Origin: `docs/archive/04
 - **WHEN** the user starts the calibration wizard
 - **THEN** the wizard runs device check, orientation, image quality, scale lock, roll, tap test, zeroing and teach shots in that order, and each step can also run alone
 
+#### Scenario: Random camera mounts each night
+- **WHEN** the Nightly calibrates new stations with the complete wizard, each with a random rotation, mirror, roll up to 12°, scale and video delay, and the simulated gun does each step and then fires 5 control shots (`tools/random/kinds/calibration.mjs`, `docs/design/19-testing-and-quality.md` §2.9)
+- **THEN** each step has a result, the measured video delay is within one frame period, and each control shot is within 1 % of the radius of the black plus 0.3 px of its true position
+
 #### Scenario: Start without a session
 - **WHEN** a client starts the wizard and no session runs (`crates/oosst-station/tests/calibration_wizard.rs`)
 - **THEN** a running camera session with preset `quick_zero_then_free` starts in a calibration phase with 8 steps, a second start gets 409, and stop returns the session to the free phase
