@@ -1446,4 +1446,13 @@ mod tests {
         assert_eq!((stats.best_series, stats.worst_series), (Some(1), Some(1)));
         assert!(close(Some(score.median_tenths), 100.0));
     }
+
+    /// The standard deviation of a sample divides by n − 1.
+    #[test]
+    fn fr_met_004_standard_deviation_of_a_sample() {
+        assert_eq!(sample_sd(&[2.0, 4.0, 9.0]), Some(libm::sqrt(13.0)));
+        assert_eq!(sample_sd(&[101.0, 101.0]), Some(0.0));
+        assert_eq!(sample_sd(&[101.0]), None);
+        assert_eq!(sample_sd(&[]), None);
+    }
 }
