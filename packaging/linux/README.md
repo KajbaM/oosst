@@ -10,5 +10,6 @@
 - `copyright`: the Debian copyright file.
 - `oosst.service`: the systemd unit of a station without a screen (deb only, NFR-INST-010).
 - `postinst` and `prerm`: the maintainer scripts of the deb. `postinst` makes the system user `oosst`. `prerm` stops and disables the service.
+- `deb-test.sh`: the install, update and remove test of the deb. The release workflow runs it with the deb of the last published release. It installs a service and deletes `/var/lib/oosst`: run it on a test computer only, for example the Ubuntu VM of `tools/vm/`.
 
 Build the web UI first (`npm --prefix web run build`). The AppImage needs `appimagetool` on the `PATH`; without it, the command makes the archive and the deb and tells that it skipped the AppImage.

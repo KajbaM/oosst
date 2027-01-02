@@ -665,6 +665,9 @@ mod tests {
         for line in [
             "ExecStart=/usr/bin/oosst-station --headless --firstboot /boot/firmware/oosst-firstboot.toml",
             "User=oosst",
+            // systemd makes the data folder when it is missing.
+            "StateDirectory=oosst",
+            "StateDirectoryMode=0750",
             "WantedBy=multi-user.target",
         ] {
             assert!(unit.lines().any(|l| l == line), "{line}");

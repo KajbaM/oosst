@@ -509,7 +509,7 @@ The versions are those of the decision; `Cargo.toml` has the current versions. A
 - Each component has a registry value under `HKCU\Software\OOSST\Installer` as its key path, as Windows Installer needs for a per-user install.
 - A fixed upgrade code and `MajorUpgrade`: a new msi replaces the installed version. The msi version is `major.minor.patch` without the pre-release part, and the same version can replace itself, so a release can replace its release candidate.
 - The msi has no dialogs other than the progress of Windows Installer. The application icon (`packaging/windows/oosst.ico`, from `packaging/linux/oosst.svg`) shows in the start menu and in Settings → Apps.
-- The release workflow installs WiX with `dotnet tool install --global wix --version 5.0.2`, then runs `packaging/windows/msi-test.ps1`: the msi installs without a dialog, the installed station starts and makes its library, and the uninstall removes the program and keeps the library.
+- The release workflow installs WiX with `dotnet tool install --global wix --version 5.0.2`, then runs `packaging/windows/msi-test.ps1`: the msi installs without a dialog, the installed station starts and makes its library, and the uninstall removes the program and keeps the library. Since 2027-01-02 the test first installs the msi of the last published release and updates it (NFR-INST-008).
 
 **Options that we examined:**
 
