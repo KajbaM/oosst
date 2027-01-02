@@ -763,6 +763,48 @@ mod tests {
         );
     }
 
+    /// A value at the limit of a gate passes.
+    #[test]
+    fn fr_shot_004_the_limits_of_the_gates_pass() {
+        let params = params(FireMode::Dry);
+        let mut history = AcceptedHistory::default();
+        let judge = |sound: &Candidate, history: &AcceptedHistory| {
+            evaluate(&params, &inputs(sound, history)).reason
+        };
+        // G2: the trigger level, and the longest rise.
+        assert_eq!(judge(&candidate(-30.0, 0.5), &history), None);
+        let level = Some(RejectReason::Level);
+        assert_eq!(judge(&candidate(-30.001, 0.5), &history), level);
+        let rise = params.max_rise_ms;
+        assert_eq!(judge(&candidate(-10.0, rise), &history), None);
+        let slow = Some(RejectReason::Rise);
+        assert_eq!(judge(&candidate(-10.0, rise + 0.001), &history), slow);
+        // G3: the sound is at 10 s.
+        let sound = candidate(-10.0, 0.5);
+        history.record(10_000_000 - params.refractory_us, FireKind::Dry, -10.0);
+        assert_eq!(judge(&sound, &history), None);
+        history.record(10_000_001 - params.refractory_us, FireKind::Dry, -10.0);
+        let early = Some(RejectReason::Refractory);
+        assert_eq!(judge(&sound, &history), early);
+        // G5: the quietest level.
+        history.reset();
+        for onset_us in 1..=3 {
+            history.record(onset_us, FireKind::Dry, -8.0);
+        }
+        let quietest = -8.0 - params.rel_margin_db;
+        assert_eq!(judge(&candidate(quietest, 0.5), &history), None);
+        let quiet = Some(RejectReason::RelativeLevel);
+        assert_eq!(judge(&candidate(quietest - 0.001, 0.5), &history), quiet);
+        // G6: the least similarity. A later rejection keeps the statuses.
+        let mut input = inputs(&sound, &history);
+        input.similarity = Some(params.fingerprint_min);
+        let mut decision = evaluate(&params, &input);
+        assert!(decision.accepted());
+        decision.reject(RejectReason::NoRecoil, "later");
+        assert_eq!(decision.reason, Some(RejectReason::NoRecoil));
+        assert_eq!(decision.detail, "later");
+    }
+
     /// G5 compares with the median of the last 5 levels, once 3 exist. An
     /// even number has the mean of its two middle levels.
     #[test]
