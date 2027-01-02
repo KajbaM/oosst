@@ -94,41 +94,6 @@ fn nfr_acc_003_the_former_warning_about_a_large_disc_goes_away() {
     );
 }
 
-#[test]
-fn fr_live_002_trace_settings_persist_and_reject_invalid_updates() {
-    let mut store = settings_with_frame(std::time::Instant::now());
-    let unique = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .expect("clock")
-        .as_nanos();
-    store.path = std::env::temp_dir().join(format!(
-        "oosst-trace-settings-{}-{unique}.json",
-        std::process::id()
-    ));
-    store
-        .save_trace_settings(oosst_core::trace::TraceSettings {
-            outside_hold_ms: 2000,
-        })
-        .expect("save");
-    let before = std::fs::read(&store.path).expect("saved settings");
-    let restored: super::super::CameraSettings = serde_json::from_slice(&before).expect("reload");
-    assert_eq!(restored.trace.outside_hold_ms, 2000);
-    assert!(store
-        .save_trace_settings(oosst_core::trace::TraceSettings {
-            outside_hold_ms: 99
-        })
-        .is_err());
-    assert_eq!(
-        std::fs::read(&store.path).expect("unchanged settings"),
-        before
-    );
-    assert_eq!(store.snapshot().trace.outside_hold_ms, 2000);
-    let legacy: super::super::CameraSettings =
-        serde_json::from_str("{\"schema_version\":1}").expect("legacy defaults");
-    assert_eq!(legacy.trace.outside_hold_ms, 1500);
-    std::fs::remove_file(&store.path).expect("cleanup");
-}
-
 fn settings_folder(name: &str) -> std::path::PathBuf {
     let folder = std::env::temp_dir().join(format!("oosst-camera-{name}-{}", uuid::Uuid::now_v7()));
     std::fs::create_dir_all(&folder).expect("folder");
@@ -147,7 +112,7 @@ fn nfr_rel_009_damaged_camera_settings_do_not_stop_the_next_save() {
         assert_eq!(std::fs::read(&path).expect("file"), damaged);
         for outside_hold_ms in [2000, 2500] {
             store
-                .save_trace_settings(oosst_core::trace::TraceSettings { outside_hold_ms })
+                .update(|settings| settings.trace.outside_hold_ms = outside_hold_ms)
                 .expect("save");
         }
         let restored = super::super::CameraSettingsStore::load_from(path);
@@ -178,10 +143,8 @@ fn nfr_rel_009_a_slow_save_does_not_stop_a_reader() {
     let thread = std::thread::Builder::new().name("settings-save".to_owned());
     thread
         .spawn(move || {
-            let trace = oosst_core::trace::TraceSettings {
-                outside_hold_ms: 2000,
-            };
-            let _ = saved.send(writer.save_trace_settings(trace));
+            let result = writer.update(|settings| settings.trace.outside_hold_ms = 2000);
+            let _ = saved.send(result);
         })
         .expect("thread");
     // The save now waits for the pipe.
@@ -217,8 +180,9 @@ fn nfr_rel_009_equal_settings_are_not_written_again() {
     let path = folder.join("station-settings.v1.json");
     let store = super::super::CameraSettingsStore::load_from(path.clone());
     let save = |outside_hold_ms| {
-        let trace = oosst_core::trace::TraceSettings { outside_hold_ms };
-        store.save_trace_settings(trace).expect("save");
+        store
+            .update(|settings| settings.trace.outside_hold_ms = outside_hold_ms)
+            .expect("save");
         std::fs::metadata(&path).expect("file").ino()
     };
     let first = save(2000);

@@ -1,6 +1,6 @@
 //! The settings routes `/api/v1/settings…` (docs/17 §4.2, §4.7).
 
-use crate::{access, camera_api::camera_call, equipment_api, AppState, Command};
+use crate::{access, equipment_api, AppState};
 use axum::{
     extract::State,
     http::StatusCode,
@@ -10,7 +10,6 @@ use axum::{
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::sync::Arc;
-use tokio::sync::oneshot;
 
 /// Applies a validated settings patch, saves it and gives it to the audio
 /// service and the vision worker (A3: one settings document).
@@ -77,13 +76,23 @@ pub(crate) fn setting_sources(state: &AppState) -> Value {
 }
 
 pub(crate) async fn settings(State(state): State<AppState>) -> Json<Value> {
-    Json(serde_json::to_value(state.camera_settings.snapshot()).unwrap_or(Value::Null))
+    let mut settings = state.camera_settings.snapshot();
+    // The settings document has this value (docs/17 §4.2).
+    settings.trace = trace_hold(&state.app_settings.current());
+    Json(serde_json::to_value(settings).unwrap_or(Value::Null))
 }
 
 pub(crate) async fn trace_settings(
     State(state): State<AppState>,
 ) -> Json<oosst_core::trace::TraceSettings> {
-    Json(state.camera_settings.snapshot().trace)
+    Json(trace_hold(&state.app_settings.current()))
+}
+
+/// The answer of `/api/v1/settings/trace`: a part of the settings document.
+fn trace_hold(settings: &oosst_core::settings::Settings) -> oosst_core::trace::TraceSettings {
+    oosst_core::trace::TraceSettings {
+        outside_hold_ms: settings.trace.outside_hold_ms,
+    }
 }
 
 /// `PUT /api/v1/settings/trace` body.
@@ -97,21 +106,9 @@ pub(crate) async fn update_trace_settings(
     State(state): State<AppState>,
     Json(request): Json<TraceSettingsRequest>,
 ) -> Result<Json<oosst_core::trace::TraceSettings>, (StatusCode, String)> {
-    let settings = oosst_core::trace::TraceSettings {
-        outside_hold_ms: request.outside_hold_ms,
-    };
-    camera_call(&state, move |store| store.save_trace_settings(settings))
-        .await?
-        .map_err(|error| (StatusCode::BAD_REQUEST, error))?;
-    let (reply, result) = oneshot::channel();
-    state
-        .commands
-        .send(Command::TraceSettings { settings, reply })
+    let patch = json!({"trace": {"outside_hold_ms": request.outside_hold_ms}});
+    let settings = equipment_api::patch_settings(&state, patch)
         .await
-        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
-    result
-        .await
-        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?
-        .map_err(|error| (StatusCode::BAD_REQUEST, error))?;
-    Ok(Json(settings))
+        .map_err(|error| (StatusCode::BAD_REQUEST, error.to_string()))?;
+    Ok(Json(trace_hold(&settings)))
 }
