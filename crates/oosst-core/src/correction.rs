@@ -491,6 +491,12 @@ mod tests {
             shot.series_index = None;
         }
         assert_eq!(series(&recorded).first_shot, 12);
+        // The last shot of a full chunk is in this chunk.
+        for (count, first) in [(1, 1), (10, 1), (11, 11), (20, 11), (21, 21)] {
+            let mut list = shots(count);
+            list.iter_mut().for_each(|shot| shot.series_index = None);
+            assert_eq!(series(&list).first_shot, first, "{count} shots");
+        }
         // The same when only some shots have one: the third ten of 25 shots.
         let mut some = shots(25);
         for shot in &mut some {
@@ -708,6 +714,7 @@ mod tests {
             (-24.5, 0.0, true),
             (18.0, 18.0, true),
             (0.0, 23.5, false),
+            (0.0, 24.0, false),
             (16.0, -16.0, false),
         ] {
             let click = AimPosition {
