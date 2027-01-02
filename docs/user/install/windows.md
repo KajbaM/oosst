@@ -102,7 +102,7 @@ Your sessions and settings stay. At the first start, a new version can change th
 1. End the session. Then stop OOSST: right-click its icon and click **Quit**.
 2. Make sure that the disk has free space for one more copy of the library.
 3. Install the new version:
-   - msi: download the new msi and double-click it. It replaces the old version.
+   - msi: download the new msi and double-click it. It replaces the old version. If OOSST still runs, Windows shows a window with the name `oosst-station`. Keep **Automatically close applications** and click **OK**: OOSST closes its library first.
    - zip: extract the new zip to a new folder. If you use OOSST on a USB drive, first move the file `portable` and the folder `data` from the old folder to the new folder. Then delete the old folder.
 4. Start OOSST. With a large library, the first start takes longer.
 
