@@ -24,6 +24,7 @@ const KINDS = {
   'hub-ui': () => import('./kinds/hub-ui.mjs'),
   roles: () => import('./kinds/roles.mjs'),
   devices: () => import('./kinds/devices.mjs'),
+  scenes: () => import('./kinds/scenes.mjs'),
 };
 /** The LAN address in the sandbox, which has no network of its own. */
 const SANDBOX_ADDRESS = '10.9.9.1';

@@ -67,6 +67,10 @@ Priority: M (Must) · Milestone: M4 · Ref: 19 §4 · Origin: `docs/archive/04-f
 - **WHEN** a camera session runs on the simulated devices and the test compares each recorded shot with the planned shot of the ground truth
 - **THEN** the session has one shot for each planned shot, each shot time is within 0.5 ms, each position is within 0.05 mm and each score is within 0.1 ring of the ground truth
 
+#### Scenario: Random scenes each night
+- **WHEN** the Nightly runs camera sessions in random scenes: 5 targets, a black of 20 to 150 px radius, a contrast of 60 to 190 grey levels, noise, blur, 30 to 100 fps, and shooters with and without recoil (`tools/random/kinds/scenes.mjs`, `docs/design/19-testing-and-quality.md` §2.9)
+- **THEN** each session has each planned shot and no other shot, without recoil each position error is at most 1 px plus 3 % of the radius of the black, and with recoil (50 fps or more) the limit grows with the hold and the frame period (`docs/design/09-shot-detection-and-av-sync.md` §7)
+
 #### Scenario: No ground truth without simulated devices
 - **WHEN** the station runs with native devices and a client reads `GET /api/v1/simulator/truth`
 - **THEN** the station answers 404
