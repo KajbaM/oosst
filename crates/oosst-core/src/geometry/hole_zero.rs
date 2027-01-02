@@ -96,6 +96,30 @@ mod tests {
         assert_eq!(zero.holes(), 3);
     }
 
+    /// With an even number of holes, the median is the middle of the two
+    /// central values.
+    #[test]
+    fn fr_cal_013_four_holes_have_the_middle_of_two_values() {
+        let mut zero = HoleZero::default();
+        let z = at(0.0, 0.0);
+        for hole in [at(7.0, 0.0), at(1.0, 0.0), at(40.0, 0.0)] {
+            assert_eq!(zero.add(hole, z, z, z, 1.0, 4), None);
+        }
+        assert_eq!(zero.add(at(4.0, 0.0), z, z, z, 1.0, 4), Some(at(5.5, 0.0)));
+    }
+
+    /// A step of 0.1 mm on one axis is sufficient. A hole without a
+    /// position changes nothing.
+    #[test]
+    fn fr_cal_013_the_smallest_step_is_a_tenth_of_a_millimetre() {
+        let z = at(0.0, 0.0);
+        let step = |hole| HoleZero::default().add(hole, z, z, z, 1.0, 1);
+        assert_eq!(step(at(0.1, 0.0)), Some(at(0.1, 0.0)));
+        assert_eq!(step(at(0.0, -0.1)), Some(at(0.0, -0.1)));
+        assert_eq!(step(at(0.09, -0.09)), None);
+        assert_eq!(step(at(f64::INFINITY, 0.0)), None);
+    }
+
     /// The shots before a change of the zero keep the zero that they want,
     /// so the zero goes to the correct value and does not go past it.
     #[test]
