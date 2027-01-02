@@ -127,6 +127,132 @@ fn fr_set_011_a_second_import_of_a_renamed_profile_adds_nothing() {
     assert_eq!(name, Some(format!("{} (imported)", "P".repeat(69))));
 }
 
+/// Two stations exchange their files again and again. Before, each import of
+/// a renamed profile got one more ending, and the list doubled each time.
+#[test]
+fn fr_set_011_an_exchange_between_stations_does_not_repeat_the_copies() {
+    let profile = |name: &str, notes: &str| {
+        json!({"name": name, "gun_type": "air_pistol", "projectile_mm": 4.5,
+        "notes": notes, "camera": {}, "detection": {}, "audio": {}})
+    };
+    let import = |stored: &mut Vec<Value>, items: &[Value]| {
+        let file = json!({"schema": EXPORT_SCHEMA, "settings": {}, "equipment": items});
+        let plan = plan(
+            &file,
+            &Settings::default(),
+            &[],
+            stored,
+            oosst_core::audio::FireMode::Air,
+            None,
+        )
+        .unwrap_or_else(|problems| panic!("{problems:?}"));
+        for patch in &plan.profiles {
+            stored.push(profile(
+                patch.name.as_deref().unwrap_or_default(),
+                patch.notes.as_deref().unwrap_or_default(),
+            ));
+        }
+    };
+    let long = "P".repeat(80);
+    let mut left = vec![profile("Pistol", "left"), profile(&long, "left")];
+    let mut right = vec![profile("Pistol", "right"), profile(&long, "right")];
+    for _ in 0..4 {
+        let file = left.clone();
+        import(&mut right, &file);
+        let file = right.clone();
+        import(&mut left, &file);
+    }
+    assert_eq!((left.len(), right.len()), (4, 4), "{left:#?}");
+    assert_eq!(left[2]["name"], "Pistol (imported)");
+    // A name that ends with a number of the user is not a copy.
+    import(&mut left, &[profile("Pistol 2", "left")]);
+    assert_eq!(left.len(), 5);
+}
+
+/// A new name is different from each other name of the file and the library.
+#[test]
+fn fr_set_011_a_new_name_is_free_in_the_file_and_in_the_library() {
+    let profile = |name: &str, notes: &str| {
+        json!({"name": name, "gun_type": "air_pistol", "projectile_mm": 4.5,
+        "notes": notes, "camera": {}, "detection": {}, "audio": {}})
+    };
+    let stored = [profile("A", "1"), profile("A (imported 2)", "2")];
+    for reverse in [false, true] {
+        let mut items = vec![profile("A", "3"), profile("A (imported)", "4")];
+        if reverse {
+            items.reverse();
+        }
+        let file = json!({"schema": EXPORT_SCHEMA, "settings": {}, "equipment": items});
+        let plan = plan(
+            &file,
+            &Settings::default(),
+            &[],
+            &stored,
+            oosst_core::audio::FireMode::Air,
+            None,
+        )
+        .unwrap_or_else(|problems| panic!("{problems:?}"));
+        let mut names: Vec<_> = plan
+            .profiles
+            .iter()
+            .filter_map(|patch| patch.name.clone())
+            .collect();
+        names.sort();
+        assert_eq!(names, ["A (imported 3)", "A (imported)"]);
+    }
+}
+
+/// The names of the copies of an import, also of the older versions that
+/// added one more ending each time.
+#[test]
+fn fr_set_011_the_original_name_has_no_ending_of_an_import() {
+    for (name, original) in [
+        ("A", "A"),
+        ("A (imported)", "A"),
+        ("A (imported 12)", "A"),
+        ("A (imported) (imported 3) (imported)", "A"),
+        ("A (imported x)", "A (imported x)"),
+        ("A (imported", "A (imported"),
+        ("A (imported) B", "A (imported) B"),
+        (" (imported)", " (imported)"),
+    ] {
+        assert_eq!(original_name(name), original);
+    }
+    let long = "P".repeat(80);
+    assert!(same_original(&long, &imported_name(&long, 1)));
+    assert!(same_original(&imported_name(&long, 9999), &long));
+    assert!(!same_original(&long, &"P".repeat(69)));
+    assert!(!same_original("Pistol (imported)", "Pistol 2"));
+}
+
+/// A file with thousands of profiles has an answer in time (NFR-SEC-003).
+#[test]
+fn nfr_sec_003_a_file_with_thousands_of_profiles_is_fast() {
+    let profile = |name: String, notes: usize| {
+        json!({"name": name, "gun_type": "air_pistol", "projectile_mm": 4.5,
+        "notes": notes.to_string(), "camera": {}, "detection": {}, "audio": {}})
+    };
+    let stored: Vec<Value> = (0..5000).map(|i| profile("A".to_owned(), i)).collect();
+    let items: Vec<Value> = (0..5000)
+        .map(|i| profile("A".to_owned(), i + 2500))
+        .collect();
+    let file = json!({"schema": EXPORT_SCHEMA, "settings": {}, "equipment": items});
+    let start = std::time::Instant::now();
+    let plan = plan(
+        &file,
+        &Settings::default(),
+        &[],
+        &stored,
+        oosst_core::audio::FireMode::Air,
+        None,
+    )
+    .unwrap_or_else(|problems| panic!("{problems:?}"));
+    assert_eq!((plan.profiles.len(), plan.profile_skip), (2500, 2500));
+    // The time must not grow with the product of the two lists.
+    let time = start.elapsed();
+    assert!(time < std::time::Duration::from_secs(20), "{time:?}");
+}
+
 /// The same preset or profile two times in a file is one new item. Before,
 /// each export and import of such a file made the library longer.
 #[test]
