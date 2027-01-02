@@ -37,6 +37,9 @@ export class Random {
 
   /** A second generator with its own sequence, for a part that runs at the same time. */
   fork(number) {
-    return new Random(Math.imul(this.state ^ (number + 1), 0x9e3779b1));
+    // The first numbers of the new sequence depend on all bits of the seed.
+    // Without this step, the parts of two nearby seeds could be equal.
+    const mixed = new Random(Math.imul(this.state, 0x9e3779b1) + number);
+    return new Random(mixed.next() * 2 ** 32);
   }
 }

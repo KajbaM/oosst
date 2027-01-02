@@ -61,6 +61,10 @@ It is fitted by robust least squares over a sliding window of the last 10 s of (
 - The first line of the fit goes through the earliest group of stamps. A group is all pairs in a range of 4 ms about the nominal rate, with at least half of the pairs of the largest group. The median of all pairs was used before. With k = 2 it was between two groups, so all pairs were outliers: in a simulation the fit restarted every 8 periods, and the drift was never available.
 - A jump of the host clock needs 8 or more consecutive outliers that span 0.1 s or more. The late periods after one long stall do not restart the fit.
 
+*A sound near lost sound (2027-01-02, `shot-after-lost-sound`):* when sound is lost before the station gets it, the sample index goes on, and all later stamps are late by the lost time. The model needs about 0.1 s to know it. Before this change, a shot in this time got the line before the hole: after a loss of 167 ms its time, and so its position, was 167 ms too early. Now two rules apply:
+- While the newest stamps are not on the line, the worker keeps a complete candidate. It gives the candidate to the decision at the first stamp on the line, or after the restart of the fit. A normal late period costs only one or a few periods.
+- The model keeps the line before the last jump. A sound before the hole uses this line, and a sound after the hole uses the new line.
+
 ## 3. Onset detection
 
 1. **High-pass filter:** 2nd-order Butterworth at `audio.hp_hz` (default 1000 Hz; 0 disables it). This suppresses low-frequency handling thumps and wind.

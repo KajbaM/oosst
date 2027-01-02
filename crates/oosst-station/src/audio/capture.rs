@@ -12,7 +12,7 @@ use super::{
 };
 use crossbeam_queue::ArrayQueue;
 use miniaudio::{Context, Device, DeviceConfig, DeviceType, Format};
-use oosst_core::audio::{channels::ChannelSelector, SnippetStatus};
+use oosst_core::audio::{channels::ChannelSelector, Candidate, SnippetStatus};
 use oosst_core::settings::SaveSnippets;
 use serde_json::json;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -64,6 +64,8 @@ pub(super) struct Worker {
     pub(super) envelope: oosst_core::audio::dsp::EnvelopeDecimator,
     pub(super) pending_snippets: Vec<(u64, u64)>,
     pub(super) ids: Arc<AtomicU64>,
+    /// The complete candidates that wait for the clock model.
+    pub(super) waiting: Vec<(u64, Candidate)>,
 }
 
 impl Worker {
@@ -107,7 +109,6 @@ impl Worker {
             Ordering::Relaxed,
         );
         let id = self.ids.fetch_add(1, Ordering::Relaxed);
-        let onset_us = self.processor.onset_us(candidate.onset_index);
         if run.settings.load().audio.save_snippets != SaveSnippets::Off {
             if self.pending_snippets.len() < SNIPPET_PENDING {
                 self.pending_snippets.push((id, candidate.onset_index));
@@ -115,19 +116,47 @@ impl Worker {
                 run.snippet_drops.fetch_add(1, Ordering::Relaxed);
             }
         }
-        if queues
-            .candidates
-            .push(SoundCandidate {
-                id,
-                onset_us,
-                candidate,
-                run: Arc::clone(run),
-            })
-            .is_err()
-        {
-            run.event_overruns.fetch_add(1, Ordering::Relaxed);
-            run.running.store(false, Ordering::Release);
-            return Err("Audio candidate queue overflow; capture stopped".to_owned());
+        self.waiting.push((id, candidate));
+        self.release(run, queues)
+    }
+
+    /// Gives the complete candidates to the decision when the clock model
+    /// is sure of their time (FR-CAP-010). After lost sound it is sure after
+    /// about 0.1 s.
+    pub(super) fn release(
+        &mut self,
+        run: &Arc<AudioRun>,
+        queues: &WorkerQueues,
+    ) -> Result<(), String> {
+        if self.waiting.is_empty() || !self.processor.clock.is_settled() {
+            return Ok(());
+        }
+        self.release_all(run, queues)
+    }
+
+    /// Gives all complete candidates to the decision, also at the end of the
+    /// capture, when no later stamp can change their time.
+    pub(super) fn release_all(
+        &mut self,
+        run: &Arc<AudioRun>,
+        queues: &WorkerQueues,
+    ) -> Result<(), String> {
+        for (id, candidate) in self.waiting.drain(..) {
+            let onset_us = self.processor.onset_us(candidate.onset_index);
+            if queues
+                .candidates
+                .push(SoundCandidate {
+                    id,
+                    onset_us,
+                    candidate,
+                    run: Arc::clone(run),
+                })
+                .is_err()
+            {
+                run.event_overruns.fetch_add(1, Ordering::Relaxed);
+                run.running.store(false, Ordering::Release);
+                return Err("Audio candidate queue overflow; capture stopped".to_owned());
+            }
         }
         Ok(())
     }
@@ -373,6 +402,7 @@ pub(super) fn capture(
         envelope: oosst_core::audio::dsp::EnvelopeDecimator::new(rate),
         pending_snippets: Vec::with_capacity(SNIPPET_PENDING),
         ids: Arc::clone(ids),
+        waiting: Vec::new(),
     };
     // The open input lives until capture ends; dropping it stops it.
     if let Some(device) = &native {
@@ -416,6 +446,7 @@ pub(super) fn capture(
     };
     let result =
         without_panic(|| watch(run, queues, link, &samples, &periods, &mut worker, &input));
+    let result = result.and(worker.release_all(run, queues));
     end_capture(run, link, result, move || {
         drop(simulated_input);
         drop(native);
@@ -507,6 +538,7 @@ pub(super) fn watch(
         while let Some((first, host_us)) = periods.pop() {
             worker.processor.clock.observe(first, host_us);
         }
+        worker.release(run, queues)?;
         worker.processor.refresh(run);
         let mut drained = 0_u64;
         while let Some(sample) = samples.pop() {

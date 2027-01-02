@@ -84,6 +84,10 @@ Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-re
 - **WHEN** the microphone delivers no audio for 2 s without an error
 - **THEN** the station marks it `lost` after 500 ms to 1000 ms with "Microphone lost: no audio for 500 ms", recovers it, and the session stays running through all faults
 
+#### Scenario: Random faults each night
+- **WHEN** the Nightly stops the simulated camera and microphone for random times of up to 4 s, stops the station for up to 1.5 s, drops up to 1 s of sound and adds sounds of a neighbour, in camera sessions of three stations (`tools/random/kinds/devices.mjs`, `docs/design/19-testing-and-quality.md` §2.9)
+- **THEN** the station finds each shot that is not in a fault or in its recovery time (3 s after the loss of a device, 0.5 s after a stall, 0.05 s after lost sound), no other sound becomes a shot, and each position is within 1.5 mm of the true aim
+
 ### Requirement: NFR-REL-004 Isolation of slow or disconnected clients
 The station SHALL send each client from its own bounded queue. A slow or disconnected client SHALL NOT block the pipeline or delay the other clients. The station SHALL report each loss to a client with an explicit `gap` message.
 

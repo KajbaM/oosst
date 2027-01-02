@@ -277,6 +277,7 @@ fn fr_data_003_worker_queues_envelope_records_and_counts_drops() {
         envelope: oosst_core::audio::dsp::EnvelopeDecimator::new(48_000),
         pending_snippets: Vec::new(),
         ids: Arc::new(AtomicU64::new(1)),
+        waiting: Vec::new(),
     };
     for index in 0..48_000 {
         let sample = AudioSample {
@@ -290,6 +291,52 @@ fn fr_data_003_worker_queues_envelope_records_and_counts_drops() {
     assert_eq!(run.envelope_drops.load(Ordering::Relaxed), 399);
     // Bin 399 starts at sample 38 304, 798 ms at the nominal rate.
     assert_eq!(queues.envelope.pop().expect("record").at_us, 798_000);
+}
+
+/// FR-CAP-010: the input lost 160 ms of sound. A shot just before the hole
+/// and a shot just after it get their true times. The worker keeps a
+/// complete candidate until the clock model is sure of its time.
+#[test]
+fn fr_cap_010_a_shot_near_lost_sound_has_its_true_time() {
+    const LOST_US: i64 = 160_000;
+    const HOLE: u64 = 400 * 256;
+    let time = |index: u64| (index * 1_000_000 / 48_000) as i64;
+    // The sample of the shot, and the lost sound before it.
+    for (shot, lost_us) in [(HOLE - 960, 0), (HOLE + 1_104, LOST_US)] {
+        let run = run_with(Settings::default());
+        run.running.store(true, Ordering::Release);
+        let queues = WorkerQueues {
+            candidates: Arc::new(ArrayQueue::new(4)),
+            snippets: Arc::new(ArrayQueue::new(1)),
+            envelope: Arc::new(ArrayQueue::new(100)),
+            recorder: Arc::new(arc_swap::ArcSwapOption::empty()),
+        };
+        let mut worker = Worker {
+            processor: SampleProcessor::new(&run, 48_000).expect("processor"),
+            envelope: oosst_core::audio::dsp::EnvelopeDecimator::new(48_000),
+            pending_snippets: Vec::new(),
+            ids: Arc::new(AtomicU64::new(1)),
+            waiting: Vec::new(),
+        };
+        let mut waited = false;
+        for period in 0..500 {
+            let first = period * 256;
+            let late = if first >= HOLE { LOST_US } else { 0 };
+            worker.processor.clock.observe(first, time(first) + late);
+            worker.release(&run, &queues).expect("release");
+            for index in first..first + 256 {
+                let value = if index == shot { 0.5 } else { 0.001 };
+                let sample = AudioSample { value, index };
+                worker.handle(&run, &queues, &sample).expect("sample");
+            }
+            waited |= !worker.waiting.is_empty();
+        }
+        assert!(waited, "the candidate did not wait for the clock");
+        let found = queues.candidates.pop().expect("candidate");
+        let error = found.onset_us - time(shot) - lost_us;
+        assert!(error.abs() <= 1_000, "shot at {shot}: {error} µs");
+        assert!(queues.candidates.is_empty());
+    }
 }
 
 /// FR-SHOT-013, A4: the input loop that takes the envelope records keeps
