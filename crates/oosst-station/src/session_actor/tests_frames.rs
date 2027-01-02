@@ -46,6 +46,42 @@ fn frame(origin: Instant, seq: u64, seen: Seen) -> camera::CameraSample {
     }
 }
 
+/// The camera runs before the session starts. The last frames from before
+/// the start arrive after the start. They had the session time 0, so they
+/// were in the trace, and the writer refused the rejected ones as frames out
+/// of time order.
+#[test]
+fn fr_data_003_a_frame_from_before_the_start_is_not_in_the_session() {
+    let (events, mut received) = broadcast::channel(1 << 10);
+    let mut actor = Actor::new(events);
+    actor.recording = true;
+    let target = crate::session_api::default_target();
+    actor
+        .new_session(super::tests::spec("before", &target, "camera"))
+        .expect("session");
+    let origin = actor.clock_origin.expect("session clock");
+    while received.try_recv().is_ok() {}
+    for (seq, before_us) in [(1, 25_000), (2, 15_000), (3, 5_000), (4, 1)] {
+        let seen = if seq == 2 {
+            Seen::Nothing
+        } else {
+            Seen::At(3.0)
+        };
+        let mut early = frame(origin, seq, seen);
+        early.at = origin
+            .checked_sub(Duration::from_micros(before_us))
+            .expect("instant");
+        actor.camera_sample(early);
+    }
+    assert!(actor.recorded_points.is_empty() && actor.recorded_frames.is_empty());
+    assert!(actor.trace_gate.is_empty());
+    assert!(received.try_recv().is_err(), "no message");
+    // The first frame of the session.
+    actor.camera_sample(frame(origin, 0, Seen::At(1.0)));
+    assert_eq!(actor.recorded_points.len(), 1);
+    assert_eq!(actor.recorded_points[0].point.t_us, 0);
+}
+
 /// FR-DATA-003 "One record for each processed frame".
 #[tokio::test]
 async fn fr_data_003_each_processed_frame_has_one_aim_record() {

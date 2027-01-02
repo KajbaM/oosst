@@ -89,6 +89,10 @@ Priority: M (Must) · Milestone: M4 · Ref: 16 §5 · Origin: `docs/archive/04-f
 - **THEN** the stream has 300 records with consecutive frame numbers and the reason flags of the rejected frames, and the samples outside each trace have the flag `OFF_TRACE`
 - **AND** the stored trace equals the live trace: the two rejected frames are no break, and the loss is a break
 
+#### Scenario: Frame from before the start
+- **WHEN** a camera session starts, and then the last four frames from before the start arrive
+- **THEN** the session stores none of them, they are not in the live trace, and the first record is the first frame after the start
+
 #### Scenario: Frame with a wrong time stamp
 - **WHEN** a frame without a target has a time 100 ms after the next trace samples
 - **THEN** the next writes succeed and store each trace sample
