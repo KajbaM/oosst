@@ -22,6 +22,27 @@ fn m0_defaults_are_valid_against_their_own_schema() {
     assert_eq!(Settings::validate_json(&defaults), Ok(()));
 }
 
+/// The check of a complete document names a value out of its range and a key
+/// that is not a setting.
+#[test]
+fn m0_a_complete_document_is_checked_against_the_schema() {
+    let mut document = serde_json::to_value(Settings::default()).unwrap();
+    document["gate"]["min_confidence"] = json!(2);
+    document["gate"]["unknown"] = json!(1);
+    let error = Settings::validate_json(&document).unwrap_err().to_string();
+    assert!(error.contains("gate.min_confidence"), "{error}");
+    assert!(error.contains("gate.unknown"), "{error}");
+}
+
+/// A schema node that refers to itself ends the search for its target.
+#[test]
+fn m0_a_reference_to_itself_is_its_own_target() {
+    let root = json!({"a": {"$ref": "#/b"}, "b": {"$ref": "#/b"}, "c": {"$ref": "#/d"}, "d": {}});
+    assert_eq!(target_pointer(&root, "/a"), "/b");
+    assert_eq!(target_pointer(&root, "/b"), "/b");
+    assert_eq!(target_pointer(&root, "/c"), "/d");
+}
+
 #[test]
 fn m0_schema_generation_is_deterministic() {
     assert_eq!(Settings::schema(), Settings::schema());
@@ -288,13 +309,15 @@ fn fr_pro_002_patch_splits_by_scope() {
             "audio": {"abs_threshold_db": -20.0},
             "gate": null,
             "bogus": 1,
+            "unknown": {},
             "trace": {"gap_break_ms": 50, "post_shot_ms": 1000}
         }),
         "equip",
     );
     assert_eq!(
         app,
-        json!({"station": {"port": 8081}, "gate": null, "bogus": 1, "trace": {"post_shot_ms": 1000}})
+        json!({"station": {"port": 8081}, "gate": null, "bogus": 1, "unknown": {},
+            "trace": {"post_shot_ms": 1000}})
     );
     assert_eq!(
         equip,
@@ -1187,4 +1210,22 @@ fn fr_det_001_fr_det_002_fr_det_008_defaults_scale_with_frame_width() {
     assert_eq!(settings.d1.r_max_px(640), 288.0);
     assert_eq!(settings.d2.inlier_tol_px(1280), 1.024);
     assert_eq!(settings.d2.inlier_tol_px(640), 0.512);
+}
+
+/// A setting `int/auto` reads only "auto" or an integer in its range, and the
+/// error tells both.
+#[test]
+fn m0_auto_or_an_integer_in_the_range() {
+    type Setting = AutoOr<10, 200>;
+    let read = |value: Value| serde_json::from_value::<Setting>(value).map_err(|e| e.to_string());
+    assert_eq!(read(json!("auto")), Ok(AutoOr::Auto));
+    assert_eq!(read(json!(10)), Ok(AutoOr::Value(10)));
+    assert_eq!(read(json!(200)), Ok(AutoOr::Value(200)));
+    for value in [json!("fast"), json!(9), json!(201), json!(-10), json!(true)] {
+        let error = read(value).unwrap_err();
+        assert!(
+            error.contains("expected \"auto\" or an integer in 10..=200"),
+            "{error}"
+        );
+    }
 }

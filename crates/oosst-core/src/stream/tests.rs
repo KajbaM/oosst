@@ -631,3 +631,11 @@ fn nfr_sec_006_physiology_kinds_are_marked() {
         ["hr.bpm.v1", "hr.rr.v1", "resp.v1", "ecg.v1", "resp.rate.v1"]
     );
 }
+
+/// Only the kinds with a fixed rate have a rate without a stream row.
+#[test]
+fn fr_data_003_kinds_with_a_fixed_rate() {
+    assert_eq!(StreamKind::AudioEnv.nominal_rate_hz(), Some(500.0));
+    assert_eq!(StreamKind::SysPerf.nominal_rate_hz(), Some(1.0));
+    assert_eq!(StreamKind::Aim.nominal_rate_hz(), None);
+}
