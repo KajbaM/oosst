@@ -485,6 +485,20 @@ mod tests {
         assert_eq!(clock.t_us(1_000 * 240), Some(5_000_000));
     }
 
+    /// The fit uses the periods of the last 10 s, and the one that is exactly
+    /// 10 s old.
+    #[test]
+    fn fr_cap_010_the_window_has_the_last_ten_seconds() {
+        let mut clock = AudioClock::new(48_000).expect("clock");
+        for period in 0..=150_u64 {
+            clock.observe(period * 4_800, period as i64 * 100_000);
+        }
+        assert_eq!(clock.stats().pairs, 101);
+        // A period after a pause of 4 s: each period before its window leaves.
+        clock.observe(190 * 4_800, 19_000_000);
+        assert_eq!(clock.stats().pairs, 62);
+    }
+
     #[test]
     fn fr_cap_010_clock_model_uses_nominal_slope_until_half_a_second() {
         let mut clock = AudioClock::new(48_000).expect("clock");
