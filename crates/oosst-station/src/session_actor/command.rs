@@ -96,10 +96,6 @@ pub enum Command {
     GapBreak(Option<i64>),
     /// Effective app settings; new sessions resolve their rules from them.
     AppSettings(Arc<Settings>),
-    TraceSettings {
-        settings: oosst_core::trace::TraceSettings,
-        reply: oneshot::Sender<Result<(), String>>,
-    },
     /// The input loop saw no camera sample for `trace.gap_break_ms`.
     TrackingLost,
     /// One camera frame's tracker sample, valid or rejected (FR-TRK-001).

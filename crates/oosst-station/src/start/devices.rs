@@ -8,7 +8,7 @@ use crate::{
 };
 use anyhow::Context;
 use std::sync::Arc;
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::mpsc;
 
 /// Simulator mode replaces both devices (FR-CAP-011, docs/19 §4).
 pub(super) fn simulator(
@@ -69,18 +69,6 @@ pub(super) async fn camera_settings(
         .send(Command::CameraSettings(Arc::clone(&camera_settings)))
         .await
         .map_err(|_| anyhow::anyhow!("The session actor stopped"))?;
-    let (reply, result) = oneshot::channel();
-    commands
-        .send(Command::TraceSettings {
-            settings: camera_settings.snapshot().trace,
-            reply,
-        })
-        .await
-        .context("initializing trace settings")?;
-    result
-        .await
-        .context("loading trace settings")?
-        .map_err(anyhow::Error::msg)?;
     logging::apply(app_settings.current().station.log_level);
     camera_settings.tracking.app.store(app_settings.current());
     commands

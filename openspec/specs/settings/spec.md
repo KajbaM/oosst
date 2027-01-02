@@ -86,6 +86,14 @@ Priority: M (Must) · Milestone: M5–M9 · Ref: 14 §6, 19 §6 · Origin: `docs
 - **WHEN** the user sets `d1.r_max_pct` to 25 in this version, and later resets it to the default (`crates/oosst-station/src/app_settings.rs`)
 - **THEN** the settings file has the mark `changes_only` and only the values that differ from the defaults, the value 25 stays after a restart, and the reset removes it from the file
 
+#### Scenario: Hold time of the trace
+- **WHEN** a client changes `trace.outside_hold_ms` with `PUT /api/v1/settings/trace`, with `PATCH /api/v1/settings/app` or with an import, during a session (`crates/oosst-station/src/ws_settings_race_tests.rs`, `crates/oosst-station/src/session_actor/tests.rs`)
+- **THEN** the running session uses the new value, each client gets `trace_settings`, and both routes give this value
+
+#### Scenario: Hold time of an older station
+- **WHEN** the station starts the first time with the camera settings file of 0.10.0, which has `trace.outside_hold_ms` 2200 (`crates/oosst-station/src/ws_settings_race_tests.rs`)
+- **THEN** the settings document has 2200, and a later reset to the default 1500 stays after a restart
+
 ### Requirement: FR-SET-002 Camera page with dynamic controls
 The camera settings SHALL show a control panel made from the control list of the selected camera: an integer control has a slider, a number input, the minimum, maximum, default and current values and a reset to the default. Each change SHALL be written to the device and read back.
 

@@ -12,12 +12,18 @@ use std::{
 };
 
 impl CameraSettingsStore {
-    pub fn save_trace_settings(
-        &self,
-        trace: oosst_core::trace::TraceSettings,
-    ) -> Result<(), String> {
-        trace.validate()?;
-        self.update(|settings| settings.trace = trace)
+    /// The value of `trace.outside_hold_ms` that a station of 0.10.0 or
+    /// older kept in this file. `None` = the default.
+    pub fn former_trace_hold(&self) -> Option<u32> {
+        let hold = self.snapshot().trace.outside_hold_ms;
+        let default = oosst_core::trace::TraceSettings::default().outside_hold_ms;
+        (hold != default).then_some(hold)
+    }
+
+    /// Removes the value of [`Self::former_trace_hold`]: the settings
+    /// document has it now.
+    pub fn forget_trace_hold(&self) -> Result<(), String> {
+        self.update(|settings| settings.trace = oosst_core::trace::TraceSettings::default())
     }
 
     /// Changes the settings and saves them. Nothing changes when the save

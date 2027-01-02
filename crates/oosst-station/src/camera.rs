@@ -192,7 +192,7 @@ impl CameraSettingsStore {
     /// Loads `path`. A damaged file gives the defaults and a `load_error`.
     /// The first save keeps it as `station-settings.v1.damaged.json`
     /// (NFR-REL-009).
-    fn load_from(path: PathBuf) -> Self {
+    pub(crate) fn load_from(path: PathBuf) -> Self {
         let (mut settings, load_error) = match std::fs::read(&path) {
             Ok(contents) => match serde_json::from_slice(&contents) {
                 Ok(settings) => (settings, None),

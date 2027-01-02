@@ -38,7 +38,7 @@ Contents:
 
 The settings folder has these files. In portable mode, it is the same folder:
 - `settings.v2.json`: the app settings (§4.5).
-- `station-settings.v1.json`: the camera store: the selected camera, the saved modes, control values and calibrations of each camera, and the current equipment profile (§4.7a).
+- `station-settings.v1.json`: the camera store: the selected camera, the saved modes, control values and calibrations of each camera, and the current equipment profile (§4.7a). A station of 0.10.0 or older also kept `trace.outside_hold_ms` here. At the first start, the station moves this value to `settings.v2.json`, when that file has no value for it.
 - `<name>.damaged.json`: the copy of a settings file that the station could not use completely (NFR-REL-009).
 
 A hub also has `hub-stations.v1.json` and `hub-tokens.v1.json` in its library folder (`17` §4.9). Exports are browser downloads, so the station has no export folder.

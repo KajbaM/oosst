@@ -434,11 +434,47 @@ pub async fn apply_camera(state: &AppState) {
     }
 }
 
+/// Makes the saved equipment profile current, and moves
+/// `trace.outside_hold_ms` to the settings document.
+pub async fn start(state: &AppState) -> Result<(), String> {
+    start_profile(state).await?;
+    move_trace_hold(state).await;
+    Ok(())
+}
+
+/// A station of 0.10.0 or older kept `trace.outside_hold_ms` in the camera
+/// settings file, and the same setting of the settings document had no
+/// effect. The settings document has the value now (FR-SET-001, A12). A
+/// value that the settings document has already stays. With a damaged
+/// settings file nothing moves: this file must stay as it is (NFR-REL-009).
+async fn move_trace_hold(state: &AppState) {
+    let Some(hold) = state.camera_settings.former_trace_hold() else {
+        return;
+    };
+    if state.app_settings.load_error().is_some() {
+        return;
+    }
+    let default = Settings::default().trace.outside_hold_ms;
+    if state.app_settings.base().trace.outside_hold_ms == default {
+        let patch = json!({"trace": {"outside_hold_ms": hold}});
+        if let Err(error) = patch_settings(state, patch).await {
+            tracing::warn!(%error, hold, "trace.outside_hold_ms not moved to the settings");
+            return;
+        }
+        tracing::info!(hold, "trace.outside_hold_ms moved to the settings");
+    }
+    let camera = Arc::clone(&state.camera_settings);
+    let done = tokio::task::spawn_blocking(move || camera.forget_trace_hold()).await;
+    if let Ok(Err(error)) = done {
+        tracing::warn!(%error, "former trace.outside_hold_ms not removed");
+    }
+}
+
 /// Makes the saved current profile, else the default profile, current at
 /// startup. An empty camera part of the default profile gets the
 /// per-device values of the selected camera, so values saved before
 /// FR-CAP-007 stay in use. The settings file keeps them.
-pub async fn start(state: &AppState) -> Result<(), String> {
+async fn start_profile(state: &AppState) -> Result<(), String> {
     let Some(history) = state.history.clone() else {
         state
             .app_settings
