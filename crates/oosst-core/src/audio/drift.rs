@@ -213,6 +213,56 @@ mod tests {
         assert_eq!(recoil_onset_us(&slow, 0, SPEED), None);
     }
 
+    /// 200 fps samples from −400 ms to +200 ms about the shot at 0. The aim
+    /// holds at (20, −30) mm and its x changes by ±0.5 mm, so σ is 0.5 mm
+    /// and the threshold is 3 mm. One frame at 5 ms is `up_mm` higher.
+    fn noisy_hold(up_mm: f64) -> Vec<DriftSample> {
+        (-80..40)
+            .map(|k| DriftSample {
+                t_us: k * 5_000,
+                x_mm: 20.0 + if k % 2 == 0 { 0.5 } else { -0.5 },
+                y_mm: if k == 1 { -30.0 + up_mm } else { -30.0 },
+            })
+            .collect()
+    }
+
+    #[test]
+    fn fr_shot_014_the_recoil_is_larger_than_six_sigma_of_the_hold() {
+        // The distance in x is 0.5 mm, in y 2.9 and 3.1 mm: 2.94 and 3.14 mm.
+        assert_eq!(recoil_onset_us(&noisy_hold(2.9), 0, SPEED), None);
+        assert_eq!(recoil_onset_us(&noisy_hold(3.1), 0, SPEED), Some(2_500));
+        // A motion before the 200 ms of the still aim does not count.
+        let mut samples = noisy_hold(3.1);
+        for sample in samples.iter_mut().filter(|s| s.t_us < -250_000) {
+            sample.x_mm += 40.0;
+        }
+        assert_eq!(recoil_onset_us(&samples, 0, SPEED), Some(2_500));
+    }
+
+    #[test]
+    fn fr_shot_014_five_frames_are_a_still_aim_and_two_short_periods_are_no_rate() {
+        // Five frames at 10 ms before the search.
+        let samples = shot(0, 4_000, 5.0);
+        let first = samples.partition_point(|s| s.t_us < -100_000);
+        assert_eq!(
+            recoil_onset_us(&samples[first..], 0, SPEED),
+            recoil_onset_us(&samples, 0, SPEED)
+        );
+        assert_eq!(recoil_onset_us(&samples[first + 1..], 0, SPEED), None);
+        // Two frames came 1 ms after another frame. The usual period stays
+        // 10 ms, so the next frame is not a frame after a loss.
+        let mut samples = shot(0, 4_000, 5.0);
+        for t_us in [-200_000, -150_000] {
+            let index = samples.partition_point(|s| s.t_us <= t_us);
+            let extra = DriftSample {
+                t_us: t_us + 1_000,
+                ..samples[index - 1]
+            };
+            samples.insert(index, extra);
+        }
+        assert_eq!(recoil_onset_us(&samples, 0, SPEED), Some(5_000));
+    }
+
     /// The frames have each phase, so the middle of the two frames has no
     /// bias: the median of 10 shots is the real time within 1 ms.
     #[test]
