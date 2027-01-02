@@ -75,6 +75,8 @@ The script starts its own VM on a copy-on-write overlay in the temporary folder,
 2. The script kills QEMU with SIGKILL: at the arrival of a shot, 0.2 to 1.7 s after a shot, or at the answer to a settings change. The guest loses all data that it did not sync.
 3. After the next boot, the script compares the library with the data that the client got, and runs `PRAGMA integrity_check`.
 
+The trace can lose 1 s, and the time of the last two writes more (NFR-REL-001). The client reads this time from `GET /diagnostics` each 50 ms. So a slow disk of the host makes the limit longer, and the output shows the limit of each cut. A published shot is never lost.
+
 A file without a sync is the control. Some of these files must be lost, else the cut does not lose data and the result is not valid.
 
 The second argument is an instance number. Instances 0, 1 and 2 can run at the same time (2 GB of memory each).
