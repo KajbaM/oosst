@@ -243,3 +243,25 @@ fn fr_data_004_csv_for_a_spreadsheet_with_a_decimal_comma() {
         "\u{feff}shot;t_s;rel_s;x_mm;y_mm;flags;kind\r\n1;1,500000;-0,500000;1,250;-0,500;;match\r\n"
     );
 }
+
+/// A shot on an axis has a direction. A shot without a position and a metric
+/// that is not finite give empty fields (CSV has no number for them).
+#[test]
+fn fr_data_004_edge_values_of_the_shot_fields() {
+    let direction = |x_mm: f64, y_mm: f64| {
+        let mut shot = shot(1, 100);
+        (shot.x_mm, shot.y_mm) = (x_mm, y_mm);
+        derived(&shot).direction
+    };
+    assert_eq!(direction(0.0, 5.0), Some(0.0));
+    assert_eq!(direction(5.0, 0.0), Some(90.0));
+    assert_eq!(direction(f64::NAN, 5.0), None);
+    assert_eq!(direction(5.0, f64::INFINITY), None);
+
+    assert_eq!(metric(Some(-0.25)), "-0.25");
+    for value in [None, Some(f64::NAN), Some(f64::INFINITY)] {
+        assert_eq!(metric(value), "");
+    }
+    assert_eq!(seconds(0), "0.000000");
+    assert_eq!(seconds(-1_250_000), "-1.250000");
+}
