@@ -196,6 +196,11 @@ impl Actor {
         if self.snapshot.input_mode != "camera" || !self.simulator_tracking() {
             return;
         }
+        // The camera runs before the session starts. A frame from before the
+        // start is not a part of the session (FR-DATA-003).
+        if self.clock_origin.is_some_and(|origin| camera.at < origin) {
+            return;
+        }
         self.newest_camera_at = self.newest_camera_at.max(Some(camera.at));
         self.refresh_clock();
         let Some(t_us) = self.session_time(camera.at) else {
