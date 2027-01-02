@@ -19,7 +19,10 @@ ExecStart=/usr/bin/oosst-station --headless --firstboot /boot/firmware/oosst-fir
 Restart=on-failure
 RestartSec=5
 # The settings and the library are in /var/lib/oosst (the home folder
-# of the user oosst).
+# of the user oosst). systemd makes the folder when it is missing, for
+# example after the user deleted all data.
+StateDirectory=oosst
+StateDirectoryMode=0750
 WorkingDirectory=/var/lib/oosst
 # The camera, vision and audio threads can use SCHED_FIFO (NFR-PERF-011),
 # so other programs do not delay them.

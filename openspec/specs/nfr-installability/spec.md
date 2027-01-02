@@ -132,6 +132,10 @@ Priority: M (Must) · Milestone: M9 · Ref: 20 M9 · Origin: project owner reque
 - **WHEN** the user installs the `.deb` and then removes it
 - **THEN** the install adds a desktop entry and an icon, and the removal keeps the data directory
 
+#### Scenario: Service without its data folder
+- **WHEN** the user deletes `/var/lib/oosst` and then installs the `.deb` again or starts the service (`packaging/linux/deb-test.sh`)
+- **THEN** systemd makes the folder for the user `oosst`, and the station starts with an empty library
+
 ### Requirement: NFR-INST-008 Upgrades keep the data and refuse downgrades
 A new version SHALL open the data directory of an older version, back up the database and migrate it. An older version SHALL refuse a newer database with a message that names the schema version of the database and the highest schema version that it reads.
 
@@ -140,6 +144,10 @@ Priority: M (Must) · Milestone: M9 · Ref: 16 §2, A12 · Origin: project owner
 #### Scenario: Upgrade
 - **WHEN** version 1.1.0 starts on the data directory of version 1.0.0
 - **THEN** it writes a backup, migrates the database, and the saved sessions open in History
+
+#### Scenario: Update with the packages
+- **WHEN** the `.deb` or the msi of the new version replaces the package of the last published release, which has a shooter, a changed setting and, in the `.deb` test, a session (`packaging/linux/deb-test.sh`, `packaging/windows/msi-test.ps1`)
+- **THEN** one version is installed, the service of the `.deb` runs the new version without a command of the user, and the data is the same
 
 #### Scenario: Downgrade
 - **WHEN** version 1.0.0 starts on a database of version 1.1.0
