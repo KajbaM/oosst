@@ -403,6 +403,7 @@ Priority: M (Must) · Milestone: M8 · Ref: 16 §7–8 · Origin: `docs/archive/
 #### Scenario: Delete all sessions
 - **WHEN** the owner types `DELETE` and confirms "Delete all sessions"
 - **THEN** the station backs up the library, deletes every stored session, and keeps shooters, equipment, calibration, presets, targets and settings
+- **AND** the sessions go away in one write, so a failure or a power loss leaves all of them (`crates/oosst-station/src/history/backups.rs`)
 
 #### Scenario: Session starts during the request
 - **WHEN** a client starts a session after the station checked a restore or a delete request (`fr_set_009_the_actor_refuses_a_library_job_during_a_session`)
