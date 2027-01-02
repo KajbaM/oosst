@@ -1165,3 +1165,65 @@ fn fr_met_001_a_window_without_samples_gives_no_value() {
     assert_eq!(metrics.number("coverage_pct"), Some(0.0));
     assert!(metrics.number("da_mm").is_some());
 }
+
+/// docs/11 §4: the times between the shots. Two shots have one interval and
+/// no deviation. Shots at the same time have no stability.
+#[test]
+fn fr_met_005_the_intervals_of_few_or_equal_shot_times() {
+    let none = timing_analysis(&[5_000_000]);
+    assert_eq!(
+        (none.duration_s, none.average_interval_s, none.interval_sd_s),
+        (0.0, None, None)
+    );
+    let one = timing_analysis(&[10_000_000, 30_000_000]);
+    assert_eq!((one.duration_s, one.average_interval_s), (20.0, Some(20.0)));
+    assert_eq!(
+        (one.interval_sd_s, one.interval_stability_pct),
+        (None, None)
+    );
+    // Intervals 20 s and 40 s: average 30 s, deviation √(100 + 100).
+    let two = timing_analysis(&[10_000_000, 30_000_000, 70_000_000]);
+    let sd = two.interval_sd_s.expect("deviation");
+    assert!((sd - 200.0_f64.sqrt()).abs() < 1e-9, "{sd}");
+    let equal = timing_analysis(&[10_000_000; 3]);
+    assert_eq!(equal.average_interval_s, Some(0.0));
+    assert_eq!(equal.interval_stability_pct, None);
+}
+
+/// The smoothed speed of the timeline does not use a movement over a break
+/// of the trace, also when the trace has only a long gap without a mark.
+#[test]
+fn fr_met_005_the_smoothed_speed_ends_at_a_break_and_at_a_gap() {
+    let point = |index: i64, x_mm: f64, t_us: i64, break_before: bool| TracePoint {
+        x_mm,
+        y_mm: 0.0,
+        t_us,
+        seq: index.unsigned_abs(),
+        break_before,
+        interpolated_join: false,
+    };
+    // Each part moves with 100 mm/s. The jumps between the parts are long.
+    let points: Vec<_> = (0..15)
+        .map(|index| {
+            let part = index / 5;
+            let gap_us = if part == 2 { 200_000 } else { 0 };
+            point(
+                index,
+                index as f64 + part as f64 * 50.0,
+                index * 10_000 + gap_us,
+                index == 0 || index == 5,
+            )
+        })
+        .collect();
+    // The last point is alone after a gap: it has no speed.
+    let mut with_last = points;
+    with_last.push(point(15, 500.0, 900_000, false));
+    let mut timeline = timeline(&with_last, &target(), 0);
+    let last = timeline.pop().expect("last point");
+    assert_eq!((last.speed_mm_s, last.speed_smooth_mm_s), (None, None));
+    for (index, point) in timeline.iter().enumerate() {
+        let speed = point.speed_smooth_mm_s.expect("speed");
+        assert!((speed - 100.0).abs() < 1e-6, "{index}: {speed}");
+        assert_eq!(point.speed_mm_s.is_none(), index % 5 == 0, "{index}");
+    }
+}
