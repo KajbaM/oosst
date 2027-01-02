@@ -384,7 +384,9 @@ pub fn evaluate(params: &GateParams, inputs: &GateInputs<'_>) -> GateDecision {
         gates.session,
         Some(match inputs.session {
             SessionGate::Accepting => Ok(()),
-            SessionGate::NoSession => Err((RejectReason::NoSession, "No running session".into())),
+            SessionGate::NoSession => {
+                Err((RejectReason::NoSession, "No running camera session".into()))
+            }
             SessionGate::Paused => Err((RejectReason::Paused, "Session is paused".into())),
             SessionGate::Preview => Err((RejectReason::Preview, "Preview mode".into())),
             SessionGate::PhaseClosed => Err((
