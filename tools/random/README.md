@@ -26,6 +26,7 @@ node tools/random/run.mjs <kind> [--seed n] [--seconds n]
 | `scenes` | Starts one station after the other with a random scene: target, size in the picture, light, noise, blur, camera mode, shooter, recoil and sound, in 3 lanes. The simulator knows each shot: no shot is missing, no other sound is a shot, and each position is correct. |
 | `calibration` | Calibrates a new station with the wizard, for a random camera mount: rotation, mirror, roll, scale and video delay, in 3 lanes. A script moves the simulated gun through all steps and then fires control shots: each step has a result, and each control shot has the correct position. |
 | `settings` | Changes random settings to random allowed values during camera sessions, in 3 lanes. Each answer must show the new values, and a new start of the station must keep them. After a reset of all settings, the station must find each shot of the simulated shooter at the correct position. |
+| `sessions` | Sends correct commands on the shots of live and of stored sessions, in 3 lanes: without a plan, with the presets, and with a plan that changes the target. SIGKILL comes directly after the answer of a command. After each step, the totals must agree with the shots, the library with the live state, and the History and the Progress page with the session. A recompute, a refused command and a SIGKILL must not change a session. |
 | `roles`  | Pairs a viewer and a coach over a LAN address. A viewer must change nothing, and a coach must not change what only the owner can change.                     |
 
 ## Defects

@@ -150,7 +150,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-22.04, windows-latest]
-        kind: [rest, ws, files, hub, ui, ui3, hub-ui, roles, devices, scenes, calibration, settings]
+        kind: [rest, ws, files, hub, ui, ui3, hub-ui, roles, devices, scenes, calibration, settings, sessions]
         exclude:
           - { os: windows-latest, kind: ui }
           - { os: windows-latest, kind: ui3 }
