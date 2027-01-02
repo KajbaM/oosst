@@ -173,10 +173,6 @@ impl AudioClock {
         self.consecutive_outliers == 0
     }
 
-    pub fn fit(&self) -> Option<ClockFit> {
-        self.fit
-    }
-
     pub fn stats(&self) -> ClockStats {
         self.stats
     }
