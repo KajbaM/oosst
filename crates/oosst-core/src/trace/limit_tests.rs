@@ -207,3 +207,18 @@ fn fr_trk_002_the_limits_of_a_held_run() {
     assert_eq!(held(300_000, 0), (1, true, false));
     assert_eq!(held(300_001, 0), (2, true, false));
 }
+
+#[test]
+fn fr_trk_002_an_older_sample_or_a_repeated_number_does_not_enter_the_trace() {
+    let mut trace = LiveTrace::default();
+    trace.push(0.0, 0.0, 1_000_000, 10);
+    // An older time, an equal number, an older number: each one alone.
+    for (t_us, seq) in [(999_999, 11), (1_010_000, 10), (1_010_000, 9)] {
+        trace.push(1.0, 1.0, t_us, seq);
+        assert_eq!(trace.points.len(), 1, "{t_us} µs, number {seq}");
+    }
+    // Two samples can have the same time.
+    trace.push(1.0, 1.0, 1_000_000, 11);
+    trace.push(1.0, 1.0, 1_010_000, 12);
+    assert_eq!(trace.points.len(), 3);
+}
