@@ -395,28 +395,73 @@ pub const DAMAGED: &str = "Damaged backup ";
 pub const NOT_FOUND: &str = "No backup named ";
 
 /// Deletes every stored session after a safety backup. Returns the count.
+/// All sessions go away in one write: a write for each session needed 34 s
+/// for 50 sessions on a slow disk, and a power loss left a part of them.
 pub fn delete_sessions(
     connection: &mut Connection,
     library: &Path,
     utc: &str,
 ) -> Result<Value, String> {
     let safety = create(connection, library, "safety", utc)?;
-    let ids: Vec<String> = connection
-        .prepare("SELECT id FROM session")
-        .map_err(error)?
-        .query_map([], |row| row.get(0))
-        .map_err(error)?
-        .collect::<Result<_, _>>()
+    let transaction = connection.transaction().map_err(error)?;
+    // `aim_sample` (version 1) has no cascade; the docs/16 rows cascade.
+    transaction
+        .execute("DELETE FROM aim_sample", [])
         .map_err(error)?;
-    for id in &ids {
-        super::delete(connection, id)?;
-    }
-    Ok(json!({"deleted": ids.len(), "safety": safety}))
+    let deleted = transaction
+        .execute("DELETE FROM session", [])
+        .map_err(error)?;
+    transaction.commit().map_err(error)?;
+    Ok(json!({"deleted": deleted, "safety": safety}))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// "Delete all sessions" removes the sessions in one write, so a failure
+    /// in the middle leaves all of them.
+    #[test]
+    fn fr_set_009_all_sessions_go_away_in_one_write() {
+        let folder = std::env::temp_dir().join(format!("oosst-delete-{}", uuid::Uuid::now_v7()));
+        let library = folder.join("oosst.db");
+        drop(crate::history::HistoryStore::open(library.clone()).expect("library"));
+        let mut connection = Connection::open(&library).expect("library");
+        for id in ["1", "2", "3"] {
+            connection
+                .execute(
+                    "INSERT INTO session(id,title,target_id,input_mode,status,duration_us,
+                        snapshot_json,target_json,core_version)
+                    VALUES(?1,'','','camera','ended',0,'{}','{}','')",
+                    [id],
+                )
+                .expect("session");
+        }
+        connection
+            .execute_batch(
+                "PRAGMA foreign_keys=ON;
+                CREATE TRIGGER stop BEFORE DELETE ON session WHEN OLD.id='3'
+                BEGIN SELECT RAISE(ABORT,'stop'); END;",
+            )
+            .expect("trigger");
+        let count = |connection: &Connection| -> i64 {
+            connection
+                .query_row("SELECT count(*) FROM session", [], |row| row.get(0))
+                .expect("count")
+        };
+        let utc = "2027-01-02T10:00:00Z";
+        let failed = delete_sessions(&mut connection, &library, utc);
+        assert!(failed.is_err_and(|problem| problem.contains("stop")));
+        assert_eq!(count(&connection), 3, "nothing is deleted");
+        connection
+            .execute_batch("DROP TRIGGER stop;")
+            .expect("trigger");
+        let done = delete_sessions(&mut connection, &library, utc).expect("deletion");
+        assert_eq!(done["deleted"], 3);
+        assert_eq!(count(&connection), 0);
+        drop(connection);
+        std::fs::remove_dir_all(folder).expect("remove the folder");
+    }
 
     /// FR-DATA-006 "Incomplete backup", NFR-REL-006: a backup that fails
     /// leaves no file, and the next backup deletes the file of a backup
