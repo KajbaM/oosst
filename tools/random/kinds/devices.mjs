@@ -4,7 +4,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { SCENARIO, Station, pause } from '../lib/station.mjs';
-import { endSession, inside, sameShot } from '../lib/truth.mjs';
+import { endSession, inside, newAim, sameShot } from '../lib/truth.mjs';
 
 const STATIONS = 3;
 const TARGETS = ['issf_10m_air_pistol', 'issf_10m_air_rifle'];
@@ -22,11 +22,6 @@ const RECOVERY_MS = {
 };
 /** The number of own shots after which the station refuses quieter sounds. */
 const OWN_SHOTS = 3;
-/**
- * The station takes one shot for each aiming run. The next run needs this
- * time outside the target (FR-TRK-002, `trace.outside_hold_ms` and a margin).
- */
-const OUTSIDE_MS = 1700;
 /** A loud sound near a shot can hide the shot. */
 const NOISE_MS = 700;
 
@@ -55,7 +50,7 @@ function lane(context, index, random) {
       ...basic.shooter,
       hold_sigma_mm: 2,
       aim_time_s: [1.2, 3],
-      // Longer than `OUTSIDE_MS`.
+      // Long enough for a new aiming run (`newAim`).
       off_target_s: [2, 3],
       approach_s: [0.6, 1],
       follow_through_s: 0.8,
@@ -158,7 +153,7 @@ async function endAndCheck(context, one) {
     (time, index) =>
       inside(time, length) &&
       !faults.some((event) => hides(event, time)) &&
-      (!(fired[index - 1] > 0) || seenOutside(truth, stalls, fired[index - 1], time) >= OUTSIDE_MS),
+      newAim(truth, fired[index - 1], time, stalls),
   );
   const sounds = (time) =>
     JSON.stringify(session.sounds.filter((sound) => Math.abs(sound.t_us / 1000 - time) < 1500));
@@ -198,14 +193,4 @@ function hides(event, time) {
   const recovery = RECOVERY_MS[event.type];
   if (recovery === undefined) return Math.abs(time - event.start) < NOISE_MS;
   return time > event.start - 50 && time < event.start + event.duration_s * 1000 + recovery;
-}
-
-/** The time in ms in which a station without a stall sees the aim outside the target, between two shots. */
-function seenOutside(truth, stalls, from, to) {
-  let seen = 0;
-  for (let ms = Math.round(from); ms < to; ms += 1) {
-    const stopped = stalls.some(({ start, duration_s }) => ms >= start && ms < start + duration_s * 1000);
-    if (truth.path.phase[ms] === 'off_target' && !stopped) seen += 1;
-  }
-  return seen;
 }
