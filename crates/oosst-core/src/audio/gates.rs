@@ -763,6 +763,24 @@ mod tests {
         );
     }
 
+    /// G5 compares with the median of the last 5 levels, once 3 exist. An
+    /// even number has the mean of its two middle levels.
+    #[test]
+    fn fr_shot_004_the_median_of_the_accepted_levels() {
+        let mut history = AcceptedHistory::default();
+        let mut add = |onset_us, peak_db| {
+            history.record(onset_us, FireKind::Live, peak_db);
+            history.reference_peak_db(FireKind::Live, false)
+        };
+        assert_eq!(add(1, -10.0), None);
+        assert_eq!(add(2, -2.0), None);
+        assert_eq!(add(3, -6.0), Some(-6.0));
+        assert_eq!(add(4, -3.0), Some(-4.5));
+        assert_eq!(add(5, -20.0), Some(-6.0));
+        // The level of -10 dB is not one of the last 5.
+        assert_eq!(add(6, -1.0), Some(-3.0));
+    }
+
     /// AT-SHOT-04: neighbour 15 dB below the median of the last 5.
     #[test]
     fn fr_shot_004_at_shot_04_quieter_neighbour_is_relative_level() {
