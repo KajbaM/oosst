@@ -181,6 +181,27 @@ impl Op {
         }
     }
 
+    /// True when an open History page of another client is old after this op
+    /// (FR-HIST-001). The page reads the live session itself. The recompute
+    /// job follows a read of the page, so it does not count.
+    pub(super) fn changes_sessions(&self) -> bool {
+        matches!(
+            self,
+            Op::Delete(_)
+                | Op::HistoryDelete { .. }
+                | Op::HistoryRestore(_)
+                | Op::DeleteSessions(_)
+                | Op::Import(..)
+                | Op::CorrectShot { .. }
+                | Op::ShotDelay { .. }
+                | Op::ExcludeShot { .. }
+                | Op::SetKind { .. }
+                | Op::Recalibrate { .. }
+                | Op::Meta { .. }
+                | Op::Shooter(Some(_), _)
+        )
+    }
+
     /// The index of the kind of this op in [`OP_KINDS`] (diagnostics).
     pub(super) fn kind(&self) -> u8 {
         match self {

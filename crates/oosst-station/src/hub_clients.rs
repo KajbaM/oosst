@@ -350,6 +350,12 @@ impl Hub {
         self.lock().clock.iter().map(|(_, offset)| *offset).min()
     }
 
+    /// The session time of this moment, for a message that no session makes.
+    pub fn session_now_us(&self) -> i64 {
+        self.session_offset_us()
+            .map_or(0, |offset| self.station_us(Instant::now()) - offset)
+    }
+
     /// Hub counters, rings and per-client state for `/api/v1/diagnostics`.
     /// A physiological channel is not in it (FR-SEN-040).
     pub fn diagnostics(&self) -> Value {

@@ -1,8 +1,8 @@
 //! The tasks that run until the station stops.
 
 use crate::{
-    data_api, device_watch, hole_watch, hub_mode, inputs::run_inputs, keep_awake, perf,
-    task_guard::TaskGuard, AppState,
+    data_api, device_watch, history_changes, hole_watch, hub_mode, inputs::run_inputs, keep_awake,
+    perf, task_guard::TaskGuard, AppState,
 };
 
 /// Starts the tasks of this mode. `simulated`: the devices are simulated.
@@ -10,6 +10,8 @@ pub(super) fn start(guard: &TaskGuard, state: &AppState, simulated: bool) {
     // The daily backup keeps `storage.backups_keep` automatic backups.
     let of = state.clone();
     guard.run("daily backup", move || data_api::run_daily(of.clone()));
+    let of = state.clone();
+    guard.run("history changes", move || history_changes::run(of.clone()));
     // The hub starts no capture task (FR-HUB-001).
     for task in state.mode.tasks() {
         match task {

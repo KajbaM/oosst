@@ -47,6 +47,8 @@ export interface LiveStationHandlers {
   /** The session on the screen ended (FR-SES-004). */
   onSessionEnd: () => void;
   onMetricsPatch: () => void;
+  /** Stored sessions changed, or a change can be lost (FR-HIST-001). */
+  onHistoryChange: () => void;
   onNote: (event: WireEvent) => void;
   onSound: (message: SoundLogUpdate) => void;
   onRejectedTrigger: (trigger: RejectedTrigger) => void;
@@ -231,13 +233,22 @@ export function startLiveStation(on: { readonly current: LiveStationHandlers }, 
   void readSession();
   void readTraceSettings();
 
+  /** The run of the station that the page knows. */
+  let epoch: string | null = null;
   // oosst.v1 client (FR-NET-002, FR-NET-005): handshake, resume after a
   // reconnect, explicit gaps, clock sync and 1 Hz client.perf.
   const stream = new StationStream({
     url: stationSocketUrl(),
     sensors: liveSensors,
     spikeDelay,
-    onStatus: (next) => on.current.onStatus(next),
+    onStatus: (next) => {
+      on.current.onStatus(next);
+      // Another run of the station can have another library, for example
+      // after the restore of a backup.
+      if (next.epoch === null || next.epoch === epoch) return;
+      if (epoch !== null) on.current.onHistoryChange();
+      epoch = next.epoch;
+    },
     // FR-MOD-004: a new clock sample can move the time of a scheduled cue.
     onClock: () => signalOutput.clockChanged(),
     onEvent: (event: WireEvent) => {
@@ -254,6 +265,8 @@ export function startLiveStation(on: { readonly current: LiveStationHandlers }, 
         // FR-LIVE-005: the core timer view, 4 times per second. Only the
         // timer bar reads it, so the live view does not render again.
         liveTimer.set(event.data);
+      } else if (event.type === 'history.changed') {
+        on.current.onHistoryChange();
       } else if (isNoteEvent(event)) {
         // FR-COACH-005: a note was created, edited or deleted.
         on.current.onNote(event);
@@ -316,6 +329,7 @@ export function startLiveStation(on: { readonly current: LiveStationHandlers }, 
       } else if (event.type === 'gap') {
         // A missed `shot` or `state` message: load the shot list again.
         liveShots.gap(event.ch);
+        if (event.ch === 'state') on.current.onHistoryChange();
         liveTrace.break_path();
         refreshTrace();
         announceStationError(t('app.liveStreamGapWas'));

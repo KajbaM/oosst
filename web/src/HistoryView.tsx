@@ -95,6 +95,7 @@ export default function HistoryView({
   canSetKind = true,
   runningSessionId = null,
   discardedSessionId = null,
+  libraryChanges = 0,
 }: {
   initialSessionId: string | null;
   initialShotNumber: number | null;
@@ -106,6 +107,8 @@ export default function HistoryView({
   runningSessionId?: string | null;
   /** The live session in its undo time after a discard: it is not in the library. */
   discardedSessionId?: string | null;
+  /** The number of changes of the library that the station reported (`history.changed`). */
+  libraryChanges?: number;
 }) {
   const [preferences] = useAnalysisPreferences();
   // Each selection of a shot shows its complete trace again, also when the
@@ -124,7 +127,9 @@ export default function HistoryView({
   // A replayed non-shot episode (FR-REP-005); it clears the shot.
   const [episodeNumber, setEpisodeNumber] = useStateOf<number | null>(sessionId, null);
   const [filter, setFilter] = useState('');
-  const [reload, setReload] = useState(0);
+  const [refreshes, setRefreshes] = useState(0);
+  // Each of them reads the list and the open session again.
+  const reload = refreshes + libraryChanges;
   // The error of an action. Each read has its own error.
   const [error, setError] = useState('');
   // The next detail of the session selects a shot: the one of the link, else the last one.
@@ -184,9 +189,17 @@ export default function HistoryView({
   const libraryRevision = `${reload}:${runningSessionId}:${discardedSessionId}`;
   const list = useLoad<SessionListItem[]>('/api/v1/history/sessions', {
     revision: libraryRevision,
-    read: async (path, signal) => {
+    read: async (path, signal, former) => {
       const answer = await requestJson<SessionListItem[]>(path, { signal });
-      setSessionId((id) => id ?? answer[0]?.id ?? null);
+      const has = (items: SessionListItem[] | null) => items?.some((item) => item.id === sessionId);
+      if (has(former) && !has(answer)) {
+        // Another client deleted the open session. As after a deletion
+        // here, the view opens the newest session.
+        setError('');
+        setAutoSelect(true);
+        setSessionId(answer[0]?.id ?? null);
+        setShotNumber(null);
+      } else setSessionId((id) => id ?? answer[0]?.id ?? null);
       return answer;
     },
   });
@@ -319,7 +332,7 @@ export default function HistoryView({
   /** Reads the list and the open session again. */
   function readAgain() {
     setError('');
-    setReload((value) => value + 1);
+    setRefreshes((value) => value + 1);
   }
 
   const shown = useMemo(

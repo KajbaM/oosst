@@ -31,6 +31,14 @@ Priority: M (Must) · Milestone: M8 · Ref: 13 §6 · Origin: `docs/archive/04-f
 - **WHEN** a History page shows the live session, and another browser discards it (`web/src/historyLoads.test.tsx`)
 - **THEN** the page closes the discarded session and opens the newest session of the list
 
+#### Scenario: Change of another client
+- **WHEN** a History page is open, and another client deletes, restores, imports or changes a stored session (`web/src/historyLoads.test.tsx`, `web/e2e/historyDelete.spec.ts`, `crates/oosst-station/tests/history_delete.rs`)
+- **THEN** the station sends `history.changed` after the commit, and the page shows the new list and the new values without a refresh. A page that showed the deleted session opens the newest session
+
+#### Scenario: Lost message about a change
+- **WHEN** the live stream of an open page has a gap on the channel `state`, or the station started again, for example after the restore of a backup (`web/src/liveStation.test.ts`)
+- **THEN** the page reads the list and the open session again
+
 #### Scenario: Unreadable session
 - **WHEN** the library has one good session, one ended session with damaged data and three open sessions with damaged data (no JSON, no UTF-8 text, a blob), and the station starts (`crates/oosst-station/src/history/tests_backup.rs`)
 - **THEN** the library opens, the list has the good session and four sessions with the status `unreadable`, the progress view has the good session only, and the detail of a damaged session gives an error that names it

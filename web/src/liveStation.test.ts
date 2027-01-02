@@ -8,11 +8,13 @@ import type { Shot, Snapshot, WireEvent } from './types';
 /** The messages and the reads of the live page (FR-NET-010). */
 
 let message: (event: WireEvent) => void;
+let status: (next: { epoch: string | null }) => void;
 vi.mock('./stream', () => ({
   stationSocketUrl: () => 'ws://station',
   StationStream: class {
-    constructor(options: { onEvent: (event: WireEvent) => void }) {
+    constructor(options: { onEvent: typeof message; onStatus: typeof status }) {
       message = options.onEvent;
+      status = options.onStatus;
     }
     start() {}
     stop() {}
@@ -48,6 +50,7 @@ let station: LiveStation;
 /** The reads of the session that wait for an answer. */
 let reads: ((snapshot: Snapshot) => void)[];
 let shown: Snapshot | undefined;
+let historyChanges: number;
 
 const settle = () => new Promise<void>((done) => setTimeout(done, 5));
 
@@ -57,6 +60,7 @@ beforeAll(() => {
 
 beforeEach(() => {
   reads = [];
+  historyChanges = 0;
   vi.stubGlobal('fetch', (url: string) =>
     url === '/api/v1/session'
       ? new Promise<Response>((done) => reads.push((snapshot) => done(Response.json(snapshot))))
@@ -69,7 +73,9 @@ beforeEach(() => {
         ? (next: Snapshot) => (shown = next)
         : name === 'onShots'
           ? (list: Shot[]) => (shown = shown && { ...shown, shots: list })
-          : none,
+          : name === 'onHistoryChange'
+            ? () => (historyChanges += 1)
+            : none,
   });
   station = startLiveStation({ current: handlers }, false);
 });
@@ -103,6 +109,21 @@ it('fr_net_010_a_read_after_a_gap_shows_a_new_session', async () => {
   reads[1](full('b', 'running'));
   await settle();
   expect([shown?.session_id, shown?.shots.length]).toEqual(['b', 22]);
+});
+
+it('fr_hist_001_a_change_of_the_library_and_a_lost_message_reach_the_history_page', () => {
+  message({ type: 'history.changed', ch: 'state', data: { revision: 1 } } as unknown as WireEvent);
+  expect(historyChanges).toBe(1);
+  // A gap of the trace has no message of the library.
+  message({ type: 'gap', ch: 'aim' } as unknown as WireEvent);
+  expect(historyChanges).toBe(1);
+  message({ type: 'gap', ch: 'state' } as unknown as WireEvent);
+  expect(historyChanges).toBe(2);
+  // The first connection is no change. Another run of the station is one.
+  for (const epoch of [null, 'run 1', 'run 1', null, 'run 1']) status({ epoch });
+  expect(historyChanges).toBe(2);
+  status({ epoch: 'run 2' });
+  expect(historyChanges).toBe(3);
 });
 
 it('fr_net_010_a_late_answer_of_a_command_does_not_bring_the_former_status_back', () => {

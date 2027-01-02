@@ -131,6 +131,8 @@ export default function App() {
   // The count of the `shot.metrics_patch` messages: an exclusion, a deletion
   // or a kind change gives other shots new values (FR-SES-005).
   const [metricPatches, setMetricPatches] = useState(0);
+  /** The reported changes of stored sessions: the History page reads them (FR-HIST-001). */
+  const [libraryChanges, setLibraryChanges] = useState(0);
   const [snapshot, setSnapshot] = useState(defaultSnapshot);
   // The user can edit a custom target between two sessions: each session
   // reads its face again. Without a face the target and the trace are empty,
@@ -236,6 +238,7 @@ export default function App() {
     },
     onSessionEnd: () => setSummaryOpen(true),
     onMetricsPatch: () => setMetricPatches((count) => count + 1),
+    onHistoryChange: () => setLibraryChanges((count) => count + 1),
     onNote: sessionNotes.receive,
     onSound: soundLog.receive,
     onRejectedTrigger: setTriggerNotice,
@@ -546,6 +549,7 @@ export default function App() {
               snapshot.status === 'running' || snapshot.status === 'paused' ? snapshot.session_id : null
             }
             discardedSessionId={snapshot.status === 'discarded' ? snapshot.session_id : null}
+            libraryChanges={libraryChanges}
           />
         </ViewBoundary>
       ) : view === 'coach' ? (
