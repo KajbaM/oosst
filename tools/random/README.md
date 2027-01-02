@@ -1,6 +1,6 @@
 # Random tests
 
-These tests use the station in ways that no written test has: wrong requests, damaged files, random clicks, and a hub that stops at a random moment. The Nightly runs each kind for 5 minutes with a new seed (`docs/design/19-testing-and-quality.md` §2.9).
+These tests use the station in ways that no written test has: wrong requests, damaged files, random clicks, and a hub that stops at a random moment. The Nightly runs each kind for 5 minutes with a new seed, on Ubuntu and on Windows (`docs/design/19-testing-and-quality.md` §2.9). Windows does not run the kinds with a browser (`ui`, `ui3`, `hub-ui`).
 
 ## Run a test
 
@@ -16,7 +16,7 @@ node tools/random/run.mjs <kind> [--seed n] [--seconds n]
 | Kind     | What it does                                                                                                                                                 |
 | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `rest`   | Sends wrong and extreme requests to each route of `docs/design/17-api-and-protocol.md` §4.10, and damaged session files.                                     |
-| `ws`     | Sends wrong and extreme messages on the live stream. A second client must get each answer in time.                                                           |
+| `ws`     | Sends wrong and extreme messages on the live stream. A second client must get each answer in time. A client waits when 10 of its commands have no answer, because the station answers after the disk has the change. |
 | `files`  | Imports session files with one or two extreme numbers, then reads and changes the sessions.                                                                  |
 | `hub`    | Runs a hub with 3 lanes: sessions, later changes, deletions and SIGKILL of the lanes and of the hub. At the end the hub must have the sessions of the lanes, also after more changes of sessions that it has. |
 | `ui`     | Does random clicks, keys and values in the UI of a station.                                                                                                  |
