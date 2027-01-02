@@ -86,6 +86,10 @@ Priority: M (Must) · Milestone: M5–M9 · Ref: 14 §6, 19 §6 · Origin: `docs
 - **WHEN** the user sets `d1.r_max_pct` to 25 in this version, and later resets it to the default (`crates/oosst-station/src/app_settings.rs`)
 - **THEN** the settings file has the mark `changes_only` and only the values that differ from the defaults, the value 25 stays after a restart, and the reset removes it from the file
 
+#### Scenario: Random settings during sessions
+- **WHEN** the Nightly changes random settings to random allowed values during camera sessions, starts the station again between them, and then resets all settings (`tools/random/kinds/settings.mjs`, `docs/design/19-testing-and-quality.md` §2.9)
+- **THEN** each answer and each new start shows the stored values, and after the reset the station finds each shot of the simulated shooter within 1.5 mm
+
 #### Scenario: Hold time of the trace
 - **WHEN** a client changes `trace.outside_hold_ms` with `PUT /api/v1/settings/trace`, with `PATCH /api/v1/settings/app` or with an import, during a session (`crates/oosst-station/src/ws_settings_race_tests.rs`, `crates/oosst-station/src/session_actor/tests.rs`)
 - **THEN** the running session uses the new value, each client gets `trace_settings`, and both routes give this value
