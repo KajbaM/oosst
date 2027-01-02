@@ -195,6 +195,36 @@ mod tests {
         assert_eq!(elliptical_factor(&[(0.0, 1.0), (3.0, 1.0)]), None);
     }
 
+    /// Two shots have a factor, and one shot has none.
+    #[test]
+    fn fr_met_004_elliptical_factor_of_two_shots() {
+        assert_eq!(elliptical_factor(&[(0.0, 1.0), (3.0, 7.0)]), Some(0.5));
+        assert_eq!(elliptical_factor(&[(0.0, 1.0)]), None);
+    }
+
+    /// Three points on one line have no circle through them: the circle of
+    /// the farthest two points counts, in each order of the points.
+    #[test]
+    fn fr_met_004_circle_of_three_points_on_a_line() {
+        let (a, b, c) = ((1.0, 1.0), (4.0, 5.0), (7.0, 9.0));
+        for (a, b, c) in [(a, b, c), (b, a, c), (c, a, b)] {
+            let circle = Circle::from_three(a, b, c);
+            assert_eq!((circle.x_mm, circle.y_mm, circle.r_mm), (4.0, 5.0, 5.0));
+        }
+    }
+
+    /// The rounding of the construction does not put a point outside.
+    #[test]
+    fn fr_met_004_a_point_on_the_circle_is_inside() {
+        let circle = Circle {
+            x_mm: 1.0,
+            y_mm: 2.0,
+            r_mm: 5.0,
+        };
+        assert!(circle.contains((4.0, 6.0)) && circle.contains((6.0, 2.0)));
+        assert!(!circle.contains((4.0, 6.0 + 1e-6)));
+    }
+
     proptest! {
         #[test]
         fn fr_met_004_enclosing_circle_contains_all_and_is_tight(
@@ -256,6 +286,9 @@ mod tests {
             })
             .collect();
         assert!(spread_ends(&points).len() < 100);
+        // The place of the group does not matter.
+        let moved: Vec<(f64, f64)> = points.iter().map(|p| (p.0 + 40.0, p.1 - 30.0)).collect();
+        assert!(spread_ends(&moved).len() < 100);
         // Without a finite centre, no point is left out.
         assert_eq!(
             spread_ends(&[(f64::NAN, 0.0), (1.0, 0.0), (2.0, 0.0)]).len(),
