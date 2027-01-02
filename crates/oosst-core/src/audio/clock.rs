@@ -78,6 +78,8 @@ pub struct AudioClock {
     /// The pairs relative to the first pair, as the fit uses them.
     points: Vec<(f64, f64)>,
     fit: Option<ClockFit>,
+    /// The first sample after the last jump, and the line before it.
+    before_jump: Option<(u64, ClockFit)>,
     stats: ClockStats,
     consecutive_outliers: usize,
 }
@@ -97,6 +99,7 @@ impl AudioClock {
             intercepts: Vec::with_capacity(MAX_PAIRS),
             points: Vec::with_capacity(MAX_PAIRS),
             fit: None,
+            before_jump: None,
             stats: ClockStats::default(),
             consecutive_outliers: 0,
         })
@@ -130,6 +133,8 @@ impl AudioClock {
                 // The host clock jumped: keep only the recent run of
                 // outliers.
                 self.remove_oldest(self.pairs.len().saturating_sub(keep));
+                let first = self.pairs.front().map_or(first_index, |pair| pair.0);
+                self.before_jump = Some((first, fit));
                 self.consecutive_outliers = 0;
                 self.stats.resyncs += 1;
             }
@@ -149,10 +154,23 @@ impl AudioClock {
         self.refit();
     }
 
-    /// Host time of sample `index`, µs; `None` before the first period.
+    /// Host time of sample `index`, µs; `None` before the first period. A
+    /// sample before the last jump keeps the line before the jump.
     pub fn t_us(&self, index: u64) -> Option<i64> {
-        let fit = self.fit?;
+        let fit = match self.before_jump {
+            Some((first, before)) if index < first => before,
+            _ => self.fit?,
+        };
         Some(libm::round(self.predict(fit, index)) as i64)
+    }
+
+    /// False while the newest stamps are not on the line. Then the system
+    /// gave them late, or the input lost sound and the line will jump. The
+    /// next stamps tell which one it is, after 0.1 s and 8 periods at the
+    /// latest. The time of a sound that is complete now can change until
+    /// then.
+    pub fn is_settled(&self) -> bool {
+        self.consecutive_outliers == 0
     }
 
     pub fn fit(&self) -> Option<ClockFit> {
@@ -178,6 +196,7 @@ impl AudioClock {
         self.pairs.clear();
         self.order.clear();
         self.fit = None;
+        self.before_jump = None;
         self.stats = ClockStats {
             resyncs: self.stats.resyncs,
             ..ClockStats::default()
@@ -542,6 +561,52 @@ mod tests {
         assert_eq!(clock.stats().resyncs, 1);
         let error = clock.t_us(4_000 * 256).expect("fit") - time(4_000) - LOST_US;
         assert!(error.abs() <= 2, "{error}");
+    }
+
+    /// The time of a sound near lost sound. The clock is not sure until the
+    /// restart. Then a sound before the hole has the line before it, and a
+    /// sound after the hole has the new line.
+    #[test]
+    fn fr_cap_010_a_sound_near_lost_sound_has_its_true_time() {
+        const HOLE: u64 = 400;
+        const LOST_US: i64 = 160_000;
+        let time = |index: u64| (index * 1_000_000 / 48_000) as i64;
+        let mut clock = AudioClock::new(48_000).expect("clock");
+        for period in 0..HOLE {
+            clock.observe(period * 256, time(period * 256));
+            assert!(clock.is_settled());
+        }
+        let mut waited = 0;
+        loop {
+            let first = (HOLE + waited) * 256;
+            clock.observe(first, time(first) + LOST_US);
+            if clock.is_settled() {
+                break;
+            }
+            waited += 1;
+            assert!(waited < 30, "the clock is not sure after 30 periods");
+        }
+        assert!(waited > 0);
+        let hole = HOLE * 256;
+        for (index, lost) in [
+            (hole - 4_800, 0),
+            (hole - 1, 0),
+            (hole, LOST_US),
+            (hole + 1_100, LOST_US),
+        ] {
+            let error = clock.t_us(index).expect("time") - time(index) - lost;
+            assert!(error.abs() <= 2, "sample {index}: {error} µs");
+        }
+        // Late stamps of one stall: the clock is sure again without a jump.
+        let first = (HOLE + waited + 1) * 256;
+        clock.observe(first, time(first) + LOST_US + 30_000);
+        assert!(!clock.is_settled());
+        clock.observe(first + 256, time(first + 256) + LOST_US);
+        assert!(clock.is_settled());
+        assert_eq!(clock.stats().resyncs, 1);
+        clock.reset();
+        assert!(clock.is_settled());
+        assert_eq!(clock.t_us(0), None);
     }
 
     /// The intercepts of the fit after a full sort of the window: the

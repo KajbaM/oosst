@@ -463,7 +463,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 09 §2 · Origin: `docs/archive/04-f
 - **THEN** the input list does not have it, and when no other input is connected, `auto` and `default` are `Missing`
 
 ### Requirement: FR-CAP-010 Capture audio with per-period host timestamps
-The station SHALL stamp each audio period with the host time and SHALL map sample indices to the session clock with a robust fit t(n) = a + b·n over the last 10 s, without pairs more than 2 ms from the line. It SHALL use the nominal rate until the fit spans 0.5 s, restart the fit after a host clock jump, and expose the RMS residual and the drift.
+The station SHALL stamp each audio period with the host time and map sample indices to the session clock with a robust fit t(n) = a + b·n over 10 s, without pairs more than 2 ms from the line. It SHALL use the nominal rate until the fit spans 0.5 s, restart the fit after a clock jump or lost sound, give each sound the fit of its side of the restart, and expose the RMS residual and the drift.
 
 Priority: M (Must) · Milestone: M6 · Ref: 09 §2.1 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -490,6 +490,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 09 §2.1 · Origin: `docs/archive/04
 #### Scenario: Lost sound with a sound server
 - **WHEN** sound is lost before the station gets it, for example 160 ms, and the system does not tell it (`crates/oosst-core/src/audio/clock.rs`, `web/src/DiagnosticsView.test.ts`)
 - **THEN** the fit restarts one time within 0.15 s, and the diagnostics show the count of the restarts without a warning, because a computer that slept has one too
+
+#### Scenario: Shot near lost sound
+- **WHEN** 160 ms of sound is lost, and a shot sounds 20 ms before the hole or 23 ms after it (`crates/oosst-station/src/audio_tests.rs`, `crates/oosst-core/src/audio/clock.rs`)
+- **THEN** the station keeps the complete candidate until the fit is sure, and the time of the shot is within 1 ms of its true time
 
 #### Scenario: Stereo input to one channel
 - **WHEN** a stereo input has a louder right channel, and `audio.channel_mode` is `max` or `mix` (`crates/oosst-core/src/audio/channels.rs`, `RELEASING.md`)
