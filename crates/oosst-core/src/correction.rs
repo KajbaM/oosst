@@ -491,6 +491,12 @@ mod tests {
             shot.series_index = None;
         }
         assert_eq!(series(&recorded).first_shot, 12);
+        // The same when only some shots have one: the third ten of 25 shots.
+        let mut some = shots(25);
+        for shot in &mut some {
+            shot.series_index = (shot.number == 25).then_some(3);
+        }
+        assert_eq!(series(&some).first_shot, 21);
         // A zero change moves the series of the next shot.
         let new = AimPosition {
             x_mm: 0.5,
@@ -597,13 +603,14 @@ mod tests {
 
     #[test]
     fn fr_cal_014_zero_change_scopes_from_now_series_and_session() {
+        // Not 0: the plan has the difference of the two zeros.
         let old = AimPosition {
-            x_mm: 0.0,
-            y_mm: 0.0,
+            x_mm: -1.0,
+            y_mm: 0.25,
         };
         let new = AimPosition {
-            x_mm: 0.5,
-            y_mm: 0.0,
+            x_mm: -0.5,
+            y_mm: -0.5,
         };
         let plan = |scope, count| {
             let next = Some((Some(0), Some(ShotKind::Match), count as u32 / 10 + 1));
@@ -611,8 +618,8 @@ mod tests {
                 .expect("plan")
         };
         let now = plan(CorrectionScope::FromNow, 13);
-        assert_eq!((now.dx_mm, now.dy_mm), (0.5, 0.0));
-        assert_eq!((now.zero_x_mm, now.zero_y_mm), (0.5, 0.0));
+        assert_eq!((now.dx_mm, now.dy_mm), (0.5, -0.75));
+        assert_eq!((now.zero_x_mm, now.zero_y_mm), (-0.5, -0.5));
         assert_eq!(now.first_shot, 14);
         assert!(!now.moves_shot(shot_time(13), 13) && now.moves_sample(999_000_000));
         assert!(!now.moves_sample(998_999_999));
@@ -632,13 +639,39 @@ mod tests {
         );
         assert_eq!(plan(CorrectionScope::FromNow, 0).shot_number, 0);
         assert!(!plan(CorrectionScope::Session, 1).large);
-        let far = AimPosition {
-            x_mm: 30.0,
+        // A change is large above the limit, in each direction.
+        let limit = large_correction_limit_mm(&target());
+        let centre = AimPosition {
+            x_mm: 0.0,
             y_mm: 0.0,
         };
-        let far = plan_zero_change(&target(), old, far, &[], CorrectionScope::FromNow, None, 0)
+        for (x_mm, y_mm, large) in [
+            (30.0, 0.0, true),
+            (-30.0, 0.0, true),
+            (0.0, 30.0, true),
+            (0.0, -30.0, true),
+            (limit, 0.0, false),
+            (18.0, 18.0, true),
+        ] {
+            let new = AimPosition { x_mm, y_mm };
+            let plan = plan_zero_change(
+                &target(),
+                centre,
+                new,
+                &[],
+                CorrectionScope::FromNow,
+                None,
+                0,
+            )
             .expect("plan");
-        assert!(far.large);
+            assert_eq!(plan.large, large, "{x_mm} {y_mm}");
+        }
+        for (x_mm, y_mm) in [(f64::NAN, 0.0), (0.0, f64::INFINITY)] {
+            let old = AimPosition { x_mm, y_mm };
+            let plan =
+                plan_zero_change(&target(), old, new, &[], CorrectionScope::FromNow, None, 0);
+            assert_eq!(plan, Err(CorrectionError::InvalidCoordinate));
+        }
         assert_eq!(
             plan_last_shot_correction(&target(), old, &shots(1), old, CorrectionScope::FromNow),
             Err(CorrectionError::InvalidScope)
@@ -649,6 +682,12 @@ mod tests {
     fn fr_par_012_large_corrections_beyond_ring_8_are_flagged() {
         // AP: ring 8 Ø 43.5 mm, outward gauging, 4.5 mm pellet → S_8 = 24.0.
         assert!((large_correction_limit_mm(&target()) - 24.0).abs() < 1e-9);
+        // The same rings with inward gauging: 21.75 mm - 2.25 mm.
+        let inward = Target {
+            gauging: "inward".into(),
+            ..target()
+        };
+        assert!((large_correction_limit_mm(&inward) - 19.5).abs() < 1e-9);
         let zero = AimPosition {
             x_mm: 0.0,
             y_mm: 0.0,
@@ -661,26 +700,50 @@ mod tests {
             plan_last_shot_correction(&target(), zero, &shots(1), far, CorrectionScope::FromShot)
                 .expect("plan");
         assert!(plan.large);
-        for click in [
-            AimPosition {
-                x_mm: f64::NAN,
-                y_mm: 0.0,
-            },
-            AimPosition {
-                x_mm: 600.0,
-                y_mm: 0.0,
-            },
+        // The distance of the click from the shot counts, in each direction.
+        let shot = shots(1)[0];
+        for (dx, dy, large) in [
+            (0.0, 24.5, true),
+            (0.0, -24.5, true),
+            (-24.5, 0.0, true),
+            (18.0, 18.0, true),
+            (0.0, 23.5, false),
+            (16.0, -16.0, false),
         ] {
-            assert_eq!(
-                plan_last_shot_correction(
-                    &target(),
-                    zero,
-                    &shots(1),
-                    click,
-                    CorrectionScope::Session,
-                ),
-                Err(CorrectionError::InvalidCoordinate)
-            );
+            let click = AimPosition {
+                x_mm: shot.x_mm + dx,
+                y_mm: shot.y_mm + dy,
+            };
+            let scope = CorrectionScope::FromShot;
+            let plan =
+                plan_last_shot_correction(&target(), zero, &shots(1), click, scope).expect("plan");
+            assert!((plan.dx_mm - dx).abs() < 1e-9 && (plan.dy_mm - dy).abs() < 1e-9);
+            assert_eq!(plan.large, large, "{dx} {dy}");
+        }
+        // A click can have up to 500 mm in each direction. The old zero keeps
+        // the new zero in its own range, so only the click is refused.
+        let plan_click = |x_mm: f64, y_mm: f64| {
+            let zero = AimPosition {
+                x_mm: if x_mm > 0.0 { -100.0 } else { 100.0 },
+                y_mm: if y_mm > 0.0 { -100.0 } else { 100.0 },
+            };
+            let click = AimPosition { x_mm, y_mm };
+            let scope = CorrectionScope::Session;
+            plan_last_shot_correction(&target(), zero, &shots(1), click, scope)
+        };
+        for (x_mm, y_mm) in [
+            (f64::NAN, 0.0),
+            (0.0, f64::NAN),
+            (500.1, 0.0),
+            (-500.1, 0.0),
+            (0.0, 500.1),
+            (0.0, -500.1),
+        ] {
+            let refused = Err(CorrectionError::InvalidCoordinate);
+            assert_eq!(plan_click(x_mm, y_mm), refused, "{x_mm} {y_mm}");
+        }
+        for (x_mm, y_mm) in [(500.0, 0.0), (-500.0, 0.0), (0.0, 500.0), (0.0, -500.0)] {
+            assert!(plan_click(x_mm, y_mm).is_ok(), "{x_mm} {y_mm}");
         }
         assert_eq!(
             plan_last_shot_correction(&target(), zero, &[], zero, CorrectionScope::Session),
