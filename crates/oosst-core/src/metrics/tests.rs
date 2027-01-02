@@ -650,6 +650,32 @@ fn fr_met_010_shift_curve_between_the_samples() {
     assert!(score(-310).is_some() && score(-90).is_some());
 }
 
+/// The longest time between two samples with a score between them is 2.5
+/// sample periods, with this value.
+#[test]
+fn fr_met_010_the_shift_curve_has_a_score_in_the_longest_join() {
+    let score_in_join = |join_us: i64| {
+        // A sample each 8 ms, and one time `join_us` from 2.503 s.
+        let points: Vec<TracePoint> = (0..100)
+            .map(|index| 2_503_000 - (99 - index) * 8000)
+            .chain((0..100).map(|index| 2_503_000 + join_us + index * 8000))
+            .map(|t_us| TracePoint {
+                t_us,
+                x_mm: 0.0,
+                y_mm: 0.0,
+                seq: 0,
+                break_before: false,
+                interpolated_join: false,
+            })
+            .collect();
+        let curve = shift_curve(&points, &target(), 3_000_000);
+        let shift = curve.iter().find(|shift| shift.offset_ms == -490);
+        shift.expect("offset").score_tenths
+    };
+    assert_eq!(score_in_join(20_000), Some(109));
+    assert_eq!(score_in_join(20_001), None);
+}
+
 /// FR-MET-002: a session keeps the values of its settings, and not the
 /// defaults.
 #[test]
