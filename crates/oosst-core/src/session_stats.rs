@@ -1455,4 +1455,57 @@ mod tests {
         assert_eq!(sample_sd(&[101.0]), None);
         assert_eq!(sample_sd(&[]), None);
     }
+
+    /// The median of an even number of shots is between the two middle ones.
+    #[test]
+    fn fr_met_004_median_of_an_even_number_of_shots() {
+        let mut shots = vector();
+        shots.truncate(4);
+        let median = |shots: &[SessionShot]| score_summary(shots).expect("shots").median_tenths;
+        assert!(close(Some(median(&shots)), 100.0));
+        assert!(close(Some(median(&vector())), 96.0));
+    }
+
+    /// The shots of one series, without the calibration shots. The numbers
+    /// are those of the series statistics.
+    #[test]
+    fn fr_met_004_shots_of_one_series() {
+        let mut shots = vector();
+        shots[1].kind = Some(ShotKind::Calibration);
+        let numbers = |number: usize| -> Vec<u32> {
+            shots_of_series(&shots, 2, number)
+                .iter()
+                .map(|shot| shot.number)
+                .collect()
+        };
+        assert_eq!(numbers(1), [1, 3]);
+        assert_eq!(numbers(2), [4, 5]);
+        assert!(numbers(0).is_empty() && numbers(3).is_empty());
+    }
+
+    /// A hold counts with the time that its trace covers.
+    #[test]
+    fn fr_met_004_the_weight_of_a_hold_is_its_covered_time() {
+        let row = |control_ms: Option<f64>| {
+            let mut row = aim_row(1, 1.0);
+            for key in ["aap_x_mm", "aap_y_mm", "hold_sd_x_mm", "hold_sd_y_mm"] {
+                row.metrics.insert(key.to_owned(), 1.0.into());
+            }
+            row.metrics.insert("coverage_pct".to_owned(), 50.0.into());
+            if let Some(control_ms) = control_ms {
+                row.metrics
+                    .insert("control_ms".to_owned(), control_ms.into());
+            }
+            row
+        };
+        for (control_ms, covered_us) in [
+            (Some(600.0), 300_000.0),
+            (None, f64::from(default_control_ms()) * 500.0),
+        ] {
+            let rows = [row(control_ms)];
+            let holds = shot_holds(&vector(), &rows_by_shot(&rows));
+            assert_eq!(holds.len(), 1, "only shot 1 has a trace");
+            assert!(close(Some(holds[0].covered_us), covered_us));
+        }
+    }
 }
