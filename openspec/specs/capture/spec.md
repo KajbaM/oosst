@@ -156,6 +156,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 08 §1 · Origin: `docs/archive/04-f
 - **WHEN** a camera buffer has no usable driver timestamp
 - **THEN** the station uses the arrival time, sets a timestamp-fallback flag on the frame and counts the fallback in diagnostics
 
+#### Scenario: A frame without a driver timestamp is not a loss on Windows
+- **WHEN** the camera gives a frame each 33.3 ms and some of the frames have no driver timestamp (`crates/oosst-station/src/camera/mf_stream.rs`)
+- **THEN** the station compares the arrival times of such a frame and its neighbours, and it counts no drop
+
 #### Scenario: Timestamp sources and limits
 - **WHEN** the station times buffers that arrive at 104 000 µs (`crates/oosst-station/src/camera/frame_time.rs`)
 - **THEN** an end stamp at 100 000 µs with 2 ms exposure gives 99 000 µs, a start stamp gives 101 000 µs, a mid-exposure stamp gives 100 000 µs, a start stamp with 20 ms exposure gives 104 000 µs, an unknown or zero exposure gives 100 000 µs with the flag, a stamp absent, unmapped, older than 1 s, later than the arrival or zero gives 104 000 µs, and the counters `timestamp_fallbacks` and `exposure_unknown` are 1 each

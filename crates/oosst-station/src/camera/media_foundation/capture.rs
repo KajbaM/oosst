@@ -13,7 +13,7 @@ use super::ks::{read_exposure_us, KsDevice};
 use super::reader::{capture_reader, event_error, native_types, select, Delivery, VIDEO_STREAM};
 use crate::camera::adapter::{lost_timeout, FIRST_FRAME_TIMEOUT};
 use crate::camera::mf_model::mf_stamp;
-use crate::camera::mf_stream::{FrameIntervals, NativeType};
+use crate::camera::mf_stream::{FrameIntervals, FrameTimes, NativeType};
 use crate::camera::pipeline::session_us;
 use crate::camera::{CameraModeSetting, FrameSource, RawFrame, SourceFormat};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
@@ -125,8 +125,8 @@ pub struct MfSource {
     streaming: bool,
     /// The sequence number of the last frame.
     sequence: u32,
-    /// The time of the last frame (driver time, else arrival), µs.
-    last_time_us: Option<i64>,
+    /// The times of the last frame.
+    last_times: Option<FrameTimes>,
     /// The recent frame intervals of the time-gap rule (FR-CAP-003).
     intervals: FrameIntervals,
 }
@@ -167,7 +167,7 @@ pub fn open(
         pending: false,
         streaming: false,
         sequence: 0,
-        last_time_us: None,
+        last_times: None,
         intervals: FrameIntervals::default(),
     };
     let natives = types.into_iter().map(|(native, _)| native).collect();
@@ -314,16 +314,18 @@ impl FrameSource for MfSource {
             // SAFETY: plain attribute read of a valid sample.
             let damaged = unsafe { sample.GetUINT32(&MFSampleExtension_FrameCorruption) }
                 .is_ok_and(|value| value != 0);
-            let time_us =
-                stamp.map_or_else(|| session_us(self.base, arrived_at), |stamp| stamp.t_us);
+            let times = FrameTimes {
+                stamp_us: stamp.map(|stamp| stamp.t_us),
+                arrival_us: session_us(self.base, arrived_at),
+            };
             if self.streaming {
-                let gap = self.last_time_us.map(|last| time_us - last);
+                let gap = self.last_times.map(|last| times.gap_since(last));
                 let dropped = self
                     .intervals
                     .observe(stream_ticks, gap, self.format.period_us);
                 self.sequence = self.sequence.wrapping_add(1).wrapping_add(dropped);
             }
-            self.last_time_us = Some(time_us);
+            self.last_times = Some(times);
             self.streaming = true;
             return Ok(RawFrame {
                 bytes,
