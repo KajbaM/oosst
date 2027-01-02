@@ -225,6 +225,29 @@ pub fn dropped_frames(stream_ticks: u32, gap_us: Option<i64>, period_us: i64) ->
     stream_ticks.max(by_time)
 }
 
+/// The two times of one frame, µs. They are on different clocks: the driver
+/// stamp on the QPC clock, the arrival on the clock of the capture stream.
+#[derive(Clone, Copy, Debug)]
+pub struct FrameTimes {
+    /// The driver stamp, `None` when the sample has no usable stamp.
+    pub stamp_us: Option<i64>,
+    /// The instant of the callback.
+    pub arrival_us: i64,
+}
+
+impl FrameTimes {
+    /// The time gap from the frame `last` to this frame. Both times of the
+    /// difference are on one clock: the driver stamps when both frames have
+    /// one, else the arrivals. A difference of two clocks would count as
+    /// thousands of driver drops. Implements FR-CAP-003.
+    pub fn gap_since(self, last: Self) -> i64 {
+        match (self.stamp_us, last.stamp_us) {
+            (Some(now), Some(last)) => now.saturating_sub(last),
+            _ => self.arrival_us.saturating_sub(last.arrival_us),
+        }
+    }
+}
+
 /// The intervals that [`FrameIntervals`] keeps.
 const RECENT_INTERVALS: usize = 5;
 
@@ -497,6 +520,35 @@ mod tests {
         // A stream tick counts at all rates; a negative gap is not kept.
         assert_eq!(intervals.observe(2, Some(-5), nominal), 2);
         assert_eq!(intervals.reference_us(nominal), 33_333);
+    }
+
+    #[test]
+    fn fr_cap_003_a_frame_without_a_driver_stamp_is_no_loss() {
+        // The QPC clock started with the computer, 5 h before the stream.
+        let boot = 18_000_000_000;
+        let frame = |index: i64, stamped: bool| FrameTimes {
+            stamp_us: stamped.then_some(boot + index * 33_333),
+            arrival_us: index * 33_333 + 2_000,
+        };
+        let mut intervals = FrameIntervals::default();
+        let mut last = frame(0, true);
+        // The frames 5, 6 and 9 have no stamp.
+        for index in 1..20 {
+            let now = frame(index, ![5, 6, 9].contains(&index));
+            let gap = now.gap_since(last);
+            assert_eq!(gap, 33_333, "frame {index}");
+            assert_eq!(intervals.observe(0, Some(gap), 33_333), 0);
+            last = now;
+        }
+        // Two lost frames before a frame without a stamp still count.
+        let gap = frame(22, false).gap_since(last);
+        assert_eq!(intervals.observe(0, Some(gap), 33_333), 2);
+        // The stamps win: a late callback is no gap.
+        let late = FrameTimes {
+            arrival_us: 20 * 33_333 + 90_000,
+            ..frame(20, true)
+        };
+        assert_eq!(late.gap_since(last), 33_333);
     }
 
     #[test]
