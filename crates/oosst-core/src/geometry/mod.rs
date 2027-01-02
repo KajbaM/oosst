@@ -21,6 +21,8 @@ pub use reduced::*;
 pub use transform::*;
 
 #[cfg(test)]
+mod calibration_tests;
+#[cfg(test)]
 mod properties;
 #[cfg(test)]
 mod reduced_tests;
