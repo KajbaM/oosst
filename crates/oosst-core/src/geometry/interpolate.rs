@@ -231,3 +231,7 @@ pub fn position_without_frames(
         seq: last.seq,
     })
 }
+
+#[cfg(test)]
+#[path = "interpolate_tests.rs"]
+mod tests;
