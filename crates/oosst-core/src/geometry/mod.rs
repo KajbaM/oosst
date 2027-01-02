@@ -147,6 +147,38 @@ mod tests {
         assert_eq!(clock_position(direction_deg(0.0, 1.0)), 12);
     }
 
+    /// Each parameter is checked on its own.
+    #[test]
+    fn fr_cal_001_a_transform_has_finite_parameters_and_a_positive_scale() {
+        let good = transform(OrientationSettings::default());
+        assert_eq!(good.validate(), Ok(()));
+        let check = |change: fn(&mut AimTransform)| {
+            let mut changed = good.clone();
+            change(&mut changed);
+            let result = changed.validate();
+            assert_eq!(changed.raw_to_aim(1.0, 1.0).map(|_| ()), result);
+            result
+        };
+        let coordinate = Err(TransformError::InvalidCoordinate);
+        assert_eq!(check(|t| t.reference_px = Some([1.0, 2.0])), Ok(()));
+        assert_eq!(
+            check(|t| t.reference_px = Some([f64::NAN, 2.0])),
+            coordinate
+        );
+        assert_eq!(
+            check(|t| t.reference_px = Some([1.0, f64::NAN])),
+            coordinate
+        );
+        assert_eq!(check(|t| t.roll_deg = f64::INFINITY), coordinate);
+        assert_eq!(check(|t| t.zero.x_mm = f64::NAN), coordinate);
+        assert_eq!(check(|t| t.zero.y_mm = f64::NAN), coordinate);
+        let scale = Err(TransformError::InvalidScale);
+        assert_eq!(check(|t| t.px_per_mm = f64::INFINITY), scale);
+        assert_eq!(check(|t| t.px_per_mm = 0.0), scale);
+        assert_eq!(check(|t| t.raw_width_px = 0), scale);
+        assert_eq!(check(|t| t.raw_height_px = 0), scale);
+    }
+
     #[test]
     fn fr_cal_001_camera_to_aim_matches_complete_transform() {
         let full = AimTransform {
