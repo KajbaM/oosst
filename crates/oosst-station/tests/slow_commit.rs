@@ -190,9 +190,14 @@ async fn nfr_lat_001_slow_commit_does_not_delay_aim() {
             .find(|start| *start > now)
             .expect("a later shot");
         time::sleep_until(start.into()).await;
-        arrived(&mut client);
+        // The lock waits for a commit that runs. The shot of this commit is
+        // not in the time of the lock.
         let held = lock(&folder);
-        time::sleep(hold).await;
+        let locked = Instant::now();
+        let transit = Duration::from_millis(100);
+        time::sleep(transit).await;
+        arrived(&mut client);
+        time::sleep(hold - transit).await;
         let during = arrived(&mut client);
         drop(held);
         let aims = count(&during, "aim");
@@ -216,7 +221,16 @@ async fn nfr_lat_001_slow_commit_does_not_delay_aim() {
                 counters.join(", ")
             );
         }
-        assert_eq!(count(&during, "shot.created"), 0, "lock {index}");
+        let early: Vec<Duration> = during
+            .iter()
+            .filter(|(_, message)| message["type"] == "shot.created")
+            .map(|(at, _)| at.saturating_duration_since(locked))
+            .collect();
+        assert!(
+            early.is_empty(),
+            "lock {index}: shots {early:?} after the lock, which came {:?} late",
+            locked.saturating_duration_since(start)
+        );
         next(&mut client, "shot.created").await;
         // The 5 s window of the latency has the time of the lock.
         let doc = diagnostics(port).await;
