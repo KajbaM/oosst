@@ -23,6 +23,7 @@ node tools/random/run.mjs <kind> [--seed n] [--seconds n]
 | `ui3`    | Does the same with 3 browsers on one station. Three more pages only watch: the Live view, the coach view and the History. At the end each of them must show the same as a page that loads again.                                            |
 | `hub-ui` | Does random clicks on the page of a hub with 3 lanes.                                                                                                        |
 | `devices` | Stops the camera, the microphone or the complete station for a random time, drops sound, and adds sounds of a neighbour, in 3 stations with a simulated shooter. The simulator knows each shot: a shot is missing only during a fault or just after it, no other sound is a shot, and each position is correct. |
+| `scenes` | Starts one station after the other with a random scene: target, size in the picture, light, noise, blur, camera mode, shooter, recoil and sound, in 3 lanes. The simulator knows each shot: no shot is missing, no other sound is a shot, and each position is correct. |
 | `roles`  | Pairs a viewer and a coach over a LAN address. A viewer must change nothing, and a coach must not change what only the owner can change.                     |
 
 ## Defects
@@ -34,7 +35,7 @@ Each kind reports these defects:
 - a station that ends, that does not start again, or that does not stop
 - a panic or a line with the level `ERROR` in the log of a station
 - an error of the page, an error in the console of the browser, or a part of the page that shows an error
-- a missed shot, a shot that nobody fired, or a wrong position (`devices`)
+- a missed shot, a shot that nobody fired, or a wrong position (`devices`, `scenes`)
 - a test that reached too little, for example without one correct command
 
 A refusal with an error code is correct, for example 409 for a command that the session state does not allow, 429 for a second PIN in one second, 502 for a lane without an answer and 503 for a camera without a frame.

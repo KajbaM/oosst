@@ -290,6 +290,8 @@ The setting is off by default, and a shot with the label dry never uses the corr
 
 Measured with the core tests on the simulated muzzle flip of `19` §4.2 at 100 fps: the median error is 0.07 mm with the correction and 9 mm without it.
 
+The limit of 6 × the usual error grows with the hold and with the frame period. A small muzzle flip below it stays in the position. Measured on 1200 simulated shots with a hold of σ = 15 mm (*2027-01-02*): 1 % of the shots have an error above 17 mm at 30 fps, 4.8 mm at 60 fps and 2.6 mm at 100 fps. So use 60 fps or more for a gun with recoil.
+
 Measured on 478 recorded shots of an air pistol at 83 fps: the correction would change 3 shots, by 0.7 to 5.6 mm. One of them is a dry shot, which has no recoil. In 103 live shots with a frame at least 8 ms after the shot, the median movement is 1.9 mm, and only 2 shots are far above it, in different directions. Recoil repeats at each shot of a gun. So these movements are probably trigger jerks or detection errors, and an air pistol does not need the correction. Its use is for guns with a large muzzle flip, for example .22 pistols (`21` Q-SHOT-15).
 
 ## 8. Audio snippets (diagnostics and learning)

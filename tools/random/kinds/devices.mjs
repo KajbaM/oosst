@@ -4,15 +4,12 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { SCENARIO, Station, pause } from '../lib/station.mjs';
+import { endSession, inside, sameShot } from '../lib/truth.mjs';
 
 const STATIONS = 3;
 const TARGETS = ['issf_10m_air_pistol', 'issf_10m_air_rifle'];
-/** A shot of the session belongs to a shot of the simulator up to this time difference. */
-const SAME_SHOT_MS = 60;
 /** The largest error of a position against the true aim at the time of the shot. */
 const POSITION_MM = 1.5;
-/** The first and the last time of a session, in which the test does not check a shot. */
-const EDGE_MS = 1500;
 /**
  * The time after a fault in which the station can miss a shot: it opens a
  * lost device again each second, and a shot needs an aim before it.
@@ -149,39 +146,27 @@ async function sessions(context, one) {
 
 /** Ends the session and compares its shots with the simulator. Returns the number of checked shots. */
 async function endAndCheck(context, one) {
-  const { client } = one.station;
   const { report } = context;
-  const live = await client.get('session');
-  const origin = (await client.get('simulator'))?.session_origin_us;
-  await client.command('session.end');
-  const ended = await client.get('session');
-  if (!live || origin == null || !ended) return 0;
-  const length = Math.floor(live.elapsed_us / 1000);
-  const from = Math.floor(origin / 1000);
-  const truth = await client.get(`simulator/truth?from_ms=${from}&to_ms=${from + length}&step_ms=1`);
-  if (!truth) return 0;
-  const ms = (t_us) => (t_us - origin) / 1000;
-  const fired = truth.shots.map((shot) => ms(shot.t_us));
-  const shots = ended.shots.map((shot) => ({ ...shot, ms: shot.t_us / 1000 }));
-  const near = (time, others) => others.some((other) => Math.abs(time - other) <= SAME_SHOT_MS);
+  const session = await endSession(one.station);
+  if (!session) return 0;
+  const { origin, length, truth, fired, shots } = session;
   const faults = [...truth.events, ...one.stalls]
     .map((event) => ({ ...event, start: event.t_s * 1000 - origin / 1000 }))
     .filter((event) => event.start > -10_000 && event.start < length);
-  const inside = (time) => time > EDGE_MS && time < length - EDGE_MS;
   const stalls = faults.filter((event) => event.type === 'stall');
   const expected = fired.filter(
     (time, index) =>
-      inside(time) &&
+      inside(time, length) &&
       !faults.some((event) => hides(event, time)) &&
       (!(fired[index - 1] > 0) || seenOutside(truth, stalls, fired[index - 1], time) >= OUTSIDE_MS),
   );
   const sounds = (time) =>
-    JSON.stringify((ended.sound_events ?? []).filter((sound) => Math.abs(sound.t_us / 1000 - time) < 1500));
+    JSON.stringify(session.sounds.filter((sound) => Math.abs(sound.t_us / 1000 - time) < 1500));
   const text = () =>
     `faults ${JSON.stringify(faults.map(({ type, start, duration_s }) => [type, Math.round(start), duration_s]))}, shots ${JSON.stringify(shots.map((shot) => Math.round(shot.ms)))}, fired ${JSON.stringify(fired.filter((time) => time > 0 && time < length).map(Math.round))}`;
   for (const time of expected)
     if (
-      !near(
+      !sameShot(
         time,
         shots.map((shot) => shot.ms),
       )
@@ -191,19 +176,16 @@ async function endAndCheck(context, one) {
         `at ${Math.round(time)} ms, sounds near it ${sounds(time)}, ${text()}`,
       );
   for (const shot of shots) {
-    if (!near(shot.ms, fired)) {
+    if (!sameShot(shot.ms, fired)) {
       report.defect(`${one.name}: a shot that nobody fired`, `at ${Math.round(shot.ms)} ms, ${text()}`);
       continue;
     }
-    const index = Math.round((shot.t_us + origin - truth.path.from_us) / truth.path.step_us);
-    const [x, y] = [truth.path.x_mm[index], truth.path.y_mm[index]];
-    if (shot.x_mm == null || x === undefined) continue;
-    const error = Math.hypot(shot.x_mm - x, shot.y_mm - y);
+    if (shot.error_mm == null) continue;
     report.count('positions');
-    if (error > POSITION_MM)
+    if (shot.error_mm > POSITION_MM)
       report.defect(
         `${one.name}: a wrong position`,
-        `${error.toFixed(2)} mm at ${Math.round(shot.ms)} ms, ${text()}`,
+        `${shot.error_mm.toFixed(2)} mm at ${Math.round(shot.ms)} ms, ${text()}`,
       );
   }
   report.count('expected shots', expected.length);
